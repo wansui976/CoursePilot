@@ -20,6 +20,7 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--music', default=os.path.join(HERE, 'music', 'Inspired.mp3'))
 ap.add_argument('--music-lag', type=float, default=0.11, help='音乐比画面晚开始多少秒（让小节线落在 12.05 秒）')
 ap.add_argument('--from', dest='start', type=float, default=0)
+ap.add_argument('--voice', default=None, help='旁白整轨（48 kHz 立体声 wav），混在最上面')
 a = ap.parse_args()
 
 N = int(a.dur * SR)
@@ -273,6 +274,15 @@ music *= fade[:, None]
 sfx *= fade[:, None] ** 0.3
 
 mix = music + sfx
+if a.voice and os.path.exists(a.voice):
+    vraw = subprocess.run(['ffmpeg', '-v', 'quiet', '-i', a.voice, '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
+    v = np.frombuffer(vraw, np.float32).reshape(-1, 2).astype(np.float64)
+    v = v[int(a.start * SR):int(a.start * SR) + N]
+    vv = np.zeros((N, 2)); vv[:len(v)] = v
+    # 旁白放在正中，声音稍暖一点：轻微低切 + 压一点动态
+    vv = np.stack([hp(vv[:, c], 80) for c in range(2)], 1)
+    voice_gain = 0.9
+    mix = mix * 0.85 + vv * voice_gain
 peak = np.abs(mix).max()
 if peak > 0.98:
     mix *= 0.98 / peak

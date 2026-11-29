@@ -345,7 +345,7 @@ export async function build(stage, A) {
     if (A.subs) {
       const line = narration.find((l) => t >= l.start && t <= l.end + 0.2);
       if (line) {
-        subsSpan.textContent = line.sub;
+        subsSpan.textContent = portrait ? wrapPortrait(line.sub) : line.sub;
         subsSpan.style.opacity = Math.min(prog(t, line.start, line.start + 0.15), 1 - prog(t, line.end, line.end + 0.2));
         subsBox.style.display = 'flex';
       } else subsBox.style.display = 'none';
@@ -527,4 +527,26 @@ function mixColor(a, b, t) {
   const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const A = p(a), B = p(b.startsWith('#') ? b : '#fbfbfa');
   return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`;
+}
+
+// 竖屏字幕：一行最多 14 个字宽（英文算半个），尽量在标点后断开；和 script/build-subs.mjs 一致。
+function wrapPortrait(text, max = 14) {
+  const wid = (c) => (/[\x00-\x7f]/.test(c) ? 0.5 : 1);
+  const out = [];
+  for (const para of text.split('\n')) {
+    let rest = [...para];
+    while (rest.reduce((w, c) => w + wid(c), 0) > max) {
+      let cut = -1, w = 0;
+      for (let i = 0; i < rest.length; i++) {
+        w += wid(rest[i]);
+        if (w > max) break;
+        if (/[，、；：？！。]/.test(rest[i]) && i > 3) cut = i + 1;
+      }
+      if (cut < 0) { w = 0; cut = 0; while (cut < rest.length && (w += wid(rest[cut])) <= max) cut++; }
+      out.push(rest.slice(0, cut).join('').trim());
+      rest = [...rest.slice(cut).join('').trim()];
+    }
+    if (rest.length) out.push(rest.join(''));
+  }
+  return out.join('\n');
 }

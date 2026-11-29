@@ -6,8 +6,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 name="$1"
 dur="$2"
-python3 audio/mix.py --events "$name.events.json" --dur "$dur" --out "$name"
+voice_arg=()
+[ -f out/voice/voice.wav ] && voice_arg=(--voice out/voice/voice.wav)
+python3 audio/mix.py --events "$name.events.json" --dur "$dur" --out "$name" "${voice_arg[@]}"
 ffmpeg -v error -y -i "$name.mp4" -i "$name.mix.wav" \
-  -af "loudnorm=I=-19:TP=-1.5:LRA=11" -c:v copy -c:a aac -b:a 256k -ar 48000 -shortest \
+  -af "loudnorm=I=-16:TP=-1.5:LRA=11" -c:v copy -c:a aac -b:a 256k -ar 48000 -shortest \
   -movflags +faststart "$name.final.mp4"
 echo "成片：$name.final.mp4"
