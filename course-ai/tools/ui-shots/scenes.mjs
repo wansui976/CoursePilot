@@ -1012,6 +1012,44 @@ export const scenes = [
     },
   },
   {
+    // 评完分先批改：良好盖章、重来用红笔圈住答案（停 0.38 秒再甩走，这里在中途拍）。
+    name: "review-mark",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      // 批改只停 0.38 秒：拍照时把这一段停顿拉长，拍完再放行。
+      const hold = () =>
+        page.evaluate(() => {
+          const original = window.setTimeout;
+          window.__releaseMark = [];
+          window.setTimeout = (fn, ms, ...args) =>
+            ms === 380 ? (window.__releaseMark.push(fn), 0) : original(fn, ms, ...args);
+          window.__restoreTimeout = () => {
+            window.setTimeout = original;
+            window.__releaseMark.forEach((fn) => fn());
+          };
+        });
+      const release = () => page.evaluate(() => window.__restoreTimeout());
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "开始复习" }).first().click();
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await hold();
+      await page.locator(".ca-grade[data-grade='3']").click();
+      await page.locator(".ca-grade-stamp").waitFor();
+      await page.waitForTimeout(300);
+      await shot("stamp");
+      await release();
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await hold();
+      await page.locator(".ca-grade[data-grade='1']").click();
+      await page.locator(".ca-red-circle").waitFor();
+      await page.waitForTimeout(400);
+      await shot("circle");
+      await release();
+    },
+  },
+  {
     // 卡片盒样式：底下一只按到期分五格的索引卡盒；评完分卡片飞进对应的格子。
     name: "review-box",
     devices: ALL,

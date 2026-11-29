@@ -3317,3 +3317,70 @@ button[data-tour="assistant"][data-tucked] {
     animation: none;
   }
 }
+
+/* ===================== 复习：批改 ===================== */
+
+/* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；
+   章的颜色跟评分按钮一致（良好、容易用 ok，困难用 warn）。 */
+.ca-grade-stamp {
+  position: absolute;
+  top: -17px;
+  right: -6px;
+  z-index: 3;
+  padding: 2px 10px;
+  border: 2px solid currentColor;
+  border-radius: var(--r-sm);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--status-ok);
+  background: var(--surface-panel);
+  opacity: 0.85;
+  transform: rotate(-9deg);
+  pointer-events: none;
+  animation: ca-stamp-thump 0.2s var(--ease-out) both;
+}
+
+.ca-grade-stamp[data-grade="2"] {
+  color: var(--status-warn);
+}
+
+@keyframes ca-stamp-thump {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.7);
+  }
+  to {
+    opacity: 0.85;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+
+/* 「重来」：一圈红笔把答案文字圈起来，首尾交叉像手画的；从左往右扫出来。 */
+.ca-red-circle {
+  position: absolute;
+  left: -28px;
+  top: -10px;
+  width: calc(100% + 52px);
+  height: calc(100% + 20px);
+  overflow: visible;
+  pointer-events: none;
+  animation: ca-red-circle 0.32s var(--ease-out) both;
+}
+
+.ca-red-circle path {
+  fill: none;
+  stroke: var(--status-err);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@keyframes ca-red-circle {
+  from {
+    clip-path: inset(-20% 100% -20% -20%);
+  }
+  to {
+    clip-path: inset(-20% -20% -20% -20%);
+  }
+}

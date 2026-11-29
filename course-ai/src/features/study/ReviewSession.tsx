@@ -20,6 +20,8 @@ import { useLookPrefs } from "@/stores/lookPrefs";
 
 /** 评完分甩出去的时长（与 design.css 的 ca-toss 一致）。 */
 const TOSS_MS = 320;
+/** 甩出去之前先批改：盖章 / 红笔圈出来，停这么久让人看清（与 design.css 的 ca-stamp-thump、ca-red-circle 一致）。 */
+const MARK_MS = 380;
 
 const GRADES: { rating: number; labelKey: string; key: string }[] = [
   { rating: 1, labelKey: "review.again", key: "1" },
@@ -136,6 +138,8 @@ export function ReviewSession({
   const cardRef = useRef<HTMLDivElement>(null);
   const [flight, setFlight] = useState<{ x: number; y: number } | null>(null);
   const [landed, setLanded] = useState<number | null>(null);
+  /** 刚评的分：「重来」用红笔圈住答案，其余盖一个对应的章。 */
+  const [verdict, setVerdict] = useState<number | null>(null);
   // 手机上：翻面后左滑「重来」、右滑「良好」（困难 / 容易仍用按钮）。
   const swipe = useSwipeCard({
     enabled: revealed && !tossing,
@@ -182,6 +186,8 @@ export function ReviewSession({
       const slot = boxStyle && interval != null ? cardBoxSlot(interval) : null;
       const target = slot != null ? fileTarget(slot) : null;
       if (!prefersReducedMotion()) {
+        setVerdict(rating);
+        await new Promise((resolve) => window.setTimeout(resolve, MARK_MS));
         playSound("flip");
         if (target) setFlight(target);
         else setTossing(true);
@@ -192,6 +198,7 @@ export function ReviewSession({
         window.setTimeout(() => setLanded((current) => (current === slot ? null : current)), 700);
       }
       setFlight(null);
+      setVerdict(null);
       setTossing(false);
       setRevealed(false);
       selectedOptionsRef.current = [];
@@ -536,9 +543,26 @@ export function ReviewSession({
                         : t("review.answerIncorrect")}
                     </div>
                   )}
-                  <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-center">
+                  <div className="relative mt-4 border-t border-[var(--border-subtle)] pt-4 text-center">
+                    {/* 评了「困难 / 良好 / 容易」：在分隔线右端盖一个章，不压题目和答案。 */}
+                    {verdict != null && verdict > 1 && (
+                      <span className="ca-grade-stamp" data-grade={verdict} aria-hidden="true">
+                        {t(GRADES[verdict - 1].labelKey)}
+                      </span>
+                    )}
                     <div className="ca-reading whitespace-pre-wrap text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]">
+                      <span className="relative inline-block max-w-full">
                       {renderInlineMarkdown(card.back)}
+                      {/* 评了「重来」：红笔把答案圈起来，像老师批改时圈出要记的地方。 */}
+                      {verdict === 1 && (
+                        <svg className="ca-red-circle" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+                          <path
+                            d="M8 22 C 6 8, 40 2, 62 4 C 88 6, 98 14, 95 24 C 92 35, 55 39, 30 37 C 10 35, 2 28, 12 14"
+                            pathLength={100}
+                          />
+                        </svg>
+                      )}
+                      </span>
                     </div>
                     {card.source_ms != null && card.video_id && (
                       <button
