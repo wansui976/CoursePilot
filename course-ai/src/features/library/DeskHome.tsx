@@ -16,6 +16,7 @@ import { LectureCover } from "./LectureCover";
 import { UpdateNotice } from "./UpdateNotice";
 import { DeskWindow } from "./DeskWindow";
 import { SolarTermBoard } from "./SolarTermBoard";
+import { ExamCountdown } from "./ExamCountdown";
 import { daypartOf, seasonOf } from "@/lib/daypart";
 import { moonPhase } from "@/lib/moon";
 import { useNow } from "@/lib/useNow";
@@ -263,6 +264,7 @@ export function DeskHome({
           </div>
 
           <div className="ca-desk-col ca-desk-right">
+            <ExamCountdown now={now} />
             <section className="ca-desk-pile" aria-label={t("desk.reviewPile")}>
               {[3, 2, 1].map((depth) => (
                 <span

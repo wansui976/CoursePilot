@@ -973,6 +973,14 @@
       "noteTabsPlain": "Plain",
       "noteTabsColor": "Colourful"
     },
+    "exam": {
+      "title": "Exam countdown",
+      "footnote": "Set a date and a small blackboard on the desk counts down the days, rewritten each morning; it goes away after the exam. Stored on this device only.",
+      "name": "Exam name",
+      "namePlaceholder": "the final",
+      "date": "Date",
+      "clear": "Clear"
+    },
     "studyReminder": {
       "title": "Study Reminder",
       "footnote": "Reminders are checked only when the app is opened, not in the background.",
@@ -2661,6 +2669,11 @@
     "lastStop": "Stopped at {{time}}",
     "continueAt": "Continue from {{time}}",
     "reviewPile": "Due for review",
+    "examDefault": "the final",
+    "examUntil": "Until {{exam}}",
+    "examDays": "days",
+    "examIn": "{{count}} days until {{exam}}",
+    "examToday": "{{exam}} is today",
     "reviewCards": "cards",
     "reviewStart": "Start review",
     "reviewNone": "All reviewed for today",

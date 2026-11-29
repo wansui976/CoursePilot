@@ -971,6 +971,14 @@
       "noteTabsPlain": "单色",
       "noteTabsColor": "彩色"
     },
+    "exam": {
+      "title": "考试倒计时",
+      "footnote": "设了日期，课桌上会立一块小黑板，每天改写还剩几天；考完自动收起。只存在这台设备上。",
+      "name": "考试名称",
+      "namePlaceholder": "期末",
+      "date": "日期",
+      "clear": "清除"
+    },
     "studyReminder": {
       "title": "学习提醒",
       "footnote": "提醒只在打开应用时检查，不会在后台常驻推送。",
@@ -2645,6 +2653,11 @@
     "lastStop": "上次停在 {{time}}",
     "continueAt": "从 {{time}} 继续",
     "reviewPile": "待复习",
+    "examDefault": "期末",
+    "examUntil": "距{{exam}}",
+    "examDays": "天",
+    "examIn": "距{{exam}}还有 {{count}} 天",
+    "examToday": "今天{{exam}}",
     "reviewCards": "张",
     "reviewStart": "开始复习",
     "reviewNone": "今天都复习完了",

@@ -113,6 +113,27 @@ export const scenes = [
     },
   },
   {
+    // 设了考试日期：课桌右栏立一块小黑板倒计时。
+    name: "desk-exam",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        const exam = new Date();
+        exam.setDate(exam.getDate() + 23);
+        const pad = (n) => String(n).padStart(2, "0");
+        localStorage.setItem("course-ai-home-layout", "desk");
+        localStorage.setItem(
+          "course-ai-exam",
+          JSON.stringify({ name: "", date: `${exam.getFullYear()}-${pad(exam.getMonth() + 1)}-${pad(exam.getDate())}` }),
+        );
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".ca-exam-board").waitFor();
+      await page.waitForTimeout(700);
+      await shot();
+    },
+  },
+  {
     // 主页样式选「课桌」。
     name: "home-desk",
     devices: ["desktop", "tablet"],
