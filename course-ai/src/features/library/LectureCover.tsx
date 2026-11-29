@@ -13,15 +13,7 @@ import { CourseBoardCover } from "./CourseBoardCover";
  * 黑板版：讲次从标题里读（「第 3 讲」「03 …」），读不到用它在列表里的位置。
  * 学科图按课程名猜，同一门课的每一讲用同一种图，颜色跟课程走。
  */
-export function LectureCover({
-  videoId,
-  title,
-  course,
-  index,
-  showCaption = true,
-  className,
-  children,
-}: {
+type LectureCoverProps = {
   /** 这一讲的视频 id：有首帧就显示首帧。 */
   videoId?: string;
   title: string;
@@ -32,22 +24,36 @@ export function LectureCover({
   showCaption?: boolean;
   className?: string;
   children?: React.ReactNode;
-}) {
+};
+
+export function LectureCover(props: LectureCoverProps) {
   // 卡片滚到附近才去要首帧：几百讲的课一打开不至于一下子排几百个截帧。
+  // 看见之前连取封面的查询都不建——几百个查询观察者本身就要几十毫秒。
   const sentinelRef = useRef<HTMLSpanElement>(null);
   const seen = useSeenOnce(sentinelRef);
-  const thumb = useVideoCoverUrl(videoId ?? "", Boolean(videoId) && seen);
-  const sentinel = (
-    <span ref={sentinelRef} aria-hidden="true" className="pointer-events-none absolute h-0 w-0" />
+  if (props.videoId && seen) return <CoverWithThumb {...props} videoId={props.videoId} />;
+  return (
+    <BoardFallback {...props}>
+      {props.videoId && (
+        <span ref={sentinelRef} aria-hidden="true" className="pointer-events-none absolute h-0 w-0" />
+      )}
+      {props.children}
+    </BoardFallback>
   );
-  if (thumb) {
-    return (
-      <span className={cn("ca-video-cover", className)}>
-        <img src={thumb} alt="" draggable={false} />
-        {children}
-      </span>
-    );
-  }
+}
+
+function CoverWithThumb(props: LectureCoverProps & { videoId: string }) {
+  const thumb = useVideoCoverUrl(props.videoId);
+  if (!thumb) return <BoardFallback {...props} />;
+  return (
+    <span className={cn("ca-video-cover", props.className)}>
+      <img src={thumb} alt="" draggable={false} />
+      {props.children}
+    </span>
+  );
+}
+
+function BoardFallback({ title, course, index, showCaption = true, className, children }: LectureCoverProps) {
   const fromTitle = lectureNumberOf(title);
   const number = fromTitle ?? (index != null ? index + 1 : null);
   return (
@@ -58,7 +64,6 @@ export function LectureCover({
       caption={showCaption ? (course?.name ?? title) : undefined}
       className={className}
     >
-      {videoId && !seen && sentinel}
       {children}
     </CourseBoardCover>
   );

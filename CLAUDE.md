@@ -68,3 +68,4 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 - `pnpm test`、`pnpm lint`、`pnpm exec tsc --noEmit`
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
+- 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。

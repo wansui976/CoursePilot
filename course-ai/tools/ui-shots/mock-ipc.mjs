@@ -48,6 +48,18 @@ export function installMockIpc({ theme, safeArea }) {
     "05 过拟合、正则化与偏差方差", "06 神经网络入门", "07 反向传播推导", "08 卷积神经网络", "09 注意力机制与 Transformer",
   ];
   const statuses = ["done", "done", "done", "done", "done", "done", "processing", "done", "pending"];
+  // __shot-huge：性能测量用的大课（tools/ui-shots/perf.mjs）——第一门课 400 讲、每讲 1500 句文稿。
+  const huge = (() => {
+    try {
+      return localStorage.getItem("__shot-huge") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  if (huge) {
+    for (let i = titles.length; i < 400; i += 1) titles.push(`${String(i + 1).padStart(3, "0")} 第 ${i + 1} 讲 专题复习`);
+    for (let i = statuses.length; i < 400; i += 1) statuses.push("done");
+  }
   const videos = titles.map((title, i) => ({
     id: `v${i + 1}`, course_id: "c1", title: `${title}.mp4`, source_type: "local", source_uri: null,
     file_path: `/Courses/ML/${title}.mp4`, duration_ms: (18 + i * 4) * 60_000 + 23_000, width: 1920, height: 1080,
@@ -129,7 +141,7 @@ export function installMockIpc({ theme, safeArea }) {
     "接下来看随机梯度下降：每次只用一个小批量估计梯度。",
   ];
   // 覆盖整集（第 3 集 26:23，每句 15 秒）：续播落在中后段时也有字幕可显示。
-  const transcript = Array.from({ length: 106 }, (_, k) => ({
+  const transcript = Array.from({ length: huge ? 1500 : 106 }, (_, k) => ({
     id: k, video_id: "v3", segment_idx: k, start_ms: k * 15_000, end_ms: k * 15_000 + 14_000, text: lines[k % lines.length],
   }));
   const chapters = [
