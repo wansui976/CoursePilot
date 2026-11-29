@@ -83,11 +83,28 @@ const DETAIL_LABEL_KEY: Record<string, string> = {
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** 后端排队时报的「排队等待处理：第 3 位（同时最多 2 个视频）」。 */
+const WAITING_AT = /^排队等待处理：第 (\d+) 位（同时最多 (\d+) 个视频）$/;
+
+/** 还在排队、没轮到处理时排第几位；不在排队返回 null。 */
+export function waitingPosition(job: StageJob | undefined): number | null {
+  if (!job || job.status !== "pending" || !job.message) return null;
+  const match = job.message.match(WAITING_AT);
+  return match ? Number(match[1]) : null;
+}
+
 function localizedDetail(detail: string, t: Translate): string | undefined {
   const exactKey = DETAIL_LABEL_KEY[detail];
   if (exactKey) return t(exactKey);
 
-  let match = detail.match(/^排队等待处理（同时最多 (\d+) 个视频）$/);
+  let match = detail.match(WAITING_AT);
+  if (match) {
+    return t("pipelineProgress.details.waitingForSlotAt", {
+      position: Number(match[1]),
+      limit: Number(match[2]),
+    });
+  }
+  match = detail.match(/^排队等待处理（同时最多 (\d+) 个视频）$/);
   if (match) {
     return t("pipelineProgress.details.waitingForSlot", { limit: Number(match[1]) });
   }

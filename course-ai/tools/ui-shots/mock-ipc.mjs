@@ -664,7 +664,9 @@ export function installMockIpc({ theme, safeArea }) {
         file("课程说明.pdf", 2, false),
       ];
     },
-    cmd_list_processing_videos: () => [videos[6]],
+    // __shot-downloads 时再排两个等着处理的视频（同时最多处理 1 个），看排队名次和「优先处理」。
+    cmd_list_processing_videos: () =>
+      localStorage.getItem("__shot-downloads") === "1" ? [videos[6], videos[7], videos[8]] : [videos[6]],
     cmd_ai_usage_summary: () => {
       const row = (key, name, cost, calls = 6, prompt = 182_000, cached = 141_000, out = 9_800) => ({
         key, name, calls, promptTokens: prompt, cachedTokens: cached, completionTokens: out, costUsd: cost, unpricedCalls: 0,
@@ -711,7 +713,20 @@ export function installMockIpc({ theme, safeArea }) {
       ];
     },
     cmd_list_jobs: ({ videoId }) =>
-      videoId === "v7"
+      videoId === "v8" || videoId === "v9"
+        ? ["crop", "audio", "asr", "slides", "slides_ocr", "chapters", "summary", "notes", "quiz", "mindmap"].map(
+            (stage, i) => ({
+              id: `${videoId}-j${i}`,
+              video_id: videoId,
+              stage,
+              status: "pending",
+              progress: 0,
+              message: i === 0 ? `排队等待处理：第 ${videoId === "v8" ? 1 : 2} 位（同时最多 1 个视频）` : null,
+              created_at: now,
+              updated_at: now,
+            }),
+          )
+        : videoId === "v7"
         ? // 和后端一样，开始处理时十个阶段都登记好：前两步做完，识别跑到一半，后面排着。
           ["crop", "audio", "asr", "slides", "slides_ocr", "chapters", "summary", "notes", "quiz", "mindmap"].map(
             (stage, i) => ({

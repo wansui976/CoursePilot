@@ -97,7 +97,8 @@
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
       "waitingForLocalAsr": "Waiting for local recognition (another video is being recognized)",
-      "waitingForSlot": "Queued (up to {{limit}} videos at once)"
+      "waitingForSlot": "Queued (up to {{limit}} videos at once)",
+      "waitingForSlotAt": "Waiting in line: #{{position}}"
     }
   },
   "videoPlayer": {
@@ -2139,7 +2140,9 @@
     "queueAsrNotReady": "Speech recognition isn't set up yet, so imported videos won't start processing on their own (except ones with built-in subtitles). Once it's set up, click “Start processing” in the course.",
     "queueProcessing": "Processing",
     "queueStep": "step {{index}} of {{total}}",
-    "cancelTask": "Cancel processing “{{title}}”"
+    "cancelTask": "Cancel processing “{{title}}”",
+    "queuePrioritize": "Process next",
+    "queuePrioritizeHint": "Move to the front of the line"
   },
   "time": {
     "justNow": "Just now",

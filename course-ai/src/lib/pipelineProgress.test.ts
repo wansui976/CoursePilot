@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import {
   stagePosition,
+  waitingPosition,
   currentStage,
   overallProgress,
   stageMessage,
@@ -256,5 +257,24 @@ describe("走到第几步", () => {
 
   it("还没有任何阶段时不给步数", () => {
     expect(stagePosition({})).toBeNull();
+  });
+});
+
+describe("排队名次", () => {
+  it("从排队提示里读出第几位，并翻译成界面语言", () => {
+    const job = {
+      stage: "crop",
+      status: "pending",
+      progress: 0,
+      message: "排队等待处理：第 3 位（同时最多 2 个视频）",
+    };
+    expect(waitingPosition(job)).toBe(3);
+    expect(stageMessage(job, i18n.getFixedT("zh-CN"))).toBe("排队中，第 3 位");
+    expect(stageMessage(job, i18n.getFixedT("en"))).toContain("3");
+  });
+
+  it("正在跑、或者是别的提示时不算排队", () => {
+    expect(waitingPosition({ stage: "asr", status: "running", progress: 0.2, message: "语音识别中" })).toBeNull();
+    expect(waitingPosition(undefined)).toBeNull();
   });
 });

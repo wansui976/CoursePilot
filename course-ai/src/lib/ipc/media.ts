@@ -45,6 +45,9 @@ export interface NoteAnnotation {
 export const pipeline = {
   process: (videoId: string): Promise<void> =>
     invoke("cmd_process_video", { videoId }),
+  /** 排队中的视频挪到队首（正在看它、或在处理队列里点了「优先处理」）。返回它是否在排队。 */
+  prioritize: (videoId: string): Promise<boolean> =>
+    invoke("cmd_prioritize_processing", { videoId }),
   /** 语音识别能不能用（本地有模型 / 云端填了密钥）；没配好时导入的视频不自动处理。 */
   asrReady: (): Promise<boolean> => invoke("cmd_asr_ready"),
   cancel: (videoId: string): Promise<void> =>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronRight, KeyRound, Loader2, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowUpToLine, CheckCircle2, ChevronRight, KeyRound, Loader2, RotateCcw, Trash2, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -19,6 +19,8 @@ export type QueueItem = {
   note?: string | null;
   /** 走到第几步（「第 3 步，共 10 步」）；失败或还没有阶段时为空。 */
   step?: string | null;
+  /** 还在排队、且不在队首：可以「优先处理」。 */
+  canPrioritize?: boolean;
   failed: boolean;
   canCancel: boolean;
   jobLoadError: unknown;
@@ -71,6 +73,7 @@ export function ProcessingQueuePanel({
   onRemoveVideo,
   onRetryJobs,
   onCancelVideo,
+  onPrioritize,
   onCancelAll,
   onRetryAll,
   dismiss,
@@ -93,6 +96,8 @@ export function ProcessingQueuePanel({
   onRemoveVideo: (videoId: string) => void;
   onRetryJobs: (videoId: string) => void;
   onCancelVideo: (videoId: string) => void;
+  /** 排队中的视频挪到队首。 */
+  onPrioritize?: (videoId: string) => void;
   onCancelAll: () => void;
   onRetryAll: () => void;
   dismiss: DismissState;
@@ -192,7 +197,15 @@ export function ProcessingQueuePanel({
                             ) : null
                           }
                           footer={
-                            failed ? (
+                            !failed && item.canPrioritize && onPrioritize ? (
+                              <FooterButton
+                                onClick={() => onPrioritize(video.id)}
+                                title={t("home.queuePrioritizeHint")}
+                              >
+                                <ArrowUpToLine className="h-3.5 w-3.5" />
+                                {t("home.queuePrioritize")}
+                              </FooterButton>
+                            ) : failed ? (
                               <>
                                 <FooterButton onClick={() => onRetryProcessing(video)}>
                                   <RotateCcw className="h-3.5 w-3.5" />
@@ -449,11 +462,13 @@ function RowAction({
 function FooterButton({
   danger = false,
   disabled,
+  title,
   onClick,
   children,
 }: {
   danger?: boolean;
   disabled?: boolean;
+  title?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -462,6 +477,7 @@ function FooterButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={`ca-touch-44 inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2 py-1 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-50 ${
         danger ? "text-[var(--status-err)]" : "text-[var(--text-strong)]"
       }`}

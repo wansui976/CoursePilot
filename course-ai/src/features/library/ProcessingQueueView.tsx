@@ -9,7 +9,7 @@ import { qk } from "@/lib/queryKeys";
 import { describeDownloadJob, jobPercent } from "@/lib/downloadProgress";
 import { looksLikeCookieError, pickBilibiliCookies } from "@/lib/bilibiliCookies";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
-import { stageMessage } from "@/lib/pipelineProgress";
+import { stageMessage, waitingPosition } from "@/lib/pipelineProgress";
 import type { Video } from "@/lib/types";
 import {
   isCancelableDownload,
@@ -80,15 +80,21 @@ export function ProcessingQueueView({
       : jobLoadState?.status === "loading" && !active
         ? t("home.queueJobsLoading")
         : stageMessage(active, t);
-    // 正常进行中才报步数；失败的那行要留给原因，加载中还没有阶段可数。
+    // 正常进行中才报步数：失败的那行要留给原因，加载中还没有阶段可数，
+    // 排队中还没开工（「第 1 步」会让人以为已经在做了）。
+    const queuedAt = waitingPosition(active);
     const position =
-      !jobLoadError && active && active.status !== "failed" ? queue.stagePositionFor(video.id) : null;
+      !jobLoadError && active && active.status !== "failed" && queuedAt == null
+        ? queue.stagePositionFor(video.id)
+        : null;
     return {
       video,
       percent: Math.floor(queue.pipelineProgressFor(video.id) * 100),
       message,
       // 只登记了一个阶段（老数据、或还没初始化完）时「第 1 步，共 1 步」没有意义。
       step: position && position.total > 1 ? t("home.queueStep", position) : null,
+      // 排在第二位及以后才给「优先处理」：队首的不用再挪。
+      canPrioritize: (queuedAt ?? 0) > 1,
       note: video.subtitle_missing ? t("home.queueSubtitleMissing") : null,
       failed: active?.status === "failed",
       canCancel: active?.status === "running" || active?.status === "pending",
@@ -130,6 +136,7 @@ export function ProcessingQueueView({
       onRemoveVideo={queue.removeQueuedVideo}
       onRetryJobs={queue.retryJobsForVideo}
       onCancelVideo={(id) => void ipc.pipeline.cancel(id)}
+      onPrioritize={(id) => void ipc.pipeline.prioritize(id).catch(() => {})}
       onCancelAll={() => {
         // 先让后端停掉下载、并且不再给下完的视频起流水线，再取消正在跑的处理；
         // 反过来的话，最后一个下载被取消时整批「结束」，又会起一批新的处理。

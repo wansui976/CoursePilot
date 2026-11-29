@@ -379,6 +379,9 @@ export function Home() {
 
   useEffect(() => {
     setVideo(selectedVideoId);
+    // 打开的视频还在排队等处理：把它挪到队首，前面的做完就先处理它（字幕、笔记来得早一点）。
+    // 没在排队（已经在处理、处理完了、根本没点处理）时后端什么都不做。
+    if (selectedVideoId) void ipc.pipeline.prioritize(selectedVideoId).catch(() => {});
   }, [selectedVideoId, setVideo]);
 
   // 跨视频跳转（课程级搜索点到本课程其它视频）：打开目标视频，

@@ -39,6 +39,7 @@ const { mockIpc, confirmMock } = vi.hoisted(() => ({
     whisper: { list: vi.fn(async () => []), download: vi.fn() },
     pipeline: {
       asrReady: vi.fn(async () => false),
+      prioritize: vi.fn(async () => false),
       process: vi.fn(),
       dismiss: vi.fn(),
       jobs: vi.fn(),
@@ -918,6 +919,13 @@ describe("Home", () => {
         screen.getByRole("heading", { name: displayTitle(video.title) }),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("moves a video that is still waiting to be processed to the front when it is opened", async () => {
+    await renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(displayTitle(video.title)) }));
+    await waitFor(() => expect(mockIpc.pipeline.prioritize).toHaveBeenCalledWith(video.id));
   });
 
   it("lets the processing queue task list use the full main width", async () => {

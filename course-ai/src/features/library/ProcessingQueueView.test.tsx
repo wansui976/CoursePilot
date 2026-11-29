@@ -26,6 +26,7 @@ const { mockIpc, calls, pickBilibiliCookies } = vi.hoisted(() => {
       pipeline: {
         asrReady: vi.fn(async () => true),
         cancel: vi.fn(async () => {}),
+        prioritize: vi.fn(async () => true),
         recent: vi.fn(async (): Promise<unknown[]> => []),
       },
       courses: { list: vi.fn(async () => [{ id: "c1", name: "机器学习导论" }]) },
@@ -237,5 +238,31 @@ describe("ProcessingQueueView", () => {
     } as unknown as ProcessingQueue;
     render(<ProcessingQueueView queue={queue} onBack={vi.fn()} onOpenVideo={vi.fn()} />);
     expect(screen.queryByText(/第 1 步/)).toBeNull();
+  });
+
+  it("排在后面的视频可以优先处理，队首的不给这个按钮", () => {
+    const videos = [
+      { id: "v1", course_id: "c1", title: "01" },
+      { id: "v2", course_id: "c1", title: "02" },
+    ];
+    const waiting = (position: number) => ({
+      stage: "crop",
+      status: "pending",
+      progress: 0,
+      message: `排队等待处理：第 ${position} 位（同时最多 2 个视频）`,
+    });
+    const queue = {
+      ...fakeQueue(),
+      queuedVideos: videos,
+      activeJobFor: (id: string) => (id === "v1" ? waiting(1) : waiting(2)),
+    } as unknown as ProcessingQueue;
+    useDownloads.setState({ byId: {}, order: [] });
+    render(<ProcessingQueueView queue={queue} onBack={vi.fn()} onOpenVideo={vi.fn()} />);
+
+    expect(screen.getByText("排队中，第 2 位")).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: /优先处理/ });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(mockIpc.pipeline.prioritize).toHaveBeenCalledWith("v2");
   });
 });
