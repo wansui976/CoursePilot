@@ -515,6 +515,23 @@ export const scenes = [
     },
   },
   {
+    // 笔记字号：设置里选 20px，横线纸上每行字下面仍正好一条线。
+    name: "notes-font-size",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("course-ai-note-paper", "lined");
+        localStorage.setItem("course-ai-note-font-size", "20");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".ca-paper-sheet .tiptap-notes").waitFor();
+      await shot();
+      await page.evaluate(() => localStorage.removeItem("course-ai-note-font-size"));
+    },
+  },
+  {
     // 笔记纸张：横线、方格、点阵、米字格。
     name: "notes-paper",
     devices: ["desktop"],

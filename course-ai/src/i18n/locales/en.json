@@ -969,7 +969,11 @@
       "noteTabs": "Note section tabs",
       "noteTabsHint": "Tabs along the edge of long notes. Plain: only the current section's tab is coloured. Colourful: each tab has its own colour.",
       "noteTabsPlain": "Plain",
-      "noteTabsColor": "Colourful"
+      "noteTabsColor": "Colourful",
+      "noteFontSize": "Note text size",
+      "noteFontSizeHint": "Sets the size of note text only; headings and ruled lines scale with it. “Follow text size” uses the same size as summaries and review cards.",
+      "noteFontSizeAuto": "Follow text size",
+      "noteFontSizePx": "{{size}} px"
     },
     "studyReminder": {
       "title": "Study Reminder",

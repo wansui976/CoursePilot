@@ -967,7 +967,11 @@
       "noteTabs": "笔记索引标签",
       "noteTabsHint": "长笔记右边缘按小节贴的标签。单色：只有当前小节那张有颜色；彩色：每张一个颜色。",
       "noteTabsPlain": "单色",
-      "noteTabsColor": "彩色"
+      "noteTabsColor": "彩色",
+      "noteFontSize": "笔记字号",
+      "noteFontSizeHint": "只改笔记正文的大小，标题和格线跟着一起变；选「跟随字号」就和摘要、复习卡用同一档。",
+      "noteFontSizeAuto": "跟随字号",
+      "noteFontSizePx": "{{size}} px"
     },
     "studyReminder": {
       "title": "学习提醒",

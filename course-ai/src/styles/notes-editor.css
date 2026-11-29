@@ -4,8 +4,8 @@
    兼顾深浅两种主题，并让表格、列表、标题、时间戳都有清晰可读的样式。 */
 .tiptap-notes {
   color: var(--text-normal);
-  /* 随设置里的「阅读字号」缩放；标题用 em，跟着正文一起变。 */
-  font-size: calc(0.9rem * var(--reading-scale, 1));
+  /* 设置里选了「笔记字号」就用那个具体字号，否则随「阅读字号」缩放；标题用 em，跟着正文一起变。 */
+  font-size: var(--note-font-size, calc(0.9rem * var(--reading-scale, 1)));
   line-height: 1.7;
 }
 .tiptap-notes h1,

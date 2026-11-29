@@ -5,6 +5,8 @@ import { ACCENTS, useTheme, type ThemePref } from "@/stores/theme";
 import {
   isReadingFontAvailable,
   READING_FONTS,
+  NOTE_FONT_SIZES,
+  parseNoteSize,
   READING_SIZES,
   readingFontStack,
   useReadingFont,
@@ -111,6 +113,8 @@ export function AppearanceSection() {
   const setReadingFont = useReadingFont((s) => s.setFont);
   const readingSize = useReadingFont((s) => s.size);
   const setReadingSize = useReadingFont((s) => s.setSize);
+  const noteSize = useReadingFont((s) => s.noteSize);
+  const setNoteSize = useReadingFont((s) => s.setNoteSize);
   const density = useDensity((s) => s.density);
   const setDensity = useDensity((s) => s.setDensity);
   const homeLayout = useHomeLayout((s) => s.layout);
@@ -297,6 +301,24 @@ export function AppearanceSection() {
             value={readingSize}
             onChange={setReadingSize}
           />
+        </Row>
+        <Row
+          label={t("settings.appearance.noteFontSize")}
+          hint={t("settings.appearance.noteFontSizeHint")}
+          htmlFor="note-font-size"
+        >
+          <Select
+            id="note-font-size"
+            value={noteSize == null ? "auto" : String(noteSize)}
+            onChange={(e) => setNoteSize(parseNoteSize(e.target.value))}
+          >
+            <option value="auto">{t("settings.appearance.noteFontSizeAuto")}</option>
+            {NOTE_FONT_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {t("settings.appearance.noteFontSizePx", { size })}
+              </option>
+            ))}
+          </Select>
         </Row>
         <Row label={t("settings.appearance.noteTabs")} hint={t("settings.appearance.noteTabsHint")} layout="inline">
           <Segmented

@@ -22,6 +22,18 @@ export const READING_SIZES: { key: ReadingSize; i18nKey: string; scale: number }
 ];
 const DEFAULT_FONT: ReadingFont = "serif";
 
+/**
+ * 笔记正文的字号（px）：单独给笔记定一个具体字号，不跟着摘要、复习卡一起缩放。
+ * null = 跟随上面的「阅读字号」档位（默认）。标题、引用等用 em，跟着正文一起变。
+ */
+export const NOTE_FONT_SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 24] as const;
+const NOTE_SIZE_STORAGE_KEY = "course-ai-note-font-size";
+
+export function parseNoteSize(value: unknown): number | null {
+  const size = Number(value);
+  return (NOTE_FONT_SIZES as readonly number[]).includes(size) ? size : null;
+}
+
 /** 中文字体候选（按平台常见名排列）；西文部分与兜底随后统一拼上。 */
 const CJK_FAMILIES: Record<ReadingFont, string[]> = {
   serif: ["Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif CN"],
@@ -101,6 +113,20 @@ function applySize(size: ReadingSize) {
   document.documentElement.style.setProperty("--reading-scale", String(scale));
 }
 
+function readNoteSize(): number | null {
+  try {
+    return parseNoteSize(localStorage.getItem(NOTE_SIZE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function applyNoteSize(size: number | null) {
+  if (typeof document === "undefined") return;
+  if (size == null) document.documentElement.style.removeProperty("--note-font-size");
+  else document.documentElement.style.setProperty("--note-font-size", `${size}px`);
+}
+
 function persist(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
@@ -114,14 +140,31 @@ interface ReadingFontState {
   size: ReadingSize;
   setFont: (font: ReadingFont) => void;
   setSize: (size: ReadingSize) => void;
+  /** 笔记字号（px）；null = 跟随阅读字号。 */
+  noteSize: number | null;
+  setNoteSize: (size: number | null) => void;
 }
 
 export const useReadingFont = create<ReadingFontState>((set) => {
   const initial = readFont();
   const initialSize = readSize();
+  const initialNoteSize = readNoteSize();
   apply(initial);
   applySize(initialSize);
+  applyNoteSize(initialNoteSize);
   return {
+    noteSize: initialNoteSize,
+    setNoteSize: (size) => {
+      const next = parseNoteSize(size);
+      try {
+        if (next == null) localStorage.removeItem(NOTE_SIZE_STORAGE_KEY);
+        else localStorage.setItem(NOTE_SIZE_STORAGE_KEY, String(next));
+      } catch {
+        // 存不下只是下次启动回到默认。
+      }
+      applyNoteSize(next);
+      set({ noteSize: next });
+    },
     font: initial,
     size: initialSize,
     setFont: (font) => {
