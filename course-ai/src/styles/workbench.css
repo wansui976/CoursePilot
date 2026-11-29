@@ -747,6 +747,81 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   padding-top: 32px;
 }
 
+/* 学习面板放在左边（设置 → 外观）：三列整体镜像。拖动期间的内联列定义同样镜像（WorkspaceLayout）。 */
+.ca-wb[data-panel-side="left"] {
+  grid-template-columns: var(--study-panel-width, 480px) 1px minmax(0, 1fr);
+}
+
+.ca-wb[data-layout="wide"][data-panel-side="left"] > .ca-panel-col {
+  grid-column: 1;
+}
+
+.ca-wb[data-layout="wide"][data-panel-side="left"] > .ca-player-col,
+.ca-wb[data-panel-side="left"] > .ca-wb-tools {
+  grid-column: 3;
+}
+
+.ca-wb[data-panel-side="left"][data-panel-collapsed] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ca-wb[data-layout="wide"][data-panel-side="left"][data-panel-collapsed] > .ca-player-col,
+.ca-wb[data-panel-side="left"][data-panel-collapsed] > .ca-wb-tools {
+  grid-column: 1;
+}
+
+.ca-wb[data-panel-side="left"][data-reading-focus] {
+  grid-template-columns: minmax(0, 1fr) 0 0;
+}
+
+.ca-wb[data-panel-side="left"][data-reading-focus] > .ca-wb-tools {
+  grid-column: 1;
+}
+
+/* 上下叠放时视频与学习面板之间的分隔条：拖的是视频画面的高度。
+   盖在播放器列已有的底边线上（上移 1px），不多出一条线。
+   热区只往面板一侧伸：往画面里伸会压住浮在画面底部的进度条。 */
+.ca-resizer-row {
+  width: auto;
+  height: 1px;
+  margin-top: -1px;
+  flex: none;
+  cursor: row-resize;
+}
+
+.ca-resizer-row::after {
+  left: 0;
+  right: 0;
+  top: -2px;
+  bottom: -6px;
+}
+
+@media (pointer: coarse), (any-pointer: coarse) {
+  .ca-resizer-row::after {
+    left: 0;
+    right: 0;
+    top: -2px;
+    bottom: -14px;
+  }
+}
+
+/* 画面高度上限：宽度照旧铺满，aspect-ratio 推出的高度再被上限截住，视频在舞台里按比例缩放
+   （object-contain），两边留出舞台底色。另给面板至少留一截（窗口变矮后旧值不会把面板挤没）。 */
+.ca-wb[data-stage-capped] > .ca-player-col .ca-stage,
+.ca-wb[data-panel-side="bottom"] > .ca-player-col .ca-stage {
+  /* 宽显式铺满：只给 max-height 时 aspect-ratio 会把高度上限反推到宽度上，画面整体缩窄。 */
+  width: 100%;
+}
+
+.ca-wb[data-stage-capped] > .ca-player-col .ca-stage {
+  max-height: min(var(--stage-max-h), calc(100dvh - 260px));
+}
+
+/* 宽窗口里把面板放到下面：16:9 铺满整个宽度会把面板挤到底，默认先给画面一个帽。 */
+.ca-wb[data-panel-side="bottom"]:not([data-stage-capped]) > .ca-player-col .ca-stage {
+  max-height: 48vh;
+}
+
 /* 导图节点后的时间（lib/mindmapTimestamps）：小号、弱化，悬停才提亮，点了跳到视频那一刻。 */
 .ca-mm-time {
   margin-left: 4px;

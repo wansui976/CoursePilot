@@ -515,6 +515,28 @@ export const scenes = [
     },
   },
   {
+    // 学习面板放左边 / 放下面（设置 → 外观），以及上下叠放时拖矮视频。
+    name: "workbench-panel-side",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      for (const side of ["left", "bottom"]) {
+        await page.evaluate((value) => localStorage.setItem("course-ai-study-panel-side", value), side);
+        await page.reload({ waitUntil: "networkidle" });
+        await openVideo(page);
+        await shot(side);
+      }
+      const handle = page.getByRole("separator", { name: "调整视频高度" });
+      if (await handle.isVisible()) {
+        const box = await handle.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2, box.y - 120, { steps: 6 });
+        await page.mouse.up();
+        await shot("shorter");
+      }
+    },
+  },
+  {
     // 笔记纸张：横线、方格、点阵、米字格。
     name: "notes-paper",
     devices: ["desktop"],

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
+import { useStudyLayout } from "@/stores/studyLayout";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 
 function layout(videoId: string, availableWidth = 1400) {
@@ -20,7 +21,10 @@ function layout(videoId: string, availableWidth = 1400) {
 const separator = () => screen.getByRole("separator", { name: "调整学习资料宽度" });
 
 describe("WorkspaceLayout", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    useStudyLayout.setState({ side: "right" });
+  });
 
   it("restores the next video's layout without remounting the player", () => {
     writeVideoResumeState("a", { studyPanelWidth: 500 });
@@ -108,9 +112,62 @@ describe("WorkspaceLayout", () => {
     expect(localStorage.getItem("course-ai-study-panel-width")).toBe("504");
   });
 
-  it("stacks and hides the resizer when the player cannot keep its minimum width", () => {
+  it("stacks with a height separator when the player cannot keep its minimum width", () => {
     render(layout("a", 700));
     expect(screen.getByLabelText("学习工作台响应布局")).toHaveAttribute("data-layout", "stacked");
-    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator", { name: "调整学习资料宽度" })).not.toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "调整视频高度" })).toHaveAttribute(
+      "aria-orientation",
+      "horizontal",
+    );
+  });
+
+  it("面板放在左边：列镜像，往右拖、按右方向键变宽，收起箭头反过来", () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    try {
+      useStudyLayout.setState({ side: "left" });
+      writeVideoResumeState("a", { studyPanelWidth: 480 });
+      render(layout("a"));
+      const wb = screen.getByLabelText("学习工作台响应布局");
+      expect(wb).toHaveAttribute("data-panel-side", "left");
+
+      fireEvent.pointerDown(separator(), { clientX: 480 });
+      fireEvent.pointerMove(window, { clientX: 540 });
+      expect(wb.style.gridTemplateColumns).toBe("540px 1px minmax(0, 1fr)");
+      fireEvent.pointerUp(window);
+      expect(separator()).toHaveAttribute("aria-valuenow", "540");
+
+      fireEvent.keyDown(separator(), { key: "ArrowRight" });
+      expect(separator()).toHaveAttribute("aria-valuenow", "564");
+      fireEvent.keyDown(separator(), { key: "ArrowLeft" });
+      expect(separator()).toHaveAttribute("aria-valuenow", "540");
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it("面板放在下面：宽窗口也上下叠放，拖出的视频高度按视频记住，双击复原", () => {
+    useStudyLayout.setState({ side: "bottom" });
+    render(layout("a"));
+    const wb = screen.getByLabelText("学习工作台响应布局");
+    expect(wb).toHaveAttribute("data-layout", "stacked");
+    expect(wb).toHaveAttribute("data-panel-side", "bottom");
+    expect(wb).not.toHaveAttribute("data-stage-capped");
+    // 下面时没有专注阅读 / 收起开关（面板总在）。
+    expect(screen.queryByRole("button", { name: "专注阅读" })).not.toBeInTheDocument();
+
+    const rowSeparator = screen.getByRole("separator", { name: "调整视频高度" });
+    fireEvent.keyDown(rowSeparator, { key: "Home" });
+    expect(wb).toHaveAttribute("data-stage-capped");
+    expect(wb.style.getPropertyValue("--stage-max-h")).toBe("120px");
+    expect(readVideoResumeState("a").stageHeight).toBe(120);
+    expect(localStorage.getItem("course-ai-stage-height")).toBe("120");
+
+    fireEvent.doubleClick(rowSeparator);
+    expect(wb).not.toHaveAttribute("data-stage-capped");
+    expect(readVideoResumeState("a").stageHeight).toBeNull();
   });
 });
