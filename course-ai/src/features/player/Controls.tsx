@@ -295,21 +295,31 @@ function LoopSleepSection({
           </button>
         )}
       </div>
-      <ChoiceRow
-        label={t("playbackTools.sleep")}
-        options={SLEEP_OPTIONS}
-        value={sleepOptionOf(sleep)}
-        optionLabel={(option) =>
-          option === "off"
-            ? t("playbackTools.sleepOffShort")
-            : option === "chapter"
-              ? t("playbackTools.sleepChapter")
-              : t("playbackTools.sleepMinutes", { count: Number(option) })
-        }
-        onChange={(option) =>
-          onSleep(option === "off" || option === "chapter" ? option : Number(option))
-        }
-      />
+      {/* 定时五个选项放不进带标签的一行（会把「15 分」挤成两行）：标签单独一行，选项占满宽。 */}
+      <div role="group" aria-label={t("playbackTools.sleep")} className="px-3 py-1">
+        <div className="pb-1 text-xs text-white/60">{t("playbackTools.sleep")}</div>
+        <div className="flex gap-1">
+          {SLEEP_OPTIONS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="menuitemradio"
+              aria-checked={sleepOptionOf(sleep) === option}
+              tabIndex={-1}
+              className={`${chipClass(sleepOptionOf(sleep) === option)} whitespace-nowrap`}
+              onClick={() =>
+                onSleep(option === "off" || option === "chapter" ? option : Number(option))
+              }
+            >
+              {option === "off"
+                ? t("playbackTools.sleepOffShort")
+                : option === "chapter"
+                  ? t("playbackTools.sleepChapter")
+                  : t("playbackTools.sleepMinutes", { count: Number(option) })}
+            </button>
+          ))}
+        </div>
+      </div>
       {remaining != null && (
         <div className="px-3 pb-1 text-[11px] tabular-nums text-white/55" aria-live="off">
           {t("playbackTools.sleepRemaining", { time: formatMs(remaining) })}
