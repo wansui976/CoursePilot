@@ -53,14 +53,22 @@ pub fn execute(problem: MathProblem) -> MathResult {
 
     for variable in &problem.variables {
         let assumptions: Vec<Assumption> = variable.assumptions.iter().map(to_backend_assumption).collect();
-        match context.symbol_with(&variable.name, &assumptions) {
-            Ok(_) => assumption_labels.push(format!("{}: {:?}", variable.name, variable.assumptions)),
-            Err(error) => return failed(
-                problem_id, operation, input,
-                format!("invalid assumptions for {}: {error}", variable.name),
-                "symbol assumption validation", assumption_labels,
-            ),
+        let mut symbol = context.symbol(&variable.name);
+        for assumption in assumptions {
+            match symbol.assume(assumption) {
+                Ok(updated) => symbol = updated,
+                Err(error) => return failed(
+                    problem_id, operation, input,
+                    format!("invalid assumptions for {}: {error}", variable.name),
+                    "symbol assumption validation", assumption_labels,
+                ),
+            }
         }
+        assumption_labels.push(if variable.assumptions.is_empty() {
+            format!("{}: unconstrained", variable.name)
+        } else {
+            format!("{}: {:?}", variable.name, variable.assumptions)
+        });
     }
 
     match execute_validated(&context, &problem, input.clone(), assumption_labels) {
@@ -181,13 +189,24 @@ fn execute_validated(
         MathGoal::Limit { variable, point, direction } => {
             let symbol = context.symbol(variable);
             let point = parse_expr(context, point)?;
-            let result = match direction {
-                MathLimitDirection::Both => expression.limit(&symbol, &point),
-                MathLimitDirection::Left => expression.limit_left(&symbol, &point),
-                MathLimitDirection::Right => expression.limit_right(&symbol, &point),
-            };
-            let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-            Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic limit engine", assumptions, limitations))
+            if !matches!(direction, MathLimitDirection::Both) {
+                return Ok(failed(
+                    problem_id, operation, input,
+                    "one-sided limits are represented in Math IR but are not yet exposed by this adapter".into(),
+                    "limit capability boundary", assumptions,
+                ));
+            }
+            match expression.try_limit(&symbol, &point) {
+                Ok(result) => {
+                    let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
+                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex two-sided symbolic limit engine", assumptions, limitations))
+                }
+                Err(error) => Ok(failed(
+                    problem_id, operation, input,
+                    format!("limit was not established: {error}"),
+                    "Symplex two-sided symbolic limit engine", assumptions,
+                )),
+            }
         }
         MathGoal::Solve { variable } => {
             let symbol = context.symbol(variable);
@@ -216,7 +235,7 @@ fn execute_validated(
                 } else {
                     expression.subs(&symbol, candidate)
                 };
-                residual.simplify().equals(&context.zero()) == Some(true)
+                residual.simplify().equals(&context.int(0)) == Some(true)
             });
             if !all_candidates_checked {
                 limitations.push("At least one returned root did not pass exact substitution into the original equation.".into());
