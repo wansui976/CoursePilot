@@ -1249,7 +1249,12 @@ pub async fn generate_chapters(
     let transcript = &input.context;
     let req = crate::llm::prompts::chapters_request(model, transcript);
     report(progress, AT_REQUEST, "正在请求模型划分章节");
-    let drafts = complete_parsed(provider, &req, parse_chapters).await?;
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let drafts = complete_parsed(provider, &req, |content| {
+        let parsed = parse_chapters(content)?;
+        validate_chapter_drafts(&parsed, duration_ms)
+    })
+    .await?;
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
@@ -2190,6 +2195,21 @@ mod tests {
         assert_eq!(steps.lock().unwrap().len(), 1, "截断了不重问");
     }
 
+    #[tokio::test]
+    async fn chapters_retry_semantic_time_errors_once() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        let overlapping = r#"[{"title":"A","start_ms":0,"end_ms":4000},
+                            {"title":"B","start_ms":3000,"end_ms":5000}]"#;
+        let valid = r#"[{"title":"A","start_ms":0,"end_ms":3000},
+                      {"title":"B","start_ms":3000,"end_ms":5000}]"#;
+        let provider = scripted(vec![reply(overlapping), reply(valid)]);
+        let count = generate_chapters(&db, &provider, "m", &vid, None).await.unwrap();
+        assert_eq!(count, 2);
+        let titles: Vec<String> = sqlx::query_scalar(
+            "SELECT title FROM chapters WHERE video_id=? ORDER BY order_index"
+        ).bind(&vid).fetch_all(&db.pool).await.unwrap();
+        assert_eq!(titles, vec!["A", "B"]);
+    }
     #[test]
     fn parses_chapters_array() {
         let c = r#"[{"title":"A","summary":"s","start_ms":0,"end_ms":1000}]"#;
