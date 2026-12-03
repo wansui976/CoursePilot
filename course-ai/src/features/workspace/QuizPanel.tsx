@@ -38,8 +38,8 @@ function canonicalFillAnswer(value: string): string {
   return value
     .toLowerCase()
     .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
-    .replace(/　/g, " ")
-    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\[\]{}<>《》*=]+/g, "");
+    .replace(/\u3000/g, " ")
+    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
 }
 
 function answerText(answer: QuizQuestion["answer"], t: (key: string) => string): string {
