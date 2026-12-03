@@ -392,9 +392,13 @@ fn strip_markdown_fence(content: &str) -> &str {
     let Some(after_open) = trimmed.strip_prefix("```") else {
         return trimmed;
     };
-    let Some((_, body)) = after_open.split_once('\n') else {
+    let Some((language, body)) = after_open.split_once('\n') else {
         return trimmed;
     };
+    let language = language.trim().to_ascii_lowercase();
+    if !language.is_empty() && !matches!(language.as_str(), "markdown" | "md" | "text") {
+        return trimmed;
+    }
     body.trim().strip_suffix("```").unwrap_or(body).trim()
 }
 
@@ -2105,6 +2109,8 @@ mod tests {
             normalize_markdown_output("```markdown\n# 主题\n- 子节点\n```", "脑图").unwrap(),
             "# 主题\n- 子节点"
         );
+        let code_block = "```python\nprint(1 + 1)\n```";
+        assert_eq!(normalize_markdown_output(code_block, "笔记").unwrap(), code_block);
         assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
         assert!(normalize_markdown_output("###", "笔记").is_err());
     }
