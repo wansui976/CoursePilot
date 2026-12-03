@@ -2,7 +2,7 @@ use crate::commands::courses::AppState;
 use crate::commands::settings::get_setting;
 use crate::commands::videos::{add_local_video, Video};
 use crate::error::{AppError, AppResult};
-use crate::pipeline::{aliyun_ocr, deepseek_ocr, download, ocr};
+use crate::pipeline::{aliyun_ocr, bilibili_favorites, deepseek_ocr, download, ocr};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
@@ -478,6 +478,47 @@ pub async fn cmd_probe_playlist(
         None
     };
     download::probe_playlist(&url, cookies.as_deref()).await
+}
+
+/// 从应用设置读取 B 站 Cookie 文件并验证登录态。Cookie 文件读取放到 blocking 线程，
+/// 避免磁盘 I/O 占住 Tokio worker；任何失败都明确返回，不把认证失败伪装成空收藏夹。
+async fn bilibili_cookie_header(db: &crate::db::Db) -> AppResult<String> {
+    let raw = get_setting(db, "bilibili_cookies").await?;
+    let cookies = tokio::task::spawn_blocking(move || {
+        crate::pipeline::bilibili_extra::cookie_header_from_setting(raw.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Pipeline(format!("读取 B 站 cookies 失败：{error}")))?
+    .ok_or_else(|| AppError::Config("请先导入有效的 B 站 cookies.txt".into()))?;
+
+    match crate::pipeline::bilibili_extra::bilibili_login_state(&cookies).await {
+        Some(true) => Ok(cookies),
+        Some(false) => Err(AppError::Config(
+            "B 站登录态已失效，请重新导入 cookies.txt".into(),
+        )),
+        None => Err(AppError::Pipeline(
+            "暂时无法验证 B 站登录态，请检查网络后重试".into(),
+        )),
+    }
+}
+
+/// 列出当前登录账号创建的 B 站收藏夹。
+#[tauri::command]
+pub async fn cmd_list_bilibili_favorites(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<bilibili_favorites::FavoriteFolder>> {
+    let cookies = bilibili_cookie_header(&state.db).await?;
+    bilibili_favorites::list_folders(&cookies).await
+}
+
+/// 完整分页读取一个 B 站收藏夹；只返回可导入的视频，并报告失效/非视频条目数。
+#[tauri::command]
+pub async fn cmd_probe_bilibili_favorite(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> AppResult<bilibili_favorites::FavoriteInfo> {
+    let cookies = bilibili_cookie_header(&state.db).await?;
+    bilibili_favorites::list_folder_items(&cookies, &media_id).await
 }
 
 /// 当前 cookies 是否仍是 B站登录态（B站只为登录用户返回 AI 字幕）。
