@@ -385,7 +385,43 @@ fn ensure_not_truncated(resp: &crate::llm::ChatResponse) -> AppResult<()> {
     Ok(())
 }
 
-#[derive(Debug, Serialize, serde::Deserialize)]
+
+/// 剥掉 Markdown 代码围栏。允许模型标注 markdown / md / text 等语言名。
+fn strip_markdown_fence(content: &str) -> &str {
+    let trimmed = content.trim();
+    let Some(after_open) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let Some((_, body)) = after_open.split_once('\n') else {
+        return trimmed;
+    };
+    body.trim().strip_suffix("```").unwrap_or(body).trim()
+}
+
+/// 检查 Markdown 产物是否包含实际内容。失败时调用方不得覆盖上一版结果。
+fn normalize_markdown_output(content: &str, artifact: &str) -> AppResult<String> {
+    let markdown = strip_markdown_fence(content);
+    let meaningful_chars = markdown.chars().filter(|ch| ch.is_alphanumeric()).count();
+    if meaningful_chars < 2 {
+        return Err(AppError::Pipeline(format!(
+            "模型返回的{artifact}为空或内容不足，已保留上一版结果"
+        )));
+    }
+    Ok(markdown.to_string())
+}
+
+/// 统一处理摘要、笔记和脑图：截断检测与内容检查必须发生在任何数据库写入之前。
+async fn complete_markdown(
+    provider: &Provider,
+    req: &crate::llm::ChatRequest,
+    artifact: &str,
+) -> AppResult<String> {
+    let response = provider.complete(req).await?;
+    ensure_not_truncated(&response)?;
+    normalize_markdown_output(&response.content, artifact)
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct ChapterDraft {
     pub title: String,
     #[serde(default)]
