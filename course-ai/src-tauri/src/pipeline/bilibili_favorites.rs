@@ -351,8 +351,8 @@ pub async fn list_folder_items_with_progress<F, C>(
     mut on_progress: F,
 ) -> AppResult<FavoriteInfo>
 where
-    F: FnMut(FavoriteProgress),
-    C: Fn() -> bool,
+    F: FnMut(FavoriteProgress) + Send + 'static,
+    C: Fn() -> bool + Send + 'static,
 {
     let media_id = media_id.trim();
     if media_id.is_empty() || !media_id.bytes().all(|byte| byte.is_ascii_digit()) {
