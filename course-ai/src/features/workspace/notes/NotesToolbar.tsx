@@ -451,7 +451,7 @@ function NoteSizeStepper() {
           title={t("notesToolbar.fontReset")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(null)}
-          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
         >
           {size == null ? t("notesToolbar.fontAuto") : size}
         </button>

@@ -299,7 +299,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onKeyDown}
-                className="h-12 min-w-0 flex-1 bg-transparent font-[var(--font-app)] text-[15px] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
+                className="h-12 min-w-0 flex-1 bg-transparent font-[family-name:var(--font-app)] text-[15px] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
               />
               <kbd className="ca-kbd">Esc</kbd>
             </div>
@@ -330,7 +330,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                     {header && (
                       <div
                         role="presentation"
-                        className="px-2.5 pb-1 pt-2.5 font-[var(--font-display)] text-[12px] font-medium text-[var(--text-muted)]"
+                        className="px-2.5 pb-1 pt-2.5 font-[family-name:var(--font-display)] text-[12px] font-medium text-[var(--text-muted)]"
                       >
                         {t(`palette.group.${entry.group}`)}
                       </div>

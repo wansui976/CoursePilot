@@ -38,7 +38,7 @@ export function ExamsSection({ onOpenCourse }: { onOpenCourse: (courseId: string
             <li key={item.courseId}>
               <button type="button" className={FLAT_ROW} onClick={() => onOpenCourse(item.courseId)}>
                 <div className="flex w-14 flex-none flex-col items-center">
-                  <span className="font-[var(--font-display)] text-[28px] leading-8 text-[var(--text-strong)] [font-variant-numeric:lining-nums]">
+                  <span className="font-[family-name:var(--font-display)] text-[28px] leading-8 text-[var(--text-strong)] [font-variant-numeric:lining-nums]">
                     {item.daysLeft}
                   </span>
                   <span className="text-[12px] text-[var(--text-muted)]">
@@ -50,7 +50,7 @@ export function ExamsSection({ onOpenCourse }: { onOpenCourse: (courseId: string
                     {course.name} · {item.exam.name}
                   </div>
                   <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-                    <span className="font-[var(--font-mono)]">{item.exam.date}</span>
+                    <span className="font-[family-name:var(--font-mono)]">{item.exam.date}</span>
                     {" · "}
                     {plan.remaining === 0
                       ? t("exam.allWatched")

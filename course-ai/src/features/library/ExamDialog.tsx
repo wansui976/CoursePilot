@@ -63,7 +63,7 @@ export function ExamDialog({
           <input
             id={`${id}-date`}
             type="date"
-            className={`${FIELD} font-[var(--font-mono)]`}
+            className={`${FIELD} font-[family-name:var(--font-mono)]`}
             min={today}
             value={date}
             onChange={(event) => setDate(event.target.value)}

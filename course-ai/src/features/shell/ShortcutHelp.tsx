@@ -24,7 +24,7 @@ function Keys({ keys }: { keys: string[] }) {
 function Section({ title, rows }: { title: string; rows: { label: string; keys: string[] }[] }) {
   return (
     <section className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-3 font-[var(--font-display)] text-[15px] font-medium text-[var(--text-strong)] after:h-px after:flex-1 after:bg-[var(--border-faint)]">
+      <h3 className="mb-1 flex items-center gap-3 font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)] after:h-px after:flex-1 after:bg-[var(--border-faint)]">
         {title}
       </h3>
       <ul>

@@ -77,7 +77,7 @@ export function FocusTimerButton({ variant }: { variant: "sidebar" | "rail" }) {
       >
         <Timer className="h-[18px] w-[18px]" />
         {running && (
-          <span className="rail-badge font-[var(--font-mono)]">{Math.ceil(remaining / 60_000)}</span>
+          <span className="rail-badge font-[family-name:var(--font-mono)]">{Math.ceil(remaining / 60_000)}</span>
         )}
       </button>
     ) : (
@@ -93,7 +93,7 @@ export function FocusTimerButton({ variant }: { variant: "sidebar" | "rail" }) {
         <Timer className="ic h-4 w-4" />
         <span className="nm">{running ? phaseLabel : t("focusTimer.title")}</span>
         {running ? (
-          <span className="ca-side-count font-[var(--font-mono)]" aria-hidden="true">
+          <span className="ca-side-count font-[family-name:var(--font-mono)]" aria-hidden="true">
             {formatMs(remaining)}
           </span>
         ) : done.count > 0 ? (
@@ -186,7 +186,7 @@ function MinutesRow({
             aria-checked={value === minutes}
             tabIndex={-1}
             onClick={() => onChange(minutes)}
-            className={`ca-hit-expand min-h-7 flex-1 rounded-[var(--r-xs)] font-[var(--font-mono)] text-[12px] transition-colors ${
+            className={`ca-hit-expand min-h-7 flex-1 rounded-[var(--r-xs)] font-[family-name:var(--font-mono)] text-[12px] transition-colors ${
               value === minutes
                 ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"

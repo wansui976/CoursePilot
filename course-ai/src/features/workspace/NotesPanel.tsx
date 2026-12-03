@@ -79,7 +79,7 @@ function NoteWordCount({ editor }: { editor: Editor | null }) {
   if (count === 0) return null;
   return (
     <span
-      className="ca-notes-wordcount flex-none font-[var(--font-mono)] text-xs text-[var(--text-faint)]"
+      className="ca-notes-wordcount flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]"
       title={t("notes.readingTime", { count: readingMinutes(count) })}
     >
       {t("notes.wordCount", { count, formatted: count.toLocaleString() })}
