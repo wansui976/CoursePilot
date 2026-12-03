@@ -515,21 +515,6 @@ fn non_empty_string(value: Option<&serde_json::Value>) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-fn string_list(value: &serde_json::Value) -> Vec<String> {
-    match value {
-        serde_json::Value::Array(items) => items
-            .iter()
-            .filter_map(|item| non_empty_string(Some(item)))
-            .collect(),
-        _ => non_empty_string(Some(value)).into_iter().collect(),
-    }
-}
-
-/// 把一条原始 JSON 校验成一道题；形状不对返回 None（调用方丢掉这一条）。
-///
-/// 为什么要逐条校验：以前只看「顶层是不是数组」，`[{}]`、`stem: null`、
-/// options 写成字符串这些全都能落库，前端直接当成合法题目渲染——`options.map`
-/// 在字符串上就是 TypeError，整个出题面板白屏。模型输出不可信，这一层必须挡住。
 /// 解析字符串或字符串数组；数组里只要有空值/非字符串就整体拒绝。
 fn strict_string_list(value: &serde_json::Value) -> Option<Vec<String>> {
     match value {
@@ -2110,6 +2095,15 @@ mod tests {
     }
 
     #[test]
+    fn markdown_artifacts_strip_language_fences_and_reject_empty_content() {
+        assert_eq!(
+            normalize_markdown_output("```markdown\n# 主题\n- 子节点\n```", "脑图").unwrap(),
+            "# 主题\n- 子节点"
+        );
+        assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
+        assert!(normalize_markdown_output("###", "笔记").is_err());
+    }
+    #[test]
     fn repairs_broken_numbers_outside_strings() {
         // 线上见过「json error: invalid number」：前导零、+号、全角、mm:ss 写进 *_ms。
         let raw = "[{\"title\":\"第012讲 12:30 开始\",\"summary\":\"s\",\"start_ms\":012000,\"end_ms\":+30000},\n\
@@ -2205,6 +2199,39 @@ mod tests {
     }
 
     #[test]
+    fn chapter_validation_sorts_and_rejects_invalid_time_ranges() {
+        let unordered = vec![
+            ChapterDraft { title: "后半段".into(), summary: String::new(), start_ms: 2_000, end_ms: 4_000 },
+            ChapterDraft { title: "前半段".into(), summary: String::new(), start_ms: 0, end_ms: 2_000 },
+        ];
+        let sorted = validate_chapter_drafts(&unordered, Some(4_000)).unwrap();
+        assert_eq!(
+            sorted.iter().map(|item| item.title.as_str()).collect::<Vec<_>>(),
+            vec!["前半段", "后半段"]
+        );
+
+        let overlap = vec![
+            ChapterDraft { title: "A".into(), summary: String::new(), start_ms: 0, end_ms: 2_500 },
+            ChapterDraft { title: "B".into(), summary: String::new(), start_ms: 2_000, end_ms: 3_000 },
+        ];
+        assert!(validate_chapter_drafts(&overlap, Some(4_000)).is_err());
+
+        let invalid_range = vec![ChapterDraft {
+            title: "反向时间".into(), summary: String::new(), start_ms: 3_000, end_ms: 2_000,
+        }];
+        assert!(validate_chapter_drafts(&invalid_range, None).is_err());
+
+        let out_of_bounds = vec![ChapterDraft {
+            title: "超出时长".into(), summary: String::new(), start_ms: 3_000, end_ms: 4_001,
+        }];
+        assert!(validate_chapter_drafts(&out_of_bounds, Some(4_000)).is_err());
+
+        let blank_title = vec![ChapterDraft {
+            title: "  ".into(), summary: String::new(), start_ms: 0, end_ms: 1_000,
+        }];
+        assert!(validate_chapter_drafts(&blank_title, None).is_err());
+    }
+    #[test]
     fn validates_quiz_array() {
         assert!(validate_quiz_json(r#"{"not":"array"}"#).is_err());
         // 以前这条是 ok 的：只看顶层是不是数组，缺字段的题照样落库，
@@ -2221,17 +2248,17 @@ mod tests {
             {"type":"single","stem":"只有一个选项","options":["a"],"answer":"a"},
             {"type":"single","stem":"没有答案","options":["a","b"]},
             {"type":"魔法","stem":"题型不认识","options":["a","b"],"answer":"a"},
-            {"type":"single","stem":"好题","options":["a","b"],"answer":"a","ref_ms":1200}
+            {"type":"single","stem":"好题一","options":["a","b"],"answer":"a","ref_ms":1200},
+            {"type":"single","stem":"好题二","options":["c","d"],"answer":"d","ref_ms":1300},
+            {"type":"judge","stem":"好题三","answer":true}
         ]"#;
         let out = validate_quiz_json(raw).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
         let items = parsed.as_array().unwrap();
-        // 六条坏题全丢掉，只留下唯一一道形状合法的。
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0]["stem"], "好题");
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0]["stem"], "好题一");
         assert_eq!(items[0]["ref_ms"], 1200);
     }
-
     #[test]
     fn correction_and_short_answer_questions_are_kept_with_their_key_points() {
         let raw = r#"[
@@ -2290,17 +2317,56 @@ mod tests {
     #[test]
     fn multi_answers_are_always_a_list_and_single_always_one_string() {
         let out = validate_quiz_json(
-            r#"[{"type":"multi","stem":"多选","options":["a","b","c"],"answer":"a"},
-                {"type":"single","stem":"单选","options":["a","b"],"answer":["b","c"]}]"#,
-        )
-        .unwrap();
+            r#"[{"type":"multi","stem":"多选","options":["a","b","c"],"answer":["a","c"]},
+                {"type":"single","stem":"单选","options":["a","b"],"answer":["b"]}]"#,
+        ).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
-        // 多选答案即便只有一个也是数组，前端不必再判断类型。
-        assert!(parsed[0]["answer"].is_array());
-        // 单选给了多个答案取第一个，别为这个把整道题丢了。
+        assert_eq!(parsed[0]["answer"], serde_json::json!(["a", "c"]));
         assert_eq!(parsed[1]["answer"], "b");
     }
+    #[test]
+    fn selection_answers_must_match_unique_options() {
+        let invalid = [
+            r#"[{"type":"single","stem":"未知答案","options":["a","b"],"answer":"c"}]"#,
+            r#"[{"type":"single","stem":"多个答案","options":["a","b"],"answer":["a","b"]}]"#,
+            r#"[{"type":"single","stem":"重复选项","options":["a","a"],"answer":"a"}]"#,
+            r#"[{"type":"multi","stem":"多选少于两项","options":["a","b"],"answer":["a"]}]"#,
+            r#"[{"type":"multi","stem":"答案不在选项","options":["a","b","c"],"answer":["a","d"]}]"#,
+            r#"[{"type":"multi","stem":"重复答案","options":["a","b","c"],"answer":["a","a"]}]"#,
+        ];
+        for raw in invalid {
+            assert!(validate_quiz(raw).is_err(), "should reject: {raw}");
+        }
+        let valid = r#"[{"type":"multi","stem":"有效多选","options":["a","b","c"],"answer":["a","c"]}]"#;
+        assert_eq!(validate_quiz(valid).unwrap().len(), 1);
+    }
 
+    #[test]
+    fn generated_quiz_requires_minimum_count_and_valid_ratio() {
+        let three_valid = r#"[{"type":"judge","stem":"a","answer":true},
+                              {"type":"judge","stem":"b","answer":false},
+                              {"type":"judge","stem":"c","answer":true}]"#;
+        assert!(validate_quiz_for_generation(three_valid, None).is_ok());
+        assert!(validate_quiz_for_generation(
+            r#"[{"type":"judge","stem":"a","answer":true},{"type":"judge","stem":"b","answer":false}]"#,
+            None
+        ).is_err());
+        let too_many_dropped = r#"[{"type":"judge","stem":"a","answer":true},
+                                   {"type":"judge","stem":"b","answer":false},
+                                   {"type":"judge","stem":"c","answer":true},{},{}]"#;
+        assert!(validate_quiz_for_generation(too_many_dropped, None).is_err());
+    }
+
+    #[test]
+    fn quiz_reference_timestamp_must_fit_known_video_duration() {
+        let raw = r#"[{"type":"judge","stem":"有引用","answer":true,"ref_ms":1001}]"#;
+        assert!(parse_and_validate_quiz(raw, Some(1_000)).is_err());
+        assert!(validate_quiz(raw).is_ok(), "未知视频时长时保留非负时间戳");
+        let valid = r#"[{"type":"judge","stem":"时间有效","answer":true,"ref_ms":1000},
+                       {"type":"judge","stem":"二","answer":true},
+                       {"type":"judge","stem":"三","answer":false}]"#;
+        assert!(validate_quiz_for_generation(valid, Some(1_000)).is_ok());
+    }
     #[test]
     fn quiz_and_chapters_tolerate_unescaped_latex_backslashes() {
         // 题干里含未转义的 LaTeX 反斜杠，严格 JSON 会失败，宽松解析应修复。
@@ -2361,6 +2427,24 @@ mod tests {
         assert_eq!(titles, vec!["old"]);
     }
 
+    #[tokio::test]
+    async fn invalid_chapter_replacement_keeps_existing_chapters() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        sqlx::query("UPDATE videos SET duration_ms=5000 WHERE id=?")
+            .bind(&vid).execute(&db.pool).await.unwrap();
+        let old = vec![ChapterDraft {
+            title: "old".into(), summary: "kept".into(), start_ms: 0, end_ms: 1_000,
+        }];
+        store_chapters(&db, &vid, &old).await.unwrap();
+        let invalid = vec![ChapterDraft {
+            title: "超出视频时长".into(), summary: String::new(), start_ms: 1_000, end_ms: 6_000,
+        }];
+        assert!(store_chapters(&db, &vid, &invalid).await.is_err());
+        let titles: Vec<String> = sqlx::query_scalar(
+            "SELECT title FROM chapters WHERE video_id=? ORDER BY order_index"
+        ).bind(&vid).fetch_all(&db.pool).await.unwrap();
+        assert_eq!(titles, vec!["old"]);
+    }
     #[tokio::test]
     async fn chapter_replacement_rolls_back_when_an_insert_fails() {
         let (db, vid, _d) = seed_video_with_transcript().await;
@@ -2526,7 +2610,9 @@ mod tests {
         generate_quiz(
             &db,
             &Provider::Mock {
-                canned: r#"[{"type":"judge","stem":"q","answer":true}]"#.into(),
+                canned: r#"[{"type":"judge","stem":"q1","answer":true},
+                            {"type":"judge","stem":"q2","answer":false},
+                            {"type":"judge","stem":"q3","answer":true}]"#.into(),
             },
             "m",
             &vid,
@@ -2576,6 +2662,39 @@ mod tests {
         assert!(n.0.contains("要点"));
     }
 
+    #[tokio::test]
+    async fn invalid_markdown_generation_preserves_existing_artifacts() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        sqlx::query("INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)")
+            .bind(&vid).bind("# 旧摘要").bind(1_i64).execute(&db.pool).await.unwrap();
+        sqlx::query("INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)")
+            .bind(&vid).bind("# 旧脑图\n- 保留").bind(1_i64).execute(&db.pool).await.unwrap();
+        sqlx::query("INSERT INTO notes(video_id,content_md,ai_generated_at) VALUES (?,?,?)")
+            .bind(&vid).bind("# 旧笔记").bind(1_i64).execute(&db.pool).await.unwrap();
+
+        let truncated = crate::llm::ChatResponse {
+            content: "# 新摘要".into(),
+            truncated: true,
+            ..Default::default()
+        };
+        let error = generate_summary(&db, &scripted(vec![truncated]), "m", &vid, None)
+            .await.unwrap_err();
+        assert!(matches!(error, AppError::Permanent(_)));
+
+        let blank = Provider::Mock { canned: "```markdown\n  \n```".into() };
+        assert!(generate_mindmap(&db, &blank, "m", &vid, None).await.is_err());
+        assert!(generate_notes(&db, &blank, "m", &vid, None).await.is_err());
+
+        let summary: (String,) = sqlx::query_as("SELECT content_md FROM summaries WHERE video_id=?")
+            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+        let mindmap: (String,) = sqlx::query_as("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+        let notes: (String,) = sqlx::query_as("SELECT content_md FROM notes WHERE video_id=?")
+            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(summary.0, "# 旧摘要");
+        assert_eq!(mindmap.0, "# 旧脑图\n- 保留");
+        assert_eq!(notes.0, "# 旧笔记");
+    }
     #[tokio::test]
     async fn regenerating_notes_clears_user_edited_json() {
         let (db, vid, _d) = seed_video_with_transcript().await;
