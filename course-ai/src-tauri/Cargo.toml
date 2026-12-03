@@ -25,6 +25,8 @@ futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "multipart"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Pin the pre-1.0 CAS API behind CoursePilot adapters; upgrade only with full golden-test review.
+symplex = "=0.60.1"
 sha2 = "0.10"
 sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate", "macros", "chrono"] }
 tauri = { version = "2", features = [] }
