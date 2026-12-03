@@ -2,6 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  BilibiliFavoriteFolder,
+  BilibiliFavoriteInfo,
   CleanupResult,
   ExplanationResult,
   PlaylistInfo,
@@ -209,6 +211,12 @@ export const tools = {
   // 扁平枚举播放列表/合集（不下载正片），得到各集清单。
   probePlaylist: (url: string): Promise<PlaylistInfo> =>
     invoke("cmd_probe_playlist", { url }),
+  /** 列出当前登录账号创建的收藏夹。 */
+  listBilibiliFavorites: (): Promise<BilibiliFavoriteFolder[]> =>
+    invoke("cmd_list_bilibili_favorites"),
+  /** 完整分页读取指定收藏夹；失效/非视频条目由 skipped_count 汇报。 */
+  probeBilibiliFavorite: (mediaId: string): Promise<BilibiliFavoriteInfo> =>
+    invoke("cmd_probe_bilibili_favorite", { mediaId }),
   setBilibiliCookies: (filePath: string): Promise<void> =>
     invoke("cmd_set_bilibili_cookies", { filePath }),
   hasBilibiliCookies: (): Promise<boolean> =>
