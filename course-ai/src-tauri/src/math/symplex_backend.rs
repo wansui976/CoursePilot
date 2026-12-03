@@ -561,4 +561,103 @@ mod tests {
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert!(result.output.as_deref().unwrap_or_default().starts_with("3.14159"));
     }
+
+    #[test]
+    fn definite_integral_returns_exact_rational_result() {
+        let result = execute(problem(
+            power(symbol("x"), integer("2")),
+            MathGoal::DefiniteIntegrate {
+                variable: "x".into(),
+                lower: integer("0"),
+                upper: integer("1"),
+            },
+        ));
+        assert!(matches!(result.status, MathStatus::PartiallyVerified));
+        assert_eq!(result.output.as_deref(), Some("1/3"));
+    }
+
+    #[test]
+    fn removable_singularity_limit_is_computed_symbolically() {
+        let expression = MathExpr::Multiply {
+            factors: vec![
+                function("sin", symbol("x")),
+                power(symbol("x"), integer("-1")),
+            ],
+        };
+        let result = execute(problem(
+            expression,
+            MathGoal::Limit {
+                variable: "x".into(),
+                point: integer("0"),
+                direction: MathLimitDirection::Both,
+            },
+        ));
+        assert!(matches!(result.status, MathStatus::PartiallyVerified));
+        assert_eq!(result.output.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn substitutions_are_exact_before_decimal_evaluation() {
+        let mut substitutions = std::collections::BTreeMap::new();
+        substitutions.insert("x".into(), integer("3"));
+        let result = execute(problem(
+            power(symbol("x"), integer("2")),
+            MathGoal::SubstituteAndEvaluate { substitutions, digits: 16 },
+        ));
+        assert!(matches!(result.status, MathStatus::PartiallyVerified));
+        assert_eq!(result.output.as_deref(), Some("9"));
+    }
+
+    #[test]
+    fn equation_target_is_solved_as_lhs_equals_rhs() {
+        let p = MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: None,
+            target: MathTarget::Equation {
+                lhs: power(symbol("x"), integer("2")),
+                relation: MathRelation::Equal,
+                rhs: integer("4"),
+            },
+            goal: MathGoal::Solve { variable: "x".into() },
+            variables: vec![MathVariable { name: "x".into(), assumptions: vec![MathAssumption::Real] }],
+            source: None,
+        };
+        let result = execute(p);
+        assert!(matches!(result.status, MathStatus::PartiallyVerified));
+        assert!(result.output.as_deref().unwrap_or_default().contains("-2"));
+        assert!(result.output.as_deref().unwrap_or_default().contains("2"));
+    }
+
+    #[test]
+    fn one_sided_limit_is_not_silently_treated_as_two_sided() {
+        let result = execute(problem(
+            power(symbol("x"), integer("-1")),
+            MathGoal::Limit {
+                variable: "x".into(),
+                point: integer("0"),
+                direction: MathLimitDirection::Right,
+            },
+        ));
+        assert!(matches!(result.status, MathStatus::Unverified));
+        assert!(result.error.as_deref().unwrap_or_default().contains("one-sided"));
+    }
+
+    #[test]
+    fn contradictory_symbol_assumptions_are_rejected_without_panicking() {
+        let p = MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: None,
+            target: MathTarget::Expression { expression: symbol("x") },
+            goal: MathGoal::Simplify,
+            variables: vec![MathVariable {
+                name: "x".into(),
+                assumptions: vec![MathAssumption::Positive, MathAssumption::Negative],
+            }],
+            source: None,
+        };
+        let result = execute(p);
+        assert!(matches!(result.status, MathStatus::Unverified));
+        assert!(result.error.is_some());
+    }
+
 }
