@@ -907,3 +907,24 @@ pub fn visible_tool_name(call: &ToolCall) -> String {
         .map(|inner| inner.name)
         .unwrap_or_else(|_| call.name.clone())
 }
+
+
+#[cfg(test)]
+mod math_tool_tests {
+    use super::*;
+
+    #[test]
+    fn math_compute_is_a_core_read_only_tool_with_versioned_ir_schema() {
+        assert!(CORE_TOOLS.contains(&"math_compute"));
+        assert_eq!(tool_effect("math_compute"), Some(ToolEffect::ReadOnly));
+        let spec = all_tool_specs()
+            .into_iter()
+            .find(|candidate| candidate.name == "math_compute")
+            .expect("math_compute tool spec must exist");
+        assert_eq!(spec.parameters["properties"]["schema_version"]["const"], 1);
+        assert_eq!(
+            spec.parameters["properties"]["target"]["oneOf"][0]["properties"]["expression"]["properties"]["node"]["const"],
+            "source"
+        );
+    }
+}
