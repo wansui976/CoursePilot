@@ -570,11 +570,12 @@ pub async fn cmd_start_bilibili_favorite_probe(
     tauri::async_runtime::spawn(async move {
         let progress_app = app.clone();
         let progress_event = event_name.clone();
+        let cancel_for_scan = task_cancel.clone();
         let result = bilibili_favorites::list_folder_items_with_progress(
             &cookies,
             &media_id,
-            || task_cancel.load(Ordering::SeqCst),
-            |progress| {
+            move || cancel_for_scan.load(Ordering::SeqCst),
+            move |progress| {
                 let _ = progress_app.emit(
                     &progress_event,
                     BilibiliFavoriteProbeEvent::Progress {
