@@ -136,6 +136,8 @@ pub enum MathExpr {
     Integer { value: String },
     Rational { numerator: String, denominator: String },
     Decimal { value: String },
+    /// Restricted plain-math source accepted by the backend parser; no code or attribute syntax.
+    Source { expression: String },
     Symbol { name: String },
     Constant { name: MathConstant },
     Negate { operand: Box<MathExpr> },
@@ -165,6 +167,7 @@ impl MathExpr {
                 Ok(())
             }
             Self::Decimal { value } => validate_decimal(value),
+            Self::Source { expression } => validate_math_source(expression),
             Self::Symbol { name } => validate_identifier(name),
             Self::Constant { .. } => Ok(()),
             Self::Negate { operand } => operand.validate(nodes, depth + 1),
@@ -246,6 +249,10 @@ impl MathExpr {
             Self::Decimal { value } => {
                 validate_decimal(value)?;
                 output.push_str(value);
+            }
+            Self::Source { expression } => {
+                validate_math_source(expression)?;
+                output.push_str(expression);
             }
             Self::Symbol { name } => {
                 validate_identifier(name)?;
@@ -523,6 +530,21 @@ pub fn validate_identifier(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_math_source(expression: &str) -> Result<(), String> {
+    if expression.trim().is_empty() || expression.len() > MAX_EXPRESSION_SOURCE_CHARS {
+        return Err(format!("math source must contain 1 to {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+    }
+    for character in expression.chars() {
+        if !(character.is_ascii_alphanumeric()
+            || character.is_ascii_whitespace()
+            || matches!(character, '+' | '-' | '*' | '/' | '^' | '(' | ')' | '.' | ',' | '_' | '!'))
+        {
+            return Err(format!("unsupported character in math source: {character}"));
+        }
+    }
+    Ok(())
+}
+
 fn validate_integer(value: &str) -> Result<(), String> {
     let digits = if value.starts_with('+') || value.starts_with('-') { &value[1..] } else { value };
     if digits.is_empty() || digits.len() > 128 || !digits.chars().all(|c| c.is_ascii_digit()) {
@@ -599,6 +621,14 @@ mod tests {
         let valid = MathExpr::Rational { numerator: "-3".into(), denominator: "7".into() };
         assert_eq!(valid.to_symplex_source().unwrap(), "(-3)/(7)");
         let invalid = MathExpr::Rational { numerator: "1".into(), denominator: "-0".into() };
+        assert!(invalid.to_symplex_source().is_err());
+    }
+
+    #[test]
+    fn restricted_math_source_accepts_expressions_but_rejects_code() {
+        let valid = MathExpr::Source { expression: "sin(x^2) + 2*x".into() };
+        assert_eq!(valid.to_symplex_source().unwrap(), "sin(x^2) + 2*x");
+        let invalid = MathExpr::Source { expression: "x; std::process::exit(0)".into() };
         assert!(invalid.to_symplex_source().is_err());
     }
 
