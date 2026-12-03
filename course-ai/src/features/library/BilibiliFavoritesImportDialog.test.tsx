@@ -169,6 +169,76 @@ describe("BilibiliFavoritesImportDialog", () => {
     ]));
   });
 
+  it("shows live pagination progress while a large favorite folder is loading", async () => {
+    let finish!: (info: {
+      folder_id: string;
+      title: string;
+      total_count: number;
+      skipped_count: number;
+      items: {
+        bvid: string;
+        url: string;
+        title: string;
+        uploader: string | null;
+        duration_ms: number | null;
+        page_count: number;
+        fav_time: number | null;
+      }[];
+    }) => void;
+    mockIpc.tools.probeBilibiliFavorite.mockImplementation((_mediaId, onProgress) => {
+      onProgress({
+        type: "progress",
+        page: 3,
+        fetched_count: 40,
+        total_count: 120,
+        skipped_count: 2,
+        has_more: true,
+      });
+      return new Promise((resolve) => { finish = resolve; });
+    });
+
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
+
+    expect(await screen.findByText("已读取 40 / 120 条（第 3 页）")).toBeInTheDocument();
+    expect(screen.getByText("已跳过 2 条失效或非视频资源")).toBeInTheDocument();
+
+    finish({
+      folder_id: "10001",
+      title: "学习收藏夹",
+      total_count: 1,
+      skipped_count: 0,
+      items: [{
+        bvid: "BV1Et411j72N",
+        url: "https://www.bilibili.com/video/BV1Et411j72N",
+        title: "第一讲",
+        uploader: null,
+        duration_ms: null,
+        page_count: 1,
+        fav_time: null,
+      }],
+    });
+    expect(await screen.findByText("第一讲")).toBeInTheDocument();
+  });
+
+  it("cancels an in-progress favorite scan without showing a false empty result", async () => {
+    let signal!: AbortSignal;
+    mockIpc.tools.probeBilibiliFavorite.mockImplementation((_mediaId, _onProgress, abortSignal) => {
+      signal = abortSignal;
+      return new Promise((_resolve, reject) => {
+        abortSignal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      });
+    });
+
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消读取" }));
+
+    await waitFor(() => expect(signal.aborted).toBe(true));
+    expect(await screen.findByRole("button", { name: /学习收藏夹/ })).toBeInTheDocument();
+    expect(screen.queryByText(/cancelled/i)).not.toBeInTheDocument();
+  });
+
   it("shows the cookie import step when no Bilibili cookies are configured", async () => {
     mockIpc.tools.hasBilibiliCookies.mockResolvedValue(false);
     renderDialog();
