@@ -968,18 +968,17 @@ async fn generate_review_appendix(
     }
     if cancel.load(Ordering::SeqCst) { return Ok(false); }
     let wrapup = appendix_wrapup_request(model, course_name, &rows, &combined);
-    match crate::pipeline::ai::complete_parsed(
+    let mut summary: ReviewAppendix = match crate::pipeline::ai::complete_parsed(
         provider, &wrapup, crate::pipeline::ai::parse_lenient_json,
     ).await {
-        Ok(mut summary) => {
-            combined.overview = std::mem::take(&mut summary.overview);
-            combined.usage_guide = std::mem::take(&mut summary.usage_guide);
-        }
+        Ok(value) => value,
         Err(error) => {
             store_appendix_error(db, course_id, &error.to_string()).await?;
             return Ok(false);
         }
-    }
+    };
+    combined.overview = std::mem::take(&mut summary.overview);
+    combined.usage_guide = std::mem::take(&mut summary.usage_guide);
     if cancel.load(Ordering::SeqCst) { return Ok(false); }
     let appendix = normalize_appendix(combined);
     if appendix.overview.is_empty() && appendix.formula_sheet.is_empty()
