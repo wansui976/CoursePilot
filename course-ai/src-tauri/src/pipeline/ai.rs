@@ -683,27 +683,87 @@ pub fn validate_quiz_json(content: &str) -> AppResult<String> {
     serde_json::to_string(&validate_quiz(content)?).map_err(AppError::Json)
 }
 
-pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
+async fn load_video_duration_ms(db: &Db, video_id: &str) -> AppResult<Option<i64>> {
+    let row: Option<(Option<i64>,)> =
+        sqlx::query_as("SELECT duration_ms FROM videos WHERE id=?")
+            .bind(video_id)
+            .fetch_optional(&db.pool)
+            .await?;
+    row.map(|(duration_ms,)| duration_ms)
+        .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))
+}
+
+/// 校验并按时间排序章节。无效结果在删除旧章节之前被拒绝。
+fn validate_chapter_drafts(
+    drafts: &[ChapterDraft],
+    duration_ms: Option<i64>,
+) -> AppResult<Vec<ChapterDraft>> {
     if drafts.is_empty() {
-        return Err(AppError::Pipeline(
-            "refusing to replace chapters with an empty result".into(),
-        ));
+        return Err(AppError::Pipeline("章节结果为空，已保留上一版章节".into()));
     }
+    if drafts.len() > 200 {
+        return Err(AppError::Pipeline("章节数量超过安全上限（200），已保留上一版章节".into()));
+    }
+
+    let duration_ms = duration_ms.filter(|duration| *duration > 0);
+    let mut normalized: Vec<ChapterDraft> = drafts
+        .iter()
+        .map(|draft| ChapterDraft {
+            title: draft.title.trim().to_string(),
+            summary: draft.summary.trim().to_string(),
+            start_ms: draft.start_ms,
+            end_ms: draft.end_ms,
+        })
+        .collect();
+
+    for (index, draft) in normalized.iter().enumerate() {
+        if draft.title.is_empty() {
+            return Err(AppError::Pipeline(format!("第 {} 个章节标题为空", index + 1)));
+        }
+        if draft.start_ms < 0 || draft.end_ms <= draft.start_ms {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」的时间范围无效：{}–{} ms",
+                draft.title, draft.start_ms, draft.end_ms
+            )));
+        }
+        if duration_ms.is_some_and(|duration| draft.end_ms > duration) {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」超出视频时长，已保留上一版章节",
+                draft.title
+            )));
+        }
+    }
+
+    normalized.sort_by_key(|draft| draft.start_ms);
+    for pair in normalized.windows(2) {
+        if pair[1].start_ms < pair[0].end_ms {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」与「{}」时间重叠，已保留上一版章节",
+                pair[0].title, pair[1].title
+            )));
+        }
+    }
+    Ok(normalized)
+}
+
+pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let drafts = validate_chapter_drafts(drafts, duration_ms)?;
     let mut tx = db.begin_write().await?;
     sqlx::query("DELETE FROM chapters WHERE video_id=?")
         .bind(video_id)
         .execute(&mut *tx)
         .await?;
-    for (idx, d) in drafts.iter().enumerate() {
+    for (idx, draft) in drafts.iter().enumerate() {
         sqlx::query(
             "INSERT INTO chapters(video_id,title,summary,start_ms,end_ms,order_index)
              VALUES (?,?,?,?,?,?)",
         )
         .bind(video_id)
-        .bind(&d.title)
-        .bind(&d.summary)
-        .bind(d.start_ms)
-        .bind(d.end_ms)
+        .bind(&draft.title)
+        .bind(&draft.summary)
+        .bind(draft.start_ms)
+        .bind(draft.end_ms)
         .bind(idx as i64)
         .execute(&mut *tx)
         .await?;
@@ -1242,7 +1302,11 @@ pub async fn generate_quiz_with(
     let transcript = &input.context;
     let req = crate::llm::prompts::quiz_request(model, transcript, prefs.style.id(), &prefs.extra);
     report(progress, AT_REQUEST, "正在请求模型出题");
-    let fresh = complete_parsed(provider, &req, validate_quiz).await?;
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let fresh = complete_parsed(provider, &req, |content| {
+        validate_quiz_for_generation(content, duration_ms)
+    })
+    .await?;
     report(progress, AT_PARSE, "校验题目");
     report(progress, AT_STORE, "写入题库");
     let now = chrono::Utc::now().timestamp_millis();
@@ -1282,9 +1346,8 @@ pub async fn generate_mindmap(
     let transcript = &input.context;
     let req = crate::llm::prompts::mindmap_request(model, transcript);
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
-    let md = strip_code_fence(&md).to_string();
     sqlx::query(
         "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
@@ -1312,9 +1375,8 @@ pub async fn generate_summary(
     let transcript = &input.context;
     let req = crate::llm::prompts::summary_request(model, transcript);
     report(progress, AT_REQUEST, "正在请求模型写摘要");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "摘要").await?;
     report(progress, AT_STORE, "写入摘要");
-    let md = strip_code_fence(&md).to_string();
     sqlx::query(
         "INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET content_md=excluded.content_md, generated_at=excluded.generated_at",
@@ -1426,9 +1488,8 @@ pub async fn generate_notes(
     let transcript = &input.context;
     let req = crate::llm::prompts::notes_request(model, transcript);
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "笔记").await?;
     report(progress, AT_STORE, "写入笔记");
-    let md = strip_code_fence(&md).to_string();
     let now = chrono::Utc::now().timestamp_millis();
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md
     //（cmd_get_notes 优先返回 content_json），表现为「点了生成却没变化」。
