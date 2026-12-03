@@ -13,6 +13,9 @@ const LEGACY_SECRET_KEYS: &[&str] = &[
     "dashscope_api_key",
     "volcengine_asr_access_token",
     "aliyun_ocr_access_key_secret",
+    // 局域网共享的 TLS 私钥与访问口令：旧版本直接存在同名设置里。
+    "lan_share_key",
+    "lan_share_token",
 ];
 
 /// 这个键是否装着凭证。
@@ -134,6 +137,10 @@ mod tests {
         assert!(is_secret_key("dashscope_api_key"));
         assert!(is_secret_key("volcengine_asr_access_token"));
         assert!(is_secret_key("aliyun_ocr_access_key_secret"));
+        assert!(is_secret_key("lan_share_key"));
+        assert!(is_secret_key("lan_share_token"));
+        // 证书是公开材料，设置页照常可读。
+        assert!(!is_secret_key("lan_share_cert"));
 
         // 设置页真正要读写的那些不能被误伤：AccessKey ID、AppID 是标识不是密钥，
         // 少了它们「已配置」的判断和 ASR 请求都会散架。

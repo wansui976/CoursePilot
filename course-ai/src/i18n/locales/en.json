@@ -1820,7 +1820,7 @@
     "enumerate": "List episodes",
     "cookieExpired": "Bilibili login may have expired (<b>HTTP 412</b> etc.), please re-export cookies.txt and import again.",
     "cookieNeeded": "Episode listing and high quality usually require login — please import cookies.txt first.",
-    "chromeExtension": "Install Chrome extension <b class=\"text-[var(--text-strong)]\">Get cookies.txt LOCALLY</b>",
+    "chromeExtension": "Install Chrome extension <b>Get cookies.txt LOCALLY</b>",
     "cookieStep1": "Log in to bilibili.com, click the extension icon to export cookies.txt",
     "cookieStep2": "Come back here and select the exported cookies.txt",
     "back": "Back",

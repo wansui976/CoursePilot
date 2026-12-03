@@ -1815,7 +1815,7 @@
     "enumerate": "枚举各集",
     "cookieExpired": "B站登录态可能已失效（<b>HTTP 412</b> 等），需要重新导出 cookies.txt 再导入。",
     "cookieNeeded": "合集枚举与高清晰度通常需要登录态，请先导入 cookies.txt。",
-    "chromeExtension": "Chrome 安装扩展 <b class=\"text-[var(--text-strong)]\">Get cookies.txt LOCALLY</b>",
+    "chromeExtension": "Chrome 安装扩展 <b>Get cookies.txt LOCALLY</b>",
     "cookieStep1": "登录 bilibili.com，点扩展图标导出 cookies.txt",
     "cookieStep2": "回到这里选择刚导出的 cookies.txt",
     "back": "返回",

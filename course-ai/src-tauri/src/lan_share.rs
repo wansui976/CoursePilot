@@ -231,10 +231,10 @@ async fn keys(db: &Db) -> AppResult<Keys> {
         get_setting(db, SETTING_CERT)
             .await?
             .and_then(|value| b64.decode(value).ok()),
-        get_setting(db, SETTING_KEY)
+        secret(db, SETTING_KEY)
             .await?
             .and_then(|value| b64.decode(value).ok()),
-        get_setting(db, SETTING_TOKEN)
+        secret(db, SETTING_TOKEN)
             .await?
             .filter(|value| value.len() >= 32),
     );
@@ -257,9 +257,26 @@ async fn keys(db: &Db) -> AppResult<Keys> {
         ),
     };
     set_setting(db, SETTING_CERT, &b64.encode(&keys.cert_der)).await?;
-    set_setting(db, SETTING_KEY, &b64.encode(&keys.key_der)).await?;
-    set_setting(db, SETTING_TOKEN, &keys.token).await?;
+    // 证书是公开材料，留在设置表；私钥和口令走凭证存储（系统钥匙串，写不进才退回表里）。
+    crate::llm::keychain::set_secret(db, SETTING_KEY, &b64.encode(&keys.key_der)).await?;
+    crate::llm::keychain::set_secret(db, SETTING_TOKEN, &keys.token).await?;
     Ok(keys)
+}
+
+/// 读私钥 / 口令。旧版本把明文直接存在同名设置里：读到就搬进凭证存储、清掉明文，
+/// 不然它会一直跟着数据库进备份。
+async fn secret(db: &Db, name: &str) -> AppResult<Option<String>> {
+    if let Some(value) = crate::llm::keychain::get_secret(db, name).await? {
+        return Ok(Some(value));
+    }
+    let legacy = get_setting(db, name)
+        .await?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if let Some(value) = &legacy {
+        crate::llm::keychain::set_secret(db, name, value).await?;
+    }
+    Ok(legacy)
 }
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
@@ -1700,6 +1717,41 @@ mod tests {
     /// `COURSEPILOT_DAV_URL=http://127.0.0.1:18080/dav/ COURSEPILOT_DAV_USER=me COURSEPILOT_DAV_PASSWORD=secret \
     ///  COURSEPILOT_VIDEO=/path/to.mp4 COURSEPILOT_EXTRA_ADDR=10.0.2.2 cargo test --lib lan_pc_for_manual_test -- --ignored --nocapture`
     /// `COURSEPILOT_EXTRA_ADDR` 会加进公布的地址（安卓模拟器经 10.0.2.2 访问电脑）。
+    #[tokio::test]
+    async fn private_key_and_token_never_stay_in_plain_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("pc.db"))
+            .await
+            .unwrap();
+
+        // 新生成的一套：私钥、口令不写进同名设置。
+        let first = keys(&db).await.unwrap();
+        assert_eq!(get_setting(&db, SETTING_KEY).await.unwrap(), None);
+        assert_eq!(get_setting(&db, SETTING_TOKEN).await.unwrap(), None);
+        // 之后读回来还是同一套（手机端认的指纹不能变）。
+        let again = keys(&db).await.unwrap();
+        assert_eq!(again.token, first.token);
+        assert_eq!(again.key_der, first.key_der);
+
+        // 旧版本留下的明文：读到就搬走，同名设置清空，值不变。
+        set_setting(&db, SETTING_TOKEN, "legacy-token").await.unwrap();
+        crate::llm::keychain::delete_named_secret(&db, SETTING_TOKEN)
+            .await
+            .unwrap();
+        assert_eq!(
+            secret(&db, SETTING_TOKEN).await.unwrap(),
+            Some("legacy-token".into())
+        );
+        assert_eq!(
+            get_setting(&db, SETTING_TOKEN).await.unwrap(),
+            Some(String::new())
+        );
+        assert_eq!(
+            secret(&db, SETTING_TOKEN).await.unwrap(),
+            Some("legacy-token".into())
+        );
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "手动：给手机端测局域网直连播放用"]
     async fn lan_pc_for_manual_test() {
