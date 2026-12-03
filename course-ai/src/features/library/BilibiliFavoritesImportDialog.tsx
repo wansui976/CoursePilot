@@ -115,6 +115,8 @@ export function BilibiliFavoritesImportDialog({
   const openFolder = async (nextFolder: BilibiliFavoriteFolder) => {
     if (preparing) return;
     setInfo(null);
+    setFilterQuery("");
+    setQueueProgress(null);
     setError(null);
     setStep("loading");
     setPreparing(true);
@@ -452,7 +454,7 @@ export function BilibiliFavoritesImportDialog({
               {t("bilibiliFavorites.back")}
             </Button>
             <div className="flex min-w-0 flex-col items-end gap-1">
-              {enqueueing && queueProgress && (
+              {queueProgress && (enqueueing || (error && queueProgress.queued > 0)) && (
                 <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
                   {t("bilibiliFavorites.queueProgress", { queued: queueProgress.queued, total: queueProgress.total })}
                 </span>
