@@ -5,6 +5,7 @@
 
 const MAX_INPUT_CHARS: usize = 512;
 const MAX_NODES: usize = 256;
+const MAX_EXPANDED_NODES: usize = 4096;
 const MAX_DEPTH: usize = 48;
 const MAX_ABS_EXPONENT: i32 = 16;
 const SAMPLE_POINTS: [f64; 10] = [-3.0, -2.0, -1.0, -0.5, 0.0, 0.25, 0.5, 1.0, 2.0, 3.0];
@@ -169,6 +170,46 @@ fn eval(expr: &Expr, x: f64) -> Result<f64, VerifyError> {
     if value.is_finite() { Ok(value) } else { Err(VerifyError::NonFiniteResult) }
 }
 
+fn clone_bounded(expr: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
+    if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
+    *budget += 1;
+    if *budget > MAX_EXPANDED_NODES { return Err(VerifyError::TooManyNodes); }
+    Ok(match expr {
+        Expr::Number(n) => Expr::Number(*n),
+        Expr::X => Expr::X,
+        Expr::Neg(a) => Expr::Neg(Box::new(clone_bounded(a, budget, depth + 1)?)),
+        Expr::Add(a,b) => Expr::Add(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
+        Expr::Sub(a,b) => Expr::Sub(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
+        Expr::Mul(a,b) => Expr::Mul(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
+        Expr::Div(a,b) => Expr::Div(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
+        Expr::Pow(a,n) => Expr::Pow(Box::new(clone_bounded(a,budget,depth+1)?),*n),
+    })
+}
+
+fn substitute_x_with_budget(expr: &Expr, replacement: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
+    if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
+    if matches!(expr, Expr::X) {
+        return clone_bounded(replacement, budget, depth + 1);
+    }
+    *budget += 1;
+    if *budget > MAX_EXPANDED_NODES { return Err(VerifyError::TooManyNodes); }
+    Ok(match expr {
+        Expr::Number(n) => Expr::Number(*n),
+        Expr::X => unreachable!(),
+        Expr::Neg(a) => Expr::Neg(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?)),
+        Expr::Add(a,b) => Expr::Add(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?),Box::new(substitute_x_with_budget(b,replacement,budget,depth+1)?)),
+        Expr::Sub(a,b) => Expr::Sub(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?),Box::new(substitute_x_with_budget(b,replacement,budget,depth+1)?)),
+        Expr::Mul(a,b) => Expr::Mul(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?),Box::new(substitute_x_with_budget(b,replacement,budget,depth+1)?)),
+        Expr::Div(a,b) => Expr::Div(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?),Box::new(substitute_x_with_budget(b,replacement,budget,depth+1)?)),
+        Expr::Pow(a,n) => Expr::Pow(Box::new(substitute_x_with_budget(a,replacement,budget,depth+1)?),*n),
+    })
+}
+
+fn substitute_x(expr: &Expr, replacement: &Expr) -> Result<Expr, VerifyError> {
+    let mut budget = 0;
+    substitute_x_with_budget(expr, replacement, &mut budget, 0)
+}
+
 fn differentiate_with_budget(expr: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
     if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
     *budget += 1;
@@ -263,6 +304,49 @@ fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
     }
 }
 
+/// 验证第一类换元：f(x) 应与 g(u(x)) * u'(x) 数值一致。
+/// transformed_integrand 中的 x 代表新变量 u。
+pub fn compare_substitution_numerically(
+    original_integrand: &str,
+    substitution_u: &str,
+    transformed_integrand: &str,
+) -> Result<NumericCheck, VerifyError> {
+    let original = parse(original_integrand)?;
+    let u = parse(substitution_u)?;
+    let transformed = parse(transformed_integrand)?;
+    let du_dx = differentiate(&u)?;
+    let transformed_in_x = substitute_x(&transformed, &u)?;
+    let reconstructed = Expr::Mul(Box::new(transformed_in_x), Box::new(du_dx));
+    Ok(compare_exprs(&original, &reconstructed))
+}
+
+/// 验证两层换元：v=h(u), u=g(x)，比较
+/// f(x) 与 q(v(x))*h'(u(x))*g'(x)。
+/// substitution_v_of_u 与 transformed_integrand_in_v 均用 x 作为其当前自变量。
+pub fn compare_double_substitution_numerically(
+    original_integrand: &str,
+    substitution_u_of_x: &str,
+    substitution_v_of_u: &str,
+    transformed_integrand_in_v: &str,
+) -> Result<NumericCheck, VerifyError> {
+    let original = parse(original_integrand)?;
+    let u = parse(substitution_u_of_x)?;
+    let v_of_u = parse(substitution_v_of_u)?;
+    let q_of_v = parse(transformed_integrand_in_v)?;
+
+    let du_dx = differentiate(&u)?;
+    let dv_du = differentiate(&v_of_u)?;
+    let dv_du_at_u = substitute_x(&dv_du, &u)?;
+    let v_of_x = substitute_x(&v_of_u, &u)?;
+    let q_of_x = substitute_x(&q_of_v, &v_of_x)?;
+
+    let chain = Expr::Mul(
+        Box::new(Expr::Mul(Box::new(q_of_x), Box::new(dv_du_at_u))),
+        Box::new(du_dx),
+    );
+    Ok(compare_exprs(&original, &chain))
+}
+
 /// 验证候选不定积分：对候选原函数求导，再与被积函数进行数值比较。
 /// 该检查不验证积分常数，也不证明定义域、奇点或全局恒等式。
 pub fn compare_antiderivative_numerically(candidate_integral: &str, integrand: &str) -> Result<NumericCheck, VerifyError> {
@@ -348,6 +432,21 @@ mod tests {
     fn incorrect_substitution_factor_is_rejected() {
         let result = compare_substitution_numerically(
             "2*x*(x^2+1)^2", "x^2+1", "2*x^2",
+        ).unwrap();
+        assert_eq!(result.status, "counterexample_found");
+    }
+    #[test]
+    fn double_substitution_chain_rule_matches_integrand() {
+        // u=x^2+1, v=u+1, q(v)=v^2; q(v)*dv/du*du/dx = 4*x*(x^2+2)^2
+        let result = compare_double_substitution_numerically(
+            "4*x*(x^2+2)^2", "x^2+1", "x+1", "x^2",
+        ).unwrap();
+        assert_eq!(result.status, "numerically_consistent_not_proof");
+    }
+    #[test]
+    fn double_substitution_rejects_wrong_chain_factor() {
+        let result = compare_double_substitution_numerically(
+            "4*x*(x^2+2)^2", "x^2+1", "x+1", "2*x^2",
         ).unwrap();
         assert_eq!(result.status, "counterexample_found");
     }
