@@ -564,3 +564,73 @@ fn validate_precision(digits: u32) -> Result<(), String> {
 
 fn default_precision() -> u32 { 16 }
 fn default_derivative_order() -> u32 { 1 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int(value: &str) -> MathExpr {
+        MathExpr::Integer { value: value.into() }
+    }
+
+    #[test]
+    fn typed_expression_serializes_without_implicit_multiplication_ambiguity() {
+        let expression = MathExpr::Multiply {
+            factors: vec![
+                MathExpr::Integer { value: "2".into() },
+                MathExpr::Power {
+                    base: Box::new(MathExpr::Symbol { name: "x".into() }),
+                    exponent: Box::new(int("2")),
+                },
+            ],
+        };
+        assert_eq!(expression.to_symplex_source().unwrap(), "(2 * (x)^(2))");
+    }
+
+    #[test]
+    fn rational_literals_are_exact_and_zero_denominators_are_rejected() {
+        let valid = MathExpr::Rational { numerator: "-3".into(), denominator: "7".into() };
+        assert_eq!(valid.to_symplex_source().unwrap(), "(-3)/(7)");
+        let invalid = MathExpr::Rational { numerator: "1".into(), denominator: "-0".into() };
+        assert!(invalid.to_symplex_source().is_err());
+    }
+
+    #[test]
+    fn identifiers_reject_code_and_multiple_sign_integer_literals() {
+        assert!(validate_identifier("x;exit").is_err());
+        assert!(validate_integer("+-7").is_err());
+        assert!(validate_integer("-7").is_ok());
+    }
+
+    #[test]
+    fn ragged_matrices_are_rejected_at_ir_boundary() {
+        let problem = MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: None,
+            target: MathTarget::Matrix { rows: vec![vec![int("1"), int("2")], vec![int("3")]] },
+            goal: MathGoal::Simplify,
+            variables: Vec::new(),
+            source: None,
+        };
+        assert!(problem.validate().is_err());
+    }
+
+    #[test]
+    fn derivative_order_and_precision_have_explicit_bounds() {
+        let base = MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: None,
+            target: MathTarget::Expression { expression: int("1") },
+            goal: MathGoal::Differentiate { variable: "x".into(), order: 0 },
+            variables: Vec::new(),
+            source: None,
+        };
+        assert!(base.validate().is_err());
+        let precision = MathProblem {
+            goal: MathGoal::EvaluateDecimal { digits: MAX_PRECISION_DIGITS + 1 },
+            ..base
+        };
+        assert!(precision.validate().is_err());
+    }
+}
