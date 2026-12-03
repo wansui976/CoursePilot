@@ -12,7 +12,9 @@ use crate::commands::transcripts::list_segments;
 use crate::db::Db;
 use crate::error::AppResult;
 use crate::llm::Provider;
-use crate::pipeline::ai::{budgeted_context, parse_lenient_json, record_artifact_source};
+use crate::pipeline::ai::{
+    budgeted_context, load_prompt_override, parse_lenient_json, record_artifact_source,
+};
 
 /// 吸附到句子之后仍短于这个的段落不值得跳（跳转本身的停顿都比它长）；与提示词里的「至少 10 秒」一致。
 const MIN_SEGMENT_MS: i64 = 10_000;
@@ -188,7 +190,8 @@ pub async fn generate_highlights(
     video_id: &str,
 ) -> AppResult<usize> {
     let input = budgeted_context(db, provider, model, video_id, None).await?;
-    let req = crate::llm::prompts::highlights_request(model, &input.context);
+    let custom = load_prompt_override(db, "highlights").await?;
+    let req = crate::llm::prompts::highlights_request(model, &input.context, custom.as_deref());
     let content = provider.complete(&req).await?.content;
     let sentences: Vec<(i64, i64)> = list_segments(db, video_id)
         .await?

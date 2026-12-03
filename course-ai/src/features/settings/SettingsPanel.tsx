@@ -17,6 +17,7 @@ import { RemoteSyncSection } from "./sections/RemoteSyncSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { AsrSection } from "./sections/AsrSection";
 import { CoursewareSection } from "./sections/CoursewareSection";
+import { PromptsSection } from "./sections/PromptsSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
 import { StudySection } from "./sections/StudySection";
@@ -255,6 +256,7 @@ export function SettingsPanel({
               )}
               {activeCategory === "llm" && <AutoGenerateSection />}
               {activeCategory === "llm" && <AiUsageSection />}
+              {activeCategory === "prompts" && <PromptsSection />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}
               {activeCategory === "courseware" && <CoursewareSection form={form} />}

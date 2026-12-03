@@ -26,6 +26,7 @@ const { mockSetData, mockFit, mockRescale, mockCreate, mockTransform, mockIpc } 
       mockIpc: {
         ai: {
           getMindmap: vi.fn(),
+          saveMindmap: vi.fn(),
           generate: vi.fn(),
         },
       },
@@ -69,6 +70,7 @@ describe("MindmapPanel", () => {
     mockCreate.mockClear();
     mockTransform.mockClear();
     mockIpc.ai.getMindmap.mockReset().mockResolvedValue("# 根\n- 子节点");
+    mockIpc.ai.saveMindmap.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
   });
 
@@ -132,6 +134,41 @@ describe("MindmapPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成" }));
 
     expect(await screen.findByText(/模型没配好/)).toBeInTheDocument();
+  });
+
+  it("edits the generated markdown and saves it back into the panel", async () => {
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑脑图" }));
+    const editor = screen.getByLabelText("脑图 Markdown");
+    expect(editor).toHaveValue("# 根\n- 子节点");
+
+    fireEvent.change(editor, { target: { value: "# 根\n- 改过的节点" } });
+    // 保存后查询会重新取一次；让 mock 返回刚存下的内容，画布随之重画。
+    mockIpc.ai.getMindmap.mockResolvedValue("# 根\n- 改过的节点");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(mockIpc.ai.saveMindmap).toHaveBeenCalledWith("video-1", "# 根\n- 改过的节点"),
+    );
+    await waitFor(() =>
+      expect(mockTransform).toHaveBeenCalledWith("# 根\n- 改过的节点"),
+    );
+    expect(screen.queryByLabelText("脑图 Markdown")).not.toBeInTheDocument();
+  });
+
+  it("cancelling the editor keeps the original mind map untouched", async () => {
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑脑图" }));
+    fireEvent.change(screen.getByLabelText("脑图 Markdown"), {
+      target: { value: "# 丢了\n- 不保存" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    expect(mockIpc.ai.saveMindmap).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("脑图 Markdown")).not.toBeInTheDocument();
+    expect(mockTransform).toHaveBeenCalledWith("# 根\n- 子节点");
   });
 
   it("shows a retryable read error instead of the empty state or generation entry", async () => {

@@ -822,6 +822,12 @@
   "mindmap": {
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
+    "edit": "Edit mind map",
+    "editorLabel": "Mind map Markdown",
+    "editHint": "Edit as Markmap Markdown: # root, ## branches, - points. ⌘/Ctrl + Enter saves, Esc cancels.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saving": "Saving…",
     "fitWindow": "Fit to window",
     "loading": "Loading…",
     "emptyTitle": "No mind map yet",
@@ -877,6 +883,7 @@
       "sync": "Sync",
       "asr": "Speech Recognition",
       "llm": "LLM",
+      "prompts": "AI prompts",
       "semantic": "Semantic search",
       "courseware": "Slides / OCR",
       "about": "About"
@@ -1262,6 +1269,27 @@
       "promptHint": "Sent with every quiz request and followed first. For a single course, write them under “New set” in the quiz panel.",
       "promptPlaceholder": "e.g. more questions that need reasoning; no options that are obviously wrong",
       "saved": "Saved"
+    },
+    "prompts": {
+      "title": "AI prompts",
+      "hint": "These prompts control how AI generates chapters, the overall summary, notes, the mind map, highlights and quizzes. Changes affect only newly generated content; existing results stay as they are. Clearing a prompt falls back to the built-in text.",
+      "loading": "Loading built-in prompts…",
+      "loadError": "Couldn't load prompts: {{error}}",
+      "saved": "Saved",
+      "customized": "Customized",
+      "reset": "Reset",
+      "jsonHint": "This task returns JSON: keep the output-format instructions, or the result can't be parsed.",
+      "items": {
+        "chapters": "Chapters",
+        "summary": "Overall summary",
+        "notes": "Notes",
+        "mindmap": "Mind map",
+        "highlights": "Highlights",
+        "quizRecall": "Quiz · Recall",
+        "quizApply": "Quiz · Application",
+        "quizCorrect": "Quiz · Error correction",
+        "quizContrast": "Quiz · Contrast"
+      }
     },
     "search": {
       "title": "Course search",

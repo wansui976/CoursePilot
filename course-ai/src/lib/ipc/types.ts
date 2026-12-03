@@ -80,6 +80,12 @@ export interface CloudSyncProbeStopResult {
   native: NativeCloudSyncStatus;
 }
 
+/** 设置里可改的 AI 任务提示词；`default_prompt` 是内置文案，删除覆盖后回到它。 */
+export interface AiPromptTemplate {
+  id: string;
+  default_prompt: string;
+}
+
 /** 目录扫描出的可导入视频（批量导入用）。 */
 export interface FolderVideo {
   path: string;

@@ -509,6 +509,50 @@ pub async fn cmd_get_mindmap(
     )
 }
 
+/// 保存用户手动改过的脑图（Markmap Markdown）。
+///
+/// 空内容会被拒绝：把整张图清空不是一次有意义的保存，而且界面会退回空状态、
+/// 原来的图再也找不回来。
+#[tauri::command]
+pub async fn cmd_save_mindmap(
+    state: State<'_, AppState>,
+    video_id: String,
+    markmap_md: String,
+) -> AppResult<()> {
+    let markmap_md = markmap_md.trim();
+    if markmap_md.is_empty() {
+        return Err(AppError::Other("脑图内容不能为空".into()));
+    }
+    sqlx::query(
+        "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
+         ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
+    )
+    .bind(&video_id)
+    .bind(markmap_md)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .execute(&state.db.pool)
+    .await?;
+    Ok(())
+}
+
+/// 设置页要展示的 AI 任务提示词：id 与内置默认文案。用户改过的存在设置里，覆盖默认。
+#[derive(Serialize)]
+pub struct AiPromptTemplate {
+    pub id: String,
+    pub default_prompt: String,
+}
+
+#[tauri::command]
+pub async fn cmd_ai_prompt_templates() -> AppResult<Vec<AiPromptTemplate>> {
+    Ok(crate::llm::prompts::editable_prompt_templates()
+        .into_iter()
+        .map(|(id, default_prompt)| AiPromptTemplate {
+            id: id.to_string(),
+            default_prompt,
+        })
+        .collect())
+}
+
 /// 哪些 AI 产物是基于旧讲稿生成的（人工改过字幕、或重跑过 AI 纠错之后）。
 ///
 /// 只标记、不自动重跑：重跑要花钱，跑不跑由用户定。没有指纹记录的产物不算过期

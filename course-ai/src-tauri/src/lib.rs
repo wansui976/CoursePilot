@@ -20,11 +20,11 @@ mod usage_log;
 pub mod webdav_import;
 
 use crate::commands::ai::{
-    cmd_delete_quiz_set, cmd_detect_ollama, cmd_generate_ai, cmd_get_chapters, cmd_get_highlights,
-    cmd_get_llm_profiles, cmd_get_mindmap, cmd_get_notes, cmd_get_quiz, cmd_get_quiz_course_rules,
-    cmd_get_summary, cmd_grade_quiz_answer, cmd_has_api_key, cmd_list_models,
-    cmd_save_llm_profiles, cmd_save_notes, cmd_set_api_key, cmd_set_quiz_course_rules,
-    cmd_stale_ai_artifacts,
+    cmd_ai_prompt_templates, cmd_delete_quiz_set, cmd_detect_ollama, cmd_generate_ai,
+    cmd_get_chapters, cmd_get_highlights, cmd_get_llm_profiles, cmd_get_mindmap, cmd_get_notes,
+    cmd_get_quiz, cmd_get_quiz_course_rules, cmd_get_summary, cmd_grade_quiz_answer,
+    cmd_has_api_key, cmd_list_models, cmd_save_llm_profiles, cmd_save_mindmap, cmd_save_notes,
+    cmd_set_api_key, cmd_set_quiz_course_rules, cmd_stale_ai_artifacts,
 };
 use crate::commands::app::{
     cmd_check_update, cmd_exit_app, cmd_updater_check, cmd_updater_install,
@@ -418,6 +418,8 @@ pub fn run() {
             cmd_get_quiz_course_rules,
             cmd_set_quiz_course_rules,
             cmd_get_mindmap,
+            cmd_save_mindmap,
+            cmd_ai_prompt_templates,
             cmd_get_highlights,
             crate::commands::feynman::cmd_transcribe_clip,
             crate::commands::feynman::cmd_feynman_evaluate,

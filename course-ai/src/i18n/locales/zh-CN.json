@@ -820,6 +820,12 @@
   "mindmap": {
     "zoomIn": "放大",
     "zoomOut": "缩小",
+    "edit": "编辑脑图",
+    "editorLabel": "脑图 Markdown",
+    "editHint": "用 Markmap Markdown 改：# 根节点，## 分支，- 要点；⌘/Ctrl + Enter 保存，Esc 取消。",
+    "save": "保存",
+    "cancel": "取消",
+    "saving": "保存中…",
     "fitWindow": "适应窗口",
     "loading": "加载中…",
     "emptyTitle": "还没有脑图",
@@ -875,6 +881,7 @@
       "sync": "多设备同步",
       "asr": "语音识别",
       "llm": "大模型",
+      "prompts": "AI 提示词",
       "semantic": "语义检索",
       "courseware": "课件 / OCR",
       "about": "关于"
@@ -1260,6 +1267,27 @@
       "promptHint": "每次出题都会带上，优先满足；只想对某门课生效的要求，在练习面板的「再出一套」里写。",
       "promptPlaceholder": "比如：多出需要自己推理的题；选项不要一眼就能排除；题干用中文",
       "saved": "已保存"
+    },
+    "prompts": {
+      "title": "AI 提示词",
+      "hint": "这些提示词决定 AI 如何生成章节、整体摘要、笔记、脑图、精华和练习题。改动只对之后新生成的内容生效，已生成的内容不会变；任务说明留空会回退到内置文案。",
+      "loading": "正在读取内置提示词…",
+      "loadError": "提示词加载失败：{{error}}",
+      "saved": "已保存",
+      "customized": "已自定义",
+      "reset": "恢复默认",
+      "jsonHint": "这个任务的产物是 JSON：请保留原有的输出格式说明，否则生成结果无法解析。",
+      "items": {
+        "chapters": "章节划分",
+        "summary": "整体摘要",
+        "notes": "学习笔记",
+        "mindmap": "脑图",
+        "highlights": "精华压缩",
+        "quizRecall": "出题 · 记忆巩固",
+        "quizApply": "出题 · 理解应用",
+        "quizCorrect": "出题 · 找错改错",
+        "quizContrast": "出题 · 易混辨析"
+      }
     },
     "search": {
       "title": "课程页搜索",
