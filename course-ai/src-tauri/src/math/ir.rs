@@ -159,7 +159,7 @@ impl MathExpr {
             Self::Rational { numerator, denominator } => {
                 validate_integer(numerator)?;
                 validate_integer(denominator)?;
-                if denominator.trim_start_matches(['+', '-']).chars().all(|c| c == '0') {
+                if integer_is_zero(denominator) {
                     return Err("rational denominator cannot be zero".into());
                 }
                 Ok(())
@@ -255,8 +255,8 @@ impl MathExpr {
                 MathConstant::Pi => "pi",
                 MathConstant::Euler => "e",
                 MathConstant::ImaginaryUnit => "I",
-                MathConstant::Infinity => "inf",
-                MathConstant::NegativeInfinity => "-inf",
+                MathConstant::Infinity => "oo",
+                MathConstant::NegativeInfinity => "-oo",
             }),
             Self::Negate { operand } => {
                 output.push_str("-(");
@@ -518,11 +518,16 @@ pub fn validate_identifier(value: &str) -> Result<(), String> {
 }
 
 fn validate_integer(value: &str) -> Result<(), String> {
-    let digits = value.trim_start_matches(['+', '-']);
+    let digits = if value.starts_with('+') || value.starts_with('-') { &value[1..] } else { value };
     if digits.is_empty() || digits.len() > 128 || !digits.chars().all(|c| c.is_ascii_digit()) {
-        return Err("integer literals must contain 1 to 128 digits".into());
+        return Err("integer literals must contain an optional sign and 1 to 128 digits".into());
     }
     Ok(())
+}
+
+fn integer_is_zero(value: &str) -> bool {
+    let digits = if value.starts_with('+') || value.starts_with('-') { &value[1..] } else { value };
+    !digits.is_empty() && digits.chars().all(|c| c == '0')
 }
 
 fn validate_decimal(value: &str) -> Result<(), String> {
