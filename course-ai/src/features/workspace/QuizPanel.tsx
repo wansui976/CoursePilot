@@ -39,7 +39,7 @@ function canonicalFillAnswer(value: string): string {
     .toLowerCase()
     .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
     .replace(/　/g, " ")
-    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\[\]{}<>《》=*\\/\-]+/g, "");
+    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\[\]{}<>《》*=]+/g, "");
 }
 
 function answerText(answer: QuizQuestion["answer"], t: (key: string) => string): string {
@@ -516,7 +516,7 @@ function QuestionCard({
         : [raw];
     const results = expected.map((alternatives, index) => {
       const answer = canonicalFillAnswer(given[index] ?? "");
-      return Boolean(answer) && alternatives.includes(answer);
+      return given.length === expected.length && Boolean(answer) && alternatives.includes(answer);
     });
     const correct = results.filter(Boolean).length;
     setFresh(true);

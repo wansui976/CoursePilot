@@ -123,8 +123,8 @@ pub fn note_snippet_request(model: &str, topic: &str, points: &str) -> ChatReque
 /// 各出题风格要考什么、出哪些题型。键与 `pipeline::quiz::QuizStyle::id` 一致。
 fn quiz_style_rules(style: &str) -> &'static str {
     match style {
-        "apply" => "风格：理解应用。出 5-7 道题，题型用 single / multi / judge，可以有 1-2 道 short。\
-                    题干要设置**课上没出现过的新情境**（新例子、新数据、换一个领域的类比），\
+        "apply" => "风格：理解应用。出 5-7 道题，题型用 single / multi / judge / fill，可以有 1-2 道 short。\
+                    fill 每题 1-3 个空，答案必须能从讲稿推导。题干要设置**课上没出现过的新情境**（新例子、新数据、换一个领域的类比），\
                     但判断依据必须是课上讲过的原理：学生只靠回忆老师的原话答不出来，理解了原理才答得对。\
                     ref_ms 指向讲这条原理的那一行，explanation 说明怎样用这条原理推出答案。",
         "correct" => "风格：找错改错。出 4-6 道 correct 题，再加 1-2 道 judge。\
@@ -132,12 +132,12 @@ fn quiz_style_rules(style: &str) -> &'static str {
                       概念混淆、条件遗漏、因果颠倒、公式或步骤用错、把特例当通例。不要错在错别字或无关细节上。\
                       answer 写改正后的完整说法；key_points 写 1-3 条判分要点（错在哪、应改成什么）；\
                       explanation 一句话说明错因。",
-        "contrast" => "风格：易混辨析。出 5-7 道题，题型用 single / multi / judge。\
-                       每道题围绕课上一组容易混淆的概念、条件或方法，问在具体情形下该用哪个、两者差在哪；\
+        "contrast" => "风格：易混辨析。出 5-7 道题，题型用 single / multi / judge / fill。\
+                       fill 用于辨析术语、条件或方法的关键差异；每道题围绕课上一组容易混淆的概念、条件或方法，问在具体情形下该用哪个、两者差在哪；\
                        干扰项就是它的「近亲」。",
         // recall：记忆巩固
-        _ => "风格：记忆巩固。出 5-8 道题，题型用 single / multi / judge，覆盖不同章节，\
-              考定义、结论、条件和步骤的准确理解；题干尽量给具体情境，问该怎么判断或怎么处理。",
+        _ => "风格：记忆巩固。出 5-8 道题，题型用 single / multi / judge / fill，覆盖不同章节，\
+              fill 用于考查关键术语、公式和结论；考定义、结论、条件和步骤的准确理解；题干尽量给具体情境，问该怎么判断或怎么处理。",
     }
 }
 
@@ -453,6 +453,21 @@ mod tests {
         for gone in ["题型定位", "审题方法", "答案示范", "AI生成的图文笔记"] {
             assert!(!system.contains(gone), "不该再要求固定小节 {gone}");
         }
+    }
+
+    #[test]
+    #[test]
+    fn quiz_styles_allow_fill_questions_without_forcing_them() {
+        for style in ["recall", "apply", "contrast"] {
+            assert!(
+                quiz_style_rules(style).contains("fill"),
+                "{style} should permit fill questions"
+            );
+        }
+        assert!(
+            quiz_style_rules("correct").contains("correct"),
+            "correction style keeps its dedicated question type"
+        );
     }
 
     #[test]
