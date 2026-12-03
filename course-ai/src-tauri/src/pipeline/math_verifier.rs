@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn double_substitution_rejects_wrong_chain_factor() {
         let result = compare_double_substitution_numerically(
-            "4*x*(x^2+2)^2", "x^2+1", "x+1", "2*x^2",
+            "4*x*(x^2+2)^2", "x^2+1", "x+1", "3*x^2",
         ).unwrap();
         assert_eq!(result.status, "counterexample_found");
     }
