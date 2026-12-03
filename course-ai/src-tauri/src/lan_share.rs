@@ -1726,8 +1726,11 @@ mod tests {
 
         // 新生成的一套：私钥、口令不写进同名设置。
         let first = keys(&db).await.unwrap();
-        assert_eq!(get_setting(&db, SETTING_KEY).await.unwrap(), None);
-        assert_eq!(get_setting(&db, SETTING_TOKEN).await.unwrap(), None);
+        // （set_secret 会把同名旧键清成空串，所以只看有没有非空值。）
+        for name in [SETTING_KEY, SETTING_TOKEN] {
+            let plain = get_setting(&db, name).await.unwrap();
+            assert!(plain.unwrap_or_default().is_empty(), "{name} 不该留明文");
+        }
         // 之后读回来还是同一套（手机端认的指纹不能变）。
         let again = keys(&db).await.unwrap();
         assert_eq!(again.token, first.token);
