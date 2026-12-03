@@ -1481,6 +1481,11 @@ export const scenes = [
       if (!(await download.count())) return;
       await download.click();
       const dialog = page.getByRole("dialog");
+      await shot("empty");
+      // 贴的是小鹅通课程页：步骤自动展开。
+      await dialog.getByRole("textbox").first().fill("https://appabc.h5.xiaoeknow.com/p/course/video/v_123");
+      await dialog.getByRole("status").waitFor();
+      await shot("page-link");
       await dialog.getByRole("textbox").first().fill("https://encrypt-k-vod.xet.tech/9764a7a5/v.f230.m3u8?sign=abc&t=123");
       // m3u8 链接下高级选项默认展开。
       await dialog.getByText(/Cookie/).first().waitFor();

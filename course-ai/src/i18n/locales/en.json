@@ -2878,5 +2878,17 @@
       "custom": "Drawn by AI",
       "generic": "Plain board"
     }
+  },
+  "xiaoeGuide": {
+    "title": "How do I import a Xiaoe course?",
+    "pageLink": "This is a Xiaoe course page and can't be imported directly. Follow the steps below to get this lecture's video link (ending in .m3u8) and paste it above.",
+    "steps": {
+      "open": "Open Xiaoe in Chrome or Edge on a computer, sign in, go to the lecture and start playing it.",
+      "devtools": "Open the developer tools and switch to Network:",
+      "filter": "Type m3u8 into the filter box, then reload the page or press play again.",
+      "copy": "Right-click the request that appears → Copy → Copy link address, and paste it above.",
+      "userId": "If the import says decryption failed: filter for pushData, open that request and copy its userId into Advanced options."
+    },
+    "note": "The link expires after a few hours, so import soon after copying; each lecture needs its own link. Xiaoe files are often named main, so enter the lecture's name under Title."
   }
 }

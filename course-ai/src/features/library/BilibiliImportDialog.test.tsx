@@ -436,4 +436,20 @@ describe("BilibiliImportDialog", () => {
       screen.queryByText("高级选项（小鹅通 / 防盗链）"),
     ).not.toBeInTheDocument();
   });
+
+  it("小鹅通课程页链接：自动展开导入步骤，下一步不可点", async () => {
+    renderDialog();
+    const input = screen.getByLabelText("视频链接");
+    // 还没贴链接时只是一行可以点开的提示。
+    expect(screen.getByText("小鹅通的课怎么导入？")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "https://appabc.h5.xiaoeknow.com/p/course/video/v_123" } });
+    expect(screen.getByRole("status")).toHaveTextContent("不能直接导入");
+    expect(screen.getByText(/复制链接地址/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    // 换成 m3u8 直链：指引收起，出现高级选项。
+    fireEvent.change(input, { target: { value: "https://encrypt-k-vod.xet.tech/x/v.f230.m3u8?sign=1" } });
+    expect(screen.queryByText("小鹅通的课怎么导入？")).not.toBeInTheDocument();
+    expect(screen.getByText(/高级选项/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
+  });
 });

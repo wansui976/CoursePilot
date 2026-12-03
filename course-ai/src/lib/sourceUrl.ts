@@ -62,3 +62,26 @@ export function needsHlsCredentials(value: string) {
     (domain) => host === domain || host.endsWith(`.${domain}`),
   );
 }
+
+/** 是不是 m3u8 直链。 */
+export function isM3u8Url(value: string) {
+  try {
+    return new URL(value.trim()).pathname.toLowerCase().endsWith(".m3u8");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 小鹅通的课程页 / 店铺页链接（不是 m3u8 直链）：这种链接导入不了，要按步骤从浏览器里拿直链。
+ * 视频 CDN 上的分片地址（.ts 等）不算课程页。
+ */
+export function isXiaoePageUrl(value: string) {
+  if (!needsHlsCredentials(value) || isM3u8Url(value)) return false;
+  try {
+    const path = new URL(value.trim()).pathname.toLowerCase();
+    return !/\.(ts|mp4|m4a|aac|key)$/.test(path);
+  } catch {
+    return false;
+  }
+}

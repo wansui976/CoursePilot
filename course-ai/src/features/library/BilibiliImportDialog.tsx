@@ -11,7 +11,8 @@ import { ipc } from "@/lib/ipc";
 import type { ProbeResult } from "@/lib/types";
 import type { RequestHeaders } from "@/lib/ipc/types";
 import { Modal } from "@/ui/dialog";
-import { isBilibiliUrl, needsHlsCredentials } from "@/lib/sourceUrl";
+import { isBilibiliUrl, isXiaoePageUrl, needsHlsCredentials } from "@/lib/sourceUrl";
+import { XiaoeImportGuide } from "./XiaoeImportGuide";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 
@@ -227,7 +228,11 @@ export function BilibiliImportDialog({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          {needsHlsCredentials(url) && (
+          {/* 小鹅通指引：还没贴链接、或贴的是课程页（导入不了）时出现；贴了 m3u8 直链就不再占地方。 */}
+          {(!url.trim() || isXiaoePageUrl(url)) && (
+            <XiaoeImportGuide pageLink={isXiaoePageUrl(url)} />
+          )}
+          {needsHlsCredentials(url) && !isXiaoePageUrl(url) && (
             // 只有 m3u8 / 小鹅通链接才用得上这几格；默认展开，标题一眼看出要填什么。
             <details open className="group rounded-[var(--r-md)] border border-[var(--border-faint)] bg-[var(--surface-card)]">
               <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[13px] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
@@ -300,7 +305,8 @@ export function BilibiliImportDialog({
             <Button
               variant="primary"
               size="sm"
-              disabled={!url.trim() || preparing}
+              // 小鹅通课程页本身导入不了：按上面的步骤换成 m3u8 直链再继续。
+              disabled={!url.trim() || preparing || isXiaoePageUrl(url)}
               onClick={startUrl}
             >
               {preparing ? t("bilibiliImport.checking") : t("bilibiliImport.next")}
