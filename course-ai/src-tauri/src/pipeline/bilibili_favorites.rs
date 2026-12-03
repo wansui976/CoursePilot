@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::time::Duration;
+use std::sync::atomic::Ordering;
 
 const API_BASE: &str = "https://api.bilibili.com";
 const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
@@ -58,6 +59,16 @@ pub struct FavoriteInfo {
     pub items: Vec<FavoriteMedia>,
     /// 已失效或非视频条目数；避免把过滤后的列表误报成收藏夹总量。
     pub skipped_count: usize,
+}
+
+/// 收藏夹分页读取进度。只包含计数与页码，不包含 Cookie 或账号凭据。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct FavoriteProgress {
+    pub page: u32,
+    pub fetched_count: usize,
+    pub total_count: i64,
+    pub skipped_count: usize,
+    pub has_more: bool,
 }
 
 #[derive(Debug)]
@@ -325,16 +336,41 @@ pub async fn list_folders(cookies: &str) -> AppResult<Vec<FavoriteFolder>> {
     parse_folders(data)
 }
 
-/// 完整分页读取指定收藏夹。按 has_more 终止，不按固定页数/固定条数截断。
+/// 兼容旧调用方的完整分页读取接口。
 pub async fn list_folder_items(cookies: &str, media_id: &str) -> AppResult<FavoriteInfo> {
+    list_folder_items_with_progress(cookies, media_id, || false, |_| {}).await
+}
+
+/// 完整分页读取收藏夹；按 has_more 终止，支持取消与逐页进度回调。
+///
+/// 取消检查覆盖分页请求及页间等待，最多约 100ms 响应延迟；登录态初始校验仍受
+/// HTTP 超时约束。不会把中途取消或接口异常返回为一个看似完整的收藏夹。
+pub async fn list_folder_items_with_progress<F, C>(
+    cookies: &str,
+    media_id: &str,
+    is_cancelled: C,
+    mut on_progress: F,
+) -> AppResult<FavoriteInfo>
+where
+    F: FnMut(FavoriteProgress),
+    C: Fn() -> bool,
+{
     let media_id = media_id.trim();
     if media_id.is_empty() || !media_id.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(AppError::Config("收藏夹 ID 无效".into()));
     }
 
+    if is_cancelled() {
+        return Err(AppError::Other("收藏夹读取已取消".into()));
+    }
+
     let client = client()?;
     // 先验证当前登录账号，避免私有收藏夹请求被当成空结果。
     let _mid = current_user_mid(&client, cookies).await?;
+    if is_cancelled() {
+        return Err(AppError::Other("收藏夹读取已取消".into()));
+    }
+
     let mut page = 1_u32;
     let mut title = format!("收藏夹 {media_id}");
     let mut total_count = 0_i64;
@@ -343,6 +379,9 @@ pub async fn list_folder_items(cookies: &str, media_id: &str) -> AppResult<Favor
     let mut seen = HashSet::new();
 
     loop {
+        if is_cancelled() {
+            return Err(AppError::Other("收藏夹读取已取消".into()));
+        }
         if page > MAX_PAGES {
             return Err(AppError::Pipeline(format!(
                 "收藏夹超过安全分页上限（{MAX_PAGES} 页），已停止；当前清单未被当作完整结果"
@@ -356,13 +395,26 @@ pub async fn list_folder_items(cookies: &str, media_id: &str) -> AppResult<Favor
             ("type", "0".to_string()),
             ("platform", "web".to_string()),
         ];
-        let (status, json) = request_json(
+
+        // 不让一个卡住的网络请求阻止用户取消整个读取任务。
+        let request = request_json(
             &client,
             "/x/v3/fav/resource/list",
             &params,
             cookies,
-        )
-        .await?;
+        );
+        tokio::pin!(request);
+        let (status, json) = loop {
+            tokio::select! {
+                result = &mut request => break result?,
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                    if is_cancelled() {
+                        return Err(AppError::Other("收藏夹读取已取消".into()));
+                    }
+                }
+            }
+        };
+
         let data = check_api_response(status, &json)?;
         let parsed = parse_favorite_page(data, &title)?;
         if !parsed.title.trim().is_empty() {
@@ -383,11 +435,31 @@ pub async fn list_folder_items(cookies: &str, media_id: &str) -> AppResult<Favor
                 "收藏夹条目超过安全上限（{MAX_ITEMS}），已停止；请分批整理收藏夹后重试"
             )));
         }
+
+        on_progress(FavoriteProgress {
+            page,
+            fetched_count: items.len().saturating_add(skipped_count),
+            total_count,
+            skipped_count,
+            has_more: parsed.has_more,
+        });
+
         if !parsed.has_more {
             break;
         }
         page += 1;
-        tokio::time::sleep(PAGE_DELAY).await;
+        tokio::select! {
+            _ = tokio::time::sleep(PAGE_DELAY) => {},
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                if is_cancelled() {
+                    return Err(AppError::Other("收藏夹读取已取消".into()));
+                }
+            }
+        }
+    }
+
+    if is_cancelled() {
+        return Err(AppError::Other("收藏夹读取已取消".into()));
     }
 
     Ok(FavoriteInfo {
