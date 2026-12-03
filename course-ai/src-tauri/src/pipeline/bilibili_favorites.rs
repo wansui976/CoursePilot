@@ -375,10 +375,8 @@ pub async fn list_folder_items(cookies: &str, media_id: &str) -> AppResult<Favor
         for item in parsed.items {
             if seen.insert(item.bvid.clone()) {
                 items.push(item);
-            } else {
-                // 分页期间收藏夹被修改可能导致相邻页重复；只保留一份。
-                skipped_count += 1;
             }
+            // 分页期间收藏夹被修改可能导致相邻页重复；只去重，不计入失效/非视频条目。
         }
         if items.len().saturating_add(skipped_count) > MAX_ITEMS {
             return Err(AppError::Pipeline(format!(
