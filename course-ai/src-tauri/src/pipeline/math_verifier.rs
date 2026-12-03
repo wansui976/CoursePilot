@@ -32,7 +32,7 @@ impl std::error::Error for VerifyError {}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumericCheck {
-    /// numerically_consistent_not_proof 或 counterexample_found。
+    /// numerically_consistent_not_proof / counterexample_found / domain_mismatch_found / insufficient_sample_coverage。
     pub status: &'static str,
     pub points_checked: usize,
     pub points_skipped: usize,
@@ -208,6 +208,7 @@ fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
     let mut skipped = 0;
     let mut max_error: f64 = 0.0;
     let mut mismatch = false;
+    let mut domain_mismatch = false;
     for x in SAMPLE_POINTS {
         match (eval(lhs, x), eval(rhs, x)) {
             (Ok(a), Ok(b)) => {
@@ -216,11 +217,18 @@ fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
                 max_error = max_error.max(error);
                 if error > ABS_TOLERANCE * (1.0 + a.abs().max(b.abs())) { mismatch = true; }
             }
-            _ => skipped += 1,
+            (Ok(_), Err(_)) | (Err(_), Ok(_)) => {
+                skipped += 1;
+                domain_mismatch = true;
+            }
+            (Err(_), Err(_)) => skipped += 1,
         }
     }
     NumericCheck {
-        status: if mismatch { "counterexample_found" } else { "numerically_consistent_not_proof" },
+        status: if domain_mismatch { "domain_mismatch_found" }
+            else if mismatch { "counterexample_found" }
+            else if checked == 0 { "insufficient_sample_coverage" }
+            else { "numerically_consistent_not_proof" },
         points_checked: checked,
         points_skipped: skipped,
         max_abs_error: max_error,
@@ -263,7 +271,7 @@ mod tests {
     #[test]
     fn numerical_comparison_never_claims_symbolic_proof() {
         let result = compare_numerically("(x^2 - 1)/(x - 1)", "x + 1").unwrap();
-        assert_eq!(result.status, "numerically_consistent_not_proof");
+        assert_eq!(result.status, "domain_mismatch_found");
         assert!(result.points_skipped > 0); assert!(result.points_checked > 0);
     }
     #[test]
@@ -295,6 +303,12 @@ mod tests {
     fn incorrect_antiderivative_is_rejected() {
         let result = compare_antiderivative_numerically("x^3 + 2*x", "3*x^2 - 2").unwrap();
         assert_eq!(result.status, "counterexample_found");
+    }
+    #[test]
+    fn no_common_defined_sample_points_are_not_reported_as_consistent() {
+        let result = compare_numerically("1/0", "2/0").unwrap();
+        assert_eq!(result.status, "insufficient_sample_coverage");
+        assert_eq!(result.points_checked, 0);
     }
     #[test]
     fn division_by_zero_is_skipped_not_treated_as_equal() {
