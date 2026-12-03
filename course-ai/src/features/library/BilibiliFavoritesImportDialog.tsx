@@ -67,12 +67,7 @@ export function BilibiliFavoritesImportDialog({
         setStep("cookie");
         return;
       }
-      const login = await ipc.tools.bilibiliLoginState();
-      if (login === false) {
-        setCookieReason("expired");
-        setStep("cookie");
-        return;
-      }
+      // 后端枚举命令会在读取收藏夹时验证 nav 登录态，避免额外发起重复请求。
       const rows = await ipc.tools.listBilibiliFavorites();
       setFolders(rows);
       setStep("folders");
