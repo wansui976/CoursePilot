@@ -897,27 +897,46 @@ fn appendix_fingerprint(rows: &[ChapterRow]) -> Option<String> {
 fn appendix_request(model: &str, course_name: &str, rows: &[ChapterRow]) -> ChatRequest {
     let mut material = String::new();
     for row in rows {
-        let remaining = 28_000usize.saturating_sub(material.chars().count());
-        if remaining == 0 { break; }
         material.push_str(&format!("\n\n## {}\n{}\n", row.title,
-            truncate_chars(row.content_md.as_deref().unwrap_or_default(), remaining.min(5_000))));
+            truncate_chars(row.content_md.as_deref().unwrap_or_default(), 5_000)));
     }
     ChatRequest {
         model: model.to_string(),
         system: Some(
-            "你是应试课程教材编审。只根据给定章节正文生成全课程附录，不得补充材料外知识。\
-             只输出合法 JSON。字段：overview（3-5 句总览）；usage_guide（基础、强化、冲刺三项，\
-             每项含 name、goal、duration）；formula_sheet（name、latex、scene、chapter）；\
-             glossary（term、definition、chapter）；flash_cards（front、back、chapter）。\
-             公式保留条件与变量含义，必须能由正文核实；术语和公式去重；闪卡一问一答且可独立复习。\
-             没有可靠依据的项目宁可省略，不要猜测。".into()),
+            "你是应试课程教材编审。只根据给定章节正文提取本批次附录，不得补充材料外知识。\
+             只输出合法 JSON，字段仅包含 formula_sheet、glossary、flash_cards。\
+             formula_sheet 项含 name、latex、scene、chapter；glossary 项含 term、definition、chapter；\
+             flash_cards 项含 front、back、chapter。公式必须能由正文核实并保留条件与变量含义；\
+             术语和公式去重；闪卡必须一问一答且可独立复习。没有可靠依据的项目宁可省略，不要猜测。".into()),
         cacheable_context: None,
         messages: vec![ChatMessage::user(format!(
-            "课程《{course_name}》已完成章节：{material}\n\
-             请生成课程总览、三轮复习指南、公式速查表、专业术语表和记忆闪卡。\
-             公式最多100条、术语最多120条、闪卡最多80张。只输出 JSON。"
+            "课程《{course_name}》本批次章节：{material}\n\
+             提取本批次出现的公式、专业术语和记忆闪卡。最多25条公式、30条术语、20张闪卡。只输出 JSON。"
         ))],
-        temperature: 0.2, tools: Vec::new(), label: "review_appendix",
+        temperature: 0.2, tools: Vec::new(), label: "review_appendix_extract",
+    }
+}
+
+fn appendix_wrapup_request(
+    model: &str, course_name: &str, rows: &[ChapterRow], extracted: &ReviewAppendix,
+) -> ChatRequest {
+    let chapters = rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>().join("、");
+    let formula_names = extracted.formula_sheet.iter()
+        .map(|f| format!("{}：{}", f.name, f.scene)).collect::<Vec<_>>().join("\n");
+    let terms = extracted.glossary.iter()
+        .map(|g| format!("{}：{}", g.term, g.definition)).collect::<Vec<_>>().join("\n");
+    ChatRequest {
+        model: model.to_string(),
+        system: Some(
+            "你是应试课程教材编审。根据课程章节目录和已核实的公式/术语摘要，生成全课程总览与复习安排。\
+             只输出合法 JSON，只包含 overview（3-5句）和 usage_guide（恰好三项：基础、强化、冲刺；\
+             每项含 name、goal、duration）。不要输出章节正文、公式、术语或闪卡，不得编造课程外知识。".into()),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            "课程《{course_name}》章节：{chapters}\n已核实公式：\n{formula_names}\n已核实术语：\n{terms}\n\
+             请概括全课程范围，并给出基础、强化、冲刺三轮复习指南。只输出 JSON。"
+        ))],
+        temperature: 0.2, tools: Vec::new(), label: "review_appendix_wrapup",
     }
 }
 
@@ -929,26 +948,47 @@ async fn generate_review_appendix(
     let Some(fingerprint) = appendix_fingerprint(&rows) else { return Ok(false) };
     let (existing, saved, _, _) = load_appendix(db, course_id).await?;
     if existing.is_some() && saved.as_deref() == Some(fingerprint.as_str()) { return Ok(true); }
-    if cancel.load(Ordering::SeqCst) { return Ok(false); }
-    let request = appendix_request(model, course_name, &rows);
-    match crate::pipeline::ai::complete_parsed(provider, &request,
-        crate::pipeline::ai::parse_lenient_json).await {
-        Ok(draft) => {
-            let appendix = normalize_appendix(draft);
-            if appendix.overview.is_empty() && appendix.formula_sheet.is_empty()
-                && appendix.glossary.is_empty() && appendix.flash_cards.is_empty() {
-                store_appendix_error(db, course_id, "模型未生成可用的课程附录").await?;
+    let mut combined = ReviewAppendix::default();
+    // 分批覆盖整门课，避免单次输入上限导致后半课程完全没有进入附录。
+    for batch in rows.chunks(4) {
+        if cancel.load(Ordering::SeqCst) { return Ok(false); }
+        let request = appendix_request(model, course_name, batch);
+        let mut extracted: ReviewAppendix = match crate::pipeline::ai::complete_parsed(
+            provider, &request, crate::pipeline::ai::parse_lenient_json,
+        ).await {
+            Ok(value) => value,
+            Err(error) => {
+                store_appendix_error(db, course_id, &error.to_string()).await?;
                 return Ok(false);
             }
-            if cancel.load(Ordering::SeqCst) { return Ok(false); }
-            store_appendix(db, course_id, &appendix, &fingerprint).await?;
-            Ok(true)
+        };
+        combined.formula_sheet.append(&mut extracted.formula_sheet);
+        combined.glossary.append(&mut extracted.glossary);
+        combined.flash_cards.append(&mut extracted.flash_cards);
+    }
+    if cancel.load(Ordering::SeqCst) { return Ok(false); }
+    let wrapup = appendix_wrapup_request(model, course_name, &rows, &combined);
+    match crate::pipeline::ai::complete_parsed(
+        provider, &wrapup, crate::pipeline::ai::parse_lenient_json,
+    ).await {
+        Ok(mut summary) => {
+            combined.overview = std::mem::take(&mut summary.overview);
+            combined.usage_guide = std::mem::take(&mut summary.usage_guide);
         }
         Err(error) => {
             store_appendix_error(db, course_id, &error.to_string()).await?;
-            Ok(false)
+            return Ok(false);
         }
     }
+    if cancel.load(Ordering::SeqCst) { return Ok(false); }
+    let appendix = normalize_appendix(combined);
+    if appendix.overview.is_empty() && appendix.formula_sheet.is_empty()
+        && appendix.glossary.is_empty() && appendix.flash_cards.is_empty() {
+        store_appendix_error(db, course_id, "模型未生成可用的课程附录").await?;
+        return Ok(false);
+    }
+    store_appendix(db, course_id, &appendix, &fingerprint).await?;
+    Ok(true)
 }
 
 /// 换了新目录：整份重写章节行。和新章素材指纹相同的旧正文原样带过来，不用重写。
