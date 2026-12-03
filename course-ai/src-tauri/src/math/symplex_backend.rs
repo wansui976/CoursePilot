@@ -3,7 +3,7 @@ use super::ir::{
     MathResult, MathStatus, MathTarget, MATH_IR_SCHEMA_VERSION,
 };
 use crate::math::ir::MathExpr;
-use symplex::prelude::{Assumption, Context, Equation, Ex};
+use symplex::prelude::{Assumption, Context, Direction, Equation, Ex};
 
 const ENGINE_NAME: &str = "symplex";
 const ENGINE_VERSION: &str = "0.60.1";
@@ -53,22 +53,18 @@ pub fn execute(problem: MathProblem) -> MathResult {
 
     for variable in &problem.variables {
         let assumptions: Vec<Assumption> = variable.assumptions.iter().map(to_backend_assumption).collect();
-        let mut symbol = context.symbol(&variable.name);
-        for assumption in assumptions {
-            match symbol.assume(assumption) {
-                Ok(updated) => symbol = updated,
-                Err(error) => return failed(
-                    problem_id, operation, input,
-                    format!("invalid assumptions for {}: {error}", variable.name),
-                    "symbol assumption validation", assumption_labels,
-                ),
-            }
+        match context.symbol_with(&variable.name, &assumptions) {
+            Ok(_) => assumption_labels.push(if variable.assumptions.is_empty() {
+                format!("{}: unconstrained", variable.name)
+            } else {
+                format!("{}: {:?}", variable.name, variable.assumptions)
+            }),
+            Err(error) => return failed(
+                problem_id, operation, input,
+                format!("invalid assumptions for {}: {error}", variable.name),
+                "symbol assumption validation", assumption_labels,
+            ),
         }
-        assumption_labels.push(if variable.assumptions.is_empty() {
-            format!("{}: unconstrained", variable.name)
-        } else {
-            format!("{}: {:?}", variable.name, variable.assumptions)
-        });
     }
 
     match execute_validated(&context, &problem, input.clone(), assumption_labels) {
@@ -189,22 +185,20 @@ fn execute_validated(
         MathGoal::Limit { variable, point, direction } => {
             let symbol = context.symbol(variable);
             let point = parse_expr(context, point)?;
-            if !matches!(direction, MathLimitDirection::Both) {
-                return Ok(failed(
-                    problem_id, operation, input,
-                    "one-sided limits are represented in Math IR but are not yet exposed by this adapter".into(),
-                    "limit capability boundary", assumptions,
-                ));
-            }
-            match expression.try_limit(&symbol, &point) {
+            let backend_direction = match direction {
+                MathLimitDirection::Both => Direction::Both,
+                MathLimitDirection::Left => Direction::Left,
+                MathLimitDirection::Right => Direction::Right,
+            };
+            match expression.try_limit_dir(&symbol, &point, backend_direction) {
                 Ok(result) => {
                     let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex two-sided symbolic limit engine", assumptions, limitations))
+                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic limit engine", assumptions, limitations))
                 }
                 Err(error) => Ok(failed(
                     problem_id, operation, input,
                     format!("limit was not established: {error}"),
-                    "Symplex two-sided symbolic limit engine", assumptions,
+                    "Symplex symbolic limit engine", assumptions,
                 )),
             }
         }
@@ -629,17 +623,26 @@ mod tests {
     }
 
     #[test]
-    fn one_sided_limit_is_not_silently_treated_as_two_sided() {
-        let result = execute(problem(
-            power(symbol("x"), integer("-1")),
+    fn one_sided_limits_are_distinguished() {
+        let expression = power(symbol("x"), integer("-1"));
+        let right = execute(problem(
+            expression.clone(),
             MathGoal::Limit {
                 variable: "x".into(),
                 point: integer("0"),
                 direction: MathLimitDirection::Right,
             },
         ));
-        assert!(matches!(result.status, MathStatus::Unverified));
-        assert!(result.error.as_deref().unwrap_or_default().contains("one-sided"));
+        let left = execute(problem(
+            expression,
+            MathGoal::Limit {
+                variable: "x".into(),
+                point: integer("0"),
+                direction: MathLimitDirection::Left,
+            },
+        ));
+        assert_eq!(right.output.as_deref(), Some("oo"));
+        assert_eq!(left.output.as_deref(), Some("-oo"));
     }
 
     #[test]
