@@ -31,7 +31,7 @@ MathProblem contains:
 - declared variables and assumptions;
 - optional provenance such as OCR, converted LaTeX or model-structured input.
 
-Scalar expressions are represented as a typed AST: integer, rational, decimal, symbol, constant, negate, addition, multiplication, power or named mathematical function. The backend source string is generated from the AST; arbitrary code, attribute access and command execution are not part of the grammar.
+Scalar expressions are represented as a typed AST: integer, rational, decimal, symbol, constant, negate, addition, multiplication, power or named mathematical function. A restricted source-expression leaf is also available for text/OCR/assistant ingress; it accepts only a bounded ASCII math grammar and is parsed by the backend. Arbitrary code, attribute access and command execution are not part of the grammar.
 
 The matrix, vector and data-set target types are included in the schema for forward compatibility. They return unverified until a matching operation adapter is implemented; they are never silently coerced into scalar expressions.
 
@@ -93,7 +93,7 @@ The Tauri command runs computation on a blocking worker so the UI thread is not 
 - [ ] Geometry, vectors/tensors and selected PDE workflows where a mature backend supports them.
 
 ### P4 — Course AI integration
-- [ ] Assistant math tool using Math IR, with strict schema validation.
+- [x] Assistant math tool using Math IR source-expression nodes, with strict schema validation.
 - [ ] AI-generated step plan followed by deterministic engine calls.
 - [ ] Per-step verification and error localization.
 - [ ] Frontend rendering of exact/approximate results, assumptions and warnings.
