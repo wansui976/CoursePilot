@@ -831,7 +831,10 @@
     "fitWindow": "Fit to window",
     "loading": "Loading…",
     "emptyTitle": "No mind map yet",
-    "emptyDescription": "A mind map is auto-generated after subtitles are ready, or you can generate it now."
+    "emptyDescription": "A mind map is auto-generated after subtitles are ready, or you can generate it now.",
+    "regenerateConfirmTitle": "Replace this mind map?",
+    "regenerateConfirm": "Regenerating replaces the current mind map, including anything you edited by hand.",
+    "regenerateConfirmAction": "Replace and regenerate"
   },
   "panelActions": {
     "regenerate": "Regenerate",
@@ -1290,7 +1293,8 @@
         "quizApply": "Quiz · Application",
         "quizCorrect": "Quiz · Error correction",
         "quizContrast": "Quiz · Contrast"
-      }
+      },
+      "groupTitle": "Generation tasks"
     },
     "obsidian": {
       "title": "Obsidian knowledge base",
@@ -1869,7 +1873,8 @@
     "downloadWithSub": "Download with selected subtitles",
     "download": "Download",
     "noVideosFound": "No importable videos found at this link",
-    "queuing": "Adding to queue…"
+    "queuing": "Adding to queue…",
+    "advancedDetected": "This is an m3u8 link: for courses behind a login (e.g. Xiaoe), add the Cookie or userId below."
   },
   "folderImport": {
     "title": "Import Folder Videos",

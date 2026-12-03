@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBilibiliUrl, titleRepeatsUrl } from "./sourceUrl";
+import { isBilibiliUrl, needsHlsCredentials, titleRepeatsUrl } from "./sourceUrl";
 import cases from "./titleRepeatsUrl.cases.json";
 
 describe("isBilibiliUrl", () => {
@@ -20,5 +20,15 @@ describe("titleRepeatsUrl", () => {
   // 与 Rust 端 title_repeats_url 共用同一份用例，两边规则不能各改各的。
   it.each(cases.cases)("$title → $repeats", ({ title, url, repeats }) => {
     expect(titleRepeatsUrl(title, url)).toBe(repeats);
+  });
+});
+
+describe("needsHlsCredentials", () => {
+  it("only m3u8 links and Xiaoe hosts need the cookie / userId fields", () => {
+    expect(needsHlsCredentials("https://cdn.example.com/a/v.f230.m3u8?sign=1")).toBe(true);
+    expect(needsHlsCredentials("https://appxyz.h5.xiaoeknow.com/p/course/1")).toBe(true);
+    expect(needsHlsCredentials("https://encrypt-k-vod.xet.tech/x/v.ts")).toBe(true);
+    expect(needsHlsCredentials("https://www.youtube.com/watch?v=abc")).toBe(false);
+    expect(needsHlsCredentials("不是链接")).toBe(false);
   });
 });

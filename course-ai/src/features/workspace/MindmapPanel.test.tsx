@@ -48,6 +48,8 @@ vi.mock("markmap-view", () => ({
 }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
 
 function renderPanel() {
   const client = new QueryClient({
@@ -123,6 +125,19 @@ describe("MindmapPanel", () => {
 
     expect(await screen.findByRole("button", { name: "重新生成" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "生成" })).not.toBeInTheDocument();
+  });
+
+  it("已有脑图时重新生成先确认，取消就不动（手动改过的地方会被换掉）", async () => {
+    confirmMock.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
+    renderPanel();
+    const regenerate = await screen.findByRole("button", { name: "重新生成" });
+    fireEvent.click(regenerate);
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    expect(confirmMock.mock.calls[0][0]).toContain("手动改过");
+    expect(mockIpc.ai.generate).not.toHaveBeenCalled();
+    fireEvent.click(regenerate);
+    await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalled());
   });
 
   it("生成失败要说出来，而不是按钮转一圈就没了", async () => {

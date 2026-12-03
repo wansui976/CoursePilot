@@ -775,6 +775,18 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_grade_quiz_answer: () => ({ verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] }),
     cmd_get_mindmap: () => mindmap,
     cmd_save_mindmap: () => null,
+    // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。
+    cmd_get_obsidian_config: () => ({
+      enabled: true,
+      preset: "local_rest_api",
+      transport: "http",
+      url: "http://127.0.0.1:27123/mcp/",
+      write_enabled: true,
+      write_path_prefix: "CoursePilot",
+      tls_skip_verify: true,
+      allow_custom_host: false,
+      has_token: true,
+    }),
     cmd_ai_prompt_templates: () => [
       { id: "chapters", default_prompt: "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节。输出 JSON 数组。" },
       { id: "summary", default_prompt: "为这段课程视频写一份整体摘要：先用 2-3 句话概括主旨，再用「## 核心要点」列出 4-8 条带 [mm:ss] 的知识点。" },

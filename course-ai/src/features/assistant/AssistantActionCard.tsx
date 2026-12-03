@@ -819,11 +819,11 @@ function ProposalGroup({
     >
       {obsidianCard ? (
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <h4 className="font-[var(--font-display)] text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
+          <h4 className="font-[family-name:var(--font-display)] text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
             {obsidianTitleText}
           </h4>
           {batch && (
-            <span className="font-[var(--font-app)] text-[11px] leading-4 text-[var(--text-faint)]">
+            <span className="font-[family-name:var(--font-app)] text-[11px] leading-4 text-[var(--text-faint)]">
               {t("assistantActions.items", { count: chosen.length })}
             </span>
           )}
@@ -862,7 +862,7 @@ function ProposalGroup({
                     {action.path}
                   </p>
                   {excerpt && (
-                    <p className="mt-1 line-clamp-2 font-[var(--font-reading)] text-[13px] leading-5 text-[var(--text-muted)]">
+                    <p className="mt-1 line-clamp-2 font-[family-name:var(--font-reading)] text-[13px] leading-5 text-[var(--text-muted)]">
                       {excerpt}
                     </p>
                   )}

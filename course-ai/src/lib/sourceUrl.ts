@@ -44,3 +44,21 @@ export function titleRepeatsUrl(title: string, url: string) {
   }
   return titleHost === urlHost || isVideoLinkHost(titleHost);
 }
+
+/**
+ * 需要「高级选项」（Cookie / Referer / userId）的链接：m3u8 直链，或小鹅通的地址。
+ * 只有这类链接会走带凭证的 HLS 下载器；别的网站填了也用不上，不必让人看见这几格。
+ */
+export function needsHlsCredentials(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return false;
+  }
+  if (url.pathname.toLowerCase().endsWith(".m3u8")) return true;
+  const host = url.hostname.toLowerCase();
+  return ["xiaoeknow.com", "xiaoe-tech.com", "xet.citv.cn", "xet.tech"].some(
+    (domain) => host === domain || host.endsWith(`.${domain}`),
+  );
+}

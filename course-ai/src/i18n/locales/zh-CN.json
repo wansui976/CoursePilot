@@ -829,7 +829,10 @@
     "fitWindow": "适应窗口",
     "loading": "加载中…",
     "emptyTitle": "还没有脑图",
-    "emptyDescription": "字幕就绪后会自动生成，也可以现在手动生成。"
+    "emptyDescription": "字幕就绪后会自动生成，也可以现在手动生成。",
+    "regenerateConfirmTitle": "替换当前脑图？",
+    "regenerateConfirm": "重新生成会替换当前脑图，包括你手动改过的地方。",
+    "regenerateConfirmAction": "替换并重新生成"
   },
   "panelActions": {
     "regenerate": "重新生成",
@@ -1288,7 +1291,8 @@
         "quizApply": "出题 · 理解应用",
         "quizCorrect": "出题 · 找错改错",
         "quizContrast": "出题 · 易混辨析"
-      }
+      },
+      "groupTitle": "各项生成任务"
     },
     "obsidian": {
       "title": "Obsidian 知识库",
@@ -1866,7 +1870,8 @@
     "downloadWithSub": "用所选字幕下载",
     "download": "下载",
     "noVideosFound": "这个链接里没有找到可导入的视频",
-    "queuing": "入队中…"
+    "queuing": "入队中…",
+    "advancedDetected": "这是 m3u8 直链：需要登录的课（如小鹅通）在下面填 Cookie 或 userId。"
   },
   "folderImport": {
     "title": "导入文件夹视频",

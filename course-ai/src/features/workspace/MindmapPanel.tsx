@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -132,6 +133,20 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
 
   function zoom(scale: number) {
     void mmRef.current?.rescale(scale);
+  }
+
+  // 脑图现在能手动改了：已有脑图时重新生成会把改过的地方一起换掉，先问一句（和笔记一样）。
+  async function requestRegenerate() {
+    if (md?.trim()) {
+      const confirmed = await confirmDialog(t("mindmap.regenerateConfirm"), {
+        title: t("mindmap.regenerateConfirmTitle"),
+        kind: "warning",
+        okLabel: t("mindmap.regenerateConfirmAction"),
+        cancelLabel: t("mindmap.cancel"),
+      }).catch(() => false);
+      if (!confirmed) return;
+    }
+    generate.start();
   }
 
   function startEditing() {
@@ -279,7 +294,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
               </button>
             ) : null
           }
-          onRegenerate={generate.start}
+          onRegenerate={() => void requestRegenerate()}
           regenerating={generate.isPending}
           hasContent={!!md}
           exportItems={exportItems}

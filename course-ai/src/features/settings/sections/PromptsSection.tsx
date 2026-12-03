@@ -152,7 +152,7 @@ export function PromptsSection() {
 
   return (
     <Group
-      header={t("settings.prompts.title")}
+      header={t("settings.prompts.groupTitle")}
       hint={t("settings.prompts.hint")}
       footnote={<SavedBadge text={status.text} isError={status.error} />}
     >
@@ -191,7 +191,8 @@ export function PromptsSection() {
                     {label}
                   </label>
                   {customized && (
-                    <span className="rounded-full bg-[var(--accent-weak)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
+                    // 改过的标记用中性底：强调色只留给主操作（设计系统「一种操作色」）。
+                    <span className="rounded-[var(--r-xs)] bg-[var(--surface-card-active)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                       {t("settings.prompts.customized")}
                     </span>
                   )}
@@ -209,7 +210,8 @@ export function PromptsSection() {
               <textarea
                 id={`ai-prompt-${template.id}`}
                 aria-label={label}
-                className={`${FIELD} min-h-[104px] resize-y font-mono text-xs leading-relaxed`}
+                // 提示词是成段的中文说明，用界面字体读；等宽字体排中文又宽又散。
+                className={`${FIELD} min-h-[104px] resize-y font-[family-name:var(--font-app)] text-[13px] leading-relaxed`}
                 value={value}
                 spellCheck={false}
                 onChange={(event) => update(template.id, event.target.value)}
