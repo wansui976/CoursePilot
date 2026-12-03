@@ -37,6 +37,9 @@ use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
 };
+use crate::commands::assistant_skills::{
+    cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
+};
 use crate::commands::course_covers::{
     cmd_classify_course_cover, cmd_course_covers, cmd_set_course_cover_kind,
 };
@@ -541,6 +544,9 @@ pub fn run() {
             cmd_course_covers,
             cmd_classify_course_cover,
             cmd_set_course_cover_kind,
+            cmd_assistant_skills,
+            cmd_save_assistant_skill,
+            cmd_delete_assistant_skill,
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_erase_note_annotation,

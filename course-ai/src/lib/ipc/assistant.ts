@@ -29,6 +29,23 @@ export interface AssistantAskOptions {
   profileId?: string | null;
   /** 引导（苏格拉底）模式：不直接给答案，一步步反问。 */
   mode?: "socratic";
+  /** 这一问选用的技能：指令并进这一问的上下文，系统提示不变。 */
+  skill?: AssistantSkillRef;
+}
+
+/** 用户自己定义的助手技能（设置 → 大模型 → 助手技能）。会同步到其它设备。 */
+export interface AssistantSkill {
+  id: string;
+  name: string;
+  instruction: string;
+  created_at: number;
+  updated_at: number;
+}
+
+/** 一问用到的技能：名字和指令都记在那一轮上，技能后来被改、被删，重答照旧。 */
+export interface AssistantSkillRef {
+  name: string;
+  instruction: string;
 }
 
 export const assistant = {
@@ -86,6 +103,7 @@ export const assistant = {
         ...(options.images?.length ? { images: options.images } : {}),
         ...(options.profileId ? { profileId: options.profileId } : {}),
         ...(options.mode ? { mode: options.mode } : {}),
+        ...(options.skill ? { skill: options.skill } : {}),
       });
       requestState.askSettled = true;
       if (requestState.cancelRequested) {
@@ -113,6 +131,17 @@ export const assistant = {
       }
       unlisten?.();
     }
+  },
+  skills: {
+    list: (): Promise<AssistantSkill[]> => invoke("cmd_assistant_skills"),
+    /** id 不给是新建。名字重了、太长、有空格时后端报错，错误是给人看的一句话。 */
+    save: (skill: { id?: string | null; name: string; instruction: string }): Promise<AssistantSkill> =>
+      invoke("cmd_save_assistant_skill", {
+        id: skill.id ?? null,
+        name: skill.name,
+        instruction: skill.instruction,
+      }),
+    remove: (id: string): Promise<void> => invoke("cmd_delete_assistant_skill", { id }),
   },
   cancel: async (requestId: string): Promise<void> => {
     const requestState = assistantRequestStates.get(requestId);

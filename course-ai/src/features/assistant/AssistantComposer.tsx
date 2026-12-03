@@ -7,7 +7,8 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AtSign, Check, ChevronDown, GraduationCap, ImagePlus, PenLine, ScanSearch, Send, Square, X } from "lucide-react";
+import { AtSign, Check, ChevronDown, GraduationCap, ImagePlus, PenLine, ScanSearch, Send, Square, SquareSlash, X } from "lucide-react";
+import type { AssistantSkillRef } from "@/lib/ipc";
 import { imageFilesFromClipboard, type AssistantImage } from "@/lib/assistantImages";
 import { AssistantModelPicker } from "./AssistantModelPicker";
 import { matchSlashCommands, slashQuery, type SlashCommand } from "./slashCommands";
@@ -54,6 +55,8 @@ export function AssistantComposer({
   socratic = false,
   onToggleSocratic,
   onFindInCourse,
+  skill = null,
+  onClearSkill,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   input: string;
@@ -87,6 +90,9 @@ export function AssistantComposer({
   onToggleSocratic?: () => void;
   /** 附了图且在某门课里：把第一张图交给「拍题找讲解」，在整门课里找讲它的地方。 */
   onFindInCourse?: () => void;
+  /** 下一问选用的技能（从「/」菜单选的）：输入框上方挂一条，可去掉。选了技能不打字也能发。 */
+  skill?: AssistantSkillRef | null;
+  onClearSkill?: () => void;
 }) {
   const { t } = useTranslation();
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
@@ -132,6 +138,12 @@ export function AssistantComposer({
         return;
       }
     }
+    // 输入框空着时按退格：先去掉挂着的技能（和删掉一个标签一样）。
+    if (event.key === "Backspace" && skill && !input && event.currentTarget.selectionStart === 0) {
+      event.preventDefault();
+      onClearSkill?.();
+      return;
+    }
     if (event.key === "Escape" && editing) {
       event.preventDefault();
       event.stopPropagation();
@@ -141,7 +153,7 @@ export function AssistantComposer({
     onKeyDown(event);
   }
   const [previewing, setPreviewing] = useState<number | null>(null);
-  const canSend = (!!input.trim() || images.length > 0) && !actionExecutionBusy;
+  const canSend = (!!input.trim() || images.length > 0 || !!skill) && !actionExecutionBusy;
 
   // 剪贴板里有图片就收下图片；同时带的文字（如从网页复制的图文）照常粘进输入框。
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
@@ -267,6 +279,26 @@ export function AssistantComposer({
             </button>
           </div>
         )}
+        {skill && (
+          <div
+            data-testid="composer-skill"
+            title={skill.instruction}
+            className="flex items-center gap-1.5 border-b border-[var(--border-faint)] px-2.5 py-1.5 ca-t-2xs text-[var(--text-muted)]"
+          >
+            <SquareSlash className="h-3 w-3 flex-none" aria-hidden="true" />
+            <span className="flex-none font-medium text-[var(--text-strong)]">{skill.name}</span>
+            <span className="min-w-0 flex-1 truncate">{skill.instruction}</span>
+            <button
+              type="button"
+              aria-label={t("assistant.skills.remove", { name: skill.name })}
+              title={t("assistant.skills.remove", { name: skill.name })}
+              onClick={onClearSkill}
+              className="ca-hit-expand relative grid h-4 w-4 flex-none place-items-center rounded text-[var(--text-muted)] hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {images.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-2 pt-2">
             {images.map((image, index) => (
@@ -317,7 +349,13 @@ export function AssistantComposer({
           aria-label={t("assistant.inputLabel")}
           rows={1}
           value={input}
-          placeholder={socratic ? t("assistant.socratic.placeholder") : t("assistant.inputPlaceholder")}
+          placeholder={
+            skill
+              ? t("assistant.skills.placeholder")
+              : socratic
+                ? t("assistant.socratic.placeholder")
+                : t("assistant.inputPlaceholder")
+          }
           onChange={(e) => onInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
