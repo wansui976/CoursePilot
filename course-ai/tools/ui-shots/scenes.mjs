@@ -527,7 +527,12 @@ export const scenes = [
       await openVideo(page);
       await openNotes(page);
       await page.locator(".ca-paper-sheet .tiptap-notes").waitFor();
+      await page.locator(".ca-notes-wordcount").first().waitFor({ state: "attached" });
       await shot();
+      // 「更多格式」底部的字号步进。
+      await page.getByRole("button", { name: "更多格式" }).filter({ visible: true }).first().click();
+      await page.getByRole("group", { name: "字号" }).waitFor();
+      await shot("stepper");
       await page.evaluate(() => localStorage.removeItem("course-ai-note-font-size"));
     },
   },

@@ -95,3 +95,14 @@ describe("笔记字号", () => {
     expect(parseNoteSize("16")).toBe(16);
   });
 });
+
+describe("笔记字号步进", () => {
+  it("跟随档往大走到 15、往小走到 14；到头停住", async () => {
+    const { stepNoteSize } = await freshStore();
+    expect(stepNoteSize(null, 1)).toBe(15);
+    expect(stepNoteSize(null, -1)).toBe(14);
+    expect(stepNoteSize(18, 1)).toBe(20);
+    expect(stepNoteSize(13, -1)).toBe(13);
+    expect(stepNoteSize(24, 1)).toBe(24);
+  });
+});

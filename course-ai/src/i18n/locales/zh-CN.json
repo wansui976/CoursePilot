@@ -743,7 +743,9 @@
         "hint": "讲了什么、学到什么、接下来做什么",
         "body": "这节课讲了什么|我学到了什么|接下来要做的"
       }
-    }
+    },
+    "wordCount": "{{formatted}} 字",
+    "readingTime": "大约 {{count}} 分钟读完"
   },
   "quiz": {
     "correct": "正确",
@@ -2222,7 +2224,12 @@
     "tableDelete": "删除表格",
     "undo": "撤销",
     "redo": "重做",
-    "more": "更多格式"
+    "more": "更多格式",
+    "fontSize": "字号",
+    "fontSmaller": "字号小一点",
+    "fontLarger": "字号大一点",
+    "fontReset": "跟随设置里的字号",
+    "fontAuto": "跟随"
   },
   "library": {
     "overviewSub": "{{courses}} 门课程 · {{videos}} 个视频",

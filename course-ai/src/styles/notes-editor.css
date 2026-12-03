@@ -287,4 +287,22 @@
   .ca-notes-bar > .ca-notes-bar-rule {
     display: none;
   }
+
+  /* 字数紧跟在保存状态后面，把「往右推」的空白让给它之后：否则字数被推到最右，
+     把那排操作挤到第三行。 */
+  .ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
+    margin-right: 0;
+  }
+
+  .ca-notes-bar > .ca-notes-wordcount {
+    margin-right: auto;
+    padding-left: 8px;
+  }
+}
+
+/* 再窄（折叠屏外屏这类）连字数也放不下：藏起来，保证操作还在一行。 */
+@container notes (max-width: 400px) {
+  .ca-notes-bar > .ca-notes-wordcount {
+    display: none;
+  }
 }

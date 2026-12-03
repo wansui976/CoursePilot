@@ -27,7 +27,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { coarsePointer } from "@/lib/useContainerWidth";
 import { cn } from "@/lib/utils";
-import { Menu, MenuItem } from "@/ui/menu";
+import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
+import { NOTE_FONT_SIZES, stepNoteSize, useReadingFont } from "@/stores/readingFont";
 import { GhostSelect } from "@/ui/select";
 import { imageFiles } from "./insertImages";
 import { normalizeLinkHref } from "./linkHref";
@@ -291,6 +292,7 @@ export function NotesToolbar({
                   {active && <Check aria-hidden="true" className="h-3.5 w-3.5 flex-none" />}
                 </MenuItem>
               ))}
+              <NoteSizeStepper />
             </Menu>
           )}
         </div>
@@ -409,6 +411,63 @@ export function NotesToolbar({
           </button>
         ))}
       </BubbleMenu>
+    </>
+  );
+}
+
+/**
+ * 「更多」菜单最底下一行笔记字号：A− / 当前字号 / A+，点当前字号回到跟随。
+ * 和设置 → 外观 → 笔记字号是同一个值；菜单不关，连点几下看着变。
+ */
+function NoteSizeStepper() {
+  const { t } = useTranslation();
+  const size = useReadingFont((state) => state.noteSize);
+  const setSize = useReadingFont((state) => state.setNoteSize);
+  const sizes = NOTE_FONT_SIZES as readonly number[];
+  const atMin = size === sizes[0];
+  const atMax = size === sizes[sizes.length - 1];
+  const step = "grid h-7 w-8 place-items-center rounded-[var(--r-xs)] text-[13px] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] disabled:opacity-40";
+  return (
+    <>
+      <MenuSeparator />
+      <div role="group" aria-label={t("notesToolbar.fontSize")} className="flex items-center gap-1 px-2 py-1">
+        <span className="flex-1 text-[12px] text-[var(--text-muted)]">{t("notesToolbar.fontSize")}</span>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={t("notesToolbar.fontSmaller")}
+          disabled={atMin}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setSize(stepNoteSize(size, -1))}
+          className={`ca-hit-expand ${step}`}
+        >
+          A−
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          title={t("notesToolbar.fontReset")}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setSize(null)}
+          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+        >
+          {size == null ? t("notesToolbar.fontAuto") : size}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={t("notesToolbar.fontLarger")}
+          disabled={atMax}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setSize(stepNoteSize(size, 1))}
+          className={`ca-hit-expand ${step}`}
+        >
+          A+
+        </button>
+      </div>
     </>
   );
 }

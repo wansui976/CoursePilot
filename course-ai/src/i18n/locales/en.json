@@ -745,7 +745,11 @@
         "hint": "What was covered, what I learned, what to do next",
         "body": "What was covered|What I learned|Next steps"
       }
-    }
+    },
+    "wordCount_one": "{{formatted}} word",
+    "wordCount_other": "{{formatted}} words",
+    "readingTime_one": "About {{count}} minute to read",
+    "readingTime_other": "About {{count}} minutes to read"
   },
   "quiz": {
     "correct": "Correct",
@@ -2239,7 +2243,12 @@
     "tableDelete": "Delete table",
     "undo": "Undo",
     "redo": "Redo",
-    "more": "More formatting"
+    "more": "More formatting",
+    "fontSize": "Text size",
+    "fontSmaller": "Smaller text",
+    "fontLarger": "Larger text",
+    "fontReset": "Follow the text size in Settings",
+    "fontAuto": "Auto"
   },
   "library": {
     "overviewSub": "{{courses}} courses · {{videos}} videos",

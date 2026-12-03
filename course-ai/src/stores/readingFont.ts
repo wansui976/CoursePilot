@@ -29,6 +29,18 @@ const DEFAULT_FONT: ReadingFont = "serif";
 export const NOTE_FONT_SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 24] as const;
 const NOTE_SIZE_STORAGE_KEY = "course-ai-note-font-size";
 
+/**
+ * 笔记格式条里 A− / A+ 走一档。跟随档（null）的正文约 14.4px：往大走到 15，往小走到 14。
+ * 到头了就停在头上。
+ */
+export function stepNoteSize(current: number | null, dir: 1 | -1): number {
+  const sizes = NOTE_FONT_SIZES as readonly number[];
+  if (current == null) return dir > 0 ? 15 : 14;
+  const index = sizes.indexOf(current);
+  if (index < 0) return dir > 0 ? 15 : 14;
+  return sizes[Math.min(sizes.length - 1, Math.max(0, index + dir))];
+}
+
 export function parseNoteSize(value: unknown): number | null {
   const size = Number(value);
   return (NOTE_FONT_SIZES as readonly number[]).includes(size) ? size : null;
