@@ -1,0 +1,434 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/ui/button";
+import { ErrorNote } from "@/ui/ErrorNote";
+import { humanizeError } from "@/lib/errors";
+import { qk } from "@/lib/queryKeys";
+import { ipc } from "@/lib/ipc";
+import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, DownloadRequest } from "@/lib/types";
+import { formatMs } from "@/lib/time";
+import { Modal } from "@/ui/dialog";
+import { isActiveDownload, useDownloads } from "@/stores/downloads";
+
+type Step = "loading" | "folders" | "items" | "cookie" | "done";
+
+function canonicalVideoKey(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const url = new URL(rawUrl);
+    const bvid = url.pathname.match(/\/video\/(BV[a-zA-Z0-9]+)/i)?.[1];
+    if (!bvid) return null;
+    const rawPage = url.searchParams.get("p") ?? "1";
+    const page = /^\d+$/.test(rawPage) && Number(rawPage) > 0 ? Number(rawPage) : 1;
+    return `${bvid.toUpperCase()}:${page}`;
+  } catch {
+    return null;
+  }
+}
+
+export function BilibiliFavoritesImportDialog({
+  courseId,
+  onClose,
+  returnFocusRef,
+}: {
+  courseId: string;
+  onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const restoreFocusRef = useRef<HTMLElement | null>(
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  const [step, setStep] = useState<Step>("loading");
+  const [folders, setFolders] = useState<BilibiliFavoriteFolder[]>([]);
+  const [folder, setFolder] = useState<BilibiliFavoriteFolder | null>(null);
+  const [info, setInfo] = useState<BilibiliFavoriteInfo | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cookieReason, setCookieReason] = useState<"missing" | "expired">("missing");
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
+  const [useSub, setUseSub] = useState(true);
+  const [autocorrect, setAutocorrect] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  const [enqueueing, setEnqueueing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ queued: number; skipped: number } | null>(null);
+
+  const loadFolders = useCallback(async () => {
+    setError(null);
+    setStep("loading");
+    try {
+      const hasCookies = await ipc.tools.hasBilibiliCookies();
+      if (!hasCookies) {
+        setCookieReason("missing");
+        setStep("cookie");
+        return;
+      }
+      const login = await ipc.tools.bilibiliLoginState();
+      if (login === false) {
+        setCookieReason("expired");
+        setStep("cookie");
+        return;
+      }
+      const rows = await ipc.tools.listBilibiliFavorites();
+      setFolders(rows);
+      setStep("folders");
+    } catch (cause) {
+      const message = String(cause);
+      setError(humanizeError(cause));
+      if (/cookie|登录|login|412|-101/i.test(message)) {
+        setCookieReason("expired");
+        setStep("cookie");
+      } else {
+        setStep("folders");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFolders();
+  }, [loadFolders]);
+
+  const pickCookie = async () => {
+    if (preparing) return;
+    setPreparing(true);
+    setError(null);
+    try {
+      const file = await open({
+        multiple: false,
+        pickerMode: "document",
+        filters: [{ name: "cookies.txt", extensions: ["txt"] }],
+      });
+      if (!file || Array.isArray(file)) return;
+      await ipc.tools.setBilibiliCookies(file);
+      await loadFolders();
+    } catch (cause) {
+      setError(humanizeError(cause));
+      setStep("cookie");
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const openFolder = async (nextFolder: BilibiliFavoriteFolder) => {
+    if (preparing) return;
+    setFolder(nextFolder);
+    setInfo(null);
+    setError(null);
+    setStep("loading");
+    setPreparing(true);
+    try {
+      const nextInfo = await ipc.tools.probeBilibiliFavorite(nextFolder.id);
+      setInfo(nextInfo);
+      setSelected(new Set(nextInfo.items.map((item) => item.bvid)));
+      const globalAutocorrect = await ipc.settings.get("subtitle_autocorrect").catch(() => null);
+      setAutocorrect(globalAutocorrect !== "false");
+      setStep("items");
+    } catch (cause) {
+      setError(humanizeError(cause));
+      setStep("folders");
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const selectedItems = info?.items.filter((item) => selected.has(item.bvid)) ?? [];
+  const selectedPages = selectedItems.reduce(
+    (total, item) => total + Math.max(1, item.page_count || 1),
+    0,
+  );
+  const allSelected = info != null && selected.size === info.items.length;
+
+  const toggle = (bvid: string) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(bvid)) next.delete(bvid);
+      else next.add(bvid);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (!info) return;
+    setSelected(
+      allSelected ? new Set() : new Set(info.items.map((item) => item.bvid)),
+    );
+  };
+
+  const runImport = async () => {
+    if (!info || selectedItems.length === 0 || enqueueing) return;
+    setError(null);
+    setEnqueueing(true);
+    try {
+      // 同时检查已入库视频和仍在下载的任务；重复收藏不会再创建第二份下载任务。
+      const videos = await ipc.videos.list(courseId);
+      const queue = useDownloads.getState();
+      const known = new Set<string>();
+      for (const video of videos) {
+        const key = canonicalVideoKey(video.source_uri);
+        if (key) known.add(key);
+      }
+      for (const id of queue.order) {
+        const job = queue.byId[id];
+        if (!job || job.courseId !== courseId || !isActiveDownload(job.status)) continue;
+        const key = canonicalVideoKey(job.url);
+        if (key) known.add(key);
+      }
+
+      const requests: DownloadRequest[] = [];
+      let skipped = 0;
+      for (const item of selectedItems) {
+        const pageCount = Math.max(1, Math.min(1000, item.page_count || 1));
+        for (let page = 1; page <= pageCount; page += 1) {
+          const url = pageCount > 1 ? `${item.url}?p=${page}` : item.url;
+          const key = canonicalVideoKey(url);
+          if (key && known.has(key)) {
+            skipped += 1;
+            continue;
+          }
+          if (key) known.add(key);
+          requests.push({
+            url,
+            title: pageCount > 1 ? `${item.title} · P${page}` : item.title,
+            maxHeight,
+            subLang: useSub ? "ai-zh" : undefined,
+            subtitleAutocorrect: useSub ? autocorrect : undefined,
+          });
+        }
+      }
+
+      if (requests.length === 0) {
+        setResult({ queued: 0, skipped });
+        setStep("done");
+        return;
+      }
+
+      const jobs = await ipc.downloads.enqueue(courseId, requests);
+      useDownloads.getState().addMany(jobs);
+      await queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
+      setResult({ queued: jobs.length, skipped });
+      setStep("done");
+    } catch (cause) {
+      setError(humanizeError(cause));
+    } finally {
+      setEnqueueing(false);
+    }
+  };
+
+  const closeBlocked = preparing || step === "loading" || enqueueing;
+
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open && !closeBlocked) onClose();
+      }}
+      locked={closeBlocked}
+      title={t("bilibiliFavorites.title")}
+      titleClassName="mb-3 flex-none"
+      size="lg"
+      className="flex flex-col"
+      overlayTestId="bilibili-favorites-import-overlay"
+      returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
+    >
+      {step === "loading" && (
+        <p role="status" aria-live="polite" className="py-6 text-center text-sm text-[var(--text-muted)]">
+          {t("bilibiliFavorites.loading")}
+        </p>
+      )}
+
+      {step === "cookie" && (
+        <div className="space-y-3 text-sm text-[var(--text-muted)]">
+          {cookieReason === "expired" ? (
+            <p dangerouslySetInnerHTML={{ __html: t("bilibiliFavorites.cookieExpired") }} />
+          ) : (
+            <p>{t("bilibiliFavorites.cookieNeeded")}</p>
+          )}
+          <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
+            <li dangerouslySetInnerHTML={{ __html: t("bilibiliFavorites.chromeExtension") }} />
+            <li>{t("bilibiliFavorites.cookieStep1")}</li>
+            <li>{t("bilibiliFavorites.cookieStep2")}</li>
+          </ol>
+          {error && <ErrorNote error={error} onRetry={() => void pickCookie()} />}
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
+              {t("bilibiliFavorites.cancel")}
+            </Button>
+            <Button size="sm" disabled={preparing} onClick={() => void pickCookie()}>
+              {preparing ? t("bilibiliFavorites.importing") : t("bilibiliFavorites.selectCookies")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === "folders" && (
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.folderIntro")}</p>
+          {error && <ErrorNote error={error} onRetry={() => void loadFolders()} />}
+          <div className="ca-thin-scroll min-h-0 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+            {folders.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                {t("bilibiliFavorites.noFolders")}
+              </p>
+            ) : folders.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void openFolder(item)}
+                disabled={preparing}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-[var(--surface-card-hover)] disabled:opacity-60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-[var(--text-strong)]">
+                    {item.title}
+                  </span>
+                  <span className="block text-xs text-[var(--text-muted)]">
+                    {t("bilibiliFavorites.folderCount", { count: item.media_count })}
+                  </span>
+                </span>
+                {item.is_private && (
+                  <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                    {t("bilibiliFavorites.private")}
+                  </span>
+                )}
+                <span aria-hidden="true" className="text-[var(--text-faint)]">›</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button size="sm" variant="outline" onClick={onClose}>
+              {t("bilibiliFavorites.cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === "items" && info && (
+        <>
+          <div className="mb-2 flex-none">
+            <button
+              type="button"
+              className="mb-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-normal)]"
+              onClick={() => {
+                setError(null);
+                setFolder(null);
+                setInfo(null);
+                setStep("folders");
+              }}
+            >
+              ‹ {t("bilibiliFavorites.backToFolders")}
+            </button>
+            <p className="truncate text-sm font-medium text-[var(--text-strong)]">{info.title}</p>
+            <p className="text-xs text-[var(--text-muted)]">
+              {t("bilibiliFavorites.totalCount", { count: info.total_count })}
+              {info.skipped_count > 0 && ` · ${t("bilibiliFavorites.skippedCount", { count: info.skipped_count })}`}
+            </p>
+          </div>
+          {error && <ErrorNote error={error} />}
+          <div className="mb-2 flex flex-none items-center justify-between gap-2">
+            <Button size="sm" variant="outline" onClick={toggleAll}>
+              {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
+            </Button>
+            <span className="text-xs tabular-nums text-[var(--text-muted)]">
+              {t("bilibiliFavorites.selected", { selected: selectedItems.length, total: info.items.length })}
+            </span>
+          </div>
+          <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+            {info.items.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                {t("bilibiliFavorites.noVideos")}
+              </p>
+            ) : (
+              <div className="min-w-max space-y-0.5">
+                {info.items.map((item) => (
+                  <label
+                    key={item.bvid}
+                    className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-sm hover:bg-[var(--surface-card-hover)]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected.has(item.bvid)}
+                      onChange={() => toggle(item.bvid)}
+                      className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
+                    />
+                    <span title={item.title} className="text-[var(--text-normal)]">{item.title}</span>
+                    {item.uploader && (
+                      <span className="max-w-40 truncate text-xs text-[var(--text-faint)]">{item.uploader}</span>
+                    )}
+                    {item.page_count > 1 && (
+                      <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+                        {item.page_count}P
+                      </span>
+                    )}
+                    {item.duration_ms != null && (
+                      <span className="ml-auto flex-none pl-3 text-xs tabular-nums text-[var(--text-faint)]">
+                        {formatMs(item.duration_ms)}
+                      </span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="mb-3 flex-none space-y-2">
+            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <span className="w-20 flex-none">{t("bilibiliFavorites.qualityLimit")}</span>
+              <select
+                aria-label={t("bilibiliFavorites.qualityLimit")}
+                value={maxHeight ?? ""}
+                onChange={(event) => setMaxHeight(event.target.value ? Number(event.target.value) : undefined)}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1.5 text-xs text-[var(--text-normal)]"
+              >
+                <option value="">{t("bilibiliFavorites.best")}</option>
+                <option value="1080">1080P</option>
+                <option value="720">720P</option>
+                <option value="480">480P</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <input type="checkbox" checked={useSub} onChange={(event) => setUseSub(event.target.checked)} />
+              {t("bilibiliFavorites.preferSubtitle")}
+            </label>
+            <label className="flex items-center gap-2 pl-5 text-xs text-[var(--text-muted)]">
+              <input type="checkbox" checked={autocorrect} disabled={!useSub} onChange={(event) => setAutocorrect(event.target.checked)} />
+              {t("bilibiliFavorites.aiCorrection")}
+            </label>
+          </div>
+
+          <div className="flex flex-none justify-between gap-2">
+            <Button size="sm" variant="outline" onClick={() => {
+              setFolder(null);
+              setInfo(null);
+              setError(null);
+              setStep("folders");
+            }}>
+              {t("bilibiliFavorites.back")}
+            </Button>
+            <Button size="sm" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
+              {enqueueing
+                ? t("bilibiliFavorites.queuing")
+                : t("bilibiliFavorites.importCount", { count: selectedPages })}
+            </Button>
+          </div>
+        </>
+      )}
+
+      {step === "done" && result && (
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--text-normal)]">
+            {t("bilibiliFavorites.doneSummary", { queued: result.queued, skipped: result.skipped })}
+          </p>
+          <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.doneHint")}</p>
+          <div className="flex justify-end">
+            <Button size="sm" onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
