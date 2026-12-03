@@ -530,44 +530,90 @@ fn string_list(value: &serde_json::Value) -> Vec<String> {
 /// 为什么要逐条校验：以前只看「顶层是不是数组」，`[{}]`、`stem: null`、
 /// options 写成字符串这些全都能落库，前端直接当成合法题目渲染——`options.map`
 /// 在字符串上就是 TypeError，整个出题面板白屏。模型输出不可信，这一层必须挡住。
-fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
+/// 解析字符串或字符串数组；数组里只要有空值/非字符串就整体拒绝。
+fn strict_string_list(value: &serde_json::Value) -> Option<Vec<String>> {
+    match value {
+        serde_json::Value::String(text) => {
+            let text = text.trim();
+            (!text.is_empty()).then(|| vec![text.to_string()])
+        }
+        serde_json::Value::Array(items) if !items.is_empty() => items
+            .iter()
+            .map(|item| {
+                let text = item.as_str()?.trim();
+                (!text.is_empty()).then(|| text.to_string())
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+fn has_unique_strings(values: &[String]) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(values.len());
+    values.iter().all(|value| seen.insert(value.as_str()))
+}
+
+/// 把一条原始 JSON 校验成一道题；形状或语义不一致时返回 None。
+fn validate_question(
+    raw: &serde_json::Value,
+    duration_ms: Option<i64>,
+) -> Option<QuizQuestion> {
     let kind = QuizKind::parse(raw.get("type")?.as_str()?)?;
     let stem = non_empty_string(raw.get("stem"))?;
     let answer_raw = raw.get("answer")?;
-    let options: Vec<String> = raw.get("options").map(string_list).unwrap_or_default();
+
+    let ref_ms = match raw.get("ref_ms") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(value) => {
+            let ms = value.as_i64()?;
+            if ms < 0 || duration_ms.filter(|duration| *duration > 0).is_some_and(|d| ms > d) {
+                return None;
+            }
+            Some(ms)
+        }
+    };
 
     let (options, answer) = match kind {
-        // 判断题不需要选项；答案必须能归成布尔。
         QuizKind::Judge => (None, QuizAnswer::Judge(parse_judge_answer(answer_raw)?)),
-        // 选择题至少要两个选项，否则不成其为选择题。
         QuizKind::Single | QuizKind::Multi => {
-            if options.len() < 2 {
+            let options = strict_string_list(raw.get("options")?)?;
+            if options.len() < 2 || !has_unique_strings(&options) {
                 return None;
             }
-            let answers = string_list(answer_raw);
-            if answers.is_empty() {
-                return None;
-            }
-            let answer = if kind == QuizKind::Multi {
-                QuizAnswer::Many(answers)
-            } else {
-                // 单选给了多个答案就取第一个，别把整道题丢掉。
-                QuizAnswer::One(answers[0].clone())
+            let answers = strict_string_list(answer_raw)?;
+            let answer = match kind {
+                QuizKind::Single => {
+                    if answers.len() != 1 || !options.contains(&answers[0]) {
+                        return None;
+                    }
+                    QuizAnswer::One(answers[0].clone())
+                }
+                QuizKind::Multi => {
+                    if answers.len() < 2
+                        || !has_unique_strings(&answers)
+                        || !answers.iter().all(|answer| options.contains(answer))
+                    {
+                        return None;
+                    }
+                    QuizAnswer::Many(answers)
+                }
+                _ => unreachable!("only selection questions reach this branch"),
             };
             (Some(options), answer)
         }
-        // 改错 / 简答：要自己写，答案是一段文字（改正后的说法 / 参考答案）。
         QuizKind::Correct | QuizKind::Short => {
             (None, QuizAnswer::One(non_empty_string(Some(answer_raw))?))
         }
     };
-    // 逐项解析和选项对不上就不要：错位的解析比没有更糟（说的是另一个选项）。
+
     let option_notes = options.as_ref().and_then(|options| {
-        let notes = raw.get("option_notes").map(string_list).unwrap_or_default();
-        (notes.len() == options.len()).then_some(notes)
+        raw.get("option_notes")
+            .and_then(strict_string_list)
+            .filter(|notes| notes.len() == options.len())
     });
     let key_points = matches!(kind, QuizKind::Correct | QuizKind::Short)
-        .then(|| raw.get("key_points").map(string_list).unwrap_or_default())
+        .then(|| raw.get("key_points").and_then(strict_string_list))
+        .flatten()
         .filter(|points| !points.is_empty());
 
     Some(QuizQuestion {
@@ -576,10 +622,7 @@ fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
         options,
         answer,
         explanation: non_empty_string(raw.get("explanation")),
-        ref_ms: raw
-            .get("ref_ms")
-            .and_then(serde_json::Value::as_i64)
-            .filter(|ms| *ms >= 0),
+        ref_ms,
         option_notes,
         key_points,
         set_id: None,
@@ -588,31 +631,56 @@ fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
     })
 }
 
-/// 逐题校验后落库。坏题丢掉、好题留下；一道都不剩才算失败——
-/// 模型偶尔写坏一道，不该让整套题白生成。
-pub fn validate_quiz_json(content: &str) -> AppResult<String> {
-    serde_json::to_string(&validate_quiz(content)?).map_err(AppError::Json)
-}
-
-/// 同 [`validate_quiz_json`]，返回题目本身（追加一套题时要先打上套别再合并）。
-pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
-    let v: serde_json::Value = parse_lenient_json(content)?;
-    let Some(items) = v.as_array() else {
+fn parse_and_validate_quiz(
+    content: &str,
+    duration_ms: Option<i64>,
+) -> AppResult<(Vec<QuizQuestion>, usize)> {
+    let value: serde_json::Value = parse_lenient_json(content)?;
+    let Some(items) = value.as_array() else {
         return Err(AppError::Other("quiz output is not a JSON array".into()));
     };
     let total = items.len();
-    let questions: Vec<QuizQuestion> = items.iter().filter_map(validate_question).collect();
+    let questions: Vec<QuizQuestion> = items
+        .iter()
+        .filter_map(|item| validate_question(item, duration_ms))
+        .collect();
     if questions.len() < total {
         tracing::warn!(
             dropped = total - questions.len(),
             total,
-            "出题结果里有形状不对的题目，已丢弃"
+            "出题结果里有结构或语义不一致的题目，已丢弃"
         );
     }
     if questions.is_empty() {
-        return Err(AppError::Other("出题结果里没有一道形状合法的题目".into()));
+        return Err(AppError::Other("出题结果里没有一道结构和语义均合法的题目".into()));
+    }
+    Ok((questions, total))
+}
+
+/// 通用校验入口，供题库合并与离线测试使用。
+pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
+    parse_and_validate_quiz(content, None).map(|(questions, _)| questions)
+}
+
+/// 生成题库时使用更严格的门槛：至少 3 道有效题，且有效题不少于模型输出总数的一半。
+fn validate_quiz_for_generation(
+    content: &str,
+    duration_ms: Option<i64>,
+) -> AppResult<Vec<QuizQuestion>> {
+    let (questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    if questions.len() < 3 || questions.len() * 2 < total {
+        return Err(AppError::Pipeline(format!(
+            "出题结果未达到质量门槛：{}/{} 道有效题；至少需要 3 道有效题，且有效题比例不得低于 50%。已保留上一版题库",
+            questions.len(),
+            total
+        )));
     }
     Ok(questions)
+}
+
+/// 逐题校验后序列化。坏题会被丢弃；生成入口另有最低数量和有效比例门槛。
+pub fn validate_quiz_json(content: &str) -> AppResult<String> {
+    serde_json::to_string(&validate_quiz(content)?).map_err(AppError::Json)
 }
 
 pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
