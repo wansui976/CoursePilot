@@ -1846,6 +1846,9 @@
   "bilibiliFavorites": {
     "title": "Import from Bilibili Favorites",
     "loading": "Loading favorite folders…",
+    "probeProgress": "Read {{fetched}} / {{total}} items (page {{page}})",
+    "probeSkipped": "Skipped {{count}} unavailable or non-video items",
+    "cancelLoading": "Cancel reading",
     "cookieExpired": "Your Bilibili login may have expired (<b>HTTP 412</b>, etc.). Re-export cookies.txt and import it again.",
     "cookieNeeded": "Reading your favorite folders requires a Bilibili login. Import cookies.txt first.",
     "chromeExtension": "Install the Chrome extension <b class=\"text-[var(--text-strong)]\">Get cookies.txt LOCALLY</b>",
