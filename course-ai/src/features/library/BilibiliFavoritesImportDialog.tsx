@@ -6,8 +6,8 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
-import { ipc } from "@/lib/ipc";
-import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, DownloadRequest } from "@/lib/types";
+import { ipc, type DownloadRequest } from "@/lib/ipc";
+import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo } from "@/lib/types";
 import { formatMs } from "@/lib/time";
 import { Modal } from "@/ui/dialog";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
@@ -46,7 +46,6 @@ export function BilibiliFavoritesImportDialog({
   );
   const [step, setStep] = useState<Step>("loading");
   const [folders, setFolders] = useState<BilibiliFavoriteFolder[]>([]);
-  const [folder, setFolder] = useState<BilibiliFavoriteFolder | null>(null);
   const [info, setInfo] = useState<BilibiliFavoriteInfo | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [cookieReason, setCookieReason] = useState<"missing" | "expired">("missing");
@@ -116,7 +115,6 @@ export function BilibiliFavoritesImportDialog({
 
   const openFolder = async (nextFolder: BilibiliFavoriteFolder) => {
     if (preparing) return;
-    setFolder(nextFolder);
     setInfo(null);
     setError(null);
     setStep("loading");
@@ -315,7 +313,6 @@ export function BilibiliFavoritesImportDialog({
               className="mb-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-normal)]"
               onClick={() => {
                 setError(null);
-                setFolder(null);
                 setInfo(null);
                 setStep("folders");
               }}
@@ -402,7 +399,6 @@ export function BilibiliFavoritesImportDialog({
 
           <div className="flex flex-none justify-between gap-2">
             <Button size="sm" variant="outline" onClick={() => {
-              setFolder(null);
               setInfo(null);
               setError(null);
               setStep("folders");
