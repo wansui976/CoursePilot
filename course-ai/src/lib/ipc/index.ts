@@ -26,6 +26,7 @@ import { srs, stats, concepts, feynman, reviewBook } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
 import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
+import { obsidian } from "./obsidian";
 
 export * from "./types";
 
@@ -66,4 +67,5 @@ export const ipc = {
   tools,
   danmaku,
   downloads,
+  obsidian,
 };

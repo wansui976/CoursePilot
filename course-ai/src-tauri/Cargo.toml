@@ -15,6 +15,7 @@ tauri-utils = { version = "2", features = ["build-2"] }
 
 [dependencies]
 anyhow = "1"
+async-trait = "0.1"
 libc = "0.2"
 base64 = "0.22"
 # 小鹅通 HLS：AES-128-CBC 解密（key 可能还要和 userId 逐字节 XOR）。
@@ -64,6 +65,11 @@ sherpa-onnx = { version = "2.0.1", default-features = false, features = ["shared
 security-framework = "3"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+# 助手接 Obsidian 知识库：官方 MCP Rust SDK，只连本机的 Streamable HTTP server。
+# 只挂在桌面 target 上：移动端不提供本地 MCP 连接，也不引入子进程/网络栈依赖。
+rmcp = { version = "3", features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
+# 允许用户信任本机自签证书时，用 rmcp 同一个 reqwest 版本自建 client；不启用则走默认 client。
+rmcp-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls"] }
 # 局域网直连播放要告诉手机这台电脑的真实网卡地址（不能问路由：TUN 代理会把默认路由抢走）。
 if-addrs = "0.15.0"
 tauri-plugin-single-instance = "2"

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   Download,
+  FileText,
   FolderPlus,
   Layers,
   NotebookPen,
@@ -88,6 +89,9 @@ async function refreshAfter(action: Proposal, queryClient: QueryClient) {
       return;
     case "propose_create_note":
       // 笔记写入走 notesCoordinator 的事件订阅，不经过 query 缓存。
+      return;
+    case "propose_obsidian_edit":
+      // 外部 vault，应用里没有对应查询缓存。
       return;
     case "propose_create_card":
       await Promise.all([
@@ -222,6 +226,23 @@ async function execute(
       return;
     case "propose_create_note":
       await notesCoordinator.appendAnswer(action.video_id, action.markdown);
+      return;
+    case "propose_obsidian_edit":
+      try {
+        await ipc.obsidian.applyEdit({
+          path: action.path,
+          operation: action.operation,
+          heading: action.heading ?? null,
+          content: action.content,
+          baseHash: action.base_hash ?? null,
+        });
+      } catch (error) {
+        const message = String(error);
+        if (message.includes("文件已被外部修改")) {
+          throw new StaleAssistantActionError(message);
+        }
+        throw error;
+      }
       return;
     case "propose_create_card":
       await ipc.srs.addCard(
@@ -386,6 +407,23 @@ function describe(
               })
             : i18n.t("assistantActions.cardVideo", { title: action.video_title }),
       };
+    case "propose_obsidian_edit": {
+      const operation = i18n.t(`assistantActions.obsidianOp.${action.operation}`, {
+        defaultValue: action.operation,
+      });
+      return {
+        primary: action.path,
+        secondary: action.heading
+          ? i18n.t("assistantActions.obsidianSection", {
+              operation,
+              heading: action.heading,
+            })
+          : operation,
+        context: i18n.t("assistantActions.obsidianVault", {
+          server: action.vault_name,
+        }),
+      };
+    }
   }
 }
 
@@ -430,11 +468,52 @@ const META: Record<
     titleKey: "assistantActions.cardTitle",
     confirmKey: "assistantActions.cardConfirm",
   },
+  propose_obsidian_edit: {
+    icon: <FileText className="h-3.5 w-3.5" />,
+    titleKey: "assistantActions.obsidianTitle",
+    confirmKey: "assistantActions.obsidianConfirm",
+  },
 };
 
 function formatMs(ms: number | null | undefined) {
   // 和进度条同一套写法：超过一小时写 hh:mm:ss。
   return formatClockMs(ms ?? 0);
+}
+
+/** Obsidian 确认卡的标题：操作和小节名直接写进标题，不再单独占一行。 */
+function obsidianTitle(action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>) {
+  if (action.operation === "create") {
+    return i18n.t("assistantActions.obsidianCreateTitle");
+  }
+  const heading = action.heading?.trim();
+  if (!heading) return i18n.t("assistantActions.obsidianTitle");
+  const key =
+    action.operation === "replace"
+      ? "obsidianReplaceTitle"
+      : action.operation === "append"
+        ? "obsidianAppendTitle"
+        : "obsidianPrependTitle";
+  return i18n.t(`assistantActions.${key}`, { heading });
+}
+
+/**
+ * 卡片里只留两行摘要：去掉 Markdown / 表格 / 图片语法后取前 140 字。
+ * 完整内容点确认后原样写入，不在卡片里铺开。
+ */
+function obsidianExcerpt(markdown: string, max = 140) {
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/\[(\d{1,3}:\d{2}(?::\d{2})?)\]/g, "$1")
+    .replace(/[|*_`~]/g, " ")
+    .replace(/-{3,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
 /**
@@ -718,19 +797,44 @@ function ProposalGroup({
 
   if (chosen.length === 0) return null;
 
+  const first = actions[0];
+  const obsidianFirst = first.kind === "propose_obsidian_edit" ? first : null;
+  const obsidianCard = obsidianFirst !== null;
+  const obsidianTitleText =
+    obsidianFirst && !batch ? obsidianTitle(obsidianFirst) : title;
+  const excerpt =
+    obsidianFirst && !batch ? obsidianExcerpt(obsidianFirst.content) : null;
+
   return (
     <div
-      className={`rounded-xl border p-2.5 text-xs ${
-        meta.danger
-          ? "border-[var(--status-err)] bg-[var(--status-err-bg)]"
-          : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+      className={`text-xs ${
+        obsidianCard
+          ? "rounded-[var(--r-lg)] border border-[var(--border-faint)] bg-[var(--surface-card)] p-3 shadow-[var(--shadow-card)]"
+          : `rounded-xl border p-2.5 ${
+              meta.danger
+                ? "border-[var(--status-err)] bg-[var(--status-err-bg)]"
+                : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+            }`
       }`}
     >
-      <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-strong)]">
-        {meta.icon}
-        {title}
-        {batch && <span className="text-[var(--text-muted)]">{t("assistantActions.items", { count: chosen.length })}</span>}
-      </div>
+      {obsidianCard ? (
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <h4 className="font-[var(--font-display)] text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
+            {obsidianTitleText}
+          </h4>
+          {batch && (
+            <span className="font-[var(--font-app)] text-[11px] leading-4 text-[var(--text-faint)]">
+              {t("assistantActions.items", { count: chosen.length })}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-strong)]">
+          {meta.icon}
+          {title}
+          {batch && <span className="text-[var(--text-muted)]">{t("assistantActions.items", { count: chosen.length })}</span>}
+        </div>
+      )}
 
       <ul className={`mb-2 ${chosen[0]?.action.kind === "propose_create_card" ? "space-y-2" : "space-y-1"}`}>
         {chosen.map(({ action, i }) => {
@@ -752,7 +856,18 @@ function ProposalGroup({
             action.kind === "propose_rename" || action.kind === "propose_rename_course";
           return (
             <li key={i} className="flex items-start gap-1.5">
-              {action.kind === "propose_create_card" ? (
+              {action.kind === "propose_obsidian_edit" ? (
+                <div className="min-w-0 flex-1">
+                  <p className="break-all font-mono text-[12px] leading-[18px] text-[var(--text-strong)]">
+                    {action.path}
+                  </p>
+                  {excerpt && (
+                    <p className="mt-1 line-clamp-2 font-[var(--font-reading)] text-[13px] leading-5 text-[var(--text-muted)]">
+                      {excerpt}
+                    </p>
+                  )}
+                </div>
+              ) : action.kind === "propose_create_card" ? (
                 // 复习卡按卡片自己的读法排：先题面，再答案，出处垫底。改名那套「旧 → 新」的
                 // 上下顺序放在这里会变成先看答案再看题。
                 <div className="min-w-0 flex-1">
@@ -763,21 +878,21 @@ function ProposalGroup({
                   )}
                 </div>
               ) : (
-              <div className="min-w-0 flex-1">
-                {context && (
-                  <p className="break-all text-[var(--text-muted)]">{context}</p>
-                )}
-                {shownSecondary && (
-                  <p
-                    className={`break-all text-[var(--text-muted)] ${struck ? "line-through" : ""}`}
-                  >
-                    {shownSecondary}
-                  </p>
-                )}
-                <p className="break-all text-[var(--text-strong)]">{shownPrimary}</p>
-              </div>
+                <div className="min-w-0 flex-1">
+                  {context && (
+                    <p className="break-all text-[var(--text-muted)]">{context}</p>
+                  )}
+                  {shownSecondary && (
+                    <p
+                      className={`break-all text-[var(--text-muted)] ${struck ? "line-through" : ""}`}
+                    >
+                      {shownSecondary}
+                    </p>
+                  )}
+                  <p className="break-all text-[var(--text-strong)]">{shownPrimary}</p>
+                </div>
               )}
-              {completed.has(i) && (
+              {(!obsidianCard || batch) && completed.has(i) && (
                 <span className="flex flex-none items-center gap-1 text-[var(--status-ok)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   {t("assistantActions.completed")}

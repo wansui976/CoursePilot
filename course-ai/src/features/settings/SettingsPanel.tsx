@@ -18,6 +18,7 @@ import { AppearanceSection } from "./sections/AppearanceSection";
 import { AsrSection } from "./sections/AsrSection";
 import { CoursewareSection } from "./sections/CoursewareSection";
 import { PromptsSection } from "./sections/PromptsSection";
+import { ObsidianSection } from "./sections/ObsidianSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
 import { StudySection } from "./sections/StudySection";
@@ -259,6 +260,7 @@ export function SettingsPanel({
               {activeCategory === "prompts" && <PromptsSection />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}
+              {activeCategory === "obsidian" && <ObsidianSection />}
               {activeCategory === "courseware" && <CoursewareSection form={form} />}
               {activeCategory === "about" && <AboutSection />}
             </div>

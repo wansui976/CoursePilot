@@ -469,7 +469,62 @@ export type AssistantAction =
       front: string;
       back: string;
       at_ms?: number | null;
+    }
+  /** 提案：修改 Obsidian 笔记。用户确认才由前端调写入命令，后端会再校验版本。 */
+  | {
+      kind: "propose_obsidian_edit";
+      path: string;
+      heading?: string | null;
+      operation: "create" | "replace" | "append" | "prepend";
+      content: string;
+      base_hash?: string | null;
+      vault_name: string;
     };
+
+/** Obsidian MCP 预设。 */
+export type ObsidianPreset = "local_rest_api" | "cyanheads" | "custom";
+
+export interface ObsidianConfig {
+  enabled: boolean;
+  preset: ObsidianPreset;
+  transport: string;
+  url: string;
+  write_enabled: boolean;
+  write_path_prefix: string;
+  tls_skip_verify: boolean;
+  allow_custom_host: boolean;
+}
+
+export interface ObsidianConfigView extends ObsidianConfig {
+  /** 只回布尔；API Key 本身永远不回传前端。 */
+  has_token: boolean;
+}
+
+export interface ObsidianCapabilities {
+  search: boolean;
+  read: boolean;
+  list: boolean;
+  create: boolean;
+  update_section: boolean;
+  server: string;
+  tool_count: number;
+}
+
+export interface ObsidianTestResult {
+  ok: boolean;
+  server: string;
+  tool_count: number;
+  capabilities: ObsidianCapabilities;
+  latency_ms: number;
+  error?: string | null;
+}
+
+export interface ObsidianApplyResult {
+  path: string;
+  operation: string;
+  heading?: string | null;
+  message: string;
+}
 
 export type AgentStopReason =
   | "completed"

@@ -11,6 +11,7 @@ pub mod lan_share;
 pub mod llm;
 pub mod media_server;
 pub mod mobile_files;
+pub mod obsidian;
 pub mod pipeline;
 pub mod quark;
 pub mod sidecar;
@@ -63,6 +64,9 @@ use crate::commands::note_annotations::{
 use crate::commands::note_history::cmd_list_note_versions;
 use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
 use crate::commands::notify::cmd_notify;
+use crate::commands::obsidian::{
+    cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_save_obsidian_config, cmd_test_obsidian,
+};
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
@@ -370,6 +374,10 @@ pub fn run() {
             cmd_get_setting,
             cmd_set_secret,
             cmd_has_secret,
+            cmd_get_obsidian_config,
+            cmd_save_obsidian_config,
+            cmd_test_obsidian,
+            cmd_obsidian_apply_edit,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
             cmd_llm_usage,

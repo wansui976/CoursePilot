@@ -47,6 +47,7 @@ const { confirmMock, mockIpc, platformMock } = vi.hoisted(() => ({
     },
     pipeline: { process: vi.fn(), asrReady: vi.fn(async () => true) },
     srs: { addCard: vi.fn() },
+    obsidian: { applyEdit: vi.fn() },
     ai: {
       getProfiles: vi.fn().mockResolvedValue([]),
       hasApiKey: vi.fn().mockResolvedValue(false),
@@ -1879,6 +1880,51 @@ describe("AssistantPanel", () => {
         "v1",
         "## 梯度下降为什么卡住\n- 学习率过大导致震荡",
       ),
+    );
+  });
+
+  it("Obsidian 提案按设计卡片展示路径、操作和预览，确认后才写入", async () => {
+    const content = "# 核心原理\n- 已知现期量和增长率时，一步求出基期和增长量";
+    mockIpc.obsidian.applyEdit.mockResolvedValueOnce({
+      path: "资料分析/假设分配法.md",
+      operation: "replace",
+      heading: "核心原理",
+      message: "已替换小节：核心原理",
+    });
+    mockIpc.assistant.ask.mockResolvedValueOnce(
+      reply({
+        actions: [
+          {
+            kind: "propose_obsidian_edit",
+            path: "资料分析/假设分配法.md",
+            heading: "核心原理",
+            operation: "replace",
+            content,
+            base_hash: "hash-1",
+            vault_name: "obsidian-local-rest-api",
+          },
+        ],
+      }),
+    );
+    renderPanel(vi.fn(), { context: { course_id: "c1", video_id: "v1" } });
+    await ask("把这段写进 Obsidian");
+
+    expect(await screen.findByText("资料分析/假设分配法.md")).toBeInTheDocument();
+    expect(screen.getByText("写入「核心原理」小节")).toBeInTheDocument();
+    expect(screen.getByText(/已知现期量和增长率时/)).toBeInTheDocument();
+    expect(screen.queryByText(/来源：/)).not.toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "确认写入" });
+    expect(mockIpc.obsidian.applyEdit).not.toHaveBeenCalled();
+
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(mockIpc.obsidian.applyEdit).toHaveBeenCalledWith({
+        path: "资料分析/假设分配法.md",
+        operation: "replace",
+        heading: "核心原理",
+        content,
+        baseHash: "hash-1",
+      }),
     );
   });
 
