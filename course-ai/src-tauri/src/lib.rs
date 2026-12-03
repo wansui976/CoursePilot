@@ -109,9 +109,10 @@ use crate::commands::sync::{
     cmd_sync_status,
 };
 use crate::commands::tools::{
-    cmd_bilibili_login_state, cmd_find_explanations, cmd_has_bilibili_cookies, cmd_import_bilibili,
-    cmd_ocr_image, cmd_ocr_region, cmd_probe_bilibili, cmd_probe_playlist,
-    cmd_list_bilibili_favorites, cmd_probe_bilibili_favorite, cmd_set_bilibili_cookies,
+    cmd_bilibili_login_state, cmd_cancel_bilibili_favorite_probe, cmd_find_explanations,
+    cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_ocr_image, cmd_ocr_region,
+    cmd_probe_bilibili, cmd_probe_playlist, cmd_list_bilibili_favorites,
+    cmd_probe_bilibili_favorite, cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{cmd_list_transcripts, cmd_update_transcript};
@@ -473,6 +474,8 @@ pub fn run() {
             cmd_probe_playlist,
             cmd_list_bilibili_favorites,
             cmd_probe_bilibili_favorite,
+            cmd_start_bilibili_favorite_probe,
+            cmd_cancel_bilibili_favorite_probe,
             cmd_bilibili_login_state,
             cmd_set_bilibili_cookies,
             cmd_get_danmaku,
