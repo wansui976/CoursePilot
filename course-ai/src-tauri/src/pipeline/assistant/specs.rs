@@ -953,5 +953,13 @@ mod math_tool_tests {
             spec.parameters["properties"]["target"]["oneOf"][0]["properties"]["expression"]["properties"]["node"]["const"],
             "source"
         );
+        assert_eq!(
+            spec.parameters["properties"]["target"]["oneOf"][2]["properties"]["kind"]["const"],
+            "matrix"
+        );
+        assert_eq!(
+            spec.parameters["properties"]["goal"]["oneOf"][12]["properties"]["operation"]["const"],
+            "matrix_determinant"
+        );
     }
 }
