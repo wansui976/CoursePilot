@@ -225,7 +225,8 @@ fn differentiate_with_budget(expr: &Expr, budget: &mut usize, depth: usize) -> R
 }
 
 fn differentiate(expr: &Expr) -> Result<Expr, VerifyError> {
-    differentiate_with_budget(expr, &mut 0, 0)
+    let mut budget = 0;
+    differentiate_with_budget(expr, &mut budget, 0)
 }
 
 fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
