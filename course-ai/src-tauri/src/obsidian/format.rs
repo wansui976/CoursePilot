@@ -473,7 +473,12 @@ pub fn validate_note_path(path: &str) -> Result<String, String> {
 
 pub fn ensure_within_prefix(path: &str, prefix: Option<&str>) -> Result<(), String> {
     if let Some(prefix) = prefix {
-        if !path.starts_with(prefix) {
+        // 按目录比，不按字符串前缀：可写目录是「课程」时，「课程笔记/x.md」不在里面。
+        let prefix = prefix.trim_end_matches('/');
+        let inside = path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('/'));
+        if !inside {
             return Err(format!("只允许写入 {prefix} 目录下的笔记"));
         }
     }
@@ -590,6 +595,10 @@ mod tests {
     fn write_prefix_is_enforced() {
         assert!(ensure_within_prefix("CoursePilot/a.md", Some("CoursePilot/")).is_ok());
         assert!(ensure_within_prefix("Other/a.md", Some("CoursePilot/")).is_err());
+        // 同名开头的兄弟目录不算在里面。
+        assert!(ensure_within_prefix("CoursePilot笔记/a.md", Some("CoursePilot")).is_err());
+        assert!(ensure_within_prefix("CoursePilotX/a.md", Some("CoursePilot/")).is_err());
+        assert!(ensure_within_prefix("CoursePilot/sub/a.md", Some("CoursePilot")).is_ok());
     }
 
     #[test]

@@ -309,17 +309,31 @@ async fn download_playlist(
         file.write_all(&bytes)?;
         downloaded += raw.len() as u64;
         let elapsed = started.elapsed().as_secs_f64().max(0.001);
+        let speed = downloaded as f64 / elapsed;
+        let total = estimated_total(downloaded, index + 1, playlist.segments.len());
         on_event(DownloadEvent::Progress {
             downloaded,
-            total: None,
-            speed: Some(downloaded as f64 / elapsed),
-            eta: None,
+            // m3u8 不给文件大小：按已下分片的平均大小估总量，队列里才有百分比和剩余时间。
+            total: Some(total),
+            speed: Some(speed),
+            eta: Some((total.saturating_sub(downloaded) as f64 / speed.max(1.0)).round() as u64),
         });
     }
     file.flush()?;
     drop(file);
     on_event(DownloadEvent::Merging);
     Ok(ts_path)
+}
+
+/// 按已下分片的平均大小估总字节数；最后一片下完时正好等于已下的量。
+fn estimated_total(downloaded: u64, done: usize, count: usize) -> u64 {
+    if done == 0 || count == 0 {
+        return downloaded;
+    }
+    if done >= count {
+        return downloaded;
+    }
+    (downloaded as f64 / done as f64 * count as f64).round() as u64
 }
 
 fn segment_error(index: usize, reason: &str) -> AppError {
@@ -607,13 +621,26 @@ async fn fetch_playlist(client: &Client, url: &str) -> AppResult<(String, Url)> 
     Ok((text, final_url))
 }
 
+/// 下一个分片（或密钥）的全部字节。读正文时断掉也算一次失败、整个请求重来：
+/// 以前只重试「发请求」那一步，一小时的课几百个分片里只要有一个读到一半断了，整节就白下了。
 async fn get_bytes(client: &Client, url: &str) -> AppResult<Vec<u8>> {
-    let response = get_response(client, url).await?;
-    response
-        .bytes()
-        .await
-        .map(|bytes| bytes.to_vec())
-        .map_err(|error| AppError::Pipeline(format!("读取分片失败：{error}")))
+    let mut last_error = None;
+    for attempt in 0..SEGMENT_ATTEMPTS {
+        let response = get_response(client, url).await?;
+        match response.bytes().await {
+            Ok(bytes) => return Ok(bytes.to_vec()),
+            Err(error) => last_error = Some(error),
+        }
+        if attempt + 1 < SEGMENT_ATTEMPTS {
+            tokio::time::sleep(Duration::from_millis(500 * (attempt as u64 + 1))).await;
+        }
+    }
+    Err(AppError::Pipeline(format!(
+        "读取分片失败（{}）。网络不稳定时可以稍后在处理队列里重试。",
+        last_error
+            .map(|error| error.to_string())
+            .unwrap_or_default()
+    )))
 }
 
 async fn get_response(client: &Client, url: &str) -> AppResult<reqwest::Response> {
@@ -928,6 +955,15 @@ fn safe_title(title: &str, url: &Url) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn total_is_estimated_from_the_average_segment() {
+        use super::estimated_total;
+        assert_eq!(estimated_total(2_000, 2, 10), 10_000);
+        // 最后一片下完：总量就是实际下到的量，进度正好 100%。
+        assert_eq!(estimated_total(9_876, 10, 10), 9_876);
+        assert_eq!(estimated_total(0, 0, 10), 0);
+    }
+
     use super::*;
 
     fn url(base: &str) -> Url {

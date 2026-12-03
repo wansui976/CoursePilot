@@ -785,10 +785,25 @@ impl<'a> AssistantTools<'a> {
             .map_err(|error| ToolOutcome::failed(error.to_string()))
     }
 
-    async fn obsidian_search(
-        &self,
-        args: ObsidianSearchArgs,
-    ) -> Result<ToolOutcome, ToolOutcome> {
+    /// 写入类提案在生成确认卡之前先过一遍设置：写入关着、或路径不在可写目录里，
+    /// 就直接告诉模型，不给用户一张点了必失败的确认卡（落地时 apply 还会再查一遍）。
+    async fn obsidian_write_allowed(&self, path: &str) -> Result<(), ToolOutcome> {
+        let config = crate::obsidian::load_config(self.db)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        if !config.write_enabled {
+            return Err(ToolOutcome::failed(
+                "用户在设置里关闭了「允许助手修改笔记」，不能写入 Obsidian。\
+                 可以把内容直接写在回答里，或请用户到「设置 → 知识库 / Obsidian」开启",
+            ));
+        }
+        let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        obsidian_format::ensure_within_prefix(path, prefix.as_deref())
+            .map_err(|error| ToolOutcome::failed(format!("{error}；请换一个路径")))
+    }
+
+    async fn obsidian_search(&self, args: ObsidianSearchArgs) -> Result<ToolOutcome, ToolOutcome> {
         let query = args.query.trim();
         if query.is_empty() {
             return Err(ToolOutcome::failed("搜索关键词不能为空"));
@@ -828,12 +843,8 @@ impl<'a> AssistantTools<'a> {
         Ok(ToolOutcome::ok(obsidian_format::format_entries(&entries)))
     }
 
-    async fn obsidian_create(
-        &self,
-        args: ObsidianCreateArgs,
-    ) -> Result<ToolOutcome, ToolOutcome> {
-        let path = obsidian_format::validate_note_path(&args.path)
-            .map_err(ToolOutcome::failed)?;
+    async fn obsidian_create(&self, args: ObsidianCreateArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let path = obsidian_format::validate_note_path(&args.path).map_err(ToolOutcome::failed)?;
         if args.content.trim().is_empty() {
             return Err(ToolOutcome::failed("笔记正文不能为空"));
         }
@@ -845,6 +856,7 @@ impl<'a> AssistantTools<'a> {
             )));
         }
         let service = self.obsidian_service().await?;
+        self.obsidian_write_allowed(&path).await?;
         let capabilities = service.capabilities();
         if !capabilities.create {
             return Err(ToolOutcome::failed(
@@ -877,8 +889,7 @@ impl<'a> AssistantTools<'a> {
         &self,
         args: ObsidianUpdateSectionArgs,
     ) -> Result<ToolOutcome, ToolOutcome> {
-        let path = obsidian_format::validate_note_path(&args.path)
-            .map_err(ToolOutcome::failed)?;
+        let path = obsidian_format::validate_note_path(&args.path).map_err(ToolOutcome::failed)?;
         let heading = args.heading.trim();
         if heading.is_empty() {
             return Err(ToolOutcome::failed("heading 不能为空"));
@@ -896,6 +907,7 @@ impl<'a> AssistantTools<'a> {
             )));
         }
         let service = self.obsidian_service().await?;
+        self.obsidian_write_allowed(&path).await?;
         let capabilities = service.capabilities();
         if !capabilities.update_section {
             return Err(ToolOutcome::failed(
@@ -906,8 +918,8 @@ impl<'a> AssistantTools<'a> {
             .read(&path)
             .await
             .map_err(|error| ToolOutcome::failed(error.to_string()))?;
-        let (_, line) = obsidian_format::extract_section(&doc.content, heading)
-            .map_err(ToolOutcome::failed)?;
+        let (_, line) =
+            obsidian_format::extract_section(&doc.content, heading).map_err(ToolOutcome::failed)?;
         let base_hash = obsidian_format::sha256_hex(&doc.content);
         self.record(AssistantAction::ProposeObsidianEdit {
             path: path.clone(),

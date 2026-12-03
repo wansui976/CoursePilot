@@ -2149,10 +2149,7 @@ impl crate::obsidian::ObsidianService for FakeObsidian {
         path: &str,
         _content: &str,
     ) -> Result<(), crate::obsidian::ObsidianError> {
-        self.create_calls
-            .lock()
-            .unwrap()
-            .push(path.to_string());
+        self.create_calls.lock().unwrap().push(path.to_string());
         Ok(())
     }
 
@@ -2213,7 +2210,9 @@ fn fake_obsidian_tools<'a>(
 async fn obsidian_tools_say_how_to_enable_when_unconfigured() {
     let (db, _course_id, _video_id, _dir) = seed().await;
     let tools = AssistantTools::new(&db, AssistantContext::default());
-    let out = tools.run(&call("obsidian_search", r#"{"query":"特征值"}"#)).await;
+    let out = tools
+        .run(&call("obsidian_search", r#"{"query":"特征值"}"#))
+        .await;
     assert_eq!(out.status, ToolExecutionStatus::Failed);
     assert!(out.content.contains("设置"), "{}", out.content);
     assert!(tools.take_actions().is_empty());
@@ -2224,7 +2223,9 @@ async fn obsidian_search_and_read_are_read_only_and_wrapped_as_data() {
     let (db, _course_id, _video_id, _dir) = seed().await;
     let (tools, fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
 
-    let search = tools.run(&call("obsidian_search", r#"{"query":"特征值"}"#)).await;
+    let search = tools
+        .run(&call("obsidian_search", r#"{"query":"特征值"}"#))
+        .await;
     assert_eq!(search.status, ToolExecutionStatus::Completed);
     assert!(search.content.contains("数学/线代.md"));
     assert!(search.content.contains("<vault_data>"));
@@ -2255,7 +2256,12 @@ async fn obsidian_update_section_only_proposes_with_a_content_hash() {
             r#"{"path":"数学/线代.md","heading":"目标","operation":"replace","content":"新内容"}"#,
         ))
         .await;
-    assert_eq!(out.status, ToolExecutionStatus::Completed, "{}", out.content);
+    assert_eq!(
+        out.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        out.content
+    );
     let actions = tools.take_actions();
     assert_eq!(actions.len(), 1);
     match &actions[0] {
@@ -2307,7 +2313,11 @@ async fn obsidian_create_refuses_an_existing_note_and_never_writes_during_the_to
         ))
         .await;
     assert_eq!(existing.status, ToolExecutionStatus::Failed);
-    assert!(existing.content.contains("已经存在"), "{}", existing.content);
+    assert!(
+        existing.content.contains("已经存在"),
+        "{}",
+        existing.content
+    );
 
     let created = tools
         .run(&call(
@@ -2315,7 +2325,12 @@ async fn obsidian_create_refuses_an_existing_note_and_never_writes_during_the_to
             r#"{"path":"数学/新笔记.md","content":"正文"}"#,
         ))
         .await;
-    assert_eq!(created.status, ToolExecutionStatus::Completed, "{}", created.content);
+    assert_eq!(
+        created.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        created.content
+    );
     let actions = tools.take_actions();
     assert_eq!(actions.len(), 1);
     assert!(matches!(
@@ -2327,4 +2342,60 @@ async fn obsidian_create_refuses_an_existing_note_and_never_writes_during_the_to
         fake.create_calls.lock().unwrap().is_empty(),
         "工具调用阶段不能真的写 vault"
     );
+}
+
+#[tokio::test]
+async fn obsidian_writes_respect_the_settings_before_proposing() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let (tools, _fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
+
+    // 只允许写「课程」目录：兄弟目录「课程笔记」和别处都不出确认卡。
+    let config = crate::obsidian::ObsidianConfig {
+        enabled: true,
+        write_path_prefix: "课程".into(),
+        ..Default::default()
+    };
+    crate::obsidian::save_config(&db, &config).await.unwrap();
+    let outside = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"课程笔记/新.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(outside.status, ToolExecutionStatus::Failed);
+    assert!(
+        outside.content.contains("只允许写入"),
+        "{}",
+        outside.content
+    );
+    let inside = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"课程/新.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(
+        inside.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        inside.content
+    );
+    assert_eq!(tools.take_actions().len(), 1);
+
+    // 关掉「允许助手修改笔记」：直接说明，不给一张点了必失败的确认卡。
+    let config = crate::obsidian::ObsidianConfig {
+        enabled: true,
+        write_enabled: false,
+        ..Default::default()
+    };
+    crate::obsidian::save_config(&db, &config).await.unwrap();
+    let off = tools
+        .run(&call(
+            "obsidian_update_section",
+            r#"{"path":"数学/线代.md","heading":"目标","operation":"append","content":"补充"}"#,
+        ))
+        .await;
+    assert_eq!(off.status, ToolExecutionStatus::Failed);
+    assert!(off.content.contains("允许助手修改笔记"), "{}", off.content);
+    assert!(tools.take_actions().is_empty());
 }
