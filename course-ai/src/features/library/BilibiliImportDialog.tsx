@@ -8,6 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { clearImportProbeCache, probeImport } from "@/lib/importProbeCache";
 import { ipc } from "@/lib/ipc";
 import type { ProbeResult } from "@/lib/types";
+import type { RequestHeaders } from "@/lib/ipc/types";
 import { Modal } from "@/ui/dialog";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
 import { useDownloads } from "@/stores/downloads";
@@ -40,6 +41,11 @@ export function BilibiliImportDialog({
   const [step, setStep] = useState<Step>("url");
   const [url, setUrl] = useState("");
   const [probe, setProbe] = useState<ProbeResult | null>(null);
+  // 小鹅通等防盗链站点：用户从浏览器复制的请求头与 HLS 解密用的 userId。
+  const [cookie, setCookie] = useState("");
+  const [referer, setReferer] = useState("");
+  const [userId, setUserId] = useState("");
+  const [titleOverride, setTitleOverride] = useState("");
   // B站登录态：探测本身拿不到 ai-zh 时，用它区分「视频没字幕」和「登录过期」。
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [quality, setQuality] = useState<number | undefined>(undefined);
@@ -54,13 +60,26 @@ export function BilibiliImportDialog({
   );
 
 
+  const requestHeaders = (): RequestHeaders | undefined => {
+    const trimmedCookie = cookie.trim();
+    const trimmedReferer = referer.trim();
+    if (!trimmedCookie && !trimmedReferer) return undefined;
+    return {
+      ...(trimmedCookie ? { cookie: trimmedCookie } : {}),
+      ...(trimmedReferer ? { referer: trimmedReferer } : {}),
+    };
+  };
+
   const runProbe = async () => {
     setError(null);
     setStep("probing");
     try {
       const target = url.trim();
       const [r, login] = await Promise.all([
-        probeImport(target),
+        probeImport(target, {
+          headers: requestHeaders(),
+          userId: userId.trim() || undefined,
+        }),
         isBilibiliUrl(target)
           ? ipc.tools.bilibiliLoginState().catch(() => null)
           : Promise.resolve(null),
@@ -142,16 +161,20 @@ export function BilibiliImportDialog({
 
   const importMutation = useMutation({
     mutationFn: async (request: ImportRequest) => {
+      const headers = requestHeaders();
+      const trimmedUserId = userId.trim();
       const jobs = await ipc.downloads.enqueue(courseId, [
         {
           url: url.trim(),
-          title: probe?.title,
+          title: titleOverride.trim() || probe?.title,
           maxHeight: request.quality,
           subLang: request.useSub ? request.subLang : undefined,
           // 纠错偏好只对带字幕导入有意义；不带字幕不写偏好（保持 NULL）。
           subtitleAutocorrect: request.useSub
             ? request.autocorrect
             : undefined,
+          ...(headers ? { headers } : {}),
+          ...(trimmedUserId ? { userId: trimmedUserId } : {}),
           // 下完要不要立刻处理，按设置「导入后立刻处理」。
         },
       ]);
@@ -198,6 +221,63 @@ export function BilibiliImportDialog({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
+          {!isBilibiliUrl(url) && (
+            <details className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-[var(--text-muted)]">
+                {t("bilibiliImport.advanced")}
+              </summary>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--text-faint)]">
+                {t("bilibiliImport.advancedHint")}
+              </p>
+              <div className="mt-2 space-y-2">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                    {t("bilibiliImport.cookieLabel")}
+                  </span>
+                  <textarea
+                    rows={2}
+                    className="w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
+                    placeholder={t("bilibiliImport.cookiePlaceholder")}
+                    value={cookie}
+                    onChange={(e) => setCookie(e.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                    {t("bilibiliImport.refererLabel")}
+                  </span>
+                  <input
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
+                    placeholder={t("bilibiliImport.refererPlaceholder")}
+                    value={referer}
+                    onChange={(e) => setReferer(e.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                    {t("bilibiliImport.userIdLabel")}
+                  </span>
+                  <input
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
+                    placeholder={t("bilibiliImport.userIdPlaceholder")}
+                    value={userId}
+                    onChange={(e) => setUserId(e.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                    {t("bilibiliImport.titleLabel")}
+                  </span>
+                  <input
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
+                    placeholder={t("bilibiliImport.titlePlaceholder")}
+                    value={titleOverride}
+                    onChange={(e) => setTitleOverride(e.target.value)}
+                  />
+                </label>
+              </div>
+            </details>
+          )}
           {error && <ErrorNote error={error} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button

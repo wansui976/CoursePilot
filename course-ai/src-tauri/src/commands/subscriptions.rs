@@ -87,6 +87,8 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
                 max_height: Some(AUTO_IMPORT_MAX_HEIGHT),
                 sub_lang,
                 subtitle_autocorrect: None,
+                headers: None,
+                user_id: None,
                 // 处理由下面按订阅设置自己起，这里不让队列代劳。
                 auto_process: Some(false),
             },

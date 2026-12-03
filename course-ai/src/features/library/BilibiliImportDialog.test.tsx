@@ -373,4 +373,67 @@ describe("BilibiliImportDialog", () => {
 
     expect(input).toHaveFocus();
   });
+
+  it("passes Xiaoe headers and userId to probe and the download queue", async () => {
+    mockTools.probeBilibili.mockResolvedValue({
+      title: "第一讲",
+      qualities: [],
+      tracks: [],
+    });
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s" },
+    });
+    fireEvent.change(screen.getByLabelText("Cookie（可选）"), {
+      target: { value: "Cookie: a=b; c=d" },
+    });
+    fireEvent.change(screen.getByLabelText("Referer（可选）"), {
+      target: { value: "Referer: https://app.xet.citv.cn/" },
+    });
+    fireEvent.change(screen.getByLabelText("小鹅通 userId（可选）"), {
+      target: { value: "u-1" },
+    });
+    fireEvent.change(screen.getByLabelText("标题（可选）"), {
+      target: { value: "第一讲" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    await waitFor(() =>
+      expect(mockTools.probeBilibili).toHaveBeenCalledWith(
+        "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s",
+        {
+          cookie: "Cookie: a=b; c=d",
+          referer: "Referer: https://app.xet.citv.cn/",
+        },
+        "u-1",
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "下载" }));
+    await waitFor(() => expect(mockDownloads.enqueue).toHaveBeenCalled());
+    const items = mockDownloads.enqueue.mock.calls[0][1];
+    expect(items[0]).toMatchObject({
+      url: "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s",
+      title: "第一讲",
+      headers: {
+        cookie: "Cookie: a=b; c=d",
+        referer: "Referer: https://app.xet.citv.cn/",
+      },
+      userId: "u-1",
+    });
+  });
+
+  it("hides the Xiaoe advanced options for Bilibili links", () => {
+    mockTools.hasBilibiliCookies.mockResolvedValue(true);
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://b23.tv/abc" },
+    });
+
+    expect(
+      screen.queryByText("高级选项（小鹅通 / 防盗链）"),
+    ).not.toBeInTheDocument();
+  });
 });
