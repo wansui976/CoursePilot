@@ -304,7 +304,6 @@ fn math_source_expression_schema() -> serde_json::Value {
 }
 
 fn math_goal_schema() -> serde_json::Value {
-    let expr = math_source_expression_schema();
     json!({
         "oneOf": [
             {"type":"object","properties":{"operation":{"const":"simplify"}},"required":["operation"],"additionalProperties":false},
@@ -312,19 +311,18 @@ fn math_goal_schema() -> serde_json::Value {
             {"type":"object","properties":{"operation":{"const":"factor"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"differentiate"},"variable":{"type":"string"},"order":{"type":"integer","minimum":1,"maximum":16}},"required":["operation","variable"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"integrate"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
-            {"type":"object","properties":{"operation":{"const":"definite_integrate"},"variable":{"type":"string"},"lower":expr,"upper":expr},"required":["operation","variable","lower","upper"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"definite_integrate"},"variable":{"type":"string"},"lower":math_source_expression_schema(),"upper":math_source_expression_schema()},"required":["operation","variable","lower","upper"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"numerical_definite_integrate"},"variable":{"type":"string"},"lower":expr,"upper":expr},"required":["operation","variable","lower","upper"],"additionalProperties":false},
-            {"type":"object","properties":{"operation":{"const":"limit"},"variable":{"type":"string"},"point":expr,"direction":{"type":"string","enum":["both","left","right"]}},"required":["operation","variable","point"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"limit"},"variable":{"type":"string"},"point":math_source_expression_schema(),"direction":{"type":"string","enum":["both","left","right"]}},"required":["operation","variable","point"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"solve"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"evaluate_decimal"},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation"],"additionalProperties":false},
-            {"type":"object","properties":{"operation":{"const":"substitute_and_evaluate"},"substitutions":{"type":"object","additionalProperties":expr},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation","substitutions"],"additionalProperties":false},
-            {"type":"object","properties":{"operation":{"const":"prove_equivalent"},"other":expr},"required":["operation","other"],"additionalProperties":false}
+            {"type":"object","properties":{"operation":{"const":"substitute_and_evaluate"},"substitutions":{"type":"object","additionalProperties":math_source_expression_schema()},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation","substitutions"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"prove_equivalent"},"other":math_source_expression_schema()},"required":["operation","other"],"additionalProperties":false}
         ]
     })
 }
 
 fn math_problem_schema() -> serde_json::Value {
-    let expr = math_source_expression_schema();
     json!({
         "type": "object",
         "properties": {
@@ -334,7 +332,7 @@ fn math_problem_schema() -> serde_json::Value {
                 "oneOf": [
                     {
                         "type":"object",
-                        "properties":{"kind":{"const":"expression"},"expression":expr},
+                        "properties":{"kind":{"const":"expression"},"expression":math_source_expression_schema()},
                         "required":["kind","expression"],
                         "additionalProperties":false
                     },
@@ -342,9 +340,9 @@ fn math_problem_schema() -> serde_json::Value {
                         "type":"object",
                         "properties":{
                             "kind":{"const":"equation"},
-                            "lhs":expr,
+                            "lhs":math_source_expression_schema(),
                             "relation":{"type":"string","enum":["equal","not_equal","less","less_or_equal","greater","greater_or_equal"]},
-                            "rhs":expr
+                            "rhs":math_source_expression_schema()
                         },
                         "required":["kind","lhs","relation","rhs"],
                         "additionalProperties":false
