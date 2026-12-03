@@ -26,6 +26,10 @@ function renderPanel(onJump = vi.fn()) {
 }
 
 const empty: ReviewBook = {
+  appendix: null,
+  appendix_stale: false,
+  appendix_generated_at: null,
+  appendix_error: null,
   title: null,
   generated_at: null,
   chapters: [],
@@ -35,6 +39,20 @@ const empty: ReviewBook = {
 };
 
 const book: ReviewBook = {
+  appendix: {
+    overview: "覆盖优化与泛化的核心知识。",
+    usage_guide: [
+      { name: "基础", goal: "回顾定义和公式", duration: "30 分钟" },
+      { name: "强化", goal: "完成综合题", duration: "45 分钟" },
+      { name: "冲刺", goal: "快速查漏补缺", duration: "20 分钟" },
+    ],
+    formula_sheet: [{ name: "梯度下降", latex: "x_{t+1}=x_t-\\eta \\nabla f(x_t)", scene: "迭代优化", chapter: "优化" }],
+    glossary: [{ term: "过拟合", definition: "模型过度拟合训练数据", chapter: "泛化" }],
+    flash_cards: [{ front: "学习率过大会怎样？", back: "可能导致震荡或发散。", chapter: "优化" }],
+  },
+  appendix_stale: false,
+  appendix_generated_at: Date.now(),
+  appendix_error: null,
   title: "机器学习复习",
   generated_at: Date.now() - 60_000,
   outline_stale: false,
@@ -108,6 +126,17 @@ describe("ReviewBookPanel", () => {
     expect(onJump).toHaveBeenLastCalledWith("v1", 780_000);
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("[N001");
+  });
+
+  it("renders the course-wide appendix and expandable flashcards", async () => {
+    get.mockResolvedValue(book);
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "全课程附录" })).toBeInTheDocument();
+    expect(screen.getByText("覆盖优化与泛化的核心知识。")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "公式速查表" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "专业术语表" })).toBeInTheDocument();
+    expect(screen.getByText("过拟合")).toBeInTheDocument();
+    expect(screen.getByText("学习率过大会怎样？")).toBeInTheDocument();
   });
 
   it("retries just the failed chapter", async () => {

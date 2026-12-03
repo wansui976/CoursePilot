@@ -502,7 +502,15 @@
     "notWritten": "这一章还没写好。",
     "chapterFailed": "这一章没写成：{{error}}",
     "jumpToSource": "回看「{{title}}」{{time}}",
-    "busy": "这门课的复习资料正在生成"
+    "busy": "这门课的复习资料正在生成",
+    "appendixTitle": "全课程附录",
+    "appendixProgress": "正在汇总全课程附录…",
+    "appendixError": "全课程附录生成失败：{{error}}",
+    "appendixPending": "章节已完成，点击「更新」生成全课程附录。",
+    "usageGuide": "三轮复习指南",
+    "formulaSheet": "公式速查表",
+    "glossary": "专业术语表",
+    "flashCards": "记忆闪卡"
   },
   "concepts": {
     "title": "课程知识",

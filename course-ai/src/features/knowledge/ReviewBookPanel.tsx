@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, X } from "lucide-react";
-import { ipc, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
+import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
@@ -21,6 +21,57 @@ const generateKey = (courseId: string) => ["review-book-generate", courseId] as 
 function splitSections(markdown: string): string[] {
   return markdown.split(/\n(?=## )/);
 }
+
+function renderAppendix(appendix: ReviewAppendix, t: (key: string) => string) {
+  return (
+    <section aria-labelledby="review-appendix-title" className="border-t border-[var(--border-subtle)] pt-6">
+      <h2 id="review-appendix-title" className="text-lg font-semibold text-[var(--text-strong)]">{t("reviewBook.appendixTitle")}</h2>
+      {appendix.overview && <p className="mt-3 text-sm leading-7 text-[var(--text-normal)]">{appendix.overview}</p>}
+      {appendix.usage_guide.length > 0 && <div className="mt-4">
+        <h3 className="text-sm font-semibold text-[var(--text-strong)]">{t("reviewBook.usageGuide")}</h3>
+        <ol className="mt-2 grid gap-2 sm:grid-cols-3">
+          {appendix.usage_guide.map((r, i) => <li key={r.name || i} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
+            <p className="text-sm font-medium text-[var(--text-strong)]">{r.name}</p>
+            <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{r.goal}</p>
+            {r.duration && <p className="mt-2 text-xs text-[var(--text-faint)]">{r.duration}</p>}
+          </li>)}
+        </ol>
+      </div>}
+      {appendix.formula_sheet.length > 0 && <div className="mt-5">
+        <h3 className="text-sm font-semibold text-[var(--text-strong)]">{t("reviewBook.formulaSheet")}</h3>
+        <div className="mt-2 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+          {appendix.formula_sheet.map((f, i) => <div key={f.latex || i} className="p-3">
+            <p className="text-sm font-medium text-[var(--text-strong)]">{f.name}</p>
+            <div className="ca-reading mt-2">{renderMarkdown(`$\n${f.latex}\n$`, NO_SEEK)}</div>
+            {f.scene && <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{f.scene}</p>}
+            {f.chapter && <p className="mt-1 text-xs text-[var(--text-faint)]">{f.chapter}</p>}
+          </div>)}
+        </div>
+      </div>}
+      {appendix.glossary.length > 0 && <div className="mt-5">
+        <h3 className="text-sm font-semibold text-[var(--text-strong)]">{t("reviewBook.glossary")}</h3>
+        <dl className="mt-2 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+          {appendix.glossary.map((g, i) => <div key={g.term || i} className="grid gap-1 p-3 sm:grid-cols-[minmax(0,1fr)_2fr]">
+            <dt className="text-sm font-medium text-[var(--text-strong)]">{g.term}</dt>
+            <dd className="text-sm leading-6 text-[var(--text-normal)]">{g.definition}</dd>
+            {g.chapter && <p className="sm:col-start-2 text-xs text-[var(--text-faint)]">{g.chapter}</p>}
+          </div>)}
+        </dl>
+      </div>}
+      {appendix.flash_cards.length > 0 && <div className="mt-5">
+        <h3 className="text-sm font-semibold text-[var(--text-strong)]">{t("reviewBook.flashCards")}</h3>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {appendix.flash_cards.map((f, i) => <details key={f.front || i} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
+            <summary className="cursor-pointer text-sm font-medium text-[var(--text-strong)]">{f.front}</summary>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--text-normal)]">{f.back}</p>
+            {f.chapter && <p className="mt-2 text-xs text-[var(--text-faint)]">{f.chapter}</p>}
+          </details>)}
+        </div>
+      </div>}
+    </section>
+  );
+}
+
 
 /**
  * 课程知识页的「复习资料」：整门课的笔记按知识逻辑重排成的分章复习资料。
@@ -181,9 +232,12 @@ export function ReviewBookPanel({
       : t("reviewBook.runningElsewhere")
     : progress.stage === "outline"
       ? t("reviewBook.outlining")
-      : t("reviewBook.writing", { done: progress.done, total: progress.total });
+      : progress.stage === "appendix"
+        ? t("reviewBook.appendixProgress")
+        : t("reviewBook.writing", { done: progress.done, total: progress.total });
   const progressPercent =
-    progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 8;
+    progress?.stage === "appendix" ? 94
+      : progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 88) + 8 : 8;
 
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1">
@@ -421,6 +475,11 @@ export function ReviewBookPanel({
                   </section>
                 );
               })}
+              {book?.appendix && renderAppendix(book.appendix, t)}
+              {book?.appendix_error && <p role="status" className="rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] px-3 py-2 text-xs leading-5 text-[var(--status-warn)]">
+                {t("reviewBook.appendixError", { error: book.appendix_error })}
+              </p>}
+              {book?.appendix_stale && !book.appendix && !running && <p className="text-xs text-[var(--text-muted)]">{t("reviewBook.appendixPending")}</p>}
             </>
           )}
         </main>
