@@ -217,6 +217,12 @@ export interface BilibiliFavoriteProbeProgress {
   has_more: boolean;
 }
 
+export type BilibiliFavoriteProbeEvent =
+  | BilibiliFavoriteProbeProgress
+  | { type: "done"; info: BilibiliFavoriteInfo }
+  | { type: "error"; message: string }
+  | { type: "cancelled" };
+
 export interface TranscriptSegment {
   id: number;
   video_id: string;
