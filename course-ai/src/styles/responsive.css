@@ -448,3 +448,24 @@
     display: none;
   }
 }
+
+/* 学习热力图在触屏上：方块 20px、间距 8px，每格向外扩 4px 当点按区，正好 28px 见方、
+   和相邻格不重叠（桌面上仍是 12px 的小方块）。列数由 Dashboard 按同样的尺寸算。 */
+@media (pointer: coarse), (any-pointer: coarse) {
+  .ca-heat-grid,
+  .ca-heat-col {
+    gap: 8px;
+  }
+
+  .ca-heat-cell {
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+  }
+
+  button.ca-heat-cell::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
