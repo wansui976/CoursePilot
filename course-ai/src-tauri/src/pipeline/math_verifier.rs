@@ -169,93 +169,63 @@ fn eval(expr: &Expr, x: f64) -> Result<f64, VerifyError> {
     if value.is_finite() { Ok(value) } else { Err(VerifyError::NonFiniteResult) }
 }
 
-fn differentiate(expr: &Expr) -> Result<Expr, VerifyError> {
+fn differentiate_with_budget(expr: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
+    if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
+    *budget += 1;
+    if *budget > MAX_EXPANDED_NODES { return Err(VerifyError::TooManyNodes); }
     let zero = || Expr::Number(0.0);
     let one = || Expr::Number(1.0);
     Ok(match expr {
         Expr::Number(_) => zero(),
         Expr::X => one(),
-        Expr::Neg(a) => Expr::Neg(Box::new(differentiate(a)?)),
-        Expr::Add(a, b) => Expr::Add(Box::new(differentiate(a)?), Box::new(differentiate(b)?)),
-        Expr::Sub(a, b) => Expr::Sub(Box::new(differentiate(a)?), Box::new(differentiate(b)?)),
-        Expr::Mul(a, b) => Expr::Add(
-            Box::new(Expr::Mul(Box::new(differentiate(a)?), Box::new((**b).clone()))),
-            Box::new(Expr::Mul(Box::new((**a).clone()), Box::new(differentiate(b)?))),
+        Expr::Neg(a) => Expr::Neg(Box::new(differentiate_with_budget(a,budget,depth+1)?)),
+        Expr::Add(a,b) => Expr::Add(
+            Box::new(differentiate_with_budget(a,budget,depth+1)?),
+            Box::new(differentiate_with_budget(b,budget,depth+1)?),
         ),
-        Expr::Div(a, b) => Expr::Div(
-            Box::new(Expr::Sub(
-                Box::new(Expr::Mul(Box::new(differentiate(a)?), Box::new((**b).clone()))),
-                Box::new(Expr::Mul(Box::new((**a).clone()), Box::new(differentiate(b)?))),
+        Expr::Sub(a,b) => Expr::Sub(
+            Box::new(differentiate_with_budget(a,budget,depth+1)?),
+            Box::new(differentiate_with_budget(b,budget,depth+1)?),
+        ),
+        Expr::Mul(a,b) => Expr::Add(
+            Box::new(Expr::Mul(
+                Box::new(differentiate_with_budget(a,budget,depth+1)?),
+                Box::new(clone_bounded(b,budget,depth+1)?),
             )),
-            Box::new(Expr::Pow(Box::new((**b).clone()), 2)),
+            Box::new(Expr::Mul(
+                Box::new(clone_bounded(a,budget,depth+1)?),
+                Box::new(differentiate_with_budget(b,budget,depth+1)?),
+            )),
         ),
-        Expr::Pow(a, n) => {
+        Expr::Div(a,b) => Expr::Div(
+            Box::new(Expr::Sub(
+                Box::new(Expr::Mul(
+                    Box::new(differentiate_with_budget(a,budget,depth+1)?),
+                    Box::new(clone_bounded(b,budget,depth+1)?),
+                )),
+                Box::new(Expr::Mul(
+                    Box::new(clone_bounded(a,budget,depth+1)?),
+                    Box::new(differentiate_with_budget(b,budget,depth+1)?),
+                )),
+            )),
+            Box::new(Expr::Pow(Box::new(clone_bounded(b,budget,depth+1)?),2)),
+        ),
+        Expr::Pow(a,n) => {
             if *n == 0 { zero() } else {
                 Expr::Mul(
                     Box::new(Expr::Mul(
                         Box::new(Expr::Number(*n as f64)),
-                        Box::new(Expr::Pow(Box::new((**a).clone()), *n - 1)),
+                        Box::new(Expr::Pow(Box::new(clone_bounded(a,budget,depth+1)?),*n-1)),
                     )),
-                    Box::new(differentiate(a)?),
+                    Box::new(differentiate_with_budget(a,budget,depth+1)?),
                 )
             }
         }
     })
 }
 
-const MAX_EXPANDED_NODES: usize = MAX_NODES * 8;
-
-fn clone_bounded(expr: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
-    if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
-    *budget += 1;
-    if *budget > MAX_EXPANDED_NODES { return Err(VerifyError::TooManyNodes); }
-    Ok(match expr {
-        Expr::Number(n) => Expr::Number(*n),
-        Expr::X => Expr::X,
-        Expr::Neg(a) => Expr::Neg(Box::new(clone_bounded(a, budget, depth + 1)?)),
-        Expr::Add(a,b) => Expr::Add(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
-        Expr::Sub(a,b) => Expr::Sub(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
-        Expr::Mul(a,b) => Expr::Mul(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
-        Expr::Div(a,b) => Expr::Div(Box::new(clone_bounded(a,budget,depth+1)?),Box::new(clone_bounded(b,budget,depth+1)?)),
-        Expr::Pow(a,n) => Expr::Pow(Box::new(clone_bounded(a,budget,depth+1)?),*n),
-    })
-}
-
-fn substitute_x(expr: &Expr, replacement: &Expr, budget: &mut usize, depth: usize) -> Result<Expr, VerifyError> {
-    if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
-    if matches!(expr, Expr::X) {
-        return clone_bounded(replacement, budget, depth + 1);
-    }
-    *budget += 1;
-    if *budget > MAX_EXPANDED_NODES { return Err(VerifyError::TooManyNodes); }
-    Ok(match expr {
-        Expr::Number(n) => Expr::Number(*n),
-        Expr::X => unreachable!(),
-        Expr::Neg(a) => Expr::Neg(Box::new(substitute_x(a,replacement,budget,depth+1)?)),
-        Expr::Add(a,b) => Expr::Add(Box::new(substitute_x(a,replacement,budget,depth+1)?),Box::new(substitute_x(b,replacement,budget,depth+1)?)),
-        Expr::Sub(a,b) => Expr::Sub(Box::new(substitute_x(a,replacement,budget,depth+1)?),Box::new(substitute_x(b,replacement,budget,depth+1)?)),
-        Expr::Mul(a,b) => Expr::Mul(Box::new(substitute_x(a,replacement,budget,depth+1)?),Box::new(substitute_x(b,replacement,budget,depth+1)?)),
-        Expr::Div(a,b) => Expr::Div(Box::new(substitute_x(a,replacement,budget,depth+1)?),Box::new(substitute_x(b,replacement,budget,depth+1)?)),
-        Expr::Pow(a,n) => Expr::Pow(Box::new(substitute_x(a,replacement,budget,depth+1)?),*n),
-    })
-}
-
-/// 验证换元关系 f(x) = h(g(x)) * g'(x)。
-/// transformed_in_u 中的 x 代表换元变量 u；仅支持当前受限表达式语法。
-/// 返回值仍是有限点数数值检查，不构成完整的换元合法性或符号证明。
-pub fn compare_substitution_numerically(
-    integrand: &str,
-    u_of_x: &str,
-    transformed_in_u: &str,
-) -> Result<NumericCheck, VerifyError> {
-    let integrand = parse(integrand)?;
-    let substitution = parse(u_of_x)?;
-    let transformed = parse(transformed_in_u)?;
-    let mut budget = 0;
-    let transformed_back = substitute_x(&transformed, &substitution, &mut budget, 0)?;
-    let du_dx = differentiate(&substitution)?;
-    let pulled_back = Expr::Mul(Box::new(transformed_back), Box::new(du_dx));
-    Ok(compare_exprs(&integrand, &pulled_back))
+fn differentiate(expr: &Expr) -> Result<Expr, VerifyError> {
+    differentiate_with_budget(expr, &mut 0, 0)
 }
 
 fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
