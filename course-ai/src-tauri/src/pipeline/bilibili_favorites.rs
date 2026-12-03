@@ -155,9 +155,11 @@ async fn current_user_mid(client: &Client, cookies: &str) -> AppResult<String> {
             "B 站登录态无效或已过期，请重新导入 cookies.txt".into(),
         ));
     }
-    json_id(data.get("mid").unwrap_or(&Value::Null)).ok_or_else(|| {
-        AppError::Pipeline("B 站已返回登录态，但 nav 响应缺少用户 UID".into())
-    })
+    let mid = data
+        .get("mid")
+        .and_then(json_id)
+        .ok_or_else(|| AppError::Pipeline("B 站已返回登录态，但 nav 响应缺少用户 UID".into()))?;
+    Ok(mid)
 }
 
 fn parse_folders(data: &Value) -> AppResult<Vec<FavoriteFolder>> {
@@ -259,7 +261,8 @@ fn parse_media(row: &Value) -> Option<FavoriteMedia> {
 }
 
 fn parse_favorite_page(data: &Value, fallback_title: &str) -> AppResult<FavoritePage> {
-    let info = data.get("info").unwrap_or(&Value::Null);
+    let null = Value::Null;
+    let info = data.get("info").unwrap_or(&null);
     let title = info
         .get("title")
         .and_then(Value::as_str)
