@@ -439,7 +439,7 @@ mod tests {
     fn double_substitution_chain_rule_matches_integrand() {
         // u=x^2+1, v=u+1, q(v)=v^2; q(v)*dv/du*du/dx = 4*x*(x^2+2)^2
         let result = compare_double_substitution_numerically(
-            "4*x*(x^2+2)^2", "x^2+1", "x+1", "x^2",
+            "2*x*(x^2+2)^2", "x^2+1", "x+1", "x^2",
         ).unwrap();
         assert_eq!(result.status, "numerically_consistent_not_proof");
     }
