@@ -1841,6 +1841,9 @@
   "bilibiliFavorites": {
     "title": "从 B 站收藏夹导入",
     "loading": "正在读取收藏夹…",
+    "probeProgress": "已读取 {{fetched}} / {{total}} 条（第 {{page}} 页）",
+    "probeSkipped": "已跳过 {{count}} 条失效或非视频资源",
+    "cancelLoading": "取消读取",
     "cookieExpired": "B 站登录态可能已失效（<b>HTTP 412</b> 等），请重新导出 cookies.txt 再导入。",
     "cookieNeeded": "读取收藏夹需要 B 站登录态，请先导入 cookies.txt。",
     "chromeExtension": "Chrome 安装扩展 <b class=\"text-[var(--text-strong)]\">Get cookies.txt LOCALLY</b>",
