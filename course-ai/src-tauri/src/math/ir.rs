@@ -346,20 +346,24 @@ pub enum MathGoal {
 
 impl MathGoal {
     fn validate(&self, nodes: &mut usize, depth: usize) -> Result<(), String> {
-        match self {
+        let goal_result = match self {
             Self::Simplify | Self::Expand => Ok(()),
-            Self::Factor { variable } |
-            Self::Differentiate { variable, .. } |
-            Self::Integrate { variable } |
-            Self::DefiniteIntegrate { variable, .. } |
-            Self::NumericalDefiniteIntegrate { variable, .. } |
-            Self::Limit { variable, .. } |
-            Self::Solve { variable } => validate_identifier(variable).and_then(|_| match self {
-                Self::Differentiate { order, .. } if *order == 0 || *order > 16 =>
-                    Err("derivative order must be between 1 and 16".into()),
-                _ => Ok(()),
-            })?,
-            Self::EvaluateDecimal { digits } => validate_precision(*digits)?,
+            Self::Factor { variable }
+            | Self::Differentiate { variable, .. }
+            | Self::Integrate { variable }
+            | Self::DefiniteIntegrate { variable, .. }
+            | Self::NumericalDefiniteIntegrate { variable, .. }
+            | Self::Limit { variable, .. }
+            | Self::Solve { variable } => {
+                validate_identifier(variable)?;
+                if let Self::Differentiate { order, .. } = self {
+                    if *order == 0 || *order > 16 {
+                        return Err("derivative order must be between 1 and 16".into());
+                    }
+                }
+                Ok(())
+            }
+            Self::EvaluateDecimal { digits } => validate_precision(*digits),
             Self::SubstituteAndEvaluate { substitutions, digits } => {
                 validate_precision(*digits)?;
                 if substitutions.len() > MAX_VARIABLES {
@@ -369,12 +373,14 @@ impl MathGoal {
                     validate_identifier(name)?;
                     value.validate(nodes, depth + 1)?;
                 }
+                Ok(())
             }
-            Self::ProveEquivalent { other } => other.validate(nodes, depth + 1)?,
-        }
+            Self::ProveEquivalent { other } => other.validate(nodes, depth + 1),
+        };
+        goal_result?;
         match self {
-            Self::DefiniteIntegrate { lower, upper, .. } |
-            Self::NumericalDefiniteIntegrate { lower, upper, .. } => {
+            Self::DefiniteIntegrate { lower, upper, .. }
+            | Self::NumericalDefiniteIntegrate { lower, upper, .. } => {
                 lower.validate(nodes, depth + 1)?;
                 upper.validate(nodes, depth + 1)
             }
