@@ -341,7 +341,7 @@ fn math_problem_schema() -> serde_json::Value {
                         "properties":{
                             "kind":{"const":"equation"},
                             "lhs":math_source_expression_schema(),
-                            "relation":{"type":"string","enum":["equal","not_equal","less","less_or_equal","greater","greater_or_equal"]},
+                            "relation":{"type":"string","enum":["equal"]},
                             "rhs":math_source_expression_schema()
                         },
                         "required":["kind","lhs","relation","rhs"],
