@@ -2373,7 +2373,7 @@ mod tests {
         ).is_err());
         let too_many_dropped = r#"[{"type":"judge","stem":"a","answer":true},
                                    {"type":"judge","stem":"b","answer":false},
-                                   {"type":"judge","stem":"c","answer":true},{},{},{}]"#;
+                                   {"type":"judge","stem":"c","answer":true},{},{},{},{}]"#;
         assert!(validate_quiz_for_generation(too_many_dropped, None).is_err());
     }
 
