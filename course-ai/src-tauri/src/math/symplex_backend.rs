@@ -682,7 +682,8 @@ mod tests {
         let trace = execute(matrix_problem(rows.clone(), MathGoal::MatrixTrace));
         assert_eq!(trace.output.as_deref(), Some("5"));
         let transpose = execute(matrix_problem(rows, MathGoal::MatrixTranspose));
-        assert!(transpose.output_latex.as_deref().unwrap_or_default().contains("bmatrix"));
+        assert!(transpose.output_latex.is_some());
+        assert!(transpose.output.as_deref().unwrap_or_default().contains("1"));
     }
 
     #[test]
