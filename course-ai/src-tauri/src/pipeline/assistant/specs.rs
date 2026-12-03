@@ -303,6 +303,20 @@ fn math_source_expression_schema() -> serde_json::Value {
     })
 }
 
+fn math_source_matrix_schema() -> serde_json::Value {
+    json!({
+        "type":"array",
+        "minItems":1,
+        "maxItems":32,
+        "items":{
+            "type":"array",
+            "minItems":1,
+            "maxItems":32,
+            "items":math_source_expression_schema()
+        }
+    })
+}
+
 fn math_goal_schema() -> serde_json::Value {
     json!({
         "oneOf": [
@@ -317,7 +331,16 @@ fn math_goal_schema() -> serde_json::Value {
             {"type":"object","properties":{"operation":{"const":"solve"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"evaluate_decimal"},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation"],"additionalProperties":false},
             {"type":"object","properties":{"operation":{"const":"substitute_and_evaluate"},"substitutions":{"type":"object","additionalProperties":math_source_expression_schema()},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation","substitutions"],"additionalProperties":false},
-            {"type":"object","properties":{"operation":{"const":"prove_equivalent"},"other":math_source_expression_schema()},"required":["operation","other"],"additionalProperties":false}
+            {"type":"object","properties":{"operation":{"const":"prove_equivalent"},"other":math_source_expression_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_determinant"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_inverse"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_rank"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_trace"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_transpose"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_add"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_subtract"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_multiply"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_solve"},"rhs":math_source_matrix_schema()},"required":["operation","rhs"],"additionalProperties":false}
         ]
     })
 }
@@ -345,6 +368,12 @@ fn math_problem_schema() -> serde_json::Value {
                             "rhs":math_source_expression_schema()
                         },
                         "required":["kind","lhs","relation","rhs"],
+                        "additionalProperties":false
+                    },
+                    {
+                        "type":"object",
+                        "properties":{"kind":{"const":"matrix"},"rows":math_source_matrix_schema()},
+                        "required":["kind","rows"],
                         "additionalProperties":false
                     }
                 ]
@@ -457,7 +486,7 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "math_compute".into(),
-            description: "通用数学计算与验算工具。只要问题涉及代数化简、展开、因式分解、求导、积分、极限、解方程、数值计算或等价性检查，就应先调用本工具。表达式使用受限数学语法，乘法必须显式写 *（例如 2*x）；不要传入代码。必须尊重返回的 status：partially_verified 不是严格证明，unverified 不代表题目无解，rejected 表示输入不合法。不得把近似数值说成精确证明。".into(),
+            description: "通用数学计算与验算工具。只要问题涉及代数化简、展开、因式分解、求导、积分、极限、解方程、矩阵运算、数值计算或等价性检查，就应先调用本工具。表达式使用受限数学语法，乘法必须显式写 *（例如 2*x）；不要传入代码。必须尊重返回的 status：partially_verified 不是严格证明，unverified 不代表题目无解，rejected 表示输入不合法。不得把近似数值说成精确证明。".into(),
             parameters: math_problem_schema(),
         },
         ToolSpec {
