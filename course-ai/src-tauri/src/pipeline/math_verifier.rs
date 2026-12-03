@@ -1,0 +1,224 @@
+//! 受限算术表达式验证原型。
+//!
+//! 只解析数字、变量 x、括号及 + - * / ^；不执行代码、不调用外部函数。
+//! 数值抽样只报告“数值一致”，绝不冒充符号证明。
+
+const MAX_INPUT_CHARS: usize = 512;
+const MAX_NODES: usize = 256;
+const MAX_DEPTH: usize = 48;
+const MAX_ABS_EXPONENT: i32 = 16;
+const SAMPLE_POINTS: [f64; 9] = [-3.0, -2.0, -1.0, -0.5, 0.25, 0.5, 1.0, 2.0, 3.0];
+const ABS_TOLERANCE: f64 = 1e-9;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Expr {
+    Number(f64), X, Neg(Box<Expr>), Add(Box<Expr>, Box<Expr>),
+    Sub(Box<Expr>, Box<Expr>), Mul(Box<Expr>, Box<Expr>),
+    Div(Box<Expr>, Box<Expr>), Pow(Box<Expr>, i32),
+}
+#[derive(Debug, Clone, PartialEq)]
+enum Token { Number(f64), X, Plus, Minus, Star, Slash, Caret, LParen, RParen }
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VerifyError {
+    EmptyInput, InputTooLong, InvalidCharacter(char), InvalidNumber,
+    UnexpectedToken, MissingClosingParen, TooManyNodes, TooDeep,
+    ExponentOutOfRange, NonFiniteResult,
+}
+impl std::fmt::Display for VerifyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+}
+impl std::error::Error for VerifyError {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NumericCheck {
+    /// numerically_consistent_not_proof 或 counterexample_found。
+    pub status: &'static str,
+    pub points_checked: usize,
+    pub points_skipped: usize,
+    pub max_abs_error: f64,
+    pub tolerance: f64,
+    pub limitation: &'static str,
+}
+
+struct Parser { tokens: Vec<Token>, cursor: usize, nodes: usize }
+impl Parser {
+    fn peek(&self) -> Option<&Token> { self.tokens.get(self.cursor) }
+    fn take(&mut self) -> Option<Token> {
+        let token = self.tokens.get(self.cursor).cloned();
+        self.cursor += usize::from(token.is_some());
+        token
+    }
+    fn node(&mut self, expr: Expr) -> Result<Expr, VerifyError> {
+        self.nodes += 1;
+        if self.nodes > MAX_NODES { return Err(VerifyError::TooManyNodes); }
+        Ok(expr)
+    }
+    fn sum(&mut self, depth: usize) -> Result<Expr, VerifyError> {
+        let mut lhs = self.product(depth + 1)?;
+        loop {
+            let op = match self.peek() { Some(Token::Plus) => 1, Some(Token::Minus) => 2, _ => break };
+            self.take();
+            let rhs = self.product(depth + 1)?;
+            lhs = self.node(if op == 1 { Expr::Add(Box::new(lhs), Box::new(rhs)) }
+                else { Expr::Sub(Box::new(lhs), Box::new(rhs)) })?;
+        }
+        Ok(lhs)
+    }
+    fn product(&mut self, depth: usize) -> Result<Expr, VerifyError> {
+        let mut lhs = self.unary(depth + 1)?;
+        loop {
+            let op = match self.peek() { Some(Token::Star) => 1, Some(Token::Slash) => 2, _ => break };
+            self.take();
+            let rhs = self.unary(depth + 1)?;
+            lhs = self.node(if op == 1 { Expr::Mul(Box::new(lhs), Box::new(rhs)) }
+                else { Expr::Div(Box::new(lhs), Box::new(rhs)) })?;
+        }
+        Ok(lhs)
+    }
+    fn unary(&mut self, depth: usize) -> Result<Expr, VerifyError> {
+        if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
+        match self.peek() {
+            Some(Token::Plus) => { self.take(); self.unary(depth + 1) }
+            Some(Token::Minus) => {
+                self.take();
+                let inner = self.unary(depth + 1)?;
+                self.node(Expr::Neg(Box::new(inner)))
+            }
+            _ => self.power(depth + 1),
+        }
+    }
+    fn power(&mut self, depth: usize) -> Result<Expr, VerifyError> {
+        let base = self.atom(depth + 1)?;
+        if matches!(self.peek(), Some(Token::Caret)) {
+            self.take();
+            let sign = if matches!(self.peek(), Some(Token::Minus)) { self.take(); -1 }
+                else if matches!(self.peek(), Some(Token::Plus)) { self.take(); 1 } else { 1 };
+            let exponent = match self.take() {
+                Some(Token::Number(n)) if n.fract() == 0.0 && n <= i32::MAX as f64 => (n as i32) * sign,
+                _ => return Err(VerifyError::ExponentOutOfRange),
+            };
+            if exponent.abs() > MAX_ABS_EXPONENT { return Err(VerifyError::ExponentOutOfRange); }
+            return self.node(Expr::Pow(Box::new(base), exponent));
+        }
+        Ok(base)
+    }
+    fn atom(&mut self, depth: usize) -> Result<Expr, VerifyError> {
+        if depth > MAX_DEPTH { return Err(VerifyError::TooDeep); }
+        match self.take() {
+            Some(Token::Number(n)) => self.node(Expr::Number(n)),
+            Some(Token::X) => self.node(Expr::X),
+            Some(Token::LParen) => {
+                let inner = self.sum(depth + 1)?;
+                if !matches!(self.take(), Some(Token::RParen)) { return Err(VerifyError::MissingClosingParen); }
+                Ok(inner)
+            }
+            _ => Err(VerifyError::UnexpectedToken),
+        }
+    }
+}
+
+fn tokenize(input: &str) -> Result<Vec<Token>, VerifyError> {
+    if input.trim().is_empty() { return Err(VerifyError::EmptyInput); }
+    if input.chars().count() > MAX_INPUT_CHARS { return Err(VerifyError::InputTooLong); }
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() { i += 1; continue; }
+        let token = match c {
+            '+' => { i += 1; Token::Plus }, '-' => { i += 1; Token::Minus },
+            '*' | '×' => { i += 1; Token::Star }, '/' | '÷' => { i += 1; Token::Slash },
+            '^' => { i += 1; Token::Caret }, '(' => { i += 1; Token::LParen },
+            ')' => { i += 1; Token::RParen }, 'x' | 'X' => { i += 1; Token::X },
+            '0'..='9' | '.' => {
+                let start = i; let mut dots = 0;
+                while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+                    if chars[i] == '.' { dots += 1; } i += 1;
+                }
+                if dots > 1 { return Err(VerifyError::InvalidNumber); }
+                let raw: String = chars[start..i].iter().collect();
+                let value = raw.parse::<f64>().map_err(|_| VerifyError::InvalidNumber)?;
+                if !value.is_finite() { return Err(VerifyError::InvalidNumber); }
+                Token::Number(value)
+            }
+            other => return Err(VerifyError::InvalidCharacter(other)),
+        };
+        out.push(token);
+        if out.len() > MAX_NODES * 2 { return Err(VerifyError::TooManyNodes); }
+    }
+    Ok(out)
+}
+
+/// 解析受限表达式。只接受显式乘法（例如 2*x），不猜测隐式乘法。
+fn parse(input: &str) -> Result<Expr, VerifyError> {
+    let mut parser = Parser { tokens: tokenize(input)?, cursor: 0, nodes: 0 };
+    let expr = parser.sum(0)?;
+    if parser.cursor != parser.tokens.len() { return Err(VerifyError::UnexpectedToken); }
+    Ok(expr)
+}
+fn eval(expr: &Expr, x: f64) -> Result<f64, VerifyError> {
+    let value = match expr {
+        Expr::Number(n) => *n, Expr::X => x, Expr::Neg(a) => -eval(a, x)?,
+        Expr::Add(a,b) => eval(a,x)? + eval(b,x)?, Expr::Sub(a,b) => eval(a,x)? - eval(b,x)?,
+        Expr::Mul(a,b) => eval(a,x)? * eval(b,x)?,
+        Expr::Div(a,b) => { let d = eval(b,x)?; if d.abs() <= f64::EPSILON { return Err(VerifyError::NonFiniteResult); } eval(a,x)? / d }
+        Expr::Pow(a,n) => { let base = eval(a,x)?; if base.abs() <= f64::EPSILON && *n < 0 { return Err(VerifyError::NonFiniteResult); } base.powi(*n) }
+    };
+    if value.is_finite() { Ok(value) } else { Err(VerifyError::NonFiniteResult) }
+}
+
+/// 固定点数抽样。通过仅表示抽样点上未发现差异，不表示恒等式成立。
+pub fn compare_numerically(lhs: &str, rhs: &str) -> Result<NumericCheck, VerifyError> {
+    let lhs = parse(lhs)?; let rhs = parse(rhs)?;
+    let mut checked = 0; let mut skipped = 0; let mut max_error: f64 = 0.0; let mut mismatch = false;
+    for x in SAMPLE_POINTS {
+        match (eval(&lhs,x), eval(&rhs,x)) {
+            (Ok(a),Ok(b)) => {
+                checked += 1; let error = (a-b).abs(); max_error = max_error.max(error);
+                if error > ABS_TOLERANCE * (1.0 + a.abs().max(b.abs())) { mismatch = true; }
+            }
+            _ => skipped += 1,
+        }
+    }
+    Ok(NumericCheck {
+        status: if mismatch { "counterexample_found" } else { "numerically_consistent_not_proof" },
+        points_checked: checked, points_skipped: skipped, max_abs_error: max_error,
+        tolerance: ABS_TOLERANCE,
+        limitation: "Finite numerical samples are not a symbolic proof; domains and singularities require separate analysis.",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn arithmetic_precedence_and_parentheses_are_respected() {
+        assert_eq!(eval(&parse("2 + 3*x^2").unwrap(), 2.0).unwrap(), 14.0);
+        assert_eq!(eval(&parse("(2 + 3)*x").unwrap(), 2.0).unwrap(), 10.0);
+        assert_eq!(eval(&parse("-x^2").unwrap(), 3.0).unwrap(), -9.0);
+    }
+    #[test]
+    fn numerical_comparison_never_claims_symbolic_proof() {
+        let result = compare_numerically("(x^2 - 1)/(x - 1)", "x + 1").unwrap();
+        assert_eq!(result.status, "numerically_consistent_not_proof");
+        assert!(result.points_skipped > 0); assert!(result.points_checked > 0);
+    }
+    #[test]
+    fn numerical_comparison_finds_a_counterexample() {
+        assert_eq!(compare_numerically("x^2", "x + 1").unwrap().status, "counterexample_found");
+    }
+    #[test]
+    fn rejects_code_unknown_functions_and_oversized_powers() {
+        assert!(parse("sin(x)").is_err());
+        assert!(parse("x; std::process::exit(0)").is_err());
+        assert_eq!(parse("x^999").unwrap_err(), VerifyError::ExponentOutOfRange);
+    }
+    #[test]
+    fn division_by_zero_is_skipped_not_treated_as_equal() {
+        let result = compare_numerically("1/x", "1/x").unwrap();
+        assert!(result.points_skipped > 0);
+        assert_eq!(result.status, "numerically_consistent_not_proof");
+    }
+}
