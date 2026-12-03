@@ -154,7 +154,7 @@ describe("BilibiliFavoritesImportDialog", () => {
     });
     renderDialog();
     fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    expect(await screen.findByText("已跳过 2 个失效或非视频条目")).toBeInTheDocument();
+    expect(await screen.findByText(/已跳过 2 个失效或非视频条目/)).toBeInTheDocument();
     expect(screen.getByText("这个收藏夹没有可导入的普通视频。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "导入 0 个视频分 P" })).toBeDisabled();
   });
