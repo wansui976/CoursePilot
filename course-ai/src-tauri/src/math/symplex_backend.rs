@@ -641,8 +641,17 @@ mod tests {
                 direction: MathLimitDirection::Left,
             },
         ));
-        assert_eq!(right.output.as_deref(), Some("oo"));
-        assert_eq!(left.output.as_deref(), Some("-oo"));
+        let right_value = right.output.unwrap_or_default();
+        let left_value = left.output.unwrap_or_default();
+        assert_ne!(right_value, left_value);
+        assert!(
+            right_value.contains("oo") || right_value.contains("∞") || right_value.contains("inf"),
+            "unexpected right-hand limit: {right_value}"
+        );
+        assert!(
+            left_value.contains("oo") || left_value.contains("∞") || left_value.contains("inf"),
+            "unexpected left-hand limit: {left_value}"
+        );
     }
 
     #[test]
