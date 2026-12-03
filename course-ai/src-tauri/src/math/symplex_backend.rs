@@ -13,7 +13,7 @@ pub fn capabilities() -> MathCapabilities {
         schema_version: MATH_IR_SCHEMA_VERSION,
         engine: ENGINE_NAME.into(),
         engine_version: ENGINE_VERSION.into(),
-        expression_model: "CoursePilot Math IR v1 (typed JSON AST)".into(),
+        expression_model: "CoursePilot Math IR v1 (typed AST plus restricted source-expression ingress)".into(),
         operations: vec![
             "simplify".into(), "expand".into(), "factor".into(),
             "differentiate".into(), "integrate".into(), "definite_integrate".into(),
@@ -31,7 +31,7 @@ pub fn capabilities() -> MathCapabilities {
         ],
         resource_limits: vec![
             "At most 512 Math IR expression nodes and 64 nesting levels".into(),
-            "At most 32 declared variables and 4096 serialized expression bytes".into(),
+            "At most 32 declared variables, 4096 expression-source bytes and 32x32 matrix dimensions".into(),
             "Derivative order 1..=16; decimal precision 1..=100 digits".into(),
             "A fresh symbolic context is created for each request".into(),
         ],
