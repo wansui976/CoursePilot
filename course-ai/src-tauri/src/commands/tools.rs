@@ -480,8 +480,8 @@ pub async fn cmd_probe_playlist(
     download::probe_playlist(&url, cookies.as_deref()).await
 }
 
-/// 从应用设置读取 B 站 Cookie 文件并验证登录态。Cookie 文件读取放到 blocking 线程，
-/// 避免磁盘 I/O 占住 Tokio worker；任何失败都明确返回，不把认证失败伪装成空收藏夹。
+/// 从应用设置读取 B 站 Cookie 文件。文件读取放到 blocking 线程，避免磁盘 I/O 占住
+/// Tokio worker；收藏夹 API 模块会在请求时校验登录态，认证失败不会伪装成空收藏夹。
 async fn bilibili_cookie_header(db: &crate::db::Db) -> AppResult<String> {
     let raw = get_setting(db, "bilibili_cookies").await?;
     let cookies = tokio::task::spawn_blocking(move || {
