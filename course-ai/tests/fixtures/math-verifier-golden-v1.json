@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "description": "P1-B initial math verifier golden cases. Expected values are test oracles, not solver implementation claims.",
+  "cases": [
+    {
+      "id": "derivative-poly-001",
+      "topic": "derivative",
+      "level": "calculus",
+      "input": "d/dx (x^3 - 2x + 5)",
+      "expected": "3*x^2 - 2",
+      "domain": "x in R",
+      "verify": "symbolic_derivative",
+      "trap": "constant term differentiates to zero"
+    },
+    {
+      "id": "derivative-chain-002",
+      "topic": "derivative",
+      "level": "calculus",
+      "input": "d/dx sin(x^2)",
+      "expected": "2*x*cos(x^2)",
+      "domain": "x in R",
+      "verify": "symbolic_derivative",
+      "trap": "chain rule"
+    },
+    {
+      "id": "integral-basic-003",
+      "topic": "indefinite_integral",
+      "level": "calculus",
+      "input": "integral 2*x dx",
+      "expected": "x^2 + C",
+      "domain": "x in R",
+      "verify": "differentiate_candidate",
+      "trap": "integration constant required"
+    },
+    {
+      "id": "integral-substitution-004",
+      "topic": "indefinite_integral",
+      "level": "calculus",
+      "input": "integral x*cos(x^2) dx",
+      "expected": "(1/2)*sin(x^2) + C",
+      "domain": "x in R",
+      "verify": "differentiate_candidate",
+      "trap": "u=x^2; du=2x dx"
+    },
+    {
+      "id": "integral-log-005",
+      "topic": "indefinite_integral",
+      "level": "calculus",
+      "input": "integral 1/x dx",
+      "expected": "ln(abs(x)) + C",
+      "domain": "x != 0; intervals (-inf,0) or (0,inf)",
+      "verify": "differentiate_candidate_with_domain",
+      "trap": "domain excludes zero"
+    },
+    {
+      "id": "equation-linear-006",
+      "topic": "equation",
+      "level": "algebra",
+      "input": "2*x + 3 = 11",
+      "expected": "x=4",
+      "domain": "x in R",
+      "verify": "substitute_and_check_solution_set",
+      "trap": "check completeness"
+    },
+    {
+      "id": "equation-square-007",
+      "topic": "equation",
+      "level": "algebra",
+      "input": "x^2 = 9",
+      "expected": [
+        "x=-3",
+        "x=3"
+      ],
+      "domain": "x in R",
+      "verify": "substitute_and_check_solution_set",
+      "trap": "must return both real roots"
+    },
+    {
+      "id": "limit-removable-008",
+      "topic": "limit",
+      "level": "calculus",
+      "input": "lim(x->1) (x^2-1)/(x-1)",
+      "expected": "2",
+      "domain": "expression undefined at x=1 but limit exists",
+      "verify": "limit",
+      "trap": "do not substitute before simplification"
+    },
+    {
+      "id": "domain-sqrt-009",
+      "topic": "domain",
+      "level": "algebra",
+      "input": "sqrt(x-2)",
+      "expected": "x>=2",
+      "domain": "real-valued principal square root",
+      "verify": "domain_analysis",
+      "trap": "real domain"
+    },
+    {
+      "id": "counterexample-010",
+      "topic": "expression_equivalence",
+      "level": "calculus",
+      "input": "candidate: (x^2-1)/(x-1) == x+1",
+      "expected": "not_equivalent_on_all_R; equivalent only where x!=1",
+      "domain": "x != 1",
+      "verify": "domain_aware_equivalence",
+      "trap": "domain mismatch"
+    },
+    {
+      "id": "insufficient-011",
+      "topic": "underdetermined",
+      "level": "algebra",
+      "input": "x+y=5",
+      "expected": "infinitely_many_solutions_without_more_constraints",
+      "domain": "x,y in R",
+      "verify": "detect_underdetermined",
+      "trap": "must not invent unique solution"
+    },
+    {
+      "id": "numeric-012",
+      "topic": "numerical_check",
+      "level": "calculus",
+      "input": "integral_0_to_1 x^2 dx",
+      "expected": "1/3",
+      "domain": "x in [0,1]",
+      "verify": "exact_or_high_precision_numeric",
+      "trap": "record precision and method"
+    }
+  ]
+}
