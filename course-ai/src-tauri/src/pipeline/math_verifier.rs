@@ -46,7 +46,7 @@ impl Parser {
     fn peek(&self) -> Option<&Token> { self.tokens.get(self.cursor) }
     fn take(&mut self) -> Option<Token> {
         let token = self.tokens.get(self.cursor).cloned();
-        self.cursor += usize::from(token.is_some());
+        if token.is_some() { self.cursor += 1; }
         token
     }
     fn node(&mut self, expr: Expr) -> Result<Expr, VerifyError> {
