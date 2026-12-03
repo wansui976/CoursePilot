@@ -7,7 +7,7 @@ const MAX_INPUT_CHARS: usize = 512;
 const MAX_NODES: usize = 256;
 const MAX_DEPTH: usize = 48;
 const MAX_ABS_EXPONENT: i32 = 16;
-const SAMPLE_POINTS: [f64; 9] = [-3.0, -2.0, -1.0, -0.5, 0.25, 0.5, 1.0, 2.0, 3.0];
+const SAMPLE_POINTS: [f64; 10] = [-3.0, -2.0, -1.0, -0.5, 0.0, 0.25, 0.5, 1.0, 2.0, 3.0];
 const ABS_TOLERANCE: f64 = 1e-9;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -169,25 +169,80 @@ fn eval(expr: &Expr, x: f64) -> Result<f64, VerifyError> {
     if value.is_finite() { Ok(value) } else { Err(VerifyError::NonFiniteResult) }
 }
 
-/// 固定点数抽样。通过仅表示抽样点上未发现差异，不表示恒等式成立。
-pub fn compare_numerically(lhs: &str, rhs: &str) -> Result<NumericCheck, VerifyError> {
-    let lhs = parse(lhs)?; let rhs = parse(rhs)?;
-    let mut checked = 0; let mut skipped = 0; let mut max_error: f64 = 0.0; let mut mismatch = false;
+fn differentiate(expr: &Expr) -> Result<Expr, VerifyError> {
+    let zero = || Expr::Number(0.0);
+    let one = || Expr::Number(1.0);
+    Ok(match expr {
+        Expr::Number(_) => zero(),
+        Expr::X => one(),
+        Expr::Neg(a) => Expr::Neg(Box::new(differentiate(a)?)),
+        Expr::Add(a, b) => Expr::Add(Box::new(differentiate(a)?), Box::new(differentiate(b)?)),
+        Expr::Sub(a, b) => Expr::Sub(Box::new(differentiate(a)?), Box::new(differentiate(b)?)),
+        Expr::Mul(a, b) => Expr::Add(
+            Box::new(Expr::Mul(Box::new(differentiate(a)?), Box::new((**b).clone()))),
+            Box::new(Expr::Mul(Box::new((**a).clone()), Box::new(differentiate(b)?))),
+        ),
+        Expr::Div(a, b) => Expr::Div(
+            Box::new(Expr::Sub(
+                Box::new(Expr::Mul(Box::new(differentiate(a)?), Box::new((**b).clone()))),
+                Box::new(Expr::Mul(Box::new((**a).clone()), Box::new(differentiate(b)?))),
+            )),
+            Box::new(Expr::Pow(Box::new((**b).clone()), 2)),
+        ),
+        Expr::Pow(a, n) => {
+            if *n == 0 { zero() } else {
+                Expr::Mul(
+                    Box::new(Expr::Mul(
+                        Box::new(Expr::Number(*n as f64)),
+                        Box::new(Expr::Pow(Box::new((**a).clone()), n - 1)),
+                    )),
+                    Box::new(differentiate(a)?),
+                )
+            }
+        }
+    })
+}
+
+fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
+    let mut checked = 0;
+    let mut skipped = 0;
+    let mut max_error: f64 = 0.0;
+    let mut mismatch = false;
     for x in SAMPLE_POINTS {
-        match (eval(&lhs,x), eval(&rhs,x)) {
-            (Ok(a),Ok(b)) => {
-                checked += 1; let error = (a-b).abs(); max_error = max_error.max(error);
+        match (eval(lhs, x), eval(rhs, x)) {
+            (Ok(a), Ok(b)) => {
+                checked += 1;
+                let error = (a - b).abs();
+                max_error = max_error.max(error);
                 if error > ABS_TOLERANCE * (1.0 + a.abs().max(b.abs())) { mismatch = true; }
             }
             _ => skipped += 1,
         }
     }
-    Ok(NumericCheck {
+    NumericCheck {
         status: if mismatch { "counterexample_found" } else { "numerically_consistent_not_proof" },
-        points_checked: checked, points_skipped: skipped, max_abs_error: max_error,
+        points_checked: checked,
+        points_skipped: skipped,
+        max_abs_error: max_error,
         tolerance: ABS_TOLERANCE,
         limitation: "Finite numerical samples are not a symbolic proof; domains and singularities require separate analysis.",
-    })
+    }
+}
+
+/// 对原表达式执行符号求导，再与候选导数做固定点数数值比较。
+/// 求导规则是符号变换；候选匹配仍是数值抽样，不构成候选恒等式证明。
+pub fn compare_derivative_numerically(expression: &str, candidate: &str) -> Result<NumericCheck, VerifyError> {
+    let source = parse(expression)?;
+    let derivative = differentiate(&source)?;
+    let candidate = parse(candidate)?;
+    Ok(compare_exprs(&derivative, &candidate))
+}
+
+/// 固定点数抽样。通过仅表示抽样点上未发现差异，不表示恒等式成立。
+pub fn compare_numerically(lhs: &str, rhs: &str) -> Result<NumericCheck, VerifyError> {
+    let lhs = parse(lhs)?;
+    let rhs = parse(rhs)?;
+    Ok(compare_exprs(&lhs, &rhs))
 }
 
 #[cfg(test)]
@@ -214,6 +269,16 @@ mod tests {
         assert!(parse("sin(x)").is_err());
         assert!(parse("x; std::process::exit(0)").is_err());
         assert_eq!(parse("x^999").unwrap_err(), VerifyError::ExponentOutOfRange);
+    }
+    #[test]
+    fn polynomial_derivative_matches_expected_candidate_numerically() {
+        let result = compare_derivative_numerically("x^3 - 2*x + 5", "3*x^2 - 2").unwrap();
+        assert_eq!(result.status, "numerically_consistent_not_proof");
+    }
+    #[test]
+    fn polynomial_derivative_rejects_a_wrong_candidate() {
+        let result = compare_derivative_numerically("x^3 - 2*x + 5", "x^2 - 2").unwrap();
+        assert_eq!(result.status, "counterexample_found");
     }
     #[test]
     fn division_by_zero_is_skipped_not_treated_as_equal() {
