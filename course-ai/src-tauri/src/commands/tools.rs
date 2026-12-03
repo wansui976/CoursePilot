@@ -491,15 +491,8 @@ async fn bilibili_cookie_header(db: &crate::db::Db) -> AppResult<String> {
     .map_err(|error| AppError::Pipeline(format!("读取 B 站 cookies 失败：{error}")))?
     .ok_or_else(|| AppError::Config("请先导入有效的 B 站 cookies.txt".into()))?;
 
-    match crate::pipeline::bilibili_extra::bilibili_login_state(&cookies).await {
-        Some(true) => Ok(cookies),
-        Some(false) => Err(AppError::Config(
-            "B 站登录态已失效，请重新导入 cookies.txt".into(),
-        )),
-        None => Err(AppError::Pipeline(
-            "暂时无法验证 B 站登录态，请检查网络后重试".into(),
-        )),
-    }
+    // 收藏夹模块会在同一请求中校验 nav 登录态；这里仅负责安全地读取已保存的 Cookie。
+    Ok(cookies)
 }
 
 /// 列出当前登录账号创建的 B 站收藏夹。
