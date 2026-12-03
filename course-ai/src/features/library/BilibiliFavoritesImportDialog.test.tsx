@@ -137,6 +137,38 @@ describe("BilibiliFavoritesImportDialog", () => {
     expect(useDownloads.getState().order).toEqual(["d0", "d1"]);
   });
 
+  it("keeps case-sensitive BV IDs distinct when checking duplicates", async () => {
+    mockIpc.videos.list.mockResolvedValue([
+      { source_uri: "https://www.bilibili.com/video/BV1Et411j72N" },
+    ]);
+    mockIpc.tools.probeBilibiliFavorite.mockResolvedValue({
+      folder_id: "10001",
+      title: "学习收藏夹",
+      total_count: 1,
+      skipped_count: 0,
+      items: [{
+        bvid: "BV1et411j72N",
+        url: "https://www.bilibili.com/video/BV1et411j72N",
+        title: "大小写不同的视频",
+        uploader: null,
+        duration_ms: null,
+        page_count: 1,
+        fav_time: null,
+      }],
+    });
+
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "导入 1 个视频分 P" }));
+
+    await waitFor(() => expect(mockIpc.downloads.enqueue).toHaveBeenCalledWith("c1", [
+      expect.objectContaining({
+        url: "https://www.bilibili.com/video/BV1et411j72N",
+        title: "大小写不同的视频",
+      }),
+    ]));
+  });
+
   it("shows the cookie import step when no Bilibili cookies are configured", async () => {
     mockIpc.tools.hasBilibiliCookies.mockResolvedValue(false);
     renderDialog();
