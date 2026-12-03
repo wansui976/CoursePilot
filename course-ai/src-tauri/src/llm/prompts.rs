@@ -154,9 +154,9 @@ pub fn quiz_request(model: &str, transcript: &str, style: &str, extra: &str) -> 
     let user = format!(
         "{style_rules}\n\n\
          输出 JSON 数组，每项字段：\
-         type（single 单选 | multi 多选 | judge 判断 | correct 找错改错 | short 简答）、stem 题干、\
+         type（single 单选 | multi 多选 | judge 判断 | fill 填空 | correct 找错改错 | short 简答）、stem 题干、\
          options（只有 single / multi 有，字符串数组）、\
-         answer（single 为选项原文字符串，multi 为选项原文数组，judge 为 true 或 false，correct / short 为一段文字）、\
+         answer（single 为选项原文字符串，multi 为选项原文数组，judge 为 true 或 false，fill 为按空位顺序排列的答案组字符串，correct / short 为一段文字）、\
          option_notes（只有 single / multi 有，与 options 一一对应，每项一句：对的为什么对，错的错在哪、对应哪种误解）、\
          key_points（只有 correct / short 有，1-3 条判分要点）、\
          explanation（一句话，指出依据在讲稿的哪个说法上；不要复述题干，不要展开教学）、\
@@ -166,9 +166,11 @@ pub fn quiz_request(model: &str, transcript: &str, style: &str, extra: &str) -> 
          2. 干扰项要「像真的」：是学这部分时真会产生的误解或易混点（可以不是老师原话，但讲稿内容要能判它错）；\
             和正确项长短、句式、专业程度相近；不要用「以上都对 / 以上都不对」，不要只有错误项带「一定、总是、从不」这类绝对词；\
             正确项的位置要分散。造不出像样干扰项的考点，改出判断题或跳过——不要编一眼能排除的选项凑数。\
-         3. single 至少 4 个选项；multi 有 2 个及以上正确项；judge、correct、short 不要给 options。\
-         4. answer 必须与 options 完全一致（用选项原文，不要用字母 A/B/C）。\
-         5. 题干、选项、解析里的{formula}JSON 字符串里的反斜杠要写成两个（\\\\）。{extra}",
+         3. single 至少 4 个选项；multi 有 2 个及以上正确项；judge、fill、correct、short 不要给 options。\
+         4. fill 题干每个空用连续 4 个下划线 ____ 标记，每题 1-3 个空；answer 按空位顺序给出，\
+            同一空的等价答案用「 / 」分隔，不同空用「 | 」分隔；不得漏空或多空。\
+         5. answer 必须与 options 完全一致（用选项原文，不要用字母 A/B/C）。\
+         6. 题干、选项、解析里的{formula}JSON 字符串里的反斜杠要写成两个（\\\\）。{extra}",
         style_rules = quiz_style_rules(style),
         formula = formula_rule!(),
     );

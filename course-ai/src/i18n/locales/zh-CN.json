@@ -802,7 +802,8 @@
       "multi": "多选",
       "judge": "判断",
       "correct": "找错改错",
-      "short": "简答"
+      "short": "简答",
+      "fill": "填空"
     },
     "legacySet": "最初的一套",
     "setPicker": "选择题目套",
@@ -816,7 +817,8 @@
     "grading": "批改中…",
     "placeholders": {
       "correct": "指出错在哪，并写出正确的说法",
-      "short": "写下你的回答"
+      "short": "写下你的回答",
+      "fill": "按空位顺序填写；多个空用 | 分隔，同一空的等价答案可用 / 分隔"
     },
     "verdict": {
       "correct": "答对了",
@@ -843,7 +845,8 @@
       "wrong": "答错",
       "skip": "看了答案"
     },
-    "explanationLabel": "解析"
+    "explanationLabel": "解析",
+    "fillResult": "答对 {{correct}}/{{total}} 空"
   },
   "summary": {
     "expandTitle": "展开整体摘要",

@@ -347,7 +347,7 @@ export type QuizStyle = "recall" | "apply" | "correct" | "contrast";
 
 export interface QuizQuestion {
   /** correct：找错改错（题干是一句带错的话，answer 是改正后的说法）；short：简答。 */
-  type: "single" | "multi" | "judge" | "correct" | "short";
+  type: "single" | "multi" | "judge" | "fill" | "correct" | "short";
   stem: string;
   options?: string[];
   answer: string | string[] | boolean;

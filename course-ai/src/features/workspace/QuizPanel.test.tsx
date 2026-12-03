@@ -133,6 +133,25 @@ describe("QuizPanel", () => {
     expect(await screen.findByText(/共 1 题，答对 1 题/)).toBeInTheDocument();
   });
 
+  it("checks BiliLearn-style fill answers locally, including equivalent alternatives", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([{
+        type: "fill",
+        stem: "牛顿第二定律为 ____，单位制中质量用 ____ 表示。",
+        answer: "F=ma / F = ma | kg",
+      }]),
+    );
+    renderQuizPanel();
+
+    const input = await screen.findByRole("textbox", { name: "按空位顺序填写；多个空用 | 分隔，同一空的等价答案可用 / 分隔" });
+    fireEvent.change(input, { target: { value: "F = ma | 伽利略" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(await screen.findByText("答对 1/2 空")).toBeInTheDocument();
+    expect(screen.getByText("部分正确")).toBeInTheDocument();
+    expect(screen.getByText("F=ma / F = ma | kg")).toBeInTheDocument();
+  });
+
   it("peeking at the answer ends the question so it cannot be answered afterwards", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([{ type: "judge", stem: "地球是圆的", answer: true }]),

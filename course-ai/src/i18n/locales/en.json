@@ -806,7 +806,8 @@
       "multi": "Multiple",
       "judge": "True/False",
       "correct": "Fix the error",
-      "short": "Short answer"
+      "short": "Short answer",
+      "fill": "Fill in"
     },
     "legacySet": "First set",
     "setPicker": "Choose a question set",
@@ -820,7 +821,8 @@
     "grading": "Grading…",
     "placeholders": {
       "correct": "Say what is wrong and write the correct statement",
-      "short": "Write your answer"
+      "short": "Write your answer",
+      "fill": "Fill blanks in order; separate blanks with | and alternatives with /"
     },
     "verdict": {
       "correct": "Correct",
@@ -847,7 +849,8 @@
       "wrong": "Wrong",
       "skip": "Answer viewed"
     },
-    "explanationLabel": "Why"
+    "explanationLabel": "Why",
+    "fillResult": "{{correct}}/{{total}} blanks correct"
   },
   "summary": {
     "expandTitle": "Expand summary",

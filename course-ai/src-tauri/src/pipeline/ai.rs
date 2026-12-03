@@ -444,6 +444,8 @@ pub enum QuizKind {
     Single,
     Multi,
     Judge,
+    /// 填空：answer 为按空位顺序排列的答案组，等价答案用 / 分隔。
+    Fill,
     /// 找错改错：题干是一段带一处错误的陈述，作答要指出错处并改正；answer 是改正后的说法。
     Correct,
     /// 简答：answer 是参考答案，key_points 是判分要点。
@@ -456,6 +458,7 @@ impl QuizKind {
             "single" => Some(Self::Single),
             "multi" | "multiple" => Some(Self::Multi),
             "judge" | "boolean" | "truefalse" | "true_false" => Some(Self::Judge),
+            "fill" | "blank" | "cloze" => Some(Self::Fill),
             "correct" | "fix" | "correction" | "error_correction" => Some(Self::Correct),
             "short" | "short_answer" | "open" => Some(Self::Short),
             _ => None,
@@ -501,6 +504,29 @@ pub enum QuizAnswer {
     Many(Vec<String>),
 }
 
+/// 将填空答案归一为「空1等价答案 / 同义项 | 空2」。
+/// 支持字符串和嵌套数组；答案组数必须与题干空位数一致。
+fn normalize_fill_answer(value: &serde_json::Value, blank_count: usize) -> Option<String> {
+    let groups: Vec<String> = match value {
+        serde_json::Value::Array(items) => items.iter().map(|item| match item {
+            serde_json::Value::Array(alternatives) => alternatives.iter()
+                .filter_map(|one| one.as_str().map(str::trim)).filter(|one| !one.is_empty())
+                .collect::<Vec<_>>().join(" / "),
+            serde_json::Value::String(text) => text.trim().to_string(),
+            _ => String::new(),
+        }).collect(),
+        serde_json::Value::String(text) => text.replace('；', "|").replace(';', "|")
+            .replace('\n', "|").replace('\r', "|").replace('｜', "|")
+            .split('|').map(str::trim).filter(|part| !part.is_empty())
+            .map(|part| part.replace('／', "/")).collect(),
+        _ => return None,
+    };
+    if groups.len() != blank_count || groups.iter().any(|group| group.trim().is_empty()) { return None; }
+    let groups: Vec<String> = groups.into_iter().map(|group| group.split('/')
+        .map(str::trim).filter(|alt| !alt.is_empty()).collect::<Vec<_>>().join(" / ")).collect();
+    if groups.iter().any(String::is_empty) { return None; }
+    Some(groups.join(" | "))
+}
 /// 判断题的答案模型经常写成中文/英文字面量而不是布尔。这些都认，其余的丢。
 fn parse_judge_answer(value: &serde_json::Value) -> Option<bool> {
     if let Some(flag) = value.as_bool() {
@@ -564,6 +590,18 @@ fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Optio
 
     let (options, answer) = match kind {
         QuizKind::Judge => (None, QuizAnswer::Judge(parse_judge_answer(answer_raw)?)),
+        // 填空题：题干里要有 1-3 个 ____ 空位，答案组数与空位数严格对应；不该带选项。
+        QuizKind::Fill => {
+            let blanks = stem.match_indices("____").count();
+            let has_options = raw
+                .get("options")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|options| !options.is_empty());
+            if !(1..=3).contains(&blanks) || has_options {
+                return None;
+            }
+            (None, QuizAnswer::One(normalize_fill_answer(answer_raw, blanks)?))
+        }
         QuizKind::Single | QuizKind::Multi => {
             let options = strict_string_list(raw.get("options")?)?;
             if options.len() < 2 || !has_unique_strings(&options) {
@@ -2345,6 +2383,26 @@ mod tests {
         assert_eq!(questions[1].kind, QuizKind::Short);
         assert!(questions[1].options.is_none(), "简答题不带选项");
         assert!(questions[1].key_points.is_none());
+    }
+
+    #[test]
+    fn fill_questions_reuse_bililearn_answer_normalization_and_validation() {
+        let raw = r#"[
+            {"type":"fill","stem":"牛顿第二定律为 ____。","answer":["F=ma / F = ma"]},
+            {"type":"blank","stem":"第一空 ____，第二空 ____。","answer":[["速度","v"],["加速度","a"]]},
+            {"type":"cloze","stem":"三个空 ____ ____ ____","answer":"甲；乙；丙"},
+            {"type":"fill","stem":"两个空 ____ ____","answer":"只有一个答案组"},
+            {"type":"fill","stem":"没有空位","answer":"答案"},
+            {"type":"fill","stem":"选项不应存在 ____","options":["A","B"],"answer":"A"}
+        ]"#;
+        let questions = validate_quiz(raw).unwrap();
+        assert_eq!(questions.len(), 3);
+        assert!(questions.iter().all(|q| q.kind == QuizKind::Fill));
+        assert!(questions.iter().all(|q| q.options.is_none()));
+        let serialized = serde_json::to_value(&questions).unwrap();
+        assert_eq!(serialized[0]["answer"], "F=ma / F = ma");
+        assert_eq!(serialized[1]["answer"], "速度 / v | 加速度 / a");
+        assert_eq!(serialized[2]["answer"], "甲 | 乙 | 丙");
     }
 
     #[test]
