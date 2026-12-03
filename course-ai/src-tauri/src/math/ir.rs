@@ -82,22 +82,7 @@ impl MathTarget {
                 lhs.validate(nodes, depth + 1)?;
                 rhs.validate(nodes, depth + 1)
             }
-            Self::Matrix { rows } => {
-                if rows.is_empty() || rows.len() > 32 {
-                    return Err("matrix must have between 1 and 32 rows".into());
-                }
-                let columns = rows[0].len();
-                if columns == 0 || columns > 32 {
-                    return Err("matrix must have between 1 and 32 columns".into());
-                }
-                if rows.iter().any(|row| row.len() != columns) {
-                    return Err("matrix rows must have equal length".into());
-                }
-                for entry in rows.iter().flatten() {
-                    entry.validate(nodes, depth + 1)?;
-                }
-                Ok(())
-            }
+            Self::Matrix { rows } => validate_matrix_rows(rows, nodes, depth + 1, "matrix"),
             Self::Vector { entries } => {
                 if entries.is_empty() || entries.len() > 256 {
                     return Err("vector must have between 1 and 256 entries".into());
@@ -349,6 +334,15 @@ pub enum MathGoal {
         digits: u32,
     },
     ProveEquivalent { other: MathExpr },
+    MatrixDeterminant,
+    MatrixInverse,
+    MatrixRank,
+    MatrixTrace,
+    MatrixTranspose,
+    MatrixAdd { other: Vec<Vec<MathExpr>> },
+    MatrixSubtract { other: Vec<Vec<MathExpr>> },
+    MatrixMultiply { other: Vec<Vec<MathExpr>> },
+    MatrixSolve { rhs: Vec<Vec<MathExpr>> },
 }
 
 impl MathGoal {
@@ -383,6 +377,19 @@ impl MathGoal {
                 Ok(())
             }
             Self::ProveEquivalent { other } => other.validate(nodes, depth + 1),
+            Self::MatrixDeterminant
+            | Self::MatrixInverse
+            | Self::MatrixRank
+            | Self::MatrixTrace
+            | Self::MatrixTranspose => Ok(()),
+            Self::MatrixAdd { other }
+            | Self::MatrixSubtract { other }
+            | Self::MatrixMultiply { other } => {
+                validate_matrix_rows(other, nodes, depth + 1, "matrix operand")
+            }
+            Self::MatrixSolve { rhs } => {
+                validate_matrix_rows(rhs, nodes, depth + 1, "right-hand-side matrix")
+            }
         };
         goal_result?;
         match self {
@@ -410,6 +417,15 @@ impl MathGoal {
             Self::EvaluateDecimal { .. } => "evaluate_decimal",
             Self::SubstituteAndEvaluate { .. } => "substitute_and_evaluate",
             Self::ProveEquivalent { .. } => "prove_equivalent",
+            Self::MatrixDeterminant => "matrix_determinant",
+            Self::MatrixInverse => "matrix_inverse",
+            Self::MatrixRank => "matrix_rank",
+            Self::MatrixTrace => "matrix_trace",
+            Self::MatrixTranspose => "matrix_transpose",
+            Self::MatrixAdd { .. } => "matrix_add",
+            Self::MatrixSubtract { .. } => "matrix_subtract",
+            Self::MatrixMultiply { .. } => "matrix_multiply",
+            Self::MatrixSolve { .. } => "matrix_solve",
         }
     }
 }
@@ -513,6 +529,28 @@ pub struct MathCapabilities {
     pub domains: Vec<String>,
     pub resource_limits: Vec<String>,
     pub not_yet_exposed: Vec<String>,
+}
+
+fn validate_matrix_rows(
+    rows: &[Vec<MathExpr>],
+    nodes: &mut usize,
+    depth: usize,
+    label: &str,
+) -> Result<(), String> {
+    if rows.is_empty() || rows.len() > 32 {
+        return Err(format!("{label} must have between 1 and 32 rows"));
+    }
+    let columns = rows[0].len();
+    if columns == 0 || columns > 32 {
+        return Err(format!("{label} must have between 1 and 32 columns"));
+    }
+    if rows.iter().any(|row| row.len() != columns) {
+        return Err(format!("{label} rows must have equal length"));
+    }
+    for entry in rows.iter().flatten() {
+        entry.validate(nodes, depth + 1)?;
+    }
+    Ok(())
 }
 
 pub fn validate_identifier(value: &str) -> Result<(), String> {
@@ -646,6 +684,19 @@ mod tests {
             problem_id: None,
             target: MathTarget::Matrix { rows: vec![vec![int("1"), int("2")], vec![int("3")]] },
             goal: MathGoal::Simplify,
+            variables: Vec::new(),
+            source: None,
+        };
+        assert!(problem.validate().is_err());
+    }
+
+    #[test]
+    fn matrix_goal_operands_are_shape_checked() {
+        let problem = MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: None,
+            target: MathTarget::Matrix { rows: vec![vec![int("1"), int("2")], vec![int("3"), int("4")]] },
+            goal: MathGoal::MatrixMultiply { other: vec![vec![int("1")], vec![int("2"), int("3")]] },
             variables: Vec::new(),
             source: None,
         };
