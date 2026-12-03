@@ -42,7 +42,7 @@ function renderAppendix(appendix: ReviewAppendix, t: (key: string) => string) {
         <div className="mt-2 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
           {appendix.formula_sheet.map((f, i) => <div key={f.latex || i} className="p-3">
             <p className="text-sm font-medium text-[var(--text-strong)]">{f.name}</p>
-            <div className="ca-reading mt-2">{renderMarkdown(`$\n${f.latex}\n$`, NO_SEEK)}</div>
+            <div className="ca-reading mt-2">{renderMarkdown("$" + "$\n" + f.latex + "\n" + "$" + "$", NO_SEEK)}</div>
             {f.scene && <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{f.scene}</p>}
             {f.chapter && <p className="mt-1 text-xs text-[var(--text-faint)]">{f.chapter}</p>}
           </div>)}

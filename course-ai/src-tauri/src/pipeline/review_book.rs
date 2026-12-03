@@ -1097,8 +1097,13 @@ pub async fn get_review_book(db: &Db, course_id: &str) -> AppResult<ReviewBook> 
     let (appendix, appendix_saved, appendix_generated_at, appendix_error) =
         load_appendix(db, course_id).await?;
     let current_appendix = appendix_fingerprint(&rows);
-    let appendix_stale = current_appendix.as_deref().is_some_and(|current|
-        appendix.is_none() || appendix_saved.as_deref() != Some(current));
+    let appendix_stale = if rows.is_empty() {
+        false
+    } else if let Some(current) = current_appendix.as_deref() {
+        appendix.is_none() || appendix_saved.as_deref() != Some(current)
+    } else {
+        appendix.is_some()
+    };
     let fingerprints = outline
         .as_ref()
         .and_then(|(_, outline, _)| current_fingerprints(outline, &sections));
@@ -1336,6 +1341,51 @@ pub async fn generate_review_book(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appendix_normalization_deduplicates_and_discards_empty_entries() {
+        let normalized = normalize_appendix(ReviewAppendix {
+            overview: "  全课程概览  ".into(),
+            usage_guide: vec![
+                ReviewRound { name: "基础".into(), goal: "回顾概念".into(), duration: "30分钟".into() },
+                ReviewRound::default(),
+            ],
+            formula_sheet: vec![
+                ReviewFormula { name: "动能".into(), latex: "E_k=mv^2/2".into(), ..Default::default() },
+                ReviewFormula { name: "重复".into(), latex: "E_k=mv^2/2".into(), ..Default::default() },
+            ],
+            glossary: vec![
+                ReviewGlossary { term: "惯性".into(), definition: "保持运动状态的性质".into(), ..Default::default() },
+                ReviewGlossary { term: "惯性".into(), definition: "重复术语".into(), ..Default::default() },
+            ],
+            flash_cards: vec![
+                ReviewFlashCard { front: "什么是惯性？".into(), back: "物体保持运动状态的性质。".into(), ..Default::default() },
+                ReviewFlashCard { front: "什么是惯性？".into(), back: "重复卡片".into(), ..Default::default() },
+            ],
+        });
+        assert_eq!(normalized.overview, "全课程概览");
+        assert_eq!(normalized.usage_guide.len(), 1);
+        assert_eq!(normalized.formula_sheet.len(), 1);
+        assert_eq!(normalized.glossary.len(), 1);
+        assert_eq!(normalized.flash_cards.len(), 1);
+    }
+
+    #[test]
+    fn appendix_fingerprint_requires_all_chapters_and_changes_with_content() {
+        let row = ChapterRow {
+            idx: 0, title: "力学".into(), intro: String::new(),
+            content_md: Some("牛顿第二定律".into()), sources_json: None, quiz_json: None,
+            fingerprint: "section-fp".into(), error: None, generated_at: None,
+        };
+        let first = appendix_fingerprint(std::slice::from_ref(&row)).unwrap();
+        let mut changed = row.clone();
+        changed.content_md = Some("动量定理".into());
+        let second = appendix_fingerprint(&[changed]).unwrap();
+        assert_ne!(first, second);
+        let mut incomplete = row;
+        incomplete.content_md = None;
+        assert!(appendix_fingerprint(&[incomplete]).is_none());
+    }
 
     fn note(id: &str, title: &str, md: &str) -> VideoNote {
         VideoNote {
