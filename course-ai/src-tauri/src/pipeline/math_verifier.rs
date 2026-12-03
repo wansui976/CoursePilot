@@ -194,7 +194,7 @@ fn differentiate(expr: &Expr) -> Result<Expr, VerifyError> {
                 Expr::Mul(
                     Box::new(Expr::Mul(
                         Box::new(Expr::Number(*n as f64)),
-                        Box::new(Expr::Pow(Box::new((**a).clone()), n - 1)),
+                        Box::new(Expr::Pow(Box::new((**a).clone()), *n - 1)),
                     )),
                     Box::new(differentiate(a)?),
                 )
@@ -227,6 +227,12 @@ fn compare_exprs(lhs: &Expr, rhs: &Expr) -> NumericCheck {
         tolerance: ABS_TOLERANCE,
         limitation: "Finite numerical samples are not a symbolic proof; domains and singularities require separate analysis.",
     }
+}
+
+/// 验证候选不定积分：对候选原函数求导，再与被积函数进行数值比较。
+/// 该检查不验证积分常数，也不证明定义域、奇点或全局恒等式。
+pub fn compare_antiderivative_numerically(candidate_integral: &str, integrand: &str) -> Result<NumericCheck, VerifyError> {
+    compare_derivative_numerically(candidate_integral, integrand)
 }
 
 /// 对原表达式执行符号求导，再与候选导数做固定点数数值比较。
@@ -278,6 +284,16 @@ mod tests {
     #[test]
     fn polynomial_derivative_rejects_a_wrong_candidate() {
         let result = compare_derivative_numerically("x^3 - 2*x + 5", "x^2 - 2").unwrap();
+        assert_eq!(result.status, "counterexample_found");
+    }
+    #[test]
+    fn candidate_antiderivative_is_checked_by_differentiation() {
+        let result = compare_antiderivative_numerically("x^3 + 2*x", "3*x^2 + 2").unwrap();
+        assert_eq!(result.status, "numerically_consistent_not_proof");
+    }
+    #[test]
+    fn incorrect_antiderivative_is_rejected() {
+        let result = compare_antiderivative_numerically("x^3 + 2*x", "3*x^2 - 2").unwrap();
         assert_eq!(result.status, "counterexample_found");
     }
     #[test]
