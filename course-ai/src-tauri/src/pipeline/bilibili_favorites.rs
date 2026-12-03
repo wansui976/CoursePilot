@@ -14,7 +14,6 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::time::Duration;
-use std::sync::atomic::Ordering;
 
 const API_BASE: &str = "https://api.bilibili.com";
 const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
@@ -448,11 +447,15 @@ where
             break;
         }
         page += 1;
-        tokio::select! {
-            _ = tokio::time::sleep(PAGE_DELAY) => {},
-            _ = tokio::time::sleep(Duration::from_millis(100)) => {
-                if is_cancelled() {
-                    return Err(AppError::Other("收藏夹读取已取消".into()));
+        let page_delay = tokio::time::sleep(PAGE_DELAY);
+        tokio::pin!(page_delay);
+        loop {
+            tokio::select! {
+                _ = &mut page_delay => break,
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                    if is_cancelled() {
+                        return Err(AppError::Other("收藏夹读取已取消".into()));
+                    }
                 }
             }
         }
