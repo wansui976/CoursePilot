@@ -33,7 +33,7 @@ MathProblem contains:
 
 Scalar expressions are represented as a typed AST: integer, rational, decimal, symbol, constant, negate, addition, multiplication, power or named mathematical function. A restricted source-expression leaf is also available for text/OCR/assistant ingress; it accepts only a bounded ASCII math grammar and is parsed by the backend. Arbitrary code, attribute access and command execution are not part of the grammar.
 
-The matrix, vector and data-set target types are included in the schema for forward compatibility. They return unverified until a matching operation adapter is implemented; they are never silently coerced into scalar expressions.
+The matrix target now has an exact-arithmetic adapter for determinant, inverse, rank, trace, transpose, addition, subtraction, multiplication and linear-system solving. Vector and data-set targets remain reserved and return unverified until matching adapters exist; they are never silently coerced into scalar expressions.
 
 ## Exposed operations in this increment
 
@@ -46,6 +46,7 @@ The matrix, vector and data-set target types are included in the schema for forw
 - Scalar/equality equation solving with exact substitution checks on returned candidates.
 - Arbitrary-precision decimal evaluation and exact substitution before evaluation.
 - Three-valued symbolic equality: equivalent, not equivalent or unknown.
+- Matrix determinant, inverse, rank, trace, transpose, addition, subtraction, multiplication and linear-system solving, with substitution checking for returned linear-system solutions.
 
 The Symplex backend itself contains more functionality than this adapter exposes. Do not infer that a domain is available in Course AI just because the upstream library has a related API.
 
@@ -66,7 +67,7 @@ Current IR-level limits:
 - 32 declared variables;
 - derivative order 1 through 16;
 - decimal precision 1 through 100 digits;
-- matrices up to 32 by 32 in the IR schema (not yet executable).
+- matrices up to 32 by 32 in the IR schema and matrix backend.
 
 The Tauri command runs computation on a blocking worker so the UI thread is not used for symbolic work. These limits are not a hard CPU or memory sandbox. Before exposing arbitrary remote or multi-user math requests, add process isolation, concurrency quotas and enforceable wall-clock/memory budgets. Do not assume an async timeout can terminate a running native thread.
 
