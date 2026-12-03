@@ -866,6 +866,16 @@ impl AssistantTools<'_> {
                 self.search(&args).await
             }
 
+            "math_compute" => {
+                let problem: crate::math::MathProblem = parse_arguments(call)?;
+                let result = tokio::task::spawn_blocking(move || crate::math::execute(problem))
+                    .await
+                    .map_err(|error| ToolOutcome::failed(format!("math engine worker failed: {error}")))?;
+                let content = serde_json::to_string(&result)
+                    .map_err(|error| ToolOutcome::failed(format!("could not serialize math result: {error}")))?;
+                Ok(ToolOutcome::ok(content))
+            }
+
             "create_note" => {
                 let args: CreateNoteArgs = parse_arguments(call)?;
                 self.create_note(&args).await
