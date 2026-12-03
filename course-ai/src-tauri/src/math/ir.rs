@@ -1,0 +1,561 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const MATH_IR_SCHEMA_VERSION: u16 = 1;
+pub const MAX_EXPR_NODES: usize = 512;
+pub const MAX_EXPR_DEPTH: usize = 64;
+pub const MAX_EXPRESSION_SOURCE_CHARS: usize = 4096;
+pub const MAX_VARIABLES: usize = 32;
+pub const MAX_PRECISION_DIGITS: u32 = 100;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MathProblem {
+    pub schema_version: u16,
+    #[serde(default)]
+    pub problem_id: Option<String>,
+    pub target: MathTarget,
+    pub goal: MathGoal,
+    #[serde(default)]
+    pub variables: Vec<MathVariable>,
+    #[serde(default)]
+    pub source: Option<MathSource>,
+}
+
+impl MathProblem {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != MATH_IR_SCHEMA_VERSION {
+            return Err(format!(
+                "unsupported Math IR schema version {}; expected {}",
+                self.schema_version, MATH_IR_SCHEMA_VERSION
+            ));
+        }
+        if self.problem_id.as_ref().is_some_and(|id| id.chars().count() > 128) {
+            return Err("problem_id exceeds 128 characters".into());
+        }
+        if self.variables.len() > MAX_VARIABLES {
+            return Err(format!("at most {MAX_VARIABLES} variables are allowed"));
+        }
+        let mut names = std::collections::HashSet::new();
+        for variable in &self.variables {
+            validate_identifier(&variable.name)?;
+            if !names.insert(variable.name.as_str()) {
+                return Err(format!("duplicate variable: {}", variable.name));
+            }
+            if variable.assumptions.len() > 24 {
+                return Err(format!("too many assumptions for variable {}", variable.name));
+            }
+        }
+        let mut nodes = 0;
+        self.target.validate(&mut nodes, 0)?;
+        self.goal.validate(&mut nodes, 0)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MathTarget {
+    Expression {
+        expression: MathExpr,
+    },
+    Equation {
+        lhs: MathExpr,
+        relation: MathRelation,
+        rhs: MathExpr,
+    },
+    Matrix {
+        rows: Vec<Vec<MathExpr>>,
+    },
+    Vector {
+        entries: Vec<MathExpr>,
+    },
+    DataSet {
+        values: Vec<MathExpr>,
+    },
+}
+
+impl MathTarget {
+    fn validate(&self, nodes: &mut usize, depth: usize) -> Result<(), String> {
+        match self {
+            Self::Expression { expression } => expression.validate(nodes, depth + 1),
+            Self::Equation { lhs, rhs, .. } => {
+                lhs.validate(nodes, depth + 1)?;
+                rhs.validate(nodes, depth + 1)
+            }
+            Self::Matrix { rows } => {
+                if rows.is_empty() || rows.len() > 32 {
+                    return Err("matrix must have between 1 and 32 rows".into());
+                }
+                let columns = rows[0].len();
+                if columns == 0 || columns > 32 {
+                    return Err("matrix must have between 1 and 32 columns".into());
+                }
+                if rows.iter().any(|row| row.len() != columns) {
+                    return Err("matrix rows must have equal length".into());
+                }
+                for entry in rows.iter().flatten() {
+                    entry.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+            Self::Vector { entries } => {
+                if entries.is_empty() || entries.len() > 256 {
+                    return Err("vector must have between 1 and 256 entries".into());
+                }
+                for entry in entries {
+                    entry.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+            Self::DataSet { values } => {
+                if values.is_empty() || values.len() > 10_000 {
+                    return Err("data set must have between 1 and 10000 values".into());
+                }
+                for value in values {
+                    value.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Self::Expression { .. } => "expression",
+            Self::Equation { .. } => "equation",
+            Self::Matrix { .. } => "matrix",
+            Self::Vector { .. } => "vector",
+            Self::DataSet { .. } => "data_set",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "node", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MathExpr {
+    Integer { value: String },
+    Rational { numerator: String, denominator: String },
+    Decimal { value: String },
+    Symbol { name: String },
+    Constant { name: MathConstant },
+    Negate { operand: Box<MathExpr> },
+    Add { terms: Vec<MathExpr> },
+    Multiply { factors: Vec<MathExpr> },
+    Power { base: Box<MathExpr>, exponent: Box<MathExpr> },
+    Function { name: String, arguments: Vec<MathExpr> },
+}
+
+impl MathExpr {
+    fn validate(&self, nodes: &mut usize, depth: usize) -> Result<(), String> {
+        if depth > MAX_EXPR_DEPTH {
+            return Err(format!("expression nesting exceeds {MAX_EXPR_DEPTH}"));
+        }
+        *nodes += 1;
+        if *nodes > MAX_EXPR_NODES {
+            return Err(format!("expression contains more than {MAX_EXPR_NODES} nodes"));
+        }
+        match self {
+            Self::Integer { value } => validate_integer(value),
+            Self::Rational { numerator, denominator } => {
+                validate_integer(numerator)?;
+                validate_integer(denominator)?;
+                if denominator.trim_start_matches(['+', '-']).chars().all(|c| c == '0') {
+                    return Err("rational denominator cannot be zero".into());
+                }
+                Ok(())
+            }
+            Self::Decimal { value } => validate_decimal(value),
+            Self::Symbol { name } => validate_identifier(name),
+            Self::Constant { .. } => Ok(()),
+            Self::Negate { operand } => operand.validate(nodes, depth + 1),
+            Self::Add { terms } => {
+                if terms.is_empty() || terms.len() > 128 {
+                    return Err("addition must contain between 1 and 128 terms".into());
+                }
+                for term in terms {
+                    term.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+            Self::Multiply { factors } => {
+                if factors.is_empty() || factors.len() > 128 {
+                    return Err("multiplication must contain between 1 and 128 factors".into());
+                }
+                for factor in factors {
+                    factor.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+            Self::Power { base, exponent } => {
+                base.validate(nodes, depth + 1)?;
+                exponent.validate(nodes, depth + 1)
+            }
+            Self::Function { name, arguments } => {
+                validate_identifier(name)?;
+                if arguments.is_empty() || arguments.len() > 16 {
+                    return Err("function calls must contain between 1 and 16 arguments".into());
+                }
+                for argument in arguments {
+                    argument.validate(nodes, depth + 1)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub fn to_symplex_source(&self) -> Result<String, String> {
+        let mut output = String::new();
+        let mut nodes = 0;
+        self.write_source(&mut output, &mut nodes, 0)?;
+        if output.len() > MAX_EXPRESSION_SOURCE_CHARS {
+            return Err(format!("serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+        }
+        Ok(output)
+    }
+
+    fn write_source(
+        &self,
+        output: &mut String,
+        nodes: &mut usize,
+        depth: usize,
+    ) -> Result<(), String> {
+        if depth > MAX_EXPR_DEPTH {
+            return Err(format!("expression nesting exceeds {MAX_EXPR_DEPTH}"));
+        }
+        *nodes += 1;
+        if *nodes > MAX_EXPR_NODES {
+            return Err(format!("expression contains more than {MAX_EXPR_NODES} nodes"));
+        }
+        match self {
+            Self::Integer { value } => {
+                validate_integer(value)?;
+                output.push_str(value);
+            }
+            Self::Rational { numerator, denominator } => {
+                validate_integer(numerator)?;
+                validate_integer(denominator)?;
+                if denominator.trim_start_matches(['+', '-']).chars().all(|c| c == '0') {
+                    return Err("rational denominator cannot be zero".into());
+                }
+                output.push('(');
+                output.push_str(numerator);
+                output.push_str(")/(");
+                output.push_str(denominator);
+                output.push(')');
+            }
+            Self::Decimal { value } => {
+                validate_decimal(value)?;
+                output.push_str(value);
+            }
+            Self::Symbol { name } => {
+                validate_identifier(name)?;
+                output.push_str(name);
+            }
+            Self::Constant { name } => output.push_str(match name {
+                MathConstant::Pi => "pi",
+                MathConstant::Euler => "e",
+                MathConstant::ImaginaryUnit => "I",
+                MathConstant::Infinity => "inf",
+                MathConstant::NegativeInfinity => "-inf",
+            }),
+            Self::Negate { operand } => {
+                output.push_str("-(");
+                operand.write_source(output, nodes, depth + 1)?;
+                output.push(')');
+            }
+            Self::Add { terms } => {
+                if terms.is_empty() || terms.len() > 128 {
+                    return Err("addition must contain between 1 and 128 terms".into());
+                }
+                output.push('(');
+                for (index, term) in terms.iter().enumerate() {
+                    if index > 0 { output.push_str(" + "); }
+                    term.write_source(output, nodes, depth + 1)?;
+                }
+                output.push(')');
+            }
+            Self::Multiply { factors } => {
+                if factors.is_empty() || factors.len() > 128 {
+                    return Err("multiplication must contain between 1 and 128 factors".into());
+                }
+                output.push('(');
+                for (index, factor) in factors.iter().enumerate() {
+                    if index > 0 { output.push_str(" * "); }
+                    factor.write_source(output, nodes, depth + 1)?;
+                }
+                output.push(')');
+            }
+            Self::Power { base, exponent } => {
+                output.push('(');
+                base.write_source(output, nodes, depth + 1)?;
+                output.push_str(")^(");
+                exponent.write_source(output, nodes, depth + 1)?;
+                output.push(')');
+            }
+            Self::Function { name, arguments } => {
+                validate_identifier(name)?;
+                if arguments.is_empty() || arguments.len() > 16 {
+                    return Err("function calls must contain between 1 and 16 arguments".into());
+                }
+                output.push_str(name);
+                output.push('(');
+                for (index, argument) in arguments.iter().enumerate() {
+                    if index > 0 { output.push_str(", "); }
+                    argument.write_source(output, nodes, depth + 1)?;
+                }
+                output.push(')');
+            }
+        }
+        if output.len() > MAX_EXPRESSION_SOURCE_CHARS {
+            return Err(format!("serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathConstant {
+    Pi,
+    Euler,
+    ImaginaryUnit,
+    Infinity,
+    NegativeInfinity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MathGoal {
+    Simplify,
+    Expand,
+    Factor { variable: String },
+    Differentiate { variable: String, #[serde(default = "default_derivative_order")] order: u32 },
+    Integrate { variable: String },
+    DefiniteIntegrate { variable: String, lower: MathExpr, upper: MathExpr },
+    NumericalDefiniteIntegrate { variable: String, lower: MathExpr, upper: MathExpr },
+    Limit { variable: String, point: MathExpr, #[serde(default)] direction: MathLimitDirection },
+    Solve { variable: String },
+    EvaluateDecimal { #[serde(default = "default_precision")] digits: u32 },
+    SubstituteAndEvaluate {
+        substitutions: BTreeMap<String, MathExpr>,
+        #[serde(default = "default_precision")]
+        digits: u32,
+    },
+    ProveEquivalent { other: MathExpr },
+}
+
+impl MathGoal {
+    fn validate(&self, nodes: &mut usize, depth: usize) -> Result<(), String> {
+        match self {
+            Self::Simplify | Self::Expand => Ok(()),
+            Self::Factor { variable } |
+            Self::Differentiate { variable, .. } |
+            Self::Integrate { variable } |
+            Self::DefiniteIntegrate { variable, .. } |
+            Self::NumericalDefiniteIntegrate { variable, .. } |
+            Self::Limit { variable, .. } |
+            Self::Solve { variable } => validate_identifier(variable).and_then(|_| match self {
+                Self::Differentiate { order, .. } if *order == 0 || *order > 16 =>
+                    Err("derivative order must be between 1 and 16".into()),
+                _ => Ok(()),
+            })?,
+            Self::EvaluateDecimal { digits } => validate_precision(*digits)?,
+            Self::SubstituteAndEvaluate { substitutions, digits } => {
+                validate_precision(*digits)?;
+                if substitutions.len() > MAX_VARIABLES {
+                    return Err(format!("at most {MAX_VARIABLES} substitutions are allowed"));
+                }
+                for (name, value) in substitutions {
+                    validate_identifier(name)?;
+                    value.validate(nodes, depth + 1)?;
+                }
+            }
+            Self::ProveEquivalent { other } => other.validate(nodes, depth + 1)?,
+        }
+        match self {
+            Self::DefiniteIntegrate { lower, upper, .. } |
+            Self::NumericalDefiniteIntegrate { lower, upper, .. } => {
+                lower.validate(nodes, depth + 1)?;
+                upper.validate(nodes, depth + 1)
+            }
+            Self::Limit { point, .. } => point.validate(nodes, depth + 1),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Simplify => "simplify",
+            Self::Expand => "expand",
+            Self::Factor { .. } => "factor",
+            Self::Differentiate { .. } => "differentiate",
+            Self::Integrate { .. } => "integrate",
+            Self::DefiniteIntegrate { .. } => "definite_integrate",
+            Self::NumericalDefiniteIntegrate { .. } => "numerical_definite_integrate",
+            Self::Limit { .. } => "limit",
+            Self::Solve { .. } => "solve",
+            Self::EvaluateDecimal { .. } => "evaluate_decimal",
+            Self::SubstituteAndEvaluate { .. } => "substitute_and_evaluate",
+            Self::ProveEquivalent { .. } => "prove_equivalent",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathLimitDirection {
+    #[default]
+    Both,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MathVariable {
+    pub name: String,
+    #[serde(default)]
+    pub assumptions: Vec<MathAssumption>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathAssumption {
+    Real,
+    Complex,
+    Rational,
+    Integer,
+    Algebraic,
+    Transcendental,
+    Irrational,
+    Imaginary,
+    Positive,
+    Negative,
+    NonNegative,
+    NonPositive,
+    Zero,
+    NonZero,
+    Even,
+    Odd,
+    Prime,
+    Composite,
+    Finite,
+    Infinite,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathRelation {
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathSource {
+    UserText,
+    Ocr,
+    LatexConverted,
+    ModelStructured,
+    CourseMaterial,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MathStatus {
+    Verified,
+    PartiallyVerified,
+    Unverified,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MathResult {
+    pub schema_version: u16,
+    pub problem_id: Option<String>,
+    pub operation: String,
+    pub status: MathStatus,
+    pub engine: String,
+    pub engine_version: String,
+    pub input: String,
+    pub output: Option<String>,
+    pub output_latex: Option<String>,
+    pub method: String,
+    pub assumptions: Vec<String>,
+    pub limitations: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MathCapabilities {
+    pub schema_version: u16,
+    pub engine: String,
+    pub engine_version: String,
+    pub expression_model: String,
+    pub operations: Vec<String>,
+    pub domains: Vec<String>,
+    pub resource_limits: Vec<String>,
+    pub not_yet_exposed: Vec<String>,
+}
+
+pub fn validate_identifier(value: &str) -> Result<(), String> {
+    if value.is_empty() || value.len() > 64 {
+        return Err("symbol/function names must contain 1 to 64 ASCII characters".into());
+    }
+    let mut chars = value.chars();
+    let first = chars.next().unwrap_or_default();
+    if !first.is_ascii_alphabetic() {
+        return Err(format!("invalid identifier: {value}"));
+    }
+    if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!("invalid identifier: {value}"));
+    }
+    Ok(())
+}
+
+fn validate_integer(value: &str) -> Result<(), String> {
+    let digits = value.trim_start_matches(['+', '-']);
+    if digits.is_empty() || digits.len() > 128 || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Err("integer literals must contain 1 to 128 digits".into());
+    }
+    Ok(())
+}
+
+fn validate_decimal(value: &str) -> Result<(), String> {
+    if value.is_empty() || value.len() > 128 {
+        return Err("decimal literals must contain 1 to 128 characters".into());
+    }
+    let bytes = value.as_bytes();
+    let mut i = 0;
+    if matches!(bytes.first(), Some(b'+') | Some(b'-')) { i += 1; }
+    let mut digits = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() { digits += 1; i += 1; }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_digit() { digits += 1; i += 1; }
+    }
+    if digits == 0 { return Err("invalid decimal literal".into()); }
+    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
+        i += 1;
+        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') { i += 1; }
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+        if i == start { return Err("invalid decimal exponent".into()); }
+    }
+    if i != bytes.len() { return Err("invalid decimal literal".into()); }
+    Ok(())
+}
+
+fn validate_precision(digits: u32) -> Result<(), String> {
+    if digits == 0 || digits > MAX_PRECISION_DIGITS {
+        return Err(format!("precision must be between 1 and {MAX_PRECISION_DIGITS} digits"));
+    }
+    Ok(())
+}
+
+fn default_precision() -> u32 { 16 }
+fn default_derivative_order() -> u32 { 1 }
