@@ -296,6 +296,7 @@ fn execute_validated(
                 }
             }
         }
+        _ => Ok(unavailable_target(problem_id, operation, input, "matrix operation")),
     }
 }
 
@@ -662,7 +663,8 @@ mod tests {
             MathGoal::MatrixMultiply { other: rhs.clone() },
         ));
         assert!(matches!(product.status, MathStatus::PartiallyVerified));
-        assert!(product.output.as_deref().unwrap_or_default().contains("23"));
+        assert!(product.output.as_deref().unwrap_or_default().contains("25"));
+        assert!(product.output.as_deref().unwrap_or_default().contains("55"));
         let solution = execute(matrix_problem(a, MathGoal::MatrixSolve { rhs }));
         assert!(matches!(solution.status, MathStatus::PartiallyVerified));
         assert!(solution.output.as_deref().unwrap_or_default().contains("1"));
