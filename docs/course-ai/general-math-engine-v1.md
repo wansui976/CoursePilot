@@ -80,7 +80,8 @@ The Tauri command runs computation on a blocking worker so the UI thread is not 
 - [ ] CI on Windows, Android and iOS for the final engine commit.
 
 ### P2 — General mathematics
-- [ ] Matrix/vector construction and linear algebra: determinant, inverse, rank, eigenvalues and linear systems.
+- [x] Matrix construction and linear algebra: determinant, inverse, rank, trace, transpose, matrix arithmetic and linear systems.
+- [ ] Vector operations and eigenvalue decomposition.
 - [ ] Sets, intervals, inequalities and solution-domain reporting.
 - [ ] Sequences, series, summation and products.
 - [ ] Probability/statistics and distribution operations.
