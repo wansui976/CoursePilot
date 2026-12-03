@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
@@ -7,9 +7,10 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { ipc, type DownloadRequest } from "@/lib/ipc";
-import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo } from "@/lib/types";
+import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, BilibiliFavoriteMedia } from "@/lib/types";
 import { formatMs } from "@/lib/time";
 import { Modal } from "@/ui/dialog";
+import { Virtuoso } from "react-virtuoso";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
 
 type Step = "loading" | "folders" | "items" | "cookie" | "done";
@@ -22,7 +23,8 @@ function canonicalVideoKey(rawUrl: string | null | undefined): string | null {
     if (!bvid) return null;
     const rawPage = url.searchParams.get("p") ?? "1";
     const page = /^\d+$/.test(rawPage) && Number(rawPage) > 0 ? Number(rawPage) : 1;
-    return `${bvid.toUpperCase()}:${page}`;
+    // BVID 使用大小写敏感的 Base58 字符集，不能统一转大写，否则可能错误合并不同视频。
+    return `${bvid}:${page}`;
   } catch {
     return null;
   }
@@ -48,6 +50,7 @@ export function BilibiliFavoritesImportDialog({
   const [folders, setFolders] = useState<BilibiliFavoriteFolder[]>([]);
   const [info, setInfo] = useState<BilibiliFavoriteInfo | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filterQuery, setFilterQuery] = useState("");
   const [cookieReason, setCookieReason] = useState<"missing" | "expired">("missing");
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [useSub, setUseSub] = useState(true);
@@ -56,6 +59,7 @@ export function BilibiliFavoritesImportDialog({
   const [enqueueing, setEnqueueing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ queued: number; skipped: number } | null>(null);
+  const [queueProgress, setQueueProgress] = useState<{ queued: number; total: number } | null>(null);
 
   const loadFolders = useCallback(async () => {
     setError(null);
@@ -134,6 +138,14 @@ export function BilibiliFavoritesImportDialog({
     (total, item) => total + Math.max(1, item.page_count || 1),
     0,
   );
+  const filteredItems = useMemo(() => {
+    const query = filterQuery.trim().toLocaleLowerCase();
+    if (!query) return info?.items ?? [];
+    return (info?.items ?? []).filter((item) =>
+      [item.title, item.uploader ?? "", item.bvid]
+        .some((value) => value.toLocaleLowerCase().includes(query)),
+    );
+  }, [filterQuery, info]);
   const allSelected = info != null && selected.size === info.items.length;
 
   const toggle = (bvid: string) => {
@@ -152,10 +164,42 @@ export function BilibiliFavoritesImportDialog({
     );
   };
 
+  const renderFavoriteItem = (item: BilibiliFavoriteMedia) => (
+    <label
+      key={item.bvid}
+      className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-sm hover:bg-[var(--surface-card-hover)]"
+    >
+      <input
+        type="checkbox"
+        checked={selected.has(item.bvid)}
+        onChange={() => toggle(item.bvid)}
+        className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
+      />
+      <span title={item.title} className="text-[var(--text-normal)]">{item.title}</span>
+      {item.uploader && (
+        <span className="max-w-40 truncate text-xs text-[var(--text-faint)]">{item.uploader}</span>
+      )}
+      {item.page_count > 1 && (
+        <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+          {item.page_count}P
+        </span>
+      )}
+      {item.duration_ms != null && (
+        <span className="ml-auto flex-none pl-3 text-xs tabular-nums text-[var(--text-faint)]">
+          {formatMs(item.duration_ms)}
+        </span>
+      )}
+    </label>
+  );
+
   const runImport = async () => {
     if (!info || selectedItems.length === 0 || enqueueing) return;
     setError(null);
     setEnqueueing(true);
+    let queued = 0;
+    let skipped = 0;
+    const total = selectedPages;
+    const batchSize = 200;
     try {
       // 同时检查已入库视频和仍在下载的任务；重复收藏不会再创建第二份下载任务。
       const videos = await ipc.videos.list(courseId);
@@ -172,8 +216,18 @@ export function BilibiliFavoritesImportDialog({
         if (key) known.add(key);
       }
 
-      const requests: DownloadRequest[] = [];
-      let skipped = 0;
+      setQueueProgress({ queued: 0, total });
+      let requests: DownloadRequest[] = [];
+      const flushBatch = async () => {
+        if (requests.length === 0) return;
+        const batch = requests;
+        const jobs = await ipc.downloads.enqueue(courseId, batch);
+        useDownloads.getState().addMany(jobs);
+        queued += jobs.length;
+        requests = [];
+        setQueueProgress({ queued, total });
+      };
+
       for (const item of selectedItems) {
         const pageCount = Math.max(1, Math.min(1000, item.page_count || 1));
         for (let page = 1; page <= pageCount; page += 1) {
@@ -191,22 +245,27 @@ export function BilibiliFavoritesImportDialog({
             subLang: useSub ? "ai-zh" : undefined,
             subtitleAutocorrect: useSub ? autocorrect : undefined,
           });
+          // 小批次入队，避免大收藏夹一次性向 Tauri IPC 传递数万条请求。
+          if (requests.length >= batchSize) await flushBatch();
         }
       }
+      await flushBatch();
 
-      if (requests.length === 0) {
+      if (queued === 0) {
         setResult({ queued: 0, skipped });
         setStep("done");
         return;
       }
 
-      const jobs = await ipc.downloads.enqueue(courseId, requests);
-      useDownloads.getState().addMany(jobs);
       await queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
-      setResult({ queued: jobs.length, skipped });
+      setResult({ queued, skipped });
       setStep("done");
     } catch (cause) {
+      // 如果 IPC 响应丢失但后端已接受任务，先同步队列快照，避免用户重试时重复入队。
+      const snapshot = await ipc.downloads.list().catch(() => null);
+      if (snapshot) useDownloads.getState().seed(snapshot);
       setError(humanizeError(cause));
+      if (queued > 0) setQueueProgress({ queued, total });
     } finally {
       setEnqueueing(false);
     }
@@ -321,6 +380,14 @@ export function BilibiliFavoritesImportDialog({
             </p>
           </div>
           {error && <ErrorNote error={error} />}
+          <input
+            type="search"
+            value={filterQuery}
+            onChange={(event) => setFilterQuery(event.target.value)}
+            placeholder={t("bilibiliFavorites.searchPlaceholder")}
+            aria-label={t("bilibiliFavorites.searchPlaceholder")}
+            className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
+          />
           <div className="mb-2 flex flex-none items-center justify-between gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
@@ -329,40 +396,24 @@ export function BilibiliFavoritesImportDialog({
               {t("bilibiliFavorites.selected", { selected: selectedItems.length, total: info.items.length })}
             </span>
           </div>
-          <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+          <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-[var(--border-subtle)] p-1.5">
             {info.items.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
                 {t("bilibiliFavorites.noVideos")}
               </p>
+            ) : filteredItems.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                {t("bilibiliFavorites.noSearchResults")}
+              </p>
+            ) : info.items.length > 200 ? (
+              <Virtuoso
+                style={{ height: "100%" }}
+                data={filteredItems}
+                itemContent={(_index, item) => renderFavoriteItem(item)}
+              />
             ) : (
-              <div className="min-w-max space-y-0.5">
-                {info.items.map((item) => (
-                  <label
-                    key={item.bvid}
-                    className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-sm hover:bg-[var(--surface-card-hover)]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(item.bvid)}
-                      onChange={() => toggle(item.bvid)}
-                      className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
-                    />
-                    <span title={item.title} className="text-[var(--text-normal)]">{item.title}</span>
-                    {item.uploader && (
-                      <span className="max-w-40 truncate text-xs text-[var(--text-faint)]">{item.uploader}</span>
-                    )}
-                    {item.page_count > 1 && (
-                      <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
-                        {item.page_count}P
-                      </span>
-                    )}
-                    {item.duration_ms != null && (
-                      <span className="ml-auto flex-none pl-3 text-xs tabular-nums text-[var(--text-faint)]">
-                        {formatMs(item.duration_ms)}
-                      </span>
-                    )}
-                  </label>
-                ))}
+              <div className="ca-thin-scroll h-full min-w-max space-y-0.5 overflow-auto">
+                {filteredItems.map((item) => renderFavoriteItem(item))}
               </div>
             )}
           </div>
@@ -400,11 +451,18 @@ export function BilibiliFavoritesImportDialog({
             }}>
               {t("bilibiliFavorites.back")}
             </Button>
-            <Button size="sm" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
-              {enqueueing
-                ? t("bilibiliFavorites.queuing")
-                : t("bilibiliFavorites.importCount", { count: selectedPages })}
-            </Button>
+            <div className="flex min-w-0 flex-col items-end gap-1">
+              {enqueueing && queueProgress && (
+                <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                  {t("bilibiliFavorites.queueProgress", { queued: queueProgress.queued, total: queueProgress.total })}
+                </span>
+              )}
+              <Button size="sm" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
+                {enqueueing
+                  ? t("bilibiliFavorites.queuing")
+                  : t("bilibiliFavorites.importCount", { count: selectedPages })}
+              </Button>
+            </div>
           </div>
         </>
       )}
