@@ -7,7 +7,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { ipc, type DownloadRequest } from "@/lib/ipc";
-import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, BilibiliFavoriteMedia } from "@/lib/types";
+import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, BilibiliFavoriteMedia, BilibiliFavoriteProbeProgress } from "@/lib/types";
 import { formatMs } from "@/lib/time";
 import { Modal } from "@/ui/dialog";
 import { Virtuoso } from "react-virtuoso";
@@ -60,6 +60,8 @@ export function BilibiliFavoritesImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ queued: number; skipped: number } | null>(null);
   const [queueProgress, setQueueProgress] = useState<{ queued: number; total: number } | null>(null);
+  const [probeProgress, setProbeProgress] = useState<BilibiliFavoriteProbeProgress | null>(null);
+  const probeAbortRef = useRef<AbortController | null>(null);
 
   const loadFolders = useCallback(async () => {
     setError(null);
@@ -114,25 +116,41 @@ export function BilibiliFavoritesImportDialog({
 
   const openFolder = async (nextFolder: BilibiliFavoriteFolder) => {
     if (preparing) return;
+    const controller = new AbortController();
+    probeAbortRef.current = controller;
     setInfo(null);
     setFilterQuery("");
     setQueueProgress(null);
+    setProbeProgress(null);
     setError(null);
     setStep("loading");
     setPreparing(true);
     try {
-      const nextInfo = await ipc.tools.probeBilibiliFavorite(nextFolder.id);
+      const nextInfo = await ipc.tools.probeBilibiliFavorite(
+        nextFolder.id,
+        setProbeProgress,
+        controller.signal,
+      );
       setInfo(nextInfo);
       setSelected(new Set(nextInfo.items.map((item) => item.bvid)));
       const globalAutocorrect = await ipc.settings.get("subtitle_autocorrect").catch(() => null);
       setAutocorrect(globalAutocorrect !== "false");
       setStep("items");
     } catch (cause) {
-      setError(humanizeError(cause));
+      if (controller.signal.aborted) {
+        setError(null);
+      } else {
+        setError(humanizeError(cause));
+      }
       setStep("folders");
     } finally {
+      if (probeAbortRef.current === controller) probeAbortRef.current = null;
       setPreparing(false);
     }
+  };
+
+  const cancelFavoriteProbe = () => {
+    probeAbortRef.current?.abort();
   };
 
   const selectedItems = info?.items.filter((item) => selected.has(item.bvid)) ?? [];
@@ -290,9 +308,32 @@ export function BilibiliFavoritesImportDialog({
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
       {step === "loading" && (
-        <p role="status" aria-live="polite" className="py-6 text-center text-sm text-[var(--text-muted)]">
-          {t("bilibiliFavorites.loading")}
-        </p>
+        <div className="space-y-3 py-5 text-center">
+          <p role="status" aria-live="polite" className="text-sm text-[var(--text-muted)]">
+            {t("bilibiliFavorites.loading")}
+          </p>
+          {probeProgress && (
+            <div className="space-y-1">
+              <p className="text-xs tabular-nums text-[var(--text-muted)]">
+                {t("bilibiliFavorites.probeProgress", {
+                  fetched: probeProgress.fetched_count,
+                  total: probeProgress.total_count || "—",
+                  page: probeProgress.page,
+                })}
+              </p>
+              {probeProgress.skipped_count > 0 && (
+                <p className="text-xs text-[var(--text-faint)]">
+                  {t("bilibiliFavorites.probeSkipped", { count: probeProgress.skipped_count })}
+                </p>
+              )}
+            </div>
+          )}
+          {probeAbortRef.current && (
+            <Button size="sm" variant="outline" onClick={cancelFavoriteProbe}>
+              {t("bilibiliFavorites.cancelLoading")}
+            </Button>
+          )}
+        </div>
       )}
 
       {step === "cookie" && (
