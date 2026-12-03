@@ -2663,6 +2663,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn invalid_generated_quiz_keeps_the_previous_question_set() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        let previous = r#"[{"type":"judge","stem":"旧题","answer":true}]"#;
+        sqlx::query("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)")
+            .bind(&vid).bind(previous).bind(1_i64).execute(&db.pool).await.unwrap();
+
+        let invalid = Provider::Mock {
+            canned: r#"[{"type":"judge","stem":"新题但数量不足","answer":true}]"#.into(),
+        };
+        assert!(generate_quiz(&db, &invalid, "m", &vid, None).await.is_err());
+
+        let stored: (String,) = sqlx::query_as(
+            "SELECT questions_json FROM quizzes WHERE video_id=?"
+        ).bind(&vid).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(stored.0, previous);
+    }
+    #[tokio::test]
     async fn invalid_markdown_generation_preserves_existing_artifacts() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         sqlx::query("INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)")
