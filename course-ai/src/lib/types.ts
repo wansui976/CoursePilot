@@ -207,6 +207,16 @@ export interface BilibiliFavoriteInfo {
   skipped_count: number;
 }
 
+/** 收藏夹读取期间的逐页进度。 */
+export interface BilibiliFavoriteProbeProgress {
+  type: "progress";
+  page: number;
+  fetched_count: number;
+  total_count: number;
+  skipped_count: number;
+  has_more: boolean;
+}
+
 export interface TranscriptSegment {
   id: number;
   video_id: string;
