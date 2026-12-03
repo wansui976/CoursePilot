@@ -3,7 +3,7 @@ use super::ir::{
     MathResult, MathStatus, MathTarget, MATH_IR_SCHEMA_VERSION,
 };
 use crate::math::ir::MathExpr;
-use symplex::prelude::{Assumption, Context, Direction, Equation, Ex};
+use symplex::prelude::{Assumption, Context, Direction, Equation, Ex, Matrix};
 
 const ENGINE_NAME: &str = "symplex";
 const ENGINE_VERSION: &str = "0.60.1";
@@ -20,11 +20,14 @@ pub fn capabilities() -> MathCapabilities {
             "numerical_definite_integrate".into(), "limit".into(), "solve".into(),
             "evaluate_decimal".into(), "substitute_and_evaluate".into(),
             "prove_equivalent".into(),
+            "matrix_determinant".into(), "matrix_inverse".into(), "matrix_rank".into(),
+            "matrix_trace".into(), "matrix_transpose".into(), "matrix_add".into(),
+            "matrix_subtract".into(), "matrix_multiply".into(), "matrix_solve".into(),
         ],
         domains: vec![
             "exact arithmetic".into(), "symbolic algebra".into(),
             "scalar expressions".into(), "differential and integral calculus".into(),
-            "equation solving".into(), "real and complex expressions".into(),
+            "equation solving".into(), "linear algebra".into(), "real and complex expressions".into(),
         ],
         resource_limits: vec![
             "At most 512 Math IR expression nodes and 64 nesting levels".into(),
@@ -33,7 +36,7 @@ pub fn capabilities() -> MathCapabilities {
             "A fresh symbolic context is created for each request".into(),
         ],
         not_yet_exposed: vec![
-            "matrix and vector operations".into(), "probability and statistics".into(),
+            "vector operations".into(), "probability and statistics".into(),
             "units and dimensional analysis".into(), "ODE systems and transforms".into(),
             "optimization and number theory".into(), "geometry, tensor algebra and PDE solving".into(),
         ],
@@ -81,6 +84,10 @@ fn execute_validated(
 ) -> Result<MathResult, String> {
     let problem_id = problem.problem_id.clone();
     let operation = problem.goal.name().to_owned();
+
+    if let MathTarget::Matrix { rows } = &problem.target {
+        return execute_matrix_target(context, problem, rows, input, assumptions);
+    }
 
     let expression = match &problem.target {
         MathTarget::Expression { expression } => Some(parse_expr(context, expression)?),
@@ -290,6 +297,114 @@ fn execute_validated(
             }
         }
     }
+}
+
+fn execute_matrix_target(
+    context: &Context,
+    problem: &MathProblem,
+    rows: &[Vec<MathExpr>],
+    input: String,
+    assumptions: Vec<String>,
+) -> Result<MathResult, String> {
+    let problem_id = problem.problem_id.clone();
+    let operation = problem.goal.name().to_owned();
+    let matrix = parse_matrix(context, rows)?;
+    let limitations = vec![
+        "Matrix results are computer-algebra outputs, not proof-assistant certificates.".into(),
+        "The rank operation uses generic row reduction; undecidable pivots may make its rank an upper bound.".into(),
+    ];
+
+    match &problem.goal {
+        MathGoal::MatrixDeterminant => {
+            let result = matrix.det().map_err(|error| error.to_string())?;
+            Ok(expression_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix determinant", assumptions, limitations))
+        }
+        MathGoal::MatrixInverse => {
+            let result = matrix.inv().map_err(|error| error.to_string())?;
+            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix inverse", assumptions, limitations))
+        }
+        MathGoal::MatrixRank => {
+            let rank = matrix.rank();
+            Ok(scalar_result(problem_id, operation, input, rank.to_string(), None, MathStatus::PartiallyVerified, "Symplex generic row-reduction rank", assumptions, limitations, None))
+        }
+        MathGoal::MatrixTrace => {
+            let result = matrix.trace().map_err(|error| error.to_string())?;
+            Ok(expression_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix trace", assumptions, limitations))
+        }
+        MathGoal::MatrixTranspose => {
+            let result = matrix.transpose();
+            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex matrix transpose", assumptions, limitations))
+        }
+        MathGoal::MatrixAdd { other } => {
+            let other = parse_matrix(context, other)?;
+            let result = matrix.add(&other).map_err(|error| error.to_string())?;
+            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix addition", assumptions, limitations))
+        }
+        MathGoal::MatrixSubtract { other } => {
+            let other = parse_matrix(context, other)?;
+            let result = matrix.sub(&other).map_err(|error| error.to_string())?;
+            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix subtraction", assumptions, limitations))
+        }
+        MathGoal::MatrixMultiply { other } => {
+            let other = parse_matrix(context, other)?;
+            let result = matrix.matmul(&other).map_err(|error| error.to_string())?;
+            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix multiplication", assumptions, limitations))
+        }
+        MathGoal::MatrixSolve { rhs } => {
+            let rhs = parse_matrix(context, rhs)?;
+            let solution = matrix.solve(&rhs).map_err(|error| error.to_string())?;
+            let reconstructed = matrix.matmul(&solution).map_err(|error| error.to_string())?;
+            let check = matrices_equivalent(&reconstructed, &rhs);
+            let status = if check == Some(true) { MathStatus::PartiallyVerified } else { MathStatus::Unverified };
+            let mut notes = limitations;
+            notes.push("The returned solution is checked by substitution; this does not independently prove uniqueness or describe every solution when free variables exist.".into());
+            if check != Some(true) {
+                notes.push("Substituting the returned matrix did not establish A·X = B.".into());
+            }
+            Ok(matrix_result(problem_id, operation, input, &solution, status, "Symplex linear-system solver with matrix substitution check", assumptions, notes))
+        }
+        _ => Ok(unavailable_target(problem_id, operation, input, "matrix operation")),
+    }
+}
+
+fn parse_matrix(context: &Context, rows: &[Vec<MathExpr>]) -> Result<Matrix, String> {
+    let mut parsed = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut parsed_row = Vec::with_capacity(row.len());
+        for entry in row {
+            parsed_row.push(parse_expr(context, entry)?);
+        }
+        parsed.push(parsed_row);
+    }
+    Matrix::new(parsed).map_err(|error| format!("invalid matrix: {error}"))
+}
+
+fn matrices_equivalent(left: &Matrix, right: &Matrix) -> Option<bool> {
+    if left.shape() != right.shape() {
+        return Some(false);
+    }
+    let (rows, columns) = left.shape();
+    let mut unknown = false;
+    for row in 0..rows {
+        for column in 0..columns {
+            match left.get(row, column).equals(right.get(row, column)) {
+                Some(true) => {}
+                Some(false) => return Some(false),
+                None => unknown = true,
+            }
+        }
+    }
+    if unknown { None } else { Some(true) }
+}
+
+fn matrix_result(
+    problem_id: Option<String>, operation: String, input: String, result: &Matrix,
+    status: MathStatus, method: &str, assumptions: Vec<String>, limitations: Vec<String>,
+) -> MathResult {
+    scalar_result(
+        problem_id, operation, input, format!("{result}"), Some(result.to_latex()),
+        status, method, assumptions, limitations, None,
+    )
 }
 
 fn parse_expr(context: &Context, expression: &MathExpr) -> Result<Ex, String> {
@@ -509,6 +624,63 @@ mod tests {
         let result = execute(problem(left, MathGoal::ProveEquivalent { other: right }));
         assert!(matches!(result.status, MathStatus::Verified));
         assert_eq!(result.output.as_deref(), Some("equivalent"));
+    }
+
+    fn matrix_problem(rows: Vec<Vec<MathExpr>>, goal: MathGoal) -> MathProblem {
+        MathProblem {
+            schema_version: MATH_IR_SCHEMA_VERSION,
+            problem_id: Some("matrix-test".into()),
+            target: MathTarget::Matrix { rows },
+            goal,
+            variables: Vec::new(),
+            source: None,
+        }
+    }
+
+    #[test]
+    fn matrix_determinant_and_inverse_use_exact_arithmetic() {
+        let rows = vec![
+            vec![integer("1"), integer("2")],
+            vec![integer("3"), integer("4")],
+        ];
+        let determinant = execute(matrix_problem(rows.clone(), MathGoal::MatrixDeterminant));
+        assert_eq!(determinant.output.as_deref(), Some("-2"));
+        let inverse = execute(matrix_problem(rows, MathGoal::MatrixInverse));
+        assert!(matches!(inverse.status, MathStatus::PartiallyVerified));
+        assert!(inverse.output.as_deref().unwrap_or_default().contains("-2"));
+    }
+
+    #[test]
+    fn matrix_multiply_and_linear_solve_are_substitution_checked() {
+        let a = vec![
+            vec![integer("2"), integer("1")],
+            vec![integer("1"), integer("3")],
+        ];
+        let rhs = vec![vec![integer("5")], vec![integer("10")]];
+        let product = execute(matrix_problem(
+            vec![vec![integer("1"), integer("2")], vec![integer("3"), integer("4")]],
+            MathGoal::MatrixMultiply { other: rhs.clone() },
+        ));
+        assert!(matches!(product.status, MathStatus::PartiallyVerified));
+        assert!(product.output.as_deref().unwrap_or_default().contains("23"));
+        let solution = execute(matrix_problem(a, MathGoal::MatrixSolve { rhs }));
+        assert!(matches!(solution.status, MathStatus::PartiallyVerified));
+        assert!(solution.output.as_deref().unwrap_or_default().contains("1"));
+        assert!(solution.output.as_deref().unwrap_or_default().contains("3"));
+    }
+
+    #[test]
+    fn matrix_rank_trace_and_transpose_are_available() {
+        let rows = vec![
+            vec![integer("1"), integer("2")],
+            vec![integer("2"), integer("4")],
+        ];
+        let rank = execute(matrix_problem(rows.clone(), MathGoal::MatrixRank));
+        assert_eq!(rank.output.as_deref(), Some("1"));
+        let trace = execute(matrix_problem(rows.clone(), MathGoal::MatrixTrace));
+        assert_eq!(trace.output.as_deref(), Some("5"));
+        let transpose = execute(matrix_problem(rows, MathGoal::MatrixTranspose));
+        assert!(transpose.output_latex.as_deref().unwrap_or_default().contains("bmatrix"));
     }
 
     #[test]
