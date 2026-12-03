@@ -10,6 +10,7 @@ import { makeNav } from "./testNav";
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
     courses: { list: vi.fn() },
+    folders: { searchAll: vi.fn() },
     videos: { list: vi.fn() },
   },
 }));
@@ -75,6 +76,7 @@ beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
   mockIpc.courses.list.mockResolvedValue([course]);
   mockIpc.videos.list.mockResolvedValue([video("v1", "01 梯度下降"), video("v2", "02 反向传播")]);
+  mockIpc.folders.searchAll.mockReset().mockResolvedValue([]);
 });
 
 describe("CommandPalette", () => {
@@ -113,5 +115,41 @@ describe("CommandPalette", () => {
     fireEvent.change(input, { target: { value: "快捷键" } });
     fireEvent.click(await screen.findByRole("option", { name: /^快捷键设置/ }));
     await waitFor(() => expect(shell.openSettingsCategory).toHaveBeenCalledWith("shortcuts"));
+  });
+
+  it("searches notes and transcripts across courses and jumps to the line", async () => {
+    mockIpc.folders.searchAll.mockResolvedValue([
+      {
+        course_id: "c1",
+        course_name: "机器学习",
+        video_id: "v2",
+        title: "02 反向传播",
+        folder_id: null,
+        title_match: false,
+        note_snippet: "链式法则把误差一层层传回去",
+        transcript_hits: [{ start_ms: 65_000, snippet: "所以说链式法则是核心" }],
+        transcript_count: 1,
+      },
+    ]);
+    const { shell } = renderPalette();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: "链式法则" } });
+    const line = await screen.findByRole("option", { name: /所以说链式法则是核心/ });
+    expect(mockIpc.folders.searchAll).toHaveBeenCalledWith("链式法则");
+    expect(line).toHaveTextContent("01:05");
+    expect(line.querySelector("mark")).toHaveTextContent("链式法则");
+    expect(screen.getByRole("option", { name: /链式法则把误差/ })).toHaveTextContent("笔记");
+    fireEvent.click(line);
+    await waitFor(() => expect(shell.openVideoAt).toHaveBeenCalledWith("v2", 63_500));
+  });
+
+  it("does not run a content search for a single character or a time", async () => {
+    renderPalette({ selectedVideo: video("v1", "01 梯度下降") as unknown as Shell["selectedVideo"] });
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: "梯" } });
+    fireEvent.change(input, { target: { value: "12:30" } });
+    await screen.findByRole("option", { name: /跳到 12:30/ });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(mockIpc.folders.searchAll.mock.calls).toEqual([]);
   });
 });

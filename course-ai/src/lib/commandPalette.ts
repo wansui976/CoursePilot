@@ -3,7 +3,7 @@
  * 面板本身在 features/shell/CommandPalette。
  */
 
-export type PaletteGroup = "time" | "page" | "course" | "video" | "setting";
+export type PaletteGroup = "time" | "page" | "course" | "video" | "content" | "setting";
 
 export interface PaletteEntry {
   id: string;
@@ -20,7 +20,8 @@ const GROUP_ORDER: Record<PaletteGroup, number> = {
   page: 1,
   course: 2,
   video: 3,
-  setting: 4,
+  content: 4,
+  setting: 5,
 };
 
 function normalize(text: string) {
@@ -142,4 +143,21 @@ export function isPaletteShortcut(event: KeyboardEvent) {
     !event.altKey &&
     !event.shiftKey
   );
+}
+
+/** 把摘录按查询词切开（不分大小写），好把命中的词用荧光笔标出来。 */
+export function splitHighlight(text: string, query: string): { text: string; hit: boolean }[] {
+  const q = query.trim();
+  if (!q) return [{ text, hit: false }];
+  const lower = text.toLowerCase();
+  const needle = q.toLowerCase();
+  const out: { text: string; hit: boolean }[] = [];
+  let from = 0;
+  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, from)) {
+    if (at > from) out.push({ text: text.slice(from, at), hit: false });
+    out.push({ text: text.slice(at, at + q.length), hit: true });
+    from = at + q.length;
+  }
+  if (from < text.length) out.push({ text: text.slice(from), hit: false });
+  return out;
 }

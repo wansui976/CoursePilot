@@ -2778,7 +2778,8 @@
       "page": "页面与操作",
       "course": "课程",
       "video": "视频",
-      "setting": "设置"
+      "setting": "设置",
+      "content": "笔记与文稿"
     },
     "tab": {
       "prefix": "学习面板",
@@ -2801,7 +2802,9 @@
       "recycle": "回收站",
       "settings": "设置",
       "shortcuts": "键盘快捷键"
-    }
+    },
+    "inNotes": "笔记",
+    "searching": "正在搜笔记和文稿…"
   },
   "focusTimer": {
     "title": "专注计时",

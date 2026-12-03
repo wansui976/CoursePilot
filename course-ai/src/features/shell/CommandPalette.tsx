@@ -4,6 +4,7 @@ import {
   BookOpen,
   Clock,
   Keyboard,
+  NotebookPen,
   ClipboardList,
   CornerDownLeft,
   LayoutDashboard,
@@ -23,7 +24,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { useOptionalShell } from "@/app/shell";
 import { CATEGORY_META, SETTINGS_CATEGORIES } from "@/features/settings/categories";
-import { isPaletteShortcut, parseTimeQuery, rankEntries, type PaletteEntry, type PaletteGroup } from "@/lib/commandPalette";
+import { isPaletteShortcut, parseTimeQuery, rankEntries, splitHighlight, type PaletteEntry, type PaletteGroup } from "@/lib/commandPalette";
+import { ipc } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
@@ -34,7 +36,15 @@ import type { StudyTarget } from "@/lib/backgroundTasks";
 import type { ShellNav } from "./shellNav";
 import { SHORTCUT_HELP_EVENT } from "./ShortcutHelp";
 
-type Entry = PaletteEntry & { icon: LucideIcon; run: () => void };
+type Entry = PaletteEntry & {
+  icon: LucideIcon;
+  run: () => void;
+  /** 内容命中：标签是摘录，把查询词用荧光笔标出来。 */
+  highlight?: boolean;
+};
+
+/** 打字停这么久再去全文搜，免得每个键都翻一遍所有课程的文稿。 */
+const CONTENT_SEARCH_DELAY_MS = 220;
 
 const STUDY_TABS: { id: string; target: StudyTarget; i18nKey: string }[] = [
   { id: "overview", target: { tab: "overview" }, i18nKey: "palette.tab.overview" },
@@ -76,6 +86,22 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
     queries: courses.map((course) => queries.videos(course.id)),
   });
   const focusRunning = useFocusTimer((s) => s.phase !== "idle");
+  // 全文搜索（所有课程的笔记和文稿）：两个字以上、停下打字一会儿再搜。
+  const [contentQuery, setContentQuery] = useState("");
+  useEffect(() => {
+    const trimmed = query.trim();
+    const timer = window.setTimeout(
+      () => setContentQuery(trimmed.length >= 2 && parseTimeQuery(trimmed) == null ? trimmed : ""),
+      CONTENT_SEARCH_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const { data: contentHits = [], isFetching: contentSearching } = useQuery({
+    queryKey: ["palette-content-search", contentQuery],
+    queryFn: () => ipc.folders.searchAll(contentQuery),
+    enabled: contentQuery.length >= 2,
+    staleTime: 30_000,
+  });
 
   const run = useCallback(
     (action: () => void) => {
@@ -169,6 +195,44 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
       }
     }
 
+    // 内容命中：文稿每处一条（点了跳到那一秒），笔记一条（打开那讲的笔记）。
+    if (contentQuery && query.trim() === contentQuery) {
+      for (const hit of contentHits) {
+        // 时间和「笔记」放最前：细节太长被截断时，截掉的是课程名，不是要跳去的那一秒。
+        const where = `${displayTitle(hit.title)} · ${hit.course_name}`;
+        for (const line of hit.transcript_hits.slice(0, 2)) {
+          out.push({
+            id: `content:${hit.video_id}:t${line.start_ms}`,
+            group: "content",
+            icon: Clock,
+            label: line.snippet,
+            detail: `${formatMs(line.start_ms)} · ${where}`,
+            keywords: [contentQuery],
+            highlight: true,
+            run: () => shell?.openVideoAt(hit.video_id, Math.max(0, line.start_ms - 1500)),
+          });
+        }
+        if (hit.note_snippet) {
+          out.push({
+            id: `content:${hit.video_id}:note`,
+            group: "content",
+            icon: NotebookPen,
+            label: hit.note_snippet,
+            detail: `${t("palette.inNotes")} · ${where}`,
+            keywords: [contentQuery],
+            highlight: true,
+            run: () => {
+              useStudyNav.getState().open(hit.video_id, { tab: "notes" });
+              const target = videoLists
+                .flatMap((list) => (list.data ?? []) as Video[])
+                .find((item) => item.id === hit.video_id);
+              if (target) shell?.openQueuedVideo(target);
+            },
+          });
+        }
+      }
+    }
+
     for (const category of SETTINGS_CATEGORIES) {
       out.push({
         id: `setting:${category}`,
@@ -181,7 +245,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
       });
     }
     return out;
-  }, [courses, videoLists, nav, query, shell, t, focusRunning]);
+  }, [courses, videoLists, nav, query, shell, t, focusRunning, contentHits, contentQuery]);
 
   const results = useMemo(() => rankEntries(entries, query, query ? 8 : 5), [entries, query]);
   useEffect(() => setActive(0), [query]);
@@ -246,7 +310,12 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
               aria-label={t("palette.results")}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
             >
-              {results.length === 0 && (
+              {results.length === 0 && contentSearching && (
+                <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+                  {t("palette.searching")}
+                </p>
+              )}
+              {results.length === 0 && !contentSearching && (
                 <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
                   {t("palette.empty")}
                 </p>
@@ -283,7 +352,19 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                         aria-hidden="true"
                         className={`h-4 w-4 flex-none ${entry.group === "time" ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}
                       />
-                      <span className="min-w-0 truncate">{entry.label}</span>
+                      <span className="min-w-0 truncate">
+                        {entry.highlight
+                          ? splitHighlight(entry.label, query).map((part, i) =>
+                              part.hit ? (
+                                <mark key={i} className="rounded-[2px] bg-[var(--marker)] text-inherit">
+                                  {part.text}
+                                </mark>
+                              ) : (
+                                <span key={i}>{part.text}</span>
+                              ),
+                            )
+                          : entry.label}
+                      </span>
                       {entry.detail && (
                         <span className="ml-auto min-w-0 flex-none truncate pl-3 text-[12px] text-[var(--text-faint)] max-w-[40%]">
                           {entry.detail}

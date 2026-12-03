@@ -2795,7 +2795,8 @@
       "page": "Pages & actions",
       "course": "Courses",
       "video": "Videos",
-      "setting": "Settings"
+      "setting": "Settings",
+      "content": "Notes & transcripts"
     },
     "tab": {
       "prefix": "study panel",
@@ -2818,7 +2819,9 @@
       "recycle": "Trash",
       "settings": "Settings",
       "shortcuts": "Keyboard shortcuts"
-    }
+    },
+    "inNotes": "notes",
+    "searching": "Searching notes and transcripts…"
   },
   "focusTimer": {
     "title": "Focus timer",

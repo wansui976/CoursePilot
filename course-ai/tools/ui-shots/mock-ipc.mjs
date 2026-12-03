@@ -515,6 +515,16 @@ export function installMockIpc({ theme, safeArea }) {
       videos.sort((a, b) => a.order_index - b.order_index);
     },
     // 搜索：标题子串 + 一条写死的笔记命中 + 两条文稿命中（演示「也搜文稿」打开后的样子）。
+    // 命令面板的全局搜索：借课程搜索的假数据，带上课程名。
+    cmd_search_all: ({ query }) => {
+      if ([...query.trim()].length < 2) return [];
+      const course = courses[0];
+      return handlers.cmd_search_course({ courseId: course.id, folderId: null, query }).hits.map((hit) => ({
+        ...hit,
+        course_id: course.id,
+        course_name: course.name,
+      }));
+    },
     cmd_search_course: ({ courseId, folderId, query }) => {
       if (courseId !== "c1") return { hits: [], transcripts_included: true };
       const scope = (video) => !folderId || !withFolders() || video.folder_id === folderId;

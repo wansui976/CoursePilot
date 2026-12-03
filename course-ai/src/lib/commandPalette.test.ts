@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchScore, parseTimeQuery, rankEntries, type PaletteEntry } from "./commandPalette";
+import { matchScore, parseTimeQuery, rankEntries, splitHighlight, type PaletteEntry } from "./commandPalette";
 
 describe("matchScore", () => {
   it("prefers prefix over word-start over infix over scattered", () => {
@@ -70,5 +70,16 @@ describe("parseTimeQuery", () => {
     expect(parseTimeQuery("5m abc")).toBeNull();
     expect(parseTimeQuery("12:75")).toBeNull();
     expect(parseTimeQuery("")).toBeNull();
+  });
+});
+
+describe("splitHighlight", () => {
+  it("marks every case-insensitive occurrence", () => {
+    expect(splitHighlight("Gradient 和 gradient", "gradient")).toEqual([
+      { text: "Gradient", hit: true },
+      { text: " 和 ", hit: false },
+      { text: "gradient", hit: true },
+    ]);
+    expect(splitHighlight("没有", "梯度")).toEqual([{ text: "没有", hit: false }]);
   });
 });

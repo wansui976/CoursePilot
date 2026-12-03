@@ -1297,7 +1297,8 @@ export const scenes = [
     run: async ({ page, shot }) => {
       await page.keyboard.press("Control+k");
       await page.getByRole("combobox").fill("梯度");
-      await page.getByRole("option").first().waitFor();
+      // 笔记与文稿的全文命中在停下打字一会儿后才出来。
+      await page.getByRole("option", { name: /增长最快的方向/ }).waitFor();
       await shot();
       await page.keyboard.press("Escape");
       await openVideo(page);
