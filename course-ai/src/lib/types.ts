@@ -479,6 +479,8 @@ export type AssistantAction =
       content: string;
       base_hash?: string | null;
       vault_name: string;
+      /** 改之前这一节的原文（新建时为空），确认卡画「改前 / 改后」用。 */
+      previous?: string | null;
     };
 
 /** Obsidian MCP 预设。 */

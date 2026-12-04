@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Check,
+  ChevronRight,
   Download,
   FileText,
   FolderPlus,
@@ -26,6 +27,7 @@ import { useTaskNotices } from "@/lib/taskNotices";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { titleRepeatsUrl } from "@/lib/sourceUrl";
 import type { AssistantAction } from "@/lib/types";
+import { lineDiff, sectionAfter } from "@/lib/lineDiff";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
 
 /**
@@ -517,6 +519,86 @@ function obsidianExcerpt(markdown: string, max = 140) {
 }
 
 /**
+ * 「看改动」：点开后按行列出这一节改前 / 改后（新建就是整篇新内容）。
+ * 加的行、删的行各带 + / − 记号和文字说明，颜色只是辅助。
+ */
+function ObsidianChanges({
+  action,
+}: {
+  action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const lines = useMemo(
+    () =>
+      open
+        ? lineDiff(
+            action.previous ?? "",
+            sectionAfter(action.previous ?? "", action.operation, action.content),
+          )
+        : [],
+    [open, action.previous, action.operation, action.content],
+  );
+  const added = lines.filter((line) => line.kind === "add").length;
+  const removed = lines.filter((line) => line.kind === "del").length;
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="ca-hit-expand inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={`h-3 w-3 transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        {open ? t("assistantActions.obsidianHideChanges") : t("assistantActions.obsidianShowChanges")}
+        {open && (
+          <span className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-faint)]">
+            +{added} −{removed}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div
+          role="region"
+          aria-label={t("assistantActions.obsidianChangesLabel")}
+          className="mt-1.5 max-h-60 overflow-auto rounded-[var(--r-sm)] border border-[var(--border-faint)] bg-[var(--surface-panel)] py-1 font-[family-name:var(--font-mono)] text-[12px] leading-[18px]"
+        >
+          {lines.map((line, index) => (
+            <div
+              key={index}
+              className={`flex gap-2 whitespace-pre-wrap break-all px-2 ${
+                line.kind === "add"
+                  ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)]"
+                  : line.kind === "del"
+                    ? "bg-[var(--status-err-bg)] text-[var(--text-muted)] line-through decoration-[var(--status-err)]"
+                    : "text-[var(--text-muted)]"
+              }`}
+            >
+              <span
+                aria-label={
+                  line.kind === "add"
+                    ? t("assistantActions.diffAdded")
+                    : line.kind === "del"
+                      ? t("assistantActions.diffRemoved")
+                      : undefined
+                }
+                className="w-3 flex-none select-none text-center text-[var(--text-faint)]"
+              >
+                {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
+              </span>
+              <span className="min-w-0 flex-1">{line.text || " "}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * 一组同类提案的确认卡。一项时就是普通一张，多项时合成一张。
  *
  * 为什么必须合并：让人为一次「批量改名」点十下确认，等于把确认训练成一件要赶紧跳过的事，
@@ -866,6 +948,7 @@ function ProposalGroup({
                       {excerpt}
                     </p>
                   )}
+                  {!batch && <ObsidianChanges action={action} />}
                 </div>
               ) : action.kind === "propose_create_card" ? (
                 // 复习卡按卡片自己的读法排：先题面，再答案，出处垫底。改名那套「旧 → 新」的

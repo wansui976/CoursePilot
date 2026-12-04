@@ -1693,7 +1693,12 @@
     "refreshFailed": "Action completed, but the list didn't refresh automatically. Please refresh manually to confirm.",
     "stoppedResult": "Stopped, {{count}} items remaining — you can continue later.",
     "partialResult": "{{succeeded}} completed, {{failed}} failed: {{details}}",
-    "canceledResult": "Canceled {{title}}: {{details}}"
+    "canceledResult": "Canceled {{title}}: {{details}}",
+    "obsidianShowChanges": "Show changes",
+    "obsidianHideChanges": "Hide changes",
+    "obsidianChangesLabel": "This section before / after",
+    "diffAdded": "added",
+    "diffRemoved": "removed"
   },
   "import": {
     "title": "Import",

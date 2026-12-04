@@ -118,6 +118,9 @@ pub enum AssistantAction {
         base_hash: Option<String>,
         /// 服务器名（Local REST API / obsidian-mcp-server），确认卡上标出来源。
         vault_name: String,
+        /// 改之前这一节的原文（新建时为 None），确认卡据此画「改前 / 改后」。
+        /// 太长时截断：只为让人看清改了什么，写入不依赖它（版本靠 base_hash）。
+        previous: Option<String>,
     },
 }
 
@@ -879,6 +882,7 @@ impl<'a> AssistantTools<'a> {
             content: args.content,
             base_hash: None,
             vault_name: capabilities.server,
+            previous: None,
         })?;
         Ok(ToolOutcome::ok(format!(
             "已准备在 Obsidian 新建《{path}》。点击下方按钮确认后才会写入。"
@@ -918,7 +922,7 @@ impl<'a> AssistantTools<'a> {
             .read(&path)
             .await
             .map_err(|error| ToolOutcome::failed(error.to_string()))?;
-        let (_, line) =
+        let (section, line) =
             obsidian_format::extract_section(&doc.content, heading).map_err(ToolOutcome::failed)?;
         let base_hash = obsidian_format::sha256_hex(&doc.content);
         self.record(AssistantAction::ProposeObsidianEdit {
@@ -928,6 +932,7 @@ impl<'a> AssistantTools<'a> {
             content: args.content,
             base_hash: Some(base_hash),
             vault_name: capabilities.server,
+            previous: Some(truncate_chars(&section, PREVIEW_MAX_CHARS)),
         })?;
         Ok(ToolOutcome::ok(format!(
             "已准备{}《{}》的「{}」小节（第 {line} 行）。点击确认卡后才会写入；现在还没有修改文件。",
@@ -935,6 +940,16 @@ impl<'a> AssistantTools<'a> {
             path,
             heading
         )))
+    }
+}
+
+/// 确认卡上「改前」最多带这么多字：够看清改了什么，又不把整篇长笔记塞进对话记录。
+const PREVIEW_MAX_CHARS: usize = 6_000;
+
+fn truncate_chars(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((cut, _)) => format!("{}\n…", &text[..cut]),
+        None => text.to_string(),
     }
 }
 

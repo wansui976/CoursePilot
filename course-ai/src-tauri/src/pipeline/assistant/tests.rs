@@ -2272,7 +2272,10 @@ async fn obsidian_update_section_only_proposes_with_a_content_hash() {
             content: new_content,
             base_hash,
             vault_name,
+            previous,
         } => {
+            // 一级标题这一节一直到下一个同级标题，含其下的二级小节。
+            assert_eq!(previous.as_deref(), Some("旧内容\n\n## 下一节\n其他"));
             assert_eq!(path, "数学/线代.md");
             assert_eq!(heading.as_deref(), Some("目标"));
             assert_eq!(operation, "replace");

@@ -1902,12 +1902,21 @@ describe("AssistantPanel", () => {
             content,
             base_hash: "hash-1",
             vault_name: "obsidian-local-rest-api",
+            previous: "- 旧的一条",
           },
         ],
       }),
     );
     renderPanel(vi.fn(), { context: { course_id: "c1", video_id: "v1" } });
     await ask("把这段写进 Obsidian");
+
+    // 「看改动」：按行列出删掉的旧内容和新写的内容。
+    fireEvent.click(await screen.findByRole("button", { name: "看改动" }));
+    const changes = screen.getByRole("region", { name: "这一节改前 / 改后" });
+    expect(within(changes).getByText("- 旧的一条")).toHaveClass("min-w-0");
+    expect(within(changes).getByLabelText("删除")).toBeInTheDocument();
+    expect(within(changes).getAllByLabelText("新增")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /收起改动/ }));
 
     expect(await screen.findByText("资料分析/假设分配法.md")).toBeInTheDocument();
     expect(screen.getByText("写入「核心原理」小节")).toBeInTheDocument();

@@ -1690,7 +1690,12 @@
     "refreshFailed": "操作已经完成，但列表没有自动刷新。请手动刷新后确认结果。",
     "stoppedResult": "已停止，剩余 {{count}} 项尚未完成，可稍后继续。",
     "partialResult": "{{succeeded}} 项完成，{{failed}} 项失败：{{details}}",
-    "canceledResult": "用户取消了{{title}}：{{details}}"
+    "canceledResult": "用户取消了{{title}}：{{details}}",
+    "obsidianShowChanges": "看改动",
+    "obsidianHideChanges": "收起改动",
+    "obsidianChangesLabel": "这一节改前 / 改后",
+    "diffAdded": "新增",
+    "diffRemoved": "删除"
   },
   "import": {
     "title": "导入",
