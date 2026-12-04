@@ -86,6 +86,7 @@ use crate::commands::slides::{
     cmd_cancel_slides_extract, cmd_cancel_slides_ocr, cmd_capture_frame, cmd_capture_frame_image,
     cmd_extract_slides, cmd_get_screenshots, cmd_get_slides, cmd_ocr_slides, cmd_read_slide_image,
 };
+use crate::commands::board_note::cmd_board_note;
 use crate::commands::srs::{
     cmd_add_card, cmd_card_box, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course,
     cmd_due_cards, cmd_due_cards_by_concept, cmd_generate_cards, cmd_generate_cards_for_concept,
@@ -544,6 +545,7 @@ pub fn run() {
             cmd_set_course_cover_kind,
             cmd_note_annotations,
             cmd_annotate_notes,
+            cmd_board_note,
             cmd_erase_note_annotation,
             cmd_weather_now,
             cmd_weather_find_place,

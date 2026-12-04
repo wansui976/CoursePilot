@@ -28,6 +28,7 @@ import { ChapterFeynmanPrompt } from "./ChapterFeynmanPrompt";
 import { DanmakuOverlay } from "./DanmakuOverlay";
 import { useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
 import { MiniProgress, ProgressBar } from "./ProgressBar";
+import { PauseBoard } from "./PauseBoard";
 import {
   APPLE_MAX_PLAYBACK_RATE,
   loadDanmakuEnabled,
@@ -868,6 +869,7 @@ export function VideoPlayer({
             }}
           />
           {audioOnly && <AudioStage playing={playing} />}
+          <PauseBoard videoId={videoId} playing={playing} />
           {danmakuOn && danmaku.length > 0 && (
             <DanmakuOverlay entries={danmaku} videoRef={ref} />
           )}

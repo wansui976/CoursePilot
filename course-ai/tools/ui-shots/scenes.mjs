@@ -574,6 +574,21 @@ export const scenes = [
     },
   },
   {
+    // 暂停即板书：停稳后右上角出现「板书」，点了滑出一块小黑板。
+    name: "pause-board",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      const button = page.getByRole("button", { name: "板书", exact: true });
+      await button.waitFor({ timeout: 5000 });
+      await shot("button");
+      await button.click();
+      await page.locator(".ca-pause-board-lines").waitFor();
+      await page.waitForTimeout(1600);
+      await shot();
+    },
+  },
+  {
     // 笔记手写字（霞鹜文楷），配横线纸。
     name: "notes-hand",
     devices: ["desktop", "phone"],

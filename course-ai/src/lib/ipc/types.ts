@@ -662,3 +662,10 @@ export interface ConceptMastery {
   reviewed: number;
   retention: number | null;
 }
+
+/** 暂停即板书：两到四行板书，以及读了哪一段字幕。 */
+export interface BoardNote {
+  lines: string[];
+  start_ms: number;
+  end_ms: number;
+}

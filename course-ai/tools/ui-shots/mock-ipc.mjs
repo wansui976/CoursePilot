@@ -777,6 +777,11 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_stale_ai_artifacts: () => [],
     cmd_get_slides: () => [],
     cmd_get_screenshots: () => [],
+    cmd_board_note: ({ atMs }) => ({
+      lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
+      start_ms: Math.max(0, atMs - 75_000),
+      end_ms: atMs + 8_000,
+    }),
     cmd_list_clips: ({ videoId }) => [
       { id: 1, video_id: videoId, start_ms: 250_000, end_ms: 300_000, note: "学习率的直观解释", created_at: now - DAY },
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
