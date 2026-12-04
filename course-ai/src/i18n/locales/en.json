@@ -1142,7 +1142,19 @@
       "indexing": "Indexing: {{title}} ({{pending}} left)",
       "inactive": "Not ready yet: download the on-device model, or pick a profile and enter a model name.",
       "rebuild": "Rebuild index",
-      "rebuildConfirm": "Delete every index for the current model and rebuild from scratch? This takes a while with many videos, and a cloud endpoint will bill again."
+      "rebuildConfirm": "Delete every index for the current model and rebuild from scratch? This takes a while with many videos, and a cloud endpoint will bill again.",
+      "rerankGroup": "Rerank",
+      "rerankHint": "The top few dozen search results are read against the question by a rerank model and reordered by how well each one actually answers it, so the assistant's \"where was this covered\" lands on the right passage first. It only reorders, never adds or drops results; if it isn't set up or the endpoint fails, the original order is kept.",
+      "rerankProfile": "Rerank profile",
+      "rerankProfileHint": "Calls this profile's /rerank endpoint. Only OpenAI-compatible profiles are listed (SiliconFlow, Jina and others provide it).",
+      "rerankModel": "Rerank model",
+      "rerankModelHint": "A dedicated rerank model, not a chat model: BAAI/bge-reranker-v2-m3 on SiliconFlow, jina-reranker-v2-base-multilingual on Jina. Leave empty to turn reranking off.",
+      "rerankNoProfiles": "No OpenAI-compatible profile yet. Add a SiliconFlow or Jina profile under LLM to use reranking here.",
+      "rerankOff": "No reranking",
+      "rerankTestOk": "Works · {{millis}} ms",
+      "rerankTestOdd": "The endpoint answered ({{millis}} ms) but ranked the test sentences wrong; the model name may be a chat or embedding model",
+      "rerankSave": "Save rerank settings",
+      "rerankTest": "Test reranking"
     },
     "lanShare": {
       "group": "Play over local network",
@@ -1634,7 +1646,9 @@
     "importFailed": "Import failed: {{error}}",
     "selectLocalVideo": "Select local video or audio",
     "noVideosInFolder": "No importable video or audio in this folder",
-    "uploadHintMobile": "Pick mp4 / mov / mp3 / m4a… from Files"
+    "uploadHintMobile": "Pick mp4 / mov / mp3 / m4a… from Files",
+    "fromChaoxing": "Import from Chaoxing / Xuexitong",
+    "fromChaoxingHint": "Sign in, pick a course and download its videos in one go"
   },
   "webdavImport": {
     "title": "Import from a cloud drive",
@@ -1892,6 +1906,27 @@
     "queuing": "Adding to queue…",
     "subscribeFailed": "Couldn't subscribe: {{error}}",
     "subscribeFailedQueued": "Couldn't subscribe: {{error}}. The selected episodes are already in the download queue; trying again only retries the subscription."
+  },
+  "chaoxingImport": {
+    "title": "Import from Chaoxing / Xuexitong",
+    "checking": "Checking sign-in…",
+    "loginMode": "Sign-in method",
+    "byPassword": "Account & password",
+    "byCookie": "Paste cookie",
+    "username": "Phone number / student ID",
+    "password": "Password",
+    "passwordHint": "Only the session credential is kept (in the system keychain), never your password. If your school signs you in through its own portal, use \"Paste cookie\" instead.",
+    "cookie": "Cookie",
+    "cookieStep1": "Sign in at i.chaoxing.com in your browser and open any course.",
+    "cookieStep2": "Press F12 → Network, reload the page and click the first request.",
+    "cookieStep3": "Under Request Headers, copy the whole value of Cookie and paste it above.",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "courseCount": "My courses · {{count}}",
+    "noCourses": "No courses you can watch under this account (only courses you take as a student are listed).",
+    "listing": "Reading the chapters of \"{{title}}\"…",
+    "listingProgress": "Checking section {{done}} / {{total}}…",
+    "noVideos": "No videos found in this course."
   },
   "dashboard": {
     "back": "Back",

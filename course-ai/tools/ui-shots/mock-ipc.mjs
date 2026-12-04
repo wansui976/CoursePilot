@@ -57,6 +57,18 @@ export function installMockIpc({ theme, safeArea }) {
     "05 过拟合、正则化与偏差方差", "06 神经网络入门", "07 反向传播推导", "08 卷积神经网络", "09 注意力机制与 Transformer",
   ];
   const statuses = ["done", "done", "done", "done", "done", "done", "processing", "done", "pending"];
+  // __shot-huge：性能测量用的大课（tools/ui-shots/perf.mjs）——第一门课 400 讲、每讲 1500 句文稿。
+  const huge = (() => {
+    try {
+      return localStorage.getItem("__shot-huge") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  if (huge) {
+    for (let i = titles.length; i < 400; i += 1) titles.push(`${String(i + 1).padStart(3, "0")} 第 ${i + 1} 讲 专题复习`);
+    for (let i = statuses.length; i < 400; i += 1) statuses.push("done");
+  }
   const videos = titles.map((title, i) => ({
     id: `v${i + 1}`, course_id: "c1", title: `${title}.mp4`, source_type: "local", source_uri: null,
     file_path: `/Courses/ML/${title}.mp4`, duration_ms: (18 + i * 4) * 60_000 + 23_000, width: 1920, height: 1080,
@@ -138,7 +150,7 @@ export function installMockIpc({ theme, safeArea }) {
     "接下来看随机梯度下降：每次只用一个小批量估计梯度。",
   ];
   // 覆盖整集（第 3 集 26:23，每句 15 秒）：续播落在中后段时也有字幕可显示。
-  const transcript = Array.from({ length: 106 }, (_, k) => ({
+  const transcript = Array.from({ length: huge ? 1500 : 106 }, (_, k) => ({
     id: k, video_id: "v3", segment_idx: k, start_ms: k * 15_000, end_ms: k * 15_000 + 14_000, text: lines[k % lines.length],
   }));
   const chapters = [
@@ -659,7 +671,29 @@ export function installMockIpc({ theme, safeArea }) {
       indexed: 63,
       total: 78,
       progress: { running: true, pending: 15, done: 4, currentTitle: "04 逻辑回归与分类.mp4", lastError: null },
+      rerankProfile: null,
+      rerankModel: null,
     }),
+    // __shot-chaoxing-login：还没登录超星（导入对话框停在登录那一步）。
+    cmd_chaoxing_status: () => ({ loggedIn: localStorage.getItem("__shot-chaoxing-login") !== "1" }),
+    cmd_chaoxing_courses: () => [
+      { courseId: "1", clazzId: "11", cpi: "9", title: "机器学习（2026 春）", teacher: "张华 · 计算机学院" },
+      { courseId: "2", clazzId: "22", cpi: "9", title: "高等数学 A（下）", teacher: "李明" },
+      { courseId: "3", clazzId: "33", cpi: "9", title: "大学物理实验——力学与热学部分的数据处理方法", teacher: "物理实验中心" },
+    ],
+    cmd_chaoxing_course_videos: () => {
+      const v = (id, title, chapter) => ({ url: `https://mooc1.chaoxing.com/ananas/status/${id}`, objectId: id, title, chapter });
+      return [
+        v("a1", "1.1 课程介绍", "第一章 绪论"),
+        v("a2", "1.2 什么是机器学习", "第一章 绪论"),
+        v("a3", "1.3 基本术语与假设空间", "第一章 绪论"),
+        v("b1", "2.1 经验误差与过拟合", "第二章 模型评估与选择"),
+        v("b2", "2.2 评估方法（1）", "第二章 模型评估与选择"),
+        v("b3", "2.2 评估方法（2）", "第二章 模型评估与选择"),
+        v("c1", "3.1 线性回归", "第三章 线性模型"),
+        v("c2", "3.2 对数几率回归", "第三章 线性模型"),
+      ];
+    },
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: () => null,
     cmd_remote_stream_problem: () => null,

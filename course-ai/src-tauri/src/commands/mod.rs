@@ -3,6 +3,7 @@ pub mod app;
 pub mod assistant;
 pub mod assistant_skills;
 pub mod backup;
+pub mod chaoxing;
 pub mod client_store;
 pub mod clips;
 pub mod concepts;
