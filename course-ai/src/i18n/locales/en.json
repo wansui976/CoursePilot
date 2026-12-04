@@ -1220,7 +1220,10 @@
       "tour": "Feature tips",
       "tourHint": "Tips on each page show only once. Bring them back here.",
       "tourReset": "Show again",
-      "tourResetDone": "Reset — they'll show again when you open each page."
+      "tourResetDone": "Reset — they'll show again when you open each page.",
+      "sponsor": "Support the author",
+      "sponsorHint": "CoursePilot is free and open source. If it helps you, you can buy the author a coffee on Afdian.",
+      "sponsorOpen": "Open Afdian"
     },
     "quiz": {
       "title": "Quizzes",
