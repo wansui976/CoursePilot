@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { useTranslation } from "react-i18next";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
@@ -36,6 +37,9 @@ export function MistakeDeck({
     queryFn: () => ipc.srs.mistakes(courseId),
     retry: false,
   });
+  // 「导出到 Obsidian」：整本错题本（所有课程）写成一篇，题面写成 问题::答案。
+  const obsidianWritable = useObsidianWritable();
+  const exportMistakes = useMutation({ mutationFn: () => ipc.obsidian.exportMistakes() });
   const [offset, setOffset] = useState(0);
   const [flipping, setFlipping] = useState(false);
   const hadMistakes = useRef(false);
@@ -90,7 +94,25 @@ export function MistakeDeck({
       <div className="ca-mistakes-head">
         <h3 id="mistake-deck-title">{t("mistakes.title")}</h3>
         <span className="ca-mistakes-count">{t("mistakes.count", { count })}</span>
+        {obsidianWritable && (
+          <button
+            type="button"
+            onClick={() => exportMistakes.mutate()}
+            disabled={exportMistakes.isPending}
+            title={t("mistakes.exportObsidianTitle")}
+            className="ca-hit-expand ml-auto rounded-[var(--r-xs)] px-1.5 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+          >
+            {exportMistakes.isPending ? t("mistakes.exportingObsidian") : t("mistakes.exportObsidian")}
+          </button>
+        )}
       </div>
+      {(exportMistakes.isSuccess || exportMistakes.isError) && (
+        <p role="status" className="mb-2 text-[12px] text-[var(--text-muted)]">
+          {exportMistakes.isError
+            ? t("mistakes.exportObsidianFailed", { error: String(exportMistakes.error) })
+            : t("mistakes.exportObsidianDone", { path: exportMistakes.data!.path })}
+        </p>
+      )}
       <div className="ca-ring-deck">
         {/* 后面的卡先画，绕着环一张比一张张得开一点。 */}
         {order

@@ -1076,7 +1076,6 @@ fn retrieved_citations(retrieved: &Retrieved) -> Vec<Citation> {
     renumber(windows.chain(slides).collect())
 }
 
-
 /// 文稿搜索框的结果。
 #[derive(Debug, Clone, Serialize)]
 pub struct TranscriptSearch {
@@ -1192,7 +1191,11 @@ async fn literal_hits(
     keyed.sort_by_key(|(key, _)| *key);
     let truncated = keyed.len() > limit;
     Ok((
-        keyed.into_iter().take(limit).map(|(_, citation)| citation).collect(),
+        keyed
+            .into_iter()
+            .take(limit)
+            .map(|(_, citation)| citation)
+            .collect(),
         truncated,
     ))
 }
@@ -1239,7 +1242,12 @@ pub async fn transcript_search(
         .filter(|hit| hit.score >= best * RELATED_RELATIVE)
         .take(RELATED_LIMIT)
         .map(|hit| {
-            let mut text: String = hit.chunk.text.chars().take(SEMANTIC_SNIPPET_CHARS).collect();
+            let mut text: String = hit
+                .chunk
+                .text
+                .chars()
+                .take(SEMANTIC_SNIPPET_CHARS)
+                .collect();
             if hit.chunk.text.chars().count() > SEMANTIC_SNIPPET_CHARS {
                 text.push('…');
             }
@@ -1248,7 +1256,9 @@ pub async fn transcript_search(
                 text,
                 start_ms: hit.chunk.start_ms,
                 end_ms: hit.chunk.end_ms,
-                video_title: titles.get(hit.video_id.as_str()).map(|title| title.to_string()),
+                video_title: titles
+                    .get(hit.video_id.as_str())
+                    .map(|title| title.to_string()),
                 video_id: Some(hit.video_id),
                 slide_image: None,
                 slide_page: None,
@@ -3300,12 +3310,19 @@ mod tests {
         let found = transcript_search(&db, &videos, "消沉", 30).await.unwrap();
         assert!(!found.related && !found.truncated);
         assert_eq!(
-            found.citations.iter().map(|c| c.start_ms).collect::<Vec<_>>(),
+            found
+                .citations
+                .iter()
+                .map(|c| c.start_ms)
+                .collect::<Vec<_>>(),
             [60_000, 120_000, 180_000],
             "只有写着「消沉」的两句和那页课件，按时间排"
         );
         assert_eq!(found.citations[1].slide_page, Some(3));
-        assert_eq!(found.citations.iter().map(|c| c.index).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(
+            found.citations.iter().map(|c| c.index).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
 
         // 查询里带了标点：照样算字面命中。
         let punctuated = transcript_search(&db, &videos, "消沉？", 30).await.unwrap();
@@ -3318,13 +3335,17 @@ mod tests {
         assert!(capped.truncated);
 
         // 字面上一处都没有：给最相关的几条部分相符的，标成「相关」，不再铺满一屏。
-        let partial = transcript_search(&db, &videos, "消沉民生", 30).await.unwrap();
+        let partial = transcript_search(&db, &videos, "消沉民生", 30)
+            .await
+            .unwrap();
         assert!(partial.related);
         assert!(!partial.citations.is_empty());
         assert!(partial.citations.len() <= RELATED_LIMIT);
 
         // 连部分相符都没有：给意思最近的几段，也标成「相关」，而且不会把整篇都列出来。
-        let meaning = transcript_search(&db, &videos, "泛化能力", 30).await.unwrap();
+        let meaning = transcript_search(&db, &videos, "泛化能力", 30)
+            .await
+            .unwrap();
         assert!(meaning.related || meaning.citations.is_empty());
         assert!(meaning.citations.len() <= RELATED_LIMIT);
     }

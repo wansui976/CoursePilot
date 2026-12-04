@@ -8,7 +8,9 @@ export type SettingsCategory =
   | "sync"
   | "asr"
   | "llm"
+  | "prompts"
   | "semantic"
+  | "obsidian"
   | "courseware"
   | "about";
 
@@ -23,7 +25,9 @@ export const CATEGORY_META: Record<
   sync: { i18nKey: "settings.categories.sync" },
   asr: { i18nKey: "settings.categories.asr" },
   llm: { i18nKey: "settings.categories.llm" },
+  prompts: { i18nKey: "settings.categories.prompts" },
   semantic: { i18nKey: "settings.categories.semantic" },
+  obsidian: { i18nKey: "settings.categories.obsidian" },
   courseware: { i18nKey: "settings.categories.courseware" },
   about: { i18nKey: "settings.categories.about" },
 };
@@ -37,7 +41,9 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "sync",
   "asr",
   "llm",
+  "prompts",
   "semantic",
+  "obsidian",
   "courseware",
   "about",
 ];

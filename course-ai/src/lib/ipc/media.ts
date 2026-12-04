@@ -21,6 +21,7 @@ import type {
   Video,
 } from "../types";
 import type {
+  AiPromptTemplate,
   BoardNote,
   NoteVersion,
   SavedNoteImage,
@@ -170,6 +171,11 @@ export const ai = {
     invoke("cmd_get_quiz", { videoId }),
   getMindmap: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_mindmap", { videoId }),
+  /** 保存手动改过的脑图（Markmap Markdown）。 */
+  saveMindmap: (videoId: string, markmapMd: string): Promise<void> =>
+    invoke("cmd_save_mindmap", { videoId, markmapMd }),
+  /** 设置里可改的 AI 任务提示词：任务 id + 内置默认文案。 */
+  promptTemplates: (): Promise<AiPromptTemplate[]> => invoke("cmd_ai_prompt_templates"),
   /** 精华压缩版的段落；还没生成过时为 null。 */
   getHighlights: (videoId: string): Promise<HighlightSegment[] | null> =>
     invoke("cmd_get_highlights", { videoId }),

@@ -577,7 +577,14 @@
     "updatedConcepts": "已更新 {{count}} 个知识点和课程总结。",
     "noConceptsFound": "未发现可用知识点，请先确认课程已有文稿。",
     "analysisCanceled": "已取消分析。",
-    "summaryGenerated": "课程总结已生成。"
+    "summaryGenerated": "课程总结已生成。",
+    "exportObsidian": "导出到 Obsidian",
+    "exportObsidianShort": "导出到 Obsidian",
+    "exportObsidianTitle": "每个知识点一篇笔记，互相双链、链回各讲和视频那一秒，再加一篇知识地图",
+    "exportingObsidian": "正在导出…",
+    "exportObsidianDone": "已写进 Obsidian「{{dir}}」：新建 {{created}} 篇，更新 {{updated}} 篇。",
+    "exportObsidianSkipped": "这几篇没写：{{names}}（同名笔记不是 CoursePilot 建的，没有覆盖）",
+    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}"
   },
   "courseChat": {
     "askCourse": "向这门课程提问",
@@ -699,7 +706,10 @@
       "rateLimited": "下载字幕时一直被网站限流，文稿改用语音识别生成。",
       "failed": "下载时字幕没下成（登录失效、网络或超时），文稿改用语音识别生成。"
     },
-    "subtitleMissingDismiss": "知道了"
+    "subtitleMissingDismiss": "知道了",
+    "saveToObsidian": "存到 Obsidian",
+    "savedToObsidian": "已存进 Obsidian《{{path}}》的摘录",
+    "saveToObsidianFailed": "没能存到 Obsidian：{{error}}"
   },
   "notes": {
     "unsaved": "未保存",
@@ -826,10 +836,19 @@
   "mindmap": {
     "zoomIn": "放大",
     "zoomOut": "缩小",
+    "edit": "编辑脑图",
+    "editorLabel": "脑图 Markdown",
+    "editHint": "用 Markmap Markdown 改：# 根节点，## 分支，- 要点；⌘/Ctrl + Enter 保存，Esc 取消。",
+    "save": "保存",
+    "cancel": "取消",
+    "saving": "保存中…",
     "fitWindow": "适应窗口",
     "loading": "加载中…",
     "emptyTitle": "还没有脑图",
-    "emptyDescription": "字幕就绪后会自动生成，也可以现在手动生成。"
+    "emptyDescription": "字幕就绪后会自动生成，也可以现在手动生成。",
+    "regenerateConfirmTitle": "替换当前脑图？",
+    "regenerateConfirm": "重新生成会替换当前脑图，包括你手动改过的地方。",
+    "regenerateConfirmAction": "替换并重新生成"
   },
   "panelActions": {
     "regenerate": "重新生成",
@@ -847,7 +866,13 @@
     "exporting": "导出中…",
     "notesImage": "分享长图（PNG）",
     "mindmapImage": "分享图片（PNG）",
-    "notesPrint": "讲义（打印 / PDF）"
+    "notesPrint": "讲义（打印 / PDF）",
+    "sendToObsidian": "发送到 Obsidian",
+    "obsidianCreated": "已在 Obsidian 新建《{{path}}》",
+    "obsidianUpdated": "已更新 Obsidian《{{path}}》里的课堂笔记，你自己加的内容没动",
+    "obsidianImagesDropped": "；图片太大没有带上",
+    "importObsidianCards": "从 Obsidian 导入复习卡",
+    "obsidianCardsImported": "从《{{path}}》导入了 {{added}} 张复习卡（{{skipped}} 张以前导过）"
   },
   "timestamp": {
     "hide": "隐藏时间戳",
@@ -881,7 +906,9 @@
       "sync": "多设备同步",
       "asr": "语音识别",
       "llm": "大模型",
+      "prompts": "AI 提示词",
       "semantic": "语义检索",
+      "obsidian": "知识库 / Obsidian",
       "courseware": "课件 / OCR",
       "about": "关于"
     },
@@ -1267,6 +1294,101 @@
       "promptPlaceholder": "比如：多出需要自己推理的题；选项不要一眼就能排除；题干用中文",
       "saved": "已保存"
     },
+    "prompts": {
+      "title": "AI 提示词",
+      "hint": "这些提示词决定 AI 如何生成章节、整体摘要、笔记、脑图、精华和练习题。改动只对之后新生成的内容生效，已生成的内容不会变；任务说明留空会回退到内置文案。",
+      "loading": "正在读取内置提示词…",
+      "loadError": "提示词加载失败：{{error}}",
+      "saved": "已保存",
+      "customized": "已自定义",
+      "reset": "恢复默认",
+      "jsonHint": "这个任务的产物是 JSON：请保留原有的输出格式说明，否则生成结果无法解析。",
+      "items": {
+        "chapters": "章节划分",
+        "summary": "整体摘要",
+        "notes": "学习笔记",
+        "mindmap": "脑图",
+        "highlights": "精华压缩",
+        "quizRecall": "出题 · 记忆巩固",
+        "quizApply": "出题 · 理解应用",
+        "quizCorrect": "出题 · 找错改错",
+        "quizContrast": "出题 · 易混辨析"
+      },
+      "groupTitle": "各项生成任务"
+    },
+    "obsidian": {
+      "title": "Obsidian 知识库",
+      "setupHint": "让助手连接 Obsidian 的 MCP server。推荐安装 Local REST API with MCP 插件：它默认开启 HTTPS（127.0.0.1:27124，自签证书），填入 API Key 并开启「忽略 HTTPS 证书校验」即可；也可以开启插件的 HTTP server 改用 HTTP。Obsidian 需要保持运行。",
+      "desktopOnly": "Obsidian 知识库连接仅支持桌面端。",
+      "loading": "正在读取配置…",
+      "loadError": "读取 Obsidian 配置失败：{{error}}",
+      "enable": "启用 Obsidian 集成",
+      "preset": "连接预设",
+      "presetHint": "推荐用 Local REST API；obsidian-mcp-server 需要额外运行该 server；自定义只开放只读能力。",
+      "presetLocal": "Local REST API（推荐）",
+      "presetCyanheads": "obsidian-mcp-server",
+      "presetCustom": "自定义 MCP server",
+      "url": "MCP 地址",
+      "urlHint": "Streamable HTTP 地址。Local REST API 默认 HTTPS 为 https://127.0.0.1:27124/mcp/，它使用插件自签证书，需要开启下方「忽略 HTTPS 证书校验」；也可以在插件里开启 HTTP server 后改用 http://127.0.0.1:27123/mcp/。",
+      "token": "API Key",
+      "tokenHint": "保存在系统钥匙串里，保存后不会再显示明文。",
+      "tokenConfigured": "已配置",
+      "tokenPlaceholder": "粘贴插件里复制的 API Key",
+      "tokenPlaceholderSaved": "留空 = 不修改已保存的 Key",
+      "allowCustomHost": "允许连接非本机地址",
+      "allowCustomHostHint": "默认只允许 127.0.0.1 / localhost。开启后 API Key 可能被发送到其他主机，请确认地址可信。",
+      "tlsSkipVerify": "忽略 HTTPS 证书校验",
+      "tlsSkipVerifyHint": "Local REST API 的 HTTPS 端口使用插件生成的本机自签证书；不开启这项会报证书错误。仅对本机地址生效。",
+      "permissions": "写入权限",
+      "writeEnabled": "允许助手修改笔记",
+      "writePrefix": "可写目录",
+      "writePrefixPlaceholder": "留空 = 整个 vault，例如 CoursePilot",
+      "writePrefixHint": "限定写入的 vault 子目录。读取和搜索不受限制。",
+      "privacy": "助手读到的笔记内容会随请求发送给你配置的模型服务商；写入只有在你点击确认卡后才会发生，且不支持删除、移动或改名。",
+      "connection": "连接测试",
+      "connectionHint": "测试只会连接并列出工具，不读取也不写入任何笔记。",
+      "save": "保存",
+      "saving": "保存中…",
+      "saved": "已保存",
+      "saveAndTest": "保存并测试连接",
+      "testing": "测试中…",
+      "testOk": "连接成功：{{server}} · {{count}} 个工具 · {{ms}} ms",
+      "testFailed": "连接失败：{{error}}",
+      "capSearch": "搜索",
+      "capRead": "读取",
+      "capList": "列目录",
+      "capCreate": "新建",
+      "capUpdate": "按标题修改",
+      "pathTemplate": "新建笔记放在哪",
+      "pathTemplateHint": "助手只给标题，路径按这里拼。可用 {course} 课程、{lecture} 这一讲、{title} 标题、{date} 日期；要落在上面的可写目录里。",
+      "pathPreview": "例如：",
+      "pathNeedsTitle": "模板里必须有 {title}",
+      "sampleCourse": "线性代数",
+      "sampleLecture": "03 特征值",
+      "sampleTitle": "特征值速查",
+      "status": "连接状态",
+      "statusOnline": "已连接 · {{server}}",
+      "statusOffline": "连不上",
+      "statusRecheck": "重新检查",
+      "statusChecking": "检查中…",
+      "useInAnswers": "问答时参考我的笔记",
+      "useInAnswersHint": "问题提到这门课的知识点时，先在你的 Obsidian 里搜一下，把相关几条交给 AI 参考，回答里会写「你在《…》里记过」。这些笔记片段会发给大模型服务。",
+      "dailyLog": "每天写进日记",
+      "dailyLogHint": "开着时，启动后和每半小时把今天的学习记录更新到 Obsidian 当天的日记里（「CoursePilot 学习记录」一节，你写的其他内容不动）。",
+      "dailyPath": "日记放在哪",
+      "dailyPathHint": "用 {date} 表示日期（2026-12-04），和 Obsidian「日记」插件的设置保持一致，例如 {date}.md 或 Daily/{date}.md。",
+      "links": "时间戳链接",
+      "links_ready": "点了能跳回视频",
+      "links_macos_dev_build": "开发版里点不了",
+      "links_not_registered": "还没登记到系统",
+      "linksRegister": "重新登记",
+      "linksTest": "试一下",
+      "linksTesting": "等系统回应…",
+      "linksTestOk": "能用：系统把链接交回了 CoursePilot",
+      "linksTestFailed": "系统没有把链接交给 CoursePilot",
+      "linksMacDevHint": "macOS 只把 coursepilot:// 链接交给打包安装好的应用；直接跑的开发版（tauri dev）收不到，所以点了没反应。用 pnpm tauri build 打包，把生成的 .app 放进「应用程序」并打开一次，Obsidian 里的时间戳就能跳回视频了。",
+      "linksFailedHint": "Obsidian 里的时间戳会没反应。Windows / Linux 点「重新登记」；macOS 请打开放在「应用程序」里的那个 .app 一次。"
+    },
     "search": {
       "title": "课程页搜索",
       "footnote": "课程页顶部的搜索框默认搜视频标题和笔记，范围是当前文件夹及其下所有子文件夹。",
@@ -1540,8 +1662,14 @@
     "list_clips": "查看摘录",
     "create_card": "准备复习卡",
     "get_video_comments": "读取评论区",
+    "obsidian_search": "搜索 Obsidian 知识库",
+    "obsidian_read": "读取 Obsidian 笔记",
+    "obsidian_list": "列出 Obsidian 目录",
+    "obsidian_create": "准备新建 Obsidian 笔记",
+    "obsidian_update_section": "准备修改 Obsidian 小节",
     "more_tools": "查看更多工具",
-    "call_more_tool": "调用更多工具"
+    "call_more_tool": "调用更多工具",
+    "recall_vault": "翻我的 Obsidian 笔记"
   },
   "assistantActions": {
     "cardTitle": "做成复习卡",
@@ -1563,6 +1691,20 @@
     "noteTitle": "保存到笔记",
     "noteConfirm": "写入笔记",
     "noteIntoVideo": "将追加到《{{title}}》的笔记",
+    "obsidianTitle": "写入 Obsidian 笔记",
+    "obsidianCreateTitle": "新建 Obsidian 笔记",
+    "obsidianReplaceTitle": "写入「{{heading}}」小节",
+    "obsidianAppendTitle": "追加到「{{heading}}」小节",
+    "obsidianPrependTitle": "插入到「{{heading}}」小节",
+    "obsidianConfirm": "确认写入",
+    "obsidianSection": "{{operation}}「{{heading}}」",
+    "obsidianVault": "来源：{{server}}",
+    "obsidianOp": {
+      "create": "新建笔记",
+      "replace": "替换小节",
+      "append": "追加到小节末尾",
+      "prepend": "插入到小节开头"
+    },
     "completed": "已完成",
     "skip": "跳过 {{name}}",
     "recycleBinNote": "进回收站，30 天内可还原。",
@@ -1600,7 +1742,15 @@
     "refreshFailed": "操作已经完成，但列表没有自动刷新。请手动刷新后确认结果。",
     "stoppedResult": "已停止，剩余 {{count}} 项尚未完成，可稍后继续。",
     "partialResult": "{{succeeded}} 项完成，{{failed}} 项失败：{{details}}",
-    "canceledResult": "用户取消了{{title}}：{{details}}"
+    "canceledResult": "用户取消了{{title}}：{{details}}",
+    "obsidianShowChanges": "看改动",
+    "obsidianHideChanges": "收起改动",
+    "obsidianChangesLabel": "这一节改前 / 改后",
+    "diffAdded": "新增",
+    "diffRemoved": "删除",
+    "obsidianUndo": "撤销",
+    "obsidianUndoing": "正在撤销…",
+    "obsidianUndone": "· 已撤销，这一节回到了改前的样子"
   },
   "import": {
     "title": "导入",
@@ -1744,7 +1894,17 @@
   "bilibiliImport": {
     "title": "下载网络视频",
     "linkLabel": "视频链接",
-    "linkPlaceholder": "B 站 / YouTube / 播客链接…",
+    "linkPlaceholder": "B 站 / YouTube / 小鹅通 m3u8 / 播客链接…",
+    "advanced": "高级选项（小鹅通 / 防盗链）",
+    "advancedHint": "小鹅通请粘贴浏览器 F12 → 网络 → 筛选 m3u8 得到的直链。Cookie / Referer 按需填写；下载报解密失败时，再填 pushData 请求里的 userId。小鹅通的文件名常是 main，建议在「标题」里填这一讲的名字。",
+    "cookieLabel": "Cookie（可选）",
+    "cookiePlaceholder": "从请求头复制整段 Cookie，可带「Cookie: 」前缀",
+    "refererLabel": "Referer（可选）",
+    "refererPlaceholder": "https://xxx.xet.citv.cn/",
+    "userIdLabel": "小鹅通 userId（可选）",
+    "userIdPlaceholder": "pushData 请求里的 userId",
+    "titleLabel": "标题（可选）",
+    "titlePlaceholder": "留空则用探测到的标题",
     "cancel": "取消",
     "checking": "检查中…",
     "next": "下一步",
@@ -1770,7 +1930,8 @@
     "downloadWithSub": "用所选字幕下载",
     "download": "下载",
     "noVideosFound": "这个链接里没有找到可导入的视频",
-    "queuing": "入队中…"
+    "queuing": "入队中…",
+    "advancedDetected": "这是 m3u8 直链：需要登录的课（如小鹅通）在下面填 Cookie 或 userId。"
   },
   "folderImport": {
     "title": "导入文件夹视频",
@@ -1935,7 +2096,13 @@
     "masteredSummary": "已能讲清 {{mastered}} / {{total}} 个知识点",
     "shareWeekly": "周报图",
     "shareWeeklyBusy": "生成中…",
-    "shareWeeklyTitle": "把最近 7 天的学习情况生成一张分享图"
+    "shareWeeklyTitle": "把最近 7 天的学习情况生成一张分享图",
+    "writeDaily": "写进今天的日记",
+    "writeDailyBusy": "写入中…",
+    "writeDailyTitle": "把今天学了多久、看了哪几讲、复习了几张写进 Obsidian 当天的日记",
+    "writeDailyDone": "已写进 Obsidian《{{path}}》的「CoursePilot 学习记录」",
+    "writeDailyNothing": "今天还没学什么，没有写",
+    "writeDailyFailed": "没能写进日记：{{error}}"
   },
   "whisperModels": {
     "title": "本地识别模型",
@@ -2707,7 +2874,12 @@
     "streak": "已连对 {{count}} 次，共需 {{total}} 次",
     "review": "只复习错题",
     "flip": "翻到下一张（{{index}} / {{total}}）",
-    "allWon": "错题都赢回来了"
+    "allWon": "错题都赢回来了",
+    "exportObsidian": "导出到 Obsidian",
+    "exportingObsidian": "导出中…",
+    "exportObsidianTitle": "整本错题本写成一篇 Obsidian 笔记，题面写成 问题::答案",
+    "exportObsidianDone": "已写进 Obsidian《{{path}}》",
+    "exportObsidianFailed": "没能导出：{{error}}"
   },
   "collection": {
     "tab": "收集册",
@@ -2761,5 +2933,20 @@
       "custom": "AI 画的图",
       "generic": "通用黑板"
     }
+  },
+  "xiaoeGuide": {
+    "title": "小鹅通的课怎么导入？",
+    "pageLink": "这是小鹅通的课程页，不能直接导入。按下面的步骤拿到这一讲的视频直链（以 .m3u8 结尾），贴到上面。",
+    "steps": {
+      "open": "用电脑上的 Chrome 或 Edge 打开小鹅通，登录后进入这一讲，开始播放。",
+      "devtools": "打开开发者工具，切到「网络」（Network）：",
+      "filter": "在筛选框里输入 m3u8，然后刷新页面或重新点一次播放。",
+      "copy": "右键出现的那条请求 →「复制」→「复制链接地址」，粘贴到上面的输入框。",
+      "userId": "导入时如果提示「解密失败」：筛选框改输 pushData，点开那条请求，把里面的 userId 填进「高级选项」。"
+    },
+    "note": "直链几小时后会失效，复制后尽快导入；每一讲要单独复制。小鹅通的文件名常是 main，可以在「标题」里填上这一讲的名字。"
+  },
+  "deepLink": {
+    "missing": "链接里的视频不在这台设备上（可能已经删了）"
   }
 }

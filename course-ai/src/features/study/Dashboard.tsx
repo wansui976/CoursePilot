@@ -10,6 +10,7 @@ import {
   Check,
   Play,
   Share2,
+  NotebookPen,
 } from "lucide-react";
 import { ipc, type DueCard } from "@/lib/ipc";
 import { isWatchedThrough, readPlaybackProgress, usePlaybackRevision } from "@/lib/playback";
@@ -25,6 +26,7 @@ import { buildWeeklyReport } from "@/lib/shareCard/weekly";
 import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShareCard";
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { MistakeDeck } from "./MistakeDeck";
 import {
   computeStreak,
@@ -236,6 +238,9 @@ export function Dashboard({
   const [heatmapBox, setHeatmapBox] = useState<HTMLDivElement | null>(null);
   const heatmapWeeks = useHeatmapWeeks(heatmapBox);
   const queryClient = useQueryClient();
+  // 「写进今天的日记」：今天学了多久、看了哪几讲、复习几张，写进 Obsidian 当天的日记。
+  const obsidianWritable = useObsidianWritable();
+  const writeDaily = useMutation({ mutationFn: () => ipc.obsidian.writeDailyLog(false) });
   const [reviewing, setReviewing] = useState(false);
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
   const [activeHeatDay, setActiveHeatDay] = useState(today);
@@ -484,6 +489,19 @@ export function Dashboard({
         onBack={onClose}
         backLabel={t("dashboard.back")}
         actions={
+          <>
+          {obsidianWritable && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={writeDaily.isPending}
+              onClick={() => writeDaily.mutate()}
+              title={t("dashboard.writeDailyTitle")}
+            >
+              <NotebookPen className="h-3.5 w-3.5" />
+              {writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily")}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -494,8 +512,18 @@ export function Dashboard({
             <Share2 className="h-3.5 w-3.5" />
             {shareWeekly.isPending ? t("dashboard.shareWeeklyBusy") : t("dashboard.shareWeekly")}
           </Button>
+          </>
         }
       />
+      {(writeDaily.isSuccess || writeDaily.isError) && (
+        <p role="status" className="mx-7 mt-3 flex-none text-[13px] text-[var(--text-muted)]">
+          {writeDaily.isError
+            ? t("dashboard.writeDailyFailed", { error: String(writeDaily.error) })
+            : writeDaily.data!.written
+              ? t("dashboard.writeDailyDone", { path: writeDaily.data!.path })
+              : t("dashboard.writeDailyNothing")}
+        </p>
+      )}
       {shareWeekly.isError && (
         <ErrorNote
           className="mx-7 mt-3 flex-none"

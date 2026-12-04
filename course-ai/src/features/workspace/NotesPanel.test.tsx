@@ -23,6 +23,11 @@ const { mockIpc, editorCapture, confirmMock } = vi.hoisted(() => ({
       quiz: vi.fn(),
       mindmap: vi.fn(),
     },
+    obsidian: {
+      getConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
+      sendNotes: vi.fn(),
+      importCards: vi.fn(),
+    },
   },
   editorCapture: (() => {
     // 这个替身要和真的 tiptap 3 一致：setContent **默认会发 update 事件**
@@ -432,6 +437,42 @@ describe("NotesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /重试/ }));
 
     expect(await screen.findByText("笔记正文")).toBeInTheDocument();
+  });
+
+  it("「从 Obsidian 导入复习卡」只要开了集成就有，导完说导了几张", async () => {
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: true, write_enabled: false });
+    mockIpc.obsidian.importCards.mockResolvedValue({ path: "CoursePilot/线代/03.md", added: 4, skipped: 2 });
+    renderNotesPanel("video-cards", "obsidian-cards");
+    await screen.findByText("笔记正文");
+    fireEvent.click(screen.getByRole("button", { name: "导出" }));
+    // 只读：没有「发送到 Obsidian」，但能导入。
+    expect(await screen.findByRole("menuitem", { name: "从 Obsidian 导入复习卡" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "发送到 Obsidian" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "从 Obsidian 导入复习卡" }));
+    await waitFor(() => expect(mockIpc.obsidian.importCards).toHaveBeenCalledWith("video-cards"));
+    expect(await screen.findByText(/导入了 4 张复习卡（2 张以前导过）/)).toBeInTheDocument();
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: false, write_enabled: true });
+  });
+
+  it("「发送到 Obsidian」只在开了写入时出现，送完说清楚写到了哪", async () => {
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: true, write_enabled: true });
+    mockIpc.obsidian.sendNotes.mockResolvedValue({
+      path: "CoursePilot/线代/03 特征值.md",
+      created: false,
+      images_dropped: false,
+    });
+    editorCapture.getJSON.mockReturnValue({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "要点" }] }],
+    });
+    renderNotesPanel("video-obsidian", "obsidian-send");
+    await screen.findByText("笔记正文");
+    fireEvent.click(screen.getByRole("button", { name: "导出" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "发送到 Obsidian" }));
+    await waitFor(() => expect(mockIpc.obsidian.sendNotes).toHaveBeenCalledWith("video-obsidian", "要点"));
+    expect(await screen.findByText(/已更新 Obsidian《CoursePilot\/线代\/03 特征值.md》/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /在文件夹中显示/ })).not.toBeInTheDocument();
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: false, write_enabled: true });
   });
 
   it("exports the editor snapshot visible at click time", async () => {

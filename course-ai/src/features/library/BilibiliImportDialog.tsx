@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +9,10 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { clearImportProbeCache, probeImport } from "@/lib/importProbeCache";
 import { ipc } from "@/lib/ipc";
 import type { ProbeResult } from "@/lib/types";
+import type { RequestHeaders } from "@/lib/ipc/types";
 import { Modal } from "@/ui/dialog";
-import { isBilibiliUrl } from "@/lib/sourceUrl";
+import { isBilibiliUrl, isXiaoePageUrl, needsHlsCredentials } from "@/lib/sourceUrl";
+import { XiaoeImportGuide } from "./XiaoeImportGuide";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 
@@ -20,6 +23,11 @@ type ImportRequest = {
   subLang?: string;
   autocorrect: boolean;
 };
+
+/** 与 WebDAV 导入等对话框同一种输入框：聚焦时一圈焦点色，而不只是换边框色。 */
+const FIELD =
+  "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none transition-colors placeholder:text-[var(--text-faint)] hover:border-[var(--border-strong)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-ring)_22%,transparent)]";
+const FIELD_LABEL = "mb-1 block text-xs text-[var(--text-muted)]";
 
 export function BilibiliImportDialog({
   courseId,
@@ -40,6 +48,11 @@ export function BilibiliImportDialog({
   const [step, setStep] = useState<Step>("url");
   const [url, setUrl] = useState("");
   const [probe, setProbe] = useState<ProbeResult | null>(null);
+  // 小鹅通等防盗链站点：用户从浏览器复制的请求头与 HLS 解密用的 userId。
+  const [cookie, setCookie] = useState("");
+  const [referer, setReferer] = useState("");
+  const [userId, setUserId] = useState("");
+  const [titleOverride, setTitleOverride] = useState("");
   // B站登录态：探测本身拿不到 ai-zh 时，用它区分「视频没字幕」和「登录过期」。
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [quality, setQuality] = useState<number | undefined>(undefined);
@@ -54,13 +67,26 @@ export function BilibiliImportDialog({
   );
 
 
+  const requestHeaders = (): RequestHeaders | undefined => {
+    const trimmedCookie = cookie.trim();
+    const trimmedReferer = referer.trim();
+    if (!trimmedCookie && !trimmedReferer) return undefined;
+    return {
+      ...(trimmedCookie ? { cookie: trimmedCookie } : {}),
+      ...(trimmedReferer ? { referer: trimmedReferer } : {}),
+    };
+  };
+
   const runProbe = async () => {
     setError(null);
     setStep("probing");
     try {
       const target = url.trim();
       const [r, login] = await Promise.all([
-        probeImport(target),
+        probeImport(target, {
+          headers: requestHeaders(),
+          userId: userId.trim() || undefined,
+        }),
         isBilibiliUrl(target)
           ? ipc.tools.bilibiliLoginState().catch(() => null)
           : Promise.resolve(null),
@@ -142,16 +168,20 @@ export function BilibiliImportDialog({
 
   const importMutation = useMutation({
     mutationFn: async (request: ImportRequest) => {
+      const headers = requestHeaders();
+      const trimmedUserId = userId.trim();
       const jobs = await ipc.downloads.enqueue(courseId, [
         {
           url: url.trim(),
-          title: probe?.title,
+          title: titleOverride.trim() || probe?.title,
           maxHeight: request.quality,
           subLang: request.useSub ? request.subLang : undefined,
           // 纠错偏好只对带字幕导入有意义；不带字幕不写偏好（保持 NULL）。
           subtitleAutocorrect: request.useSub
             ? request.autocorrect
             : undefined,
+          ...(headers ? { headers } : {}),
+          ...(trimmedUserId ? { userId: trimmedUserId } : {}),
           // 下完要不要立刻处理，按设置「导入后立刻处理」。
         },
       ]);
@@ -198,6 +228,70 @@ export function BilibiliImportDialog({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
+          {/* 小鹅通指引：还没贴链接、或贴的是课程页（导入不了）时出现；贴了 m3u8 直链就不再占地方。 */}
+          {(!url.trim() || isXiaoePageUrl(url)) && (
+            <XiaoeImportGuide pageLink={isXiaoePageUrl(url)} />
+          )}
+          {needsHlsCredentials(url) && !isXiaoePageUrl(url) && (
+            // 只有 m3u8 / 小鹅通链接才用得上这几格；默认展开，标题一眼看出要填什么。
+            <details open className="group rounded-[var(--r-md)] border border-[var(--border-faint)] bg-[var(--surface-card)]">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[13px] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
+                />
+                {t("bilibiliImport.advanced")}
+              </summary>
+              <div className="space-y-3 border-t border-[var(--border-faint)] px-3 pb-3 pt-2.5">
+                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                  {t("bilibiliImport.advancedHint")}
+                </p>
+                <label className="block">
+                  <span className={FIELD_LABEL}>{t("bilibiliImport.cookieLabel")}</span>
+                  <textarea
+                    rows={2}
+                    className={`${FIELD} resize-y`}
+                    placeholder={t("bilibiliImport.cookiePlaceholder")}
+                    spellCheck={false}
+                    value={cookie}
+                    onChange={(e) => setCookie(e.target.value)}
+                  />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL}>{t("bilibiliImport.refererLabel")}</span>
+                    <input
+                      className={FIELD}
+                      inputMode="url"
+                      spellCheck={false}
+                      placeholder={t("bilibiliImport.refererPlaceholder")}
+                      value={referer}
+                      onChange={(e) => setReferer(e.target.value)}
+                    />
+                  </label>
+                  <label className="block min-w-0">
+                    <span className={FIELD_LABEL}>{t("bilibiliImport.userIdLabel")}</span>
+                    <input
+                      className={`${FIELD} font-[family-name:var(--font-mono)]`}
+                      spellCheck={false}
+                      placeholder={t("bilibiliImport.userIdPlaceholder")}
+                      value={userId}
+                      onChange={(e) => setUserId(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label className="block">
+                  <span className={FIELD_LABEL}>{t("bilibiliImport.titleLabel")}</span>
+                  <input
+                    className={FIELD}
+                    placeholder={t("bilibiliImport.titlePlaceholder")}
+                    value={titleOverride}
+                    onChange={(e) => setTitleOverride(e.target.value)}
+                  />
+                </label>
+              </div>
+            </details>
+          )}
           {error && <ErrorNote error={error} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -211,7 +305,8 @@ export function BilibiliImportDialog({
             <Button
               variant="primary"
               size="sm"
-              disabled={!url.trim() || preparing}
+              // 小鹅通课程页本身导入不了：按上面的步骤换成 m3u8 直链再继续。
+              disabled={!url.trim() || preparing || isXiaoePageUrl(url)}
               onClick={startUrl}
             >
               {preparing ? t("bilibiliImport.checking") : t("bilibiliImport.next")}

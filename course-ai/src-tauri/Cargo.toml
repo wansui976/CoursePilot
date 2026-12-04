@@ -15,8 +15,13 @@ tauri-utils = { version = "2", features = ["build-2"] }
 
 [dependencies]
 anyhow = "1"
+async-trait = "0.1"
 libc = "0.2"
 base64 = "0.22"
+# 小鹅通 HLS：AES-128-CBC 解密（key 可能还要和 userId 逐字节 XOR）。
+aes = "0.8"
+cbc = "0.1"
+percent-encoding = "2"
 # 助手里把用户贴的截图和课件页按画面比对（找出是哪一页、何时出现）。只开常见位图格式的解码。
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 chrono = { version = "0.4", features = ["serde"] }
@@ -60,9 +65,17 @@ sherpa-onnx = { version = "2.0.1", default-features = false, features = ["shared
 security-framework = "3"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+# 助手接 Obsidian 知识库：官方 MCP Rust SDK，只连本机的 Streamable HTTP server。
+# 只挂在桌面 target 上：移动端不提供本地 MCP 连接，也不引入子进程/网络栈依赖。
+rmcp = { version = "3", features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
+# 允许用户信任本机自签证书时，用 rmcp 同一个 reqwest 版本自建 client；不启用则走默认 client。
+rmcp-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls"] }
 # 局域网直连播放要告诉手机这台电脑的真实网卡地址（不能问路由：TUN 代理会把默认路由抢走）。
 if-addrs = "0.15.0"
-tauri-plugin-single-instance = "2"
+# 第二次启动（包括点 coursepilot:// 链接拉起）把参数交给已经开着的那个；deep-link 特性让链接走 on_open_url。
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# 笔记里的时间戳导出成 coursepilot://open?video=…&t=…，在 Obsidian 等处一点就跳回这一秒。
+tauri-plugin-deep-link = "2"
 # 应用内自动更新（只有桌面）：发布时 CI 用私钥签名，这里用 tauri.conf.json 里的公钥验。
 tauri-plugin-updater = "2"
 # 本地 Whisper 认中文常吐繁体，转成简体用（只在桌面上跑 Whisper；只带繁→简词库）。

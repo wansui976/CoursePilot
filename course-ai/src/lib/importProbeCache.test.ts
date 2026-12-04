@@ -148,6 +148,13 @@ describe("importProbeCache", () => {
     second.resolve(probe("b"));
   });
 
+  it("does not share a probe between different credentials", async () => {
+    probeBilibili.mockResolvedValue(probe("同一节课"));
+    await probeImport("u", { headers: { cookie: "a=b" } });
+    await probeImport("u", { headers: { cookie: "c=d" }, userId: "u1" });
+    expect(probeBilibili).toHaveBeenCalledTimes(2);
+  });
+
   it("asks for the login state once per batch", async () => {
     bilibiliLoginState.mockResolvedValue(false);
     const states = await Promise.all([bilibiliLoginStateOnce(), bilibiliLoginStateOnce(), bilibiliLoginStateOnce()]);

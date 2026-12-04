@@ -72,6 +72,12 @@ pub struct DownloadRequest {
     pub max_height: Option<u32>,
     pub sub_lang: Option<String>,
     pub subtitle_autocorrect: Option<bool>,
+    /// 小鹅通等需要防盗链的站点：用户从浏览器复制的 Cookie / Referer。
+    #[serde(default)]
+    pub headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
+    /// 小鹅通 HLS：key 可能与 userId 逐字节 XOR。
+    #[serde(default)]
+    pub user_id: Option<String>,
     /// 这一集下完后是否自动跑流水线。不给（None）就按设置「导入后立刻处理」；
     /// 订阅、助手这类自己决定要不要处理的调用方给明确的值。
     #[serde(default)]
@@ -93,6 +99,8 @@ struct JobSpec {
     max_height: Option<u32>,
     sub_lang: Option<String>,
     subtitle_autocorrect: Option<bool>,
+    headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
+    user_id: Option<String>,
     auto_process: bool,
     /// 另外把进度推到这个事件名（助手导入这类自己等结果的调用方）。
     progress_event: Option<String>,
@@ -258,7 +266,12 @@ impl DownloadQueue {
             let id = Uuid::new_v4().to_string();
             let staging = root.join(".courseai-import").join(&id);
             let title = if item.title.trim().is_empty() {
-                item.url.clone()
+                // 小鹅通直链带签名，别把整条 URL 显示在队列里。
+                if crate::pipeline::xiaoe::is_xiaoe_url(&item.url) {
+                    crate::pipeline::xiaoe::redacted_url(&item.url)
+                } else {
+                    item.url.clone()
+                }
             } else {
                 item.title.trim().to_string()
             };
@@ -288,6 +301,8 @@ impl DownloadQueue {
                     max_height: item.max_height,
                     sub_lang: item.sub_lang,
                     subtitle_autocorrect: item.subtitle_autocorrect,
+                    headers: item.headers,
+                    user_id: item.user_id,
                     auto_process: item.auto_process.unwrap_or(false),
                     progress_event,
                 },
@@ -480,9 +495,12 @@ async fn run_job(app: AppHandle, job_id: String) {
         &state,
         job.course_id.clone(),
         job.url.clone(),
+        job.title.clone(),
         spec.max_height,
         spec.sub_lang.clone(),
         spec.subtitle_autocorrect,
+        spec.headers.clone(),
+        spec.user_id.clone(),
         Some(spec.staging.clone()),
         &on_event,
         &begin_import,
@@ -970,8 +988,35 @@ mod tests {
             max_height: None,
             sub_lang: None,
             subtitle_autocorrect: None,
+            headers: None,
+            user_id: None,
             auto_process: None,
         }
+    }
+
+    #[test]
+    fn stores_import_credentials_for_the_job() {
+        let queue = DownloadQueue::default();
+        let mut item = request("https://cdn.example.com/a.m3u8");
+        item.headers = Some(crate::pipeline::xiaoe::RequestHeaders {
+            cookie: Some("a=b".into()),
+            referer: None,
+        });
+        item.user_id = Some("u1".into());
+        let jobs = queue.register(
+            "c1",
+            std::path::Path::new("/tmp/course"),
+            vec![(item, None)],
+        );
+        let inner = queue.inner.lock().unwrap();
+        let spec = &inner.specs[&jobs[0].id];
+        assert_eq!(spec.user_id.as_deref(), Some("u1"));
+        assert_eq!(
+            spec.headers
+                .as_ref()
+                .and_then(|headers| headers.cookie.as_deref()),
+            Some("a=b")
+        );
     }
 
     #[test]
@@ -1117,19 +1162,14 @@ mod tests {
     #[test]
     fn subtitle_steps_are_tracked_without_failing_the_job() {
         let queue = DownloadQueue::default();
-        queue
-            .inner
-            .lock()
-            .unwrap()
-            .jobs
-            .insert(
-                "j1".into(),
-                DownloadJob {
-                    downloaded: 97,
-                    total: Some(100),
-                    ..sample_job("j1")
-                },
-            );
+        queue.inner.lock().unwrap().jobs.insert(
+            "j1".into(),
+            DownloadJob {
+                downloaded: 97,
+                total: Some(100),
+                ..sample_job("j1")
+            },
+        );
         let fetching = queue.apply_event("j1", DownloadEvent::Subtitles).unwrap();
         assert_eq!(fetching.subtitle.as_deref(), Some("fetching"));
         // 视频已经下完，进度条不该停在 97%。

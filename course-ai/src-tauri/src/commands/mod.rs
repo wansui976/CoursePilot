@@ -17,6 +17,7 @@ pub mod note_annotations;
 pub mod note_history;
 pub mod note_images;
 pub mod notify;
+pub mod obsidian;
 pub mod rag;
 pub mod remote_sync;
 pub mod review_book;

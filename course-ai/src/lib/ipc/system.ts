@@ -29,6 +29,7 @@ import type {
   RemoteSyncReport,
   RemoteSyncStatus,
   LanShareStatus,
+  RequestHeaders,
   WebDavEntry,
   WebDavSource,
 } from "./types";
@@ -185,10 +186,21 @@ export const tools = {
     subLang?: string,
     // 本次导入的字幕 AI 纠错偏好；undefined = 跟随全局设置。
     subtitleAutocorrect?: boolean,
+    // 小鹅通等防盗链站点：Cookie / Referer 与 HLS 解密用的 userId。
+    headers?: RequestHeaders,
+    userId?: string,
     // 下载进度回调（百分比、速度、合并、断流降档重试）。
     onEvent?: (event: UrlImportEvent) => void,
   ): Promise<Video> => {
-    const args = { courseId, url, maxHeight, subLang, subtitleAutocorrect };
+    const args = {
+      courseId,
+      url,
+      maxHeight,
+      subLang,
+      subtitleAutocorrect,
+      ...(headers ? { headers } : {}),
+      ...(userId ? { userId } : {}),
+    };
     if (!onEvent) return invoke("cmd_import_bilibili", args);
     const requestId = crypto.randomUUID();
     // 先注册监听再 invoke，避免漏掉早到的事件。
@@ -201,8 +213,16 @@ export const tools = {
       unlisten();
     }
   },
-  probeBilibili: (url: string): Promise<ProbeResult> =>
-    invoke("cmd_probe_bilibili", { url }),
+  probeBilibili: (
+    url: string,
+    headers?: RequestHeaders,
+    userId?: string,
+  ): Promise<ProbeResult> =>
+    invoke("cmd_probe_bilibili", {
+      url,
+      ...(headers ? { headers } : {}),
+      ...(userId ? { userId } : {}),
+    }),
   /** 当前 cookies 是否仍是 B站登录态；null = 查询失败/没配 cookies，不能据此下结论。 */
   bilibiliLoginState: (): Promise<boolean | null> =>
     invoke("cmd_bilibili_login_state"),

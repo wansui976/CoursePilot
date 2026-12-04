@@ -947,7 +947,11 @@ pub async fn cmd_add_local_batch(
         start_transcode_if_needed(&app, video);
     }
     if crate::downloads::auto_process_imports(&state.db).await {
-        let ids = imported.videos.iter().map(|video| video.id.clone()).collect();
+        let ids = imported
+            .videos
+            .iter()
+            .map(|video| video.id.clone())
+            .collect();
         crate::downloads::spawn_batch_processing(app.clone(), ids);
     }
     Ok(imported)

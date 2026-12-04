@@ -114,11 +114,13 @@ fn is_markup_tag(inner: &str) -> bool {
         .take_while(|c| c.is_ascii_alphanumeric())
         .collect();
     tag.starts_with(|c: char| c.is_ascii_digit()) && tag.contains(':')
-        || matches!(name.as_str(), "c" | "i" | "b" | "u" | "v" | "font" | "ruby" | "rt" | "lang")
-            && tag[name.len()..]
-                .chars()
-                .next()
-                .is_none_or(|c| c == '.' || c == ' ')
+        || matches!(
+            name.as_str(),
+            "c" | "i" | "b" | "u" | "v" | "font" | "ruby" | "rt" | "lang"
+        ) && tag[name.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| c == '.' || c == ' ')
 }
 
 fn decode_entities(text: &str) -> String {
@@ -205,10 +207,32 @@ fn strip_cue_markup(cues: Vec<Cue>) -> Vec<Cue> {
 /// 按「括号里是不是纯字母」去猜会把它们一起删掉。
 fn is_sound_tag(inner: &str) -> bool {
     const TAGS: [&str; 26] = [
-        "music", "music playing", "applause", "laughter", "laughing", "laughs", "laugh",
-        "cheering", "cheers", "snorts", "chuckles", "chuckling", "sighs", "silence",
-        "inaudible", "noise", "background noise", "foreign", "sound", "musik", "música",
-        "musique", "音乐", "音樂", "掌声", "笑声",
+        "music",
+        "music playing",
+        "applause",
+        "laughter",
+        "laughing",
+        "laughs",
+        "laugh",
+        "cheering",
+        "cheers",
+        "snorts",
+        "chuckles",
+        "chuckling",
+        "sighs",
+        "silence",
+        "inaudible",
+        "noise",
+        "background noise",
+        "foreign",
+        "sound",
+        "musik",
+        "música",
+        "musique",
+        "音乐",
+        "音樂",
+        "掌声",
+        "笑声",
     ];
     let inner = inner.trim().to_lowercase();
     TAGS.contains(&inner.as_str())
@@ -253,7 +277,8 @@ fn strip_timed_sound_tags(words: &[TimedWord]) -> Vec<TimedWord> {
         let first = words[i].text.trim_start();
         if (first.starts_with('[') || first.starts_with('［')) && !first.contains([']', '］']) {
             // 标注最多三四个词，再往后找不到收尾的方括号就不是标注。
-            let closing = (i + 1..words.len().min(i + 4)).find(|&j| words[j].text.contains([']', '］']));
+            let closing =
+                (i + 1..words.len().min(i + 4)).find(|&j| words[j].text.contains([']', '］']));
             if let Some(end) = closing {
                 let joined = words[i..=end]
                     .iter()
@@ -488,7 +513,10 @@ fn regroup_into_sentences(cues: Vec<Cue>) -> Vec<Cue> {
         tokenize_cue(cue, prev_last, &mut tokens);
     }
     // 平均几十个词才有一个句末标点，就当这份字幕没有标点。
-    let sentence_ends = tokens.iter().filter(|token| ends_sentence(&token.text)).count();
+    let sentence_ends = tokens
+        .iter()
+        .filter(|token| ends_sentence(&token.text))
+        .count();
     let max_ms = if sentence_ends * 60 >= tokens.len() {
         MAX_SENTENCE_MS
     } else {
@@ -727,7 +755,11 @@ mod tests {
         );
         // 句中断开的地方按字数在那一行里估时间：「Group」大约在第二行的四分之一处。
         assert_eq!(segs[0].start_ms, 0);
-        assert!((2000..2900).contains(&segs[1].start_ms), "{}", segs[1].start_ms);
+        assert!(
+            (2000..2900).contains(&segs[1].start_ms),
+            "{}",
+            segs[1].start_ms
+        );
         assert_eq!(segs[0].end_ms, segs[1].start_ms);
         assert_eq!(segs.last().unwrap().end_ms, 13360);
     }
@@ -756,18 +788,33 @@ mod tests {
 
     #[test]
     fn sound_tags_are_dropped_but_other_brackets_stay() {
-        assert_eq!(strip_sound_tags("than you [music] think."), "than you think.");
+        assert_eq!(
+            strip_sound_tags("than you [music] think."),
+            "than you think."
+        );
         assert_eq!(strip_sound_tags("[Music]"), "");
         assert_eq!(strip_sound_tags("［music］ Next, we"), "Next, we");
-        assert_eq!(strip_sound_tags("pause either. [snorts] Anthropic"), "pause either. Anthropic");
+        assert_eq!(
+            strip_sound_tags("pause either. [snorts] Anthropic"),
+            "pause either. Anthropic"
+        );
         assert_eq!(strip_sound_tags("我们[音乐]开始"), "我们开始");
         assert_eq!(strip_sound_tags("♪ la la ♪"), "la la");
         // YouTube 的脏话码、区间、数字这些不是音效，原样留着（\h 还原成空格）。
-        assert_eq!(strip_sound_tags("wanted to [\\h__\\h] an entire"), "wanted to [ __ ] an entire");
+        assert_eq!(
+            strip_sound_tags("wanted to [\\h__\\h] an entire"),
+            "wanted to [ __ ] an entire"
+        );
         assert_eq!(strip_sound_tags("on [a, b] we have"), "on [a, b] we have");
         assert_eq!(strip_sound_tags("see [1] and [x]"), "see [1] and [x]");
-        assert_eq!(strip_sound_tags("请看[第三章附录]的推导"), "请看[第三章附录]的推导");
-        assert_eq!(strip_sound_tags("the interval [a b], [sic]"), "the interval [a b], [sic]");
+        assert_eq!(
+            strip_sound_tags("请看[第三章附录]的推导"),
+            "请看[第三章附录]的推导"
+        );
+        assert_eq!(
+            strip_sound_tags("the interval [a b], [sic]"),
+            "the interval [a b], [sic]"
+        );
         assert_eq!(strip_sound_tags("[Applause] thanks"), "thanks");
         assert_eq!(strip_sound_tags("word\\hword"), "word word");
     }
@@ -812,7 +859,11 @@ mod tests {
             .into_iter()
             .map(|word| word.text.trim().to_string())
             .collect();
-        assert_eq!(kept, ["so", "today", "[see", "slide]"], "不是音效的方括号原样留着");
+        assert_eq!(
+            kept,
+            ["so", "today", "[see", "slide]"],
+            "不是音效的方括号原样留着"
+        );
     }
 
     /// yt-dlp 下到的 YouTube 自动字幕原文（「Yes, you should panic about AI」开头）。
@@ -849,14 +900,23 @@ reasonable<00:00:04.880><c> things</c><00:00:05.120><c> you</c><00:00:05.359><c>
 
     #[test]
     fn markup_is_stripped_but_comparisons_stay() {
-        assert_eq!(strip_markup("<i>斜体</i> 和 <font color=\"red\">红字</font>", 0).0, "斜体 和 红字");
-        assert_eq!(strip_markup("if a < b and c > d", 0).0, "if a < b and c > d");
+        assert_eq!(
+            strip_markup("<i>斜体</i> 和 <font color=\"red\">红字</font>", 0).0,
+            "斜体 和 红字"
+        );
+        assert_eq!(
+            strip_markup("if a < b and c > d", 0).0,
+            "if a < b and c > d"
+        );
         assert_eq!(strip_markup("Q&amp;A &lt;3", 0).0, "Q&A <3");
         let (text, words) = strip_markup("hi<00:00:08.940><c> this</c>", 7940);
         assert_eq!(text, "hi this");
         let words = words.unwrap();
         assert_eq!(
-            words.iter().map(|w| (w.at_ms, w.text.as_str())).collect::<Vec<_>>(),
+            words
+                .iter()
+                .map(|w| (w.at_ms, w.text.as_str()))
+                .collect::<Vec<_>>(),
             vec![(7940, "hi"), (8940, "this")]
         );
     }

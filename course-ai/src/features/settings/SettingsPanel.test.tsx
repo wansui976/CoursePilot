@@ -235,6 +235,18 @@ describe("SettingsPanel", () => {
     );
   });
 
+  it("lists 知识库 / Obsidian on desktop but not on phones", async () => {
+    const { unmount } = render(<SettingsPanel onClose={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "知识库 / Obsidian" })).toBeInTheDocument();
+    unmount();
+
+    // 手机连不到电脑上的 Obsidian（只允许本机地址）：这一类整个不出现。
+    mockPlatform.isMobile.mockReturnValue(true);
+    render(<SettingsPanel onClose={() => undefined} />);
+    await screen.findByRole("button", { name: "存储" });
+    expect(screen.queryByRole("button", { name: "知识库 / Obsidian" })).not.toBeInTheDocument();
+  });
+
   it("shows usage and hides the unusable root picker on mobile", async () => {
     mockPlatform.isMobile.mockReturnValue(true);
     render(<SettingsPanel onClose={() => undefined} />);
@@ -719,3 +731,4 @@ describe("SettingsPanel", () => {
     expect(continuation).toHaveBeenCalledOnce();
   });
 });
+

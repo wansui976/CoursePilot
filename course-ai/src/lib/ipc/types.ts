@@ -80,6 +80,12 @@ export interface CloudSyncProbeStopResult {
   native: NativeCloudSyncStatus;
 }
 
+/** 设置里可改的 AI 任务提示词；`default_prompt` 是内置文案，删除覆盖后回到它。 */
+export interface AiPromptTemplate {
+  id: string;
+  default_prompt: string;
+}
+
 /** 目录扫描出的可导入视频（批量导入用）。 */
 export interface FolderVideo {
   path: string;
@@ -286,6 +292,12 @@ export interface DownloadJob {
   attempt: number;
 }
 
+/** 小鹅通等防盗链站点：用户从浏览器复制的请求头。 */
+export interface RequestHeaders {
+  cookie?: string;
+  referer?: string;
+}
+
 /** 入队一个下载。 */
 export interface DownloadRequest {
   url: string;
@@ -294,6 +306,10 @@ export interface DownloadRequest {
   subLang?: string;
   /** 字幕 AI 纠错偏好；undefined = 跟随全局设置 */
   subtitleAutocorrect?: boolean;
+  /** 小鹅通等需要防盗链的站点：Cookie / Referer。 */
+  headers?: RequestHeaders;
+  /** 小鹅通 HLS：key 可能与 userId 逐字节 XOR。 */
+  userId?: string;
   /** 这一集下完后自动跑流水线（批量导入为 true） */
   autoProcess?: boolean;
 }

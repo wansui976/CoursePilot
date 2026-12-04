@@ -1454,4 +1454,57 @@ export const scenes = [
       await shot("new-set");
     },
   },
+  {
+    // 设置 → AI 提示词 / 知识库（Obsidian）。
+    name: "settings-new",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await shot("root");
+      for (const [label, suffix] of [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]]) {
+        const category = page.getByRole("button", { name: label }).first();
+        if (!(await category.isVisible())) {
+          await page.getByRole("button", { name: "返回", exact: true }).first().click();
+        }
+        await category.click();
+        await page.waitForTimeout(400);
+        await shot(suffix);
+      }
+    },
+  },
+  {
+    // 脑图手动编辑。
+    name: "mindmap-edit",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("button", { name: /脑图/ }).first().click();
+      await page.waitForTimeout(600);
+      await page.getByRole("button", { name: "编辑脑图" }).filter({ visible: true }).first().click();
+      await shot();
+    },
+  },
+  {
+    // 小鹅通 m3u8：导入框里的高级选项。
+    name: "xiaoe-import",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      const download = page.getByRole("menuitem", { name: /下载网络视频/ });
+      if (!(await download.count())) return;
+      await download.click();
+      const dialog = page.getByRole("dialog");
+      await shot("empty");
+      // 贴的是小鹅通课程页：步骤自动展开。
+      await dialog.getByRole("textbox").first().fill("https://appabc.h5.xiaoeknow.com/p/course/video/v_123");
+      await dialog.getByRole("status").waitFor();
+      await shot("page-link");
+      await dialog.getByRole("textbox").first().fill("https://encrypt-k-vod.xet.tech/9764a7a5/v.f230.m3u8?sign=abc&t=123");
+      // m3u8 链接下高级选项默认展开。
+      await dialog.getByText(/Cookie/).first().waitFor();
+      await shot();
+    },
+  },
 ];

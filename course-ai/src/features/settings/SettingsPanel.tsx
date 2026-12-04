@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { ViewHeader } from "@/ui/view-header";
@@ -9,6 +9,7 @@ import { AiUsageSection } from "./AiUsageSection";
 import { AutoGenerateSection } from "./AutoGenerateSection";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { CATEGORY_META, SETTINGS_CATEGORIES, type SettingsCategory } from "./categories";
+import { isMobile } from "@/lib/platform";
 import { Group, StackRow } from "./primitives";
 import { useSettingsForm } from "./useSettingsForm";
 import { AboutSection } from "./sections/AboutSection";
@@ -17,6 +18,8 @@ import { RemoteSyncSection } from "./sections/RemoteSyncSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { AsrSection } from "./sections/AsrSection";
 import { CoursewareSection } from "./sections/CoursewareSection";
+import { PromptsSection } from "./sections/PromptsSection";
+import { ObsidianSection } from "./sections/ObsidianSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
 import { StudySection } from "./sections/StudySection";
@@ -71,7 +74,11 @@ export function SettingsPanel({
   const settingsRef = useRef<HTMLDivElement>(null);
   const compact = useContainerWidth(settingsRef) !== "wide";
 
-  const categories = SETTINGS_CATEGORIES;
+  // 手机 / 平板连不到电脑上的 Obsidian（只允许本机地址），「知识库 / Obsidian」整类不出现。
+  const categories = useMemo(
+    () => SETTINGS_CATEGORIES.filter((key) => key !== "obsidian" || !isMobile()),
+    [],
+  );
   const activeCategory =
     routeCategory && categories.includes(routeCategory) ? routeCategory : categories[0];
   // 窄屏下「进入了某分类」才显示详情；宽屏始终显示当前分类。
@@ -255,8 +262,10 @@ export function SettingsPanel({
               )}
               {activeCategory === "llm" && <AutoGenerateSection />}
               {activeCategory === "llm" && <AiUsageSection />}
+              {activeCategory === "prompts" && <PromptsSection />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}
+              {activeCategory === "obsidian" && <ObsidianSection />}
               {activeCategory === "courseware" && <CoursewareSection form={form} />}
               {activeCategory === "about" && <AboutSection />}
             </div>

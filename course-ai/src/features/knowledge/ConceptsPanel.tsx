@@ -26,6 +26,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  Send,
   Wand2,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { CollectionBook } from "./CollectionBook";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -365,6 +367,11 @@ export function ConceptsPanel({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // 「导出到 Obsidian」：每个知识点一篇双链笔记 + 知识地图。导完在页头下说一句写到了哪。
+  const obsidianWritable = useObsidianWritable();
+  const exportToObsidian = useMutation({
+    mutationFn: () => ipc.obsidian.exportKnowledge(courseId),
+  });
   // 手风琴多开：可以同时摊开几个概念对比着看；跳转视频再回来时只带回目标那一个。
   const [expanded, setExpanded] = useState<Set<string>>(() =>
     initialNavigationState?.expandedConceptId
@@ -738,6 +745,23 @@ export function ConceptsPanel({
               <MessageCircle className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t("concepts.aiChat")}</span>
             </Button>
+            {obsidianWritable && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => exportToObsidian.mutate()}
+                disabled={exportToObsidian.isPending}
+                aria-label={t("concepts.exportObsidian")}
+                title={t("concepts.exportObsidianTitle")}
+                className="ca-touch-44 gap-1.5"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {exportToObsidian.isPending ? t("concepts.exportingObsidian") : t("concepts.exportObsidianShort")}
+                </span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -755,6 +779,38 @@ export function ConceptsPanel({
           ) : undefined
         }
       />
+
+      {(exportToObsidian.isSuccess || exportToObsidian.isError) && (
+        <div
+          role="status"
+          className="mx-auto mt-2 flex w-full max-w-[860px] items-start gap-2 px-4 text-[13px] leading-relaxed text-[var(--text-normal)]"
+        >
+          <span className="min-w-0 flex-1">
+            {exportToObsidian.isError
+              ? t("concepts.exportObsidianFailed", { error: String(exportToObsidian.error) })
+              : t("concepts.exportObsidianDone", {
+                  created: exportToObsidian.data!.created,
+                  updated: exportToObsidian.data!.updated,
+                  dir: exportToObsidian.data!.dir,
+                })}
+            {exportToObsidian.data && exportToObsidian.data.failed.length > 0 && (
+              <span className="block text-[var(--text-muted)]">
+                {t("concepts.exportObsidianSkipped", {
+                  names: exportToObsidian.data.failed.map(([name]) => name).join("、"),
+                })}
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label={t("common.close")}
+            onClick={() => exportToObsidian.reset()}
+            className="ca-hit-expand grid h-6 w-6 flex-none place-items-center rounded-[var(--r-xs)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <Tabs
         value={section}
