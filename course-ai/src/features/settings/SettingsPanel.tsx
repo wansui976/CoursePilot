@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { ViewHeader } from "@/ui/view-header";
@@ -9,6 +9,7 @@ import { AiUsageSection } from "./AiUsageSection";
 import { AutoGenerateSection } from "./AutoGenerateSection";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { CATEGORY_META, SETTINGS_CATEGORIES, type SettingsCategory } from "./categories";
+import { isMobile } from "@/lib/platform";
 import { Group, StackRow } from "./primitives";
 import { useSettingsForm } from "./useSettingsForm";
 import { AboutSection } from "./sections/AboutSection";
@@ -73,7 +74,11 @@ export function SettingsPanel({
   const settingsRef = useRef<HTMLDivElement>(null);
   const compact = useContainerWidth(settingsRef) !== "wide";
 
-  const categories = SETTINGS_CATEGORIES;
+  // 手机 / 平板连不到电脑上的 Obsidian（只允许本机地址），「知识库 / Obsidian」整类不出现。
+  const categories = useMemo(
+    () => SETTINGS_CATEGORIES.filter((key) => key !== "obsidian" || !isMobile()),
+    [],
+  );
   const activeCategory =
     routeCategory && categories.includes(routeCategory) ? routeCategory : categories[0];
   // 窄屏下「进入了某分类」才显示详情；宽屏始终显示当前分类。

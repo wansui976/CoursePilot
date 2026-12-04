@@ -215,7 +215,7 @@ pub fn normalize_path_prefix(prefix: &str) -> Result<Option<String>, ObsidianErr
 pub enum ObsidianError {
     #[error("Obsidian 集成还没启用，请到「设置 → 知识库 / Obsidian」开启")]
     NotEnabled,
-    #[error("Obsidian 集成仅支持桌面端")]
+    #[error("这台设备（手机 / 平板）连不到电脑上的 Obsidian；请告诉用户到电脑上的 CoursePilot 里用这个功能")]
     Unsupported,
     #[error("还没有保存 Obsidian API Key，请到「设置 → 知识库 / Obsidian」填写")]
     MissingToken,
