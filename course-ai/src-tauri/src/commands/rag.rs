@@ -71,7 +71,9 @@ pub async fn cmd_rag_query_stream(
 ) -> AppResult<()> {
     ensure_live_video(&state.db, &video_id).await?;
     // 必须在首次 await 前登记：前端提交后会立即显示“停止”，配置读取期间也应可取消。
-    let registration = state.register_task(&request_id);
+    let registration = state
+        .register_task_if_free(&request_id)
+        .ok_or_else(|| AppError::Other("这条问答请求正在进行中".into()))?;
     let cancel = registration.cancel_token();
     // provider 解析放在返回前：配置错误（未配 Profile 等）能立刻通过命令返回值报给前端。
     let (provider, chat_model) = match rag_provider(&state).await {
