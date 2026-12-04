@@ -1343,7 +1343,12 @@
       "pathNeedsTitle": "模板里必须有 {title}",
       "sampleCourse": "线性代数",
       "sampleLecture": "03 特征值",
-      "sampleTitle": "特征值速查"
+      "sampleTitle": "特征值速查",
+      "status": "连接状态",
+      "statusOnline": "已连接 · {{server}}",
+      "statusOffline": "连不上",
+      "statusRecheck": "重新检查",
+      "statusChecking": "检查中…"
     },
     "search": {
       "title": "课程页搜索",

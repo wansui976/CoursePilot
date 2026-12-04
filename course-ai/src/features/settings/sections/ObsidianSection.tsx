@@ -10,6 +10,7 @@ import type {
   ObsidianConfig,
   ObsidianConfigView,
   ObsidianPreset,
+  ObsidianStatus,
   ObsidianTestResult,
 } from "@/lib/types";
 import { DEFAULT_NOTE_PATH_TEMPLATE, previewNotePath } from "@/lib/obsidianPath";
@@ -41,6 +42,21 @@ export function ObsidianSection() {
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const [testResult, setTestResult] = useState<ObsidianTestResult | null>(null);
+  const [status, setStatus] = useState<ObsidianStatus | null>(null);
+  const [checking, setChecking] = useState(false);
+  const refreshStatus = async () => {
+    setChecking(true);
+    try {
+      setStatus(await ipc.obsidian.status());
+    } catch {
+      setStatus(null);
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => {
+    void refreshStatus();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +112,7 @@ export function ObsidianSection() {
       }
       await ipc.obsidian.saveConfig(config);
       setSaved(t("settings.obsidian.saved"));
+      void refreshStatus();
       if (testAfter) await test();
     } catch (cause) {
       setError(String(cause));
@@ -168,6 +185,34 @@ export function ObsidianSection() {
             aria-label={t("settings.obsidian.enable")}
           />
         </Row>
+        {config.enabled && status && status.state !== "disabled" && (
+          <Row label={t("settings.obsidian.status")} layout="inline">
+            <div className="flex min-w-0 items-center gap-2" role="status">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 flex-none rounded-full ${
+                  status.state === "online" ? "bg-[var(--status-ok)]" : "bg-[var(--status-err)]"
+                }`}
+              />
+              <span className="min-w-0 text-[13px] text-[var(--text-normal)]">
+                {status.state === "online"
+                  ? t("settings.obsidian.statusOnline", { server: status.server })
+                  : t("settings.obsidian.statusOffline")}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={checking}
+                onClick={() => void refreshStatus()}
+              >
+                {checking ? t("settings.obsidian.statusChecking") : t("settings.obsidian.statusRecheck")}
+              </Button>
+            </div>
+          </Row>
+        )}
+        {config.enabled && status?.state === "offline" && (
+          <p className="px-4 pb-3 text-xs leading-relaxed text-[var(--text-muted)]">{status.message}</p>
+        )}
         <StackRow label={t("settings.obsidian.preset")} hint={t("settings.obsidian.presetHint")}>
           <Select
             value={config.preset}

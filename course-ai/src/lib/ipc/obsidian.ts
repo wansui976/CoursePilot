@@ -4,6 +4,7 @@ import type {
   ObsidianConfig,
   ObsidianConfigView,
   ObsidianTestResult,
+  ObsidianStatus,
   ObsidianUndo,
 } from "@/lib/types";
 
@@ -13,6 +14,8 @@ export const obsidian = {
     invoke("cmd_get_obsidian_config"),
   saveConfig: (config: ObsidianConfig): Promise<void> =>
     invoke("cmd_save_obsidian_config", { config }),
+  /** 现在连得上吗；连不上时 20 秒内复用上次的结论。 */
+  status: (): Promise<ObsidianStatus> => invoke("cmd_obsidian_status"),
   /** 用已保存的配置连一次 MCP，只列工具，不写内容。 */
   test: (): Promise<ObsidianTestResult> => invoke("cmd_test_obsidian"),
   /** 确认卡点击后调用；后端会重新校验写入开关、路径和 base_hash。 */

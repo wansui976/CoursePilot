@@ -65,7 +65,7 @@ use crate::commands::note_history::cmd_list_note_versions;
 use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
 use crate::commands::notify::cmd_notify;
 use crate::commands::obsidian::{
-    cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_undo_edit,
+    cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_status, cmd_obsidian_undo_edit,
     cmd_save_obsidian_config, cmd_test_obsidian,
 };
 use crate::commands::rag::{
@@ -379,6 +379,7 @@ pub fn run() {
             cmd_test_obsidian,
             cmd_obsidian_apply_edit,
             cmd_obsidian_undo_edit,
+            cmd_obsidian_status,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
             cmd_llm_usage,

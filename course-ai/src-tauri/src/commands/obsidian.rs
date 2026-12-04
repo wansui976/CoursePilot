@@ -80,6 +80,14 @@ pub async fn cmd_save_obsidian_config(
     Ok(())
 }
 
+/// 现在连得上 Obsidian 吗：设置页顶上的状态行用。连不上时 20 秒内复用上次的结论，不反复等超时。
+#[tauri::command]
+pub async fn cmd_obsidian_status(
+    state: State<'_, AppState>,
+) -> AppResult<crate::obsidian::ObsidianStatus> {
+    Ok(state.obsidian.status(&state.db).await)
+}
+
 /// 用已保存的配置连一次 Obsidian MCP，只做 initialize + tools/list，不写任何内容。
 #[tauri::command]
 pub async fn cmd_test_obsidian(state: State<'_, AppState>) -> AppResult<ObsidianTestResult> {

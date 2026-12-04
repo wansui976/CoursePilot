@@ -532,6 +532,12 @@ export interface ObsidianApplyResult {
   undo?: ObsidianUndo | null;
 }
 
+/** Obsidian 现在连得上吗（设置页顶上的状态行）。 */
+export type ObsidianStatus =
+  | { state: "disabled" }
+  | { state: "online"; server: string }
+  | { state: "offline"; message: string };
+
 /** 撤销一次小节修改：改前这一节的全文，以及写完后整篇的指纹（期间又被改过就不撤）。 */
 export interface ObsidianUndo {
   path: string;

@@ -381,10 +381,62 @@ struct CachedService {
     service: Arc<dyn ObsidianService>,
 }
 
+/// 连不上之后这么久内不再重试，直接报同一个原因：一轮对话里助手可能连着调好几次 Obsidian 工具，
+/// 每次都等一遍超时，用户就对着空白等半分钟。
+const OFFLINE_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
+
+struct RecentFailure {
+    fingerprint: String,
+    at: std::time::Instant,
+    message: String,
+}
+
 /// 连接缓存：配置或 token 一变就丢弃旧连接。
 #[derive(Default)]
 pub struct ObsidianManager {
     cached: Mutex<Option<CachedService>>,
+    recent_failure: Mutex<Option<RecentFailure>>,
+}
+
+/// 设置页与助手面板显示的连接状态。
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ObsidianStatus {
+    /// 没开启集成（或这台设备不支持）。
+    Disabled,
+    Online {
+        server: String,
+    },
+    Offline {
+        message: String,
+    },
+}
+
+/// 连接前先敲一下端口：Obsidian 没开时这一步立刻失败，说得出「没在运行」，
+/// 不必等 MCP 握手超时。只对能解析出主机和端口的地址做。
+async fn probe_port(url: &str) -> Result<(), ObsidianError> {
+    let Ok(parsed) = reqwest::Url::parse(url.trim()) else {
+        return Ok(());
+    };
+    let (Some(host), Some(port)) = (parsed.host_str(), parsed.port_or_known_default()) else {
+        return Ok(());
+    };
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
+    let target = format!("{host}:{port}");
+    match tokio::time::timeout(
+        std::time::Duration::from_millis(1200),
+        tokio::net::TcpStream::connect(target.as_str()),
+    )
+    .await
+    {
+        Ok(Ok(_)) => Ok(()),
+        _ => Err(ObsidianError::Connect(format!(
+            "Obsidian 没有在运行（{target} 连不上）。请打开 Obsidian，并确认 Local REST API 插件已启用"
+        ))),
+    }
 }
 
 impl ObsidianManager {
@@ -409,9 +461,33 @@ impl ObsidianManager {
                 }
             }
 
-            let service: Arc<dyn ObsidianService> = {
-                let client = mcp::McpObsidianService::connect(&config, &token).await?;
-                Arc::new(client)
+            {
+                let failure = self.recent_failure.lock().await;
+                if let Some(failure) = failure.as_ref() {
+                    if failure.fingerprint == fingerprint
+                        && failure.at.elapsed() < OFFLINE_RETRY_AFTER
+                    {
+                        return Err(ObsidianError::Connect(failure.message.clone()));
+                    }
+                }
+            }
+            let connected = match probe_port(&config.url).await {
+                Ok(()) => mcp::McpObsidianService::connect(&config, &token).await,
+                Err(error) => Err(error),
+            };
+            let service: Arc<dyn ObsidianService> = match connected {
+                Ok(client) => {
+                    self.recent_failure.lock().await.take();
+                    Arc::new(client)
+                }
+                Err(error) => {
+                    *self.recent_failure.lock().await = Some(RecentFailure {
+                        fingerprint,
+                        at: std::time::Instant::now(),
+                        message: error.to_string(),
+                    });
+                    return Err(error);
+                }
             };
 
             *cached = Some(CachedService {
@@ -425,6 +501,26 @@ impl ObsidianManager {
     /// 保存配置后主动丢弃旧连接，下一次调用重新建连。
     pub async fn invalidate(&self) {
         self.cached.lock().await.take();
+        self.recent_failure.lock().await.take();
+    }
+
+    /// 现在连得上吗？没开启 → Disabled；连上 → 服务器名；连不上 → 原因（20 秒内复用上次的结论）。
+    pub async fn status(&self, db: &Db) -> ObsidianStatus {
+        match load_config(db).await {
+            Ok(config) if config.enabled => {}
+            _ => return ObsidianStatus::Disabled,
+        }
+        match self.service(db).await {
+            Ok(service) => ObsidianStatus::Online {
+                server: service.capabilities().server,
+            },
+            Err(ObsidianError::Unsupported) | Err(ObsidianError::NotEnabled) => {
+                ObsidianStatus::Disabled
+            }
+            Err(error) => ObsidianStatus::Offline {
+                message: error.to_string(),
+            },
+        }
     }
 
     /// 测试已保存的配置：单独建一条连接，result 里带上能力和错误。
@@ -442,7 +538,11 @@ impl ObsidianManager {
             config.validate()?;
             let token = load_token(db).await?;
 
-            match mcp::McpObsidianService::connect(&config, &token).await {
+            let connected = match probe_port(&config.url).await {
+                Ok(()) => mcp::McpObsidianService::connect(&config, &token).await,
+                Err(error) => Err(error),
+            };
+            match connected {
                 Ok(service) => {
                     let capabilities = service.capabilities();
                     Ok(ObsidianTestResult {
@@ -597,5 +697,19 @@ mod tests {
             ..Default::default()
         };
         assert!(config.validate().is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_fails_fast_with_a_plain_reason() {
+        // 先占一个端口再放掉，保证这个端口上没人听。
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let started = std::time::Instant::now();
+        let error = probe_port(&format!("http://127.0.0.1:{port}/mcp/"))
+            .await
+            .unwrap_err();
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        assert!(error.to_string().contains("没有在运行"), "{error}");
     }
 }

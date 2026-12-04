@@ -788,6 +788,7 @@ export function installMockIpc({ theme, safeArea }) {
       note_path_template: "CoursePilot/{course}/{title}.md",
       has_token: true,
     }),
+    cmd_obsidian_status: () => ({ state: "online", server: "Local REST API" }),
     cmd_ai_prompt_templates: () => [
       { id: "chapters", default_prompt: "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节。输出 JSON 数组。" },
       { id: "summary", default_prompt: "为这段课程视频写一份整体摘要：先用 2-3 句话概括主旨，再用「## 核心要点」列出 4-8 条带 [mm:ss] 的知识点。" },

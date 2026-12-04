@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import type { ObsidianConfigView, ObsidianTestResult } from "@/lib/types";
+import type { ObsidianConfigView, ObsidianStatus, ObsidianTestResult } from "@/lib/types";
 import { ObsidianSection } from "./ObsidianSection";
 
 const { mockIpc } = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const { mockIpc } = vi.hoisted(() => ({
       getConfig: vi.fn(),
       saveConfig: vi.fn(),
       test: vi.fn(),
+      status: vi.fn((): Promise<ObsidianStatus> => Promise.resolve({ state: "disabled" })),
       applyEdit: vi.fn(),
       setToken: vi.fn(),
       hasToken: vi.fn(),
@@ -104,5 +105,19 @@ describe("ObsidianSection", () => {
     await screen.findByRole("switch", { name: "启用 Obsidian 集成" });
     fireEvent.click(screen.getByRole("button", { name: "保存并测试连接" }));
     expect(await screen.findByText(/连接失败：connection refused/)).toBeInTheDocument();
+  });
+
+  it("启用后顶上显示连接状态，连不上时写出原因", async () => {
+    mockIpc.obsidian.getConfig.mockResolvedValue(config({ enabled: true, has_token: true }));
+    mockIpc.obsidian.status.mockResolvedValueOnce({
+      state: "offline",
+      message: "Obsidian 没有在运行（127.0.0.1:27123 连不上）",
+    });
+    render(<ObsidianSection />);
+    expect(await screen.findByText("连不上")).toBeInTheDocument();
+    expect(screen.getByText(/没有在运行/)).toBeInTheDocument();
+    mockIpc.obsidian.status.mockResolvedValueOnce({ state: "online", server: "Local REST API" });
+    fireEvent.click(screen.getByRole("button", { name: "重新检查" }));
+    expect(await screen.findByText("已连接 · Local REST API")).toBeInTheDocument();
   });
 });

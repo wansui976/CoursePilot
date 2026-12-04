@@ -1345,7 +1345,12 @@
       "pathNeedsTitle": "The template must include {title}",
       "sampleCourse": "Linear Algebra",
       "sampleLecture": "03 Eigenvalues",
-      "sampleTitle": "Eigenvalue cheat sheet"
+      "sampleTitle": "Eigenvalue cheat sheet",
+      "status": "Connection",
+      "statusOnline": "Connected · {{server}}",
+      "statusOffline": "Can't connect",
+      "statusRecheck": "Check again",
+      "statusChecking": "Checking…"
     },
     "search": {
       "title": "Course search",
