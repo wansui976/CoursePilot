@@ -862,7 +862,8 @@ mod tests {
         .await;
 
         assert!(result.is_err());
-        assert!(state.register_cancel_if_free("panic-request").is_some());
+        assert!(!state.is_running("panic-request"));
+        assert!(state.register_task_if_free("panic-request").is_some());
     }
 
     #[test]
