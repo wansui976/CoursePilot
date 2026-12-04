@@ -14,7 +14,7 @@ use uuid::Uuid;
 pub struct AppState {
     pub db: Db,
     /// 进行中的问答请求 id → 取消标志。停止生成时置位。
-    pub rag_cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    pub task_cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// 串行化 CloudKit 生命周期切换，避免 stop/start 交错复活原生引擎。
     pub sync_transition: Arc<tokio::sync::Mutex<()>>,
 }
@@ -23,15 +23,36 @@ impl AppState {
     pub fn new(db: Db) -> Self {
         Self {
             db,
-            rag_cancels: Arc::new(Mutex::new(HashMap::new())),
+            task_cancels: Arc::new(Mutex::new(HashMap::new())),
             sync_transition: Arc::new(tokio::sync::Mutex::new(())),
         }
+    }
+
+    /// Register a task and return an RAII guard. Dropping the guard unregisters
+    /// only this task's own cancellation token, including on early return or panic.
+    pub fn register_task(&self, id: &str) -> TaskRegistration {
+        let cancel = self.register_cancel(id);
+        TaskRegistration {
+            state: self.clone(),
+            id: id.to_owned(),
+            cancel,
+        }
+    }
+
+    /// Register a task only when its idempotency key is not already active.
+    pub fn register_task_if_free(&self, id: &str) -> Option<TaskRegistration> {
+        let cancel = self.register_cancel_if_free(id)?;
+        Some(TaskRegistration {
+            state: self.clone(),
+            id: id.to_owned(),
+            cancel,
+        })
     }
 
     /// 登记一个新请求的取消标志并返回它（供流式循环轮询）。
     pub fn register_cancel(&self, id: &str) -> Arc<AtomicBool> {
         let flag = Arc::new(AtomicBool::new(false));
-        self.rag_cancels
+        self.task_cancels
             .lock()
             .unwrap()
             .insert(id.to_string(), flag.clone());
@@ -41,7 +62,7 @@ impl AppState {
     /// 同 id 已有任务在跑时返回 None，供调用方避免重复起一趟同样的活
     /// （黑边探测这种「解码几十秒画面」的活，重复一趟就是白占一份 CPU 和磁盘）。
     pub fn register_cancel_if_free(&self, id: &str) -> Option<Arc<AtomicBool>> {
-        let mut cancels = self.rag_cancels.lock().unwrap();
+        let mut cancels = self.task_cancels.lock().unwrap();
         if cancels.contains_key(id) {
             return None;
         }
@@ -52,12 +73,12 @@ impl AppState {
 
     /// 这个 id 的任务是否还在跑（离开页面再回来时，界面据此接上进度）。
     pub fn is_running(&self, id: &str) -> bool {
-        self.rag_cancels.lock().unwrap().contains_key(id)
+        self.task_cancels.lock().unwrap().contains_key(id)
     }
 
     /// 置位对应请求的取消标志（通用；不存在则忽略）。问答与课程知识分析共用此登记表。
     pub fn cancel(&self, id: &str) {
-        if let Some(flag) = self.rag_cancels.lock().unwrap().get(id) {
+        if let Some(flag) = self.task_cancels.lock().unwrap().get(id) {
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     }
@@ -69,7 +90,7 @@ impl AppState {
 
     /// 请求结束后仅移除自己的登记，避免同 id 的新请求被旧任务收尾误删。
     pub fn unregister_cancel(&self, id: &str, expected: &Arc<AtomicBool>) {
-        let mut cancels = self.rag_cancels.lock().unwrap();
+        let mut cancels = self.task_cancels.lock().unwrap();
         let is_current = cancels
             .get(id)
             .map(|flag| Arc::ptr_eq(flag, expected))
@@ -77,6 +98,27 @@ impl AppState {
         if is_current {
             cancels.remove(id);
         }
+    }
+}
+
+/// RAII owner for one cancellation-registry entry. The pointer check in
+/// unregister_cancel prevents an older task from unregistering a newer task
+/// that happens to reuse the same request ID.
+pub struct TaskRegistration {
+    state: AppState,
+    id: String,
+    cancel: Arc<AtomicBool>,
+}
+
+impl TaskRegistration {
+    pub fn cancel_token(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+}
+
+impl Drop for TaskRegistration {
+    fn drop(&mut self) {
+        self.state.unregister_cancel(&self.id, &self.cancel);
     }
 }
 
