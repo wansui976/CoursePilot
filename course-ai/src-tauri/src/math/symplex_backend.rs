@@ -55,24 +55,40 @@ pub fn execute(problem: MathProblem) -> MathResult {
     let mut assumption_labels = Vec::new();
 
     for variable in &problem.variables {
-        let assumptions: Vec<Assumption> = variable.assumptions.iter().map(to_backend_assumption).collect();
+        let assumptions: Vec<Assumption> = variable
+            .assumptions
+            .iter()
+            .map(to_backend_assumption)
+            .collect();
         match context.symbol_with(&variable.name, &assumptions) {
             Ok(_) => assumption_labels.push(if variable.assumptions.is_empty() {
                 format!("{}: unconstrained", variable.name)
             } else {
                 format!("{}: {:?}", variable.name, variable.assumptions)
             }),
-            Err(error) => return failed(
-                problem_id, operation, input,
-                format!("invalid assumptions for {}: {error}", variable.name),
-                "symbol assumption validation", assumption_labels,
-            ),
+            Err(error) => {
+                return failed(
+                    problem_id,
+                    operation,
+                    input,
+                    format!("invalid assumptions for {}: {error}", variable.name),
+                    "symbol assumption validation",
+                    assumption_labels,
+                )
+            }
         }
     }
 
     match execute_validated(&context, &problem, input.clone(), assumption_labels) {
         Ok(result) => result,
-        Err(error) => failed(problem_id, operation, input, error, "Symplex symbolic backend", Vec::new()),
+        Err(error) => failed(
+            problem_id,
+            operation,
+            input,
+            error,
+            "Symplex symbolic backend",
+            Vec::new(),
+        ),
     }
 }
 
@@ -95,7 +111,12 @@ fn execute_validated(
             Some(parse_expr(context, lhs)? - parse_expr(context, rhs)?)
         }
         MathTarget::Matrix { .. } | MathTarget::Vector { .. } | MathTarget::DataSet { .. } => {
-            return Ok(unavailable_target(problem_id, operation, input, problem.target.kind_name()));
+            return Ok(unavailable_target(
+                problem_id,
+                operation,
+                input,
+                problem.target.kind_name(),
+            ));
         }
     };
     let expression = match expression {
@@ -111,25 +132,77 @@ fn execute_validated(
     match &problem.goal {
         MathGoal::Simplify => {
             let result = expression.simplify();
-            let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-            Ok(expression_result(problem_id, operation, input, &result, status, "Symplex exact symbolic simplification", assumptions, limitations))
+            let status = if result.has_unevaluated() {
+                MathStatus::Unverified
+            } else {
+                MathStatus::PartiallyVerified
+            };
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                status,
+                "Symplex exact symbolic simplification",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::Expand => {
             let result = expression.expand();
-            let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-            Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic expansion", assumptions, limitations))
+            let status = if result.has_unevaluated() {
+                MathStatus::Unverified
+            } else {
+                MathStatus::PartiallyVerified
+            };
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                status,
+                "Symplex symbolic expansion",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::Factor { variable } => {
             let symbol = context.symbol(variable);
             let result = expression.factor(&symbol);
-            let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-            Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic factorization", assumptions, limitations))
+            let status = if result.has_unevaluated() {
+                MathStatus::Unverified
+            } else {
+                MathStatus::PartiallyVerified
+            };
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                status,
+                "Symplex symbolic factorization",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::Differentiate { variable, order } => {
             let symbol = context.symbol(variable);
             let result = expression.diff_n(&symbol, *order as usize);
-            let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-            Ok(expression_result(problem_id, operation, input, &result, status, "Symplex exact symbolic differentiation", assumptions, limitations))
+            let status = if result.has_unevaluated() {
+                MathStatus::Unverified
+            } else {
+                MathStatus::PartiallyVerified
+            };
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                status,
+                "Symplex exact symbolic differentiation",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::Integrate { variable } => {
             let symbol = context.symbol(variable);
@@ -144,32 +217,68 @@ fn execute_validated(
                     if reverse_check != Some(true) {
                         limitations.push("Differentiating the returned antiderivative did not establish equality with the integrand.".into());
                     }
-                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic integration with derivative reverse-check", assumptions, limitations))
+                    Ok(expression_result(
+                        problem_id,
+                        operation,
+                        input,
+                        &result,
+                        status,
+                        "Symplex symbolic integration with derivative reverse-check",
+                        assumptions,
+                        limitations,
+                    ))
                 }
                 Err(error) => Ok(failed(
-                    problem_id, operation, input,
+                    problem_id,
+                    operation,
+                    input,
                     format!("no closed-form antiderivative was established: {error}"),
-                    "Symplex symbolic integration", assumptions,
+                    "Symplex symbolic integration",
+                    assumptions,
                 )),
             }
         }
-        MathGoal::DefiniteIntegrate { variable, lower, upper } => {
+        MathGoal::DefiniteIntegrate {
+            variable,
+            lower,
+            upper,
+        } => {
             let symbol = context.symbol(variable);
             let lower = parse_expr(context, lower)?;
             let upper = parse_expr(context, upper)?;
             match expression.try_integrate_definite(&symbol, &lower, &upper) {
                 Ok(result) => {
-                    let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex exact/improper definite integration", assumptions, limitations))
+                    let status = if result.has_unevaluated() {
+                        MathStatus::Unverified
+                    } else {
+                        MathStatus::PartiallyVerified
+                    };
+                    Ok(expression_result(
+                        problem_id,
+                        operation,
+                        input,
+                        &result,
+                        status,
+                        "Symplex exact/improper definite integration",
+                        assumptions,
+                        limitations,
+                    ))
                 }
                 Err(error) => Ok(failed(
-                    problem_id, operation, input,
+                    problem_id,
+                    operation,
+                    input,
                     format!("definite integral was not returned as a finite closed form: {error}"),
-                    "Symplex definite integration", assumptions,
+                    "Symplex definite integration",
+                    assumptions,
                 )),
             }
         }
-        MathGoal::NumericalDefiniteIntegrate { variable, lower, upper } => {
+        MathGoal::NumericalDefiniteIntegrate {
+            variable,
+            lower,
+            upper,
+        } => {
             let symbol = context.symbol(variable);
             let lower = parse_expr(context, lower)?;
             let upper = parse_expr(context, upper)?;
@@ -177,19 +286,33 @@ fn execute_validated(
                 Ok(value) => {
                     limitations.push("Numerical quadrature is approximate; its error estimate is not a formal proof and narrow features may be missed.".into());
                     Ok(scalar_result(
-                        problem_id, operation, input, format!("{value:.16}"), None,
-                        MathStatus::PartiallyVerified, "Symplex adaptive numerical quadrature",
-                        assumptions, limitations, None,
+                        problem_id,
+                        operation,
+                        input,
+                        format!("{value:.16}"),
+                        None,
+                        MathStatus::PartiallyVerified,
+                        "Symplex adaptive numerical quadrature",
+                        assumptions,
+                        limitations,
+                        None,
                     ))
                 }
                 Err(error) => Ok(failed(
-                    problem_id, operation, input,
+                    problem_id,
+                    operation,
+                    input,
                     format!("numerical quadrature did not establish a value: {error}"),
-                    "Symplex adaptive numerical quadrature", assumptions,
+                    "Symplex adaptive numerical quadrature",
+                    assumptions,
                 )),
             }
         }
-        MathGoal::Limit { variable, point, direction } => {
+        MathGoal::Limit {
+            variable,
+            point,
+            direction,
+        } => {
             let symbol = context.symbol(variable);
             let point = parse_expr(context, point)?;
             let backend_direction = match direction {
@@ -199,34 +322,69 @@ fn execute_validated(
             };
             match expression.try_limit_dir(&symbol, &point, backend_direction) {
                 Ok(result) => {
-                    let status = if result.has_unevaluated() { MathStatus::Unverified } else { MathStatus::PartiallyVerified };
-                    Ok(expression_result(problem_id, operation, input, &result, status, "Symplex symbolic limit engine", assumptions, limitations))
+                    let status = if result.has_unevaluated() {
+                        MathStatus::Unverified
+                    } else {
+                        MathStatus::PartiallyVerified
+                    };
+                    Ok(expression_result(
+                        problem_id,
+                        operation,
+                        input,
+                        &result,
+                        status,
+                        "Symplex symbolic limit engine",
+                        assumptions,
+                        limitations,
+                    ))
                 }
                 Err(error) => Ok(failed(
-                    problem_id, operation, input,
+                    problem_id,
+                    operation,
+                    input,
                     format!("limit was not established: {error}"),
-                    "Symplex symbolic limit engine", assumptions,
+                    "Symplex symbolic limit engine",
+                    assumptions,
                 )),
             }
         }
         MathGoal::Solve { variable } => {
             let symbol = context.symbol(variable);
             let (solutions, equation_sides) = match &problem.target {
-                MathTarget::Equation { lhs, relation: MathRelation::Equal, rhs } => {
+                MathTarget::Equation {
+                    lhs,
+                    relation: MathRelation::Equal,
+                    rhs,
+                } => {
                     let lhs = parse_expr(context, lhs)?;
                     let rhs = parse_expr(context, rhs)?;
                     let equation = Equation::new(lhs.clone(), rhs.clone());
-                    (equation.solve(&symbol).map_err(|e| e.to_string())?, Some((lhs, rhs)))
+                    (
+                        equation.solve(&symbol).map_err(|e| e.to_string())?,
+                        Some((lhs, rhs)),
+                    )
                 }
-                MathTarget::Expression { .. } => (expression.solve(&symbol).map_err(|e| e.to_string())?, None),
+                MathTarget::Expression { .. } => {
+                    (expression.solve(&symbol).map_err(|e| e.to_string())?, None)
+                }
                 MathTarget::Equation { .. } => {
                     return Ok(failed(
-                        problem_id, operation, input,
+                        problem_id,
+                        operation,
+                        input,
                         "only equality equations can be solved by this operation".into(),
-                        "equation validation", assumptions,
+                        "equation validation",
+                        assumptions,
                     ));
                 }
-                _ => return Ok(unavailable_target(problem_id, operation, input, problem.target.kind_name())),
+                _ => {
+                    return Ok(unavailable_target(
+                        problem_id,
+                        operation,
+                        input,
+                        problem.target.kind_name(),
+                    ))
+                }
             };
             let mut values: Vec<String> = solutions.iter().map(ToString::to_string).collect();
             values.sort();
@@ -242,25 +400,55 @@ fn execute_validated(
                 limitations.push("At least one returned root did not pass exact substitution into the original equation.".into());
             }
             limitations.push("A finite candidate list is not by itself a proof that every possible solution has been found.".into());
-            let status = if all_candidates_checked && !solutions.is_empty() { MathStatus::PartiallyVerified } else { MathStatus::Unverified };
+            let status = if all_candidates_checked && !solutions.is_empty() {
+                MathStatus::PartiallyVerified
+            } else {
+                MathStatus::Unverified
+            };
             Ok(scalar_result(
-                problem_id, operation, input, format!("[{}]", values.join(", ")), None,
-                status, "Symplex equation solver with exact candidate substitution checks",
-                assumptions, limitations, None,
+                problem_id,
+                operation,
+                input,
+                format!("[{}]", values.join(", ")),
+                None,
+                status,
+                "Symplex equation solver with exact candidate substitution checks",
+                assumptions,
+                limitations,
+                None,
             ))
         }
         MathGoal::EvaluateDecimal { digits } => match expression.eval_decimal(*digits) {
             Ok(value) => {
-                limitations.push("Decimal evaluation is numerical output, not a symbolic identity proof.".into());
-                Ok(scalar_result(problem_id, operation, input, value, None, MathStatus::PartiallyVerified, "Symplex arbitrary-precision decimal evaluation", assumptions, limitations, None))
+                limitations.push(
+                    "Decimal evaluation is numerical output, not a symbolic identity proof.".into(),
+                );
+                Ok(scalar_result(
+                    problem_id,
+                    operation,
+                    input,
+                    value,
+                    None,
+                    MathStatus::PartiallyVerified,
+                    "Symplex arbitrary-precision decimal evaluation",
+                    assumptions,
+                    limitations,
+                    None,
+                ))
             }
             Err(error) => Ok(failed(
-                problem_id, operation, input,
+                problem_id,
+                operation,
+                input,
                 format!("expression could not be evaluated to {digits} digits: {error}"),
-                "Symplex arbitrary-precision evaluation", assumptions,
+                "Symplex arbitrary-precision evaluation",
+                assumptions,
             )),
         },
-        MathGoal::SubstituteAndEvaluate { substitutions, digits } => {
+        MathGoal::SubstituteAndEvaluate {
+            substitutions,
+            digits,
+        } => {
             let mut substituted = expression.clone();
             for (name, value) in substitutions {
                 let symbol = context.symbol(name);
@@ -270,12 +458,28 @@ fn execute_validated(
             match substituted.eval_decimal(*digits) {
                 Ok(value) => {
                     limitations.push("Decimal evaluation after substitution is numerical output, not a symbolic identity proof.".into());
-                    Ok(scalar_result(problem_id, operation, input, value, None, MathStatus::PartiallyVerified, "Symplex exact substitution followed by arbitrary-precision evaluation", assumptions, limitations, None))
+                    Ok(scalar_result(
+                        problem_id,
+                        operation,
+                        input,
+                        value,
+                        None,
+                        MathStatus::PartiallyVerified,
+                        "Symplex exact substitution followed by arbitrary-precision evaluation",
+                        assumptions,
+                        limitations,
+                        None,
+                    ))
                 }
                 Err(error) => Ok(failed(
-                    problem_id, operation, input,
-                    format!("substituted expression could not be evaluated to {digits} digits: {error}"),
-                    "Symplex substitution/evaluation", assumptions,
+                    problem_id,
+                    operation,
+                    input,
+                    format!(
+                        "substituted expression could not be evaluated to {digits} digits: {error}"
+                    ),
+                    "Symplex substitution/evaluation",
+                    assumptions,
                 )),
             }
         }
@@ -284,19 +488,60 @@ fn execute_validated(
             match expression.equals(&other) {
                 Some(true) => {
                     limitations.push("This is a symbolic CAS equality decision, not a proof-assistant certificate.".into());
-                    Ok(scalar_result(problem_id, operation, input, "equivalent".into(), None, MathStatus::Verified, "Symplex exact symbolic equality query", assumptions, limitations, None))
+                    Ok(scalar_result(
+                        problem_id,
+                        operation,
+                        input,
+                        "equivalent".into(),
+                        None,
+                        MathStatus::Verified,
+                        "Symplex exact symbolic equality query",
+                        assumptions,
+                        limitations,
+                        None,
+                    ))
                 }
                 Some(false) => {
                     limitations.push("The backend established non-equivalence but did not return a human-readable counterexample.".into());
-                    Ok(scalar_result(problem_id, operation, input, "not_equivalent".into(), None, MathStatus::Verified, "Symplex exact symbolic equality query", assumptions, limitations, None))
+                    Ok(scalar_result(
+                        problem_id,
+                        operation,
+                        input,
+                        "not_equivalent".into(),
+                        None,
+                        MathStatus::Verified,
+                        "Symplex exact symbolic equality query",
+                        assumptions,
+                        limitations,
+                        None,
+                    ))
                 }
                 None => {
-                    limitations.push("The equality query was undecidable; unknown is not treated as false.".into());
-                    Ok(scalar_result(problem_id, operation, input, "unknown".into(), None, MathStatus::Unverified, "Symplex three-valued symbolic equality query", assumptions, limitations, None))
+                    limitations.push(
+                        "The equality query was undecidable; unknown is not treated as false."
+                            .into(),
+                    );
+                    Ok(scalar_result(
+                        problem_id,
+                        operation,
+                        input,
+                        "unknown".into(),
+                        None,
+                        MathStatus::Unverified,
+                        "Symplex three-valued symbolic equality query",
+                        assumptions,
+                        limitations,
+                        None,
+                    ))
                 }
             }
         }
-        _ => Ok(unavailable_target(problem_id, operation, input, "matrix operation")),
+        _ => Ok(unavailable_target(
+            problem_id,
+            operation,
+            input,
+            "matrix operation",
+        )),
     }
 }
 
@@ -318,53 +563,147 @@ fn execute_matrix_target(
     match &problem.goal {
         MathGoal::MatrixDeterminant => {
             let result = matrix.det().map_err(|error| error.to_string())?;
-            Ok(expression_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix determinant", assumptions, limitations))
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix determinant",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixInverse => {
             let result = matrix.inv().map_err(|error| error.to_string())?;
-            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix inverse", assumptions, limitations))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix inverse",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixRank => {
             let rank = matrix.rank();
-            Ok(scalar_result(problem_id, operation, input, rank.to_string(), None, MathStatus::PartiallyVerified, "Symplex generic row-reduction rank", assumptions, limitations, None))
+            Ok(scalar_result(
+                problem_id,
+                operation,
+                input,
+                rank.to_string(),
+                None,
+                MathStatus::PartiallyVerified,
+                "Symplex generic row-reduction rank",
+                assumptions,
+                limitations,
+                None,
+            ))
         }
         MathGoal::MatrixTrace => {
             let result = matrix.trace().map_err(|error| error.to_string())?;
-            Ok(expression_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix trace", assumptions, limitations))
+            Ok(expression_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix trace",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixTranspose => {
             let result = matrix.transpose();
-            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex matrix transpose", assumptions, limitations))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex matrix transpose",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixAdd { other } => {
             let other = parse_matrix(context, other)?;
             let result = matrix.add(&other).map_err(|error| error.to_string())?;
-            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix addition", assumptions, limitations))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix addition",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixSubtract { other } => {
             let other = parse_matrix(context, other)?;
             let result = matrix.sub(&other).map_err(|error| error.to_string())?;
-            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix subtraction", assumptions, limitations))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix subtraction",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixMultiply { other } => {
             let other = parse_matrix(context, other)?;
             let result = matrix.matmul(&other).map_err(|error| error.to_string())?;
-            Ok(matrix_result(problem_id, operation, input, &result, MathStatus::PartiallyVerified, "Symplex exact matrix multiplication", assumptions, limitations))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &result,
+                MathStatus::PartiallyVerified,
+                "Symplex exact matrix multiplication",
+                assumptions,
+                limitations,
+            ))
         }
         MathGoal::MatrixSolve { rhs } => {
             let rhs = parse_matrix(context, rhs)?;
             let solution = matrix.solve(&rhs).map_err(|error| error.to_string())?;
-            let reconstructed = matrix.matmul(&solution).map_err(|error| error.to_string())?;
+            let reconstructed = matrix
+                .matmul(&solution)
+                .map_err(|error| error.to_string())?;
             let check = matrices_equivalent(&reconstructed, &rhs);
-            let status = if check == Some(true) { MathStatus::PartiallyVerified } else { MathStatus::Unverified };
+            let status = if check == Some(true) {
+                MathStatus::PartiallyVerified
+            } else {
+                MathStatus::Unverified
+            };
             let mut notes = limitations;
             notes.push("The returned solution is checked by substitution; this does not independently prove uniqueness or describe every solution when free variables exist.".into());
             if check != Some(true) {
                 notes.push("Substituting the returned matrix did not establish A·X = B.".into());
             }
-            Ok(matrix_result(problem_id, operation, input, &solution, status, "Symplex linear-system solver with matrix substitution check", assumptions, notes))
+            Ok(matrix_result(
+                problem_id,
+                operation,
+                input,
+                &solution,
+                status,
+                "Symplex linear-system solver with matrix substitution check",
+                assumptions,
+                notes,
+            ))
         }
-        _ => Ok(unavailable_target(problem_id, operation, input, "matrix operation")),
+        _ => Ok(unavailable_target(
+            problem_id,
+            operation,
+            input,
+            "matrix operation",
+        )),
     }
 }
 
@@ -395,22 +734,42 @@ fn matrices_equivalent(left: &Matrix, right: &Matrix) -> Option<bool> {
             }
         }
     }
-    if unknown { None } else { Some(true) }
+    if unknown {
+        None
+    } else {
+        Some(true)
+    }
 }
 
 fn matrix_result(
-    problem_id: Option<String>, operation: String, input: String, result: &Matrix,
-    status: MathStatus, method: &str, assumptions: Vec<String>, limitations: Vec<String>,
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    result: &Matrix,
+    status: MathStatus,
+    method: &str,
+    assumptions: Vec<String>,
+    limitations: Vec<String>,
 ) -> MathResult {
     scalar_result(
-        problem_id, operation, input, format!("{result}"), Some(result.to_latex()),
-        status, method, assumptions, limitations, None,
+        problem_id,
+        operation,
+        input,
+        format!("{result}"),
+        Some(result.to_latex()),
+        status,
+        method,
+        assumptions,
+        limitations,
+        None,
     )
 }
 
 fn parse_expr(context: &Context, expression: &MathExpr) -> Result<Ex, String> {
     let source = expression.to_symplex_source()?;
-    context.parse(&source).map_err(|error| format!("could not parse Math IR expression {source}: {error}"))
+    context
+        .parse(&source)
+        .map_err(|error| format!("could not parse Math IR expression {source}: {error}"))
 }
 
 fn to_backend_assumption(value: &MathAssumption) -> Assumption {
@@ -440,7 +799,9 @@ fn to_backend_assumption(value: &MathAssumption) -> Assumption {
 
 fn target_summary(target: &MathTarget) -> String {
     match target {
-        MathTarget::Expression { expression } => expression.to_symplex_source().unwrap_or_else(|_| "<invalid expression>".into()),
+        MathTarget::Expression { expression } => expression
+            .to_symplex_source()
+            .unwrap_or_else(|_| "<invalid expression>".into()),
         MathTarget::Equation { lhs, relation, rhs } => {
             let relation = match relation {
                 MathRelation::Equal => "=",
@@ -452,8 +813,10 @@ fn target_summary(target: &MathTarget) -> String {
             };
             format!(
                 "{} {relation} {}",
-                lhs.to_symplex_source().unwrap_or_else(|_| "<invalid lhs>".into()),
-                rhs.to_symplex_source().unwrap_or_else(|_| "<invalid rhs>".into())
+                lhs.to_symplex_source()
+                    .unwrap_or_else(|_| "<invalid lhs>".into()),
+                rhs.to_symplex_source()
+                    .unwrap_or_else(|_| "<invalid rhs>".into())
             )
         }
         other => format!("<{} target>", other.kind_name()),
@@ -461,19 +824,40 @@ fn target_summary(target: &MathTarget) -> String {
 }
 
 fn expression_result(
-    problem_id: Option<String>, operation: String, input: String, result: &Ex,
-    status: MathStatus, method: &str, assumptions: Vec<String>, limitations: Vec<String>,
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    result: &Ex,
+    status: MathStatus,
+    method: &str,
+    assumptions: Vec<String>,
+    limitations: Vec<String>,
 ) -> MathResult {
     scalar_result(
-        problem_id, operation, input, format!("{result}"), Some(result.to_latex()),
-        status, method, assumptions, limitations, None,
+        problem_id,
+        operation,
+        input,
+        format!("{result}"),
+        Some(result.to_latex()),
+        status,
+        method,
+        assumptions,
+        limitations,
+        None,
     )
 }
 
 fn scalar_result(
-    problem_id: Option<String>, operation: String, input: String, output: String,
-    output_latex: Option<String>, status: MathStatus, method: &str,
-    assumptions: Vec<String>, limitations: Vec<String>, error: Option<String>,
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    output: String,
+    output_latex: Option<String>,
+    status: MathStatus,
+    method: &str,
+    assumptions: Vec<String>,
+    limitations: Vec<String>,
+    error: Option<String>,
 ) -> MathResult {
     MathResult {
         schema_version: MATH_IR_SCHEMA_VERSION,
@@ -492,7 +876,12 @@ fn scalar_result(
     }
 }
 
-fn rejected(problem_id: Option<String>, operation: String, input: String, error: String) -> MathResult {
+fn rejected(
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    error: String,
+) -> MathResult {
     MathResult {
         schema_version: MATH_IR_SCHEMA_VERSION,
         problem_id,
@@ -511,8 +900,12 @@ fn rejected(problem_id: Option<String>, operation: String, input: String, error:
 }
 
 fn failed(
-    problem_id: Option<String>, operation: String, input: String, error: String,
-    method: &str, assumptions: Vec<String>,
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    error: String,
+    method: &str,
+    assumptions: Vec<String>,
 ) -> MathResult {
     MathResult {
         schema_version: MATH_IR_SCHEMA_VERSION,
@@ -532,7 +925,10 @@ fn failed(
 }
 
 fn unavailable_target(
-    problem_id: Option<String>, operation: String, input: String, target_kind: &str,
+    problem_id: Option<String>,
+    operation: String,
+    input: String,
+    target_kind: &str,
 ) -> MathResult {
     MathResult {
         schema_version: MATH_IR_SCHEMA_VERSION,
@@ -558,13 +954,25 @@ mod tests {
         MathConstant, MathExpr, MathGoal, MathProblem, MathSource, MathVariable,
     };
 
-    fn symbol(name: &str) -> MathExpr { MathExpr::Symbol { name: name.into() } }
-    fn integer(value: &str) -> MathExpr { MathExpr::Integer { value: value.into() } }
+    fn symbol(name: &str) -> MathExpr {
+        MathExpr::Symbol { name: name.into() }
+    }
+    fn integer(value: &str) -> MathExpr {
+        MathExpr::Integer {
+            value: value.into(),
+        }
+    }
     fn power(base: MathExpr, exponent: MathExpr) -> MathExpr {
-        MathExpr::Power { base: Box::new(base), exponent: Box::new(exponent) }
+        MathExpr::Power {
+            base: Box::new(base),
+            exponent: Box::new(exponent),
+        }
     }
     fn function(name: &str, argument: MathExpr) -> MathExpr {
-        MathExpr::Function { name: name.into(), arguments: vec![argument] }
+        MathExpr::Function {
+            name: name.into(),
+            arguments: vec![argument],
+        }
     }
     fn problem(expression: MathExpr, goal: MathGoal) -> MathProblem {
         MathProblem {
@@ -572,17 +980,28 @@ mod tests {
             problem_id: Some("test-math".into()),
             target: MathTarget::Expression { expression },
             goal,
-            variables: vec![MathVariable { name: "x".into(), assumptions: vec![MathAssumption::Real] }],
+            variables: vec![MathVariable {
+                name: "x".into(),
+                assumptions: vec![MathAssumption::Real],
+            }],
             source: Some(MathSource::ModelStructured),
         }
     }
 
     #[test]
     fn exact_rational_arithmetic_simplifies_without_float_rounding() {
-        let expression = MathExpr::Add { terms: vec![
-            MathExpr::Rational { numerator: "1".into(), denominator: "3".into() },
-            MathExpr::Rational { numerator: "1".into(), denominator: "6".into() },
-        ]};
+        let expression = MathExpr::Add {
+            terms: vec![
+                MathExpr::Rational {
+                    numerator: "1".into(),
+                    denominator: "3".into(),
+                },
+                MathExpr::Rational {
+                    numerator: "1".into(),
+                    denominator: "6".into(),
+                },
+            ],
+        };
         let result = execute(problem(expression, MathGoal::Simplify));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert_eq!(result.output.as_deref(), Some("1/2"));
@@ -592,7 +1011,10 @@ mod tests {
     fn symbolic_differentiation_handles_chain_rule() {
         let result = execute(problem(
             function("sin", power(symbol("x"), integer("2"))),
-            MathGoal::Differentiate { variable: "x".into(), order: 1 },
+            MathGoal::Differentiate {
+                variable: "x".into(),
+                order: 1,
+            },
         ));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert!(result.output.as_deref().unwrap_or_default().contains("cos"));
@@ -600,15 +1022,27 @@ mod tests {
 
     #[test]
     fn integration_is_reverse_checked_by_differentiation() {
-        let result = execute(problem(power(symbol("x"), integer("2")), MathGoal::Integrate { variable: "x".into() }));
+        let result = execute(problem(
+            power(symbol("x"), integer("2")),
+            MathGoal::Integrate {
+                variable: "x".into(),
+            },
+        ));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert!(result.output.as_deref().unwrap_or_default().contains("x"));
     }
 
     #[test]
     fn equation_roots_are_substituted_back() {
-        let expression = MathExpr::Add { terms: vec![power(symbol("x"), integer("2")), integer("-4")] };
-        let result = execute(problem(expression, MathGoal::Solve { variable: "x".into() }));
+        let expression = MathExpr::Add {
+            terms: vec![power(symbol("x"), integer("2")), integer("-4")],
+        };
+        let result = execute(problem(
+            expression,
+            MathGoal::Solve {
+                variable: "x".into(),
+            },
+        ));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert!(result.output.as_deref().unwrap_or_default().contains("-2"));
         assert!(result.output.as_deref().unwrap_or_default().contains("2"));
@@ -616,12 +1050,21 @@ mod tests {
 
     #[test]
     fn equivalent_expression_uses_three_valued_result() {
-        let left = power(MathExpr::Add { terms: vec![symbol("x"), integer("1")] }, integer("2"));
-        let right = MathExpr::Add { terms: vec![
-            power(symbol("x"), integer("2")),
-            MathExpr::Multiply { factors: vec![integer("2"), symbol("x")] },
-            integer("1"),
-        ]};
+        let left = power(
+            MathExpr::Add {
+                terms: vec![symbol("x"), integer("1")],
+            },
+            integer("2"),
+        );
+        let right = MathExpr::Add {
+            terms: vec![
+                power(symbol("x"), integer("2")),
+                MathExpr::Multiply {
+                    factors: vec![integer("2"), symbol("x")],
+                },
+                integer("1"),
+            ],
+        };
         let result = execute(problem(left, MathGoal::ProveEquivalent { other: right }));
         assert!(matches!(result.status, MathStatus::Verified));
         assert_eq!(result.output.as_deref(), Some("equivalent"));
@@ -659,7 +1102,10 @@ mod tests {
         ];
         let rhs = vec![vec![integer("5")], vec![integer("10")]];
         let product = execute(matrix_problem(
-            vec![vec![integer("1"), integer("2")], vec![integer("3"), integer("4")]],
+            vec![
+                vec![integer("1"), integer("2")],
+                vec![integer("3"), integer("4")],
+            ],
             MathGoal::MatrixMultiply { other: rhs.clone() },
         ));
         assert!(matches!(product.status, MathStatus::PartiallyVerified));
@@ -683,7 +1129,11 @@ mod tests {
         assert_eq!(trace.output.as_deref(), Some("5"));
         let transpose = execute(matrix_problem(rows, MathGoal::MatrixTranspose));
         assert!(transpose.output_latex.is_some());
-        assert!(transpose.output.as_deref().unwrap_or_default().contains("1"));
+        assert!(transpose
+            .output
+            .as_deref()
+            .unwrap_or_default()
+            .contains("1"));
     }
 
     #[test]
@@ -691,14 +1141,23 @@ mod tests {
         let p = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Matrix { rows: vec![vec![integer("1"), integer("2")], vec![integer("3"), integer("4")]] },
+            target: MathTarget::Matrix {
+                rows: vec![
+                    vec![integer("1"), integer("2")],
+                    vec![integer("3"), integer("4")],
+                ],
+            },
             goal: MathGoal::Simplify,
             variables: Vec::new(),
             source: None,
         };
         let result = execute(p);
         assert!(matches!(result.status, MathStatus::Unverified));
-        assert!(result.error.as_deref().unwrap_or_default().contains("matrix"));
+        assert!(result
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("matrix"));
     }
 
     #[test]
@@ -706,9 +1165,14 @@ mod tests {
         let p = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Expression { expression: function("sqrt", power(symbol("x"), integer("2"))) },
+            target: MathTarget::Expression {
+                expression: function("sqrt", power(symbol("x"), integer("2"))),
+            },
             goal: MathGoal::Simplify,
-            variables: vec![MathVariable { name: "x".into(), assumptions: vec![MathAssumption::Real, MathAssumption::Positive] }],
+            variables: vec![MathVariable {
+                name: "x".into(),
+                assumptions: vec![MathAssumption::Real, MathAssumption::Positive],
+            }],
             source: None,
         };
         let result = execute(p);
@@ -717,18 +1181,29 @@ mod tests {
 
     #[test]
     fn invalid_identifiers_are_rejected_before_backend_parsing() {
-        let result = execute(problem(MathExpr::Symbol { name: "x;exit".into() }, MathGoal::Simplify));
+        let result = execute(problem(
+            MathExpr::Symbol {
+                name: "x;exit".into(),
+            },
+            MathGoal::Simplify,
+        ));
         assert!(matches!(result.status, MathStatus::Rejected));
     }
 
     #[test]
     fn decimal_evaluation_is_marked_as_numerical() {
         let result = execute(problem(
-            MathExpr::Constant { name: MathConstant::Pi },
+            MathExpr::Constant {
+                name: MathConstant::Pi,
+            },
             MathGoal::EvaluateDecimal { digits: 20 },
         ));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
-        assert!(result.output.as_deref().unwrap_or_default().starts_with("3.14159"));
+        assert!(result
+            .output
+            .as_deref()
+            .unwrap_or_default()
+            .starts_with("3.14159"));
     }
 
     #[test]
@@ -771,7 +1246,10 @@ mod tests {
         substitutions.insert("x".into(), integer("3"));
         let result = execute(problem(
             power(symbol("x"), integer("2")),
-            MathGoal::SubstituteAndEvaluate { substitutions, digits: 16 },
+            MathGoal::SubstituteAndEvaluate {
+                substitutions,
+                digits: 16,
+            },
         ));
         assert!(matches!(result.status, MathStatus::PartiallyVerified));
         assert_eq!(result.output.as_deref(), Some("9"));
@@ -787,8 +1265,13 @@ mod tests {
                 relation: MathRelation::Equal,
                 rhs: integer("4"),
             },
-            goal: MathGoal::Solve { variable: "x".into() },
-            variables: vec![MathVariable { name: "x".into(), assumptions: vec![MathAssumption::Real] }],
+            goal: MathGoal::Solve {
+                variable: "x".into(),
+            },
+            variables: vec![MathVariable {
+                name: "x".into(),
+                assumptions: vec![MathAssumption::Real],
+            }],
             source: None,
         };
         let result = execute(p);
@@ -834,7 +1317,9 @@ mod tests {
         let p = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Expression { expression: symbol("x") },
+            target: MathTarget::Expression {
+                expression: symbol("x"),
+            },
             goal: MathGoal::Simplify,
             variables: vec![MathVariable {
                 name: "x".into(),
@@ -846,5 +1331,4 @@ mod tests {
         assert!(matches!(result.status, MathStatus::Unverified));
         assert!(result.error.is_some());
     }
-
 }

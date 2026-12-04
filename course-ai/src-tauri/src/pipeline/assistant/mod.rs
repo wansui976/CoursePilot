@@ -870,9 +870,12 @@ impl AssistantTools<'_> {
                 let problem: crate::math::MathProblem = parse_arguments(call)?;
                 let result = tokio::task::spawn_blocking(move || crate::math::execute(problem))
                     .await
-                    .map_err(|error| ToolOutcome::failed(format!("math engine worker failed: {error}")))?;
-                let content = serde_json::to_string(&result)
-                    .map_err(|error| ToolOutcome::failed(format!("could not serialize math result: {error}")))?;
+                    .map_err(|error| {
+                        ToolOutcome::failed(format!("math engine worker failed: {error}"))
+                    })?;
+                let content = serde_json::to_string(&result).map_err(|error| {
+                    ToolOutcome::failed(format!("could not serialize math result: {error}"))
+                })?;
                 Ok(ToolOutcome::ok(content))
             }
 

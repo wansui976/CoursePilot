@@ -3,9 +3,9 @@ use crate::commands::settings::get_setting;
 use crate::commands::videos::{add_local_video, Video};
 use crate::error::{AppError, AppResult};
 use crate::pipeline::{aliyun_ocr, bilibili_favorites, deepseek_ocr, download, ocr};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 const DEFAULT_OCR_LANGS: &str = "chi_sim+eng";

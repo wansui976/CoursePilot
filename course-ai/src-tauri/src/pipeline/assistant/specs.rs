@@ -710,7 +710,6 @@ pub(super) const CORE_TOOLS: &[&str] = &[
     "resume_learning",
     "list_due_reviews",
     "search_content",
-    "math_compute",
     "get_transcript_around",
     "get_video_material",
     "open_video",
@@ -756,6 +755,14 @@ pub(super) const TOOL_GROUPS: &[ToolGroup] = &[
                 "改一项设置（确认卡，只能改白名单里的几项）",
             ),
         ],
+    },
+    ToolGroup {
+        id: "math",
+        title: "计算与验算",
+        tools: &[(
+            "math_compute",
+            "代数、求导、积分、极限、解方程、矩阵的精确计算与验算（参数结构复杂，先 more_tools 查）",
+        )],
     },
     ToolGroup {
         id: "online",
@@ -935,14 +942,17 @@ pub fn visible_tool_name(call: &ToolCall) -> String {
         .unwrap_or_else(|_| call.name.clone())
 }
 
-
 #[cfg(test)]
 mod math_tool_tests {
     use super::*;
 
     #[test]
-    fn math_compute_is_a_core_read_only_tool_with_versioned_ir_schema() {
-        assert!(CORE_TOOLS.contains(&"math_compute"));
+    fn math_compute_is_a_cataloged_read_only_tool_with_versioned_ir_schema() {
+        // 参数结构很大，常驻会让每次请求都背着它；收进目录，用到时再查。
+        assert!(!CORE_TOOLS.contains(&"math_compute"));
+        assert!(TOOL_GROUPS
+            .iter()
+            .any(|group| group.tools.iter().any(|(tool, _)| *tool == "math_compute")));
         assert_eq!(tool_effect("math_compute"), Some(ToolEffect::ReadOnly));
         let spec = all_tool_specs()
             .into_iter()
@@ -950,7 +960,8 @@ mod math_tool_tests {
             .expect("math_compute tool spec must exist");
         assert_eq!(spec.parameters["properties"]["schema_version"]["const"], 1);
         assert_eq!(
-            spec.parameters["properties"]["target"]["oneOf"][0]["properties"]["expression"]["properties"]["node"]["const"],
+            spec.parameters["properties"]["target"]["oneOf"][0]["properties"]["expression"]
+                ["properties"]["node"]["const"],
             "source"
         );
         assert_eq!(

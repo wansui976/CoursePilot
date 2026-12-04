@@ -30,7 +30,11 @@ impl MathProblem {
                 self.schema_version, MATH_IR_SCHEMA_VERSION
             ));
         }
-        if self.problem_id.as_ref().is_some_and(|id| id.chars().count() > 128) {
+        if self
+            .problem_id
+            .as_ref()
+            .is_some_and(|id| id.chars().count() > 128)
+        {
             return Err("problem_id exceeds 128 characters".into());
         }
         if self.variables.len() > MAX_VARIABLES {
@@ -43,7 +47,10 @@ impl MathProblem {
                 return Err(format!("duplicate variable: {}", variable.name));
             }
             if variable.assumptions.len() > 24 {
-                return Err(format!("too many assumptions for variable {}", variable.name));
+                return Err(format!(
+                    "too many assumptions for variable {}",
+                    variable.name
+                ));
             }
         }
         let mut nodes = 0;
@@ -118,18 +125,43 @@ impl MathTarget {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "node", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MathExpr {
-    Integer { value: String },
-    Rational { numerator: String, denominator: String },
-    Decimal { value: String },
+    Integer {
+        value: String,
+    },
+    Rational {
+        numerator: String,
+        denominator: String,
+    },
+    Decimal {
+        value: String,
+    },
     /// Restricted plain-math source accepted by the backend parser; no code or attribute syntax.
-    Source { expression: String },
-    Symbol { name: String },
-    Constant { name: MathConstant },
-    Negate { operand: Box<MathExpr> },
-    Add { terms: Vec<MathExpr> },
-    Multiply { factors: Vec<MathExpr> },
-    Power { base: Box<MathExpr>, exponent: Box<MathExpr> },
-    Function { name: String, arguments: Vec<MathExpr> },
+    Source {
+        expression: String,
+    },
+    Symbol {
+        name: String,
+    },
+    Constant {
+        name: MathConstant,
+    },
+    Negate {
+        operand: Box<MathExpr>,
+    },
+    Add {
+        terms: Vec<MathExpr>,
+    },
+    Multiply {
+        factors: Vec<MathExpr>,
+    },
+    Power {
+        base: Box<MathExpr>,
+        exponent: Box<MathExpr>,
+    },
+    Function {
+        name: String,
+        arguments: Vec<MathExpr>,
+    },
 }
 
 impl MathExpr {
@@ -139,11 +171,16 @@ impl MathExpr {
         }
         *nodes += 1;
         if *nodes > MAX_EXPR_NODES {
-            return Err(format!("expression contains more than {MAX_EXPR_NODES} nodes"));
+            return Err(format!(
+                "expression contains more than {MAX_EXPR_NODES} nodes"
+            ));
         }
         match self {
             Self::Integer { value } => validate_integer(value),
-            Self::Rational { numerator, denominator } => {
+            Self::Rational {
+                numerator,
+                denominator,
+            } => {
                 validate_integer(numerator)?;
                 validate_integer(denominator)?;
                 if integer_is_zero(denominator) {
@@ -196,7 +233,9 @@ impl MathExpr {
         let mut nodes = 0;
         self.write_source(&mut output, &mut nodes, 0)?;
         if output.len() > MAX_EXPRESSION_SOURCE_CHARS {
-            return Err(format!("serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+            return Err(format!(
+                "serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"
+            ));
         }
         Ok(output)
     }
@@ -212,17 +251,26 @@ impl MathExpr {
         }
         *nodes += 1;
         if *nodes > MAX_EXPR_NODES {
-            return Err(format!("expression contains more than {MAX_EXPR_NODES} nodes"));
+            return Err(format!(
+                "expression contains more than {MAX_EXPR_NODES} nodes"
+            ));
         }
         match self {
             Self::Integer { value } => {
                 validate_integer(value)?;
                 output.push_str(value);
             }
-            Self::Rational { numerator, denominator } => {
+            Self::Rational {
+                numerator,
+                denominator,
+            } => {
                 validate_integer(numerator)?;
                 validate_integer(denominator)?;
-                if denominator.trim_start_matches(['+', '-']).chars().all(|c| c == '0') {
+                if denominator
+                    .trim_start_matches(['+', '-'])
+                    .chars()
+                    .all(|c| c == '0')
+                {
                     return Err("rational denominator cannot be zero".into());
                 }
                 output.push('(');
@@ -261,7 +309,9 @@ impl MathExpr {
                 }
                 output.push('(');
                 for (index, term) in terms.iter().enumerate() {
-                    if index > 0 { output.push_str(" + "); }
+                    if index > 0 {
+                        output.push_str(" + ");
+                    }
                     term.write_source(output, nodes, depth + 1)?;
                 }
                 output.push(')');
@@ -272,7 +322,9 @@ impl MathExpr {
                 }
                 output.push('(');
                 for (index, factor) in factors.iter().enumerate() {
-                    if index > 0 { output.push_str(" * "); }
+                    if index > 0 {
+                        output.push_str(" * ");
+                    }
                     factor.write_source(output, nodes, depth + 1)?;
                 }
                 output.push(')');
@@ -292,14 +344,18 @@ impl MathExpr {
                 output.push_str(name);
                 output.push('(');
                 for (index, argument) in arguments.iter().enumerate() {
-                    if index > 0 { output.push_str(", "); }
+                    if index > 0 {
+                        output.push_str(", ");
+                    }
                     argument.write_source(output, nodes, depth + 1)?;
                 }
                 output.push(')');
             }
         }
         if output.len() > MAX_EXPRESSION_SOURCE_CHARS {
-            return Err(format!("serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+            return Err(format!(
+                "serialized expression exceeds {MAX_EXPRESSION_SOURCE_CHARS} bytes"
+            ));
         }
         Ok(())
     }
@@ -320,29 +376,65 @@ pub enum MathConstant {
 pub enum MathGoal {
     Simplify,
     Expand,
-    Factor { variable: String },
-    Differentiate { variable: String, #[serde(default = "default_derivative_order")] order: u32 },
-    Integrate { variable: String },
-    DefiniteIntegrate { variable: String, lower: MathExpr, upper: MathExpr },
-    NumericalDefiniteIntegrate { variable: String, lower: MathExpr, upper: MathExpr },
-    Limit { variable: String, point: MathExpr, #[serde(default)] direction: MathLimitDirection },
-    Solve { variable: String },
-    EvaluateDecimal { #[serde(default = "default_precision")] digits: u32 },
+    Factor {
+        variable: String,
+    },
+    Differentiate {
+        variable: String,
+        #[serde(default = "default_derivative_order")]
+        order: u32,
+    },
+    Integrate {
+        variable: String,
+    },
+    DefiniteIntegrate {
+        variable: String,
+        lower: MathExpr,
+        upper: MathExpr,
+    },
+    NumericalDefiniteIntegrate {
+        variable: String,
+        lower: MathExpr,
+        upper: MathExpr,
+    },
+    Limit {
+        variable: String,
+        point: MathExpr,
+        #[serde(default)]
+        direction: MathLimitDirection,
+    },
+    Solve {
+        variable: String,
+    },
+    EvaluateDecimal {
+        #[serde(default = "default_precision")]
+        digits: u32,
+    },
     SubstituteAndEvaluate {
         substitutions: BTreeMap<String, MathExpr>,
         #[serde(default = "default_precision")]
         digits: u32,
     },
-    ProveEquivalent { other: MathExpr },
+    ProveEquivalent {
+        other: MathExpr,
+    },
     MatrixDeterminant,
     MatrixInverse,
     MatrixRank,
     MatrixTrace,
     MatrixTranspose,
-    MatrixAdd { other: Vec<Vec<MathExpr>> },
-    MatrixSubtract { other: Vec<Vec<MathExpr>> },
-    MatrixMultiply { other: Vec<Vec<MathExpr>> },
-    MatrixSolve { rhs: Vec<Vec<MathExpr>> },
+    MatrixAdd {
+        other: Vec<Vec<MathExpr>>,
+    },
+    MatrixSubtract {
+        other: Vec<Vec<MathExpr>>,
+    },
+    MatrixMultiply {
+        other: Vec<Vec<MathExpr>>,
+    },
+    MatrixSolve {
+        rhs: Vec<Vec<MathExpr>>,
+    },
 }
 
 impl MathGoal {
@@ -365,7 +457,10 @@ impl MathGoal {
                 Ok(())
             }
             Self::EvaluateDecimal { digits } => validate_precision(*digits),
-            Self::SubstituteAndEvaluate { substitutions, digits } => {
+            Self::SubstituteAndEvaluate {
+                substitutions,
+                digits,
+            } => {
                 validate_precision(*digits)?;
                 if substitutions.len() > MAX_VARIABLES {
                     return Err(format!("at most {MAX_VARIABLES} substitutions are allowed"));
@@ -570,12 +665,17 @@ pub fn validate_identifier(value: &str) -> Result<(), String> {
 
 fn validate_math_source(expression: &str) -> Result<(), String> {
     if expression.trim().is_empty() || expression.len() > MAX_EXPRESSION_SOURCE_CHARS {
-        return Err(format!("math source must contain 1 to {MAX_EXPRESSION_SOURCE_CHARS} bytes"));
+        return Err(format!(
+            "math source must contain 1 to {MAX_EXPRESSION_SOURCE_CHARS} bytes"
+        ));
     }
     for character in expression.chars() {
         if !(character.is_ascii_alphanumeric()
             || character.is_ascii_whitespace()
-            || matches!(character, '+' | '-' | '*' | '/' | '^' | '(' | ')' | '.' | ',' | '_' | '!'))
+            || matches!(
+                character,
+                '+' | '-' | '*' | '/' | '^' | '(' | ')' | '.' | ',' | '_' | '!'
+            ))
         {
             return Err(format!("unsupported character in math source: {character}"));
         }
@@ -584,7 +684,11 @@ fn validate_math_source(expression: &str) -> Result<(), String> {
 }
 
 fn validate_integer(value: &str) -> Result<(), String> {
-    let digits = if value.starts_with('+') || value.starts_with('-') { &value[1..] } else { value };
+    let digits = if value.starts_with('+') || value.starts_with('-') {
+        &value[1..]
+    } else {
+        value
+    };
     if digits.is_empty() || digits.len() > 128 || !digits.chars().all(|c| c.is_ascii_digit()) {
         return Err("integer literals must contain an optional sign and 1 to 128 digits".into());
     }
@@ -592,7 +696,11 @@ fn validate_integer(value: &str) -> Result<(), String> {
 }
 
 fn integer_is_zero(value: &str) -> bool {
-    let digits = if value.starts_with('+') || value.starts_with('-') { &value[1..] } else { value };
+    let digits = if value.starts_with('+') || value.starts_with('-') {
+        &value[1..]
+    } else {
+        value
+    };
     !digits.is_empty() && digits.chars().all(|c| c == '0')
 }
 
@@ -602,42 +710,67 @@ fn validate_decimal(value: &str) -> Result<(), String> {
     }
     let bytes = value.as_bytes();
     let mut i = 0;
-    if matches!(bytes.first(), Some(b'+') | Some(b'-')) { i += 1; }
+    if matches!(bytes.first(), Some(b'+') | Some(b'-')) {
+        i += 1;
+    }
     let mut digits = 0;
-    while i < bytes.len() && bytes[i].is_ascii_digit() { digits += 1; i += 1; }
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        digits += 1;
+        i += 1;
+    }
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
-        while i < bytes.len() && bytes[i].is_ascii_digit() { digits += 1; i += 1; }
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            digits += 1;
+            i += 1;
+        }
     }
-    if digits == 0 { return Err("invalid decimal literal".into()); }
+    if digits == 0 {
+        return Err("invalid decimal literal".into());
+    }
     if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
         i += 1;
-        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') { i += 1; }
+        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+            i += 1;
+        }
         let start = i;
-        while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
-        if i == start { return Err("invalid decimal exponent".into()); }
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == start {
+            return Err("invalid decimal exponent".into());
+        }
     }
-    if i != bytes.len() { return Err("invalid decimal literal".into()); }
+    if i != bytes.len() {
+        return Err("invalid decimal literal".into());
+    }
     Ok(())
 }
 
 fn validate_precision(digits: u32) -> Result<(), String> {
     if digits == 0 || digits > MAX_PRECISION_DIGITS {
-        return Err(format!("precision must be between 1 and {MAX_PRECISION_DIGITS} digits"));
+        return Err(format!(
+            "precision must be between 1 and {MAX_PRECISION_DIGITS} digits"
+        ));
     }
     Ok(())
 }
 
-fn default_precision() -> u32 { 16 }
-fn default_derivative_order() -> u32 { 1 }
-
+fn default_precision() -> u32 {
+    16
+}
+fn default_derivative_order() -> u32 {
+    1
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn int(value: &str) -> MathExpr {
-        MathExpr::Integer { value: value.into() }
+        MathExpr::Integer {
+            value: value.into(),
+        }
     }
 
     #[test]
@@ -656,17 +789,27 @@ mod tests {
 
     #[test]
     fn rational_literals_are_exact_and_zero_denominators_are_rejected() {
-        let valid = MathExpr::Rational { numerator: "-3".into(), denominator: "7".into() };
+        let valid = MathExpr::Rational {
+            numerator: "-3".into(),
+            denominator: "7".into(),
+        };
         assert_eq!(valid.to_symplex_source().unwrap(), "(-3)/(7)");
-        let invalid = MathExpr::Rational { numerator: "1".into(), denominator: "-0".into() };
+        let invalid = MathExpr::Rational {
+            numerator: "1".into(),
+            denominator: "-0".into(),
+        };
         assert!(invalid.to_symplex_source().is_err());
     }
 
     #[test]
     fn restricted_math_source_accepts_expressions_but_rejects_code() {
-        let valid = MathExpr::Source { expression: "sin(x^2) + 2*x".into() };
+        let valid = MathExpr::Source {
+            expression: "sin(x^2) + 2*x".into(),
+        };
         assert_eq!(valid.to_symplex_source().unwrap(), "sin(x^2) + 2*x");
-        let invalid = MathExpr::Source { expression: "x; std::process::exit(0)".into() };
+        let invalid = MathExpr::Source {
+            expression: "x; std::process::exit(0)".into(),
+        };
         assert!(invalid.to_symplex_source().is_err());
     }
 
@@ -682,7 +825,9 @@ mod tests {
         let problem = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Matrix { rows: vec![vec![int("1"), int("2")], vec![int("3")]] },
+            target: MathTarget::Matrix {
+                rows: vec![vec![int("1"), int("2")], vec![int("3")]],
+            },
             goal: MathGoal::Simplify,
             variables: Vec::new(),
             source: None,
@@ -695,8 +840,12 @@ mod tests {
         let problem = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Matrix { rows: vec![vec![int("1"), int("2")], vec![int("3"), int("4")]] },
-            goal: MathGoal::MatrixMultiply { other: vec![vec![int("1")], vec![int("2"), int("3")]] },
+            target: MathTarget::Matrix {
+                rows: vec![vec![int("1"), int("2")], vec![int("3"), int("4")]],
+            },
+            goal: MathGoal::MatrixMultiply {
+                other: vec![vec![int("1")], vec![int("2"), int("3")]],
+            },
             variables: Vec::new(),
             source: None,
         };
@@ -708,14 +857,21 @@ mod tests {
         let base = MathProblem {
             schema_version: MATH_IR_SCHEMA_VERSION,
             problem_id: None,
-            target: MathTarget::Expression { expression: int("1") },
-            goal: MathGoal::Differentiate { variable: "x".into(), order: 0 },
+            target: MathTarget::Expression {
+                expression: int("1"),
+            },
+            goal: MathGoal::Differentiate {
+                variable: "x".into(),
+                order: 0,
+            },
             variables: Vec::new(),
             source: None,
         };
         assert!(base.validate().is_err());
         let precision = MathProblem {
-            goal: MathGoal::EvaluateDecimal { digits: MAX_PRECISION_DIGITS + 1 },
+            goal: MathGoal::EvaluateDecimal {
+                digits: MAX_PRECISION_DIGITS + 1,
+            },
             ..base
         };
         assert!(precision.validate().is_err());

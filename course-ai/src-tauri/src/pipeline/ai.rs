@@ -385,7 +385,6 @@ fn ensure_not_truncated(resp: &crate::llm::ChatResponse) -> AppResult<()> {
     Ok(())
 }
 
-
 /// 剥掉 Markdown 代码围栏。允许模型标注 markdown / md / text 等语言名。
 fn strip_markdown_fence(content: &str) -> &str {
     let trimmed = content.trim();
@@ -543,10 +542,7 @@ fn has_unique_strings(values: &[String]) -> bool {
 }
 
 /// 把一条原始 JSON 校验成一道题；形状或语义不一致时返回 None。
-fn validate_question(
-    raw: &serde_json::Value,
-    duration_ms: Option<i64>,
-) -> Option<QuizQuestion> {
+fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Option<QuizQuestion> {
     let kind = QuizKind::parse(raw.get("type")?.as_str()?)?;
     let stem = non_empty_string(raw.get("stem"))?;
     let answer_raw = raw.get("answer")?;
@@ -555,7 +551,11 @@ fn validate_question(
         None | Some(serde_json::Value::Null) => None,
         Some(value) => {
             let ms = value.as_i64()?;
-            if ms < 0 || duration_ms.filter(|duration| *duration > 0).is_some_and(|d| ms > d) {
+            if ms < 0
+                || duration_ms
+                    .filter(|duration| *duration > 0)
+                    .is_some_and(|d| ms > d)
+            {
                 return None;
             }
             Some(ms)
@@ -641,7 +641,9 @@ fn parse_and_validate_quiz(
         );
     }
     if questions.is_empty() {
-        return Err(AppError::Other("出题结果里没有一道结构和语义均合法的题目".into()));
+        return Err(AppError::Other(
+            "出题结果里没有一道结构和语义均合法的题目".into(),
+        ));
     }
     Ok((questions, total))
 }
@@ -673,11 +675,10 @@ pub fn validate_quiz_json(content: &str) -> AppResult<String> {
 }
 
 async fn load_video_duration_ms(db: &Db, video_id: &str) -> AppResult<Option<i64>> {
-    let row: Option<(Option<i64>,)> =
-        sqlx::query_as("SELECT duration_ms FROM videos WHERE id=?")
-            .bind(video_id)
-            .fetch_optional(&db.pool)
-            .await?;
+    let row: Option<(Option<i64>,)> = sqlx::query_as("SELECT duration_ms FROM videos WHERE id=?")
+        .bind(video_id)
+        .fetch_optional(&db.pool)
+        .await?;
     row.map(|(duration_ms,)| duration_ms)
         .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))
 }
@@ -691,7 +692,9 @@ fn validate_chapter_drafts(
         return Err(AppError::Pipeline("章节结果为空，已保留上一版章节".into()));
     }
     if drafts.len() > 200 {
-        return Err(AppError::Pipeline("章节数量超过安全上限（200），已保留上一版章节".into()));
+        return Err(AppError::Pipeline(
+            "章节数量超过安全上限（200），已保留上一版章节".into(),
+        ));
     }
 
     let duration_ms = duration_ms.filter(|duration| *duration > 0);
@@ -707,7 +710,10 @@ fn validate_chapter_drafts(
 
     for (index, draft) in normalized.iter().enumerate() {
         if draft.title.is_empty() {
-            return Err(AppError::Pipeline(format!("第 {} 个章节标题为空", index + 1)));
+            return Err(AppError::Pipeline(format!(
+                "第 {} 个章节标题为空",
+                index + 1
+            )));
         }
         if draft.start_ms < 0 || draft.end_ms <= draft.start_ms {
             return Err(AppError::Pipeline(format!(
@@ -2110,7 +2116,10 @@ mod tests {
             "# 主题\n- 子节点"
         );
         let code_block = "```python\nprint(1 + 1)\n```";
-        assert_eq!(normalize_markdown_output(code_block, "笔记").unwrap(), code_block);
+        assert_eq!(
+            normalize_markdown_output(code_block, "笔记").unwrap(),
+            code_block
+        );
         assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
         assert!(normalize_markdown_output("###", "笔记").is_err());
     }
@@ -2209,11 +2218,16 @@ mod tests {
         let valid = r#"[{"title":"A","start_ms":0,"end_ms":3000},
                       {"title":"B","start_ms":3000,"end_ms":5000}]"#;
         let provider = scripted(vec![reply(overlapping), reply(valid)]);
-        let count = generate_chapters(&db, &provider, "m", &vid, None).await.unwrap();
+        let count = generate_chapters(&db, &provider, "m", &vid, None)
+            .await
+            .unwrap();
         assert_eq!(count, 2);
-        let titles: Vec<String> = sqlx::query_scalar(
-            "SELECT title FROM chapters WHERE video_id=? ORDER BY order_index"
-        ).bind(&vid).fetch_all(&db.pool).await.unwrap();
+        let titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM chapters WHERE video_id=? ORDER BY order_index")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
         assert_eq!(titles, vec!["A", "B"]);
     }
     #[test]
@@ -2227,33 +2241,65 @@ mod tests {
     #[test]
     fn chapter_validation_sorts_and_rejects_invalid_time_ranges() {
         let unordered = vec![
-            ChapterDraft { title: "后半段".into(), summary: String::new(), start_ms: 2_000, end_ms: 4_000 },
-            ChapterDraft { title: "前半段".into(), summary: String::new(), start_ms: 0, end_ms: 2_000 },
+            ChapterDraft {
+                title: "后半段".into(),
+                summary: String::new(),
+                start_ms: 2_000,
+                end_ms: 4_000,
+            },
+            ChapterDraft {
+                title: "前半段".into(),
+                summary: String::new(),
+                start_ms: 0,
+                end_ms: 2_000,
+            },
         ];
         let sorted = validate_chapter_drafts(&unordered, Some(4_000)).unwrap();
         assert_eq!(
-            sorted.iter().map(|item| item.title.as_str()).collect::<Vec<_>>(),
+            sorted
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
             vec!["前半段", "后半段"]
         );
 
         let overlap = vec![
-            ChapterDraft { title: "A".into(), summary: String::new(), start_ms: 0, end_ms: 2_500 },
-            ChapterDraft { title: "B".into(), summary: String::new(), start_ms: 2_000, end_ms: 3_000 },
+            ChapterDraft {
+                title: "A".into(),
+                summary: String::new(),
+                start_ms: 0,
+                end_ms: 2_500,
+            },
+            ChapterDraft {
+                title: "B".into(),
+                summary: String::new(),
+                start_ms: 2_000,
+                end_ms: 3_000,
+            },
         ];
         assert!(validate_chapter_drafts(&overlap, Some(4_000)).is_err());
 
         let invalid_range = vec![ChapterDraft {
-            title: "反向时间".into(), summary: String::new(), start_ms: 3_000, end_ms: 2_000,
+            title: "反向时间".into(),
+            summary: String::new(),
+            start_ms: 3_000,
+            end_ms: 2_000,
         }];
         assert!(validate_chapter_drafts(&invalid_range, None).is_err());
 
         let out_of_bounds = vec![ChapterDraft {
-            title: "超出时长".into(), summary: String::new(), start_ms: 3_000, end_ms: 4_001,
+            title: "超出时长".into(),
+            summary: String::new(),
+            start_ms: 3_000,
+            end_ms: 4_001,
         }];
         assert!(validate_chapter_drafts(&out_of_bounds, Some(4_000)).is_err());
 
         let blank_title = vec![ChapterDraft {
-            title: "  ".into(), summary: String::new(), start_ms: 0, end_ms: 1_000,
+            title: "  ".into(),
+            summary: String::new(),
+            start_ms: 0,
+            end_ms: 1_000,
         }];
         assert!(validate_chapter_drafts(&blank_title, None).is_err());
     }
@@ -2345,7 +2391,8 @@ mod tests {
         let out = validate_quiz_json(
             r#"[{"type":"multi","stem":"多选","options":["a","b","c"],"answer":["a","c"]},
                 {"type":"single","stem":"单选","options":["a","b"],"answer":["b"]}]"#,
-        ).unwrap();
+        )
+        .unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(parsed[0]["answer"], serde_json::json!(["a", "c"]));
         assert_eq!(parsed[1]["answer"], "b");
@@ -2363,7 +2410,8 @@ mod tests {
         for raw in invalid {
             assert!(validate_quiz(raw).is_err(), "should reject: {raw}");
         }
-        let valid = r#"[{"type":"multi","stem":"有效多选","options":["a","b","c"],"answer":["a","c"]}]"#;
+        let valid =
+            r#"[{"type":"multi","stem":"有效多选","options":["a","b","c"],"answer":["a","c"]}]"#;
         assert_eq!(validate_quiz(valid).unwrap().len(), 1);
     }
 
@@ -2457,18 +2505,30 @@ mod tests {
     async fn invalid_chapter_replacement_keeps_existing_chapters() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         sqlx::query("UPDATE videos SET duration_ms=5000 WHERE id=?")
-            .bind(&vid).execute(&db.pool).await.unwrap();
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
         let old = vec![ChapterDraft {
-            title: "old".into(), summary: "kept".into(), start_ms: 0, end_ms: 1_000,
+            title: "old".into(),
+            summary: "kept".into(),
+            start_ms: 0,
+            end_ms: 1_000,
         }];
         store_chapters(&db, &vid, &old).await.unwrap();
         let invalid = vec![ChapterDraft {
-            title: "超出视频时长".into(), summary: String::new(), start_ms: 1_000, end_ms: 6_000,
+            title: "超出视频时长".into(),
+            summary: String::new(),
+            start_ms: 1_000,
+            end_ms: 6_000,
         }];
         assert!(store_chapters(&db, &vid, &invalid).await.is_err());
-        let titles: Vec<String> = sqlx::query_scalar(
-            "SELECT title FROM chapters WHERE video_id=? ORDER BY order_index"
-        ).bind(&vid).fetch_all(&db.pool).await.unwrap();
+        let titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM chapters WHERE video_id=? ORDER BY order_index")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
         assert_eq!(titles, vec!["old"]);
     }
     #[tokio::test]
@@ -2638,7 +2698,8 @@ mod tests {
             &Provider::Mock {
                 canned: r#"[{"type":"judge","stem":"q1","answer":true},
                             {"type":"judge","stem":"q2","answer":false},
-                            {"type":"judge","stem":"q3","answer":true}]"#.into(),
+                            {"type":"judge","stem":"q3","answer":true}]"#
+                    .into(),
             },
             "m",
             &vid,
@@ -2693,27 +2754,50 @@ mod tests {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let previous = r#"[{"type":"judge","stem":"旧题","answer":true}]"#;
         sqlx::query("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)")
-            .bind(&vid).bind(previous).bind(1_i64).execute(&db.pool).await.unwrap();
+            .bind(&vid)
+            .bind(previous)
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
 
         let invalid = Provider::Mock {
             canned: r#"[{"type":"judge","stem":"新题但数量不足","answer":true}]"#.into(),
         };
         assert!(generate_quiz(&db, &invalid, "m", &vid, None).await.is_err());
 
-        let stored: (String,) = sqlx::query_as(
-            "SELECT questions_json FROM quizzes WHERE video_id=?"
-        ).bind(&vid).fetch_one(&db.pool).await.unwrap();
+        let stored: (String,) =
+            sqlx::query_as("SELECT questions_json FROM quizzes WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
         assert_eq!(stored.0, previous);
     }
     #[tokio::test]
     async fn invalid_markdown_generation_preserves_existing_artifacts() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         sqlx::query("INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)")
-            .bind(&vid).bind("# 旧摘要").bind(1_i64).execute(&db.pool).await.unwrap();
+            .bind(&vid)
+            .bind("# 旧摘要")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)")
-            .bind(&vid).bind("# 旧脑图\n- 保留").bind(1_i64).execute(&db.pool).await.unwrap();
+            .bind(&vid)
+            .bind("# 旧脑图\n- 保留")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO notes(video_id,content_md,ai_generated_at) VALUES (?,?,?)")
-            .bind(&vid).bind("# 旧笔记").bind(1_i64).execute(&db.pool).await.unwrap();
+            .bind(&vid)
+            .bind("# 旧笔记")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
 
         let truncated = crate::llm::ChatResponse {
             content: "# 新摘要".into(),
@@ -2721,19 +2805,34 @@ mod tests {
             ..Default::default()
         };
         let error = generate_summary(&db, &scripted(vec![truncated]), "m", &vid, None)
-            .await.unwrap_err();
+            .await
+            .unwrap_err();
         assert!(matches!(error, AppError::Permanent(_)));
 
-        let blank = Provider::Mock { canned: "```markdown\n  \n```".into() };
-        assert!(generate_mindmap(&db, &blank, "m", &vid, None).await.is_err());
+        let blank = Provider::Mock {
+            canned: "```markdown\n  \n```".into(),
+        };
+        assert!(generate_mindmap(&db, &blank, "m", &vid, None)
+            .await
+            .is_err());
         assert!(generate_notes(&db, &blank, "m", &vid, None).await.is_err());
 
-        let summary: (String,) = sqlx::query_as("SELECT content_md FROM summaries WHERE video_id=?")
-            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+        let summary: (String,) =
+            sqlx::query_as("SELECT content_md FROM summaries WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
         let mindmap: (String,) = sqlx::query_as("SELECT markmap_md FROM mindmaps WHERE video_id=?")
-            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         let notes: (String,) = sqlx::query_as("SELECT content_md FROM notes WHERE video_id=?")
-            .bind(&vid).fetch_one(&db.pool).await.unwrap();
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         assert_eq!(summary.0, "# 旧摘要");
         assert_eq!(mindmap.0, "# 旧脑图\n- 保留");
         assert_eq!(notes.0, "# 旧笔记");

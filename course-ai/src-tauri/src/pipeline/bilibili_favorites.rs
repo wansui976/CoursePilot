@@ -17,8 +17,7 @@ use std::time::Duration;
 
 const API_BASE: &str = "https://api.bilibili.com";
 const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
-const BROWSER_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const PAGE_SIZE: u32 = 20;
 /// 防止接口异常时 has_more 永远为 true；到达上限会明确报错，不会静默返回不完整清单。
@@ -108,9 +107,8 @@ async fn request_json(
         .text()
         .await
         .map_err(|error| AppError::Pipeline(format!("读取 B 站收藏夹响应失败：{error}")))?;
-    let json: Value = serde_json::from_str(&body).map_err(|error| {
-        AppError::Pipeline(format!("B 站收藏夹响应不是有效 JSON：{error}"))
-    })?;
+    let json: Value = serde_json::from_str(&body)
+        .map_err(|error| AppError::Pipeline(format!("B 站收藏夹响应不是有效 JSON：{error}")))?;
     Ok((status, json))
 }
 
@@ -157,9 +155,9 @@ async fn current_user_mid(client: &Client, cookies: &str) -> AppResult<String> {
     if !status.is_success() {
         return Err(AppError::Pipeline(format!("B 站登录态检查 HTTP {status}")));
     }
-    let data = json.get("data").ok_or_else(|| {
-        AppError::Pipeline("B 站登录态响应缺少 data，无法确认账号".into())
-    })?;
+    let data = json
+        .get("data")
+        .ok_or_else(|| AppError::Pipeline("B 站登录态响应缺少 data，无法确认账号".into()))?;
     if data.get("isLogin").and_then(Value::as_bool) != Some(true) {
         return Err(AppError::Config(
             "B 站登录态无效或已过期，请重新导入 cookies.txt".into(),
@@ -282,7 +280,12 @@ fn parse_favorite_page(data: &Value, fallback_title: &str) -> AppResult<Favorite
     let total_count = info
         .get("media_count")
         .and_then(Value::as_i64)
-        .or_else(|| info.get("media_count").and_then(Value::as_str)?.parse().ok())
+        .or_else(|| {
+            info.get("media_count")
+                .and_then(Value::as_str)?
+                .parse()
+                .ok()
+        })
         .unwrap_or(0)
         .max(0);
     let has_more = data
@@ -396,12 +399,7 @@ where
         ];
 
         // 不让一个卡住的网络请求阻止用户取消整个读取任务。
-        let request = request_json(
-            &client,
-            "/x/v3/fav/resource/list",
-            &params,
-            cookies,
-        );
+        let request = request_json(&client, "/x/v3/fav/resource/list", &params, cookies);
         tokio::pin!(request);
         let (status, json) = loop {
             tokio::select! {
