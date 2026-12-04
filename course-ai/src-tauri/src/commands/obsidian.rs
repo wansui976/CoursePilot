@@ -155,6 +155,63 @@ pub async fn cmd_send_notes_to_obsidian(
     Ok(crate::obsidian::export::send_notes(service.as_ref(), &path, &meta, &markdown).await?)
 }
 
+/// 课程知识页「导出到 Obsidian」：每个知识点一篇（互相双链、链回各讲和视频那一秒）+ 一篇知识地图。
+/// 放在这门课笔记目录下的「知识点」子目录（目录按设置里的路径模板算）。
+#[tauri::command]
+pub async fn cmd_export_knowledge_to_obsidian(
+    state: State<'_, AppState>,
+    course_id: String,
+) -> AppResult<crate::obsidian::knowledge::KnowledgeExportResult> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let course: String =
+        sqlx::query_scalar("SELECT name FROM courses WHERE id=? AND deleted_at IS NULL")
+            .bind(&course_id)
+            .fetch_optional(&state.db.pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("course {course_id}")))?;
+    let knowledge = crate::pipeline::concepts::get_course_knowledge(&state.db, &course_id).await?;
+
+    let template = config.note_path_template.clone();
+    let course_for_paths = course.clone();
+    let lecture_path = move |lecture: &str| {
+        format::render_note_path(
+            &template,
+            &[
+                ("course", course_for_paths.as_str()),
+                ("lecture", lecture),
+                ("title", lecture),
+                ("date", ""),
+            ],
+        )
+        .unwrap_or_else(|_| format!("{lecture}.md"))
+    };
+    // 知识点目录：这门课笔记所在目录下的「知识点」。
+    let sample = lecture_path("知识点");
+    let dir = match sample.rsplit_once('/') {
+        Some((parent, _)) => format!("{parent}/知识点"),
+        None => "知识点".to_string(),
+    };
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&format!("{dir}/x.md"), prefix.as_deref())
+        .map_err(AppError::Other)?;
+
+    let service = state.obsidian.service(&state.db).await?;
+    Ok(crate::obsidian::knowledge::export_knowledge(
+        service.as_ref(),
+        &course,
+        &knowledge,
+        &dir,
+        &lecture_path,
+    )
+    .await?)
+}
+
 /// 确认卡点击后的唯一写入入口。重复校验配置、路径、写入开关和文件版本。
 #[tauri::command]
 pub async fn cmd_obsidian_apply_edit(

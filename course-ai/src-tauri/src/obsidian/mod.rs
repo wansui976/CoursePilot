@@ -16,6 +16,7 @@ use tokio::sync::Mutex;
 
 pub mod export;
 pub mod format;
+pub mod knowledge;
 #[cfg(test)]
 pub mod memory;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -41,6 +41,11 @@ export const obsidian = {
     contentMarkdown?: string,
   ): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
     invoke("cmd_send_notes_to_obsidian", { videoId, contentMarkdown }),
+  /** 课程知识点导出：每个知识点一篇双链笔记 + 知识地图。 */
+  exportKnowledge: (
+    courseId: string,
+  ): Promise<{ dir: string; map_path: string; created: number; updated: number; failed: [string, string][] }> =>
+    invoke("cmd_export_knowledge_to_obsidian", { courseId }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

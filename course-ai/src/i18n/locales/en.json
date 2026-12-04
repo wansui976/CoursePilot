@@ -573,7 +573,14 @@
     "updatedConcepts": "Updated {{count}} concepts and course summary.",
     "noConceptsFound": "No concepts found. Please confirm the course has transcripts.",
     "analysisCanceled": "Analysis canceled.",
-    "summaryGenerated": "Course summary generated."
+    "summaryGenerated": "Course summary generated.",
+    "exportObsidian": "Export to Obsidian",
+    "exportObsidianShort": "To Obsidian",
+    "exportObsidianTitle": "One note per knowledge point, linked to each other, to each lecture and to the exact second, plus a knowledge map",
+    "exportingObsidian": "Exporting…",
+    "exportObsidianDone": "Written to Obsidian “{{dir}}”: {{created}} created, {{updated}} updated.",
+    "exportObsidianSkipped": "Skipped: {{names}} (a note with that name wasn't made by CoursePilot, so it was left alone)",
+    "exportObsidianFailed": "Couldn't export to Obsidian: {{error}}"
   },
   "courseChat": {
     "askCourse": "Ask about this course",

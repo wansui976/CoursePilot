@@ -571,7 +571,14 @@
     "updatedConcepts": "已更新 {{count}} 个知识点和课程总结。",
     "noConceptsFound": "未发现可用知识点，请先确认课程已有文稿。",
     "analysisCanceled": "已取消分析。",
-    "summaryGenerated": "课程总结已生成。"
+    "summaryGenerated": "课程总结已生成。",
+    "exportObsidian": "导出到 Obsidian",
+    "exportObsidianShort": "导出到 Obsidian",
+    "exportObsidianTitle": "每个知识点一篇笔记，互相双链、链回各讲和视频那一秒，再加一篇知识地图",
+    "exportingObsidian": "正在导出…",
+    "exportObsidianDone": "已写进 Obsidian「{{dir}}」：新建 {{created}} 篇，更新 {{updated}} 篇。",
+    "exportObsidianSkipped": "这几篇没写：{{names}}（同名笔记不是 CoursePilot 建的，没有覆盖）",
+    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}"
   },
   "courseChat": {
     "askCourse": "向这门课程提问",

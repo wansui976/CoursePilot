@@ -126,31 +126,40 @@ pub async fn send_notes(
             WRITE_MAX_BYTES / 1024
         )));
     }
+    let created = upsert_managed(service, path, &frontmatter(meta), NOTES_HEADING, &body).await?;
+    Ok(SendResult {
+        path: path.to_string(),
+        created,
+        images_dropped,
+    })
+}
+
+/// 写一篇「CoursePilot 管一节」的笔记：不存在就新建（frontmatter + 这一节），存在就只替换这一节。
+/// 找不到这一节时不覆盖（那篇可能是用户自己的笔记，恰好同名）。返回是否新建。
+pub async fn upsert_managed(
+    service: &dyn ObsidianService,
+    path: &str,
+    frontmatter: &str,
+    heading: &str,
+    body: &str,
+) -> Result<bool, ObsidianError> {
     match service.read(path).await {
         Err(ObsidianError::NotFound(_)) => {
-            let document = format!("{}\n\n# {NOTES_HEADING}\n\n{body}\n", frontmatter(meta));
+            let document = format!("{frontmatter}\n\n# {heading}\n\n{body}\n");
             service.create(path, &document).await?;
-            Ok(SendResult {
-                path: path.to_string(),
-                created: true,
-                images_dropped,
-            })
+            Ok(true)
         }
         Ok(doc) => {
-            format::extract_section(&doc.content, NOTES_HEADING).map_err(|_| {
+            format::extract_section(&doc.content, heading).map_err(|_| {
                 ObsidianError::Message(format!(
-                    "《{path}》里找不到「# {NOTES_HEADING}」这一节，没有覆盖。把这个标题加回去再发送，\
+                    "《{path}》里找不到「# {heading}」这一节，没有覆盖。把这个标题加回去再发送，\
                      或者在设置里换一个笔记路径"
                 ))
             })?;
             service
-                .update_section(path, NOTES_HEADING, PatchOp::Replace, &body)
+                .update_section(path, heading, PatchOp::Replace, body)
                 .await?;
-            Ok(SendResult {
-                path: path.to_string(),
-                created: false,
-                images_dropped,
-            })
+            Ok(false)
         }
         Err(error) => Err(error),
     }

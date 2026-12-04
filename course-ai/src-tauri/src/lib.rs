@@ -417,6 +417,7 @@ pub fn run() {
             cmd_obsidian_undo_edit,
             cmd_obsidian_status,
             crate::commands::obsidian::cmd_send_notes_to_obsidian,
+            crate::commands::obsidian::cmd_export_knowledge_to_obsidian,
             crate::deep_link::cmd_take_deep_links,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
