@@ -13,7 +13,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
-    /// 进行中的问答请求 id → 取消标志。停止生成时置位。
+    /// Active background task ID → cancellation token. Stop requests set the token.
     pub task_cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// 串行化 CloudKit 生命周期切换，避免 stop/start 交错复活原生引擎。
     pub sync_transition: Arc<tokio::sync::Mutex<()>>,
