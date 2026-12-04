@@ -7,7 +7,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { qk } from "@/lib/queryKeys";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOptionalShell } from "@/app/shell";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
 import type { AssistantActionOutcome } from "./AssistantActionCard";
@@ -40,7 +41,7 @@ import {
   prepareAssistantImage,
   type AssistantImage,
 } from "@/lib/assistantImages";
-import { ipc } from "@/lib/ipc";
+import { ipc, type AssistantSkillRef } from "@/lib/ipc";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { isMobile, isTablet } from "@/lib/platform";
 import { formatMs } from "@/lib/time";
@@ -131,10 +132,19 @@ export function AssistantPanel({
   const [attachments, setAttachments] = useState<AssistantImage[]>([]);
   const attachmentsRef = useRef<AssistantImage[]>([]);
   attachmentsRef.current = attachments;
+  // 下一问选用的技能（「/」菜单里选的）。只在内存里，发出去就清掉。
+  const [activeSkill, setActiveSkill] = useState<AssistantSkillRef | null>(null);
+  const appShell = useOptionalShell();
+  const skillsQuery = useQuery({
+    queryKey: qk.assistantSkills(),
+    queryFn: () => ipc.assistant.skills.list(),
+    staleTime: 60_000,
+  });
+  const skills = skillsQuery.data ?? [];
   // 正在编辑重发的那一问；backup 是开始编辑前输入框里的东西，取消编辑时放回去。
   const [editing, setEditingState] = useState<{
     turnId: string;
-    backup: { input: string; attachments: AssistantImage[] };
+    backup: { input: string; attachments: AssistantImage[]; skill: AssistantSkillRef | null };
   } | null>(null);
   const editingTurnIdRef = useRef<string | null>(null);
   function setEditing(next: typeof editing) {
@@ -643,14 +653,22 @@ export function AssistantPanel({
     rememberQuestion = true,
     imagesOverride?: string[],
     modeOverride?: "socratic" | null,
+    skillOverride?: AssistantSkillRef | null,
   ) {
     const fromInput = suggestedQuestion === undefined;
     const pendingImages = fromInput ? attachmentsRef.current : [];
     const images = imagesOverride ?? pendingImages.map((image) => image.dataUrl);
-    // 只贴了图没打字时给一句默认的问法，模型和对话记录里都不会出现一条空白提问。
+    // 技能：从输入框发的用挂着的那个；重答沿用那一轮的；点建议、追问不带。
+    const requestSkill =
+      skillOverride !== undefined ? skillOverride : fromInput ? activeSkill : null;
+    // 只贴了图（或只选了技能）没打字时给一句默认的问法，模型和对话记录里都不会出现一条空白提问。
     const question =
       (suggestedQuestion ?? input).trim() ||
-      (images.length > 0 ? t("assistant.imageOnlyQuestion") : "");
+      (images.length > 0
+        ? t("assistant.imageOnlyQuestion")
+        : requestSkill
+          ? t("assistant.skills.defaultQuestion")
+          : "");
     if (!question || busy || activeRequestRef.current || actionExecutionCountRef.current > 0) return;
     // 编辑上一问后重发：和「重新回答」一样先把上下文退回那一问之前，再把那一轮换掉。
     // 不退的话模型看得见被改掉的旧问题和它的回答，改问就成了追问。
@@ -701,6 +719,7 @@ export function AssistantPanel({
       recent.reset("");
       setInput("");
       setAttachments([]);
+      setActiveSkill(null);
     } else {
       recent.reset(input);
     }
@@ -739,6 +758,7 @@ export function AssistantPanel({
           pending: true,
           context: { ...askContext },
           ...(requestMode === "socratic" ? { mode: "socratic" as const } : {}),
+          ...(requestSkill ? { skill: requestSkill } : {}),
           ...(images.length > 0 ? { images, imageCount: images.length } : {}),
         },
       ].slice(-MAX_RENDERED_TURNS),
@@ -755,7 +775,12 @@ export function AssistantPanel({
         historyAtSend,
         requestId,
         stream.onEvent,
-        { images, profileId: modelProfileId, ...(requestMode === "socratic" ? { mode: "socratic" as const } : {}) },
+        {
+          images,
+          profileId: modelProfileId,
+          ...(requestMode === "socratic" ? { mode: "socratic" as const } : {}),
+          ...(requestSkill ? { skill: requestSkill } : {}),
+        },
       );
       if (!mountedRef.current) return;
       stream.flush();
@@ -928,7 +953,8 @@ export function AssistantPanel({
     setHistory(before);
     setTurns((previous) => previous.filter((item) => item.id !== turn.id));
     // 原轮是引导模式就还按引导重答，别因为用户此刻关掉了开关而变成普通问答。
-    void send(turn.question, false, images, turn.mode ?? null);
+    // 技能同理：按那一轮记下的名字和指令重答，技能后来改了、删了都不影响。
+    void send(turn.question, false, images, turn.mode ?? null, turn.skill ?? null);
   }
 
   /**
@@ -941,9 +967,13 @@ export function AssistantPanel({
       turn.images ?? (turn.imageCount ? ((await loadTurnImages(turn.id)) ?? []) : []);
     setEditing({
       turnId: turn.id,
-      backup: { input, attachments: attachmentsRef.current },
+      backup: { input, attachments: attachmentsRef.current, skill: activeSkill },
     });
-    setInputFromUser(turn.question);
+    setActiveSkill(turn.skill ?? null);
+    // 那一问只选了技能没打字时，记录里的是默认问法：放回输入框时空着，免得改成一句真问题。
+    setInputFromUser(
+      turn.skill && turn.question === t("assistant.skills.defaultQuestion") ? "" : turn.question,
+    );
     setAttachments(images.map((dataUrl) => ({ id: crypto.randomUUID(), dataUrl })));
     focusInput();
     recent.moveCaretToEnd();
@@ -953,6 +983,7 @@ export function AssistantPanel({
     if (!editing) return;
     setInputFromUser(editing.backup.input);
     setAttachments(editing.backup.attachments);
+    setActiveSkill(editing.backup.skill);
     setEditing(null);
     focusInput();
   }
@@ -986,10 +1017,23 @@ export function AssistantPanel({
     hasVideo: Boolean(context.video_id),
     hasFinishedTurns: turns.some((turn) => !turn.pending),
     socratic,
+    skills,
     onNewConversation: startNewConversation,
     onCopyConversation: () => void copyConversation(),
     onToggleSocratic: toggleSocratic,
+    onManageSkills: appShell ? manageSkills : undefined,
   });
+
+  /** 选了一个技能：挂到输入框上方，输入框清空等用户说要处理什么（也可以直接发）。 */
+  function pickSkill(skill: AssistantSkillRef) {
+    setActiveSkill(skill);
+    setInputFromUser("");
+    focusInput();
+  }
+
+  function manageSkills() {
+    appShell?.openSettingsCategory("llm");
+  }
 
   /** 开关引导模式。只影响之后的提问；已经答完的轮次照原样显示。 */
   function toggleSocratic() {
@@ -1014,6 +1058,10 @@ export function AssistantPanel({
   }
 
   function runSlashCommand(command: SlashCommand) {
+    if (command.skill) {
+      pickSkill(command.skill);
+      return;
+    }
     if (command.action) {
       setInputFromUser("");
       command.action();
@@ -1067,6 +1115,7 @@ export function AssistantPanel({
     setInput(session.draft);
     setSocratic(session.mode === "socratic");
     setAttachments([]);
+    setActiveSkill(null);
     setEditing(null);
     recent.reset(session.draft);
     setError("");
@@ -1453,6 +1502,8 @@ export function AssistantPanel({
             context={resolvedContext}
             actionExecutionBusy={actionExecutionBusy}
             onSend={(prompt) => void send(prompt)}
+            skills={skills}
+            onPickSkill={(skill) => pickSkill({ name: skill.name, instruction: skill.instruction })}
           />
         )}
         {hiddenTurnCount > 0 && (
@@ -1543,6 +1594,11 @@ export function AssistantPanel({
           onCancelEdit={cancelEdit}
           socratic={socratic}
           onToggleSocratic={toggleSocratic}
+          skill={activeSkill}
+          onClearSkill={() => {
+            setActiveSkill(null);
+            focusInput();
+          }}
           onFindInCourse={
             context.course_id && attachments.length > 0
               ? () => useFindExplanation.getState().open(context.course_id!, attachments[0].dataUrl)

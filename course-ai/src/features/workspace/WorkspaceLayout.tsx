@@ -9,15 +9,19 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  isWideWorkbench,
+  isSideBySide,
   PLAYER_MIN_WIDTH,
+  STACKED_PANEL_MIN_HEIGHT,
+  STAGE_MIN_HEIGHT,
   STUDY_PANEL_MIN,
   STUDY_RESIZER_WIDTH,
 } from "./workbenchLayout";
+import { useStudyLayout } from "@/stores/studyLayout";
 import { BookOpenText, ChevronLeft, ChevronRight, Minimize2 } from "lucide-react";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 
 const PANEL_WIDTH_STORAGE_KEY = "course-ai-study-panel-width";
+const STAGE_HEIGHT_STORAGE_KEY = "course-ai-stage-height";
 const STUDY_PANEL_MAX = 720;
 // 学习面板最小宽度：保证核心资料页签和正文都可正常阅读。
 const STUDY_PANEL_DEFAULT = 480;
@@ -37,12 +41,22 @@ function readGlobalPanelWidth() {
   return Number.isFinite(saved) ? clampWidth(saved) : STUDY_PANEL_DEFAULT;
 }
 
-/** 面板宽度与收起状态按视频记忆；该视频没存过宽度时沿用全局最近一次的宽度。 */
+function readGlobalStageHeight(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(STAGE_HEIGHT_STORAGE_KEY);
+  if (!raw) return null;
+  const saved = Number(raw);
+  return Number.isFinite(saved) ? Math.max(STAGE_MIN_HEIGHT, saved) : null;
+}
+
+/** 面板宽度、收起状态、叠放时的视频高度按视频记忆；该视频没存过时沿用全局最近一次的值。 */
 function readVideoLayout(videoId: string) {
   const saved = readVideoResumeState(videoId);
   return {
     width: saved.studyPanelWidth != null ? clampWidth(saved.studyPanelWidth) : readGlobalPanelWidth(),
     collapsed: saved.studyPanelCollapsed ?? false,
+    stageHeight:
+      saved.stageHeight != null ? Math.max(STAGE_MIN_HEIGHT, saved.stageHeight) : readGlobalStageHeight(),
   };
 }
 
@@ -54,10 +68,11 @@ function maxPanelWidthFor(containerWidth: number) {
 }
 
 /**
- * 学习工作台的两栏布局：左播放器列、右学习面板，中间可拖分隔条。
+ * 学习工作台的布局：播放器列和学习面板，中间可拖分隔条。
  *
- * 宽屏（左右能同时放下面板下限与播放器下限）时分栏，可拖宽、可整列收起；
- * 否则上下叠放。宽度、收起状态由本组件持有并持久化，外层只给内容和可用宽度。
+ * 宽屏（左右能同时放下面板下限与播放器下限）且面板没放到下面时左右分栏（面板在右或在左，
+ * 见设置 → 外观），可拖宽、可整列收起；否则上下叠放，分隔条拖的是视频画面的高度。
+ * 宽度、高度、收起状态由本组件持有并持久化，外层只给内容和可用宽度。
  */
 export function WorkspaceLayout({
   videoId,
@@ -79,7 +94,12 @@ export function WorkspaceLayout({
   const [panelWidth, setPanelWidth] = useState(() => readVideoLayout(videoId).width);
   // 面板整体收起：专注看片时把右栏整个藏掉（不是拖到下限）。
   const [collapsedPref, setCollapsedPref] = useState(() => readVideoLayout(videoId).collapsed);
+  // 叠放时视频画面的高度上限；null 是默认（16:9 铺满宽度，面板放在下面时另有默认帽）。
+  const [stageHeight, setStageHeight] = useState(() => readVideoLayout(videoId).stageHeight);
+  const side = useStudyLayout((s) => s.side);
+  const panelLeft = side === "left";
   const [isResizing, setIsResizing] = useState(false);
+  const [isResizingStage, setIsResizingStage] = useState(false);
   // 拖动期间的实时宽度（用 ref，不触发重渲染；松手才提交到 state）。
   const liveWidthRef = useRef(panelWidth);
   // 拖拽 resize 的监听清理：中途卸载（快速切换视频/返回）时也要摘掉 window 上的监听，
@@ -92,6 +112,7 @@ export function WorkspaceLayout({
     setLayoutVideoId(videoId);
     setPanelWidth(next.width);
     setCollapsedPref(next.collapsed);
+    setStageHeight(next.stageHeight);
   }
 
   useEffect(() => () => resizeAbortRef.current?.abort(), []);
@@ -99,7 +120,8 @@ export function WorkspaceLayout({
   // 专注阅读：播放器让位、学习面板占满工作台，正文居中（参考 Apple 图书的阅读视图）。
   // 播放器只是隐藏，不卸载——正在播放的课可以继续听。不存储，是一次性的阅读状态。
   const [readingFocusPref, setReadingFocus] = useState(false);
-  const readingFocus = isWideWorkbench(shellWide, availableWidth) && readingFocusPref;
+  const sideBySide = isSideBySide(shellWide, availableWidth, side);
+  const readingFocus = sideBySide && readingFocusPref;
   useEffect(() => {
     if (!readingFocus) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -111,7 +133,7 @@ export function WorkspaceLayout({
   }, [readingFocus]);
 
   const maxWidthForLayout = maxPanelWidthFor(availableWidth);
-  const isWide = isWideWorkbench(shellWide, availableWidth);
+  const isWide = sideBySide;
   const widthForLayout = isResizing
     ? liveWidthRef.current
     : Math.min(panelWidth, maxWidthForLayout);
@@ -143,7 +165,8 @@ export function WorkspaceLayout({
     let collapseOnRelease = false;
     const apply = () => {
       raf = 0;
-      const raw = startWidth - (pendingX - startX);
+      // 面板在右：往左拖变宽；面板在左：往右拖变宽。
+      const raw = panelLeft ? startWidth + (pendingX - startX) : startWidth - (pendingX - startX);
       const next = clampWidth(raw, maxPanel);
       liveWidthRef.current = next;
       // 拖过收起阈值：面板变淡提示「松手就收起」，往回拖即恢复。
@@ -154,7 +177,10 @@ export function WorkspaceLayout({
       // 而不是每帧改 --study-panel-width：自定义属性向整棵工作台子树继承，每帧一写
       // 会让全量文稿 DOM（数千节点）做样式重算——文稿打开时拖动卡顿的来源；
       // contain 只隔离布局/绘制，挡不住继承失效。内联属性只失效 .ca-wb 自身样式。
-      wb?.style.setProperty("grid-template-columns", `minmax(0, 1fr) 1px ${next}px`);
+      wb?.style.setProperty(
+        "grid-template-columns",
+        panelLeft ? `${next}px 1px minmax(0, 1fr)` : `minmax(0, 1fr) 1px ${next}px`,
+      );
     };
     const onMove = (move: PointerEvent) => {
       pendingX = move.clientX;
@@ -206,8 +232,10 @@ export function WorkspaceLayout({
     const step = event.shiftKey ? 72 : 24;
     let next: number | null = null;
 
-    if (event.key === "ArrowLeft") next = liveWidthRef.current + step;
-    else if (event.key === "ArrowRight") next = liveWidthRef.current - step;
+    const grow = panelLeft ? "ArrowRight" : "ArrowLeft";
+    const shrink = panelLeft ? "ArrowLeft" : "ArrowRight";
+    if (event.key === grow) next = liveWidthRef.current + step;
+    else if (event.key === shrink) next = liveWidthRef.current - step;
     else if (event.key === "Home") next = STUDY_PANEL_MIN;
     else if (event.key === "End") next = maxPanelWidthFor(container?.clientWidth ?? 0);
     else if (event.key === "Enter") next = STUDY_PANEL_DEFAULT;
@@ -215,6 +243,89 @@ export function WorkspaceLayout({
     if (next == null) return;
     event.preventDefault();
     commitWidth(next, container);
+  }
+
+  function persistStageHeight(height: number | null) {
+    try {
+      if (height == null) window.localStorage.removeItem(STAGE_HEIGHT_STORAGE_KEY);
+      else window.localStorage.setItem(STAGE_HEIGHT_STORAGE_KEY, String(height));
+    } catch {
+      // 存不下就只在这次会话里生效。
+    }
+    writeVideoResumeState(videoId, { stageHeight: height });
+  }
+
+  /** 叠放时视频画面能拖到的范围：最高是 16:9 铺满宽度，且给面板留下 STACKED_PANEL_MIN_HEIGHT。 */
+  function stageBounds(wb: HTMLElement | null) {
+    const stage = wb?.querySelector<HTMLElement>(".ca-player-col .ca-stage") ?? null;
+    const playerCol = wb?.querySelector<HTMLElement>(".ca-player-col") ?? null;
+    const current = stage?.getBoundingClientRect().height ?? 0;
+    const natural = (stage?.clientWidth ?? 0) * (9 / 16);
+    // 播放器列里画面以外的部分（标题行、下载条等）也占高度。
+    const chrome = Math.max(0, (playerCol?.getBoundingClientRect().height ?? 0) - current);
+    const room = (wb?.clientHeight ?? 0) - chrome - STACKED_PANEL_MIN_HEIGHT;
+    const max = Math.max(STAGE_MIN_HEIGHT, Math.min(natural || Infinity, room > 0 ? room : Infinity));
+    return { stage, current, max: Number.isFinite(max) ? max : Math.max(STAGE_MIN_HEIGHT, current) };
+  }
+
+  function commitStageHeight(height: number | null, wb: HTMLElement | null) {
+    const next = height == null ? null : Math.round(height);
+    setStageHeight(next);
+    // 先写稳态变量再交给 React：和拖宽一样，提交先后无关、不闪。
+    if (next == null) wb?.style.removeProperty("--stage-max-h");
+    else wb?.style.setProperty("--stage-max-h", `${next}px`);
+    persistStageHeight(next);
+  }
+
+  function beginStageResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const wb = event.currentTarget.parentElement as HTMLElement | null;
+    const { stage, current, max } = stageBounds(wb);
+    if (!stage) return;
+    const startY = event.clientY;
+    const startHeight = current;
+    let live = startHeight;
+    let raf = 0;
+    let pendingY = startY;
+    setIsResizingStage(true);
+    // 拖动期间只改画面这一个元素的内联上限：不写继承型变量，不让整棵工作台重算样式。
+    const apply = () => {
+      raf = 0;
+      live = Math.min(max, Math.max(STAGE_MIN_HEIGHT, startHeight + (pendingY - startY)));
+      stage.style.maxHeight = `${live}px`;
+    };
+    const onMove = (move: PointerEvent) => {
+      pendingY = move.clientY;
+      if (!raf) raf = requestAnimationFrame(apply);
+    };
+    const onUp = () => {
+      if (raf) cancelAnimationFrame(raf);
+      setIsResizingStage(false);
+      commitStageHeight(live, wb);
+      stage.style.removeProperty("max-height");
+      resizeAbortRef.current?.abort();
+      resizeAbortRef.current = null;
+    };
+    resizeAbortRef.current?.abort();
+    const controller = new AbortController();
+    resizeAbortRef.current = controller;
+    window.addEventListener("pointermove", onMove, { signal: controller.signal });
+    window.addEventListener("pointerup", onUp, { signal: controller.signal });
+  }
+
+  function resizeStageFromKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const wb = event.currentTarget.parentElement as HTMLElement | null;
+    const { current, max } = stageBounds(wb);
+    const step = event.shiftKey ? 72 : 24;
+    let next: number | null | undefined;
+    if (event.key === "ArrowUp") next = current - step;
+    else if (event.key === "ArrowDown") next = current + step;
+    else if (event.key === "Home") next = STAGE_MIN_HEIGHT;
+    else if (event.key === "End") next = max;
+    else if (event.key === "Enter") next = null;
+    if (next === undefined) return;
+    event.preventDefault();
+    commitStageHeight(next == null ? null : Math.min(max, Math.max(STAGE_MIN_HEIGHT, next)), wb);
   }
 
   // 面板收起/展开：收起时右栏整体隐藏（不占宽度），展开恢复上次宽度。
@@ -227,16 +338,34 @@ export function WorkspaceLayout({
     <div
       aria-label={t("home.workbenchLayout")}
       data-layout={isWide ? "wide" : "stacked"}
+      data-panel-side={isWide ? (panelLeft ? "left" : undefined) : side === "bottom" ? "bottom" : undefined}
+      data-stage-capped={!isWide && stageHeight != null ? "" : undefined}
       data-panel-collapsed={collapsed ? "" : undefined}
       data-reading-focus={readingFocus ? "" : undefined}
       className={`ca-wb ${isResizing ? "is-resizing-panel" : ""}`}
       style={
         isWide
           ? ({ "--study-panel-width": `${collapsed ? 0 : widthForLayout}px` } as CSSProperties)
-          : undefined
+          : stageHeight != null
+            ? ({ "--stage-max-h": `${stageHeight}px` } as CSSProperties)
+            : undefined
       }
     >
       {player}
+      {!isWide && (
+        <div
+          role="separator"
+          aria-label={t("home.resizeStage")}
+          aria-orientation="horizontal"
+          tabIndex={0}
+          title={t("home.resizeStageHint")}
+          className={`ca-resizer ca-resizer-row ${isResizingStage ? "is-resizing" : ""}`}
+          onPointerDown={beginStageResize}
+          // 双击：视频回到默认高度。
+          onDoubleClick={(event) => commitStageHeight(null, event.currentTarget.parentElement)}
+          onKeyDown={resizeStageFromKeyboard}
+        />
+      )}
       {isWide && !collapsed && (
         <div
           role="separator"
@@ -295,8 +424,9 @@ export function WorkspaceLayout({
                 title={collapsed ? t("home.expandStudyPanel") : t("home.collapseStudyPanel")}
                 className="ca-wb-tool ca-touch-44"
               >
-                {/* 学习面板在右边：收起是往右推（>），展开是拉回来（<）。与左侧栏同一套箭头。 */}
-                {collapsed ? (
+                {/* 学习面板在右边：收起是往右推（>），展开是拉回来（<）。与左侧栏同一套箭头。
+                    面板放在左边时反过来。 */}
+                {collapsed !== panelLeft ? (
                   <ChevronLeft aria-hidden="true" className="h-[18px] w-[18px]" />
                 ) : (
                   <ChevronRight aria-hidden="true" className="h-[18px] w-[18px]" />

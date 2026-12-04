@@ -7,6 +7,15 @@
  * 不能引用模块作用域里的任何东西。未处理的命令记在 window.__unknownCmds。
  */
 export function installMockIpc({ theme, safeArea }) {
+  function readShotSkills() {
+    const saved = localStorage.getItem("__shot-skills-data");
+    if (saved) return JSON.parse(saved);
+    if (localStorage.getItem("__shot-skills") !== "1") return [];
+    return [
+      { id: "s1", name: "费曼", instruction: "用费曼学习法讲给我听：先打一个生活里的比方，再讲准确的定义，最后指出最容易误解的一点。不要堆术语。", created_at: 1, updated_at: 1 },
+      { id: "s2", name: "考前速记", instruction: "整理成考前速记清单：只留必须记住的定义、公式和结论，每条一行。", created_at: 2, updated_at: 2 },
+    ];
+  }
   // 模拟真机安全区：iOS 上页面读 env()（浏览器里恒为 0），直接写 --native-inset-*；
   // Android 上页面会经 system_bar_insets 重取一遍，下面的 handler 返回同一组值。
   if (safeArea) {
@@ -48,6 +57,18 @@ export function installMockIpc({ theme, safeArea }) {
     "05 过拟合、正则化与偏差方差", "06 神经网络入门", "07 反向传播推导", "08 卷积神经网络", "09 注意力机制与 Transformer",
   ];
   const statuses = ["done", "done", "done", "done", "done", "done", "processing", "done", "pending"];
+  // __shot-huge：性能测量用的大课（tools/ui-shots/perf.mjs）——第一门课 400 讲、每讲 1500 句文稿。
+  const huge = (() => {
+    try {
+      return localStorage.getItem("__shot-huge") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  if (huge) {
+    for (let i = titles.length; i < 400; i += 1) titles.push(`${String(i + 1).padStart(3, "0")} 第 ${i + 1} 讲 专题复习`);
+    for (let i = statuses.length; i < 400; i += 1) statuses.push("done");
+  }
   const videos = titles.map((title, i) => ({
     id: `v${i + 1}`, course_id: "c1", title: `${title}.mp4`, source_type: "local", source_uri: null,
     file_path: `/Courses/ML/${title}.mp4`, duration_ms: (18 + i * 4) * 60_000 + 23_000, width: 1920, height: 1080,
@@ -132,7 +153,7 @@ export function installMockIpc({ theme, safeArea }) {
     "接下来看随机梯度下降：每次只用一个小批量估计梯度。",
   ];
   // 覆盖整集（第 3 集 26:23，每句 15 秒）：续播落在中后段时也有字幕可显示。
-  const transcript = Array.from({ length: 106 }, (_, k) => ({
+  const transcript = Array.from({ length: huge ? 1500 : 106 }, (_, k) => ({
     id: k, video_id: "v3", segment_idx: k, start_ms: k * 15_000, end_ms: k * 15_000 + 14_000, text: lines[k % lines.length],
   }));
   const chapters = [
@@ -343,14 +364,29 @@ export function installMockIpc({ theme, safeArea }) {
       { path: "/Users/demo/Movies/bilibili/课堂录屏 第7周.mp4", name: "课堂录屏 第7周.mp4" },
     ],
     // 助手：回放一条完整回答。__shot-guided 时回一段引导模式的回答（带结构块）。
-    cmd_assistant_ask: ({ requestId, query }) => {
+    // —— 助手技能：设 __shot-skills 时预置两个，增删改存在 localStorage 里 ——
+    cmd_assistant_skills: () => readShotSkills(),
+    cmd_save_assistant_skill: ({ id, name, instruction }) => {
+      const list = readShotSkills();
+      const skill = { id: id ?? `s${list.length + 1}`, name, instruction, created_at: now, updated_at: now };
+      const next = id ? list.map((one) => (one.id === id ? skill : one)) : [...list, skill];
+      localStorage.setItem("__shot-skills-data", JSON.stringify(next));
+      return skill;
+    },
+    cmd_delete_assistant_skill: ({ id }) => {
+      localStorage.setItem("__shot-skills-data", JSON.stringify(readShotSkills().filter((one) => one.id !== id)));
+      return null;
+    },
+    cmd_assistant_ask: ({ requestId, query, skill }) => {
       // __shot-no-llm：没配大模型，提问直接被命令拒掉（失败的一轮给「去设置」）。
       if (localStorage.getItem("__shot-no-llm") === "1") {
         throw new Error("尚未配置可用的大模型（设置 → 大模型）");
       }
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
-      const answer = guided
+      const answer = skill
+        ? "先打个比方：你蒙着眼下山，只能用脚探一探哪边更陡，然后朝那边迈一小步——这就是**梯度下降**。[03:00]\n\n准确地说：每一步把参数往负梯度方向挪一点，挪多远由学习率决定。\n\n最容易误解的一点：梯度指向的是**上坡**最陡的方向，所以要取负号往下走。"
+        : guided
         ? query.includes("远")
           ? '对，步子迈得太远就会越过谷底，到了另一侧又往回迈——于是来回震荡。\n\n```socratic\n{"done":true,"summary":["步长 = 学习率 × 梯度，学习率大步子就大","步子太大会越过谷底，在两侧来回跳","所以损失曲线震荡甚至发散"],"answer":"学习率过大时更新步长过大，参数在最优点两侧来回跳，损失震荡或发散。"}\n```'
           : '先别急着记结论。想一想：每一步更新时，参数挪动的距离由什么决定？学习率很大的时候，这一步会迈多远？可以回看 [07:10] 老师画的那张图。\n\n```socratic\n{"step":1,"total":3,"options":["迈得很远","迈得很近","和学习率无关"],"hints":["更新公式：新参数 = 旧参数 − 学习率 × 梯度","把损失曲线想成一个山谷，步子太大会怎样？"],"answer":"步长和学习率成正比，学习率大，一步就迈得很远。","done":false}\n```'
@@ -518,6 +554,16 @@ export function installMockIpc({ theme, safeArea }) {
       videos.sort((a, b) => a.order_index - b.order_index);
     },
     // 搜索：标题子串 + 一条写死的笔记命中 + 两条文稿命中（演示「也搜文稿」打开后的样子）。
+    // 命令面板的全局搜索：借课程搜索的假数据，带上课程名。
+    cmd_search_all: ({ query }) => {
+      if ([...query.trim()].length < 2) return [];
+      const course = courses[0];
+      return handlers.cmd_search_course({ courseId: course.id, folderId: null, query }).hits.map((hit) => ({
+        ...hit,
+        course_id: course.id,
+        course_name: course.name,
+      }));
+    },
     cmd_search_course: ({ courseId, folderId, query }) => {
       if (courseId !== "c1") return { hits: [], transcripts_included: true };
       const scope = (video) => !folderId || !withFolders() || video.folder_id === folderId;
@@ -638,7 +684,29 @@ export function installMockIpc({ theme, safeArea }) {
       indexed: 63,
       total: 78,
       progress: { running: true, pending: 15, done: 4, currentTitle: "04 逻辑回归与分类.mp4", lastError: null },
+      rerankProfile: null,
+      rerankModel: null,
     }),
+    // __shot-chaoxing-login：还没登录超星（导入对话框停在登录那一步）。
+    cmd_chaoxing_status: () => ({ loggedIn: localStorage.getItem("__shot-chaoxing-login") !== "1" }),
+    cmd_chaoxing_courses: () => [
+      { courseId: "1", clazzId: "11", cpi: "9", title: "机器学习（2026 春）", teacher: "张华 · 计算机学院" },
+      { courseId: "2", clazzId: "22", cpi: "9", title: "高等数学 A（下）", teacher: "李明" },
+      { courseId: "3", clazzId: "33", cpi: "9", title: "大学物理实验——力学与热学部分的数据处理方法", teacher: "物理实验中心" },
+    ],
+    cmd_chaoxing_course_videos: () => {
+      const v = (id, title, chapter) => ({ url: `https://mooc1.chaoxing.com/ananas/status/${id}`, objectId: id, title, chapter });
+      return [
+        v("a1", "1.1 课程介绍", "第一章 绪论"),
+        v("a2", "1.2 什么是机器学习", "第一章 绪论"),
+        v("a3", "1.3 基本术语与假设空间", "第一章 绪论"),
+        v("b1", "2.1 经验误差与过拟合", "第二章 模型评估与选择"),
+        v("b2", "2.2 评估方法（1）", "第二章 模型评估与选择"),
+        v("b3", "2.2 评估方法（2）", "第二章 模型评估与选择"),
+        v("c1", "3.1 线性回归", "第三章 线性模型"),
+        v("c2", "3.2 对数几率回归", "第三章 线性模型"),
+      ];
+    },
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: () => null,
     cmd_remote_stream_problem: () => null,

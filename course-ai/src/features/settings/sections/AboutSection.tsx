@@ -14,13 +14,15 @@ import {
 import { Group, Row } from "@/features/settings/primitives";
 import { useTours } from "@/stores/tours";
 
+const SPONSOR_URL = "https://afdian.com/a/wansui976";
+
 type CheckState =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "done"; result: UpdateCheck }
   | { kind: "failed"; error: unknown };
 
-/** 关于：当前版本、手动检查更新、自动检查的开关。 */
+/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导和爱发电链接。 */
 export function AboutSection() {
   const { t, i18n } = useTranslation();
   const running = useRunningVersion();
@@ -106,6 +108,15 @@ export function AboutSection() {
           }}
         >
           {t("settings.about.tourReset")}
+        </Button>
+      </Row>
+      <Row
+        label={t("settings.about.sponsor")}
+        hint={t("settings.about.sponsorHint")}
+        layout="inline"
+      >
+        <Button variant="outline" size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
+          {t("settings.about.sponsorOpen")}
         </Button>
       </Row>
     </Group>
