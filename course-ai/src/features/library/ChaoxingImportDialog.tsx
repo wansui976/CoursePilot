@@ -264,7 +264,7 @@ export function ChaoxingImportDialog({
                 placeholder="fid=…; _uid=…; UID=…; vc3=…"
                 rows={4}
                 spellCheck={false}
-                className={`${FIELD} font-[var(--font-mono)] text-xs`}
+                className={`${FIELD} font-[family-name:var(--font-mono)] text-xs`}
                 value={cookies}
                 onChange={(event) => setCookies(event.target.value)}
               />
@@ -319,7 +319,7 @@ export function ChaoxingImportDialog({
                     className="ca-touch-44 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--surface-card-hover)]"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-[var(--font-display)] text-sm text-[var(--text-strong)]">
+                      <span className="block truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
                         {one.title}
                       </span>
                       {one.teacher && (
@@ -351,7 +351,7 @@ export function ChaoxingImportDialog({
 
       {step === "confirm" && course && (
         <>
-          <p className="mb-2 flex-none truncate font-[var(--font-display)] text-sm text-[var(--text-strong)]">
+          <p className="mb-2 flex-none truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
             {course.title}
           </p>
           {videos.length === 0 ? (
@@ -366,7 +366,7 @@ export function ChaoxingImportDialog({
                 >
                   {allSelected ? t("playlistImport.deselectAll") : t("playlistImport.selectAll")}
                 </Button>
-                <span className="font-[var(--font-mono)] text-xs text-[var(--text-muted)]">
+                <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
                   {t("playlistImport.selected", { selected: selected.size, total: videos.length })}
                 </span>
               </div>
