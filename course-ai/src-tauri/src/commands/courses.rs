@@ -619,6 +619,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shared_task_registration_is_idempotent_and_raii_cleaned() {
+        use std::sync::atomic::Ordering;
+        let state = AppState::new(fresh_db().await);
+
+        let first = state.register_task_if_free("workflow:video-1:notes").unwrap();
+        let cancel = first.cancel_token();
+        assert!(state.register_task_if_free("workflow:video-1:notes").is_none());
+
+        state.cancel("workflow:video-1:notes");
+        assert!(cancel.load(Ordering::SeqCst));
+
+        drop(first);
+        let next = state.register_task_if_free("workflow:video-1:notes");
+        assert!(next.is_some());
+    }
+
+    #[tokio::test]
     async fn stale_request_cannot_unregister_new_cancel_flag() {
         use std::sync::atomic::Ordering;
         let state = AppState::new(fresh_db().await);
