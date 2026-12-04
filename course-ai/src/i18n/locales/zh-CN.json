@@ -1218,7 +1218,10 @@
       "tour": "新手引导",
       "tourHint": "各页面的功能提示看过一次就不再出现，可以在这里让它们重新显示。",
       "tourReset": "重新显示",
-      "tourResetDone": "已重置，打开对应页面时会再出现"
+      "tourResetDone": "已重置，打开对应页面时会再出现",
+      "sponsor": "支持作者",
+      "sponsorHint": "CoursePilot 免费开源。觉得有用的话，可以在爱发电请作者喝杯咖啡。",
+      "sponsorOpen": "去爱发电"
     },
     "quiz": {
       "title": "出题",
