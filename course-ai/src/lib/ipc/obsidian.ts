@@ -4,6 +4,7 @@ import type {
   ObsidianConfig,
   ObsidianConfigView,
   ObsidianTestResult,
+  ObsidianUndo,
 } from "@/lib/types";
 
 /** Obsidian MCP 设置与确认写入。API Key 走通用凭证接口，永远不回读。 */
@@ -23,6 +24,14 @@ export const obsidian = {
     baseHash?: string | null;
   }): Promise<ObsidianApplyResult> =>
     invoke("cmd_obsidian_apply_edit", args),
+  /** 撤销一次小节修改；写入之后笔记又被改过时后端会拒绝。 */
+  undoEdit: (undo: ObsidianUndo): Promise<void> =>
+    invoke("cmd_obsidian_undo_edit", {
+      path: undo.path,
+      heading: undo.heading,
+      previous: undo.previous,
+      afterHash: undo.after_hash,
+    }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

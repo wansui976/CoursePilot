@@ -3,8 +3,8 @@
 use crate::commands::courses::AppState;
 use crate::error::{AppError, AppResult};
 use crate::obsidian::{
-    format, load_config, save_config, ObsidianConfig, ObsidianManager, ObsidianTestResult, PatchOp,
-    TOKEN_SECRET, WRITE_MAX_BYTES,
+    format, load_config, save_config, ObsidianConfig, ObsidianManager, ObsidianService,
+    ObsidianTestResult, PatchOp, TOKEN_SECRET, WRITE_MAX_BYTES,
 };
 use serde::Serialize;
 use tauri::State;
@@ -23,6 +23,35 @@ pub struct ObsidianApplyResult {
     pub operation: String,
     pub heading: Option<String>,
     pub message: String,
+    /// 按标题改小节后可以撤销：带上改前这一节的全文和改后整篇的指纹。新建没有（不能删笔记）。
+    pub undo: Option<ObsidianUndo>,
+}
+
+/// 撤销一次小节修改所需的全部信息。
+#[derive(Debug, Serialize)]
+pub struct ObsidianUndo {
+    pub path: String,
+    pub heading: String,
+    /// 改之前这一节的全文（不截断）。
+    pub previous: String,
+    /// 写完之后整篇的 sha256：撤销前核对，期间又被改过就不撤，免得把别人的改动一起抹掉。
+    pub after_hash: String,
+}
+
+/// 校验写入开关、路径和可写目录；写入和撤销共用。
+async fn checked_write_target(state: &AppState, path: &str) -> AppResult<String> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let path = format::validate_note_path(path)
+        .map_err(|error| AppError::Other(format!("笔记路径不合法：{error}")))?;
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+    Ok(path)
 }
 
 /// 读取配置（含「是否已保存 API Key」）。移动端也返回默认值，界面自己隐藏入口。
@@ -69,18 +98,7 @@ pub async fn cmd_obsidian_apply_edit(
     content: String,
     base_hash: Option<String>,
 ) -> AppResult<ObsidianApplyResult> {
-    let config = load_config(&state.db).await?;
-    config.validate()?;
-    if !config.write_enabled {
-        return Err(AppError::Other(
-            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
-        ));
-    }
-
-    let path = format::validate_note_path(&path)
-        .map_err(|error| AppError::Other(format!("笔记路径不合法：{error}")))?;
-    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
-    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+    let path = checked_write_target(&state, &path).await?;
 
     if content.len() > WRITE_MAX_BYTES {
         return Err(AppError::Other(format!(
@@ -91,6 +109,26 @@ pub async fn cmd_obsidian_apply_edit(
     }
 
     let service = state.obsidian.service(&state.db).await?;
+    apply_edit_with(
+        service.as_ref(),
+        path,
+        &operation,
+        heading,
+        &content,
+        base_hash,
+    )
+    .await
+}
+
+/// 写入的核心（配置、路径已校验过）：新建前确认不存在；改小节前核对版本，写完留撤销信息。
+pub(crate) async fn apply_edit_with(
+    service: &dyn ObsidianService,
+    path: String,
+    operation: &str,
+    heading: Option<String>,
+    content: &str,
+    base_hash: Option<String>,
+) -> AppResult<ObsidianApplyResult> {
     let heading = heading
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
@@ -110,16 +148,17 @@ pub async fn cmd_obsidian_apply_edit(
             Err(crate::obsidian::ObsidianError::NotFound(_)) => {}
             Err(error) => return Err(error.into()),
         }
-        service.create(&path, &content).await?;
+        service.create(&path, content).await?;
         return Ok(ObsidianApplyResult {
             path,
             operation: "create".into(),
             heading: None,
             message: "已在 Obsidian 新建笔记".into(),
+            undo: None,
         });
     }
 
-    let op = PatchOp::parse(&operation)?;
+    let op = PatchOp::parse(operation)?;
     let Some(heading) = heading else {
         return Err(AppError::Other("按标题修改必须指定 heading".into()));
     };
@@ -134,16 +173,156 @@ pub async fn cmd_obsidian_apply_edit(
     if format::sha256_hex(&current.content) != base_hash {
         return Err(crate::obsidian::ObsidianError::Stale.into());
     }
-    format::extract_section(&current.content, &heading)
+    let (previous, _) = format::extract_section(&current.content, &heading)
         .map_err(|error| AppError::Other(error.to_string()))?;
 
-    service
-        .update_section(&path, &heading, op, &content)
-        .await?;
+    service.update_section(&path, &heading, op, content).await?;
+    // 写完再读一次记下指纹：撤销时据此判断期间有没有别人改过。读不到就不给撤销，写入照样算成功。
+    let undo = match service.read(&path).await {
+        Ok(after) => Some(ObsidianUndo {
+            path: path.clone(),
+            heading: heading.clone(),
+            previous,
+            after_hash: format::sha256_hex(&after.content),
+        }),
+        Err(_) => None,
+    };
     Ok(ObsidianApplyResult {
         path,
         operation: op.as_mcp_operation().into(),
         heading: Some(heading.clone()),
         message: format!("已{}：{}", op.label_zh(), heading),
+        undo,
     })
+}
+
+/// 撤销一次小节修改：把这一节换回改前的全文。写完之后笔记又被改过（指纹对不上）就拒绝。
+#[tauri::command]
+pub async fn cmd_obsidian_undo_edit(
+    state: State<'_, AppState>,
+    path: String,
+    heading: String,
+    previous: String,
+    after_hash: String,
+) -> AppResult<()> {
+    let path = checked_write_target(&state, &path).await?;
+    if previous.len() > WRITE_MAX_BYTES {
+        return Err(AppError::Other(
+            "要恢复的内容太长，请在 Obsidian 里手动改回".into(),
+        ));
+    }
+    let service = state.obsidian.service(&state.db).await?;
+    undo_edit_with(service.as_ref(), &path, &heading, &previous, &after_hash).await
+}
+
+/// 撤销的核心：指纹对得上才把这一节换回原文。
+pub(crate) async fn undo_edit_with(
+    service: &dyn ObsidianService,
+    path: &str,
+    heading: &str,
+    previous: &str,
+    after_hash: &str,
+) -> AppResult<()> {
+    let current = service.read(path).await?;
+    if format::sha256_hex(&current.content) != after_hash {
+        return Err(AppError::Permanent(
+            "这篇笔记在写入之后又被改过，为了不抹掉那些改动没有撤销；请在 Obsidian 里手动改回"
+                .into(),
+        ));
+    }
+    format::extract_section(&current.content, heading)
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    service
+        .update_section(path, heading, PatchOp::Replace, previous)
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::obsidian::memory::MemoryVault;
+
+    const NOTE: &str = "# 线代\n\n## 特征值\n旧的定义\n\n## 对角化\n别的";
+
+    #[tokio::test]
+    async fn a_section_edit_can_be_undone() {
+        let vault = MemoryVault::with(&[("数学/线代.md", NOTE)]);
+        let result = apply_edit_with(
+            &vault,
+            "数学/线代.md".into(),
+            "replace",
+            Some("特征值".into()),
+            "新的定义",
+            Some(format::sha256_hex(NOTE)),
+        )
+        .await
+        .unwrap();
+        assert!(vault.get("数学/线代.md").unwrap().contains("新的定义"));
+        let undo = result.undo.expect("改小节应该能撤销");
+        assert_eq!(undo.previous, "旧的定义");
+
+        undo_edit_with(
+            &vault,
+            &undo.path,
+            &undo.heading,
+            &undo.previous,
+            &undo.after_hash,
+        )
+        .await
+        .unwrap();
+        let restored = vault.get("数学/线代.md").unwrap();
+        assert!(restored.contains("旧的定义"));
+        assert!(!restored.contains("新的定义"));
+        assert!(restored.contains("## 对角化\n别的"));
+    }
+
+    #[tokio::test]
+    async fn undo_refuses_when_the_note_changed_after_the_write() {
+        let vault = MemoryVault::with(&[("数学/线代.md", NOTE)]);
+        let result = apply_edit_with(
+            &vault,
+            "数学/线代.md".into(),
+            "append",
+            Some("特征值".into()),
+            "补充",
+            Some(format::sha256_hex(NOTE)),
+        )
+        .await
+        .unwrap();
+        let undo = result.undo.unwrap();
+        // 写入之后用户又在 Obsidian 里改了别处。
+        let edited = vault
+            .get("数学/线代.md")
+            .unwrap()
+            .replace("别的", "用户后来写的");
+        vault.set("数学/线代.md", &edited);
+        let error = undo_edit_with(
+            &vault,
+            &undo.path,
+            &undo.heading,
+            &undo.previous,
+            &undo.after_hash,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("又被改过"), "{error}");
+        assert!(vault.get("数学/线代.md").unwrap().contains("用户后来写的"));
+    }
+
+    #[tokio::test]
+    async fn creating_a_note_has_no_undo_and_never_overwrites() {
+        let vault = MemoryVault::with(&[("a.md", "已有")]);
+        let created = apply_edit_with(&vault, "b.md".into(), "create", None, "新笔记", None)
+            .await
+            .unwrap();
+        assert!(created.undo.is_none());
+        assert_eq!(vault.get("b.md").as_deref(), Some("新笔记"));
+        assert!(
+            apply_edit_with(&vault, "a.md".into(), "create", None, "覆盖", None)
+                .await
+                .is_err()
+        );
+        assert_eq!(vault.get("a.md").as_deref(), Some("已有"));
+    }
 }

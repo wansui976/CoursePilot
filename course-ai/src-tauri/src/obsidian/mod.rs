@@ -15,6 +15,8 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub mod format;
+#[cfg(test)]
+pub mod memory;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod presets;
 

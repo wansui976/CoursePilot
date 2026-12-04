@@ -1698,7 +1698,10 @@
     "obsidianHideChanges": "Hide changes",
     "obsidianChangesLabel": "This section before / after",
     "diffAdded": "added",
-    "diffRemoved": "removed"
+    "diffRemoved": "removed",
+    "obsidianUndo": "Undo",
+    "obsidianUndoing": "Undoing…",
+    "obsidianUndone": "· Undone — the section is back as it was"
   },
   "import": {
     "title": "Import",

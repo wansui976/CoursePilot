@@ -548,7 +548,11 @@ impl VideoVectors {
     /// 大约占多少内存（向量 + 块文本）。
     fn bytes(&self) -> usize {
         self.matrix.len() * std::mem::size_of::<f32>()
-            + self.chunks.iter().map(|chunk| chunk.text.len()).sum::<usize>()
+            + self
+                .chunks
+                .iter()
+                .map(|chunk| chunk.text.len())
+                .sum::<usize>()
     }
 }
 
@@ -1447,6 +1451,13 @@ mod tests {
         assert!(cache.get(&key("a")).is_some() && cache.get(&key("d")).is_some());
         cache.retain(|(name, _)| name != "a");
         assert!(cache.get(&key("a")).is_none());
-        assert_eq!(cache.bytes, cache.entries.values().map(|(v, _)| v.bytes()).sum::<usize>());
+        assert_eq!(
+            cache.bytes,
+            cache
+                .entries
+                .values()
+                .map(|(v, _)| v.bytes())
+                .sum::<usize>()
+        );
     }
 }

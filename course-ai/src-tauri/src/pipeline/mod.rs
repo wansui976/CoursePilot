@@ -318,7 +318,8 @@ async fn asr_ready_with_models(db: &crate::db::Db, models_root: &Path) -> bool {
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| DEFAULT_LOCAL_MODEL.into());
-            let lang = whisper_language_or_default(setting(db, "asr_language").await.ok().flatten());
+            let lang =
+                whisper_language_or_default(setting(db, "asr_language").await.ok().flatten());
             select_local_model(models_root, &model_id, &lang).is_some()
         }
         AsrBackend::Volcengine => {

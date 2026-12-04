@@ -526,6 +526,16 @@ export interface ObsidianApplyResult {
   operation: string;
   heading?: string | null;
   message: string;
+  /** 改小节后可以撤销；新建没有（不能删笔记）。 */
+  undo?: ObsidianUndo | null;
+}
+
+/** 撤销一次小节修改：改前这一节的全文，以及写完后整篇的指纹（期间又被改过就不撤）。 */
+export interface ObsidianUndo {
+  path: string;
+  heading: string;
+  previous: string;
+  after_hash: string;
 }
 
 export type AgentStopReason =

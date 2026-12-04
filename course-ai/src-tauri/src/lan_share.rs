@@ -1579,7 +1579,11 @@ mod tests {
         let fresh = download_video(&db, &phone_root, &video_id, &|_, _| {})
             .await
             .unwrap();
-        assert_eq!(std::fs::read(&fresh).unwrap(), b"0123456789abcdef", "不拼别的文件的半截");
+        assert_eq!(
+            std::fs::read(&fresh).unwrap(),
+            b"0123456789abcdef",
+            "不拼别的文件的半截"
+        );
         std::fs::remove_file(&fresh).unwrap();
         sqlx::query("UPDATE videos SET file_path=? WHERE id=?")
             .bind(&pc_file)

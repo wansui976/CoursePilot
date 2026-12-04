@@ -47,7 +47,7 @@ const { confirmMock, mockIpc, platformMock } = vi.hoisted(() => ({
     },
     pipeline: { process: vi.fn(), asrReady: vi.fn(async () => true) },
     srs: { addCard: vi.fn() },
-    obsidian: { applyEdit: vi.fn() },
+    obsidian: { applyEdit: vi.fn(), undoEdit: vi.fn() },
     ai: {
       getProfiles: vi.fn().mockResolvedValue([]),
       hasApiKey: vi.fn().mockResolvedValue(false),
@@ -1890,7 +1890,9 @@ describe("AssistantPanel", () => {
       operation: "replace",
       heading: "核心原理",
       message: "已替换小节：核心原理",
+      undo: { path: "资料分析/假设分配法.md", heading: "核心原理", previous: "- 旧的一条", after_hash: "h2" },
     });
+    mockIpc.obsidian.undoEdit.mockResolvedValueOnce(undefined);
     mockIpc.assistant.ask.mockResolvedValueOnce(
       reply({
         actions: [
@@ -1935,6 +1937,17 @@ describe("AssistantPanel", () => {
         baseHash: "hash-1",
       }),
     );
+    // 写完能撤销：把那一节换回改前的样子。
+    fireEvent.click(await screen.findByRole("button", { name: "撤销" }));
+    await waitFor(() =>
+      expect(mockIpc.obsidian.undoEdit).toHaveBeenCalledWith({
+        path: "资料分析/假设分配法.md",
+        heading: "核心原理",
+        previous: "- 旧的一条",
+        after_hash: "h2",
+      }),
+    );
+    expect(await screen.findByText(/已撤销/)).toBeInTheDocument();
   });
 
   it("复习卡提案先给题面和答案，点了才加进复习", async () => {

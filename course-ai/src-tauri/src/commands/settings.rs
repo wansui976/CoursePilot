@@ -43,11 +43,7 @@ fn reject_secret_key(key: &str) -> AppResult<()> {
 ///
 /// `obsidian_config` 同理：里面的 MCP 地址一变，`secret_obsidian_token` 就会被发到
 /// 另一台主机，所以只能走 `cmd_save_obsidian_config`。
-const WRITE_PROTECTED_KEYS: &[&str] = &[
-    "llm_profiles",
-    "llm_task_routing",
-    "obsidian_config",
-];
+const WRITE_PROTECTED_KEYS: &[&str] = &["llm_profiles", "llm_task_routing", "obsidian_config"];
 
 fn reject_protected_write(key: &str) -> AppResult<()> {
     reject_secret_key(key)?;

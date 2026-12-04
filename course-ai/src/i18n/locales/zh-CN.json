@@ -1695,7 +1695,10 @@
     "obsidianHideChanges": "收起改动",
     "obsidianChangesLabel": "这一节改前 / 改后",
     "diffAdded": "新增",
-    "diffRemoved": "删除"
+    "diffRemoved": "删除",
+    "obsidianUndo": "撤销",
+    "obsidianUndoing": "正在撤销…",
+    "obsidianUndone": "· 已撤销，这一节回到了改前的样子"
   },
   "import": {
     "title": "导入",

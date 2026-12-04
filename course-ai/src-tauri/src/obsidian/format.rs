@@ -319,6 +319,14 @@ pub fn format_entries(entries: &[NoteEntry]) -> String {
 /// 在一篇 Markdown 里找标题对应的小节，返回 (小节正文, 标题所在行号)。
 /// 只认 ATX 标题（`#` 开头），跳过代码块里的假标题；标题必须唯一，避免改错小节。
 pub fn extract_section(content: &str, heading: &str) -> Result<(String, usize), String> {
+    let (start, end) = section_span(content, heading)?;
+    let lines: Vec<&str> = content.lines().collect();
+    let body = lines[start..end].join("\n").trim().to_string();
+    Ok((body, start))
+}
+
+/// 小节正文在文档里的行范围：[标题下一行, 下一个同级或更高级标题)。代码块里的 `#` 不算标题。
+fn section_span(content: &str, heading: &str) -> Result<(usize, usize), String> {
     let headings = scan_headings(content);
     let entry = find_unique_heading(&headings, heading)?;
     let lines: Vec<&str> = content.lines().collect();
@@ -340,11 +348,38 @@ pub fn extract_section(content: &str, heading: &str) -> Result<(String, usize), 
             }
         }
     }
-    let body = lines[entry.line_index + 1..end]
-        .join("\n")
-        .trim()
-        .to_string();
-    Ok((body, entry.line_index + 1))
+    Ok((entry.line_index + 1, end))
+}
+
+/// 在本地把一次「按标题改小节」作用到全文上（替换 / 追加 / 插入，段与段之间空一行）。
+/// 只在不依赖服务器的地方用：测试里的内存 vault、预览改后的样子。
+pub fn apply_section_patch(
+    content: &str,
+    heading: &str,
+    op: super::PatchOp,
+    body: &str,
+) -> Result<String, String> {
+    let (start, end) = section_span(content, heading)?;
+    let lines: Vec<&str> = content.lines().collect();
+    let previous = lines[start..end].join("\n");
+    let previous = previous.trim();
+    let body = body.trim();
+    let section = match op {
+        super::PatchOp::Replace => body.to_string(),
+        super::PatchOp::Append if previous.is_empty() => body.to_string(),
+        super::PatchOp::Append => format!("{previous}\n\n{body}"),
+        super::PatchOp::Prepend if previous.is_empty() => body.to_string(),
+        super::PatchOp::Prepend => format!("{body}\n\n{previous}"),
+    };
+    let mut out: Vec<String> = lines[..start].iter().map(|line| line.to_string()).collect();
+    if !section.is_empty() {
+        out.push(section);
+    }
+    if end < lines.len() {
+        out.push(String::new());
+        out.extend(lines[end..].iter().map(|line| line.to_string()));
+    }
+    Ok(out.join("\n"))
 }
 
 /// 标题在文档里的完整层级路径，例如 `["第一章", "特征值"]`。

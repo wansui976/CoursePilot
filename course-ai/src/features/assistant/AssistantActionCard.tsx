@@ -26,7 +26,7 @@ import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { titleRepeatsUrl } from "@/lib/sourceUrl";
-import type { AssistantAction } from "@/lib/types";
+import type { AssistantAction, ObsidianUndo } from "@/lib/types";
 import { lineDiff, sectionAfter } from "@/lib/lineDiff";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
 
@@ -203,6 +203,9 @@ async function importWithSubtitles(
   return loginWarning;
 }
 
+/** 已写进 Obsidian 的提案 → 撤销所需的信息。按提案对象记，卡片「已生效」后据此给「撤销」。 */
+const obsidianUndos = new WeakMap<object, ObsidianUndo>();
+
 async function execute(
   action: Proposal,
   importResume?: ImportResume,
@@ -231,13 +234,14 @@ async function execute(
       return;
     case "propose_obsidian_edit":
       try {
-        await ipc.obsidian.applyEdit({
+        const result = await ipc.obsidian.applyEdit({
           path: action.path,
           operation: action.operation,
           heading: action.heading ?? null,
           content: action.content,
           baseHash: action.base_hash ?? null,
         });
+        if (result?.undo) obsidianUndos.set(action, result.undo);
       } catch (error) {
         const message = String(error);
         if (message.includes("文件已被外部修改")) {
@@ -516,6 +520,52 @@ function obsidianExcerpt(markdown: string, max = 140) {
     .replace(/\s+/g, " ")
     .trim();
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
+ * 写进 Obsidian 之后的「撤销」：把那一节换回改前的样子。写完之后笔记又被改过时后端会拒绝，
+ * 原因原样说出来（让用户去 Obsidian 里手动改回）。新建的笔记没有撤销。
+ */
+function ObsidianUndoButton({
+  action,
+}: {
+  action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>;
+}) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "running" | "undone">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const undo = obsidianUndos.get(action);
+  if (!undo) return null;
+  if (state === "undone") {
+    return <span className="ml-2 text-[var(--text-muted)]">{t("assistantActions.obsidianUndone")}</span>;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={state === "running"}
+        onClick={async () => {
+          setState("running");
+          setError(null);
+          try {
+            await ipc.obsidian.undoEdit(undo);
+            setState("undone");
+          } catch (e) {
+            setState("idle");
+            setError(displayActionError(e));
+          }
+        }}
+        className="ca-hit-expand ml-2 rounded-[var(--r-xs)] px-1 text-[var(--text-muted)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-strong)] disabled:opacity-50"
+      >
+        {state === "running" ? t("assistantActions.obsidianUndoing") : t("assistantActions.obsidianUndo")}
+      </button>
+      {error && (
+        <span role="alert" className="ml-2 text-[var(--status-err)]">
+          {error}
+        </span>
+      )}
+    </>
+  );
 }
 
 /**
@@ -1020,6 +1070,7 @@ function ProposalGroup({
         >
           <Check className="h-3.5 w-3.5" />
           {t("assistantActions.applied")}
+          {obsidianFirst && !batch && <ObsidianUndoButton action={obsidianFirst} />}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
