@@ -2,6 +2,7 @@ pub mod backup;
 pub mod cloud_sync;
 pub mod commands;
 pub mod db;
+pub mod deep_link;
 pub mod downloads;
 pub mod error;
 pub mod export;
@@ -187,6 +188,9 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    // coursepilot:// 链接（Obsidian 里点笔记的时间戳）：交给 deep_link 排队，界面来取。
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
     // 应用内自动更新（只有桌面）。
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -200,6 +204,38 @@ pub fn run() {
         .manage(ProcessingTasks::default())
         .manage(DownloadQueue::default())
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri::Emitter;
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Windows / Linux 要在运行时把 scheme 注册到系统（macOS 由 Info.plist 声明）。
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                if let Err(error) = app.deep_link().register_all() {
+                    tracing::warn!("register coursepilot:// scheme failed: {error}");
+                }
+                let deep_link_handle = app.handle().clone();
+                let accept = move |urls: Vec<String>| {
+                    let mut any = false;
+                    for url in urls {
+                        any |= crate::deep_link::enqueue(&url);
+                    }
+                    if any {
+                        if let Some(window) = deep_link_handle.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                        let _ = deep_link_handle.emit(crate::deep_link::EVENT, ());
+                    }
+                };
+                // 被链接冷启动：先把启动时那条排进队列，界面挂载后来取。
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    accept(urls.iter().map(|url| url.to_string()).collect());
+                }
+                app.deep_link().on_open_url(move |event| {
+                    accept(event.urls().iter().map(|url| url.to_string()).collect());
+                });
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::block_on(async move {
                 let data_dir = handle.path().app_data_dir().expect("app_data_dir");
@@ -380,6 +416,7 @@ pub fn run() {
             cmd_obsidian_apply_edit,
             cmd_obsidian_undo_edit,
             cmd_obsidian_status,
+            crate::deep_link::cmd_take_deep_links,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
             cmd_llm_usage,

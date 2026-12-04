@@ -2910,5 +2910,8 @@
       "userId": "If the import says decryption failed: filter for pushData, open that request and copy its userId into Advanced options."
     },
     "note": "The link expires after a few hours, so import soon after copying; each lecture needs its own link. Xiaoe files are often named main, so enter the lecture's name under Title."
+  },
+  "deepLink": {
+    "missing": "The video in that link isn't on this device (it may have been deleted)"
   }
 }
