@@ -21,6 +21,7 @@ pub mod knowledge;
 pub mod memory;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod presets;
+pub mod recall;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod mcp;
@@ -72,6 +73,8 @@ pub struct ObsidianConfig {
     pub allow_custom_host: bool,
     /// 新建笔记的路径模板（见 [`format::render_note_path`]）：助手只给标题，路径由应用拼。
     pub note_path_template: String,
+    /// 课程问答时顺便搜用户自己的笔记，把相关几条交给模型参考（会发给大模型服务，所以默认关）。
+    pub use_in_answers: bool,
 }
 
 impl Default for ObsidianConfig {
@@ -88,6 +91,7 @@ impl Default for ObsidianConfig {
             tls_skip_verify: true,
             allow_custom_host: false,
             note_path_template: format::DEFAULT_NOTE_PATH_TEMPLATE.into(),
+            use_in_answers: false,
         }
     }
 }

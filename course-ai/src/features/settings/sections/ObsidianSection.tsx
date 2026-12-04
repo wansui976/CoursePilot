@@ -280,6 +280,17 @@ export function ObsidianSection() {
       </Group>
 
       <Group header={t("settings.obsidian.permissions")} hint={t("settings.obsidian.privacy")}>
+        <Row
+          label={t("settings.obsidian.useInAnswers")}
+          hint={t("settings.obsidian.useInAnswersHint")}
+          layout="inline"
+        >
+          <Switch
+            checked={Boolean(config.use_in_answers)}
+            onCheckedChange={(use_in_answers) => patch({ use_in_answers })}
+            aria-label={t("settings.obsidian.useInAnswers")}
+          />
+        </Row>
         <Row label={t("settings.obsidian.writeEnabled")} layout="inline">
           <Switch
             checked={config.write_enabled}

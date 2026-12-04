@@ -218,12 +218,58 @@ const LECTURE_ATTACHED_NOTE: &str =
 
 /// 附图和课件页比对这一步在界面上显示成一次工具调用（它确实要花一两秒）。
 const MATCH_SLIDES_TOOL: &str = "match_slides";
+/// 界面上显示成一次工具调用：问答前翻了用户自己的 Obsidian 笔记（设置里打开才会有）。
+const RECALL_VAULT_TOOL: &str = "recall_vault";
 /// 对话太长、较早的几轮要先压成摘要时，同样显示成一次工具调用。
 const COMPACT_HISTORY_TOOL: &str = "compact_history";
 
 /// 界面状态和附图比对结果合成一条上下文消息。
 ///
 /// 必须以 `CONTEXT_PREFIX` 开头：`prepare_history` 靠它认出这条并把它和后面的提问归成一组。
+/// 问答前翻用户的 Obsidian 笔记（见 [`crate::obsidian::recall`]）。只有开了设置、在某门课里、
+/// 问题提到了这门课的知识点时才去搜；搜了就在界面上显示成一次工具调用。
+async fn recall_vault_notes(
+    db: &crate::db::Db,
+    obsidian: &dyn crate::obsidian::ObsidianProvider,
+    course_id: &Option<String>,
+    query: &str,
+    request_id: &str,
+    tools_used: &mut Vec<String>,
+    emit: &mut (dyn FnMut(AssistantEvent) + Send),
+) -> Option<String> {
+    let course_id = course_id.as_deref()?;
+    let config = crate::obsidian::load_config(db).await.ok()?;
+    if !config.enabled || !config.use_in_answers {
+        return None;
+    }
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM concepts WHERE course_id=?")
+        .bind(course_id)
+        .fetch_all(&db.pool)
+        .await
+        .ok()?;
+    let terms = crate::obsidian::recall::terms_in_question(query, &names);
+    if terms.is_empty() {
+        return None;
+    }
+    let call_id = format!("{request_id}-recall-vault");
+    emit(AssistantEvent::Tool {
+        call_id: call_id.clone(),
+        name: RECALL_VAULT_TOOL.into(),
+    });
+    let block = match obsidian.service(db).await {
+        Ok(service) => crate::obsidian::recall::recall(service.as_ref(), &terms).await,
+        Err(_) => None,
+    };
+    tools_used.push(RECALL_VAULT_TOOL.into());
+    emit(AssistantEvent::ToolFinished {
+        call_id,
+        name: RECALL_VAULT_TOOL.into(),
+        status: ToolExecutionStatus::Completed,
+        canceled: false,
+    });
+    block
+}
+
 fn context_message(context: Option<String>, slide_matches: Option<String>) -> Option<String> {
     match (context, slide_matches) {
         (None, None) => None,
@@ -705,6 +751,7 @@ pub async fn cmd_assistant_ask(
                 }
                 _ => None,
             };
+            let course_id_for_recall = context.course_id.clone();
             let line = context_line(&context, &names).map(|line| {
                 if lecture_prefix.is_some() {
                     format!("{line}{LECTURE_ATTACHED_NOTE}")
@@ -714,6 +761,21 @@ pub async fn cmd_assistant_ask(
             });
             if let Some(line) = context_message(line, slide_matches) {
                 messages.push(ChatMessage::user(line));
+            }
+            // 设置里打开了「问答时参考我的 Obsidian 笔记」：问题里提到了这门课的哪些知识点，
+            // 就拿去 vault 里搜，相关几条作为资料放在问题前面。连不上、搜不到都静静跳过。
+            if let Some(block) = recall_vault_notes(
+                &db,
+                obsidian.as_ref(),
+                &course_id_for_recall,
+                &query,
+                &request_id,
+                &mut tools_used,
+                &mut emit,
+            )
+            .await
+            {
+                messages.push(ChatMessage::user(block));
             }
             messages.push(ChatMessage::user_with_images(&query, images));
 

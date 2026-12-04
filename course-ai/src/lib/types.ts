@@ -497,6 +497,8 @@ export interface ObsidianConfig {
   allow_custom_host: boolean;
   /** 新建笔记的路径模板：{course} {lecture} {title} {date}。 */
   note_path_template: string;
+  /** 课程问答时参考用户自己的笔记（会发给大模型服务，默认关）。 */
+  use_in_answers?: boolean;
 }
 
 export interface ObsidianConfigView extends ObsidianConfig {

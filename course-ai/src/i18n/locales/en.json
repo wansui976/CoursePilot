@@ -1361,7 +1361,9 @@
       "statusOnline": "Connected · {{server}}",
       "statusOffline": "Can't connect",
       "statusRecheck": "Check again",
-      "statusChecking": "Checking…"
+      "statusChecking": "Checking…",
+      "useInAnswers": "Use my notes in answers",
+      "useInAnswersHint": "When a question mentions this course's knowledge points, search your Obsidian first and give the AI the relevant bits; answers will say “you noted in …”. Those snippets are sent to the model provider."
     },
     "search": {
       "title": "Course search",
@@ -1643,7 +1645,8 @@
     "obsidian_create": "Prepare Obsidian note",
     "obsidian_update_section": "Prepare Obsidian section edit",
     "more_tools": "Look up more tools",
-    "call_more_tool": "Use a catalog tool"
+    "call_more_tool": "Use a catalog tool",
+    "recall_vault": "Check my Obsidian notes"
   },
   "assistantActions": {
     "cardTitle": "Make a review card",

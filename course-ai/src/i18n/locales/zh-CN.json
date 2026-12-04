@@ -1359,7 +1359,9 @@
       "statusOnline": "已连接 · {{server}}",
       "statusOffline": "连不上",
       "statusRecheck": "重新检查",
-      "statusChecking": "检查中…"
+      "statusChecking": "检查中…",
+      "useInAnswers": "问答时参考我的笔记",
+      "useInAnswersHint": "问题提到这门课的知识点时，先在你的 Obsidian 里搜一下，把相关几条交给 AI 参考，回答里会写「你在《…》里记过」。这些笔记片段会发给大模型服务。"
     },
     "search": {
       "title": "课程页搜索",
@@ -1640,7 +1642,8 @@
     "obsidian_create": "准备新建 Obsidian 笔记",
     "obsidian_update_section": "准备修改 Obsidian 小节",
     "more_tools": "查看更多工具",
-    "call_more_tool": "调用更多工具"
+    "call_more_tool": "调用更多工具",
+    "recall_vault": "翻我的 Obsidian 笔记"
   },
   "assistantActions": {
     "cardTitle": "做成复习卡",
