@@ -1,0 +1,103 @@
+import "@testing-library/jest-dom/vitest";
+import i18n from "@/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ExamPlans } from "./ExamPlans";
+import type { Course } from "@/lib/types";
+
+const { mockIpc, store } = vi.hoisted(() => {
+  const store = new Map<string, string>();
+  return {
+    store,
+    mockIpc: {
+      settings: {
+        get: vi.fn(async (key: string) => store.get(key) ?? null),
+        set: vi.fn(async (key: string, value: string) => {
+          store.set(key, value);
+        }),
+      },
+      videos: { list: vi.fn() },
+    },
+  };
+});
+vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+
+const courses = [
+  { id: "c1", name: "机器学习导论" },
+  { id: "c2", name: "线性代数的本质" },
+] as unknown as Course[];
+
+const lectures = Array.from({ length: 9 }, (_, i) => ({
+  id: `v${i + 1}`,
+  course_id: "c1",
+  title: `0${i + 1} 第 ${i + 1} 讲.mp4`,
+}));
+
+function renderPlans(onResume = vi.fn()) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // 前两讲看完了（库里的播放进度到了片尾）。
+  const progressRows = [
+    { video_id: "v1", position_ms: 600_000, duration_ms: 600_000, updated_at: 0 },
+    { video_id: "v2", position_ms: 600_000, duration_ms: 600_000, updated_at: 0 },
+  ] as never;
+  render(
+    <QueryClientProvider client={client}>
+      <ExamPlans courses={courses} progressRows={progressRows} today="2026-11-29" onResume={onResume} />
+    </QueryClientProvider>,
+  );
+  return onResume;
+}
+
+describe("ExamPlans", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
+    store.clear();
+    localStorage.clear();
+    mockIpc.settings.set.mockClear();
+    mockIpc.videos.list.mockReset().mockImplementation(async (courseId: string) =>
+      courseId === "c1" ? lectures : [],
+    );
+  });
+
+  it("invites setting an exam when there is none", async () => {
+    renderPlans();
+    expect(await screen.findByText(/设一个考试日/)).toBeInTheDocument();
+  });
+
+  it("counts down and lists today's lectures from the first unwatched one", async () => {
+    // 还剩 7 讲，12 天：留 2 天复习，10 个学习日 → 每天 1 讲。
+    store.set("exam_plans", JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" }]));
+    const onResume = renderPlans();
+    const row = (await screen.findByText("期中考试")).closest("li")!;
+    expect(within(row).getByText("12")).toBeInTheDocument();
+    expect(await within(row).findByText("今天看 1 讲：03 第 3 讲")).toBeInTheDocument();
+    expect(within(row).getByText("还剩 7 讲 · 考前留 2 天复习")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "开始" }));
+    expect(onResume).toHaveBeenCalledWith("c1", "v3", 0);
+  });
+
+  it("adds an exam and stores it in settings", async () => {
+    renderPlans();
+    fireEvent.click(await screen.findByRole("button", { name: /添加考试/ }));
+    const dialog = await screen.findByRole("dialog", { name: "添加考试" });
+    fireEvent.change(within(dialog).getByLabelText("课程"), { target: { value: "c2" } });
+    fireEvent.change(within(dialog).getByLabelText("考试日期"), { target: { value: "2027-01-10" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.settings.set).toHaveBeenCalled());
+    const saved = JSON.parse(store.get("exam_plans")!);
+    expect(saved).toEqual([
+      expect.objectContaining({ courseId: "c2", name: "期末考试", date: "2027-01-10" }),
+    ]);
+    expect(await screen.findByText("期末考试")).toBeInTheDocument();
+  });
+
+  it("deletes an exam from its edit dialog", async () => {
+    store.set("exam_plans", JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" }]));
+    renderPlans();
+    fireEvent.click(await screen.findByRole("button", { name: "编辑「期中考试」" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑考试" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(store.get("exam_plans")).toBe("[]"));
+  });
+});

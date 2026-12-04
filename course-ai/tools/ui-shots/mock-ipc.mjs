@@ -814,10 +814,19 @@ export function installMockIpc({ theme, safeArea }) {
     // 场景可在 __shot-settings 里放一组设置值（如本地识别选了哪个模型）。
     cmd_get_setting: ({ key }) => {
       try {
-        return JSON.parse(localStorage.getItem("__shot-settings") || "{}")[key] ?? null;
+        const stored = JSON.parse(localStorage.getItem("__shot-settings") || "{}")[key];
+        if (stored !== undefined) return stored;
       } catch {
-        return null;
+        // 存储不可用：走下面的默认值
       }
+      // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
+      if (key === "exam_plans") {
+        const day = new Date(now + 12 * DAY);
+        const pad = (n) => String(n).padStart(2, "0");
+        const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+        return JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date }]);
+      }
+      return null;
     },
     cmd_has_secret: () => false,
     cmd_has_api_key: () => false,

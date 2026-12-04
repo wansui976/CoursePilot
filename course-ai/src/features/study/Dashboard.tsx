@@ -26,6 +26,7 @@ import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShare
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
 import { MistakeDeck } from "./MistakeDeck";
+import { ExamPlans } from "./ExamPlans";
 import {
   computeStreak,
   dayMs,
@@ -631,6 +632,13 @@ export function Dashboard({
               </div>
             </div>
           )}
+
+          <ExamPlans
+            courses={courses}
+            progressRows={progressRows}
+            today={today}
+            onResume={onResume}
+          />
 
           {dailyQuery.isPending ? (
             <Skeleton aria-label={t("common.loading")} className="h-28 w-full rounded-xl" />

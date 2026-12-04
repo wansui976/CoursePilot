@@ -2777,5 +2777,30 @@
     "return": "回到「{{title}}」",
     "close": "关闭迷你播放器",
     "untitled": "正在播放的视频"
+  },
+  "exams": {
+    "title": "考试倒数",
+    "add": "添加考试…",
+    "empty": "设一个考试日，每天该看几讲、考前留几天复习，这里帮你排好。",
+    "remaining": "还剩 {{count}} 讲",
+    "reviewDays": "考前留 {{count}} 天复习",
+    "todayLectures": "今天看 {{count}} 讲：{{titles}}",
+    "allWatched": "讲都看完了，剩下的日子用来复习",
+    "examToday": "今天考试，别再赶新内容，过一遍错题本就好",
+    "examPast": "已经考完了，可以删掉这条",
+    "start": "开始",
+    "edit": "编辑「{{name}}」",
+    "days": "天",
+    "todayShort": "今天",
+    "pastShort": "已考完",
+    "defaultName": "期末考试",
+    "addTitle": "添加考试",
+    "editTitle": "编辑考试",
+    "dialogHint": "按还没看完的讲数，把每天该看的分好，考前留一两天只复习。",
+    "course": "课程",
+    "name": "名称",
+    "date": "考试日期",
+    "delete": "删除",
+    "save": "保存"
   }
 }

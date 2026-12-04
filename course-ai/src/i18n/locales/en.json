@@ -2793,5 +2793,33 @@
     "return": "Back to “{{title}}”",
     "close": "Close mini player",
     "untitled": "Now playing"
+  },
+  "exams": {
+    "title": "Exam countdown",
+    "add": "Add exam…",
+    "empty": "Set an exam date and this will plan how many lectures to watch each day, with a day or two left for review.",
+    "allWatched": "All lectures watched. Use the remaining days to review",
+    "examToday": "Exam today. Skip new material and go over your mistakes",
+    "examPast": "This exam is over. You can delete it",
+    "start": "Start",
+    "edit": "Edit “{{name}}”",
+    "days": "days",
+    "todayShort": "Today",
+    "pastShort": "Over",
+    "defaultName": "Final exam",
+    "addTitle": "Add exam",
+    "editTitle": "Edit exam",
+    "dialogHint": "Spreads the unwatched lectures over the days left, keeping a day or two before the exam for review.",
+    "course": "Course",
+    "name": "Name",
+    "date": "Exam date",
+    "delete": "Delete",
+    "save": "Save",
+    "remaining_one": "{{count}} lecture left",
+    "remaining_other": "{{count}} lectures left",
+    "reviewDays_one": "{{count}} day kept for review",
+    "reviewDays_other": "{{count}} days kept for review",
+    "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
+    "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
   }
 }

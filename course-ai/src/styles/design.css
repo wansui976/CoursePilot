@@ -1744,6 +1744,15 @@ button.ca-time:hover {
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* 窄屏两栏时一栏只有一百二三十像素：「5 小时 19 分」在 28px 下会折成两行，缩一档、不折行。 */
+@media (max-width: 420px) {
+  .ca-dashboard-stat-value {
+    font-size: 22px;
+    line-height: 28px;
+    white-space: nowrap;
+  }
+}
+
 .ca-mistakes-pile {
   position: relative;
   width: 280px;
