@@ -11,6 +11,8 @@ pub mod lan_share;
 pub mod llm;
 pub mod media_server;
 pub mod mobile_files;
+#[cfg(test)]
+mod perf_bench;
 pub mod pipeline;
 pub mod quark;
 pub mod sidecar;
@@ -31,11 +33,18 @@ use crate::commands::app::{
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::chaoxing::{
+    cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
+    cmd_chaoxing_set_cookies, cmd_chaoxing_status,
+};
 use crate::commands::client_store::{cmd_client_store_load, cmd_client_store_put};
 use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_update_clip};
 use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
+};
+use crate::commands::assistant_skills::{
+    cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
 use crate::commands::course_covers::{
     cmd_classify_course_cover, cmd_course_covers, cmd_set_course_cover_kind,
@@ -78,7 +87,8 @@ use crate::commands::review_book::{
 use crate::commands::search::{cmd_search_all, cmd_search_course};
 use crate::commands::semantic::{
     cmd_semantic_delete_model, cmd_semantic_download_model, cmd_semantic_rebuild,
-    cmd_semantic_resume, cmd_semantic_save, cmd_semantic_status, cmd_semantic_test,
+    cmd_semantic_resume, cmd_semantic_save, cmd_semantic_save_rerank, cmd_semantic_status,
+    cmd_semantic_test, cmd_semantic_test_rerank,
 };
 use crate::commands::settings::{cmd_get_setting, cmd_has_secret, cmd_set_secret, cmd_set_setting};
 use crate::commands::silence::cmd_video_skips;
@@ -142,9 +152,8 @@ use crate::downloads::{
 };
 use crate::jobs::cmd_list_jobs;
 use crate::pipeline::{
-    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video,
-    cmd_list_processing_videos, cmd_list_recent_processed_videos, cmd_process_video,
-    cmd_recorrect_transcript, ProcessingTasks,
+    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video, cmd_list_processing_videos,
+    cmd_list_recent_processed_videos, cmd_process_video, cmd_recorrect_transcript, ProcessingTasks,
 };
 use crate::usage_log::{
     cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_deepseek_balance, cmd_llm_usage,
@@ -493,6 +502,14 @@ pub fn run() {
             cmd_semantic_test,
             cmd_semantic_rebuild,
             cmd_semantic_resume,
+            cmd_semantic_save_rerank,
+            cmd_chaoxing_status,
+            cmd_chaoxing_login,
+            cmd_chaoxing_set_cookies,
+            cmd_chaoxing_logout,
+            cmd_chaoxing_courses,
+            cmd_chaoxing_course_videos,
+            cmd_semantic_test_rerank,
             cmd_remote_sync_status,
             cmd_remote_sync_test,
             cmd_remote_sync_save,
@@ -542,6 +559,9 @@ pub fn run() {
             cmd_course_covers,
             cmd_classify_course_cover,
             cmd_set_course_cover_kind,
+            cmd_assistant_skills,
+            cmd_save_assistant_skill,
+            cmd_delete_assistant_skill,
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_erase_note_annotation,

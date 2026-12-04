@@ -469,6 +469,7 @@ In **Settings → Slides / OCR**, choose "DeepSeek Vision (AI)" and fill in the 
 ## 🤝 Contributing & support
 
 - If CoursePilot helps you, a ⭐ star is the most direct way to support the project.
+- You can also buy me a coffee ☕ on [Afdian](https://afdian.com/a/wansui976) to support further development.
 - Bug reports and feature ideas are welcome in [Issues](https://github.com/wansui976/CoursePilot/issues), and so are PRs.
 
 [![Star History Chart](https://api.star-history.com/svg?repos=wansui976/CoursePilot&type=Date)](https://star-history.com/#wansui976/CoursePilot&Date)

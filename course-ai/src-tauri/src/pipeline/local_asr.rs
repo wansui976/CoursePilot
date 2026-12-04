@@ -95,6 +95,9 @@ pub const QWEN3_ASR: SherpaModel = QWEN3_ASR_GGUF;
 
 /// 桌面上的 Qwen3-ASR：官方 GGUF（ggml-org/Qwen3-ASR-0.6B-GGUF，Q8_0），由 llama-server 跑。
 /// 原来桌面也用下面那份 sherpa int8 版，换过来以后它的目录不再使用，设置里可以一键删掉。
+///
+/// 下载地址钉在上游具体提交上：校验和写死在这里，上游重新导出同名文件后，按 master/main
+/// 下到的内容就对不上了——装到一半校验失败、又从零重下（issue #13）。
 pub const QWEN3_ASR_GGUF: SherpaModel = SherpaModel {
     id: "qwen3-asr",
     display_name: "Qwen3-ASR 0.6B（更准 · 支持 GPU 加速）",
@@ -103,20 +106,20 @@ pub const QWEN3_ASR_GGUF: SherpaModel = SherpaModel {
     files: &[
         ModelFile {
             path: "Qwen3-ASR-0.6B-Q8_0.gguf",
-            sha256: "bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971",
-            size: 804_749_248,
+            sha256: "05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d",
+            size: 804_749_536,
             urls: urls![
-                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/master/Qwen3-ASR-0.6B-Q8_0.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf",
+                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/e91f54aac13fec518ea926331b1fb660f19b5031/Qwen3-ASR-0.6B-Q8_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/b98bf4381df3b400b929dcaff0dc83b6dafe221b/Qwen3-ASR-0.6B-Q8_0.gguf",
             ],
         },
         ModelFile {
             path: "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
-            sha256: "41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d",
-            size: 214_392_480,
+            sha256: "3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d",
+            size: 214_392_544,
             urls: urls![
-                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/master/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/main/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/e91f54aac13fec518ea926331b1fb660f19b5031/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/b98bf4381df3b400b929dcaff0dc83b6dafe221b/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
             ],
         },
     ],
@@ -137,20 +140,20 @@ pub const QWEN3_ASR_17B: SherpaModel = SherpaModel {
     files: &[
         ModelFile {
             path: "Qwen3-ASR-1.7B-Q8_0.gguf",
-            sha256: "58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57",
-            size: 2_165_034_944,
+            sha256: "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d",
+            size: 2_165_035_232,
             urls: urls![
-                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/master/Qwen3-ASR-1.7B-Q8_0.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf",
+                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/c805fd550277559eeecac313c16f1724c6152122/Qwen3-ASR-1.7B-Q8_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf",
             ],
         },
         ModelFile {
             path: "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
-            sha256: "46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d",
-            size: 355_709_344,
+            sha256: "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883",
+            size: 355_709_376,
             urls: urls![
-                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/master/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
-                "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+                "https://modelscope.cn/models/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/c805fd550277559eeecac313c16f1724c6152122/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+                "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
             ],
         },
     ],

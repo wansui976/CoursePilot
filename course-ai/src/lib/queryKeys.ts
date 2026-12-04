@@ -12,6 +12,8 @@ export type ArtifactKind = "chapters" | "summary" | "notes" | "quiz" | "mindmap"
 export const qk = {
   courses: () => ["courses"] as const,
   courseCovers: () => ["course-covers"] as const,
+  /** 用户自己定义的助手技能。 */
+  assistantSkills: () => ["assistant-skills"] as const,
   weather: (latitude: number, longitude: number) => ["weather", latitude, longitude] as const,
   noteAnnotations: (videoId: string) => ["note-annotations", videoId] as const,
   folders: (courseId: string | null) => ["folders", courseId] as const,

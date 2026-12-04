@@ -13,6 +13,7 @@ import {
 } from "@/stores/readingFont";
 import { DENSITIES, useDensity } from "@/stores/density";
 import { useHomeLayout, type HomeLayout } from "@/stores/homeLayout";
+import { useStudyLayout, type StudyPanelSide } from "@/stores/studyLayout";
 import { NOTE_PAPERS, useNotePaper, type NoteTabStyle } from "@/stores/notePaper";
 import { WeatherPlaceRow } from "./WeatherPlaceRow";
 import { PaperSwatch } from "./PaperSwatch";
@@ -120,6 +121,8 @@ export function AppearanceSection() {
   const homeLayout = useHomeLayout((s) => s.layout);
   const setHomeLayout = useHomeLayout((s) => s.setLayout);
   const deskWindow = useHomeLayout((s) => s.deskWindow);
+  const studyPanelSide = useStudyLayout((s) => s.side);
+  const setStudyPanelSide = useStudyLayout((s) => s.setSide);
   const notePaper = useNotePaper((s) => s.paper);
   const setNotePaper = useNotePaper((s) => s.setPaper);
   const noteTabStyle = useNotePaper((s) => s.tabStyle);
@@ -376,6 +379,18 @@ export function AppearanceSection() {
           </Row>
         )}
         {homeLayout === "desk" && deskWindow && <WeatherPlaceRow />}
+        <Row label={t("settings.appearance.studyPanelSide")} hint={t("settings.appearance.studyPanelSideHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.studyPanelSide")}
+            options={[
+              { key: "right" as StudyPanelSide, label: t("settings.appearance.studyPanelSideRight") },
+              { key: "left" as StudyPanelSide, label: t("settings.appearance.studyPanelSideLeft") },
+              { key: "bottom" as StudyPanelSide, label: t("settings.appearance.studyPanelSideBottom") },
+            ]}
+            value={studyPanelSide}
+            onChange={setStudyPanelSide}
+          />
+        </Row>
         <Row label={t("settings.appearance.uiSound")} hint={t("settings.appearance.uiSoundHint")} layout="inline">
           <Segmented
             label={t("settings.appearance.uiSound")}

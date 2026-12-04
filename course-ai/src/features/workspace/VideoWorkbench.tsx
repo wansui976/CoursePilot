@@ -15,6 +15,7 @@ import { DriveDownloadBar } from "./DriveDownloadBar";
 import { LanDownloadBar } from "./LanDownloadBar";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 import { allowsNotesSplit } from "./workbenchLayout";
+import { useStudyLayout } from "@/stores/studyLayout";
 
 /** 单个视频的学习工作台：标题条 + 播放舞台 + 右侧（窄屏下方）学习面板。 */
 export function VideoWorkbench({
@@ -46,6 +47,7 @@ export function VideoWorkbench({
   onFullscreenChange: (fullscreen: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const studyPanelSide = useStudyLayout((s) => s.side);
   const hasLocalFile = video.file_path !== "";
   // asset 协议在 macOS WKWebView 下放大文件会「有画面没声音」；改用本地 HTTP
   // 媒体服务（带 Range）提供视频，拿到 http://127.0.0.1 的 URL 再播。
@@ -95,7 +97,7 @@ export function VideoWorkbench({
         <TabsPanel
           videoId={video.id}
           subtitleMissing={video.subtitle_missing ?? null}
-          allowSplit={allowsNotesSplit(shellWide, availableWidth)}
+          allowSplit={allowsNotesSplit(shellWide, availableWidth, studyPanelSide)}
         />
       }
       player={
