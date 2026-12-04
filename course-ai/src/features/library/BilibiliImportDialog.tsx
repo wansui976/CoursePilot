@@ -24,10 +24,12 @@ type ImportRequest = {
 export function BilibiliImportDialog({
   courseId,
   onClose,
+  initialUrl = "",
   returnFocusRef,
 }: {
   courseId: string;
   onClose: () => void;
+  initialUrl?: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
@@ -38,7 +40,7 @@ export function BilibiliImportDialog({
       : null,
   );
   const [step, setStep] = useState<Step>("url");
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   // B站登录态：探测本身拿不到 ai-zh 时，用它区分「视频没字幕」和「登录过期」。
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);

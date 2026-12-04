@@ -229,6 +229,13 @@ pub async fn delete_course(db: &Db, id: String) -> AppResult<()> {
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("course {id}")));
     }
+    // Online-study notes are device-local settings keyed by course ID; remove the key atomically
+    // with course deletion so it cannot remain as an orphaned settings row.
+    let online_notes_key = format!("bilibili_online_course_{id}");
+    sqlx::query("DELETE FROM settings WHERE key=?")
+        .bind(online_notes_key)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -735,8 +742,20 @@ mod tests {
         let course = create_course(&db, "x".into(), "/tmp/x".into())
             .await
             .unwrap();
-        delete_course(&db, course.id).await.unwrap();
+        let online_notes_key = format!("bilibili_online_course_{}", course.id);
+        crate::commands::settings::set_setting(&db, &online_notes_key, "[]")
+            .await
+            .unwrap();
+
+        delete_course(&db, course.id.clone()).await.unwrap();
+
         assert_eq!(list_courses(&db).await.unwrap().len(), 0);
+        assert_eq!(
+            crate::commands::settings::get_setting(&db, &online_notes_key)
+                .await
+                .unwrap(),
+            None,
+        );
     }
 
     #[tokio::test]

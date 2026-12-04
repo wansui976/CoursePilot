@@ -44,3 +44,38 @@ export function titleRepeatsUrl(title: string, url: string) {
   }
   return titleHost === urlHost || isVideoLinkHost(titleHost);
 }
+
+/** Normalize a Bilibili video or BV ID, retaining only the part number. */
+export function bilibiliVideoUrl(value: string): URL | null {
+  const input = value.trim();
+  const id = /^BV[0-9A-Za-z]{10}$/;
+  try {
+    const source = new URL(id.test(input) ? `https://www.bilibili.com/video/${input}` : input);
+    if (
+      (source.protocol !== "https:" && source.protocol !== "http:") ||
+      !["www.bilibili.com", "bilibili.com", "m.bilibili.com"].includes(source.hostname) ||
+      source.username || source.password || source.port
+    ) return null;
+    const videoId = /^\/video\/(BV[0-9A-Za-z]{10})\/?$/.exec(source.pathname)?.[1];
+    if (!videoId) return null;
+    const part = source.searchParams.get("p") ?? "1";
+    if (!/^[1-9]\d{0,8}$/.test(part)) return null;
+    const canonical = new URL(`https://www.bilibili.com/video/${videoId}`);
+    if (part !== "1") canonical.searchParams.set("p", part);
+    return canonical;
+  } catch {
+    return null;
+  }
+}
+
+/** Parse the full URL or share text while keeping the start time separate from the video key. */
+export function bilibiliShare(value: string) {
+  const input = value.trim();
+  const sharedLink = input.match(/https?:\/\/[^\s<>"，。！？；、】）]+/)?.[0];
+  const url = bilibiliVideoUrl(sharedLink ?? input);
+  if (!url) return null;
+  const time = sharedLink ? new URL(sharedLink).searchParams.get("t") : null;
+  const startMs = time && /^\d{1,6}$/.test(time) ? Number(time) * 1000 : undefined;
+  const title = input.match(/^【([^】\r\n]+)】/)?.[1]?.trim();
+  return { url, startMs, title };
+}
