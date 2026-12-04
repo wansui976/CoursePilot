@@ -3590,7 +3590,7 @@ button[data-tour="assistant"][data-tucked] {
     z-index: 60;
     width: auto;
     max-height: 46vh;
-    animation-name: ca-board-up;
+    animation: ca-board-up 0.28s var(--ease-out) both;
   }
 
   .ca-pause-board-lines {
