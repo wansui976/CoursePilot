@@ -25,6 +25,9 @@ import { buildWeeklyReport } from "@/lib/shareCard/weekly";
 import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShareCard";
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
+import { ExamsSection } from "./ExamsSection";
+import { coarsePointer } from "@/lib/useContainerWidth";
+import { localDay as focusLocalDay, useFocusTimer } from "@/stores/focusTimer";
 import { MistakeDeck } from "./MistakeDeck";
 import {
   computeStreak,
@@ -51,8 +54,12 @@ const HEATMAP_WEEKS = {
 // 量得到容器宽度时铺满整行，最多一年（与 GitHub 贡献图同一尺度）。
 const HEATMAP_MAX_WEEKS = 53;
 // 每列 = 方块 w-3（12px）+ 列间 gap-1（4px）。
+// 触屏上方块 20px、间距 8px（见 .ca-heat-*）：每格加上向外扩的 4px 正好 28px 见方，
+// 手指点得准，又不和相邻格的点按区重叠。
 const HEAT_COLUMN_PX = 16;
 const HEAT_GAP_PX = 4;
+const HEAT_TOUCH_COLUMN_PX = 28;
+const HEAT_TOUCH_GAP_PX = 8;
 // 覆盖热力图所需的历史范围（含今天所在周的补位），略放宽。
 const LOOKBACK_DAYS = HEATMAP_MAX_WEEKS * 7 + 7;
 
@@ -101,7 +108,10 @@ function useHeatmapWeeks(container: HTMLElement | null): number {
     if (!container || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const width = container.clientWidth;
-      setFitted(width > 0 ? Math.floor((width + HEAT_GAP_PX) / HEAT_COLUMN_PX) : null);
+      const touch = coarsePointer();
+      const column = touch ? HEAT_TOUCH_COLUMN_PX : HEAT_COLUMN_PX;
+      const gap = touch ? HEAT_TOUCH_GAP_PX : HEAT_GAP_PX;
+      setFitted(width > 0 ? Math.floor((width + gap) / column) : null);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -165,7 +175,7 @@ function HeatSquare({
   onNavigate: (day: string, offsetDays: number) => void;
   t: TFunction;
 }) {
-  if (!cell) return <span className="h-3 w-3" aria-hidden="true" />;
+  if (!cell) return <span className="ca-heat-cell h-3 w-3" aria-hidden="true" />;
   // 目标只存当前值、没有按天留存，所以过去的达标是按「今天的目标」回看的。
   const reached = goalMs > 0 && cell.ms >= goalMs;
   const label = heatCellLabel(cell, reached, t);
@@ -195,7 +205,7 @@ function HeatSquare({
       }}
       // 达标与否写在格子的说明里（悬停 / 选中时下方显示），格子本身不再点小白点——
       // 大多数日子都达标时，满屏的小点比描边网格还吵。今天与选中格保留描边。
-      className={`relative h-3 w-3 flex-none cursor-pointer rounded-[2px] ${HEAT_LEVEL_BG[cell.level]} transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-app)] ${
+      className={`ca-heat-cell relative h-3 w-3 flex-none cursor-pointer rounded-[2px] ${HEAT_LEVEL_BG[cell.level]} transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-app)] ${
         isToday
           ? "outline outline-2 outline-offset-1 outline-[var(--text-strong)]"
           : active
@@ -405,6 +415,9 @@ export function Dashboard({
   const [goalMin, setGoalMin] = useState(() => readDailyGoalMin());
   const todayWatched = dayMs(daily, today);
   const todayReviews = dayReviews(daily, today);
+  // 番茄钟今天完成的段数（只记本机）；跨过零点后按新的一天算。
+  const focusDone = useFocusTimer((state) => state.doneToday);
+  const focusToday = focusDone.day === focusLocalDay() ? focusDone : { count: 0 };
   const goalMs = goalMin * 60_000;
   const goalPercent = goalMs > 0 ? Math.min(100, Math.round((todayWatched / goalMs) * 100)) : 0;
   const goalReached = goalMs > 0 && todayWatched >= goalMs;
@@ -686,7 +699,15 @@ export function Dashboard({
                 {t("dashboard.streakDays", { days: streak })}
               </div>
               <div className="mt-1 text-xs text-[var(--text-muted)]">
-                {todayWatched > 0 || todayReviews > 0 ? t("dashboard.studiedToday") : t("dashboard.notStudiedToday")}
+                {todayWatched > 0 || todayReviews > 0 || focusToday.count > 0
+                  ? t("dashboard.studiedToday")
+                  : t("dashboard.notStudiedToday")}
+                {focusToday.count > 0 && (
+                  <span className="text-[var(--text-faint)]">
+                    {" · "}
+                    {t("dashboard.focusSessions", { count: focusToday.count })}
+                  </span>
+                )}
               </div>
               <div
                 role="img"
@@ -722,6 +743,8 @@ export function Dashboard({
               </span>
             </section>
           )}
+
+          <ExamsSection onOpenCourse={onOpenCourse} />
 
           <MistakeDeck onReview={() => setReviewingMistakes(true)} />
 
@@ -828,13 +851,13 @@ export function Dashboard({
                   ref={heatmapRef}
                   role="group"
                   aria-label={t("dashboard.heatmapAria", { weeks: heatmapWeeks })}
-                  className="flex gap-1"
+                  className="ca-heat-grid flex gap-1"
                 >
                   {heatmap.map((column, columnIndex) => {
                     const startsMonth =
                       columnIndex > 0 && column.some((cell) => cell?.day.endsWith("-01"));
                     return (
-                      <div key={columnIndex} className="relative flex flex-col gap-1">
+                      <div key={columnIndex} className="ca-heat-col relative flex flex-col gap-1">
                         {startsMonth && (
                           <span
                             aria-hidden="true"

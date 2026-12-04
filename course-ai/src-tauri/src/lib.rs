@@ -84,7 +84,7 @@ use crate::commands::remote_sync::{
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
 };
-use crate::commands::search::cmd_search_course;
+use crate::commands::search::{cmd_search_all, cmd_search_course};
 use crate::commands::semantic::{
     cmd_semantic_delete_model, cmd_semantic_download_model, cmd_semantic_rebuild,
     cmd_semantic_resume, cmd_semantic_save, cmd_semantic_save_rerank, cmd_semantic_status,
@@ -354,6 +354,7 @@ pub fn run() {
             cmd_move_items,
             cmd_reorder_container,
             cmd_search_course,
+            cmd_search_all,
             cmd_set_course_color,
             cmd_relink_course_root,
             cmd_restore_video,

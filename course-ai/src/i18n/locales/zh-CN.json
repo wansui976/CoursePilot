@@ -685,7 +685,11 @@
       "rateLimited": "下载字幕时一直被网站限流，文稿改用语音识别生成。",
       "failed": "下载时字幕没下成（登录失效、网络或超时），文稿改用语音识别生成。"
     },
-    "subtitleMissingDismiss": "知道了"
+    "subtitleMissingDismiss": "知道了",
+    "mdExport": "文稿 Markdown（分章节、带时间）",
+    "txtExport": "文稿纯文本",
+    "loopSelection": "复读这段",
+    "loopSelectionHint": "反复播放选中的这几句，在播放设置里取消"
   },
   "notes": {
     "unsaved": "未保存",
@@ -721,7 +725,27 @@
       "erase": "擦掉这条批注"
     },
     "tabs": "笔记分节索引",
-    "imageUnreadable": "这张图片读不出来（可能是 HEIC 等格式），换成 JPG 或 PNG 再插入。"
+    "imageUnreadable": "这张图片读不出来（可能是 HEIC 等格式），换成 JPG 或 PNG 再插入。",
+    "templates": {
+      "label": "或用模板开始：",
+      "cornell": {
+        "name": "康奈尔",
+        "hint": "左边记线索和问题，中间记笔记，最后一段总结",
+        "body": "线索与问题|笔记|总结"
+      },
+      "questions": {
+        "name": "带着问题听",
+        "hint": "先写下这节课要回答的问题，边听边找答案",
+        "body": "这节课要回答的问题|我的答案|还没弄懂的"
+      },
+      "recap": {
+        "name": "课后复盘",
+        "hint": "讲了什么、学到什么、接下来做什么",
+        "body": "这节课讲了什么|我学到了什么|接下来要做的"
+      }
+    },
+    "wordCount": "{{formatted}} 字",
+    "readingTime": "大约 {{count}} 分钟读完"
   },
   "quiz": {
     "correct": "正确",
@@ -950,7 +974,11 @@
       "noteTabs": "笔记索引标签",
       "noteTabsHint": "长笔记右边缘按小节贴的标签。单色：只有当前小节那张有颜色；彩色：每张一个颜色。",
       "noteTabsPlain": "单色",
-      "noteTabsColor": "彩色"
+      "noteTabsColor": "彩色",
+      "noteFontSize": "笔记字号",
+      "noteFontSizeHint": "只改笔记正文的大小，标题和格线跟着一起变；选「跟随字号」就和摘要、复习卡用同一档。",
+      "noteFontSizeAuto": "跟随字号",
+      "noteFontSizePx": "{{size}} px"
     },
     "studyReminder": {
       "title": "学习提醒",
@@ -984,7 +1012,9 @@
       "takeNote": "记一笔",
       "takeNoteHint": "暂停，在光标处插入当前时间，接着写",
       "swapped": "「{{key}}」原来是「{{other}}」的快捷键，已改给「{{action}}」；「{{other}}」换成了「{{previous}}」。",
-      "swappedUnset": "「{{key}}」原来是「{{other}}」的快捷键，已改给「{{action}}」；「{{other}}」现在没有快捷键。"
+      "swappedUnset": "「{{key}}」原来是「{{other}}」的快捷键，已改给「{{action}}」；「{{other}}」现在没有快捷键。",
+      "abLoop": "区间复读",
+      "abLoopHint": "按一下定起点、再按定终点、第三下取消"
     },
     "storage": {
       "title": "存储位置",
@@ -1982,7 +2012,8 @@
     "masteredSummary": "已能讲清 {{mastered}} / {{total}} 个知识点",
     "shareWeekly": "周报图",
     "shareWeeklyBusy": "生成中…",
-    "shareWeeklyTitle": "把最近 7 天的学习情况生成一张分享图"
+    "shareWeeklyTitle": "把最近 7 天的学习情况生成一张分享图",
+    "focusSessions": "专注 {{count}} 段"
   },
   "whisperModels": {
     "title": "本地识别模型",
@@ -2282,7 +2313,12 @@
     "tableDelete": "删除表格",
     "undo": "撤销",
     "redo": "重做",
-    "more": "更多格式"
+    "more": "更多格式",
+    "fontSize": "字号",
+    "fontSmaller": "字号小一点",
+    "fontLarger": "字号大一点",
+    "fontReset": "跟随设置里的字号",
+    "fontAuto": "跟随"
   },
   "library": {
     "overviewSub": "{{courses}} 门课程 · {{videos}} 个视频",
@@ -2797,5 +2833,128 @@
       "custom": "AI 画的图",
       "generic": "通用黑板"
     }
+  },
+  "playbackTools": {
+    "title": "复读与定时",
+    "loop": "区间复读",
+    "loopFrom": "从 {{time}} 起",
+    "setStart": "起点 A",
+    "setStartHint": "从现在这里开始复读（快捷键默认 R：按一下定起点、再按定终点、第三下取消）",
+    "setEnd": "终点 B",
+    "setEndHint": "复读到现在这里，然后回到起点",
+    "sentence": "复读这句",
+    "sentenceHint": "反复播放正在讲的这一句",
+    "clear": "取消",
+    "loopStartSet": "复读起点 {{time}}，再按一次定终点",
+    "loopOn": "复读 {{start}} – {{end}}",
+    "loopCleared": "已取消复读",
+    "sleep": "定时",
+    "sleepOffShort": "关",
+    "sleepChapter": "本章完",
+    "sleepMinutes": "{{count}} 分",
+    "sleepOff": "已取消定时停止",
+    "sleepMinutesSet": "{{count}} 分钟后停止播放",
+    "sleepChapterSet": "播到 {{time}}（本章结束）时停止",
+    "sleepFired": "定时已到，已暂停",
+    "sleepRemaining": "还剩 {{time}} 停止播放"
+  },
+  "palette": {
+    "title": "搜索课程、视频和功能",
+    "placeholder": "搜索课程、视频、页面和设置…",
+    "placeholderVideo": "搜索课程、视频和功能，或输入 12:30 跳到这一刻…",
+    "results": "搜索结果",
+    "empty": "没有找到",
+    "jumpTo": "跳到 {{time}}",
+    "videoCount": "{{count}} 个视频",
+    "hintMove": "选择",
+    "hintOpen": "打开",
+    "hintTime": "输入 12:30、5分 可跳转",
+    "group": {
+      "time": "当前视频",
+      "page": "页面与操作",
+      "course": "课程",
+      "video": "视频",
+      "setting": "设置",
+      "content": "笔记与文稿"
+    },
+    "tab": {
+      "prefix": "学习面板",
+      "overview": "打开概览",
+      "transcript": "打开文稿",
+      "notes": "打开笔记",
+      "quiz": "打开练习题",
+      "slides": "打开课件",
+      "mindmap": "打开脑图"
+    },
+    "page": {
+      "library": "课程库",
+      "dashboard": "学习面板",
+      "queue": "处理队列",
+      "assistant": "AI 助手",
+      "themeLight": "换成浅色（纸）",
+      "themeDark": "换成深色（黑板）",
+      "focusStart": "开始专注计时",
+      "focusStop": "停止专注计时",
+      "recycle": "回收站",
+      "settings": "设置",
+      "shortcuts": "键盘快捷键"
+    },
+    "inNotes": "笔记",
+    "searching": "正在搜笔记和文稿…"
+  },
+  "focusTimer": {
+    "title": "专注计时",
+    "focusing": "专注中",
+    "breaking": "休息中",
+    "runningLabel": "{{phase}}，还剩 {{time}}",
+    "start": "开始专注 {{minutes}} 分钟",
+    "breakOnly": "休息 {{minutes}} 分钟",
+    "breakNow": "提前休息 {{minutes}} 分钟",
+    "stop": "停止计时",
+    "focusLength": "专注",
+    "breakLength": "休息",
+    "minutesShort": "{{count}}",
+    "today": "今天专注了 {{count}} 段 · {{minutes}} 分钟",
+    "todayNone": "今天还没有完成专注",
+    "focusDoneTitle": "专注结束",
+    "focusDoneBody": "休息 {{minutes}} 分钟吧。今天第 {{count}} 段。",
+    "focusDoneStopped": "今天第 {{count}} 段，歇一会儿再继续。",
+    "breakDoneTitle": "休息结束",
+    "breakDoneBody": "可以开始下一段专注了。"
+  },
+  "exam": {
+    "menu": "考试日期…",
+    "dialogTitle": "考试日期",
+    "dialogDescription": "「{{course}}」：设好后课程页和学习面板会倒数，并按还没看的讲数排出每天要看几讲。",
+    "defaultName": "考试",
+    "name": "名称",
+    "date": "日期",
+    "inPast": "这一天已经过去了",
+    "today": "就是今天",
+    "daysLeft": "还有 {{count}} 天",
+    "clear": "清除",
+    "save": "保存",
+    "edit": "改考试日期",
+    "countdown": "距{{name}} {{count}} 天",
+    "todayNamed": "今天{{name}}",
+    "perDay": "每天约 {{count}} 讲",
+    "sectionTitle": "考试倒计时",
+    "daysUnit": "天",
+    "todayShort": "今天",
+    "allWatched": "都看完了，接着复习",
+    "planLine": "还有 {{remaining}} 讲没看 · 每天约 {{perDay}} 讲，考前一天留给复习"
+  },
+  "shortcutHelp": {
+    "title": "键盘快捷键",
+    "playback": "看视频时",
+    "global": "任何地方",
+    "review": "复习卡",
+    "palette": "搜索课程、视频和功能",
+    "assistant": "打开 / 收起 AI 助手",
+    "help": "这张速查表",
+    "reveal": "翻到答案",
+    "grade": "重来 / 困难 / 良好 / 容易",
+    "choose": "选择题选项",
+    "customize": "在设置里改键位"
   }
 }

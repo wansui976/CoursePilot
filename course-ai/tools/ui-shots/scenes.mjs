@@ -515,6 +515,28 @@ export const scenes = [
     },
   },
   {
+    // 笔记字号：设置里选 20px，横线纸上每行字下面仍正好一条线。
+    name: "notes-font-size",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("course-ai-note-paper", "lined");
+        localStorage.setItem("course-ai-note-font-size", "20");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".ca-paper-sheet .tiptap-notes").waitFor();
+      await page.locator(".ca-notes-wordcount").first().waitFor({ state: "attached" });
+      await shot();
+      // 「更多格式」底部的字号步进。
+      await page.getByRole("button", { name: "更多格式" }).filter({ visible: true }).first().click();
+      await page.getByRole("group", { name: "字号" }).waitFor();
+      await shot("stepper");
+      await page.evaluate(() => localStorage.removeItem("course-ai-note-font-size"));
+    },
+  },
+  {
     // 学习面板放左边 / 放下面（设置 → 外观），以及上下叠放时拖矮视频。
     name: "workbench-panel-side",
     devices: ALL,
@@ -1352,6 +1374,92 @@ export const scenes = [
       await page.getByRole("button", { name: "再出一套" }).click();
       await page.getByRole("dialog").waitFor();
       await shot("new-set");
+    },
+  },
+  {
+    // ⌘K 命令面板：搜视频；开着视频时输入时间直接跳。
+    name: "command-palette",
+    devices: ["desktop", "desktop-small"],
+    run: async ({ page, shot }) => {
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox").fill("梯度");
+      // 笔记与文稿的全文命中在停下打字一会儿后才出来。
+      await page.getByRole("option", { name: /增长最快的方向/ }).waitFor();
+      await shot();
+      await page.keyboard.press("Escape");
+      await openVideo(page);
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox").fill("12:30");
+      await page.getByRole("option", { name: /跳到 12:30/ }).waitFor();
+      await shot("time");
+    },
+  },
+  {
+    name: "shortcut-help",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await page.keyboard.press("Shift+Slash");
+      await page.getByRole("dialog", { name: "键盘快捷键" }).waitFor();
+      await shot();
+    },
+  },
+  {
+    // 番茄钟：侧栏里的入口菜单，开始后显示剩余时间。
+    name: "focus-timer",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      const sidebarItem = page.getByRole("button", { name: "专注计时" }).first();
+      if (!(await sidebarItem.isVisible().catch(() => false))) {
+        await page.getByRole("button", { name: "展开侧栏" }).first().click();
+      }
+      await page.getByRole("button", { name: "专注计时" }).first().click();
+      await page.getByRole("menu", { name: "专注计时" }).waitFor();
+      await shot();
+      await page.getByRole("menuitem", { name: /开始专注/ }).click();
+      await page.waitForTimeout(1200);
+      await shot("running");
+    },
+  },
+  {
+    // 考试倒计时：课程页标题下一行 + 学习面板里一节。
+    name: "exam-countdown",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        const date = new Date(Date.now() + 18 * 86_400_000);
+        const pad = (n) => String(n).padStart(2, "0");
+        const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+        const courses = ["c1", "c2"];
+        const exams = {};
+        for (const id of courses.slice(0, 2)) exams[id] = { name: "期末考试", date: day };
+        localStorage.setItem("course-ai-course-exams", JSON.stringify(exams));
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openCourse(page);
+      await shot("course");
+      await page.getByRole("button", { name: /距期末考试/ }).first().click();
+      await page.getByRole("dialog", { name: "考试日期" }).waitFor();
+      await shot("dialog");
+      await page.keyboard.press("Escape");
+      await nav(page, "学习面板", "学习");
+      await shot("dashboard");
+    },
+  },
+  {
+    // 播放设置里的「复读与定时」：设好区间后进度条上有一段。
+    name: "player-loop",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.waitForTimeout(500);
+      const settings = page.getByRole("button", { name: "播放设置" }).first();
+      const stage = await page.locator(".ca-stage").first().boundingBox();
+      if (stage) await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height - 12);
+      await settings.click();
+      await page.getByRole("menuitem", { name: "复读这句" }).click();
+      await page.getByRole("menuitemradio", { name: "30 分" }).click();
+      await page.waitForTimeout(300);
+      await shot();
     },
   },
 ];
