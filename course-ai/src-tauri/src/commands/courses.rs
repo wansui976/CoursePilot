@@ -612,9 +612,13 @@ mod tests {
         use std::sync::atomic::Ordering;
         let state = AppState::new(fresh_db().await);
 
-        let first = state.register_task_if_free("workflow:video-1:notes").unwrap();
+        let first = state
+            .register_task_if_free("workflow:video-1:notes")
+            .unwrap();
         let cancel = first.cancel_token();
-        assert!(state.register_task_if_free("workflow:video-1:notes").is_none());
+        assert!(state
+            .register_task_if_free("workflow:video-1:notes")
+            .is_none());
 
         state.cancel("workflow:video-1:notes");
         assert!(cancel.load(Ordering::SeqCst));
