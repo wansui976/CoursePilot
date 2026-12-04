@@ -7,6 +7,15 @@
  * 不能引用模块作用域里的任何东西。未处理的命令记在 window.__unknownCmds。
  */
 export function installMockIpc({ theme, safeArea }) {
+  function readShotSkills() {
+    const saved = localStorage.getItem("__shot-skills-data");
+    if (saved) return JSON.parse(saved);
+    if (localStorage.getItem("__shot-skills") !== "1") return [];
+    return [
+      { id: "s1", name: "费曼", instruction: "用费曼学习法讲给我听：先打一个生活里的比方，再讲准确的定义，最后指出最容易误解的一点。不要堆术语。", created_at: 1, updated_at: 1 },
+      { id: "s2", name: "考前速记", instruction: "整理成考前速记清单：只留必须记住的定义、公式和结论，每条一行。", created_at: 2, updated_at: 2 },
+    ];
+  }
   // 模拟真机安全区：iOS 上页面读 env()（浏览器里恒为 0），直接写 --native-inset-*；
   // Android 上页面会经 system_bar_insets 重取一遍，下面的 handler 返回同一组值。
   if (safeArea) {
@@ -340,14 +349,29 @@ export function installMockIpc({ theme, safeArea }) {
       { path: "/Users/demo/Movies/bilibili/课堂录屏 第7周.mp4", name: "课堂录屏 第7周.mp4" },
     ],
     // 助手：回放一条完整回答。__shot-guided 时回一段引导模式的回答（带结构块）。
-    cmd_assistant_ask: ({ requestId, query }) => {
+    // —— 助手技能：设 __shot-skills 时预置两个，增删改存在 localStorage 里 ——
+    cmd_assistant_skills: () => readShotSkills(),
+    cmd_save_assistant_skill: ({ id, name, instruction }) => {
+      const list = readShotSkills();
+      const skill = { id: id ?? `s${list.length + 1}`, name, instruction, created_at: now, updated_at: now };
+      const next = id ? list.map((one) => (one.id === id ? skill : one)) : [...list, skill];
+      localStorage.setItem("__shot-skills-data", JSON.stringify(next));
+      return skill;
+    },
+    cmd_delete_assistant_skill: ({ id }) => {
+      localStorage.setItem("__shot-skills-data", JSON.stringify(readShotSkills().filter((one) => one.id !== id)));
+      return null;
+    },
+    cmd_assistant_ask: ({ requestId, query, skill }) => {
       // __shot-no-llm：没配大模型，提问直接被命令拒掉（失败的一轮给「去设置」）。
       if (localStorage.getItem("__shot-no-llm") === "1") {
         throw new Error("尚未配置可用的大模型（设置 → 大模型）");
       }
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
-      const answer = guided
+      const answer = skill
+        ? "先打个比方：你蒙着眼下山，只能用脚探一探哪边更陡，然后朝那边迈一小步——这就是**梯度下降**。[03:00]\n\n准确地说：每一步把参数往负梯度方向挪一点，挪多远由学习率决定。\n\n最容易误解的一点：梯度指向的是**上坡**最陡的方向，所以要取负号往下走。"
+        : guided
         ? query.includes("远")
           ? '对，步子迈得太远就会越过谷底，到了另一侧又往回迈——于是来回震荡。\n\n```socratic\n{"done":true,"summary":["步长 = 学习率 × 梯度，学习率大步子就大","步子太大会越过谷底，在两侧来回跳","所以损失曲线震荡甚至发散"],"answer":"学习率过大时更新步长过大，参数在最优点两侧来回跳，损失震荡或发散。"}\n```'
           : '先别急着记结论。想一想：每一步更新时，参数挪动的距离由什么决定？学习率很大的时候，这一步会迈多远？可以回看 [07:10] 老师画的那张图。\n\n```socratic\n{"step":1,"total":3,"options":["迈得很远","迈得很近","和学习率无关"],"hints":["更新公式：新参数 = 旧参数 − 学习率 × 梯度","把损失曲线想成一个山谷，步子太大会怎样？"],"answer":"步长和学习率成正比，学习率大，一步就迈得很远。","done":false}\n```'

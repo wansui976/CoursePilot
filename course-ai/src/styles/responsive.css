@@ -2,8 +2,9 @@
 
 /* ===== 窄屏（compact 手机竖 + medium 手机横/小平板）响应式 ===== */
 
-/* compact（竖屏）是上下堆叠，没有左右两栏可拖，隐藏分隔条；medium 横屏并排则保留。 */
-.ca-app[data-bucket="compact"] .ca-resizer {
+/* compact（竖屏）是上下堆叠，没有左右两栏可拖，隐藏左右分隔条；medium 横屏并排则保留。
+   上下分隔条（拖视频高度）照常显示。 */
+.ca-app[data-bucket="compact"] .ca-resizer:not(.ca-resizer-row) {
   display: none;
 }
 
@@ -94,6 +95,15 @@
 
   .ca-app[data-bucket="medium"] .ca-stage {
     aspect-ratio: auto;
+  }
+
+  /* 这里视频和面板左右并排（按 medium 档排），没有上下可拖，也不截画面高度。 */
+  .ca-app[data-bucket="medium"] .ca-resizer-row {
+    display: none;
+  }
+
+  .ca-app[data-bucket="medium"] .ca-wb[data-layout] .ca-stage {
+    max-height: none;
   }
 }
 

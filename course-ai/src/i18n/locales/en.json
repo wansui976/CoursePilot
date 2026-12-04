@@ -913,6 +913,11 @@
       "homeLayout": "Home layout",
       "homeLayoutHint": "Both show the same things, laid out differently.",
       "homeLayoutDashboard": "Dashboard",
+      "studyPanelSide": "Study panel position",
+      "studyPanelSideHint": "Which side of the video the overview, transcript and notes go. Narrow windows always put it below.",
+      "studyPanelSideRight": "Right",
+      "studyPanelSideLeft": "Left",
+      "studyPanelSideBottom": "Below",
       "homeLayoutDesk": "Desk",
       "uiSound": "Interface sounds",
       "uiSoundHint": "Only when a card turns, AI writes on the board, or a review ends.",
@@ -1249,6 +1254,42 @@
       "concurrencyHint": "How many videos are processed at the same time; the rest wait in the order you started them. Higher is faster overall but makes the computer busier. Local speech recognition always runs one video at a time (it gets the GPU and CPU to itself); slides and AI steps of other videos keep going in parallel.",
       "videos": "{{count}}",
       "asrNotReady": "Speech recognition not set up"
+    },
+    "skills": {
+      "title": "Assistant skills",
+      "hint": "Your own instructions, like \"explain it Feynman-style\" or \"write 5 multiple-choice questions\". Type \"/\" and the name in the assistant to use one; the next answer follows it. Syncs to your other devices.",
+      "new": "New skill",
+      "newTitle": "New skill",
+      "editTitle": "Edit skill",
+      "fromExample": "Try \"{{name}}\"",
+      "name": "Name (what you type after \"/\")",
+      "namePlaceholder": "e.g. feynman",
+      "instruction": "What the assistant should do",
+      "instructionPlaceholder": "e.g. Explain it the Feynman way: start with an everyday analogy, then the precise definition, then ask me to restate it in one sentence.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "editNamed": "Edit skill \"{{name}}\"",
+      "delete": "Delete",
+      "deleteNamed": "Delete skill \"{{name}}\"",
+      "deleteTitle": "Delete skill",
+      "deleteConfirm": "Delete skill \"{{name}}\"? It is removed on your other devices too. Conversations that used it are not affected.",
+      "saved": "Saved",
+      "deleted": "Deleted",
+      "examples": {
+        "feynman": {
+          "name": "feynman",
+          "instruction": "Explain it the Feynman way: start with an everyday analogy, then give the precise definition, then point out the most common misunderstanding. Avoid jargon."
+        },
+        "quiz": {
+          "name": "mcq",
+          "instruction": "Write 5 single-choice questions on the relevant content, easy to hard. 4 options each; put answers with a one-line explanation at the end, with the timestamp where it is covered."
+        },
+        "cram": {
+          "name": "cram",
+          "instruction": "Turn it into a last-minute review sheet: only the definitions, formulas and conclusions I must remember, one per line, tables where possible, and finish with the 3 easiest places to lose marks."
+        }
+      }
     }
   },
   "assistant": {
@@ -1449,7 +1490,9 @@
       "guide": "Guided mode",
       "guideHint": "No direct answers — step-by-step questions",
       "guideOff": "Turn off guide",
-      "guideOffHint": "Back to normal answers"
+      "guideOffHint": "Back to normal answers",
+      "skills": "Manage skills",
+      "skillsHint": "Create or edit your own skills"
     },
     "socratic": {
       "toggle": "Guide",
@@ -1474,7 +1517,13 @@
       "solveProblem": "Guide me through this problem step by step — don't give me the answer yet:\n\n{{text}}"
     },
     "solveProblem": "How do I solve this? Explain the approach and tell me where the course covers it:\n\n{{text}}",
-    "problemInImage": "(see the problem in the image)"
+    "problemInImage": "(see the problem in the image)",
+    "skills": {
+      "mine": "My skills",
+      "remove": "Remove skill \"{{name}}\"",
+      "placeholder": "What should it work on? Leave empty to use what's open",
+      "defaultQuestion": "Apply this skill to what's open"
+    }
   },
   "assistantTools": {
     "list_courses": "View courses",
@@ -2094,6 +2143,8 @@
     "backToConcepts": "Back to {{name}}",
     "preparing": "Preparing playback…",
     "resizeStudy": "Adjust study panel width",
+    "resizeStage": "Adjust video height",
+    "resizeStageHint": "Drag or use up and down arrow keys to adjust video height, double-click or press Enter to reset",
     "resizeHint": "Drag or use arrow keys to adjust width, double-click or press Enter to reset",
     "studyPanel": "Study panel",
     "collapseStudyPanel": "Collapse study panel",

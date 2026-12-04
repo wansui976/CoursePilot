@@ -20,6 +20,7 @@ import { CoursewareSection } from "./sections/CoursewareSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
 import { StudySection } from "./sections/StudySection";
+import { SkillsSection } from "./sections/SkillsSection";
 
 type PendingSettingsExit =
   | { kind: "category"; category: SettingsCategory | null }
@@ -254,6 +255,7 @@ export function SettingsPanel({
                 </Group>
               )}
               {activeCategory === "llm" && <AutoGenerateSection />}
+              {activeCategory === "llm" && <SkillsSection />}
               {activeCategory === "llm" && <AiUsageSection />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}

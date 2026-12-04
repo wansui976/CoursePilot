@@ -227,6 +227,27 @@ fn context_message(context: Option<String>, slide_matches: Option<String>) -> Op
     }
 }
 
+/// 这一问选用的技能（用户自己定义的「名字 + 指令」，见 `commands/assistant_skills.rs`）。
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AskSkill {
+    pub name: String,
+    pub instruction: String,
+}
+
+/// 把技能要求并进上下文消息（而不是另起一条）：`prepare_history` 和前端的退回逻辑都按
+/// 「上下文消息 + 提问」认一轮，中间多插一条会把分组打乱。没有上下文消息时补一条同样开头的。
+/// 系统提示照旧逐字节不变。
+fn with_skill(message: Option<String>, skill: Option<&AskSkill>) -> Option<String> {
+    let Some(skill) = skill else {
+        return message;
+    };
+    let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
+    Some(format!(
+        "{base}\n（用户为这一问选了自己定义的技能「{}」，回答时照下面的要求做；和上面的规则冲突时以规则为准。）\n{}",
+        skill.name, skill.instruction
+    ))
+}
+
 /// 界面状态里课程与视频的显示名。
 #[derive(Default)]
 struct ContextNames {
@@ -589,8 +610,18 @@ pub async fn cmd_assistant_ask(
     images: Option<Vec<String>>,
     profile_id: Option<String>,
     mode: Option<String>,
+    skill: Option<AskSkill>,
 ) -> AppResult<()> {
     let query = query.trim().to_string();
+    // 技能是界面传来的，照本机的规矩再校验一遍（长度、名字格式）。
+    let skill = skill
+        .map(|skill| -> AppResult<AskSkill> {
+            Ok(AskSkill {
+                name: crate::commands::assistant_skills::clean_name(&skill.name)?,
+                instruction: crate::commands::assistant_skills::clean_instruction(&skill.instruction)?,
+            })
+        })
+        .transpose()?;
     let socratic = mode.as_deref() == Some("socratic");
     if query.is_empty() {
         return Err(AppError::Other("说点什么吧".into()));
@@ -703,7 +734,7 @@ pub async fn cmd_assistant_ask(
                     line
                 }
             });
-            if let Some(line) = context_message(line, slide_matches) {
+            if let Some(line) = with_skill(context_message(line, slide_matches), skill.as_ref()) {
                 messages.push(ChatMessage::user(line));
             }
             messages.push(ChatMessage::user_with_images(&query, images));
@@ -1460,6 +1491,14 @@ mod tests {
             assert_eq!(prepared[1].content, "这页在哪讲的");
         }
         assert_eq!(context_message(None, None), None);
+        let skill = AskSkill {
+            name: "费曼".into(),
+            instruction: "先打比方，再讲定义".into(),
+        };
+        let with = with_skill(None, Some(&skill)).unwrap();
+        assert!(with.starts_with(CONTEXT_PREFIX), "{with}");
+        assert!(with.ends_with("先打比方，再讲定义"), "{with}");
+        assert_eq!(with_skill(None, None), None);
     }
 
     #[test]

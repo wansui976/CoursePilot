@@ -911,6 +911,11 @@
       "homeLayout": "主页样式",
       "homeLayoutHint": "两种主页显示同样的内容，只是摆法不同。",
       "homeLayoutDashboard": "仪表盘",
+      "studyPanelSide": "学习面板位置",
+      "studyPanelSideHint": "概览、文稿、笔记这一栏放在视频哪一边。窗口太窄时总在视频下面。",
+      "studyPanelSideRight": "右",
+      "studyPanelSideLeft": "左",
+      "studyPanelSideBottom": "下",
       "homeLayoutDesk": "课桌",
       "uiSound": "界面声音",
       "uiSoundHint": "只在翻卡、写板书、复习完这几个时刻出声。",
@@ -1247,6 +1252,42 @@
       "concurrencyHint": "同时最多处理几个视频，其余按点「开始处理」的先后排队。数越大总体越快，但电脑越卡。本地语音识别另外一次只跑一个视频（显卡和 CPU 都让给它），其余视频的课件、AI 步骤照常并行。",
       "videos": "{{count}} 个",
       "asrNotReady": "语音识别未配好"
+    },
+    "skills": {
+      "title": "助手技能",
+      "hint": "自己定义的一段要求，比如「用费曼法讲」「出 5 道选择题」。在助手里打「/」加名字选用，下一问就照它回答。会同步到你的其它设备。",
+      "new": "新建技能",
+      "newTitle": "新建技能",
+      "editTitle": "修改技能",
+      "fromExample": "试试「{{name}}」",
+      "name": "名字（在「/」后面打的词）",
+      "namePlaceholder": "比如：费曼",
+      "instruction": "要助手怎么做",
+      "instructionPlaceholder": "比如：用费曼学习法讲给我听：先打一个生活里的比方，再讲定义，最后让我用一句话复述。",
+      "save": "保存",
+      "cancel": "取消",
+      "edit": "修改",
+      "editNamed": "修改技能「{{name}}」",
+      "delete": "删除",
+      "deleteNamed": "删除技能「{{name}}」",
+      "deleteTitle": "删除技能",
+      "deleteConfirm": "删除技能「{{name}}」？其它设备上也会一起删掉。用过它的对话不受影响。",
+      "saved": "已保存",
+      "deleted": "已删除",
+      "examples": {
+        "feynman": {
+          "name": "费曼",
+          "instruction": "用费曼学习法讲给我听：先打一个生活里的比方，再讲准确的定义，最后指出最容易误解的一点。不要堆术语。"
+        },
+        "quiz": {
+          "name": "选择题",
+          "instruction": "根据相关内容出 5 道单选题，由浅到深。每题 4 个选项，答案和一句话解析统一放在最后，标出讲到它的时间点。"
+        },
+        "cram": {
+          "name": "考前速记",
+          "instruction": "整理成考前速记清单：只留必须记住的定义、公式和结论，每条一行，能用表格就用表格，最后列 3 个最容易丢分的点。"
+        }
+      }
     }
   },
   "assistant": {
@@ -1446,7 +1487,9 @@
       "guide": "引导模式",
       "guideHint": "不直接给答案，一步步问你",
       "guideOff": "关闭引导",
-      "guideOffHint": "回到普通问答"
+      "guideOffHint": "回到普通问答",
+      "skills": "管理技能",
+      "skillsHint": "新建或修改自己的技能"
     },
     "socratic": {
       "toggle": "引导",
@@ -1471,7 +1514,13 @@
       "solveProblem": "带我一步步解这道题，先别告诉我答案：\n\n{{text}}"
     },
     "solveProblem": "这道题怎么做？请讲清楚思路，并告诉我课程里在哪讲过：\n\n{{text}}",
-    "problemInImage": "（见图中的题目）"
+    "problemInImage": "（见图中的题目）",
+    "skills": {
+      "mine": "我的技能",
+      "remove": "去掉技能「{{name}}」",
+      "placeholder": "要它处理什么？不写就按当前内容来",
+      "defaultQuestion": "按这个技能处理当前内容"
+    }
   },
   "assistantTools": {
     "list_courses": "查看课程",
@@ -2082,6 +2131,8 @@
     "backToConcepts": "返回 {{name}}",
     "preparing": "正在准备播放…",
     "resizeStudy": "调整学习资料宽度",
+    "resizeStage": "调整视频高度",
+    "resizeStageHint": "拖动或使用上下方向键调整视频高度，双击或按 Enter 复原",
     "resizeHint": "拖动或使用左右方向键调整宽度，双击或按 Enter 重置",
     "studyPanel": "学习资料面板",
     "collapseStudyPanel": "收起学习资料面板",
