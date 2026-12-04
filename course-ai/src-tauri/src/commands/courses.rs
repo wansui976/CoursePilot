@@ -28,17 +28,6 @@ impl AppState {
         }
     }
 
-    /// Register a task and return an RAII guard. Dropping the guard unregisters
-    /// only this task's own cancellation token, including on early return or panic.
-    pub fn register_task(&self, id: &str) -> TaskRegistration {
-        let cancel = self.register_cancel(id);
-        TaskRegistration {
-            state: self.clone(),
-            id: id.to_owned(),
-            cancel,
-        }
-    }
-
     /// Register a task only when its idempotency key is not already active.
     pub fn register_task_if_free(&self, id: &str) -> Option<TaskRegistration> {
         let cancel = self.register_cancel_if_free(id)?;
