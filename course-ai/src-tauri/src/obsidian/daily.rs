@@ -87,7 +87,7 @@ pub async fn write_day(
                     .update_section(path, DAILY_HEADING, PatchOp::Replace, body)
                     .await;
             }
-            let last = last_heading(&doc.content).ok_or_else(|| {
+            let last = format::last_heading(&doc.content).ok_or_else(|| {
                 ObsidianError::Message(format!(
                     "《{path}》里一个标题都没有，没法把学习记录接进去。给日记加个标题（比如「## 今天」）再试"
                 ))
@@ -103,33 +103,6 @@ pub async fn write_day(
         }
         Err(error) => Err(error),
     }
-}
-
-/// 文档里最后一个标题（代码块里的不算）。
-fn last_heading(content: &str) -> Option<String> {
-    let mut in_fence = false;
-    let mut last = None;
-    for line in content.lines() {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if in_fence {
-            continue;
-        }
-        let hashes = trimmed.chars().take_while(|c| *c == '#').count();
-        if (1..=6).contains(&hashes) && trimmed[hashes..].starts_with([' ', '\t']) {
-            last = Some(
-                trimmed[hashes..]
-                    .trim()
-                    .trim_end_matches('#')
-                    .trim()
-                    .to_string(),
-            );
-        }
-    }
-    last
 }
 
 #[cfg(test)]

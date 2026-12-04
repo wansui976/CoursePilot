@@ -16,6 +16,10 @@ const { mockIpc } = vi.hoisted(() => ({
       list: vi.fn(),
       update: vi.fn(),
     },
+    obsidian: {
+      getConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
+      saveClip: vi.fn(),
+    },
     export: {
       subtitles: vi.fn(),
     },
@@ -170,6 +174,27 @@ describe("TranscriptPanel", () => {
     );
     expect(await screen.findByRole("status")).toHaveTextContent("已摘到笔记");
     append.mockRestore();
+  });
+
+  it("开了 Obsidian 写入时，划选可以「存到 Obsidian」，带上所在句的时间", async () => {
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: true, write_enabled: true });
+    mockIpc.obsidian.saveClip.mockResolvedValue({ path: "CoursePilot/c/v.md", created: false, images_dropped: false });
+    renderTranscriptPanel("obsidian-clip");
+    const textEl = await screen.findByText("第 1 句文稿内容");
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      anchorNode: textEl.firstChild ?? textEl,
+      toString: () => "第 1 句文稿内容",
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 100, width: 40, top: 200 }) }),
+      removeAllRanges: () => {},
+    } as unknown as Selection);
+    fireEvent.mouseUp(screen.getByLabelText("文稿内容滚动区"));
+    fireEvent.click(await screen.findByRole("button", { name: "存到 Obsidian" }));
+    await waitFor(() =>
+      expect(mockIpc.obsidian.saveClip).toHaveBeenCalledWith("video-1", "第 1 句文稿内容", 1000),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("已存进 Obsidian《CoursePilot/c/v.md》的摘录");
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: false, write_enabled: true });
   });
 
   it("offers 问 AI on a selection and dispatches the text with its timestamp", async () => {

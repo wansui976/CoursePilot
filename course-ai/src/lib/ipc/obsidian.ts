@@ -55,6 +55,13 @@ export const obsidian = {
   /** 今天的学习记录写进 Obsidian 日记。auto = 后台定时调用（没开「每天写进日记」时什么都不做）。 */
   writeDailyLog: (auto: boolean): Promise<{ path: string; written: boolean }> =>
     invoke("cmd_write_daily_log", { auto }),
+  /** 文稿划选「存到 Obsidian」：这一句追加到这一讲那篇的「摘录」一节。 */
+  saveClip: (
+    videoId: string,
+    text: string,
+    startMs: number | null,
+  ): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
+    invoke("cmd_save_clip_to_obsidian", { videoId, text, startMs }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

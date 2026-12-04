@@ -514,6 +514,33 @@ pub fn render_note_path(template: &str, vars: &[(&str, &str)]) -> Result<String,
     validate_note_path(&path)
 }
 
+/// 文档里最后一个标题（代码块里的不算）。
+pub fn last_heading(content: &str) -> Option<String> {
+    let mut in_fence = false;
+    let mut last = None;
+    for line in content.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+        if (1..=6).contains(&hashes) && trimmed[hashes..].starts_with([' ', '\t']) {
+            last = Some(
+                trimmed[hashes..]
+                    .trim()
+                    .trim_end_matches('#')
+                    .trim()
+                    .to_string(),
+            );
+        }
+    }
+    last
+}
+
 /// 校验并规范化 vault 相对路径。只允许 Markdown 文件，拒绝绝对路径和目录穿越。
 pub fn validate_note_path(path: &str) -> Result<String, String> {
     let path = path.trim().replace('\\', "/");

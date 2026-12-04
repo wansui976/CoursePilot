@@ -150,18 +150,108 @@ pub async fn upsert_managed(
             Ok(true)
         }
         Ok(doc) => {
-            format::extract_section(&doc.content, heading).map_err(|_| {
-                ObsidianError::Message(format!(
+            if format::extract_section(&doc.content, heading).is_ok() {
+                service
+                    .update_section(path, heading, PatchOp::Replace, body)
+                    .await?;
+                return Ok(false);
+            }
+            // 这一节不在：是 CoursePilot 建的那篇（比如先存过摘录）就把这一节接上；
+            // 是用户自己的同名笔记就不碰。
+            if !is_coursepilot_note(&doc.content) {
+                return Err(ObsidianError::Message(format!(
                     "《{path}》里找不到「# {heading}」这一节，没有覆盖。把这个标题加回去再发送，\
                      或者在设置里换一个笔记路径"
-                ))
-            })?;
-            service
-                .update_section(path, heading, PatchOp::Replace, body)
-                .await?;
+                )));
+            }
+            append_section(service, path, &doc.content, heading, body).await?;
             Ok(false)
         }
         Err(error) => Err(error),
+    }
+}
+
+/// CoursePilot 建的笔记：frontmatter 里有 `coursepilot:` 那一行。
+pub fn is_coursepilot_note(content: &str) -> bool {
+    let Some(rest) = content.strip_prefix("---") else {
+        return false;
+    };
+    let front = rest.split("\n---").next().unwrap_or_default();
+    front
+        .lines()
+        .any(|line| line.trim_start().starts_with("coursepilot:"))
+}
+
+/// 把一个新的一级小节接在文档最后一个标题那一节的末尾（服务器只能按标题改，不能直接追加到文件尾）。
+pub async fn append_section(
+    service: &dyn ObsidianService,
+    path: &str,
+    content: &str,
+    heading: &str,
+    body: &str,
+) -> Result<(), ObsidianError> {
+    let last = format::last_heading(content).ok_or_else(|| {
+        ObsidianError::Message(format!("《{path}》里一个标题都没有，没法把新的一节接进去"))
+    })?;
+    service
+        .update_section(
+            path,
+            &last,
+            PatchOp::Append,
+            &format!("# {heading}\n\n{body}"),
+        )
+        .await
+}
+
+/// 文稿摘录那一节的标题。
+pub const CLIPS_HEADING: &str = "摘录（CoursePilot）";
+
+/// 文稿划选「存到 Obsidian」：把一条摘录追加到这一讲那篇的「# 摘录」一节（越存越多，不替换）。
+/// 那篇还没有就新建（和发送笔记同一个 frontmatter）。返回是否新建了那篇。
+pub async fn append_clip(
+    service: &dyn ObsidianService,
+    path: &str,
+    meta: &LectureMeta<'_>,
+    line: &str,
+) -> Result<bool, ObsidianError> {
+    match service.read(path).await {
+        Err(ObsidianError::NotFound(_)) => {
+            let document = format!("{}\n\n# {CLIPS_HEADING}\n\n{line}\n", frontmatter(meta));
+            service.create(path, &document).await?;
+            Ok(true)
+        }
+        Ok(doc) => {
+            if format::extract_section(&doc.content, CLIPS_HEADING).is_ok() {
+                service
+                    .update_section(path, CLIPS_HEADING, PatchOp::Append, line)
+                    .await?;
+            } else {
+                append_section(service, path, &doc.content, CLIPS_HEADING, line).await?;
+            }
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// 一条摘录：引用块 + 回到视频那一秒的时间链接。
+pub fn clip_line(text: &str, video_id: &str, start_ms: Option<i64>) -> String {
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match start_ms {
+        Some(ms) => {
+            let total = ms.max(0) / 1000;
+            let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
+            let clock = if h > 0 {
+                format!("{h:02}:{m:02}:{s:02}")
+            } else {
+                format!("{m:02}:{s:02}")
+            };
+            format!(
+                "> {text} [{clock}]({})",
+                crate::deep_link::open_url(video_id, ms)
+            )
+        }
+        None => format!("> {text}"),
     }
 }
 
@@ -239,5 +329,39 @@ mod tests {
             .unwrap_err();
         assert!(error.to_string().contains("找不到"), "{error}");
         assert_eq!(vault.get("a.md").as_deref(), Some("# 别人的笔记\n内容"));
+    }
+
+    #[tokio::test]
+    async fn clips_accumulate_and_notes_can_join_the_same_note_later() {
+        let vault = MemoryVault::default();
+        let path = "CoursePilot/线性代数/03 特征值.md";
+        let first = clip_line("特征值是\n  拉伸的倍数", "v1", Some(750_000));
+        assert_eq!(
+            first,
+            "> 特征值是 拉伸的倍数 [12:30](coursepilot://open?video=v1&t=750)"
+        );
+        assert!(append_clip(&vault, path, &meta(), &first).await.unwrap());
+        assert!(!append_clip(&vault, path, &meta(), "> 第二条")
+            .await
+            .unwrap());
+        let note = vault.get(path).unwrap();
+        assert!(note.contains("拉伸的倍数"));
+        assert!(note.contains("> 第二条"));
+
+        // 先存过摘录、后发送笔记：CoursePilot 建的那篇，「课堂笔记」一节接上去，摘录不丢。
+        let sent = send_notes(&vault, path, &meta(), "## 定义\n- 要点")
+            .await
+            .unwrap();
+        assert!(!sent.created);
+        let merged = vault.get(path).unwrap();
+        assert!(merged.contains("# 课堂笔记（CoursePilot）"));
+        assert!(merged.contains("### 定义\n- 要点"));
+        assert!(merged.contains("> 第二条"));
+        // 再存一条摘录：进的是摘录那一节。
+        append_clip(&vault, path, &meta(), "> 第三条")
+            .await
+            .unwrap();
+        let (clips, _) = format::extract_section(&vault.get(path).unwrap(), CLIPS_HEADING).unwrap();
+        assert!(clips.contains("> 第三条"));
     }
 }

@@ -700,7 +700,10 @@
       "rateLimited": "下载字幕时一直被网站限流，文稿改用语音识别生成。",
       "failed": "下载时字幕没下成（登录失效、网络或超时），文稿改用语音识别生成。"
     },
-    "subtitleMissingDismiss": "知道了"
+    "subtitleMissingDismiss": "知道了",
+    "saveToObsidian": "存到 Obsidian",
+    "savedToObsidian": "已存进 Obsidian《{{path}}》的摘录",
+    "saveToObsidianFailed": "没能存到 Obsidian：{{error}}"
   },
   "notes": {
     "unsaved": "未保存",

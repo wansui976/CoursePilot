@@ -424,6 +424,55 @@ pub async fn cmd_write_daily_log(
     })
 }
 
+/// 文稿划选「存到 Obsidian」：这一句（带回到视频那一秒的链接）追加到这一讲那篇的「# 摘录」一节。
+#[tauri::command]
+pub async fn cmd_save_clip_to_obsidian(
+    state: State<'_, AppState>,
+    video_id: String,
+    text: String,
+    start_ms: Option<i64>,
+) -> AppResult<crate::obsidian::export::SendResult> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(AppError::Other("没有选中文字".into()));
+    }
+    if text.len() > 8 * 1024 {
+        return Err(AppError::Other("选的太长了，摘一段短一点的".into()));
+    }
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let path = lecture_note_path(&state, &config, &video_id).await?;
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+    let (title, source, course): (String, Option<String>, String) = sqlx::query_as(
+        "SELECT v.title, v.source_uri, c.name FROM videos v JOIN courses c ON c.id=v.course_id WHERE v.id=?",
+    )
+    .bind(&video_id)
+    .fetch_one(&state.db.pool)
+    .await?;
+    let lecture = crate::export::display_title(&title);
+    let meta = crate::obsidian::export::LectureMeta {
+        video_id: &video_id,
+        course: &course,
+        lecture: &lecture,
+        source: source.as_deref(),
+    };
+    let line = crate::obsidian::export::clip_line(text, &video_id, start_ms);
+    let service = state.obsidian.service(&state.db).await?;
+    let created =
+        crate::obsidian::export::append_clip(service.as_ref(), &path, &meta, &line).await?;
+    Ok(crate::obsidian::export::SendResult {
+        path,
+        created,
+        images_dropped: false,
+    })
+}
+
 /// 确认卡点击后的唯一写入入口。重复校验配置、路径、写入开关和文件版本。
 #[tauri::command]
 pub async fn cmd_obsidian_apply_edit(
