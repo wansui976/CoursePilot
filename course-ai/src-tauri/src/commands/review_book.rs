@@ -47,9 +47,10 @@ pub async fn cmd_generate_review_book(
     rewrite: Option<usize>,
 ) -> AppResult<()> {
     let key = task_key(&course_id);
-    let cancel = state
-        .register_cancel_if_free(&key)
+    let registration = state
+        .register_task_if_free(&key)
         .ok_or_else(|| AppError::Other("这门课的复习资料正在生成".into()))?;
+    let cancel = registration.cancel_token();
     // 写正文要强模型，走「笔记」任务的配置。配置错误在返回前报给前端。
     let resolved = match crate::commands::ai::provider_for_db(&state.db, AiTask::Notes).await {
         Ok(Some(pair)) => Ok(pair),
@@ -61,13 +62,13 @@ pub async fn cmd_generate_review_book(
     let (provider, model) = match resolved {
         Ok(pair) => pair,
         Err(error) => {
-            state.unregister_cancel(&key, &cancel);
             return Err(error);
         }
     };
     let db = state.db.clone();
-    let task_state = state.inner().clone();
     tauri::async_runtime::spawn(async move {
+        // The shared registration is released on success, error, or panic.
+        let _registration = registration;
         let event = key.clone();
         let mut on_progress = |progress: ReviewProgress| {
             let _ = app.emit(&event, ReviewEvent::Progress { progress });
@@ -92,7 +93,6 @@ pub async fn cmd_generate_review_book(
                 message: error.to_string(),
             },
         };
-        task_state.unregister_cancel(&key, &cancel);
         let _ = app.emit(&event, payload);
     });
     Ok(())
