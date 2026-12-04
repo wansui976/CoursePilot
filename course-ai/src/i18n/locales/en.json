@@ -1372,7 +1372,18 @@
       "dailyLog": "Log study to daily notes",
       "dailyLogHint": "When on, today's study log is updated in today's Obsidian daily note at launch and every 30 minutes (a “CoursePilot study log” section; the rest of your note is left alone).",
       "dailyPath": "Daily note location",
-      "dailyPathHint": "Use {date} for the date (2026-12-04), matching your Daily notes plugin, e.g. {date}.md or Daily/{date}.md."
+      "dailyPathHint": "Use {date} for the date (2026-12-04), matching your Daily notes plugin, e.g. {date}.md or Daily/{date}.md.",
+      "links": "Timestamp links",
+      "links_ready": "Clicks jump back to the video",
+      "links_macos_dev_build": "Not available in a dev build",
+      "links_not_registered": "Not registered with the system",
+      "linksRegister": "Register again",
+      "linksTest": "Test",
+      "linksTesting": "Waiting for the system…",
+      "linksTestOk": "Works: the system handed the link back to CoursePilot",
+      "linksTestFailed": "The system didn't hand the link to CoursePilot",
+      "linksMacDevHint": "macOS only hands coursepilot:// links to an installed, bundled app; a dev build run directly (tauri dev) never receives them, so clicks do nothing. Build with pnpm tauri build, put the resulting .app in Applications and open it once — then timestamps in Obsidian jump back to the video.",
+      "linksFailedHint": "Timestamps in Obsidian won't respond. On Windows / Linux click “Register again”; on macOS open the .app in Applications once."
     },
     "search": {
       "title": "Course search",

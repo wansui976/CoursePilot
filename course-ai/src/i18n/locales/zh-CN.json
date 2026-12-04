@@ -1370,7 +1370,18 @@
       "dailyLog": "每天写进日记",
       "dailyLogHint": "开着时，启动后和每半小时把今天的学习记录更新到 Obsidian 当天的日记里（「CoursePilot 学习记录」一节，你写的其他内容不动）。",
       "dailyPath": "日记放在哪",
-      "dailyPathHint": "用 {date} 表示日期（2026-12-04），和 Obsidian「日记」插件的设置保持一致，例如 {date}.md 或 Daily/{date}.md。"
+      "dailyPathHint": "用 {date} 表示日期（2026-12-04），和 Obsidian「日记」插件的设置保持一致，例如 {date}.md 或 Daily/{date}.md。",
+      "links": "时间戳链接",
+      "links_ready": "点了能跳回视频",
+      "links_macos_dev_build": "开发版里点不了",
+      "links_not_registered": "还没登记到系统",
+      "linksRegister": "重新登记",
+      "linksTest": "试一下",
+      "linksTesting": "等系统回应…",
+      "linksTestOk": "能用：系统把链接交回了 CoursePilot",
+      "linksTestFailed": "系统没有把链接交给 CoursePilot",
+      "linksMacDevHint": "macOS 只把 coursepilot:// 链接交给打包安装好的应用；直接跑的开发版（tauri dev）收不到，所以点了没反应。用 pnpm tauri build 打包，把生成的 .app 放进「应用程序」并打开一次，Obsidian 里的时间戳就能跳回视频了。",
+      "linksFailedHint": "Obsidian 里的时间戳会没反应。Windows / Linux 点「重新登记」；macOS 请打开放在「应用程序」里的那个 .app 一次。"
     },
     "search": {
       "title": "课程页搜索",

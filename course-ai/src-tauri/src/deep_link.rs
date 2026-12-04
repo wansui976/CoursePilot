@@ -10,6 +10,19 @@ use std::sync::Mutex;
 pub const SCHEME: &str = "coursepilot";
 /// 前端监听的事件：只是「有新链接了」的提醒，内容用 [`take_pending`] 取。
 pub const EVENT: &str = "deep-link";
+/// 「试一下」发出的 coursepilot://ping 绕系统一圈回来了：设置页据此说「链接能用」。
+pub const PING_EVENT: &str = "deep-link-ping";
+pub const PING_URL: &str = "coursepilot://ping";
+
+/// 是不是「试一下」发出的那条。
+pub fn is_ping(url: &str) -> bool {
+    reqwest::Url::parse(url.trim())
+        .map(|parsed| {
+            parsed.scheme() == SCHEME
+                && (parsed.host_str() == Some("ping") || parsed.path().trim_matches('/') == "ping")
+        })
+        .unwrap_or(false)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OpenTarget {
@@ -127,6 +140,104 @@ pub async fn resolve(db: &crate::db::Db, targets: Vec<OpenTarget>) -> Vec<Resolv
         });
     }
     out
+}
+
+/// 时间戳链接在这台电脑上能不能用（设置页「时间戳链接」那一行）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkSupport {
+    /// 已注册（Windows / Linux 查得到），或是打包安装好的 macOS 应用。
+    Ready,
+    /// macOS 上直接跑的开发版：系统只认打包后 .app 里登记的 scheme，链接点了没人接。
+    MacosDevBuild,
+    /// Windows / Linux 上没注册上（可以点「重新注册」）。
+    NotRegistered,
+    /// 手机等不支持的平台。
+    Unsupported,
+}
+
+/// macOS：可执行文件在不在 .app 包里。只有打包的 .app 才会被系统登记成 coursepilot:// 的处理程序。
+pub fn running_from_app_bundle(exe: &std::path::Path) -> bool {
+    exe.to_string_lossy().contains(".app/Contents/MacOS/")
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub fn cmd_deep_link_status(app: tauri::AppHandle) -> LinkSupport {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = &app;
+        let bundled = std::env::current_exe()
+            .map(|exe| running_from_app_bundle(&exe))
+            .unwrap_or(false);
+        return if bundled {
+            LinkSupport::Ready
+        } else {
+            LinkSupport::MacosDevBuild
+        };
+    }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        return match app.deep_link().is_registered(SCHEME) {
+            Ok(true) => LinkSupport::Ready,
+            _ => LinkSupport::NotRegistered,
+        };
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = app;
+        LinkSupport::Unsupported
+    }
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+pub fn cmd_deep_link_status() -> LinkSupport {
+    LinkSupport::Unsupported
+}
+
+/// Windows / Linux：把 coursepilot:// 重新登记给这个程序（换了安装位置、用的是没装好的 AppImage 时）。
+#[cfg(desktop)]
+#[tauri::command]
+pub fn cmd_register_deep_link(app: tauri::AppHandle) -> crate::error::AppResult<()> {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        return app.deep_link().register_all().map_err(|error| {
+            crate::error::AppError::Other(format!("注册 coursepilot:// 失败：{error}"))
+        });
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = app;
+        Err(crate::error::AppError::Other(
+            "macOS 上的链接由打包安装好的应用（.app）自己登记，不需要手动注册".into(),
+        ))
+    }
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+pub fn cmd_register_deep_link() -> crate::error::AppResult<()> {
+    Err(crate::error::AppError::Other("这台设备不支持".into()))
+}
+
+/// 「试一下」：让系统打开 coursepilot://ping。系统把它交回给本程序时会发 [`PING_EVENT`]；
+/// 几秒内没回来，说明系统不知道谁来处理这种链接。
+#[cfg(desktop)]
+#[tauri::command]
+pub fn cmd_test_deep_link(app: tauri::AppHandle) -> crate::error::AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(PING_URL, None::<&str>)
+        .map_err(|error| crate::error::AppError::Other(format!("系统打不开 {PING_URL}：{error}")))
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+pub fn cmd_test_deep_link() -> crate::error::AppResult<()> {
+    Err(crate::error::AppError::Other("这台设备不支持".into()))
 }
 
 #[tauri::command]
@@ -265,5 +376,18 @@ mod tests {
         assert!(out.contains("`[00:02]`"));
         assert!(out.contains("[00:03](coursepilot://open?video=v&t=3) 不动"));
         assert!(!out.contains("[00:03](coursepilot://open?video=v1"));
+    }
+
+    #[test]
+    fn recognises_the_self_test_link_and_app_bundles() {
+        assert!(is_ping("coursepilot://ping"));
+        assert!(!is_ping("coursepilot://open?video=v"));
+        assert!(parse(PING_URL).is_none());
+        assert!(running_from_app_bundle(std::path::Path::new(
+            "/Applications/CoursePilot.app/Contents/MacOS/course-ai"
+        )));
+        assert!(!running_from_app_bundle(std::path::Path::new(
+            "/Users/me/CoursePilot/course-ai/src-tauri/target/debug/course-ai"
+        )));
     }
 }

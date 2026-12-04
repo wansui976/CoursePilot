@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { OBSIDIAN_CONFIG_KEY } from "@/lib/useObsidian";
+import { DeepLinkRow } from "./DeepLinkRow";
 import { Loader2, PlugZap } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
@@ -214,6 +215,7 @@ export function ObsidianSection() {
             </div>
           </Row>
         )}
+        {config.enabled && <DeepLinkRow />}
         {config.enabled && status?.state === "offline" && (
           <p className="px-4 pb-3 text-xs leading-relaxed text-[var(--text-muted)]">{status.message}</p>
         )}

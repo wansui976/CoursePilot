@@ -51,3 +51,37 @@ export function useDeepLinks(onOpen: (target: DeepLinkTarget) => void) {
     };
   }, []);
 }
+
+export type LinkSupport = "ready" | "macos_dev_build" | "not_registered" | "unsupported";
+
+/** 时间戳链接在这台电脑上能不能用。 */
+export const deepLinkSupport = (): Promise<LinkSupport> => invoke("cmd_deep_link_status");
+/** Windows / Linux：重新把 coursepilot:// 登记给本程序。 */
+export const registerDeepLink = (): Promise<void> => invoke("cmd_register_deep_link");
+
+/**
+ * 「试一下」：让系统打开 coursepilot://ping，等它绕一圈回到本程序。
+ * 回来了 = 链接能用（resolve true）；几秒内没回来 = 系统不知道谁来处理（resolve false）。
+ */
+export async function testDeepLink(timeoutMs = 5000): Promise<boolean> {
+  let unlisten: (() => void) | undefined;
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const timer = window.setTimeout(() => resolve(false), timeoutMs);
+      void listen("deep-link-ping", () => {
+        window.clearTimeout(timer);
+        resolve(true);
+      })
+        .then((fn) => {
+          unlisten = fn;
+          return invoke("cmd_test_deep_link");
+        })
+        .catch((error) => {
+          window.clearTimeout(timer);
+          reject(error);
+        });
+    });
+  } finally {
+    unlisten?.();
+  }
+}

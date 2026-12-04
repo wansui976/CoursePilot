@@ -217,6 +217,11 @@ pub fn run() {
                 let accept = move |urls: Vec<String>| {
                     let mut any = false;
                     for url in urls {
+                        if crate::deep_link::is_ping(&url) {
+                            // 设置页「试一下」：链接绕系统一圈回来了，不打开任何视频。
+                            let _ = deep_link_handle.emit(crate::deep_link::PING_EVENT, ());
+                            continue;
+                        }
                         any |= crate::deep_link::enqueue(&url);
                     }
                     if any {
@@ -423,6 +428,9 @@ pub fn run() {
             crate::commands::obsidian::cmd_write_daily_log,
             crate::commands::obsidian::cmd_save_clip_to_obsidian,
             crate::deep_link::cmd_take_deep_links,
+            crate::deep_link::cmd_deep_link_status,
+            crate::deep_link::cmd_register_deep_link,
+            crate::deep_link::cmd_test_deep_link,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
             cmd_llm_usage,
