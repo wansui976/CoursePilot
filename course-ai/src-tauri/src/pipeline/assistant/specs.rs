@@ -172,7 +172,11 @@ pub(super) struct ObsidianListArgs {
 
 #[derive(Deserialize)]
 pub(super) struct ObsidianCreateArgs {
-    pub(super) path: String,
+    /// 不给就按设置里的路径模板拼（推荐）。
+    #[serde(default)]
+    pub(super) path: Option<String>,
+    #[serde(default)]
+    pub(super) title: Option<String>,
     pub(super) content: String,
 }
 
@@ -643,14 +647,17 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
             name: "obsidian_create".into(),
             description: "在 Obsidian 知识库里新建一篇笔记。\
                  **这会生成一张确认卡，用户点了才真的写入**；如果笔记已存在会失败，\
-                 此时改用 obsidian_update_section。path 必须是 vault 相对路径并以 .md 结尾。"
+                 此时改用 obsidian_update_section。\
+                 一般只给 title，路径按用户设置的模板（课程 / 标题）自动拼；\
+                 只有用户明确说了放在哪时才给 path（vault 相对路径，以 .md 结尾）。"
                 .into(),
             parameters: object(
                 json!({
-                    "path": {"type": "string"},
+                    "title": {"type": "string", "description": "笔记标题，简短，不带 .md"},
+                    "path": {"type": "string", "description": "可选，用户明确指定的 vault 相对路径"},
                     "content": {"type": "string", "description": "Markdown 正文"}
                 }),
-                &["path", "content"],
+                &["content"],
             ),
         },
         ToolSpec {

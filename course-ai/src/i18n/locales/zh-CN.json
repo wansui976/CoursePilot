@@ -1336,7 +1336,14 @@
       "capRead": "读取",
       "capList": "列目录",
       "capCreate": "新建",
-      "capUpdate": "按标题修改"
+      "capUpdate": "按标题修改",
+      "pathTemplate": "新建笔记放在哪",
+      "pathTemplateHint": "助手只给标题，路径按这里拼。可用 {course} 课程、{lecture} 这一讲、{title} 标题、{date} 日期；要落在上面的可写目录里。",
+      "pathPreview": "例如：",
+      "pathNeedsTitle": "模板里必须有 {title}",
+      "sampleCourse": "线性代数",
+      "sampleLecture": "03 特征值",
+      "sampleTitle": "特征值速查"
     },
     "search": {
       "title": "课程页搜索",

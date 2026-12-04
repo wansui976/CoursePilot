@@ -1338,7 +1338,14 @@
       "capRead": "Read",
       "capList": "List",
       "capCreate": "Create",
-      "capUpdate": "Edit section"
+      "capUpdate": "Edit section",
+      "pathTemplate": "Where new notes go",
+      "pathTemplateHint": "The assistant only gives a title; the path is built from this. Use {course}, {lecture}, {title} and {date}; it must stay inside the writable folder above.",
+      "pathPreview": "For example:",
+      "pathNeedsTitle": "The template must include {title}",
+      "sampleCourse": "Linear Algebra",
+      "sampleLecture": "03 Eigenvalues",
+      "sampleTitle": "Eigenvalue cheat sheet"
     },
     "search": {
       "title": "Course search",

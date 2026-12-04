@@ -471,6 +471,49 @@ fn parse_atx_heading(line: &str) -> Option<(usize, &str)> {
     Some((hashes, rest.trim()))
 }
 
+/// 新建笔记默认放哪：`{course}` 课程名、`{lecture}` 当前这讲的标题、`{title}` 笔记标题、`{date}` 今天。
+pub const DEFAULT_NOTE_PATH_TEMPLATE: &str = "CoursePilot/{course}/{title}.md";
+
+/// 路径里一段的名字：去掉斜杠和文件系统不认的字符，空白折成一个空格，太长截断。
+pub fn path_segment(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '#' | '^' | '[' | ']' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim_matches('.').trim();
+    trimmed.chars().take(80).collect()
+}
+
+/// 按模板拼出笔记路径。变量值先当成一段名字清理过（不会因为标题里有 `/` 多出一层目录）；
+/// 某个变量为空时那一段整个去掉；没写 `.md` 就补上。拼出来的仍要过 [`validate_note_path`]。
+pub fn render_note_path(template: &str, vars: &[(&str, &str)]) -> Result<String, String> {
+    let template = template.trim();
+    if !template.contains("{title}") {
+        return Err("路径模板里必须有 {title}".into());
+    }
+    let mut segments = Vec::new();
+    for raw in template.replace('\\', "/").split('/') {
+        let mut segment = raw.to_string();
+        for (name, value) in vars {
+            segment = segment.replace(&format!("{{{name}}}"), &path_segment(value));
+        }
+        let segment = segment.trim().to_string();
+        if !segment.is_empty() {
+            segments.push(segment);
+        }
+    }
+    let mut path = segments.join("/");
+    if !path.to_ascii_lowercase().ends_with(".md") {
+        path.push_str(".md");
+    }
+    validate_note_path(&path)
+}
+
 /// 校验并规范化 vault 相对路径。只允许 Markdown 文件，拒绝绝对路径和目录穿越。
 pub fn validate_note_path(path: &str) -> Result<String, String> {
     let path = path.trim().replace('\\', "/");
@@ -647,5 +690,31 @@ mod tests {
         let (text, truncated) = truncate_chars("一二三四五", 3);
         assert_eq!(text, "一二三");
         assert!(truncated);
+    }
+
+    #[test]
+    fn note_paths_are_rendered_from_the_template() {
+        let vars = [
+            ("course", "线性代数"),
+            ("lecture", "03 特征值/特征向量"),
+            ("title", "特征值: 速查"),
+            ("date", "2026-12-04"),
+        ];
+        assert_eq!(
+            render_note_path(DEFAULT_NOTE_PATH_TEMPLATE, &vars).unwrap(),
+            "CoursePilot/线性代数/特征值 速查.md"
+        );
+        // 标题里的斜杠不会多出一层目录。
+        assert_eq!(
+            render_note_path("课/{course}/{lecture} - {title}", &vars).unwrap(),
+            "课/线性代数/03 特征值 特征向量 - 特征值 速查.md"
+        );
+        // 课程为空：那一段整个去掉。
+        let no_course = [("course", ""), ("title", "x")];
+        assert_eq!(
+            render_note_path("CoursePilot/{course}/{title}.md", &no_course).unwrap(),
+            "CoursePilot/x.md"
+        );
+        assert!(render_note_path("CoursePilot/{course}.md", &vars).is_err());
     }
 }

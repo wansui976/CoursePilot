@@ -29,6 +29,7 @@ function config(overrides: Partial<ObsidianConfigView> = {}): ObsidianConfigView
     write_path_prefix: "",
     tls_skip_verify: false,
     allow_custom_host: false,
+    note_path_template: "CoursePilot/{course}/{title}.md",
     has_token: false,
     ...overrides,
   };

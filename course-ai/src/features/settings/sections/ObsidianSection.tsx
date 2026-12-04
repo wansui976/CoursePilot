@@ -12,6 +12,7 @@ import type {
   ObsidianPreset,
   ObsidianTestResult,
 } from "@/lib/types";
+import { DEFAULT_NOTE_PATH_TEMPLATE, previewNotePath } from "@/lib/obsidianPath";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 
 const DEFAULT_URL = "https://127.0.0.1:27124/mcp/";
@@ -248,6 +249,36 @@ export function ObsidianSection() {
             placeholder={t("settings.obsidian.writePrefixPlaceholder")}
             spellCheck={false}
           />
+        </StackRow>
+        <StackRow
+          label={t("settings.obsidian.pathTemplate")}
+          hint={t("settings.obsidian.pathTemplateHint")}
+        >
+          <input
+            className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+            value={config.note_path_template ?? ""}
+            onChange={(event) => patch({ note_path_template: event.target.value })}
+            placeholder={DEFAULT_NOTE_PATH_TEMPLATE}
+            spellCheck={false}
+          />
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]" aria-live="polite">
+            {(() => {
+              const preview = previewNotePath(config.note_path_template ?? "", {
+                course: t("settings.obsidian.sampleCourse"),
+                lecture: t("settings.obsidian.sampleLecture"),
+                title: t("settings.obsidian.sampleTitle"),
+                date: new Date().toISOString().slice(0, 10),
+              });
+              return preview ? (
+                <>
+                  {t("settings.obsidian.pathPreview")}{" "}
+                  <span className="font-[family-name:var(--font-mono)] text-[var(--text-normal)]">{preview}</span>
+                </>
+              ) : (
+                <span className="text-[var(--status-err)]">{t("settings.obsidian.pathNeedsTitle")}</span>
+              );
+            })()}
+          </p>
         </StackRow>
       </Group>
 

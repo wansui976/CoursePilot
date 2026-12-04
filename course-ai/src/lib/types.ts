@@ -495,6 +495,8 @@ export interface ObsidianConfig {
   write_path_prefix: string;
   tls_skip_verify: boolean;
   allow_custom_host: boolean;
+  /** 新建笔记的路径模板：{course} {lecture} {title} {date}。 */
+  note_path_template: string;
 }
 
 export interface ObsidianConfigView extends ObsidianConfig {

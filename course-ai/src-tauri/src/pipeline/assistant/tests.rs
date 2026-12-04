@@ -2402,3 +2402,51 @@ async fn obsidian_writes_respect_the_settings_before_proposing() {
     assert!(off.content.contains("允许助手修改笔记"), "{}", off.content);
     assert!(tools.take_actions().is_empty());
 }
+
+#[tokio::test]
+async fn obsidian_create_builds_the_path_from_the_template() {
+    let (db, course_id, video_id, _dir) = seed().await;
+    let fake = std::sync::Arc::new(FakeObsidian {
+        content: "# x".into(),
+        create_calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let provider: std::sync::Arc<dyn crate::obsidian::ObsidianProvider> =
+        std::sync::Arc::new(FakeObsidianProvider(fake));
+    let context = AssistantContext {
+        course_id: Some(course_id.clone()),
+        video_id: Some(video_id),
+        position_ms: None,
+    };
+    let tools = AssistantTools::new(&db, context).with_obsidian(provider);
+    let course: String = sqlx::query_scalar("SELECT name FROM courses WHERE id=?")
+        .bind(&course_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+
+    let out = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"title":"梯度下降 速查","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(
+        out.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        out.content
+    );
+    let actions = tools.take_actions();
+    match &actions[0] {
+        AssistantAction::ProposeObsidianEdit { path, .. } => {
+            assert_eq!(path, &format!("CoursePilot/{course}/梯度下降 速查.md"));
+        }
+        other => panic!("unexpected action: {other:?}"),
+    }
+
+    let missing = tools
+        .run(&call("obsidian_create", r#"{"content":"正文"}"#))
+        .await;
+    assert_eq!(missing.status, ToolExecutionStatus::Failed);
+    assert!(missing.content.contains("title"), "{}", missing.content);
+}

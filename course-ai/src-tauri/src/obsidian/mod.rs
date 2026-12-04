@@ -68,6 +68,8 @@ pub struct ObsidianConfig {
     pub write_path_prefix: String,
     pub tls_skip_verify: bool,
     pub allow_custom_host: bool,
+    /// 新建笔记的路径模板（见 [`format::render_note_path`]）：助手只给标题，路径由应用拼。
+    pub note_path_template: String,
 }
 
 impl Default for ObsidianConfig {
@@ -83,6 +85,7 @@ impl Default for ObsidianConfig {
             // 只对 loopback 生效；用户也可以改成 HTTP 或手动关掉。
             tls_skip_verify: true,
             allow_custom_host: false,
+            note_path_template: format::DEFAULT_NOTE_PATH_TEMPLATE.into(),
         }
     }
 }
@@ -90,6 +93,14 @@ impl Default for ObsidianConfig {
 impl ObsidianConfig {
     /// 补全常见写法：缺 scheme 时按 http，推荐预设缺 MCP 路径时补 `/mcp/`。
     pub fn normalize(&mut self) {
+        // 模板没改过、却设了可写目录：默认模板跟着落进那个目录，免得一保存就报「不在可写目录里」。
+        let template = self.note_path_template.trim();
+        if template.is_empty() || template == format::DEFAULT_NOTE_PATH_TEMPLATE {
+            self.note_path_template = match normalize_path_prefix(&self.write_path_prefix) {
+                Ok(Some(prefix)) => format!("{prefix}/{{course}}/{{title}}.md"),
+                _ => format::DEFAULT_NOTE_PATH_TEMPLATE.into(),
+            };
+        }
         let mut raw = self.url.trim().to_string();
         if raw.is_empty() {
             raw = DEFAULT_URL.into();
@@ -141,7 +152,21 @@ impl ObsidianConfig {
                 "「忽略证书校验」只允许用于本机地址".into(),
             ));
         }
-        normalize_path_prefix(&self.write_path_prefix)?;
+        let prefix = normalize_path_prefix(&self.write_path_prefix)?;
+        // 模板拼出来的路径得落在可写目录里，不然助手按模板新建的笔记一律写不进去。
+        let sample = format::render_note_path(
+            &self.note_path_template,
+            &[
+                ("course", "课程"),
+                ("lecture", "讲次"),
+                ("title", "标题"),
+                ("date", "2026-01-01"),
+            ],
+        )
+        .map_err(|error| ObsidianError::Message(format!("新建笔记的路径模板不对：{error}")))?;
+        format::ensure_within_prefix(&sample, prefix.as_deref()).map_err(|error| {
+            ObsidianError::Message(format!("新建笔记的路径模板不在可写目录里：{error}"))
+        })?;
         Ok(())
     }
 

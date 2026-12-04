@@ -846,11 +846,63 @@ impl<'a> AssistantTools<'a> {
         Ok(ToolOutcome::ok(obsidian_format::format_entries(&entries)))
     }
 
+    /// 按设置里的路径模板拼新建笔记的路径：课程、这一讲取当前所在的位置。
+    async fn templated_note_path(&self, title: &str) -> Result<String, ToolOutcome> {
+        let config = crate::obsidian::load_config(self.db)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        let course = match &self.context.course_id {
+            Some(id) => sqlx::query_scalar::<_, String>("SELECT name FROM courses WHERE id=?")
+                .bind(id)
+                .fetch_optional(&self.db.pool)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        let lecture = match &self.context.video_id {
+            Some(id) => sqlx::query_scalar::<_, String>("SELECT title FROM videos WHERE id=?")
+                .bind(id)
+                .fetch_optional(&self.db.pool)
+                .await
+                .ok()
+                .flatten()
+                .map(|title| crate::export::display_title(&title))
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+        obsidian_format::render_note_path(
+            &config.note_path_template,
+            &[
+                ("course", course.as_str()),
+                ("lecture", lecture.as_str()),
+                ("title", title),
+                ("date", date.as_str()),
+            ],
+        )
+        .map_err(ToolOutcome::failed)
+    }
+
     async fn obsidian_create(&self, args: ObsidianCreateArgs) -> Result<ToolOutcome, ToolOutcome> {
-        let path = obsidian_format::validate_note_path(&args.path).map_err(ToolOutcome::failed)?;
         if args.content.trim().is_empty() {
             return Err(ToolOutcome::failed("笔记正文不能为空"));
         }
+        let path = match (
+            args.path.as_deref().map(str::trim),
+            args.title.as_deref().map(str::trim),
+        ) {
+            (Some(path), _) if !path.is_empty() => {
+                obsidian_format::validate_note_path(path).map_err(ToolOutcome::failed)?
+            }
+            (_, Some(title)) if !title.is_empty() => self.templated_note_path(title).await?,
+            _ => {
+                return Err(ToolOutcome::failed(
+                    "请给笔记一个 title（路径会按设置自动拼）",
+                ))
+            }
+        };
         if args.content.len() > WRITE_MAX_BYTES {
             return Err(ToolOutcome::failed(format!(
                 "正文有 {} KB，超过单次 {} KB 上限；请拆成更短的笔记",

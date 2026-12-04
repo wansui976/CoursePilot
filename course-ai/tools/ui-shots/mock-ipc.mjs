@@ -785,6 +785,7 @@ export function installMockIpc({ theme, safeArea }) {
       write_path_prefix: "CoursePilot",
       tls_skip_verify: true,
       allow_custom_host: false,
+      note_path_template: "CoursePilot/{course}/{title}.md",
       has_token: true,
     }),
     cmd_ai_prompt_templates: () => [
