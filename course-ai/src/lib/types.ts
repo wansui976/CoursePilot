@@ -499,6 +499,10 @@ export interface ObsidianConfig {
   note_path_template: string;
   /** 课程问答时参考用户自己的笔记（会发给大模型服务，默认关）。 */
   use_in_answers?: boolean;
+  /** 每天把学习记录写进 Obsidian 日记。 */
+  daily_log_enabled?: boolean;
+  /** 日记路径模板，只认 {date}。 */
+  daily_note_template?: string;
 }
 
 export interface ObsidianConfigView extends ObsidianConfig {

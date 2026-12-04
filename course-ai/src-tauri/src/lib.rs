@@ -420,6 +420,7 @@ pub fn run() {
             crate::commands::obsidian::cmd_export_knowledge_to_obsidian,
             crate::commands::obsidian::cmd_import_obsidian_cards,
             crate::commands::obsidian::cmd_export_mistakes_to_obsidian,
+            crate::commands::obsidian::cmd_write_daily_log,
             crate::deep_link::cmd_take_deep_links,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,

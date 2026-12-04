@@ -54,6 +54,7 @@ import { ShellContext, type KnowledgeReturnState, type Shell } from "@/app/shell
 import { MAIN_VIEW_COMPONENTS } from "@/app/mainViews";
 import { useAndroidBack, useTransientDismissal } from "@/features/shell/systemBack";
 import { useDeepLinks } from "@/lib/deepLinks";
+import { useDailyLogSync } from "@/lib/useObsidian";
 
 const SIDEBAR_COLLAPSED_KEY = "course-ai-sidebar-collapsed";
 
@@ -242,6 +243,8 @@ export function Home() {
 
   // coursepilot:// 链接（在 Obsidian 里点了笔记的时间戳）：切到那门课、打开那一讲、跳到那一秒。
   // 视频已经删了就说一声，不要悄悄没反应。
+  // 开了「每天写进日记」：后台定时把今天的学习记录写进 Obsidian。
+  useDailyLogSync();
   const [missingLink, setMissingLink] = useState(false);
   useEffect(() => {
     if (!missingLink) return;

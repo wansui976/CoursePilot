@@ -787,6 +787,8 @@ export function installMockIpc({ theme, safeArea }) {
       allow_custom_host: false,
       note_path_template: "CoursePilot/{course}/{title}.md",
       use_in_answers: false,
+      daily_log_enabled: false,
+      daily_note_template: "{date}.md",
       has_token: true,
     }),
     cmd_obsidian_status: () => ({ state: "online", server: "Local REST API" }),

@@ -15,6 +15,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub mod cards;
+pub mod daily;
 pub mod export;
 pub mod format;
 pub mod knowledge;
@@ -76,6 +77,10 @@ pub struct ObsidianConfig {
     pub note_path_template: String,
     /// 课程问答时顺便搜用户自己的笔记，把相关几条交给模型参考（会发给大模型服务，所以默认关）。
     pub use_in_answers: bool,
+    /// 每天把学习记录写进 Obsidian 的日记（开着时启动和每半小时更新一次今天那篇）。
+    pub daily_log_enabled: bool,
+    /// 日记的路径模板，只认 {date}（YYYY-MM-DD）。默认和 Obsidian「日记」插件一样放在根目录。
+    pub daily_note_template: String,
 }
 
 impl Default for ObsidianConfig {
@@ -93,6 +98,8 @@ impl Default for ObsidianConfig {
             allow_custom_host: false,
             note_path_template: format::DEFAULT_NOTE_PATH_TEMPLATE.into(),
             use_in_answers: false,
+            daily_log_enabled: false,
+            daily_note_template: daily::DEFAULT_DAILY_TEMPLATE.into(),
         }
     }
 }
@@ -100,6 +107,9 @@ impl Default for ObsidianConfig {
 impl ObsidianConfig {
     /// 补全常见写法：缺 scheme 时按 http，推荐预设缺 MCP 路径时补 `/mcp/`。
     pub fn normalize(&mut self) {
+        if self.daily_note_template.trim().is_empty() {
+            self.daily_note_template = daily::DEFAULT_DAILY_TEMPLATE.into();
+        }
         // 模板没改过、却设了可写目录：默认模板跟着落进那个目录，免得一保存就报「不在可写目录里」。
         let template = self.note_path_template.trim();
         if template.is_empty() || template == format::DEFAULT_NOTE_PATH_TEMPLATE {
@@ -174,6 +184,21 @@ impl ObsidianConfig {
         format::ensure_within_prefix(&sample, prefix.as_deref()).map_err(|error| {
             ObsidianError::Message(format!("新建笔记的路径模板不在可写目录里：{error}"))
         })?;
+        if self.daily_log_enabled {
+            if !self.daily_note_template.contains("{date}") {
+                return Err(ObsidianError::Message("日记的路径里必须有 {date}".into()));
+            }
+            let daily = format::render_note_path(
+                &self.daily_note_template.replace("{date}", "{title}"),
+                &[("title", "2026-01-01")],
+            )
+            .map_err(|error| ObsidianError::Message(format!("日记的路径不对：{error}")))?;
+            format::ensure_within_prefix(&daily, prefix.as_deref()).map_err(|error| {
+                ObsidianError::Message(format!(
+                    "日记不在可写目录里：{error}。清空可写目录，或把日记路径放进去"
+                ))
+            })?;
+        }
         Ok(())
     }
 

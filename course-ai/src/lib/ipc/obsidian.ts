@@ -52,6 +52,9 @@ export const obsidian = {
   /** 错题本（所有课程）写进 Obsidian 一篇；再导出只替换 CoursePilot 那一节。 */
   exportMistakes: (): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
     invoke("cmd_export_mistakes_to_obsidian"),
+  /** 今天的学习记录写进 Obsidian 日记。auto = 后台定时调用（没开「每天写进日记」时什么都不做）。 */
+  writeDailyLog: (auto: boolean): Promise<{ path: string; written: boolean }> =>
+    invoke("cmd_write_daily_log", { auto }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { ipc } from "@/lib/ipc";
 import { isMobile } from "@/lib/platform";
 
@@ -25,4 +26,25 @@ export function useObsidianAccess(): { enabled: boolean; writable: boolean } {
   });
   const enabled = !mobile && Boolean(data?.enabled);
   return { enabled, writable: enabled && Boolean(data?.write_enabled) };
+}
+
+/** 后台把今天的学习记录写进日记的间隔。 */
+const DAILY_LOG_INTERVAL_MS = 30 * 60_000;
+
+/**
+ * 外壳挂一次：开了「每天写进日记」时，启动一会儿后写一次、之后每半小时更新今天那篇
+ * （同一节反复替换，不会越写越多）。没开、连不上都静静跳过——这是顺手的事，不打扰人。
+ */
+export function useDailyLogSync() {
+  const { writable } = useObsidianAccess();
+  useEffect(() => {
+    if (!writable) return;
+    const write = () => void ipc.obsidian.writeDailyLog(true).catch(() => undefined);
+    const first = window.setTimeout(write, 15_000);
+    const timer = window.setInterval(write, DAILY_LOG_INTERVAL_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [writable]);
 }

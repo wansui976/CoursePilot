@@ -1365,7 +1365,11 @@
       "statusRecheck": "Check again",
       "statusChecking": "Checking…",
       "useInAnswers": "Use my notes in answers",
-      "useInAnswersHint": "When a question mentions this course's knowledge points, search your Obsidian first and give the AI the relevant bits; answers will say “you noted in …”. Those snippets are sent to the model provider."
+      "useInAnswersHint": "When a question mentions this course's knowledge points, search your Obsidian first and give the AI the relevant bits; answers will say “you noted in …”. Those snippets are sent to the model provider.",
+      "dailyLog": "Log study to daily notes",
+      "dailyLogHint": "When on, today's study log is updated in today's Obsidian daily note at launch and every 30 minutes (a “CoursePilot study log” section; the rest of your note is left alone).",
+      "dailyPath": "Daily note location",
+      "dailyPathHint": "Use {date} for the date (2026-12-04), matching your Daily notes plugin, e.g. {date}.md or Daily/{date}.md."
     },
     "search": {
       "title": "Course search",
@@ -2077,7 +2081,13 @@
     "masteredSummary": "{{mastered}} of {{total}} concepts explained clearly",
     "shareWeekly": "Weekly card",
     "shareWeeklyBusy": "Creating…",
-    "shareWeeklyTitle": "Create a shareable image of your last 7 days"
+    "shareWeeklyTitle": "Create a shareable image of your last 7 days",
+    "writeDaily": "Add to today's note",
+    "writeDailyBusy": "Writing…",
+    "writeDailyTitle": "Write today's study time, lectures and reviews into today's Obsidian daily note",
+    "writeDailyDone": "Written to “CoursePilot study log” in Obsidian “{{path}}”",
+    "writeDailyNothing": "Nothing studied yet today, so nothing was written",
+    "writeDailyFailed": "Couldn't write the daily note: {{error}}"
   },
   "whisperModels": {
     "title": "On-device models",

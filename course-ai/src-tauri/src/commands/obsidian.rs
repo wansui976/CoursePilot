@@ -353,6 +353,77 @@ pub async fn cmd_export_mistakes_to_obsidian(
     })
 }
 
+/// 今天（本地日期）的学习记录写进 Obsidian 日记。`auto` = 后台定时调用：没开「每天写进日记」就什么都不做。
+/// 这天什么都没学（不到一分钟、没复习）也不写。
+#[tauri::command]
+pub async fn cmd_write_daily_log(
+    state: State<'_, AppState>,
+    auto: bool,
+) -> AppResult<crate::obsidian::daily::DailyWriteResult> {
+    let config = load_config(&state.db).await?;
+    if auto && !(config.enabled && config.daily_log_enabled) {
+        return Ok(crate::obsidian::daily::DailyWriteResult {
+            path: String::new(),
+            written: false,
+        });
+    }
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let path = format::render_note_path(
+        &config.daily_note_template.replace("{date}", "{title}"),
+        &[("title", today.as_str())],
+    )
+    .map_err(AppError::Other)?;
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+
+    let lectures: Vec<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT e.video_id, v.title, c.name, CAST(SUM(e.duration_ms) AS INTEGER)
+         FROM study_events e JOIN videos v ON v.id=e.video_id JOIN courses c ON c.id=v.course_id
+         WHERE e.kind='watch' AND date(e.ts/1000,'unixepoch','localtime')=?
+         GROUP BY e.video_id ORDER BY MIN(e.ts)",
+    )
+    .bind(&today)
+    .fetch_all(&state.db.pool)
+    .await?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let totals = crate::commands::stats::daily_totals(&state.db, now - 2 * 86_400_000, now).await?;
+    let total = totals.into_iter().find(|day| day.day == today);
+    let log = crate::obsidian::daily::DayLog {
+        watched_ms: total.as_ref().map(|t| t.watched_ms).unwrap_or(0),
+        lectures: lectures
+            .into_iter()
+            .map(
+                |(video_id, title, course, watched_ms)| crate::obsidian::daily::LectureWatched {
+                    video_id,
+                    title: crate::export::display_title(&title),
+                    course,
+                    watched_ms,
+                },
+            )
+            .collect(),
+        reviews: total.as_ref().map(|t| t.reviews).unwrap_or(0),
+        good_reviews: total.as_ref().map(|t| t.good_reviews).unwrap_or(0),
+    };
+    let Some(body) = crate::obsidian::daily::day_body(&log) else {
+        return Ok(crate::obsidian::daily::DailyWriteResult {
+            path,
+            written: false,
+        });
+    };
+    let service = state.obsidian.service(&state.db).await?;
+    crate::obsidian::daily::write_day(service.as_ref(), &path, &body).await?;
+    Ok(crate::obsidian::daily::DailyWriteResult {
+        path,
+        written: true,
+    })
+}
+
 /// 确认卡点击后的唯一写入入口。重复校验配置、路径、写入开关和文件版本。
 #[tauri::command]
 pub async fn cmd_obsidian_apply_edit(

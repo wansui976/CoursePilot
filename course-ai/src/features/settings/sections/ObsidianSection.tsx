@@ -281,6 +281,28 @@ export function ObsidianSection() {
 
       <Group header={t("settings.obsidian.permissions")} hint={t("settings.obsidian.privacy")}>
         <Row
+          label={t("settings.obsidian.dailyLog")}
+          hint={t("settings.obsidian.dailyLogHint")}
+          layout="inline"
+        >
+          <Switch
+            checked={Boolean(config.daily_log_enabled)}
+            onCheckedChange={(daily_log_enabled) => patch({ daily_log_enabled })}
+            aria-label={t("settings.obsidian.dailyLog")}
+          />
+        </Row>
+        {config.daily_log_enabled && (
+          <StackRow label={t("settings.obsidian.dailyPath")} hint={t("settings.obsidian.dailyPathHint")}>
+            <input
+              className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+              value={config.daily_note_template ?? ""}
+              onChange={(event) => patch({ daily_note_template: event.target.value })}
+              placeholder="{date}.md"
+              spellCheck={false}
+            />
+          </StackRow>
+        )}
+        <Row
           label={t("settings.obsidian.useInAnswers")}
           hint={t("settings.obsidian.useInAnswersHint")}
           layout="inline"
