@@ -10,6 +10,11 @@ export const OBSIDIAN_CONFIG_KEY = ["obsidian-config"] as const;
  * 这类入口据此决定出不出现。手机上一律不出现（连不到电脑上的 Obsidian）。
  */
 export function useObsidianWritable(): boolean {
+  return useObsidianAccess().writable;
+}
+
+/** 开着（能读）/ 还允许写。导入复习卡只要能读，发送笔记要能写。 */
+export function useObsidianAccess(): { enabled: boolean; writable: boolean } {
   const mobile = isMobile();
   const { data } = useQuery({
     queryKey: OBSIDIAN_CONFIG_KEY,
@@ -18,5 +23,6 @@ export function useObsidianWritable(): boolean {
     staleTime: 60_000,
     retry: false,
   });
-  return !mobile && Boolean(data?.enabled && data.write_enabled);
+  const enabled = !mobile && Boolean(data?.enabled);
+  return { enabled, writable: enabled && Boolean(data?.write_enabled) };
 }

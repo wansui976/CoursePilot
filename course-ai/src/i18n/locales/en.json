@@ -863,7 +863,9 @@
     "sendToObsidian": "Send to Obsidian",
     "obsidianCreated": "Created “{{path}}” in Obsidian",
     "obsidianUpdated": "Updated the class notes in “{{path}}”; your own additions were left alone",
-    "obsidianImagesDropped": "; images were too large to include"
+    "obsidianImagesDropped": "; images were too large to include",
+    "importObsidianCards": "Import review cards from Obsidian",
+    "obsidianCardsImported": "Imported {{added}} review cards from “{{path}}” ({{skipped}} already imported)"
   },
   "timestamp": {
     "hide": "Hide timestamps",
@@ -2858,7 +2860,12 @@
     "streak": "{{count}} of {{total}} correct in a row",
     "review": "Review mistakes only",
     "flip": "Flip to the next card ({{index}} of {{total}})",
-    "allWon": "Every mistake won back"
+    "allWon": "Every mistake won back",
+    "exportObsidian": "To Obsidian",
+    "exportingObsidian": "Exporting…",
+    "exportObsidianTitle": "Write the whole mistake notebook as one Obsidian note, as question::answer",
+    "exportObsidianDone": "Written to Obsidian “{{path}}”",
+    "exportObsidianFailed": "Couldn't export: {{error}}"
   },
   "collection": {
     "tab": "Collection",

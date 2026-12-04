@@ -861,7 +861,9 @@
     "sendToObsidian": "发送到 Obsidian",
     "obsidianCreated": "已在 Obsidian 新建《{{path}}》",
     "obsidianUpdated": "已更新 Obsidian《{{path}}》里的课堂笔记，你自己加的内容没动",
-    "obsidianImagesDropped": "；图片太大没有带上"
+    "obsidianImagesDropped": "；图片太大没有带上",
+    "importObsidianCards": "从 Obsidian 导入复习卡",
+    "obsidianCardsImported": "从《{{path}}》导入了 {{added}} 张复习卡（{{skipped}} 张以前导过）"
   },
   "timestamp": {
     "hide": "隐藏时间戳",
@@ -2842,7 +2844,12 @@
     "streak": "已连对 {{count}} 次，共需 {{total}} 次",
     "review": "只复习错题",
     "flip": "翻到下一张（{{index}} / {{total}}）",
-    "allWon": "错题都赢回来了"
+    "allWon": "错题都赢回来了",
+    "exportObsidian": "导出到 Obsidian",
+    "exportingObsidian": "导出中…",
+    "exportObsidianTitle": "整本错题本写成一篇 Obsidian 笔记，题面写成 问题::答案",
+    "exportObsidianDone": "已写进 Obsidian《{{path}}》",
+    "exportObsidianFailed": "没能导出：{{error}}"
   },
   "collection": {
     "tab": "收集册",

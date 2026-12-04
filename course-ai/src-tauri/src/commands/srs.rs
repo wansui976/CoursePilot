@@ -854,6 +854,51 @@ pub async fn add_manual_card(
     Ok(card_id)
 }
 
+/// 加一张卡，id 由调用方给（例如按题面算出来）：已有同 id 的就不加，返回是否新加。
+/// 从 Obsidian 反复导入同一篇笔记时靠它不出重复卡。
+pub async fn add_card_once(
+    db: &Db,
+    card_id: &str,
+    video_id: &str,
+    kind: &str,
+    front: &str,
+    back: &str,
+) -> AppResult<bool> {
+    let mut tx = db.begin_write().await?;
+    let course_id: Option<String> = sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+        .bind(video_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let inserted = sqlx::query(
+        "INSERT OR IGNORE INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)
+         VALUES (?,?,?,?,?,?,NULL,?)",
+    )
+    .bind(card_id)
+    .bind(video_id)
+    .bind(&course_id)
+    .bind(kind)
+    .bind(front)
+    .bind(back)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if inserted {
+        sqlx::query(
+            "INSERT OR IGNORE INTO card_schedule(card_id,due_at,ease,interval_days,reps,lapses,last_reviewed,stability,difficulty)
+             VALUES (?,?,0,0,0,0,NULL,0,0)",
+        )
+        .bind(card_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(inserted)
+}
+
 /// 到期待复习卡（跨课程），按到期时间升序。
 pub async fn due_cards(db: &Db, now: i64, limit: i64) -> AppResult<Vec<DueCard>> {
     let rows: Vec<DueCardRow> = sqlx::query_as(&format!(
@@ -2324,5 +2369,31 @@ mod tests {
             previewed[3],
             "有历史的卡，预览同样要与实际排期一致"
         );
+    }
+
+    #[tokio::test]
+    async fn add_card_once_does_not_duplicate_and_schedules_new_cards() {
+        let db = fresh_db().await;
+        let vid = seed_quiz(&db, "[]").await;
+        assert!(add_card_once(&db, "o:abc", &vid, "obsidian", "问", "答")
+            .await
+            .unwrap());
+        assert!(
+            !add_card_once(&db, "o:abc", &vid, "obsidian", "问", "改过的答")
+                .await
+                .unwrap()
+        );
+        let (count, back): (i64, String) =
+            sqlx::query_as("SELECT COUNT(*), MAX(back) FROM cards WHERE id='o:abc'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!((count, back.as_str()), (1, "答"));
+        let scheduled: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM card_schedule WHERE card_id='o:abc'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(scheduled, 1);
     }
 }

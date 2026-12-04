@@ -23,7 +23,7 @@ import { noteContentToDoc } from "./notes/noteVersionContent";
 import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
 import { renderNotesCard } from "@/lib/shareCard/render";
 import { ipc } from "@/lib/ipc";
-import { useObsidianWritable } from "@/lib/useObsidian";
+import { useObsidianAccess } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
@@ -468,7 +468,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   }
 
   const shareLabels = useShareCardLabels();
-  const obsidianWritable = useObsidianWritable();
+  const obsidian = useObsidianAccess();
   // 「发送到 Obsidian」：送的是此刻编辑器里的内容；送完说清楚是新建还是更新了哪篇。
   const sendToObsidian: ExportItem = {
     label: t("export.sendToObsidian"),
@@ -485,8 +485,23 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       return result.images_dropped ? `${text}${t("export.obsidianImagesDropped")}` : text;
     },
   };
+  // 「从 Obsidian 导入复习卡」：读这一讲那篇里的 问题::答案，加进复习（同一题面不重复）。
+  const importCardsFromObsidian: ExportItem = {
+    label: t("export.importObsidianCards"),
+    run: async () => JSON.stringify(await ipc.obsidian.importCards(videoId)),
+    doneMessage: (raw) => {
+      const result = JSON.parse(raw) as { path: string; added: number; skipped: number };
+      void qc.invalidateQueries({ queryKey: qk.srs.countDue() });
+      return t("export.obsidianCardsImported", {
+        path: result.path,
+        added: result.added,
+        skipped: result.skipped,
+      });
+    },
+  };
   const exportItems: ExportItem[] = [
-    ...(obsidianWritable ? [sendToObsidian] : []),
+    ...(obsidian.writable ? [sendToObsidian] : []),
+    ...(obsidian.enabled ? [importCardsFromObsidian] : []),
     {
       label: "Markdown",
       run: () => {

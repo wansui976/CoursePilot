@@ -1,11 +1,19 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { MistakeDeck } from "./MistakeDeck";
 
-const { mockIpc } = vi.hoisted(() => ({ mockIpc: { srs: { mistakes: vi.fn() } } }));
+const { mockIpc } = vi.hoisted(() => ({
+  mockIpc: {
+    srs: { mistakes: vi.fn() },
+    obsidian: {
+      getConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
+      exportMistakes: vi.fn(),
+    },
+  },
+}));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@/lib/viewTransition", () => ({ prefersReducedMotion: () => true }));
 
@@ -66,5 +74,19 @@ describe("错题本（抽认卡环）", () => {
     await vi.waitFor(() => expect(mockIpc.srs.mistakes).toHaveBeenCalled());
     expect(screen.queryByText("错题本")).toBeNull();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("开了 Obsidian 写入时可以把错题本导出成一篇笔记", async () => {
+    mockIpc.srs.mistakes.mockResolvedValue([card("a", "重根时一定不能对角化吗？")]);
+    mockIpc.obsidian.getConfig.mockResolvedValue({ enabled: true, write_enabled: true });
+    mockIpc.obsidian.exportMistakes.mockResolvedValue({
+      path: "CoursePilot/错题本.md",
+      created: true,
+      images_dropped: false,
+    });
+    renderDeck();
+    fireEvent.click(await screen.findByRole("button", { name: "导出到 Obsidian" }));
+    await waitFor(() => expect(mockIpc.obsidian.exportMistakes).toHaveBeenCalled());
+    expect(await screen.findByText("已写进 Obsidian《CoursePilot/错题本.md》")).toBeInTheDocument();
   });
 });

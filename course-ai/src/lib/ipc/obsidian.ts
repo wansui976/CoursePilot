@@ -46,6 +46,12 @@ export const obsidian = {
     courseId: string,
   ): Promise<{ dir: string; map_path: string; created: number; updated: number; failed: [string, string][] }> =>
     invoke("cmd_export_knowledge_to_obsidian", { courseId }),
+  /** 从这一讲的 Obsidian 笔记导入复习卡（问题::答案 等写法），同一题面不重复加。 */
+  importCards: (videoId: string): Promise<{ path: string; added: number; skipped: number }> =>
+    invoke("cmd_import_obsidian_cards", { videoId }),
+  /** 错题本（所有课程）写进 Obsidian 一篇；再导出只替换 CoursePilot 那一节。 */
+  exportMistakes: (): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
+    invoke("cmd_export_mistakes_to_obsidian"),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

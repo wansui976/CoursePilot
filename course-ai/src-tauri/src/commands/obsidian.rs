@@ -212,6 +212,147 @@ pub async fn cmd_export_knowledge_to_obsidian(
     .await?)
 }
 
+/// 这一讲在 Obsidian 里的笔记路径（按设置里的模板，标题 = 这一讲的标题）。发送笔记、导入复习卡共用。
+async fn lecture_note_path(
+    state: &AppState,
+    config: &ObsidianConfig,
+    video_id: &str,
+) -> AppResult<String> {
+    let (title, course): (String, String) = sqlx::query_as(
+        "SELECT v.title, c.name FROM videos v JOIN courses c ON c.id=v.course_id
+         WHERE v.id=? AND v.deleted_at IS NULL",
+    )
+    .bind(video_id)
+    .fetch_optional(&state.db.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let lecture = crate::export::display_title(&title);
+    format::render_note_path(
+        &config.note_path_template,
+        &[
+            ("course", course.as_str()),
+            ("lecture", lecture.as_str()),
+            ("title", lecture.as_str()),
+            ("date", ""),
+        ],
+    )
+    .map_err(AppError::Other)
+}
+
+#[derive(Debug, Serialize)]
+pub struct CardImportResult {
+    pub path: String,
+    pub added: usize,
+    /// 已经导入过的（同一题面）。
+    pub skipped: usize,
+}
+
+/// 从这一讲的 Obsidian 笔记里导入复习卡（`问题::答案` 等 Spaced Repetition 写法）。
+/// 卡的 id 按「这一讲 + 题面」算：同一篇反复导入不会多出重复卡，改了答案也不会覆盖已有进度。
+#[tauri::command]
+pub async fn cmd_import_obsidian_cards(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<CardImportResult> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    let path = lecture_note_path(&state, &config, &video_id).await?;
+    let service = state.obsidian.service(&state.db).await?;
+    let doc = match service.read(&path).await {
+        Ok(doc) => doc,
+        Err(crate::obsidian::ObsidianError::NotFound(_)) => {
+            return Err(AppError::Other(format!(
+                "Obsidian 里还没有《{path}》。先「发送到 Obsidian」，或者在那篇里写上 问题::答案"
+            )))
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let cards = crate::obsidian::cards::parse_flashcards(&doc.content);
+    if cards.is_empty() {
+        return Err(AppError::Other(format!(
+            "《{path}》里没有找到复习卡。写成「问题::答案」一行一张，或者问题、单独一行「?」、答案"
+        )));
+    }
+    let mut result = CardImportResult {
+        path,
+        added: 0,
+        skipped: 0,
+    };
+    for card in cards {
+        let id = format!(
+            "o:{}",
+            &format::sha256_hex(&format!("{video_id}\n{}", card.front))[..24]
+        );
+        if crate::commands::srs::add_card_once(
+            &state.db,
+            &id,
+            &video_id,
+            "obsidian",
+            &card.front,
+            &card.back,
+        )
+        .await?
+        {
+            result.added += 1;
+        } else {
+            result.skipped += 1;
+        }
+    }
+    Ok(result)
+}
+
+/// 错题本导出到 Obsidian：所有课程的错题按课程分组写成一篇（路径按模板，标题「错题本」）。
+#[tauri::command]
+pub async fn cmd_export_mistakes_to_obsidian(
+    state: State<'_, AppState>,
+) -> AppResult<crate::obsidian::export::SendResult> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let cards = crate::commands::study_marks::mistake_cards(&state.db, None).await?;
+    if cards.is_empty() {
+        return Err(AppError::Other("错题本是空的，没有要导出的".into()));
+    }
+    let courses: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM courses")
+        .fetch_all(&state.db.pool)
+        .await?;
+    let body = crate::obsidian::cards::mistakes_body(&cards, &|id| {
+        id.and_then(|id| courses.iter().find(|(known, _)| known == id))
+            .map(|(_, name)| name.clone())
+            .unwrap_or_else(|| "其他".into())
+    });
+    let path = format::render_note_path(
+        &config.note_path_template,
+        &[
+            ("course", ""),
+            ("lecture", ""),
+            ("title", "错题本"),
+            ("date", ""),
+        ],
+    )
+    .map_err(AppError::Other)?;
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+    let service = state.obsidian.service(&state.db).await?;
+    let created = crate::obsidian::export::upsert_managed(
+        service.as_ref(),
+        &path,
+        "---\ntags: [coursepilot, 错题本]\n---",
+        "错题本（CoursePilot）",
+        &body,
+    )
+    .await?;
+    Ok(crate::obsidian::export::SendResult {
+        path,
+        created,
+        images_dropped: false,
+    })
+}
+
 /// 确认卡点击后的唯一写入入口。重复校验配置、路径、写入开关和文件版本。
 #[tauri::command]
 pub async fn cmd_obsidian_apply_edit(
