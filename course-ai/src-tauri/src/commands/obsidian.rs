@@ -96,6 +96,65 @@ pub async fn cmd_test_obsidian(state: State<'_, AppState>) -> AppResult<Obsidian
         .map_err(AppError::from)
 }
 
+/// 笔记导出菜单「发送到 Obsidian」：不经过助手，把这一讲的笔记写进 vault。
+/// 路径按设置里的模板拼（标题 = 这一讲的标题）；第一次新建，之后只替换 CoursePilot 那一节。
+#[tauri::command]
+pub async fn cmd_send_notes_to_obsidian(
+    state: State<'_, AppState>,
+    video_id: String,
+    content_markdown: Option<String>,
+) -> AppResult<crate::obsidian::export::SendResult> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let (title, source, course): (String, Option<String>, String) = sqlx::query_as(
+        "SELECT v.title, v.source_uri, c.name FROM videos v JOIN courses c ON c.id=v.course_id
+         WHERE v.id=? AND v.deleted_at IS NULL",
+    )
+    .bind(&video_id)
+    .fetch_optional(&state.db.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let lecture = crate::export::display_title(&title);
+
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT content_md FROM notes WHERE video_id=?")
+            .bind(&video_id)
+            .fetch_optional(&state.db.pool)
+            .await?
+            .flatten();
+    let markdown = crate::commands::export::notes_markdown_for_export(content_markdown, stored)?;
+    let markdown = crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
+    let markdown = crate::deep_link::linkify_timestamps(&markdown, &video_id);
+
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let path = format::render_note_path(
+        &config.note_path_template,
+        &[
+            ("course", course.as_str()),
+            ("lecture", lecture.as_str()),
+            ("title", lecture.as_str()),
+            ("date", date.as_str()),
+        ],
+    )
+    .map_err(AppError::Other)?;
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+
+    let service = state.obsidian.service(&state.db).await?;
+    let meta = crate::obsidian::export::LectureMeta {
+        video_id: &video_id,
+        course: &course,
+        lecture: &lecture,
+        source: source.as_deref(),
+    };
+    Ok(crate::obsidian::export::send_notes(service.as_ref(), &path, &meta, &markdown).await?)
+}
+
 /// 确认卡点击后的唯一写入入口。重复校验配置、路径、写入开关和文件版本。
 #[tauri::command]
 pub async fn cmd_obsidian_apply_edit(

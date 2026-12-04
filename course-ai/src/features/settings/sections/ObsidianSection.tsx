@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
+import { OBSIDIAN_CONFIG_KEY } from "@/lib/useObsidian";
 import { Loader2, PlugZap } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
@@ -32,6 +34,7 @@ function toConfig(view: ObsidianConfigView): ObsidianConfig {
  */
 export function ObsidianSection() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const mobile = isMobile();
   const [config, setConfig] = useState<ObsidianConfig | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -111,6 +114,7 @@ export function ObsidianSection() {
         setHasToken(true);
       }
       await ipc.obsidian.saveConfig(config);
+      void queryClient.invalidateQueries({ queryKey: OBSIDIAN_CONFIG_KEY });
       setSaved(t("settings.obsidian.saved"));
       void refreshStatus();
       if (testAfter) await test();

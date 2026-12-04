@@ -850,7 +850,11 @@
     "exporting": "导出中…",
     "notesImage": "分享长图（PNG）",
     "mindmapImage": "分享图片（PNG）",
-    "notesPrint": "讲义（打印 / PDF）"
+    "notesPrint": "讲义（打印 / PDF）",
+    "sendToObsidian": "发送到 Obsidian",
+    "obsidianCreated": "已在 Obsidian 新建《{{path}}》",
+    "obsidianUpdated": "已更新 Obsidian《{{path}}》里的课堂笔记，你自己加的内容没动",
+    "obsidianImagesDropped": "；图片太大没有带上"
   },
   "timestamp": {
     "hide": "隐藏时间戳",

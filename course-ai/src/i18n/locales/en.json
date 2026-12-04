@@ -852,7 +852,11 @@
     "exporting": "Exporting…",
     "notesImage": "Share image (PNG)",
     "mindmapImage": "Share image (PNG)",
-    "notesPrint": "Handout (print / PDF)"
+    "notesPrint": "Handout (print / PDF)",
+    "sendToObsidian": "Send to Obsidian",
+    "obsidianCreated": "Created “{{path}}” in Obsidian",
+    "obsidianUpdated": "Updated the class notes in “{{path}}”; your own additions were left alone",
+    "obsidianImagesDropped": "; images were too large to include"
   },
   "timestamp": {
     "hide": "Hide timestamps",

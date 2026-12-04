@@ -14,6 +14,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+pub mod export;
 pub mod format;
 #[cfg(test)]
 pub mod memory;

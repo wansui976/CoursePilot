@@ -35,6 +35,12 @@ export const obsidian = {
       previous: undo.previous,
       afterHash: undo.after_hash,
     }),
+  /** 「发送到 Obsidian」：写这一讲的笔记；已有就只替换 CoursePilot 那一节。 */
+  sendNotes: (
+    videoId: string,
+    contentMarkdown?: string,
+  ): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
+    invoke("cmd_send_notes_to_obsidian", { videoId, contentMarkdown }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>

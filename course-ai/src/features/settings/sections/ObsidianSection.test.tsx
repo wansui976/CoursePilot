@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ObsidianConfigView, ObsidianStatus, ObsidianTestResult } from "@/lib/types";
 import { ObsidianSection } from "./ObsidianSection";
 
@@ -19,6 +20,15 @@ const { mockIpc } = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+
+function renderSection() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ObsidianSection />
+    </QueryClientProvider>,
+  );
+}
 
 function config(overrides: Partial<ObsidianConfigView> = {}): ObsidianConfigView {
   return {
@@ -67,7 +77,7 @@ describe("ObsidianSection", () => {
 
   it("保存开关和地址，并在保存后测试连接", async () => {
     mockIpc.obsidian.test.mockResolvedValue(testResult(true));
-    render(<ObsidianSection />);
+    renderSection();
 
     const toggle = await screen.findByRole("switch", { name: "启用 Obsidian 集成" });
     fireEvent.click(toggle);
@@ -88,7 +98,7 @@ describe("ObsidianSection", () => {
 
   it("保存新的 API Key，已配置时只显示状态不回显", async () => {
     mockIpc.obsidian.getConfig.mockResolvedValue(config({ has_token: true }));
-    render(<ObsidianSection />);
+    renderSection();
 
     expect(await screen.findByText("已配置")).toBeInTheDocument();
     const input = screen.getByPlaceholderText("留空 = 不修改已保存的 Key");
@@ -101,7 +111,7 @@ describe("ObsidianSection", () => {
 
   it("测试失败时展示服务端返回的原因", async () => {
     mockIpc.obsidian.test.mockResolvedValue(testResult(false));
-    render(<ObsidianSection />);
+    renderSection();
     await screen.findByRole("switch", { name: "启用 Obsidian 集成" });
     fireEvent.click(screen.getByRole("button", { name: "保存并测试连接" }));
     expect(await screen.findByText(/连接失败：connection refused/)).toBeInTheDocument();
@@ -113,7 +123,7 @@ describe("ObsidianSection", () => {
       state: "offline",
       message: "Obsidian 没有在运行（127.0.0.1:27123 连不上）",
     });
-    render(<ObsidianSection />);
+    renderSection();
     expect(await screen.findByText("连不上")).toBeInTheDocument();
     expect(screen.getByText(/没有在运行/)).toBeInTheDocument();
     mockIpc.obsidian.status.mockResolvedValueOnce({ state: "online", server: "Local REST API" });

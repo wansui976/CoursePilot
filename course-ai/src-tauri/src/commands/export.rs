@@ -245,7 +245,7 @@ pub(crate) fn notes_print_html(title: &str, course: &str, body: &str) -> String 
     )
 }
 
-fn notes_markdown_for_export(current: Option<String>, stored: Option<String>) -> AppResult<String> {
+pub(crate) fn notes_markdown_for_export(current: Option<String>, stored: Option<String>) -> AppResult<String> {
     let markdown = current.or(stored);
     markdown
         .filter(|value| !value.trim().is_empty())

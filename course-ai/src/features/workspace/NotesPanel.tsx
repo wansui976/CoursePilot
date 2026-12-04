@@ -23,6 +23,7 @@ import { noteContentToDoc } from "./notes/noteVersionContent";
 import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
 import { renderNotesCard } from "@/lib/shareCard/render";
 import { ipc } from "@/lib/ipc";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
@@ -467,7 +468,25 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   }
 
   const shareLabels = useShareCardLabels();
+  const obsidianWritable = useObsidianWritable();
+  // 「发送到 Obsidian」：送的是此刻编辑器里的内容；送完说清楚是新建还是更新了哪篇。
+  const sendToObsidian: ExportItem = {
+    label: t("export.sendToObsidian"),
+    run: async () => {
+      if (!editor || editor.isDestroyed) throw new Error(t("notes.editorUnavailable"));
+      const result = await ipc.obsidian.sendNotes(videoId, tiptapToMarkdown(editor.getJSON()));
+      return JSON.stringify(result);
+    },
+    doneMessage: (raw) => {
+      const result = JSON.parse(raw) as { path: string; created: boolean; images_dropped: boolean };
+      const text = t(result.created ? "export.obsidianCreated" : "export.obsidianUpdated", {
+        path: result.path,
+      });
+      return result.images_dropped ? `${text}${t("export.obsidianImagesDropped")}` : text;
+    },
+  };
   const exportItems: ExportItem[] = [
+    ...(obsidianWritable ? [sendToObsidian] : []),
     {
       label: "Markdown",
       run: () => {
