@@ -1,4 +1,6 @@
+import type { OnlineVideo } from "@/lib/ipc";
 import { bilibiliVideoUrl } from "@/lib/sourceUrl";
+import { formatMs } from "@/lib/time";
 import type { BilibiliFavoriteMedia } from "@/lib/types";
 
 /** B 站在线学习的列表在 React Query 里的键（对话框、收藏夹导入、笔记页的并入提示共用）。 */
@@ -30,4 +32,10 @@ export function bilibiliVideoKey(value: string | null | undefined): string | nul
   if (!url) return null;
   const bv = url.pathname.slice("/video/".length);
   return `${bv}:${url.searchParams.get("p") ?? "1"}`;
+}
+
+/** 并进笔记时写在这一讲笔记末尾的一节。时间写成 [mm:ss]：下载下来的就是同一个视频（同一 P），点了跳到同一秒。 */
+export function onlineNotesMarkdown(heading: string, entry: Pick<OnlineVideo, "notes">): string {
+  const lines = entry.notes.map((note) => `- [${formatMs(note.ms)}] ${note.text.replace(/\s*\n\s*/g, " ")}`);
+  return `## ${heading}\n\n${lines.join("\n")}\n`;
 }

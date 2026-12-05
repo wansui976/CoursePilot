@@ -2,17 +2,10 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NotebookPen } from "lucide-react";
-import { ipc, type OnlineVideo } from "@/lib/ipc";
-import { bilibiliVideoKey, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
+import { ipc } from "@/lib/ipc";
+import { bilibiliVideoKey, onlineNotesMarkdown, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { notesCoordinator } from "@/lib/notesCoordinator";
-import { formatMs } from "@/lib/time";
 import type { Video } from "@/lib/types";
-
-/** 并进笔记时写在这一讲笔记末尾的一节。时间写成 [mm:ss]：下载下来的就是同一个视频（同一 P），点了跳到同一秒。 */
-export function onlineNotesMarkdown(heading: string, entry: Pick<OnlineVideo, "notes">): string {
-  const lines = entry.notes.map((note) => `- [${formatMs(note.ms)}] ${note.text.replace(/\s*\n\s*/g, " ")}`);
-  return `## ${heading}\n\n${lines.join("\n")}\n`;
-}
 
 /**
  * 在线学习时给这一讲记过笔记、后来下载处理好了：在笔记上方说一声，给「并进笔记」「先不」。

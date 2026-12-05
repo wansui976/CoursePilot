@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Video } from "@/lib/types";
-import { OnlineNotesMergeNotice, onlineNotesMarkdown } from "./OnlineNotesMergeNotice";
+import { onlineNotesMarkdown } from "@/lib/bilibiliOnlineStudy";
+import { OnlineNotesMergeNotice } from "./OnlineNotesMergeNotice";
 
 const { list, remove, appendAnswer } = vi.hoisted(() => ({
   list: vi.fn(),

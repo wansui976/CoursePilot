@@ -43,7 +43,7 @@ function canonicalFillAnswer(value: string): string {
 }
 
 /** 像个数或式子（带数字或运算符、没有汉字）：字符串对不上时值得问一下计算引擎。 */
-export function looksMathematical(value: string): boolean {
+function looksMathematical(value: string): boolean {
   const text = value.trim();
   return /[0-9０-９+\-*/^×÷√π²³%（）()]/.test(text) && !/[\u4e00-\u9fff]/.test(text) && text.length <= 80;
 }
