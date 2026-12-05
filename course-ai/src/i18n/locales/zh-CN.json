@@ -656,7 +656,7 @@
     "editHintDesktop": "悬停文稿可纠错",
     "srtExport": "SRT 字幕",
     "importSubtitle": "导入字幕",
-    "importSubtitleTitle": "导入 SRT / VTT 字幕文件作为文稿",
+    "importSubtitleTitle": "导入字幕文件（SRT / VTT / ASS）作为文稿",
     "importingSubtitle": "正在导入字幕…",
     "importSubtitleDone": "已导入 {{count}} 句字幕",
     "importSubtitleConfirmTitle": "用字幕文件替换文稿？",
@@ -818,7 +818,7 @@
     "placeholders": {
       "correct": "指出错在哪，并写出正确的说法",
       "short": "写下你的回答",
-      "fill": "按空位顺序填写；多个空用 | 分隔，同一空的等价答案可用 / 分隔"
+      "fill": "填在这里"
     },
     "verdict": {
       "correct": "答对了",
@@ -846,6 +846,7 @@
       "skip": "看了答案"
     },
     "explanationLabel": "解析",
+    "blankLabel": "第 {{n}} 空",
     "fillResult": "答对 {{correct}}/{{total}} 空"
   },
   "summary": {

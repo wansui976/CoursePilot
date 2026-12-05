@@ -1444,7 +1444,7 @@ export const scenes = [
     },
   },
   {
-    // 练习：作答、逐项解析、改错题判分、「再出一套」对话框。
+    // 练习：作答、逐项解析、填空逐空判、改错题判分、「再出一套」对话框。
     name: "quiz",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1456,6 +1456,13 @@ export const scenes = [
       await shot();
       await page.getByRole("button", { name: /数据量太少/ }).click();
       await shot("answered");
+      const blank = page.getByRole("textbox", { name: "第 1 空" });
+      await blank.scrollIntoViewIfNeeded();
+      await blank.fill("η");
+      await page.getByRole("textbox", { name: "第 2 空" }).fill("动量");
+      await page.locator("article").filter({ has: blank }).getByRole("button", { name: "提交", exact: true }).click();
+      await page.getByText("答对 1/2 空").waitFor({ timeout: 3000 });
+      await shot("fill");
       const box = page.getByRole("textbox", { name: "指出错在哪，并写出正确的说法" });
       await box.scrollIntoViewIfNeeded();
       await box.fill("不是越大越快，太大反而不好");

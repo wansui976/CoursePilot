@@ -143,13 +143,32 @@ describe("QuizPanel", () => {
     );
     renderQuizPanel();
 
-    const input = await screen.findByRole("textbox", { name: "按空位顺序填写；多个空用 | 分隔，同一空的等价答案可用 / 分隔" });
-    fireEvent.change(input, { target: { value: "F = ma | 伽利略" } });
-    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    const first = await screen.findByRole("textbox", { name: "第 1 空" });
+    const submit = screen.getByRole("button", { name: "提交" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(first, { target: { value: "Ｆ＝ma" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "第 2 空" }), { target: { value: "伽利略" } });
+    fireEvent.click(submit);
 
     expect(await screen.findByText("答对 1/2 空")).toBeInTheDocument();
     expect(screen.getByText("部分正确")).toBeInTheDocument();
-    expect(screen.getByText("F=ma / F = ma | kg")).toBeInTheDocument();
+    // 错的那空在旁边写出正确答案，答案区按空位分条列出。
+    expect(screen.getByText("→ kg")).toBeInTheDocument();
+    expect(screen.getByText("F=ma / F = ma")).toBeInTheDocument();
+    expect(first).toBeDisabled();
+  });
+
+  it("drops fill questions whose answer is not a blank string", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "fill", stem: "坏题 ____", answer: ["kg"] },
+        { type: "fill", stem: "单空 ____", answer: "kg" },
+      ]),
+    );
+    renderQuizPanel();
+
+    expect(await screen.findByRole("textbox", { name: "填在这里" })).toBeInTheDocument();
+    expect(screen.queryByText("坏题 ____")).not.toBeInTheDocument();
   });
 
   it("peeking at the answer ends the question so it cannot be answered afterwards", async () => {

@@ -835,7 +835,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_capture_frame: ({ videoId, atMs }) => ({ id: 1, video_id: videoId, image_path: `/shots/${atMs}.jpg`, at_ms: atMs, created_at: now }),
     cmd_read_slide_image: ({ videoId }) => cover(videoId),
     cmd_capture_frame_image: ({ videoId }) => cover(videoId),
-    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、改错、简答。
+    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、填空、改错、简答。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
@@ -855,6 +855,12 @@ export function installMockIpc({ theme, safeArea }) {
               answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"],
               option_notes: ["对：直接缩小步长", "对：先大步后小步，后期稳定", "对：梯度估计更稳，抖动更小", "错：步长更大只会震荡得更厉害"],
               explanation: "依据：08:20 学习率与批量的讨论。", ref_ms: 500000,
+            },
+            {
+              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。",
+              answer: "η / eta / α | 学习率 / 步长",
+              explanation: "依据：03:00 更新公式。", ref_ms: 180000,
             },
             {
               type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,

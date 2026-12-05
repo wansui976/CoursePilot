@@ -456,7 +456,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn quiz_styles_allow_fill_questions_without_forcing_them() {
         for style in ["recall", "apply", "contrast"] {
             assert!(

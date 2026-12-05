@@ -658,7 +658,7 @@
     "editHintDesktop": "Hover to correct",
     "srtExport": "SRT Subtitles",
     "importSubtitle": "Import subtitles",
-    "importSubtitleTitle": "Import an SRT / VTT subtitle file as the transcript",
+    "importSubtitleTitle": "Import a subtitle file (SRT / VTT / ASS) as the transcript",
     "importingSubtitle": "Importing subtitles…",
     "importSubtitleDone": "Imported {{count}} subtitle lines",
     "importSubtitleConfirmTitle": "Replace the transcript with a subtitle file?",
@@ -822,7 +822,7 @@
     "placeholders": {
       "correct": "Say what is wrong and write the correct statement",
       "short": "Write your answer",
-      "fill": "Fill blanks in order; separate blanks with | and alternatives with /"
+      "fill": "Your answer"
     },
     "verdict": {
       "correct": "Correct",
@@ -850,6 +850,7 @@
       "skip": "Answer viewed"
     },
     "explanationLabel": "Why",
+    "blankLabel": "Blank {{n}}",
     "fillResult": "{{correct}}/{{total}} blanks correct"
   },
   "summary": {

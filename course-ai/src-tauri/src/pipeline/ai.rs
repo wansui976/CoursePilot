@@ -508,23 +508,45 @@ pub enum QuizAnswer {
 /// 支持字符串和嵌套数组；答案组数必须与题干空位数一致。
 fn normalize_fill_answer(value: &serde_json::Value, blank_count: usize) -> Option<String> {
     let groups: Vec<String> = match value {
-        serde_json::Value::Array(items) => items.iter().map(|item| match item {
-            serde_json::Value::Array(alternatives) => alternatives.iter()
-                .filter_map(|one| one.as_str().map(str::trim)).filter(|one| !one.is_empty())
-                .collect::<Vec<_>>().join(" / "),
-            serde_json::Value::String(text) => text.trim().to_string(),
-            _ => String::new(),
-        }).collect(),
-        serde_json::Value::String(text) => text.replace('；', "|").replace(';', "|")
-            .replace('\n', "|").replace('\r', "|").replace('｜', "|")
-            .split('|').map(str::trim).filter(|part| !part.is_empty())
-            .map(|part| part.replace('／', "/")).collect(),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                serde_json::Value::Array(alternatives) => alternatives
+                    .iter()
+                    .filter_map(|one| one.as_str().map(str::trim))
+                    .filter(|one| !one.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                serde_json::Value::String(text) => text.trim().to_string(),
+                _ => String::new(),
+            })
+            .collect(),
+        serde_json::Value::String(text) => text
+            .replace(['；', ';', '\n', '\r', '｜'], "|")
+            .split('|')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(|part| part.replace('／', "/"))
+            .collect(),
         _ => return None,
     };
-    if groups.len() != blank_count || groups.iter().any(|group| group.trim().is_empty()) { return None; }
-    let groups: Vec<String> = groups.into_iter().map(|group| group.split('/')
-        .map(str::trim).filter(|alt| !alt.is_empty()).collect::<Vec<_>>().join(" / ")).collect();
-    if groups.iter().any(String::is_empty) { return None; }
+    if groups.len() != blank_count || groups.iter().any(|group| group.trim().is_empty()) {
+        return None;
+    }
+    let groups: Vec<String> = groups
+        .into_iter()
+        .map(|group| {
+            group
+                .split('/')
+                .map(str::trim)
+                .filter(|alt| !alt.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        })
+        .collect();
+    if groups.iter().any(String::is_empty) {
+        return None;
+    }
     Some(groups.join(" | "))
 }
 /// 判断题的答案模型经常写成中文/英文字面量而不是布尔。这些都认，其余的丢。
@@ -600,7 +622,10 @@ fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Optio
             if !(1..=3).contains(&blanks) || has_options {
                 return None;
             }
-            (None, QuizAnswer::One(normalize_fill_answer(answer_raw, blanks)?))
+            (
+                None,
+                QuizAnswer::One(normalize_fill_answer(answer_raw, blanks)?),
+            )
         }
         QuizKind::Single | QuizKind::Multi => {
             let options = strict_string_list(raw.get("options")?)?;
