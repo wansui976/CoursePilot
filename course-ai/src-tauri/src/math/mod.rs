@@ -1,3 +1,4 @@
+pub mod fill;
 pub mod ir;
 mod symplex_backend;
 

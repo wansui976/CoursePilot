@@ -985,6 +985,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
+    cmd_fill_equivalent: ({ given }) => given.map(() => false),
     // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
     cmd_has_bilibili_cookies: () => true,
     cmd_list_bilibili_favorites: () => [

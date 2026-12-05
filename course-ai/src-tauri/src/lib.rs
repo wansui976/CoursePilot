@@ -73,7 +73,7 @@ use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
 };
-use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
+use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
@@ -572,6 +572,7 @@ pub fn run() {
             cmd_assistant_ask,
             cmd_cancel_assistant,
             cmd_math_execute,
+            cmd_fill_equivalent,
             cmd_math_capabilities,
             cmd_cancel_rag_query,
             cmd_search_transcript,

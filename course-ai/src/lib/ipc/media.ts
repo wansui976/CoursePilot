@@ -109,6 +109,12 @@ export const translation = {
 };
 
 export const ai = {
+  /**
+   * 填空题：字符串对不上的空，问计算引擎是不是数学上相等（「0.5」和「1/2」）。逐空返回；
+   * 判断不了、不像数学式的空都是 false。
+   */
+  fillEquivalent: (given: string[], expected: string[][]): Promise<boolean[]> =>
+    invoke("cmd_fill_equivalent", { given, expected }),
   getProfiles: (): Promise<LlmProfile[]> => invoke("cmd_get_llm_profiles"),
   /** 一次提交配置、路由和本次新输入的 Key；后端先写 Key 再落库。 */
   saveProfiles: (
