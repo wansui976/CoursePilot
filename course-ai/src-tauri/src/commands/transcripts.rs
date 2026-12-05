@@ -49,7 +49,7 @@ pub async fn cmd_update_transcript(
     Ok(())
 }
 
-/// 给视频导入一份字幕文件（SRT / VTT，前端读成字节传过来，编码在后端认）。
+/// 给视频导入一份字幕文件（SRT / VTT / ASS / SSA，前端读成字节传过来，编码在后端认）。
 /// 替换现有文稿，返回导入的句数。视频正在处理时不让导：识别那一步会把它盖掉。
 #[tauri::command]
 pub async fn cmd_import_subtitle(

@@ -1,6 +1,6 @@
-//! 字幕（SRT / VTT）解析与入库消化：B站自带字幕、本地视频旁边的字幕文件、手动导入的字幕。
+//! 字幕（SRT / VTT / ASS / SSA）解析与入库消化：B站自带字幕、本地视频旁边的字幕文件、手动导入的字幕。
 //!
-//! yt-dlp `--convert-subs srt` 落地的字幕统一为 SRT；本地字幕文件可能是 SRT 或 VTT。
+//! yt-dlp `--convert-subs srt` 落地的字幕统一为 SRT；本地字幕文件可能是 SRT、VTT 或 ASS / SSA。
 //! 这里解析为带毫秒时间轴的段落，复用 ASR 的写库逻辑写入 transcripts，
 //! 使字幕成为「另一种来源的文稿」。
 
@@ -570,8 +570,171 @@ pub fn parse_srt(input: &str) -> Vec<SubSegment> {
         .collect()
 }
 
-/// 字幕文件能认的扩展名（小写）。ASS / SSA 带样式和特效，暂不支持。
-pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt"];
+/// ASS / SSA 的时间 `H:MM:SS.cc`（百分之一秒；小数位数不是两位的也按小数算）。
+fn parse_ass_time(token: &str) -> Option<i64> {
+    let (hms, frac) = token.trim().split_once('.')?;
+    if frac.is_empty() || frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let ms = frac.parse::<i64>().ok()? * 10_i64.pow(3 - frac.len() as u32);
+    let parts: Vec<i64> = hms
+        .split(':')
+        .map(|part| part.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let [h, m, s] = parts[..] else {
+        return None;
+    };
+    Some(((h * 60 + m) * 60 + s) * 1000 + ms)
+}
+
+/// ASS 一行台词里的文字：去掉 `{…}` 里的样式覆盖（和注释），`\N` `\n` 换行、`\h` 硬空格
+/// 都当空格；`{\p1}` 到 `{\p0}` 之间是矢量绘图指令，不是字，整段丢掉。
+fn ass_text(raw: &str) -> String {
+    let mut out = String::new();
+    let mut drawing = false;
+    let mut rest = raw;
+    while let Some(c) = rest.chars().next() {
+        if c == '{' {
+            let Some(close) = rest.find('}') else {
+                // 没合上的花括号不是覆盖块，原样留着。
+                if !drawing {
+                    out.push_str(rest);
+                }
+                break;
+            };
+            let block = &rest[1..close];
+            // 一个块里可以有好几个 \p，以最后一个为准；\pos、\pbo 不是绘图开关。
+            for tag in block.split('\\').skip(1) {
+                if let Some(scale) = tag.strip_prefix('p') {
+                    if let Ok(scale) = scale.trim().parse::<u32>() {
+                        drawing = scale > 0;
+                    }
+                }
+            }
+            rest = &rest[close + 1..];
+            continue;
+        }
+        if c == '\\' {
+            if let Some('N' | 'n' | 'h') = rest[1..].chars().next() {
+                if !drawing {
+                    out.push(' ');
+                }
+                rest = &rest[2..];
+                continue;
+            }
+        }
+        if !drawing {
+            out.push(c);
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// 看起来是不是 ASS / SSA：有 `[Events]` 段。
+fn looks_like_ass(input: &str) -> bool {
+    input
+        .lines()
+        .any(|line| line.trim().eq_ignore_ascii_case("[events]"))
+}
+
+/// 解析 ASS / SSA 的 `[Events]` 段：按 `Format:` 找 Start / End / Text 在第几列（缺省按
+/// ASS 标准的十列），只认 `Dialogue:`（`Comment:` 是注释掉的台词）。同一时间轴上的几行
+/// （双语字幕常把中英文拆成两个样式）合成一条；按开始时间排序，ASS 不保证事件有序。
+fn parse_ass_cues(input: &str) -> Vec<Cue> {
+    let input = input.replace("\r\n", "\n").replace('\r', "\n");
+    let mut in_events = false;
+    // 默认 ASS v4+：Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+    let (mut start_col, mut end_col, mut columns) = (1usize, 2usize, 10usize);
+    let mut cues: Vec<Cue> = Vec::new();
+    for raw in input.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_events = line.eq_ignore_ascii_case("[events]");
+            continue;
+        }
+        if !in_events {
+            continue;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        if key.eq_ignore_ascii_case("format") {
+            let names: Vec<String> = value
+                .split(',')
+                .map(|name| name.trim().to_ascii_lowercase())
+                .collect();
+            let position = |want: &str| names.iter().position(|name| name == want);
+            if let (Some(start), Some(end), Some(text)) =
+                (position("start"), position("end"), position("text"))
+            {
+                // Text 永远是最后一列（台词里可以有逗号）；不是的话这份 Format 不可信，保留默认。
+                if text == names.len() - 1 {
+                    (start_col, end_col, columns) = (start, end, names.len());
+                }
+            }
+            continue;
+        }
+        if !key.eq_ignore_ascii_case("dialogue") {
+            continue;
+        }
+        let fields: Vec<&str> = value.splitn(columns, ',').collect();
+        if fields.len() < columns {
+            continue;
+        }
+        let (Some(start_ms), Some(end_ms)) = (
+            parse_ass_time(fields[start_col]),
+            parse_ass_time(fields[end_col]),
+        ) else {
+            continue;
+        };
+        let text = ass_text(fields[columns - 1]);
+        if text.is_empty() || end_ms < start_ms {
+            continue;
+        }
+        if let Some(cue) = cues
+            .iter_mut()
+            .rev()
+            .take(4)
+            .find(|cue| cue.start_ms == start_ms && cue.end_ms == end_ms)
+        {
+            if !cue.lines.contains(&text) {
+                cue.lines.push(text);
+            }
+            continue;
+        }
+        cues.push(Cue {
+            start_ms,
+            end_ms,
+            lines: vec![text],
+            timed: None,
+        });
+    }
+    cues.sort_by_key(|cue| (cue.start_ms, cue.end_ms));
+    cues
+}
+
+/// 解析一份字幕文本：有 `[Events]` 段的按 ASS / SSA 读，其余按 SRT / VTT（[`parse_srt`]）。
+pub fn parse_subtitle(input: &str) -> Vec<SubSegment> {
+    if !looks_like_ass(input) {
+        return parse_srt(input);
+    }
+    strip_cue_sound_tags(parse_ass_cues(input))
+        .into_iter()
+        .filter_map(|cue| {
+            let text = cue.lines.join(" ").trim().to_string();
+            (!text.is_empty()).then_some(SubSegment {
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                text,
+            })
+        })
+        .collect()
+}
+
+/// 字幕文件能认的扩展名（小写）。
+pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa"];
 
 /// 手动导入的字幕文件上限：一节课的字幕通常几十 KB，再大多半是选错了文件。
 pub const MAX_SUBTITLE_BYTES: usize = 8 * 1024 * 1024;
@@ -616,12 +779,12 @@ fn is_chinese_lang(lang: &str) -> bool {
 
 /// 本地视频旁边同名的字幕文件：`课.mp4` 配 `课.srt`、`课.vtt`、`课.zh.srt`、`课.ai-zh.srt`。
 ///
-/// 有好几份时中文优先，其次不带语言标记的，再其次别的语言；同档 SRT 先于 VTT、再按文件名。
+/// 有好几份时中文优先，其次不带语言标记的，再其次别的语言；同档按 SRT、VTT、ASS、SSA 的顺序，再按文件名。
 /// 返回字幕路径和文件名里的语言标记（没有就是 None）。
 pub fn find_sibling_subtitle(video: &Path) -> Option<(PathBuf, Option<String>)> {
     let dir = video.parent()?;
     let stem = video.file_stem()?.to_str()?;
-    // 排序键：(语言档, 是否非 SRT, 文件名)，越小越好。
+    // 排序键：(语言档, 格式档, 文件名)，越小越好。
     type Rank = (u8, u8, String);
     let mut best: Option<(Rank, PathBuf, Option<String>)> = None;
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
@@ -653,7 +816,11 @@ pub fn find_sibling_subtitle(video: &Path) -> Option<(PathBuf, Option<String>)> 
             None => 1,
             Some(_) => 2,
         };
-        let rank = (lang_rank, u8::from(ext != "srt"), name.to_string());
+        let format_rank = SUBTITLE_EXTENSIONS
+            .iter()
+            .position(|known| *known == ext)
+            .unwrap_or(SUBTITLE_EXTENSIONS.len()) as u8;
+        let rank = (lang_rank, format_rank, name.to_string());
         if best.as_ref().is_none_or(|(current, _, _)| rank < *current) {
             best = Some((rank, path, lang));
         }
@@ -690,7 +857,7 @@ pub async fn ingest_subtitle(
     correct: Option<(Provider, String)>,
     progress: crate::pipeline::ai::Progress<'_>,
 ) -> AppResult<usize> {
-    let segs: Vec<StoredSegment> = parse_srt(srt_text)
+    let segs: Vec<StoredSegment> = parse_subtitle(srt_text)
         .into_iter()
         .map(|s| StoredSegment {
             start_ms: s.start_ms,
@@ -731,10 +898,10 @@ pub async fn import_subtitle_bytes(db: &Db, video_id: &str, bytes: &[u8]) -> App
     let Some(duration_ms) = duration_ms else {
         return Err(AppError::NotFound(format!("video {video_id}")));
     };
-    let segments = parse_srt(&decode_subtitle_bytes(bytes));
+    let segments = parse_subtitle(&decode_subtitle_bytes(bytes));
     if segments.is_empty() {
         return Err(AppError::Other(
-            "没有读出带时间轴的字幕：目前支持 SRT 和 VTT 格式".into(),
+            "没有读出带时间轴的字幕：目前支持 SRT、VTT 和 ASS / SSA 格式".into(),
         ));
     }
     if let Some(duration) = duration_ms.filter(|duration| *duration > 0) {
@@ -1103,6 +1270,65 @@ reasonable<00:00:04.880><c> things</c><00:00:05.120><c> you</c><00:00:05.359><c>
         assert_eq!(texts, vec!["答案是 42", "下一句"]);
     }
 
+    const ASS: &str = "[Script Info]\r\nTitle: 线代第一讲\r\nScriptType: v4.00+\r\n\r\n\
+[V4+ Styles]\r\nFormat: Name, Fontname, Fontsize\r\nStyle: Default,Arial,20\r\n\r\n\
+[Events]\r\n\
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\n\
+Dialogue: 0,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\an8}第二句，带逗号, 也不拆\r\n\
+Dialogue: 0,0:00:01.00,0:00:03.20,中文,,0,0,0,,{\\b1}矩阵{\\b0}是一张数表\\N第二行\r\n\
+Dialogue: 0,0:00:01.00,0:00:03.20,English,,0,0,0,,A matrix is a table\r\n\
+Comment: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,注释掉的台词\r\n\
+Dialogue: 0,0:00:04.00,0:00:05.00,Sign,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}\r\n\
+Dialogue: 0,0:00:08.00,0:00:09.00,Default,,0,0,0,,[音乐]\r\n";
+
+    #[test]
+    fn parses_ass_dialogue_lines() {
+        let segs = parse_subtitle(ASS);
+        assert_eq!(
+            segs,
+            vec![
+                SubSegment {
+                    start_ms: 1000,
+                    end_ms: 3200,
+                    text: "矩阵是一张数表 第二行 A matrix is a table".into(),
+                },
+                SubSegment {
+                    start_ms: 5500,
+                    end_ms: 7000,
+                    text: "第二句，带逗号, 也不拆".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn ssa_format_line_picks_the_columns() {
+        let ssa = "[Script Info]\nScriptType: v4.00\n\n[Events]\n\
+Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲到 {\\i1}特征值{\\i0}\\h了\n";
+        assert_eq!(
+            parse_subtitle(ssa),
+            vec![SubSegment {
+                start_ms: 62_500,
+                end_ms: 64_250,
+                text: "讲到 特征值 了".into(),
+            }]
+        );
+        // 不是 ASS 的照旧走 SRT。
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n你好";
+        assert_eq!(parse_subtitle(srt), parse_srt(srt));
+    }
+
+    #[test]
+    fn ass_times_and_text_edge_cases() {
+        assert_eq!(parse_ass_time("1:02:03.04"), Some(3_723_040));
+        assert_eq!(parse_ass_time("0:00:01.5"), Some(1_500));
+        assert_eq!(parse_ass_time("0:00:01"), None);
+        assert_eq!(parse_ass_time("0:00:01.ab"), None);
+        assert_eq!(ass_text("{\\pos(10,20)\\pbo0}a {注释}b\\nc"), "a b c");
+        assert_eq!(ass_text("未合上的 {花括号"), "未合上的 {花括号");
+    }
+
     async fn seed_video_for_gate(dir: &tempfile::TempDir) -> (crate::db::Db, String) {
         let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
             .await
@@ -1336,6 +1562,11 @@ reasonable<00:00:04.880><c> things</c><00:00:05.120><c> you</c><00:00:05.359><c>
         assert_eq!(
             find_sibling_subtitle(&video),
             Some((dir.path().join("第3讲 梯度下降.en.srt"), Some("en".into())))
+        );
+        std::fs::write(dir.path().join("第3讲 梯度下降.ass"), b"x").unwrap();
+        assert_eq!(
+            find_sibling_subtitle(&video).unwrap().0,
+            dir.path().join("第3讲 梯度下降.ass")
         );
         std::fs::write(dir.path().join("第3讲 梯度下降.vtt"), b"x").unwrap();
         assert_eq!(

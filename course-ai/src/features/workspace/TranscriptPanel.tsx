@@ -700,7 +700,7 @@ export function TranscriptPanel({
     onError: () => showNotice(t("transcript.quoteToNotesFailed")),
   });
 
-  // 导入字幕文件（SRT / VTT）：没有文稿时直接选文件；已有文稿先确认会被替换。
+  // 导入字幕文件（SRT / VTT / ASS / SSA）：没有文稿时直接选文件；已有文稿先确认会被替换。
   const subtitleInputRef = useRef<HTMLInputElement>(null);
   const [confirmImport, setConfirmImport] = useState(false);
   const importSubtitle = useMutation({
@@ -726,7 +726,7 @@ export function TranscriptPanel({
         ref={subtitleInputRef}
         type="file"
         // iOS 按 UTI 过滤，不认识 .srt / .vtt 会把文件全置灰；手机上不限类型，交给后端判断。
-        accept={isMobile() ? undefined : ".srt,.vtt"}
+        accept={isMobile() ? undefined : ".srt,.vtt,.ass,.ssa"}
         className="hidden"
         tabIndex={-1}
         aria-hidden="true"
