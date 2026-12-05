@@ -877,28 +877,32 @@ async fn load_outline(
     Ok(Some((title, serde_json::from_str(&json)?, generated_at)))
 }
 
-async fn load_appendix(
-    db: &Db,
-    course_id: &str,
-) -> AppResult<(
-    Option<ReviewAppendix>,
-    Option<String>,
-    Option<i64>,
-    Option<String>,
-)> {
-    let row: Option<(Option<String>, Option<String>, Option<i64>, Option<String>)> =
-        sqlx::query_as(
-            "SELECT appendix_json,appendix_fingerprint,appendix_generated_at,appendix_error
-                        FROM course_review_books WHERE course_id=?",
-        )
-        .bind(course_id)
-        .fetch_optional(&db.pool)
-        .await?;
-    let Some((json, fingerprint, generated_at, error)) = row else {
-        return Ok((None, None, None, None));
-    };
-    let appendix = json.and_then(|v| serde_json::from_str::<ReviewAppendix>(&v).ok());
-    Ok((appendix, fingerprint, generated_at, error))
+/// 库里存的附录：内容、生成时的章节指纹、生成时刻、上次失败原因。
+#[derive(Default, sqlx::FromRow)]
+struct StoredAppendix {
+    appendix_json: Option<String>,
+    appendix_fingerprint: Option<String>,
+    appendix_generated_at: Option<i64>,
+    appendix_error: Option<String>,
+}
+
+impl StoredAppendix {
+    fn appendix(&self) -> Option<ReviewAppendix> {
+        self.appendix_json
+            .as_deref()
+            .and_then(|json| serde_json::from_str(json).ok())
+    }
+}
+
+async fn load_appendix(db: &Db, course_id: &str) -> AppResult<StoredAppendix> {
+    Ok(sqlx::query_as(
+        "SELECT appendix_json, appendix_fingerprint, appendix_generated_at, appendix_error
+         FROM course_review_books WHERE course_id=?",
+    )
+    .bind(course_id)
+    .fetch_optional(&db.pool)
+    .await?
+    .unwrap_or_default())
 }
 
 async fn store_appendix(
@@ -1024,8 +1028,10 @@ async fn generate_review_appendix(
     let Some(fingerprint) = appendix_fingerprint(&rows) else {
         return Ok(false);
     };
-    let (existing, saved, _, _) = load_appendix(db, course_id).await?;
-    if existing.is_some() && saved.as_deref() == Some(fingerprint.as_str()) {
+    let stored = load_appendix(db, course_id).await?;
+    if stored.appendix().is_some()
+        && stored.appendix_fingerprint.as_deref() == Some(fingerprint.as_str())
+    {
         return Ok(true);
     }
     let mut combined = ReviewAppendix::default();
@@ -1230,8 +1236,11 @@ pub async fn get_review_book(db: &Db, course_id: &str) -> AppResult<ReviewBook> 
     let sections = split_sections(&material.notes);
     let outline = load_outline(db, course_id).await?;
     let rows = load_chapters(db, course_id).await?;
-    let (appendix, appendix_saved, appendix_generated_at, appendix_error) =
-        load_appendix(db, course_id).await?;
+    let stored = load_appendix(db, course_id).await?;
+    let appendix = stored.appendix();
+    let appendix_saved = stored.appendix_fingerprint;
+    let appendix_generated_at = stored.appendix_generated_at;
+    let appendix_error = stored.appendix_error;
     let current_appendix = appendix_fingerprint(&rows);
     let appendix_stale = if rows.is_empty() {
         false
