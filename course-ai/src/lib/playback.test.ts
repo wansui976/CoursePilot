@@ -9,6 +9,7 @@ import {
   posKey,
   readLastVideoId,
   readPlaybackProgress,
+  resolvePlaybackProgress,
   usePlaybackRevision,
   writePlaybackPosition,
 } from "./playback";
@@ -44,6 +45,39 @@ describe("播放进度：库为准、本地为缓存", () => {
     localStorage.setItem(atKey("v1"), "500");
     expect(mergePlaybackProgress([row({ video_id: "v1", position_ms: 120_000, updated_at: 900 })])).toBe(true);
     expect(readPlaybackProgress("v1").positionSec).toBe(120);
+  });
+
+  it("续播入口可直接使用数据库进度，不依赖启动回填", () => {
+    expect(resolvePlaybackProgress("v1", row({
+      video_id: "v1",
+      position_ms: 180_000,
+      duration_ms: 600_000,
+      updated_at: 2_000,
+    }))).toMatchObject({ positionSec: 180, durationSec: 600, ratio: 0.3 });
+  });
+
+  it("续播入口保留比数据库更新的本地进度", () => {
+    localStorage.setItem(posKey("v1"), "300");
+    localStorage.setItem(durKey("v1"), "600");
+    localStorage.setItem(atKey("v1"), "2000");
+    expect(resolvePlaybackProgress("v1", row({
+      video_id: "v1",
+      position_ms: 60_000,
+      duration_ms: 600_000,
+      updated_at: 1_500,
+    }))).toMatchObject({ positionSec: 300, durationSec: 600, ratio: 0.5 });
+  });
+
+  it("续播入口使用更新的数据库进度覆盖旧本地缓存", () => {
+    localStorage.setItem(posKey("v1"), "30");
+    localStorage.setItem(durKey("v1"), "600");
+    localStorage.setItem(atKey("v1"), "500");
+    expect(resolvePlaybackProgress("v1", row({
+      video_id: "v1",
+      position_ms: 300_000,
+      duration_ms: 600_000,
+      updated_at: 900,
+    }))).toMatchObject({ positionSec: 300, durationSec: 600, ratio: 0.5 });
   });
 
   it("本地更新（正在看、还没同步进库）时保留本地", () => {

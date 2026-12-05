@@ -174,6 +174,29 @@ describe("Dashboard", () => {
     expect(onResume).toHaveBeenCalledWith("c1", "v-last", 300);
   });
 
+  it("resumes from database progress when the device has no local playback cache", async () => {
+    continueLearning.mockResolvedValue([{
+      course_id: "c1",
+      course_name: "申论课程",
+      video_id: "v-db",
+      video_title: "第四讲 材料分析.mp4",
+      last_ts: Date.now(),
+    }]);
+    videoProgress.mockResolvedValue([{
+      video_id: "v-db",
+      position_ms: 420_000,
+      duration_ms: 840_000,
+      course_id: "c1",
+      updated_at: Date.now(),
+    }]);
+
+    const { onResume } = renderDashboard();
+    const entry = await screen.findByText("第四讲 材料分析");
+    expect(screen.getByText(/已看 50%/)).toBeInTheDocument();
+    fireEvent.click(entry.closest("button")!);
+    expect(onResume).toHaveBeenCalledWith("c1", "v-db", 420);
+  });
+
   it("surfaces weak topics and launches a concept-scoped review", async () => {
     weakConcepts.mockResolvedValue([
       {
