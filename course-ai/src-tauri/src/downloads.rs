@@ -1117,19 +1117,14 @@ mod tests {
     #[test]
     fn subtitle_steps_are_tracked_without_failing_the_job() {
         let queue = DownloadQueue::default();
-        queue
-            .inner
-            .lock()
-            .unwrap()
-            .jobs
-            .insert(
-                "j1".into(),
-                DownloadJob {
-                    downloaded: 97,
-                    total: Some(100),
-                    ..sample_job("j1")
-                },
-            );
+        queue.inner.lock().unwrap().jobs.insert(
+            "j1".into(),
+            DownloadJob {
+                downloaded: 97,
+                total: Some(100),
+                ..sample_job("j1")
+            },
+        );
         let fetching = queue.apply_event("j1", DownloadEvent::Subtitles).unwrap();
         assert_eq!(fetching.subtitle.as_deref(), Some("fetching"));
         // 视频已经下完，进度条不该停在 97%。

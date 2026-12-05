@@ -102,8 +102,7 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
                     .subtitle_path
                     .as_deref()
                     .is_none_or(|path| path.trim().is_empty());
-                let can_process =
-                    !needs_asr || crate::pipeline::asr_ready(app, &state.db).await;
+                let can_process = !needs_asr || crate::pipeline::asr_ready(app, &state.db).await;
                 if subscription.auto_process && can_process {
                     if let Err(error) =
                         crate::pipeline::cmd_process_video(app.clone(), video.id.clone()).await

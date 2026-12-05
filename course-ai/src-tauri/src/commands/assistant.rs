@@ -644,7 +644,9 @@ pub async fn cmd_assistant_ask(
         .map(|skill| -> AppResult<AskSkill> {
             Ok(AskSkill {
                 name: crate::commands::assistant_skills::clean_name(&skill.name)?,
-                instruction: crate::commands::assistant_skills::clean_instruction(&skill.instruction)?,
+                instruction: crate::commands::assistant_skills::clean_instruction(
+                    &skill.instruction,
+                )?,
             })
         })
         .transpose()?;
