@@ -1872,6 +1872,7 @@
     "removeVideo": "Remove this video",
     "remove": "Remove",
     "removeConfirm": "Its {{count}} notes will be deleted too.",
+    "cancel": "Cancel",
     "cancelEdit": "Cancel editing"
   },
   "bilibiliImport": {

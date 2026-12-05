@@ -283,7 +283,7 @@ export function BilibiliOnlineDialog({
                       {t("bilibiliOnline.remove")}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
-                      {t("bilibiliOnline.cancelEdit")}
+                      {t("bilibiliOnline.cancel")}
                     </Button>
                   </div>
                 )}

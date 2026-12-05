@@ -1867,6 +1867,7 @@
     "removeVideo": "移除这个视频",
     "remove": "移除",
     "removeConfirm": "这个视频下的 {{count}} 条笔记会一起删掉。",
+    "cancel": "取消",
     "cancelEdit": "取消编辑"
   },
   "bilibiliImport": {
