@@ -2,10 +2,10 @@ import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
-import { ipc } from "@/lib/ipc";
+import { ipc, type OnlineNote, type OnlineVideo } from "@/lib/ipc";
 import { parseTimestamp } from "@/lib/markdownToTiptap";
 import { bilibiliShare, bilibiliVideoUrl } from "@/lib/sourceUrl";
-import { onlineStudyQuery, onlineStudySetting } from "@/lib/bilibiliOnlineStudy";
+import { onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { formatMs } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
@@ -14,58 +14,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
 
-interface OnlineNote {
-  ms: number;
-  text: string;
-}
-
-interface OnlineVideo {
-  url: string;
-  title: string;
-  startMs?: number;
-  notes: OnlineNote[];
-}
-
 const inputClass = "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]";
-
-function parseOnlineVideos(value: string | null): OnlineVideo[] {
-  if (!value) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-    const candidates = parsed as unknown[];
-    return candidates.flatMap((candidate): OnlineVideo[] => {
-      if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) return [];
-      const record = candidate as Record<string, unknown>;
-      const url = typeof record.url === "string" ? bilibiliVideoUrl(record.url) : null;
-      if (!url) return [];
-
-      const noteCandidates = Array.isArray(record.notes) ? (record.notes as unknown[]) : [];
-      const notes = noteCandidates.flatMap((candidateNote): OnlineNote[] => {
-        if (typeof candidateNote !== "object" || candidateNote === null || Array.isArray(candidateNote)) return [];
-        const note = candidateNote as Record<string, unknown>;
-        if (
-          typeof note.ms !== "number" ||
-          !Number.isFinite(note.ms) ||
-          note.ms < 0 ||
-          typeof note.text !== "string"
-        ) return [];
-        return [{ ms: note.ms, text: note.text }];
-      });
-      const startMs =
-        typeof record.startMs === "number" && Number.isFinite(record.startMs) && record.startMs >= 0
-          ? record.startMs
-          : undefined;
-      const title =
-        typeof record.title === "string" && record.title.trim()
-          ? record.title.trim()
-          : url.pathname.slice("/video/".length);
-      return [{ url: url.href, title, startMs, notes }];
-    });
-  } catch {
-    return [];
-  }
-}
 
 export function BilibiliOnlineDialog({
   courseId,
@@ -80,7 +29,6 @@ export function BilibiliOnlineDialog({
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const key = onlineStudySetting(courseId);
   const queryKey = onlineStudyQuery(courseId);
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
@@ -94,18 +42,24 @@ export function BilibiliOnlineDialog({
   const [error, setError] = useState<string>();
   const saved = useQuery({
     queryKey,
-    queryFn: async (): Promise<OnlineVideo[]> => {
-      const value = await ipc.settings.get(key);
-      return parseOnlineVideos(value);
-    },
+    queryFn: () => ipc.onlineStudy.list(courseId),
   });
   const videos = saved.data ?? [];
-  const video = videos.find((item) => item.url === selected) ?? videos[0];
+  const video = videos.find((item) => item.id === selected) ?? videos[0];
+  /** 每次改动都是整条写一个视频（或删掉它），写完重读列表。 */
   const save = useMutation({
     onMutate: () => client.cancelQueries({ queryKey }),
-    mutationFn: (next: OnlineVideo[]) => ipc.settings.set(key, JSON.stringify(next)),
-    onSuccess: (_, next) => client.setQueryData(queryKey, next),
+    mutationFn: (task: () => Promise<OnlineVideo | void>) => task(),
+    onSettled: () => client.invalidateQueries({ queryKey }),
   });
+  const write = (item: OnlineVideo, notes: OnlineNote[]) =>
+    ipc.onlineStudy.save({
+      courseId,
+      url: item.url,
+      title: item.title,
+      startMs: item.start_ms,
+      notes,
+    });
 
   function resetNote() {
     setClock("");
@@ -123,22 +77,24 @@ export function BilibiliOnlineDialog({
     }
     const { url, startMs } = share;
     const existing = videos.find((item) => item.url === url.href);
+    let id = existing?.id;
     if (!existing || title.trim() || startMs !== undefined) {
-      const entry: OnlineVideo = {
-        url: url.href,
-        title: title.trim() || existing?.title || share.title || url.pathname.slice("/video/".length),
-        startMs: startMs ?? existing?.startMs,
-        notes: existing?.notes ?? [],
-      };
       try {
-        await save.mutateAsync(existing
-          ? videos.map((item) => item === existing ? entry : item)
-          : [...videos, entry]);
+        const stored = await save.mutateAsync(() =>
+          ipc.onlineStudy.save({
+            courseId,
+            url: url.href,
+            title: title.trim() || existing?.title || share.title || "",
+            startMs: startMs ?? existing?.start_ms ?? null,
+            notes: existing?.notes ?? [],
+          }),
+        );
+        if (stored) id = stored.id;
       } catch {
         return;
       }
     }
-    setSelected(url.href);
+    setSelected(id);
     setLink("");
     setTitle("");
     resetNote();
@@ -162,7 +118,7 @@ export function BilibiliOnlineDialog({
     notes[editingIndex ?? notes.length] = { ms, text: note.trim() };
     notes.sort((a, b) => a.ms - b.ms);
     try {
-      await save.mutateAsync(videos.map((item) => item === video ? { ...item, notes } : item));
+      await save.mutateAsync(() => write(video, notes));
       resetNote();
     } catch {
       // Keep the draft so the user can retry a failed save.
@@ -174,7 +130,7 @@ export function BilibiliOnlineDialog({
     setError(undefined);
     const notes = video.notes.filter((_, i) => i !== index);
     try {
-      await save.mutateAsync(videos.map((item) => item === video ? { ...item, notes } : item));
+      await save.mutateAsync(() => write(video, notes));
       if (editingIndex !== null) resetNote();
     } catch {
       // 失败原因在下面的 ErrorNote 里。
@@ -189,7 +145,7 @@ export function BilibiliOnlineDialog({
     }
     setError(undefined);
     try {
-      await save.mutateAsync(videos.filter((item) => item !== video));
+      await save.mutateAsync(() => ipc.onlineStudy.remove(video.id));
       setSelected(undefined);
       setConfirmRemove(false);
       resetNote();
@@ -202,8 +158,8 @@ export function BilibiliOnlineDialog({
     if (!video) return;
     const url = bilibiliVideoUrl(video.url);
     if (!url) return;
-    const startMs = ms ?? video.startMs;
-    if (startMs !== undefined) url.searchParams.set("t", String(Math.floor(startMs / 1000)));
+    const startMs = ms ?? video.start_ms;
+    if (startMs != null) url.searchParams.set("t", String(Math.floor(startMs / 1000)));
     setError(undefined);
     void openUrl(url.href).catch((failure: unknown) => setError(String(failure)));
   }
@@ -252,7 +208,7 @@ export function BilibiliOnlineDialog({
                     id="bilibili-online-saved"
                     className="min-w-0 flex-1"
                     disabled={save.isPending}
-                    value={video.url}
+                    value={video.id}
                     onChange={(event) => {
                       setSelected(event.target.value);
                       setConfirmRemove(false);
@@ -261,7 +217,7 @@ export function BilibiliOnlineDialog({
                     }}
                   >
                     {videos.map((item) => (
-                      <option key={item.url} value={item.url}>
+                      <option key={item.id} value={item.id}>
                         {item.title} · P{new URL(item.url).searchParams.get("p") ?? "1"}
                       </option>
                     ))}
@@ -295,8 +251,8 @@ export function BilibiliOnlineDialog({
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => play()}>
-                  {video.startMs
-                    ? t("bilibiliOnline.playAt", { time: formatMs(video.startMs) })
+                  {video.start_ms
+                    ? t("bilibiliOnline.playAt", { time: formatMs(video.start_ms) })
                     : t("bilibiliOnline.play")}
                 </Button>
                 {onDownload && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => onDownload(video.url)}>{t("bilibiliOnline.download")}</Button>}

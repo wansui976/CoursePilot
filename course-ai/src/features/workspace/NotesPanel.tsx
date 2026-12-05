@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ObsidianSyncNotice } from "./notes/ObsidianSyncNotice";
+import { OnlineNotesMergeNotice } from "./notes/OnlineNotesMergeNotice";
+import { useOptionalShell } from "@/app/shell";
 import type { ObsidianSendResult } from "@/lib/ipc/obsidian";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
@@ -108,6 +110,7 @@ function docTextLength(editor: { state?: { doc: { textContent: string } } }): nu
 const RESTORE_PIN_MS = 2500;
 
 export function NotesPanel({ videoId }: { videoId: string }) {
+  const selectedVideo = useOptionalShell()?.selectedVideo;
   const { t } = useTranslation();
   const notePaper = useNotePaper((state) => state.paper);
   const noteFont = useNotePaper((state) => state.font);
@@ -813,6 +816,10 @@ export function NotesPanel({ videoId }: { videoId: string }) {
               </div>
             )}
             {obsidian.enabled && <ObsidianSyncNotice videoId={videoId} editor={editor} ready={loadedFor === videoId} />}
+            <OnlineNotesMergeNotice
+              video={selectedVideo?.id === videoId ? selectedVideo : undefined}
+              ready={loadedFor === videoId}
+            />
             {/* 纸张（横线、方格……）画在这层上：它随内容一起变高，格子跟着滚动。 */}
             <NoteTabs editor={editor} scrollRef={scrollerRef} />
             <div

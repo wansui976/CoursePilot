@@ -738,32 +738,33 @@ mod tests {
         let course = create_course(&db, "x".into(), "/tmp/x".into())
             .await
             .unwrap();
-        let online_notes_key = format!("bilibili_online_course_{}", course.id);
-        crate::commands::settings::set_setting(&db, &online_notes_key, "[]")
-            .await
-            .unwrap();
+        crate::commands::online_study::save(
+            &db,
+            &course.id,
+            "https://www.bilibili.com/video/BV1xx411c7mD",
+            "",
+            None,
+            vec![],
+        )
+        .await
+        .unwrap();
+        let online = |db: Db, id: String| async move {
+            crate::commands::online_study::list(&db, &id)
+                .await
+                .unwrap()
+                .len()
+        };
 
         delete_course(&db, course.id.clone()).await.unwrap();
 
         assert_eq!(list_courses(&db).await.unwrap().len(), 0);
-        // 进回收站还能恢复：在线学习笔记要留着。
-        assert_eq!(
-            crate::commands::settings::get_setting(&db, &online_notes_key)
-                .await
-                .unwrap()
-                .as_deref(),
-            Some("[]"),
-        );
+        // 进回收站还能恢复：B 站在线学习存的视频和笔记要留着。
+        assert_eq!(online(db.clone(), course.id.clone()).await, 1);
         // 清空回收站、课程行真被删掉时才跟着删。
         crate::commands::videos::purge_trash(&db, &[])
             .await
             .unwrap();
-        assert_eq!(
-            crate::commands::settings::get_setting(&db, &online_notes_key)
-                .await
-                .unwrap(),
-            None,
-        );
+        assert_eq!(online(db.clone(), course.id.clone()).await, 0);
     }
 
     #[tokio::test]

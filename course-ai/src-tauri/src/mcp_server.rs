@@ -50,6 +50,7 @@ pub const MCP_TOOLS: &[&str] = &[
     "get_video_material",
     "list_mistakes",
     "list_clips",
+    "list_online_notes",
 ];
 
 /// 支持的协议版本，新的在前。客户端要的版本在这里面就照它的回，否则回最新的。

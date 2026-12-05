@@ -11,9 +11,12 @@ const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
     courses: { list: vi.fn() },
     folders: { searchAll: vi.fn() },
+    onlineStudy: { search: vi.fn() },
     videos: { list: vi.fn() },
   },
 }));
+const openUrlMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 
 const course = {
@@ -77,6 +80,7 @@ beforeEach(async () => {
   mockIpc.courses.list.mockResolvedValue([course]);
   mockIpc.videos.list.mockResolvedValue([video("v1", "01 梯度下降"), video("v2", "02 反向传播")]);
   mockIpc.folders.searchAll.mockReset().mockResolvedValue([]);
+  mockIpc.onlineStudy.search.mockReset().mockResolvedValue([]);
 });
 
 describe("CommandPalette", () => {
@@ -141,6 +145,31 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /链式法则把误差/ })).toHaveTextContent("笔记");
     fireEvent.click(line);
     await waitFor(() => expect(shell.openVideoAt).toHaveBeenCalledWith("v2", 63_500));
+  });
+
+  it("finds Bilibili online-study notes and opens Bilibili at that second", async () => {
+    openUrlMock.mockResolvedValue(undefined);
+    mockIpc.onlineStudy.search.mockResolvedValue([
+      {
+        id: "c1:BV1xx411c7mD:2",
+        course_id: "c1",
+        course_name: "机械制图",
+        url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2",
+        title: "组合体三视图",
+        ms: 430_000,
+        snippet: "长对正、高平齐、宽相等",
+      },
+    ]);
+    renderPalette();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: "高平齐" } });
+    const hit = await screen.findByRole("option", { name: /长对正/ });
+    expect(hit).toHaveTextContent("07:10");
+    expect(hit).toHaveTextContent("B 站在线学习");
+    fireEvent.click(hit);
+    await waitFor(() =>
+      expect(openUrlMock).toHaveBeenCalledWith("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=430"),
+    );
   });
 
   it("does not run a content search for a single character or a time", async () => {

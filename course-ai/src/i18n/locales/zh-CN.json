@@ -750,6 +750,10 @@
     "obsidianShowDiff": "看改动",
     "obsidianPull": "拉回来",
     "obsidianKeepLocal": "保留这边",
+    "onlineMergeHint": "在 B 站在线学习时给这一讲记过 {{count}} 条笔记。",
+    "onlineMerge": "并进笔记",
+    "onlineMergeLater": "先不",
+    "onlineMergeHeading": "在 B 站看时记的",
     "obsidianDiffTitle": "Obsidian 里的改动",
     "obsidianDiffLegend": "+ 是 Obsidian 里有、这边没有的；− 是这边有、Obsidian 里没有的。",
     "unsaved": "未保存",
@@ -2055,7 +2059,7 @@
   },
   "bilibiliOnline": {
     "title": "B 站在线学习",
-    "hint": "打开 B 站播放，回来记录播放时间和笔记。笔记保存在当前设备。",
+    "hint": "在 B 站看，回来记带时间的笔记。开了多设备同步时，笔记会跟着同步；视频下载处理好以后，可以并进那一讲的笔记。",
     "menuHint": "播放 B 站原片，保留分 P 链接和时间戳笔记",
     "link": "B 站分享文案、视频长链接或 BV 号",
     "linkHint": "暂不支持 b23.tv 短链自动展开。请先在浏览器打开短链，再复制 B 站视频页地址；也可以直接粘贴 BV 号。",
@@ -2236,7 +2240,6 @@
     "onlineDoneAll": "存好了 {{queued}} 个链接。",
     "onlineDone": "存好了 {{queued}} 个链接，{{skipped}} 个重复或无效的已跳过。",
     "openOnline": "打开在线学习",
-    "onlineDataInvalid": "这门课已存的在线学习数据读不出来，没有导入，原来的数据没动。",
     "mobileCookieHint": "选一份你自己 B 站账号的 cookies.txt（可以在电脑浏览器里导出后传到这台设备），只用来读收藏夹列表，不会传到别处。",
     "title": "从 B 站收藏夹导入",
     "loading": "正在读取收藏夹…",
@@ -3358,6 +3361,7 @@
       "shortcuts": "键盘快捷键"
     },
     "inNotes": "笔记",
+    "inOnline": "B 站在线学习",
     "searching": "正在搜笔记和文稿…"
   },
   "focusTimer": {

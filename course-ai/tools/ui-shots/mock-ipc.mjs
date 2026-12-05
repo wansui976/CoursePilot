@@ -618,6 +618,10 @@ export function installMockIpc({ theme, safeArea }) {
       if (localStorage.getItem("__shot-drive-dup") === "1") {
         list[0] = { ...list[0], source_type: "url", source_uri: `http://192.168.1.5:5244/dav/${encodeURI("百度网盘/2027 申论系统班/第01讲 概括题的作答逻辑.mp4")}` };
       }
+      // __shot-online-merge：第 3 讲是从 B 站下载的，在线学习时给它记过笔记。
+      if (localStorage.getItem("__shot-online-merge") === "1") {
+        list[2] = { ...list[2], source_type: "bilibili", source_uri: "https://www.bilibili.com/video/BV1Et411j72N" };
+      }
       if (localStorage.getItem("__shot-shuffled") !== "1") return list;
       return [7, 2, 0, 5, 1, 8, 3, 6, 4].map((i, order_index) => ({ ...list[i], order_index }));
     },
@@ -952,6 +956,35 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
     ],
     cmd_video_skips: () => [],
+    // B 站在线学习：__shot-bili-online 时这门课存了两个视频，第一个带三条时间笔记；
+    // __shot-online-merge 时第 3 讲（下载过的 B 站视频）在线学习时记过两条笔记。
+    cmd_online_study_list: ({ courseId }) => {
+      const row = (bv, p, title, startMs, notes, i) => ({
+        id: `${courseId}:${bv}:${p}`, course_id: courseId,
+        url: `https://www.bilibili.com/video/${bv}${p > 1 ? `?p=${p}` : ""}`,
+        title, start_ms: startMs, notes, created_at: i, updated_at: i,
+      });
+      const rows = [];
+      if (localStorage.getItem("__shot-bili-online") === "1") {
+        rows.push(
+          row("BV1xx411c7mD", 2, "组合体三视图", 30000, [
+            { ms: 95000, text: "先找主视图的方向：反映形体特征最多的那一面。" },
+            { ms: 430000, text: "长对正、高平齐、宽相等，俯视图和左视图的宽要用 45° 线对齐。" },
+            { ms: 3725000, text: "虚线表示看不见的轮廓，别漏画。" },
+          ], 1),
+          row("BV1GJ411x7h7", 1, "截交线与相贯线", null, [], 2),
+        );
+      }
+      if (localStorage.getItem("__shot-online-merge") === "1") {
+        rows.push(row("BV1Et411j72N", 1, "梯度下降的直觉", null, [
+          { ms: 190000, text: "梯度是函数增长最快的方向，所以沿负梯度走。" },
+          { ms: 430000, text: "学习率太大会来回震荡，先从 0.01 试。" },
+        ], 3));
+      }
+      return rows;
+    },
+    cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
+    cmd_online_study_search: () => [],
     // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
     cmd_has_bilibili_cookies: () => true,
     cmd_list_bilibili_favorites: () => [
@@ -977,20 +1010,6 @@ export function installMockIpc({ theme, safeArea }) {
         if (stored !== undefined) return stored;
       } catch {
         // 存储不可用：走下面的默认值
-      }
-      // __shot-bili-online：B 站在线学习里存了两个视频，第一个带三条时间笔记。
-      if (key.startsWith("bilibili_online_course_") && localStorage.getItem("__shot-bili-online") === "1") {
-        return JSON.stringify([
-          {
-            url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "组合体三视图", startMs: 30000,
-            notes: [
-              { ms: 95000, text: "先找主视图的方向：反映形体特征最多的那一面。" },
-              { ms: 430000, text: "长对正、高平齐、宽相等，俯视图和左视图的宽要用 45° 线对齐。" },
-              { ms: 3725000, text: "虚线表示看不见的轮廓，别漏画。" },
-            ],
-          },
-          { url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", notes: [] },
-        ]);
       }
       // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
       if (key === "exam_plans") {

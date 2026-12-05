@@ -90,6 +90,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 多设备同步
 
+- B 站在线学习（只存链接、在 B 站看、回来记带时间的笔记）存在 `online_study_videos` 表（`commands/online_study.rs`），每个视频（分 P）一条 `OnlineStudy` 同步记录，id 是「课程 id:BV 号:分 P」，整条后写胜；课程真被删掉时级联删。命令面板能搜到这些笔记（点了在 B 站从那一秒打开），助手用 `list_online_notes` 读（时间是 B 站上的，不写成可点的 [mm:ss]）。视频下载并处理完（`processed_status` 为 done）以后，那一讲的笔记上方提示「并进笔记」（`OnlineNotesMergeNotice`，处理中不提示：AI 生成笔记会整份替换），并进去后删掉在线那一条。
 - 字幕译文按「视频 + 语言」各一条同步记录（`Translation`，record_id = `视频id:语言`），各自后写胜：两台设备把同一个视频翻成不同语言互不覆盖。0.4.3 发过的旧格式（id 只有视频、一条装全部语言）照样能收：按语言逐个和本机戳比，只换掉本机更旧的语言，它没有的语言不动（`merge_legacy_translations`）。旧版本收到新格式会因为找不到视频先暂存，升级后再应用。
 
 ## 检查
