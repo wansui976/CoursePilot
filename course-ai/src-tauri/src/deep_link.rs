@@ -83,7 +83,7 @@ pub fn parse(url: &str) -> Option<OpenTarget> {
     Some(OpenTarget { video_id, ms })
 }
 
-fn parse_time(value: &str) -> Option<i64> {
+pub(crate) fn parse_time(value: &str) -> Option<i64> {
     let value = value.trim();
     if let Ok(seconds) = value.parse::<f64>() {
         return (seconds.is_finite() && seconds >= 0.0).then(|| (seconds * 1000.0) as i64);
@@ -272,7 +272,7 @@ pub fn linkify_timestamps(markdown: &str, video_id: &str) -> String {
     out
 }
 
-fn linkify_line(line: &str, video_id: &str, out: &mut String) {
+pub(crate) fn linkify_line(line: &str, video_id: &str, out: &mut String) {
     let bytes = line.as_bytes();
     let mut i = 0;
     let mut in_code = false;
@@ -303,7 +303,7 @@ fn linkify_line(line: &str, video_id: &str, out: &mut String) {
 }
 
 /// `m:ss` / `mm:ss` / `mmm:ss` / `h:mm:ss`：和应用里笔记时间戳同一种写法。
-fn is_clock(text: &str) -> bool {
+pub(crate) fn is_clock(text: &str) -> bool {
     let parts: Vec<&str> = text.split(':').collect();
     if !(2..=3).contains(&parts.len()) {
         return false;
