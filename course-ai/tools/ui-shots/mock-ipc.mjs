@@ -789,8 +789,24 @@ export function installMockIpc({ theme, safeArea }) {
       use_in_answers: false,
       daily_log_enabled: false,
       daily_note_template: "{date}.md",
+      vault_dir: "/Users/demo/Documents/我的知识库",
+      attachment_dir: "CoursePilot/附件",
       has_token: true,
     }),
+    // 笔记双向同步：__shot-obsidian-changed 时 Obsidian 那一节改过（两边都改过）。
+    cmd_obsidian_note_sync_status: () =>
+      localStorage.getItem("__shot-obsidian-changed") === "1"
+        ? {
+            linked: true,
+            path: "CoursePilot/机器学习导论/03 梯度下降的直觉.md",
+            obsidian_changed: true,
+            local_changed: true,
+            obsidian_markdown:
+              "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，直到损失不再明显下降。[02:15]\n\n> 在 Obsidian 里补了一句：梯度为零的地方不一定是最低点。\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [09:45]",
+            missing: false,
+          }
+        : { linked: false, path: null, obsidian_changed: false, local_changed: false, obsidian_markdown: null, missing: false },
+    cmd_obsidian_note_mark_synced: () => null,
     cmd_obsidian_status: () => ({ state: "online", server: "Local REST API" }),
     cmd_ai_prompt_templates: () => [
       { id: "chapters", default_prompt: "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节。输出 JSON 数组。" },

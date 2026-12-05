@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { ObsidianSyncNotice } from "./notes/ObsidianSyncNotice";
+import type { ObsidianSendResult } from "@/lib/ipc/obsidian";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -274,6 +276,8 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   });
 
   editorRef.current = editor;
+  /** 哪一讲的笔记已经装进编辑器（和 Obsidian 比对要等装好，否则拿到的是空文档）。 */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -300,6 +304,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       loadDocument(editor, content);
       lastTextLengthRef.current = docTextLength(editor);
       setDropAlert(false);
+      setLoadedFor(videoId);
     };
     // 卸载刷盘失败或助手追加失败时，协调器里的草稿比数据库查询更新，必须优先恢复。
     const recoverableDraft = notesCoordinator.getDraft(videoId);
@@ -478,11 +483,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       return JSON.stringify(result);
     },
     doneMessage: (raw) => {
-      const result = JSON.parse(raw) as { path: string; created: boolean; images_dropped: boolean };
-      const text = t(result.created ? "export.obsidianCreated" : "export.obsidianUpdated", {
+      const result = JSON.parse(raw) as ObsidianSendResult;
+      let text = t(result.created ? "export.obsidianCreated" : "export.obsidianUpdated", {
         path: result.path,
       });
-      return result.images_dropped ? `${text}${t("export.obsidianImagesDropped")}` : text;
+      if (result.attachments || result.slides) {
+        text += t("export.obsidianAttachments", { images: result.attachments ?? 0, slides: result.slides ?? 0 });
+      }
+      if (result.images_dropped) text += t("export.obsidianImagesDropped");
+      if (result.needs_vault) text += t("export.obsidianNeedsVault");
+      return text;
     },
   };
   // 「从 Obsidian 导入复习卡」：读这一讲那篇里的 问题::答案，加进复习（同一题面不重复）。
@@ -731,6 +741,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 </div>
               </div>
             )}
+            {obsidian.enabled && <ObsidianSyncNotice videoId={videoId} editor={editor} ready={loadedFor === videoId} />}
             {/* 纸张（横线、方格……）画在这层上：它随内容一起变高，格子跟着滚动。 */}
             <NoteTabs editor={editor} scrollRef={scrollerRef} />
             <div

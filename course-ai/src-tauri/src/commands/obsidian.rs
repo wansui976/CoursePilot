@@ -128,8 +128,30 @@ pub async fn cmd_send_notes_to_obsidian(
             .await?
             .flatten();
     let markdown = crate::commands::export::notes_markdown_for_export(content_markdown, stored)?;
-    let markdown = crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
-    let markdown = crate::deep_link::linkify_timestamps(&markdown, &video_id);
+    let local_hash = crate::obsidian::sync::content_hash(&markdown);
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    // 填了 vault 文件夹：图片和课件页当附件写进去；没填就照旧内嵌（太大时省略）。
+    let vault = config.vault_dir.trim().to_string();
+    let mut attachments = 0;
+    let mut slide_pages = 0;
+    let mut needs_vault = false;
+    let markdown = if vault.is_empty() {
+        let has_slides: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM slides WHERE video_id=?)")
+            .bind(&video_id)
+            .fetch_one(&state.db.pool)
+            .await?;
+        needs_vault = has_slides
+            || !crate::obsidian::attachments::note_image_ids(&markdown).is_empty();
+        let markdown = crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
+        crate::deep_link::linkify_timestamps(&markdown, &video_id)
+    } else {
+        let (markdown, images, pages) =
+            write_lecture_attachments(&state.db, &vault, &config.attachment_dir, prefix.as_deref(), &video_id, &markdown)
+                .await?;
+        attachments = images;
+        slide_pages = pages;
+        markdown
+    };
 
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let path = format::render_note_path(
@@ -142,7 +164,6 @@ pub async fn cmd_send_notes_to_obsidian(
         ],
     )
     .map_err(AppError::Other)?;
-    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
     format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
 
     let service = state.obsidian.service(&state.db).await?;
@@ -152,7 +173,279 @@ pub async fn cmd_send_notes_to_obsidian(
         lecture: &lecture,
         source: source.as_deref(),
     };
-    Ok(crate::obsidian::export::send_notes(service.as_ref(), &path, &meta, &markdown).await?)
+    let mut result =
+        crate::obsidian::export::send_notes(service.as_ref(), &path, &meta, &markdown).await?;
+    result.attachments = attachments;
+    result.slides = slide_pages;
+    result.needs_vault = needs_vault;
+    // 记下两边此刻的样子，之后打开笔记时据此判断 Obsidian 那边改没改。读不回来不算发送失败。
+    if let Ok(doc) = service.read(&path).await {
+        if let Ok((section, _)) = format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING) {
+            record_note_link(&state.db, &video_id, &path, &crate::obsidian::sync::content_hash(&section), &local_hash)
+                .await?;
+        }
+    }
+    Ok(result)
+}
+
+async fn record_note_link(
+    db: &crate::db::Db,
+    video_id: &str,
+    path: &str,
+    sent_hash: &str,
+    local_hash: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO obsidian_note_links(video_id,path,sent_hash,local_hash,updated_at) VALUES (?,?,?,?,?)
+         ON CONFLICT(video_id) DO UPDATE SET path=excluded.path, sent_hash=excluded.sent_hash,
+           local_hash=excluded.local_hash, updated_at=excluded.updated_at",
+    )
+    .bind(video_id)
+    .bind(path)
+    .bind(sent_hash)
+    .bind(local_hash)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .execute(&db.pool)
+    .await?;
+    Ok(())
+}
+
+/// 这一讲的笔记和 Obsidian 那篇比一比。
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+pub struct NoteSyncStatus {
+    /// 发送过（有记录）。
+    pub linked: bool,
+    pub path: Option<String>,
+    /// Obsidian 那一节和上次发送 / 拉回时不一样了。
+    pub obsidian_changed: bool,
+    /// 本机笔记和上次发送 / 拉回时不一样了。
+    pub local_changed: bool,
+    /// Obsidian 改过时：那一节还原成本机笔记写法的 Markdown。
+    pub obsidian_markdown: Option<String>,
+    /// Obsidian 里那篇或那一节不见了。
+    pub missing: bool,
+}
+
+/// 打开笔记时调：没发送过、Obsidian 没开或连不上都安静地返回「没变」，不打扰。
+#[tauri::command]
+pub async fn cmd_obsidian_note_sync_status(
+    state: State<'_, AppState>,
+    video_id: String,
+    content_markdown: String,
+) -> AppResult<NoteSyncStatus> {
+    let quiet = NoteSyncStatus {
+        linked: false,
+        path: None,
+        obsidian_changed: false,
+        local_changed: false,
+        obsidian_markdown: None,
+        missing: false,
+    };
+    let link: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT path, sent_hash, local_hash FROM obsidian_note_links WHERE video_id=?",
+    )
+    .bind(&video_id)
+    .fetch_optional(&state.db.pool)
+    .await?;
+    let Some((path, sent_hash, local_hash)) = link else {
+        return Ok(quiet);
+    };
+    let config = load_config(&state.db).await?;
+    if !config.enabled {
+        return Ok(quiet);
+    }
+    let local_changed = crate::obsidian::sync::content_hash(&content_markdown) != local_hash;
+    let Ok(service) = state.obsidian.service(&state.db).await else {
+        return Ok(quiet);
+    };
+    let section = match service.read(&path).await {
+        Ok(doc) => format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING).ok(),
+        Err(crate::obsidian::ObsidianError::NotFound(_)) => None,
+        Err(_) => return Ok(quiet),
+    };
+    let Some((section, _)) = section else {
+        return Ok(NoteSyncStatus { linked: true, path: Some(path), local_changed, missing: true, ..quiet });
+    };
+    let obsidian_changed = crate::obsidian::sync::content_hash(&section) != sent_hash;
+    Ok(NoteSyncStatus {
+        linked: true,
+        path: Some(path),
+        obsidian_changed,
+        local_changed,
+        obsidian_markdown: obsidian_changed.then(|| {
+            crate::obsidian::sync::to_local_markdown(&section, &video_id, &config.attachment_dir)
+        }),
+        missing: false,
+    })
+}
+
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+pub struct CanvasExportResult {
+    pub path: String,
+    /// true = 覆盖了之前导出的那张白板。
+    pub replaced: bool,
+    pub nodes: usize,
+}
+
+/// 脑图「导出到 Obsidian 白板」：和这一讲的笔记放在同一个目录，文件名「<讲名> 脑图.canvas」。
+/// 填了 vault 文件夹就直接写文件（再导出会覆盖）；没填就通过 MCP 新建（已有同名白板时请用户先删掉或填文件夹）。
+#[tauri::command]
+pub async fn cmd_export_mindmap_canvas(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<CanvasExportResult> {
+    let config = load_config(&state.db).await?;
+    config.validate()?;
+    if !config.write_enabled {
+        return Err(AppError::Other(
+            "Obsidian 写入已在设置里关闭，请先开启「允许助手修改笔记」".into(),
+        ));
+    }
+    let (title, course): (String, String) = sqlx::query_as(
+        "SELECT v.title, c.name FROM videos v JOIN courses c ON c.id=v.course_id
+         WHERE v.id=? AND v.deleted_at IS NULL",
+    )
+    .bind(&video_id)
+    .fetch_optional(&state.db.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let markmap: Option<String> = sqlx::query_scalar("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+        .bind(&video_id)
+        .fetch_optional(&state.db.pool)
+        .await?;
+    let markmap = markmap
+        .filter(|md| !md.trim().is_empty())
+        .ok_or_else(|| AppError::NotFound("这一讲还没有脑图".into()))?;
+    let lecture = crate::export::display_title(&title);
+
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let note_path = format::render_note_path(
+        &config.note_path_template,
+        &[
+            ("course", course.as_str()),
+            ("lecture", lecture.as_str()),
+            ("title", lecture.as_str()),
+            ("date", date.as_str()),
+        ],
+    )
+    .map_err(AppError::Other)?;
+    let dir = note_path.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+    let file = format!("{} 脑图.canvas", format::path_segment(&lecture));
+    let path = if dir.is_empty() { file } else { format!("{dir}/{file}") };
+    let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
+    format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
+
+    let root = crate::obsidian::canvas::parse_outline(&markmap, &lecture);
+    let canvas = crate::obsidian::canvas::to_canvas(&root, |text| {
+        crate::deep_link::linkify_timestamps(text, &video_id)
+    });
+    let nodes = canvas["nodes"].as_array().map(Vec::len).unwrap_or(0);
+    let body = serde_json::to_string_pretty(&canvas).map_err(|e| AppError::Other(e.to_string()))?;
+
+    let vault = config.vault_dir.trim();
+    if !vault.is_empty() {
+        let target = crate::obsidian::attachments::vault_file(vault, &path).map_err(AppError::Other)?;
+        let replaced = target.is_file();
+        crate::obsidian::attachments::write_attachment(vault, &path, body.as_bytes())
+            .await
+            .map_err(AppError::Other)?;
+        return Ok(CanvasExportResult { path, replaced, nodes });
+    }
+    let service = state.obsidian.service(&state.db).await?;
+    service.create(&path, &body).await.map_err(|error| {
+        AppError::Other(format!(
+            "{error}。已经导出过的话，请先在 Obsidian 里删掉那张白板，或者在设置里填上 vault 文件夹（之后再导出会直接覆盖）"
+        ))
+    })?;
+    Ok(CanvasExportResult { path, replaced: false, nodes })
+}
+
+/// 拉回来之后、或者选「不用」之后：以 Obsidian 那一节和本机笔记此刻的样子为新的起点，不再提示。
+#[tauri::command]
+pub async fn cmd_obsidian_note_mark_synced(
+    state: State<'_, AppState>,
+    video_id: String,
+    content_markdown: String,
+) -> AppResult<()> {
+    let path: Option<String> =
+        sqlx::query_scalar("SELECT path FROM obsidian_note_links WHERE video_id=?")
+            .bind(&video_id)
+            .fetch_optional(&state.db.pool)
+            .await?;
+    let Some(path) = path else { return Ok(()) };
+    let service = state.obsidian.service(&state.db).await?;
+    let doc = service.read(&path).await?;
+    let (section, _) = format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING)
+        .map_err(AppError::Other)?;
+    record_note_link(
+        &state.db,
+        &video_id,
+        &path,
+        &crate::obsidian::sync::content_hash(&section),
+        &crate::obsidian::sync::content_hash(&content_markdown),
+    )
+    .await
+}
+
+/// 把这一讲笔记里的图片和课件页写进 vault 的附件目录，返回换成 `![[…]]` 的正文（时间戳已是跳回链接、
+/// 课件页接在末尾一节）、写了几张图、几页课件。附件目录也得在可写目录里。
+async fn write_lecture_attachments(
+    db: &crate::db::Db,
+    vault: &str,
+    attachment_dir: &str,
+    prefix: Option<&str>,
+    video_id: &str,
+    markdown: &str,
+) -> AppResult<(String, usize, usize)> {
+    use crate::obsidian::attachments as att;
+    let dir = att::lecture_dir(attachment_dir, video_id);
+    format::ensure_within_prefix(&format!("{dir}/x.png"), prefix).map_err(AppError::Other)?;
+
+    let mut images = std::collections::HashMap::new();
+    for id in att::note_image_ids(markdown) {
+        match crate::commands::note_images::read_note_image(db, &id).await {
+            Ok((mime, bytes)) => {
+                images.insert(id, (att::extension_for_mime(&mime), bytes));
+            }
+            Err(AppError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let (body, files) =
+        att::externalize_image_refs(markdown, &dir, |id| images.get(id).map(|(ext, _)| *ext));
+    for (path, id) in &files {
+        if let Some((_, bytes)) = images.get(id) {
+            att::write_attachment(vault, path, bytes).await.map_err(AppError::Other)?;
+        }
+    }
+    let mut body = crate::deep_link::linkify_timestamps(&body, video_id);
+
+    let slides: Vec<(i64, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT page_no, start_ms, image_path, composed_path FROM slides WHERE video_id=? ORDER BY page_no",
+    )
+    .bind(video_id)
+    .fetch_all(&db.pool)
+    .await?;
+    let mut pages = Vec::new();
+    for (page, start_ms, image_path, composed) in slides {
+        let source = composed.filter(|p| std::path::Path::new(p).is_file()).unwrap_or(image_path);
+        let Ok(bytes) = tokio::fs::read(&source).await else {
+            continue;
+        };
+        let ext = std::path::Path::new(&source)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .filter(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.as_str()))
+            .unwrap_or_else(|| "png".into());
+        let path = format!("{dir}/slide-{page:03}.{ext}");
+        att::write_attachment(vault, &path, &bytes).await.map_err(AppError::Other)?;
+        pages.push((page, start_ms, path));
+    }
+    if !pages.is_empty() {
+        body = format!("{}\n\n{}", body.trim_end(), att::slides_section(&pages, video_id));
+    }
+    Ok((body, files.len(), pages.len()))
 }
 
 /// 课程知识页「导出到 Obsidian」：每个知识点一篇（互相双链、链回各讲和视频那一秒）+ 一篇知识地图。
@@ -350,6 +643,7 @@ pub async fn cmd_export_mistakes_to_obsidian(
         path,
         created,
         images_dropped: false,
+        ..Default::default()
     })
 }
 
@@ -470,6 +764,7 @@ pub async fn cmd_save_clip_to_obsidian(
         path,
         created,
         images_dropped: false,
+        ..Default::default()
     })
 }
 

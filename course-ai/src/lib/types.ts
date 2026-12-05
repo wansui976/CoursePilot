@@ -503,6 +503,10 @@ export interface ObsidianConfig {
   daily_log_enabled?: boolean;
   /** 日记路径模板，只认 {date}。 */
   daily_note_template?: string;
+  /** vault 在本机的文件夹（绝对路径）。填了才能把图片、课件页当附件带过去、导出白板。 */
+  vault_dir?: string;
+  /** 附件放在 vault 里的哪个目录（相对路径）。 */
+  attachment_dir?: string;
 }
 
 export interface ObsidianConfigView extends ObsidianConfig {

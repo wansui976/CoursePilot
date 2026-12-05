@@ -39,7 +39,7 @@ export const obsidian = {
   sendNotes: (
     videoId: string,
     contentMarkdown?: string,
-  ): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
+  ): Promise<ObsidianSendResult> =>
     invoke("cmd_send_notes_to_obsidian", { videoId, contentMarkdown }),
   /** 课程知识点导出：每个知识点一篇双链笔记 + 知识地图。 */
   exportKnowledge: (
@@ -62,8 +62,41 @@ export const obsidian = {
     startMs: number | null,
   ): Promise<{ path: string; created: boolean; images_dropped: boolean }> =>
     invoke("cmd_save_clip_to_obsidian", { videoId, text, startMs }),
+  /** 打开笔记时比一比：Obsidian 那一节改过没有（没发送过、连不上都返回「没变」）。 */
+  noteSyncStatus: (videoId: string, contentMarkdown: string): Promise<ObsidianNoteSyncStatus> =>
+    invoke("cmd_obsidian_note_sync_status", { videoId, contentMarkdown }),
+  /** 拉回来或选「不用」之后，以两边此刻为新起点。 */
+  noteMarkSynced: (videoId: string, contentMarkdown: string): Promise<void> =>
+    invoke("cmd_obsidian_note_mark_synced", { videoId, contentMarkdown }),
+  /** 脑图导出成 Obsidian 白板（.canvas），和这一讲的笔记放在同一目录。 */
+  exportMindmapCanvas: (videoId: string): Promise<{ path: string; replaced: boolean; nodes: number }> =>
+    invoke("cmd_export_mindmap_canvas", { videoId }),
   setToken: (value: string): Promise<void> =>
     invoke("cmd_set_secret", { name: "obsidian_token", value }),
   hasToken: (): Promise<boolean> =>
     invoke("cmd_has_secret", { name: "obsidian_token" }),
 };
+
+/** 「发送到 Obsidian」的结果。 */
+export interface ObsidianSendResult {
+  path: string;
+  created: boolean;
+  images_dropped: boolean;
+  /** 当附件写进 vault 的图片张数。 */
+  attachments?: number;
+  /** 带过去的课件页数。 */
+  slides?: number;
+  /** 有图片或课件页，但设置里没填 vault 文件夹。 */
+  needs_vault?: boolean;
+}
+
+/** 这一讲的笔记和 Obsidian 那篇比较的结果。 */
+export interface ObsidianNoteSyncStatus {
+  linked: boolean;
+  path: string | null;
+  obsidian_changed: boolean;
+  local_changed: boolean;
+  /** Obsidian 改过时：那一节还原成本机笔记写法的 Markdown。 */
+  obsidian_markdown: string | null;
+  missing: boolean;
+}

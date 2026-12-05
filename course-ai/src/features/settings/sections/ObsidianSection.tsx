@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { OBSIDIAN_CONFIG_KEY } from "@/lib/useObsidian";
@@ -331,6 +332,40 @@ export function ObsidianSection() {
             })()}
           </p>
         </StackRow>
+        <StackRow label={t("settings.obsidian.vaultDir")} hint={t("settings.obsidian.vaultDirHint")}>
+          <div className="flex gap-2">
+            <input
+              className={`${FIELD} min-w-0 flex-1 font-[family-name:var(--font-mono)] text-[13px]`}
+              value={config.vault_dir ?? ""}
+              onChange={(event) => patch({ vault_dir: event.target.value })}
+              placeholder={t("settings.obsidian.vaultDirPlaceholder")}
+              spellCheck={false}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-none self-center"
+              onClick={() =>
+                void openDialog({ directory: true, multiple: false }).then((picked) => {
+                  if (typeof picked === "string") patch({ vault_dir: picked });
+                })
+              }
+            >
+              {t("settings.obsidian.vaultDirPick")}
+            </Button>
+          </div>
+        </StackRow>
+        {Boolean(config.vault_dir?.trim()) && (
+          <StackRow label={t("settings.obsidian.attachmentDir")} hint={t("settings.obsidian.attachmentDirHint")}>
+            <input
+              className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+              value={config.attachment_dir ?? ""}
+              onChange={(event) => patch({ attachment_dir: event.target.value })}
+              placeholder="附件/CoursePilot"
+              spellCheck={false}
+            />
+          </StackRow>
+        )}
         <Row
           label={t("settings.obsidian.dailyLog")}
           hint={t("settings.obsidian.dailyLogHint")}

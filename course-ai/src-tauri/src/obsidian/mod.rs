@@ -14,6 +14,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+pub mod attachments;
+pub mod canvas;
 pub mod cards;
 pub mod daily;
 pub mod export;
@@ -24,6 +26,7 @@ pub mod memory;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod presets;
 pub mod recall;
+pub mod sync;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod mcp;
@@ -81,6 +84,10 @@ pub struct ObsidianConfig {
     pub daily_log_enabled: bool,
     /// 日记的路径模板，只认 {date}（YYYY-MM-DD）。默认和 Obsidian「日记」插件一样放在根目录。
     pub daily_note_template: String,
+    /// vault 在本机的文件夹（绝对路径）。填了才能把图片、课件页当附件写进去、导出白板；空 = 不知道。
+    pub vault_dir: String,
+    /// 附件放在 vault 里的哪个目录（相对路径）。
+    pub attachment_dir: String,
 }
 
 impl Default for ObsidianConfig {
@@ -100,6 +107,8 @@ impl Default for ObsidianConfig {
             use_in_answers: false,
             daily_log_enabled: false,
             daily_note_template: daily::DEFAULT_DAILY_TEMPLATE.into(),
+            vault_dir: String::new(),
+            attachment_dir: attachments::DEFAULT_ATTACHMENT_DIR.into(),
         }
     }
 }

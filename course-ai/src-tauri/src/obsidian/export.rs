@@ -16,13 +16,22 @@ pub struct LectureMeta<'a> {
     pub source: Option<&'a str>,
 }
 
-#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+#[derive(Debug, Default, serde::Serialize, PartialEq, Eq)]
 pub struct SendResult {
     pub path: String,
     /// true = 新建了这篇；false = 更新了已有笔记里 CoursePilot 那一节。
     pub created: bool,
     /// 图片太大没带上（正文超过单次写入上限时去掉了内嵌图片）。
     pub images_dropped: bool,
+    /// 当附件写进 vault 的图片张数（设置里填了 vault 文件夹时）。
+    #[serde(default)]
+    pub attachments: usize,
+    /// 带过去的课件页数。
+    #[serde(default)]
+    pub slides: usize,
+    /// 有图片或课件页，但没填 vault 文件夹，没法当附件带过去。
+    #[serde(default)]
+    pub needs_vault: bool,
 }
 
 /// YAML 里的字符串一律加双引号并转义，标题里有冒号、引号都不会把 frontmatter 写坏。
@@ -131,6 +140,9 @@ pub async fn send_notes(
         path: path.to_string(),
         created,
         images_dropped,
+        attachments: 0,
+        slides: 0,
+        needs_vault: false,
     })
 }
 

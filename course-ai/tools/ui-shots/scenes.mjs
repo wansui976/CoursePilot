@@ -589,6 +589,23 @@ export const scenes = [
     },
   },
   {
+    // 笔记双向同步：Obsidian 那一节改过，笔记上方提示；看改动。
+    name: "notes-obsidian-sync",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-obsidian-changed", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.getByText(/两边都改过/).waitFor();
+      await shot();
+      await page.getByRole("button", { name: "看改动" }).click();
+      await page.locator(".ca-sync-diff").waitFor();
+      await page.waitForTimeout(300);
+      await shot("diff");
+    },
+  },
+  {
     // 笔记手写字（霞鹜文楷），配横线纸。
     name: "notes-hand",
     devices: ["desktop", "phone"],
@@ -1470,6 +1487,10 @@ export const scenes = [
         await page.waitForTimeout(400);
         await shot(suffix);
       }
+      // 知识库页下面的 vault 文件夹、附件目录。
+      await page.getByText("vault 文件夹", { exact: true }).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("obsidian-vault");
     },
   },
   {

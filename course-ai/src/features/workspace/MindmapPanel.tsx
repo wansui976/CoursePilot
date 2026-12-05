@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useObsidianAccess } from "@/lib/useObsidian";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -50,6 +51,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
   const generate = useAiGeneration(videoId, "mindmap");
   const queryClient = useQueryClient();
   const shareLabels = useShareCardLabels();
+  const obsidian = useObsidianAccess();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -73,6 +75,21 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
           mime: "text/markdown",
           saveAs: "mindmap.md",
         },
+        // 导出成 Obsidian 白板：在 Obsidian 里能接着拖、接着连线（导出的是已保存的脑图）。
+        ...(obsidian.writable
+          ? [
+              {
+                label: t("export.mindmapCanvas"),
+                run: async () => JSON.stringify(await ipc.obsidian.exportMindmapCanvas(videoId)),
+                doneMessage: (raw: string) => {
+                  const result = JSON.parse(raw) as { path: string; replaced: boolean };
+                  return t(result.replaced ? "export.mindmapCanvasReplaced" : "export.mindmapCanvasCreated", {
+                    path: result.path,
+                  });
+                },
+              } satisfies ExportItem,
+            ]
+          : []),
       ]
     : [];
 

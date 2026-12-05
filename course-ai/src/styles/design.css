@@ -3625,3 +3625,31 @@ button[data-tour="assistant"][data-tucked] {
     margin-top: 2px;
   }
 }
+
+/* ===================== Obsidian：笔记改动对比 ===================== */
+
+.ca-sync-diff {
+  max-height: min(56vh, 480px);
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-muted);
+}
+
+.ca-sync-diff [data-kind="add"] {
+  color: var(--status-ok);
+  background: var(--status-ok-bg);
+}
+
+.ca-sync-diff [data-kind="del"] {
+  color: var(--status-err);
+  background: var(--status-err-bg);
+}

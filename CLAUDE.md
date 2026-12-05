@@ -78,6 +78,12 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 数据线导入（`CableImportDialog`，只有手机 / 平板）：iOS 是 App「文稿」（Finder / Apple 设备文件共享）；Android 是 App 媒体目录里的「导入」文件夹（`Android/media/<包名>/导入`，USB 文件传输能看到、不需要存储权限）。对话框开着每 3 秒重看一次文件夹；几秒内刚改过的标「正在拷贝」不能勾；加进课程失败时把已挪走的文件放回原文件夹（`return_cable_file`）。新增 mobile-files 命令要同时写进 `build.rs` 的命令表，否则 ACL 会拒掉。
 - 改了界面就用 `pnpm shots --device ratios --audit` 拍一遍（SE、SE 横屏、折叠屏外屏 344、Pro Max、折叠屏展开、iPhone/iPad 横屏）。审计会报整页横向溢出、伸出屏幕的元素和触屏上小于 28px 的点按目标。
 
+## Obsidian
+
+- 图片和课件页当附件带过去：设置 → 知识库 / Obsidian 填「vault 文件夹」（本机绝对路径，可「选择…」）后，「发送到 Obsidian」把笔记里的图片写成文件放进附件目录（`attachment_dir`，默认 `附件/CoursePilot`，每讲一个子目录，要在可写目录里），正文用 `![[…]]` 嵌入；这一讲的课件页一页一张接在那一节末尾的「## 课件」里，每张下面一个「第 N 页 · mm:ss」跳回链接（`obsidian/attachments.rs`）。MCP 只能写文本、单次 64KB，所以附件直接写文件；没填文件夹就照旧内嵌、太大时省略，发送完提示去填。
+- 笔记双向同步（`obsidian/sync.rs`、表 `obsidian_note_links`，只存本机）：发送后记下 Obsidian 那一节和本机笔记的指纹（统一换行、去行尾空白后 sha256）。打开这一讲的笔记（装进编辑器之后）比一次，Obsidian 那一节改过就在笔记上方提示「看改动 / 拉回来 / 保留这边」（`ObsidianSyncNotice`，两边都改过时说清楚拉回来会替换这边、替换前的版本留在历史里）；没发送过、Obsidian 没开或连不上都不显示。拉回来时把那一节还原成本机写法：去掉我们接的「## 课件」、标题升回一级、`coursepilot://` 时间链接还原成 `[mm:ss]`、我们写的附件还原成笔记图片引用。
+- 脑图导出成 Obsidian 白板（`obsidian/canvas.rs`）：Markmap 大纲解析成树，从左往右排（每层一列，叶子从上往下，父节点在子节点之间居中，根卡片上色），卡里的时间戳换成跳回链接，写成和这一讲笔记同目录的「<讲名> 脑图.canvas」。填了 vault 文件夹就直接写文件（再导出覆盖），没填走 MCP 新建（已有同名时提示先删或填文件夹）。
+
 ## 多设备同步
 
 - 字幕译文按「视频 + 语言」各一条同步记录（`Translation`，record_id = `视频id:语言`），各自后写胜：两台设备把同一个视频翻成不同语言互不覆盖。0.4.3 发过的旧格式（id 只有视频、一条装全部语言）照样能收：按语言逐个和本机戳比，只换掉本机更旧的语言，它没有的语言不动（`merge_legacy_translations`）。旧版本收到新格式会因为找不到视频先暂存，升级后再应用。
