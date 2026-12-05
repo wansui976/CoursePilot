@@ -147,15 +147,9 @@ pub async fn cmd_send_notes_to_obsidian(
             crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
         crate::deep_link::linkify_timestamps(&markdown, &video_id)
     } else {
-        let (markdown, images, pages) = write_lecture_attachments(
-            &state.db,
-            &vault,
-            &config.attachment_dir,
-            prefix.as_deref(),
-            &video_id,
-            &markdown,
-        )
-        .await?;
+        let (markdown, images, pages) =
+            write_lecture_attachments(&state.db, &vault, &config.attachment_dir, &video_id, &markdown)
+                .await?;
         attachments = images;
         slide_pages = pages;
         markdown
@@ -387,9 +381,14 @@ pub async fn cmd_export_mindmap_canvas(
     }
     let service = state.obsidian.service(&state.db).await?;
     service.create(&path, &body).await.map_err(|error| {
-        AppError::Other(format!(
-            "{error}。已经导出过的话，请先在 Obsidian 里删掉那张白板，或者在设置里填上 vault 文件夹（之后再导出会直接覆盖）"
-        ))
+        let hint = match &error {
+            crate::obsidian::ObsidianError::Forbidden(_)
+            | crate::obsidian::ObsidianError::UnsupportedCapability(_) => {
+                "白板是 .canvas 文件，当前 Obsidian 接口只能写 Markdown 笔记；请在设置里填上 vault 文件夹，之后再导出会直接写文件"
+            }
+            _ => "已经导出过的话，请先在 Obsidian 里删掉那张白板，或者在设置里填上 vault 文件夹（之后再导出会直接覆盖）",
+        };
+        AppError::Other(format!("{error}。{hint}"))
     })?;
     Ok(CanvasExportResult {
         path,
@@ -427,18 +426,18 @@ pub async fn cmd_obsidian_note_mark_synced(
 }
 
 /// 把这一讲笔记里的图片和课件页写进 vault 的附件目录，返回换成 `![[…]]` 的正文（时间戳已是跳回链接、
-/// 课件页接在末尾一节）、写了几张图、几页课件。附件目录也得在可写目录里。
+/// 课件页接在末尾一节）、写了几张图、几页课件。
+/// 附件是直接往 vault 文件夹里写的，不经过 Obsidian 接口，所以不受「可写目录」限制（路径本身已经
+/// 被 `vault_file` 限制在 vault 内，不许绝对路径和 `..`）。
 async fn write_lecture_attachments(
     db: &crate::db::Db,
     vault: &str,
     attachment_dir: &str,
-    prefix: Option<&str>,
     video_id: &str,
     markdown: &str,
 ) -> AppResult<(String, usize, usize)> {
     use crate::obsidian::attachments as att;
     let dir = att::lecture_dir(attachment_dir, video_id);
-    format::ensure_within_prefix(&format!("{dir}/x.png"), prefix).map_err(AppError::Other)?;
 
     let mut images = std::collections::HashMap::new();
     for id in att::note_image_ids(markdown) {
@@ -461,8 +460,9 @@ async fn write_lecture_attachments(
     }
     let mut body = crate::deep_link::linkify_timestamps(&body, video_id);
 
+    // page_no 在库里从 0 起；给用户看的页码和文件名都从 1 数（和课件面板一致）。
     let slides: Vec<(i64, i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT page_no, start_ms, image_path, composed_path FROM slides WHERE video_id=? ORDER BY page_no",
+        "SELECT page_no + 1, start_ms, image_path, composed_path FROM slides WHERE video_id=? ORDER BY page_no",
     )
     .bind(video_id)
     .fetch_all(&db.pool)

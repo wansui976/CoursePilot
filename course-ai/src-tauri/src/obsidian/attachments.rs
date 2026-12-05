@@ -122,7 +122,8 @@ pub fn note_image_ids(markdown: &str) -> Vec<String> {
     ids
 }
 
-/// 「课件」一小节：每页一张图 + 「第 N 页 · mm:ss」跳回链接。`pages` 是 (页码, 出现时刻毫秒, 附件路径)。
+/// 「课件」一小节：每页一张图 + 「第 N 页 · mm:ss」跳回链接。
+/// `pages` 是 (给用户看的页码，从 1 起, 出现时刻毫秒, 附件路径)。
 pub fn slides_section(pages: &[(i64, i64, String)], video_id: &str) -> String {
     let mut out = String::from("## 课件\n");
     for (page, ms, path) in pages {
