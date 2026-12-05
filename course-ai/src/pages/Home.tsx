@@ -44,6 +44,7 @@ import { setupWizardSeen } from "@/lib/setupWizard";
 import { accentVars, useTheme } from "@/stores/theme";
 import { transitionToLibrary, transitionToVideo } from "@/lib/viewTransition";
 import { studyTargetFor, type TaskMeta } from "@/lib/backgroundTasks";
+import { openKnowledgeSection } from "@/lib/knowledgeSection";
 import { useStudyNav } from "@/stores/studyNav";
 import { useFindExplanation } from "@/stores/findExplanation";
 import { useClipQueue } from "@/stores/clipQueue";
@@ -506,6 +507,9 @@ export function Home() {
     }
     if (task.courseId) {
       const courseId = task.courseId;
+      // 出卷、写复习资料的结果在知识页的那一栏里，直接摊开它。
+      if (task.kind === "mock-exam") openKnowledgeSection(courseId, "exam");
+      else if (task.kind === "review-book") openKnowledgeSection(courseId, "review");
       runAfterWorkspaceTransient(() => go({ view: "concepts", courseId, videoId: null }));
     }
   }

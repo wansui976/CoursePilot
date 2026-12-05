@@ -112,6 +112,24 @@ fn trailing_streak(ratings: &[(i64, i64)]) -> i64 {
         .count() as i64
 }
 
+/// 这张卡现在在不在错题本里（答错过、还没连对够 [`MISTAKE_STREAK_TO_CLEAR`] 次）。
+pub async fn in_mistake_book(db: &Db, card_id: &str) -> AppResult<bool> {
+    let lapses: Option<i64> =
+        sqlx::query_scalar("SELECT lapses FROM card_schedule WHERE card_id = ?")
+            .bind(card_id)
+            .fetch_optional(&db.pool)
+            .await?;
+    if lapses.unwrap_or(0) == 0 {
+        return Ok(false);
+    }
+    let streak = ratings_by_card(db, &[card_id.to_string()])
+        .await?
+        .get(card_id)
+        .map(|ratings| trailing_streak(ratings))
+        .unwrap_or(0);
+    Ok(streak < MISTAKE_STREAK_TO_CLEAR)
+}
+
 pub async fn card_marks(db: &Db, video_id: &str) -> AppResult<Vec<CardMark>> {
     let rows: Vec<(String, i64, Option<i64>)> = sqlx::query_as(
         "SELECT c.id, c.source_ms, s.lapses

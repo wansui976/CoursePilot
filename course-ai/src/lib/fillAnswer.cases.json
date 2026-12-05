@@ -1,0 +1,24 @@
+{
+  "_comment": "填空判法（前端 src/lib/fillAnswer.ts 与 Rust pipeline/mock_exam/grading.rs）共用的用例：练习里算对的答案，模拟考里也必须算对。改规则时两边测试都会读这份文件。",
+  "canonical": [
+    { "input": "F = ma", "output": "fma" },
+    { "input": "ＦＯＯ　Ｂａｒ", "output": "foobar" },
+    { "input": "《梯度下降》", "output": "梯度下降" },
+    { "input": "学习率，太大。", "output": "学习率太大" },
+    { "input": "1/2", "output": "1/2" },
+    { "input": "km/h", "output": "km/h" },
+    { "input": "（a+b）*c", "output": "a+bc" },
+    { "input": "[x]{y}<z>", "output": "xyz" },
+    { "input": "  ", "output": "" },
+    { "input": "θ", "output": "θ" }
+  ],
+  "judge": [
+    { "answer": "F=ma / F = ma | kg", "blanks": ["f = MA", "ＫＧ"], "results": [true, true] },
+    { "answer": "1/2", "blanks": ["1/2"], "results": [true] },
+    { "answer": "1/2", "blanks": ["1"], "results": [false] },
+    { "answer": "学习率 / 步长 | 动量", "blanks": ["步长", ""], "results": [true, false] },
+    { "answer": "η", "blanks": ["  "], "results": [false] },
+    { "answer": "过拟合", "blanks": [], "results": [false] },
+    { "answer": "a | b | c", "blanks": ["A", "x", "C"], "results": [true, false, true] }
+  ]
+}

@@ -20,7 +20,8 @@ export type TaskKind =
   | "handout"
   | "concepts-analyze"
   | "concepts-summarize"
-  | "review-book";
+  | "review-book"
+  | "mock-exam";
 
 export type TaskMeta = {
   kind: TaskKind;
@@ -68,6 +69,7 @@ export function studyTargetFor(kind: TaskKind): StudyTarget | null {
     case "concepts-analyze":
     case "concepts-summarize":
     case "review-book":
+    case "mock-exam":
       return null;
   }
 }

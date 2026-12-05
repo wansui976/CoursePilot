@@ -31,28 +31,9 @@ import { GenerateEmptyAction } from "./PanelActions";
 import { useAiGeneration } from "@/lib/useAiGeneration";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { QuizSetDialog } from "./QuizSetDialog";
+import { fillGroups, judgeBlanks } from "@/lib/fillAnswer";
 
 const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
-
-function canonicalFillAnswer(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
-    .replace(/\u3000/g, " ")
-    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
-}
-
-/** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
-function fillGroups(answer: QuizQuestion["answer"]): string[][] {
-  if (typeof answer !== "string") return [];
-  // 等价答案按两边带空白的「 / 」切（和后端 split_fill_alternatives 一致）：答案本身可以是 1/2、km/h。
-  return answer.split("|").map((group) =>
-    group
-      .split(/\s\/\s/)
-      .map((one) => one.trim())
-      .filter(Boolean),
-  );
-}
 
 function answerText(answer: QuizQuestion["answer"], t: (key: string) => string): string {
   if (Array.isArray(answer)) return answer.join("、");
@@ -525,10 +506,7 @@ function QuestionCard({
   }
   function submitFill() {
     if (groups.length === 0) return;
-    const results = groups.map((alternatives, index) => {
-      const answer = canonicalFillAnswer(blanks[index] ?? "");
-      return Boolean(answer) && alternatives.map(canonicalFillAnswer).includes(answer);
-    });
+    const results = judgeBlanks(q.answer, blanks);
     const correct = results.filter(Boolean).length;
     setFresh(true);
     onChange({

@@ -751,3 +751,267 @@ export interface McpStatus {
   tools: string[];
   error: string | null;
 }
+
+// —— 模拟考试（后端 pipeline/mock_exam）——
+
+/** 卷面题型，也是大题顺序：选择 → 判断 → 填空 → 改错 → 简答 → 综合。 */
+export type ExamItemKind = "single" | "multi" | "judge" | "fill" | "correct" | "short" | "synthesis";
+/** 题型结构：常规 / 只考客观题 / 大题为主。 */
+export type ExamMix = "standard" | "objective" | "written";
+
+export interface ExamSpec {
+  title: string;
+  /** 出题范围；空 = 整门课。 */
+  video_ids: string[];
+  duration_min: number;
+  mix: ExamMix;
+  focus_weak: boolean;
+  ai_fill: boolean;
+  exam_plan_id?: string | null;
+  followup_of?: string | null;
+  seed?: number | null;
+}
+
+export interface ExamQuestion {
+  type: ExamItemKind;
+  stem: string;
+  options?: string[];
+  answer?: unknown;
+  explanation?: string;
+  option_notes?: string[];
+  key_points?: string[];
+  ref_ms?: number;
+}
+
+export interface ExamItemRef {
+  video_id: string;
+  ms?: number | null;
+}
+
+export interface ExamItem {
+  key: string;
+  kind: ExamItemKind;
+  question: ExamQuestion;
+  points: number;
+  refs: ExamItemRef[];
+  card_id?: string;
+  concept_id?: string;
+  concept?: string;
+  origin: "bank" | "topup" | "synthesis";
+}
+
+export interface ExamSection {
+  kind: ExamItemKind;
+  items: ExamItem[];
+}
+
+export interface PaperLecture {
+  video_id: string;
+  title: string;
+  index: number;
+  duration_ms?: number | null;
+}
+
+export interface ExamPaper {
+  sections: ExamSection[];
+  lectures: PaperLecture[];
+  notes: string[];
+}
+
+export interface ExamRecord {
+  id: string;
+  course_id: string;
+  title: string;
+  spec: ExamSpec;
+  paper: ExamPaper;
+  duration_min: number;
+  total_points: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ExamAnswer {
+  choice?: number[];
+  judged?: boolean;
+  blanks?: string[];
+  text?: string;
+  flagged?: boolean;
+  /** 在这道题上停了多久（毫秒）。 */
+  ms?: number;
+}
+
+export type ExamAnswers = Record<string, ExamAnswer>;
+
+export type ExamGradeStatus = "correct" | "partial" | "wrong" | "blank" | "pending" | "needs_self";
+
+export interface ExamItemGrade {
+  score: number;
+  max: number;
+  status: ExamGradeStatus;
+  by?: "auto" | "ai" | "self";
+  feedback?: string;
+  missed?: string[];
+  hits?: boolean[];
+  blanks?: boolean[];
+  error?: string;
+  card?: "lapse" | "won" | "none";
+}
+
+export type ExamAttemptStatus = "in_progress" | "grading" | "needs_self" | "graded";
+
+export interface ExamAttempt {
+  id: string;
+  exam_id: string;
+  started_at: number;
+  elapsed_ms: number;
+  answers: ExamAnswers;
+  submitted_at: number | null;
+  grading: Record<string, ExamItemGrade> | null;
+  score: number | null;
+  status: ExamAttemptStatus;
+  updated_at: number;
+}
+
+export interface ExamAttemptBrief {
+  id: string;
+  status: ExamAttemptStatus;
+  score: number | null;
+  started_at: number;
+  submitted_at: number | null;
+  elapsed_ms: number;
+}
+
+export interface ExamSummary {
+  id: string;
+  course_id: string;
+  title: string;
+  duration_min: number;
+  total_points: number;
+  created_at: number;
+  item_count: number;
+  sections: [ExamItemKind, number][];
+  spec: ExamSpec;
+  attempts: number;
+  latest: ExamAttemptBrief | null;
+  best_score: number | null;
+}
+
+export interface ExamCell {
+  video_id: string;
+  kind: ExamItemKind;
+  count: number;
+}
+
+export interface ExamPoints {
+  each: Partial<Record<ExamItemKind, number>>;
+  subjective: number[];
+  total: number;
+}
+
+export interface ExamPlan {
+  counts: Partial<Record<ExamItemKind, number>>;
+  cells: ExamCell[];
+  points: ExamPoints;
+  minutes: number;
+}
+
+export interface ExamPreviewLecture {
+  video_id: string;
+  title: string;
+  index: number;
+  questions: number;
+  weakness: number;
+  in_mistake_book: number;
+  topup: boolean;
+}
+
+export interface ExamPreview {
+  lectures: ExamPreviewLecture[];
+  plan: ExamPlan;
+  synthesis: boolean;
+  empty: boolean;
+  notes: string[];
+}
+
+export interface ExamHistoryPoint {
+  exam_id: string;
+  attempt_id: string;
+  title: string;
+  submitted_at: number;
+  score: number;
+  max: number;
+}
+
+export interface ExamSectionScore {
+  kind: ExamItemKind;
+  count: number;
+  correct: number;
+  score: number;
+  max: number;
+}
+
+export interface ExamLostItem {
+  key: string;
+  number: number;
+  kind: ExamItemKind;
+  lost: number;
+  status: ExamGradeStatus;
+  ms: number | null;
+}
+
+export interface ExamLectureScore {
+  video_id: string;
+  title: string;
+  index: number;
+  score: number;
+  max: number;
+  lost: ExamLostItem[];
+}
+
+export interface ExamConceptScore {
+  concept_id: string;
+  name: string;
+  score: number;
+  max: number;
+}
+
+export interface ExamSlowItem {
+  key: string;
+  number: number;
+  kind: ExamItemKind;
+  ms: number;
+  status: ExamGradeStatus;
+}
+
+export interface ExamReport {
+  score: number;
+  max: number;
+  unsettled: number;
+  answered: number;
+  total_items: number;
+  elapsed_ms: number;
+  sections: ExamSectionScore[];
+  lectures: ExamLectureScore[];
+  concepts: ExamConceptScore[];
+  slowest: ExamSlowItem[];
+  flagged: number;
+  flagged_right: number;
+  lapses: number;
+  won: number;
+  history: ExamHistoryPoint[];
+}
+
+export type ExamCreateEvent =
+  | { type: "progress"; progress: number; label: string }
+  | { type: "done"; exam: ExamSummary }
+  | { type: "error"; message: string };
+
+export interface ExamGradeProgress {
+  done: number;
+  total: number;
+}
+
+export type ExamGradeEvent =
+  | { type: "progress"; progress: ExamGradeProgress }
+  | { type: "done"; attempt: ExamAttempt }
+  | { type: "error"; message: string };

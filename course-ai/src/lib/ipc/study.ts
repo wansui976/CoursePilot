@@ -27,6 +27,17 @@ import type {
   CardHistory,
   MistakeCard,
   ConceptMastery,
+  ExamAnswers,
+  ExamAttempt,
+  ExamCreateEvent,
+  ExamGradeEvent,
+  ExamGradeProgress,
+  ExamHistoryPoint,
+  ExamPreview,
+  ExamRecord,
+  ExamReport,
+  ExamSpec,
+  ExamSummary,
 } from "./types";
 
 export const srs = {
@@ -242,3 +253,95 @@ export const feynman = {
 export function feynmanTopicKey(topic: FeynmanTopic): string {
   return topic.kind === "concept" ? `concept:${topic.concept_id}` : `range:${topic.video_id}:${topic.start_ms}`;
 }
+
+/**
+ * 模拟考试：按双向细目表从整门课的题库里组一张限时的卷子，交卷后批改、出试卷分析。
+ * 出卷和 AI 批改都在后台跑：命令立即返回，进度和结果走事件（`mock-exam:<courseId>`、
+ * `mock-exam-grade:<attemptId>`）。
+ */
+export const mockExam = {
+  /** 出卷对话框里的细目表预览（不调模型）。 */
+  preview: (courseId: string, spec: ExamSpec): Promise<ExamPreview> =>
+    invoke("cmd_mock_exam_preview", { courseId, spec }),
+  /** 后台是不是正在给这门课出卷（离开页面再回来时接上）。 */
+  creating: (courseId: string): Promise<boolean> => invoke("cmd_mock_exam_creating", { courseId }),
+  /** 出一张卷子；等到出好才 resolve。 */
+  create: async (
+    courseId: string,
+    spec: ExamSpec,
+    onProgress: (progress: number, label: string) => void,
+  ): Promise<ExamSummary> => {
+    let resolveDone!: (exam: ExamSummary) => void;
+    let rejectDone!: (error: unknown) => void;
+    const done = new Promise<ExamSummary>((res, rej) => {
+      resolveDone = res;
+      rejectDone = rej;
+    });
+    // 先注册监听再 invoke，避免漏掉早到的事件。
+    const unlisten = await listen<ExamCreateEvent>(`mock-exam:${courseId}`, (evt) => {
+      const e = evt.payload;
+      if (e.type === "progress") onProgress(e.progress, e.label);
+      else if (e.type === "done") resolveDone(e.exam);
+      else rejectDone(new Error(e.message));
+    });
+    try {
+      await invoke("cmd_mock_exam_create", { courseId, spec });
+      return await done;
+    } catch (err) {
+      rejectDone(err);
+      throw err;
+    } finally {
+      unlisten();
+    }
+  },
+  cancelCreate: (courseId: string): Promise<void> => invoke("cmd_mock_exam_cancel_create", { courseId }),
+  list: (courseId: string): Promise<ExamSummary[]> => invoke("cmd_mock_exam_list", { courseId }),
+  get: (examId: string): Promise<ExamRecord> => invoke("cmd_mock_exam_get", { examId }),
+  rename: (examId: string, title: string): Promise<void> =>
+    invoke("cmd_mock_exam_rename", { examId, title }),
+  remove: (examId: string): Promise<void> => invoke("cmd_mock_exam_delete", { examId }),
+  attempts: (examId: string): Promise<ExamAttempt[]> => invoke("cmd_mock_exam_attempts", { examId }),
+  attempt: (attemptId: string): Promise<ExamAttempt> => invoke("cmd_mock_exam_attempt", { attemptId }),
+  /** 开始作答：有没交的就接着做，没有就新开一份。 */
+  open: (examId: string): Promise<ExamAttempt> => invoke("cmd_mock_exam_open", { examId }),
+  /** 自动保存，返回保存时间。 */
+  save: (attemptId: string, answers: ExamAnswers, elapsedMs: number): Promise<number> =>
+    invoke("cmd_mock_exam_save", { attemptId, answers, elapsedMs }),
+  removeAttempt: (attemptId: string): Promise<void> =>
+    invoke("cmd_mock_exam_delete_attempt", { attemptId }),
+  /** 交卷：客观题当场判完返回；主观题在后台批（listenGrade 收进度）。 */
+  submit: (attemptId: string, answers: ExamAnswers, elapsedMs: number): Promise<ExamAttempt> =>
+    invoke("cmd_mock_exam_submit", { attemptId, answers, elapsedMs }),
+  /** 接着批，或把 AI 没批成的题再交给 AI；返回是否起了批改。 */
+  grade: (attemptId: string, retryFailed: boolean): Promise<boolean> =>
+    invoke("cmd_mock_exam_grade", { attemptId, retryFailed }),
+  grading: (attemptId: string): Promise<boolean> => invoke("cmd_mock_exam_grading", { attemptId }),
+  cancelGrading: (attemptId: string): Promise<void> =>
+    invoke("cmd_mock_exam_cancel_grading", { attemptId }),
+  listenGrade: (
+    attemptId: string,
+    handlers: {
+      onProgress?: (progress: ExamGradeProgress) => void;
+      onDone?: (attempt: ExamAttempt) => void;
+      onError?: (message: string) => void;
+    },
+  ): Promise<() => void> =>
+    listen<ExamGradeEvent>(`mock-exam-grade:${attemptId}`, (evt) => {
+      const e = evt.payload;
+      if (e.type === "progress") handlers.onProgress?.(e.progress);
+      else if (e.type === "done") handlers.onDone?.(e.attempt);
+      else handlers.onError?.(e.message);
+    }),
+  /** 自己评一道主观题：勾答到的要点，或直接给分。 */
+  selfGrade: (
+    attemptId: string,
+    key: string,
+    hits: boolean[] | null,
+    score: number | null,
+  ): Promise<ExamAttempt> => invoke("cmd_mock_exam_self_grade", { attemptId, key, hits, score }),
+  report: (attemptId: string): Promise<ExamReport> => invoke("cmd_mock_exam_report", { attemptId }),
+  history: (courseId: string): Promise<ExamHistoryPoint[]> => invoke("cmd_mock_exam_history", { courseId }),
+  /** 「针对丢分再出一张」的出卷参数。 */
+  followupSpec: (attemptId: string): Promise<ExamSpec> =>
+    invoke("cmd_mock_exam_followup_spec", { attemptId }),
+};

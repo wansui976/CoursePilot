@@ -68,6 +68,11 @@ export const qk = {
   courseKnowledge: (courseId: string) => ["course-knowledge", courseId] as const,
   courseConcepts: (courseId: string) => ["course-concepts", courseId] as const,
   reviewBook: (courseId: string) => ["review-book", courseId] as const,
+  // —— 模拟考试 ——
+  mockExams: (courseId: string) => ["mock-exams", courseId] as const,
+  mockExam: (examId: string) => ["mock-exam", examId] as const,
+  mockExamAttempt: (attemptId: string) => ["mock-exam-attempt", attemptId] as const,
+  mockExamReport: (attemptId: string) => ["mock-exam-report", attemptId] as const,
 
   // —— 间隔复习 ——
   srs: {

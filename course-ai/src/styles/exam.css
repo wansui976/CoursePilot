@@ -1,0 +1,561 @@
+/* ===================== 模拟考试 =====================
+ *
+ * 一张纸质试卷：卷首卷名和得分栏，大题标题衬线 + 发丝线，选项按长短排一栏 / 两栏 / 四栏。
+ * 批改用红笔（--status-err，和复习里「重来」那圈红笔同一支）：题号左边打勾打叉、写得分，
+ * 卷首写总分。选中是中性底色（主题色只给交卷、开始这类主操作），荧光黄不出现。
+ */
+
+.ca-exam-scroll {
+  container: exam / inline-size;
+}
+
+.ca-exam-sheet {
+  position: relative;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 860px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-panel);
+  padding: 40px 56px 48px 72px;
+}
+
+@container exam (max-width: 640px) {
+  .ca-exam-sheet {
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+    padding: 24px 16px 32px 44px;
+  }
+}
+
+.ca-exam-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--text-strong);
+}
+
+.ca-exam-subtitle {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卷首得分栏：题号一行、得分一行，发丝线格子。 */
+.ca-exam-scorebar {
+  margin: 20px auto 0;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-exam-scorebar th,
+.ca-exam-scorebar td {
+  min-width: 44px;
+  height: 30px;
+  border: 1px solid var(--border-subtle);
+  padding: 0 8px;
+  text-align: center;
+}
+
+.ca-exam-scorebar th {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.ca-exam-scorebar td {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--status-err);
+}
+
+/* 卷首右上角的总分：红笔写的大数字，底下两道线。 */
+.ca-exam-total {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--status-err);
+  transform: rotate(-6deg);
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-exam-total::after {
+  content: "";
+  display: block;
+  margin-top: 4px;
+  height: 5px;
+  border-top: 2px solid var(--status-err);
+  border-bottom: 2px solid var(--status-err);
+  opacity: 0.8;
+}
+
+@container exam (max-width: 640px) {
+  .ca-exam-total {
+    position: static;
+    margin: 12px auto 0;
+    width: fit-content;
+    font-size: 32px;
+  }
+}
+
+.ca-exam-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 36px;
+  font-family: var(--font-display);
+  color: var(--text-strong);
+}
+
+.ca-exam-section-head h2 {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ca-exam-section-head p {
+  min-width: 0;
+  font-family: var(--font-app);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ca-exam-section-head::after {
+  content: "";
+  flex: 1 1 24px;
+  align-self: center;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.ca-exam-item {
+  position: relative;
+  margin-top: 22px;
+  scroll-margin-top: 72px;
+}
+
+.ca-exam-item-stem {
+  display: flex;
+  gap: 6px;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-strong);
+}
+
+.ca-exam-item-no {
+  flex: none;
+  min-width: 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-exam-item-points {
+  font-family: var(--font-app);
+  font-size: 12px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 选项：按长短排 1 / 2 / 4 栏（lib/mockExam 的 optionColumns）。 */
+.ca-exam-options {
+  display: grid;
+  gap: 6px 16px;
+  margin-top: 8px;
+  padding-left: 1.6em;
+}
+
+.ca-exam-options[data-cols="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ca-exam-options[data-cols="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container exam (max-width: 640px) {
+  .ca-exam-options[data-cols="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ca-exam-options[data-cols="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-exam-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 32px;
+  border-radius: var(--r-sm);
+  padding: 5px 8px;
+  text-align: left;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-normal);
+  transition: background-color 120ms var(--ease-out);
+}
+
+.ca-exam-option:hover:not(:disabled) {
+  background: var(--surface-card-hover);
+}
+
+.ca-exam-option[aria-pressed="true"],
+.ca-exam-option[aria-checked="true"] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+}
+
+.ca-exam-option:disabled {
+  cursor: default;
+}
+
+/* 批完以后：正确选项底下一道发丝线 + 字加深；选错的那项划掉（红笔）。 */
+.ca-exam-option[data-right] {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--status-ok);
+  text-underline-offset: 4px;
+}
+
+.ca-exam-option[data-wrong] {
+  text-decoration: line-through;
+  text-decoration-color: var(--status-err);
+}
+
+.ca-exam-letter {
+  flex: none;
+  font-family: var(--font-app);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ca-exam-option[aria-pressed="true"] .ca-exam-letter,
+.ca-exam-option[aria-checked="true"] .ca-exam-letter {
+  color: var(--text-strong);
+}
+
+/* 填空：一道下划线写字的地方。 */
+.ca-exam-blank {
+  min-width: 0;
+  width: 14em;
+  max-width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border-control);
+  background: transparent;
+  padding: 2px 4px;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  color: var(--text-strong);
+  outline: none;
+}
+
+.ca-exam-blank:focus {
+  border-bottom-color: var(--text-strong);
+}
+
+.ca-exam-blank:disabled {
+  color: var(--text-strong);
+}
+
+.ca-exam-blank[data-result="wrong"] {
+  text-decoration: line-through;
+  text-decoration-color: var(--status-err);
+}
+
+.ca-exam-writing {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  margin-top: 10px;
+  resize: vertical;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  padding: 10px 12px;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-strong);
+  outline: none;
+}
+
+.ca-exam-writing:focus {
+  border-color: var(--border-control);
+}
+
+.ca-exam-writing[readonly] {
+  background: transparent;
+  border-style: dashed;
+}
+
+/* 题号左边页边上的红笔：勾、叉、半对，旁边写得分。 */
+.ca-exam-pen {
+  position: absolute;
+  top: 0;
+  left: -58px;
+  display: flex;
+  width: 52px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--status-err);
+  pointer-events: none;
+}
+
+@container exam (max-width: 640px) {
+  .ca-exam-pen {
+    left: -42px;
+    width: 38px;
+  }
+}
+
+.ca-exam-pen svg {
+  width: 26px;
+  height: 22px;
+  overflow: visible;
+}
+
+.ca-exam-pen path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ca-exam-pen-score {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ca-exam-pen path {
+    stroke-dasharray: 60;
+    stroke-dashoffset: 60;
+    animation: ca-exam-pen 0.28s var(--ease-out) forwards;
+    animation-delay: var(--pen-delay, 0ms);
+  }
+}
+
+@keyframes ca-exam-pen {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 批改意见：红笔在题后写的几句。 */
+.ca-exam-remark {
+  margin-top: 10px;
+  margin-left: 1.6em;
+  border-left: 2px solid color-mix(in srgb, var(--status-err) 45%, transparent);
+  padding: 2px 0 2px 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-normal);
+}
+
+.ca-exam-remark strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* 计时：等宽数字；最后五分钟提示色，到点错误色。 */
+.ca-exam-timer {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.ca-exam-timer[data-tone="low"] {
+  color: var(--status-warn);
+}
+
+.ca-exam-timer[data-tone="out"] {
+  color: var(--status-err);
+}
+
+/* 答题卡：每题一格。答了是中性实底，标了「待检查」右上角一个小角，正在看的那题描边。 */
+.ca-exam-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  gap: 6px;
+}
+
+.ca-exam-card-cell {
+  position: relative;
+  display: grid;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xs);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.ca-exam-card-cell:hover {
+  background: var(--surface-card-hover);
+}
+
+.ca-exam-card-cell[data-answered] {
+  border-color: transparent;
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+
+.ca-exam-card-cell[data-current] {
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+}
+
+.ca-exam-card-cell[data-flagged]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-width: 0 8px 8px 0;
+  border-style: solid;
+  border-color: transparent var(--text-strong) transparent transparent;
+  border-top-right-radius: var(--r-xs);
+}
+
+/* 批完的答题卡：对了中性，错了红笔描一圈。 */
+.ca-exam-card-cell[data-status="wrong"],
+.ca-exam-card-cell[data-status="blank"],
+.ca-exam-card-cell[data-status="partial"] {
+  border-color: var(--status-err);
+  color: var(--status-err);
+  background: transparent;
+}
+
+.ca-exam-card-cell[data-status="pending"],
+.ca-exam-card-cell[data-status="needs_self"] {
+  border-style: dashed;
+}
+
+/* 暂停时盖住卷面：不让暂停变成偷看的时间。 */
+.ca-exam-paused {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: var(--surface-app);
+}
+
+/* 试卷分析里的得分率条：中性，失分的部分是底色。 */
+.ca-exam-bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-card-hover);
+}
+
+.ca-exam-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--text-muted);
+}
+
+.ca-exam-stat {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 细目表预览：讲 × 题型。 */
+.ca-exam-blueprint {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-exam-blueprint th,
+.ca-exam-blueprint td {
+  border-bottom: 1px solid var(--border-faint);
+  padding: 5px 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ca-exam-blueprint th:first-child,
+.ca-exam-blueprint td:first-child {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.ca-exam-blueprint thead th {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.ca-exam-blueprint tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-exam-blueprint td[data-empty] {
+  color: var(--text-faint);
+}
+
+/* 出卷对话框里的分段选择：中性选中。 */
+.ca-exam-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ca-exam-seg button {
+  min-height: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  padding: 2px 10px;
+  font-size: 13px;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-exam-seg button:hover {
+  background: var(--surface-card-hover);
+}
+
+.ca-exam-seg button[aria-checked="true"] {
+  border-color: var(--text-strong);
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+
+@media print {
+  .ca-exam-chrome {
+    display: none !important;
+  }
+  .ca-exam-sheet {
+    border: 0;
+    max-width: none;
+  }
+}

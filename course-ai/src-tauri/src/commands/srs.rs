@@ -644,6 +644,80 @@ async fn adopt_legacy_quiz_schedule(
     Ok(())
 }
 
+/// 一道测验题做成复习卡的样子：题干、正面、背面（答案 + 解析）、出处时间。题干无效时 None。
+pub(crate) struct QuizCardText<'a> {
+    pub stem: &'a str,
+    pub front: String,
+    pub back: String,
+    pub source_ms: Option<i64>,
+}
+
+pub(crate) fn quiz_card_text(question: &Value) -> Option<QuizCardText<'_>> {
+    let stem = question.get("stem").and_then(|value| value.as_str())?;
+    let mut back = question.get("answer").map(answer_text).unwrap_or_default();
+    if let Some(explanation) = question.get("explanation").and_then(|value| value.as_str()) {
+        if !explanation.trim().is_empty() {
+            back.push('\n');
+            back.push_str(explanation);
+        }
+    }
+    // 改错题的题干本身是一句错话：卡片正面不点明的话，复习时会把它当成结论记住。
+    let front = if question.get("type").and_then(Value::as_str) == Some("correct") {
+        format!("找出这句话的错误并改正：{stem}")
+    } else {
+        stem.to_string()
+    };
+    Some(QuizCardText {
+        stem,
+        front,
+        back,
+        source_ms: question.get("ref_ms").and_then(|value| value.as_i64()),
+    })
+}
+
+/// 确保有这张卡（没有就建一张、立即到期）；已有的连同排期原样不动。返回是不是新建的。
+/// 模拟考答错一道题时用：那道题可能从没「加入复习」过，得先有卡才能记进错题本。
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn ensure_card(
+    db: &Db,
+    card_id: &str,
+    video_id: Option<&str>,
+    course_id: Option<&str>,
+    kind: &str,
+    front: &str,
+    back: &str,
+    source_ms: Option<i64>,
+    now: i64,
+) -> AppResult<bool> {
+    let mut tx = db.begin_write().await?;
+    let inserted = sqlx::query(
+        "INSERT OR IGNORE INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)
+         VALUES (?,?,?,?,?,?,?,?)",
+    )
+    .bind(card_id)
+    .bind(video_id)
+    .bind(course_id)
+    .bind(kind)
+    .bind(front)
+    .bind(back)
+    .bind(source_ms)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    sqlx::query(
+        "INSERT OR IGNORE INTO card_schedule(card_id,due_at,ease,interval_days,reps,lapses,last_reviewed,stability,difficulty)
+         VALUES (?,?,0,0,0,0,NULL,0,0)",
+    )
+    .bind(card_id)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(inserted)
+}
+
 async fn upsert_quiz_card(
     conn: &mut sqlx::SqliteConnection,
     video_id: &str,
@@ -652,25 +726,17 @@ async fn upsert_quiz_card(
     question: &Value,
     now: i64,
 ) -> AppResult<bool> {
-    let Some(stem) = question.get("stem").and_then(|value| value.as_str()) else {
+    let Some(QuizCardText {
+        stem,
+        front,
+        back,
+        source_ms,
+    }) = quiz_card_text(question)
+    else {
         return Ok(false);
     };
-    let mut back = question.get("answer").map(answer_text).unwrap_or_default();
-    if let Some(explanation) = question.get("explanation").and_then(|value| value.as_str()) {
-        if !explanation.trim().is_empty() {
-            back.push('\n');
-            back.push_str(explanation);
-        }
-    }
-    let source_ms = question.get("ref_ms").and_then(|value| value.as_i64());
     // 卡片 id 仍按题干算（改了说明文字不该变成新卡）。
     let card_id = quiz_card_id(video_id, stem);
-    // 改错题的题干本身是一句错话：卡片正面不点明的话，复习时会把它当成结论记住。
-    let front = if question.get("type").and_then(Value::as_str) == Some("correct") {
-        format!("找出这句话的错误并改正：{stem}")
-    } else {
-        stem.to_string()
-    };
 
     sqlx::query(
         "INSERT INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)

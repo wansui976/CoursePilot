@@ -24,7 +24,7 @@ import {
 import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
 import { courses, folders, videos, trash, subscriptions } from "./library";
-import { srs, stats, concepts, feynman, reviewBook } from "./study";
+import { srs, stats, concepts, feynman, reviewBook, mockExam } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
 export type { AssistantSkill, AssistantSkillRef } from "./assistant";
@@ -53,6 +53,7 @@ export const ipc = {
   stats,
   concepts,
   reviewBook,
+  mockExam,
   secrets,
   notify,
   assistant,

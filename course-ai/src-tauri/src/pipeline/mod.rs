@@ -23,6 +23,7 @@ pub mod llama_asr;
 pub mod local_asr;
 pub mod math_verifier;
 pub mod media_kind;
+pub mod mock_exam;
 pub mod model_store;
 pub mod ocr;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

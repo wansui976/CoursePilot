@@ -1682,6 +1682,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mock_exams_sync_with_their_attempts_without_echo() {
+        use crate::pipeline::mock_exam::{assemble, grading, store, ExamMix, ExamSpec, ItemAnswer};
+        let (db_b, dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let (course, video) = seed_video(&db_b, dir_b.path()).await;
+        let questions: Vec<serde_json::Value> = (0..8)
+            .map(|n| json!({"type": "judge", "stem": format!("判断 {n}"), "answer": true}))
+            .collect();
+        sqlx::query("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,0)")
+            .bind(&video)
+            .bind(serde_json::Value::Array(questions).to_string())
+            .execute(&db_b.pool)
+            .await
+            .unwrap();
+        let spec = ExamSpec {
+            title: "期中模拟".into(),
+            video_ids: vec![],
+            duration_min: 10,
+            mix: ExamMix::Objective,
+            focus_weak: false,
+            ai_fill: false,
+            exam_plan_id: None,
+            followup_of: None,
+            seed: Some(1),
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let exam = assemble::assemble(&db_b, None, &course, spec, &cancel, &|_, _| {})
+            .await
+            .unwrap();
+        let attempt = store::open_attempt(&db_b, &exam.id, 10).await.unwrap();
+        let key = exam.paper.sections[0].items[0].key.clone();
+        let mut sheet = std::collections::BTreeMap::new();
+        sheet.insert(
+            key.clone(),
+            ItemAnswer {
+                judged: Some(true),
+                ..Default::default()
+            },
+        );
+        grading::submit_attempt(&db_b, &attempt.id, sheet, 90_000, false, 20)
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        let on_a = store::load_exam(&db_a, &exam.id).await.unwrap();
+        assert_eq!(on_a.paper, exam.paper);
+        assert_eq!(on_a.title, "期中模拟");
+        let attempts = store::attempts_of(&db_a, &exam.id).await.unwrap();
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0].elapsed_ms, 90_000);
+        assert!(attempts[0].grading.as_ref().unwrap()[&key].score > 0.0);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的卷子不得回声外发");
+
+        // A 上改名，同步回 B。
+        store::rename_exam(&db_a, &exam.id, "期中模拟（改）")
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(
+            store::load_exam(&db_b, &exam.id).await.unwrap().title,
+            "期中模拟（改）"
+        );
+        assert_eq!(
+            store::attempts_of(&db_b, &exam.id).await.unwrap().len(),
+            1,
+            "作答还在"
+        );
+
+        // B 上删掉，A 跟着删（连作答）。
+        store::delete_exam(&db_b, &exam.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(store::load_exam(&db_a, &exam.id).await.is_err());
+        assert!(store::load_attempt(&db_a, &attempt.id).await.is_err());
+    }
+
+    #[tokio::test]
     async fn an_automatic_cover_fills_a_device_that_has_none() {
         use crate::commands::course_covers::{list_covers, write_cover};
         let (db_b, dir_b, _incoming_b) = device().await;

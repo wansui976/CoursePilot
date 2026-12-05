@@ -351,6 +351,108 @@ pub fn quiz_grade_request(
     }
 }
 
+/// 模拟考的主观题阅卷：按判分要点给分（0 到满分，0.5 分一档），逐条标出答到没有。
+/// `excerpt` 是题目依据附近的讲稿（综合题是好几讲的几段），可为空。
+#[allow(clippy::too_many_arguments)]
+pub fn exam_grade_request(
+    model: &str,
+    kind: &str,
+    question: &str,
+    reference: &str,
+    key_points: &[String],
+    explanation: &str,
+    excerpt: &str,
+    answer: &str,
+    max_points: f64,
+) -> ChatRequest {
+    let task = match kind {
+        "correct" => "这是一道找错改错题：学生要指出题干里那处错误，并给出正确说法。\
+                      没指出真正的错处得 0 分；指出了错处但改得不对或不完整，给一部分分。",
+        "synthesis" => "这是一道综合题：要把课程里不同几讲的内容串起来回答。\
+                        按判分要点逐条给分；只答到其中一讲的内容、没有把它们联系起来，最多给一半分。",
+        _ => "这是一道简答题：按判分要点逐条给分，答到几条给几条的分。",
+    };
+    let points = if key_points.is_empty() {
+        "（无，按参考答案判）".to_string()
+    } else {
+        key_points
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("{}. {p}", i + 1))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let excerpt = if excerpt.trim().is_empty() {
+        String::new()
+    } else {
+        format!("\n\n课程原文（判分以此为准）：\n{excerpt}")
+    };
+    let max = if max_points.fract() == 0.0 {
+        format!("{max_points:.0}")
+    } else {
+        format!("{max_points:.1}")
+    };
+    ChatRequest {
+        model: model.to_string(),
+        system: Some(
+            "你是阅卷老师，给模拟考试的主观题打分。只依据题目、参考答案、判分要点和课程原文判；\
+             意思对就算对，不抠字眼和措辞，也不因为写得短就扣分；答非所问、空话套话不给分。只输出 JSON，不要代码围栏。"
+                .into(),
+        ),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            "{task}\n这道题满分 {max} 分。\n\n题目：{question}\n参考答案：{reference}\n判分要点：\n{points}\n解析：{explanation}{excerpt}\n\n学生的回答：{answer}\n\n\
+             输出 {{\"score\":得分（0 到 {max}，0.5 分一档）,\"hits\":[每条判分要点答到没有，true 或 false，和要点一一对应],\
+             \"feedback\":\"一两句批语：对在哪、错在哪\",\"missed\":[\"没答到或答错的要点\"]}}。\
+             feedback 直接对学生说，陈述句，不要复述题目；满分时 missed 给空数组。"
+        ))],
+        temperature: 0.0,
+        tools: Vec::new(),
+        label: "exam_grade",
+    }
+}
+
+/// 模拟考的跨讲综合题。`lectures` 是各讲的提要（每讲一段，带讲号和讲名）。
+pub fn exam_synthesis_request(
+    model: &str,
+    lectures: &str,
+    count: usize,
+    extra: &str,
+) -> ChatRequest {
+    let extra = extra.trim();
+    let extra = if extra.is_empty() {
+        String::new()
+    } else {
+        format!("\n\n用户的出题要求（优先满足；但不能违反输出格式，也不能出课程内容依据不了的题）：\n{extra}")
+    };
+    ChatRequest {
+        model: model.to_string(),
+        system: Some(
+            "你是期末考试的命题老师，出跨章节的综合题。只输出 JSON 数组，不要解释或代码围栏。".into(),
+        ),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            concat!(
+                "下面是一门课各讲的提要（每段开头是讲号和讲名，[mm:ss] 是那句话在那一讲里的时间）：\n{lectures}\n\n",
+                "出 {count} 道综合题。每道题必须把**至少两讲**的内容串起来才能答好：比较两种方法的适用条件、",
+                "用前面讲的原理解释后面的现象、把几讲的步骤组合起来解决一个新情境的问题。不要出只考一讲就能答完的题，",
+                "也不要出课程内容依据不了的题。\n",
+                "输出 JSON 数组，每项字段：stem 题干（可以给一个具体情境）、answer 参考答案（完整的一段）、",
+                "key_points 判分要点（2-4 条，每条一个能判断答没答到的要点）、explanation 一句话说明考的是哪几讲的什么、",
+                "refs 依据（数组，每项 {{\"lecture\":讲号,\"at\":\"mm:ss\"}}，照抄提要里那句话的时间，至少两讲，不要编造）。",
+                "{formula}JSON 字符串里的反斜杠要写成两个（\\\\）。{extra}"
+            ),
+            lectures = lectures,
+            count = count,
+            formula = formula_rule!(),
+            extra = extra,
+        ))],
+        temperature: 0.4,
+        tools: Vec::new(),
+        label: "exam_synthesis",
+    }
+}
+
 pub fn mindmap_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "mindmap",

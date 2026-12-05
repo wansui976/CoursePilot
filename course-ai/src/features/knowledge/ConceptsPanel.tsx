@@ -49,6 +49,16 @@ import { useContainerWidth } from "@/lib/useContainerWidth";
 import { ReviewSession } from "@/features/study/ReviewSession";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
+import { MockExamPanel } from "@/features/exam/MockExamPanel";
+import {
+  KNOWLEDGE_SECTION_EVENT,
+  asKnowledgeSection,
+  readKnowledgeSection,
+  takePendingExamSpec,
+  writeKnowledgeSection,
+  type KnowledgeSection,
+  type KnowledgeSectionDetail,
+} from "@/lib/knowledgeSection";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { VideoCover } from "@/features/library/VideoCover";
 
@@ -334,20 +344,6 @@ function ConceptSources({
 }
 
 /** 课程级知识页：总览、主题分组、可核验出处与按概念复习。 */
-type KnowledgeSection = "concepts" | "book" | "review";
-
-const sectionStorageKey = (courseId: string) => `ca.knowledge.section.${courseId}`;
-
-/** 「知识点 | 复习资料」按课程记在本次会话里：回看视频、从后台任务「查看」回来时还在原处。 */
-function readSection(courseId: string): KnowledgeSection {
-  try {
-    const saved = sessionStorage.getItem(sectionStorageKey(courseId));
-    return saved === "review" || saved === "book" ? saved : "concepts";
-  } catch {
-    return "concepts";
-  }
-}
-
 export function ConceptsPanel({
   courseId,
   courseName,
@@ -393,15 +389,27 @@ export function ConceptsPanel({
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
-  const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
+  const [section, setSection] = useState<KnowledgeSection>(() => readKnowledgeSection(courseId));
+  // 考试倒计时「做一张模拟卷」带过来的出卷参数，交给模拟考那栏弹出卷对话框。
+  const [examSpec, setExamSpec] = useState(() => takePendingExamSpec(courseId));
   function changeSection(next: KnowledgeSection) {
     setSection(next);
-    try {
-      sessionStorage.setItem(sectionStorageKey(courseId), next);
-    } catch {
-      // 存不了就只在这次挂载里记着。
-    }
+    writeKnowledgeSection(courseId, next);
   }
+  // 知识页开着时别处指定了另一栏（后台任务「查看」、考试倒计时）：跟过去。
+  useEffect(() => {
+    const onSection = (event: Event) => {
+      const detail = (event as CustomEvent<KnowledgeSectionDetail>).detail;
+      if (detail?.courseId !== courseId) return;
+      setSection(detail.section);
+      if (detail.section === "exam") {
+        const spec = takePendingExamSpec(courseId);
+        if (spec) setExamSpec(spec);
+      }
+    };
+    window.addEventListener(KNOWLEDGE_SECTION_EVENT, onSection);
+    return () => window.removeEventListener(KNOWLEDGE_SECTION_EVENT, onSection);
+  }, [courseId]);
   const compactChat = useContainerWidth(panelRef) === "compact";
   const chatToggleRef = useRef<HTMLButtonElement>(null);
   const chatCloseRef = useRef<HTMLButtonElement>(null);
@@ -815,7 +823,7 @@ export function ConceptsPanel({
       <Tabs
         value={section}
         onValueChange={(value) =>
-          changeSection(value === "review" || value === "book" ? value : "concepts")
+          changeSection(asKnowledgeSection(value))
         }
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -829,6 +837,9 @@ export function ConceptsPanel({
           </TabsTrigger>
           <TabsTrigger value="review" className="ca-study-tab ca-touch-44">
             {t("reviewBook.tabReview")}
+          </TabsTrigger>
+          <TabsTrigger value="exam" className="ca-study-tab ca-touch-44">
+            {t("mockExam.tab")}
           </TabsTrigger>
         </div>
       </TabsList>
@@ -845,6 +856,14 @@ export function ConceptsPanel({
       </TabsContent>
       <TabsContent value="review" className="flex min-h-0 flex-1 focus-visible:outline-none">
         <ReviewBookPanel courseId={courseId} onJump={(videoId, startMs) => onJump(videoId, startMs)} />
+      </TabsContent>
+      <TabsContent value="exam" className="flex min-h-0 flex-1 overflow-y-auto focus-visible:outline-none">
+        <MockExamPanel
+          courseId={courseId}
+          onJump={(videoId, startMs) => onJump(videoId, startMs)}
+          initialSpec={examSpec}
+          onInitialSpecUsed={() => setExamSpec(null)}
+        />
       </TabsContent>
       <TabsContent value="concepts" className="relative flex min-h-0 flex-1 focus-visible:outline-none">
         <div

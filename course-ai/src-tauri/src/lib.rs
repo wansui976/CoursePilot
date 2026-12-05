@@ -61,7 +61,6 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
-use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -75,6 +74,15 @@ use crate::commands::lan_share::{
     cmd_remote_stream_problem,
 };
 use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
+use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
+use crate::commands::mock_exam::{
+    cmd_mock_exam_attempt, cmd_mock_exam_attempts, cmd_mock_exam_cancel_create,
+    cmd_mock_exam_cancel_grading, cmd_mock_exam_create, cmd_mock_exam_creating,
+    cmd_mock_exam_delete, cmd_mock_exam_delete_attempt, cmd_mock_exam_followup_spec,
+    cmd_mock_exam_get, cmd_mock_exam_grade, cmd_mock_exam_grading, cmd_mock_exam_history,
+    cmd_mock_exam_list, cmd_mock_exam_open, cmd_mock_exam_preview, cmd_mock_exam_rename,
+    cmd_mock_exam_report, cmd_mock_exam_save, cmd_mock_exam_self_grade, cmd_mock_exam_submit,
+};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -644,6 +652,27 @@ pub fn run() {
             cmd_generate_review_book,
             cmd_cancel_review_book,
             cmd_review_book_running,
+            cmd_mock_exam_preview,
+            cmd_mock_exam_creating,
+            cmd_mock_exam_create,
+            cmd_mock_exam_cancel_create,
+            cmd_mock_exam_list,
+            cmd_mock_exam_get,
+            cmd_mock_exam_rename,
+            cmd_mock_exam_delete,
+            cmd_mock_exam_attempts,
+            cmd_mock_exam_attempt,
+            cmd_mock_exam_open,
+            cmd_mock_exam_save,
+            cmd_mock_exam_delete_attempt,
+            cmd_mock_exam_submit,
+            cmd_mock_exam_grade,
+            cmd_mock_exam_grading,
+            cmd_mock_exam_cancel_grading,
+            cmd_mock_exam_self_grade,
+            cmd_mock_exam_report,
+            cmd_mock_exam_history,
+            cmd_mock_exam_followup_spec,
             cmd_generate_cards,
             cmd_generate_cards_for_concept,
             cmd_due_cards,

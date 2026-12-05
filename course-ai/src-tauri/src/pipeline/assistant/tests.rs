@@ -1689,6 +1689,7 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "create_note",
             "get_video_material",
             "list_mistakes",
+            "list_mock_exams",
             "list_clips",
             "create_card",
             "get_video_comments",
@@ -1729,6 +1730,7 @@ fn every_model_visible_tool_has_exactly_one_effect_policy() {
         "get_video_comments",
         "get_video_material",
         "list_mistakes",
+        "list_mock_exams",
         "list_clips",
         "more_tools",
     ] {
@@ -2101,6 +2103,12 @@ async fn mistakes_and_clips_say_plainly_when_there_is_nothing_yet() {
         mistakes.content.contains("错题本是空的"),
         "{}",
         mistakes.content
+    );
+    let exams = tools.run(&call("list_mock_exams", "{}")).await;
+    assert!(
+        exams.content.contains("还没有做过模拟考"),
+        "{}",
+        exams.content
     );
     let clips = tools.run(&call("list_clips", "{}")).await;
     assert!(
