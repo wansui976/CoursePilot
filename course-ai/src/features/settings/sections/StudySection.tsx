@@ -3,11 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
 import { readReminderEnabled, writeReminderEnabled } from "@/lib/studyReminder";
+import { loadMiniPlayerEnabled, persistMiniPlayerEnabled } from "@/features/player/playerPrefs";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import type { QuizStyle } from "@/lib/types";
-import { useExam } from "@/stores/exam";
-import { Button } from "@/ui/button";
 
 const DEFAULT_STYLE_KEY = "quiz_default_style";
 const PROMPT_KEY = "quiz_custom_prompt";
@@ -29,9 +28,7 @@ export function StudySection() {
     }
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
-  const examName = useExam((state) => state.name);
-  const examDate = useExam((state) => state.date);
-  const setExam = useExam((state) => state.setExam);
+  const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
   const [style, setStyle] = useState<QuizStyle>("recall");
   const [prompt, setPrompt] = useState("");
   const [savedPrompt, setSavedPrompt] = useState("");
@@ -90,32 +87,22 @@ export function StudySection() {
           />
         </Row>
       </Group>
-      <Group header={t("settings.exam.title")} hint={t("settings.exam.footnote")}>
-        <Row label={t("settings.exam.name")} htmlFor="exam-name" layout="inline">
-          <input
-            id="exam-name"
-            className={`${FIELD} max-w-48`}
-            value={examName}
-            placeholder={t("settings.exam.namePlaceholder")}
-            maxLength={12}
-            onChange={(event) => setExam({ name: event.target.value, date: examDate })}
+      <Group header={t("settings.playback.title")}>
+        <Row
+          label={t("settings.playback.miniPlayer")}
+          hint={t("settings.playback.miniPlayerHint")}
+          htmlFor="mini-player"
+          layout="inline"
+        >
+          <Switch
+            id="mini-player"
+            aria-label={t("settings.playback.miniPlayer")}
+            checked={miniPlayerOn}
+            onCheckedChange={(next) => {
+              setMiniPlayerOn(next);
+              persistMiniPlayerEnabled(next);
+            }}
           />
-        </Row>
-        <Row label={t("settings.exam.date")} htmlFor="exam-date" layout="inline">
-          <span className="flex items-center gap-2">
-            <input
-              id="exam-date"
-              type="date"
-              className={`${FIELD} max-w-48`}
-              value={examDate ?? ""}
-              onChange={(event) => setExam({ name: examName, date: event.target.value || null })}
-            />
-            {examDate && (
-              <Button variant="ghost" size="sm" onClick={() => setExam({ name: examName, date: null })}>
-                {t("settings.exam.clear")}
-              </Button>
-            )}
-          </span>
         </Row>
       </Group>
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>

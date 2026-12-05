@@ -60,3 +60,49 @@ describe("阅读字体", () => {
     expect(third.useReadingFont.getState().size).toBe("medium");
   });
 });
+
+describe("笔记字号", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.style.removeProperty("--note-font-size");
+  });
+
+  it("默认跟随阅读字号，不在 <html> 上写死字号", async () => {
+    const { useReadingFont } = await freshStore();
+    expect(useReadingFont.getState().noteSize).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--note-font-size")).toBe("");
+  });
+
+  it("选了具体字号就写到 <html> 上并记住；选回跟随就清掉", async () => {
+    const { useReadingFont } = await freshStore();
+    useReadingFont.getState().setNoteSize(18);
+    expect(document.documentElement.style.getPropertyValue("--note-font-size")).toBe("18px");
+    expect(localStorage.getItem("course-ai-note-font-size")).toBe("18");
+
+    const reloaded = await freshStore();
+    expect(reloaded.useReadingFont.getState().noteSize).toBe(18);
+
+    reloaded.useReadingFont.getState().setNoteSize(null);
+    expect(document.documentElement.style.getPropertyValue("--note-font-size")).toBe("");
+    expect(localStorage.getItem("course-ai-note-font-size")).toBeNull();
+  });
+
+  it("忽略不在列表里的值", async () => {
+    localStorage.setItem("course-ai-note-font-size", "99");
+    const { useReadingFont, parseNoteSize } = await freshStore();
+    expect(useReadingFont.getState().noteSize).toBeNull();
+    expect(parseNoteSize("auto")).toBeNull();
+    expect(parseNoteSize("16")).toBe(16);
+  });
+});
+
+describe("笔记字号步进", () => {
+  it("跟随档往大走到 15、往小走到 14；到头停住", async () => {
+    const { stepNoteSize } = await freshStore();
+    expect(stepNoteSize(null, 1)).toBe(15);
+    expect(stepNoteSize(null, -1)).toBe(14);
+    expect(stepNoteSize(18, 1)).toBe(20);
+    expect(stepNoteSize(13, -1)).toBe(13);
+    expect(stepNoteSize(24, 1)).toBe(24);
+  });
+});

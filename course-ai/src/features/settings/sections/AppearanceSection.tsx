@@ -5,6 +5,8 @@ import { ACCENTS, useTheme, type ThemePref } from "@/stores/theme";
 import {
   isReadingFontAvailable,
   READING_FONTS,
+  NOTE_FONT_SIZES,
+  parseNoteSize,
   READING_SIZES,
   readingFontStack,
   useReadingFont,
@@ -12,6 +14,7 @@ import {
 import { DENSITIES, useDensity } from "@/stores/density";
 import { useHomeLayout, type CourseLibraryStyle, type HomeLayout } from "@/stores/homeLayout";
 import { useLookPrefs, type ProgressStyle, type ReviewStyle } from "@/stores/lookPrefs";
+import { useStudyLayout, type StudyPanelSide } from "@/stores/studyLayout";
 import { NOTE_PAPERS, useNotePaper, type NoteFont, type NoteTabStyle } from "@/stores/notePaper";
 import { WeatherPlaceRow } from "./WeatherPlaceRow";
 import { PaperSwatch } from "./PaperSwatch";
@@ -112,6 +115,8 @@ export function AppearanceSection() {
   const setReadingFont = useReadingFont((s) => s.setFont);
   const readingSize = useReadingFont((s) => s.size);
   const setReadingSize = useReadingFont((s) => s.setSize);
+  const noteSize = useReadingFont((s) => s.noteSize);
+  const setNoteSize = useReadingFont((s) => s.setNoteSize);
   const density = useDensity((s) => s.density);
   const setDensity = useDensity((s) => s.setDensity);
   const homeLayout = useHomeLayout((s) => s.layout);
@@ -123,6 +128,8 @@ export function AppearanceSection() {
   const reviewStyle = useLookPrefs((s) => s.reviewStyle);
   const setReviewStyle = useLookPrefs((s) => s.setReviewStyle);
   const setCourseStyle = useHomeLayout((s) => s.setCourseStyle);
+  const studyPanelSide = useStudyLayout((s) => s.side);
+  const setStudyPanelSide = useStudyLayout((s) => s.setSide);
   const notePaper = useNotePaper((s) => s.paper);
   const setNotePaper = useNotePaper((s) => s.setPaper);
   const noteTabStyle = useNotePaper((s) => s.tabStyle);
@@ -318,6 +325,24 @@ export function AppearanceSection() {
             onChange={setNoteFont}
           />
         </Row>
+        <Row
+          label={t("settings.appearance.noteFontSize")}
+          hint={t("settings.appearance.noteFontSizeHint")}
+          htmlFor="note-font-size"
+        >
+          <Select
+            id="note-font-size"
+            value={noteSize == null ? "auto" : String(noteSize)}
+            onChange={(e) => setNoteSize(parseNoteSize(e.target.value))}
+          >
+            <option value="auto">{t("settings.appearance.noteFontSizeAuto")}</option>
+            {NOTE_FONT_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {t("settings.appearance.noteFontSizePx", { size })}
+              </option>
+            ))}
+          </Select>
+        </Row>
         <Row label={t("settings.appearance.noteTabs")} hint={t("settings.appearance.noteTabsHint")} layout="inline">
           <Segmented
             label={t("settings.appearance.noteTabs")}
@@ -407,6 +432,18 @@ export function AppearanceSection() {
           </Row>
         )}
         {homeLayout === "desk" && deskWindow && <WeatherPlaceRow />}
+        <Row label={t("settings.appearance.studyPanelSide")} hint={t("settings.appearance.studyPanelSideHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.studyPanelSide")}
+            options={[
+              { key: "right" as StudyPanelSide, label: t("settings.appearance.studyPanelSideRight") },
+              { key: "left" as StudyPanelSide, label: t("settings.appearance.studyPanelSideLeft") },
+              { key: "bottom" as StudyPanelSide, label: t("settings.appearance.studyPanelSideBottom") },
+            ]}
+            value={studyPanelSide}
+            onChange={setStudyPanelSide}
+          />
+        </Row>
         <Row label={t("settings.appearance.uiSound")} hint={t("settings.appearance.uiSoundHint")} layout="inline">
           <Segmented
             label={t("settings.appearance.uiSound")}

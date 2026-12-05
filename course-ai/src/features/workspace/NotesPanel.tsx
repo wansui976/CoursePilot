@@ -27,6 +27,8 @@ import { renderNotesCard } from "@/lib/shareCard/render";
 import { ipc } from "@/lib/ipc";
 import { useObsidianAccess } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
+import { countWords, readingMinutes } from "@/lib/wordCount";
+import { NOTE_TEMPLATES, templateMarkdown, type NoteTemplate } from "@/lib/noteTemplates";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
@@ -53,6 +55,40 @@ import {
   notesCoordinator,
   type NotesSaveStatus,
 } from "@/lib/notesCoordinator";
+
+/**
+ * 保存状态旁边的字数（悬停看大约几分钟读完）。自己订阅编辑器的 update、停笔一会儿再数，
+ * 不让整个笔记面板跟着每个按键重渲染。
+ */
+function NoteWordCount({ editor }: { editor: Editor | null }) {
+  const { t } = useTranslation();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!editor) return;
+    let timer = 0;
+    const recount = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!editor.isDestroyed) setCount(countWords(editor.state?.doc.textContent ?? ""));
+      }, 300);
+    };
+    recount();
+    editor.on?.("update", recount);
+    return () => {
+      window.clearTimeout(timer);
+      editor.off?.("update", recount);
+    };
+  }, [editor]);
+  if (count === 0) return null;
+  return (
+    <span
+      className="ca-notes-wordcount flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]"
+      title={t("notes.readingTime", { count: readingMinutes(count) })}
+    >
+      {t("notes.wordCount", { count, formatted: count.toLocaleString() })}
+    </span>
+  );
+}
 
 const SAVE_STATUS_I18N: Record<NotesSaveStatus, string> = {
   unsaved: "notes.unsaved",
@@ -459,6 +495,22 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     },
   });
 
+  // 空笔记里铺一份模板骨架：一次普通编辑（能 ⌘Z 撤回、照常自动保存），光标落在第一条。
+  function applyTemplate(template: NoteTemplate) {
+    const current = editorRef.current;
+    if (!current || current.isDestroyed) return;
+    const headings = t(`notes.templates.${template}.body`).split("|");
+    current.chain().focus().setContent(markdownToTiptap(templateMarkdown(headings))).run();
+    // 光标放到第一个小节的空条目里，直接开写。
+    let target: number | null = null;
+    current.state?.doc.descendants((node, pos) => {
+      if (target != null) return false;
+      if (node.type.name === "paragraph" && node.content.size === 0) target = pos + 1;
+      return true;
+    });
+    if (target != null) current.commands.setTextSelection(target);
+  }
+
   async function requestGenerate() {
     if (Boolean(notesContent?.trim()) || hasLocalEdits) {
       const confirmed = await confirmDialog(t("notes.regenerateConfirm"), {
@@ -594,6 +646,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
             >
               {t(SAVE_STATUS_I18N[writeState.status])}
             </span>
+            <NoteWordCount editor={editor} />
             {/* 记一笔、历史、铅笔批注、时间戳、导出、重新生成：放在格式条最右边，
                 不再悬浮在右下角压住正文和侧边索引标签。 */}
             <span aria-hidden="true" className="ca-notes-bar-rule h-4 w-px flex-none bg-[var(--border-subtle)]" />
@@ -738,6 +791,24 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                   >
                     {generate.isPending ? t("notes.generating") : t("notes.generateNotes")}
                   </Button>
+                  <div
+                    role="group"
+                    aria-label={t("notes.templates.label")}
+                    className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-[var(--text-muted)]"
+                  >
+                    <span className="mr-1">{t("notes.templates.label")}</span>
+                    {NOTE_TEMPLATES.map((template) => (
+                      <button
+                        key={template}
+                        type="button"
+                        title={t(`notes.templates.${template}.hint`)}
+                        onClick={() => applyTemplate(template)}
+                        className="ca-touch-44 rounded-[var(--r-xs)] border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)]"
+                      >
+                        {t(`notes.templates.${template}.name`)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

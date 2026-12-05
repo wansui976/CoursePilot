@@ -4,8 +4,8 @@
    兼顾深浅两种主题，并让表格、列表、标题、时间戳都有清晰可读的样式。 */
 .tiptap-notes {
   color: var(--text-normal);
-  /* 随设置里的「阅读字号」缩放；标题用 em，跟着正文一起变。 */
-  font-size: calc(0.9rem * var(--reading-scale, 1));
+  /* 设置里选了「笔记字号」就用那个具体字号，否则随「阅读字号」缩放；标题用 em，跟着正文一起变。 */
+  font-size: var(--note-font-size, calc(0.9rem * var(--reading-scale, 1)));
   line-height: 1.7;
 }
 .tiptap-notes h1,
@@ -285,6 +285,24 @@
   }
 
   .ca-notes-bar > .ca-notes-bar-rule {
+    display: none;
+  }
+
+  /* 字数紧跟在保存状态后面，把「往右推」的空白让给它之后：否则字数被推到最右，
+     把那排操作挤到第三行。 */
+  .ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
+    margin-right: 0;
+  }
+
+  .ca-notes-bar > .ca-notes-wordcount {
+    margin-right: auto;
+    padding-left: 8px;
+  }
+}
+
+/* 再窄（折叠屏外屏这类）连字数也放不下：藏起来，保证操作还在一行。 */
+@container notes (max-width: 400px) {
+  .ca-notes-bar > .ca-notes-wordcount {
     display: none;
   }
 }

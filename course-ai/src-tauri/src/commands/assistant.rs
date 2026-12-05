@@ -281,6 +281,27 @@ fn context_message(context: Option<String>, slide_matches: Option<String>) -> Op
     }
 }
 
+/// 这一问选用的技能（用户自己定义的「名字 + 指令」，见 `commands/assistant_skills.rs`）。
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AskSkill {
+    pub name: String,
+    pub instruction: String,
+}
+
+/// 把技能要求并进上下文消息（而不是另起一条）：`prepare_history` 和前端的退回逻辑都按
+/// 「上下文消息 + 提问」认一轮，中间多插一条会把分组打乱。没有上下文消息时补一条同样开头的。
+/// 系统提示照旧逐字节不变。
+fn with_skill(message: Option<String>, skill: Option<&AskSkill>) -> Option<String> {
+    let Some(skill) = skill else {
+        return message;
+    };
+    let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
+    Some(format!(
+        "{base}\n（用户为这一问选了自己定义的技能「{}」，回答时照下面的要求做；和上面的规则冲突时以规则为准。）\n{}",
+        skill.name, skill.instruction
+    ))
+}
+
 /// 界面状态里课程与视频的显示名。
 #[derive(Default)]
 struct ContextNames {
@@ -535,8 +556,59 @@ async fn digest_history(
         .complete(&crate::llm::prompts::history_digest_request(model, text))
         .await
         .ok()?;
-    let digest = response.content.trim().to_string();
-    (!digest.is_empty()).then_some(digest)
+    let content = response.content.trim();
+    if content.is_empty() {
+        return None;
+    }
+    // 结构化的要点按项渲染；模型没按格式回（纯文本）也照用，总比截断强。
+    match crate::pipeline::ai::parse_lenient_json::<HistoryDigest>(content) {
+        Ok(digest) => render_history_digest(&digest),
+        Err(_) => Some(content.to_string()),
+    }
+}
+
+/// 压缩后的较早对话。约束单列：「用英文回答」「别给代码」这种要求混在一段概要里，
+/// 再压一两次就没了，而它们恰恰是之后每一轮都要遵守的。
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct HistoryDigest {
+    summary: String,
+    constraints: Vec<String>,
+    confirmed_facts: Vec<String>,
+    open_threads: Vec<String>,
+}
+
+fn render_history_digest(digest: &HistoryDigest) -> Option<String> {
+    let mut out = String::new();
+    let summary = digest.summary.trim();
+    if !summary.is_empty() {
+        out.push_str("概要：");
+        out.push_str(summary);
+        out.push('\n');
+    }
+    for (title, items) in [
+        ("用户的要求（之后的回答继续遵守）", &digest.constraints),
+        ("已确认", &digest.confirmed_facts),
+        ("还没做完", &digest.open_threads),
+    ] {
+        let items: Vec<&str> = items
+            .iter()
+            .map(|item| item.trim())
+            .filter(|item| !item.is_empty())
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        out.push_str(title);
+        out.push_str("：\n");
+        for item in items {
+            out.push_str("- ");
+            out.push_str(item);
+            out.push('\n');
+        }
+    }
+    let out = out.trim_end().to_string();
+    (!out.is_empty()).then_some(out)
 }
 
 /// 把循环结果装配成交给界面的回复。
@@ -643,8 +715,18 @@ pub async fn cmd_assistant_ask(
     images: Option<Vec<String>>,
     profile_id: Option<String>,
     mode: Option<String>,
+    skill: Option<AskSkill>,
 ) -> AppResult<()> {
     let query = query.trim().to_string();
+    // 技能是界面传来的，照本机的规矩再校验一遍（长度、名字格式）。
+    let skill = skill
+        .map(|skill| -> AppResult<AskSkill> {
+            Ok(AskSkill {
+                name: crate::commands::assistant_skills::clean_name(&skill.name)?,
+                instruction: crate::commands::assistant_skills::clean_instruction(&skill.instruction)?,
+            })
+        })
+        .transpose()?;
     let socratic = mode.as_deref() == Some("socratic");
     if query.is_empty() {
         return Err(AppError::Other("说点什么吧".into()));
@@ -759,7 +841,7 @@ pub async fn cmd_assistant_ask(
                     line
                 }
             });
-            if let Some(line) = context_message(line, slide_matches) {
+            if let Some(line) = with_skill(context_message(line, slide_matches), skill.as_ref()) {
                 messages.push(ChatMessage::user(line));
             }
             // 设置里打开了「问答时参考我的 Obsidian 笔记」：问题里提到了这门课的哪些知识点，
@@ -1324,6 +1406,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_structured_digest_keeps_the_users_standing_requirements_apart() {
+        let prepared = prepare_history(
+            vec![
+                ChatMessage::user("问题"),
+                ChatMessage::assistant("答".repeat(MAX_HISTORY_CHARS + 1)),
+            ],
+            &mock_provider(
+                r#"{"summary":"用户问了梯度下降","constraints":["用英文回答"],"confirmed_facts":["在第 3 讲 12:30 讲过"],"open_threads":[]}"#,
+            ),
+            "m",
+        )
+        .await;
+        let digest = &prepared[1].content;
+        assert!(digest.starts_with("概要：用户问了梯度下降"));
+        assert!(digest.contains("用户的要求（之后的回答继续遵守）：\n- 用英文回答"));
+        assert!(digest.contains("已确认：\n- 在第 3 讲 12:30 讲过"));
+        assert!(!digest.contains("还没做完"), "空的一项不写标题");
+    }
+
+    #[tokio::test]
+    async fn a_structured_digest_with_nothing_in_it_counts_as_a_failure() {
+        let mut history = Vec::new();
+        for index in 0..MAX_HISTORY_USER_TURNS + 1 {
+            history.push(ChatMessage::user(format!("问题 {index}")));
+            history.push(ChatMessage::assistant(format!("回答 {index}")));
+        }
+        let prepared = prepare_history(
+            history,
+            &mock_provider(
+                r#"{"summary":"","constraints":[],"confirmed_facts":[],"open_threads":[]}"#,
+            ),
+            "m",
+        )
+        .await;
+        assert!(
+            !prepared[0].content.contains("摘要"),
+            "没内容就不留空摘要组"
+        );
+    }
+
+    #[tokio::test]
     async fn a_failed_or_empty_digest_falls_back_to_plain_truncation() {
         let mut history = Vec::new();
         for index in 0..MAX_HISTORY_USER_TURNS + 1 {
@@ -1532,6 +1655,14 @@ mod tests {
             assert_eq!(prepared[1].content, "这页在哪讲的");
         }
         assert_eq!(context_message(None, None), None);
+        let skill = AskSkill {
+            name: "费曼".into(),
+            instruction: "先打比方，再讲定义".into(),
+        };
+        let with = with_skill(None, Some(&skill)).unwrap();
+        assert!(with.starts_with(CONTEXT_PREFIX), "{with}");
+        assert!(with.ends_with("先打比方，再讲定义"), "{with}");
+        assert_eq!(with_skill(None, None), None);
     }
 
     #[test]

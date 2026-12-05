@@ -15,6 +15,7 @@ import {
   NotebookPen,
   RefreshCw,
   Settings,
+  SquareSlash,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
@@ -22,6 +23,7 @@ import { AssistantActionList, type AssistantActionOutcome } from "./AssistantAct
 import { AssistantToolChips } from "./AssistantToolChips";
 import { getAssistantInteractionState } from "@/lib/assistantSession";
 import type { AssistantAction, AssistantContext } from "@/lib/types";
+import type { AssistantSkill } from "@/lib/ipc";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { errorFixFor } from "@/lib/errors";
 import { useOptionalShell } from "@/app/shell";
@@ -170,10 +172,15 @@ export function AssistantEmptyState({
   context,
   actionExecutionBusy,
   onSend,
+  skills = [],
+  onPickSkill,
 }: {
   context: AssistantContext;
   actionExecutionBusy: boolean;
   onSend: (prompt: string) => void;
+  /** 用户自己定义的技能：示例问题下面再排一行，点了挂到输入框上（不直接发，还要说处理什么）。 */
+  skills?: AssistantSkill[];
+  onPickSkill?: (skill: AssistantSkill) => void;
 }) {
   const { t } = useTranslation();
   const scope = useContextTitle(context);
@@ -210,6 +217,24 @@ export function AssistantEmptyState({
             </button>
           ))}
         </div>
+        {skills.length > 0 && onPickSkill && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("assistant.skills.mine")}>
+            <span className="ca-t-2xs text-[var(--text-faint)]">{t("assistant.skills.mine")}</span>
+            {skills.slice(0, 6).map((skill) => (
+              <button
+                key={skill.id}
+                type="button"
+                disabled={actionExecutionBusy}
+                title={skill.instruction}
+                onClick={() => onPickSkill(skill)}
+                className="ca-touch-44 inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 py-0.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+              >
+                <SquareSlash className="h-3 w-3 text-[var(--text-faint)]" aria-hidden="true" />
+                {skill.name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -299,6 +324,17 @@ export function AssistantTurn({
           比让两边都是同一坨灰字强得多。 */}
       <div className="flex flex-col items-end gap-1">
         <TurnImages turn={turn} />
+        {/* 这一问用了哪个技能：挂在气泡上方一小行，悬停看完整指令。 */}
+        {turn.skill && (
+          <span
+            data-testid="turn-skill"
+            title={turn.skill.instruction}
+            className="inline-flex max-w-[85%] items-center gap-1 ca-t-2xs text-[var(--text-muted)]"
+          >
+            <SquareSlash className="h-3 w-3 flex-none" aria-hidden="true" />
+            <span className="truncate">{turn.skill.name}</span>
+          </span>
+        )}
         <div className="group/q flex max-w-full items-end justify-end gap-1">
           {/* 改最后一问再发一次（成熟的对话应用都有）：问法不对时不用整句重打。
               和重新回答一样只给最后一轮。桌面端悬停才出现，触屏一直显示。 */}

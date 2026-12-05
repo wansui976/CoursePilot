@@ -9,6 +9,7 @@ import type {
   Folder,
   ItemRef,
   SearchResult,
+  GlobalSearchHit,
   RelinkResult,
   TrashedVideo,
   Video,
@@ -76,6 +77,8 @@ export const folders = {
   /** 拖动排序：items 须为该层现有的全部子项的新顺序。 */
   reorder: (courseId: string, folderId: string | null, items: ItemRef[]): Promise<void> =>
     invoke("cmd_reorder_container", { courseId, folderId, items }),
+  /** 在所有课程里搜标题、笔记和文稿（命令面板用；至少两个字，最多 40 条）。 */
+  searchAll: (query: string): Promise<GlobalSearchHit[]> => invoke("cmd_search_all", { query }),
   /** 在课程的某一层（含子文件夹；null = 整门课）里搜标题和笔记，设置打开时也搜文稿。 */
   search: (courseId: string, folderId: string | null, query: string): Promise<SearchResult> =>
     invoke("cmd_search_course", { courseId, folderId, query }),

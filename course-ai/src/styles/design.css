@@ -1804,20 +1804,50 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
-/* 学习面板里的错题本：标题和「继续学习」「薄弱主题」一样是小号灰字小节名，张数紧跟在后面，
-   不再是课桌上那种衬线大标题、张数顶到卡片右缘。 */
+/* 学习面板里的错题本：标题和面板上其它小节一样，衬线标题后一道发丝线拉到边。 */
 .ca-mistakes--section .ca-mistakes-head {
-  justify-content: flex-start;
-  align-items: baseline;
-  gap: 8px;
   max-width: none;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
 }
+
 .ca-mistakes--section .ca-mistakes-head h3 {
-  font-family: var(--font-app);
-  font-size: 12px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.ca-mistakes--section .ca-mistakes-head::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: var(--border-faint);
+  transform: translateY(-5px);
+}
+
+.ca-mistakes--section .ca-mistakes-count {
+  order: 2;
+}
+
+/* 学习面板的统计数字：衬线大数字，和收集册、知识点页的统计一个写法。 */
+.ca-dashboard-stat-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
   font-weight: 500;
-  letter-spacing: 0.025em;
-  color: var(--text-muted);
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* 窄屏两栏时一栏只有一百二三十像素：「5 小时 19 分」在 28px 下会折成两行，缩一档、不折行。 */
+@media (max-width: 420px) {
+  .ca-dashboard-stat-value {
+    font-size: 22px;
+    line-height: 28px;
+    white-space: nowrap;
+  }
 }
 
 /* 抽认卡环：卡片左上角打孔，一只金属活页环从孔里穿过、露在卡片上沿外面。
@@ -2327,7 +2357,8 @@ button.ca-time:hover {
   /* 格线要看得见：最淡的 --border-faint 在纸色上几乎是白的，正常屏幕上等于没画。 */
   --rule: var(--border-subtle);
   --rule-strong: var(--border-strong);
-  --pitch: calc(0.9rem * var(--reading-scale, 1) * 1.7);
+  /* 格距跟笔记正文的字号走（选了「笔记字号」就按它），否则横线和字对不上。 */
+  --pitch: calc(var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))) * 1.7);
   min-height: 100%;
   background-origin: content-box;
 }
@@ -2703,26 +2734,6 @@ button[data-tour="assistant"][data-tucked] {
     transform: none;
     opacity: 1;
     pointer-events: auto;
-  }
-}
-
-/* 学习面板热力图的一格：桌面 12px；触屏 24px，点按区再往外扩 2px 到 28px（相邻格子的扩区
-   正好铺满 4px 的缝，不重叠）。周数按格子大小重新算（Dashboard 的 HEAT_COLUMN_PX_TOUCH）。 */
-.ca-heat-cell {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-}
-@media (pointer: coarse) {
-  .ca-heat-cell {
-    width: 24px;
-    height: 24px;
-    border-radius: 4px;
-  }
-  button.ca-heat-cell::after {
-    content: "";
-    position: absolute;
-    inset: -2px;
   }
 }
 

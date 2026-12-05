@@ -524,9 +524,14 @@ export type SemanticStatus = {
   indexed: number;
   total: number;
   progress: SemanticIndexProgress;
+  /** 重排用的配置和模型名；没设置为 null。 */
+  rerankProfile: string | null;
+  rerankModel: string | null;
 };
 
 export type SemanticTest = { dimensions: number; millis: number };
+
+export type RerankTest = { millis: number; rankedCorrectly: boolean };
 
 /** 设置 → 多设备同步：网盘上看到的另一台设备。 */
 export type RemoteSyncDevice = {
@@ -685,3 +690,35 @@ export interface BoardNote {
   start_ms: number;
   end_ms: number;
 }
+
+/** 首次使用向导的花费估算：一小时课的 token 与每个候选模型的花费。 */
+export interface LectureEstimate {
+  tokens: {
+    promptTokens: number;
+    cachedTokens: number;
+    completionTokens: number;
+    /** true：按自己最近处理过的课算；false：粗估。 */
+    fromHistory: boolean;
+    videos: number;
+  };
+  /** 与请求的模型一一对应；查不到价格为 null。 */
+  costPerHourUsd: (number | null)[];
+}
+
+/** 超星 / 学习通里的一门课。 */
+export type ChaoxingCourse = {
+  courseId: string;
+  clazzId: string;
+  cpi: string;
+  title: string;
+  teacher: string;
+};
+
+/** 超星课程里的一个视频；`url` 直接交给下载队列。 */
+export type ChaoxingVideo = {
+  url: string;
+  objectId: string;
+  title: string;
+  /** 所在章的名字；拿不到时为空。 */
+  chapter: string;
+};

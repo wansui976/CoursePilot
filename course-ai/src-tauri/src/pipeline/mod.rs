@@ -9,6 +9,7 @@ pub mod assistant;
 pub mod audio;
 pub mod bilibili_cache;
 pub mod bilibili_extra;
+pub mod chaoxing;
 pub mod concepts;
 pub mod crop_detect;
 pub mod deepseek_ocr;
@@ -27,6 +28,8 @@ pub mod paddle_ocr;
 pub mod playable;
 pub mod quiz;
 pub mod rag;
+pub mod request_pacing;
+pub mod rerank;
 pub mod review_book;
 pub mod search_terms;
 pub mod semantic;
@@ -36,6 +39,7 @@ pub mod slide_match;
 pub mod slides;
 pub mod subscriptions;
 pub mod subtitle;
+pub mod transcript_cache;
 pub mod transcript_correction;
 pub mod translate;
 pub mod volcengine_asr;
@@ -523,6 +527,8 @@ struct GateState {
     running: usize,
     waiting: std::collections::VecDeque<u64>,
     next_ticket: u64,
+    /// 排队中的票据属于哪个视频：「优先处理」按视频找票据。
+    owners: std::collections::HashMap<u64, String>,
 }
 
 /// 排队的票据。放行前丢掉 = 离开队伍；放行后丢掉 = 让出名额。
@@ -544,6 +550,42 @@ impl ProcessingGate {
             admitted: false,
         }
     }
+
+    /// 替某个视频排队：记下票据属于谁，「优先处理」才找得到它。
+    fn join_for(&self, video_id: &str) -> GateTicket<'_> {
+        let ticket = self.join();
+        self.state
+            .lock()
+            .unwrap()
+            .owners
+            .insert(ticket.ticket, video_id.to_string());
+        ticket
+    }
+
+    /// 把这个视频挪到队首：用户正在看它，或者在处理队列里点了「优先处理」。
+    /// 正在处理的不受影响（它们已经不在队里）。返回它是否在排队。
+    fn prioritize(&self, video_id: &str) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let Some(ticket) = state
+            .owners
+            .iter()
+            .find(|(_, owner)| owner.as_str() == video_id)
+            .map(|(ticket, _)| *ticket)
+        else {
+            return false;
+        };
+        let Some(position) = state.waiting.iter().position(|t| *t == ticket) else {
+            return false;
+        };
+        if position > 0 {
+            state.waiting.remove(position);
+            state.waiting.push_front(ticket);
+        }
+        drop(state);
+        // 所有排队的都醒一下：队首换了人，各自的名次也跟着变，要重新报给界面。
+        self.changed.notify_waiters();
+        true
+    }
 }
 
 impl GateTicket<'_> {
@@ -557,6 +599,7 @@ impl GateTicket<'_> {
             .unwrap_or(0);
         if ahead == 0 && state.running < limit {
             state.waiting.pop_front();
+            state.owners.remove(&self.ticket);
             state.running += 1;
             self.admitted = true;
             drop(state);
@@ -602,6 +645,7 @@ impl Drop for GateTicket<'_> {
         } else {
             state.waiting.retain(|ticket| *ticket != self.ticket);
         }
+        state.owners.remove(&self.ticket);
         drop(state);
         self.gate.changed.notify_waiters();
     }
@@ -644,7 +688,7 @@ async fn run_all(
 
     // 排队：同时处理的视频数有上限，轮到了才开工。排队期间把「排队等待处理」挂在第一个
     // 还没做完的阶段上（界面显示的就是它）；只发事件不落库，开工后自然被真实进度覆盖。
-    let mut ticket = PROCESSING_GATE.join();
+    let mut ticket = PROCESSING_GATE.join_for(&video_id);
     let first_open = ["crop", "audio", "slides", "asr"]
         .iter()
         .find_map(|stage| {
@@ -656,7 +700,7 @@ async fn run_all(
     ticket
         .admit(
             || processing_limit(&db),
-            |_ahead, limit| {
+            |ahead, limit| {
                 if let Some(job) = &first_open {
                     emit_stage(
                         &app,
@@ -665,7 +709,10 @@ async fn run_all(
                         &job.stage,
                         "pending",
                         job.progress,
-                        Some(&format!("排队等待处理（同时最多 {limit} 个视频）")),
+                        Some(&format!(
+                            "排队等待处理：第 {} 位（同时最多 {limit} 个视频）",
+                            ahead + 1
+                        )),
                     );
                 }
             },
@@ -2268,6 +2315,13 @@ async fn dismiss_processing_video(db: &crate::db::Db, video_id: &str) -> AppResu
     Ok(())
 }
 
+/// 排队中的视频挪到队首（正在看的视频、处理队列里点了「优先处理」）。
+/// 返回它是否在排队：已经在处理或根本没排队时为 false，界面据此什么都不做。
+#[tauri::command]
+pub async fn cmd_prioritize_processing(video_id: String) -> AppResult<bool> {
+    Ok(PROCESSING_GATE.prioritize(&video_id))
+}
+
 #[tauri::command]
 pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()> {
     let db = app.state::<AppState>().db.clone();
@@ -2504,6 +2558,31 @@ mod tests {
         assert_eq!(next.try_admit(1), Some(0));
         drop(slides);
         assert_eq!(next.try_admit(1), None);
+    }
+
+    #[tokio::test]
+    async fn a_video_can_jump_to_the_front_of_the_queue() {
+        let gate = ProcessingGate::default();
+        let mut running = gate.join_for("a");
+        assert_eq!(running.try_admit(1), None);
+        let mut b = gate.join_for("b");
+        let mut c = gate.join_for("c");
+        assert_eq!(c.try_admit(1), Some(1));
+        // 用户打开了 c：它排到 b 前面，名额一空先轮到它。
+        assert!(gate.prioritize("c"));
+        assert_eq!(c.try_admit(1), Some(0));
+        assert_eq!(b.try_admit(1), Some(1));
+        drop(running);
+        assert_eq!(b.try_admit(1), Some(1));
+        assert_eq!(c.try_admit(1), None);
+        // 已经在处理的、没排队的：什么都不做。
+        assert!(!gate.prioritize("c"));
+        assert!(!gate.prioritize("a"));
+        assert!(!gate.prioritize("nope"));
+        // 票据作废后也找不到了。
+        drop(b);
+        assert!(!gate.prioritize("b"));
+        assert!(gate.state.lock().unwrap().owners.is_empty());
     }
 
     #[tokio::test]

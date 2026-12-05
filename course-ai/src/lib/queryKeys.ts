@@ -12,6 +12,8 @@ export type ArtifactKind = "chapters" | "summary" | "notes" | "quiz" | "mindmap"
 export const qk = {
   courses: () => ["courses"] as const,
   courseCovers: () => ["course-covers"] as const,
+  /** 用户自己定义的助手技能。 */
+  assistantSkills: () => ["assistant-skills"] as const,
   weather: (latitude: number, longitude: number) => ["weather", latitude, longitude] as const,
   noteAnnotations: (videoId: string) => ["note-annotations", videoId] as const,
   /** 进度条直尺上的铅笔记号：单独一份笔记读数，每次笔记存好就重读，不去碰笔记面板自己的缓存。 */

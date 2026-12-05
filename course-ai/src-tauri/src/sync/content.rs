@@ -8,6 +8,8 @@
 //! 本机的戳在 sync_content_stamps：本机改动由触发器记，合并对端版本时这里记成对端的戳。
 //! 「过期」标记靠的生成指纹（ai_artifact_sources）随内容一起带过去，两边判断一致。
 //!
+//! 助手技能（AssistantSkill，用户自己定义的「名字 + 指令」）也走这里：同样是整条替换。
+//!
 //! 视频封面（Cover）也走这里：它是从视频文件截出来的一帧，没有文件的设备自己截不出来。
 //! 封面不在表里，而是数据目录里的 cover.jpg——所以不靠触发器入队，截出新封面时由
 //! `enqueue_cover` 直接排进出件箱；收到时写进本机这个视频的数据目录。
@@ -66,12 +68,16 @@ pub const COURSE_KNOWLEDGE: &str = "CourseKnowledge";
 /// 整条后写胜；AI 自动判断的结果戳是 1（弱），手动选择和「重新判断」用真实时间。
 pub const COURSE_COVER: &str = "CourseCover";
 
+/// 用户在助手里定义的技能（名字 + 指令），按技能一条，整条后写胜。不挂在课程或视频下面。
+pub const ASSISTANT_SKILL: &str = "AssistantSkill";
+
 /// 自动判断结果的戳：比任何真实写入都旧，只用来填空白。
 pub const WEAK_STAMP: i64 = 1;
 
 pub fn is_content(record_type: &str) -> bool {
     record_type == COURSE_KNOWLEDGE
         || record_type == COURSE_COVER
+        || record_type == ASSISTANT_SKILL
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -90,6 +96,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     ("Highlights", "video_highlights", "video_id"),
     ("CourseKnowledge", "concepts", "course_id"),
     ("CourseKnowledge", "course_knowledge_overviews", "course_id"),
+    (ASSISTANT_SKILL, "assistant_skills", "id"),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -363,6 +370,18 @@ pub async fn payload(
             };
             json!({"courseID": id, "kind": kind, "termsJson": terms, "artJson": art, "source": source})
         }
+        ASSISTANT_SKILL => {
+            let row: Option<(String, String, i64)> = sqlx::query_as(
+                "SELECT name, instruction, created_at FROM assistant_skills WHERE id=?",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some((name, instruction, created_at)) = row else {
+                return Ok(None);
+            };
+            json!({"skillID": id, "name": name, "instruction": instruction, "createdAt": created_at})
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source FROM concepts WHERE course_id=? ORDER BY id",
@@ -507,12 +526,12 @@ pub async fn save(
 ) -> AppResult<ContentOutcome> {
     let id = envelope.record_id.as_str();
     let payload = &envelope.payload;
-    let owner_ready =
-        if envelope.record_type == COURSE_KNOWLEDGE || envelope.record_type == COURSE_COVER {
-            exists(tx, "courses", id).await?
-        } else {
-            exists(tx, "videos", owner_id(&envelope.record_type, id)).await?
-        };
+    let owner_ready = match envelope.record_type.as_str() {
+        COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
+        // 技能不挂在任何东西下面，随到随落。
+        ASSISTANT_SKILL => true,
+        _ => exists(tx, "videos", owner_id(&envelope.record_type, id)).await?,
+    };
     if !owner_ready {
         return Ok(ContentOutcome::Parked);
     }
@@ -643,6 +662,25 @@ pub async fn save(
             .bind(serde_json::to_string(&cover.terms)?)
             .bind(cover.art.as_ref().map(serde_json::to_string).transpose()?)
             .bind(&cover.source)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
+        }
+        ASSISTANT_SKILL => {
+            let Some((name, instruction, created_at)) =
+                crate::commands::assistant_skills::validate_synced(payload)
+            else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO assistant_skills(id,name,instruction,created_at,updated_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, instruction=excluded.instruction,
+                   created_at=excluded.created_at, updated_at=excluded.updated_at",
+            )
+            .bind(id)
+            .bind(&name)
+            .bind(&instruction)
+            .bind(created_at)
             .bind(envelope.updated_at)
             .execute(&mut **tx)
             .await?;
@@ -866,6 +904,12 @@ pub async fn delete(
         }
         COURSE_COVER => {
             sqlx::query("DELETE FROM course_covers WHERE course_id=?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+        ASSISTANT_SKILL => {
+            sqlx::query("DELETE FROM assistant_skills WHERE id=?")
                 .bind(id)
                 .execute(&mut **tx)
                 .await?;

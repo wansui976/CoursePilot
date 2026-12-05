@@ -13,6 +13,9 @@ export const MAX_ASSISTANT_ANSWER_CHARS = 24_000;
 export const MAX_ASSISTANT_REASONING_CHARS = 16_000;
 const MAX_DRAFT_CHARS = 10_000;
 const MAX_QUESTION_CHARS = 10_000;
+/** 与后端 commands/assistant_skills.rs 的上限一致。 */
+const MAX_SKILL_NAME_CHARS = 16;
+const MAX_SKILL_INSTRUCTION_CHARS = 2000;
 const MAX_TOOL_NAME_CHARS = 200;
 const MAX_TOOL_CALL_ID_CHARS = 256;
 const MAX_TOOLS_PER_TURN = 50;
@@ -142,6 +145,8 @@ export interface AssistantTurnRecord {
   imageCount?: number;
   /** 引导（苏格拉底）模式下的一轮：回答末尾带结构块，界面画成选项、提示和进度。 */
   mode?: AssistantMode;
+  /** 这一问选用的技能（名字 + 指令）。整份记在轮次上：技能后来被改、被删，重答照旧。旧记录没有。 */
+  skill?: { name: string; instruction: string };
   /** 这一问附的图（data URL），只在当前进程里用来显示缩略图和「重新回答」；不落盘。 */
   images?: string[];
   /** 从发出到回答完成用了多久（毫秒）。旧记录没有。 */
@@ -427,6 +432,18 @@ function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
       ? { imageCount: Math.min(value.imageCount, MAX_TURN_IMAGES) }
       : {}),
     ...(value.mode === "socratic" ? { mode: "socratic" as const } : {}),
+    ...(isRecord(value.skill) &&
+    typeof value.skill.name === "string" &&
+    value.skill.name &&
+    typeof value.skill.instruction === "string" &&
+    value.skill.instruction
+      ? {
+          skill: {
+            name: value.skill.name.slice(0, MAX_SKILL_NAME_CHARS),
+            instruction: value.skill.instruction.slice(0, MAX_SKILL_INSTRUCTION_CHARS),
+          },
+        }
+      : {}),
     actionResults: Array.isArray(value.actionResults)
       ? value.actionResults
           .filter((result): result is string => typeof result === "string")

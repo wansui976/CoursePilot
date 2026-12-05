@@ -1,35 +1,55 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { getSetting } = vi.hoisted(() => ({ getSetting: vi.fn() }));
+vi.mock("@/lib/ipc", () => ({ ipc: { settings: { get: getSetting } } }));
+
 import i18n from "@/i18n";
-import { daysUntil, useExam } from "@/stores/exam";
 import { ExamCountdown } from "./ExamCountdown";
 
 const NOW = new Date(2026, 10, 29, 23, 30);
 
-describe("考试倒计时", () => {
+function renderBoard() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ExamCountdown now={NOW} />
+    </QueryClientProvider>,
+  );
+}
+
+const plans = (...entries: Array<[string, string]>) =>
+  JSON.stringify(entries.map(([name, date], i) => ({ id: `e${i}`, courseId: "c1", name, date })));
+
+describe("课桌上的考试倒计时", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
-    useExam.setState({ name: "", date: null });
+    getSetting.mockReset();
   });
 
-  it("按本地日期算天数：深夜也不会多算一天", () => {
-    expect(daysUntil("2026-12-22", NOW)).toBe(23);
-    expect(daysUntil("2026-11-29", NOW)).toBe(0);
-    expect(daysUntil("2026-11-28", NOW)).toBe(-1);
-  });
-
-  it("没设日期、考完了都不摆；设了就写距哪场考试还有几天", () => {
-    const { rerender, container } = render(<ExamCountdown now={NOW} />);
+  it("没设考试就不摆", async () => {
+    getSetting.mockResolvedValue(null);
+    const { container } = renderBoard();
+    await waitFor(() => expect(getSetting).toHaveBeenCalledWith("exam_plans"));
     expect(container).toBeEmptyDOMElement();
-    useExam.setState({ name: "", date: "2026-12-22" });
-    rerender(<ExamCountdown now={NOW} />);
-    expect(screen.getByRole("region", { name: "距期末还有 23 天" })).toBeInTheDocument();
-    useExam.setState({ name: "线代期中", date: "2026-11-29" });
-    rerender(<ExamCountdown now={NOW} />);
-    expect(screen.getByRole("region", { name: "今天线代期中" })).toBeInTheDocument();
-    useExam.setState({ name: "", date: "2026-11-01" });
-    rerender(<ExamCountdown now={NOW} />);
+  });
+
+  it("挑最近一场还没考的，按本地日期算天数：深夜也不会多算一天", async () => {
+    getSetting.mockResolvedValue(plans(["期末考试", "2027-01-10"], ["期中考试", "2026-12-22"], ["小测", "2026-11-01"]));
+    renderBoard();
+    expect(await screen.findByRole("region", { name: "距期中考试还有 23 天" })).toBeInTheDocument();
+  });
+
+  it("考试当天写「今天…」，都考完了就收起", async () => {
+    getSetting.mockResolvedValue(plans(["线代期中", "2026-11-29"]));
+    const { unmount } = renderBoard();
+    expect(await screen.findByRole("region", { name: "今天线代期中" })).toBeInTheDocument();
+    unmount();
+    getSetting.mockResolvedValue(plans(["线代期中", "2026-11-01"]));
+    const { container } = renderBoard();
+    await waitFor(() => expect(getSetting).toHaveBeenCalledTimes(2));
     expect(container).toBeEmptyDOMElement();
   });
 });

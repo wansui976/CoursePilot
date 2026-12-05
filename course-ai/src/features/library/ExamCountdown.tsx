@@ -1,18 +1,25 @@
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { daysUntil, useExam } from "@/stores/exam";
+import { ipc } from "@/lib/ipc";
+import { EXAM_PLANS_KEY, EXAM_PLANS_QUERY, daysBetween, localDateOf, parseExamPlans } from "@/lib/examPlan";
 
 /**
- * 课桌右栏的一块小黑板：粉笔写「距期末 · 23 天」。数字每天换（按天做 key，换的时候重写一遍），
- * 底下留一道擦过的粉笔印。考试当天写「今天期末」，过了就不摆；没设日期也不摆。
+ * 课桌右栏的一块小黑板：粉笔写「距期中考试 · 23 天」。考试日和学习面板的「考试倒数」是同一份
+ * （设置表里的 exam_plans），这里只挑最近一场还没考的。数字每天换（按天做 key，换的时候重写一遍），
+ * 底下留一道擦过的粉笔印。考试当天写「今天期中考试」，都考完了或没设就不摆。
  */
 export function ExamCountdown({ now }: { now: Date }) {
   const { t } = useTranslation();
-  const name = useExam((state) => state.name);
-  const date = useExam((state) => state.date);
-  if (!date) return null;
-  const days = daysUntil(date, now);
-  if (days < 0) return null;
-  const exam = name.trim() || t("desk.examDefault");
+  const { data: plans = [] } = useQuery({
+    queryKey: EXAM_PLANS_QUERY,
+    queryFn: async () => parseExamPlans(await ipc.settings.get(EXAM_PLANS_KEY)),
+  });
+  const today = localDateOf(now);
+  // parseExamPlans 已按日期排好：第一场没过去的就是最近的。
+  const next = plans.find((plan) => daysBetween(today, plan.date) >= 0);
+  if (!next) return null;
+  const days = daysBetween(today, next.date);
+  const exam = next.name.trim() || t("desk.examDefault");
   return (
     <section className="ca-exam-board" aria-label={days === 0 ? t("desk.examToday", { exam }) : t("desk.examIn", { exam, count: days })}>
       {days === 0 ? (
