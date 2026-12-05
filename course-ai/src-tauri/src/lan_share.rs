@@ -1596,7 +1596,11 @@ mod tests {
         let fresh = download_video(&db, &phone_root, &video_id, &|_, _| {})
             .await
             .unwrap();
-        assert_eq!(std::fs::read(&fresh).unwrap(), b"0123456789abcdef", "不拼别的文件的半截");
+        assert_eq!(
+            std::fs::read(&fresh).unwrap(),
+            b"0123456789abcdef",
+            "不拼别的文件的半截"
+        );
         std::fs::remove_file(&fresh).unwrap();
         sqlx::query("UPDATE videos SET file_path=? WHERE id=?")
             .bind(&pc_file)
@@ -1737,7 +1741,9 @@ mod tests {
         assert_eq!(again.key_der, first.key_der);
 
         // 旧版本留下的明文：读到就搬走，同名设置清空，值不变。
-        set_setting(&db, SETTING_TOKEN, "legacy-token").await.unwrap();
+        set_setting(&db, SETTING_TOKEN, "legacy-token")
+            .await
+            .unwrap();
         crate::llm::keychain::delete_named_secret(&db, SETTING_TOKEN)
             .await
             .unwrap();

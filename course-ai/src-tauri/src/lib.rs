@@ -1,3 +1,4 @@
+pub mod anki;
 pub mod backup;
 pub mod cloud_sync;
 pub mod commands;
@@ -12,6 +13,8 @@ pub mod llm;
 pub mod math;
 pub mod media_server;
 pub mod mobile_files;
+#[cfg(test)]
+mod perf_bench;
 pub mod pipeline;
 pub mod quark;
 pub mod sidecar;
@@ -27,12 +30,19 @@ use crate::commands::ai::{
     cmd_save_llm_profiles, cmd_save_notes, cmd_set_api_key, cmd_set_quiz_course_rules,
     cmd_stale_ai_artifacts,
 };
+use crate::commands::anki_export::cmd_export_anki_deck;
 use crate::commands::app::{
     cmd_check_update, cmd_exit_app, cmd_updater_check, cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
-use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
+use crate::commands::assistant_skills::{
+    cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
+};
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::chaoxing::{
+    cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
+    cmd_chaoxing_set_cookies, cmd_chaoxing_status,
+};
 use crate::commands::client_store::{cmd_client_store_load, cmd_client_store_put};
 use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_update_clip};
 use crate::commands::concepts::{
@@ -59,6 +69,7 @@ use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
 };
+use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -77,12 +88,14 @@ use crate::commands::remote_sync::{
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
 };
-use crate::commands::search::cmd_search_course;
+use crate::commands::search::{cmd_search_all, cmd_search_course};
 use crate::commands::semantic::{
     cmd_semantic_delete_model, cmd_semantic_download_model, cmd_semantic_rebuild,
-    cmd_semantic_resume, cmd_semantic_save, cmd_semantic_status, cmd_semantic_test,
+    cmd_semantic_resume, cmd_semantic_save, cmd_semantic_save_rerank, cmd_semantic_status,
+    cmd_semantic_test, cmd_semantic_test_rerank,
 };
 use crate::commands::settings::{cmd_get_setting, cmd_has_secret, cmd_set_secret, cmd_set_setting};
+use crate::commands::setup::cmd_setup_lecture_estimate;
 use crate::commands::silence::cmd_video_skips;
 use crate::commands::slides::{
     cmd_cancel_slides_extract, cmd_cancel_slides_ocr, cmd_capture_frame, cmd_capture_frame_image,
@@ -112,9 +125,9 @@ use crate::commands::sync::{
 };
 use crate::commands::tools::{
     cmd_bilibili_login_state, cmd_cancel_bilibili_favorite_probe, cmd_find_explanations,
-    cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_ocr_image, cmd_ocr_region,
-    cmd_probe_bilibili, cmd_probe_playlist, cmd_list_bilibili_favorites,
-    cmd_probe_bilibili_favorite, cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
+    cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_list_bilibili_favorites, cmd_ocr_image,
+    cmd_ocr_region, cmd_probe_bilibili, cmd_probe_bilibili_favorite, cmd_probe_playlist,
+    cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{
@@ -147,8 +160,8 @@ use crate::downloads::{
 };
 use crate::jobs::cmd_list_jobs;
 use crate::pipeline::{
-    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video,
-    cmd_list_processing_videos, cmd_list_recent_processed_videos, cmd_process_video,
+    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video, cmd_list_processing_videos,
+    cmd_list_recent_processed_videos, cmd_prioritize_processing, cmd_process_video,
     cmd_recorrect_transcript, ProcessingTasks,
 };
 use crate::usage_log::{
@@ -350,6 +363,7 @@ pub fn run() {
             cmd_move_items,
             cmd_reorder_container,
             cmd_search_course,
+            cmd_search_all,
             cmd_set_course_color,
             cmd_relink_course_root,
             cmd_restore_video,
@@ -393,6 +407,7 @@ pub fn run() {
             cmd_delete_paddle_ocr,
             cmd_list_jobs,
             cmd_process_video,
+            cmd_prioritize_processing,
             cmd_asr_ready,
             cmd_cancel_processing,
             cmd_dismiss_processing_video,
@@ -447,6 +462,8 @@ pub fn run() {
             cmd_export_notes,
             cmd_export_notes_print,
             cmd_export_quiz,
+            cmd_export_anki_deck,
+            cmd_setup_lecture_estimate,
             cmd_export_mindmap,
             cmd_export_handout,
             cmd_save_share_image,
@@ -504,6 +521,14 @@ pub fn run() {
             cmd_semantic_test,
             cmd_semantic_rebuild,
             cmd_semantic_resume,
+            cmd_semantic_save_rerank,
+            cmd_chaoxing_status,
+            cmd_chaoxing_login,
+            cmd_chaoxing_set_cookies,
+            cmd_chaoxing_logout,
+            cmd_chaoxing_courses,
+            cmd_chaoxing_course_videos,
+            cmd_semantic_test_rerank,
             cmd_remote_sync_status,
             cmd_remote_sync_test,
             cmd_remote_sync_save,
@@ -553,6 +578,9 @@ pub fn run() {
             cmd_course_covers,
             cmd_classify_course_cover,
             cmd_set_course_cover_kind,
+            cmd_assistant_skills,
+            cmd_save_assistant_skill,
+            cmd_delete_assistant_skill,
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_erase_note_annotation,

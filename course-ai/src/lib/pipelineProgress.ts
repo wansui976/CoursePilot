@@ -84,11 +84,28 @@ const DETAIL_LABEL_KEY: Record<string, string> = {
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** 后端排队时报的「排队等待处理：第 3 位（同时最多 2 个视频）」。 */
+const WAITING_AT = /^排队等待处理：第 (\d+) 位（同时最多 (\d+) 个视频）$/;
+
+/** 还在排队、没轮到处理时排第几位；不在排队返回 null。 */
+export function waitingPosition(job: StageJob | undefined): number | null {
+  if (!job || job.status !== "pending" || !job.message) return null;
+  const match = job.message.match(WAITING_AT);
+  return match ? Number(match[1]) : null;
+}
+
 function localizedDetail(detail: string, t: Translate): string | undefined {
   const exactKey = DETAIL_LABEL_KEY[detail];
   if (exactKey) return t(exactKey);
 
-  let match = detail.match(/^排队等待处理（同时最多 (\d+) 个视频）$/);
+  let match = detail.match(WAITING_AT);
+  if (match) {
+    return t("pipelineProgress.details.waitingForSlotAt", {
+      position: Number(match[1]),
+      limit: Number(match[2]),
+    });
+  }
+  match = detail.match(/^排队等待处理（同时最多 (\d+) 个视频）$/);
   if (match) {
     return t("pipelineProgress.details.waitingForSlot", { limit: Number(match[1]) });
   }
@@ -194,6 +211,19 @@ export function currentStage(byStage: Record<string, StageJob>): StageJob | unde
     list.find((job) => job.status === "pending") ??
     list[list.length - 1]
   );
+}
+
+/**
+ * 现在走到第几步：「第 3 步，共 10 步」。只看已经登记的阶段（没配大模型时后面几步不会出现），
+ * 当前阶段按 [`currentStage`] 的口径。一个阶段都没有时返回 null。
+ */
+export function stagePosition(
+  byStage: Record<string, StageJob>,
+): { index: number; total: number } | null {
+  const list = orderedStages(byStage);
+  const current = currentStage(byStage);
+  if (!current || list.length === 0) return null;
+  return { index: list.indexOf(current) + 1, total: list.length };
 }
 
 /**

@@ -902,7 +902,11 @@ async fn uploaded_set(db: &Db, key: &str) -> std::collections::BTreeSet<String> 
     set
 }
 
-async fn remember_uploaded(db: &Db, key: &str, change: impl FnOnce(&mut std::collections::BTreeSet<String>)) {
+async fn remember_uploaded(
+    db: &Db,
+    key: &str,
+    change: impl FnOnce(&mut std::collections::BTreeSet<String>),
+) {
     let mut set = uploaded_set(db, key).await;
     change(&mut set);
     *UPLOADED.lock().unwrap() = Some((key.to_string(), set.clone()));
@@ -1746,11 +1750,15 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(segments, ["第0句", "第1句", "第2句"]);
-        let translated = crate::pipeline::translate::current_translations(&phone.db, &video.id, "zh")
-            .await
-            .unwrap();
+        let translated =
+            crate::pipeline::translate::current_translations(&phone.db, &video.id, "zh")
+                .await
+                .unwrap();
         assert_eq!(
-            translated.into_iter().map(|row| row.text).collect::<Vec<_>>(),
+            translated
+                .into_iter()
+                .map(|row| row.text)
+                .collect::<Vec<_>>(),
             ["译文0", "译文1", "译文2"],
             "电脑上翻好的译文到了手机上，原文对得上就显示"
         );
@@ -2392,7 +2400,9 @@ mod tests {
 
         // 第一次看到没人引用：只记下来，不删。
         assert_eq!(
-            collect_media_garbage(&pc.db, &dav, &present, "test").await.unwrap(),
+            collect_media_garbage(&pc.db, &dav, &present, "test")
+                .await
+                .unwrap(),
             0
         );
         assert!(exists(&orphan));
@@ -2406,7 +2416,9 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            collect_media_garbage(&pc.db, &dav, &present, "test").await.unwrap(),
+            collect_media_garbage(&pc.db, &dav, &present, "test")
+                .await
+                .unwrap(),
             1
         );
         assert!(!exists(&orphan));
@@ -2428,7 +2440,9 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            collect_media_garbage(&pc.db, &dav, &present, "test").await.unwrap(),
+            collect_media_garbage(&pc.db, &dav, &present, "test")
+                .await
+                .unwrap(),
             0
         );
         assert!(exists(&used));

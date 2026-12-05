@@ -98,7 +98,8 @@
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
       "waitingForLocalAsr": "Waiting for local recognition (another video is being recognized)",
-      "waitingForSlot": "Queued (up to {{limit}} videos at once)"
+      "waitingForSlot": "Queued (up to {{limit}} videos at once)",
+      "waitingForSlotAt": "Waiting in line: #{{position}}"
     }
   },
   "videoPlayer": {
@@ -218,7 +219,12 @@
     "streamStalledLan": "This device has no copy of the video and is streaming it from the computer, but no data has arrived. Check that CoursePilot and LAN streaming are on there, and that both devices are on the same Wi‑Fi (or the same Tailscale network).",
     "streamStalledDrive": "This device has no copy of the video and is streaming it from the cloud drive, but no data has arrived. Check the network, or download it to this device first.",
     "streamStalledDetail": "Last error: {{problem}}",
-    "streamReconnect": "Reconnect"
+    "streamReconnect": "Reconnect",
+    "pip": "Picture in picture",
+    "exitPip": "Exit picture in picture",
+    "pipPlaying": "Playing in picture in picture",
+    "pipReturn": "Bring it back",
+    "pipFailed": "Couldn't open picture in picture. Try again once the video is playing."
   },
   "morePanel": {
     "quiz": "Quiz",
@@ -271,7 +277,12 @@
       "blue": "Blue",
       "purple": "Purple",
       "pink": "Pink"
-    }
+    },
+    "exportAnki": "Export to Anki…",
+    "ankiExported": "Exported “{{file}}”. In Anki, choose File → Import to open it; cards are sorted into one deck per video.",
+    "ankiEmpty": "This course has no review cards or quiz questions yet. Generate a quiz or make some cloze cards first.",
+    "ankiFailed": "Export to Anki failed: {{error}}",
+    "ankiFilterName": "Anki deck"
   },
   "folders": {
     "newFolder": "New folder",
@@ -695,7 +706,11 @@
       "rateLimited": "The site kept rate-limiting the subtitle download, so the transcript is made with speech recognition.",
       "failed": "Subtitles couldn't be downloaded (expired login, network or timeout), so the transcript is made with speech recognition."
     },
-    "subtitleMissingDismiss": "Got it"
+    "subtitleMissingDismiss": "Got it",
+    "mdExport": "Transcript Markdown (chapters, timestamps)",
+    "txtExport": "Transcript plain text",
+    "loopSelection": "Loop this",
+    "loopSelectionHint": "Replay the selected lines over and over; clear it in playback settings"
   },
   "notes": {
     "unsaved": "Unsaved",
@@ -731,7 +746,29 @@
       "erase": "Erase this note"
     },
     "tabs": "Section tabs",
-    "imageUnreadable": "This image can't be read (it may be HEIC or a similar format). Convert it to JPG or PNG and insert it again."
+    "imageUnreadable": "This image can't be read (it may be HEIC or a similar format). Convert it to JPG or PNG and insert it again.",
+    "templates": {
+      "label": "Or start from a template:",
+      "cornell": {
+        "name": "Cornell",
+        "hint": "Cues and questions, notes, then a summary",
+        "body": "Cues & questions|Notes|Summary"
+      },
+      "questions": {
+        "name": "Question-led",
+        "hint": "Write down what this lecture should answer, then find the answers",
+        "body": "Questions this lecture answers|My answers|Still unclear"
+      },
+      "recap": {
+        "name": "Recap",
+        "hint": "What was covered, what I learned, what to do next",
+        "body": "What was covered|What I learned|Next steps"
+      }
+    },
+    "wordCount_one": "{{formatted}} word",
+    "wordCount_other": "{{formatted}} words",
+    "readingTime_one": "About {{count}} minute to read",
+    "readingTime_other": "About {{count}} minutes to read"
   },
   "quiz": {
     "correct": "Correct",
@@ -955,7 +992,16 @@
       "noteTabs": "Note section tabs",
       "noteTabsHint": "Tabs along the edge of long notes. Plain: only the current section's tab is coloured. Colourful: each tab has its own colour.",
       "noteTabsPlain": "Plain",
-      "noteTabsColor": "Colourful"
+      "noteTabsColor": "Colourful",
+      "studyPanelSide": "Study panel position",
+      "studyPanelSideHint": "Which side of the video the overview, transcript and notes go. Narrow windows always put it below.",
+      "studyPanelSideRight": "Right",
+      "studyPanelSideLeft": "Left",
+      "studyPanelSideBottom": "Below",
+      "noteFontSize": "Note text size",
+      "noteFontSizeHint": "Sets the size of note text only; headings and ruled lines scale with it. “Follow text size” uses the same size as summaries and review cards.",
+      "noteFontSizeAuto": "Follow text size",
+      "noteFontSizePx": "{{size}} px"
     },
     "studyReminder": {
       "title": "Study Reminder",
@@ -989,7 +1035,11 @@
       "takeNote": "Take a note",
       "takeNoteHint": "Pause and add the current time where your cursor is",
       "swapped": "\"{{key}}\" was the shortcut for \"{{other}}\" and now belongs to \"{{action}}\"; \"{{other}}\" uses \"{{previous}}\" instead.",
-      "swappedUnset": "\"{{key}}\" was the shortcut for \"{{other}}\" and now belongs to \"{{action}}\"; \"{{other}}\" has no shortcut now."
+      "swappedUnset": "\"{{key}}\" was the shortcut for \"{{other}}\" and now belongs to \"{{action}}\"; \"{{other}}\" has no shortcut now.",
+      "pictureInPicture": "Picture in picture",
+      "pictureInPictureHint": "Pop the video into a floating window that stays while you switch apps",
+      "abLoop": "A-B loop",
+      "abLoopHint": "Press once for start, again for end, a third time to clear"
     },
     "storage": {
       "title": "Storage Location",
@@ -1145,7 +1195,19 @@
       "indexing": "Indexing: {{title}} ({{pending}} left)",
       "inactive": "Not ready yet: download the on-device model, or pick a profile and enter a model name.",
       "rebuild": "Rebuild index",
-      "rebuildConfirm": "Delete every index for the current model and rebuild from scratch? This takes a while with many videos, and a cloud endpoint will bill again."
+      "rebuildConfirm": "Delete every index for the current model and rebuild from scratch? This takes a while with many videos, and a cloud endpoint will bill again.",
+      "rerankGroup": "Rerank",
+      "rerankHint": "The top few dozen search results are read against the question by a rerank model and reordered by how well each one actually answers it, so the assistant's \"where was this covered\" lands on the right passage first. It only reorders, never adds or drops results; if it isn't set up or the endpoint fails, the original order is kept.",
+      "rerankProfile": "Rerank profile",
+      "rerankProfileHint": "Calls this profile's /rerank endpoint. Only OpenAI-compatible profiles are listed (SiliconFlow, Jina and others provide it).",
+      "rerankModel": "Rerank model",
+      "rerankModelHint": "A dedicated rerank model, not a chat model: BAAI/bge-reranker-v2-m3 on SiliconFlow, jina-reranker-v2-base-multilingual on Jina. Leave empty to turn reranking off.",
+      "rerankNoProfiles": "No OpenAI-compatible profile yet. Add a SiliconFlow or Jina profile under LLM to use reranking here.",
+      "rerankOff": "No reranking",
+      "rerankTestOk": "Works · {{millis}} ms",
+      "rerankTestOdd": "The endpoint answered ({{millis}} ms) but ranked the test sentences wrong; the model name may be a chat or embedding model",
+      "rerankSave": "Save rerank settings",
+      "rerankTest": "Test reranking"
     },
     "lanShare": {
       "group": "Play over local network",
@@ -1228,7 +1290,10 @@
       "tour": "Feature tips",
       "tourHint": "Tips on each page show only once. Bring them back here.",
       "tourReset": "Show again",
-      "tourResetDone": "Reset — they'll show again when you open each page."
+      "tourResetDone": "Reset — they'll show again when you open each page.",
+      "sponsor": "Support the author",
+      "sponsorHint": "CoursePilot is free and open source. If it helps you, you can buy the author a coffee on Afdian.",
+      "sponsorOpen": "Open Afdian"
     },
     "quiz": {
       "title": "Quizzes",
@@ -1254,6 +1319,47 @@
       "concurrencyHint": "How many videos are processed at the same time; the rest wait in the order you started them. Higher is faster overall but makes the computer busier. Local speech recognition always runs one video at a time (it gets the GPU and CPU to itself); slides and AI steps of other videos keep going in parallel.",
       "videos": "{{count}}",
       "asrNotReady": "Speech recognition not set up"
+    },
+    "playback": {
+      "title": "Playback",
+      "miniPlayer": "Keep playing in a mini player",
+      "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is."
+    },
+    "skills": {
+      "title": "Assistant skills",
+      "hint": "Your own instructions, like \"explain it Feynman-style\" or \"write 5 multiple-choice questions\". Type \"/\" and the name in the assistant to use one; the next answer follows it. Syncs to your other devices.",
+      "new": "New skill",
+      "newTitle": "New skill",
+      "editTitle": "Edit skill",
+      "fromExample": "Try \"{{name}}\"",
+      "name": "Name (what you type after \"/\")",
+      "namePlaceholder": "e.g. feynman",
+      "instruction": "What the assistant should do",
+      "instructionPlaceholder": "e.g. Explain it the Feynman way: start with an everyday analogy, then the precise definition, then ask me to restate it in one sentence.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "editNamed": "Edit skill \"{{name}}\"",
+      "delete": "Delete",
+      "deleteNamed": "Delete skill \"{{name}}\"",
+      "deleteTitle": "Delete skill",
+      "deleteConfirm": "Delete skill \"{{name}}\"? It is removed on your other devices too. Conversations that used it are not affected.",
+      "saved": "Saved",
+      "deleted": "Deleted",
+      "examples": {
+        "feynman": {
+          "name": "feynman",
+          "instruction": "Explain it the Feynman way: start with an everyday analogy, then give the precise definition, then point out the most common misunderstanding. Avoid jargon."
+        },
+        "quiz": {
+          "name": "mcq",
+          "instruction": "Write 5 single-choice questions on the relevant content, easy to hard. 4 options each; put answers with a one-line explanation at the end, with the timestamp where it is covered."
+        },
+        "cram": {
+          "name": "cram",
+          "instruction": "Turn it into a last-minute review sheet: only the definitions, formulas and conclusions I must remember, one per line, tables where possible, and finish with the 3 easiest places to lose marks."
+        }
+      }
     }
   },
   "assistant": {
@@ -1454,7 +1560,9 @@
       "guide": "Guided mode",
       "guideHint": "No direct answers — step-by-step questions",
       "guideOff": "Turn off guide",
-      "guideOffHint": "Back to normal answers"
+      "guideOffHint": "Back to normal answers",
+      "skills": "Manage skills",
+      "skillsHint": "Create or edit your own skills"
     },
     "socratic": {
       "toggle": "Guide",
@@ -1479,7 +1587,13 @@
       "solveProblem": "Guide me through this problem step by step — don't give me the answer yet:\n\n{{text}}"
     },
     "solveProblem": "How do I solve this? Explain the approach and tell me where the course covers it:\n\n{{text}}",
-    "problemInImage": "(see the problem in the image)"
+    "problemInImage": "(see the problem in the image)",
+    "skills": {
+      "mine": "My skills",
+      "remove": "Remove skill \"{{name}}\"",
+      "placeholder": "What should it work on? Leave empty to use what's open",
+      "defaultQuestion": "Apply this skill to what's open"
+    }
   },
   "assistantTools": {
     "list_courses": "View courses",
@@ -1593,7 +1707,9 @@
     "importFailed": "Import failed: {{error}}",
     "selectLocalVideo": "Select local video or audio",
     "noVideosInFolder": "No importable video or audio in this folder",
-    "uploadHintMobile": "Pick mp4 / mov / mp3 / m4a… from Files"
+    "uploadHintMobile": "Pick mp4 / mov / mp3 / m4a… from Files",
+    "fromChaoxing": "Import from Chaoxing / Xuexitong",
+    "fromChaoxingHint": "Sign in, pick a course and download its videos in one go"
   },
   "webdavImport": {
     "title": "Import from a cloud drive",
@@ -1820,7 +1936,8 @@
     "progressAriaValue": "{{percent}}% downloaded: {{message}}",
     "retry": "Retry",
     "cookieExpired": "Your Bilibili sign-in may have expired (e.g. HTTP 412). Import a fresh cookies.txt and try again.",
-    "reimportCookies": "Import cookies and retry"
+    "reimportCookies": "Import cookies and retry",
+    "cancelTask": "Cancel download “{{title}}”"
   },
   "playlistImport": {
     "title": "Import Playlist / Collection",
@@ -1950,7 +2067,9 @@
     "masteredSummary": "{{mastered}} of {{total}} concepts explained clearly",
     "shareWeekly": "Weekly card",
     "shareWeeklyBusy": "Creating…",
-    "shareWeeklyTitle": "Create a shareable image of your last 7 days"
+    "shareWeeklyTitle": "Create a shareable image of your last 7 days",
+    "focusSessions_one": "{{count}} focus session",
+    "focusSessions_other": "{{count}} focus sessions"
   },
   "whisperModels": {
     "title": "On-device models",
@@ -2168,7 +2287,14 @@
     "readingFocus": "Focus reading",
     "exitReadingFocus": "Exit focus reading (Esc)",
     "queueSubtitleMissing": "No subtitles; making the transcript with speech recognition",
-    "queueAsrNotReady": "Speech recognition isn't set up yet, so imported videos won't start processing on their own (except ones with built-in subtitles). Once it's set up, click “Start processing” in the course."
+    "queueAsrNotReady": "Speech recognition isn't set up yet, so imported videos won't start processing on their own (except ones with built-in subtitles). Once it's set up, click “Start processing” in the course.",
+    "queueProcessing": "Processing",
+    "queueStep": "step {{index}} of {{total}}",
+    "cancelTask": "Cancel processing “{{title}}”",
+    "queuePrioritize": "Process next",
+    "queuePrioritizeHint": "Move to the front of the line",
+    "resizeStage": "Adjust video height",
+    "resizeStageHint": "Drag or use up and down arrow keys to adjust video height, double-click or press Enter to reset"
   },
   "time": {
     "justNow": "Just now",
@@ -2259,7 +2385,12 @@
     "tableDelete": "Delete table",
     "undo": "Undo",
     "redo": "Redo",
-    "more": "More formatting"
+    "more": "More formatting",
+    "fontSize": "Text size",
+    "fontSmaller": "Smaller text",
+    "fontLarger": "Larger text",
+    "fontReset": "Follow the text size in Settings",
+    "fontAuto": "Auto"
   },
   "library": {
     "overviewSub": "{{courses}} courses · {{videos}} videos",
@@ -2774,5 +2905,200 @@
       "custom": "Drawn by AI",
       "generic": "Plain board"
     }
+  },
+  "setupWizard": {
+    "title": "Before you start",
+    "description": "Set up speech recognition and an AI model so imported lectures get subtitles, notes and quizzes automatically. You can skip both and change them later in Settings.",
+    "done": "Done",
+    "checking": "Checking…",
+    "stepDone": "Set up",
+    "asr": {
+      "title": "Speech recognition",
+      "localOffer": "This device can transcribe on its own: free, offline and accurate for Chinese lectures. Download SenseVoice ({{size}}) first.",
+      "readyLocalOffer": "Speech recognition already works. You can also switch to on-device recognition: free and offline, after downloading SenseVoice ({{size}}).",
+      "download": "Download and use ({{size}})",
+      "useInstalled": "Use on-device recognition",
+      "downloading": "Downloading {{percent}}%",
+      "preparing": "Preparing…",
+      "applied": "Switched to on-device recognition (SenseVoice).",
+      "cloud": "Use a cloud service…",
+      "noLocal": "This device doesn't have enough memory for on-device recognition. Use Aliyun or Volcengine in the cloud; add their key in Settings.",
+      "ready": "Speech recognition already works.",
+      "openSettings": "Set up recognition…",
+      "meteredConfirm": "You're on mobile data. Downloading SenseVoice uses {{size}}. Continue?",
+      "installedOffer": "SenseVoice is already downloaded: on-device recognition, free, offline and accurate for Chinese lectures."
+    },
+    "llm": {
+      "title": "AI model",
+      "intro": "Chapters, summaries, notes and quizzes need an AI model. These are all inexpensive; add your own API key to use one.",
+      "recommended": "Recommended",
+      "perHour": "About {{cost}} per lecture hour",
+      "free": "Runs locally, free",
+      "noPrice": "No price listed",
+      "basisHistory": "Based on the {{count}} lectures you processed recently, counting only what's generated automatically. Questions are extra.",
+      "basisRough": "Rough estimate: about {{input}} input and {{output}} output tokens per lecture hour, DeepSeek at peak price.",
+      "keyLabel": "{{name}} API key",
+      "getKey": "Where to get a key",
+      "save": "Check and save",
+      "checking": "Checking…",
+      "other": "Use another provider…",
+      "saved": "Saved. All AI tasks now use {{model}}."
+    }
+  },
+  "miniPlayer": {
+    "label": "Mini player",
+    "return": "Back to “{{title}}”",
+    "close": "Close mini player",
+    "untitled": "Now playing"
+  },
+  "exams": {
+    "title": "Exam countdown",
+    "add": "Add exam…",
+    "empty": "Set an exam date and this will plan how many lectures to watch each day, with a day or two left for review.",
+    "allWatched": "All lectures watched. Use the remaining days to review",
+    "examToday": "Exam today. Skip new material and go over your mistakes",
+    "examPast": "This exam is over. You can delete it",
+    "start": "Start",
+    "edit": "Edit “{{name}}”",
+    "days": "days",
+    "todayShort": "Today",
+    "pastShort": "Over",
+    "defaultName": "Final exam",
+    "addTitle": "Add exam",
+    "editTitle": "Edit exam",
+    "dialogHint": "Spreads the unwatched lectures over the days left, keeping a day or two before the exam for review.",
+    "course": "Course",
+    "name": "Name",
+    "date": "Exam date",
+    "delete": "Delete",
+    "save": "Save",
+    "remaining_one": "{{count}} lecture left",
+    "remaining_other": "{{count}} lectures left",
+    "reviewDays_one": "{{count}} day kept for review",
+    "reviewDays_other": "{{count}} days kept for review",
+    "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
+    "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
+  },
+  "chaoxingImport": {
+    "title": "Import from Chaoxing / Xuexitong",
+    "checking": "Checking sign-in…",
+    "loginMode": "Sign-in method",
+    "byPassword": "Account & password",
+    "byCookie": "Paste cookie",
+    "username": "Phone number / student ID",
+    "password": "Password",
+    "passwordHint": "Only the session credential is kept (in the system keychain), never your password. If your school signs you in through its own portal, use \"Paste cookie\" instead.",
+    "cookie": "Cookie",
+    "cookieStep1": "Sign in at i.chaoxing.com in your browser and open any course.",
+    "cookieStep2": "Press F12 → Network, reload the page and click the first request.",
+    "cookieStep3": "Under Request Headers, copy the whole value of Cookie and paste it above.",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "courseCount": "My courses · {{count}}",
+    "noCourses": "No courses you can watch under this account (only courses you take as a student are listed).",
+    "listing": "Reading the chapters of \"{{title}}\"…",
+    "listingProgress": "Checking section {{done}} / {{total}}…",
+    "noVideos": "No videos found in this course."
+  },
+  "playbackTools": {
+    "title": "Loop & timer",
+    "loop": "A-B loop",
+    "loopFrom": "from {{time}}",
+    "setStart": "Start A",
+    "setStartHint": "Start looping from here (shortcut R by default: press once for start, again for end, a third time to clear)",
+    "setEnd": "End B",
+    "setEndHint": "Loop back to the start when playback reaches here",
+    "sentence": "This line",
+    "sentenceHint": "Replay the sentence being spoken now",
+    "clear": "Clear",
+    "loopStartSet": "Loop starts at {{time}} — press again to set the end",
+    "loopOn": "Looping {{start}} – {{end}}",
+    "loopCleared": "Loop cleared",
+    "sleep": "Stop",
+    "sleepOffShort": "Off",
+    "sleepChapter": "Chapter",
+    "sleepMinutes": "{{count}}m",
+    "sleepOff": "Sleep timer off",
+    "sleepMinutesSet": "Stopping in {{count}} minutes",
+    "sleepChapterSet": "Stopping at {{time}} (end of chapter)",
+    "sleepFired": "Timer's up — paused",
+    "sleepRemaining": "Stops in {{time}}"
+  },
+  "palette": {
+    "title": "Search courses, videos and actions",
+    "placeholder": "Search courses, videos, pages and settings…",
+    "placeholderVideo": "Search, or type 12:30 to jump there…",
+    "results": "Results",
+    "empty": "Nothing found",
+    "jumpTo": "Jump to {{time}}",
+    "videoCount": "{{count}} videos",
+    "hintMove": "select",
+    "hintOpen": "open",
+    "hintTime": "Type 12:30 or 5m to jump",
+    "group": {
+      "time": "Current video",
+      "page": "Pages & actions",
+      "course": "Courses",
+      "video": "Videos",
+      "setting": "Settings",
+      "content": "Notes & transcripts"
+    },
+    "tab": {
+      "prefix": "study panel",
+      "overview": "Open overview",
+      "transcript": "Open transcript",
+      "notes": "Open notes",
+      "quiz": "Open quiz",
+      "slides": "Open slides",
+      "mindmap": "Open mind map"
+    },
+    "page": {
+      "library": "Library",
+      "dashboard": "Study dashboard",
+      "queue": "Processing queue",
+      "assistant": "AI assistant",
+      "themeLight": "Switch to light (Paper)",
+      "themeDark": "Switch to dark (Chalkboard)",
+      "focusStart": "Start focus timer",
+      "focusStop": "Stop focus timer",
+      "recycle": "Trash",
+      "settings": "Settings",
+      "shortcuts": "Keyboard shortcuts"
+    },
+    "inNotes": "notes",
+    "searching": "Searching notes and transcripts…"
+  },
+  "focusTimer": {
+    "title": "Focus timer",
+    "focusing": "Focusing",
+    "breaking": "On break",
+    "runningLabel": "{{phase}}, {{time}} left",
+    "start": "Focus for {{minutes}} min",
+    "breakOnly": "Break for {{minutes}} min",
+    "breakNow": "Break now ({{minutes}} min)",
+    "stop": "Stop timer",
+    "focusLength": "Focus",
+    "breakLength": "Break",
+    "minutesShort": "{{count}}",
+    "today": "Today: {{count}} sessions · {{minutes}} min",
+    "todayNone": "No focus sessions yet today",
+    "focusDoneTitle": "Focus session done",
+    "focusDoneBody": "Take {{minutes}} minutes off. Session {{count}} today.",
+    "focusDoneStopped": "Session {{count}} today — take a break.",
+    "breakDoneTitle": "Break's over",
+    "breakDoneBody": "Ready for the next focus session."
+  },
+  "shortcutHelp": {
+    "title": "Keyboard shortcuts",
+    "playback": "While watching",
+    "global": "Anywhere",
+    "review": "Review cards",
+    "palette": "Search courses, videos and actions",
+    "assistant": "Toggle the AI assistant",
+    "help": "This cheat sheet",
+    "reveal": "Show the answer",
+    "grade": "Again / Hard / Good / Easy",
+    "choose": "Pick a choice option",
+    "customize": "Change keys in Settings"
   }
 }

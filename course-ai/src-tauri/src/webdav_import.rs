@@ -416,7 +416,10 @@ pub async fn browse(db: &Db, source_id: &str, path: &str) -> AppResult<Vec<Brows
 
 /// 能访问某个地址的来源。
 pub enum Access {
-    Basic { user: String, password: String },
+    Basic {
+        user: String,
+        password: String,
+    },
     /// 夸克：按顺序试的几个账号（id, Cookie）。地址里只有文件 id，认不出是哪个账号的。
     Quark(Vec<(String, String)>),
 }

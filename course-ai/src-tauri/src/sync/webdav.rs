@@ -411,7 +411,8 @@ pub(crate) fn parse_propfind(xml: &str, own_path: &str) -> Vec<Entry> {
             .unwrap_or_else(|_| href.to_string());
         // 两边都解码再比：我们把 ( ) : @ 这些也编码了，服务器（Nextcloud / SabreDAV）常常不编，
         // 十六进制还可能是小写。直接比的话「课程 (2024)」这种文件夹会把自己列成自己的子文件夹。
-        if percent_decode(path.trim_end_matches('/')) == percent_decode(own_path.trim_end_matches('/'))
+        if percent_decode(path.trim_end_matches('/'))
+            == percent_decode(own_path.trim_end_matches('/'))
         {
             continue;
         }
@@ -585,10 +586,15 @@ mod tests {
 
     #[test]
     fn rate_limit_errors_are_recognised_wherever_they_come_from() {
-        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE] {
+        for status in [
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ] {
             let error = check(status, "上传").unwrap_err();
             assert!(is_rate_limited(&error), "{error}");
         }
-        assert!(!is_rate_limited(&check(StatusCode::UNAUTHORIZED, "上传").unwrap_err()));
+        assert!(!is_rate_limited(
+            &check(StatusCode::UNAUTHORIZED, "上传").unwrap_err()
+        ));
     }
 }

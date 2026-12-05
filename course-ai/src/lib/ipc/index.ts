@@ -21,10 +21,12 @@ import {
   weather,
 } from "./system";
 import { downloads } from "./downloads";
+import { chaoxing } from "./chaoxing";
 import { courses, folders, videos, trash, subscriptions } from "./library";
 import { srs, stats, concepts, feynman, reviewBook } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
+export type { AssistantSkill, AssistantSkillRef } from "./assistant";
 import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
 
 export * from "./types";
@@ -66,4 +68,5 @@ export const ipc = {
   tools,
   danmaku,
   downloads,
+  chaoxing,
 };

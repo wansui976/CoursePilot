@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { notesExtensions } from "./extensions";
 import { NotesToolbar } from "./NotesToolbar";
+import { useReadingFont } from "@/stores/readingFont";
 
 vi.mock("@/lib/ipc", () => ({ ipc: { ai: { readNoteImage: vi.fn() } } }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
@@ -118,5 +119,21 @@ describe("笔记格式条", () => {
     const txt = new File(["x"], "a.txt", { type: "text/plain" });
     fireEvent.change(input, { target: { files: [png, txt] } });
     expect(onInsertImages).toHaveBeenCalledWith([png]);
+  });
+
+  it("「更多格式」底部能一档档调笔记字号，点中间回到跟随", () => {
+    useReadingFont.getState().setNoteSize(null);
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "更多格式" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "字号大一点" }));
+    expect(useReadingFont.getState().noteSize).toBe(15);
+    fireEvent.click(screen.getByRole("menuitem", { name: "字号大一点" }));
+    expect(useReadingFont.getState().noteSize).toBe(16);
+    // 菜单不关：连点看着变。
+    expect(screen.getByRole("menuitem", { name: "16" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "字号小一点" }));
+    expect(useReadingFont.getState().noteSize).toBe(15);
+    fireEvent.click(screen.getByRole("menuitem", { name: "15" }));
+    expect(useReadingFont.getState().noteSize).toBeNull();
   });
 });

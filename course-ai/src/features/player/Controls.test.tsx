@@ -50,6 +50,12 @@ afterEach(() => {
 });
 
 function renderControls(props: Partial<Parameters<typeof Controls>[0]> = {}) {
+  return render(<Controls {...renderControlsProps(props)} />);
+}
+
+function renderControlsProps(
+  props: Partial<Parameters<typeof Controls>[0]> = {},
+): Parameters<typeof Controls>[0] {
   const base = {
     playing: false,
     rate: 1,
@@ -80,7 +86,7 @@ function renderControls(props: Partial<Parameters<typeof Controls>[0]> = {}) {
     onMuteToggle: vi.fn(),
     onFullscreenToggle: vi.fn(),
   };
-  return render(<Controls {...base} {...props} />);
+  return { ...base, ...props };
 }
 
 describe("Controls speed button", () => {
@@ -540,5 +546,72 @@ describe("Controls caption settings", () => {
 
     expect(useCaptionPrefs.getState()).toMatchObject({ size: "large", background: "none" });
     expect(localStorage.getItem("course-ai-caption-size")).toBe("large");
+  });
+});
+
+describe("Controls picture in picture", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
+    usePlayer.setState({ currentMs: 0, durationMs: 60_000 });
+  });
+
+  it("hides the button where the WebView can't do picture in picture", () => {
+    renderControls({ pipAvailable: false, onPipToggle: vi.fn() });
+    expect(screen.queryByRole("button", { name: "画中画" })).toBeNull();
+  });
+
+  it("toggles picture in picture and reflects the state", () => {
+    const onPipToggle = vi.fn();
+    const { rerender } = renderControls({ pipAvailable: true, onPipToggle });
+    const button = screen.getByRole("button", { name: "画中画" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(button);
+    expect(onPipToggle).toHaveBeenCalledTimes(1);
+    rerender(
+      <Controls
+        {...renderControlsProps({ pipAvailable: true, pip: true, onPipToggle })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "退出画中画" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+});
+
+describe("Controls loop & sleep section", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
+    usePlayer.setState({ currentMs: 12_000, durationMs: 60_000 });
+  });
+
+  it("sets loop points and the sleep timer from the settings menu", () => {
+    const onLoop = vi.fn();
+    const onSleep = vi.fn();
+    renderControls({ onLoop, onSleep, hasSentences: true });
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    const menu = screen.getByRole("menu", { name: "播放设置" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "起点 A" }));
+    expect(onLoop).toHaveBeenCalledWith("start");
+    // 还没有起点：终点不能点。
+    expect(within(menu).getByRole("menuitem", { name: "终点 B" })).toBeDisabled();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "复读这句" }));
+    expect(onLoop).toHaveBeenCalledWith("sentence");
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "30 分" }));
+    expect(onSleep).toHaveBeenCalledWith(30);
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "本章完" }));
+    expect(onSleep).toHaveBeenCalledWith("chapter");
+  });
+
+  it("shows the loop range and marks the gear while looping", () => {
+    renderControls({
+      onLoop: vi.fn(),
+      onSleep: vi.fn(),
+      loop: { videoId: "v", startMs: 61_000, endMs: 75_000 },
+    });
+    expect(screen.getByTestId("settings-active-dot")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    expect(screen.getByText("01:01 – 01:15")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "取消" })).toBeInTheDocument();
   });
 });
