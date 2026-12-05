@@ -5,6 +5,7 @@ import { ViewHeader } from "@/ui/view-header";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
+import { McpGroup } from "./McpGroup";
 import { AiUsageSection } from "./AiUsageSection";
 import { AutoGenerateSection } from "./AutoGenerateSection";
 import { useContainerWidth } from "@/lib/useContainerWidth";
@@ -265,6 +266,7 @@ export function SettingsPanel({
               {activeCategory === "llm" && <SkillsSection />}
               {activeCategory === "llm" && <AiUsageSection />}
               {activeCategory === "prompts" && <PromptsSection />}
+              {activeCategory === "llm" && <McpGroup />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}
               {activeCategory === "obsidian" && <ObsidianSection />}

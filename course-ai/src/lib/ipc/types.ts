@@ -722,3 +722,14 @@ export type ChaoxingVideo = {
   /** 所在章的名字；拿不到时为空。 */
   chapter: string;
 };
+
+/** 本机 MCP 接口的状态。令牌只在接口开着时给出。 */
+export interface McpStatus {
+  supported: boolean;
+  enabled: boolean;
+  running: boolean;
+  url: string | null;
+  token: string | null;
+  tools: string[];
+  error: string | null;
+}

@@ -12,6 +12,7 @@ pub mod keep_alive;
 pub mod lan_share;
 pub mod llm;
 pub mod math;
+pub mod mcp_server;
 pub mod media_server;
 pub mod mobile_files;
 pub mod obsidian;
@@ -60,6 +61,7 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
+use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -360,6 +362,15 @@ pub fn run() {
                         }
                     });
                 }
+                // 给本机 AI 工具用的 MCP 接口：上次开着的话接着开（只有电脑上有）。
+                if crate::mcp_server::supported() && crate::mcp_server::is_enabled(&db).await {
+                    let mcp_db = db.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = crate::mcp_server::start(mcp_db).await {
+                            tracing::warn!(%error, "MCP 接口没能打开");
+                        }
+                    });
+                }
                 // 窗口要等 setup 跑完才出现，慢的善后放到后台，别拖慢启动。
                 // 启动快照用 VACUUM INTO，与并发写入互不影响。
                 let owned_media_roots =
@@ -532,6 +543,9 @@ pub fn run() {
             cmd_export_quiz,
             cmd_export_anki_deck,
             cmd_setup_lecture_estimate,
+            cmd_mcp_status,
+            cmd_mcp_set_enabled,
+            cmd_mcp_reset_token,
             cmd_export_mindmap,
             cmd_export_handout,
             cmd_save_share_image,
