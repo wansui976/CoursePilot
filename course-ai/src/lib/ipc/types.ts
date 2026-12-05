@@ -676,3 +676,14 @@ export interface LectureEstimate {
   /** 与请求的模型一一对应；查不到价格为 null。 */
   costPerHourUsd: (number | null)[];
 }
+
+/** 本机 MCP 接口的状态。令牌只在接口开着时给出。 */
+export interface McpStatus {
+  supported: boolean;
+  enabled: boolean;
+  running: boolean;
+  url: string | null;
+  token: string | null;
+  tools: string[];
+  error: string | null;
+}

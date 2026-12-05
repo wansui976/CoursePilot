@@ -1264,6 +1264,18 @@
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
       "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is."
+    },
+    "mcp": {
+      "group": "Connect other AI tools (MCP)",
+      "hint": "When on, AI tools on this computer such as Claude Code or Cursor can read your courses, transcripts, summaries, notes, review progress and mistakes over MCP ({{count}} read-only tools) to answer questions. They can only read, only programs on this computer can connect, and they need the token below. What they read is sent to the AI model they use; when a keyword search finds nothing, the search asks the model configured here to rephrase the question once.",
+      "toggle": "Let AI tools on this computer read course material",
+      "runningAt": "On · {{url}}",
+      "configTitle": "Connection",
+      "configHint": "Paste either snippet into your AI tool. The token is a password; don't share it.",
+      "claudeCode": "Claude Code: run in a terminal",
+      "generic": "Other tools with remote MCP support (e.g. Cursor): add to their MCP config",
+      "resetToken": "Reset token",
+      "resetTokenHint": "The old token stops working at once; update tools that use it."
     }
   },
   "assistant": {

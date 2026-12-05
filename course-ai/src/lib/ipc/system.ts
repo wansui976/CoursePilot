@@ -10,6 +10,7 @@ import type {
   Video,
 } from "../types";
 import type {
+  McpStatus,
   UpdateCheck,
   WhisperModel,
   ModelsDir,
@@ -78,6 +79,13 @@ export const app = {
   // 清掉升级前删除视频留下的、已经没有数据库行引用的媒体副本。
   cleanupOrphanMedia: (): Promise<CleanupResult> =>
     invoke("cmd_cleanup_orphan_media"),
+};
+
+/** 设置 → 接入其他 AI 工具（MCP）：本机只读接口的开关、状态和令牌（只在电脑上有）。 */
+export const mcp = {
+  status: (): Promise<McpStatus> => invoke("cmd_mcp_status"),
+  setEnabled: (enabled: boolean): Promise<McpStatus> => invoke("cmd_mcp_set_enabled", { enabled }),
+  resetToken: (): Promise<McpStatus> => invoke("cmd_mcp_reset_token"),
 };
 
 export const sync = {

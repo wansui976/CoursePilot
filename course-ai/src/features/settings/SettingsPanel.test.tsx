@@ -67,6 +67,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: saveFileMock,
   confirm: confirmMock,
 }));
+vi.mock("./McpGroup", () => ({ McpGroup: () => null }));
 vi.mock("./WhisperModelsPanel", () => ({
   WhisperModelsPanel: () => <div>Whisper 下载</div>,
 }));

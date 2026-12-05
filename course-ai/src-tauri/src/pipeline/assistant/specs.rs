@@ -275,6 +275,11 @@ pub(super) const TOOL_POLICIES: &[ToolPolicy] = &[
     // call_more_tool 自己没有固定影响：执行时按内层工具的 effect 判定（见 effective_call）。
 ];
 
+/// 只读、不碰界面也不提议改数据的工具。对外的 MCP 服务只开放这一类。
+pub fn is_read_only_tool(name: &str) -> bool {
+    tool_effect(name) == Some(ToolEffect::ReadOnly)
+}
+
 pub(super) fn tool_effect(name: &str) -> Option<ToolEffect> {
     TOOL_POLICIES
         .iter()

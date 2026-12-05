@@ -752,7 +752,7 @@ mod tests;
 
 use format::*;
 use specs::*;
-pub use specs::{tool_catalog, visible_tool_name};
+pub use specs::{all_tool_specs, is_read_only_tool, tool_catalog, visible_tool_name};
 
 impl ToolBox for AssistantTools<'_> {
     /// 报给模型的只有常驻工具和两个入口；目录里的工具经 call_more_tool 转调（见 specs.rs）。

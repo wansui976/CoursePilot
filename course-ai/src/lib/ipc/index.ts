@@ -17,6 +17,7 @@ import {
   semantic,
   remoteSync,
   lanShare,
+  mcp,
   webdavImport,
   weather,
 } from "./system";
@@ -37,6 +38,7 @@ export const ipc = {
   semantic,
   remoteSync,
   lanShare,
+  mcp,
   webdavImport,
   courses,
   folders,
