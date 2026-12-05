@@ -1430,6 +1430,23 @@ export const scenes = [
     },
   },
   {
+    // B 站在线学习：存了链接和时间笔记，不下载视频。
+    name: "bilibili-online",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-bili-online", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
+      await page.getByText("虚线表示看不见的轮廓，别漏画。").waitFor({ timeout: 4000 });
+      await shot();
+      await page.getByRole("button", { name: "移除这个视频" }).click();
+      await page.getByText(/条笔记会一起删掉/).waitFor();
+      await shot("confirm-remove");
+    },
+  },
+  {
     // 导入文件夹：认出 B 站客户端的离线缓存。
     name: "bilibili-cache",
     devices: ["desktop"],

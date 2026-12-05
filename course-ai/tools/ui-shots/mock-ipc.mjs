@@ -893,6 +893,20 @@ export function installMockIpc({ theme, safeArea }) {
       } catch {
         // 存储不可用：走下面的默认值
       }
+      // __shot-bili-online：B 站在线学习里存了两个视频，第一个带三条时间笔记。
+      if (key.startsWith("bilibili_online_course_") && localStorage.getItem("__shot-bili-online") === "1") {
+        return JSON.stringify([
+          {
+            url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "组合体三视图", startMs: 30000,
+            notes: [
+              { ms: 95000, text: "先找主视图的方向：反映形体特征最多的那一面。" },
+              { ms: 430000, text: "长对正、高平齐、宽相等，俯视图和左视图的宽要用 45° 线对齐。" },
+              { ms: 3725000, text: "虚线表示看不见的轮廓，别漏画。" },
+            ],
+          },
+          { url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", notes: [] },
+        ]);
+      }
       // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
       if (key === "exam_plans") {
         const day = new Date(now + 12 * DAY);

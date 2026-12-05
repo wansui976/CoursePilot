@@ -1862,6 +1862,11 @@
     "edit": "编辑",
     "editAt": "编辑 {{time}} 的笔记",
     "saveEdit": "保存修改",
+    "delete": "删除",
+    "deleteAt": "删除 {{time}} 的笔记",
+    "removeVideo": "移除这个视频",
+    "remove": "移除",
+    "removeConfirm": "这个视频下的 {{count}} 条笔记会一起删掉。",
     "cancelEdit": "取消编辑"
   },
   "bilibiliImport": {

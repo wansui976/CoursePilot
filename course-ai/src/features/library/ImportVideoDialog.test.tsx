@@ -170,6 +170,33 @@ describe("ImportVideoButton", () => {
     expect(openUrlMock).toHaveBeenLastCalledWith(`${url}&t=432`);
   });
 
+  it("deletes a note, then removes the video only after confirming", async () => {
+    const url = "https://www.bilibili.com/video/BV1xx411c7mD";
+    const key = "bilibili_online_course_course-1";
+    getSettingMock.mockResolvedValue(JSON.stringify([
+      { url, title: "三视图", notes: [{ ms: 10000, text: "第一条" }, { ms: 20000, text: "第二条" }] },
+    ]));
+    setSettingMock.mockImplementation(async (_, value: string) => {
+      getSettingMock.mockResolvedValue(value);
+    });
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "删除 00:10 的笔记" }));
+    await waitFor(() => expect(screen.queryByText("第一条")).not.toBeInTheDocument());
+    expect(setSettingMock).toHaveBeenLastCalledWith(key, JSON.stringify([
+      { url, title: "三视图", notes: [{ ms: 20000, text: "第二条" }] },
+    ]));
+
+    fireEvent.click(screen.getByRole("button", { name: "移除这个视频" }));
+    expect(screen.getByText("这个视频下的 1 条笔记会一起删掉。")).toBeInTheDocument();
+    expect(setSettingMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(setSettingMock).toHaveBeenLastCalledWith(key, "[]"));
+    expect(screen.queryByRole("button", { name: "打开 B 站" })).not.toBeInTheDocument();
+  });
+
   it.each(["{", "null", "{\"not\":\"an array\"}", '[{"url":"https://example.com/video/BV1xx411c7mD","title":null,"notes":null},{"url":"https://www.bilibili.com/video/BV1xx411c7mD","title":null,"notes":null}]'])(
     "recovers from malformed saved online-study data (%s)",
     async (storedValue) => {
@@ -179,7 +206,7 @@ describe("ImportVideoButton", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
       await screen.findByRole("dialog", { name: "B 站在线学习" });
 
-      expect(screen.getByLabelText("B 站分享文案、视频长链接或 BV 号")).toBeInTheDocument();
+      expect(await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     },
   );

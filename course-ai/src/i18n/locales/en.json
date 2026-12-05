@@ -1867,6 +1867,11 @@
     "edit": "Edit",
     "editAt": "Edit note at {{time}}",
     "saveEdit": "Save changes",
+    "delete": "Delete",
+    "deleteAt": "Delete the note at {{time}}",
+    "removeVideo": "Remove this video",
+    "remove": "Remove",
+    "removeConfirm": "Its {{count}} notes will be deleted too.",
     "cancelEdit": "Cancel editing"
   },
   "bilibiliImport": {

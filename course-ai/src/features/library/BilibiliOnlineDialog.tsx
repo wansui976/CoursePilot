@@ -8,6 +8,8 @@ import { bilibiliShare, bilibiliVideoUrl } from "@/lib/sourceUrl";
 import { formatMs } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
+import { Select } from "@/ui/select";
+import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
 
@@ -86,6 +88,8 @@ export function BilibiliOnlineDialog({
   const [note, setNote] = useState("");
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  /** 移除带笔记的视频要再点一次确认，免得一下把笔记全丢了。 */
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string>();
   const saved = useQuery({
     queryKey,
@@ -164,6 +168,35 @@ export function BilibiliOnlineDialog({
     }
   }
 
+  async function removeNote(index: number) {
+    if (!video) return;
+    setError(undefined);
+    const notes = video.notes.filter((_, i) => i !== index);
+    try {
+      await save.mutateAsync(videos.map((item) => item === video ? { ...item, notes } : item));
+      if (editingIndex !== null) resetNote();
+    } catch {
+      // 失败原因在下面的 ErrorNote 里。
+    }
+  }
+
+  async function removeVideo() {
+    if (!video) return;
+    if (video.notes.length > 0 && !confirmRemove) {
+      setConfirmRemove(true);
+      return;
+    }
+    setError(undefined);
+    try {
+      await save.mutateAsync(videos.filter((item) => item !== video));
+      setSelected(undefined);
+      setConfirmRemove(false);
+      resetNote();
+    } catch {
+      // 同上。
+    }
+  }
+
   function play(ms?: number) {
     if (!video) return;
     const url = bilibiliVideoUrl(video.url);
@@ -209,26 +242,58 @@ export function BilibiliOnlineDialog({
               <Button size="sm" type="submit" disabled={!link.trim() || save.isPending}>{t("bilibiliOnline.saveVideo")}</Button>
             </form>
             {video && (
-              <label className="block text-sm">
-                {t("bilibiliOnline.saved")}
-                <select className={inputClass} disabled={save.isPending} value={video.url} onChange={(event) => {
-                  setSelected(event.target.value);
-                  resetNote();
-                  setError(undefined);
-                }}>
-                  {videos.map((item) => (
-                    <option key={item.url} value={item.url}>
-                      {item.title} · P{new URL(item.url).searchParams.get("p") ?? "1"}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="space-y-1.5">
+                <label htmlFor="bilibili-online-saved" className="block text-sm">
+                  {t("bilibiliOnline.saved")}
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    id="bilibili-online-saved"
+                    className="min-w-0 flex-1"
+                    disabled={save.isPending}
+                    value={video.url}
+                    onChange={(event) => {
+                      setSelected(event.target.value);
+                      setConfirmRemove(false);
+                      resetNote();
+                      setError(undefined);
+                    }}
+                  >
+                    {videos.map((item) => (
+                      <option key={item.url} value={item.url}>
+                        {item.title} · P{new URL(item.url).searchParams.get("p") ?? "1"}
+                      </option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    className="ca-icon-btn ca-touch-44 flex-none"
+                    aria-label={t("bilibiliOnline.removeVideo")}
+                    title={t("bilibiliOnline.removeVideo")}
+                    disabled={save.isPending}
+                    onClick={() => void removeVideo()}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                {confirmRemove && (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                    <span className="min-w-0 flex-1">{t("bilibiliOnline.removeConfirm", { count: video.notes.length })}</span>
+                    <Button size="sm" variant="destructive" disabled={save.isPending} onClick={() => void removeVideo()}>
+                      {t("bilibiliOnline.remove")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
+                      {t("bilibiliOnline.cancelEdit")}
+                    </Button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
           {video && (
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => play()}>
+                <Button size="sm" variant="primary" onClick={() => play()}>
                   {video.startMs
                     ? t("bilibiliOnline.playAt", { time: formatMs(video.startMs) })
                     : t("bilibiliOnline.play")}
@@ -260,11 +325,11 @@ export function BilibiliOnlineDialog({
                   <li key={index} className="flex items-start gap-2 text-sm">
                     <Timestamp ms={item.ms} onSeek={play} className="ca-touch-44 flex-none" />
                     <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="ca-touch-44"
+                    <button
+                      type="button"
+                      className="ca-icon-btn ca-touch-44 flex-none"
                       aria-label={t("bilibiliOnline.editAt", { time: formatMs(item.ms) })}
+                      title={t("bilibiliOnline.edit")}
                       disabled={save.isPending}
                       onClick={() => {
                         setEditingIndex(index);
@@ -274,8 +339,18 @@ export function BilibiliOnlineDialog({
                         noteInput.current?.focus();
                       }}
                     >
-                      {t("bilibiliOnline.edit")}
-                    </Button>
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="ca-icon-btn ca-touch-44 flex-none"
+                      aria-label={t("bilibiliOnline.deleteAt", { time: formatMs(item.ms) })}
+                      title={t("bilibiliOnline.delete")}
+                      disabled={save.isPending}
+                      onClick={() => void removeNote(index)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>
