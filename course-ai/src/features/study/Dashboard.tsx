@@ -10,6 +10,7 @@ import {
   Check,
   Play,
   Share2,
+  NotebookPen,
 } from "lucide-react";
 import { ipc, type DueCard } from "@/lib/ipc";
 import { isWatchedThrough, readPlaybackProgress, usePlaybackRevision } from "@/lib/playback";
@@ -25,6 +26,7 @@ import { buildWeeklyReport } from "@/lib/shareCard/weekly";
 import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShareCard";
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { coarsePointer } from "@/lib/useContainerWidth";
 import { localDay as focusLocalDay, useFocusTimer } from "@/stores/focusTimer";
 import { MistakeDeck } from "./MistakeDeck";
@@ -269,6 +271,9 @@ export function Dashboard({
   const [heatmapBox, setHeatmapBox] = useState<HTMLDivElement | null>(null);
   const heatmapWeeks = useHeatmapWeeks(heatmapBox);
   const queryClient = useQueryClient();
+  // 「写进今天的日记」：今天学了多久、看了哪几讲、复习几张，写进 Obsidian 当天的日记。
+  const obsidianWritable = useObsidianWritable();
+  const writeDaily = useMutation({ mutationFn: () => ipc.obsidian.writeDailyLog(false) });
   const [reviewing, setReviewing] = useState(false);
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
   const [activeHeatDay, setActiveHeatDay] = useState(today);
@@ -520,6 +525,19 @@ export function Dashboard({
         onBack={onClose}
         backLabel={t("dashboard.back")}
         actions={
+          <>
+          {obsidianWritable && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={writeDaily.isPending}
+              onClick={() => writeDaily.mutate()}
+              title={t("dashboard.writeDailyTitle")}
+            >
+              <NotebookPen className="h-3.5 w-3.5" />
+              {writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily")}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -530,8 +548,18 @@ export function Dashboard({
             <Share2 className="h-3.5 w-3.5" />
             {shareWeekly.isPending ? t("dashboard.shareWeeklyBusy") : t("dashboard.shareWeekly")}
           </Button>
+          </>
         }
       />
+      {(writeDaily.isSuccess || writeDaily.isError) && (
+        <p role="status" className="mx-7 mt-3 flex-none text-[13px] text-[var(--text-muted)]">
+          {writeDaily.isError
+            ? t("dashboard.writeDailyFailed", { error: String(writeDaily.error) })
+            : writeDaily.data!.written
+              ? t("dashboard.writeDailyDone", { path: writeDaily.data!.path })
+              : t("dashboard.writeDailyNothing")}
+        </p>
+      )}
       {shareWeekly.isError && (
         <ErrorNote
           className="mx-7 mt-3 flex-none"
@@ -603,7 +631,7 @@ export function Dashboard({
             // 整页唯一的实色主按钮：今天该复习了。
             <button
               onClick={() => setReviewing(true)}
-              className="group flex w-full items-center gap-4 border-y border-[var(--border-faint)] py-4 text-left"
+              className="group flex w-full items-center gap-4 border-b border-[var(--border-faint)] py-4 text-left first:border-t"
             >
               <span className="min-w-0 flex-1">
                 <span className="block font-[family-name:var(--font-display)] text-[20px] font-medium leading-7 text-[var(--text-strong)]">
@@ -628,7 +656,7 @@ export function Dashboard({
             />
           ) : (
             // 没有到期卡时不摆一个点不动的禁用按钮（读屏也读不到它）：改成说明下一批什么时候来。
-            <div className="flex w-full items-center gap-3 border-y border-[var(--border-faint)] py-4">
+            <div className="flex w-full items-center gap-3 border-b border-[var(--border-faint)] py-4 first:border-t">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-[var(--text-strong)]">
                   {t("dashboard.noDueToday")}
@@ -669,7 +697,7 @@ export function Dashboard({
             >
             <section
               aria-label={t("dashboard.todayStudy")}
-              className="ca-dashboard-stat-today col-span-2 min-w-0 py-1 pr-4 min-[400px]:col-span-1"
+              className="ca-dashboard-stat-today col-span-2 min-w-0 py-1 min-[400px]:col-span-1 min-[400px]:pr-4"
             >
               <div className="flex min-h-7 items-center justify-between gap-1">
                 <span className="text-xs text-[var(--text-muted)]">{t("dashboard.todayStudy")}</span>
@@ -722,7 +750,7 @@ export function Dashboard({
 
             <section
               aria-label={t("dashboard.streak")}
-              className="ca-dashboard-stat-streak min-w-0 border-l border-[var(--border-faint)] px-4 py-1 max-[399px]:mt-3 max-[399px]:border-t max-[399px]:pt-3"
+              className="ca-dashboard-stat-streak min-w-0 border-l border-[var(--border-faint)] py-1 pl-4 max-[399px]:mt-3 max-[399px]:border-t max-[399px]:pt-3"
             >
               <div className="min-h-7 text-xs leading-7 text-[var(--text-muted)]">{t("dashboard.streak")}</div>
               <div className="ca-dashboard-stat-value mt-1 flex items-center gap-1.5">

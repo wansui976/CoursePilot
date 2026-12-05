@@ -373,4 +373,83 @@ describe("BilibiliImportDialog", () => {
 
     expect(input).toHaveFocus();
   });
+
+  it("passes Xiaoe headers and userId to probe and the download queue", async () => {
+    mockTools.probeBilibili.mockResolvedValue({
+      title: "第一讲",
+      qualities: [],
+      tracks: [],
+    });
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s" },
+    });
+    fireEvent.change(screen.getByLabelText("Cookie（可选）"), {
+      target: { value: "Cookie: a=b; c=d" },
+    });
+    fireEvent.change(screen.getByLabelText("Referer（可选）"), {
+      target: { value: "Referer: https://app.xet.citv.cn/" },
+    });
+    fireEvent.change(screen.getByLabelText("小鹅通 userId（可选）"), {
+      target: { value: "u-1" },
+    });
+    fireEvent.change(screen.getByLabelText("标题（可选）"), {
+      target: { value: "第一讲" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    await waitFor(() =>
+      expect(mockTools.probeBilibili).toHaveBeenCalledWith(
+        "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s",
+        {
+          cookie: "Cookie: a=b; c=d",
+          referer: "Referer: https://app.xet.citv.cn/",
+        },
+        "u-1",
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "下载" }));
+    await waitFor(() => expect(mockDownloads.enqueue).toHaveBeenCalled());
+    const items = mockDownloads.enqueue.mock.calls[0][1];
+    expect(items[0]).toMatchObject({
+      url: "https://app.xet.citv.cn/p/course/video/a.m3u8?sign=s",
+      title: "第一讲",
+      headers: {
+        cookie: "Cookie: a=b; c=d",
+        referer: "Referer: https://app.xet.citv.cn/",
+      },
+      userId: "u-1",
+    });
+  });
+
+  it("hides the Xiaoe advanced options for Bilibili links", () => {
+    mockTools.hasBilibiliCookies.mockResolvedValue(true);
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://b23.tv/abc" },
+    });
+
+    expect(
+      screen.queryByText("高级选项（小鹅通 / 防盗链）"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("小鹅通课程页链接：自动展开导入步骤，下一步不可点", async () => {
+    renderDialog();
+    const input = screen.getByLabelText("视频链接");
+    // 还没贴链接时只是一行可以点开的提示。
+    expect(screen.getByText("小鹅通的课怎么导入？")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "https://appabc.h5.xiaoeknow.com/p/course/video/v_123" } });
+    expect(screen.getByRole("status")).toHaveTextContent("不能直接导入");
+    expect(screen.getByText(/复制链接地址/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    // 换成 m3u8 直链：指引收起，出现高级选项。
+    fireEvent.change(input, { target: { value: "https://encrypt-k-vod.xet.tech/x/v.f230.m3u8?sign=1" } });
+    expect(screen.queryByText("小鹅通的课怎么导入？")).not.toBeInTheDocument();
+    expect(screen.getByText(/高级选项/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下一步" })).toBeEnabled();
+  });
 });

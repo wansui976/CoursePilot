@@ -27,6 +27,160 @@ pub fn lecture_cacheable_context(transcript: &str) -> String {
     )
 }
 
+/// 用户在设置里改过的任务提示词存在 settings 表里的键：JSON 对象，任务 id -> 整段任务说明。
+/// 缺失、空串、损坏的 JSON 都当作没改，用内置提示词。
+pub const PROMPT_OVERRIDES_KEY: &str = "ai_prompt_overrides";
+
+/// 设置里能改的任务提示词 id，顺序即设置页展示顺序。
+/// 出题按风格拆开：风格选择仍然有效，改某一个风格不会影响另外三个。
+pub const EDITABLE_PROMPTS: &[&str] = &[
+    "chapters",
+    "summary",
+    "notes",
+    "mindmap",
+    "highlights",
+    "quiz_recall",
+    "quiz_apply",
+    "quiz_correct",
+    "quiz_contrast",
+];
+
+/// 从设置表的 JSON 里取某个任务的自定义提示词。空串与损坏的值都当没改。
+pub fn prompt_override_from_json(raw: Option<&str>, id: &str) -> Option<String> {
+    let map: std::collections::HashMap<String, String> = serde_json::from_str(raw?).ok()?;
+    map.get(id)
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}
+
+/// 自定义提示词优先；空白或未设置时用内置文案。
+fn custom_or_default(custom: Option<&str>, default: impl FnOnce() -> String) -> String {
+    match custom.map(str::trim).filter(|text| !text.is_empty()) {
+        Some(text) => text.to_string(),
+        None => default(),
+    }
+}
+
+fn chapters_prompt() -> String {
+    "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节，覆盖从开头到结尾、不留空档。\
+     输出 JSON 数组，每项 \
+     {\"title\":不超过 14 字的精炼标题,\"summary\":一句话说明这一段具体讲了什么,\
+     \"start_ms\":整数,\"end_ms\":整数}。要求：\
+     1. 章节按时间升序排列，互不重叠；前一章的 end_ms 等于后一章的 start_ms。\
+     2. 第一章 start_ms 从视频开头附近开始，最后一章 end_ms 接近视频结尾。\
+     3. start_ms/end_ms 取自字幕里对应句子的毫秒时间，不要凭空编造。\
+     4. 标题要具体，写出该段的主题，避免「介绍」「内容」这类空泛词。"
+        .to_string()
+}
+
+fn notes_prompt() -> String {
+    concat!(
+        "写给「课后复习 + 考前速查」的人看：他没时间重看视频，要能直接拿去用。\
+         规则：\
+         1. 只写视频真讲过的。每一条都要能在讲稿里找到出处，找不到就不写；\
+            宁可整节缺失，也不要用常识补一个看起来合理的说法。\
+         2. 每条要点末尾附 [mm:ss]，取自讲稿里该内容所在行的时间，不要编造时间。\
+         3. 用「## 主题」分节，节内用「- 」列要点。要点写成可执行的动作或可判断的结论，\
+            不要写成「介绍了 X」这类目录式空话。\
+         4. 老师给的口诀、答题模板、固定表述、判分点，**逐字保留**，不要改写成同义句\
+            ——这些是拿分的东西，换个说法就废了。\
+         5. 例题只在老师完整讲了解法时才写，固定三行：题目 → 关键判断（他是怎么看出\
+            该用这个方法的）→ 答法。不要抄整道题面。\
+         6. 结尾写一节「## 速查表」，Markdown 表格，列为：考点 | 怎么判 | 怎么答。\
+            只收本视频真正讲到的考点，三到八行。\
+         7. ",
+        formula_rule!()
+    )
+    .to_string()
+}
+
+fn mindmap_prompt() -> String {
+    "把视频知识结构整理成层级脑图（Markdown 大纲）。要求：\
+     1. 用一个一级标题（# 视频主题）作根节点；二级标题（##）是主要模块，对应各章节/大主题。\
+     2. 在每个模块下用 - 列表展开具体知识点，必要时再嵌套子列表，整体保持 3-4 层。\
+     3. 每个节点用精炼短语（不超过 14 字，不要整句、不要标点结尾）。\
+     4. 只放讲稿真讲过的内容；宁可少一个分支，不要为了对称补一个。\
+     5. 最底层的叶子节点（具体知识点）末尾空一格附 [mm:ss]，照抄讲稿里讲到这一点那一行行首的时间，\
+        便于点击跳转；标题节点不加时间，找不到对应行就不加，不要编造。"
+        .to_string()
+}
+
+fn highlights_prompt() -> String {
+    "找出这节课里的「水分段」，输出 JSON 数组，每项 {\"start\":\"mm:ss\",\"end\":\"mm:ss\",\
+     \"kind\":类型,\"level\":1到3,\"reason\":\"不超过 12 字的理由\"}。要求：\
+     1. kind 只能是：admin（课务通知、点名、布置作业）、chitchat（闲聊、离题故事）、\
+        repeat（把刚讲过的内容原样再讲一遍）、filler（长段过渡、口头禅、等待、调试设备）、offtopic（与本课主题无关的展开）。\
+     2. 绝对不要标：定义、公式与推导、第一次出现的例子、结论与总结、易错点提醒、老师强调「这里要考」的地方。\
+     3. level：1 = 很确定可以跳；2 = 大概率可以；3 = 可能可以（例如同一知识点的第二个类似例子）。\
+     4. start / end 照抄讲稿里该段第一行与最后一行行首的时间，不要编造；每段至少 10 秒。\
+     5. 宁可少标，不要错标；整节课都很紧凑就输出 []。"
+        .to_string()
+}
+
+fn summary_prompt() -> String {
+    concat!(
+        "为这段课程视频写一份整体摘要，帮助学习者快速把握全貌。结构：\
+         先用 2-3 句话概括视频主旨与讲了什么（一段文字，写清主题和落点）；\
+         再用 ## 核心要点 列出 4-8 条最重要的知识点，每条一行短句、用名词性短语写清「讲了什么/结论是什么」，\
+         并在每条末尾附上该要点对应的 [mm:ss] 时间戳（照抄字幕里那一行行首的时间，便于点击跳转）。\
+         只讲内容本身，紧扣字幕、不展开无关知识，不要寒暄。",
+        formula_rule!()
+    )
+    .to_string()
+}
+
+/// 出题输出格式与校验要求。自定义风格提示词时仍要原样保留这一部分，
+/// 否则解析不出题目。
+fn quiz_output_rules() -> String {
+    format!(
+        "输出 JSON 数组，每项字段：\
+         type（single 单选 | multi 多选 | judge 判断 | correct 找错改错 | short 简答）、stem 题干、\
+         options（只有 single / multi 有，字符串数组）、\
+         answer（single 为选项原文字符串，multi 为选项原文数组，judge 为 true 或 false，correct / short 为一段文字）、\
+         option_notes（只有 single / multi 有，与 options 一一对应，每项一句：对的为什么对，错的错在哪、对应哪种误解）、\
+         key_points（只有 correct / short 有，1-3 条判分要点）、\
+         explanation（一句话，指出依据在讲稿的哪个说法上；不要复述题干，不要展开教学）、\
+         ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）。\n\
+         要求：\
+         1. 每道题的答案都必须能从讲稿推出来；讲稿依据不了的题不要出。\
+         2. 干扰项要「像真的」：是学这部分时真会产生的误解或易混点（可以不是老师原话，但讲稿内容要能判它错）；\
+            和正确项长短、句式、专业程度相近；不要用「以上都对 / 以上都不对」，不要只有错误项带「一定、总是、从不」这类绝对词；\
+            正确项的位置要分散。造不出像样干扰项的考点，改出判断题或跳过——不要编一眼能排除的选项凑数。\
+         3. single 至少 4 个选项；multi 有 2 个及以上正确项；judge、correct、short 不要给 options。\
+         4. answer 必须与 options 完全一致（用选项原文，不要用字母 A/B/C）。\
+         5. 题干、选项、解析里的{formula}JSON 字符串里的反斜杠要写成两个（\\\\）。",
+        formula = formula_rule!(),
+    )
+}
+
+fn quiz_prompt(style: &str) -> String {
+    format!("{}\n\n{}", quiz_style_rules(style), quiz_output_rules())
+}
+
+/// 某个设置项 id 对应的内置提示词；未知 id 返回 None。
+pub fn default_prompt(id: &str) -> Option<String> {
+    match id {
+        "chapters" => Some(chapters_prompt()),
+        "summary" => Some(summary_prompt()),
+        "notes" => Some(notes_prompt()),
+        "mindmap" => Some(mindmap_prompt()),
+        "highlights" => Some(highlights_prompt()),
+        "quiz_recall" => Some(quiz_prompt("recall")),
+        "quiz_apply" => Some(quiz_prompt("apply")),
+        "quiz_correct" => Some(quiz_prompt("correct")),
+        "quiz_contrast" => Some(quiz_prompt("contrast")),
+        _ => None,
+    }
+}
+
+/// 设置页要展示的全部默认提示词。
+pub fn editable_prompt_templates() -> Vec<(&'static str, String)> {
+    EDITABLE_PROMPTS
+        .iter()
+        .filter_map(|id| default_prompt(id).map(|prompt| (*id, prompt)))
+        .collect()
+}
+
 fn base(
     label: &'static str,
     model: &str,
@@ -45,47 +199,23 @@ fn base(
     }
 }
 
-pub fn chapters_request(model: &str, transcript: &str) -> ChatRequest {
+pub fn chapters_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "chapters",
         model,
         "你是课程结构分析助手。只输出 JSON 数组，不要任何解释或代码围栏。",
         transcript,
-        "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节，覆盖从开头到结尾、不留空档。\
-         输出 JSON 数组，每项 \
-         {\"title\":不超过 14 字的精炼标题,\"summary\":一句话说明这一段具体讲了什么,\
-         \"start_ms\":整数,\"end_ms\":整数}。要求：\
-         1. 章节按时间升序排列，互不重叠；前一章的 end_ms 等于后一章的 start_ms。\
-         2. 第一章 start_ms 从视频开头附近开始，最后一章 end_ms 接近视频结尾。\
-         3. start_ms/end_ms 取自字幕里对应句子的毫秒时间，不要凭空编造。\
-         4. 标题要具体，写出该段的主题，避免「介绍」「内容」这类空泛词。",
+        &custom_or_default(custom, chapters_prompt),
     )
 }
 
-pub fn notes_request(model: &str, transcript: &str) -> ChatRequest {
+pub fn notes_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "notes",
         model,
-        concat!(
-            "你是应试类网课的笔记助手。输出 Markdown，不要代码围栏。\
-         写给「课后复习 + 考前速查」的人看：他没时间重看视频，要能直接拿去用。\
-         规则：\
-         1. 只写视频真讲过的。每一条都要能在讲稿里找到出处，找不到就不写；\
-            宁可整节缺失，也不要用常识补一个看起来合理的说法。\
-         2. 每条要点末尾附 [mm:ss]，取自讲稿里该内容所在行的时间，不要编造时间。\
-         3. 用「## 主题」分节，节内用「- 」列要点。要点写成可执行的动作或可判断的结论，\
-            不要写成「介绍了 X」这类目录式空话。\
-         4. 老师给的口诀、答题模板、固定表述、判分点，**逐字保留**，不要改写成同义句\
-            ——这些是拿分的东西，换个说法就废了。\
-         5. 例题只在老师完整讲了解法时才写，固定三行：题目 → 关键判断（他是怎么看出\
-            该用这个方法的）→ 答法。不要抄整道题面。\
-         6. 结尾写一节「## 速查表」，Markdown 表格，列为：考点 | 怎么判 | 怎么答。\
-            只收本视频真正讲到的考点，三到八行。\
-         7. ",
-            formula_rule!()
-        ),
+        "你是应试类网课的笔记助手。输出 Markdown，不要代码围栏。",
         transcript,
-        "根据讲稿写笔记。",
+        &custom_or_default(custom, notes_prompt),
     )
 }
 
@@ -142,7 +272,14 @@ fn quiz_style_rules(style: &str) -> &'static str {
 }
 
 /// 出题。`style` 见 [`quiz_style_rules`]；`extra` 是用户写的出题要求（全局 + 本课程），可为空。
-pub fn quiz_request(model: &str, transcript: &str, style: &str, extra: &str) -> ChatRequest {
+/// `custom` 是设置里改过的整段任务说明（含输出格式），为空时按风格用内置文案。
+pub fn quiz_request(
+    model: &str,
+    transcript: &str,
+    style: &str,
+    extra: &str,
+    custom: Option<&str>,
+) -> ChatRequest {
     let extra = extra.trim();
     let extra = if extra.is_empty() {
         String::new()
@@ -152,25 +289,8 @@ pub fn quiz_request(model: &str, transcript: &str, style: &str, extra: &str) -> 
         )
     };
     let user = format!(
-        "{style_rules}\n\n\
-         输出 JSON 数组，每项字段：\
-         type（single 单选 | multi 多选 | judge 判断 | correct 找错改错 | short 简答）、stem 题干、\
-         options（只有 single / multi 有，字符串数组）、\
-         answer（single 为选项原文字符串，multi 为选项原文数组，judge 为 true 或 false，correct / short 为一段文字）、\
-         option_notes（只有 single / multi 有，与 options 一一对应，每项一句：对的为什么对，错的错在哪、对应哪种误解）、\
-         key_points（只有 correct / short 有，1-3 条判分要点）、\
-         explanation（一句话，指出依据在讲稿的哪个说法上；不要复述题干，不要展开教学）、\
-         ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）。\n\
-         要求：\
-         1. 每道题的答案都必须能从讲稿推出来；讲稿依据不了的题不要出。\
-         2. 干扰项要「像真的」：是学这部分时真会产生的误解或易混点（可以不是老师原话，但讲稿内容要能判它错）；\
-            和正确项长短、句式、专业程度相近；不要用「以上都对 / 以上都不对」，不要只有错误项带「一定、总是、从不」这类绝对词；\
-            正确项的位置要分散。造不出像样干扰项的考点，改出判断题或跳过——不要编一眼能排除的选项凑数。\
-         3. single 至少 4 个选项；multi 有 2 个及以上正确项；judge、correct、short 不要给 options。\
-         4. answer 必须与 options 完全一致（用选项原文，不要用字母 A/B/C）。\
-         5. 题干、选项、解析里的{formula}JSON 字符串里的反斜杠要写成两个（\\\\）。{extra}",
-        style_rules = quiz_style_rules(style),
-        formula = formula_rule!(),
+        "{}{extra}",
+        custom_or_default(custom, || quiz_prompt(style))
     );
     base(
         "quiz",
@@ -229,55 +349,35 @@ pub fn quiz_grade_request(
     }
 }
 
-pub fn mindmap_request(model: &str, transcript: &str) -> ChatRequest {
+pub fn mindmap_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "mindmap",
         model,
         "你是脑图助手。只输出 Markmap 兼容的 Markdown（多级 # 标题 + - 列表），不要代码围栏。",
         transcript,
-        "把视频知识结构整理成层级脑图（Markdown 大纲）。要求：\
-         1. 用一个一级标题（# 视频主题）作根节点；二级标题（##）是主要模块，对应各章节/大主题。\
-         2. 在每个模块下用 - 列表展开具体知识点，必要时再嵌套子列表，整体保持 3-4 层。\
-         3. 每个节点用精炼短语（不超过 14 字，不要整句、不要标点结尾）。\
-         4. 只放讲稿真讲过的内容；宁可少一个分支，不要为了对称补一个。\
-         5. 最底层的叶子节点（具体知识点）末尾空一格附 [mm:ss]，照抄讲稿里讲到这一点那一行行首的时间，\
-            便于点击跳转；标题节点不加时间，找不到对应行就不加，不要编造。",
+        &custom_or_default(custom, mindmap_prompt),
     )
 }
 
 /// 精华压缩版：标出可以快放 / 跳过的段落。宁可漏标，不可错标——标错一段讲解，
 /// 用户就会在不知情的情况下漏掉真正要学的内容。
-pub fn highlights_request(model: &str, transcript: &str) -> ChatRequest {
+pub fn highlights_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "highlights",
         model,
         "你是课程剪辑助手，帮学习者找出一节课里可以快放或跳过、又不影响学懂的段落。只输出 JSON 数组，不要代码围栏。",
         transcript,
-        "找出这节课里的「水分段」，输出 JSON 数组，每项 {\"start\":\"mm:ss\",\"end\":\"mm:ss\",\
-         \"kind\":类型,\"level\":1到3,\"reason\":\"不超过 12 字的理由\"}。要求：\
-         1. kind 只能是：admin（课务通知、点名、布置作业）、chitchat（闲聊、离题故事）、\
-            repeat（把刚讲过的内容原样再讲一遍）、filler（长段过渡、口头禅、等待、调试设备）、offtopic（与本课主题无关的展开）。\
-         2. 绝对不要标：定义、公式与推导、第一次出现的例子、结论与总结、易错点提醒、老师强调「这里要考」的地方。\
-         3. level：1 = 很确定可以跳；2 = 大概率可以；3 = 可能可以（例如同一知识点的第二个类似例子）。\
-         4. start / end 照抄讲稿里该段第一行与最后一行行首的时间，不要编造；每段至少 10 秒。\
-         5. 宁可少标，不要错标；整节课都很紧凑就输出 []。",
+        &custom_or_default(custom, highlights_prompt),
     )
 }
 
-pub fn summary_request(model: &str, transcript: &str) -> ChatRequest {
+pub fn summary_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     base(
         "summary",
         model,
         "你是课程摘要助手。输出简洁的 Markdown，不要代码围栏。",
         transcript,
-        concat!(
-            "为这段课程视频写一份整体摘要，帮助学习者快速把握全貌。结构：\
-         先用 2-3 句话概括视频主旨与讲了什么（一段文字，写清主题和落点）；\
-         再用 ## 核心要点 列出 4-8 条最重要的知识点，每条一行短句、用名词性短语写清「讲了什么/结论是什么」，\
-         并在每条末尾附上该要点对应的 [mm:ss] 时间戳（照抄字幕里那一行行首的时间，便于点击跳转）。\
-         只讲内容本身，紧扣字幕、不展开无关知识，不要寒暄。",
-            formula_rule!()
-        ),
+        &custom_or_default(custom, summary_prompt),
     )
 }
 
@@ -422,11 +522,11 @@ mod tests {
     fn all_prompts_embed_transcript_as_cacheable() {
         let t = "[00:01] hello";
         for req in [
-            chapters_request("m", t),
-            notes_request("m", t),
-            quiz_request("m", t, "recall", ""),
-            mindmap_request("m", t),
-            summary_request("m", t),
+            chapters_request("m", t, None),
+            notes_request("m", t, None),
+            quiz_request("m", t, "recall", "", None),
+            mindmap_request("m", t, None),
+            summary_request("m", t, None),
         ] {
             assert!(req.cacheable_context.as_ref().unwrap().contains("hello"));
             assert_eq!(req.model, "m");
@@ -436,26 +536,27 @@ mod tests {
 
     #[test]
     fn notes_prompt_lets_content_decide_the_structure() {
-        let req = notes_request("m", "[00:01] 概括对策题");
-        let system = req.system.unwrap();
+        let req = notes_request("m", "[00:01] 概括对策题", None);
+        // 详细规则放在任务说明里（设置里能改的是这一段），系统提示只留角色与输出格式。
+        let user = &req.messages[0].content;
 
         // 关键约束：有依据才写、原话逐字保留、结尾速查表。
         for required in ["找不到就不写", "逐字保留", "速查表", "[mm:ss]"] {
             assert!(
-                system.contains(required),
+                user.contains(required),
                 "notes prompt should mention {required}"
             );
         }
         // 原来有七个固定小节（题型定位/审题方法/方法论/答案示范…）。硬结构会逼着模型
         // 在字幕没讲的地方编一个填满——这与「找不到就不写」是互相拉扯的，已去掉。
         for gone in ["题型定位", "审题方法", "答案示范", "AI生成的图文笔记"] {
-            assert!(!system.contains(gone), "不该再要求固定小节 {gone}");
+            assert!(!user.contains(gone), "不该再要求固定小节 {gone}");
         }
     }
 
     #[test]
     fn quiz_prompt_would_rather_skip_than_pad() {
-        let req = quiz_request("m", "[00:01] 讲了两个易混概念", "recall", "");
+        let req = quiz_request("m", "[00:01] 讲了两个易混概念", "recall", "", None);
         let user = &req.messages[0].content;
         // 造不出像样的干扰项就降级或跳过，不要为了凑题数编一眼能排除的选项。
         assert!(user.contains("一眼能排除"));
@@ -469,13 +570,13 @@ mod tests {
 
     #[test]
     fn quiz_styles_and_user_rules_reach_the_prompt() {
-        let apply = quiz_request("m", "t", "apply", "");
+        let apply = quiz_request("m", "t", "apply", "", None);
         assert!(apply.messages[0].content.contains("课上没出现过的新情境"));
-        let fix = quiz_request("m", "t", "correct", "");
+        let fix = quiz_request("m", "t", "correct", "", None);
         assert!(fix.messages[0].content.contains("只含一处错误"));
-        let contrast = quiz_request("m", "t", "contrast", "");
+        let contrast = quiz_request("m", "t", "contrast", "", None);
         assert!(contrast.messages[0].content.contains("易混辨析"));
-        let custom = quiz_request("m", "t", "recall", "多出计算题\n按考研真题风格");
+        let custom = quiz_request("m", "t", "recall", "多出计算题\n按考研真题风格", None);
         let user = &custom.messages[0].content;
         assert!(user.contains("用户的出题要求"));
         assert!(user.contains("多出计算题"));
@@ -484,7 +585,7 @@ mod tests {
 
     #[test]
     fn highlights_prompt_never_marks_core_content_and_prefers_missing_to_wrong() {
-        let req = highlights_request("m", "[00:01] 主题");
+        let req = highlights_request("m", "[00:01] 主题", None);
         let user = &req.messages[0].content;
         assert!(user.contains("绝对不要标"));
         assert!(user.contains("宁可少标"));
@@ -494,13 +595,59 @@ mod tests {
 
     #[test]
     fn mindmap_prompt_caps_node_length_and_budget() {
-        let req = mindmap_request("m", "[00:01] 主题");
+        let req = mindmap_request("m", "[00:01] 主题", None);
         let user = &req.messages[0].content;
         assert!(user.contains("不超过 14 字"));
         assert!(user.contains("不要为了对称补一个"));
         // 叶子节点带时间戳，界面才能点节点跳回视频；时间只能照抄讲稿行首。
         assert!(user.contains("[mm:ss]"));
         assert!(user.contains("不要编造"));
+    }
+
+    #[test]
+    fn every_generation_task_has_a_default_prompt_that_users_can_reset_to() {
+        let templates = editable_prompt_templates();
+        assert_eq!(templates.len(), EDITABLE_PROMPTS.len());
+        for (id, prompt) in &templates {
+            assert!(!prompt.trim().is_empty(), "{id}");
+            assert_eq!(default_prompt(id).as_deref(), Some(prompt.as_str()));
+        }
+        assert!(default_prompt("unknown").is_none());
+    }
+
+    #[test]
+    fn a_custom_prompt_replaces_the_default_but_keeps_the_shared_context() {
+        let req = mindmap_request("m", "[00:01] 主题", Some("按 5 层展开，节点不超过 8 字"));
+        let user = &req.messages[0].content;
+        assert!(user.contains("按 5 层展开"));
+        assert!(!user.contains("不超过 14 字"), "默认要求应被整段替换");
+        assert!(req.cacheable_context.unwrap().contains("主题"));
+    }
+
+    #[test]
+    fn blank_or_broken_prompt_overrides_fall_back_to_defaults() {
+        assert_eq!(prompt_override_from_json(None, "mindmap"), None);
+        assert_eq!(prompt_override_from_json(Some("not json"), "mindmap"), None);
+        assert_eq!(
+            prompt_override_from_json(Some(r#"{"mindmap":"   "}"#), "mindmap"),
+            None
+        );
+        assert_eq!(
+            prompt_override_from_json(Some(r#"{"mindmap":"  自定义脑图  "}"#), "mindmap"),
+            Some("自定义脑图".into())
+        );
+        // 只有空白字符的自定义也回退到内置文案。
+        let req = summary_request("m", "t", Some("  "));
+        assert_eq!(req.messages[0].content, summary_prompt());
+    }
+
+    #[test]
+    fn a_custom_quiz_prompt_keeps_the_user_rules_and_skips_style_rules() {
+        let req = quiz_request("m", "t", "apply", "多出计算题", Some("围绕公式推导出题"));
+        let user = &req.messages[0].content;
+        assert!(user.starts_with("围绕公式推导出题"));
+        assert!(!user.contains("课上没出现过的新情境"));
+        assert!(user.contains("多出计算题"));
     }
 
     #[test]
@@ -557,12 +704,12 @@ mod tests {
 
     #[test]
     fn study_material_prompts_ask_for_latex_formulas() {
-        let notes = notes_request("m", "t");
-        let quiz = quiz_request("m", "t", "recall", "");
-        let summary = summary_request("m", "t");
+        let notes = notes_request("m", "t", None);
+        let quiz = quiz_request("m", "t", "recall", "", None);
+        let summary = summary_request("m", "t", None);
         let snippet = note_snippet_request("m", "topic", "points");
         for text in [
-            notes.system.as_deref().unwrap(),
+            notes.messages[0].content.as_str(),
             quiz.messages[0].content.as_str(),
             summary.messages[0].content.as_str(),
             snippet.system.as_deref().unwrap(),

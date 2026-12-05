@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { ObsidianSyncNotice } from "./notes/ObsidianSyncNotice";
+import type { ObsidianSendResult } from "@/lib/ipc/obsidian";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -23,6 +25,7 @@ import { noteContentToDoc } from "./notes/noteVersionContent";
 import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
 import { renderNotesCard } from "@/lib/shareCard/render";
 import { ipc } from "@/lib/ipc";
+import { useObsidianAccess } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { countWords, readingMinutes } from "@/lib/wordCount";
 import { NOTE_TEMPLATES, templateMarkdown, type NoteTemplate } from "@/lib/noteTemplates";
@@ -47,7 +50,7 @@ import { insertNoteStamp } from "./notes/insertNoteStamp";
 import { NotesToolbar } from "./notes/NotesToolbar";
 import { TimestampToggle } from "./TimestampToggle";
 import { useTimestampPrefs } from "@/stores/timestampPrefs";
-import { useNotePaper } from "@/stores/notePaper";
+import { loadHandFont, useNotePaper } from "@/stores/notePaper";
 import {
   notesCoordinator,
   type NotesSaveStatus,
@@ -107,6 +110,10 @@ const RESTORE_PIN_MS = 2500;
 export function NotesPanel({ videoId }: { videoId: string }) {
   const { t } = useTranslation();
   const notePaper = useNotePaper((state) => state.paper);
+  const noteFont = useNotePaper((state) => state.font);
+  useEffect(() => {
+    if (noteFont === "hand") void loadHandFont();
+  }, [noteFont]);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const showTimestamps = useTimestampPrefs((s) => s.showTimestamps);
   const qc = useQueryClient();
@@ -305,6 +312,8 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   });
 
   editorRef.current = editor;
+  /** 哪一讲的笔记已经装进编辑器（和 Obsidian 比对要等装好，否则拿到的是空文档）。 */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -331,6 +340,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       loadDocument(editor, content);
       lastTextLengthRef.current = docTextLength(editor);
       setDropAlert(false);
+      setLoadedFor(videoId);
     };
     // 卸载刷盘失败或助手追加失败时，协调器里的草稿比数据库查询更新，必须优先恢复。
     const recoverableDraft = notesCoordinator.getDraft(videoId);
@@ -515,7 +525,45 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   }
 
   const shareLabels = useShareCardLabels();
+  const obsidian = useObsidianAccess();
+  // 「发送到 Obsidian」：送的是此刻编辑器里的内容；送完说清楚是新建还是更新了哪篇。
+  const sendToObsidian: ExportItem = {
+    label: t("export.sendToObsidian"),
+    run: async () => {
+      if (!editor || editor.isDestroyed) throw new Error(t("notes.editorUnavailable"));
+      const result = await ipc.obsidian.sendNotes(videoId, tiptapToMarkdown(editor.getJSON()));
+      return JSON.stringify(result);
+    },
+    doneMessage: (raw) => {
+      const result = JSON.parse(raw) as ObsidianSendResult;
+      let text = t(result.created ? "export.obsidianCreated" : "export.obsidianUpdated", {
+        path: result.path,
+      });
+      if (result.attachments || result.slides) {
+        text += t("export.obsidianAttachments", { images: result.attachments ?? 0, slides: result.slides ?? 0 });
+      }
+      if (result.images_dropped) text += t("export.obsidianImagesDropped");
+      if (result.needs_vault) text += t("export.obsidianNeedsVault");
+      return text;
+    },
+  };
+  // 「从 Obsidian 导入复习卡」：读这一讲那篇里的 问题::答案，加进复习（同一题面不重复）。
+  const importCardsFromObsidian: ExportItem = {
+    label: t("export.importObsidianCards"),
+    run: async () => JSON.stringify(await ipc.obsidian.importCards(videoId)),
+    doneMessage: (raw) => {
+      const result = JSON.parse(raw) as { path: string; added: number; skipped: number };
+      void qc.invalidateQueries({ queryKey: qk.srs.countDue() });
+      return t("export.obsidianCardsImported", {
+        path: result.path,
+        added: result.added,
+        skipped: result.skipped,
+      });
+    },
+  };
   const exportItems: ExportItem[] = [
+    ...(obsidian.writable ? [sendToObsidian] : []),
+    ...(obsidian.enabled ? [importCardsFromObsidian] : []),
     {
       label: "Markdown",
       run: () => {
@@ -764,12 +812,14 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 </div>
               </div>
             )}
+            {obsidian.enabled && <ObsidianSyncNotice videoId={videoId} editor={editor} ready={loadedFor === videoId} />}
             {/* 纸张（横线、方格……）画在这层上：它随内容一起变高，格子跟着滚动。 */}
             <NoteTabs editor={editor} scrollRef={scrollerRef} />
             <div
               ref={sheetRef}
               className="ca-paper-sheet"
               data-paper={notePaper}
+              data-font={noteFont}
               data-annotated={annotationCount > 0 ? "" : undefined}
             >
               <EditorContent editor={editor} />

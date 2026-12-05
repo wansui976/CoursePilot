@@ -519,7 +519,92 @@ export type AssistantAction =
       front: string;
       back: string;
       at_ms?: number | null;
+    }
+  /** 提案：修改 Obsidian 笔记。用户确认才由前端调写入命令，后端会再校验版本。 */
+  | {
+      kind: "propose_obsidian_edit";
+      path: string;
+      heading?: string | null;
+      operation: "create" | "replace" | "append" | "prepend";
+      content: string;
+      base_hash?: string | null;
+      vault_name: string;
+      /** 改之前这一节的原文（新建时为空），确认卡画「改前 / 改后」用。 */
+      previous?: string | null;
     };
+
+/** Obsidian MCP 预设。 */
+export type ObsidianPreset = "local_rest_api" | "cyanheads" | "custom";
+
+export interface ObsidianConfig {
+  enabled: boolean;
+  preset: ObsidianPreset;
+  transport: string;
+  url: string;
+  write_enabled: boolean;
+  write_path_prefix: string;
+  tls_skip_verify: boolean;
+  allow_custom_host: boolean;
+  /** 新建笔记的路径模板：{course} {lecture} {title} {date}。 */
+  note_path_template: string;
+  /** 课程问答时参考用户自己的笔记（会发给大模型服务，默认关）。 */
+  use_in_answers?: boolean;
+  /** 每天把学习记录写进 Obsidian 日记。 */
+  daily_log_enabled?: boolean;
+  /** 日记路径模板，只认 {date}。 */
+  daily_note_template?: string;
+  /** vault 在本机的文件夹（绝对路径）。填了才能把图片、课件页当附件带过去、导出白板。 */
+  vault_dir?: string;
+  /** 附件放在 vault 里的哪个目录（相对路径）。 */
+  attachment_dir?: string;
+}
+
+export interface ObsidianConfigView extends ObsidianConfig {
+  /** 只回布尔；API Key 本身永远不回传前端。 */
+  has_token: boolean;
+}
+
+export interface ObsidianCapabilities {
+  search: boolean;
+  read: boolean;
+  list: boolean;
+  create: boolean;
+  update_section: boolean;
+  server: string;
+  tool_count: number;
+}
+
+export interface ObsidianTestResult {
+  ok: boolean;
+  server: string;
+  tool_count: number;
+  capabilities: ObsidianCapabilities;
+  latency_ms: number;
+  error?: string | null;
+}
+
+export interface ObsidianApplyResult {
+  path: string;
+  operation: string;
+  heading?: string | null;
+  message: string;
+  /** 改小节后可以撤销；新建没有（不能删笔记）。 */
+  undo?: ObsidianUndo | null;
+}
+
+/** Obsidian 现在连得上吗（设置页顶上的状态行）。 */
+export type ObsidianStatus =
+  | { state: "disabled" }
+  | { state: "online"; server: string }
+  | { state: "offline"; message: string };
+
+/** 撤销一次小节修改：改前这一节的全文，以及写完后整篇的指纹（期间又被改过就不撤）。 */
+export interface ObsidianUndo {
+  path: string;
+  heading: string;
+  previous: string;
+  after_hash: string;
+}
 
 export type AgentStopReason =
   | "completed"

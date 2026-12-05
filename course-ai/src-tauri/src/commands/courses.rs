@@ -17,6 +17,8 @@ pub struct AppState {
     pub task_cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// 串行化 CloudKit 生命周期切换，避免 stop/start 交错复活原生引擎。
     pub sync_transition: Arc<tokio::sync::Mutex<()>>,
+    /// Obsidian MCP 连接缓存（仅桌面端真正建连；移动端返回不支持）。
+    pub obsidian: Arc<crate::obsidian::ObsidianManager>,
 }
 
 impl AppState {
@@ -25,6 +27,7 @@ impl AppState {
             db,
             task_cancels: Arc::new(Mutex::new(HashMap::new())),
             sync_transition: Arc::new(tokio::sync::Mutex::new(())),
+            obsidian: Arc::new(crate::obsidian::ObsidianManager::default()),
         }
     }
 

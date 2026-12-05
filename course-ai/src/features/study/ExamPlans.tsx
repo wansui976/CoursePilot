@@ -9,6 +9,7 @@ import { displayTitle } from "@/lib/videoTitle";
 import { humanizeError } from "@/lib/errors";
 import {
   EXAM_PLANS_KEY,
+  EXAM_PLANS_QUERY,
   parseExamPlans,
   planExam,
   type ExamDailyPlan,
@@ -18,8 +19,6 @@ import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
-
-const EXAM_PLANS_QUERY = ["exam-plans"] as const;
 
 /**
  * 学习面板上的「考试倒数」：每门设了考试日的课一行——还有几天、今天该看哪几讲、

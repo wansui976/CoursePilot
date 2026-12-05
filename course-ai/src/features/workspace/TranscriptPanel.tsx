@@ -31,6 +31,7 @@ import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { formatMs } from "@/lib/time";
 import { usePlayer } from "@/stores/player";
 import { useInlineAsk } from "@/stores/inlineAsk";
+import { useObsidianWritable } from "@/lib/useObsidian";
 import { usePlaybackTools } from "@/stores/playbackTools";
 import { MIN_LOOP_MS } from "@/lib/abLoop";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
@@ -690,6 +691,15 @@ export function TranscriptPanel({
   });
 
   // 摘到笔记：选中的文字作为引用追加到笔记末尾，带上所在句的时间戳（点它跳回原处）。
+  // 「存到 Obsidian」：这一句（带回到视频那一秒的链接）追加到这一讲那篇的「摘录」一节。
+  const obsidianWritable = useObsidianWritable();
+  const clipToObsidian = useMutation({
+    mutationFn: (vars: { text: string; startMs: number | null }) =>
+      ipc.obsidian.saveClip(videoId, vars.text, vars.startMs),
+    onSuccess: (result) => showNotice(t("transcript.savedToObsidian", { path: result.path })),
+    onError: (error) => showNotice(t("transcript.saveToObsidianFailed", { error: String(error) })),
+  });
+
   const quoteToNotes = useMutation({
     mutationFn: (vars: { text: string; startMs: number | null }) =>
       notesCoordinator.appendAnswer(
@@ -1139,6 +1149,19 @@ export function TranscriptPanel({
           >
             {t("transcript.quoteToNotes")}
           </Button>
+          {obsidianWritable && (
+            <Button
+              type="button"
+              size="sm"
+              className="shadow-[var(--shadow-pop)]"
+              onClick={() => {
+                clipToObsidian.mutate({ text: askAnchor.text, startMs: askAnchor.startMs });
+                closeAskAnchor();
+              }}
+            >
+              {t("transcript.saveToObsidian")}
+            </Button>
+          )}
           {askAnchor.loop && (
             <Button
               type="button"

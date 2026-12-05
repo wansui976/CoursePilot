@@ -264,6 +264,8 @@ pub async fn cmd_import_bilibili(
     max_height: Option<u32>,
     sub_lang: Option<String>,
     subtitle_autocorrect: Option<bool>,
+    headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
+    user_id: Option<String>,
     request_id: Option<String>,
 ) -> AppResult<Video> {
     crate::downloads::download_and_wait(
@@ -275,6 +277,8 @@ pub async fn cmd_import_bilibili(
             max_height,
             sub_lang,
             subtitle_autocorrect,
+            headers,
+            user_id,
             auto_process: Some(false),
         },
         request_id.map(|id| format!("url-import:{id}")),
@@ -400,9 +404,12 @@ pub async fn import_url_with(
     state: &AppState,
     course_id: String,
     url: String,
+    title: String,
     max_height: Option<u32>,
     sub_lang: Option<String>,
     subtitle_autocorrect: Option<bool>,
+    headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
+    user_id: Option<String>,
     staging: Option<PathBuf>,
     on_event: &(dyn Fn(download::DownloadEvent) + Send + Sync),
     begin_import: &(dyn Fn() -> bool + Send + Sync),
@@ -444,39 +451,63 @@ pub async fn import_url_with(
             .fetch_optional(&state.db.pool)
             .await?
             .ok_or_else(|| AppError::NotFound(format!("course {course_id}")))?;
-    let cookies = if download::is_bilibili_url(&url) {
-        get_setting(&state.db, "bilibili_cookies").await?
-    } else {
-        None
-    };
     let out_dir = course_download_dir(&app, &course_id, &root_path)?;
     let staging = download_staging(staging, &out_dir);
-    let result = download::download(
-        &url,
-        &out_dir,
-        &staging,
-        cookies.as_deref(),
-        max_height,
-        sub_lang.as_deref(),
-        on_event,
-        begin_import,
-    )
-    .await?;
+    let use_xiaoe = crate::pipeline::xiaoe::should_use(&url, headers.as_ref(), user_id.as_deref());
+    let result = if use_xiaoe {
+        crate::pipeline::xiaoe::download(
+            &url,
+            &out_dir,
+            &staging,
+            headers.as_ref(),
+            user_id.as_deref(),
+            &title,
+            on_event,
+            begin_import,
+        )
+        .await?
+    } else {
+        if crate::pipeline::xiaoe::is_page_url(&url) {
+            return Err(crate::pipeline::xiaoe::page_link_error());
+        }
+        let cookies = if download::is_bilibili_url(&url) {
+            get_setting(&state.db, "bilibili_cookies").await?
+        } else {
+            None
+        };
+        download::download(
+            &url,
+            &out_dir,
+            &staging,
+            cookies.as_deref(),
+            max_height,
+            sub_lang.as_deref(),
+            on_event,
+            begin_import,
+        )
+        .await?
+    };
     let mut video = add_local_video(&state.db, &course_id, result.video, None).await?;
     let source_type = if download::is_bilibili_url(&url) {
         "bilibili"
     } else {
         "url"
     };
+    // 小鹅通直链的签名 / uid 会随时间失效，也不该跟着多设备同步出去。
+    let source_uri = if use_xiaoe {
+        crate::pipeline::xiaoe::redacted_url(&url)
+    } else {
+        url.clone()
+    };
     // app_owned_file：这份文件是应用在这台设备上下载的，永久删除时可以一并删掉。
     sqlx::query("UPDATE videos SET source_type=?, source_uri=?, app_owned_file=1 WHERE id=?")
         .bind(source_type)
-        .bind(&url)
+        .bind(&source_uri)
         .bind(&video.id)
         .execute(&state.db.pool)
         .await?;
     video.source_type = source_type.into();
-    video.source_uri = Some(url);
+    video.source_uri = Some(source_uri);
     // 请求了字幕却没拿到：记下原因，文稿页说明文稿是语音识别生成的。
     if let Some(reason) = result.subtitle_missing {
         sqlx::query("UPDATE videos SET subtitle_missing=? WHERE id=?")
@@ -515,7 +546,15 @@ pub async fn import_url_with(
 pub async fn cmd_probe_bilibili(
     state: State<'_, AppState>,
     url: String,
+    headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
+    user_id: Option<String>,
 ) -> AppResult<download::ProbeResult> {
+    if crate::pipeline::xiaoe::should_use(&url, headers.as_ref(), user_id.as_deref()) {
+        return crate::pipeline::xiaoe::probe(&url, headers.as_ref()).await;
+    }
+    if crate::pipeline::xiaoe::is_page_url(&url) {
+        return Err(crate::pipeline::xiaoe::page_link_error());
+    }
     let cookies = if download::is_bilibili_url(&url) {
         get_setting(&state.db, "bilibili_cookies").await?
     } else {

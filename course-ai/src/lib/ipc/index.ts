@@ -28,6 +28,7 @@ export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
 export type { AssistantSkill, AssistantSkillRef } from "./assistant";
 import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
+import { obsidian } from "./obsidian";
 
 export * from "./types";
 
@@ -68,5 +69,6 @@ export const ipc = {
   tools,
   danmaku,
   downloads,
+  obsidian,
   chaoxing,
 };

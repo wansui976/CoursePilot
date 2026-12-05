@@ -9,6 +9,7 @@ import {
   FileText,
   FileType,
   Image as ImageIcon,
+  Send,
   Share2,
   X,
   type LucideIcon,
@@ -25,11 +26,17 @@ export interface ExportItem {
   run: () => Promise<string>;
   mime?: string;
   saveAs?: string;
+  /**
+   * 不是导出成文件、而是送到别处（如 Obsidian）：完成后显示这句话，不给「在文件夹中显示」。
+   * 拿到的是 run 的结果。
+   */
+  doneMessage?: (result: string) => string;
 }
 
 /** 按导出格式配图标：与应用里其它菜单一样，条目带图标更好扫读。 */
 function exportIcon(item: ExportItem): LucideIcon {
   const kind = `${item.mime ?? ""} ${item.saveAs ?? ""}`.toLowerCase();
+  if (item.doneMessage) return Send;
   if (kind.includes("image") || kind.includes(".png")) return ImageIcon;
   if (kind.includes("pdf")) return FileType;
   if (kind.includes("html")) return FileCode;
@@ -157,7 +164,8 @@ export function ExportMenu({
     setBusy(true);
     try {
       const path = await item.run();
-      showMessage({ text: t("export.exported", { path: shorten(path) }), path });
+      if (item.doneMessage) showMessage({ text: item.doneMessage(path) });
+      else showMessage({ text: t("export.exported", { path: shorten(path) }), path });
     } catch (error) {
       showMessage({ text: humanizeError(error), error: true });
     } finally {

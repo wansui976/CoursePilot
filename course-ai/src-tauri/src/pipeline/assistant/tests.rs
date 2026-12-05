@@ -114,6 +114,7 @@ fn action_kind(action: &AssistantAction) -> &'static str {
         AssistantAction::SetTheme { .. } => "set_theme",
         AssistantAction::ProposeCreateNote { .. } => "propose_create_note",
         AssistantAction::ProposeCreateCard { .. } => "propose_create_card",
+        AssistantAction::ProposeObsidianEdit { .. } => "propose_obsidian_edit",
     }
 }
 
@@ -1681,6 +1682,11 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "list_clips",
             "create_card",
             "get_video_comments",
+            "obsidian_search",
+            "obsidian_read",
+            "obsidian_list",
+            "obsidian_create",
+            "obsidian_update_section",
         ]
     );
 }
@@ -2092,4 +2098,356 @@ async fn mistakes_and_clips_say_plainly_when_there_is_nothing_yet() {
         "{}",
         clips.content
     );
+}
+
+struct FakeObsidian {
+    content: String,
+    create_calls: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl crate::obsidian::ObsidianService for FakeObsidian {
+    async fn search(
+        &self,
+        _query: &str,
+        _path_prefix: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<crate::obsidian::SearchHit>, crate::obsidian::ObsidianError> {
+        Ok(vec![crate::obsidian::SearchHit {
+            path: "数学/线代.md".into(),
+            snippet: "特征值满足 Av = λv".into(),
+            line: Some(3),
+            heading: None,
+        }])
+    }
+
+    async fn read(
+        &self,
+        path: &str,
+    ) -> Result<crate::obsidian::NoteDoc, crate::obsidian::ObsidianError> {
+        if path != "数学/线代.md" {
+            return Err(crate::obsidian::ObsidianError::NotFound(path.into()));
+        }
+        Ok(crate::obsidian::NoteDoc {
+            path: path.into(),
+            content: self.content.clone(),
+            version: Some("v1".into()),
+        })
+    }
+
+    async fn list(
+        &self,
+        _dir: Option<&str>,
+    ) -> Result<Vec<crate::obsidian::NoteEntry>, crate::obsidian::ObsidianError> {
+        Ok(vec![crate::obsidian::NoteEntry {
+            path: "数学".into(),
+            is_dir: true,
+        }])
+    }
+
+    async fn create(
+        &self,
+        path: &str,
+        _content: &str,
+    ) -> Result<(), crate::obsidian::ObsidianError> {
+        self.create_calls.lock().unwrap().push(path.to_string());
+        Ok(())
+    }
+
+    async fn update_section(
+        &self,
+        _path: &str,
+        _heading: &str,
+        _op: crate::obsidian::PatchOp,
+        _content: &str,
+    ) -> Result<(), crate::obsidian::ObsidianError> {
+        Ok(())
+    }
+
+    fn capabilities(&self) -> crate::obsidian::ObsidianCapabilities {
+        crate::obsidian::ObsidianCapabilities {
+            search: true,
+            read: true,
+            list: true,
+            create: true,
+            update_section: true,
+            server: "FakeObsidian".into(),
+            tool_count: 5,
+        }
+    }
+}
+
+struct FakeObsidianProvider(std::sync::Arc<FakeObsidian>);
+
+#[async_trait::async_trait]
+impl crate::obsidian::ObsidianProvider for FakeObsidianProvider {
+    async fn service(
+        &self,
+        _db: &Db,
+    ) -> Result<std::sync::Arc<dyn crate::obsidian::ObsidianService>, crate::obsidian::ObsidianError>
+    {
+        let service: std::sync::Arc<dyn crate::obsidian::ObsidianService> = self.0.clone();
+        Ok(service)
+    }
+}
+
+fn fake_obsidian_tools<'a>(
+    db: &'a Db,
+    content: &str,
+) -> (AssistantTools<'a>, std::sync::Arc<FakeObsidian>) {
+    let fake = std::sync::Arc::new(FakeObsidian {
+        content: content.to_string(),
+        create_calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let provider: std::sync::Arc<dyn crate::obsidian::ObsidianProvider> =
+        std::sync::Arc::new(FakeObsidianProvider(fake.clone()));
+    (
+        AssistantTools::new(db, AssistantContext::default()).with_obsidian(provider),
+        fake,
+    )
+}
+
+#[tokio::test]
+async fn obsidian_tools_say_how_to_enable_when_unconfigured() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let tools = AssistantTools::new(&db, AssistantContext::default());
+    let out = tools
+        .run(&call("obsidian_search", r#"{"query":"特征值"}"#))
+        .await;
+    assert_eq!(out.status, ToolExecutionStatus::Failed);
+    assert!(out.content.contains("设置"), "{}", out.content);
+    assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
+async fn obsidian_search_and_read_are_read_only_and_wrapped_as_data() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let (tools, fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
+
+    let search = tools
+        .run(&call("obsidian_search", r#"{"query":"特征值"}"#))
+        .await;
+    assert_eq!(search.status, ToolExecutionStatus::Completed);
+    assert!(search.content.contains("数学/线代.md"));
+    assert!(search.content.contains("<vault_data>"));
+    assert!(tools.take_actions().is_empty());
+
+    let read = tools
+        .run(&call(
+            "obsidian_read",
+            r#"{"path":"数学/线代.md","heading":"目标"}"#,
+        ))
+        .await;
+    assert_eq!(read.status, ToolExecutionStatus::Completed);
+    assert!(read.content.contains("旧内容"));
+    assert!(read.content.contains("标题「目标」"));
+    assert!(fake.create_calls.lock().unwrap().is_empty());
+    assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
+async fn obsidian_update_section_only_proposes_with_a_content_hash() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let doc_content = "# 目标\n旧内容\n\n## 下一节\n其他";
+    let (tools, fake) = fake_obsidian_tools(&db, doc_content);
+
+    let out = tools
+        .run(&call(
+            "obsidian_update_section",
+            r#"{"path":"数学/线代.md","heading":"目标","operation":"replace","content":"新内容"}"#,
+        ))
+        .await;
+    assert_eq!(
+        out.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        out.content
+    );
+    let actions = tools.take_actions();
+    assert_eq!(actions.len(), 1);
+    match &actions[0] {
+        AssistantAction::ProposeObsidianEdit {
+            path,
+            heading,
+            operation,
+            content: new_content,
+            base_hash,
+            vault_name,
+            previous,
+        } => {
+            // 一级标题这一节一直到下一个同级标题，含其下的二级小节。
+            assert_eq!(previous.as_deref(), Some("旧内容\n\n## 下一节\n其他"));
+            assert_eq!(path, "数学/线代.md");
+            assert_eq!(heading.as_deref(), Some("目标"));
+            assert_eq!(operation, "replace");
+            assert_eq!(new_content, "新内容");
+            let expected_hash = crate::obsidian::format::sha256_hex(doc_content);
+            assert_eq!(base_hash.as_deref(), Some(expected_hash.as_str()));
+            assert_eq!(vault_name, "FakeObsidian");
+        }
+        other => panic!("unexpected action: {other:?}"),
+    }
+    assert!(fake.create_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn obsidian_update_refuses_a_missing_heading() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let (tools, _fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
+    let out = tools
+        .run(&call(
+            "obsidian_update_section",
+            r#"{"path":"数学/线代.md","heading":"不存在","operation":"append","content":"补充"}"#,
+        ))
+        .await;
+    assert_eq!(out.status, ToolExecutionStatus::Failed);
+    assert!(out.content.contains("没有找到标题"), "{}", out.content);
+    assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
+async fn obsidian_create_refuses_an_existing_note_and_never_writes_during_the_tool_call() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let (tools, fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
+
+    let existing = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"数学/线代.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(existing.status, ToolExecutionStatus::Failed);
+    assert!(
+        existing.content.contains("已经存在"),
+        "{}",
+        existing.content
+    );
+
+    let created = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"数学/新笔记.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(
+        created.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        created.content
+    );
+    let actions = tools.take_actions();
+    assert_eq!(actions.len(), 1);
+    assert!(matches!(
+        &actions[0],
+        AssistantAction::ProposeObsidianEdit { operation, heading: None, base_hash: None, .. }
+            if operation == "create"
+    ));
+    assert!(
+        fake.create_calls.lock().unwrap().is_empty(),
+        "工具调用阶段不能真的写 vault"
+    );
+}
+
+#[tokio::test]
+async fn obsidian_writes_respect_the_settings_before_proposing() {
+    let (db, _course_id, _video_id, _dir) = seed().await;
+    let (tools, _fake) = fake_obsidian_tools(&db, "# 目标\n旧内容\n");
+
+    // 只允许写「课程」目录：兄弟目录「课程笔记」和别处都不出确认卡。
+    let config = crate::obsidian::ObsidianConfig {
+        enabled: true,
+        write_path_prefix: "课程".into(),
+        ..Default::default()
+    };
+    crate::obsidian::save_config(&db, &config).await.unwrap();
+    let outside = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"课程笔记/新.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(outside.status, ToolExecutionStatus::Failed);
+    assert!(
+        outside.content.contains("只允许写入"),
+        "{}",
+        outside.content
+    );
+    let inside = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"path":"课程/新.md","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(
+        inside.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        inside.content
+    );
+    assert_eq!(tools.take_actions().len(), 1);
+
+    // 关掉「允许助手修改笔记」：直接说明，不给一张点了必失败的确认卡。
+    let config = crate::obsidian::ObsidianConfig {
+        enabled: true,
+        write_enabled: false,
+        ..Default::default()
+    };
+    crate::obsidian::save_config(&db, &config).await.unwrap();
+    let off = tools
+        .run(&call(
+            "obsidian_update_section",
+            r#"{"path":"数学/线代.md","heading":"目标","operation":"append","content":"补充"}"#,
+        ))
+        .await;
+    assert_eq!(off.status, ToolExecutionStatus::Failed);
+    assert!(off.content.contains("允许助手修改笔记"), "{}", off.content);
+    assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
+async fn obsidian_create_builds_the_path_from_the_template() {
+    let (db, course_id, video_id, _dir) = seed().await;
+    let fake = std::sync::Arc::new(FakeObsidian {
+        content: "# x".into(),
+        create_calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let provider: std::sync::Arc<dyn crate::obsidian::ObsidianProvider> =
+        std::sync::Arc::new(FakeObsidianProvider(fake));
+    let context = AssistantContext {
+        course_id: Some(course_id.clone()),
+        video_id: Some(video_id),
+        position_ms: None,
+    };
+    let tools = AssistantTools::new(&db, context).with_obsidian(provider);
+    let course: String = sqlx::query_scalar("SELECT name FROM courses WHERE id=?")
+        .bind(&course_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+
+    let out = tools
+        .run(&call(
+            "obsidian_create",
+            r#"{"title":"梯度下降 速查","content":"正文"}"#,
+        ))
+        .await;
+    assert_eq!(
+        out.status,
+        ToolExecutionStatus::Completed,
+        "{}",
+        out.content
+    );
+    let actions = tools.take_actions();
+    match &actions[0] {
+        AssistantAction::ProposeObsidianEdit { path, .. } => {
+            assert_eq!(path, &format!("CoursePilot/{course}/梯度下降 速查.md"));
+        }
+        other => panic!("unexpected action: {other:?}"),
+    }
+
+    let missing = tools
+        .run(&call("obsidian_create", r#"{"content":"正文"}"#))
+        .await;
+    assert_eq!(missing.status, ToolExecutionStatus::Failed);
+    assert!(missing.content.contains("title"), "{}", missing.content);
 }

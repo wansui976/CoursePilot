@@ -43,13 +43,16 @@ fn reject_secret_key(key: &str) -> AppResult<()> {
 /// 它们只能由 `cmd_save_llm_profiles` 写：通用写接口要是能改 `llm_profiles` 的
 /// base_url，注入脚本就可以改完地址再触发一次 AI 任务，把钥匙串里的 Key 发到
 /// 自己指定的主机——和直接读 `llm_key_*` 等价。读取仍允许，设置页要读路由。
-const WRITE_PROTECTED_KEYS: &[&str] = &["llm_profiles", "llm_task_routing"];
+///
+/// `obsidian_config` 同理：里面的 MCP 地址一变，`secret_obsidian_token` 就会被发到
+/// 另一台主机，所以只能走 `cmd_save_obsidian_config`。
+const WRITE_PROTECTED_KEYS: &[&str] = &["llm_profiles", "llm_task_routing", "obsidian_config"];
 
 fn reject_protected_write(key: &str) -> AppResult<()> {
     reject_secret_key(key)?;
     if WRITE_PROTECTED_KEYS.contains(&key) {
         return Err(AppError::Other(format!(
-            "设置项 {key} 需要通过大模型配置接口保存，不能走通用设置接口"
+            "设置项 {key} 需要通过专用配置接口保存，不能走通用设置接口"
         )));
     }
     Ok(())

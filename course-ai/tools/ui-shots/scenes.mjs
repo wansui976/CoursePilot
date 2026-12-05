@@ -131,6 +131,40 @@ export const scenes = [
     },
   },
   {
+    // 课程库样式选「书架」：仪表盘和课桌里的课程都换成一面书架。
+    name: "home-shelf",
+    devices: ["desktop", "tablet"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-many-courses", "1");
+        localStorage.setItem("course-ai-course-shelf", "shelf");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      // 竖屏平板的首页是课程列表（CourseSidebar），不摆书架。
+      await page.waitForTimeout(800);
+      if ((await page.locator(".ca-shelf").count()) === 0) return;
+      await page.locator(".ca-shelf").first().scrollIntoViewIfNeeded();
+      await shot();
+      await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".ca-shelf").first().waitFor();
+      await page.locator(".ca-shelf").first().scrollIntoViewIfNeeded();
+      await shot("desk");
+    },
+  },
+  {
+    // 设了考试（学习面板「考试倒数」，mock 里 12 天后期中）：课桌右栏立一块小黑板倒计时。
+    name: "desk-exam",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".ca-exam-board").waitFor();
+      await page.waitForTimeout(700);
+      await shot();
+    },
+  },
+  {
     // 主页样式选「课桌」。
     name: "home-desk",
     devices: ["desktop", "tablet"],
@@ -588,6 +622,72 @@ export const scenes = [
     },
   },
   {
+    // 直尺式进度条：章节长刻度、分钟短刻度、笔记处铅笔记号、摘录涂荧光黄；再拍一张素色的。
+    name: "player-ruler",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      const bar = page.getByRole("slider", { name: /进度/ });
+      await bar.hover({ position: { x: 300, y: 8 } });
+      await shot();
+      await page.evaluate(() => localStorage.setItem("course-ai-progress-style", "plain"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("slider", { name: /进度/ }).hover({ position: { x: 300, y: 8 } });
+      await shot("plain");
+    },
+  },
+  {
+    // 暂停即板书：停稳后右上角出现「板书」，点了滑出一块小黑板。
+    name: "pause-board",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      const button = page.getByRole("button", { name: "板书", exact: true });
+      await button.waitFor({ timeout: 5000 });
+      await shot("button");
+      await button.click();
+      await page.locator(".ca-pause-board-lines").waitFor();
+      await page.waitForTimeout(1600);
+      await shot();
+    },
+  },
+  {
+    // 笔记双向同步：Obsidian 那一节改过，笔记上方提示；看改动。
+    name: "notes-obsidian-sync",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-obsidian-changed", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.getByText(/两边都改过/).waitFor();
+      await shot();
+      await page.getByRole("button", { name: "看改动" }).click();
+      await page.locator(".ca-sync-diff").waitFor();
+      await page.waitForTimeout(300);
+      await shot("diff");
+    },
+  },
+  {
+    // 笔记手写字（霞鹜文楷），配横线纸。
+    name: "notes-hand",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("course-ai-note-font", "hand");
+        localStorage.setItem("course-ai-note-paper", "lined");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.locator(".ca-paper-sheet .tiptap-notes").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(800);
+      await shot();
+    },
+  },
+  {
     // 笔记字号：设置里选 20px，横线纸上每行字下面仍正好一条线。
     name: "notes-font-size",
     devices: ["desktop", "phone"],
@@ -850,6 +950,32 @@ export const scenes = [
     },
   },
   {
+    // 多步推导画在方格草稿纸上；再拍一张手写字的。
+    name: "assistant-scratch",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      for (const font of ["serif", "hand"]) {
+        await page.evaluate((value) => localStorage.setItem("course-ai-note-font", value), font);
+        await page.reload({ waitUntil: "networkidle" });
+        await openVideo(page);
+        // 助手面板开着会被记住：重新载入后已经开着就别再点（再点就关上了）。
+        if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
+          if (await sidebarShell(page)) {
+            await page.getByRole("button", { name: "切换 AI 助手" }).click();
+          } else {
+            await page.getByRole("button", { name: "打开 AI 助手" }).click();
+          }
+        }
+        await page.getByLabel("对 AI 助手说").fill("推导一下学习率 1.2 时会怎样");
+        await page.getByLabel("发送").click();
+        await page.locator(".ca-scratch").waitFor({ timeout: 4000 });
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(900);
+        await shot(font);
+      }
+    },
+  },
+  {
     // 助手技能：空状态露出技能、「/」菜单、挂在输入框上的技能、按技能回答；设置里的技能列表。
     name: "assistant-skills",
     devices: ALL,
@@ -1098,6 +1224,12 @@ export const scenes = [
     run: async ({ page, shot }) => {
       await nav(page, "学习面板", "学习");
       await shot();
+      // 热力图在页面下方：滚过去再拍一张（触屏上格子放大，看排得下几周）。
+      const heatmap = page.getByRole("group", { name: /学习热力图|热力图/ }).first();
+      if (await heatmap.count()) {
+        await heatmap.scrollIntoViewIfNeeded();
+        await shot("heatmap");
+      }
       // 学习面板一屏放不下：往下逐屏截，看完整页。
       await scrollShots(page, shot);
     },
@@ -1115,6 +1247,63 @@ export const scenes = [
       await page.getByRole("button", { name: "记忆曲线" }).click();
       await page.locator(".ca-curve svg").waitFor();
       await shot("curve");
+    },
+  },
+  {
+    // 评完分先批改：良好盖章、重来用红笔圈住答案（停 0.38 秒再甩走，这里在中途拍）。
+    name: "review-mark",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      // 批改只停 0.38 秒：拍照时把这一段停顿拉长，拍完再放行。
+      const hold = () =>
+        page.evaluate(() => {
+          const original = window.setTimeout;
+          window.__releaseMark = [];
+          window.setTimeout = (fn, ms, ...args) =>
+            ms === 380 ? (window.__releaseMark.push(fn), 0) : original(fn, ms, ...args);
+          window.__restoreTimeout = () => {
+            window.setTimeout = original;
+            window.__releaseMark.forEach((fn) => fn());
+          };
+        });
+      const release = () => page.evaluate(() => window.__restoreTimeout());
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "开始复习" }).first().click();
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await hold();
+      await page.locator(".ca-grade[data-grade='3']").click();
+      await page.locator(".ca-grade-stamp").waitFor();
+      await page.waitForTimeout(300);
+      await shot("stamp");
+      await release();
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await hold();
+      await page.locator(".ca-grade[data-grade='1']").click();
+      await page.locator(".ca-red-circle").waitFor();
+      await page.waitForTimeout(400);
+      await shot("circle");
+      await release();
+    },
+  },
+  {
+    // 卡片盒样式：底下一只按到期分五格的索引卡盒；评完分卡片飞进对应的格子。
+    name: "review-box",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("course-ai-review-style", "box"));
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "开始复习" }).first().click();
+      await page.locator(".ca-cardbox").waitFor();
+      await shot();
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await shot("answer");
+      await page.locator(".ca-grade[data-grade='3']").click();
+      await page.waitForTimeout(120);
+      await shot("filing");
     },
   },
   {
@@ -1465,6 +1654,63 @@ export const scenes = [
       await page.getByRole("button", { name: "再出一套" }).click();
       await page.getByRole("dialog").waitFor();
       await shot("new-set");
+    },
+  },
+  {
+    // 设置 → AI 提示词 / 知识库（Obsidian）。
+    name: "settings-new",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await shot("root");
+      for (const [label, suffix] of [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]]) {
+        const category = page.getByRole("button", { name: label }).first();
+        if (!(await category.isVisible())) {
+          await page.getByRole("button", { name: "返回", exact: true }).first().click();
+        }
+        await category.click();
+        await page.waitForTimeout(400);
+        await shot(suffix);
+      }
+      // 知识库页下面的 vault 文件夹、附件目录。
+      await page.getByText("vault 文件夹", { exact: true }).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("obsidian-vault");
+    },
+  },
+  {
+    // 脑图手动编辑。
+    name: "mindmap-edit",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("button", { name: /脑图/ }).first().click();
+      await page.waitForTimeout(600);
+      await page.getByRole("button", { name: "编辑脑图" }).filter({ visible: true }).first().click();
+      await shot();
+    },
+  },
+  {
+    // 小鹅通 m3u8：导入框里的高级选项。
+    name: "xiaoe-import",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      const download = page.getByRole("menuitem", { name: /下载网络视频/ });
+      if (!(await download.count())) return;
+      await download.click();
+      const dialog = page.getByRole("dialog");
+      await shot("empty");
+      // 贴的是小鹅通课程页：步骤自动展开。
+      await dialog.getByRole("textbox").first().fill("https://appabc.h5.xiaoeknow.com/p/course/video/v_123");
+      await dialog.getByRole("status").waitFor();
+      await shot("page-link");
+      await dialog.getByRole("textbox").first().fill("https://encrypt-k-vod.xet.tech/9764a7a5/v.f230.m3u8?sign=abc&t=123");
+      // m3u8 链接下高级选项默认展开。
+      await dialog.getByText(/Cookie/).first().waitFor();
+      await shot();
     },
   },
   {

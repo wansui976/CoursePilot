@@ -1,0 +1,148 @@
+//! 笔记双向同步：「发送到 Obsidian」时记下两边的指纹；之后打开这一讲的笔记，读一下 Obsidian 那一节，
+//! 改过就把它还原成本机笔记的写法交给前端，让学生看改动、拉回来或忽略。
+//!
+//! 还原（发送时的反操作）：去掉末尾我们接上的「课件」一小节；标题升回一级；
+//! `[12:30](coursepilot://open?…)` 还原成 `[12:30]`；我们写进附件目录的 `![[…/<id>.png]]` 还原成笔记图片引用。
+
+use super::attachments::lecture_dir;
+use super::format::sha256_hex;
+
+/// 指纹：统一换行、去掉行尾空白和首尾空行后算 sha256，Obsidian 存盘时顺手改掉的空白不算改动。
+pub fn content_hash(text: &str) -> String {
+    let normalized = text
+        .replace("\r\n", "\n")
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
+    sha256_hex(normalized.trim())
+}
+
+/// Obsidian 那一节 → 本机笔记的 Markdown。
+pub fn to_local_markdown(section: &str, video_id: &str, attachment_dir: &str) -> String {
+    let body = strip_slides(section);
+    let dir = lecture_dir(attachment_dir, video_id);
+    let mut in_fence = false;
+    body.lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+                in_fence = !in_fence;
+                return line.to_string();
+            }
+            if in_fence {
+                return line.to_string();
+            }
+            let line = if trimmed.starts_with("##") {
+                trimmed[1..].to_string()
+            } else {
+                line.to_string()
+            };
+            restore_images(&unlink_timestamps(&line), &dir)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// 我们接在末尾的「## 课件」一小节：从最后一个 `## 课件` 到结尾全是嵌图、跳回链接和空行才去掉。
+fn strip_slides(section: &str) -> String {
+    let lines: Vec<&str> = section.lines().collect();
+    let Some(start) = lines.iter().rposition(|l| l.trim() == "## 课件") else {
+        return section.to_string();
+    };
+    let ours = lines[start + 1..].iter().all(|l| {
+        let t = l.trim();
+        t.is_empty()
+            || t.starts_with("![[")
+            || (t.starts_with("[第 ") && t.contains("](coursepilot://"))
+    });
+    if ours {
+        lines[..start].join("\n")
+    } else {
+        section.to_string()
+    }
+}
+
+/// `[label](coursepilot://open?video=…&t=…)` → `[label]`（label 是钟点时）。
+fn unlink_timestamps(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(pos) = rest.find("](coursepilot://open?") {
+        let Some(open) = rest[..pos].rfind('[') else {
+            out.push_str(&rest[..pos + 2]);
+            rest = &rest[pos + 2..];
+            continue;
+        };
+        let label = &rest[open + 1..pos];
+        let Some(close) = rest[pos..].find(')') else {
+            break;
+        };
+        let is_clock = !label.is_empty()
+            && label.chars().all(|c| c.is_ascii_digit() || c == ':')
+            && label.contains(':');
+        if is_clock {
+            out.push_str(&rest[..open]);
+            out.push_str(&format!("[{label}]"));
+        } else {
+            out.push_str(&rest[..pos + close + 1]);
+        }
+        rest = &rest[pos + close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `![[<附件目录>/<视频>/<id>.<ext>]]` → `![](note-image:<id>)`；课件页（slide-*）和别处的嵌入不动。
+fn restore_images(line: &str, dir: &str) -> String {
+    let prefix = format!("![[{dir}/");
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(pos) = rest.find(&prefix) {
+        let start = pos + prefix.len();
+        let Some(len) = rest[start..].find("]]") else {
+            break;
+        };
+        let file = &rest[start..start + len];
+        let id = file.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(file);
+        out.push_str(&rest[..pos]);
+        if id.starts_with("slide-") || id.contains('/') {
+            out.push_str(&rest[pos..start + len + 2]);
+        } else {
+            out.push_str(&format!("![](note-image:{id})"));
+        }
+        rest = &rest[start + len + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_restores_headings_timestamps_and_images() {
+        let section = "## 学习率\n太大会震荡 [07:10](coursepilot://open?video=v1&t=430)\n\n![[附件/CoursePilot/v1/abc.png]]\n```\n## 代码里的不动\n```\n我在 Obsidian 里加的一句\n\n## 课件\n\n![[附件/CoursePilot/v1/slide-001.jpg]]\n[第 1 页 · 00:00](coursepilot://open?video=v1&t=0)\n";
+        assert_eq!(
+            to_local_markdown(section, "v1", "附件/CoursePilot"),
+            "# 学习率\n太大会震荡 [07:10]\n\n![](note-image:abc)\n```\n## 代码里的不动\n```\n我在 Obsidian 里加的一句"
+        );
+    }
+
+    #[test]
+    fn a_courseware_heading_written_by_the_user_is_kept() {
+        let section = "## 课件\n我自己写的总结";
+        assert_eq!(
+            to_local_markdown(section, "v1", ""),
+            "# 课件\n我自己写的总结"
+        );
+    }
+
+    #[test]
+    fn hash_ignores_trailing_whitespace_and_crlf() {
+        assert_eq!(content_hash("a  \r\nb\n\n"), content_hash("a\nb"));
+        assert_ne!(content_hash("a\nb"), content_hash("a\nc"));
+    }
+}

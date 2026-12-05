@@ -3,6 +3,7 @@ pub mod backup;
 pub mod cloud_sync;
 pub mod commands;
 pub mod db;
+pub mod deep_link;
 pub mod downloads;
 pub mod error;
 pub mod export;
@@ -13,6 +14,7 @@ pub mod llm;
 pub mod math;
 pub mod media_server;
 pub mod mobile_files;
+pub mod obsidian;
 #[cfg(test)]
 mod perf_bench;
 pub mod pipeline;
@@ -24,11 +26,11 @@ mod usage_log;
 pub mod webdav_import;
 
 use crate::commands::ai::{
-    cmd_delete_quiz_set, cmd_detect_ollama, cmd_generate_ai, cmd_get_chapters, cmd_get_highlights,
-    cmd_get_llm_profiles, cmd_get_mindmap, cmd_get_notes, cmd_get_quiz, cmd_get_quiz_course_rules,
-    cmd_get_summary, cmd_grade_quiz_answer, cmd_has_api_key, cmd_list_models,
-    cmd_save_llm_profiles, cmd_save_notes, cmd_set_api_key, cmd_set_quiz_course_rules,
-    cmd_stale_ai_artifacts,
+    cmd_ai_prompt_templates, cmd_delete_quiz_set, cmd_detect_ollama, cmd_generate_ai,
+    cmd_get_chapters, cmd_get_highlights, cmd_get_llm_profiles, cmd_get_mindmap, cmd_get_notes,
+    cmd_get_quiz, cmd_get_quiz_course_rules, cmd_get_summary, cmd_grade_quiz_answer,
+    cmd_has_api_key, cmd_list_models, cmd_save_llm_profiles, cmd_save_mindmap, cmd_save_notes,
+    cmd_set_api_key, cmd_set_quiz_course_rules, cmd_stale_ai_artifacts,
 };
 use crate::commands::anki_export::cmd_export_anki_deck;
 use crate::commands::app::{
@@ -39,6 +41,7 @@ use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::board_note::cmd_board_note;
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
@@ -76,6 +79,10 @@ use crate::commands::note_annotations::{
 use crate::commands::note_history::cmd_list_note_versions;
 use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
 use crate::commands::notify::cmd_notify;
+use crate::commands::obsidian::{
+    cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_status, cmd_obsidian_undo_edit,
+    cmd_save_obsidian_config, cmd_test_obsidian,
+};
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
@@ -102,9 +109,9 @@ use crate::commands::slides::{
     cmd_extract_slides, cmd_get_screenshots, cmd_get_slides, cmd_ocr_slides, cmd_read_slide_image,
 };
 use crate::commands::srs::{
-    cmd_add_card, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course, cmd_due_cards,
-    cmd_due_cards_by_concept, cmd_generate_cards, cmd_generate_cards_for_concept, cmd_review_card,
-    cmd_weak_concepts,
+    cmd_add_card, cmd_card_box, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course,
+    cmd_due_cards, cmd_due_cards_by_concept, cmd_generate_cards, cmd_generate_cards_for_concept,
+    cmd_review_card, cmd_weak_concepts,
 };
 use crate::commands::stats::{
     cmd_continue_learning, cmd_course_totals, cmd_course_video_ids, cmd_daily_totals,
@@ -201,6 +208,9 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    // coursepilot:// 链接（Obsidian 里点笔记的时间戳）：交给 deep_link 排队，界面来取。
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
     // 应用内自动更新（只有桌面）。
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -214,6 +224,43 @@ pub fn run() {
         .manage(ProcessingTasks::default())
         .manage(DownloadQueue::default())
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri::Emitter;
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Windows / Linux 要在运行时把 scheme 注册到系统（macOS 由 Info.plist 声明）。
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                if let Err(error) = app.deep_link().register_all() {
+                    tracing::warn!("register coursepilot:// scheme failed: {error}");
+                }
+                let deep_link_handle = app.handle().clone();
+                let accept = move |urls: Vec<String>| {
+                    let mut any = false;
+                    for url in urls {
+                        if crate::deep_link::is_ping(&url) {
+                            // 设置页「试一下」：链接绕系统一圈回来了，不打开任何视频。
+                            let _ = deep_link_handle.emit(crate::deep_link::PING_EVENT, ());
+                            continue;
+                        }
+                        any |= crate::deep_link::enqueue(&url);
+                    }
+                    if any {
+                        if let Some(window) = deep_link_handle.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                        let _ = deep_link_handle.emit(crate::deep_link::EVENT, ());
+                    }
+                };
+                // 被链接冷启动：先把启动时那条排进队列，界面挂载后来取。
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    accept(urls.iter().map(|url| url.to_string()).collect());
+                }
+                app.deep_link().on_open_url(move |event| {
+                    accept(event.urls().iter().map(|url| url.to_string()).collect());
+                });
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::block_on(async move {
                 let data_dir = handle.path().app_data_dir().expect("app_data_dir");
@@ -389,6 +436,25 @@ pub fn run() {
             cmd_get_setting,
             cmd_set_secret,
             cmd_has_secret,
+            cmd_get_obsidian_config,
+            cmd_save_obsidian_config,
+            cmd_test_obsidian,
+            cmd_obsidian_apply_edit,
+            cmd_obsidian_undo_edit,
+            cmd_obsidian_status,
+            crate::commands::obsidian::cmd_send_notes_to_obsidian,
+            crate::commands::obsidian::cmd_obsidian_note_sync_status,
+            crate::commands::obsidian::cmd_obsidian_note_mark_synced,
+            crate::commands::obsidian::cmd_export_mindmap_canvas,
+            crate::commands::obsidian::cmd_export_knowledge_to_obsidian,
+            crate::commands::obsidian::cmd_import_obsidian_cards,
+            crate::commands::obsidian::cmd_export_mistakes_to_obsidian,
+            crate::commands::obsidian::cmd_write_daily_log,
+            crate::commands::obsidian::cmd_save_clip_to_obsidian,
+            crate::deep_link::cmd_take_deep_links,
+            crate::deep_link::cmd_deep_link_status,
+            crate::deep_link::cmd_register_deep_link,
+            crate::deep_link::cmd_test_deep_link,
             cmd_storage_usage,
             cmd_cleanup_orphan_media,
             cmd_llm_usage,
@@ -439,6 +505,8 @@ pub fn run() {
             cmd_get_quiz_course_rules,
             cmd_set_quiz_course_rules,
             cmd_get_mindmap,
+            cmd_save_mindmap,
+            cmd_ai_prompt_templates,
             cmd_get_highlights,
             crate::commands::feynman::cmd_transcribe_clip,
             crate::commands::feynman::cmd_feynman_evaluate,
@@ -566,6 +634,7 @@ pub fn run() {
             cmd_generate_cards_for_concept,
             cmd_due_cards,
             cmd_count_due,
+            cmd_card_box,
             cmd_review_card,
             cmd_concept_due_counts,
             cmd_due_cards_by_concept,
@@ -583,6 +652,7 @@ pub fn run() {
             cmd_delete_assistant_skill,
             cmd_note_annotations,
             cmd_annotate_notes,
+            cmd_board_note,
             cmd_erase_note_annotation,
             cmd_weather_now,
             cmd_weather_find_place,

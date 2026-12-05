@@ -22,6 +22,8 @@ import type {
   Video,
 } from "../types";
 import type {
+  AiPromptTemplate,
+  BoardNote,
   NoteVersion,
   SavedNoteImage,
   SlidesProgress,
@@ -169,6 +171,9 @@ export const ai = {
   /** 让 AI 读一遍当前笔记写批注（替换这个视频原来的批注）。 */
   annotateNotes: (videoId: string, contentMarkdown: string): Promise<NoteAnnotation[]> =>
     invoke("cmd_annotate_notes", { videoId, contentMarkdown }),
+  /** 暂停即板书：AI 读停点前后的字幕写 2–4 行板书（只读，不写库）。 */
+  boardNote: (videoId: string, atMs: number): Promise<BoardNote> =>
+    invoke("cmd_board_note", { videoId, atMs }),
   eraseNoteAnnotation: (videoId: string, id: string): Promise<void> =>
     invoke("cmd_erase_note_annotation", { videoId, id }),
   // 笔记的历史版本（本机留底 + 每日启动快照），新的在前；只读，恢复由前端装回编辑器。
@@ -186,6 +191,11 @@ export const ai = {
     invoke("cmd_get_quiz", { videoId }),
   getMindmap: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_mindmap", { videoId }),
+  /** 保存手动改过的脑图（Markmap Markdown）。 */
+  saveMindmap: (videoId: string, markmapMd: string): Promise<void> =>
+    invoke("cmd_save_mindmap", { videoId, markmapMd }),
+  /** 设置里可改的 AI 任务提示词：任务 id + 内置默认文案。 */
+  promptTemplates: (): Promise<AiPromptTemplate[]> => invoke("cmd_ai_prompt_templates"),
   /** 精华压缩版的段落；还没生成过时为 null。 */
   getHighlights: (videoId: string): Promise<HighlightSegment[] | null> =>
     invoke("cmd_get_highlights", { videoId }),

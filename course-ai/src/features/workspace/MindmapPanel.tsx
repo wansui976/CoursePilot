@@ -1,16 +1,23 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useObsidianAccess } from "@/lib/useObsidian";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize2, Pencil, ZoomIn, ZoomOut } from "lucide-react";
 import { Transformer } from "markmap-lib";
 import { Markmap } from "markmap-view";
 import { ipc } from "@/lib/ipc";
+import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { Skeleton } from "@/ui/skeleton";
 import { useTheme } from "@/stores/theme";
-import { PanelActions, GenerateEmptyAction } from "./PanelActions";
+import {
+  PanelActions,
+  GenerateEmptyAction,
+  panelActionButtonClass,
+} from "./PanelActions";
 import { type ExportItem } from "./ExportMenu";
 import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
 import { renderMindmapCard } from "@/lib/shareCard/render";
@@ -44,6 +51,11 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
   const generate = useAiGeneration(videoId, "mindmap");
   const queryClient = useQueryClient();
   const shareLabels = useShareCardLabels();
+  const obsidian = useObsidianAccess();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
   const exportItems: ExportItem[] = md
     ? [
         {
@@ -63,6 +75,21 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
           mime: "text/markdown",
           saveAs: "mindmap.md",
         },
+        // 导出成 Obsidian 白板：在 Obsidian 里能接着拖、接着连线（导出的是已保存的脑图）。
+        ...(obsidian.writable
+          ? [
+              {
+                label: t("export.mindmapCanvas"),
+                run: async () => JSON.stringify(await ipc.obsidian.exportMindmapCanvas(videoId)),
+                doneMessage: (raw: string) => {
+                  const result = JSON.parse(raw) as { path: string; replaced: boolean };
+                  return t(result.replaced ? "export.mindmapCanvasReplaced" : "export.mindmapCanvasCreated", {
+                    path: result.path,
+                  });
+                },
+              } satisfies ExportItem,
+            ]
+          : []),
       ]
     : [];
 
@@ -125,13 +152,56 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
     void mmRef.current?.rescale(scale);
   }
 
+  // 脑图现在能手动改了：已有脑图时重新生成会把改过的地方一起换掉，先问一句（和笔记一样）。
+  async function requestRegenerate() {
+    if (md?.trim()) {
+      const confirmed = await confirmDialog(t("mindmap.regenerateConfirm"), {
+        title: t("mindmap.regenerateConfirmTitle"),
+        kind: "warning",
+        okLabel: t("mindmap.regenerateConfirmAction"),
+        cancelLabel: t("mindmap.cancel"),
+      }).catch(() => false);
+      if (!confirmed) return;
+    }
+    generate.start();
+  }
+
+  function startEditing() {
+    setDraft(md ?? "");
+    setSaveError(null);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    if (saving) return;
+    setEditing(false);
+    setSaveError(null);
+  }
+
+  async function saveEditing() {
+    const next = draft.trim();
+    if (!next || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await ipc.ai.saveMindmap(videoId, next);
+      setEditing(false);
+      // 画布跟着刚存下的内容重画，不用切走再切回来。
+      await queryClient.invalidateQueries({ queryKey: qk.artifact("mindmap", videoId) });
+    } catch (error) {
+      setSaveError(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div
       className={`relative flex h-full min-h-0 flex-col ${
         theme === "dark" ? "markmap-dark" : ""
       }`}
     >
-      {!isError && md && (
+      {!isError && md && !editing && (
         <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
           {(
             [
@@ -174,19 +244,74 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
           action={<GenerateEmptyAction onGenerate={generate.start} generating={generate.isPending} />}
         />
       )}
+      {editing && md && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border-faint)] px-4 py-2">
+            <span className="min-w-0 flex-1 text-xs leading-relaxed text-[var(--text-muted)]">
+              {t("mindmap.editHint")}
+            </span>
+            <Button size="sm" variant="ghost" onClick={cancelEditing} disabled={saving}>
+              {t("mindmap.cancel")}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void saveEditing()}
+              disabled={saving || !draft.trim()}
+            >
+              {saving ? t("mindmap.saving") : t("mindmap.save")}
+            </Button>
+          </div>
+          {saveError ? (
+            <div className="shrink-0 px-4 pt-3">
+              <ErrorNote error={saveError} onRetry={() => void saveEditing()} />
+            </div>
+          ) : null}
+          <textarea
+            aria-label={t("mindmap.editorLabel")}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !saving) {
+                event.preventDefault();
+                cancelEditing();
+              }
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                void saveEditing();
+              }
+            }}
+            spellCheck={false}
+            className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 font-mono text-sm leading-relaxed text-[var(--text-strong)] outline-none"
+          />
+        </div>
+      )}
       {/* svg 常驻，没图时只是藏起来。它一旦卸载再挂回来就是个新节点，而 Markmap 实例
           绑在创建它的那个节点上——沿用旧实例等于往一张已经脱离文档的画布上画，
           点了生成、请求也成功了，画面却还是空的。不卸载，这种状态就不存在。 */}
       <svg
         ref={svgRef}
-        aria-hidden={isError || !md}
-        className={`min-h-0 w-full flex-1 ${!isError && md ? "" : "hidden"}`}
+        aria-hidden={isError || !md || editing}
+        className={`min-h-0 w-full flex-1 ${!isError && md && !editing ? "" : "hidden"}`}
       />
       {/* 空状态和加载中原先是提前 return 的，绕过了整个外壳——「点右下角生成」
           承诺的那个按钮，恰恰在最需要它的空状态下不存在。 */}
-      {!isError && (
+      {!isError && !editing && (
         <PanelActions
-          onRegenerate={generate.start}
+          leading={
+            md ? (
+              <button
+                type="button"
+                onClick={startEditing}
+                aria-label={t("mindmap.edit")}
+                title={t("mindmap.edit")}
+                className={panelActionButtonClass}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            ) : null
+          }
+          onRegenerate={() => void requestRegenerate()}
           regenerating={generate.isPending}
           hasContent={!!md}
           exportItems={exportItems}

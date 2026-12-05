@@ -172,11 +172,11 @@ export function installMockIpc({ theme, safeArea }) {
         `## ${title}\n\n` +
         (i === 0 ? "![课上截图](note-image:frame1)\n\n" : "") +
         "沿**负梯度**方向迭代更新参数，直到损失不再明显下降。每一步走多远由学习率决定。[00:15]\n\n" +
-        "- 太大：在谷底两侧来回震荡，甚至发散 [00:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [00:45]\n\n" +
+        "- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [09:45]\n\n" +
         "> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。",
     ),
   ].join("\n\n");
-  const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，直到损失不再明显下降。[00:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [00:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [00:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
+  const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，直到损失不再明显下降。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
 
   // —— 课程知识 ——
   const occ = (vid, title, min, excerpt) => ({ video_id: vid, video_title: title, start_ms: min * 60_000, end_ms: min * 60_000 + 40_000, excerpt });
@@ -384,13 +384,16 @@ export function installMockIpc({ theme, safeArea }) {
       }
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
+      const wantsSteps = query.includes("推导");
       const answer = skill
         ? "先打个比方：你蒙着眼下山，只能用脚探一探哪边更陡，然后朝那边迈一小步——这就是**梯度下降**。[03:00]\n\n准确地说：每一步把参数往负梯度方向挪一点，挪多远由学习率决定。\n\n最容易误解的一点：梯度指向的是**上坡**最陡的方向，所以要取负号往下走。"
         : guided
         ? query.includes("远")
           ? '对，步子迈得太远就会越过谷底，到了另一侧又往回迈——于是来回震荡。\n\n```socratic\n{"done":true,"summary":["步长 = 学习率 × 梯度，学习率大步子就大","步子太大会越过谷底，在两侧来回跳","所以损失曲线震荡甚至发散"],"answer":"学习率过大时更新步长过大，参数在最优点两侧来回跳，损失震荡或发散。"}\n```'
           : '先别急着记结论。想一想：每一步更新时，参数挪动的距离由什么决定？学习率很大的时候，这一步会迈多远？可以回看 [07:10] 老师画的那张图。\n\n```socratic\n{"step":1,"total":3,"options":["迈得很远","迈得很近","和学习率无关"],"hints":["更新公式：新参数 = 旧参数 − 学习率 × 梯度","把损失曲线想成一个山谷，步子太大会怎样？"],"answer":"步长和学习率成正比，学习率大，一步就迈得很远。","done":false}\n```'
-        : wantsCard
+        : wantsSteps
+          ? "沿用课上 [07:10] 的例子，学习率取 1.2，看前几步参数怎么走。\n\n```scratch\n$L(w)=(w-3)^2$，所以 $L'(w)=2(w-3)$\n更新式：$w_{t+1}=w_t-\\eta\\,L'(w_t)=w_t-2.4(w_t-3)$\n~~化简得 $w_{t+1}-3=1.4(w_t-3)$~~\n化简得 $w_{t+1}-3=-1.4\\,(w_t-3)$\n从 $w_0=0$：$w_1=7.2$，$w_2=-2.88$，$w_3=11.23$\n$|{-1.4}|>1$，离最优点越来越远\n答：学习率 1.2 时参数在 3 两侧来回跳且越跳越远，发散。\n```"
+          : wantsCard
           ? "按老师讲的两种情况，准备了两张卡，确认一下就加进复习。"
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
       const actions = guided
@@ -874,10 +877,63 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_quiz_course_rules: () => "多出需要计算的题；题干用中文",
     cmd_grade_quiz_answer: () => ({ verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] }),
     cmd_get_mindmap: () => mindmap,
+    cmd_save_mindmap: () => null,
+    // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。
+    cmd_get_obsidian_config: () => ({
+      enabled: true,
+      preset: "local_rest_api",
+      transport: "http",
+      url: "http://127.0.0.1:27123/mcp/",
+      write_enabled: true,
+      write_path_prefix: "CoursePilot",
+      tls_skip_verify: true,
+      allow_custom_host: false,
+      note_path_template: "CoursePilot/{course}/{title}.md",
+      use_in_answers: false,
+      daily_log_enabled: false,
+      daily_note_template: "{date}.md",
+      vault_dir: "/Users/demo/Documents/我的知识库",
+      attachment_dir: "CoursePilot/附件",
+      has_token: true,
+    }),
+    // 笔记双向同步：__shot-obsidian-changed 时 Obsidian 那一节改过（两边都改过）。
+    cmd_obsidian_note_sync_status: () =>
+      localStorage.getItem("__shot-obsidian-changed") === "1"
+        ? {
+            linked: true,
+            path: "CoursePilot/机器学习导论/03 梯度下降的直觉.md",
+            obsidian_changed: true,
+            local_changed: true,
+            obsidian_markdown:
+              "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，直到损失不再明显下降。[02:15]\n\n> 在 Obsidian 里补了一句：梯度为零的地方不一定是最低点。\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [09:45]",
+            missing: false,
+          }
+        : { linked: false, path: null, obsidian_changed: false, local_changed: false, obsidian_markdown: null, missing: false },
+    cmd_obsidian_note_mark_synced: () => null,
+    cmd_obsidian_status: () => ({ state: "online", server: "Local REST API" }),
+    cmd_ai_prompt_templates: () => [
+      { id: "chapters", default_prompt: "通读整篇字幕，按讲解主题的自然切换把视频划分为 4-8 个章节。输出 JSON 数组。" },
+      { id: "summary", default_prompt: "为这段课程视频写一份整体摘要：先用 2-3 句话概括主旨，再用「## 核心要点」列出 4-8 条带 [mm:ss] 的知识点。" },
+      { id: "notes", default_prompt: "写给「课后复习 + 考前速查」的人看：只写视频真讲过的内容，每条附 [mm:ss]，结尾写速查表。" },
+      { id: "mindmap", default_prompt: "把视频知识结构整理成层级脑图（Markdown 大纲）：一个 # 根节点，## 是主要模块，- 列表展开知识点，叶子节点附 [mm:ss]。" },
+      { id: "highlights", default_prompt: "找出可以快放或跳过、又不影响学懂的「水分段」，输出 JSON 数组。" },
+      { id: "quiz_recall", default_prompt: "风格：记忆巩固。考定义、结论、条件和步骤的准确理解。输出 JSON 数组。" },
+      { id: "quiz_apply", default_prompt: "风格：理解应用。题干设置课上没出现过的新情境，用课上的原理判断。输出 JSON 数组。" },
+      { id: "quiz_correct", default_prompt: "风格：找错改错。题干只含一处错误，要求指出并改正。输出 JSON 数组。" },
+      { id: "quiz_contrast", default_prompt: "风格：易混辨析。围绕容易混淆的概念、条件或方法出题。输出 JSON 数组。" },
+    ],
     cmd_stale_ai_artifacts: () => [],
     cmd_get_slides: () => [],
     cmd_get_screenshots: () => [],
-    cmd_list_clips: () => [],
+    cmd_board_note: ({ atMs }) => ({
+      lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
+      start_ms: Math.max(0, atMs - 75_000),
+      end_ms: atMs + 8_000,
+    }),
+    cmd_list_clips: ({ videoId }) => [
+      { id: 1, video_id: videoId, start_ms: 250_000, end_ms: 300_000, note: "学习率的直观解释", created_at: now - DAY },
+      { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
+    ],
     cmd_video_skips: () => [],
     // 场景可在 __shot-settings 里放一组设置值（如本地识别选了哪个模型）。
     cmd_get_setting: ({ key }) => {
@@ -942,6 +998,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_video_progress: () =>
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
     cmd_count_due: () => 12,
+    cmd_card_box: () => [12, 5, 23, 41, 9],
     cmd_next_due_at: () => now + 3 * 3_600_000,
     cmd_due_by_course: () => [["c1", 9], ["c2", 3]],
     cmd_weak_concepts: () => [

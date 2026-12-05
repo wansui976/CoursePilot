@@ -26,6 +26,7 @@ const { mockSetData, mockFit, mockRescale, mockCreate, mockTransform, mockIpc } 
       mockIpc: {
         ai: {
           getMindmap: vi.fn(),
+          saveMindmap: vi.fn(),
           generate: vi.fn(),
         },
       },
@@ -47,6 +48,8 @@ vi.mock("markmap-view", () => ({
 }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
 
 function renderPanel() {
   const client = new QueryClient({
@@ -69,6 +72,7 @@ describe("MindmapPanel", () => {
     mockCreate.mockClear();
     mockTransform.mockClear();
     mockIpc.ai.getMindmap.mockReset().mockResolvedValue("# 根\n- 子节点");
+    mockIpc.ai.saveMindmap.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
   });
 
@@ -123,6 +127,19 @@ describe("MindmapPanel", () => {
     expect(screen.queryByRole("button", { name: "生成" })).not.toBeInTheDocument();
   });
 
+  it("已有脑图时重新生成先确认，取消就不动（手动改过的地方会被换掉）", async () => {
+    confirmMock.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
+    renderPanel();
+    const regenerate = await screen.findByRole("button", { name: "重新生成" });
+    fireEvent.click(regenerate);
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    expect(confirmMock.mock.calls[0][0]).toContain("手动改过");
+    expect(mockIpc.ai.generate).not.toHaveBeenCalled();
+    fireEvent.click(regenerate);
+    await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalled());
+  });
+
   it("生成失败要说出来，而不是按钮转一圈就没了", async () => {
     mockIpc.ai.getMindmap.mockResolvedValue(null);
     mockIpc.ai.generate.mockRejectedValueOnce(new Error("模型没配好"));
@@ -132,6 +149,41 @@ describe("MindmapPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "生成" }));
 
     expect(await screen.findByText(/模型没配好/)).toBeInTheDocument();
+  });
+
+  it("edits the generated markdown and saves it back into the panel", async () => {
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑脑图" }));
+    const editor = screen.getByLabelText("脑图 Markdown");
+    expect(editor).toHaveValue("# 根\n- 子节点");
+
+    fireEvent.change(editor, { target: { value: "# 根\n- 改过的节点" } });
+    // 保存后查询会重新取一次；让 mock 返回刚存下的内容，画布随之重画。
+    mockIpc.ai.getMindmap.mockResolvedValue("# 根\n- 改过的节点");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(mockIpc.ai.saveMindmap).toHaveBeenCalledWith("video-1", "# 根\n- 改过的节点"),
+    );
+    await waitFor(() =>
+      expect(mockTransform).toHaveBeenCalledWith("# 根\n- 改过的节点"),
+    );
+    expect(screen.queryByLabelText("脑图 Markdown")).not.toBeInTheDocument();
+  });
+
+  it("cancelling the editor keeps the original mind map untouched", async () => {
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "编辑脑图" }));
+    fireEvent.change(screen.getByLabelText("脑图 Markdown"), {
+      target: { value: "# 丢了\n- 不保存" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    expect(mockIpc.ai.saveMindmap).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("脑图 Markdown")).not.toBeInTheDocument();
+    expect(mockTransform).toHaveBeenCalledWith("# 根\n- 子节点");
   });
 
   it("shows a retryable read error instead of the empty state or generation entry", async () => {
