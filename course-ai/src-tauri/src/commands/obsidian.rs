@@ -136,18 +136,26 @@ pub async fn cmd_send_notes_to_obsidian(
     let mut slide_pages = 0;
     let mut needs_vault = false;
     let markdown = if vault.is_empty() {
-        let has_slides: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM slides WHERE video_id=?)")
-            .bind(&video_id)
-            .fetch_one(&state.db.pool)
-            .await?;
-        needs_vault = has_slides
-            || !crate::obsidian::attachments::note_image_ids(&markdown).is_empty();
-        let markdown = crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
+        let has_slides: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM slides WHERE video_id=?)")
+                .bind(&video_id)
+                .fetch_one(&state.db.pool)
+                .await?;
+        needs_vault =
+            has_slides || !crate::obsidian::attachments::note_image_ids(&markdown).is_empty();
+        let markdown =
+            crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
         crate::deep_link::linkify_timestamps(&markdown, &video_id)
     } else {
-        let (markdown, images, pages) =
-            write_lecture_attachments(&state.db, &vault, &config.attachment_dir, prefix.as_deref(), &video_id, &markdown)
-                .await?;
+        let (markdown, images, pages) = write_lecture_attachments(
+            &state.db,
+            &vault,
+            &config.attachment_dir,
+            prefix.as_deref(),
+            &video_id,
+            &markdown,
+        )
+        .await?;
         attachments = images;
         slide_pages = pages;
         markdown
@@ -180,9 +188,17 @@ pub async fn cmd_send_notes_to_obsidian(
     result.needs_vault = needs_vault;
     // 记下两边此刻的样子，之后打开笔记时据此判断 Obsidian 那边改没改。读不回来不算发送失败。
     if let Ok(doc) = service.read(&path).await {
-        if let Ok((section, _)) = format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING) {
-            record_note_link(&state.db, &video_id, &path, &crate::obsidian::sync::content_hash(&section), &local_hash)
-                .await?;
+        if let Ok((section, _)) =
+            format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING)
+        {
+            record_note_link(
+                &state.db,
+                &video_id,
+                &path,
+                &crate::obsidian::sync::content_hash(&section),
+                &local_hash,
+            )
+            .await?;
         }
     }
     Ok(result)
@@ -259,12 +275,20 @@ pub async fn cmd_obsidian_note_sync_status(
         return Ok(quiet);
     };
     let section = match service.read(&path).await {
-        Ok(doc) => format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING).ok(),
+        Ok(doc) => {
+            format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING).ok()
+        }
         Err(crate::obsidian::ObsidianError::NotFound(_)) => None,
         Err(_) => return Ok(quiet),
     };
     let Some((section, _)) = section else {
-        return Ok(NoteSyncStatus { linked: true, path: Some(path), local_changed, missing: true, ..quiet });
+        return Ok(NoteSyncStatus {
+            linked: true,
+            path: Some(path),
+            local_changed,
+            missing: true,
+            ..quiet
+        });
     };
     let obsidian_changed = crate::obsidian::sync::content_hash(&section) != sent_hash;
     Ok(NoteSyncStatus {
@@ -309,10 +333,11 @@ pub async fn cmd_export_mindmap_canvas(
     .fetch_optional(&state.db.pool)
     .await?
     .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
-    let markmap: Option<String> = sqlx::query_scalar("SELECT markmap_md FROM mindmaps WHERE video_id=?")
-        .bind(&video_id)
-        .fetch_optional(&state.db.pool)
-        .await?;
+    let markmap: Option<String> =
+        sqlx::query_scalar("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+            .bind(&video_id)
+            .fetch_optional(&state.db.pool)
+            .await?;
     let markmap = markmap
         .filter(|md| !md.trim().is_empty())
         .ok_or_else(|| AppError::NotFound("这一讲还没有脑图".into()))?;
@@ -331,7 +356,11 @@ pub async fn cmd_export_mindmap_canvas(
     .map_err(AppError::Other)?;
     let dir = note_path.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
     let file = format!("{} 脑图.canvas", format::path_segment(&lecture));
-    let path = if dir.is_empty() { file } else { format!("{dir}/{file}") };
+    let path = if dir.is_empty() {
+        file
+    } else {
+        format!("{dir}/{file}")
+    };
     let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)?;
     format::ensure_within_prefix(&path, prefix.as_deref()).map_err(AppError::Other)?;
 
@@ -344,12 +373,17 @@ pub async fn cmd_export_mindmap_canvas(
 
     let vault = config.vault_dir.trim();
     if !vault.is_empty() {
-        let target = crate::obsidian::attachments::vault_file(vault, &path).map_err(AppError::Other)?;
+        let target =
+            crate::obsidian::attachments::vault_file(vault, &path).map_err(AppError::Other)?;
         let replaced = target.is_file();
         crate::obsidian::attachments::write_attachment(vault, &path, body.as_bytes())
             .await
             .map_err(AppError::Other)?;
-        return Ok(CanvasExportResult { path, replaced, nodes });
+        return Ok(CanvasExportResult {
+            path,
+            replaced,
+            nodes,
+        });
     }
     let service = state.obsidian.service(&state.db).await?;
     service.create(&path, &body).await.map_err(|error| {
@@ -357,7 +391,11 @@ pub async fn cmd_export_mindmap_canvas(
             "{error}。已经导出过的话，请先在 Obsidian 里删掉那张白板，或者在设置里填上 vault 文件夹（之后再导出会直接覆盖）"
         ))
     })?;
-    Ok(CanvasExportResult { path, replaced: false, nodes })
+    Ok(CanvasExportResult {
+        path,
+        replaced: false,
+        nodes,
+    })
 }
 
 /// 拉回来之后、或者选「不用」之后：以 Obsidian 那一节和本机笔记此刻的样子为新的起点，不再提示。
@@ -375,8 +413,9 @@ pub async fn cmd_obsidian_note_mark_synced(
     let Some(path) = path else { return Ok(()) };
     let service = state.obsidian.service(&state.db).await?;
     let doc = service.read(&path).await?;
-    let (section, _) = format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING)
-        .map_err(AppError::Other)?;
+    let (section, _) =
+        format::extract_section(&doc.content, crate::obsidian::export::NOTES_HEADING)
+            .map_err(AppError::Other)?;
     record_note_link(
         &state.db,
         &video_id,
@@ -415,7 +454,9 @@ async fn write_lecture_attachments(
         att::externalize_image_refs(markdown, &dir, |id| images.get(id).map(|(ext, _)| *ext));
     for (path, id) in &files {
         if let Some((_, bytes)) = images.get(id) {
-            att::write_attachment(vault, path, bytes).await.map_err(AppError::Other)?;
+            att::write_attachment(vault, path, bytes)
+                .await
+                .map_err(AppError::Other)?;
         }
     }
     let mut body = crate::deep_link::linkify_timestamps(&body, video_id);
@@ -428,7 +469,9 @@ async fn write_lecture_attachments(
     .await?;
     let mut pages = Vec::new();
     for (page, start_ms, image_path, composed) in slides {
-        let source = composed.filter(|p| std::path::Path::new(p).is_file()).unwrap_or(image_path);
+        let source = composed
+            .filter(|p| std::path::Path::new(p).is_file())
+            .unwrap_or(image_path);
         let Ok(bytes) = tokio::fs::read(&source).await else {
             continue;
         };
@@ -439,11 +482,17 @@ async fn write_lecture_attachments(
             .filter(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.as_str()))
             .unwrap_or_else(|| "png".into());
         let path = format!("{dir}/slide-{page:03}.{ext}");
-        att::write_attachment(vault, &path, &bytes).await.map_err(AppError::Other)?;
+        att::write_attachment(vault, &path, &bytes)
+            .await
+            .map_err(AppError::Other)?;
         pages.push((page, start_ms, path));
     }
     if !pages.is_empty() {
-        body = format!("{}\n\n{}", body.trim_end(), att::slides_section(&pages, video_id));
+        body = format!(
+            "{}\n\n{}",
+            body.trim_end(),
+            att::slides_section(&pages, video_id)
+        );
     }
     Ok((body, files.len(), pages.len()))
 }

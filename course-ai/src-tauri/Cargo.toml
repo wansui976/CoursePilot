@@ -19,8 +19,7 @@ async-trait = "0.1"
 libc = "0.2"
 aes = "0.8"
 base64 = "0.22"
-# 小鹅通 HLS：AES-128-CBC 解密（key 可能还要和 userId 逐字节 XOR）。
-aes = "0.8"
+# 小鹅通 HLS：AES-128-CBC 解密（key 可能还要和 userId 逐字节 XOR），aes 见上。
 cbc = "0.1"
 percent-encoding = "2"
 # 助手里把用户贴的截图和课件页按画面比对（找出是哪一页、何时出现）。只开常见位图格式的解码。
