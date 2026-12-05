@@ -8,13 +8,32 @@ $target = "x86_64-pc-windows-msvc"
 New-Item -ItemType Directory -Force -Path $binaryDir | Out-Null
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 
+# 下载失败（GitHub 偶尔 5xx、连接被重置）重试几次，间隔逐次加长；给了 Sha256 就校验，对不上直接失败（不重试）。
 function Download-File {
   param(
     [Parameter(Mandatory = $true)][string]$Url,
-    [Parameter(Mandatory = $true)][string]$OutFile
+    [Parameter(Mandatory = $true)][string]$OutFile,
+    [string]$Sha256 = "",
+    [int]$Attempts = 5
   )
-  Write-Host "Downloading $Url"
-  Invoke-WebRequest -Uri $Url -OutFile $OutFile -MaximumRedirection 10
+  for ($attempt = 1; ; $attempt++) {
+    Write-Host "Downloading $Url (attempt $attempt/$Attempts)"
+    try {
+      Invoke-WebRequest -Uri $Url -OutFile $OutFile -MaximumRedirection 10
+      break
+    } catch {
+      if ($attempt -ge $Attempts) { throw }
+      $delay = 5 * $attempt
+      Write-Warning "Download failed: $($_.Exception.Message); retrying in $delay s"
+      Start-Sleep -Seconds $delay
+    }
+  }
+  if ($Sha256) {
+    $actual = (Get-FileHash -Algorithm SHA256 $OutFile).Hash.ToLower()
+    if ($actual -ne $Sha256.ToLower()) {
+      throw "SHA-256 mismatch for $Url`n  expected $Sha256`n  actual   $actual"
+    }
+  }
 }
 
 function Copy-FirstMatch {
@@ -30,12 +49,27 @@ function Copy-FirstMatch {
   Copy-Item $match.FullName $Destination -Force
 }
 
-# ffmpeg
-$ffmpegZip = Join-Path $tempDir "ffmpeg.zip"
-$ffmpegOut = Join-Path $tempDir "ffmpeg"
-Download-File "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip" $ffmpegZip
-Expand-Archive -Path $ffmpegZip -DestinationPath $ffmpegOut -Force
-Copy-FirstMatch $ffmpegOut "ffmpeg.exe" (Join-Path $binaryDir "ffmpeg-$target.exe")
+# ffmpeg：和 macOS 同一个固定版本（eugeneware/ffmpeg-static，见 prepare-macos-sidecars.sh 的
+# FFMPEG_RELEASE），单个静态 exe（gzip 压缩），校验 SHA-256。原先取 BtbN 的「latest」每日构建，
+# 那个地址随发布轮换，出过 404 把整个 Windows 构建卡住。升级时两个脚本一起改版本号和哈希。
+$ffmpegRelease = "b6.1.1"
+$ffmpegSha256 = "8883a3dffbd0a16cf4ef95206ea05283f78908dbfb118f73c83f4951dcc06d77"
+$ffmpegGz = Join-Path $tempDir "ffmpeg-win32-x64.gz"
+$ffmpegExe = Join-Path $binaryDir "ffmpeg-$target.exe"
+Download-File "https://github.com/eugeneware/ffmpeg-static/releases/download/$ffmpegRelease/ffmpeg-win32-x64.gz" $ffmpegGz -Sha256 $ffmpegSha256
+$gzIn = [System.IO.File]::OpenRead($ffmpegGz)
+try {
+  $gunzip = New-Object System.IO.Compression.GZipStream($gzIn, [System.IO.Compression.CompressionMode]::Decompress)
+  $exeOut = [System.IO.File]::Create($ffmpegExe)
+  try { $gunzip.CopyTo($exeOut) } finally { $exeOut.Dispose(); $gunzip.Dispose() }
+} finally {
+  $gzIn.Dispose()
+}
+$ffmpegVersion = & $ffmpegExe -hide_banner -version
+if ($LASTEXITCODE -ne 0) {
+  throw "ffmpeg $ffmpegRelease did not run (exit $LASTEXITCODE)"
+}
+Write-Host ($ffmpegVersion | Select-Object -First 1)
 
 # yt-dlp：官方的「目录版」（yt-dlp_win.zip，yt-dlp.exe + _internal\ 库目录），作为资源整个
 # 放进安装目录的 yt-dlp-dist\（tauri.windows.conf.json）。单文件版 yt-dlp.exe 每次启动都把自己
@@ -60,13 +94,9 @@ $llamaTag = if ($env:LLAMA_CPP_TAG) { $env:LLAMA_CPP_TAG } else { "b12428" }
 $llamaSha256 = "598b0672b20784752a6fbea3b73523f0905f094326b13b0d734ee47e94e6b986"
 $llamaZip = Join-Path $tempDir "llama.zip"
 $llamaOut = Join-Path $tempDir "llama"
-Download-File "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag/llama-$llamaTag-bin-win-vulkan-x64.zip" $llamaZip
-if (-not $env:LLAMA_CPP_TAG) {
-  $actual = (Get-FileHash -Algorithm SHA256 $llamaZip).Hash.ToLower()
-  if ($actual -ne $llamaSha256) {
-    throw "llama.cpp $llamaTag zip SHA-256 mismatch: $actual"
-  }
-}
+# 用环境变量换了版本时没有对应的哈希，就不校验。
+$llamaExpected = if ($env:LLAMA_CPP_TAG) { "" } else { $llamaSha256 }
+Download-File "https://github.com/ggml-org/llama.cpp/releases/download/$llamaTag/llama-$llamaTag-bin-win-vulkan-x64.zip" $llamaZip -Sha256 $llamaExpected
 Expand-Archive -Path $llamaZip -DestinationPath $llamaOut -Force
 Copy-FirstMatch $llamaOut "llama-server.exe" (Join-Path $binaryDir "llama-server-$target.exe")
 Get-ChildItem -Path $llamaOut -Filter "*.dll" -Recurse |
@@ -137,11 +167,7 @@ if ($lockedSherpa -ne $sherpaVersion) {
 }
 $sherpaAsset = "sherpa-onnx-v$sherpaVersion-win-x64-shared-MT-Release-lib"
 $sherpaArchive = Join-Path $tempDir "$sherpaAsset.tar.bz2"
-Download-File "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/$sherpaAsset.tar.bz2" $sherpaArchive
-$sherpaHash = (Get-FileHash -Algorithm SHA256 $sherpaArchive).Hash.ToLower()
-if ($sherpaHash -ne "afa4de3ca4ab0afd53bb4aab40d28ee15608364b549ffc0fe0caf6489bfc39a5") {
-  throw "sherpa-onnx archive hash mismatch: $sherpaHash"
-}
+Download-File "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/$sherpaAsset.tar.bz2" $sherpaArchive -Sha256 "afa4de3ca4ab0afd53bb4aab40d28ee15608364b549ffc0fe0caf6489bfc39a5"
 $sherpaOut = Join-Path $tempDir "sherpa-onnx"
 New-Item -ItemType Directory -Force -Path $sherpaOut | Out-Null
 tar -xjf $sherpaArchive -C $sherpaOut
