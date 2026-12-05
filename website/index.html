@@ -1319,7 +1319,7 @@
         <div class="aurora" aria-hidden="true"></div>
         <div class="tile__inner" style="position: relative; z-index: 1;">
           <a class="new-pill" href="#whats-new" data-animate="hero" style="--motion-delay: 40ms" data-umami-event="hero-whats-new">
-            <span class="new-pill__tag">v0.4.3</span>翻卡复习、错题本与收集册，黑板封面和课桌主页
+            <span class="new-pill__tag">v0.5.0</span>填空题、助手真算数学题、接进 Obsidian、B 站在线学习
           </a>
           <p class="eyebrow" data-animate="hero" style="--motion-delay: 80ms">CoursePilot</p>
           <h1 class="hero-display" data-animate="hero" style="--motion-delay: 160ms">把课程视频变成<br />真正记得住的东西。</h1>
@@ -1340,8 +1340,70 @@
         </div>
       </section>
 
-      <!-- ============ v0.4.3 新功能 ============ -->
+      <!-- ============ v0.5.0 新功能 ============ -->
       <section class="tile tile--light" id="whats-new">
+        <div class="tile__inner">
+          <p class="eyebrow" data-animate>v0.5.0 新功能</p>
+          <h2 class="display-lg" data-animate>把课学进去。</h2>
+          <div class="showcase" data-showcase data-animate>
+            <div class="showcase__tabs" role="tablist" aria-label="v0.5.0 新功能">
+              <button class="showcase__tab" type="button" role="tab" id="tab-fill-quiz" aria-controls="panel-fill-quiz" aria-selected="true">填空题<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-math-scratch" aria-controls="panel-math-scratch" aria-selected="false" tabindex="-1">草稿纸<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-pause-board" aria-controls="panel-pause-board" aria-selected="false" tabindex="-1">暂停板书<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-bookshelf" aria-controls="panel-bookshelf" aria-selected="false" tabindex="-1">书架<span class="showcase__bar"><i></i></span></button>
+            </div>
+            <div class="showcase__panels">
+              <figure class="showcase__panel is-active" id="panel-fill-quiz" role="tabpanel" aria-labelledby="tab-fill-quiz">
+                <figcaption class="showcase__copy">
+                  <h3>自己写出来，才算记住。</h3>
+                  <p>练习新增填空题：一空一个输入框，提交后逐空判对错，错的空旁边写出正确答案，同一空的等价写法都算对。复习书各章写完后，还会汇总出公式速查、术语表和记忆闪卡；复习卡和练习题能导出成 Anki 牌组。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/fill-quiz.webp" width="1600" height="1000" loading="lazy" alt="练习里的填空题：参数更新公式里两个空，第一空判对标绿，第二空判错标红，旁边写出正确答案学习率，下面列出每空的等价写法" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-math-scratch" role="tabpanel" aria-labelledby="tab-math-scratch">
+                <figcaption class="showcase__copy">
+                  <h3>数学题，真算。</h3>
+                  <p>矩阵、极限、积分、解方程由内置的计算引擎算出来并验算，不靠模型心算。多步推导写在方格草稿纸上：一行一步，写错的划掉留着，答案框起来。还可以自己定义「助手技能」，打 /名字 选用。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/math-scratch.webp" width="1600" height="1000" loading="lazy" alt="AI 助手在方格草稿纸上推导学习率 1.2 时梯度下降怎么走：五步编号推导，写错的一步被划掉，答案框起来" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-pause-board" role="tabpanel" aria-labelledby="tab-pause-board">
+                <figcaption class="showcase__copy">
+                  <h3>停下来，黑板上就有要点。</h3>
+                  <p>视频停稳后点「板书」，AI 读停点前后的字幕，在一块小黑板上用粉笔写几行要点和公式。进度条默认换成直尺：章节是长刻度，记过笔记的地方有铅笔记号，摘录压着一道荧光笔。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/pause-board.webp" width="1600" height="1000" loading="lazy" alt="视频暂停后画面里滑出一块小黑板，粉笔写着随机梯度下降的公式和要点；下面的直尺进度条带刻度、铅笔记号和荧光笔摘录" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-bookshelf" role="tabpanel" aria-labelledby="tab-bookshelf">
+                <figcaption class="showcase__copy">
+                  <h3>每门课，一本书。</h3>
+                  <p>课程库可以换成一只胡桃木书柜：每门课是一本布面精装书，讲数越多书脊越厚。按 ⌘K（Ctrl+K）打开命令面板，搜遍所有课程的笔记和文稿，输入「12:30」直接跳到那一秒。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/bookshelf.webp" width="1600" height="1000" loading="lazy" alt="课程库换成胡桃木书柜，六门课是六本竖插的布面精装书，讲数越多书脊越厚" />
+                </div>
+              </figure>
+            </div>
+            <div class="showcase__more">
+              <span>笔记接进 Obsidian</span>
+              <span>学习通 / 小鹅通 / B 站收藏夹导入</span>
+              <span>B 站在线学习</span>
+              <span>本地字幕直接当文稿</span>
+              <span>画中画与迷你播放器</span>
+              <span>考试倒计时</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ v0.4.3 新功能 ============ -->
+      <section class="tile tile--light" id="whats-new-043">
         <div class="tile__inner">
           <p class="eyebrow" data-animate>v0.4.3 新功能</p>
           <h2 class="display-lg" data-animate>看过的，记得住。</h2>

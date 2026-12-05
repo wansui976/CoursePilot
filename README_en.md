@@ -47,7 +47,19 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 - 🎙️ **Transcribe without a network** — built-in SenseVoice / Qwen3-ASR local recognition makes a quarter to a fifth of the errors of Whisper base on Chinese lectures, and runs on Mac, Windows, iPhone, iPad and Android.
 - 🔒 **Your data stays yours** — everything lives on your device and uses your own API keys (stored in the system keychain). It runs fully offline with local transcription and OCR.
 
-## 🆕 Recent updates (v0.4.3)
+## 🆕 Recent updates (v0.5.0)
+
+- **Practice that feels like the exam** — new fill-in-the-blank questions with one box per blank, graded blank by blank. The course review book now ends with an appendix: a three-round review plan, a formula sheet, a glossary and flashcards. Export flashcards and quiz questions as an Anki deck; try the "card box" review style; set an exam date and a countdown chalkboard appears on the desk.
+- **The assistant really does the math** — matrices, limits, integrals and equations are computed and checked by a built-in engine instead of guessed by the model; multi-step working is written on grid scratch paper, with wrong steps crossed out. Define your own assistant skills (pick one with /name), and ask for a few lines of chalk notes when you pause the video.
+- **Obsidian** — send notes with their images and slides, compare and pull back edits made in Obsidian, export knowledge points as linked notes and mind maps as canvases; `coursepilot://` links jump back to the exact second. A read-only MCP endpoint (off by default) lets other local AI tools such as Claude Desktop or Cursor read your course material.
+- **More sources** — Chaoxing, Xiaoe-tech and whole Bilibili favorites folders; Bilibili online study keeps only the link while you take timestamped notes; SRT / VTT / ASS / SSA subtitles next to a local video become the transcript with no speech recognition.
+- **Playback and notes** — picture-in-picture and a mini player, A-B repeat and a sleep timer; the progress bar is now a ruler marking chapters, notes and clips; the study panel can sit left, right or below; note templates and a handwriting font; a bookshelf style for the library; a ⌘K command palette that searches every course and jumps to "12:30".
+- **Fixes** — the Qwen3-ASR download no longer restarts at 78%; subtitle translations into different languages on two devices no longer overwrite each other; fill-in answers containing a slash are graded correctly; large courses open without lag.
+
+> Subtitle-translation sync uses a new format — please update every device to v0.5.0.
+
+<details>
+<summary>v0.4.3</summary>
 
 - **A complete review loop** — flashcards are now paper cards you flip (swipe left for "forgot", right for "remembered" on phones), with a memory curve under the answer. Wrong answers go into a mistake deck you can review on its own, and a new collection book gives every knowledge point a small chalkboard card that lights up when you know it and fades when it's due.
 - **Chalkboard covers and a study desk** — course covers are chalkboards: AI picks the subject from the course name, draws it in chalk and writes a few key terms. The home page can become a desk with a window showing your local sky, season and weather, the lecture you left open, and your due cards and mistakes.
@@ -55,6 +67,8 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 - **Import** — copy videos in over a cable on iPhone, iPad and Android; new imports start processing right away by default; missing subtitles are explained; cloud-drive import no longer imports a video twice.
 - **Faster and cheaper** — downloads on Mac and Windows start in a fraction of a second instead of 20+ seconds; multi-device sync no longer gets rate-limited by Jianguoyun.
 - **Fixes** — subtitle translations made on the computer now sync to phones; "use current location" no longer crashes on Android and images can be inserted into notes there; transcript search no longer mixes in unrelated passages.
+
+</details>
 
 <details>
 <summary>v0.4.2</summary>
@@ -129,6 +143,18 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 
 <table>
   <tr>
+    <td width="50%"><b>v0.5.0 · Fill-in-the-blank, graded blank by blank</b><br><img src="assets/screenshots/fill-quiz.webp" alt="A fill-in-the-blank question about the update rule: the first blank is marked right in green, the second wrong in red with the correct answer beside it, and the accepted answers listed below"></td>
+    <td width="50%"><b>v0.5.0 · Real math in the assistant, worked on scratch paper</b><br><img src="assets/screenshots/math-scratch.webp" alt="The assistant works through gradient descent with learning rate 1.2 on grid scratch paper: five numbered steps, one crossed-out mistake, and a boxed answer"></td>
+  </tr>
+  <tr>
+    <td><b>v0.5.0 · Chalk notes on pause, and the ruler progress bar</b><br><img src="assets/screenshots/pause-board.webp" alt="A small chalkboard slides into the paused video with the stochastic gradient descent formula and two key points, and the progress bar below shows minute ticks, chapter marks, pencil marks and highlighter clips"></td>
+    <td><b>v0.5.0 · The bookshelf library</b><br><img src="assets/screenshots/bookshelf.webp" alt="The library as a walnut bookcase: each course is a cloth-bound book whose spine grows thicker with more lectures, ending with a wooden bookend"></td>
+  </tr>
+  <tr>
+    <td><b>v0.5.0 · ⌘K command palette across every course</b><br><img src="assets/screenshots/command-palette.webp" alt="The command palette searching for gradient: a matching video on top, and matching lines from notes and transcripts below with their timestamps"></td>
+    <td><b>v0.5.0 · Bilibili online study: keep the link, take timed notes</b><br><img src="assets/screenshots/bilibili-online.webp" alt="The Bilibili online study dialog: a saved video on the left, buttons to open Bilibili at 00:30 or download and process it, and three timestamped notes you can edit or delete"></td>
+  </tr>
+  <tr>
     <td width="50%"><b>v0.4.3 · The study desk: window, due cards, mistakes, course deck</b><br><img src="assets/screenshots/desk.webp" alt="The desk home page: a night window and a sticky note on the left, the last lecture open in the middle, 12 cards due and the mistake deck on the right, and the course deck below"></td>
     <td width="50%"><b>v0.4.3 · Flip-card review with a memory curve</b><br><img src="assets/screenshots/review-cards.webp" alt="A review card showing its answer, with links to the source and the memory curve, and the four rating keys: again, hard, good, easy"></td>
   </tr>
@@ -186,7 +212,7 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
   </tr>
 </table>
 
-<sub>Screenshots marked v0.4.0 / v0.4.2 / v0.4.3 come from the UI screenshot tool's sample course (demo data); the rest are from the real v0.3.6 app. The course is a public Bilibili course (袁东申论领跑营, a Chinese civil-service essay course); all study materials were generated by CoursePilot.</sub>
+<sub>Screenshots marked v0.4.0 / v0.4.2 / v0.4.3 / v0.5.0 come from the UI screenshot tool's sample course (demo data); the rest are from the real v0.3.6 app. The course is a public Bilibili course (袁东申论领跑营, a Chinese civil-service essay course); all study materials were generated by CoursePilot.</sub>
 
 ## 🚀 Download
 
