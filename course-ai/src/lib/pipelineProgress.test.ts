@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import {
+  stagePosition,
+  waitingPosition,
   currentStage,
   overallProgress,
   stageMessage,
@@ -238,5 +240,41 @@ describe("旧任务的失败原因", () => {
     expect(
       stageMessage({ stage: "asr", status: "failed", progress: 0.4, message: "pipeline error: volcengine submit 失败" }),
     ).toBe("volcengine submit 失败");
+  });
+});
+
+describe("走到第几步", () => {
+  it("按流水线顺序数，当前阶段取正在跑的那一个", () => {
+    expect(
+      stagePosition({
+        asr: { stage: "asr", status: "running", progress: 0.4 },
+        audio: { stage: "audio", status: "done", progress: 1 },
+        crop: { stage: "crop", status: "done", progress: 1 },
+        chapters: { stage: "chapters", status: "pending", progress: 0 },
+      }),
+    ).toEqual({ index: 3, total: 4 });
+  });
+
+  it("还没有任何阶段时不给步数", () => {
+    expect(stagePosition({})).toBeNull();
+  });
+});
+
+describe("排队名次", () => {
+  it("从排队提示里读出第几位，并翻译成界面语言", () => {
+    const job = {
+      stage: "crop",
+      status: "pending",
+      progress: 0,
+      message: "排队等待处理：第 3 位（同时最多 2 个视频）",
+    };
+    expect(waitingPosition(job)).toBe(3);
+    expect(stageMessage(job, i18n.getFixedT("zh-CN"))).toBe("排队中，第 3 位");
+    expect(stageMessage(job, i18n.getFixedT("en"))).toContain("3");
+  });
+
+  it("正在跑、或者是别的提示时不算排队", () => {
+    expect(waitingPosition({ stage: "asr", status: "running", progress: 0.2, message: "语音识别中" })).toBeNull();
+    expect(waitingPosition(undefined)).toBeNull();
   });
 });

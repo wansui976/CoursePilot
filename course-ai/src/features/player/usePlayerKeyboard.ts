@@ -33,6 +33,8 @@ type KeyboardHandlers = {
   toggleFullscreen: () => void;
   /** 区间复读：按一下定起点、再按定终点、第三下清掉。 */
   stepLoop: () => void;
+  /** 画中画开关；WebView 不支持时为空操作。 */
+  togglePip?: () => void;
 };
 
 /** 跳到上一句/下一句字幕的开头；该视频还没有字幕时回退到 ±10s 快退/快进。 */
@@ -164,6 +166,9 @@ export function usePlayerKeyboard(
           break;
         case "fullscreen":
           h.toggleFullscreen();
+          break;
+        case "pictureInPicture":
+          h.togglePip?.();
           break;
         case "captions":
           h.setCaptionsOn((v) => !v);

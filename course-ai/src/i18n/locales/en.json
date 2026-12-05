@@ -97,7 +97,8 @@
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
       "waitingForLocalAsr": "Waiting for local recognition (another video is being recognized)",
-      "waitingForSlot": "Queued (up to {{limit}} videos at once)"
+      "waitingForSlot": "Queued (up to {{limit}} videos at once)",
+      "waitingForSlotAt": "Waiting in line: #{{position}}"
     }
   },
   "videoPlayer": {
@@ -217,7 +218,12 @@
     "streamStalledLan": "This device has no copy of the video and is streaming it from the computer, but no data has arrived. Check that CoursePilot and LAN streaming are on there, and that both devices are on the same Wi‑Fi (or the same Tailscale network).",
     "streamStalledDrive": "This device has no copy of the video and is streaming it from the cloud drive, but no data has arrived. Check the network, or download it to this device first.",
     "streamStalledDetail": "Last error: {{problem}}",
-    "streamReconnect": "Reconnect"
+    "streamReconnect": "Reconnect",
+    "pip": "Picture in picture",
+    "exitPip": "Exit picture in picture",
+    "pipPlaying": "Playing in picture in picture",
+    "pipReturn": "Bring it back",
+    "pipFailed": "Couldn't open picture in picture. Try again once the video is playing."
   },
   "morePanel": {
     "quiz": "Quiz",
@@ -270,7 +276,12 @@
       "blue": "Blue",
       "purple": "Purple",
       "pink": "Pink"
-    }
+    },
+    "exportAnki": "Export to Anki…",
+    "ankiExported": "Exported “{{file}}”. In Anki, choose File → Import to open it; cards are sorted into one deck per video.",
+    "ankiEmpty": "This course has no review cards or quiz questions yet. Generate a quiz or make some cloze cards first.",
+    "ankiFailed": "Export to Anki failed: {{error}}",
+    "ankiFilterName": "Anki deck"
   },
   "folders": {
     "newFolder": "New folder",
@@ -939,11 +950,6 @@
       "homeLayout": "Home layout",
       "homeLayoutHint": "Both show the same things, laid out differently.",
       "homeLayoutDashboard": "Dashboard",
-      "studyPanelSide": "Study panel position",
-      "studyPanelSideHint": "Which side of the video the overview, transcript and notes go. Narrow windows always put it below.",
-      "studyPanelSideRight": "Right",
-      "studyPanelSideLeft": "Left",
-      "studyPanelSideBottom": "Below",
       "homeLayoutDesk": "Desk",
       "uiSound": "Interface sounds",
       "uiSoundHint": "Only when a card turns, AI writes on the board, or a review ends.",
@@ -979,6 +985,11 @@
       "noteTabsHint": "Tabs along the edge of long notes. Plain: only the current section's tab is coloured. Colourful: each tab has its own colour.",
       "noteTabsPlain": "Plain",
       "noteTabsColor": "Colourful",
+      "studyPanelSide": "Study panel position",
+      "studyPanelSideHint": "Which side of the video the overview, transcript and notes go. Narrow windows always put it below.",
+      "studyPanelSideRight": "Right",
+      "studyPanelSideLeft": "Left",
+      "studyPanelSideBottom": "Below",
       "noteFontSize": "Note text size",
       "noteFontSizeHint": "Sets the size of note text only; headings and ruled lines scale with it. “Follow text size” uses the same size as summaries and review cards.",
       "noteFontSizeAuto": "Follow text size",
@@ -1017,6 +1028,8 @@
       "takeNoteHint": "Pause and add the current time where your cursor is",
       "swapped": "\"{{key}}\" was the shortcut for \"{{other}}\" and now belongs to \"{{action}}\"; \"{{other}}\" uses \"{{previous}}\" instead.",
       "swappedUnset": "\"{{key}}\" was the shortcut for \"{{other}}\" and now belongs to \"{{action}}\"; \"{{other}}\" has no shortcut now.",
+      "pictureInPicture": "Picture in picture",
+      "pictureInPictureHint": "Pop the video into a floating window that stays while you switch apps",
       "abLoop": "A-B loop",
       "abLoopHint": "Press once for start, again for end, a third time to clear"
     },
@@ -1298,6 +1311,11 @@
       "concurrencyHint": "How many videos are processed at the same time; the rest wait in the order you started them. Higher is faster overall but makes the computer busier. Local speech recognition always runs one video at a time (it gets the GPU and CPU to itself); slides and AI steps of other videos keep going in parallel.",
       "videos": "{{count}}",
       "asrNotReady": "Speech recognition not set up"
+    },
+    "playback": {
+      "title": "Playback",
+      "miniPlayer": "Keep playing in a mini player",
+      "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is."
     },
     "skills": {
       "title": "Assistant skills",
@@ -1907,7 +1925,8 @@
     "progressAriaValue": "{{percent}}% downloaded: {{message}}",
     "retry": "Retry",
     "cookieExpired": "Your Bilibili sign-in may have expired (e.g. HTTP 412). Import a fresh cookies.txt and try again.",
-    "reimportCookies": "Import cookies and retry"
+    "reimportCookies": "Import cookies and retry",
+    "cancelTask": "Cancel download “{{title}}”"
   },
   "playlistImport": {
     "title": "Import Playlist / Collection",
@@ -1938,27 +1957,6 @@
     "queuing": "Adding to queue…",
     "subscribeFailed": "Couldn't subscribe: {{error}}",
     "subscribeFailedQueued": "Couldn't subscribe: {{error}}. The selected episodes are already in the download queue; trying again only retries the subscription."
-  },
-  "chaoxingImport": {
-    "title": "Import from Chaoxing / Xuexitong",
-    "checking": "Checking sign-in…",
-    "loginMode": "Sign-in method",
-    "byPassword": "Account & password",
-    "byCookie": "Paste cookie",
-    "username": "Phone number / student ID",
-    "password": "Password",
-    "passwordHint": "Only the session credential is kept (in the system keychain), never your password. If your school signs you in through its own portal, use \"Paste cookie\" instead.",
-    "cookie": "Cookie",
-    "cookieStep1": "Sign in at i.chaoxing.com in your browser and open any course.",
-    "cookieStep2": "Press F12 → Network, reload the page and click the first request.",
-    "cookieStep3": "Under Request Headers, copy the whole value of Cookie and paste it above.",
-    "login": "Sign in",
-    "logout": "Sign out",
-    "courseCount": "My courses · {{count}}",
-    "noCourses": "No courses you can watch under this account (only courses you take as a student are listed).",
-    "listing": "Reading the chapters of \"{{title}}\"…",
-    "listingProgress": "Checking section {{done}} / {{total}}…",
-    "noVideos": "No videos found in this course."
   },
   "dashboard": {
     "back": "Back",
@@ -2212,8 +2210,6 @@
     "backToConcepts": "Back to {{name}}",
     "preparing": "Preparing playback…",
     "resizeStudy": "Adjust study panel width",
-    "resizeStage": "Adjust video height",
-    "resizeStageHint": "Drag or use up and down arrow keys to adjust video height, double-click or press Enter to reset",
     "resizeHint": "Drag or use arrow keys to adjust width, double-click or press Enter to reset",
     "studyPanel": "Study panel",
     "collapseStudyPanel": "Collapse study panel",
@@ -2241,7 +2237,14 @@
     "readingFocus": "Focus reading",
     "exitReadingFocus": "Exit focus reading (Esc)",
     "queueSubtitleMissing": "No subtitles; making the transcript with speech recognition",
-    "queueAsrNotReady": "Speech recognition isn't set up yet, so imported videos won't start processing on their own (except ones with built-in subtitles). Once it's set up, click “Start processing” in the course."
+    "queueAsrNotReady": "Speech recognition isn't set up yet, so imported videos won't start processing on their own (except ones with built-in subtitles). Once it's set up, click “Start processing” in the course.",
+    "queueProcessing": "Processing",
+    "queueStep": "step {{index}} of {{total}}",
+    "cancelTask": "Cancel processing “{{title}}”",
+    "queuePrioritize": "Process next",
+    "queuePrioritizeHint": "Move to the front of the line",
+    "resizeStage": "Adjust video height",
+    "resizeStageHint": "Drag or use up and down arrow keys to adjust video height, double-click or press Enter to reset"
   },
   "time": {
     "justNow": "Just now",
@@ -2853,6 +2856,100 @@
       "generic": "Plain board"
     }
   },
+  "setupWizard": {
+    "title": "Before you start",
+    "description": "Set up speech recognition and an AI model so imported lectures get subtitles, notes and quizzes automatically. You can skip both and change them later in Settings.",
+    "done": "Done",
+    "checking": "Checking…",
+    "stepDone": "Set up",
+    "asr": {
+      "title": "Speech recognition",
+      "localOffer": "This device can transcribe on its own: free, offline and accurate for Chinese lectures. Download SenseVoice ({{size}}) first.",
+      "readyLocalOffer": "Speech recognition already works. You can also switch to on-device recognition: free and offline, after downloading SenseVoice ({{size}}).",
+      "download": "Download and use ({{size}})",
+      "useInstalled": "Use on-device recognition",
+      "downloading": "Downloading {{percent}}%",
+      "preparing": "Preparing…",
+      "applied": "Switched to on-device recognition (SenseVoice).",
+      "cloud": "Use a cloud service…",
+      "noLocal": "This device doesn't have enough memory for on-device recognition. Use Aliyun or Volcengine in the cloud; add their key in Settings.",
+      "ready": "Speech recognition already works.",
+      "openSettings": "Set up recognition…",
+      "meteredConfirm": "You're on mobile data. Downloading SenseVoice uses {{size}}. Continue?",
+      "installedOffer": "SenseVoice is already downloaded: on-device recognition, free, offline and accurate for Chinese lectures."
+    },
+    "llm": {
+      "title": "AI model",
+      "intro": "Chapters, summaries, notes and quizzes need an AI model. These are all inexpensive; add your own API key to use one.",
+      "recommended": "Recommended",
+      "perHour": "About {{cost}} per lecture hour",
+      "free": "Runs locally, free",
+      "noPrice": "No price listed",
+      "basisHistory": "Based on the {{count}} lectures you processed recently, counting only what's generated automatically. Questions are extra.",
+      "basisRough": "Rough estimate: about {{input}} input and {{output}} output tokens per lecture hour, DeepSeek at peak price.",
+      "keyLabel": "{{name}} API key",
+      "getKey": "Where to get a key",
+      "save": "Check and save",
+      "checking": "Checking…",
+      "other": "Use another provider…",
+      "saved": "Saved. All AI tasks now use {{model}}."
+    }
+  },
+  "miniPlayer": {
+    "label": "Mini player",
+    "return": "Back to “{{title}}”",
+    "close": "Close mini player",
+    "untitled": "Now playing"
+  },
+  "exams": {
+    "title": "Exam countdown",
+    "add": "Add exam…",
+    "empty": "Set an exam date and this will plan how many lectures to watch each day, with a day or two left for review.",
+    "allWatched": "All lectures watched. Use the remaining days to review",
+    "examToday": "Exam today. Skip new material and go over your mistakes",
+    "examPast": "This exam is over. You can delete it",
+    "start": "Start",
+    "edit": "Edit “{{name}}”",
+    "days": "days",
+    "todayShort": "Today",
+    "pastShort": "Over",
+    "defaultName": "Final exam",
+    "addTitle": "Add exam",
+    "editTitle": "Edit exam",
+    "dialogHint": "Spreads the unwatched lectures over the days left, keeping a day or two before the exam for review.",
+    "course": "Course",
+    "name": "Name",
+    "date": "Exam date",
+    "delete": "Delete",
+    "save": "Save",
+    "remaining_one": "{{count}} lecture left",
+    "remaining_other": "{{count}} lectures left",
+    "reviewDays_one": "{{count}} day kept for review",
+    "reviewDays_other": "{{count}} days kept for review",
+    "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
+    "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
+  },
+  "chaoxingImport": {
+    "title": "Import from Chaoxing / Xuexitong",
+    "checking": "Checking sign-in…",
+    "loginMode": "Sign-in method",
+    "byPassword": "Account & password",
+    "byCookie": "Paste cookie",
+    "username": "Phone number / student ID",
+    "password": "Password",
+    "passwordHint": "Only the session credential is kept (in the system keychain), never your password. If your school signs you in through its own portal, use \"Paste cookie\" instead.",
+    "cookie": "Cookie",
+    "cookieStep1": "Sign in at i.chaoxing.com in your browser and open any course.",
+    "cookieStep2": "Press F12 → Network, reload the page and click the first request.",
+    "cookieStep3": "Under Request Headers, copy the whole value of Cookie and paste it above.",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "courseCount": "My courses · {{count}}",
+    "noCourses": "No courses you can watch under this account (only courses you take as a student are listed).",
+    "listing": "Reading the chapters of \"{{title}}\"…",
+    "listingProgress": "Checking section {{done}} / {{total}}…",
+    "noVideos": "No videos found in this course."
+  },
   "playbackTools": {
     "title": "Loop & timer",
     "loop": "A-B loop",
@@ -2940,30 +3037,6 @@
     "focusDoneStopped": "Session {{count}} today — take a break.",
     "breakDoneTitle": "Break's over",
     "breakDoneBody": "Ready for the next focus session."
-  },
-  "exam": {
-    "menu": "Exam date…",
-    "dialogTitle": "Exam date",
-    "dialogDescription": "“{{course}}”: the course page and study dashboard will count down and work out how many lectures to watch each day.",
-    "defaultName": "Exam",
-    "name": "Name",
-    "date": "Date",
-    "inPast": "That day has passed",
-    "today": "That's today",
-    "daysLeft_one": "{{count}} day left",
-    "daysLeft_other": "{{count}} days left",
-    "clear": "Clear",
-    "save": "Save",
-    "edit": "Change exam date",
-    "countdown_one": "{{name}} in {{count}} day",
-    "countdown_other": "{{name}} in {{count}} days",
-    "todayNamed": "{{name}} today",
-    "perDay": "~{{count}} lectures a day",
-    "sectionTitle": "Upcoming exams",
-    "daysUnit": "days",
-    "todayShort": "today",
-    "allWatched": "All watched — keep reviewing",
-    "planLine": "{{remaining}} lectures to go · ~{{perDay}} a day, last day saved for review"
   },
   "shortcutHelp": {
     "title": "Keyboard shortcuts",

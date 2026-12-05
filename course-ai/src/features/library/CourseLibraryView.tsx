@@ -70,7 +70,6 @@ import { FolderItem, SelectMark } from "./FolderItem";
 import { MoveDialog, type MoveTarget } from "./MoveDialog";
 import { DroppableCrumb, LibraryDnd } from "./LibraryDnd";
 import { SearchResults } from "./SearchResults";
-import { ExamCountdown, ExamDialog } from "./ExamDialog";
 import {
   childFolders,
   childVideos,
@@ -272,7 +271,6 @@ export function CourseLibraryView({
   // 网格卡片密度（舒适/紧凑）：只影响网格列宽，切到列表视图无意义但保留记忆。
   const [gridDensity, setGridDensity] = useState<GridDensity>(readGridDensity);
   const [openMenuVideoId, setOpenMenuVideoId] = useState<string | null>(null);
-  const [editingExam, setEditingExam] = useState(false);
   const [renamingVideo, setRenamingVideo] = useState<{
     id: string;
     title: string;
@@ -933,7 +931,7 @@ export function CourseLibraryView({
           onClick={() => {
             void ipc.downloads.cancel(job.id).catch(() => {});
           }}
-          className="ca-touch-44 absolute bottom-2 right-2 z-10 grid h-7 w-7 place-items-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          className="ca-touch-44 absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -1461,15 +1459,6 @@ export function CourseLibraryView({
                           <i style={{ width: `${(watchedCount / videos.length) * 100}%` }} />
                         </span>
                       </>
-                    )}
-                    <ExamCountdown
-                      courseId={selectedCourse.id}
-                      total={videos.length}
-                      watched={watchedCount}
-                      onEdit={() => setEditingExam(true)}
-                    />
-                    {editingExam && (
-                      <ExamDialog course={selectedCourse} onClose={() => setEditingExam(false)} />
                     )}
                   </>
                 ) : (
