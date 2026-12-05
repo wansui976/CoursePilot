@@ -18,7 +18,7 @@ import {
   useContainerWidth,
   useIsPortrait,
 } from "@/lib/useContainerWidth";
-import { ipc, type DueCard } from "@/lib/ipc";
+import { ipc, type DueCard, type ExamSpec } from "@/lib/ipc";
 import type { AssistantAction, Video } from "@/lib/types";
 import {
   buildAssistantContext,
@@ -348,6 +348,15 @@ export function Home() {
       setKnowledgeReturn(null);
       go({ view: "library", courseId });
       usePlayer.getState().requestOpenAt(videoId, Math.round(positionSec * 1000));
+    });
+  }
+
+  // 考试倒数「模拟卷」：打开这门课知识页的模拟考那栏，带着考试名弹出卷对话框。
+  function openMockExam(courseId: string, spec?: Partial<ExamSpec>) {
+    openKnowledgeSection(courseId, "exam", spec);
+    runAfterWorkspaceTransient(() => {
+      setKnowledgeReturn(null);
+      go({ view: "concepts", courseId, videoId: null });
     });
   }
 
@@ -728,6 +737,7 @@ export function Home() {
     openVideoAt,
     closeToLibrary: closeMainOverlays,
     resumeStudy,
+    openMockExam,
     reviewJump,
     conceptJump,
     closeConcepts: () => {

@@ -3292,7 +3292,10 @@
     "reviewDays_one": "{{count}} day kept for review",
     "reviewDays_other": "{{count}} days kept for review",
     "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
-    "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
+    "todayLectures_other": "Today: {{count}} lectures — {{titles}}",
+    "mock": "Mock exam",
+    "mockAria": "Make a mock exam for “{{name}}”",
+    "mockTitle": "{{name}} mock exam"
   },
   "chaoxingImport": {
     "title": "Import from Chaoxing / Xuexitong",
@@ -3600,6 +3603,7 @@
     "typeScore": "Or enter a score",
     "selfGradeSubmit": "Record {{score}} points",
     "selfGradeSubmitEmpty": "None covered, record 0",
+    "selfGradeNeedScore": "Enter a score first",
     "backToPaper": "Back to the paper",
     "reportTitle": "{{title}} · Analysis",
     "scoreLabel": "Score",

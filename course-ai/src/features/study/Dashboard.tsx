@@ -12,7 +12,7 @@ import {
   Share2,
   NotebookPen,
 } from "lucide-react";
-import { ipc, type DueCard } from "@/lib/ipc";
+import { ipc, type DueCard, type ExamSpec } from "@/lib/ipc";
 import { isWatchedThrough, resolvePlaybackProgress, usePlaybackRevision } from "@/lib/playback";
 import { formatCountdown } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
@@ -256,11 +256,14 @@ export function Dashboard({
   onClose,
   onOpenCourse,
   onResume,
+  onMockExam,
   onJump,
 }: {
   onClose: () => void;
   onOpenCourse: (courseId: string) => void;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
+  /** 考试倒数里「模拟卷」：去这门课的模拟考出一张。 */
+  onMockExam?: (courseId: string, spec: Partial<ExamSpec>) => void;
   onJump: (card: DueCard) => void;
 }) {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
@@ -685,6 +688,7 @@ export function Dashboard({
             progressRows={progressRows}
             today={today}
             onResume={onResume}
+            onMockExam={onMockExam}
           />
 
           {dailyQuery.isPending ? (

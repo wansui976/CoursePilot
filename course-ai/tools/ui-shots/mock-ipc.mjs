@@ -331,7 +331,155 @@ export function installMockIpc({ theme, safeArea }) {
   const mindmap = "# 梯度下降\n## 核心思想\n### 沿负梯度迭代 [03:00]\n### 损失越来越小 [04:20]\n## 学习率\n### 过大：震荡、发散 [07:10]\n### 过小：收敛慢 [08:05]\n### 衰减策略 [09:30]\n## 变体\n### 随机梯度下降 [11:00]\n### 小批量 [12:15]\n### 动量 [14:40]";
   window.__shareImages = [];
 
+  // —— 模拟考：一张批完的期中卷（七种题型都有）、一张做到一半的、历次成绩、细目表预览 ——
+  const examLectures = videos.slice(0, 7).map((v, i) => ({ video_id: v.id, title: v.title.replace(/\.mp4$/, ""), index: i + 1, duration_ms: v.duration_ms }));
+  const q = (key, kind, points, video, min, question, extra = {}) => ({
+    key, kind, points, origin: "bank", refs: [{ video_id: video, ms: min * 60_000 }], question: { type: kind, ...question }, ...extra,
+  });
+  const examPaper = {
+    lectures: examLectures,
+    notes: ["第 7 讲还没有题：AI 先补了一套"],
+    sections: [
+      { kind: "single", items: [
+        q("i1", "single", 3, "v1", 4, { stem: "下面哪一项属于监督学习？", options: ["给新闻自动聚类", "根据房屋面积预测房价", "把高维数据降到二维", "让智能体在游戏里试错"], answer: "根据房屋面积预测房价", explanation: "有标签（房价）可以学，所以是监督学习里的回归。" }, { concept: "监督学习" }),
+        q("i2", "single", 3, "v3", 7, { stem: "学习率设得过大时，训练损失最可能出现哪种情况？", options: ["单调缓慢下降", "在谷底两侧来回震荡甚至发散", "一步收敛到最优", "完全不变"], answer: "在谷底两侧来回震荡甚至发散" }, { concept: "学习率" }),
+        q("i3", "single", 3, "v4", 9, { stem: "逻辑回归输出的 $\\sigma(w^\\top x)$ 表示什么？", options: ["样本属于正类的概率", "样本到超平面的距离", "损失函数的值", "特征的重要性"], answer: "样本属于正类的概率" }, { concept: "逻辑回归" }),
+      ] },
+      { kind: "multi", items: [
+        q("i4", "multi", 4, "v5", 12, { stem: "以下哪些做法可以缓解过拟合？", options: ["增加训练数据", "加入 L2 正则", "继续加深网络", "提前停止训练"], answer: ["增加训练数据", "加入 L2 正则", "提前停止训练"] }, { concept: "正则化" }),
+      ] },
+      { kind: "judge", items: [
+        q("i5", "judge", 2, "v7", 3, { stem: "反向传播是一种新的优化算法，可以替代梯度下降。", answer: false, explanation: "反向传播只是高效地算梯度，更新参数仍靠梯度下降。" }, { concept: "反向传播" }),
+        q("i6", "judge", 2, "v6", 15, { stem: "没有非线性激活函数时，多层全连接网络等价于一个线性模型。", answer: true }),
+      ] },
+      { kind: "fill", items: [
+        q("i7", "fill", 4, "v2", 10, { stem: "最小二乘法的闭式解是 $w = $ ____，前提是 ____ 可逆。", answer: [["(X^TX)^{-1}X^Ty"], ["X^TX"]] }, { concept: "最小二乘" }),
+      ] },
+      { kind: "correct", items: [
+        q("i8", "correct", 6, "v5", 18, { stem: "偏差高说明模型过拟合，应该加大正则化强度。", answer: "偏差高说明模型欠拟合，应该增加模型容量或减小正则化强度。", key_points: ["偏差高对应欠拟合", "应减弱正则或增大模型容量"] }, { concept: "偏差与方差" }),
+      ] },
+      { kind: "short", items: [
+        q("i9", "short", 10, "v3", 11, { stem: "比较批量、随机、小批量三种梯度下降的取舍。", answer: "批量：每步用全部样本，方向准但每步慢；随机：每步一个样本，快但抖动大；小批量：折中，便于并行，最常用。", key_points: ["批量梯度准但慢", "随机梯度快但噪声大", "小批量折中且便于并行"] }, { concept: "梯度下降" }),
+      ] },
+      { kind: "synthesis", items: [
+        { key: "i10", kind: "synthesis", points: 14, origin: "synthesis", refs: [{ video_id: "v3", ms: 7 * 60_000 }, { video_id: "v5", ms: 18 * 60_000 }, { video_id: "v7", ms: 3 * 60_000 }],
+          question: { type: "synthesis", stem: "训练一个三层神经网络时，训练集损失很快降到很低，验证集损失却先降后升。结合梯度下降、反向传播和正则化，说明发生了什么、该怎么调。", answer: "过拟合：模型记住了训练集。可以提前停止、加 L2 正则或 dropout、增加数据；学习率衰减让后期更新更稳。", key_points: ["判断为过拟合", "提前停止或加正则（L2 / dropout）", "增加或增强训练数据", "反向传播照常求梯度，问题不在求梯度"] } },
+      ] },
+    ],
+  };
+  const examRecord = {
+    id: "e1", course_id: "c1", title: "机器学习导论 · 期中模拟卷（一）",
+    spec: { title: "", video_ids: [], duration_min: 60, mix: "standard", focus_weak: true, ai_fill: true },
+    paper: examPaper, duration_min: 60, total_points: 54, created_at: now - 3 * DAY, updated_at: now - 3 * DAY,
+  };
+  const examAnswers = {
+    i1: { choice: [1], ms: 40_000 }, i2: { choice: [1], ms: 55_000 }, i3: { choice: [1], ms: 70_000, flagged: true },
+    i4: { choice: [0, 1], ms: 120_000 }, i5: { judged: false, ms: 30_000 }, i6: { judged: true, ms: 25_000 },
+    i7: { blanks: ["(X^TX)^{-1}X^Ty", "X"], ms: 160_000 },
+    i8: { text: "偏差高是欠拟合，应该减小正则化。", ms: 200_000 },
+    i9: { text: "批量梯度下降每次用全部数据，比较稳；随机梯度下降每次一个样本，速度快但是曲线抖。", ms: 420_000 },
+    i10: { text: "验证集损失回升说明过拟合了。可以早停，加 L2 正则或者 dropout。", ms: 600_000, flagged: true },
+  };
+  const examGrading = {
+    i1: { score: 3, max: 3, status: "correct", by: "auto" },
+    i2: { score: 3, max: 3, status: "correct", by: "auto" },
+    i3: { score: 0, max: 3, status: "wrong", by: "auto", card: "lapse" },
+    i4: { score: 0, max: 4, status: "wrong", by: "auto", card: "lapse" },
+    i5: { score: 2, max: 2, status: "correct", by: "auto", card: "won" },
+    i6: { score: 2, max: 2, status: "correct", by: "auto" },
+    i7: { score: 2, max: 4, status: "partial", by: "auto", blanks: [true, false] },
+    i8: { score: 6, max: 6, status: "correct", by: "ai", feedback: "两处都改对了。" },
+    i9: { score: 6.5, max: 10, status: "partial", by: "ai", feedback: "批量和随机说清楚了，小批量没写。", missed: ["小批量折中且便于并行"], hits: [true, true, false] },
+    i10: { score: 7, max: 14, status: "partial", by: "ai", feedback: "判断和对策都对，没提增加数据，也没说清反向传播和这个问题的关系。", missed: ["增加或增强训练数据", "反向传播照常求梯度，问题不在求梯度"], hits: [true, true, false, false] },
+  };
+  const gradedAttempt = {
+    id: "a1", exam_id: "e1", started_at: now - 3 * DAY + 600_000, elapsed_ms: 1_720_000, answers: examAnswers,
+    submitted_at: now - 3 * DAY + 2_400_000, grading: examGrading, score: 31.5, status: "graded", updated_at: now - 3 * DAY + 2_500_000,
+  };
+  const inProgressAttempt = {
+    id: "a2", exam_id: "e2", started_at: now - 3_600_000, elapsed_ms: 1_140_000,
+    answers: { i1: { choice: [1], ms: 30_000 }, i2: { choice: [1], ms: 50_000 }, i4: { choice: [0, 1, 3], ms: 80_000, flagged: true }, i5: { judged: false } },
+    submitted_at: null, grading: null, score: null, status: "in_progress", updated_at: now - 3_000_000,
+  };
+  const examRecord2 = { ...examRecord, id: "e2", title: "机器学习导论 · 查漏补缺", duration_min: 45, created_at: now - DAY, updated_at: now - DAY };
+  const examHistory = [
+    { exam_id: "e0", attempt_id: "a0", title: "第一章小测", submitted_at: now - 20 * DAY, score: 24, max: 50 },
+    { exam_id: "e0", attempt_id: "a00", title: "第一章小测", submitted_at: now - 12 * DAY, score: 31, max: 50 },
+    { exam_id: "e1", attempt_id: "a1", title: examRecord.title, submitted_at: now - 3 * DAY, score: 31.5, max: 54 },
+  ];
+  const examSummary = (record, latest, attempts) => ({
+    id: record.id, course_id: "c1", title: record.title, duration_min: record.duration_min, total_points: record.total_points,
+    created_at: record.created_at, item_count: 10,
+    sections: [["single", 3], ["multi", 1], ["judge", 2], ["fill", 1], ["correct", 1], ["short", 1], ["synthesis", 1]],
+    spec: record.spec, attempts, best_score: latest.score,
+    latest: { id: latest.id, status: latest.status, score: latest.score, started_at: latest.started_at, submitted_at: latest.submitted_at, elapsed_ms: latest.elapsed_ms },
+  });
+  const examReport = {
+    score: 31.5, max: 54, unsettled: 0, answered: 10, total_items: 10, elapsed_ms: 1_720_000,
+    sections: [
+      { kind: "single", count: 3, correct: 2, score: 6, max: 9 },
+      { kind: "multi", count: 1, correct: 0, score: 0, max: 4 },
+      { kind: "judge", count: 2, correct: 2, score: 4, max: 4 },
+      { kind: "fill", count: 1, correct: 0, score: 2, max: 4 },
+      { kind: "correct", count: 1, correct: 1, score: 6, max: 6 },
+      { kind: "short", count: 1, correct: 0, score: 6.5, max: 10 },
+      { kind: "synthesis", count: 1, correct: 0, score: 7, max: 14 },
+    ],
+    lectures: [
+      { video_id: "v1", title: examLectures[0].title, index: 1, score: 3, max: 3, lost: [] },
+      { video_id: "v2", title: examLectures[1].title, index: 2, score: 2, max: 4, lost: [{ key: "i7", number: 7, kind: "fill", lost: 2, status: "partial", ms: 600_000 }] },
+      { video_id: "v3", title: examLectures[2].title, index: 3, score: 13.2, max: 17.7, lost: [{ key: "i9", number: 9, kind: "short", lost: 3.5, status: "partial", ms: 660_000 }] },
+      { video_id: "v4", title: examLectures[3].title, index: 4, score: 0, max: 3, lost: [{ key: "i3", number: 3, kind: "single", lost: 3, status: "wrong", ms: 540_000 }] },
+      { video_id: "v5", title: examLectures[4].title, index: 5, score: 8.3, max: 14.7, lost: [{ key: "i4", number: 4, kind: "multi", lost: 4, status: "wrong", ms: 720_000 }] },
+      { video_id: "v6", title: examLectures[5].title, index: 6, score: 2, max: 2, lost: [] },
+      { video_id: "v7", title: examLectures[6].title, index: 7, score: 3, max: 6.6, lost: [{ key: "i10", number: 10, kind: "synthesis", lost: 2.3, status: "partial", ms: 180_000 }] },
+    ],
+    concepts: [
+      { concept_id: "k4", name: "逻辑回归", score: 0, max: 3 },
+      { concept_id: "k5", name: "正则化", score: 0, max: 4 },
+      { concept_id: "k6", name: "最小二乘", score: 2, max: 4 },
+      { concept_id: "k1", name: "梯度下降", score: 6.5, max: 10 },
+      { concept_id: "k3", name: "学习率", score: 3, max: 3 },
+    ],
+    slowest: [
+      { key: "i10", number: 10, kind: "synthesis", ms: 600_000, status: "partial" },
+      { key: "i9", number: 9, kind: "short", ms: 420_000, status: "partial" },
+      { key: "i8", number: 8, kind: "correct", ms: 200_000, status: "correct" },
+    ],
+    flagged: 2, flagged_right: 0, lapses: 2, won: 1, history: examHistory,
+  };
+  const examPreview = {
+    lectures: examLectures.map((l, i) => ({ video_id: l.video_id, title: l.title, index: l.index, questions: i === 6 ? 0 : 8 + i, weakness: i === 3 ? 0.6 : 0.1, in_mistake_book: i === 3 ? 2 : 0, topup: i === 6 })),
+    plan: {
+      counts: { single: 8, multi: 3, judge: 5, fill: 3, correct: 1, short: 2, synthesis: 1 },
+      cells: [
+        ["v1", "single", 1], ["v2", "single", 1], ["v3", "single", 2], ["v4", "single", 2], ["v5", "single", 1], ["v7", "single", 1],
+        ["v3", "multi", 1], ["v5", "multi", 1], ["v6", "multi", 1],
+        ["v1", "judge", 1], ["v4", "judge", 1], ["v6", "judge", 1], ["v7", "judge", 2],
+        ["v2", "fill", 1], ["v3", "fill", 1], ["v4", "fill", 1],
+        ["v5", "correct", 1], ["v3", "short", 1], ["v6", "short", 1],
+      ].map(([video_id, kind, count]) => ({ video_id, kind, count })),
+      points: { each: { single: 3, multi: 4, judge: 2, fill: 4 }, subjective: [6, 10, 10, 20], total: 100 },
+      minutes: 47.5,
+    },
+    synthesis: true, empty: false, notes: ["第 7 讲还没有题：打开「AI 补题」会先给它们各出一套"],
+  };
+
   const handlers = {
+    cmd_mock_exam_list: ({ courseId }) =>
+      courseId === "c1" ? [examSummary(examRecord2, inProgressAttempt, 1), examSummary(examRecord, gradedAttempt, 2)] : [],
+    cmd_mock_exam_history: ({ courseId }) => (courseId === "c1" ? examHistory : []),
+    cmd_mock_exam_creating: () => false,
+    cmd_mock_exam_preview: () => examPreview,
+    cmd_mock_exam_get: ({ examId }) => (examId === "e2" ? examRecord2 : examRecord),
+    cmd_mock_exam_attempts: ({ examId }) => (examId === "e2" ? [inProgressAttempt] : [gradedAttempt]),
+    cmd_mock_exam_attempt: ({ attemptId }) => (attemptId === "a2" ? inProgressAttempt : gradedAttempt),
+    cmd_mock_exam_open: ({ examId }) => (examId === "e2" ? inProgressAttempt : { ...inProgressAttempt, id: "a3", exam_id: examId, answers: {}, elapsed_ms: 0 }),
+    cmd_mock_exam_save: () => Date.now(),
+    cmd_mock_exam_grading: () => false,
+    cmd_mock_exam_grade: () => false,
+    cmd_mock_exam_report: () => examReport,
+    cmd_mock_exam_followup_spec: () => ({ title: "", video_ids: ["v2", "v3", "v4", "v5", "v7"], duration_min: 30, mix: "standard", focus_weak: true, ai_fill: true, followup_of: "a1" }),
     cmd_get_danmaku: () => danmaku,
     cmd_get_translations: ({ lang }) =>
       lang === "en" ? transcript.map((row) => ({ segment_idx: row.segment_idx, text: translationsEn[row.segment_idx % translationsEn.length] })) : [],

@@ -281,3 +281,8 @@ export function attemptLabel(
       return t("mockExam.scoreOf", { score: formatPoints(latest.score ?? 0), max: formatPoints(total) });
   }
 }
+
+/** 讲名本身已经带着序号（「03 梯度下降」「第三讲 …」「Lecture 3」）时，前面不再写「第 N 讲」。 */
+export function titleCarriesNumber(title: string): boolean {
+  return /^\s*(\d|第\s*[\d一二三四五六七八九十百]+\s*[讲章节课]|(lecture|lesson|chapter|week|part)\s*\d)/i.test(title);
+}

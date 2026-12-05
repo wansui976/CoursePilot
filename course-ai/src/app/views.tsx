@@ -140,6 +140,7 @@ export function DashboardRouteView() {
         onClose={shell.closeToLibrary}
         onOpenCourse={shell.selectCourse}
         onResume={shell.resumeStudy}
+        onMockExam={shell.openMockExam}
         onJump={shell.reviewJump}
       />
     </Lazy>

@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { PencilLine, Plus } from "lucide-react";
-import { ipc, type VideoProgress } from "@/lib/ipc";
+import { ipc, type ExamSpec, type VideoProgress } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { isWatchedThrough, readPlaybackProgress } from "@/lib/playback";
 import { displayTitle } from "@/lib/videoTitle";
@@ -29,11 +29,14 @@ export function ExamPlans({
   progressRows,
   today,
   onResume,
+  onMockExam,
 }: {
   courses: Course[];
   progressRows: VideoProgress[];
   today: string;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
+  /** 「模拟卷」：去这门课的模拟考，按这场考试出一张。 */
+  onMockExam?: (courseId: string, spec: Partial<ExamSpec>) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -143,6 +146,22 @@ export function ExamPlans({
                     className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                   >
                     {t("exams.start")}
+                  </button>
+                )}
+                {onMockExam && daily.phase !== "past" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onMockExam(plan.courseId, {
+                        title: t("exams.mockTitle", { name: plan.name }),
+                        exam_plan_id: plan.id,
+                      })
+                    }
+                    aria-label={t("exams.mockAria", { name: plan.name })}
+                    title={t("exams.mockAria", { name: plan.name })}
+                    className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                  >
+                    {t("exams.mock")}
                   </button>
                 )}
                 <button

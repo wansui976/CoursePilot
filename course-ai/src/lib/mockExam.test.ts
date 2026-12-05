@@ -20,6 +20,7 @@ import {
   sectionPoints,
   sectionScores,
   timeTone,
+  titleCarriesNumber,
   toggleChoice,
 } from "./mockExam";
 
@@ -182,5 +183,16 @@ describe("attemptLabel", () => {
     expect(attemptLabel(brief("grading"), 100, t)).toBe("mockExam.gradingShort");
     expect(attemptLabel(brief("needs_self"), 100, t)).toBe("mockExam.needsSelfShort");
     expect(attemptLabel(brief("graded", 82.5), 100, t)).toBe('mockExam.scoreOf{"score":"82.5","max":"100"}');
+  });
+});
+
+describe("titleCarriesNumber", () => {
+  it("spots lecture titles that already say which lecture they are", () => {
+    expect(titleCarriesNumber("03 梯度下降的直觉")).toBe(true);
+    expect(titleCarriesNumber("第三讲 矩阵")).toBe(true);
+    expect(titleCarriesNumber("第 12 章 复习")).toBe(true);
+    expect(titleCarriesNumber("Lecture 4: Eigenvalues")).toBe(true);
+    expect(titleCarriesNumber("梯度下降的直觉")).toBe(false);
+    expect(titleCarriesNumber("第一印象与偏见")).toBe(false);
   });
 });

@@ -208,12 +208,23 @@ export function ExamItemView({
         </ol>
       )}
 
-      {(item.kind === "correct" || item.kind === "short" || item.kind === "synthesis") && (
+      {(item.kind === "correct" || item.kind === "short" || item.kind === "synthesis") && graded && (
+        // 批完的卷面：答了多少就占多高，不留一大块空输入框。
+        <div
+          className="ca-exam-writing"
+          data-graded=""
+          data-empty={(answer?.text ?? "").trim() ? undefined : ""}
+          role="group"
+          aria-label={t("mockExam.writingLabel", { n: number })}
+        >
+          {(answer?.text ?? "").trim() || t("mockExam.leftBlank")}
+        </div>
+      )}
+      {(item.kind === "correct" || item.kind === "short" || item.kind === "synthesis") && !graded && (
         <textarea
           className="ca-exam-writing"
           aria-label={t("mockExam.writingLabel", { n: number })}
-          placeholder={graded ? t("mockExam.leftBlank") : t(`mockExam.writingHint.${item.kind}`)}
-          readOnly={graded}
+          placeholder={t(`mockExam.writingHint.${item.kind}`)}
           rows={item.kind === "correct" ? 3 : item.kind === "synthesis" ? 9 : 6}
           value={answer?.text ?? ""}
           onChange={(event) => mode.kind === "answer" && mode.onChange({ text: event.target.value })}
@@ -383,8 +394,10 @@ function SelfGrade({
           onClick={() => onSubmit(typedValid ? null : hits, typedValid ? typedScore : null)}
         >
           {preview === null
-            ? t("mockExam.selfGradeSubmitEmpty")
-            : t("mockExam.selfGradeSubmit", { score: formatPoints(preview) })}
+            ? t("mockExam.selfGradeNeedScore")
+            : preview === 0 && !typedValid
+              ? t("mockExam.selfGradeSubmitEmpty")
+              : t("mockExam.selfGradeSubmit", { score: formatPoints(preview) })}
         </Button>
       </div>
     </div>

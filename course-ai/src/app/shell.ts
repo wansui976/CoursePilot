@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { ConceptNavigationState } from "@/features/knowledge/ConceptsPanel";
 import type { ProcessingQueue } from "@/features/library/useProcessingQueue";
 import type { Recorrection } from "@/features/library/useRecorrection";
-import type { DueCard } from "@/lib/ipc";
+import type { DueCard, ExamSpec } from "@/lib/ipc";
 import type { Course, Video } from "@/lib/types";
 
 export type KnowledgeReturnState = {
@@ -58,6 +58,8 @@ export interface Shell {
   openSettingsCategory: (category: string) => void;
   closeToLibrary: () => void;
   resumeStudy: (courseId: string, videoId: string, positionSec: number) => void;
+  /** 打开这门课知识页的「模拟考」；带出卷参数时直接弹出卷对话框（考试倒数「模拟卷」）。 */
+  openMockExam: (courseId: string, spec?: Partial<ExamSpec>) => void;
   reviewJump: (card: DueCard) => void;
   conceptJump: (videoId: string, startMs: number, navigationState?: ConceptNavigationState) => void;
   closeConcepts: () => void;

@@ -190,19 +190,25 @@ export function MockExamPanel({
         <figure className="-mt-2">
           <svg
             viewBox="0 0 320 56"
-            preserveAspectRatio="none"
-            className="h-14 w-full max-w-[420px]"
+            className="h-auto w-full max-w-[420px]"
             role="img"
             aria-label={t("mockExam.historyAria", { count: history.length })}
           >
-            <path
-              d={historyPath(history, 320, 56)}
-              fill="none"
-              stroke="var(--text-muted)"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
+            <line x1="4" x2="316" y1="28" y2="28" stroke="var(--border-faint)" strokeDasharray="2 3" />
+            <path d={historyPath(history, 320, 56)} fill="none" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinejoin="round" />
+            {history.map((point, index) => (
+              <circle
+                key={point.attempt_id}
+                cx={4 + (index * 312) / (history.length - 1)}
+                cy={4 + (1 - (point.max > 0 ? point.score / point.max : 0)) * 48}
+                r={index === history.length - 1 ? 3 : 2.2}
+                fill={index === history.length - 1 ? "var(--text-strong)" : "var(--surface-app)"}
+                stroke="var(--text-strong)"
+                strokeWidth="1.2"
+              >
+                <title>{`${point.title} · ${formatPoints(point.score)} / ${formatPoints(point.max)}`}</title>
+              </circle>
+            ))}
           </svg>
           <figcaption className="text-[12px] text-[var(--text-muted)]">
             {t("mockExam.historyCaption", {

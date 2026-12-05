@@ -1121,6 +1121,43 @@ export const scenes = [
     },
   },
   {
+    // 模拟考：卷子列表 → 出卷对话框（细目表）→ 批完的卷面（红笔）→ 试卷分析 → 做到一半的卷子接着答。
+    name: "mock-exam",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "模拟考" }).click();
+      await page.getByRole("button", { name: /^机器学习导论 · 期中模拟卷（一）/ }).waitFor();
+      await shot();
+
+      await page.getByRole("button", { name: "出一张卷子" }).click();
+      const setup = page.getByRole("dialog", { name: "出一张模拟卷" });
+      await setup.getByRole("table").waitFor();
+      await shot("setup");
+      await page.keyboard.press("Escape");
+      await setup.waitFor({ state: "detached" });
+
+      await page.getByRole("button", { name: /^机器学习导论 · 期中模拟卷（一）/ }).click();
+      await page.getByLabel("总分 31.5 / 54").waitFor();
+      await shot("graded");
+      await page.locator("#exam-item-i9").scrollIntoViewIfNeeded();
+      await shot("graded-written");
+
+      await page.getByRole("button", { name: "试卷分析" }).click();
+      await page.getByRole("heading", { name: "得分率最低的知识点" }).waitFor();
+      await shot("report");
+      await page.getByRole("button", { name: "关闭" }).click();
+
+      await page.getByRole("button", { name: /^机器学习导论 · 查漏补缺/ }).click();
+      await page.getByRole("heading", { name: "考前须知" }).waitFor();
+      await shot("cover");
+      await page.getByRole("button", { name: /继续作答/ }).click();
+      await page.getByRole("timer").waitFor();
+      await shot("answer");
+    },
+  },
+  {
     name: "settings",
     devices: ALL,
     run: async ({ page, shot }) => {

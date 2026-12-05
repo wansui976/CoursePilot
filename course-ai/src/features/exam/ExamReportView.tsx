@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Target, X } from "lucide-react";
 import { ipc, type ExamRecord } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
-import { formatPoints, historyPath } from "@/lib/mockExam";
+import { formatPoints, historyPath, titleCarriesNumber } from "@/lib/mockExam";
 import { formatMs } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -172,7 +172,9 @@ export function ExamReportView({
                     <li key={lecture.video_id} className="py-3">
                       <div className="flex items-baseline gap-3">
                         <span className="min-w-0 flex-1 truncate font-[family-name:var(--font-display)] text-[15px] font-semibold text-[var(--text-strong)]">
-                          {t("mockExam.lectureNo", { n: lecture.index })} · {lecture.title}
+                          {titleCarriesNumber(lecture.title)
+                            ? lecture.title
+                            : `${t("mockExam.lectureNo", { n: lecture.index })} · ${lecture.title}`}
                         </span>
                         <span className="flex-none text-[13px] tabular-nums text-[var(--text-muted)]">
                           {formatPoints(lecture.score)} / {formatPoints(lecture.max)}

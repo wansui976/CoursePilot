@@ -137,6 +137,19 @@
   background: var(--border-subtle);
 }
 
+/* 窄卷面：说明另起一行写在标题下面，发丝线跟在标题后面，不把说明挤成两行。 */
+@container exam (max-width: 520px) {
+  .ca-exam-section-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .ca-exam-section-head p {
+    order: 2;
+    flex-basis: 100%;
+  }
+}
+
 .ca-exam-item {
   position: relative;
   margin-top: 22px;
@@ -154,7 +167,9 @@
 
 .ca-exam-item-no {
   flex: none;
+  align-self: baseline;
   min-width: 1.6em;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -296,9 +311,17 @@
   border-color: var(--border-control);
 }
 
-.ca-exam-writing[readonly] {
+.ca-exam-writing[data-graded] {
+  min-height: 0;
+  resize: none;
   background: transparent;
   border-style: dashed;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ca-exam-writing[data-empty] {
+  color: var(--text-faint);
 }
 
 /* 题号左边页边上的红笔：勾、叉、半对，旁边写得分。 */
@@ -344,10 +367,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 红笔从左往右一笔扫出来（裁切动画走合成，不动描边属性）。 */
 @media (prefers-reduced-motion: no-preference) {
-  .ca-exam-pen path {
-    stroke-dasharray: 60;
-    stroke-dashoffset: 60;
+  .ca-exam-pen svg {
+    clip-path: inset(0 100% 0 0);
     animation: ca-exam-pen 0.28s var(--ease-out) forwards;
     animation-delay: var(--pen-delay, 0ms);
   }
@@ -355,7 +378,7 @@
 
 @keyframes ca-exam-pen {
   to {
-    stroke-dashoffset: 0;
+    clip-path: inset(0 -20% 0 0);
   }
 }
 

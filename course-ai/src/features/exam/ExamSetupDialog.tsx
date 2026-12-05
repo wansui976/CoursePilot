@@ -3,7 +3,14 @@ import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ipc, type ExamItemKind, type ExamMix, type ExamPreview, type ExamSpec } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
-import { DEFAULT_EXAM_SPEC, DURATION_CHOICES, EXAM_KINDS, formatPoints, kindPointsLabel } from "@/lib/mockExam";
+import {
+  DEFAULT_EXAM_SPEC,
+  DURATION_CHOICES,
+  EXAM_KINDS,
+  formatPoints,
+  kindPointsLabel,
+  titleCarriesNumber,
+} from "@/lib/mockExam";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
@@ -331,7 +338,10 @@ export function Blueprint({ preview, stale, duration }: { preview: ExamPreview; 
                 {rows.map((lecture) => (
                   <tr key={lecture.video_id}>
                     <th scope="row" className="font-normal text-[var(--text-normal)]" title={lecture.title}>
-                      <span className="tabular-nums text-[var(--text-faint)]">{lecture.index}</span> {lecture.title}
+                      {!titleCarriesNumber(lecture.title) && (
+                        <span className="tabular-nums text-[var(--text-faint)]">{lecture.index} </span>
+                      )}
+                      {lecture.title}
                       {lecture.topup && (
                         <span className="ml-1.5 rounded-[var(--r-xs)] border border-[var(--border-faint)] px-1 text-[11px] text-[var(--text-muted)]">
                           {t("mockExam.topupTag")}

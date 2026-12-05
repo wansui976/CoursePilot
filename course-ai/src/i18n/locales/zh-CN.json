@@ -3270,7 +3270,10 @@
     "name": "名称",
     "date": "考试日期",
     "delete": "删除",
-    "save": "保存"
+    "save": "保存",
+    "mock": "模拟卷",
+    "mockAria": "为「{{name}}」出一张模拟卷",
+    "mockTitle": "{{name}}模拟卷"
   },
   "chaoxingImport": {
     "title": "从超星 / 学习通导入",
@@ -3571,6 +3574,7 @@
     "typeScore": "或者直接给分",
     "selfGradeSubmit": "记 {{score}} 分",
     "selfGradeSubmitEmpty": "一条都没答到，记 0 分",
+    "selfGradeNeedScore": "先填个分数",
     "backToPaper": "回到卷面",
     "reportTitle": "{{title}} · 试卷分析",
     "scoreLabel": "得分",
