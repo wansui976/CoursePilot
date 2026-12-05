@@ -780,32 +780,60 @@ pub struct ReviewAppendix {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ReviewRound { pub name: String, pub goal: String, pub duration: String }
+pub struct ReviewRound {
+    pub name: String,
+    pub goal: String,
+    pub duration: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ReviewFormula { pub name: String, pub latex: String, pub scene: String, pub chapter: String }
+pub struct ReviewFormula {
+    pub name: String,
+    pub latex: String,
+    pub scene: String,
+    pub chapter: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ReviewGlossary { pub term: String, pub definition: String, pub chapter: String }
+pub struct ReviewGlossary {
+    pub term: String,
+    pub definition: String,
+    pub chapter: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ReviewFlashCard { pub front: String, pub back: String, pub chapter: String }
+pub struct ReviewFlashCard {
+    pub front: String,
+    pub back: String,
+    pub chapter: String,
+}
 
 fn normalize_appendix(mut value: ReviewAppendix) -> ReviewAppendix {
     value.overview = value.overview.trim().chars().take(2400).collect();
-    value.usage_guide.retain(|r| !r.name.trim().is_empty() && !r.goal.trim().is_empty());
+    value
+        .usage_guide
+        .retain(|r| !r.name.trim().is_empty() && !r.goal.trim().is_empty());
     value.usage_guide.truncate(3);
     let mut seen = HashSet::new();
-    value.formula_sheet.retain(|f| !f.name.trim().is_empty() && !f.latex.trim().is_empty()
-        && seen.insert(f.latex.trim().to_lowercase()));
+    value.formula_sheet.retain(|f| {
+        !f.name.trim().is_empty()
+            && !f.latex.trim().is_empty()
+            && seen.insert(f.latex.trim().to_lowercase())
+    });
     value.formula_sheet.truncate(100);
     seen.clear();
-    value.glossary.retain(|g| !g.term.trim().is_empty() && !g.definition.trim().is_empty()
-        && seen.insert(g.term.trim().to_lowercase()));
+    value.glossary.retain(|g| {
+        !g.term.trim().is_empty()
+            && !g.definition.trim().is_empty()
+            && seen.insert(g.term.trim().to_lowercase())
+    });
     value.glossary.truncate(120);
     seen.clear();
-    value.flash_cards.retain(|f| !f.front.trim().is_empty() && !f.back.trim().is_empty()
-        && seen.insert(f.front.trim().to_lowercase()));
+    value.flash_cards.retain(|f| {
+        !f.front.trim().is_empty()
+            && !f.back.trim().is_empty()
+            && seen.insert(f.front.trim().to_lowercase())
+    });
     value.flash_cards.truncate(80);
     value
 }
@@ -849,13 +877,23 @@ async fn load_outline(
     Ok(Some((title, serde_json::from_str(&json)?, generated_at)))
 }
 
-async fn load_appendix(db: &Db, course_id: &str)
-    -> AppResult<(Option<ReviewAppendix>, Option<String>, Option<i64>, Option<String>)>
-{
+async fn load_appendix(
+    db: &Db,
+    course_id: &str,
+) -> AppResult<(
+    Option<ReviewAppendix>,
+    Option<String>,
+    Option<i64>,
+    Option<String>,
+)> {
     let row: Option<(Option<String>, Option<String>, Option<i64>, Option<String>)> =
-        sqlx::query_as("SELECT appendix_json,appendix_fingerprint,appendix_generated_at,appendix_error
-                        FROM course_review_books WHERE course_id=?")
-            .bind(course_id).fetch_optional(&db.pool).await?;
+        sqlx::query_as(
+            "SELECT appendix_json,appendix_fingerprint,appendix_generated_at,appendix_error
+                        FROM course_review_books WHERE course_id=?",
+        )
+        .bind(course_id)
+        .fetch_optional(&db.pool)
+        .await?;
     let Some((json, fingerprint, generated_at, error)) = row else {
         return Ok((None, None, None, None));
     };
@@ -863,26 +901,40 @@ async fn load_appendix(db: &Db, course_id: &str)
     Ok((appendix, fingerprint, generated_at, error))
 }
 
-async fn store_appendix(db: &Db, course_id: &str, appendix: &ReviewAppendix, fingerprint: &str)
-    -> AppResult<()>
-{
-    sqlx::query("UPDATE course_review_books SET appendix_json=?, appendix_fingerprint=?,
-                 appendix_generated_at=?, appendix_error=NULL WHERE course_id=?")
-        .bind(serde_json::to_string(appendix)?).bind(fingerprint)
-        .bind(chrono::Utc::now().timestamp_millis()).bind(course_id)
-        .execute(&db.pool).await?;
+async fn store_appendix(
+    db: &Db,
+    course_id: &str,
+    appendix: &ReviewAppendix,
+    fingerprint: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE course_review_books SET appendix_json=?, appendix_fingerprint=?,
+                 appendix_generated_at=?, appendix_error=NULL WHERE course_id=?",
+    )
+    .bind(serde_json::to_string(appendix)?)
+    .bind(fingerprint)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(course_id)
+    .execute(&db.pool)
+    .await?;
     Ok(())
 }
 
 async fn store_appendix_error(db: &Db, course_id: &str, error: &str) -> AppResult<()> {
     sqlx::query("UPDATE course_review_books SET appendix_error=? WHERE course_id=?")
         .bind(error.chars().take(500).collect::<String>())
-        .bind(course_id).execute(&db.pool).await?;
+        .bind(course_id)
+        .execute(&db.pool)
+        .await?;
     Ok(())
 }
 
 fn appendix_fingerprint(rows: &[ChapterRow]) -> Option<String> {
-    if rows.is_empty() || rows.iter().any(|r| r.content_md.is_none() || r.error.is_some()) {
+    if rows.is_empty()
+        || rows
+            .iter()
+            .any(|r| r.content_md.is_none() || r.error.is_some())
+    {
         return None;
     }
     let mut parts = vec![PROMPT_VERSION.to_string(), "course-appendix-v1".to_string()];
@@ -891,14 +943,19 @@ fn appendix_fingerprint(rows: &[ChapterRow]) -> Option<String> {
         parts.push(row.fingerprint.clone());
         parts.push(row.content_md.clone().unwrap_or_default());
     }
-    Some(sha_hex(&parts.iter().map(String::as_str).collect::<Vec<_>>()))
+    Some(sha_hex(
+        &parts.iter().map(String::as_str).collect::<Vec<_>>(),
+    ))
 }
 
 fn appendix_request(model: &str, course_name: &str, rows: &[ChapterRow]) -> ChatRequest {
     let mut material = String::new();
     for row in rows {
-        material.push_str(&format!("\n\n## {}\n{}\n", row.title,
-            truncate_chars(row.content_md.as_deref().unwrap_or_default(), 5_000)));
+        material.push_str(&format!(
+            "\n\n## {}\n{}\n",
+            row.title,
+            truncate_chars(row.content_md.as_deref().unwrap_or_default(), 5_000)
+        ));
     }
     ChatRequest {
         model: model.to_string(),
@@ -918,13 +975,28 @@ fn appendix_request(model: &str, course_name: &str, rows: &[ChapterRow]) -> Chat
 }
 
 fn appendix_wrapup_request(
-    model: &str, course_name: &str, rows: &[ChapterRow], extracted: &ReviewAppendix,
+    model: &str,
+    course_name: &str,
+    rows: &[ChapterRow],
+    extracted: &ReviewAppendix,
 ) -> ChatRequest {
-    let chapters = rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>().join("、");
-    let formula_names = extracted.formula_sheet.iter()
-        .map(|f| format!("{}：{}", f.name, f.scene)).collect::<Vec<_>>().join("\n");
-    let terms = extracted.glossary.iter()
-        .map(|g| format!("{}：{}", g.term, g.definition)).collect::<Vec<_>>().join("\n");
+    let chapters = rows
+        .iter()
+        .map(|r| r.title.as_str())
+        .collect::<Vec<_>>()
+        .join("、");
+    let formula_names = extracted
+        .formula_sheet
+        .iter()
+        .map(|f| format!("{}：{}", f.name, f.scene))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let terms = extracted
+        .glossary
+        .iter()
+        .map(|g| format!("{}：{}", g.term, g.definition))
+        .collect::<Vec<_>>()
+        .join("\n");
     ChatRequest {
         model: model.to_string(),
         system: Some(
@@ -941,21 +1013,35 @@ fn appendix_wrapup_request(
 }
 
 async fn generate_review_appendix(
-    db: &Db, provider: &Provider, model: &str, course_id: &str,
-    course_name: &str, cancel: &AtomicBool,
+    db: &Db,
+    provider: &Provider,
+    model: &str,
+    course_id: &str,
+    course_name: &str,
+    cancel: &AtomicBool,
 ) -> AppResult<bool> {
     let rows = load_chapters(db, course_id).await?;
-    let Some(fingerprint) = appendix_fingerprint(&rows) else { return Ok(false) };
+    let Some(fingerprint) = appendix_fingerprint(&rows) else {
+        return Ok(false);
+    };
     let (existing, saved, _, _) = load_appendix(db, course_id).await?;
-    if existing.is_some() && saved.as_deref() == Some(fingerprint.as_str()) { return Ok(true); }
+    if existing.is_some() && saved.as_deref() == Some(fingerprint.as_str()) {
+        return Ok(true);
+    }
     let mut combined = ReviewAppendix::default();
     // 分批覆盖整门课，避免单次输入上限导致后半课程完全没有进入附录。
     for batch in rows.chunks(4) {
-        if cancel.load(Ordering::SeqCst) { return Ok(false); }
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
         let request = appendix_request(model, course_name, batch);
         let mut extracted: ReviewAppendix = match crate::pipeline::ai::complete_parsed(
-            provider, &request, crate::pipeline::ai::parse_lenient_json,
-        ).await {
+            provider,
+            &request,
+            crate::pipeline::ai::parse_lenient_json,
+        )
+        .await
+        {
             Ok(value) => value,
             Err(error) => {
                 store_appendix_error(db, course_id, &error.to_string()).await?;
@@ -966,11 +1052,17 @@ async fn generate_review_appendix(
         combined.glossary.append(&mut extracted.glossary);
         combined.flash_cards.append(&mut extracted.flash_cards);
     }
-    if cancel.load(Ordering::SeqCst) { return Ok(false); }
+    if cancel.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
     let wrapup = appendix_wrapup_request(model, course_name, &rows, &combined);
     let mut summary: ReviewAppendix = match crate::pipeline::ai::complete_parsed(
-        provider, &wrapup, crate::pipeline::ai::parse_lenient_json,
-    ).await {
+        provider,
+        &wrapup,
+        crate::pipeline::ai::parse_lenient_json,
+    )
+    .await
+    {
         Ok(value) => value,
         Err(error) => {
             store_appendix_error(db, course_id, &error.to_string()).await?;
@@ -979,10 +1071,15 @@ async fn generate_review_appendix(
     };
     combined.overview = std::mem::take(&mut summary.overview);
     combined.usage_guide = std::mem::take(&mut summary.usage_guide);
-    if cancel.load(Ordering::SeqCst) { return Ok(false); }
+    if cancel.load(Ordering::SeqCst) {
+        return Ok(false);
+    }
     let appendix = normalize_appendix(combined);
-    if appendix.overview.is_empty() && appendix.formula_sheet.is_empty()
-        && appendix.glossary.is_empty() && appendix.flash_cards.is_empty() {
+    if appendix.overview.is_empty()
+        && appendix.formula_sheet.is_empty()
+        && appendix.glossary.is_empty()
+        && appendix.flash_cards.is_empty()
+    {
         store_appendix_error(db, course_id, "模型未生成可用的课程附录").await?;
         return Ok(false);
     }
@@ -1195,7 +1292,10 @@ pub enum ReviewProgress {
     /// 正在排目录。
     Outline,
     /// 逐章写：done / total 是本轮要写的章数。
-    Chapters { done: usize, total: usize },
+    Chapters {
+        done: usize,
+        total: usize,
+    },
     Appendix,
 }
 
@@ -1305,15 +1405,16 @@ pub async fn generate_review_book(
     let total = pending.len();
     let mut outcome = ReviewOutcome::default();
     if total > 0 {
-    on_progress(ReviewProgress::Chapters { done: 0, total });
+        on_progress(ReviewProgress::Chapters { done: 0, total });
 
-    let by_key: HashMap<&str, &Section> = sections.iter().map(|s| (s.key.as_str(), s)).collect();
-    let chapter_count = outline.len();
-    let course_name = material.course_name.as_str();
-    let outline_ref = &outline;
-    let fingerprints_ref = &fingerprints;
-    let by_key_ref = &by_key;
-    let mut results = futures_util::stream::iter(pending)
+        let by_key: HashMap<&str, &Section> =
+            sections.iter().map(|s| (s.key.as_str(), s)).collect();
+        let chapter_count = outline.len();
+        let course_name = material.course_name.as_str();
+        let outline_ref = &outline;
+        let fingerprints_ref = &fingerprints;
+        let by_key_ref = &by_key;
+        let mut results = futures_util::stream::iter(pending)
         .map(|idx| async move {
             let chapter = &outline_ref[idx];
             let members: Vec<&Section> = chapter.sections.iter().filter_map(|k| by_key_ref.get(k.as_str()).copied()).collect();
@@ -1353,26 +1454,34 @@ pub async fn generate_review_book(
         })
         .buffer_unordered(CHAPTER_CONCURRENCY);
 
-    let mut done = 0;
-    while let Some((idx, result)) = results.next().await {
-        let Some(result) = result else {
-            outcome.canceled = true;
-            continue;
-        };
-        if result.is_ok() {
-            outcome.written += 1;
-        } else {
-            outcome.failed += 1;
+        let mut done = 0;
+        while let Some((idx, result)) = results.next().await {
+            let Some(result) = result else {
+                outcome.canceled = true;
+                continue;
+            };
+            if result.is_ok() {
+                outcome.written += 1;
+            } else {
+                outcome.failed += 1;
+            }
+            store_chapter(db, course_id, idx, result).await?;
+            done += 1;
+            on_progress(ReviewProgress::Chapters { done, total });
         }
-        store_chapter(db, course_id, idx, result).await?;
-        done += 1;
-        on_progress(ReviewProgress::Chapters { done, total });
-    }
     }
     outcome.canceled |= cancel.load(Ordering::SeqCst);
     if !outcome.canceled && appendix_fingerprint(&load_chapters(db, course_id).await?).is_some() {
         on_progress(ReviewProgress::Appendix);
-        let _ = generate_review_appendix(db, provider, model, course_id, &material.course_name, cancel).await?;
+        let _ = generate_review_appendix(
+            db,
+            provider,
+            model,
+            course_id,
+            &material.course_name,
+            cancel,
+        )
+        .await?;
     }
     Ok(outcome)
 }
@@ -1386,20 +1495,48 @@ mod tests {
         let normalized = normalize_appendix(ReviewAppendix {
             overview: "  全课程概览  ".into(),
             usage_guide: vec![
-                ReviewRound { name: "基础".into(), goal: "回顾概念".into(), duration: "30分钟".into() },
+                ReviewRound {
+                    name: "基础".into(),
+                    goal: "回顾概念".into(),
+                    duration: "30分钟".into(),
+                },
                 ReviewRound::default(),
             ],
             formula_sheet: vec![
-                ReviewFormula { name: "动能".into(), latex: "E_k=mv^2/2".into(), ..Default::default() },
-                ReviewFormula { name: "重复".into(), latex: "E_k=mv^2/2".into(), ..Default::default() },
+                ReviewFormula {
+                    name: "动能".into(),
+                    latex: "E_k=mv^2/2".into(),
+                    ..Default::default()
+                },
+                ReviewFormula {
+                    name: "重复".into(),
+                    latex: "E_k=mv^2/2".into(),
+                    ..Default::default()
+                },
             ],
             glossary: vec![
-                ReviewGlossary { term: "惯性".into(), definition: "保持运动状态的性质".into(), ..Default::default() },
-                ReviewGlossary { term: "惯性".into(), definition: "重复术语".into(), ..Default::default() },
+                ReviewGlossary {
+                    term: "惯性".into(),
+                    definition: "保持运动状态的性质".into(),
+                    ..Default::default()
+                },
+                ReviewGlossary {
+                    term: "惯性".into(),
+                    definition: "重复术语".into(),
+                    ..Default::default()
+                },
             ],
             flash_cards: vec![
-                ReviewFlashCard { front: "什么是惯性？".into(), back: "物体保持运动状态的性质。".into(), ..Default::default() },
-                ReviewFlashCard { front: "什么是惯性？".into(), back: "重复卡片".into(), ..Default::default() },
+                ReviewFlashCard {
+                    front: "什么是惯性？".into(),
+                    back: "物体保持运动状态的性质。".into(),
+                    ..Default::default()
+                },
+                ReviewFlashCard {
+                    front: "什么是惯性？".into(),
+                    back: "重复卡片".into(),
+                    ..Default::default()
+                },
             ],
         });
         assert_eq!(normalized.overview, "全课程概览");
@@ -1412,9 +1549,15 @@ mod tests {
     #[test]
     fn appendix_fingerprint_requires_all_chapters_and_changes_with_content() {
         let row = ChapterRow {
-            idx: 0, title: "力学".into(), intro: String::new(),
-            content_md: Some("牛顿第二定律".into()), sources_json: None, quiz_json: None,
-            fingerprint: "section-fp".into(), error: None, generated_at: None,
+            idx: 0,
+            title: "力学".into(),
+            intro: String::new(),
+            content_md: Some("牛顿第二定律".into()),
+            sources_json: None,
+            quiz_json: None,
+            fingerprint: "section-fp".into(),
+            error: None,
+            generated_at: None,
         };
         let first = appendix_fingerprint(std::slice::from_ref(&row)).unwrap();
         let mut changed = row.clone();

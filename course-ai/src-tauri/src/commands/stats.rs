@@ -616,13 +616,18 @@ mod tests {
     #[tokio::test]
     async fn continue_rows_falls_back_to_previous_live_lesson() {
         let db = fresh_db().await;
-        let course = create_course(&db, "c".into(), "/tmp/c".into()).await.unwrap();
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
         let earlier = seed_video_titled(&db, &course.id, "第一讲").await;
         let later = seed_video_titled(&db, &course.id, "第二讲").await;
         insert_watch_at(&db, &course.id, &earlier, 1000, 500).await;
         insert_watch_at(&db, &course.id, &later, 2000, 500).await;
         sqlx::query("UPDATE videos SET deleted_at=1 WHERE id=?")
-            .bind(&later).execute(&db.pool).await.unwrap();
+            .bind(&later)
+            .execute(&db.pool)
+            .await
+            .unwrap();
         let rows = continue_rows(&db).await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].video_id, earlier);
@@ -631,14 +636,21 @@ mod tests {
     #[tokio::test]
     async fn continue_rows_uses_saved_progress_and_excludes_deleted_courses() {
         let db = fresh_db().await;
-        let course = create_course(&db, "c".into(), "/tmp/c".into()).await.unwrap();
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
         let vid = seed_video(&db, &course.id).await;
-        save_video_progress(&db, &vid, 500, Some(1000)).await.unwrap();
+        save_video_progress(&db, &vid, 500, Some(1000))
+            .await
+            .unwrap();
         let rows = continue_rows(&db).await.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].video_id, vid);
         sqlx::query("UPDATE courses SET deleted_at=1 WHERE id=?")
-            .bind(&course.id).execute(&db.pool).await.unwrap();
+            .bind(&course.id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
         assert!(continue_rows(&db).await.unwrap().is_empty());
         assert!(video_progress(&db).await.unwrap().is_empty());
         assert!(course_video_ids(&db).await.unwrap().is_empty());
