@@ -2694,9 +2694,9 @@ mod tests {
         }];
         store_chapters(&db, &vid, &old).await.unwrap();
         let invalid = vec![ChapterDraft {
-            title: "超出视频时长".into(),
+            title: "整章都在视频之后".into(),
             summary: String::new(),
-            start_ms: 1_000,
+            start_ms: 5_000,
             end_ms: 6_000,
         }];
         assert!(store_chapters(&db, &vid, &invalid).await.is_err());
@@ -2939,7 +2939,8 @@ mod tests {
             .unwrap();
 
         let invalid = Provider::Mock {
-            canned: r#"[{"type":"judge","stem":"新题但数量不足","answer":true}]"#.into(),
+            // 一道好题、两道坏题：坏题过半，整轮输出靠不住。
+            canned: r#"[{"type":"judge","stem":"新题","answer":true},{},{"stem":"缺答案"}]"#.into(),
         };
         assert!(generate_quiz(&db, &invalid, "m", &vid, None).await.is_err());
 
