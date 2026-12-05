@@ -17,7 +17,7 @@ import {
 } from "@/lib/playback";
 import { isIOS, isMobile } from "@/lib/platform";
 import { findActiveSegmentIndex } from "@/lib/transcript";
-import type { DanmakuEntry, TranscriptSegment } from "@/lib/types";
+import type { Chapter, DanmakuEntry, TranscriptSegment } from "@/lib/types";
 import { useVideoCoverUrl } from "@/lib/useVideoCoverUrl";
 import { useWatchLogger } from "@/lib/useWatchLogger";
 import { usePlayer } from "@/stores/player";
@@ -31,6 +31,7 @@ import { MiniProgress, ProgressBar } from "./ProgressBar";
 import {
   APPLE_MAX_PLAYBACK_RATE,
   loadDanmakuEnabled,
+  loadMiniPlayerEnabled,
   loadPlaybackRate,
   persistDanmakuEnabled,
   persistPlaybackRate,
@@ -38,14 +39,18 @@ import {
   type GestureHint,
 } from "./playerPrefs";
 import { applyVolume, canBoost, isBoosted, readCourseVolume, writeCourseVolume } from "./volume";
+import { setPip, usePictureInPicture } from "./pictureInPicture";
+import { useMiniPlayer } from "@/stores/miniPlayer";
 import { usePlayerKeyboard } from "./usePlayerKeyboard";
 import { useHighlights } from "./useHighlights";
+import { usePlayerTools } from "./usePlayerTools";
 import { useIosGestures, type TapState } from "./useIosGestures";
 import {
   AudioStage,
   DecodeFailureCard,
   StreamStalledCard,
   GestureHintOverlay,
+  PipStage,
   PlayFlash,
   StageActionNotice,
   StageNotice,
@@ -70,6 +75,7 @@ const TAP_DELAY_MS = 240;
 const DESKTOP_IDLE_HIDE_MS = 2500;
 const EMPTY_TRANSCRIPT_SEGMENTS: TranscriptSegment[] = [];
 const EMPTY_DANMAKU: DanmakuEntry[] = [];
+const EMPTY_CHAPTERS: Chapter[] = [];
 
 export function VideoPlayer({
   src,
@@ -79,9 +85,12 @@ export function VideoPlayer({
   onFullscreenChange,
   onTranscoded,
   remote,
+  title = "",
 }: {
   src: string;
   videoId: string;
+  /** 视频标题：离开视频页时交给迷你播放器显示。 */
+  title?: string;
   /** 所属课程：每门课记住自己的音量。 */
   courseId?: string | null;
   immersive?: boolean;
@@ -237,7 +246,14 @@ export function VideoPlayer({
     };
   }, [decodeFailure, videoId, reopenSource]);
 
-  const [rate, setRate] = useState(loadPlaybackRate);
+  const [rate, setRate] = useState(() => loadPlaybackRate(courseId));
+  // 换课时换成那门课上次的倍速（和音量一样）；同一门课里换视频倍速不变。
+  const rateCourseRef = useRef(courseId);
+  useEffect(() => {
+    if (rateCourseRef.current === courseId) return;
+    rateCourseRef.current = courseId;
+    setRate(loadPlaybackRate(courseId));
+  }, [courseId]);
   const silenceSkip = useSilenceSkip(videoId);
   const [volume, setVolume] = useState(() => readCourseVolume(courseId) ?? 1);
   // 换课时换成那门课上次的音量；同一门课里换视频音量不变。
@@ -336,6 +352,7 @@ export function VideoPlayer({
       ? Math.min(APPLE_MAX_PLAYBACK_RATE, rate * smartRate.multiplier)
       : rate * smartRate.multiplier,
   });
+  const playbackTools = usePlayerTools(ref, videoId, segments, chapters ?? EMPTY_CHAPTERS);
   const { rateFor: highlightRateFor, mode: highlightMode, segments: highlightSegments } = highlights;
   const effectiveRate = applePlaybackEngine
     ? Math.min(APPLE_MAX_PLAYBACK_RATE, rate * smartRate.multiplier)
@@ -421,6 +438,81 @@ export function VideoPlayer({
   }, [fullscreen]);
 
   const toggleFullscreen = () => void setVideoFullscreen(!fullscreen);
+
+  // 画中画：视频弹成系统小窗，切去别的窗口 / App 也能接着看。纯音频没有画面，不出。
+  const pip = usePictureInPicture(ref, `${src}#${mediaEpoch}`);
+  const pipAvailable = pip.supported && !audioOnly;
+  const [pipError, setPipError] = useState(false);
+  useEffect(() => {
+    if (!pipError) return;
+    const timer = window.setTimeout(() => setPipError(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pipError]);
+  const togglePip = () => {
+    const video = ref.current;
+    if (!video || !pipAvailable) return;
+    // 全屏铺满时先退出来：小窗弹出去以后，留一块全屏黑底没有意义。
+    if (!pip.active && fullscreen) void setVideoFullscreen(false);
+    setPip(video, !pip.active).catch(() => setPipError(true));
+  };
+
+  // 迷你播放器：正在放的时候离开视频页（播放器被卸掉），交给角落的小窗接着放；
+  // 回到这个视频时（点小窗、点面包屑、从课程页重新打开都算）从小窗放到的地方接着放。
+  // 交接只看「卸掉那一刻在不在放」：暂停着离开就是不想听了。
+  const handoffRef = useRef({ playing, rate: effectiveRate, volume, muted, src, videoId, courseId, title });
+  useEffect(() => {
+    handoffRef.current = { playing, rate: effectiveRate, volume, muted, src, videoId, courseId, title };
+  });
+  const lastMsRef = useRef(0);
+  useEffect(
+    () =>
+      usePlayer.subscribe((state) => {
+        lastMsRef.current = state.currentMs;
+      }),
+    [],
+  );
+  useEffect(() => {
+    const mini = useMiniPlayer.getState();
+    const session = mini.session;
+    if (!session) return;
+    if (session.videoId === videoId) {
+      usePlayer.getState().requestOpenAt(videoId, session.ms, { autoplay: session.playing });
+    }
+    mini.close();
+  }, [videoId]);
+  useEffect(
+    () => () => {
+      const live = handoffRef.current;
+      if (!live.playing || !live.src || !loadMiniPlayerEnabled()) return;
+      useMiniPlayer.getState().open({
+        videoId: live.videoId,
+        courseId: live.courseId,
+        title: live.title,
+        src: live.src,
+        ms: lastMsRef.current,
+        playing: true,
+        rate: live.rate,
+        volume: Math.min(1, live.volume),
+        muted: live.muted,
+      });
+    },
+    [],
+  );
+
+  // iPhone / iPad 为了让画中画小窗在回到主屏后继续放，App 声明了后台播放；代价是切走时
+  // 视频也不再被系统停掉。没进小窗的视频在切走时照旧暂停，免得揣着手机还在出声。
+  // 纯音频课（播客、录音）本来就是拿来「边走边听」的，留着接着放。
+  useEffect(() => {
+    if (!isIOS()) return;
+    const onVisibility = () => {
+      const video = ref.current;
+      if (document.visibilityState !== "hidden" || !video || video.paused) return;
+      if (pip.active || audioOnly) return;
+      video.pause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [pip.active, audioOnly]);
 
   // 沉浸式（手机）控制栏：默认显示，播放 3 秒后自动隐藏；点视频切换显隐；暂停时常显。
   // 倍速 / 设置菜单开着时不收控制栏（窄屏的设置面板挂在 body 上，不在 controlsRef 里）。
@@ -638,6 +730,8 @@ export function VideoPlayer({
     revealVolumeHint: (value) => revealGestureHint("volume", value),
     setCaptionsOn,
     toggleFullscreen,
+    stepLoop: () => playbackTools.applyLoop("step"),
+    togglePip,
   });
 
   const playbackControlsVisible = immersive ? controlsVisible : desktopControlsVisible;
@@ -722,6 +816,8 @@ export function VideoPlayer({
               // 精华版跳过档、跳停顿：落在要跳的区间里就直接跃过去，跳完这一轮不再按旧位置记进度。
               if (highlights.handleTimeUpdate(event.currentTarget)) return;
               if (silenceSkip.handleTimeUpdate(event.currentTarget)) return;
+              // 区间复读：越过终点就回到起点（定时「本章结束」也在这里判）。
+              if (playbackTools.handleTimeUpdate(event.currentTarget)) return;
               const t = event.currentTarget.currentTime;
               // 长按快进时播放器的 playbackRate 由手势直接改，这时别去抢。
               if (!keyScanRef.current?.engaged && !gestureRef.current?.longPressActive) {
@@ -748,6 +844,7 @@ export function VideoPlayer({
               }
             }}
             onLoadStart={(event) => watchRemoteLoad(event.currentTarget)}
+            onEnded={(event) => playbackTools.handleEnded(event.currentTarget)}
             onError={(event) => {
               window.clearTimeout(stallTimerRef.current);
               // code 4 = MEDIA_ERR_SRC_NOT_SUPPORTED：这类失败九成是编码问题，
@@ -812,6 +909,7 @@ export function VideoPlayer({
               if (pending && pending.videoId === videoId) {
                 video.currentTime = Math.max(0, pending.ms / 1000);
                 usePlayer.getState().clearPendingSeek();
+                if (pending.autoplay) void video.play().catch(() => undefined);
               } else {
                 // 重挂（转码完成）时播放器状态还在 store 里：先恢复当前进度，
                 // 别退回几秒前的 localStorage 断点。
@@ -868,6 +966,8 @@ export function VideoPlayer({
             }}
           />
           {audioOnly && <AudioStage playing={playing} />}
+          {pip.active && <PipStage onReturn={togglePip} />}
+          {pipError && <StageNotice align="center">{t("videoPlayer.pipFailed")}</StageNotice>}
           {danmakuOn && danmaku.length > 0 && (
             <DanmakuOverlay entries={danmaku} videoRef={ref} />
           )}
@@ -880,6 +980,9 @@ export function VideoPlayer({
             />
           )}
           {smartRate.notice && <StageNotice align="right">{smartRate.notice}</StageNotice>}
+          {playbackTools.notice && !silenceSkip.notice && !highlights.notice && (
+            <StageNotice align="center">{playbackTools.notice}</StageNotice>
+          )}
           {silenceSkip.notice && !highlights.notice && (
             <StageNotice align="center">{silenceSkip.notice}</StageNotice>
           )}
@@ -963,6 +1066,7 @@ export function VideoPlayer({
             skipRanges={silenceSkip.ranges}
             highlightSegments={highlights.mode === "off" ? undefined : highlights.segments}
             danmaku={danmakuOn ? danmaku : undefined}
+            loop={playbackTools.loop}
             onSeek={(ms) => {
               if (ref.current) ref.current.currentTime = ms / 1000;
             }}
@@ -998,10 +1102,17 @@ export function VideoPlayer({
               cropOn={cropOn}
               cropInsets={cropInsets}
               fullscreen={fullscreen}
+              pipAvailable={pipAvailable}
+              pip={pip.active}
               danmakuAvailable={danmaku.length > 0}
               danmakuOn={danmakuOn}
               translationAvailable={translationByIdx.size > 0}
               chapters={chapters}
+              hasSentences={segments.length > 0}
+              loop={playbackTools.loop}
+              sleep={playbackTools.sleep}
+              onLoop={playbackTools.applyLoop}
+              onSleep={playbackTools.applySleep}
               onToggleCrop={toggleCrop}
               onToggleCaptions={() => setCaptionsOn((on) => !on)}
               onToggleDanmaku={() => {
@@ -1029,7 +1140,7 @@ export function VideoPlayer({
               }}
               onRate={(nextRate) => {
                 setRate(nextRate);
-                persistPlaybackRate(nextRate);
+                persistPlaybackRate(nextRate, courseId);
               }}
               onVolume={(value) => {
                 setVolume(value);
@@ -1037,6 +1148,7 @@ export function VideoPlayer({
               }}
               onMuteToggle={() => setMuted((value) => !value)}
               onFullscreenToggle={toggleFullscreen}
+              onPipToggle={togglePip}
             />
           </div>
         </div>

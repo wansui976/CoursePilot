@@ -16,6 +16,7 @@ tauri-utils = { version = "2", features = ["build-2"] }
 [dependencies]
 anyhow = "1"
 libc = "0.2"
+aes = "0.8"
 base64 = "0.22"
 # 助手里把用户贴的截图和课件页按画面比对（找出是哪一页、何时出现）。只开常见位图格式的解码。
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
@@ -28,6 +29,8 @@ serde_json = "1"
 # Pin the pre-1.0 CAS API behind CoursePilot adapters; upgrade only with full golden-test review.
 symplex = "=0.60.1"
 sha2 = "0.10"
+# Anki 牌组里笔记的查重校验和按 SHA-1 算（Anki 自己的定义）。
+sha1 = "0.10"
 sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate", "macros", "chrono"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

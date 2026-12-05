@@ -1,4 +1,9 @@
-/** 「/」快捷指令：提问类带 prompt（填进输入框），动作类带 action（直接执行）。 */
+import type { AssistantSkill, AssistantSkillRef } from "@/lib/ipc";
+
+/**
+ * 「/」快捷指令：提问类带 prompt（填进输入框），动作类带 action（直接执行），
+ * 用户自己定义的技能带 skill（挂到输入框上方，下一问按它的指令回答）。
+ */
 export interface SlashCommand {
   id: string;
   /** 输入「/」后跟着打的那个词，按它匹配。 */
@@ -9,6 +14,13 @@ export interface SlashCommand {
   description: string;
   prompt?: string;
   action?: () => void;
+  skill?: AssistantSkillRef;
+}
+
+/** 「/」菜单里技能那一行的说明：指令的第一行，太长截断。 */
+export function skillSummary(instruction: string, max = 40): string {
+  const firstLine = instruction.trim().split("\n")[0].trim();
+  return firstLine.length > max ? `${firstLine.slice(0, max)}…` : firstLine;
 }
 
 /** 输入框里正在打的是不是一个快捷指令，是的话返回「/」后面那段。 */
@@ -40,18 +52,32 @@ export function buildSlashCommands(
     hasVideo,
     hasFinishedTurns,
     socratic = false,
+    skills = [],
     onNewConversation,
     onCopyConversation,
     onToggleSocratic,
+    onManageSkills,
   }: {
     hasVideo: boolean;
     hasFinishedTurns: boolean;
     socratic?: boolean;
+    /** 用户自己定义的技能，排在最前面：是用户自己要的。 */
+    skills?: AssistantSkill[];
     onNewConversation: () => void;
     onCopyConversation: () => void;
     onToggleSocratic?: () => void;
+    /** 去设置里新建 / 修改技能。 */
+    onManageSkills?: () => void;
   },
 ): SlashCommand[] {
+  const own: SlashCommand[] = skills.map((skill) => ({
+    id: `skill:${skill.id}`,
+    keyword: skill.name,
+    aliases: [skill.name.toLowerCase()],
+    label: skill.name,
+    description: skillSummary(skill.instruction),
+    skill: { name: skill.name, instruction: skill.instruction },
+  }));
   const specs: SlashCommandSpec[] = [
     ...(hasVideo
       ? [
@@ -78,10 +104,16 @@ export function buildSlashCommands(
     ...(hasFinishedTurns
       ? [{ id: "copy", keyword: "复制对话", aliases: ["copy", "fz"], action: onCopyConversation }]
       : []),
+    ...(onManageSkills
+      ? [{ id: "skills", keyword: "技能", aliases: ["skill", "jn"], action: onManageSkills }]
+      : []),
   ];
-  return specs.map((command) => ({
-    ...command,
-    label: t(`assistant.slash.${command.id}`),
-    description: t(`assistant.slash.${command.id}Hint`),
-  }));
+  return [
+    ...own,
+    ...specs.map((command) => ({
+      ...command,
+      label: t(`assistant.slash.${command.id}`),
+      description: t(`assistant.slash.${command.id}Hint`),
+    })),
+  ];
 }

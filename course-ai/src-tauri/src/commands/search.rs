@@ -209,24 +209,24 @@ pub async fn search_course(
 
     let mut transcripts: HashMap<String, (Vec<TranscriptHit>, usize)> = HashMap::new();
     if include_transcripts {
-        let rows: Vec<(String, i64, String)> = sqlx::query_as(
-            "SELECT t.video_id, t.start_ms, t.text FROM transcripts t JOIN videos v ON v.id=t.video_id
-             WHERE v.course_id=? AND v.deleted_at IS NULL AND t.text LIKE ? ESCAPE '\\'
-             ORDER BY t.video_id, t.start_ms",
-        )
-        .bind(course_id)
-        .bind(&pattern)
-        .fetch_all(&db.pool)
-        .await?;
-        for (video_id, start_ms, text) in rows {
-            if !in_scope.contains(video_id.as_str()) {
-                continue;
-            }
-            let entry = transcripts.entry(video_id).or_default();
-            entry.1 += 1;
-            if entry.0.len() < TRANSCRIPT_HITS_PER_VIDEO {
-                if let Some(snippet) = snippet(&text, query) {
-                    entry.0.push(TranscriptHit { start_ms, snippet });
+        // 讲稿走内存缓存（见 transcript_cache）：边打字边搜，每次都在 SQLite 里扫几十万句太慢。
+        let ids: Vec<String> = videos.iter().map(|(id, _, _)| id.clone()).collect();
+        let texts = crate::pipeline::transcript_cache::load(db, &ids).await?;
+        let needle = query.to_lowercase();
+        for (video_id, text) in texts {
+            for line in &text.lines {
+                if !line.lowercase().contains(&needle) {
+                    continue;
+                }
+                let entry = transcripts.entry(video_id.clone()).or_default();
+                entry.1 += 1;
+                if entry.0.len() < TRANSCRIPT_HITS_PER_VIDEO {
+                    if let Some(snippet) = snippet(&line.text, query) {
+                        entry.0.push(TranscriptHit {
+                            start_ms: line.start_ms,
+                            snippet,
+                        });
+                    }
                 }
             }
         }
@@ -282,6 +282,52 @@ pub async fn cmd_search_course(
         include_transcripts,
     )
     .await
+}
+
+/// 全部课程里的一条命中（命令面板用）：哪门课，加上课程搜索的那条结果。
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct GlobalSearchHit {
+    pub course_id: String,
+    pub course_name: String,
+    #[serde(flatten)]
+    pub hit: SearchHit,
+}
+
+/// 全局搜索最多带回这么多条：命令面板一屏放不下更多，也免得几十门课每门都翻一遍文稿。
+const MAX_GLOBAL_RESULTS: usize = 40;
+
+/// 在所有课程里搜标题、笔记和文稿（命令面板里输入两个字以上时用）。
+/// 和课程页不同，这里总是搜文稿：命令面板就是用来「我记得哪节课讲过这个词」的。
+/// 按课程顺序（侧栏顺序）排，课内按教材顺序；凑够上限就停。
+pub async fn search_all(db: &Db, query: &str) -> AppResult<Vec<GlobalSearchHit>> {
+    let query = query.trim();
+    if query.chars().count() < 2 {
+        return Ok(Vec::new());
+    }
+    let courses = crate::commands::courses::list_courses(db).await?;
+    let mut out = Vec::new();
+    for course in courses {
+        let result = search_course(db, &course.id, None, query, true).await?;
+        for hit in result.hits {
+            out.push(GlobalSearchHit {
+                course_id: course.id.clone(),
+                course_name: course.name.clone(),
+                hit,
+            });
+            if out.len() >= MAX_GLOBAL_RESULTS {
+                return Ok(out);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn cmd_search_all(
+    state: State<'_, AppState>,
+    query: String,
+) -> AppResult<Vec<GlobalSearchHit>> {
+    search_all(&state.db, &query).await
 }
 
 #[cfg(test)]
@@ -460,5 +506,34 @@ mod tests {
             .unwrap()
             .hits
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn search_all_spans_courses_and_always_includes_transcripts() {
+        let db = fresh_db().await;
+        let a = create_course(&db, "机器学习".into(), "/a".into())
+            .await
+            .unwrap();
+        let b = create_course(&db, "最优化".into(), "/b".into())
+            .await
+            .unwrap();
+        let v1 = video(&db, &a.id, "01 梯度下降", 0).await;
+        let v2 = video(&db, &b.id, "03 牛顿法", 0).await;
+        let v3 = video(&db, &b.id, "04 无关", 1).await;
+        line(&db, &v2, 65_000, "和梯度下降相比，牛顿法用到二阶信息").await;
+        note(&db, &v3, "这里没有那个词").await;
+
+        let hits = search_all(&db, "梯度下降").await.unwrap();
+        let found: Vec<(&str, &str)> = hits
+            .iter()
+            .map(|h| (h.course_name.as_str(), h.hit.video_id.as_str()))
+            .collect();
+        assert_eq!(found.len(), 2);
+        assert!(found.contains(&("机器学习", v1.as_str())));
+        assert!(found.contains(&("最优化", v2.as_str())));
+        let newton = hits.iter().find(|h| h.hit.video_id == v2).unwrap();
+        assert_eq!(newton.hit.transcript_hits[0].start_ms, 65_000);
+        // 一个字不搜：命中太多。
+        assert!(search_all(&db, "梯").await.unwrap().is_empty());
     }
 }

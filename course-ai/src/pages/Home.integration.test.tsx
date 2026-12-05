@@ -31,6 +31,7 @@ const { mockIpc } = vi.hoisted(() => ({
     },
     pipeline: {
       process: vi.fn(),
+      prioritize: vi.fn(async () => false),
       dismiss: vi.fn(),
       jobs: vi.fn(),
       active: vi.fn(),

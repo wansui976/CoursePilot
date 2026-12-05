@@ -143,6 +143,23 @@
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 }
 
+/* 几百讲的课：屏幕外的卡片不排版、不绘制（进入视口附近才画），打开课程页不再卡半秒。
+   auto 让浏览器记住画过一次的真实高度；没画过的先按 220px 占位（各宽度下卡高 165–262px）。
+   content-visibility 自带绘制裁剪：悬停的阴影、焦点框、卡内展开的「⋯」菜单都会被裁掉，
+   所以正在交互的那张卡改回 visible。 */
+.ca-grid > *,
+.ca-list > :not(.ca-list-head) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+.ca-list > :not(.ca-list-head) {
+  contain-intrinsic-size: auto 64px;
+}
+.ca-grid > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])),
+.ca-list > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])) {
+  content-visibility: visible;
+}
+
 /* 同一行卡片等高：拖拽包裹层被网格拉满行高，卡片本身却还是内容高度——
    标题一行的卡比标题两行的卡矮一截，两列的「信息行 + 底边」参差不齐。
    让卡片吃满包裹层，标题最多两行、信息行沉底，同一行的基线也就对齐了。 */

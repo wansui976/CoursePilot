@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { checkUpdate } = vi.hoisted(() => ({ checkUpdate: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ ipc: { app: { checkUpdate } } }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("0.3.4") }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+const { openUrl } = vi.hoisted(() => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import { resetAutoCheckForTests, useUpdate } from "@/lib/updateCheck";
 import { useTours } from "@/stores/tours";
@@ -57,5 +58,11 @@ describe("AboutSection", () => {
     expect(useTours.getState().seen.size).toBe(0);
     expect(screen.getByText("已重置，打开对应页面时会再出现")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新显示" })).toBeDisabled();
+  });
+
+  it("可以打开爱发电页面", () => {
+    render(<AboutSection />);
+    fireEvent.click(screen.getByRole("button", { name: "去爱发电" }));
+    expect(openUrl).toHaveBeenCalledWith("https://afdian.com/a/wansui976");
   });
 });

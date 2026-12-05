@@ -89,6 +89,12 @@ export interface SearchHit {
   transcript_count: number;
 }
 
+/** 命令面板里的全局搜索：哪门课的哪条命中。 */
+export interface GlobalSearchHit extends SearchHit {
+  course_id: string;
+  course_name: string;
+}
+
 export interface SearchResult {
   hits: SearchHit[];
   /** 这次是否也搜了文稿（跟随设置「也搜文稿」）。 */

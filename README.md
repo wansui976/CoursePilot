@@ -431,6 +431,7 @@
 ## 🤝 参与和支持
 
 - 觉得有用的话，欢迎点一个 ⭐ Star，这是对项目最直接的支持。
+- 也可以在 [爱发电](https://afdian.com/a/wansui976) 请作者喝杯咖啡 ☕，支持后续开发。
 - 遇到 bug 或有功能想法，请到 [Issues](https://github.com/wansui976/CoursePilot/issues) 反馈；也欢迎提 PR。
 
 [![Star History Chart](https://api.star-history.com/svg?repos=wansui976/CoursePilot&type=Date)](https://star-history.com/#wansui976/CoursePilot&Date)

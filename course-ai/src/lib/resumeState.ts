@@ -17,6 +17,8 @@ export interface VideoResumeState {
   studyPanelWidth: number | null;
   /** 学习面板是否整体收起（专注看片时藏掉右栏）。 */
   studyPanelCollapsed: boolean;
+  /** 上下叠放时视频画面的高度上限（拖分隔条定的，像素）；null 是默认高度。 */
+  stageHeight: number | null;
 }
 
 const DEFAULT_RESUME_STATE: VideoResumeState = {
@@ -28,6 +30,7 @@ const DEFAULT_RESUME_STATE: VideoResumeState = {
   transcriptTopIndex: 0,
   studyPanelWidth: null,
   studyPanelCollapsed: false,
+  stageHeight: null,
 };
 
 export function resumeStateKey(videoId: string) {
@@ -86,6 +89,7 @@ export function readVideoResumeState(videoId: string): VideoResumeState {
       transcriptTopIndex: Math.max(0, finiteNumber(parsed.transcriptTopIndex, 0)),
       studyPanelWidth: finiteNullableNumber(parsed.studyPanelWidth),
       studyPanelCollapsed: parsed.studyPanelCollapsed === true,
+      stageHeight: finiteNullableNumber(parsed.stageHeight),
     };
   } catch {
     return { ...DEFAULT_RESUME_STATE };
