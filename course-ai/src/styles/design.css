@@ -2156,7 +2156,8 @@ button.ca-time:hover {
   /* 格线要看得见：最淡的 --border-faint 在纸色上几乎是白的，正常屏幕上等于没画。 */
   --rule: var(--border-subtle);
   --rule-strong: var(--border-strong);
-  --pitch: calc(0.9rem * var(--reading-scale, 1) * 1.7);
+  /* 格距跟笔记正文的字号走（选了「笔记字号」就按它），否则横线和字对不上。 */
+  --pitch: calc(var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))) * 1.7);
   min-height: 100%;
   background-origin: content-box;
 }

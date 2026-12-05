@@ -9,6 +9,7 @@ pub mod assistant;
 pub mod audio;
 pub mod bilibili_cache;
 pub mod bilibili_extra;
+pub mod chaoxing;
 pub mod concepts;
 pub mod crop_detect;
 pub mod deepseek_ocr;
@@ -27,6 +28,8 @@ pub mod paddle_ocr;
 pub mod playable;
 pub mod quiz;
 pub mod rag;
+pub mod request_pacing;
+pub mod rerank;
 pub mod review_book;
 pub mod search_terms;
 pub mod semantic;
@@ -36,6 +39,7 @@ pub mod slide_match;
 pub mod slides;
 pub mod subscriptions;
 pub mod subtitle;
+pub mod transcript_cache;
 pub mod transcript_correction;
 pub mod translate;
 pub mod volcengine_asr;
@@ -317,7 +321,8 @@ async fn asr_ready_with_models(db: &crate::db::Db, models_root: &Path) -> bool {
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| DEFAULT_LOCAL_MODEL.into());
-            let lang = whisper_language_or_default(setting(db, "asr_language").await.ok().flatten());
+            let lang =
+                whisper_language_or_default(setting(db, "asr_language").await.ok().flatten());
             select_local_model(models_root, &model_id, &lang).is_some()
         }
         AsrBackend::Volcengine => {

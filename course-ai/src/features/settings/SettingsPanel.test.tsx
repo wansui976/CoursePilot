@@ -68,6 +68,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   confirm: confirmMock,
 }));
 vi.mock("./McpGroup", () => ({ McpGroup: () => null }));
+// 助手技能有自己的测试（SkillsSection.test），这里只关心分类和未存改动的守卫。
+vi.mock("./sections/SkillsSection", () => ({ SkillsSection: () => null }));
 vi.mock("./WhisperModelsPanel", () => ({
   WhisperModelsPanel: () => <div>Whisper 下载</div>,
 }));

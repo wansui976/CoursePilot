@@ -42,6 +42,38 @@ describe("assistantSession", () => {
     expect(turn.images).toBeUndefined();
   });
 
+  it("这一问用的技能随轮次保存（名字和指令都在），坏数据丢掉", () => {
+    const serialized = serializeAssistantSession({
+      turns: [
+        {
+          id: "with-skill",
+          question: "梯度下降",
+          answer: "打个比方",
+          actions: [],
+          tools: [],
+          canceled: false,
+          actionResults: [],
+          skill: { name: "费曼", instruction: "用费曼法讲给我听" },
+        },
+      ],
+      history: [],
+      draft: "",
+    });
+    expect(deserializeAssistantSession(serialized).turns[0].skill).toEqual({
+      name: "费曼",
+      instruction: "用费曼法讲给我听",
+    });
+    const broken = deserializeAssistantSession(
+      JSON.stringify({
+        turns: [
+          { id: "a", question: "q", answer: "a", skill: { name: "", instruction: "x" } },
+          { id: "b", question: "q", answer: "a", skill: "费曼" },
+        ],
+      }),
+    );
+    expect(broken.turns.map((turn) => turn.skill)).toEqual([undefined, undefined]);
+  });
+
   it("回答用时随轮次保存，坏数据丢掉", () => {
     const session = deserializeAssistantSession(
       JSON.stringify({

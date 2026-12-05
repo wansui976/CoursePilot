@@ -35,7 +35,7 @@ import type {
 const { confirmMock, mockIpc, platformMock } = vi.hoisted(() => ({
   confirmMock: vi.fn(),
   mockIpc: {
-    assistant: { ask: vi.fn(), cancel: vi.fn() },
+    assistant: { ask: vi.fn(), cancel: vi.fn(), skills: { list: vi.fn(async () => [] as unknown[]) } },
     videos: { list: vi.fn(), updateTitle: vi.fn(), delete: vi.fn() },
     courses: { list: vi.fn(), create: vi.fn(), rename: vi.fn() },
     settings: { set: vi.fn(), get: vi.fn() },
@@ -3963,5 +3963,87 @@ describe("引导模式", () => {
     fireEvent.change(screen.getByLabelText("对 AI 助手说"), { target: { value: "/引导" } });
     fireEvent.keyDown(screen.getByLabelText("对 AI 助手说"), { key: "Enter" });
     expect(screen.getByRole("button", { name: /引导/, pressed: true })).toBeInTheDocument();
+  });
+});
+
+describe("助手技能", () => {
+  const feynman = {
+    id: "s1",
+    name: "费曼",
+    instruction: "用费曼法讲给我听",
+    created_at: 1,
+    updated_at: 1,
+  };
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
+    vi.clearAllMocks();
+    localStorage.clear();
+    platformMock.mobile = false;
+    platformMock.tablet = false;
+    useAssistantUi.setState({ open: true, side: "right", width: 380, modelProfileId: null });
+    useInlineAsk.setState({ pending: null });
+    mockIpc.ai.getProfiles.mockResolvedValue([]);
+    mockIpc.ai.hasApiKey.mockResolvedValue(false);
+    mockIpc.assistant.cancel.mockResolvedValue(undefined);
+    mockIpc.assistant.skills.list.mockResolvedValue([feynman]);
+  });
+
+  it("「/」选了技能就挂到输入框上，不打字也能发；这一问带上指令，重答沿用", async () => {
+    mockIpc.assistant.ask.mockResolvedValue(reply({ answer: "打个比方……" }));
+    renderPanel();
+    const input = screen.getByLabelText("对 AI 助手说");
+    fireEvent.change(input, { target: { value: "/费" } });
+    const menu = await screen.findByRole("listbox", { name: "快捷指令" });
+    expect(within(menu).getByText("/费曼")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByTestId("composer-skill")).toHaveTextContent("费曼");
+    expect(input).toHaveValue("");
+    fireEvent.click(screen.getByLabelText("发送"));
+
+    const skill = { name: "费曼", instruction: "用费曼法讲给我听" };
+    await waitFor(() =>
+      expect(mockIpc.assistant.ask).toHaveBeenLastCalledWith(
+        "按这个技能处理当前内容",
+        expect.anything(),
+        expect.anything(),
+        expect.any(String),
+        expect.any(Function),
+        expect.objectContaining({ skill }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByText("打个比方……")).toBeInTheDocument());
+    expect(screen.getByTestId("turn-skill")).toHaveTextContent("费曼");
+    // 发出去就摘掉，下一问默认不带。
+    expect(screen.queryByTestId("composer-skill")).not.toBeInTheDocument();
+
+    mockIpc.assistant.skills.list.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "重新回答" }));
+    await waitFor(() => expect(mockIpc.assistant.ask).toHaveBeenCalledTimes(2));
+    expect(mockIpc.assistant.ask).toHaveBeenLastCalledWith(
+      "按这个技能处理当前内容",
+      expect.anything(),
+      expect.anything(),
+      expect.any(String),
+      expect.any(Function),
+      expect.objectContaining({ skill }),
+    );
+  });
+
+  it("空输入时按退格去掉技能；空状态里也能点技能", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "费曼" }));
+    expect(screen.getByTestId("composer-skill")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText("对 AI 助手说"), { key: "Backspace" });
+    expect(screen.queryByTestId("composer-skill")).not.toBeInTheDocument();
+  });
+
+  it("普通提问不带技能", async () => {
+    mockIpc.assistant.ask.mockResolvedValue(reply());
+    renderPanel();
+    await ask("梯度是什么");
+    await waitFor(() => expect(mockIpc.assistant.ask).toHaveBeenCalled());
+    expect(mockIpc.assistant.ask.mock.calls[0][5]).not.toHaveProperty("skill");
   });
 });

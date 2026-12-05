@@ -508,9 +508,14 @@ export type SemanticStatus = {
   indexed: number;
   total: number;
   progress: SemanticIndexProgress;
+  /** 重排用的配置和模型名；没设置为 null。 */
+  rerankProfile: string | null;
+  rerankModel: string | null;
 };
 
 export type SemanticTest = { dimensions: number; millis: number };
+
+export type RerankTest = { millis: number; rankedCorrectly: boolean };
 
 /** 设置 → 多设备同步：网盘上看到的另一台设备。 */
 export type RemoteSyncDevice = {
@@ -687,3 +692,21 @@ export interface McpStatus {
   tools: string[];
   error: string | null;
 }
+
+/** 超星 / 学习通里的一门课。 */
+export type ChaoxingCourse = {
+  courseId: string;
+  clazzId: string;
+  cpi: string;
+  title: string;
+  teacher: string;
+};
+
+/** 超星课程里的一个视频；`url` 直接交给下载队列。 */
+export type ChaoxingVideo = {
+  url: string;
+  objectId: string;
+  title: string;
+  /** 所在章的名字；拿不到时为空。 */
+  chapter: string;
+};
