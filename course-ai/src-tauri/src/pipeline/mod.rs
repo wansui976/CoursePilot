@@ -1651,7 +1651,9 @@ async fn run_crop_stage(
     // 用取消登记表去重：导入后台任务（或播放器兜底）可能正在测同一段视频。
     // 已经有人在测就等它收口，别起第二份 ffmpeg。
     let key = crate::pipeline::crop_detect::cancel_key(video_id);
-    let Some(cancel) = state.register_cancel_if_free(&key) else {
+    // 登记离开作用域就注销。这一步跑在视频处理任务里，「取消处理」会直接中止整个任务，
+    // 手动注销那行执行不到：登记会一直留着，之后每次探测都以为「已经有人在测」而跳过。
+    let Some(registration) = state.register_task_if_free(&key) else {
         for _ in 0..120 {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if crop_detected(db, video_id).await {
@@ -1672,6 +1674,7 @@ async fn run_crop_stage(
         return;
     };
     // 拿到了探测的独占权：自己测一遍（可被 cmd_cancel_crop_detect 收掉）。
+    let cancel = registration.cancel_token();
     let _ = jobs::start(db, &crop_job.id).await;
     emit_stage(
         app,
@@ -1691,7 +1694,7 @@ async fn run_crop_stage(
         crate::pipeline::crop_detect::ensure_crop(db, video_id, PathBuf::from(path), &cancel).await;
     let _ = jobs::finish(db, &crop_job.id).await;
     emit_stage(app, video_id, &crop_job.id, "crop", "done", 1.0, None);
-    state.unregister_cancel(&key, &cancel);
+    drop(registration);
 }
 
 /// 后台跑一次黑边探测（导入后 / 播放器发现没有记录时触发）。
@@ -1717,9 +1720,10 @@ pub fn spawn_crop_detection(app: AppHandle, video_id: String) {
             return; // 已有缓存
         }
         let key = crate::pipeline::crop_detect::cancel_key(&video_id);
-        let Some(cancel) = state.register_cancel_if_free(&key) else {
+        let Some(registration) = state.register_task_if_free(&key) else {
             return; // 已在测
         };
+        let cancel = registration.cancel_token();
         let _ = jobs::ensure_crop_job(&db, &video_id).await;
         let Some(job) = sqlx::query_as::<_, jobs::Job>(
             "SELECT * FROM processing_jobs WHERE video_id=? AND stage='crop'",
@@ -1729,7 +1733,6 @@ pub fn spawn_crop_detection(app: AppHandle, video_id: String) {
         .await
         .ok()
         .flatten() else {
-            state.unregister_cancel(&key, &cancel);
             return;
         };
         let _ = jobs::start(&db, &job.id).await;
@@ -1751,7 +1754,7 @@ pub fn spawn_crop_detection(app: AppHandle, video_id: String) {
         .await;
         let _ = jobs::finish(&db, &job.id).await;
         emit_stage(&app, &video_id, &job.id, "crop", "done", 1.0, None);
-        state.unregister_cancel(&key, &cancel);
+        drop(registration);
     });
 }
 
