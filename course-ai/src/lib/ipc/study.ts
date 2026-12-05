@@ -187,6 +187,25 @@ export const concepts = {
 
 /** 费曼复述：录音转文字、评估一次复述、取历次复述、哪些话题已经能讲清。 */
 /** 课程复习资料：整门课的笔记按知识逻辑重排成分章的复习资料。 */
+/** 一门课的一场考试（考试倒数、课桌小黑板）。存在库里，多设备同步。 */
+export interface ExamPlan {
+  id: string;
+  courseId: string;
+  /** 「期中考试」「期末考试」……用户自己起的名字。 */
+  name: string;
+  /** 本地日期 YYYY-MM-DD。 */
+  date: string;
+}
+
+export const examPlans = {
+  /** 按日期先后排好。 */
+  list: (): Promise<ExamPlan[]> => invoke("cmd_exam_plans"),
+  /** id 不给是新建。名字空、日期不对时后端报错，错误是给人看的一句话。 */
+  save: (plan: { id?: string | null; courseId: string; name: string; date: string }): Promise<ExamPlan> =>
+    invoke("cmd_save_exam_plan", { id: plan.id ?? null, courseId: plan.courseId, name: plan.name, date: plan.date }),
+  remove: (id: string): Promise<void> => invoke("cmd_delete_exam_plan", { id }),
+};
+
 export const reviewBook = {
   get: (courseId: string): Promise<ReviewBook> => invoke("cmd_get_review_book", { courseId }),
   /** 后台是否还在生成这门课的复习资料（离开页面再回来时接上进度）。 */

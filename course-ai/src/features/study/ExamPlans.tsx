@@ -7,14 +7,8 @@ import { queries } from "@/lib/queries";
 import { isWatchedThrough, readPlaybackProgress } from "@/lib/playback";
 import { displayTitle } from "@/lib/videoTitle";
 import { humanizeError } from "@/lib/errors";
-import {
-  EXAM_PLANS_KEY,
-  EXAM_PLANS_QUERY,
-  parseExamPlans,
-  planExam,
-  type ExamDailyPlan,
-  type ExamPlanEntry,
-} from "@/lib/examPlan";
+import { qk } from "@/lib/queryKeys";
+import { planExam, type ExamDailyPlan, type ExamPlanEntry } from "@/lib/examPlan";
 import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
@@ -39,19 +33,17 @@ export function ExamPlans({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<ExamPlanEntry | "new" | null>(null);
 
-  const plansQuery = useQuery({
-    queryKey: EXAM_PLANS_QUERY,
-    queryFn: async () => parseExamPlans(await ipc.settings.get(EXAM_PLANS_KEY)),
-  });
+  const plansQuery = useQuery(queries.examPlans());
   const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
+  // 存 / 删一场考试；完了重新拉一遍（顺序由后端排，课桌的小黑板也跟着换）。
   const save = useMutation({
-    mutationFn: async (next: ExamPlanEntry[]) => {
-      await ipc.settings.set(EXAM_PLANS_KEY, JSON.stringify(next));
-      return next;
+    mutationFn: async (change: { save: ExamPlanEntry | Omit<ExamPlanEntry, "id"> } | { remove: string }) => {
+      if ("remove" in change) await ipc.examPlans.remove(change.remove);
+      else await ipc.examPlans.save(change.save);
     },
-    onSuccess: (next) => {
-      queryClient.setQueryData(EXAM_PLANS_QUERY, parseExamPlans(JSON.stringify(next)));
+    onSuccess: async () => {
       setEditing(null);
+      await queryClient.invalidateQueries({ queryKey: qk.examPlans() });
     },
   });
 
@@ -77,7 +69,7 @@ export function ExamPlans({
   }, [courseIds, stored, videoQueries]);
 
   const courseName = (id: string) => courses.find((course) => course.id === id)?.name ?? "";
-  // 课程删了，它的考试也就不显示了（设置里那条留着无害，再建同 id 的课不会发生）。
+  // 课程删了（或还没从别的设备同步过来），它的考试就先不显示（库里那条留着无害）。
   const visible = plans.filter((plan) => courses.some((course) => course.id === plan.courseId));
   if (courses.length === 0) return null;
 
@@ -169,11 +161,8 @@ export function ExamPlans({
           busy={save.isPending}
           error={save.error}
           onClose={() => setEditing(null)}
-          onSave={(entry) => {
-            const others = plans.filter((plan) => plan.id !== entry.id);
-            save.mutate([...others, entry]);
-          }}
-          onDelete={(id) => save.mutate(plans.filter((plan) => plan.id !== id))}
+          onSave={(entry) => save.mutate({ save: entry })}
+          onDelete={(id) => save.mutate({ remove: id })}
         />
       )}
     </section>
@@ -223,10 +212,6 @@ function Countdown({ plan }: { plan: ExamDailyPlan }) {
   );
 }
 
-function newId() {
-  return Math.random().toString(36).slice(2, 10);
-}
-
 function ExamDialog({
   entry,
   courses,
@@ -243,7 +228,7 @@ function ExamDialog({
   busy: boolean;
   error: unknown;
   onClose: () => void;
-  onSave: (entry: ExamPlanEntry) => void;
+  onSave: (entry: ExamPlanEntry | Omit<ExamPlanEntry, "id">) => void;
   onDelete: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -270,7 +255,8 @@ function ExamDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid) return;
-          onSave({ id: entry?.id ?? newId(), courseId, name: name.trim() || t("exams.defaultName"), date });
+          const fields = { courseId, name: name.trim() || t("exams.defaultName"), date };
+          onSave(entry ? { id: entry.id, ...fields } : fields);
         }}
       >
         <label htmlFor={ids.course} className="block text-sm text-[var(--text-strong)]">
@@ -286,7 +272,7 @@ function ExamDialog({
         <label htmlFor={ids.name} className="block text-sm text-[var(--text-strong)]">
           {t("exams.name")}
         </label>
-        <input id={ids.name} className={field} value={name} onChange={(event) => setName(event.target.value)} />
+        <input id={ids.name} className={field} maxLength={30} value={name} onChange={(event) => setName(event.target.value)} />
         <label htmlFor={ids.date} className="block text-sm text-[var(--text-strong)]">
           {t("exams.date")}
         </label>

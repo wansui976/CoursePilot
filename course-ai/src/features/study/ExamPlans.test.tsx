@@ -6,15 +6,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExamPlans } from "./ExamPlans";
 import type { Course } from "@/lib/types";
 
+type Plan = { id: string; courseId: string; name: string; date: string };
 const { mockIpc, store } = vi.hoisted(() => {
-  const store = new Map<string, string>();
+  const store: Plan[] = [];
   return {
     store,
     mockIpc: {
-      settings: {
-        get: vi.fn(async (key: string) => store.get(key) ?? null),
-        set: vi.fn(async (key: string, value: string) => {
-          store.set(key, value);
+      examPlans: {
+        list: vi.fn(async () => [...store].sort((a, b) => a.date.localeCompare(b.date))),
+        save: vi.fn(async (plan: Omit<Plan, "id"> & { id?: string | null }) => {
+          const saved = { ...plan, id: plan.id ?? `e${store.length + 1}` } as Plan;
+          const at = store.findIndex((one) => one.id === saved.id);
+          if (at >= 0) store[at] = saved;
+          else store.push(saved);
+          return saved;
+        }),
+        remove: vi.fn(async (id: string) => {
+          const at = store.findIndex((one) => one.id === id);
+          if (at >= 0) store.splice(at, 1);
         }),
       },
       videos: { list: vi.fn() },
@@ -52,9 +61,9 @@ function renderPlans(onResume = vi.fn()) {
 describe("ExamPlans", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
-    store.clear();
+    store.length = 0;
     localStorage.clear();
-    mockIpc.settings.set.mockClear();
+    mockIpc.examPlans.save.mockClear();
     mockIpc.videos.list.mockReset().mockImplementation(async (courseId: string) =>
       courseId === "c1" ? lectures : [],
     );
@@ -67,7 +76,7 @@ describe("ExamPlans", () => {
 
   it("counts down and lists today's lectures from the first unwatched one", async () => {
     // 还剩 7 讲，12 天：留 2 天复习，10 个学习日 → 每天 1 讲。
-    store.set("exam_plans", JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" }]));
+    store.push({ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" });
     const onResume = renderPlans();
     const row = (await screen.findByText("期中考试")).closest("li")!;
     expect(within(row).getByText("12")).toBeInTheDocument();
@@ -77,27 +86,26 @@ describe("ExamPlans", () => {
     expect(onResume).toHaveBeenCalledWith("c1", "v3", 0);
   });
 
-  it("adds an exam and stores it in settings", async () => {
+  it("adds an exam and stores it in the library", async () => {
     renderPlans();
     fireEvent.click(await screen.findByRole("button", { name: /添加考试/ }));
     const dialog = await screen.findByRole("dialog", { name: "添加考试" });
     fireEvent.change(within(dialog).getByLabelText("课程"), { target: { value: "c2" } });
     fireEvent.change(within(dialog).getByLabelText("考试日期"), { target: { value: "2027-01-10" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(mockIpc.settings.set).toHaveBeenCalled());
-    const saved = JSON.parse(store.get("exam_plans")!);
-    expect(saved).toEqual([
-      expect.objectContaining({ courseId: "c2", name: "期末考试", date: "2027-01-10" }),
-    ]);
+    await waitFor(() => expect(mockIpc.examPlans.save).toHaveBeenCalled());
+    // 新建不带 id：由后端发。
+    expect(mockIpc.examPlans.save).toHaveBeenCalledWith({ courseId: "c2", name: "期末考试", date: "2027-01-10" });
     expect(await screen.findByText("期末考试")).toBeInTheDocument();
   });
 
   it("deletes an exam from its edit dialog", async () => {
-    store.set("exam_plans", JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" }]));
+    store.push({ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" });
     renderPlans();
     fireEvent.click(await screen.findByRole("button", { name: "编辑「期中考试」" }));
     const dialog = await screen.findByRole("dialog", { name: "编辑考试" });
     fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
-    await waitFor(() => expect(store.get("exam_plans")).toBe("[]"));
+    await waitFor(() => expect(mockIpc.examPlans.remove).toHaveBeenCalledWith("e1"));
+    await waitFor(() => expect(screen.queryByText("期中考试")).not.toBeInTheDocument());
   });
 });

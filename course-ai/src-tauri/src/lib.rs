@@ -61,7 +61,7 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
-use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
+use crate::commands::exam_plans::{cmd_delete_exam_plan, cmd_exam_plans, cmd_save_exam_plan};
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -75,6 +75,7 @@ use crate::commands::lan_share::{
     cmd_remote_stream_problem,
 };
 use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
+use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -664,6 +665,9 @@ pub fn run() {
             cmd_assistant_skills,
             cmd_save_assistant_skill,
             cmd_delete_assistant_skill,
+            cmd_exam_plans,
+            cmd_save_exam_plan,
+            cmd_delete_exam_plan,
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_board_note,

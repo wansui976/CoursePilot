@@ -7,13 +7,10 @@
  * - 剩下的讲平均摊到其余日子，向上取整：宁可每天多看一点，也别拖到最后。
  * - 讲完了就只剩复习；考试当天、考完以后各说各的。
  *
- * 考试日存在设置表里（随备份走，不跨设备同步）。
+ * 考试日存在库里（exam_plans 表，多设备同步，见 `ipc.examPlans`；查询是 `queries.examPlans()`）。
  */
 
-export const EXAM_PLANS_KEY = "exam_plans";
-
-/** 考试列表的查询键：学习面板的「考试倒数」和课桌的小黑板共用一份。 */
-export const EXAM_PLANS_QUERY = ["exam-plans"] as const;
+import type { ExamPlan } from "@/lib/ipc";
 
 /** 本地日期 YYYY-MM-DD。 */
 export function localDateOf(now: Date): string {
@@ -21,14 +18,7 @@ export function localDateOf(now: Date): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-export interface ExamPlanEntry {
-  id: string;
-  courseId: string;
-  /** 「期中考试」「期末考试」……用户自己起的名字。 */
-  name: string;
-  /** 本地日期 YYYY-MM-DD。 */
-  date: string;
-}
+export type ExamPlanEntry = ExamPlan;
 
 export type ExamPhase =
   /** 还有讲没看完：按 perDay 往下看。 */
@@ -48,32 +38,6 @@ export interface ExamDailyPlan {
   perDay: number;
   /** 考前留几天只复习。 */
   reviewDays: number;
-}
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isEntry(value: unknown): value is ExamPlanEntry {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.courseId === "string" &&
-    typeof entry.name === "string" &&
-    typeof entry.date === "string" &&
-    DATE_RE.test(entry.date)
-  );
-}
-
-/** 设置里存的 JSON → 考试列表。坏数据丢掉，不让整块面板挂掉。按日期先后排。 */
-export function parseExamPlans(raw: string | null | undefined): ExamPlanEntry[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isEntry).sort((a, b) => a.date.localeCompare(b.date));
-  } catch {
-    return [];
-  }
 }
 
 /** 两个本地日期之间差几天（按日历算，不受夏令时影响）。 */

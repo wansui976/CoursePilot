@@ -974,15 +974,17 @@ export function installMockIpc({ theme, safeArea }) {
           { url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", notes: [] },
         ]);
       }
-      // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
-      if (key === "exam_plans") {
-        const day = new Date(now + 12 * DAY);
-        const pad = (n) => String(n).padStart(2, "0");
-        const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-        return JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date }]);
-      }
       return null;
     },
+    // 学习面板的考试倒数、课桌小黑板：机器学习导论 12 天后期中考试。
+    cmd_exam_plans: () => {
+      const day = new Date(now + 12 * DAY);
+      const pad = (n) => String(n).padStart(2, "0");
+      const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+      return [{ id: "e1", courseId: "c1", name: "期中考试", date }];
+    },
+    cmd_save_exam_plan: ({ id, courseId, name, date }) => ({ id: id ?? "e2", courseId, name, date }),
+    cmd_delete_exam_plan: () => null,
     // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
     cmd_mcp_status: () => mcpStatus(),
     cmd_mcp_set_enabled: ({ enabled }) => {

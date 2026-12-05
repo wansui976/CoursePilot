@@ -90,6 +90,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 多设备同步
 
+- 考试日（`exam_plans` 表，`commands/exam_plans.rs`）一场考试一条 `ExamPlan` 同步记录，整条后写胜（同 `AssistantSkill`），不等课程到了再落（课程不在时界面上先不显示）。原来在设置表 `exam_plans` 键里只在本机，迁移 0062 搬进表里并删掉那个键。前端走 `ipc.examPlans`、`queries.examPlans()`。
 - 字幕译文按「视频 + 语言」各一条同步记录（`Translation`，record_id = `视频id:语言`），各自后写胜：两台设备把同一个视频翻成不同语言互不覆盖。0.4.3 发过的旧格式（id 只有视频、一条装全部语言）照样能收：按语言逐个和本机戳比，只换掉本机更旧的语言，它没有的语言不动（`merge_legacy_translations`）。旧版本收到新格式会因为找不到视频先暂存，升级后再应用。
 
 ## 检查

@@ -1682,6 +1682,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn exam_plans_sync_edits_and_deletes_without_echo() {
+        use crate::commands::exam_plans::{delete_plan, list_plans, save_plan};
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+
+        // 课程还没同步过来也照收：界面上只是先不显示。
+        let plan = save_plan(&db_b, None, "c1", "期中考试", "2026-12-11")
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(list_plans(&db_a).await.unwrap(), vec![plan.clone()]);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的考试不得回声外发");
+
+        // A 上改了日期，再同步回 B。
+        save_plan(&db_a, Some(&plan.id), "c1", "期中考试", "2026-12-18")
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(list_plans(&db_b).await.unwrap()[0].date, "2026-12-18");
+
+        // B 上删掉，A 跟着删。
+        delete_plan(&db_b, &plan.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list_plans(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn an_automatic_cover_fills_a_device_that_has_none() {
         use crate::commands::course_covers::{list_covers, write_cover};
         let (db_b, dir_b, _incoming_b) = device().await;
