@@ -1921,6 +1921,7 @@
     "importPlaylistHint": "B 站合集·多 P / YouTube 播放列表，批量下载",
     "importFavorites": "导入 B 站收藏夹",
     "importFavoritesHint": "读取登录账号的收藏夹，选择视频批量下载",
+    "importFavoritesOnlineHint": "只存链接，在 B 站看、回来记带时间的笔记",
     "fromDrive": "从网盘导入",
     "fromDriveHint": "坚果云、群晖、夸克网盘，或用 OpenList 挂的百度 / 阿里网盘",
     "fromComputer": "从电脑导入（数据线）",
@@ -2230,6 +2231,13 @@
     "subscribeFailedQueued": "订阅没有建成：{{error}}。勾选的各集已经加入下载队列，再点一次只会重试订阅。"
   },
   "bilibiliFavorites": {
+    "onlineHint": "只存链接，不下载视频和字幕。在 B 站看，回来记带时间的笔记。",
+    "onlineCount": "保存 {{count}} 个链接",
+    "onlineDoneAll": "存好了 {{queued}} 个链接。",
+    "onlineDone": "存好了 {{queued}} 个链接，{{skipped}} 个重复或无效的已跳过。",
+    "openOnline": "打开在线学习",
+    "onlineDataInvalid": "这门课已存的在线学习数据读不出来，没有导入，原来的数据没动。",
+    "mobileCookieHint": "选一份你自己 B 站账号的 cookies.txt（可以在电脑浏览器里导出后传到这台设备），只用来读收藏夹列表，不会传到别处。",
     "title": "从 B 站收藏夹导入",
     "loading": "正在读取收藏夹…",
     "probeProgress": "已读取 {{fetched}} / {{total}} 条（第 {{page}} 页）",

@@ -369,25 +369,7 @@ export function ImportVideoButton({
                     </span>
                   </span>
                 </button>
-                <button
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowFavorites(true);
-                  }}
-                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-                >
-                  <Bookmark className="mt-0.5 h-4 w-4 flex-none text-primary" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[var(--text-strong)]">
-                      {t("import.importFavorites")}
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)]">
-                      {t("import.importFavoritesHint")}
-                    </span>
-                  </span>
-                </button>
+
                 <button
                   role="menuitem"
                   tabIndex={-1}
@@ -409,6 +391,25 @@ export function ImportVideoButton({
                 </button>
               </>
             )}
+            <button
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                setMenuOpen(false);
+                setShowFavorites(true);
+              }}
+              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
+            >
+              <Bookmark className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-[var(--text-strong)]">
+                  {t("import.importFavorites")}
+                </span>
+                <span className="block text-xs text-[var(--text-muted)]">
+                  {t(mobile ? "import.importFavoritesOnlineHint" : "import.importFavoritesHint")}
+                </span>
+              </span>
+            </button>
             {onCreateFolder && (
               <>
                 <div className="my-1 border-t border-[var(--border-faint)]" />
@@ -516,6 +517,8 @@ export function ImportVideoButton({
             courseId={courseId}
             onClose={() => setShowFavorites(false)}
             returnFocusRef={triggerRef}
+            onlineOnly={mobile}
+            onOpenOnline={() => { setShowFavorites(false); setShowOnline(true); }}
           />
         </Suspense>
       )}

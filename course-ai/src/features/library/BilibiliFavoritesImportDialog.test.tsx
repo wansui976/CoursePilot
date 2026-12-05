@@ -17,7 +17,7 @@ const { mockIpc } = vi.hoisted(() => ({
       probeBilibiliFavorite: vi.fn(),
       setBilibiliCookies: vi.fn(),
     },
-    settings: { get: vi.fn() },
+    settings: { get: vi.fn(), set: vi.fn() },
     videos: { list: vi.fn() },
     downloads: { enqueue: vi.fn() },
   },
@@ -45,13 +45,13 @@ function downloadJob(id: string, url: string, title: string) {
   };
 }
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), onlineOnly = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <BilibiliFavoritesImportDialog courseId="c1" onClose={onClose} />
+      <BilibiliFavoritesImportDialog courseId="c1" onClose={onClose} onlineOnly={onlineOnly} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -91,6 +91,7 @@ describe("BilibiliFavoritesImportDialog", () => {
       ],
     });
     mockIpc.settings.get.mockReset().mockResolvedValue(null);
+    mockIpc.settings.set.mockReset().mockResolvedValue(undefined);
     mockIpc.videos.list.mockReset().mockResolvedValue([
       { source_uri: "https://www.bilibili.com/video/BV1Et411j72N?p=1" },
     ]);
@@ -135,6 +136,31 @@ describe("BilibiliFavoritesImportDialog", () => {
     expect(await screen.findByText("已加入下载队列 2 个，跳过重复 1 个。")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(useDownloads.getState().order).toEqual(["d0", "d1"]);
+  });
+
+  it("imports mobile favorites into online study without downloading or replacing notes", async () => {
+    const saved = { url: "https://www.bilibili.com/video/BV1Et411j72N?p=1", title: "原笔记", notes: [{ ms: 12000, text: "保留" }] };
+    mockIpc.settings.get.mockImplementation(async (key: string) => key === "bilibili_online_course_c1" ? JSON.stringify([saved]) : null);
+    renderDialog(vi.fn(), true);
+    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
+    expect(await screen.findByText("存好了 2 个链接，1 个重复或无效的已跳过。")).toBeInTheDocument();
+    expect(mockIpc.settings.set).toHaveBeenCalledWith("bilibili_online_course_c1", JSON.stringify([
+      saved,
+      { url: "https://www.bilibili.com/video/BV1Et411j72N?p=2", title: "第一讲 · P2", notes: [] },
+      { url: "https://www.bilibili.com/video/BV1Et411j72M", title: "第二讲", notes: [] },
+    ]));
+    expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("refuses to overwrite malformed online study data", async () => {
+    mockIpc.settings.get.mockImplementation(async (key: string) => key === "bilibili_online_course_c1" ? "{" : null);
+    renderDialog(vi.fn(), true);
+    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
+    expect(await screen.findByText(/在线学习数据读不出来/)).toBeInTheDocument();
+    expect(mockIpc.settings.set).not.toHaveBeenCalled();
+    expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
   });
 
   it("keeps case-sensitive BV IDs distinct when checking duplicates", async () => {

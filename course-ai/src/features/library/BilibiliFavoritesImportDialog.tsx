@@ -1,4 +1,8 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { remove } from "@tauri-apps/plugin-fs";
+import { isMobile } from "@/lib/platform";
+import { persistPickedFile } from "@/lib/mobileFiles";
+import { favoritePageCount, mergeFavoriteOnlineVideos, onlineStudyQuery, onlineStudySetting } from "@/lib/bilibiliOnlineStudy";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -34,10 +38,14 @@ export function BilibiliFavoritesImportDialog({
   courseId,
   onClose,
   returnFocusRef,
+  onlineOnly = false,
+  onOpenOnline,
 }: {
   courseId: string;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  onlineOnly?: boolean;
+  onOpenOnline?: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -104,7 +112,12 @@ export function BilibiliFavoritesImportDialog({
         filters: [{ name: "cookies.txt", extensions: ["txt"] }],
       });
       if (!file || Array.isArray(file)) return;
-      await ipc.tools.setBilibiliCookies(file);
+      const temporary = isMobile() ? await persistPickedFile(file, "bilibili-cookie-imports", `cookie-${Date.now()}.txt`) : null;
+      try {
+        await ipc.tools.setBilibiliCookies(temporary ?? file);
+      } finally {
+        if (temporary) await remove(temporary).catch(() => undefined);
+      }
       await loadFolders();
     } catch (cause) {
       setError(humanizeError(cause));
@@ -155,7 +168,7 @@ export function BilibiliFavoritesImportDialog({
 
   const selectedItems = info?.items.filter((item) => selected.has(item.bvid)) ?? [];
   const selectedPages = selectedItems.reduce(
-    (total, item) => total + Math.max(1, item.page_count || 1),
+    (total, item) => total + favoritePageCount(item),
     0,
   );
   const filteredItems = useMemo(() => {
@@ -221,6 +234,23 @@ export function BilibiliFavoritesImportDialog({
     const total = selectedPages;
     const batchSize = 200;
     try {
+      if (onlineOnly) {
+        const key = onlineStudySetting(courseId);
+        const raw = await ipc.settings.get(key);
+        let merged: ReturnType<typeof mergeFavoriteOnlineVideos>;
+        try {
+          merged = mergeFavoriteOnlineVideos(raw, selectedItems);
+        } catch {
+          throw new Error(t("bilibiliFavorites.onlineDataInvalid"));
+        }
+        if (merged.added > 0) {
+          await ipc.settings.set(key, JSON.stringify(merged.next));
+          await queryClient.invalidateQueries({ queryKey: onlineStudyQuery(courseId) });
+        }
+        setResult({ queued: merged.added, skipped: merged.skipped });
+        setStep("done");
+        return;
+      }
       // 同时检查已入库视频和仍在下载的任务；重复收藏不会再创建第二份下载任务。
       const videos = await ipc.videos.list(courseId);
       const queue = useDownloads.getState();
@@ -249,7 +279,7 @@ export function BilibiliFavoritesImportDialog({
       };
 
       for (const item of selectedItems) {
-        const pageCount = Math.max(1, Math.min(1000, item.page_count || 1));
+        const pageCount = favoritePageCount(item);
         for (let page = 1; page <= pageCount; page += 1) {
           const url = pageCount > 1 ? `${item.url}?p=${page}` : item.url;
           const key = canonicalVideoKey(url);
@@ -282,8 +312,10 @@ export function BilibiliFavoritesImportDialog({
       setStep("done");
     } catch (cause) {
       // 如果 IPC 响应丢失但后端已接受任务，先同步队列快照，避免用户重试时重复入队。
-      const snapshot = await ipc.downloads.list().catch(() => null);
-      if (snapshot) useDownloads.getState().seed(snapshot);
+      if (!onlineOnly) {
+        const snapshot = await ipc.downloads.list().catch(() => null);
+        if (snapshot) useDownloads.getState().seed(snapshot);
+      }
       setError(humanizeError(cause));
       if (queued > 0) setQueueProgress({ queued, total });
     } finally {
@@ -343,11 +375,11 @@ export function BilibiliFavoritesImportDialog({
           ) : (
             <p>{t("bilibiliFavorites.cookieNeeded")}</p>
           )}
-          <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
+          {onlineOnly ? <p>{t("bilibiliFavorites.mobileCookieHint")}</p> : <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
             <li dangerouslySetInnerHTML={{ __html: t("bilibiliFavorites.chromeExtension") }} />
             <li>{t("bilibiliFavorites.cookieStep1")}</li>
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
-          </ol>
+          </ol>}
           {error && <ErrorNote error={error} onRetry={() => void pickCookie()} />}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
@@ -461,7 +493,7 @@ export function BilibiliFavoritesImportDialog({
             )}
           </div>
 
-          <div className="mb-3 flex-none space-y-2">
+          {!onlineOnly && <div className="mb-3 flex-none space-y-2">
             <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span className="w-20 flex-none">{t("bilibiliFavorites.qualityLimit")}</span>
               <select
@@ -484,7 +516,8 @@ export function BilibiliFavoritesImportDialog({
               <input type="checkbox" checked={autocorrect} disabled={!useSub} onChange={(event) => setAutocorrect(event.target.checked)} />
               {t("bilibiliFavorites.aiCorrection")}
             </label>
-          </div>
+          </div>}
+          {onlineOnly && <p className="mb-3 text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.onlineHint")}</p>}
 
           <div className="flex flex-none justify-between gap-2">
             <Button size="sm" variant="outline" onClick={() => {
@@ -500,10 +533,10 @@ export function BilibiliFavoritesImportDialog({
                   {t("bilibiliFavorites.queueProgress", { queued: queueProgress.queued, total: queueProgress.total })}
                 </span>
               )}
-              <Button size="sm" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
+              <Button size="sm" variant="primary" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
                 {enqueueing
-                  ? t("bilibiliFavorites.queuing")
-                  : t("bilibiliFavorites.importCount", { count: selectedPages })}
+                  ? t(onlineOnly ? "bilibiliFavorites.importing" : "bilibiliFavorites.queuing")
+                  : t(onlineOnly ? "bilibiliFavorites.onlineCount" : "bilibiliFavorites.importCount", { count: selectedPages })}
               </Button>
             </div>
           </div>
@@ -513,11 +546,17 @@ export function BilibiliFavoritesImportDialog({
       {step === "done" && result && (
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-normal)]">
-            {t("bilibiliFavorites.doneSummary", { queued: result.queued, skipped: result.skipped })}
+            {t(
+              onlineOnly
+                ? result.skipped > 0 ? "bilibiliFavorites.onlineDone" : "bilibiliFavorites.onlineDoneAll"
+                : "bilibiliFavorites.doneSummary",
+              { queued: result.queued, skipped: result.skipped },
+            )}
           </p>
-          <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.doneHint")}</p>
-          <div className="flex justify-end">
-            <Button size="sm" onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
+          <p className="text-xs text-[var(--text-muted)]">{t(onlineOnly ? "bilibiliFavorites.onlineHint" : "bilibiliFavorites.doneHint")}</p>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant={onlineOnly && onOpenOnline ? "default" : "primary"} onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
+            {onlineOnly && onOpenOnline && <Button size="sm" variant="primary" onClick={onOpenOnline}>{t("bilibiliFavorites.openOnline")}</Button>}
           </div>
         </div>
       )}

@@ -141,6 +141,38 @@ function readStamp(videoId: string): number | null {
   }
 }
 
+/**
+ * 渲染续播入口时直接合并数据库与本地缓存，不必等待启动回填完成。
+ * 与 mergePlaybackProgress 保持相同的新旧规则：本地时间戳缺失（旧版本）或更新时保留本地，
+ * 否则立即使用数据库记录；数据库缺时长时沿用本地已知时长。
+ */
+export function resolvePlaybackProgress(
+  videoId: string,
+  stored?: Pick<VideoProgress, "position_ms" | "duration_ms" | "updated_at">,
+): PlaybackProgress {
+  const local = readPlaybackProgress(videoId);
+  if (!stored) return local;
+
+  let hasLocalPosition = false;
+  try {
+    hasLocalPosition = localStorage.getItem(posKey(videoId)) !== null;
+  } catch {
+    // localStorage 不可用时，直接使用数据库。
+  }
+  const stamp = readStamp(videoId);
+  if (hasLocalPosition && (stamp == null || stamp >= stored.updated_at)) return local;
+
+  const positionSec = Math.max(0, stored.position_ms) / 1000;
+  const durationSec =
+    stored.duration_ms != null && stored.duration_ms > 0
+      ? stored.duration_ms / 1000
+      : local.durationSec;
+  const ratio = durationSec > 0
+    ? Math.min(1, Math.max(0, positionSec / durationSec))
+    : local.ratio;
+  return { positionSec, durationSec, ratio };
+}
+
 // ---------------------------------------------------------------------------
 // 回填：库是准的，本地是缓存。
 // 课程页、续播、「继续学习」都在渲染期同步读本地；库里的进度（含别的设备同步来的）
