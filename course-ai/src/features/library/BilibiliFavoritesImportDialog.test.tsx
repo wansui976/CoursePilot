@@ -143,8 +143,8 @@ describe("BilibiliFavoritesImportDialog", () => {
     mockIpc.settings.get.mockImplementation(async (key: string) => key === "bilibili_online_course_c1" ? JSON.stringify([saved]) : null);
     renderDialog(vi.fn(), true);
     fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个在线学习分 P" }));
-    expect(await screen.findByText("已保存 2 个在线链接，跳过重复或无效 1 个。")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
+    expect(await screen.findByText("存好了 2 个链接，1 个重复或无效的已跳过。")).toBeInTheDocument();
     expect(mockIpc.settings.set).toHaveBeenCalledWith("bilibili_online_course_c1", JSON.stringify([
       saved,
       { url: "https://www.bilibili.com/video/BV1Et411j72N?p=2", title: "第一讲 · P2", notes: [] },
@@ -157,8 +157,8 @@ describe("BilibiliFavoritesImportDialog", () => {
     mockIpc.settings.get.mockImplementation(async (key: string) => key === "bilibili_online_course_c1" ? "{" : null);
     renderDialog(vi.fn(), true);
     fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个在线学习分 P" }));
-    expect(await screen.findByText(/已有在线学习数据无法读取/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
+    expect(await screen.findByText(/在线学习数据读不出来/)).toBeInTheDocument();
     expect(mockIpc.settings.set).not.toHaveBeenCalled();
     expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
   });

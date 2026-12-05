@@ -533,7 +533,7 @@ export function BilibiliFavoritesImportDialog({
                   {t("bilibiliFavorites.queueProgress", { queued: queueProgress.queued, total: queueProgress.total })}
                 </span>
               )}
-              <Button size="sm" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
+              <Button size="sm" variant="primary" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
                 {enqueueing
                   ? t(onlineOnly ? "bilibiliFavorites.importing" : "bilibiliFavorites.queuing")
                   : t(onlineOnly ? "bilibiliFavorites.onlineCount" : "bilibiliFavorites.importCount", { count: selectedPages })}
@@ -546,12 +546,17 @@ export function BilibiliFavoritesImportDialog({
       {step === "done" && result && (
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-normal)]">
-            {t(onlineOnly ? "bilibiliFavorites.onlineDone" : "bilibiliFavorites.doneSummary", { queued: result.queued, skipped: result.skipped })}
+            {t(
+              onlineOnly
+                ? result.skipped > 0 ? "bilibiliFavorites.onlineDone" : "bilibiliFavorites.onlineDoneAll"
+                : "bilibiliFavorites.doneSummary",
+              { queued: result.queued, skipped: result.skipped },
+            )}
           </p>
           <p className="text-xs text-[var(--text-muted)]">{t(onlineOnly ? "bilibiliFavorites.onlineHint" : "bilibiliFavorites.doneHint")}</p>
-          <div className="flex justify-end">
-            {onlineOnly && onOpenOnline && <Button size="sm" onClick={onOpenOnline}>{t("bilibiliFavorites.openOnline")}</Button>}
-            <Button size="sm" variant={onlineOnly ? "outline" : undefined} onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant={onlineOnly && onOpenOnline ? "default" : "primary"} onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
+            {onlineOnly && onOpenOnline && <Button size="sm" variant="primary" onClick={onOpenOnline}>{t("bilibiliFavorites.openOnline")}</Button>}
           </div>
         </div>
       )}

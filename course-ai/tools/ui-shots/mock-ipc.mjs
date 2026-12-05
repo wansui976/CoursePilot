@@ -952,6 +952,24 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
     ],
     cmd_video_skips: () => [],
+    // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
+    cmd_has_bilibili_cookies: () => true,
+    cmd_list_bilibili_favorites: () => [
+      { id: "101", title: "机械制图", media_count: 4, is_private: false },
+      { id: "102", title: "稍后再看的公开课", media_count: 12, is_private: true },
+    ],
+    cmd_start_bilibili_favorite_probe: ({ mediaId, requestId }) => {
+      const items = [
+        { bvid: "BV1xx411c7mD", url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "组合体三视图", uploader: "制图老王", duration_ms: 1_520_000, page_count: 3, fav_time: null },
+        { bvid: "BV1GJ411x7h7", url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", uploader: "制图老王", duration_ms: 2_310_000, page_count: 1, fav_time: null },
+        { bvid: "BV1Ks411r7Wq", url: "https://www.bilibili.com/video/BV1Ks411r7Wq", title: "轴测图的画法", uploader: "工图课代表", duration_ms: 1_180_000, page_count: 1, fav_time: null },
+      ];
+      setTimeout(() => window.__emit(`bilibili-favorite-probe:${requestId}`, {
+        type: "done",
+        info: { folder_id: mediaId, title: "机械制图", total_count: 4, items, skipped_count: 1 },
+      }), 50);
+      return null;
+    },
     // 场景可在 __shot-settings 里放一组设置值（如本地识别选了哪个模型）。
     cmd_get_setting: ({ key }) => {
       try {

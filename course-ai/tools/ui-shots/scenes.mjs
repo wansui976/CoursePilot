@@ -1652,6 +1652,22 @@ export const scenes = [
     },
   },
   {
+    // 手机上的 B 站收藏夹：不下载，只把选中的视频（多 P 逐 P）存成在线学习链接。
+    name: "bilibili-favorites-online",
+    devices: ["phone"],
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /导入 B 站收藏夹/ }).click();
+      await page.getByText("机械制图").first().click();
+      await page.getByText("轴测图的画法").waitFor({ timeout: 4000 });
+      await shot();
+      await page.getByRole("button", { name: /^保存 \d+ 个链接$/ }).click();
+      await page.getByText(/存好了 \d+ 个链接/).waitFor({ timeout: 4000 });
+      await shot("done");
+    },
+  },
+  {
     // 导入文件夹：认出 B 站客户端的离线缓存。
     name: "bilibili-cache",
     devices: ["desktop"],
