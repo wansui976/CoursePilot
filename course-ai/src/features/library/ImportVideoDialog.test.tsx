@@ -232,6 +232,14 @@ describe("ImportVideoButton", () => {
     expect(setSettingMock).toHaveBeenCalledTimes(1);
   });
 
+  it("exposes online favorite import on mobile without exposing desktop download", () => {
+    isMobileMock.mockReturnValue(true);
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    expect(screen.getByRole("menuitem", { name: /导入 B 站收藏夹/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /下载网络视频/ })).not.toBeInTheDocument();
+  });
+
   it("hides the folder-import entry on mobile", () => {
     isMobileMock.mockReturnValue(true);
     renderButton();

@@ -1926,6 +1926,7 @@
     "importPlaylistHint": "Bilibili collection · multi-P / YouTube playlist, batch download",
     "importFavorites": "Import Bilibili favorites",
     "importFavoritesHint": "Read your signed-in account's folders and batch-download selected videos",
+    "importFavoritesOnlineHint": "Save favorite video links and timestamped notes",
     "fromDrive": "Import from a cloud drive",
     "fromDriveHint": "Jianguoyun, Synology, Quark Drive, or Baidu / Aliyun via OpenList",
     "fromComputer": "Import from computer (USB)",
@@ -2237,6 +2238,12 @@
     "subscribeFailedQueued": "Couldn't subscribe: {{error}}. The selected episodes are already in the download queue; trying again only retries the subscription."
   },
   "bilibiliFavorites": {
+    "onlineHint": "Saves links only. Open them in Bilibili and record notes; no video or subtitle is downloaded.",
+    "onlineCount": "Save {{count}} online study parts",
+    "onlineDone": "Saved {{queued}} online links; skipped {{skipped}} duplicate or invalid entries.",
+    "openOnline": "Open online study",
+    "onlineDataInvalid": "Existing online study data cannot be read. Import stopped without overwriting it.",
+    "mobileCookieHint": "Select an existing authorization file for your own account. It is used locally to read your favorites.",
     "title": "Import from Bilibili Favorites",
     "loading": "Loading favorite folders…",
     "probeProgress": "Read {{fetched}} / {{total}} items (page {{page}})",

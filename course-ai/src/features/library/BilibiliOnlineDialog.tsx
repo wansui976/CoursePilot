@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ipc } from "@/lib/ipc";
 import { parseTimestamp } from "@/lib/markdownToTiptap";
 import { bilibiliShare, bilibiliVideoUrl } from "@/lib/sourceUrl";
+import { onlineStudyQuery, onlineStudySetting } from "@/lib/bilibiliOnlineStudy";
 import { formatMs } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
@@ -79,8 +80,8 @@ export function BilibiliOnlineDialog({
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const key = `bilibili_online_course_${courseId}`;
-  const queryKey = ["bilibiliOnline", courseId];
+  const key = onlineStudySetting(courseId);
+  const queryKey = onlineStudyQuery(courseId);
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
   const [selected, setSelected] = useState<string>();
