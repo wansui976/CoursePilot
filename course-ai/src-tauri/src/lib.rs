@@ -130,7 +130,9 @@ use crate::commands::tools::{
     cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
-use crate::commands::transcripts::{cmd_list_transcripts, cmd_update_transcript};
+use crate::commands::transcripts::{
+    cmd_import_subtitle, cmd_list_transcripts, cmd_update_transcript,
+};
 use crate::commands::translate::{
     cmd_cancel_translation, cmd_get_translations, cmd_translate_transcript,
 };
@@ -414,6 +416,7 @@ pub fn run() {
             cmd_recorrect_transcript,
             cmd_list_transcripts,
             cmd_update_transcript,
+            cmd_import_subtitle,
             cmd_add_clip,
             cmd_list_clips,
             cmd_update_clip,

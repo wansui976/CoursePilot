@@ -16,6 +16,7 @@ const { mockIpc } = vi.hoisted(() => ({
     transcripts: {
       list: vi.fn(),
       update: vi.fn(),
+      importSubtitle: vi.fn(),
     },
     export: {
       subtitles: vi.fn(),
@@ -79,6 +80,7 @@ describe("TranscriptPanel", () => {
     mockIpc.transcripts.list.mockReset();
     mockIpc.transcripts.update.mockReset();
     mockIpc.export.subtitles.mockReset();
+    mockIpc.transcripts.importSubtitle.mockReset();
     mockIpc.transcripts.list.mockResolvedValue(makeSegments(60));
     mockIpc.srs.addCard.mockReset().mockResolvedValue("m:1");
     mockIpc.translation.list.mockReset().mockResolvedValue([]);
@@ -146,6 +148,51 @@ describe("TranscriptPanel", () => {
     expect(await screen.findByText(/尚无文稿/)).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "正在加载文稿" })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("没有文稿时，空状态里可以直接导入字幕文件", async () => {
+    mockIpc.transcripts.list.mockResolvedValueOnce([]).mockResolvedValue(makeSegments(2));
+    mockIpc.transcripts.importSubtitle.mockResolvedValue(2);
+    renderTranscriptPanel("import-empty");
+
+    const input = await screen.findByTestId("subtitle-file-input");
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(await screen.findByRole("button", { name: "导入字幕" }));
+    // 还没有文稿：不用确认，直接选文件。
+    expect(click).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const file = new File(["1\n00:00:01,000 --> 00:00:02,000\n第一句\n"], "lecture.srt");
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() =>
+      expect(mockIpc.transcripts.importSubtitle).toHaveBeenCalledWith("video-1", file),
+    );
+    expect(await screen.findByText("第 1 句文稿内容")).toBeInTheDocument();
+    expect(await screen.findByText("已导入 2 句字幕")).toBeInTheDocument();
+  });
+
+  it("已有文稿时导入字幕先确认会替换；导入失败原地说明并保留文稿", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    mockIpc.transcripts.importSubtitle.mockRejectedValue(
+      new Error("没有读出带时间轴的字幕：目前支持 SRT 和 VTT 格式"),
+    );
+    renderTranscriptPanel("import-replace");
+
+    await screen.findByText("第 1 句文稿内容");
+    const input = screen.getByTestId("subtitle-file-input");
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByRole("button", { name: "导入字幕" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("替换现在的文稿");
+    expect(click).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "选择字幕文件" }));
+    expect(click).toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { files: [new File(["笔记"], "notes.txt")] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("SRT 和 VTT");
+    expect(screen.getByText("第 1 句文稿内容")).toBeInTheDocument();
   });
 
   it("划选后「摘到笔记」：作为引用追加到笔记末尾，带上所在句的时间戳", async () => {

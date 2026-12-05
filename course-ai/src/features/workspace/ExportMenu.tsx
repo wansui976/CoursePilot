@@ -52,11 +52,14 @@ export function ExportMenu({
   items,
   disabled,
   icon,
+  labelClassName,
   placement = "down",
 }: {
   items: ExportItem[];
   disabled?: boolean;
   icon?: boolean;
+  /** 按钮文字的类名：放在 @container 工具条里时可以 `hidden @sm:inline`，窄了只留图标。 */
+  labelClassName?: string;
   placement?: "up" | "down";
 }) {
   const { t } = useTranslation();
@@ -225,6 +228,13 @@ export function ExportMenu({
             setOpen((o) => !o);
           }}
           title={directShare ? t("export.exportAndShare") : t("export.exportButton")}
+          aria-label={
+            labelClassName
+              ? directShare
+                ? t("export.exportAndShare")
+                : t("export.exportButton")
+              : undefined
+          }
           aria-haspopup={directShare ? undefined : "menu"}
           aria-expanded={directShare ? undefined : open}
           aria-controls={!directShare && open ? menuId : undefined}
@@ -235,7 +245,9 @@ export function ExportMenu({
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}
-          {busy ? (directShare ? t("export.sharing") : t("export.exporting")) : t("export.exportButton")}
+          <span className={labelClassName}>
+            {busy ? (directShare ? t("export.sharing") : t("export.exporting")) : t("export.exportButton")}
+          </span>
           {!directShare && <ChevronDown className="h-3 w-3 opacity-70" />}
         </Button>
       )}

@@ -49,6 +49,7 @@ const STAGE_LABEL_KEY: Record<string, string> = {
 const DETAIL_LABEL_KEY: Record<string, string> = {
   "自带字幕，无需抽音轨": "pipelineProgress.details.subtitleSkipsAudio",
   "导入 B站自带字幕": "pipelineProgress.details.importingBilibiliSubtitles",
+  "导入字幕文件": "pipelineProgress.details.importingSubtitleFile",
   "正在 AI 纠正字幕": "pipelineProgress.details.correctingSubtitles",
   "准备识别引擎": "pipelineProgress.details.preparingAsr",
   "排队等待本地识别": "pipelineProgress.details.waitingForLocalAsr",

@@ -819,8 +819,15 @@ async fn run_all(
         );
 
         jobs::start(&db, &asr_job.id).await?;
-        emit_running_progress(&app, &db, &video_id, &asr_job.id, 0.3, "导入 B站自带字幕").await?;
-        let srt_text = tokio::fs::read_to_string(&sub_path).await?;
+        // 本地视频旁边找到的字幕文件和 B 站下载的字幕走同一条路，只是来源说法不同。
+        let local_file = video.source_type == "local";
+        let (importing, source) = if local_file {
+            ("导入字幕文件", "字幕文件")
+        } else {
+            ("导入 B站自带字幕", "B站字幕")
+        };
+        emit_running_progress(&app, &db, &video_id, &asr_job.id, 0.3, importing).await?;
+        let srt_text = subtitle::read_subtitle_file(&sub_path).await?;
 
         // 是否对字幕走 AI 纠错：视频级偏好（导入时勾选）> 全局开关，再要求有可用大模型。
         let autocorrect = subtitle::autocorrect_enabled(&db, &video_id).await?;
@@ -845,7 +852,7 @@ async fn run_all(
             .bind(&video_id)
             .execute(&db.pool)
             .await?;
-        let msg = format!("{count} segments（来源：B站字幕）");
+        let msg = format!("{count} segments（来源：{source}）");
         jobs::update_progress(&db, &asr_job.id, 1.0, Some(&msg)).await?;
         jobs::finish(&db, &asr_job.id).await?;
         emit_update(

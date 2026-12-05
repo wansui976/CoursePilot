@@ -48,3 +48,20 @@ pub async fn cmd_update_transcript(
         .await?;
     Ok(())
 }
+
+/// 给视频导入一份字幕文件（SRT / VTT，前端读成字节传过来，编码在后端认）。
+/// 替换现有文稿，返回导入的句数。视频正在处理时不让导：识别那一步会把它盖掉。
+#[tauri::command]
+pub async fn cmd_import_subtitle(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: String,
+    bytes: Vec<u8>,
+) -> AppResult<usize> {
+    if crate::pipeline::is_processing(&app, &video_id) {
+        return Err(crate::error::AppError::Other(
+            "这个视频正在处理，等处理完或取消后再导入字幕".into(),
+        ));
+    }
+    crate::pipeline::subtitle::import_subtitle_bytes(&state.db, &video_id, &bytes).await
+}
