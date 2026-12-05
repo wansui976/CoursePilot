@@ -15,8 +15,6 @@ use futures_util::FutureExt;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use std::time::Instant;
 use tauri::{Emitter, State};
 
@@ -92,29 +90,6 @@ const MAX_IMAGES_PER_QUESTION: usize = 4;
 /// 单张图 data URL 的长度上限（约 6 MB 原图）。界面会先压缩，正常截图远小于它；
 /// 超出说明绕过了界面，直接拒，免得把一个几十 MB 的请求体发出去。
 const MAX_IMAGE_DATA_URL_CHARS: usize = 8 * 1024 * 1024;
-
-/// 后台任务无论正常返回、报错、取消还是 panic，都必须释放 request id。
-struct AssistantCancelRegistration {
-    state: AppState,
-    request_id: String,
-    cancel: Arc<AtomicBool>,
-}
-
-impl AssistantCancelRegistration {
-    fn new(state: AppState, request_id: String, cancel: Arc<AtomicBool>) -> Self {
-        Self {
-            state,
-            request_id,
-            cancel,
-        }
-    }
-}
-
-impl Drop for AssistantCancelRegistration {
-    fn drop(&mut self) {
-        self.state.unregister_cancel(&self.request_id, &self.cancel);
-    }
-}
 
 /// 助手流式推送给前端的事件。与问答那套（AskEvent）保持同一形状：tag="type"，字段小写。
 #[derive(Debug, Clone, Serialize)]
@@ -723,7 +698,9 @@ pub async fn cmd_assistant_ask(
         .map(|skill| -> AppResult<AskSkill> {
             Ok(AskSkill {
                 name: crate::commands::assistant_skills::clean_name(&skill.name)?,
-                instruction: crate::commands::assistant_skills::clean_instruction(&skill.instruction)?,
+                instruction: crate::commands::assistant_skills::clean_instruction(
+                    &skill.instruction,
+                )?,
             })
         })
         .transpose()?;
@@ -737,11 +714,10 @@ pub async fn cmd_assistant_ask(
     }
 
     // 必须在读取配置之前登记：用户可能在 invoke 刚发出时就点停止，晚登记会丢掉这次取消。
-    let cancel = state
-        .register_cancel_if_free(&request_id)
+    let cancel_registration = state
+        .register_task_if_free(&request_id)
         .ok_or_else(|| AppError::Other("这次提问还在进行中".into()))?;
-    let cancel_registration =
-        AssistantCancelRegistration::new(state.inner().clone(), request_id.clone(), cancel.clone());
+    let cancel = cancel_registration.cancel_token();
 
     // 模型配置在返回前解析：没配大模型这类错误要当场由命令返回值报出去，
     // 而不是等前端订阅上事件之后才收到一条 error——那时错误提示会晚一拍。
@@ -1031,9 +1007,7 @@ mod tests {
                 .await
                 .unwrap();
         let state = AppState::new(db);
-        let cancel = state.register_cancel_if_free("panic-request").unwrap();
-        let registration =
-            AssistantCancelRegistration::new(state.clone(), "panic-request".into(), cancel);
+        let registration = state.register_task_if_free("panic-request").unwrap();
 
         let result = AssertUnwindSafe(async move {
             let _registration = registration;
@@ -1043,7 +1017,8 @@ mod tests {
         .await;
 
         assert!(result.is_err());
-        assert!(state.register_cancel_if_free("panic-request").is_some());
+        assert!(!state.is_running("panic-request"));
+        assert!(state.register_task_if_free("panic-request").is_some());
     }
 
     #[test]

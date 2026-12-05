@@ -39,7 +39,9 @@ pub fn clean_name(name: &str) -> AppResult<String> {
         return Err(AppError::Other(format!("名字最多 {NAME_MAX_CHARS} 个字")));
     }
     if name.chars().any(char::is_whitespace) {
-        return Err(AppError::Other("名字里不能有空格（要在「/」后面直接打）".into()));
+        return Err(AppError::Other(
+            "名字里不能有空格（要在「/」后面直接打）".into(),
+        ));
     }
     Ok(name.to_string())
 }
@@ -66,13 +68,15 @@ pub async fn list_skills(db: &Db) -> AppResult<Vec<AssistantSkill>> {
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, instruction, created_at, updated_at)| AssistantSkill {
-            id,
-            name,
-            instruction,
-            created_at,
-            updated_at,
-        })
+        .map(
+            |(id, name, instruction, created_at, updated_at)| AssistantSkill {
+                id,
+                name,
+                instruction,
+                created_at,
+                updated_at,
+            },
+        )
         .collect())
 }
 
@@ -108,13 +112,15 @@ pub async fn save_skill(
             let Some(created_at) = created_at else {
                 return Err(AppError::NotFound("这个技能已经被删掉了".into()));
             };
-            sqlx::query("UPDATE assistant_skills SET name=?, instruction=?, updated_at=? WHERE id=?")
-                .bind(&name)
-                .bind(&instruction)
-                .bind(now)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE assistant_skills SET name=?, instruction=?, updated_at=? WHERE id=?",
+            )
+            .bind(&name)
+            .bind(&instruction)
+            .bind(now)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
             AssistantSkill {
                 id: id.to_string(),
                 name,
@@ -167,7 +173,10 @@ pub async fn delete_skill(db: &Db, id: &str) -> AppResult<()> {
 pub fn validate_synced(payload: &Value) -> Option<(String, String, i64)> {
     let name = clean_name(payload.get("name")?.as_str()?).ok()?;
     let instruction = clean_instruction(payload.get("instruction")?.as_str()?).ok()?;
-    let created_at = payload.get("createdAt").and_then(Value::as_i64).unwrap_or(0);
+    let created_at = payload
+        .get("createdAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     Some((name, instruction, created_at))
 }
 
@@ -213,7 +222,9 @@ mod tests {
     #[tokio::test]
     async fn create_edit_delete_round_trip() {
         let db = fresh_db().await;
-        let skill = save_skill(&db, None, "费曼", "用费曼法讲给我听").await.unwrap();
+        let skill = save_skill(&db, None, "费曼", "用费曼法讲给我听")
+            .await
+            .unwrap();
         let edited = save_skill(&db, Some(&skill.id), "费曼讲解", "  先打比方，再讲定义 ")
             .await
             .unwrap();
@@ -229,9 +240,13 @@ mod tests {
     #[tokio::test]
     async fn names_do_not_clash_on_one_device() {
         let db = fresh_db().await;
-        let first = save_skill(&db, None, "Quiz", "出 5 道选择题").await.unwrap();
+        let first = save_skill(&db, None, "Quiz", "出 5 道选择题")
+            .await
+            .unwrap();
         assert!(save_skill(&db, None, "quiz", "别的").await.is_err());
         // 改自己（名字不变）不算重名。
-        save_skill(&db, Some(&first.id), "Quiz", "出 3 道").await.unwrap();
+        save_skill(&db, Some(&first.id), "Quiz", "出 3 道")
+            .await
+            .unwrap();
     }
 }

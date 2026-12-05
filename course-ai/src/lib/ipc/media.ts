@@ -72,6 +72,14 @@ export const transcripts = {
     invoke("cmd_list_transcripts", { videoId }),
   update: (segmentId: number, text: string): Promise<void> =>
     invoke("cmd_update_transcript", { segmentId, text }),
+  /**
+   * 给视频导入一份字幕文件（SRT / VTT），替换现有文稿，返回导入的句数。
+   * 传原始字节，编码（UTF-8 / GBK / UTF-16）由后端认。
+   */
+  importSubtitle: async (videoId: string, file: Blob): Promise<number> => {
+    const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+    return invoke("cmd_import_subtitle", { videoId, bytes });
+  },
 };
 
 export const translation = {

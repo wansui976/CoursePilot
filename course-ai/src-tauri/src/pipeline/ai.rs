@@ -385,7 +385,46 @@ fn ensure_not_truncated(resp: &crate::llm::ChatResponse) -> AppResult<()> {
     Ok(())
 }
 
-#[derive(Debug, Serialize, serde::Deserialize)]
+/// 剥掉 Markdown 代码围栏。允许模型标注 markdown / md / text 等语言名。
+fn strip_markdown_fence(content: &str) -> &str {
+    let trimmed = content.trim();
+    let Some(after_open) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let Some((language, body)) = after_open.split_once('\n') else {
+        return trimmed;
+    };
+    let language = language.trim().to_ascii_lowercase();
+    if !language.is_empty() && !matches!(language.as_str(), "markdown" | "md" | "text") {
+        return trimmed;
+    }
+    body.trim().strip_suffix("```").unwrap_or(body).trim()
+}
+
+/// 检查 Markdown 产物是否包含实际内容。失败时调用方不得覆盖上一版结果。
+fn normalize_markdown_output(content: &str, artifact: &str) -> AppResult<String> {
+    let markdown = strip_markdown_fence(content);
+    let meaningful_chars = markdown.chars().filter(|ch| ch.is_alphanumeric()).count();
+    if meaningful_chars < 2 {
+        return Err(AppError::Pipeline(format!(
+            "模型返回的{artifact}为空或内容不足，已保留上一版结果"
+        )));
+    }
+    Ok(markdown.to_string())
+}
+
+/// 统一处理摘要、笔记和脑图：截断检测与内容检查必须发生在任何数据库写入之前。
+async fn complete_markdown(
+    provider: &Provider,
+    req: &crate::llm::ChatRequest,
+    artifact: &str,
+) -> AppResult<String> {
+    let response = provider.complete(req).await?;
+    ensure_not_truncated(&response)?;
+    normalize_markdown_output(&response.content, artifact)
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct ChapterDraft {
     pub title: String,
     #[serde(default)]
@@ -479,59 +518,91 @@ fn non_empty_string(value: Option<&serde_json::Value>) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-fn string_list(value: &serde_json::Value) -> Vec<String> {
+/// 解析字符串或字符串数组；数组里只要有空值/非字符串就整体拒绝。
+fn strict_string_list(value: &serde_json::Value) -> Option<Vec<String>> {
     match value {
-        serde_json::Value::Array(items) => items
+        serde_json::Value::String(text) => {
+            let text = text.trim();
+            (!text.is_empty()).then(|| vec![text.to_string()])
+        }
+        serde_json::Value::Array(items) if !items.is_empty() => items
             .iter()
-            .filter_map(|item| non_empty_string(Some(item)))
+            .map(|item| {
+                let text = item.as_str()?.trim();
+                (!text.is_empty()).then(|| text.to_string())
+            })
             .collect(),
-        _ => non_empty_string(Some(value)).into_iter().collect(),
+        _ => None,
     }
 }
 
-/// 把一条原始 JSON 校验成一道题；形状不对返回 None（调用方丢掉这一条）。
-///
-/// 为什么要逐条校验：以前只看「顶层是不是数组」，`[{}]`、`stem: null`、
-/// options 写成字符串这些全都能落库，前端直接当成合法题目渲染——`options.map`
-/// 在字符串上就是 TypeError，整个出题面板白屏。模型输出不可信，这一层必须挡住。
-fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
+fn has_unique_strings(values: &[String]) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(values.len());
+    values.iter().all(|value| seen.insert(value.as_str()))
+}
+
+/// 把一条原始 JSON 校验成一道题；形状或语义不一致时返回 None。
+fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Option<QuizQuestion> {
     let kind = QuizKind::parse(raw.get("type")?.as_str()?)?;
     let stem = non_empty_string(raw.get("stem"))?;
     let answer_raw = raw.get("answer")?;
-    let options: Vec<String> = raw.get("options").map(string_list).unwrap_or_default();
+
+    let ref_ms = match raw.get("ref_ms") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(value) => {
+            let ms = value.as_i64()?;
+            if ms < 0
+                || duration_ms
+                    .filter(|duration| *duration > 0)
+                    .is_some_and(|d| ms > d)
+            {
+                return None;
+            }
+            Some(ms)
+        }
+    };
 
     let (options, answer) = match kind {
-        // 判断题不需要选项；答案必须能归成布尔。
         QuizKind::Judge => (None, QuizAnswer::Judge(parse_judge_answer(answer_raw)?)),
-        // 选择题至少要两个选项，否则不成其为选择题。
         QuizKind::Single | QuizKind::Multi => {
-            if options.len() < 2 {
+            let options = strict_string_list(raw.get("options")?)?;
+            if options.len() < 2 || !has_unique_strings(&options) {
                 return None;
             }
-            let answers = string_list(answer_raw);
-            if answers.is_empty() {
-                return None;
-            }
-            let answer = if kind == QuizKind::Multi {
-                QuizAnswer::Many(answers)
-            } else {
-                // 单选给了多个答案就取第一个，别把整道题丢掉。
-                QuizAnswer::One(answers[0].clone())
+            let answers = strict_string_list(answer_raw)?;
+            let answer = match kind {
+                QuizKind::Single => {
+                    if answers.len() != 1 || !options.contains(&answers[0]) {
+                        return None;
+                    }
+                    QuizAnswer::One(answers[0].clone())
+                }
+                QuizKind::Multi => {
+                    if answers.len() < 2
+                        || !has_unique_strings(&answers)
+                        || !answers.iter().all(|answer| options.contains(answer))
+                    {
+                        return None;
+                    }
+                    QuizAnswer::Many(answers)
+                }
+                _ => unreachable!("only selection questions reach this branch"),
             };
             (Some(options), answer)
         }
-        // 改错 / 简答：要自己写，答案是一段文字（改正后的说法 / 参考答案）。
         QuizKind::Correct | QuizKind::Short => {
             (None, QuizAnswer::One(non_empty_string(Some(answer_raw))?))
         }
     };
-    // 逐项解析和选项对不上就不要：错位的解析比没有更糟（说的是另一个选项）。
+
     let option_notes = options.as_ref().and_then(|options| {
-        let notes = raw.get("option_notes").map(string_list).unwrap_or_default();
-        (notes.len() == options.len()).then_some(notes)
+        raw.get("option_notes")
+            .and_then(strict_string_list)
+            .filter(|notes| notes.len() == options.len())
     });
     let key_points = matches!(kind, QuizKind::Correct | QuizKind::Short)
-        .then(|| raw.get("key_points").map(string_list).unwrap_or_default())
+        .then(|| raw.get("key_points").and_then(strict_string_list))
+        .flatten()
         .filter(|points| !points.is_empty());
 
     Some(QuizQuestion {
@@ -540,10 +611,7 @@ fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
         options,
         answer,
         explanation: non_empty_string(raw.get("explanation")),
-        ref_ms: raw
-            .get("ref_ms")
-            .and_then(serde_json::Value::as_i64)
-            .filter(|ms| *ms >= 0),
+        ref_ms,
         option_notes,
         key_points,
         set_id: None,
@@ -552,54 +620,145 @@ fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
     })
 }
 
-/// 逐题校验后落库。坏题丢掉、好题留下；一道都不剩才算失败——
-/// 模型偶尔写坏一道，不该让整套题白生成。
-pub fn validate_quiz_json(content: &str) -> AppResult<String> {
-    serde_json::to_string(&validate_quiz(content)?).map_err(AppError::Json)
-}
-
-/// 同 [`validate_quiz_json`]，返回题目本身（追加一套题时要先打上套别再合并）。
-pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
-    let v: serde_json::Value = parse_lenient_json(content)?;
-    let Some(items) = v.as_array() else {
+fn parse_and_validate_quiz(
+    content: &str,
+    duration_ms: Option<i64>,
+) -> AppResult<(Vec<QuizQuestion>, usize)> {
+    let value: serde_json::Value = parse_lenient_json(content)?;
+    let Some(items) = value.as_array() else {
         return Err(AppError::Other("quiz output is not a JSON array".into()));
     };
     let total = items.len();
-    let questions: Vec<QuizQuestion> = items.iter().filter_map(validate_question).collect();
+    let questions: Vec<QuizQuestion> = items
+        .iter()
+        .filter_map(|item| validate_question(item, duration_ms))
+        .collect();
     if questions.len() < total {
         tracing::warn!(
             dropped = total - questions.len(),
             total,
-            "出题结果里有形状不对的题目，已丢弃"
+            "出题结果里有结构或语义不一致的题目，已丢弃"
         );
     }
     if questions.is_empty() {
-        return Err(AppError::Other("出题结果里没有一道形状合法的题目".into()));
+        return Err(AppError::Other(
+            "出题结果里没有一道结构和语义均合法的题目".into(),
+        ));
+    }
+    Ok((questions, total))
+}
+
+/// 通用校验入口，供题库合并与离线测试使用。
+pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
+    parse_and_validate_quiz(content, None).map(|(questions, _)| questions)
+}
+
+/// 生成题库时使用更严格的门槛：至少 3 道有效题，且有效题不少于模型输出总数的一半。
+fn validate_quiz_for_generation(
+    content: &str,
+    duration_ms: Option<i64>,
+) -> AppResult<Vec<QuizQuestion>> {
+    let (questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    if questions.len() < 3 || questions.len() * 2 < total {
+        return Err(AppError::Pipeline(format!(
+            "出题结果未达到质量门槛：{}/{} 道有效题；至少需要 3 道有效题，且有效题比例不得低于 50%。已保留上一版题库",
+            questions.len(),
+            total
+        )));
     }
     Ok(questions)
 }
 
-pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
+/// 逐题校验后序列化。坏题会被丢弃；生成入口另有最低数量和有效比例门槛。
+pub fn validate_quiz_json(content: &str) -> AppResult<String> {
+    serde_json::to_string(&validate_quiz(content)?).map_err(AppError::Json)
+}
+
+async fn load_video_duration_ms(db: &Db, video_id: &str) -> AppResult<Option<i64>> {
+    let row: Option<(Option<i64>,)> = sqlx::query_as("SELECT duration_ms FROM videos WHERE id=?")
+        .bind(video_id)
+        .fetch_optional(&db.pool)
+        .await?;
+    row.map(|(duration_ms,)| duration_ms)
+        .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))
+}
+
+/// 校验并按时间排序章节。无效结果在删除旧章节之前被拒绝。
+fn validate_chapter_drafts(
+    drafts: &[ChapterDraft],
+    duration_ms: Option<i64>,
+) -> AppResult<Vec<ChapterDraft>> {
     if drafts.is_empty() {
+        return Err(AppError::Pipeline("章节结果为空，已保留上一版章节".into()));
+    }
+    if drafts.len() > 200 {
         return Err(AppError::Pipeline(
-            "refusing to replace chapters with an empty result".into(),
+            "章节数量超过安全上限（200），已保留上一版章节".into(),
         ));
     }
+
+    let duration_ms = duration_ms.filter(|duration| *duration > 0);
+    let mut normalized: Vec<ChapterDraft> = drafts
+        .iter()
+        .map(|draft| ChapterDraft {
+            title: draft.title.trim().to_string(),
+            summary: draft.summary.trim().to_string(),
+            start_ms: draft.start_ms,
+            end_ms: draft.end_ms,
+        })
+        .collect();
+
+    for (index, draft) in normalized.iter().enumerate() {
+        if draft.title.is_empty() {
+            return Err(AppError::Pipeline(format!(
+                "第 {} 个章节标题为空",
+                index + 1
+            )));
+        }
+        if draft.start_ms < 0 || draft.end_ms <= draft.start_ms {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」的时间范围无效：{}–{} ms",
+                draft.title, draft.start_ms, draft.end_ms
+            )));
+        }
+        if duration_ms.is_some_and(|duration| draft.end_ms > duration) {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」超出视频时长，已保留上一版章节",
+                draft.title
+            )));
+        }
+    }
+
+    normalized.sort_by_key(|draft| draft.start_ms);
+    for pair in normalized.windows(2) {
+        if pair[1].start_ms < pair[0].end_ms {
+            return Err(AppError::Pipeline(format!(
+                "章节「{}」与「{}」时间重叠，已保留上一版章节",
+                pair[0].title, pair[1].title
+            )));
+        }
+    }
+    Ok(normalized)
+}
+
+pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let drafts = validate_chapter_drafts(drafts, duration_ms)?;
     let mut tx = db.begin_write().await?;
     sqlx::query("DELETE FROM chapters WHERE video_id=?")
         .bind(video_id)
         .execute(&mut *tx)
         .await?;
-    for (idx, d) in drafts.iter().enumerate() {
+    for (idx, draft) in drafts.iter().enumerate() {
         sqlx::query(
             "INSERT INTO chapters(video_id,title,summary,start_ms,end_ms,order_index)
              VALUES (?,?,?,?,?,?)",
         )
         .bind(video_id)
-        .bind(&d.title)
-        .bind(&d.summary)
-        .bind(d.start_ms)
-        .bind(d.end_ms)
+        .bind(&draft.title)
+        .bind(&draft.summary)
+        .bind(draft.start_ms)
+        .bind(draft.end_ms)
         .bind(idx as i64)
         .execute(&mut *tx)
         .await?;
@@ -1111,7 +1270,12 @@ pub async fn generate_chapters(
     let custom = load_prompt_override(db, "chapters").await?;
     let req = crate::llm::prompts::chapters_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型划分章节");
-    let drafts = complete_parsed(provider, &req, parse_chapters).await?;
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let drafts = complete_parsed(provider, &req, |content| {
+        let parsed = parse_chapters(content)?;
+        validate_chapter_drafts(&parsed, duration_ms)
+    })
+    .await?;
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
@@ -1157,7 +1321,11 @@ pub async fn generate_quiz_with(
         custom.as_deref(),
     );
     report(progress, AT_REQUEST, "正在请求模型出题");
-    let fresh = complete_parsed(provider, &req, validate_quiz).await?;
+    let duration_ms = load_video_duration_ms(db, video_id).await?;
+    let fresh = complete_parsed(provider, &req, |content| {
+        validate_quiz_for_generation(content, duration_ms)
+    })
+    .await?;
     report(progress, AT_PARSE, "校验题目");
     report(progress, AT_STORE, "写入题库");
     let now = chrono::Utc::now().timestamp_millis();
@@ -1198,9 +1366,8 @@ pub async fn generate_mindmap(
     let custom = load_prompt_override(db, "mindmap").await?;
     let req = crate::llm::prompts::mindmap_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
-    let md = strip_code_fence(&md).to_string();
     sqlx::query(
         "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
@@ -1229,9 +1396,8 @@ pub async fn generate_summary(
     let custom = load_prompt_override(db, "summary").await?;
     let req = crate::llm::prompts::summary_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型写摘要");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "摘要").await?;
     report(progress, AT_STORE, "写入摘要");
-    let md = strip_code_fence(&md).to_string();
     sqlx::query(
         "INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET content_md=excluded.content_md, generated_at=excluded.generated_at",
@@ -1344,9 +1510,8 @@ pub async fn generate_notes(
     let custom = load_prompt_override(db, "notes").await?;
     let req = crate::llm::prompts::notes_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
-    let md = provider.complete(&req).await?.content;
+    let md = complete_markdown(provider, &req, "笔记").await?;
     report(progress, AT_STORE, "写入笔记");
-    let md = strip_code_fence(&md).to_string();
     let now = chrono::Utc::now().timestamp_millis();
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md
     //（cmd_get_notes 优先返回 content_json），表现为「点了生成却没变化」。
@@ -1967,6 +2132,20 @@ mod tests {
     }
 
     #[test]
+    fn markdown_artifacts_strip_language_fences_and_reject_empty_content() {
+        assert_eq!(
+            normalize_markdown_output("```markdown\n# 主题\n- 子节点\n```", "脑图").unwrap(),
+            "# 主题\n- 子节点"
+        );
+        let code_block = "```python\nprint(1 + 1)\n```";
+        assert_eq!(
+            normalize_markdown_output(code_block, "笔记").unwrap(),
+            code_block
+        );
+        assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
+        assert!(normalize_markdown_output("###", "笔记").is_err());
+    }
+    #[test]
     fn repairs_broken_numbers_outside_strings() {
         // 线上见过「json error: invalid number」：前导零、+号、全角、mm:ss 写进 *_ms。
         let raw = "[{\"title\":\"第012讲 12:30 开始\",\"summary\":\"s\",\"start_ms\":012000,\"end_ms\":+30000},\n\
@@ -2053,6 +2232,26 @@ mod tests {
         assert_eq!(steps.lock().unwrap().len(), 1, "截断了不重问");
     }
 
+    #[tokio::test]
+    async fn chapters_retry_semantic_time_errors_once() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        let overlapping = r#"[{"title":"A","start_ms":0,"end_ms":4000},
+                            {"title":"B","start_ms":3000,"end_ms":5000}]"#;
+        let valid = r#"[{"title":"A","start_ms":0,"end_ms":3000},
+                      {"title":"B","start_ms":3000,"end_ms":5000}]"#;
+        let provider = scripted(vec![reply(overlapping), reply(valid)]);
+        let count = generate_chapters(&db, &provider, "m", &vid, None)
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+        let titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM chapters WHERE video_id=? ORDER BY order_index")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(titles, vec!["A", "B"]);
+    }
     #[test]
     fn parses_chapters_array() {
         let c = r#"[{"title":"A","summary":"s","start_ms":0,"end_ms":1000}]"#;
@@ -2061,6 +2260,71 @@ mod tests {
         assert_eq!(drafts[0].title, "A");
     }
 
+    #[test]
+    fn chapter_validation_sorts_and_rejects_invalid_time_ranges() {
+        let unordered = vec![
+            ChapterDraft {
+                title: "后半段".into(),
+                summary: String::new(),
+                start_ms: 2_000,
+                end_ms: 4_000,
+            },
+            ChapterDraft {
+                title: "前半段".into(),
+                summary: String::new(),
+                start_ms: 0,
+                end_ms: 2_000,
+            },
+        ];
+        let sorted = validate_chapter_drafts(&unordered, Some(4_000)).unwrap();
+        assert_eq!(
+            sorted
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["前半段", "后半段"]
+        );
+
+        let overlap = vec![
+            ChapterDraft {
+                title: "A".into(),
+                summary: String::new(),
+                start_ms: 0,
+                end_ms: 2_500,
+            },
+            ChapterDraft {
+                title: "B".into(),
+                summary: String::new(),
+                start_ms: 2_000,
+                end_ms: 3_000,
+            },
+        ];
+        assert!(validate_chapter_drafts(&overlap, Some(4_000)).is_err());
+
+        let invalid_range = vec![ChapterDraft {
+            title: "反向时间".into(),
+            summary: String::new(),
+            start_ms: 3_000,
+            end_ms: 2_000,
+        }];
+        assert!(validate_chapter_drafts(&invalid_range, None).is_err());
+
+        let out_of_bounds = vec![ChapterDraft {
+            title: "超出时长".into(),
+            summary: String::new(),
+            start_ms: 3_000,
+            end_ms: 4_001,
+        }];
+        assert!(validate_chapter_drafts(&out_of_bounds, Some(4_000)).is_err());
+
+        let blank_title = vec![ChapterDraft {
+            title: "  ".into(),
+            summary: String::new(),
+            start_ms: 0,
+            end_ms: 1_000,
+        }];
+        assert!(validate_chapter_drafts(&blank_title, None).is_err());
+    }
     #[test]
     fn validates_quiz_array() {
         assert!(validate_quiz_json(r#"{"not":"array"}"#).is_err());
@@ -2078,17 +2342,17 @@ mod tests {
             {"type":"single","stem":"只有一个选项","options":["a"],"answer":"a"},
             {"type":"single","stem":"没有答案","options":["a","b"]},
             {"type":"魔法","stem":"题型不认识","options":["a","b"],"answer":"a"},
-            {"type":"single","stem":"好题","options":["a","b"],"answer":"a","ref_ms":1200}
+            {"type":"single","stem":"好题一","options":["a","b"],"answer":"a","ref_ms":1200},
+            {"type":"single","stem":"好题二","options":["c","d"],"answer":"d","ref_ms":1300},
+            {"type":"judge","stem":"好题三","answer":true}
         ]"#;
         let out = validate_quiz_json(raw).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
         let items = parsed.as_array().unwrap();
-        // 六条坏题全丢掉，只留下唯一一道形状合法的。
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0]["stem"], "好题");
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0]["stem"], "好题一");
         assert_eq!(items[0]["ref_ms"], 1200);
     }
-
     #[test]
     fn correction_and_short_answer_questions_are_kept_with_their_key_points() {
         let raw = r#"[
@@ -2147,17 +2411,58 @@ mod tests {
     #[test]
     fn multi_answers_are_always_a_list_and_single_always_one_string() {
         let out = validate_quiz_json(
-            r#"[{"type":"multi","stem":"多选","options":["a","b","c"],"answer":"a"},
-                {"type":"single","stem":"单选","options":["a","b"],"answer":["b","c"]}]"#,
+            r#"[{"type":"multi","stem":"多选","options":["a","b","c"],"answer":["a","c"]},
+                {"type":"single","stem":"单选","options":["a","b"],"answer":["b"]}]"#,
         )
         .unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
-        // 多选答案即便只有一个也是数组，前端不必再判断类型。
-        assert!(parsed[0]["answer"].is_array());
-        // 单选给了多个答案取第一个，别为这个把整道题丢了。
+        assert_eq!(parsed[0]["answer"], serde_json::json!(["a", "c"]));
         assert_eq!(parsed[1]["answer"], "b");
     }
+    #[test]
+    fn selection_answers_must_match_unique_options() {
+        let invalid = [
+            r#"[{"type":"single","stem":"未知答案","options":["a","b"],"answer":"c"}]"#,
+            r#"[{"type":"single","stem":"多个答案","options":["a","b"],"answer":["a","b"]}]"#,
+            r#"[{"type":"single","stem":"重复选项","options":["a","a"],"answer":"a"}]"#,
+            r#"[{"type":"multi","stem":"多选少于两项","options":["a","b"],"answer":["a"]}]"#,
+            r#"[{"type":"multi","stem":"答案不在选项","options":["a","b","c"],"answer":["a","d"]}]"#,
+            r#"[{"type":"multi","stem":"重复答案","options":["a","b","c"],"answer":["a","a"]}]"#,
+        ];
+        for raw in invalid {
+            assert!(validate_quiz(raw).is_err(), "should reject: {raw}");
+        }
+        let valid =
+            r#"[{"type":"multi","stem":"有效多选","options":["a","b","c"],"answer":["a","c"]}]"#;
+        assert_eq!(validate_quiz(valid).unwrap().len(), 1);
+    }
 
+    #[test]
+    fn generated_quiz_requires_minimum_count_and_valid_ratio() {
+        let three_valid = r#"[{"type":"judge","stem":"a","answer":true},
+                              {"type":"judge","stem":"b","answer":false},
+                              {"type":"judge","stem":"c","answer":true}]"#;
+        assert!(validate_quiz_for_generation(three_valid, None).is_ok());
+        assert!(validate_quiz_for_generation(
+            r#"[{"type":"judge","stem":"a","answer":true},{"type":"judge","stem":"b","answer":false}]"#,
+            None
+        ).is_err());
+        let too_many_dropped = r#"[{"type":"judge","stem":"a","answer":true},
+                                   {"type":"judge","stem":"b","answer":false},
+                                   {"type":"judge","stem":"c","answer":true},{},{},{},{}]"#;
+        assert!(validate_quiz_for_generation(too_many_dropped, None).is_err());
+    }
+
+    #[test]
+    fn quiz_reference_timestamp_must_fit_known_video_duration() {
+        let raw = r#"[{"type":"judge","stem":"有引用","answer":true,"ref_ms":1001}]"#;
+        assert!(parse_and_validate_quiz(raw, Some(1_000)).is_err());
+        assert!(validate_quiz(raw).is_ok(), "未知视频时长时保留非负时间戳");
+        let valid = r#"[{"type":"judge","stem":"时间有效","answer":true,"ref_ms":1000},
+                       {"type":"judge","stem":"二","answer":true},
+                       {"type":"judge","stem":"三","answer":false}]"#;
+        assert!(validate_quiz_for_generation(valid, Some(1_000)).is_ok());
+    }
     #[test]
     fn quiz_and_chapters_tolerate_unescaped_latex_backslashes() {
         // 题干里含未转义的 LaTeX 反斜杠，严格 JSON 会失败，宽松解析应修复。
@@ -2218,6 +2523,36 @@ mod tests {
         assert_eq!(titles, vec!["old"]);
     }
 
+    #[tokio::test]
+    async fn invalid_chapter_replacement_keeps_existing_chapters() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        sqlx::query("UPDATE videos SET duration_ms=5000 WHERE id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let old = vec![ChapterDraft {
+            title: "old".into(),
+            summary: "kept".into(),
+            start_ms: 0,
+            end_ms: 1_000,
+        }];
+        store_chapters(&db, &vid, &old).await.unwrap();
+        let invalid = vec![ChapterDraft {
+            title: "超出视频时长".into(),
+            summary: String::new(),
+            start_ms: 1_000,
+            end_ms: 6_000,
+        }];
+        assert!(store_chapters(&db, &vid, &invalid).await.is_err());
+        let titles: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM chapters WHERE video_id=? ORDER BY order_index")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(titles, vec!["old"]);
+    }
     #[tokio::test]
     async fn chapter_replacement_rolls_back_when_an_insert_fails() {
         let (db, vid, _d) = seed_video_with_transcript().await;
@@ -2383,7 +2718,10 @@ mod tests {
         generate_quiz(
             &db,
             &Provider::Mock {
-                canned: r#"[{"type":"judge","stem":"q","answer":true}]"#.into(),
+                canned: r#"[{"type":"judge","stem":"q1","answer":true},
+                            {"type":"judge","stem":"q2","answer":false},
+                            {"type":"judge","stem":"q3","answer":true}]"#
+                    .into(),
             },
             "m",
             &vid,
@@ -2433,6 +2771,94 @@ mod tests {
         assert!(n.0.contains("要点"));
     }
 
+    #[tokio::test]
+    async fn invalid_generated_quiz_keeps_the_previous_question_set() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        let previous = r#"[{"type":"judge","stem":"旧题","answer":true}]"#;
+        sqlx::query("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)")
+            .bind(&vid)
+            .bind(previous)
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+        let invalid = Provider::Mock {
+            canned: r#"[{"type":"judge","stem":"新题但数量不足","answer":true}]"#.into(),
+        };
+        assert!(generate_quiz(&db, &invalid, "m", &vid, None).await.is_err());
+
+        let stored: (String,) =
+            sqlx::query_as("SELECT questions_json FROM quizzes WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(stored.0, previous);
+    }
+    #[tokio::test]
+    async fn invalid_markdown_generation_preserves_existing_artifacts() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        sqlx::query("INSERT INTO summaries(video_id,content_md,generated_at) VALUES (?,?,?)")
+            .bind(&vid)
+            .bind("# 旧摘要")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)")
+            .bind(&vid)
+            .bind("# 旧脑图\n- 保留")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO notes(video_id,content_md,ai_generated_at) VALUES (?,?,?)")
+            .bind(&vid)
+            .bind("# 旧笔记")
+            .bind(1_i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+        let truncated = crate::llm::ChatResponse {
+            content: "# 新摘要".into(),
+            truncated: true,
+            ..Default::default()
+        };
+        let error = generate_summary(&db, &scripted(vec![truncated]), "m", &vid, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AppError::Permanent(_)));
+
+        let blank = Provider::Mock {
+            canned: "```markdown\n  \n```".into(),
+        };
+        assert!(generate_mindmap(&db, &blank, "m", &vid, None)
+            .await
+            .is_err());
+        assert!(generate_notes(&db, &blank, "m", &vid, None).await.is_err());
+
+        let summary: (String,) =
+            sqlx::query_as("SELECT content_md FROM summaries WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        let mindmap: (String,) = sqlx::query_as("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        let notes: (String,) = sqlx::query_as("SELECT content_md FROM notes WHERE video_id=?")
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(summary.0, "# 旧摘要");
+        assert_eq!(mindmap.0, "# 旧脑图\n- 保留");
+        assert_eq!(notes.0, "# 旧笔记");
+    }
     #[tokio::test]
     async fn regenerating_notes_clears_user_edited_json() {
         let (db, vid, _d) = seed_video_with_transcript().await;

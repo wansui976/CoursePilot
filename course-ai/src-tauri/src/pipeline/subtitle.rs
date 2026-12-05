@@ -1,13 +1,15 @@
-//! B站自带字幕（SRT）解析与入库消化。
+//! 字幕（SRT / VTT）解析与入库消化：B站自带字幕、本地视频旁边的字幕文件、手动导入的字幕。
 //!
-//! yt-dlp `--convert-subs srt` 落地的字幕统一为 SRT；这里解析为带毫秒时间轴的
-//! 段落，复用 ASR 的写库逻辑写入 transcripts，使字幕成为「另一种来源的文稿」。
+//! yt-dlp `--convert-subs srt` 落地的字幕统一为 SRT；本地字幕文件可能是 SRT 或 VTT。
+//! 这里解析为带毫秒时间轴的段落，复用 ASR 的写库逻辑写入 transcripts，
+//! 使字幕成为「另一种来源的文稿」。
 
 use crate::db::Db;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::llm::Provider;
 use crate::pipeline::asr::{store_segments_with_backup, StoredSegment};
 use crate::pipeline::transcript_correction;
+use std::path::{Path, PathBuf};
 
 /// 一段字幕：时间轴（毫秒）+ 文本。
 #[derive(Debug, Clone, PartialEq)]
@@ -568,6 +570,97 @@ pub fn parse_srt(input: &str) -> Vec<SubSegment> {
         .collect()
 }
 
+/// 字幕文件能认的扩展名（小写）。ASS / SSA 带样式和特效，暂不支持。
+pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt"];
+
+/// 手动导入的字幕文件上限：一节课的字幕通常几十 KB，再大多半是选错了文件。
+pub const MAX_SUBTITLE_BYTES: usize = 8 * 1024 * 1024;
+
+/// 把字幕文件的字节解成文本。
+///
+/// 带 BOM 的照 BOM（UTF-8 / UTF-16LE / UTF-16BE）；没有 BOM 时先当 UTF-8，
+/// 不合法再按 GB18030（GBK 的超集）——中文 Windows 上做的字幕大多是这个。
+pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {
+    if let Some((encoding, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
+        return encoding
+            .decode_without_bom_handling(&bytes[bom_len..])
+            .0
+            .into_owned();
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => encoding_rs::GB18030
+            .decode_without_bom_handling(bytes)
+            .0
+            .into_owned(),
+    }
+}
+
+/// 读一个字幕文件（编码规则见 [`decode_subtitle_bytes`]）。
+pub async fn read_subtitle_file(path: &Path) -> AppResult<String> {
+    Ok(decode_subtitle_bytes(&tokio::fs::read(path).await?))
+}
+
+/// 字幕文件名里的语言标记是不是中文（`zh` / `zh-Hans` / `ai-zh` / `chs` / `简体`…）。
+fn is_chinese_lang(lang: &str) -> bool {
+    let lang = lang.to_lowercase();
+    lang.split(['.', '-', '_']).any(|part| {
+        matches!(
+            part,
+            "zh" | "chs" | "cht" | "sc" | "tc" | "chi" | "cn" | "hans" | "hant"
+        )
+    }) || ["chinese", "中文", "简体", "繁体", "简中", "繁中", "中字"]
+        .iter()
+        .any(|tag| lang.contains(tag))
+}
+
+/// 本地视频旁边同名的字幕文件：`课.mp4` 配 `课.srt`、`课.vtt`、`课.zh.srt`、`课.ai-zh.srt`。
+///
+/// 有好几份时中文优先，其次不带语言标记的，再其次别的语言；同档 SRT 先于 VTT、再按文件名。
+/// 返回字幕路径和文件名里的语言标记（没有就是 None）。
+pub fn find_sibling_subtitle(video: &Path) -> Option<(PathBuf, Option<String>)> {
+    let dir = video.parent()?;
+    let stem = video.file_stem()?.to_str()?;
+    // 排序键：(语言档, 是否非 SRT, 文件名)，越小越好。
+    type Rank = (u8, u8, String);
+    let mut best: Option<(Rank, PathBuf, Option<String>)> = None;
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+            continue;
+        };
+        let ext = ext.to_ascii_lowercase();
+        if !SUBTITLE_EXTENSIONS.contains(&ext.as_str()) || !path.is_file() {
+            continue;
+        }
+        let base = &name[..name.len() - ext.len() - 1];
+        let lang = if base == stem {
+            None
+        } else {
+            match base
+                .strip_prefix(stem)
+                .and_then(|rest| rest.strip_prefix('.'))
+            {
+                Some(rest) if !rest.is_empty() => Some(rest.to_string()),
+                _ => continue,
+            }
+        };
+        let lang_rank = match lang.as_deref() {
+            Some(lang) if is_chinese_lang(lang) => 0,
+            None => 1,
+            Some(_) => 2,
+        };
+        let rank = (lang_rank, u8::from(ext != "srt"), name.to_string());
+        if best.as_ref().is_none_or(|(current, _, _)| rank < *current) {
+            best = Some((rank, path, lang));
+        }
+    }
+    best.map(|(_, path, lang)| (path, lang))
+}
+
 /// 该视频是否应做字幕 AI 纠错：视频级偏好（B站导入时勾选）优先，
 /// NULL 回落全局设置 subtitle_autocorrect（默认开）。是否有可用 LLM 由调用方再判。
 pub async fn autocorrect_enabled(db: &Db, video_id: &str) -> AppResult<bool> {
@@ -615,6 +708,74 @@ pub async fn ingest_subtitle(
     if let Some((provider, model)) = correct {
         transcript_correction::autocorrect_transcript(db, &provider, &model, video_id, progress)
             .await?;
+    }
+    Ok(count)
+}
+
+/// 用户手动给视频导入一份字幕文件：替换现有文稿（原样留一份快照），不做 AI 纠错。
+///
+/// 解不出带时间轴的字幕、或字幕整段都落在视频时长之外（多半选错了视频的字幕）时报错，
+/// 现有文稿不动。导入后「识别」这一步记为完成：之后再点处理只补跑 AI 步骤，不会拿语音
+/// 识别把导入的字幕盖掉；基于旧文稿生成的摘要、笔记等按指纹自动标成已过期。
+pub async fn import_subtitle_bytes(db: &Db, video_id: &str, bytes: &[u8]) -> AppResult<usize> {
+    if bytes.len() > MAX_SUBTITLE_BYTES {
+        return Err(AppError::Other(
+            "字幕文件太大（超过 8 MB），请确认选的是字幕文件".into(),
+        ));
+    }
+    let duration_ms: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT duration_ms FROM videos WHERE id=? AND deleted_at IS NULL")
+            .bind(video_id)
+            .fetch_optional(&db.pool)
+            .await?;
+    let Some(duration_ms) = duration_ms else {
+        return Err(AppError::NotFound(format!("video {video_id}")));
+    };
+    let segments = parse_srt(&decode_subtitle_bytes(bytes));
+    if segments.is_empty() {
+        return Err(AppError::Other(
+            "没有读出带时间轴的字幕：目前支持 SRT 和 VTT 格式".into(),
+        ));
+    }
+    if let Some(duration) = duration_ms.filter(|duration| *duration > 0) {
+        if segments.iter().all(|segment| segment.start_ms >= duration) {
+            return Err(AppError::Other(
+                "字幕的时间轴全在视频结束之后，可能不是这个视频的字幕".into(),
+            ));
+        }
+    }
+
+    let stored: Vec<StoredSegment> = segments
+        .into_iter()
+        .map(|segment| StoredSegment {
+            start_ms: segment.start_ms,
+            end_ms: segment.end_ms,
+            text: segment.text,
+            words_json: "[]".into(),
+        })
+        .collect();
+    // 备份来源沿用 bilibili_sub：它在表约束里代表「导入的字幕」，重新纠错会以它为原文。
+    let count = store_segments_with_backup(db, video_id, "bilibili_sub", &stored).await?;
+    // 已经有字幕了：「没拿到字幕」的说明和待消化的字幕路径都作废。
+    sqlx::query("UPDATE videos SET subtitle_missing=NULL, subtitle_path=NULL WHERE id=?")
+        .bind(video_id)
+        .execute(&db.pool)
+        .await?;
+
+    // 「识别」记为完成、「抽音轨」记为跳过，之后处理只补 AI 步骤。
+    let jobs = crate::jobs::ensure_jobs(db, video_id).await?;
+    let message = format!("{count} segments（来源：字幕文件）");
+    for job in &jobs {
+        match job.stage.as_str() {
+            "asr" => {
+                crate::jobs::update_progress(db, &job.id, 1.0, Some(&message)).await?;
+                crate::jobs::finish(db, &job.id).await?;
+            }
+            "audio" if job.status != "done" => {
+                crate::jobs::cancel(db, &job.id, "自带字幕，无需抽音轨").await?;
+            }
+            _ => {}
+        }
     }
     Ok(count)
 }
@@ -1137,5 +1298,161 @@ reasonable<00:00:04.880><c> things</c><00:00:05.120><c> you</c><00:00:05.359><c>
                 .await
                 .unwrap();
         assert_eq!(backups_after, backups_before);
+    }
+
+    #[test]
+    fn decodes_utf8_gbk_and_utf16_subtitles() {
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n梯度下降\n";
+        assert_eq!(decode_subtitle_bytes(srt.as_bytes()), srt);
+        let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+        with_bom.extend_from_slice(srt.as_bytes());
+        assert_eq!(decode_subtitle_bytes(&with_bom), srt);
+        // 中文 Windows 上做的字幕：GBK。
+        let (gbk, _, _) = encoding_rs::GBK.encode(srt);
+        assert_eq!(decode_subtitle_bytes(&gbk), srt);
+        // 记事本「Unicode」存出来的：UTF-16LE 带 BOM。
+        let mut utf16 = vec![0xFF, 0xFE];
+        for unit in srt.encode_utf16() {
+            utf16.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_subtitle_bytes(&utf16), srt);
+        assert_eq!(parse_srt(&decode_subtitle_bytes(&gbk))[0].text, "梯度下降");
+    }
+
+    #[test]
+    fn sibling_subtitle_prefers_chinese_then_untagged_then_srt() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("第3讲 梯度下降.mp4");
+        std::fs::write(&video, b"x").unwrap();
+        assert_eq!(find_sibling_subtitle(&video), None);
+
+        // 不同名的、不是字幕的、名字只是前缀相同的，都不算。
+        for name in ["别的课.srt", "第3讲 梯度下降.txt", "第3讲 梯度下降2.srt"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        assert_eq!(find_sibling_subtitle(&video), None);
+
+        std::fs::write(dir.path().join("第3讲 梯度下降.en.srt"), b"x").unwrap();
+        assert_eq!(
+            find_sibling_subtitle(&video),
+            Some((dir.path().join("第3讲 梯度下降.en.srt"), Some("en".into())))
+        );
+        std::fs::write(dir.path().join("第3讲 梯度下降.vtt"), b"x").unwrap();
+        assert_eq!(
+            find_sibling_subtitle(&video).unwrap().0,
+            dir.path().join("第3讲 梯度下降.vtt")
+        );
+        std::fs::write(dir.path().join("第3讲 梯度下降.SRT"), b"x").unwrap();
+        assert_eq!(
+            find_sibling_subtitle(&video),
+            Some((dir.path().join("第3讲 梯度下降.SRT"), None))
+        );
+        std::fs::write(dir.path().join("第3讲 梯度下降.ai-zh.srt"), b"x").unwrap();
+        assert_eq!(
+            find_sibling_subtitle(&video),
+            Some((
+                dir.path().join("第3讲 梯度下降.ai-zh.srt"),
+                Some("ai-zh".into())
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn local_import_records_a_sibling_subtitle() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("v.zh.srt"), b"x").unwrap();
+        let (db, vid) = seed_video_for_gate(&dir).await;
+        let (path, lang): (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT subtitle_path, subtitle_lang FROM videos WHERE id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            path.as_deref(),
+            Some(dir.path().join("v.zh.srt").to_string_lossy().as_ref())
+        );
+        assert_eq!(lang.as_deref(), Some("zh"));
+    }
+
+    #[tokio::test]
+    async fn manual_import_replaces_transcript_and_marks_recognition_done() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, vid) = seed_video_for_gate(&dir).await;
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n第一句\n\n2\n00:00:02,000 --> 00:00:04,000\n第二句\n";
+        let (gbk, _, _) = encoding_rs::GBK.encode(srt);
+
+        assert_eq!(import_subtitle_bytes(&db, &vid, &gbk).await.unwrap(), 2);
+        let texts: Vec<String> = sqlx::query_scalar(
+            "SELECT text FROM transcripts WHERE video_id=? ORDER BY segment_idx",
+        )
+        .bind(&vid)
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(texts, ["第一句", "第二句"]);
+
+        let jobs = crate::jobs::list_for_video(&db, &vid).await.unwrap();
+        let status = |stage: &str| {
+            jobs.iter()
+                .find(|job| job.stage == stage)
+                .map(|job| job.status.clone())
+        };
+        // 之后再处理只补 AI 步骤，不会拿语音识别盖掉导入的字幕。
+        assert_eq!(status("asr").as_deref(), Some("done"));
+        assert_eq!(status("audio").as_deref(), Some("canceled"));
+
+        // 再导一份：照样替换。
+        let again = "00:00:00.500 --> 00:00:03.000\n换过的字幕\n";
+        assert_eq!(
+            import_subtitle_bytes(&db, &vid, again.as_bytes())
+                .await
+                .unwrap(),
+            1
+        );
+        let texts: Vec<String> =
+            sqlx::query_scalar("SELECT text FROM transcripts WHERE video_id=?")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(texts, ["换过的字幕"]);
+    }
+
+    #[tokio::test]
+    async fn manual_import_rejects_unusable_files_and_keeps_the_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, vid) = seed_video_for_gate(&dir).await;
+        let good = "00:00:01.000 --> 00:00:02.000\n原来的文稿\n";
+        import_subtitle_bytes(&db, &vid, good.as_bytes())
+            .await
+            .unwrap();
+
+        let not_subtitles = import_subtitle_bytes(&db, &vid, "只是一段笔记".as_bytes())
+            .await
+            .unwrap_err();
+        assert!(not_subtitles.to_string().contains("SRT"));
+
+        sqlx::query("UPDATE videos SET duration_ms=60000 WHERE id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let wrong_video = "01:00:00.000 --> 01:00:02.000\n另一节课\n";
+        let error = import_subtitle_bytes(&db, &vid, wrong_video.as_bytes())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("视频结束之后"));
+
+        let too_big = vec![b'a'; MAX_SUBTITLE_BYTES + 1];
+        assert!(import_subtitle_bytes(&db, &vid, &too_big).await.is_err());
+
+        let texts: Vec<String> =
+            sqlx::query_scalar("SELECT text FROM transcripts WHERE video_id=?")
+                .bind(&vid)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(texts, ["原来的文稿"]);
     }
 }

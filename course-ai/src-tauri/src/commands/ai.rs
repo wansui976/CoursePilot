@@ -9,39 +9,17 @@ use crate::llm::profiles::{
 use crate::pipeline::ai;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
 use tauri::State;
-
-/// Releases the per-video/task generation slot even if provider code returns an
-/// error or unwinds. The shared AppState registry also covers separate webviews.
-struct AiGenerationRegistration {
-    state: AppState,
-    request_id: String,
-    registration: Arc<AtomicBool>,
-}
-
-impl Drop for AiGenerationRegistration {
-    fn drop(&mut self) {
-        self.state
-            .unregister_cancel(&self.request_id, &self.registration);
-    }
-}
 
 fn register_ai_generation(
     state: &AppState,
     video_id: &str,
     task: &str,
-) -> AppResult<AiGenerationRegistration> {
+) -> AppResult<crate::commands::courses::TaskRegistration> {
     let request_id = format!("ai-generation:{video_id}:{task}");
-    let registration = state
-        .register_cancel_if_free(&request_id)
-        .ok_or_else(|| AppError::Other("这项内容正在生成，请等待当前任务完成后再试".into()))?;
-    Ok(AiGenerationRegistration {
-        state: state.clone(),
-        request_id,
-        registration,
-    })
+    state
+        .register_task_if_free(&request_id)
+        .ok_or_else(|| AppError::Other("这项内容正在生成，请等待当前任务完成后再试".into()))
 }
 
 // ---------- profiles & keys ----------

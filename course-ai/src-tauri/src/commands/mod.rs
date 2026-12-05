@@ -16,6 +16,7 @@ pub mod feynman;
 pub mod folders;
 pub mod lan_share;
 pub mod board_note;
+pub mod math;
 pub mod note_annotations;
 pub mod note_history;
 pub mod note_images;

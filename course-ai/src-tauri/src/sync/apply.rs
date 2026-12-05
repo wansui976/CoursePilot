@@ -1653,17 +1653,27 @@ mod tests {
         let (db_b, _dir_b, incoming_b) = device().await;
         let (db_a, _dir_a, incoming_a) = device().await;
 
-        let skill = save_skill(&db_b, None, "费曼", "用费曼法讲给我听").await.unwrap();
+        let skill = save_skill(&db_b, None, "费曼", "用费曼法讲给我听")
+            .await
+            .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
         let on_a = list_skills(&db_a).await.unwrap();
         assert_eq!(on_a.len(), 1);
-        assert_eq!((on_a[0].id.as_str(), on_a[0].name.as_str()), (skill.id.as_str(), "费曼"));
+        assert_eq!(
+            (on_a[0].id.as_str(), on_a[0].name.as_str()),
+            (skill.id.as_str(), "费曼")
+        );
         assert_eq!(outbox_count(&db_a).await, 0, "收进来的技能不得回声外发");
 
         // A 上改了指令，再同步回 B。
-        save_skill(&db_a, Some(&skill.id), "费曼", "先打比方，再讲定义").await.unwrap();
+        save_skill(&db_a, Some(&skill.id), "费曼", "先打比方，再讲定义")
+            .await
+            .unwrap();
         ship(&db_a, &db_b, &incoming_b).await;
-        assert_eq!(list_skills(&db_b).await.unwrap()[0].instruction, "先打比方，再讲定义");
+        assert_eq!(
+            list_skills(&db_b).await.unwrap()[0].instruction,
+            "先打比方，再讲定义"
+        );
 
         // B 上删掉，A 跟着删。
         delete_skill(&db_b, &skill.id).await.unwrap();

@@ -1664,6 +1664,7 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "list_weak_concepts",
             "list_due_reviews",
             "search_content",
+            "math_compute",
             "get_transcript_around",
             "open_video",
             "seek_to",
