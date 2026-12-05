@@ -138,3 +138,54 @@ export const trash = {
   // 清空回收站，返回清除数量。
   purgeAll: (): Promise<number> => invoke("cmd_purge_trash"),
 };
+
+/** B 站在线学习里存的一个视频（分 P）：链接、名字、起播时间和带时间的笔记。 */
+export interface OnlineNote {
+  ms: number;
+  text: string;
+}
+
+export interface OnlineVideo {
+  /** 「课程 id:BV 号:分 P」 */
+  id: string;
+  course_id: string;
+  /** 规范写法：https://www.bilibili.com/video/BV…（分 P 不是 1 时带 ?p=N） */
+  url: string;
+  title: string;
+  start_ms: number | null;
+  notes: OnlineNote[];
+  created_at: number;
+  updated_at: number;
+}
+
+export interface OnlineNoteHit {
+  id: string;
+  course_id: string;
+  course_name: string;
+  url: string;
+  title: string;
+  ms: number;
+  snippet: string;
+}
+
+/** B 站在线学习：不下载，只存链接和边看边记的笔记（进多设备同步）。 */
+export const onlineStudy = {
+  list: (courseId: string): Promise<OnlineVideo[]> =>
+    invoke("cmd_online_study_list", { courseId }),
+  save: (input: {
+    courseId: string;
+    url: string;
+    title: string;
+    startMs: number | null;
+    notes: OnlineNote[];
+  }): Promise<OnlineVideo> => invoke("cmd_online_study_save", input),
+  remove: (id: string): Promise<void> => invoke("cmd_online_study_delete", { id }),
+  /** 从收藏夹一次存一批：已经存过的、不是 B 站视频的跳过，原有笔记不动。 */
+  addLinks: (
+    courseId: string,
+    links: { url: string; title: string }[],
+  ): Promise<{ added: number; skipped: number }> =>
+    invoke("cmd_online_study_add_links", { courseId, links }),
+  search: (query: string): Promise<OnlineNoteHit[]> =>
+    invoke("cmd_online_study_search", { query }),
+};

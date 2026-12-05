@@ -2,7 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
 import { isMobile } from "@/lib/platform";
 import { persistPickedFile } from "@/lib/mobileFiles";
-import { favoritePageCount, mergeFavoriteOnlineVideos, onlineStudyQuery, onlineStudySetting } from "@/lib/bilibiliOnlineStudy";
+import { favoriteOnlineLinks, favoritePageCount, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -235,19 +235,10 @@ export function BilibiliFavoritesImportDialog({
     const batchSize = 200;
     try {
       if (onlineOnly) {
-        const key = onlineStudySetting(courseId);
-        const raw = await ipc.settings.get(key);
-        let merged: ReturnType<typeof mergeFavoriteOnlineVideos>;
-        try {
-          merged = mergeFavoriteOnlineVideos(raw, selectedItems);
-        } catch {
-          throw new Error(t("bilibiliFavorites.onlineDataInvalid"));
-        }
-        if (merged.added > 0) {
-          await ipc.settings.set(key, JSON.stringify(merged.next));
-          await queryClient.invalidateQueries({ queryKey: onlineStudyQuery(courseId) });
-        }
-        setResult({ queued: merged.added, skipped: merged.skipped });
+        const links = favoriteOnlineLinks(selectedItems);
+        const saved = await ipc.onlineStudy.addLinks(courseId, links);
+        if (saved.added > 0) await queryClient.invalidateQueries({ queryKey: onlineStudyQuery(courseId) });
+        setResult({ queued: saved.added, skipped: saved.skipped + selectedPages - links.length });
         setStep("done");
         return;
       }

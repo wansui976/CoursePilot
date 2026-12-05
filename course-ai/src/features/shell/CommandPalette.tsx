@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Clock,
+  ExternalLink,
   Keyboard,
   NotebookPen,
   ClipboardList,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useOptionalShell } from "@/app/shell";
 import { CATEGORY_META, SETTINGS_CATEGORIES } from "@/features/settings/categories";
 import { isPaletteShortcut, parseTimeQuery, rankEntries, splitHighlight, type PaletteEntry, type PaletteGroup } from "@/lib/commandPalette";
@@ -99,6 +101,13 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
   const { data: contentHits = [], isFetching: contentSearching } = useQuery({
     queryKey: ["palette-content-search", contentQuery],
     queryFn: () => ipc.folders.searchAll(contentQuery),
+    enabled: contentQuery.length >= 2,
+    staleTime: 30_000,
+  });
+  // B 站在线学习里记的笔记：视频不在本机，点了在 B 站从那一秒打开。
+  const { data: onlineHits = [], isFetching: onlineSearching } = useQuery({
+    queryKey: ["palette-online-search", contentQuery],
+    queryFn: () => ipc.onlineStudy.search(contentQuery),
     enabled: contentQuery.length >= 2,
     staleTime: 30_000,
   });
@@ -233,6 +242,25 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
       }
     }
 
+    if (contentQuery && query.trim() === contentQuery) {
+      for (const hit of onlineHits) {
+        out.push({
+          id: `online:${hit.id}:${hit.ms}`,
+          group: "content",
+          icon: ExternalLink,
+          label: hit.snippet,
+          detail: `${formatMs(hit.ms)} · ${t("palette.inOnline")} · ${hit.title} · ${hit.course_name}`,
+          keywords: [contentQuery],
+          highlight: true,
+          run: () => {
+            const url = new URL(hit.url);
+            url.searchParams.set("t", String(Math.floor(hit.ms / 1000)));
+            void openUrl(url.href).catch(() => undefined);
+          },
+        });
+      }
+    }
+
     for (const category of SETTINGS_CATEGORIES) {
       out.push({
         id: `setting:${category}`,
@@ -245,7 +273,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
       });
     }
     return out;
-  }, [courses, videoLists, nav, query, shell, t, focusRunning, contentHits, contentQuery]);
+  }, [courses, videoLists, nav, query, shell, t, focusRunning, contentHits, onlineHits, contentQuery]);
 
   const results = useMemo(() => rankEntries(entries, query, query ? 8 : 5), [entries, query]);
   useEffect(() => setActive(0), [query]);
@@ -310,12 +338,12 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
               aria-label={t("palette.results")}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
             >
-              {results.length === 0 && contentSearching && (
+              {results.length === 0 && (contentSearching || onlineSearching) && (
                 <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
                   {t("palette.searching")}
                 </p>
               )}
-              {results.length === 0 && !contentSearching && (
+              {results.length === 0 && !(contentSearching || onlineSearching) && (
                 <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
                   {t("palette.empty")}
                 </p>

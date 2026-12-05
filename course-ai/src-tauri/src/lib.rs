@@ -61,7 +61,6 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
-use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -74,7 +73,8 @@ use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
 };
-use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
+use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
+use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -84,6 +84,10 @@ use crate::commands::notify::cmd_notify;
 use crate::commands::obsidian::{
     cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_status, cmd_obsidian_undo_edit,
     cmd_save_obsidian_config, cmd_test_obsidian,
+};
+use crate::commands::online_study::{
+    cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
+    cmd_online_study_save, cmd_online_study_search,
 };
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
@@ -496,6 +500,11 @@ pub fn run() {
             cmd_import_subtitle,
             cmd_add_clip,
             cmd_list_clips,
+            cmd_online_study_list,
+            cmd_online_study_save,
+            cmd_online_study_delete,
+            cmd_online_study_add_links,
+            cmd_online_study_search,
             cmd_update_clip,
             cmd_delete_clip,
             cmd_get_llm_profiles,
@@ -563,6 +572,7 @@ pub fn run() {
             cmd_assistant_ask,
             cmd_cancel_assistant,
             cmd_math_execute,
+            cmd_fill_equivalent,
             cmd_math_capabilities,
             cmd_cancel_rag_query,
             cmd_search_transcript,

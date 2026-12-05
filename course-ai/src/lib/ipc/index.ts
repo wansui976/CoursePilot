@@ -23,7 +23,8 @@ import {
 } from "./system";
 import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
-import { courses, folders, videos, trash, subscriptions } from "./library";
+import { courses, folders, videos, trash, subscriptions, onlineStudy } from "./library";
+export type { OnlineNote, OnlineVideo, OnlineNoteHit } from "./library";
 import { srs, stats, concepts, feynman, reviewBook } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
@@ -48,6 +49,7 @@ export const ipc = {
   videos,
   trash,
   subscriptions,
+  onlineStudy,
   srs,
   feynman,
   stats,

@@ -23,6 +23,7 @@ pub mod note_history;
 pub mod note_images;
 pub mod notify;
 pub mod obsidian;
+pub mod online_study;
 pub mod rag;
 pub mod remote_sync;
 pub mod review_book;

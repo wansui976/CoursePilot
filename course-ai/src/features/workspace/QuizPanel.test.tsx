@@ -14,6 +14,7 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
       gradeQuizAnswer: vi.fn(),
       getQuizCourseRules: vi.fn(),
       setQuizCourseRules: vi.fn(),
+      fillEquivalent: vi.fn(),
     },
     srs: {
       generate: vi.fn(),
@@ -52,6 +53,7 @@ describe("QuizPanel", () => {
     mockIpc.ai.gradeQuizAnswer.mockReset();
     mockIpc.ai.getQuizCourseRules.mockReset().mockResolvedValue("");
     mockIpc.ai.setQuizCourseRules.mockReset().mockResolvedValue(undefined);
+    mockIpc.ai.fillEquivalent.mockReset().mockResolvedValue([]);
     confirmDialog.mockReset().mockResolvedValue(true);
   });
 
@@ -164,6 +166,30 @@ describe("QuizPanel", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "填在这里" }), { target: { value: "1/2" } });
     fireEvent.click(screen.getByRole("button", { name: "提交" }));
     expect(await screen.findByText("答对 1/1 空")).toBeInTheDocument();
+  });
+
+  it("asks the math engine about blanks that look like numbers, and only those", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([{ type: "fill", stem: "一半是 ____，叫作 ____，学习率记作 ____。", answer: "1/2 | 二分之一 | η" }]),
+    );
+    mockIpc.ai.fillEquivalent.mockResolvedValue([true]);
+    renderQuizPanel();
+    fireEvent.change(await screen.findByRole("textbox", { name: "第 1 空" }), { target: { value: "0.5" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "第 2 空" }), { target: { value: "一半" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "第 3 空" }), { target: { value: "eta" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(await screen.findByText("答对 1/3 空")).toBeInTheDocument();
+    // 汉字、纯字母的空不去问：那些交给字符串规则。
+    expect(mockIpc.ai.fillEquivalent).toHaveBeenCalledWith(["0.5"], [["1/2"]]);
+  });
+
+  it("falls back to string matching when the math engine fails", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([{ type: "fill", stem: "一半是 ____", answer: "1/2" }]));
+    mockIpc.ai.fillEquivalent.mockRejectedValue(new Error("boom"));
+    renderQuizPanel();
+    fireEvent.change(await screen.findByRole("textbox", { name: "填在这里" }), { target: { value: "0.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(await screen.findByText("答对 0/1 空")).toBeInTheDocument();
   });
 
   it("drops fill questions whose answer is not a blank string", async () => {

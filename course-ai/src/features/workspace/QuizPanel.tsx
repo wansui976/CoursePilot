@@ -42,6 +42,12 @@ function canonicalFillAnswer(value: string): string {
     .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
 }
 
+/** 像个数或式子（带数字或运算符、没有汉字）：字符串对不上时值得问一下计算引擎。 */
+function looksMathematical(value: string): boolean {
+  const text = value.trim();
+  return /[0-9０-９+\-*/^×÷√π²³%（）()]/.test(text) && !/[\u4e00-\u9fff]/.test(text) && text.length <= 80;
+}
+
 /** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
 function fillGroups(answer: QuizQuestion["answer"]): string[][] {
   if (typeof answer !== "string") return [];
@@ -492,6 +498,8 @@ function QuestionCard({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<number[]>([]);
+  /** 填空题提交后正在问计算引擎（一般几毫秒）。 */
+  const [checking, setChecking] = useState(false);
   // 刚作答的片刻：对错图标弹出、选错的行晃一下。过后摘掉，否则页签切走再切回来
   // （display:none → 显示会重播 CSS 动画）每道做过的题都要再晃一遍。
   const [fresh, setFresh] = useState(false);
@@ -523,12 +531,32 @@ function QuestionCard({
     setFresh(true);
     onChange({ picked: draft, outcome: sameSet(chosen, expected) ? "correct" : "wrong" });
   }
-  function submitFill() {
-    if (groups.length === 0) return;
+  async function submitFill() {
+    if (groups.length === 0 || checking) return;
     const results = groups.map((alternatives, index) => {
       const answer = canonicalFillAnswer(blanks[index] ?? "");
       return Boolean(answer) && alternatives.map(canonicalFillAnswer).includes(answer);
     });
+    // 字符串对不上、但两边都像数学式的空：「0.5」和「1/2」是同一个数。判断不了就照原样判。
+    const unsure = results
+      .map((ok, index) => (!ok && looksMathematical(blanks[index] ?? "") && groups[index].some(looksMathematical) ? index : -1))
+      .filter((index) => index >= 0);
+    if (unsure.length > 0) {
+      setChecking(true);
+      try {
+        const equal = await ipc.ai.fillEquivalent(
+          unsure.map((index) => blanks[index] ?? ""),
+          unsure.map((index) => groups[index]),
+        );
+        unsure.forEach((index, k) => {
+          if (equal[k]) results[index] = true;
+        });
+      } catch {
+        // 计算引擎出错：照字符串规则判。
+      } finally {
+        setChecking(false);
+      }
+    }
     const correct = results.filter(Boolean).length;
     setFresh(true);
     onChange({
@@ -666,7 +694,7 @@ function QuestionCard({
                     event.preventDefault();
                     const next = event.currentTarget.closest("ol")?.querySelectorAll("input")[k + 1];
                     if (next) next.focus();
-                    else if (blanks.some((one) => one.trim())) submitFill();
+                    else if (blanks.some((one) => one.trim())) void submitFill();
                   }}
                 />
                 {answered && !result && (
@@ -707,7 +735,7 @@ function QuestionCard({
             </Button>
           )}
           {q.type === "fill" && (
-            <Button type="button" size="sm" variant="primary" className="ca-touch-44" disabled={!blanks.some((one) => one.trim())} onClick={submitFill}>
+            <Button type="button" size="sm" variant="primary" className="ca-touch-44" disabled={checking || !blanks.some((one) => one.trim())} onClick={() => void submitFill()}>
               {t("quiz.submit")}
             </Button>
           )}

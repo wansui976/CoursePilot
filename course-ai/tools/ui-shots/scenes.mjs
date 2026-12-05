@@ -789,6 +789,19 @@ export const scenes = [
     },
   },
   {
+    // B 站在线学习时记过笔记的视频下载处理好了：笔记上方提示并进来。
+    name: "notes-online-merge",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-online-merge", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.getByRole("button", { name: "并进笔记" }).waitFor({ timeout: 4000 });
+      await shot();
+    },
+  },
+  {
     // 长笔记：顶上看侧边索引标签和夹着回形针的截图，再点一张标签跳到那一节。
     name: "notes-pages",
     devices: ["desktop"],

@@ -1648,6 +1648,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn online_study_videos_sync_with_their_notes_and_deletes() {
+        use crate::commands::online_study::{delete, list, save, OnlineNote};
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let course = crate::commands::courses::create_course(&db_b, "制图".into(), "/c".into())
+            .await
+            .unwrap();
+        let url = "https://www.bilibili.com/video/BV1xx411c7mD?p=2";
+        let note = |ms: i64, text: &str| OnlineNote {
+            ms,
+            text: text.into(),
+        };
+        let saved = save(
+            &db_b,
+            &course.id,
+            url,
+            "三视图",
+            Some(30_000),
+            vec![note(95_000, "先找主视图")],
+        )
+        .await
+        .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        let on_a = list(&db_a, &course.id).await.unwrap();
+        assert_eq!(on_a.len(), 1, "课程和在线视频一起到");
+        assert_eq!(on_a[0].id, saved.id);
+        assert_eq!(on_a[0].start_ms, Some(30_000));
+        assert_eq!(on_a[0].notes, vec![note(95_000, "先找主视图")]);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的不得回声外发");
+
+        // A 上加一条笔记，同步回 B。
+        save(
+            &db_a,
+            &course.id,
+            url,
+            "三视图",
+            Some(30_000),
+            vec![note(95_000, "先找主视图"), note(430_000, "宽相等")],
+        )
+        .await
+        .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(list(&db_b, &course.id).await.unwrap()[0].notes.len(), 2);
+
+        // B 上移除，A 跟着移除。
+        delete(&db_b, &saved.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list(&db_a, &course.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn assistant_skills_sync_edits_and_deletes_without_echo() {
         use crate::commands::assistant_skills::{delete_skill, list_skills, save_skill};
         let (db_b, _dir_b, incoming_b) = device().await;

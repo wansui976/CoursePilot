@@ -1159,6 +1159,11 @@ impl AssistantTools<'_> {
                 self.clips(&args).await
             }
 
+            "list_online_notes" => {
+                let args: CourseScopeArgs = parse_arguments(call)?;
+                self.online_notes(args).await
+            }
+
             "create_card" => {
                 let args: CreateCardArgs = parse_arguments(call)?;
                 self.create_card(&args).await
@@ -1837,6 +1842,57 @@ impl AssistantTools<'_> {
                 "用户在《{}》里摘的片段（按时间排；要看片段说了什么，用 get_transcript_around 读）：\n{}",
                 video.title,
                 lines.join("\n")
+            ),
+            OUTLINE_TOTAL_CHARS,
+        )))
+    }
+
+    /// B 站在线学习里存的视频和笔记。时间是 B 站上的时间，故意不写成 [mm:ss]：
+    /// 那种写法在界面上是「跳到本机视频这一秒」，跳过去是别的视频。
+    async fn online_notes(&self, args: CourseScopeArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let course_id = args.course_id.or_else(|| self.context.course_id.clone());
+        let courses = match course_id.as_deref() {
+            Some(id) => vec![self.find_course(id).await?],
+            None => crate::commands::courses::list_courses(self.db)
+                .await
+                .map_err(ToolOutcome::failed)?,
+        };
+        let mmss = crate::pipeline::rag::mmss;
+        let mut sections = Vec::new();
+        for course in &courses {
+            let videos = crate::commands::online_study::list(self.db, &course.id)
+                .await
+                .map_err(ToolOutcome::failed)?;
+            for video in videos {
+                let mut lines = vec![format!(
+                    "《{}》·《{}》 {}（{} 条笔记）",
+                    course.name,
+                    video.title,
+                    video.url,
+                    video.notes.len()
+                )];
+                lines.extend(
+                    video
+                        .notes
+                        .iter()
+                        .map(|note| format!("- {} {}", mmss(note.ms), note.text)),
+                );
+                sections.push(lines.join("\n"));
+            }
+        }
+        let scope = match courses.as_slice() {
+            [course] => format!("《{}》", course.name),
+            _ => "全部课程".to_string(),
+        };
+        if sections.is_empty() {
+            return Ok(ToolOutcome::ok(format!(
+                "{scope}里没有存过 B 站在线学习的视频。"
+            )));
+        }
+        Ok(ToolOutcome::ok(cap_tool_output(
+            format!(
+                "{scope}在 B 站在线学习里存的视频和笔记（时间是 B 站上那个视频的时间，不是本机视频，别写成可点的时间戳）：\n\n{}",
+                sections.join("\n\n")
             ),
             OUTLINE_TOTAL_CHARS,
         )))

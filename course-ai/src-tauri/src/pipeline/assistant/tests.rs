@@ -1690,6 +1690,7 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "get_video_material",
             "list_mistakes",
             "list_clips",
+            "list_online_notes",
             "create_card",
             "get_video_comments",
             "obsidian_search",

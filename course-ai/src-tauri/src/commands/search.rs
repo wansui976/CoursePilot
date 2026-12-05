@@ -107,7 +107,7 @@ fn link_end(chars: &[char], open: usize) -> Option<usize> {
 }
 
 /// 关键词第一次出现处的上下文（前后各 SNIPPET_RADIUS 个字，截断处加省略号）。
-fn snippet(text: &str, query: &str) -> Option<String> {
+pub(crate) fn snippet(text: &str, query: &str) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let needle: Vec<char> = query.chars().map(|c| c.to_ascii_lowercase()).collect();
     if needle.is_empty() || needle.len() > chars.len() {

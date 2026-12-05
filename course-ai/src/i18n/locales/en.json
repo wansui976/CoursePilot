@@ -752,6 +752,11 @@
     "obsidianShowDiff": "Show changes",
     "obsidianPull": "Pull in",
     "obsidianKeepLocal": "Keep this side",
+    "onlineMergeHint_one": "You took {{count}} note on this lecture while watching it on Bilibili.",
+    "onlineMergeHint_other": "You took {{count}} notes on this lecture while watching it on Bilibili.",
+    "onlineMerge": "Merge into notes",
+    "onlineMergeLater": "Not now",
+    "onlineMergeHeading": "Notes from watching on Bilibili",
     "obsidianDiffTitle": "Changes in Obsidian",
     "obsidianDiffLegend": "+ is in Obsidian but not here; − is here but not in Obsidian.",
     "unsaved": "Unsaved",
@@ -2060,7 +2065,7 @@
   },
   "bilibiliOnline": {
     "title": "Study on Bilibili",
-    "hint": "Play on Bilibili, then return here to save playback timestamps and notes on this device.",
+    "hint": "Watch on Bilibili, then come back to take timestamped notes. They sync with multi-device sync, and once the video is downloaded and processed you can merge them into that lecture's notes.",
     "menuHint": "Watch on Bilibili and save episode links and timestamped notes",
     "link": "Bilibili share text, video URL, or BV ID",
     "linkHint": "b23.tv short links are not expanded automatically yet. Open the link in a browser and paste the resulting video page URL, or paste the BV ID.",
@@ -2243,7 +2248,6 @@
     "onlineDoneAll": "Saved {{queued}} links.",
     "onlineDone": "Saved {{queued}} links; skipped {{skipped}} duplicate or invalid ones.",
     "openOnline": "Open online study",
-    "onlineDataInvalid": "This course's saved online-study data can't be read, so nothing was imported and the existing data was left as is.",
     "mobileCookieHint": "Pick a cookies.txt for your own Bilibili account (export it from a desktop browser and copy it to this device). It is only used to read your favorites list and never leaves the device.",
     "title": "Import from Bilibili Favorites",
     "loading": "Loading favorite folders…",
@@ -3380,6 +3384,7 @@
       "shortcuts": "Keyboard shortcuts"
     },
     "inNotes": "notes",
+    "inOnline": "Bilibili online study",
     "searching": "Searching notes and transcripts…"
   },
   "focusTimer": {
