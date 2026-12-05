@@ -15,6 +15,7 @@ pub mod course_covers;
 pub mod courses;
 pub mod danmaku;
 pub mod documents;
+pub mod exam_plans;
 pub mod export;
 pub mod feynman;
 pub mod folders;
