@@ -22,4 +22,10 @@ describe("草稿纸", () => {
     expect(stepMark(20)).toBe("⑳");
     expect(stepMark(21)).toBe("21.");
   });
+  it("keeps a step that starts with a decimal number", () => {
+    expect(parseScratch("3.14 × 2 = 6.28\n2. 再除以 2").steps.map((step) => step.text)).toEqual([
+      "3.14 × 2 = 6.28",
+      "再除以 2",
+    ]);
+  });
 });

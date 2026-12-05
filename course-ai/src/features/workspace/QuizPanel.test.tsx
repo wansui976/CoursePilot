@@ -158,6 +158,14 @@ describe("QuizPanel", () => {
     expect(first).toBeDisabled();
   });
 
+  it("keeps a bare slash inside a fill answer", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([{ type: "fill", stem: "一半写作 ____", answer: "1/2" }]));
+    renderQuizPanel();
+    fireEvent.change(await screen.findByRole("textbox", { name: "填在这里" }), { target: { value: "1/2" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(await screen.findByText("答对 1/1 空")).toBeInTheDocument();
+  });
+
   it("drops fill questions whose answer is not a blank string", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([

@@ -276,7 +276,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
   return (
     <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="ca-dialog-overlay fixed inset-0 z-[60] flex items-start justify-center bg-[rgb(13_16_15/0.32)] px-4 pt-[12vh]">
+        <Dialog.Overlay className="ca-dialog-overlay fixed inset-0 z-[60] flex items-start justify-center bg-[var(--surface-scrim)] px-4 pt-[12vh]">
           <Dialog.Content
             aria-modal="true"
             aria-describedby={undefined}
@@ -356,7 +356,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                         {entry.highlight
                           ? splitHighlight(entry.label, query).map((part, i) =>
                               part.hit ? (
-                                <mark key={i} className="rounded-[2px] bg-[var(--marker)] text-inherit">
+                                <mark key={i} className="bg-transparent font-semibold text-[var(--text-strong)] underline decoration-[var(--border-control)] underline-offset-2">
                                   {part.text}
                                 </mark>
                               ) : (

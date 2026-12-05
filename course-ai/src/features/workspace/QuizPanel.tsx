@@ -45,9 +45,10 @@ function canonicalFillAnswer(value: string): string {
 /** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
 function fillGroups(answer: QuizQuestion["answer"]): string[][] {
   if (typeof answer !== "string") return [];
+  // 等价答案按两边带空白的「 / 」切（和后端 split_fill_alternatives 一致）：答案本身可以是 1/2、km/h。
   return answer.split("|").map((group) =>
     group
-      .split("/")
+      .split(/\s\/\s/)
       .map((one) => one.trim())
       .filter(Boolean),
   );

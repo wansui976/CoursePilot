@@ -50,6 +50,8 @@
   --surface-stage: #0d100f;
   --surface-stage-overlay: rgb(13 16 15 / 0.78);
   --surface-stage-scrim: rgb(13 16 15 / 0.24);
+  /* 对话框、命令面板后面压暗的那层（两种主题都是墨色压一层）。 */
+  --surface-scrim: rgb(13 16 15 / 0.42);
   --surface-titlebar: #f6f7f5;
 
   /* 黑板与粉笔：课程封面、视频舞台、AI 板书、费曼复述。两种主题相同。 */

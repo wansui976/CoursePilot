@@ -232,13 +232,6 @@ pub async fn delete_course(db: &Db, id: String) -> AppResult<()> {
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("course {id}")));
     }
-    // Online-study notes are device-local settings keyed by course ID; remove the key atomically
-    // with course deletion so it cannot remain as an orphaned settings row.
-    let online_notes_key = format!("bilibili_online_course_{id}");
-    sqlx::query("DELETE FROM settings WHERE key=?")
-        .bind(online_notes_key)
-        .execute(&mut *tx)
-        .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -753,6 +746,18 @@ mod tests {
         delete_course(&db, course.id.clone()).await.unwrap();
 
         assert_eq!(list_courses(&db).await.unwrap().len(), 0);
+        // 进回收站还能恢复：在线学习笔记要留着。
+        assert_eq!(
+            crate::commands::settings::get_setting(&db, &online_notes_key)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("[]"),
+        );
+        // 清空回收站、课程行真被删掉时才跟着删。
+        crate::commands::videos::purge_trash(&db, &[])
+            .await
+            .unwrap();
         assert_eq!(
             crate::commands::settings::get_setting(&db, &online_notes_key)
                 .await

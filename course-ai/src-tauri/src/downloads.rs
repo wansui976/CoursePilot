@@ -96,6 +96,9 @@ pub async fn auto_process_imports(db: &crate::db::Db) -> bool {
 #[derive(Clone)]
 struct JobSpec {
     staging: PathBuf,
+    /// 用户（或助手）给的标题，没给就是空串。队列里显示的标题没给时会用（打码的）链接充数，
+    /// 不能拿它当文件名：下载器见到空标题才会从链接里挑一段像样的名字。
+    requested_title: String,
     max_height: Option<u32>,
     sub_lang: Option<String>,
     subtitle_autocorrect: Option<bool>,
@@ -298,6 +301,7 @@ impl DownloadQueue {
                 id.clone(),
                 JobSpec {
                     staging,
+                    requested_title: item.title.trim().to_string(),
                     max_height: item.max_height,
                     sub_lang: item.sub_lang,
                     subtitle_autocorrect: item.subtitle_autocorrect,
@@ -495,7 +499,7 @@ async fn run_job(app: AppHandle, job_id: String) {
         &state,
         job.course_id.clone(),
         job.url.clone(),
-        job.title.clone(),
+        spec.requested_title.clone(),
         spec.max_height,
         spec.sub_lang.clone(),
         spec.subtitle_autocorrect,

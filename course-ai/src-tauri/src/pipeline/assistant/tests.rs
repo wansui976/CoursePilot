@@ -893,6 +893,16 @@ async fn resume_learning_prefers_the_current_course_and_uses_saved_position() {
     crate::commands::stats::save_video_progress(&db, &other_video, 90_000, Some(600_000))
         .await
         .unwrap();
+    // 「继续学习」也看保存进度的时间：两次保存常落在同一毫秒，要写死先后，不然平局时
+    // 按随机的课程 id 排，测试时对时错。
+    for (video, at) in [(&video_id, 1_000_i64), (&other_video, 2_000)] {
+        sqlx::query("UPDATE video_progress SET updated_at=? WHERE video_id=?")
+            .bind(at)
+            .bind(video)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
 
     let current_tools = AssistantTools::new(
         &db,
