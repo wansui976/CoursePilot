@@ -236,6 +236,18 @@ pub struct DownloadResult {
     pub subtitle_missing: Option<&'static str>,
 }
 
+/// 下载前确认课程目录可写：外置盘没接上时给出真正的原因，再建目录。
+pub(crate) fn prepare_out_dir(out_dir: &Path) -> AppResult<()> {
+    if let Some(volume) = unmounted_volume(out_dir).or_else(|| missing_drive(out_dir)) {
+        return Err(AppError::Other(format!(
+            "课程目录所在的外置硬盘「{volume}」未接入：{}。请接上硬盘后重试。",
+            out_dir.display()
+        )));
+    }
+    std::fs::create_dir_all(out_dir)?;
+    Ok(())
+}
+
 /// 下载到 out_dir。max_height=None 取最高可用；sub_lang=Some 时一并下字幕。
 ///
 /// `staging` 由调用方给出（每个任务一个固定目录），取消任务时按它清理半成品。
@@ -260,13 +272,7 @@ pub async fn download(
     // 课程目录在没接上的外置硬盘上时，create_dir_all 会去 root 所有的 /Volumes 下建
     // 挂载点，报的是 Permission denied，前端就只能说「没有文件访问权限」，让人去查一个
     // 根本没问题的目录权限。先把真正的原因说出来。
-    if let Some(volume) = unmounted_volume(out_dir).or_else(|| missing_drive(out_dir)) {
-        return Err(AppError::Other(format!(
-            "课程目录所在的外置硬盘「{volume}」未接入：{}。请接上硬盘后重试。",
-            out_dir.display()
-        )));
-    }
-    std::fs::create_dir_all(out_dir)?;
+    prepare_out_dir(out_dir)?;
     // 先下到本次导入专用的空目录，再挪进课程目录。
     //
     // 原来是直接下进课程目录，然后按「目录里最新的 .mp4 / .srt」认领成果。字幕那条会
@@ -698,7 +704,7 @@ fn newest_subtitle(staging: &Path) -> AppResult<Option<PathBuf>> {
 }
 
 /// 把这一次下到的东西从暂存目录挪进课程目录。
-fn claim_downloaded(
+pub(crate) fn claim_downloaded(
     staging: &Path,
     out_dir: &Path,
     sub_lang: Option<&str>,

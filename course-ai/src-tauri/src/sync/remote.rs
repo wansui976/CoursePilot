@@ -1687,6 +1687,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_devices_translating_one_video_into_different_languages_keep_both() {
+        let (url, _store) = test_server::start().await;
+        let config = config(&url);
+        let pc = Device::new("pc").await;
+        let phone = Device::new("phone").await;
+        let course = crate::commands::courses::create_course(
+            &pc.db,
+            "英语听力".into(),
+            pc.dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        let file = pc.dir.path().join("01.mp4");
+        std::fs::write(&file, b"x").unwrap();
+        let video = crate::commands::videos::add_local_video(&pc.db, &course.id, file, None)
+            .await
+            .unwrap();
+        for i in 0..2 {
+            sqlx::query("INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text,words_json) VALUES (?,?,?,?,?,?)")
+                .bind(&video.id).bind(i).bind(i * 1000).bind(i * 1000 + 900).bind(format!("line {i}")).bind(Some("[]"))
+                .execute(&pc.db.pool).await.unwrap();
+        }
+        pc.sync(&config).await.unwrap();
+        phone.sync(&config).await.unwrap();
+
+        // 两边各自翻成不同语言，谁都还没同步。以前一个视频只有一条记录，后同步的一台会把另一台的整条盖掉。
+        let translate = |db: Db, lang: &'static str, text: &'static str| {
+            let id = video.id.clone();
+            async move {
+                for i in 0..2 {
+                    sqlx::query("INSERT INTO transcript_translations(video_id,segment_idx,lang,source_text,text) VALUES (?,?,?,?,?)")
+                        .bind(&id).bind(i).bind(lang).bind(format!("line {i}")).bind(format!("{text}{i}"))
+                        .execute(&db.pool).await.unwrap();
+                }
+            }
+        };
+        translate(pc.db.clone(), "zh", "中文").await;
+        translate(phone.db.clone(), "ja", "日本語").await;
+        pc.sync(&config).await.unwrap();
+        phone.sync(&config).await.unwrap();
+        pc.sync(&config).await.unwrap();
+
+        for device in [&pc, &phone] {
+            for (lang, first) in [("zh", "中文0"), ("ja", "日本語0")] {
+                let rows =
+                    crate::pipeline::translate::current_translations(&device.db, &video.id, lang)
+                        .await
+                        .unwrap();
+                assert_eq!(
+                    rows.first().map(|row| row.text.as_str()),
+                    Some(first),
+                    "两种语言的译文两台设备上都在（{lang}）"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn transcripts_and_generated_content_follow_the_video_to_the_phone() {
         let (url, _store) = test_server::start().await;
         let config = config(&url);

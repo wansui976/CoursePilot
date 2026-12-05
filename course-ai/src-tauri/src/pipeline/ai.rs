@@ -1308,6 +1308,16 @@ async fn digest_one_chunk(provider: &Provider, model: &str, chunk: &str) -> AppR
     }
 }
 
+/// 读设置里改过的任务提示词。空串、损坏的 JSON 和没设置都回退到内置文案。
+pub async fn load_prompt_override(db: &Db, id: &str) -> AppResult<Option<String>> {
+    let raw = crate::commands::settings::get_setting(db, crate::llm::prompts::PROMPT_OVERRIDES_KEY)
+        .await?;
+    Ok(crate::llm::prompts::prompt_override_from_json(
+        raw.as_deref(),
+        id,
+    ))
+}
+
 pub async fn generate_chapters(
     db: &Db,
     provider: &Provider,
@@ -1320,7 +1330,8 @@ pub async fn generate_chapters(
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let req = crate::llm::prompts::chapters_request(model, transcript);
+    let custom = load_prompt_override(db, "chapters").await?;
+    let req = crate::llm::prompts::chapters_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型划分章节");
     let duration_ms = load_video_duration_ms(db, video_id).await?;
     let drafts = complete_parsed(provider, &req, |content| {
@@ -1363,7 +1374,15 @@ pub async fn generate_quiz_with(
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let req = crate::llm::prompts::quiz_request(model, transcript, prefs.style.id(), &prefs.extra);
+    let prompt_id = format!("quiz_{}", prefs.style.id());
+    let custom = load_prompt_override(db, &prompt_id).await?;
+    let req = crate::llm::prompts::quiz_request(
+        model,
+        transcript,
+        prefs.style.id(),
+        &prefs.extra,
+        custom.as_deref(),
+    );
     report(progress, AT_REQUEST, "正在请求模型出题");
     let duration_ms = load_video_duration_ms(db, video_id).await?;
     let fresh = complete_parsed(provider, &req, |content| {
@@ -1407,7 +1426,8 @@ pub async fn generate_mindmap(
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let req = crate::llm::prompts::mindmap_request(model, transcript);
+    let custom = load_prompt_override(db, "mindmap").await?;
+    let req = crate::llm::prompts::mindmap_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
     let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
@@ -1436,7 +1456,8 @@ pub async fn generate_summary(
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let req = crate::llm::prompts::summary_request(model, transcript);
+    let custom = load_prompt_override(db, "summary").await?;
+    let req = crate::llm::prompts::summary_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型写摘要");
     let md = complete_markdown(provider, &req, "摘要").await?;
     report(progress, AT_STORE, "写入摘要");
@@ -1549,7 +1570,8 @@ pub async fn generate_notes(
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let req = crate::llm::prompts::notes_request(model, transcript);
+    let custom = load_prompt_override(db, "notes").await?;
+    let req = crate::llm::prompts::notes_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
     report(progress, AT_STORE, "写入笔记");
@@ -1882,7 +1904,7 @@ mod tests {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let full = lecture_context(&db, &vid).await.unwrap();
         let prefix = ask_lecture_prefix(&db, "m", &vid).await.unwrap().unwrap();
-        let notes = crate::llm::prompts::notes_request("m", &full);
+        let notes = crate::llm::prompts::notes_request("m", &full, None);
         assert_eq!(Some(prefix), notes.cacheable_context);
     }
 

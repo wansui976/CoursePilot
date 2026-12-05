@@ -146,6 +146,48 @@ pub(super) struct ImportArgs {
     pub(super) course_id: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub(super) struct ObsidianSearchArgs {
+    pub(super) query: String,
+    #[serde(default)]
+    pub(super) path_prefix: Option<String>,
+    #[serde(default)]
+    pub(super) limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ObsidianReadArgs {
+    pub(super) path: String,
+    #[serde(default)]
+    pub(super) heading: Option<String>,
+    #[serde(default)]
+    pub(super) max_chars: Option<usize>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ObsidianListArgs {
+    #[serde(default)]
+    pub(super) dir: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ObsidianCreateArgs {
+    /// 不给就按设置里的路径模板拼（推荐）。
+    #[serde(default)]
+    pub(super) path: Option<String>,
+    #[serde(default)]
+    pub(super) title: Option<String>,
+    pub(super) content: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ObsidianUpdateSectionArgs {
+    pub(super) path: String,
+    pub(super) heading: String,
+    pub(super) operation: String,
+    pub(super) content: String,
+}
+
 pub(super) fn is_http_url(value: &str) -> bool {
     reqwest::Url::parse(value)
         .map(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
@@ -230,7 +272,8 @@ impl AssistantAction {
             | Self::ProposeCreateCourse { .. }
             | Self::ProposeRenameCourse { .. }
             | Self::ProposeCreateNote { .. }
-            | Self::ProposeCreateCard { .. } => ToolEffect::MutationProposal,
+            | Self::ProposeCreateCard { .. }
+            | Self::ProposeObsidianEdit { .. } => ToolEffect::MutationProposal,
         }
     }
 }
@@ -272,6 +315,11 @@ pub(super) const TOOL_POLICIES: &[ToolPolicy] = &[
     policy("list_clips", ToolEffect::ReadOnly),
     policy("create_card", ToolEffect::MutationProposal),
     policy("get_video_comments", ToolEffect::ReadOnly),
+    policy("obsidian_search", ToolEffect::ReadOnly),
+    policy("obsidian_read", ToolEffect::ReadOnly),
+    policy("obsidian_list", ToolEffect::ReadOnly),
+    policy("obsidian_create", ToolEffect::MutationProposal),
+    policy("obsidian_update_section", ToolEffect::MutationProposal),
     policy(MORE_TOOLS, ToolEffect::ReadOnly),
     // call_more_tool 自己没有固定影响：执行时按内层工具的 effect 判定（见 effective_call）。
 ];
@@ -686,6 +734,80 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
                 .into(),
             parameters: object(json!({"video_id": {"type": "string"}}), &[]),
         },
+        ToolSpec {
+            name: "obsidian_search".into(),
+            description: "搜索用户的 Obsidian 知识库，返回笔记路径和命中片段。\
+                 用户提到「我的 Obsidian / 笔记库 / 知识库」并要找内容时用这个，\
+                 不要用 search_content（那是在课程字幕里搜）。只读、不会改动任何内容。\
+                 如果工具提示未启用，请让用户去「设置 → 知识库 / Obsidian」配置。"
+                .into(),
+            parameters: object(
+                json!({
+                    "query": {"type": "string", "description": "关键词，不要写成整句问句"},
+                    "path_prefix": {"type": "string", "description": "可选，只在某个目录下搜"},
+                    "limit": {"type": "integer", "description": "默认 8，最多 20"}
+                }),
+                &["query"],
+            ),
+        },
+        ToolSpec {
+            name: "obsidian_read".into(),
+            description: "读取 Obsidian 知识库里的一篇笔记；给 heading 时只读那一节。\
+                 路径必须来自 obsidian_search / obsidian_list 的返回，不要自己猜。\
+                 只读、不会改动任何内容。"
+                .into(),
+            parameters: object(
+                json!({
+                    "path": {"type": "string", "description": "vault 相对路径，例如 数学/特征值.md"},
+                    "heading": {"type": "string", "description": "可选，小节标题"},
+                    "max_chars": {"type": "integer", "description": "最多返回多少字符，默认 12000"}
+                }),
+                &["path"],
+            ),
+        },
+        ToolSpec {
+            name: "obsidian_list".into(),
+            description: "列出 Obsidian 知识库某个目录下的笔记和子目录。\
+                 用户问「我笔记库有哪些内容」或搜索前想确认目录结构时用这个。只读。"
+                .into(),
+            parameters: object(json!({"dir": {"type": "string", "description": "不填则从 vault 根目录开始"}}), &[]),
+        },
+        ToolSpec {
+            name: "obsidian_create".into(),
+            description: "在 Obsidian 知识库里新建一篇笔记。\
+                 **这会生成一张确认卡，用户点了才真的写入**；如果笔记已存在会失败，\
+                 此时改用 obsidian_update_section。\
+                 一般只给 title，路径按用户设置的模板（课程 / 标题）自动拼；\
+                 只有用户明确说了放在哪时才给 path（vault 相对路径，以 .md 结尾）。"
+                .into(),
+            parameters: object(
+                json!({
+                    "title": {"type": "string", "description": "笔记标题，简短，不带 .md"},
+                    "path": {"type": "string", "description": "可选，用户明确指定的 vault 相对路径"},
+                    "content": {"type": "string", "description": "Markdown 正文"}
+                }),
+                &["content"],
+            ),
+        },
+        ToolSpec {
+            name: "obsidian_update_section".into(),
+            description: "修改 Obsidian 笔记里某个标题下的小节：replace 整节替换、\
+                 append 追加到小节末尾、prepend 插入到小节开头。\
+                 **这会生成一张确认卡，用户点了才真的写入**。\
+                 heading 必须是小节里真实存在的标题，并且当前笔记里不能有多个同名标题；\
+                 不清楚就先 obsidian_read。不支持删除笔记、移动或改名。\
+                 内容要来自对话或工具读到的资料，不要编造。"
+                .into(),
+            parameters: object(
+                json!({
+                    "path": {"type": "string", "description": "vault 相对路径"},
+                    "heading": {"type": "string", "description": "小节标题，必须已存在且唯一"},
+                    "operation": {"type": "string", "enum": ["replace", "append", "prepend"]},
+                    "content": {"type": "string", "description": "要写入的 Markdown"}
+                }),
+                &["path", "heading", "operation", "content"],
+            ),
+        },
     ]
 }
 
@@ -715,6 +837,10 @@ pub(super) const CORE_TOOLS: &[&str] = &[
     "open_video",
     "seek_to",
     "create_note",
+    // 写 Obsidian 的入参（尤其 content）又大又必须原样传，走 call_more_tool
+    // 多一层包装时模型很容易把参数塞错层；这两个直接常驻。
+    "obsidian_create",
+    "obsidian_update_section",
 ];
 
 pub(super) struct ToolGroup {
@@ -771,6 +897,15 @@ pub(super) const TOOL_GROUPS: &[ToolGroup] = &[
             ("search_bilibili", "在 B 站搜视频，列候选给用户挑"),
             ("import_video", "把视频链接导入课程（确认卡）"),
             ("get_video_comments", "读 B 站视频的评论区"),
+        ],
+    },
+    ToolGroup {
+        id: "obsidian",
+        title: "Obsidian 知识库",
+        tools: &[
+            ("obsidian_search", "搜索用户的知识库笔记"),
+            ("obsidian_read", "读取一篇笔记或其中一节"),
+            ("obsidian_list", "列出知识库目录"),
         ],
     },
 ];

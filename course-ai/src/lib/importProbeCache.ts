@@ -1,4 +1,5 @@
 import { ipc } from "./ipc";
+import type { RequestHeaders } from "./ipc/types";
 import type { ProbeResult } from "./types";
 
 /**
@@ -43,7 +44,12 @@ function releaseSlot() {
   else active -= 1;
 }
 
-function createEntry(url: string): Entry {
+function createEntry(
+  key: string,
+  url: string,
+  headers?: RequestHeaders,
+  userId?: string,
+): Entry {
   const entry: Entry = {
     promise: Promise.resolve(null as unknown as ProbeResult),
     at: Date.now(),
@@ -56,7 +62,11 @@ function createEntry(url: string): Entry {
     entry.started = true;
     for (const notify of entry.onStart) notify();
     entry.onStart.clear();
-    return ipc.tools.probeBilibili(url).finally(releaseSlot);
+    const request =
+      headers || userId
+        ? ipc.tools.probeBilibili(url, headers, userId)
+        : ipc.tools.probeBilibili(url);
+    return request.finally(releaseSlot);
   };
   let promise: Promise<ProbeResult>;
   if (active < MAX_CONCURRENT) {
@@ -77,11 +87,21 @@ function createEntry(url: string): Entry {
   }
   entry.promise = promise.catch((error: unknown) => {
     // 失败（含排队时被撤掉）不能留在缓存里：用户修正 cookies/网络后重试必须真的重新探测。
-    if (entries.get(url) === entry) entries.delete(url);
+    if (entries.get(key) === entry) entries.delete(key);
     throw error;
   });
-  entries.set(url, entry);
+  entries.set(key, entry);
   return entry;
+}
+
+/** 同一 URL 但凭证不同（换了 Cookie / userId）不能共用探测结果。 */
+function probeKey(url: string, headers?: RequestHeaders, userId?: string): string {
+  return [
+    url,
+    headers?.cookie ?? "",
+    headers?.referer ?? "",
+    userId ?? "",
+  ].join("\u0000");
 }
 
 /**
@@ -94,11 +114,19 @@ function createEntry(url: string): Entry {
  */
 export function probeImport(
   url: string,
-  options: { onStart?: () => void; signal?: AbortSignal } = {},
+  options: {
+    headers?: RequestHeaders;
+    userId?: string;
+    onStart?: () => void;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<ProbeResult> {
-  const { onStart, signal } = options;
-  let entry = entries.get(url);
-  if (!entry || Date.now() - entry.at >= TTL_MS) entry = createEntry(url);
+  const { headers, userId, onStart, signal } = options;
+  const key = probeKey(url, headers, userId);
+  let entry = entries.get(key);
+  if (!entry || Date.now() - entry.at >= TTL_MS) {
+    entry = createEntry(key, url, headers, userId);
+  }
   const current = entry;
   current.holders += 1;
   if (onStart) {

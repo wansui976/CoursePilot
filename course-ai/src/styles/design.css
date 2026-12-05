@@ -270,6 +270,19 @@ button.ca-time:hover {
   text-decoration-color: currentColor;
 }
 
+/* 窄（手机竖屏、窄面板）时操作换到正文下面一行、靠右，不再把正文挤成半宽、
+   一句话折成四行。正文至少要 14 个字宽，放不下就让操作自己换行。 */
+.ca-callout {
+  flex-wrap: wrap;
+}
+.ca-callout > :not(.ca-callout-icon):not(.ca-callout-act) {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.ca-callout > .ca-callout-act {
+  margin-left: auto;
+}
+
 .ca-callout-act > svg {
   width: 12px;
   height: 12px;
@@ -1143,6 +1156,85 @@ button.ca-time:hover {
   transform: rotate(0.5deg);
 }
 
+/* 摊开的这一讲下面压着的一页目录：时间（等宽）+ 章节名（衬线），上次停的那章用中性选中底。 */
+.ca-desk-toc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px 14px;
+  transform: rotate(-0.3deg);
+}
+
+.ca-desk-toc-count {
+  margin-left: 8px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.ca-desk-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-desk-toc-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-height: 34px;
+  padding: 6px 8px;
+  margin-inline: -8px;
+  width: calc(100% + 16px);
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color 0.12s var(--ease);
+}
+
+.ca-desk-toc-row:hover {
+  background: var(--surface-card-hover);
+}
+
+.ca-desk-toc-row[aria-current] {
+  background: var(--surface-card-active);
+}
+
+.ca-desk-toc-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ca-desk-toc-time {
+  flex: none;
+  min-width: 3.6em;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
+.ca-desk-toc-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text-normal);
+}
+
+.ca-desk-toc-row[aria-current] .ca-desk-toc-title {
+  color: var(--text-strong);
+}
+
+.ca-desk-toc-here {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .ca-notebook-cover {
   aspect-ratio: 16 / 9;
   min-height: 0;
@@ -1259,7 +1351,8 @@ button.ca-time:hover {
     display: contents;
   }
 
-  .ca-desk-top > .ca-notebook {
+  .ca-desk-mid > .ca-notebook,
+  .ca-desk-mid > .ca-desk-toc {
     order: -1;
     flex: 1 0 100%;
   }
@@ -1596,7 +1689,9 @@ button.ca-time:hover {
 }
 
 .ca-grade-interval {
-  font-family: var(--font-mono);
+  /* 「1 分钟」「2 天」：等宽字体里空格占一整个字宽，看着像空了两格。数字等宽、字体随界面。 */
+  font-family: var(--font-app);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ===================== 记忆曲线 ===================== */
@@ -1702,7 +1797,9 @@ button.ca-time:hover {
 }
 
 .ca-mistakes-count {
-  font-family: var(--font-mono);
+  /* 等宽字体里的空格有一个字宽，「2 张」看着像「2  张」：数字用表格数字，字体随界面。 */
+  font-family: var(--font-app);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--status-err);
 }
@@ -1753,52 +1850,148 @@ button.ca-time:hover {
   }
 }
 
-.ca-mistakes-pile {
+/* 抽认卡环：卡片左上角打孔，一只金属活页环从孔里穿过、露在卡片上沿外面。
+   后面的卡绕着环（孔的位置）一张比一张多转一点，像一串卡自然张开。 */
+.ca-ring-deck {
+  --hole-x: 22px;
+  --hole-y: 20px;
   position: relative;
   width: 280px;
   max-width: 100%;
+  margin-top: 12px;
   isolation: isolate;
 }
 
-.ca-mistakes-pile .mc {
+.ca-ring-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  width: 100%;
   min-height: 140px;
-  padding: 14px 16px 12px 18px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 14px 16px 12px 44px;
+  border: 0;
   border-radius: var(--r-md);
   background: var(--surface-panel);
   box-shadow:
     0 0 0 1px var(--border-subtle),
-    inset 3px 0 0 var(--status-err),
     0 8px 18px -12px rgb(16 24 20 / 0.45);
+  text-align: left;
+  color: inherit;
+  transform-origin: var(--hole-x) var(--hole-y);
 }
 
-/* 底下两张只露出一点边，叠成一小摞。 */
-.ca-mistakes-pile .mc:nth-child(2),
-.ca-mistakes-pile .mc:nth-child(3) {
+.ca-ring-card[data-depth] {
   position: absolute;
   inset: 0;
   z-index: -1;
 }
 
-.ca-mistakes-pile .mc:nth-child(2) {
-  transform: translate(8px, 8px) rotate(2deg);
+.ca-ring-card[data-depth="1"] {
+  transform: rotate(4deg);
 }
 
-.ca-mistakes-pile .mc:nth-child(3) {
-  transform: translate(14px, 14px) rotate(4deg);
+.ca-ring-card[data-depth="2"] {
+  transform: rotate(8deg);
   z-index: -2;
 }
 
-.ca-mistakes-pile .lbl {
+.ca-ring-card--top {
+  cursor: pointer;
+  transition: transform 0.18s var(--ease);
+}
+
+.ca-ring-card--top:disabled {
+  cursor: default;
+}
+
+.ca-ring-card--top:not(:disabled):hover {
+  transform: rotate(-1.5deg);
+}
+
+.ca-ring-card--top:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 翻一张：绕环往下转开、淡出，下一张露出来；转完它排到最后。 */
+.ca-ring-card[data-flipping] {
+  animation: ca-ring-flip 0.34s var(--ease-in) forwards;
+}
+
+@keyframes ca-ring-flip {
+  to {
+    transform: rotate(-70deg);
+    opacity: 0;
+  }
+}
+
+/* 打的孔：一个小圆，孔边一道细红，表示这是答错过的卡。 */
+.ca-ring-hole {
+  position: absolute;
+  left: calc(var(--hole-x) - 5px);
+  top: calc(var(--hole-y) - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-app);
+  box-shadow:
+    inset 0 1px 2px rgb(16 24 20 / 0.3),
+    0 0 0 1.5px var(--status-err);
+}
+
+/* 活页环：一个直径 30px 的圆环，最低点正好落在孔里。卡片上沿以上的部分整圈看得见；
+   卡面上只看得见左半圈（从孔里穿出来、绕到前面的那段），右半圈在卡片后面。
+   用两道遮罩相加：上面 10px（卡片上沿以上）全露 + 左半边全露。 */
+.ca-ring {
+  position: absolute;
+  left: calc(var(--hole-x) - 15px);
+  top: calc(var(--hole-y) - 30px);
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: 3px solid color-mix(in srgb, var(--pencil) 70%, #fff);
+  border-radius: 50%;
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / 0.45),
+    1px 1px 2px rgb(16 24 20 / 0.3);
+  pointer-events: none;
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 10px, transparent 10px),
+    linear-gradient(to right, #000 15px, transparent 15px);
+  mask-image:
+    linear-gradient(to bottom, #000 10px, transparent 10px),
+    linear-gradient(to right, #000 15px, transparent 15px);
+}
+
+.ca-ring-deck[data-empty] {
+  min-height: 72px;
+}
+
+/* 空环：卡都取下了，整圈露出来。 */
+.ca-ring-deck[data-empty] .ca-ring {
+  top: 6px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.ca-ring-empty {
+  margin: 0;
+  padding: 6px 0 0 44px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.ca-ring-card .lbl {
   font-size: 11px;
   font-weight: 600;
   color: var(--status-err);
 }
 
-.ca-mistakes-pile .q {
+.ca-ring-card .q {
   margin: 0;
   font-family: var(--font-display);
   font-size: 15px;
@@ -1807,7 +2000,7 @@ button.ca-time:hover {
   color: var(--text-strong);
 }
 
-.ca-mistakes-pile .streak {
+.ca-ring-card .streak {
   margin-top: auto;
   display: flex;
   align-items: center;
@@ -1816,15 +2009,23 @@ button.ca-time:hover {
   color: var(--text-muted);
 }
 
-.ca-mistakes-pile .streak i {
+.ca-ring-card .streak i {
   width: 14px;
   height: 4px;
   border-radius: 2px;
   background: var(--border-subtle);
 }
 
-.ca-mistakes-pile .streak i.on {
+.ca-ring-card .streak i.on {
   background: var(--status-ok);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-ring-card--top,
+  .ca-ring-card[data-flipping] {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* ===================== 知识点收集册 ===================== */
@@ -2534,4 +2735,932 @@ button[data-tour="assistant"][data-tucked] {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+/* ===================== 书架（课程库样式：书架） ===================== */
+
+/* 一只胡桃木书柜：左右侧板、顶板是边框，里面是更深的背板。书多了自动换到下一层，每层：
+   书位 240px（最高的书 220px，上面留出取书的空），下面一块 14px 的搁板（=row-gap），一层一周期 254px。
+   搁板和搁板投在背板上的阴影都用按 254px 重复的条纹画；最后一层的搁板靠 padding-bottom 让出来，
+   第一层顶上那道阴影正好是顶板投下的。色标位置只写固定像素（色标里写 calc(var()) 在部分 WebKit 上
+   整条渐变失效），改尺寸要几处一起改（.ca-shelf-slot 高度、row-gap、条纹、padding-bottom）。 */
+.ca-shelf {
+  --shelf-back: color-mix(in srgb, var(--wood-dark) 70%, #000);
+  --shelf-edge: color-mix(in srgb, var(--wood) 70%, #c9a47c);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 2px;
+  row-gap: 14px;
+  margin: 0;
+  padding: 0 12px 14px;
+  list-style: none;
+  border: 12px solid var(--wood);
+  border-bottom-width: 10px;
+  border-radius: 4px 4px 2px 2px;
+  background-color: var(--shelf-back);
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 240px,
+      var(--shelf-edge) 240px 242px,
+      var(--wood) 242px 251px,
+      var(--wood-dark) 251px 254px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.45) 0,
+      rgb(0 0 0 / 0) 16px,
+      transparent 16px 254px
+    );
+  box-shadow:
+    inset 10px 0 12px -10px rgb(0 0 0 / 0.6),
+    inset -10px 0 12px -10px rgb(0 0 0 / 0.6),
+    inset 0 1px 0 rgb(0 0 0 / 0.4),
+    0 1px 0 var(--wood-dark),
+    0 10px 18px -12px rgb(16 24 20 / 0.45);
+}
+
+/* 侧板、顶板正面一道浅木色倒角，看得出是板子不是描边。 */
+.ca-shelf {
+  border-color: var(--wood);
+  border-top-color: color-mix(in srgb, var(--wood) 85%, #c9a47c);
+}
+
+.ca-shelf-slot {
+  display: flex;
+  align-items: flex-end;
+  height: 240px;
+}
+
+/* 书挡：最后一本书后面立一块 L 形木书挡（立板 + 往右伸出的一截底脚），书柜撑满一行时
+   书有个收尾，不像随手堆在一角。 */
+.ca-shelf-end {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 34px;
+  height: 240px;
+  /* 抵消书与书之间的 2px 间距：书挡贴着最后一本书立着。 */
+  margin-left: -2px;
+}
+
+.ca-shelf-end::before {
+  content: "";
+  width: 14px;
+  height: 148px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--wood) 55%, #c9a47c),
+    color-mix(in srgb, var(--wood) 80%, #c9a47c) 30%,
+    var(--wood) 70%,
+    var(--wood-dark)
+  );
+  box-shadow:
+    -3px 0 6px rgb(0 0 0 / 0.4),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.ca-shelf-end::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 34px;
+  height: 6px;
+  border-radius: 0 2px 0 0;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--wood) 70%, #c9a47c), var(--wood-dark));
+  box-shadow: 2px -1px 3px rgb(0 0 0 / 0.3);
+}
+
+/* 一本精装书：深色布面书脊（课程色压暗），左右两侧压暗出书脊的弧度；上下各一组烫印双线，
+   书名逐字直立在中间，讲数在下，字是米白色。 */
+.ca-shelf-book {
+  --cloth: color-mix(in oklab, var(--spine) 72%, #1b1410);
+  --foil: color-mix(in srgb, #f4ead8 88%, var(--spine));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 全局按钮样式带着两端对齐，会把空白塞进烫线、书名、讲数之间，书名反被压扁。 */
+  justify-content: flex-start;
+  gap: 0;
+  width: var(--spine-w);
+  height: var(--spine-h);
+  padding: 12px 0 12px;
+  border-radius: 2px 2px 1px 1px;
+  background:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / 0.32),
+      rgb(255 255 255 / 0.1) 22%,
+      rgb(255 255 255 / 0.04) 50%,
+      rgb(0 0 0 / 0.08) 78%,
+      rgb(0 0 0 / 0.4)
+    ),
+    var(--cloth);
+  color: var(--foil);
+  box-shadow: 1px 0 0 rgb(0 0 0 / 0.35);
+  transform-origin: 50% 100%;
+  transition: transform 0.18s var(--ease);
+  cursor: pointer;
+}
+
+.ca-shelf-book-band {
+  flex: none;
+  width: 72%;
+  height: 5px;
+  border-block: 1.5px solid currentColor;
+  opacity: 0.7;
+}
+
+.ca-shelf-book-band:first-child {
+  margin-bottom: 12px;
+}
+
+.ca-shelf-book-band:last-child {
+  margin-top: 10px;
+}
+
+.ca-shelf-book-title {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ca-shelf-book-count {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+}
+
+.ca-shelf-book-count small {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-app);
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.ca-shelf-book:hover {
+  transform: translateY(-10px);
+}
+
+.ca-shelf-book:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-shelf-book {
+    transition: none;
+  }
+}
+
+/* ===================== 直尺式进度条 ===================== */
+
+/* 刻度贴在轨道上沿往上长：分钟短、每 5 道稍长、章节处最长最亮。画在视频上，用白色透明度分层。 */
+.ca-ruler-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 3px;
+  background: rgb(255 255 255 / 0.32);
+  transform: translateX(-50%);
+}
+
+.ca-ruler-tick--major {
+  height: 5px;
+  background: rgb(255 255 255 / 0.45);
+}
+
+.ca-ruler-tick--chapter {
+  width: 1.5px;
+  height: 8px;
+  background: rgb(255 255 255 / 0.8);
+}
+
+/* 铅笔记号：轨道下沿一道斜划的石墨短线（视频是暗底，铅笔灰提亮一些才看得见）。 */
+.ca-ruler-pencil {
+  position: absolute;
+  top: 0;
+  width: 1.5px;
+  height: 7px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--pencil) 55%, #fff);
+  transform: translateX(-50%) rotate(20deg);
+  transform-origin: 50% 0;
+}
+
+/* 摘录：一道半透明的荧光笔压在轨道上，上下各比轨道多出 3px，两头略斜像笔头。 */
+.ca-ruler-clip {
+  position: absolute;
+  top: 50%;
+  height: 9px;
+  border-radius: 2px 1px;
+  background: var(--marker-strong);
+  opacity: 0.45;
+  transform: translateY(-50%) skewX(-12deg);
+  pointer-events: none;
+}
+
+/* ===================== 复习：卡片盒 ===================== */
+
+/* 评完分：卡片缩小飞进卡片盒里对应的那一格（位移由脚本按格子位置算好）。 */
+.ca-review-card[data-filing] {
+  transition:
+    transform 0.32s var(--ease-in),
+    opacity 0.32s var(--ease-in);
+  transform: translate(var(--fly-x), var(--fly-y)) scale(0.1) rotate(-6deg);
+  opacity: 0.25;
+}
+
+/* 盒子摆在复习页最下面，和卡片同宽。 */
+.ca-cardbox-dock {
+  flex: none;
+  width: 100%;
+  max-width: calc(36rem + 32px);
+  margin: 0 auto;
+  padding: 6px 16px 14px;
+}
+
+/* 从上往下看的一只索引卡盒：一圈盒壁，里面五格，格与格之间一道隔板。 */
+.ca-cardbox {
+  --box-wall: color-mix(in srgb, var(--text-strong) 9%, var(--surface-panel));
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 5px;
+  border-radius: var(--r-md);
+  background: var(--box-wall);
+  box-shadow:
+    0 0 0 1px var(--border-subtle),
+    0 1px 0 var(--border-subtle);
+}
+
+.ca-cardbox-slot {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 6px 6px;
+  background: color-mix(in srgb, var(--text-strong) 4%, var(--surface-app));
+}
+
+.ca-cardbox-slot + .ca-cardbox-slot {
+  box-shadow: inset 2px 0 0 var(--box-wall);
+}
+
+.ca-cardbox-slot:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.ca-cardbox-slot:last-child {
+  border-radius: 0 3px 3px 0;
+}
+
+/* 格子的索引签：一张探出盒口的分隔卡，上沿圆角，写哪一格 + 几张。 */
+.ca-cardbox-tab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -2px 0 0;
+  padding: 3px 7px 2px;
+  overflow: hidden;
+  border-radius: 5px 5px 0 0;
+  background: var(--surface-panel);
+  box-shadow:
+    0 0 0 1px var(--border-subtle),
+    0 -1px 2px rgb(16 24 20 / 0.06);
+  font-family: var(--font-app);
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ca-cardbox-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* 格子里竖插的一摞卡：从上面看是一道道卡边，摞得越厚越宽。 */
+.ca-cardbox-well {
+  position: relative;
+  display: block;
+  height: 46px;
+  border-radius: 0 0 2px 2px;
+  box-shadow: inset 0 3px 5px -2px rgb(16 24 20 / 0.18);
+}
+
+.ca-cardbox-pack {
+  position: absolute;
+  inset-block: 6px 4px;
+  left: 3px;
+  width: calc((100% - 6px) * var(--pack) / 100);
+  max-width: calc(100% - 6px);
+  border-radius: 1px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--border-strong) 0 1px,
+    var(--surface-panel) 1px 3px
+  );
+  box-shadow:
+    0 0 0 1px var(--border-subtle),
+    2px 2px 3px rgb(16 24 20 / 0.12);
+  transition: width 0.3s var(--ease);
+}
+
+/* 刚落进一张卡的格子：卡摞轻轻一沉。 */
+.ca-cardbox-slot[data-landed] .ca-cardbox-pack {
+  animation: ca-cardbox-land 0.5s var(--ease);
+}
+
+.ca-cardbox-slot[data-landed] .ca-cardbox-count {
+  color: var(--accent-text);
+}
+
+@keyframes ca-cardbox-land {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .ca-cardbox-dock {
+    padding: 4px 12px 10px;
+  }
+
+  .ca-cardbox-well {
+    height: 30px;
+  }
+
+  .ca-cardbox-slot {
+    padding-inline: 3px;
+  }
+
+  /* 窄屏一格不到 70px：签上的字和张数上下排，「一个月内」也放得下。 */
+  .ca-cardbox-tab {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-cardbox-pack,
+  .ca-cardbox-slot[data-landed] .ca-cardbox-pack {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ===================== 助手：铅笔在写 ===================== */
+
+.ca-pencil-writing {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.ca-pencil-writing svg {
+  overflow: visible;
+}
+
+.ca-pencil-trail {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0.45;
+  animation: ca-pencil-trail 1.6s linear infinite;
+}
+
+/* 笔尖（铅笔 g 的原点）从笔迹起点 (2,12) 写到终点 (32,12)，沿途跟着波浪上下。 */
+.ca-pencil-body {
+  transform: translate(2px, 12px);
+  animation: ca-pencil-write 1.6s linear infinite;
+}
+
+@keyframes ca-pencil-trail {
+  0% { stroke-dashoffset: 100; opacity: 0.45; }
+  80% { stroke-dashoffset: 0; opacity: 0.45; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes ca-pencil-write {
+  0% { transform: translate(2px, 12px); }
+  10% { transform: translate(5px, 9.5px); }
+  20% { transform: translate(8px, 12px); }
+  30% { transform: translate(11px, 9.5px); }
+  40% { transform: translate(14px, 12px); }
+  50% { transform: translate(17px, 9.5px); }
+  60% { transform: translate(20px, 12px); }
+  70% { transform: translate(23px, 9.5px); }
+  80% { transform: translate(26px, 12px); }
+  90% { transform: translate(29px, 10px) rotate(-8deg); }
+  100% { transform: translate(2px, 12px); }
+}
+
+/* 失败：铅笔放倒在线上，笔迹停住。 */
+.ca-pencil-writing[data-down] .ca-pencil-trail {
+  animation: none;
+  stroke-dashoffset: 55;
+  opacity: 0.35;
+}
+
+.ca-pencil-writing[data-down] .ca-pencil-body {
+  animation: none;
+  transform: translate(22px, 14px) rotate(48deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-pencil-trail,
+  .ca-pencil-body {
+    animation: none;
+  }
+
+  .ca-pencil-trail {
+    stroke-dashoffset: 40;
+  }
+
+  .ca-pencil-body {
+    transform: translate(20px, 12px);
+  }
+}
+
+/* 错题复习：卡片也打孔、穿环。 */
+.ca-review-card[data-ring] {
+  --hole-x: 30px;
+  --hole-y: 28px;
+}
+
+/* ===================== 助手：草稿纸 ===================== */
+
+/* 一张方格草稿纸：格距 24px（和行高一致，字落在格里），左边一道淡红竖线是页边。
+   色标位置只写固定像素（色标里写 calc(var()) 在部分 WebKit 上整条渐变失效）。 */
+.ca-scratch {
+  --scratch-line: 24px;
+  position: relative;
+  margin: 12px 0;
+  padding: 12px 16px 14px 52px;
+  border-radius: var(--r-md);
+  background-color: var(--surface-panel);
+  background-image:
+    linear-gradient(to right, transparent 39px, color-mix(in srgb, var(--status-err) 35%, transparent) 39px, color-mix(in srgb, var(--status-err) 35%, transparent) 40px, transparent 40px),
+    linear-gradient(to bottom, transparent 23px, var(--border-faint) 23px),
+    linear-gradient(to right, transparent 23px, var(--border-faint) 23px);
+  background-size: 100% 100%, 24px 24px, 24px 24px;
+  background-position: 0 0, 0 12px, 4px 0;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  font-family: var(--font-reading);
+  font-size: calc(15px * var(--reading-scale, 1));
+  line-height: var(--scratch-line);
+  color: var(--text-normal);
+}
+
+.ca-scratch[data-font="hand"] {
+  font-family: "LXGW WenKai Screen", var(--font-reading);
+  letter-spacing: 0.02em;
+}
+
+.ca-scratch-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 一步一行：圈号挂在页边线左边，正文从左往右「写」出来。 */
+.ca-scratch-step {
+  position: relative;
+  min-height: var(--scratch-line);
+}
+
+/* 只裁正文不裁圈号：圈号挂在行框外面，跟着裁会被切掉。 */
+.ca-scratch-text {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  animation: ca-scratch-write 0.5s var(--ease-out) both;
+}
+
+.ca-scratch-mark {
+  position: absolute;
+  left: -40px;
+  width: 30px;
+  text-align: right;
+  font-family: var(--font-app);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* 写错又改的一步：一道铅笔斜线划掉，字变淡，留着划痕。 */
+.ca-scratch-step[data-struck] .ca-scratch-text {
+  color: var(--text-faint);
+}
+
+.ca-scratch-step[data-struck] s {
+  text-decoration: none;
+}
+
+/* 划痕画在整行上（公式也划到），微微斜一点，像随手一划。 */
+.ca-scratch-step[data-struck] .ca-scratch-text::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  transform: rotate(-1.5deg);
+}
+
+/* 答案：像考卷上那样框起来。 */
+.ca-scratch-answer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 2px 10px;
+  border: 1.5px solid var(--text-strong);
+  border-radius: 3px;
+  color: var(--text-strong);
+  animation: ca-scratch-write 0.5s var(--ease-out) both;
+}
+
+.ca-scratch-answer-label {
+  font-weight: 600;
+}
+
+@keyframes ca-scratch-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-scratch-text,
+  .ca-scratch-answer {
+    animation: none;
+  }
+}
+
+/* ===================== 复习：批改 ===================== */
+
+/* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；
+   章的颜色跟评分按钮一致（良好、容易用 ok，困难用 warn）。 */
+.ca-grade-stamp {
+  position: absolute;
+  top: -17px;
+  right: -6px;
+  z-index: 3;
+  padding: 2px 10px;
+  border: 2px solid currentColor;
+  border-radius: var(--r-sm);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--status-ok);
+  background: var(--surface-panel);
+  opacity: 0.85;
+  transform: rotate(-9deg);
+  pointer-events: none;
+  animation: ca-stamp-thump 0.2s var(--ease-out) both;
+}
+
+.ca-grade-stamp[data-grade="2"] {
+  color: var(--status-warn);
+}
+
+@keyframes ca-stamp-thump {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.7);
+  }
+  to {
+    opacity: 0.85;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+
+/* 「重来」：一圈红笔把答案文字圈起来，首尾交叉像手画的；从左往右扫出来。 */
+.ca-red-circle {
+  position: absolute;
+  left: -28px;
+  top: -10px;
+  width: calc(100% + 52px);
+  height: calc(100% + 20px);
+  overflow: visible;
+  pointer-events: none;
+  animation: ca-red-circle 0.32s var(--ease-out) both;
+}
+
+.ca-red-circle path {
+  fill: none;
+  stroke: var(--status-err);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@keyframes ca-red-circle {
+  from {
+    clip-path: inset(-20% 100% -20% -20%);
+  }
+  to {
+    clip-path: inset(-20% -20% -20% -20%);
+  }
+}
+
+/* ===================== 课桌：考试倒计时小黑板 ===================== */
+
+/* 一块小黑板，下沿木槽：粉笔写「距期末 23 天」。数字每天擦掉重写（换数字时从左往右写出来），
+   底下留一道擦过的淡粉笔印。 */
+.ca-exam-board {
+  position: relative;
+  padding: 14px 18px 18px;
+  border-radius: var(--r-sm);
+  background: var(--board);
+  background-image:
+    radial-gradient(ellipse 60% 30% at 62% 58%, color-mix(in srgb, var(--chalk) 9%, transparent), transparent 70%),
+    var(--grain-bg);
+  box-shadow: inset 0 -6px 0 var(--wood);
+  color: var(--chalk);
+  transform: rotate(-1deg);
+}
+
+.ca-exam-line,
+.ca-exam-today {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.ca-exam-name,
+.ca-exam-unit {
+  font-size: 15px;
+  color: color-mix(in srgb, var(--chalk) 78%, transparent);
+}
+
+.ca-exam-days {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  animation: ca-chalk-write 0.6s var(--ease-out) both;
+}
+
+.ca-exam-today {
+  font-size: 22px;
+  animation: ca-chalk-write 0.6s var(--ease-out) both;
+}
+
+@keyframes ca-chalk-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-exam-days,
+  .ca-exam-today {
+    animation: none;
+  }
+}
+
+/* ===================== 播放器：暂停即板书 ===================== */
+
+/* 停稳后画面右上角一个粉笔字小按钮。 */
+.ca-pause-board-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 12;
+  padding: 4px 12px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--board);
+  box-shadow: inset 0 -3px 0 var(--wood), 0 4px 12px rgb(0 0 0 / 0.3);
+  color: var(--chalk);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  animation: ca-board-in 0.2s var(--ease-out) both;
+}
+
+.ca-pause-board-btn:hover {
+  transform: translateY(-1px);
+}
+
+.ca-pause-board-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 小黑板：从右边滑进来，下沿木槽；粉笔一行一行写出来。 */
+.ca-pause-board {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 12;
+  width: min(340px, 48%);
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
+  padding: 16px 20px 22px;
+  border-radius: var(--r-sm);
+  background: var(--board);
+  background-image: var(--grain-bg);
+  box-shadow: inset 0 -7px 0 var(--wood), 0 10px 28px rgb(0 0 0 / 0.4);
+  color: var(--chalk);
+  font-family: var(--font-display);
+  animation: ca-board-in 0.28s var(--ease-out) both;
+}
+
+@keyframes ca-board-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ca-pause-board-lines {
+  margin: 0;
+  /* 右上角让开关闭按钮。 */
+  padding: 0 18px 0 0;
+  list-style: none;
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
+.ca-pause-board-lines li {
+  animation: ca-chalk-write 0.55s var(--ease-out) both;
+}
+
+.ca-pause-board-lines li + li {
+  margin-top: 6px;
+}
+
+.ca-pause-board-range {
+  margin: 12px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: color-mix(in srgb, var(--chalk) 55%, transparent);
+}
+
+.ca-pause-board-wait {
+  margin: 0;
+  padding-right: 18px;
+  font-size: 15px;
+  color: color-mix(in srgb, var(--chalk) 80%, transparent);
+}
+
+.ca-pause-board-retry {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--chalk);
+  font-family: var(--font-app);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ca-pause-board-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: color-mix(in srgb, var(--chalk) 70%, transparent);
+  cursor: pointer;
+}
+
+.ca-pause-board-close:hover {
+  color: var(--chalk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-pause-board,
+  .ca-pause-board-btn,
+  .ca-pause-board-lines li {
+    animation: none;
+  }
+}
+
+/* 手机上画面太矮放不下：小黑板改成从屏幕底部升起，横在学习面板上面，不挤在画面里。 */
+@media (max-width: 640px) {
+  .ca-pause-board {
+    position: fixed;
+    top: auto;
+    left: calc(var(--safe-left, 0px) + 12px);
+    right: calc(var(--safe-right, 0px) + 12px);
+    bottom: calc(var(--safe-bottom, 0px) + 16px);
+    z-index: 60;
+    width: auto;
+    max-height: 46vh;
+    animation: ca-board-up 0.28s var(--ease-out) both;
+  }
+
+  .ca-pause-board-lines {
+    font-size: 16px;
+  }
+}
+
+@keyframes ca-board-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 横屏手机：画面矮，黑板放宽、字小一号，少折行，尽量不用滚。 */
+@media (max-height: 500px) and (min-width: 641px) {
+  .ca-pause-board {
+    width: min(440px, 64%);
+    padding: 12px 16px 16px;
+  }
+
+  .ca-pause-board-lines {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .ca-pause-board-lines li + li {
+    margin-top: 2px;
+  }
+}
+
+/* ===================== Obsidian：笔记改动对比 ===================== */
+
+.ca-sync-diff {
+  max-height: min(56vh, 480px);
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-muted);
+}
+
+.ca-sync-diff [data-kind="add"] {
+  color: var(--status-ok);
+  background: var(--status-ok-bg);
+}
+
+.ca-sync-diff [data-kind="del"] {
+  color: var(--status-err);
+  background: var(--status-err-bg);
 }

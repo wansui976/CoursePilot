@@ -12,6 +12,15 @@
 
 export const EXAM_PLANS_KEY = "exam_plans";
 
+/** 考试列表的查询键：学习面板的「考试倒数」和课桌的小黑板共用一份。 */
+export const EXAM_PLANS_QUERY = ["exam-plans"] as const;
+
+/** 本地日期 YYYY-MM-DD。 */
+export function localDateOf(now: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 export interface ExamPlanEntry {
   id: string;
   courseId: string;

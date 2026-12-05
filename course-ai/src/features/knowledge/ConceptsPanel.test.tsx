@@ -15,6 +15,8 @@ const {
   review,
   generate,
   generateForConcept,
+  obsidianConfig,
+  exportKnowledge,
 } = vi.hoisted(() => ({
   get: vi.fn(),
   analyze: vi.fn(),
@@ -25,11 +27,14 @@ const {
   review: vi.fn(),
   generate: vi.fn(),
   generateForConcept: vi.fn(),
+  obsidianConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
+  exportKnowledge: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     concepts: { get, analyze, cancelAnalyze, summarize },
     srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept },
+    obsidian: { getConfig: obsidianConfig, exportKnowledge },
   },
 }));
 
@@ -122,6 +127,23 @@ describe("ConceptsPanel", () => {
     review.mockReset().mockResolvedValue(undefined);
     generate.mockReset().mockResolvedValue(3);
     generateForConcept.mockReset().mockResolvedValue(3);
+  });
+
+  it("开了 Obsidian 写入时可以把知识点导出成双链笔记，并说清写到了哪", async () => {
+    obsidianConfig.mockResolvedValue({ enabled: true, write_enabled: true });
+    exportKnowledge.mockResolvedValue({
+      dir: "CoursePilot/概率/知识点",
+      map_path: "CoursePilot/概率/知识点/概率 知识地图.md",
+      created: 3,
+      updated: 1,
+      failed: [["条件概率", "同名"]],
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "导出到 Obsidian" }));
+    await waitFor(() => expect(exportKnowledge).toHaveBeenCalledWith("c1"));
+    expect(await screen.findByText(/新建 3 篇，更新 1 篇/)).toBeInTheDocument();
+    expect(screen.getByText(/这几篇没写：条件概率/)).toBeInTheDocument();
+    obsidianConfig.mockResolvedValue({ enabled: false, write_enabled: true });
   });
 
   it("shows a course overview, concept summary, AI explanation, and clickable subtitle evidence", async () => {

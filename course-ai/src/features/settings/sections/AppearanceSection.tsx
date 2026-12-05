@@ -12,9 +12,10 @@ import {
   useReadingFont,
 } from "@/stores/readingFont";
 import { DENSITIES, useDensity } from "@/stores/density";
-import { useHomeLayout, type HomeLayout } from "@/stores/homeLayout";
+import { useHomeLayout, type CourseLibraryStyle, type HomeLayout } from "@/stores/homeLayout";
+import { useLookPrefs, type ProgressStyle, type ReviewStyle } from "@/stores/lookPrefs";
 import { useStudyLayout, type StudyPanelSide } from "@/stores/studyLayout";
-import { NOTE_PAPERS, useNotePaper, type NoteTabStyle } from "@/stores/notePaper";
+import { NOTE_PAPERS, useNotePaper, type NoteFont, type NoteTabStyle } from "@/stores/notePaper";
 import { WeatherPlaceRow } from "./WeatherPlaceRow";
 import { PaperSwatch } from "./PaperSwatch";
 import { useFeedbackPrefs, type SoundLevel } from "@/lib/feedback";
@@ -121,11 +122,19 @@ export function AppearanceSection() {
   const homeLayout = useHomeLayout((s) => s.layout);
   const setHomeLayout = useHomeLayout((s) => s.setLayout);
   const deskWindow = useHomeLayout((s) => s.deskWindow);
+  const courseStyle = useHomeLayout((s) => s.courseStyle);
+  const progressStyle = useLookPrefs((s) => s.progressStyle);
+  const setProgressStyle = useLookPrefs((s) => s.setProgressStyle);
+  const reviewStyle = useLookPrefs((s) => s.reviewStyle);
+  const setReviewStyle = useLookPrefs((s) => s.setReviewStyle);
+  const setCourseStyle = useHomeLayout((s) => s.setCourseStyle);
   const studyPanelSide = useStudyLayout((s) => s.side);
   const setStudyPanelSide = useStudyLayout((s) => s.setSide);
   const notePaper = useNotePaper((s) => s.paper);
   const setNotePaper = useNotePaper((s) => s.setPaper);
   const noteTabStyle = useNotePaper((s) => s.tabStyle);
+  const noteFont = useNotePaper((s) => s.font);
+  const setNoteFont = useNotePaper((s) => s.setFont);
   const setNoteTabStyle = useNotePaper((s) => s.setTabStyle);
   const setDeskWindow = useHomeLayout((s) => s.setDeskWindow);
   const sound = useFeedbackPrefs((s) => s.sound);
@@ -305,6 +314,17 @@ export function AppearanceSection() {
             onChange={setReadingSize}
           />
         </Row>
+        <Row label={t("settings.appearance.noteFont")} hint={t("settings.appearance.noteFontHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.noteFont")}
+            options={[
+              { key: "serif" as NoteFont, label: t("settings.appearance.noteFontSerif") },
+              { key: "hand" as NoteFont, label: t("settings.appearance.noteFontHand") },
+            ]}
+            value={noteFont}
+            onChange={setNoteFont}
+          />
+        </Row>
         <Row
           label={t("settings.appearance.noteFontSize")}
           hint={t("settings.appearance.noteFontSizeHint")}
@@ -367,6 +387,39 @@ export function AppearanceSection() {
             ]}
             value={homeLayout}
             onChange={setHomeLayout}
+          />
+        </Row>
+        <Row label={t("settings.appearance.courseStyle")} hint={t("settings.appearance.courseStyleHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.courseStyle")}
+            options={[
+              { key: "cards" as CourseLibraryStyle, label: t("settings.appearance.courseStyleCards") },
+              { key: "shelf" as CourseLibraryStyle, label: t("settings.appearance.courseStyleShelf") },
+            ]}
+            value={courseStyle}
+            onChange={setCourseStyle}
+          />
+        </Row>
+        <Row label={t("settings.appearance.progressStyle")} hint={t("settings.appearance.progressStyleHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.progressStyle")}
+            options={[
+              { key: "ruler" as ProgressStyle, label: t("settings.appearance.progressStyleRuler") },
+              { key: "plain" as ProgressStyle, label: t("settings.appearance.progressStylePlain") },
+            ]}
+            value={progressStyle}
+            onChange={setProgressStyle}
+          />
+        </Row>
+        <Row label={t("settings.appearance.reviewStyle")} hint={t("settings.appearance.reviewStyleHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.reviewStyle")}
+            options={[
+              { key: "card" as ReviewStyle, label: t("settings.appearance.reviewStyleCard") },
+              { key: "box" as ReviewStyle, label: t("settings.appearance.reviewStyleBox") },
+            ]}
+            value={reviewStyle}
+            onChange={setReviewStyle}
           />
         </Row>
         {homeLayout === "desk" && (

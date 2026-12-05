@@ -14,9 +14,14 @@ import { MathText } from "@/ui/MathText";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { MemoryCurve } from "./MemoryCurve";
 import { useSwipeCard } from "./useSwipeCard";
+import { CardBox } from "./CardBox";
+import { cardBoxSlot } from "@/lib/cardBox";
+import { useLookPrefs } from "@/stores/lookPrefs";
 
 /** 评完分甩出去的时长（与 design.css 的 ca-toss 一致）。 */
 const TOSS_MS = 320;
+/** 甩出去之前先批改：盖章 / 红笔圈出来，停这么久让人看清（与 design.css 的 ca-stamp-thump、ca-red-circle 一致）。 */
+const MARK_MS = 380;
 
 const GRADES: { rating: number; labelKey: string; key: string }[] = [
   { rating: 1, labelKey: "review.again", key: "1" },
@@ -122,6 +127,19 @@ export function ReviewSession({
   /** 评完分的这张正被甩向右边（做完的那摞），动画结束才换下一张。 */
   const [tossing, setTossing] = useState(false);
   const [showCurve, setShowCurve] = useState(false);
+  // 卡片盒样式：评完分卡片飞进对应的格子（flight 是相对卡片自身的位移），落下的那格亮一下。
+  const boxStyle = useLookPrefs((s) => s.reviewStyle) === "box";
+  const { data: boxCounts } = useQuery({
+    queryKey: qk.srs.cardBox(),
+    queryFn: () => ipc.srs.cardBox(),
+    enabled: boxStyle,
+  });
+  const boxRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [flight, setFlight] = useState<{ x: number; y: number } | null>(null);
+  const [landed, setLanded] = useState<number | null>(null);
+  /** 刚评的分：「重来」用红笔圈住答案，其余盖一个对应的章。 */
+  const [verdict, setVerdict] = useState<number | null>(null);
   // 手机上：翻面后左滑「重来」、右滑「良好」（困难 / 容易仍用按钮）。
   const swipe = useSwipeCard({
     enabled: revealed && !tossing,
@@ -160,14 +178,27 @@ export function ReviewSession({
         queryClient.invalidateQueries({ queryKey: qk.srs.conceptDue.all() }),
         queryClient.invalidateQueries({ queryKey: qk.weakConcepts() }),
         queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] }),
+        queryClient.invalidateQueries({ queryKey: qk.srs.cardBox() }),
       ]);
       // 不论评几分都往右甩：放到「做完的那摞」上。等级只看按钮，不看方向。
       haptic(rating === 1 ? "warning" : "tick");
+      const interval = card.preview_ms?.[rating - 1];
+      const slot = boxStyle && interval != null ? cardBoxSlot(interval) : null;
+      const target = slot != null ? fileTarget(slot) : null;
       if (!prefersReducedMotion()) {
+        setVerdict(rating);
+        await new Promise((resolve) => window.setTimeout(resolve, MARK_MS));
         playSound("flip");
-        setTossing(true);
+        if (target) setFlight(target);
+        else setTossing(true);
         await new Promise((resolve) => window.setTimeout(resolve, TOSS_MS));
       }
+      if (slot != null) {
+        setLanded(slot);
+        window.setTimeout(() => setLanded((current) => (current === slot ? null : current)), 700);
+      }
+      setFlight(null);
+      setVerdict(null);
       setTossing(false);
       setRevealed(false);
       selectedOptionsRef.current = [];
@@ -178,6 +209,19 @@ export function ReviewSession({
     } finally {
       gradingRef.current = false;
     }
+  }
+
+  /** 卡片中心到卡片盒某一格的位移（px），盒子不在屏上就不飞。 */
+  function fileTarget(slot: number): { x: number; y: number } | null {
+    const well = boxRef.current?.querySelector(`[data-slot="${slot}"] .ca-cardbox-well`);
+    const cardEl = cardRef.current;
+    if (!well || !cardEl) return null;
+    const to = well.getBoundingClientRect();
+    const from = cardEl.getBoundingClientRect();
+    return {
+      x: to.left + to.width / 2 - (from.left + from.width / 2),
+      y: to.top + to.height / 2 - (from.top + from.height / 2),
+    };
   }
 
   function selectOption(option: string) {
@@ -363,18 +407,30 @@ export function ReviewSession({
               ))}
             <div
               key={card.id}
-              // 一张纸卡：翻面时绕竖轴转一下，评完分甩向右边。
+              ref={cardRef}
+              // 一张纸卡：翻面时绕竖轴转一下，评完分甩向右边（卡片盒样式下飞进对应的格子）。
               className="ca-review-card ca-card-enter"
               data-revealed={revealed ? "" : undefined}
               data-tossing={tossing ? "" : undefined}
+              data-filing={flight ? "" : undefined}
               data-dragging={swipe.dx !== 0 ? "" : undefined}
+              data-ring={mistakes ? "" : undefined}
               style={
-                swipe.dx !== 0
-                  ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 18}deg)` }
-                  : undefined
+                flight
+                  ? ({ "--fly-x": `${flight.x}px`, "--fly-y": `${flight.y}px` } as React.CSSProperties)
+                  : swipe.dx !== 0
+                    ? { transform: `translateX(${swipe.dx}px) rotate(${swipe.dx / 18}deg)` }
+                    : undefined
               }
               {...swipe.handlers}
             >
+              {/* 错题模式：卡片左上角打孔、穿着活页环，和错题本那串卡一样。 */}
+              {mistakes && (
+                <>
+                  <span className="ca-ring-hole" aria-hidden="true" />
+                  <span className="ca-ring" aria-hidden="true" />
+                </>
+              )}
               {revealed && (
                 <>
                   <span className="ca-stamp left" style={{ opacity: swipe.leftStamp }} aria-hidden="true">
@@ -487,9 +543,26 @@ export function ReviewSession({
                         : t("review.answerIncorrect")}
                     </div>
                   )}
-                  <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-center">
+                  <div className="relative mt-4 border-t border-[var(--border-subtle)] pt-4 text-center">
+                    {/* 评了「困难 / 良好 / 容易」：在分隔线右端盖一个章，不压题目和答案。 */}
+                    {verdict != null && verdict > 1 && (
+                      <span className="ca-grade-stamp" data-grade={verdict} aria-hidden="true">
+                        {t(GRADES[verdict - 1].labelKey)}
+                      </span>
+                    )}
                     <div className="ca-reading whitespace-pre-wrap text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]">
+                      <span className="relative inline-block max-w-full">
                       {renderInlineMarkdown(card.back)}
+                      {/* 评了「重来」：红笔把答案圈起来，像老师批改时圈出要记的地方。 */}
+                      {verdict === 1 && (
+                        <svg className="ca-red-circle" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+                          <path
+                            d="M8 22 C 6 8, 40 2, 62 4 C 88 6, 98 14, 95 24 C 92 35, 55 39, 30 37 C 10 35, 2 28, 12 14"
+                            pathLength={100}
+                          />
+                        </svg>
+                      )}
+                      </span>
                     </div>
                     {card.source_ms != null && card.video_id && (
                       <button
@@ -570,6 +643,11 @@ export function ReviewSession({
           </div>
         </div>
       </div>
+      {boxStyle && boxCounts && (
+        <div className="ca-cardbox-dock">
+          <CardBox ref={boxRef} counts={boxCounts} landed={landed} />
+        </div>
+      )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

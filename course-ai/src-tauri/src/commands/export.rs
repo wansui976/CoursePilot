@@ -101,6 +101,8 @@ pub async fn cmd_export_notes(
             .flatten();
     let md = notes_markdown_for_export(content_markdown, stored)?;
     let md = crate::commands::note_images::inline_note_images(&state.db, &md).await?;
+    // 时间戳写成 coursepilot:// 链接：放进 Obsidian、Typora 里一点就跳回这一讲的那一秒。
+    let md = crate::deep_link::linkify_timestamps(&md, &video_id);
     let video = load_video(&state, &video_id).await?;
     let dir = export_dir(&video, &app)?;
     let path = dir.join("notes.md");
@@ -263,7 +265,10 @@ pub(crate) fn notes_print_html(title: &str, course: &str, body: &str) -> String 
     )
 }
 
-fn notes_markdown_for_export(current: Option<String>, stored: Option<String>) -> AppResult<String> {
+pub(crate) fn notes_markdown_for_export(
+    current: Option<String>,
+    stored: Option<String>,
+) -> AppResult<String> {
     let markdown = current.or(stored);
     markdown
         .filter(|value| !value.trim().is_empty())

@@ -7,6 +7,8 @@ import { Dashboard } from "./Dashboard";
 import { localDay } from "@/lib/studyStats";
 
 const {
+  obsidianConfig,
+  writeDailyLog,
   dailyTotals,
   courseTotals,
   continueLearning,
@@ -34,6 +36,8 @@ const {
   nextDueAt: vi.fn(),
   videoProgress: vi.fn(),
   masterySummary: vi.fn(),
+  obsidianConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
+  writeDailyLog: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -48,6 +52,7 @@ vi.mock("@/lib/ipc", () => ({
     courses: { list: listCourses },
     srs: { countDue, weakConcepts, dueByConcept, dueByCourse, review },
     feynman: { masterySummary },
+    obsidian: { getConfig: obsidianConfig, writeDailyLog },
   },
 }));
 
@@ -96,6 +101,16 @@ describe("Dashboard", () => {
       writable: true,
       value: 1024,
     });
+  });
+
+  it("开了 Obsidian 写入时可以把今天的学习记录写进日记", async () => {
+    obsidianConfig.mockResolvedValue({ enabled: true, write_enabled: true });
+    writeDailyLog.mockResolvedValue({ path: "2026-12-04.md", written: true });
+    renderDashboard();
+    fireEvent.click(await screen.findByRole("button", { name: /写进今天的日记/ }));
+    await waitFor(() => expect(writeDailyLog).toHaveBeenCalledWith(false));
+    expect(await screen.findByText(/已写进 Obsidian《2026-12-04.md》/)).toBeInTheDocument();
+    obsidianConfig.mockResolvedValue({ enabled: false, write_enabled: true });
   });
 
   it("shows weekly time and a 1-day streak from today's activity", async () => {
@@ -195,7 +210,7 @@ describe("Dashboard", () => {
     });
     expect(todayCell).toHaveAttribute("aria-current", "date");
     expect(todayCell).toHaveClass(
-      "rounded-[2px]",
+      "ca-heat-cell",
       "outline-2",
       "outline-[var(--text-strong)]",
       "focus-visible:ring-[var(--focus-ring)]",

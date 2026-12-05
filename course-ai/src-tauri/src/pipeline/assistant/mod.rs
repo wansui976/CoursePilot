@@ -21,11 +21,15 @@ use crate::db::Db;
 use crate::llm::agent::{parse_arguments, ToolBox, ToolExecutionStatus, ToolOutcome};
 use crate::llm::profiles::AiTask;
 use crate::llm::{ToolCall, ToolSpec};
+use crate::obsidian::{
+    format as obsidian_format, ObsidianError, ObsidianProvider, ObsidianService, PatchOp,
+    READ_DEFAULT_MAX_CHARS, WRITE_MAX_BYTES,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// 助手想让界面做的事。只读工具不产生这些；会改动的工具只产生这些、不落地。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -102,6 +106,21 @@ pub enum AssistantAction {
         front: String,
         back: String,
         at_ms: Option<i64>,
+    },
+    /// 提案：修改 Obsidian 笔记。正文在工具调用时已生成好，确认卡只展示预览；
+    /// 用户点了才由前端调 `cmd_obsidian_apply_edit`。`base_hash` 用来拒绝覆盖外部改动。
+    ProposeObsidianEdit {
+        path: String,
+        heading: Option<String>,
+        /// create | replace | append | prepend
+        operation: String,
+        content: String,
+        base_hash: Option<String>,
+        /// 服务器名（Local REST API / obsidian-mcp-server），确认卡上标出来源。
+        vault_name: String,
+        /// 改之前这一节的原文（新建时为 None），确认卡据此画「改前 / 改后」。
+        /// 太长时截断：只为让人看清改了什么，写入不依赖它（版本靠 base_hash）。
+        previous: Option<String>,
     },
 }
 
@@ -200,6 +219,8 @@ pub struct AssistantTools<'a> {
     /// 语义扩词、笔记生成这类工具内部的模型调用。生产环境为 None，按任务从 profile
     /// 配置解析；测试注入确定性的 Mock，避免真的发 HTTP。
     llm_override: Option<(std::sync::Arc<crate::llm::Provider>, String)>,
+    /// Obsidian 连接入口。工具调用时才真正建连；未配置时 5 个工具统一报「去设置启用」。
+    obsidian: Option<Arc<dyn ObsidianProvider>>,
 }
 
 impl<'a> AssistantTools<'a> {
@@ -209,7 +230,14 @@ impl<'a> AssistantTools<'a> {
             context,
             actions: Mutex::new(Vec::new()),
             llm_override: None,
+            obsidian: None,
         }
+    }
+
+    /// 注入 Obsidian 连接入口；测试可以传固定 mock，生产传 `ObsidianManager`。
+    pub fn with_obsidian(mut self, obsidian: Arc<dyn ObsidianProvider>) -> Self {
+        self.obsidian = Some(obsidian);
+        self
     }
 
     /// 工具内部模型调用的 provider 解析：测试注入优先，生产按任务路由到 profile 配置。
@@ -320,6 +348,10 @@ impl<'a> AssistantTools<'a> {
             AssistantAction::ProposeCreateCard {
                 video_id, front, ..
             } => Some(format!("card:{video_id}:{}", front.trim())),
+            AssistantAction::ProposeObsidianEdit { path, heading, .. } => Some(format!(
+                "obsidian:{path}:{}",
+                heading.as_deref().unwrap_or_default()
+            )),
             AssistantAction::OpenVideo { .. }
             | AssistantAction::SeekTo { .. }
             | AssistantAction::SetTheme { .. }
@@ -743,6 +775,234 @@ impl<'a> AssistantTools<'a> {
             cards.len()
         )))
     }
+
+    async fn obsidian_service(&self) -> Result<Arc<dyn ObsidianService>, ToolOutcome> {
+        let Some(provider) = &self.obsidian else {
+            return Err(ToolOutcome::failed(
+                "Obsidian 集成还没有启用。请让用户到「设置 → 知识库 / Obsidian」开启并测试连接",
+            ));
+        };
+        provider
+            .service(self.db)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))
+    }
+
+    /// 写入类提案在生成确认卡之前先过一遍设置：写入关着、或路径不在可写目录里，
+    /// 就直接告诉模型，不给用户一张点了必失败的确认卡（落地时 apply 还会再查一遍）。
+    async fn obsidian_write_allowed(&self, path: &str) -> Result<(), ToolOutcome> {
+        let config = crate::obsidian::load_config(self.db)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        if !config.write_enabled {
+            return Err(ToolOutcome::failed(
+                "用户在设置里关闭了「允许助手修改笔记」，不能写入 Obsidian。\
+                 可以把内容直接写在回答里，或请用户到「设置 → 知识库 / Obsidian」开启",
+            ));
+        }
+        let prefix = crate::obsidian::normalize_path_prefix(&config.write_path_prefix)
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        obsidian_format::ensure_within_prefix(path, prefix.as_deref())
+            .map_err(|error| ToolOutcome::failed(format!("{error}；请换一个路径")))
+    }
+
+    async fn obsidian_search(&self, args: ObsidianSearchArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let query = args.query.trim();
+        if query.is_empty() {
+            return Err(ToolOutcome::failed("搜索关键词不能为空"));
+        }
+        let service = self.obsidian_service().await?;
+        let limit = args.limit.unwrap_or(8).clamp(1, 20) as usize;
+        let hits = service
+            .search(query, args.path_prefix.as_deref(), limit)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        Ok(ToolOutcome::ok(obsidian_format::format_search_results(
+            &hits,
+        )))
+    }
+
+    async fn obsidian_read(&self, args: ObsidianReadArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let service = self.obsidian_service().await?;
+        let max_chars = args
+            .max_chars
+            .unwrap_or(READ_DEFAULT_MAX_CHARS)
+            .clamp(500, 40_000);
+        let doc = service
+            .read(&args.path)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        let text = obsidian_format::format_note_doc(&doc, args.heading.as_deref(), max_chars)
+            .map_err(ToolOutcome::failed)?;
+        Ok(ToolOutcome::ok(text))
+    }
+
+    async fn obsidian_list(&self, args: ObsidianListArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let service = self.obsidian_service().await?;
+        let entries = service
+            .list(args.dir.as_deref())
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        Ok(ToolOutcome::ok(obsidian_format::format_entries(&entries)))
+    }
+
+    /// 按设置里的路径模板拼新建笔记的路径：课程、这一讲取当前所在的位置。
+    async fn templated_note_path(&self, title: &str) -> Result<String, ToolOutcome> {
+        let config = crate::obsidian::load_config(self.db)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        let course = match &self.context.course_id {
+            Some(id) => sqlx::query_scalar::<_, String>("SELECT name FROM courses WHERE id=?")
+                .bind(id)
+                .fetch_optional(&self.db.pool)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        let lecture = match &self.context.video_id {
+            Some(id) => sqlx::query_scalar::<_, String>("SELECT title FROM videos WHERE id=?")
+                .bind(id)
+                .fetch_optional(&self.db.pool)
+                .await
+                .ok()
+                .flatten()
+                .map(|title| crate::export::display_title(&title))
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+        obsidian_format::render_note_path(
+            &config.note_path_template,
+            &[
+                ("course", course.as_str()),
+                ("lecture", lecture.as_str()),
+                ("title", title),
+                ("date", date.as_str()),
+            ],
+        )
+        .map_err(ToolOutcome::failed)
+    }
+
+    async fn obsidian_create(&self, args: ObsidianCreateArgs) -> Result<ToolOutcome, ToolOutcome> {
+        if args.content.trim().is_empty() {
+            return Err(ToolOutcome::failed("笔记正文不能为空"));
+        }
+        let path = match (
+            args.path.as_deref().map(str::trim),
+            args.title.as_deref().map(str::trim),
+        ) {
+            (Some(path), _) if !path.is_empty() => {
+                obsidian_format::validate_note_path(path).map_err(ToolOutcome::failed)?
+            }
+            (_, Some(title)) if !title.is_empty() => self.templated_note_path(title).await?,
+            _ => {
+                return Err(ToolOutcome::failed(
+                    "请给笔记一个 title（路径会按设置自动拼）",
+                ))
+            }
+        };
+        if args.content.len() > WRITE_MAX_BYTES {
+            return Err(ToolOutcome::failed(format!(
+                "正文有 {} KB，超过单次 {} KB 上限；请拆成更短的笔记",
+                args.content.len() / 1024,
+                WRITE_MAX_BYTES / 1024
+            )));
+        }
+        let service = self.obsidian_service().await?;
+        self.obsidian_write_allowed(&path).await?;
+        let capabilities = service.capabilities();
+        if !capabilities.create {
+            return Err(ToolOutcome::failed(
+                "当前 Obsidian MCP server 不支持新建笔记。请让用户在设置里换用推荐预设",
+            ));
+        }
+        match service.read(&path).await {
+            Ok(_) => {
+                return Err(ToolOutcome::failed(format!(
+                    "《{path}》已经存在。要修改内容请用 obsidian_update_section"
+                )))
+            }
+            Err(ObsidianError::NotFound(_)) => {}
+            Err(error) => return Err(ToolOutcome::failed(error.to_string())),
+        }
+        self.record(AssistantAction::ProposeObsidianEdit {
+            path: path.clone(),
+            heading: None,
+            operation: "create".into(),
+            content: args.content,
+            base_hash: None,
+            vault_name: capabilities.server,
+            previous: None,
+        })?;
+        Ok(ToolOutcome::ok(format!(
+            "已准备在 Obsidian 新建《{path}》。点击下方按钮确认后才会写入。"
+        )))
+    }
+
+    async fn obsidian_update_section(
+        &self,
+        args: ObsidianUpdateSectionArgs,
+    ) -> Result<ToolOutcome, ToolOutcome> {
+        let path = obsidian_format::validate_note_path(&args.path).map_err(ToolOutcome::failed)?;
+        let heading = args.heading.trim();
+        if heading.is_empty() {
+            return Err(ToolOutcome::failed("heading 不能为空"));
+        }
+        let operation = PatchOp::parse(&args.operation)
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        if args.content.trim().is_empty() {
+            return Err(ToolOutcome::failed("要写入的内容不能为空"));
+        }
+        if args.content.len() > WRITE_MAX_BYTES {
+            return Err(ToolOutcome::failed(format!(
+                "要写入的内容有 {} KB，超过单次 {} KB 上限",
+                args.content.len() / 1024,
+                WRITE_MAX_BYTES / 1024
+            )));
+        }
+        let service = self.obsidian_service().await?;
+        self.obsidian_write_allowed(&path).await?;
+        let capabilities = service.capabilities();
+        if !capabilities.update_section {
+            return Err(ToolOutcome::failed(
+                "当前 Obsidian MCP server 不支持按标题修改。请让用户在设置里换用推荐预设",
+            ));
+        }
+        let doc = service
+            .read(&path)
+            .await
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        let (section, line) =
+            obsidian_format::extract_section(&doc.content, heading).map_err(ToolOutcome::failed)?;
+        let base_hash = obsidian_format::sha256_hex(&doc.content);
+        self.record(AssistantAction::ProposeObsidianEdit {
+            path: path.clone(),
+            heading: Some(heading.to_string()),
+            operation: operation.as_mcp_operation().into(),
+            content: args.content,
+            base_hash: Some(base_hash),
+            vault_name: capabilities.server,
+            previous: Some(truncate_chars(&section, PREVIEW_MAX_CHARS)),
+        })?;
+        Ok(ToolOutcome::ok(format!(
+            "已准备{}《{}》的「{}」小节（第 {line} 行）。点击确认卡后才会写入；现在还没有修改文件。",
+            operation.label_zh(),
+            path,
+            heading
+        )))
+    }
+}
+
+/// 确认卡上「改前」最多带这么多字：够看清改了什么，又不把整篇长笔记塞进对话记录。
+const PREVIEW_MAX_CHARS: usize = 6_000;
+
+fn truncate_chars(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((cut, _)) => format!("{}\n…", &text[..cut]),
+        None => text.to_string(),
+    }
 }
 
 mod format;
@@ -1151,6 +1411,31 @@ impl AssistantTools<'_> {
                     "已提出导入到课程《{}》，等用户确认。还没有开始下载。",
                     course.name
                 )))
+            }
+
+            "obsidian_search" => {
+                let args: ObsidianSearchArgs = parse_arguments(call)?;
+                self.obsidian_search(args).await
+            }
+
+            "obsidian_read" => {
+                let args: ObsidianReadArgs = parse_arguments(call)?;
+                self.obsidian_read(args).await
+            }
+
+            "obsidian_list" => {
+                let args: ObsidianListArgs = parse_arguments(call)?;
+                self.obsidian_list(args).await
+            }
+
+            "obsidian_create" => {
+                let args: ObsidianCreateArgs = parse_arguments(call)?;
+                self.obsidian_create(args).await
+            }
+
+            "obsidian_update_section" => {
+                let args: ObsidianUpdateSectionArgs = parse_arguments(call)?;
+                self.obsidian_update_section(args).await
             }
 
             other => Err(ToolOutcome::failed(format!(

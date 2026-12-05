@@ -57,6 +57,8 @@ import { useHomeRoute } from "@/app/homeRoute";
 import { ShellContext, type KnowledgeReturnState, type Shell } from "@/app/shell";
 import { MAIN_VIEW_COMPONENTS } from "@/app/mainViews";
 import { useAndroidBack, useTransientDismissal } from "@/features/shell/systemBack";
+import { useDeepLinks } from "@/lib/deepLinks";
+import { useDailyLogSync } from "@/lib/useObsidian";
 import { CommandPalette } from "@/features/shell/CommandPalette";
 import { ShortcutHelp } from "@/features/shell/ShortcutHelp";
 import { useFocusTicker } from "@/features/shell/useFocusTicker";
@@ -268,6 +270,34 @@ export function Home() {
       else transitionToVideo(videoId, () => go({ view: "library", videoId }));
     });
   }
+
+  // coursepilot:// 链接（在 Obsidian 里点了笔记的时间戳）：切到那门课、打开那一讲、跳到那一秒。
+  // 视频已经删了就说一声，不要悄悄没反应。
+  // 开了「每天写进日记」：后台定时把今天的学习记录写进 Obsidian。
+  useDailyLogSync();
+  const [missingLink, setMissingLink] = useState(false);
+  useEffect(() => {
+    if (!missingLink) return;
+    const timer = window.setTimeout(() => setMissingLink(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [missingLink]);
+  useDeepLinks((target) => {
+    if (!target.course_id) {
+      setMissingLink(true);
+      return;
+    }
+    setMissingLink(false);
+    if (target.video_id === selectedVideoId) {
+      openVideoAt(target.video_id, target.ms);
+      return;
+    }
+    const courseId = target.course_id;
+    runAfterWorkspaceTransient(() => {
+      setKnowledgeReturn(null);
+      go({ view: "library", courseId });
+      usePlayer.getState().requestOpenAt(target.video_id, target.ms);
+    });
+  });
 
   // 复习卡「回看出处」：关掉仪表盘、切到卡所属课程，跨视频跳转由 pendingSeek 驱动。
   function reviewJump(card: DueCard) {
@@ -806,6 +836,14 @@ export function Home() {
           onOpenAt={openVideoAt}
           onGuide={(text) => useInlineAsk.getState().askAbout(text, null, "socratic")}
         />
+      )}
+      {missingLink && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--r-md)] bg-[var(--surface-panel)] px-3 py-2 text-[13px] text-[var(--text-strong)] shadow-[var(--shadow-pop)]"
+        >
+          {t("deepLink.missing")}
+        </div>
       )}
       {!isPhoneDevice && <CommandPalette nav={shellNav} />}
       {!isPhoneDevice && <ShortcutHelp />}

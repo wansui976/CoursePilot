@@ -79,3 +79,44 @@ export function bilibiliShare(value: string) {
   const title = input.match(/^【([^】\r\n]+)】/)?.[1]?.trim();
   return { url, startMs, title };
 }
+
+/**
+ * 需要「高级选项」（Cookie / Referer / userId）的链接：m3u8 直链，或小鹅通的地址。
+ * 只有这类链接会走带凭证的 HLS 下载器；别的网站填了也用不上，不必让人看见这几格。
+ */
+export function needsHlsCredentials(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return false;
+  }
+  if (url.pathname.toLowerCase().endsWith(".m3u8")) return true;
+  const host = url.hostname.toLowerCase();
+  return ["xiaoeknow.com", "xiaoe-tech.com", "xet.citv.cn", "xet.tech"].some(
+    (domain) => host === domain || host.endsWith(`.${domain}`),
+  );
+}
+
+/** 是不是 m3u8 直链。 */
+export function isM3u8Url(value: string) {
+  try {
+    return new URL(value.trim()).pathname.toLowerCase().endsWith(".m3u8");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 小鹅通的课程页 / 店铺页链接（不是 m3u8 直链）：这种链接导入不了，要按步骤从浏览器里拿直链。
+ * 视频 CDN 上的分片地址（.ts 等）不算课程页。
+ */
+export function isXiaoePageUrl(value: string) {
+  if (!needsHlsCredentials(value) || isM3u8Url(value)) return false;
+  try {
+    const path = new URL(value.trim()).pathname.toLowerCase();
+    return !/\.(ts|mp4|m4a|aac|key)$/.test(path);
+  } catch {
+    return false;
+  }
+}

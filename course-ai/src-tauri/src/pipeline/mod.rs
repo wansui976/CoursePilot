@@ -47,6 +47,7 @@ pub mod translate;
 pub mod volcengine_asr;
 pub mod volcengine_auc;
 pub mod whisper_cleanup;
+pub mod xiaoe;
 
 use crate::commands::courses::AppState;
 use crate::commands::videos::Video;

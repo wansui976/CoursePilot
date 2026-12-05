@@ -854,6 +854,51 @@ pub async fn add_manual_card(
     Ok(card_id)
 }
 
+/// 加一张卡，id 由调用方给（例如按题面算出来）：已有同 id 的就不加，返回是否新加。
+/// 从 Obsidian 反复导入同一篇笔记时靠它不出重复卡。
+pub async fn add_card_once(
+    db: &Db,
+    card_id: &str,
+    video_id: &str,
+    kind: &str,
+    front: &str,
+    back: &str,
+) -> AppResult<bool> {
+    let mut tx = db.begin_write().await?;
+    let course_id: Option<String> = sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+        .bind(video_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let inserted = sqlx::query(
+        "INSERT OR IGNORE INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)
+         VALUES (?,?,?,?,?,?,NULL,?)",
+    )
+    .bind(card_id)
+    .bind(video_id)
+    .bind(&course_id)
+    .bind(kind)
+    .bind(front)
+    .bind(back)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if inserted {
+        sqlx::query(
+            "INSERT OR IGNORE INTO card_schedule(card_id,due_at,ease,interval_days,reps,lapses,last_reviewed,stability,difficulty)
+             VALUES (?,?,0,0,0,0,NULL,0,0)",
+        )
+        .bind(card_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(inserted)
+}
+
 /// 到期待复习卡（跨课程），按到期时间升序。
 pub async fn due_cards(db: &Db, now: i64, limit: i64) -> AppResult<Vec<DueCard>> {
     let rows: Vec<DueCardRow> = sqlx::query_as(&format!(
@@ -918,6 +963,47 @@ pub async fn count_due(db: &Db, now: i64) -> AppResult<i64> {
     .bind(now)
     .fetch_one(&db.pool)
     .await?)
+}
+
+/// 卡片盒各格的卡数（复习的「卡片盒」样式）：按下次到期离现在多远分成五格——
+/// 今天（已到期或一天内）、明天（两天内）、一周内、一个月内、更久。回收站里的卡不算。
+pub const CARD_BOX_BOUNDS_MS: [i64; 4] = [DAY_MS, 2 * DAY_MS, 7 * DAY_MS, 30 * DAY_MS];
+
+pub async fn card_box_counts(db: &Db, now: i64) -> AppResult<Vec<i64>> {
+    let [d1, d2, d7, d30] = CARD_BOX_BOUNDS_MS;
+    let row: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT
+           COALESCE(SUM(CASE WHEN s.due_at - ? <= ? THEN 1 ELSE 0 END), 0),
+           COALESCE(SUM(CASE WHEN s.due_at - ? > ? AND s.due_at - ? <= ? THEN 1 ELSE 0 END), 0),
+           COALESCE(SUM(CASE WHEN s.due_at - ? > ? AND s.due_at - ? <= ? THEN 1 ELSE 0 END), 0),
+           COALESCE(SUM(CASE WHEN s.due_at - ? > ? AND s.due_at - ? <= ? THEN 1 ELSE 0 END), 0),
+           COALESCE(SUM(CASE WHEN s.due_at - ? > ? THEN 1 ELSE 0 END), 0)
+         FROM card_schedule s JOIN cards c ON c.id = s.card_id
+         LEFT JOIN videos v ON v.id = c.video_id
+         LEFT JOIN courses course ON course.id = COALESCE(v.course_id, c.course_id)
+         WHERE (c.video_id IS NULL OR (v.id IS NOT NULL AND v.deleted_at IS NULL))
+           AND (COALESCE(v.course_id, c.course_id) IS NULL
+                OR (course.id IS NOT NULL AND course.deleted_at IS NULL))",
+    )
+    .bind(now)
+    .bind(d1)
+    .bind(now)
+    .bind(d1)
+    .bind(now)
+    .bind(d2)
+    .bind(now)
+    .bind(d2)
+    .bind(now)
+    .bind(d7)
+    .bind(now)
+    .bind(d7)
+    .bind(now)
+    .bind(d30)
+    .bind(now)
+    .bind(d30)
+    .fetch_one(&db.pool)
+    .await?;
+    Ok(vec![row.0, row.1, row.2, row.3, row.4])
 }
 
 /// 每门课的到期待复习卡数（供仪表盘课程卡「待复习」徽章）。只含有到期卡的课程。
@@ -1076,6 +1162,11 @@ pub async fn cmd_generate_cards_for_concept(
 #[tauri::command]
 pub async fn cmd_due_cards(state: State<'_, AppState>, limit: i64) -> AppResult<Vec<DueCard>> {
     due_cards(&state.db, chrono::Utc::now().timestamp_millis(), limit).await
+}
+
+#[tauri::command]
+pub async fn cmd_card_box(state: State<'_, AppState>) -> AppResult<Vec<i64>> {
+    card_box_counts(&state.db, chrono::Utc::now().timestamp_millis()).await
 }
 
 #[tauri::command]
@@ -1668,6 +1759,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn card_box_counts_split_cards_by_next_due() {
+        let db = fresh_db().await;
+        let vid = seed_quiz(
+            &db,
+            r#"[{"stem":"Q1","answer":"A"},{"stem":"Q2","answer":"A"},{"stem":"Q3","answer":"A"}]"#,
+        )
+        .await;
+        generate_cards_from_quiz(&db, &vid).await.unwrap();
+        let now = chrono::Utc::now().timestamp_millis() + 1_000;
+        assert_eq!(
+            card_box_counts(&db, now).await.unwrap(),
+            vec![3, 0, 0, 0, 0]
+        );
+
+        for (stem, offset) in [("Q2", 36 * 3_600_000i64), ("Q3", 40 * DAY_MS)] {
+            sqlx::query("UPDATE card_schedule SET due_at=? WHERE card_id=?")
+                .bind(now + offset)
+                .bind(quiz_card_id(&vid, stem))
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            card_box_counts(&db, now).await.unwrap(),
+            vec![1, 1, 0, 0, 1]
+        );
+
+        sqlx::query("UPDATE videos SET deleted_at=1 WHERE id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            card_box_counts(&db, now).await.unwrap(),
+            vec![0, 0, 0, 0, 0]
+        );
+    }
+
+    #[tokio::test]
     async fn recycle_bin_cards_are_hidden_and_cannot_be_reviewed() {
         let db = fresh_db().await;
         let vid = seed_quiz(&db, r#"[{"stem":"Q","answer":"A"}]"#).await;
@@ -2239,5 +2369,31 @@ mod tests {
             previewed[3],
             "有历史的卡，预览同样要与实际排期一致"
         );
+    }
+
+    #[tokio::test]
+    async fn add_card_once_does_not_duplicate_and_schedules_new_cards() {
+        let db = fresh_db().await;
+        let vid = seed_quiz(&db, "[]").await;
+        assert!(add_card_once(&db, "o:abc", &vid, "obsidian", "问", "答")
+            .await
+            .unwrap());
+        assert!(
+            !add_card_once(&db, "o:abc", &vid, "obsidian", "问", "改过的答")
+                .await
+                .unwrap()
+        );
+        let (count, back): (i64, String) =
+            sqlx::query_as("SELECT COUNT(*), MAX(back) FROM cards WHERE id='o:abc'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!((count, back.as_str()), (1, "答"));
+        let scheduled: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM card_schedule WHERE card_id='o:abc'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(scheduled, 1);
     }
 }

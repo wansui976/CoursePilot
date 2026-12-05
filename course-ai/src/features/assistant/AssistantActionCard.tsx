@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Check,
+  ChevronRight,
   Download,
+  FileText,
   FolderPlus,
   Layers,
   NotebookPen,
@@ -24,7 +26,8 @@ import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { titleRepeatsUrl } from "@/lib/sourceUrl";
-import type { AssistantAction } from "@/lib/types";
+import type { AssistantAction, ObsidianUndo } from "@/lib/types";
+import { lineDiff, sectionAfter } from "@/lib/lineDiff";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
 
 /**
@@ -88,6 +91,9 @@ async function refreshAfter(action: Proposal, queryClient: QueryClient) {
       return;
     case "propose_create_note":
       // 笔记写入走 notesCoordinator 的事件订阅，不经过 query 缓存。
+      return;
+    case "propose_obsidian_edit":
+      // 外部 vault，应用里没有对应查询缓存。
       return;
     case "propose_create_card":
       await Promise.all([
@@ -197,6 +203,9 @@ async function importWithSubtitles(
   return loginWarning;
 }
 
+/** 已写进 Obsidian 的提案 → 撤销所需的信息。按提案对象记，卡片「已生效」后据此给「撤销」。 */
+const obsidianUndos = new WeakMap<object, ObsidianUndo>();
+
 async function execute(
   action: Proposal,
   importResume?: ImportResume,
@@ -222,6 +231,24 @@ async function execute(
       return;
     case "propose_create_note":
       await notesCoordinator.appendAnswer(action.video_id, action.markdown);
+      return;
+    case "propose_obsidian_edit":
+      try {
+        const result = await ipc.obsidian.applyEdit({
+          path: action.path,
+          operation: action.operation,
+          heading: action.heading ?? null,
+          content: action.content,
+          baseHash: action.base_hash ?? null,
+        });
+        if (result?.undo) obsidianUndos.set(action, result.undo);
+      } catch (error) {
+        const message = String(error);
+        if (message.includes("文件已被外部修改")) {
+          throw new StaleAssistantActionError(message);
+        }
+        throw error;
+      }
       return;
     case "propose_create_card":
       await ipc.srs.addCard(
@@ -386,6 +413,23 @@ function describe(
               })
             : i18n.t("assistantActions.cardVideo", { title: action.video_title }),
       };
+    case "propose_obsidian_edit": {
+      const operation = i18n.t(`assistantActions.obsidianOp.${action.operation}`, {
+        defaultValue: action.operation,
+      });
+      return {
+        primary: action.path,
+        secondary: action.heading
+          ? i18n.t("assistantActions.obsidianSection", {
+              operation,
+              heading: action.heading,
+            })
+          : operation,
+        context: i18n.t("assistantActions.obsidianVault", {
+          server: action.vault_name,
+        }),
+      };
+    }
   }
 }
 
@@ -430,11 +474,178 @@ const META: Record<
     titleKey: "assistantActions.cardTitle",
     confirmKey: "assistantActions.cardConfirm",
   },
+  propose_obsidian_edit: {
+    icon: <FileText className="h-3.5 w-3.5" />,
+    titleKey: "assistantActions.obsidianTitle",
+    confirmKey: "assistantActions.obsidianConfirm",
+  },
 };
 
 function formatMs(ms: number | null | undefined) {
   // 和进度条同一套写法：超过一小时写 hh:mm:ss。
   return formatClockMs(ms ?? 0);
+}
+
+/** Obsidian 确认卡的标题：操作和小节名直接写进标题，不再单独占一行。 */
+function obsidianTitle(action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>) {
+  if (action.operation === "create") {
+    return i18n.t("assistantActions.obsidianCreateTitle");
+  }
+  const heading = action.heading?.trim();
+  if (!heading) return i18n.t("assistantActions.obsidianTitle");
+  const key =
+    action.operation === "replace"
+      ? "obsidianReplaceTitle"
+      : action.operation === "append"
+        ? "obsidianAppendTitle"
+        : "obsidianPrependTitle";
+  return i18n.t(`assistantActions.${key}`, { heading });
+}
+
+/**
+ * 卡片里只留两行摘要：去掉 Markdown / 表格 / 图片语法后取前 140 字。
+ * 完整内容点确认后原样写入，不在卡片里铺开。
+ */
+function obsidianExcerpt(markdown: string, max = 140) {
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/\[(\d{1,3}:\d{2}(?::\d{2})?)\]/g, "$1")
+    .replace(/[|*_`~]/g, " ")
+    .replace(/-{3,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
+ * 写进 Obsidian 之后的「撤销」：把那一节换回改前的样子。写完之后笔记又被改过时后端会拒绝，
+ * 原因原样说出来（让用户去 Obsidian 里手动改回）。新建的笔记没有撤销。
+ */
+function ObsidianUndoButton({
+  action,
+}: {
+  action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>;
+}) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "running" | "undone">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const undo = obsidianUndos.get(action);
+  if (!undo) return null;
+  if (state === "undone") {
+    return <span className="ml-2 text-[var(--text-muted)]">{t("assistantActions.obsidianUndone")}</span>;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={state === "running"}
+        onClick={async () => {
+          setState("running");
+          setError(null);
+          try {
+            await ipc.obsidian.undoEdit(undo);
+            setState("undone");
+          } catch (e) {
+            setState("idle");
+            setError(displayActionError(e));
+          }
+        }}
+        className="ca-hit-expand ml-2 rounded-[var(--r-xs)] px-1 text-[var(--text-muted)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-strong)] disabled:opacity-50"
+      >
+        {state === "running" ? t("assistantActions.obsidianUndoing") : t("assistantActions.obsidianUndo")}
+      </button>
+      {error && (
+        <span role="alert" className="ml-2 text-[var(--status-err)]">
+          {error}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * 「看改动」：点开后按行列出这一节改前 / 改后（新建就是整篇新内容）。
+ * 加的行、删的行各带 + / − 记号和文字说明，颜色只是辅助。
+ */
+function ObsidianChanges({
+  action,
+}: {
+  action: Extract<AssistantAction, { kind: "propose_obsidian_edit" }>;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const lines = useMemo(
+    () =>
+      open
+        ? lineDiff(
+            action.previous ?? "",
+            sectionAfter(action.previous ?? "", action.operation, action.content),
+          )
+        : [],
+    [open, action.previous, action.operation, action.content],
+  );
+  const added = lines.filter((line) => line.kind === "add").length;
+  const removed = lines.filter((line) => line.kind === "del").length;
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="ca-hit-expand inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={`h-3 w-3 transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        {open ? t("assistantActions.obsidianHideChanges") : t("assistantActions.obsidianShowChanges")}
+        {open && (
+          <span className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-faint)]">
+            +{added} −{removed}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div
+          role="region"
+          aria-label={t("assistantActions.obsidianChangesLabel")}
+          className="mt-1.5 max-h-60 overflow-auto rounded-[var(--r-sm)] border border-[var(--border-faint)] bg-[var(--surface-panel)] py-1 font-[family-name:var(--font-mono)] text-[12px] leading-[18px]"
+        >
+          {lines.map((line, index) => (
+            <div
+              key={index}
+              className={`flex gap-2 whitespace-pre-wrap break-all px-2 ${
+                line.kind === "add"
+                  ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)]"
+                  : line.kind === "del"
+                    ? "bg-[var(--status-err-bg)] text-[var(--text-muted)] line-through decoration-[var(--status-err)]"
+                    : "text-[var(--text-muted)]"
+              }`}
+            >
+              <span
+                aria-label={
+                  line.kind === "add"
+                    ? t("assistantActions.diffAdded")
+                    : line.kind === "del"
+                      ? t("assistantActions.diffRemoved")
+                      : undefined
+                }
+                className="w-3 flex-none select-none text-center text-[var(--text-faint)]"
+              >
+                {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
+              </span>
+              <span className="min-w-0 flex-1">{line.text || " "}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -718,19 +929,44 @@ function ProposalGroup({
 
   if (chosen.length === 0) return null;
 
+  const first = actions[0];
+  const obsidianFirst = first.kind === "propose_obsidian_edit" ? first : null;
+  const obsidianCard = obsidianFirst !== null;
+  const obsidianTitleText =
+    obsidianFirst && !batch ? obsidianTitle(obsidianFirst) : title;
+  const excerpt =
+    obsidianFirst && !batch ? obsidianExcerpt(obsidianFirst.content) : null;
+
   return (
     <div
-      className={`rounded-xl border p-2.5 text-xs ${
-        meta.danger
-          ? "border-[var(--status-err)] bg-[var(--status-err-bg)]"
-          : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+      className={`text-xs ${
+        obsidianCard
+          ? "rounded-[var(--r-lg)] border border-[var(--border-faint)] bg-[var(--surface-card)] p-3 shadow-[var(--shadow-card)]"
+          : `rounded-xl border p-2.5 ${
+              meta.danger
+                ? "border-[var(--status-err)] bg-[var(--status-err-bg)]"
+                : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+            }`
       }`}
     >
-      <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-strong)]">
-        {meta.icon}
-        {title}
-        {batch && <span className="text-[var(--text-muted)]">{t("assistantActions.items", { count: chosen.length })}</span>}
-      </div>
+      {obsidianCard ? (
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <h4 className="font-[family-name:var(--font-display)] text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
+            {obsidianTitleText}
+          </h4>
+          {batch && (
+            <span className="font-[family-name:var(--font-app)] text-[11px] leading-4 text-[var(--text-faint)]">
+              {t("assistantActions.items", { count: chosen.length })}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-strong)]">
+          {meta.icon}
+          {title}
+          {batch && <span className="text-[var(--text-muted)]">{t("assistantActions.items", { count: chosen.length })}</span>}
+        </div>
+      )}
 
       <ul className={`mb-2 ${chosen[0]?.action.kind === "propose_create_card" ? "space-y-2" : "space-y-1"}`}>
         {chosen.map(({ action, i }) => {
@@ -752,7 +988,19 @@ function ProposalGroup({
             action.kind === "propose_rename" || action.kind === "propose_rename_course";
           return (
             <li key={i} className="flex items-start gap-1.5">
-              {action.kind === "propose_create_card" ? (
+              {action.kind === "propose_obsidian_edit" ? (
+                <div className="min-w-0 flex-1">
+                  <p className="break-all font-mono text-[12px] leading-[18px] text-[var(--text-strong)]">
+                    {action.path}
+                  </p>
+                  {excerpt && (
+                    <p className="mt-1 line-clamp-2 font-[family-name:var(--font-reading)] text-[13px] leading-5 text-[var(--text-muted)]">
+                      {excerpt}
+                    </p>
+                  )}
+                  {!batch && <ObsidianChanges action={action} />}
+                </div>
+              ) : action.kind === "propose_create_card" ? (
                 // 复习卡按卡片自己的读法排：先题面，再答案，出处垫底。改名那套「旧 → 新」的
                 // 上下顺序放在这里会变成先看答案再看题。
                 <div className="min-w-0 flex-1">
@@ -763,21 +1011,21 @@ function ProposalGroup({
                   )}
                 </div>
               ) : (
-              <div className="min-w-0 flex-1">
-                {context && (
-                  <p className="break-all text-[var(--text-muted)]">{context}</p>
-                )}
-                {shownSecondary && (
-                  <p
-                    className={`break-all text-[var(--text-muted)] ${struck ? "line-through" : ""}`}
-                  >
-                    {shownSecondary}
-                  </p>
-                )}
-                <p className="break-all text-[var(--text-strong)]">{shownPrimary}</p>
-              </div>
+                <div className="min-w-0 flex-1">
+                  {context && (
+                    <p className="break-all text-[var(--text-muted)]">{context}</p>
+                  )}
+                  {shownSecondary && (
+                    <p
+                      className={`break-all text-[var(--text-muted)] ${struck ? "line-through" : ""}`}
+                    >
+                      {shownSecondary}
+                    </p>
+                  )}
+                  <p className="break-all text-[var(--text-strong)]">{shownPrimary}</p>
+                </div>
               )}
-              {completed.has(i) && (
+              {(!obsidianCard || batch) && completed.has(i) && (
                 <span className="flex flex-none items-center gap-1 text-[var(--status-ok)]">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   {t("assistantActions.completed")}
@@ -822,6 +1070,7 @@ function ProposalGroup({
         >
           <Check className="h-3.5 w-3.5" />
           {t("assistantActions.applied")}
+          {obsidianFirst && !batch && <ObsidianUndoButton action={obsidianFirst} />}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
