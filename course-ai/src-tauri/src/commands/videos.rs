@@ -261,6 +261,9 @@ pub async fn add_local_video(
             .bind(course_id)
             .fetch_one(&mut *tx)
             .await?;
+    // 视频旁边有同名字幕（课.srt / 课.zh.vtt…）就记下来：处理时直接用它当文稿，不再语音识别。
+    // 字幕文件是用户的，删视频时不碰（只删 app_owned 的下载件）。
+    let sibling_subtitle = crate::pipeline::subtitle::find_sibling_subtitle(&file_path);
     let video = Video {
         id: id.clone(),
         course_id: course_id.to_string(),
@@ -274,8 +277,10 @@ pub async fn add_local_video(
         order_index,
         data_dir: data_dir.to_string_lossy().to_string(),
         processed_status: "pending".into(),
-        subtitle_path: None,
-        subtitle_lang: None,
+        subtitle_path: sibling_subtitle
+            .as_ref()
+            .map(|(path, _)| path.to_string_lossy().to_string()),
+        subtitle_lang: sibling_subtitle.and_then(|(_, lang)| lang),
         subtitle_autocorrect: None,
         subtitle_missing: None,
         bilibili_cid: None,
@@ -289,8 +294,9 @@ pub async fn add_local_video(
 
     sqlx::query(
         "INSERT INTO videos (id,course_id,title,source_type,source_uri,file_path,
-         duration_ms,width,height,order_index,data_dir,processed_status,created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+         duration_ms,width,height,order_index,data_dir,processed_status,subtitle_path,
+         subtitle_lang,created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(&video.id)
     .bind(&video.course_id)
@@ -304,6 +310,8 @@ pub async fn add_local_video(
     .bind(video.order_index)
     .bind(&video.data_dir)
     .bind(&video.processed_status)
+    .bind(&video.subtitle_path)
+    .bind(&video.subtitle_lang)
     .bind(video.created_at)
     .execute(&mut *tx)
     .await?;
