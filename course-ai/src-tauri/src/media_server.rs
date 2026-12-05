@@ -91,7 +91,7 @@ impl MediaServer {
 
 /// Host 头是不是本机地址（带不带端口都行）。没有 Host 头的 HTTP/1.0 请求也放行：
 /// 浏览器总会带 Host，没带的只可能是本机程序直接连过来的。
-fn host_is_loopback(host: Option<&str>) -> bool {
+pub(crate) fn host_is_loopback(host: Option<&str>) -> bool {
     let Some(host) = host else { return true };
     let name = if let Some(rest) = host.strip_prefix('[') {
         rest.split(']').next().unwrap_or("")

@@ -29,6 +29,9 @@ const { mockIpc } = vi.hoisted(() => ({
       updateTitle: vi.fn(),
       delete: vi.fn(),
     },
+    mcp: {
+      status: vi.fn(async () => ({ supported: false, enabled: false, running: false, url: null, token: null, tools: [], error: null })),
+    },
     pipeline: {
       process: vi.fn(),
       prioritize: vi.fn(async () => false),

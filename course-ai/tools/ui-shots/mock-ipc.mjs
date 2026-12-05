@@ -110,6 +110,17 @@ export function installMockIpc({ theme, safeArea }) {
     // 隐私模式等存储不可用：只是少了进度条，不影响截图。
   }
 
+  let mcpOn = false;
+  const mcpStatus = () => ({
+    supported: true,
+    enabled: mcpOn,
+    running: mcpOn,
+    url: mcpOn ? "http://127.0.0.1:47411/mcp" : null,
+    token: mcpOn ? "3f9c1e7a52d84b06a1c9e2f4b7d05a8c6e1f3b9d2a7c4e8f0b5d1a6c3e9f2b7d" : null,
+    tools: ["list_courses", "list_videos", "get_course_outline", "get_study_progress", "list_weak_concepts",
+      "list_due_reviews", "search_content", "get_transcript_around", "get_video_material", "list_mistakes", "list_clips"],
+    error: null,
+  });
   const pencilNotes = [
     { id: "p1", quote: "负梯度", note: "梯度指向增长最快的方向，所以取负号往下走。", created_at: now },
     { id: "p2", quote: "在谷底两侧来回震荡", note: "步长越过谷底，在两侧来回跳；小结：步长要和坡度匹配。", created_at: now },
@@ -952,6 +963,13 @@ export function installMockIpc({ theme, safeArea }) {
       }
       return null;
     },
+    // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
+    cmd_mcp_status: () => mcpStatus(),
+    cmd_mcp_set_enabled: ({ enabled }) => {
+      mcpOn = enabled;
+      return mcpStatus();
+    },
+    cmd_mcp_reset_token: () => mcpStatus(),
     cmd_has_secret: () => false,
     cmd_has_api_key: () => false,
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。

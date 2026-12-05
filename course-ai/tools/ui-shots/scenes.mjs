@@ -249,6 +249,22 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型 → 接入其他 AI 工具（MCP）：打开开关，看两段可复制的配置。
+    name: "settings-mcp",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: /大模型/ }).first().click();
+      const toggle = page.getByRole("switch", { name: "允许本机的 AI 工具读取课程资料" });
+      await toggle.scrollIntoViewIfNeeded();
+      await toggle.click();
+      const command = page.getByText(/claude mcp add/);
+      await command.waitFor();
+      await command.scrollIntoViewIfNeeded();
+      await shot();
+    },
+  },
+  {
     // 设置里选窗外天气的地点：搜「上海」出两个结果。
     name: "settings-weather",
     devices: ["desktop"],
