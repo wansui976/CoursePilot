@@ -31,6 +31,16 @@ impl AppState {
         }
     }
 
+    /// 登记一个任务（同 id 已有登记就顶掉它，旧任务收尾时不会误删新登记）。
+    /// 返回的登记离开作用域就注销：正常结束、报错、panic、任务被中止都一样。
+    pub fn register_task(&self, id: &str) -> TaskRegistration {
+        TaskRegistration {
+            state: self.clone(),
+            id: id.to_owned(),
+            cancel: self.register_cancel(id),
+        }
+    }
+
     /// Register a task only when its idempotency key is not already active.
     pub fn register_task_if_free(&self, id: &str) -> Option<TaskRegistration> {
         let cancel = self.register_cancel_if_free(id)?;
@@ -632,6 +642,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn replacing_registration_keeps_the_newer_task_registered() {
+        use std::sync::atomic::Ordering;
+        let state = AppState::new(fresh_db().await);
+
+        // 同 id 再登记（重新提取课件、重新翻译）：顶掉旧的，取消只落到新的上。
+        let old = state.register_task("slides:video-1");
+        let current = state.register_task("slides:video-1");
+        state.cancel("slides:video-1");
+        assert!(!old.cancel_token().load(Ordering::SeqCst));
+        assert!(current.cancel_token().load(Ordering::SeqCst));
+
+        // 旧任务收尾不能把新任务的登记删掉。
+        drop(old);
+        assert!(state.is_running("slides:video-1"));
+        drop(current);
+        assert!(!state.is_running("slides:video-1"));
+    }
+
+    #[tokio::test]
+    async fn aborted_task_releases_its_registration() {
+        // 「取消处理」直接中止整个任务：登记跟着任务一起释放，不会一直挡着下一次。
+        let state = AppState::new(fresh_db().await);
+        let registration = state.register_task_if_free("crop:video-1").unwrap();
+        let task = tokio::spawn(async move {
+            let _registration = registration;
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        assert!(state.is_running("crop:video-1"));
+        task.abort();
+        let _ = task.await;
+        assert!(!state.is_running("crop:video-1"));
+        assert!(state.register_task_if_free("crop:video-1").is_some());
+    }
+
+    #[tokio::test]
     async fn stale_request_cannot_unregister_new_cancel_flag() {
         use std::sync::atomic::Ordering;
         let state = AppState::new(fresh_db().await);
@@ -692,8 +738,32 @@ mod tests {
         let course = create_course(&db, "x".into(), "/tmp/x".into())
             .await
             .unwrap();
-        delete_course(&db, course.id).await.unwrap();
+        let online_notes_key = format!("bilibili_online_course_{}", course.id);
+        crate::commands::settings::set_setting(&db, &online_notes_key, "[]")
+            .await
+            .unwrap();
+
+        delete_course(&db, course.id.clone()).await.unwrap();
+
         assert_eq!(list_courses(&db).await.unwrap().len(), 0);
+        // 进回收站还能恢复：在线学习笔记要留着。
+        assert_eq!(
+            crate::commands::settings::get_setting(&db, &online_notes_key)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("[]"),
+        );
+        // 清空回收站、课程行真被删掉时才跟着删。
+        crate::commands::videos::purge_trash(&db, &[])
+            .await
+            .unwrap();
+        assert_eq!(
+            crate::commands::settings::get_setting(&db, &online_notes_key)
+                .await
+                .unwrap(),
+            None,
+        );
     }
 
     #[tokio::test]

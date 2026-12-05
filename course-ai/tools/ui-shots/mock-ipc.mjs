@@ -849,7 +849,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_capture_frame: ({ videoId, atMs }) => ({ id: 1, video_id: videoId, image_path: `/shots/${atMs}.jpg`, at_ms: atMs, created_at: now }),
     cmd_read_slide_image: ({ videoId }) => cover(videoId),
     cmd_capture_frame_image: ({ videoId }) => cover(videoId),
-    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、改错、简答。
+    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、填空、改错、简答。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
@@ -869,6 +869,12 @@ export function installMockIpc({ theme, safeArea }) {
               answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"],
               option_notes: ["对：直接缩小步长", "对：先大步后小步，后期稳定", "对：梯度估计更稳，抖动更小", "错：步长更大只会震荡得更厉害"],
               explanation: "依据：08:20 学习率与批量的讨论。", ref_ms: 500000,
+            },
+            {
+              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。",
+              answer: "η / eta / α | 学习率 / 步长",
+              explanation: "依据：03:00 更新公式。", ref_ms: 180000,
             },
             {
               type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,
@@ -953,6 +959,20 @@ export function installMockIpc({ theme, safeArea }) {
         if (stored !== undefined) return stored;
       } catch {
         // 存储不可用：走下面的默认值
+      }
+      // __shot-bili-online：B 站在线学习里存了两个视频，第一个带三条时间笔记。
+      if (key.startsWith("bilibili_online_course_") && localStorage.getItem("__shot-bili-online") === "1") {
+        return JSON.stringify([
+          {
+            url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "组合体三视图", startMs: 30000,
+            notes: [
+              { ms: 95000, text: "先找主视图的方向：反映形体特征最多的那一面。" },
+              { ms: 430000, text: "长对正、高平齐、宽相等，俯视图和左视图的宽要用 45° 线对齐。" },
+              { ms: 3725000, text: "虚线表示看不见的轮廓，别漏画。" },
+            ],
+          },
+          { url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", notes: [] },
+        ]);
       }
       // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
       if (key === "exam_plans") {

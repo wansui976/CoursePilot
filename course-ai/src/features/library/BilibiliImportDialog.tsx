@@ -32,10 +32,12 @@ const FIELD_LABEL = "mb-1 block text-xs text-[var(--text-muted)]";
 export function BilibiliImportDialog({
   courseId,
   onClose,
+  initialUrl = "",
   returnFocusRef,
 }: {
   courseId: string;
   onClose: () => void;
+  initialUrl?: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
@@ -46,7 +48,7 @@ export function BilibiliImportDialog({
       : null,
   );
   const [step, setStep] = useState<Step>("url");
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   // 小鹅通等防盗链站点：用户从浏览器复制的请求头与 HLS 解密用的 userId。
   const [cookie, setCookie] = useState("");

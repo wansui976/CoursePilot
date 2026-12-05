@@ -133,6 +133,52 @@ describe("QuizPanel", () => {
     expect(await screen.findByText(/共 1 题，答对 1 题/)).toBeInTheDocument();
   });
 
+  it("checks BiliLearn-style fill answers locally, including equivalent alternatives", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([{
+        type: "fill",
+        stem: "牛顿第二定律为 ____，单位制中质量用 ____ 表示。",
+        answer: "F=ma / F = ma | kg",
+      }]),
+    );
+    renderQuizPanel();
+
+    const first = await screen.findByRole("textbox", { name: "第 1 空" });
+    const submit = screen.getByRole("button", { name: "提交" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(first, { target: { value: "Ｆ＝ma" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "第 2 空" }), { target: { value: "伽利略" } });
+    fireEvent.click(submit);
+
+    expect(await screen.findByText("答对 1/2 空")).toBeInTheDocument();
+    expect(screen.getByText("部分正确")).toBeInTheDocument();
+    // 错的那空在旁边写出正确答案，答案区按空位分条列出。
+    expect(screen.getByText("→ kg")).toBeInTheDocument();
+    expect(screen.getByText("F=ma / F = ma")).toBeInTheDocument();
+    expect(first).toBeDisabled();
+  });
+
+  it("keeps a bare slash inside a fill answer", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([{ type: "fill", stem: "一半写作 ____", answer: "1/2" }]));
+    renderQuizPanel();
+    fireEvent.change(await screen.findByRole("textbox", { name: "填在这里" }), { target: { value: "1/2" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(await screen.findByText("答对 1/1 空")).toBeInTheDocument();
+  });
+
+  it("drops fill questions whose answer is not a blank string", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "fill", stem: "坏题 ____", answer: ["kg"] },
+        { type: "fill", stem: "单空 ____", answer: "kg" },
+      ]),
+    );
+    renderQuizPanel();
+
+    expect(await screen.findByRole("textbox", { name: "填在这里" })).toBeInTheDocument();
+    expect(screen.queryByText("坏题 ____")).not.toBeInTheDocument();
+  });
+
   it("peeking at the answer ends the question so it cannot be answered afterwards", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([{ type: "judge", stem: "地球是圆的", answer: true }]),

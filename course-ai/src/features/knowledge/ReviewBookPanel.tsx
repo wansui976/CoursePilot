@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, X } from "lucide-react";
-import { ipc, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
+import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
@@ -21,6 +21,116 @@ const generateKey = (courseId: string) => ["review-book-generate", courseId] as 
 function splitSections(markdown: string): string[] {
   return markdown.split(/\n(?=## )/);
 }
+
+/** 附录里的小标题：衬线字，后面一道发丝线拉到边（和课程知识页同一写法）。 */
+function AppendixHeading({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="mt-6 flex items-center gap-3 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--text-strong)]">
+      <span className="flex-none">{children}</span>
+      <span aria-hidden="true" className="h-px flex-1 bg-[var(--border-subtle)]" />
+    </h3>
+  );
+}
+
+/** 出自哪一章：小字淡色，跟在条目后面。 */
+function ChapterNote({ chapter }: { chapter: string }) {
+  return chapter ? <span className="ca-t-2xs text-[var(--text-faint)]">{chapter}</span> : null;
+}
+
+/** 全课程附录：总览、三轮复习安排、公式速查、术语表、记忆闪卡。各章写完后由后端统一汇总。 */
+function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: string) => string }) {
+  return (
+    <section aria-labelledby="review-appendix-title" className="@container scroll-mt-4 border-t border-[var(--border-subtle)] pt-6">
+      <p className="text-xs font-medium text-[var(--text-faint)]">{t("reviewBook.appendixLabel")}</p>
+      <h2 id="review-appendix-title" className="mt-1 text-lg font-semibold leading-snug text-[var(--text-strong)]">
+        {t("reviewBook.appendixTitle")}
+      </h2>
+      {appendix.overview && (
+        <p className="ca-reading mt-2 font-[family-name:var(--font-reading)] text-sm leading-7 text-[var(--text-normal)]">
+          {appendix.overview}
+        </p>
+      )}
+
+      {appendix.usage_guide.length > 0 && (
+        <>
+          <AppendixHeading>{t("reviewBook.usageGuide")}</AppendixHeading>
+          <ol className="mt-2 divide-y divide-[var(--border-faint)]">
+            {appendix.usage_guide.map((round, index) => (
+              <li key={round.name || index} className="flex items-baseline gap-3 py-2">
+                <span className="w-12 flex-none text-sm font-medium text-[var(--text-strong)]">{round.name}</span>
+                <span className="min-w-0 flex-1 text-sm leading-6 text-[var(--text-normal)]">{round.goal}</span>
+                {round.duration && (
+                  <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+                    {round.duration}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {appendix.formula_sheet.length > 0 && (
+        <>
+          <AppendixHeading>{t("reviewBook.formulaSheet")}</AppendixHeading>
+          <ul className="mt-2 divide-y divide-[var(--border-faint)]">
+            {appendix.formula_sheet.map((formula, index) => (
+              <li key={formula.latex || index} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-[var(--text-strong)]">{formula.name}</span>
+                  <ChapterNote chapter={formula.chapter} />
+                </div>
+                <div className="ca-reading">{renderMarkdown(`$$\n${formula.latex}\n$$`, NO_SEEK)}</div>
+                {formula.scene && <p className="text-xs leading-5 text-[var(--text-muted)]">{formula.scene}</p>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {appendix.glossary.length > 0 && (
+        <>
+          <AppendixHeading>{t("reviewBook.glossary")}</AppendixHeading>
+          <dl className="mt-2 divide-y divide-[var(--border-faint)]">
+            {appendix.glossary.map((entry, index) => (
+              <div key={entry.term || index} className="grid gap-x-4 gap-y-0.5 py-2 @md:grid-cols-[minmax(6rem,1fr)_3fr]">
+                <dt className="font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--text-strong)]">
+                  {entry.term}
+                </dt>
+                <dd className="text-sm leading-6 text-[var(--text-normal)]">
+                  {entry.definition} <ChapterNote chapter={entry.chapter} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+
+      {appendix.flash_cards.length > 0 && (
+        <>
+          <AppendixHeading>{t("reviewBook.flashCards")}</AppendixHeading>
+          <div className="mt-2 grid gap-2 @md:grid-cols-2">
+            {appendix.flash_cards.map((card, index) => (
+              <details
+                key={card.front || index}
+                className="group rounded-lg border border-[var(--border-subtle)] px-3 py-2 open:bg-[var(--surface-card-active)]"
+              >
+                <summary className="ca-touch-44 cursor-pointer list-none text-sm font-medium leading-6 text-[var(--text-strong)]">
+                  {card.front}
+                </summary>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-normal)]">{card.back}</p>
+                <div className="mt-1 text-right">
+                  <ChapterNote chapter={card.chapter} />
+                </div>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 
 /**
  * 课程知识页的「复习资料」：整门课的笔记按知识逻辑重排成的分章复习资料。
@@ -112,7 +222,7 @@ export function ReviewBookPanel({
   const staleCount = chapters.filter((chapter) => chapter.stale).length;
   const failedCount = chapters.filter((chapter) => chapter.error && !chapter.content_md).length;
   const unwritten = chapters.some((chapter) => !chapter.content_md);
-  const needsUpdate = Boolean(book?.outline_stale) || staleCount > 0 || failedCount > 0 || unwritten;
+  const needsUpdate = Boolean(book?.outline_stale) || Boolean(book?.appendix_stale) || staleCount > 0 || failedCount > 0 || unwritten;
 
   // 目录高亮：滚动时取「顶端已经越过」的最后一章。
   useEffect(() => {
@@ -181,9 +291,12 @@ export function ReviewBookPanel({
       : t("reviewBook.runningElsewhere")
     : progress.stage === "outline"
       ? t("reviewBook.outlining")
-      : t("reviewBook.writing", { done: progress.done, total: progress.total });
+      : progress.stage === "appendix"
+        ? t("reviewBook.appendixProgress")
+        : t("reviewBook.writing", { done: progress.done, total: progress.total });
   const progressPercent =
-    progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 8;
+    progress?.stage === "appendix" ? 94
+      : progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 88) + 8 : 8;
 
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1">
@@ -421,6 +534,17 @@ export function ReviewBookPanel({
                   </section>
                 );
               })}
+              {book?.appendix && <AppendixSection appendix={book.appendix} t={t} />}
+              {book?.appendix_error && !running && (
+                <p role="status" className="text-xs leading-5 text-[var(--status-warn)]">
+                  {t("reviewBook.appendixError", { error: book.appendix_error })}
+                </p>
+              )}
+              {book?.appendix_stale && !running && (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {t(book.appendix ? "reviewBook.appendixStale" : "reviewBook.appendixPending")}
+                </p>
+              )}
             </>
           )}
         </main>

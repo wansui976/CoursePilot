@@ -108,7 +108,7 @@ export function Modal({
         <Dialog.Overlay
           data-testid={overlayTestId}
           className={cn(
-            "ca-dialog-overlay fixed inset-0 z-50 flex justify-center bg-[rgb(13_16_15/0.42)] backdrop-blur-[2px]",
+            "ca-dialog-overlay fixed inset-0 z-50 flex justify-center bg-[var(--surface-scrim)] backdrop-blur-[2px]",
             sheet ? "items-end p-0" : "items-center p-4",
           )}
         >

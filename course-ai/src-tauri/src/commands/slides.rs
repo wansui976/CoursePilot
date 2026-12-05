@@ -215,10 +215,11 @@ pub async fn cmd_extract_slides(
     request_id: Option<String>,
 ) -> AppResult<usize> {
     // 没给 request_id 时用一个不会被取消的空标志，保持老调用方可用。
-    let cancel = match &request_id {
-        Some(id) => state.register_cancel(id),
-        None => std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    let registration = request_id.as_deref().map(|id| state.register_task(id));
+    let cancel = registration
+        .as_ref()
+        .map(|registration| registration.cancel_token())
+        .unwrap_or_default();
     let event_name = request_id
         .as_deref()
         .map(|id| format!("slides-extract:{id}"));
@@ -243,9 +244,7 @@ pub async fn cmd_extract_slides(
         &mut on_progress,
     )
     .await;
-    if let Some(id) = &request_id {
-        state.unregister_cancel(id, &cancel);
-    }
+    drop(registration);
     result
 }
 
@@ -500,10 +499,11 @@ pub async fn cmd_ocr_slides(
     request_id: Option<String>,
     force: Option<bool>,
 ) -> AppResult<OcrBatchOutcome> {
-    let cancel = match &request_id {
-        Some(id) => state.register_cancel(id),
-        None => std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    let registration = request_id.as_deref().map(|id| state.register_task(id));
+    let cancel = registration
+        .as_ref()
+        .map(|registration| registration.cancel_token())
+        .unwrap_or_default();
     let event_name = request_id.as_deref().map(|id| format!("slides-ocr:{id}"));
     let mut on_progress = |done: usize, total: usize| {
         if let Some(name) = &event_name {
@@ -518,9 +518,7 @@ pub async fn cmd_ocr_slides(
         &mut on_progress,
     )
     .await;
-    if let Some(id) = &request_id {
-        state.unregister_cancel(id, &cancel);
-    }
+    drop(registration);
     result
 }
 

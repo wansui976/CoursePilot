@@ -516,7 +516,17 @@
     "notWritten": "这一章还没写好。",
     "chapterFailed": "这一章没写成：{{error}}",
     "jumpToSource": "回看「{{title}}」{{time}}",
-    "busy": "这门课的复习资料正在生成"
+    "busy": "这门课的复习资料正在生成",
+    "appendixLabel": "附录",
+    "appendixTitle": "全课程附录",
+    "appendixProgress": "正在汇总全课程附录…",
+    "appendixError": "全课程附录生成失败：{{error}}",
+    "appendixStale": "章节有改动，点「更新」重新汇总附录。",
+    "appendixPending": "章节已完成，点击「更新」生成全课程附录。",
+    "usageGuide": "三轮复习指南",
+    "formulaSheet": "公式速查表",
+    "glossary": "专业术语表",
+    "flashCards": "记忆闪卡"
   },
   "concepts": {
     "title": "课程知识",
@@ -677,7 +687,7 @@
     "editHintDesktop": "悬停文稿可纠错",
     "srtExport": "SRT 字幕",
     "importSubtitle": "导入字幕",
-    "importSubtitleTitle": "导入 SRT / VTT 字幕文件作为文稿",
+    "importSubtitleTitle": "导入字幕文件（SRT / VTT / ASS）作为文稿",
     "importingSubtitle": "正在导入字幕…",
     "importSubtitleDone": "已导入 {{count}} 句字幕",
     "importSubtitleConfirmTitle": "用字幕文件替换文稿？",
@@ -833,7 +843,8 @@
       "multi": "多选",
       "judge": "判断",
       "correct": "找错改错",
-      "short": "简答"
+      "short": "简答",
+      "fill": "填空"
     },
     "legacySet": "最初的一套",
     "setPicker": "选择题目套",
@@ -847,7 +858,8 @@
     "grading": "批改中…",
     "placeholders": {
       "correct": "指出错在哪，并写出正确的说法",
-      "short": "写下你的回答"
+      "short": "写下你的回答",
+      "fill": "填在这里"
     },
     "verdict": {
       "correct": "答对了",
@@ -874,7 +886,9 @@
       "wrong": "答错",
       "skip": "看了答案"
     },
-    "explanationLabel": "解析"
+    "explanationLabel": "解析",
+    "blankLabel": "第 {{n}} 空",
+    "fillResult": "答对 {{correct}}/{{total}} 空"
   },
   "summary": {
     "expandTitle": "展开整体摘要",
@@ -2037,6 +2051,36 @@
     "downloadingBytes": "正在下载 {{size}}",
     "streamFailed": "连上网盘了，但没能拿到这个视频",
     "takenCount": "{{count}} 个已在课程里"
+  },
+  "bilibiliOnline": {
+    "title": "B 站在线学习",
+    "hint": "打开 B 站播放，回来记录播放时间和笔记。笔记保存在当前设备。",
+    "menuHint": "播放 B 站原片，保留分 P 链接和时间戳笔记",
+    "link": "B 站分享文案、视频长链接或 BV 号",
+    "linkHint": "暂不支持 b23.tv 短链自动展开。请先在浏览器打开短链，再复制 B 站视频页地址；也可以直接粘贴 BV 号。",
+    "name": "视频名称（选填）",
+    "saveVideo": "保存视频链接",
+    "saved": "已保存的视频",
+    "play": "打开 B 站",
+    "download": "下载并处理",
+    "time": "播放时间（分:秒或时:分:秒）",
+    "note": "笔记",
+    "saveNote": "保存笔记",
+    "loading": "正在读取在线笔记…",
+    "invalidLink": "请输入 B 站视频的完整地址或 BV 号。短链接请先在浏览器打开并复制视频页地址。",
+    "invalidTime": "请输入有效的播放时间，例如 07:10 或 01:02:03。",
+    "close": "关闭",
+    "playAt": "从 {{time}} 打开 B 站",
+    "edit": "编辑",
+    "editAt": "编辑 {{time}} 的笔记",
+    "saveEdit": "保存修改",
+    "delete": "删除",
+    "deleteAt": "删除 {{time}} 的笔记",
+    "removeVideo": "移除这个视频",
+    "remove": "移除",
+    "removeConfirm": "这个视频下的 {{count}} 条笔记会一起删掉。",
+    "cancel": "取消",
+    "cancelEdit": "取消编辑"
   },
   "bilibiliImport": {
     "title": "下载网络视频",

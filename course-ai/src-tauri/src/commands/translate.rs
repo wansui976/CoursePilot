@@ -25,7 +25,8 @@ pub async fn cmd_translate_transcript(
         .ok_or_else(|| {
             AppError::Config("尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into())
         })?;
-    let cancel = state.register_cancel(&request_id);
+    let registration = state.register_task(&request_id);
+    let cancel = registration.cancel_token();
     let event = format!("translate:{request_id}");
     let mut on_progress = |done: usize, total: usize| {
         let _ = app.emit(&event, TranslateEvent::Progress { done, total });
@@ -43,7 +44,7 @@ pub async fn cmd_translate_transcript(
         ),
     )
     .await;
-    state.unregister_cancel(&request_id, &cancel);
+    drop(registration);
     result
 }
 

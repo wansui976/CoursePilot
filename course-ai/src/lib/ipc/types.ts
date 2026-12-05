@@ -377,13 +377,31 @@ export interface ReviewBook {
   title: string | null;
   generated_at: number | null;
   chapters: ReviewChapter[];
+  appendix: ReviewAppendix | null;
+  appendix_stale: boolean;
+  appendix_generated_at: number | null;
+  appendix_error: string | null;
   /** 笔记小节有增减（加了视频等）：要重排目录才能把新内容放进来。 */
   outline_stale: boolean;
   videos_with_notes: number;
   videos_without_notes: string[];
 }
 
-export type ReviewProgress = { stage: "outline" } | { stage: "chapters"; done: number; total: number };
+export interface ReviewRound { name: string; goal: string; duration: string }
+export interface ReviewFormula { name: string; latex: string; scene: string; chapter: string }
+export interface ReviewGlossary { term: string; definition: string; chapter: string }
+export interface ReviewFlashCard { front: string; back: string; chapter: string }
+export interface ReviewAppendix {
+  overview: string;
+  usage_guide: ReviewRound[];
+  formula_sheet: ReviewFormula[];
+  glossary: ReviewGlossary[];
+  flash_cards: ReviewFlashCard[];
+}
+export type ReviewProgress =
+  | { stage: "outline" }
+  | { stage: "chapters"; done: number; total: number }
+  | { stage: "appendix" };
 
 export interface ReviewOutcome {
   written: number;

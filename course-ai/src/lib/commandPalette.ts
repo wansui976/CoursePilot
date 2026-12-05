@@ -117,14 +117,15 @@ export function parseTimeQuery(input: string): number | null {
     const seconds = c != null ? Number(a) * 3600 + Number(b) * 60 + Number(c) : Number(a) * 60 + Number(b);
     return seconds * 1000;
   }
-  const unitPattern = /(\d+(?:\.\d+)?)\s*(h|小时|时|m|min|分钟|分|s|sec|秒)/g;
+  // 长的单位写在前面：否则「5min」先配上「m」，剩下的「in」就让整句不算时间了。
+  const unitPattern = /(\d+(?:\.\d+)?)\s*(小时|时|hours?|hrs?|h|分钟|分|minutes?|mins?|m|秒|seconds?|secs?|s)/g;
   let total = 0;
   let consumed = "";
   let match: RegExpExecArray | null;
   while ((match = unitPattern.exec(text))) {
     const value = Number(match[1]);
     const unit = match[2];
-    if (unit === "h" || unit === "小时" || unit === "时") total += value * 3600;
+    if (unit.startsWith("h") || unit === "小时" || unit === "时") total += value * 3600;
     else if (unit.startsWith("m") || unit.startsWith("分")) total += value * 60;
     else total += value;
     consumed += match[0];

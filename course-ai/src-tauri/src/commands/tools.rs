@@ -647,22 +647,17 @@ pub async fn cmd_start_bilibili_favorite_probe(
         return Err(AppError::Config("收藏夹读取请求 ID 无效".into()));
     }
 
-    let Some(cancel) = state.register_cancel_if_free(&request_id) else {
+    // 登记离开作用域就注销：读 Cookie 出错提前返回、扫描报错、panic 都一样。
+    let Some(registration) = state.register_task_if_free(&request_id) else {
         return Err(AppError::Other("相同的收藏夹读取请求已经在运行".into()));
     };
+    let task_cancel = registration.cancel_token();
 
-    let cookies = match bilibili_cookie_header(&state.db).await {
-        Ok(cookies) => cookies,
-        Err(error) => {
-            state.unregister_cancel(&request_id, &cancel);
-            return Err(error);
-        }
-    };
+    let cookies = bilibili_cookie_header(&state.db).await?;
     let event_name = format!("bilibili-favorite-probe:{request_id}");
-    let task_state = state.inner().clone();
-    let task_cancel = cancel.clone();
 
     tauri::async_runtime::spawn(async move {
+        let _registration = registration;
         let progress_app = app.clone();
         let progress_event = event_name.clone();
         let cancel_for_scan = task_cancel.clone();
@@ -701,7 +696,6 @@ pub async fn cmd_start_bilibili_favorite_probe(
                 );
             }
         }
-        task_state.unregister_cancel(&request_id, &task_cancel);
     });
 
     Ok(())

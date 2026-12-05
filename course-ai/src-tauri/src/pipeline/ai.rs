@@ -444,6 +444,8 @@ pub enum QuizKind {
     Single,
     Multi,
     Judge,
+    /// 填空：answer 为按空位顺序排列的答案组，等价答案用 / 分隔。
+    Fill,
     /// 找错改错：题干是一段带一处错误的陈述，作答要指出错处并改正；answer 是改正后的说法。
     Correct,
     /// 简答：answer 是参考答案，key_points 是判分要点。
@@ -456,6 +458,7 @@ impl QuizKind {
             "single" => Some(Self::Single),
             "multi" | "multiple" => Some(Self::Multi),
             "judge" | "boolean" | "truefalse" | "true_false" => Some(Self::Judge),
+            "fill" | "blank" | "cloze" => Some(Self::Fill),
             "correct" | "fix" | "correction" | "error_correction" => Some(Self::Correct),
             "short" | "short_answer" | "open" => Some(Self::Short),
             _ => None,
@@ -499,6 +502,71 @@ pub enum QuizAnswer {
     Judge(bool),
     One(String),
     Many(Vec<String>),
+}
+
+/// 将填空答案归一为「空1等价答案 / 同义项 | 空2」。
+/// 支持字符串和嵌套数组；答案组数必须与题干空位数一致。
+///
+/// 等价答案只按**两边有空白**的「 / 」（或全角「／」）切：答案本身可以是 `1/2`、`km/h`。
+fn normalize_fill_answer(value: &serde_json::Value, blank_count: usize) -> Option<String> {
+    let groups: Vec<String> = match value {
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                serde_json::Value::Array(alternatives) => alternatives
+                    .iter()
+                    .filter_map(|one| one.as_str().map(str::trim))
+                    .filter(|one| !one.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                serde_json::Value::String(text) => text.trim().to_string(),
+                _ => String::new(),
+            })
+            .collect(),
+        serde_json::Value::String(text) => text
+            .replace(['；', ';', '\n', '\r', '｜'], "|")
+            .split('|')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(|part| part.replace('／', " / "))
+            .collect(),
+        _ => return None,
+    };
+    if groups.len() != blank_count || groups.iter().any(|group| group.trim().is_empty()) {
+        return None;
+    }
+    let groups: Vec<String> = groups
+        .into_iter()
+        .map(|group| {
+            split_fill_alternatives(&group)
+                .into_iter()
+                .filter(|alt| !alt.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        })
+        .collect();
+    if groups.iter().any(String::is_empty) {
+        return None;
+    }
+    Some(groups.join(" | "))
+}
+/// 按两边带空白的斜杠切出等价答案（前端 `fillGroups` 同一规则）。
+fn split_fill_alternatives(group: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let bytes = group.as_bytes();
+    for (i, c) in group.char_indices() {
+        let spaced = i > 0
+            && i + 1 < group.len()
+            && bytes[i - 1].is_ascii_whitespace()
+            && bytes[i + 1].is_ascii_whitespace();
+        if c == '/' && spaced {
+            out.push(group[start..i].trim());
+            start = i + 1;
+        }
+    }
+    out.push(group[start..].trim());
+    out
 }
 
 /// 判断题的答案模型经常写成中文/英文字面量而不是布尔。这些都认，其余的丢。
@@ -564,6 +632,21 @@ fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Optio
 
     let (options, answer) = match kind {
         QuizKind::Judge => (None, QuizAnswer::Judge(parse_judge_answer(answer_raw)?)),
+        // 填空题：题干里要有 1-3 个 ____ 空位，答案组数与空位数严格对应；不该带选项。
+        QuizKind::Fill => {
+            let blanks = stem.match_indices("____").count();
+            let has_options = raw
+                .get("options")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|options| !options.is_empty());
+            if !(1..=3).contains(&blanks) || has_options {
+                return None;
+            }
+            (
+                None,
+                QuizAnswer::One(normalize_fill_answer(answer_raw, blanks)?),
+            )
+        }
         QuizKind::Single | QuizKind::Multi => {
             let options = strict_string_list(raw.get("options")?)?;
             if options.len() < 2 || !has_unique_strings(&options) {
@@ -659,9 +742,11 @@ fn validate_quiz_for_generation(
     duration_ms: Option<i64>,
 ) -> AppResult<Vec<QuizQuestion>> {
     let (questions, total) = parse_and_validate_quiz(content, duration_ms)?;
-    if questions.len() < 3 || questions.len() * 2 < total {
+    // 不卡最少题数：提示词要模型「宁可少出不凑数」，用户也可能只要两道、讲稿也可能很短。
+    // 只看坏题是不是占了一半以上——那说明这一轮输出整体靠不住。
+    if questions.is_empty() || questions.len() * 2 < total {
         return Err(AppError::Pipeline(format!(
-            "出题结果未达到质量门槛：{}/{} 道有效题；至少需要 3 道有效题，且有效题比例不得低于 50%。已保留上一版题库",
+            "出题结果未达到质量门槛：{}/{} 道有效题；有效题比例不得低于 50%。已保留上一版题库",
             questions.len(),
             total
         )));
@@ -721,7 +806,7 @@ fn validate_chapter_drafts(
                 draft.title, draft.start_ms, draft.end_ms
             )));
         }
-        if duration_ms.is_some_and(|duration| draft.end_ms > duration) {
+        if duration_ms.is_some_and(|duration| draft.start_ms >= duration) {
             return Err(AppError::Pipeline(format!(
                 "章节「{}」超出视频时长，已保留上一版章节",
                 draft.title
@@ -729,12 +814,24 @@ fn validate_chapter_drafts(
         }
     }
 
+    // 模型常差一点：最后一章的结束取自讲稿时间、比实际时长多几百毫秒，或者上一章结束比下一章
+    // 开始晚一帧。这类小偏差就地修掉——结束截到视频时长、截到下一章开始；截完成了空区间
+    // （两章开始时间相同、整章套在别章里）才算真错。
+    if let Some(duration) = duration_ms {
+        for draft in &mut normalized {
+            draft.end_ms = draft.end_ms.min(duration);
+        }
+    }
     normalized.sort_by_key(|draft| draft.start_ms);
-    for pair in normalized.windows(2) {
-        if pair[1].start_ms < pair[0].end_ms {
+    for index in 1..normalized.len() {
+        let next_start = normalized[index].start_ms;
+        let previous = &mut normalized[index - 1];
+        previous.end_ms = previous.end_ms.min(next_start);
+        if previous.end_ms <= previous.start_ms {
             return Err(AppError::Pipeline(format!(
                 "章节「{}」与「{}」时间重叠，已保留上一版章节",
-                pair[0].title, pair[1].title
+                normalized[index - 1].title,
+                normalized[index].title
             )));
         }
     }
@@ -2299,7 +2396,31 @@ mod tests {
                 end_ms: 3_000,
             },
         ];
-        assert!(validate_chapter_drafts(&overlap, Some(4_000)).is_err());
+        // 小的重叠和略超时长就地修掉：上一章截到下一章开始，最后一章截到时长。
+        let fixed = validate_chapter_drafts(&overlap, Some(2_900)).unwrap();
+        assert_eq!(
+            fixed
+                .iter()
+                .map(|item| (item.start_ms, item.end_ms))
+                .collect::<Vec<_>>(),
+            vec![(0, 2_000), (2_000, 2_900)]
+        );
+        // 两章开头一样：截完是空区间，才算真错。
+        let same_start = vec![
+            ChapterDraft {
+                title: "A".into(),
+                summary: String::new(),
+                start_ms: 1_000,
+                end_ms: 2_000,
+            },
+            ChapterDraft {
+                title: "B".into(),
+                summary: String::new(),
+                start_ms: 1_000,
+                end_ms: 3_000,
+            },
+        ];
+        assert!(validate_chapter_drafts(&same_start, Some(4_000)).is_err());
 
         let invalid_range = vec![ChapterDraft {
             title: "反向时间".into(),
@@ -2312,8 +2433,8 @@ mod tests {
         let out_of_bounds = vec![ChapterDraft {
             title: "超出时长".into(),
             summary: String::new(),
-            start_ms: 3_000,
-            end_ms: 4_001,
+            start_ms: 4_000,
+            end_ms: 4_500,
         }];
         assert!(validate_chapter_drafts(&out_of_bounds, Some(4_000)).is_err());
 
@@ -2367,6 +2488,37 @@ mod tests {
         assert_eq!(questions[1].kind, QuizKind::Short);
         assert!(questions[1].options.is_none(), "简答题不带选项");
         assert!(questions[1].key_points.is_none());
+    }
+
+    #[test]
+    fn fill_questions_reuse_bililearn_answer_normalization_and_validation() {
+        let raw = r#"[
+            {"type":"fill","stem":"牛顿第二定律为 ____。","answer":["F=ma / F = ma"]},
+            {"type":"blank","stem":"第一空 ____，第二空 ____。","answer":[["速度","v"],["加速度","a"]]},
+            {"type":"cloze","stem":"三个空 ____ ____ ____","answer":"甲；乙；丙"},
+            {"type":"fill","stem":"两个空 ____ ____","answer":"只有一个答案组"},
+            {"type":"fill","stem":"没有空位","answer":"答案"},
+            {"type":"fill","stem":"选项不应存在 ____","options":["A","B"],"answer":"A"}
+        ]"#;
+        let questions = validate_quiz(raw).unwrap();
+        assert_eq!(questions.len(), 3);
+        assert!(questions.iter().all(|q| q.kind == QuizKind::Fill));
+        assert!(questions.iter().all(|q| q.options.is_none()));
+        let serialized = serde_json::to_value(&questions).unwrap();
+        assert_eq!(serialized[0]["answer"], "F=ma / F = ma");
+        assert_eq!(serialized[1]["answer"], "速度 / v | 加速度 / a");
+        assert_eq!(serialized[2]["answer"], "甲 | 乙 | 丙");
+    }
+
+    #[test]
+    fn fill_answers_may_contain_a_bare_slash() {
+        let raw = r#"[
+            {"type":"fill","stem":"一半写作 ____。","answer":[["1/2"]]},
+            {"type":"fill","stem":"速度单位 ____，路程单位 ____。","answer":"km/h / 千米每小时 | km／千米"}
+        ]"#;
+        let serialized = serde_json::to_value(validate_quiz(raw).unwrap()).unwrap();
+        assert_eq!(serialized[0]["answer"], "1/2");
+        assert_eq!(serialized[1]["answer"], "km/h / 千米每小时 | km / 千米");
     }
 
     #[test]
@@ -2438,15 +2590,18 @@ mod tests {
     }
 
     #[test]
-    fn generated_quiz_requires_minimum_count_and_valid_ratio() {
+    fn generated_quiz_requires_a_valid_ratio_but_no_minimum_count() {
         let three_valid = r#"[{"type":"judge","stem":"a","answer":true},
                               {"type":"judge","stem":"b","answer":false},
                               {"type":"judge","stem":"c","answer":true}]"#;
         assert!(validate_quiz_for_generation(three_valid, None).is_ok());
+        // 只要两道、讲稿很短：少但都有效，照收。
         assert!(validate_quiz_for_generation(
             r#"[{"type":"judge","stem":"a","answer":true},{"type":"judge","stem":"b","answer":false}]"#,
             None
-        ).is_err());
+        )
+        .is_ok());
+        assert!(validate_quiz_for_generation("[{}]", None).is_err());
         let too_many_dropped = r#"[{"type":"judge","stem":"a","answer":true},
                                    {"type":"judge","stem":"b","answer":false},
                                    {"type":"judge","stem":"c","answer":true},{},{},{},{}]"#;
@@ -2539,9 +2694,9 @@ mod tests {
         }];
         store_chapters(&db, &vid, &old).await.unwrap();
         let invalid = vec![ChapterDraft {
-            title: "超出视频时长".into(),
+            title: "整章都在视频之后".into(),
             summary: String::new(),
-            start_ms: 1_000,
+            start_ms: 5_000,
             end_ms: 6_000,
         }];
         assert!(store_chapters(&db, &vid, &invalid).await.is_err());
@@ -2784,7 +2939,8 @@ mod tests {
             .unwrap();
 
         let invalid = Provider::Mock {
-            canned: r#"[{"type":"judge","stem":"新题但数量不足","answer":true}]"#.into(),
+            // 一道好题、两道坏题：坏题过半，整轮输出靠不住。
+            canned: r#"[{"type":"judge","stem":"新题","answer":true},{},{"stem":"缺答案"}]"#.into(),
         };
         assert!(generate_quiz(&db, &invalid, "m", &vid, None).await.is_err());
 

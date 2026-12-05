@@ -518,7 +518,17 @@
     "notWritten": "This chapter has not been written yet.",
     "chapterFailed": "This chapter failed: {{error}}",
     "jumpToSource": "Watch “{{title}}” at {{time}}",
-    "busy": "This course's review book is already being built"
+    "busy": "This course's review book is already being built",
+    "appendixLabel": "Appendix",
+    "appendixTitle": "Course-wide appendix",
+    "appendixProgress": "Compiling course-wide appendix…",
+    "appendixError": "Could not generate course-wide appendix: {{error}}",
+    "appendixStale": "Chapters changed. Press Update to rebuild the appendix.",
+    "appendixPending": "Chapters are ready. Select Update to generate the course-wide appendix.",
+    "usageGuide": "Three-round study guide",
+    "formulaSheet": "Formula sheet",
+    "glossary": "Glossary",
+    "flashCards": "Flashcards"
   },
   "concepts": {
     "title": "Course Knowledge",
@@ -679,7 +689,7 @@
     "editHintDesktop": "Hover to correct",
     "srtExport": "SRT Subtitles",
     "importSubtitle": "Import subtitles",
-    "importSubtitleTitle": "Import an SRT / VTT subtitle file as the transcript",
+    "importSubtitleTitle": "Import a subtitle file (SRT / VTT / ASS) as the transcript",
     "importingSubtitle": "Importing subtitles…",
     "importSubtitleDone": "Imported {{count}} subtitle lines",
     "importSubtitleConfirmTitle": "Replace the transcript with a subtitle file?",
@@ -837,7 +847,8 @@
       "multi": "Multiple",
       "judge": "True/False",
       "correct": "Fix the error",
-      "short": "Short answer"
+      "short": "Short answer",
+      "fill": "Fill in"
     },
     "legacySet": "First set",
     "setPicker": "Choose a question set",
@@ -851,7 +862,8 @@
     "grading": "Grading…",
     "placeholders": {
       "correct": "Say what is wrong and write the correct statement",
-      "short": "Write your answer"
+      "short": "Write your answer",
+      "fill": "Your answer"
     },
     "verdict": {
       "correct": "Correct",
@@ -878,7 +890,9 @@
       "wrong": "Wrong",
       "skip": "Answer viewed"
     },
-    "explanationLabel": "Why"
+    "explanationLabel": "Why",
+    "blankLabel": "Blank {{n}}",
+    "fillResult": "{{correct}}/{{total}} blanks correct"
   },
   "summary": {
     "expandTitle": "Expand summary",
@@ -2042,6 +2056,36 @@
     "downloadingBytes": "Downloading {{size}}",
     "streamFailed": "Connected to the drive, but couldn't get this video",
     "takenCount": "{{count}} already in this course"
+  },
+  "bilibiliOnline": {
+    "title": "Study on Bilibili",
+    "hint": "Play on Bilibili, then return here to save playback timestamps and notes on this device.",
+    "menuHint": "Watch on Bilibili and save episode links and timestamped notes",
+    "link": "Bilibili share text, video URL, or BV ID",
+    "linkHint": "b23.tv short links are not expanded automatically yet. Open the link in a browser and paste the resulting video page URL, or paste the BV ID.",
+    "name": "Video name (optional)",
+    "saveVideo": "Save video link",
+    "saved": "Saved videos",
+    "play": "Open Bilibili",
+    "download": "Download and process",
+    "time": "Playback time (mm:ss or hh:mm:ss)",
+    "note": "Note",
+    "saveNote": "Save note",
+    "loading": "Loading online study notes…",
+    "invalidLink": "Enter a full Bilibili video URL or BV ID. For a short link, open it first and copy the video page address.",
+    "invalidTime": "Enter a valid playback time, such as 07:10 or 01:02:03.",
+    "close": "Close",
+    "playAt": "Open Bilibili at {{time}}",
+    "edit": "Edit",
+    "editAt": "Edit note at {{time}}",
+    "saveEdit": "Save changes",
+    "delete": "Delete",
+    "deleteAt": "Delete the note at {{time}}",
+    "removeVideo": "Remove this video",
+    "remove": "Remove",
+    "removeConfirm": "Its {{count}} notes will be deleted too.",
+    "cancel": "Cancel",
+    "cancelEdit": "Cancel editing"
   },
   "bilibiliImport": {
     "title": "Download Online Video",

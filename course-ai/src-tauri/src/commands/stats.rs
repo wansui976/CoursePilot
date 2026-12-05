@@ -145,25 +145,38 @@ pub struct ContinueRow {
     pub last_ts: i64,
 }
 
-/// 每门课最近一次观看的视频（按最近学习倒序）。
-/// 用 study_events 的 watch 事件定位「上次看到哪」；最近视频已删除则该课不出现在列表里。
-/// SQLite：GROUP BY 内恰有一个 MAX(ts) 时，同选的 video_id 取自该最大行。
+/// 每门课最近一次有效学习的视频（按最近学习倒序）。
+/// 合并观看事件与已保存播放进度；排除已删除课程及视频。
+/// 同一时刻按视频 ID 稳定排序，避免续学入口随机跳转。
 pub async fn continue_rows(db: &Db) -> AppResult<Vec<ContinueRow>> {
     Ok(sqlx::query_as(
-        "SELECT e.course_id AS course_id,
-                c.name       AS course_name,
-                e.video_id   AS video_id,
-                v.title      AS video_title,
-                e.last_ts    AS last_ts
-         FROM (
-             SELECT course_id, video_id, CAST(MAX(ts) AS INTEGER) AS last_ts
-             FROM study_events
-             WHERE kind='watch' AND course_id IS NOT NULL AND video_id IS NOT NULL
-             GROUP BY course_id
-         ) e
-         JOIN videos  v ON v.id = e.video_id AND v.deleted_at IS NULL
-         JOIN courses c ON c.id = e.course_id
-         ORDER BY e.last_ts DESC",
+        "WITH activity AS (
+             SELECT v.course_id, v.id AS video_id, e.ts AS last_ts
+             FROM study_events e
+             JOIN videos v ON v.id=e.video_id AND v.deleted_at IS NULL
+             JOIN courses c ON c.id=v.course_id AND c.deleted_at IS NULL
+             WHERE e.kind='watch' AND e.duration_ms>0
+             UNION ALL
+             SELECT v.course_id, v.id AS video_id, p.updated_at AS last_ts
+             FROM video_progress p
+             JOIN videos v ON v.id=p.video_id AND v.deleted_at IS NULL
+             JOIN courses c ON c.id=v.course_id AND c.deleted_at IS NULL
+             WHERE p.position_ms>0
+         ), latest AS (
+             SELECT course_id, video_id, MAX(last_ts) AS last_ts
+             FROM activity GROUP BY course_id, video_id
+         ), ranked AS (
+             SELECT course_id, video_id, last_ts,
+                    ROW_NUMBER() OVER (PARTITION BY course_id ORDER BY last_ts DESC, video_id ASC) AS rn
+             FROM latest
+         )
+         SELECT r.course_id, c.name AS course_name, r.video_id,
+                v.title AS video_title, r.last_ts
+         FROM ranked r
+         JOIN videos v ON v.id=r.video_id
+         JOIN courses c ON c.id=r.course_id
+         WHERE r.rn=1
+         ORDER BY r.last_ts DESC, r.course_id ASC",
     )
     .fetch_all(&db.pool)
     .await?)
@@ -259,7 +272,8 @@ pub async fn video_progress(db: &Db) -> AppResult<Vec<VideoProgress>> {
     Ok(sqlx::query_as(
         "SELECT p.video_id, p.position_ms, p.duration_ms, v.course_id, p.updated_at
          FROM video_progress p JOIN videos v ON v.id = p.video_id
-         WHERE v.deleted_at IS NULL",
+         JOIN courses c ON c.id = v.course_id
+         WHERE v.deleted_at IS NULL AND c.deleted_at IS NULL",
     )
     .fetch_all(&db.pool)
     .await?)
@@ -283,7 +297,7 @@ pub async fn cmd_video_progress(state: State<'_, AppState>) -> AppResult<Vec<Vid
 /// 所有未删除视频的 (course_id, video_id)。供仪表盘按课程算完成度（完成度的分母）。
 pub async fn course_video_ids(db: &Db) -> AppResult<Vec<(String, String)>> {
     Ok(
-        sqlx::query_as("SELECT course_id, id FROM videos WHERE deleted_at IS NULL")
+        sqlx::query_as("SELECT v.course_id, v.id FROM videos v JOIN courses c ON c.id=v.course_id WHERE v.deleted_at IS NULL AND c.deleted_at IS NULL")
             .fetch_all(&db.pool)
             .await?,
     )
@@ -597,6 +611,49 @@ mod tests {
             .unwrap();
 
         assert!(continue_rows(&db).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn continue_rows_falls_back_to_previous_live_lesson() {
+        let db = fresh_db().await;
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
+        let earlier = seed_video_titled(&db, &course.id, "第一讲").await;
+        let later = seed_video_titled(&db, &course.id, "第二讲").await;
+        insert_watch_at(&db, &course.id, &earlier, 1000, 500).await;
+        insert_watch_at(&db, &course.id, &later, 2000, 500).await;
+        sqlx::query("UPDATE videos SET deleted_at=1 WHERE id=?")
+            .bind(&later)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let rows = continue_rows(&db).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].video_id, earlier);
+    }
+
+    #[tokio::test]
+    async fn continue_rows_uses_saved_progress_and_excludes_deleted_courses() {
+        let db = fresh_db().await;
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
+        let vid = seed_video(&db, &course.id).await;
+        save_video_progress(&db, &vid, 500, Some(1000))
+            .await
+            .unwrap();
+        let rows = continue_rows(&db).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].video_id, vid);
+        sqlx::query("UPDATE courses SET deleted_at=1 WHERE id=?")
+            .bind(&course.id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert!(continue_rows(&db).await.unwrap().is_empty());
+        assert!(video_progress(&db).await.unwrap().is_empty());
+        assert!(course_video_ids(&db).await.unwrap().is_empty());
     }
 
     #[tokio::test]

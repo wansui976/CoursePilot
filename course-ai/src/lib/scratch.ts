@@ -24,8 +24,8 @@ export function parseScratch(body: string): Scratch {
   for (const raw of body.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
-    // 模型有时自己编号（「1.」「①」「(1)」），界面统一编号，去掉它的。
-    const text = line.replace(/^(?:\d+[.、)]|[①-⑳]|\(\d+\))\s*/, "");
+    // 模型有时自己编号（「1.」「①」「(1)」），界面统一编号，去掉它的。「3.14」这种小数不是编号。
+    const text = line.replace(/^(?:\d+[.、)](?!\d)|[①-⑳]|\(\d+\))\s*/, "");
     const answerMatch = text.match(ANSWER_RE);
     if (answerMatch) {
       answer = text.slice(answerMatch[0].length);

@@ -62,6 +62,10 @@ describe("parseTimeQuery", () => {
     expect(parseTimeQuery("5分")).toBe(300_000);
     expect(parseTimeQuery("1小时2分")).toBe(3_720_000);
     expect(parseTimeQuery("1h 30m")).toBe(5_400_000);
+    expect(parseTimeQuery("5min")).toBe(300_000);
+    expect(parseTimeQuery("90sec")).toBe(90_000);
+    expect(parseTimeQuery("2 hours 5 minutes")).toBe(7_500_000);
+    expect(parseTimeQuery("10分钟")).toBe(600_000);
   });
 
   it("rejects things that are not times", () => {

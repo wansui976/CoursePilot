@@ -51,19 +51,15 @@ pub async fn cmd_analyze_course_concepts(
     request_id: String,
 ) -> AppResult<()> {
     // 首次 await 前登记取消标志：前端提交后立即显示「取消」，配置读取期间也应可取消。
-    let cancel = state.register_cancel(&request_id);
+    // 登记离开作用域就注销：配置出错提前返回、分析报错、panic 都一样。
+    let registration = state.register_task(&request_id);
+    let cancel = registration.cancel_token();
     // provider 解析放在返回前：配置错误（未配 Profile 等）能立刻通过命令返回值报给前端。
-    let (provider, chat_model) = match concepts_provider(&state).await {
-        Ok(pair) => pair,
-        Err(error) => {
-            state.unregister_cancel(&request_id, &cancel);
-            return Err(error);
-        }
-    };
+    let (provider, chat_model) = concepts_provider(&state).await?;
     let db = state.db.clone();
-    let task_state = state.inner().clone();
 
     tauri::async_runtime::spawn(async move {
+        let _registration = registration;
         let event_name = format!("concept-analyze:{request_id}");
         let mut on_progress = |progress: AnalyzeProgress| {
             let _ = app.emit(
@@ -101,7 +97,6 @@ pub async fn cmd_analyze_course_concepts(
                 );
             }
         }
-        task_state.unregister_cancel(&request_id, &cancel);
     });
     Ok(())
 }
@@ -161,19 +156,15 @@ pub async fn cmd_course_knowledge_chat_stream(
     request_id: String,
 ) -> AppResult<()> {
     // 首次 await 前登记取消标志：前端提交后立即显示「停止」，配置读取期间也应可取消。
-    let cancel = state.register_cancel(&request_id);
+    // 登记离开作用域就注销：配置出错提前返回、分析报错、panic 都一样。
+    let registration = state.register_task(&request_id);
+    let cancel = registration.cancel_token();
     // provider 解析放在返回前：配置错误（未配 Profile 等）能立刻通过命令返回值报给前端。
-    let (provider, chat_model) = match concepts_provider(&state).await {
-        Ok(pair) => pair,
-        Err(error) => {
-            state.unregister_cancel(&request_id, &cancel);
-            return Err(error);
-        }
-    };
+    let (provider, chat_model) = concepts_provider(&state).await?;
     let db = state.db.clone();
-    let task_state = state.inner().clone();
 
     tauri::async_runtime::spawn(async move {
+        let _registration = registration;
         let event_name = format!("course-chat:{request_id}");
         let mut on_event = |event| {
             let _ = app.emit(&event_name, event);
@@ -198,7 +189,6 @@ pub async fn cmd_course_knowledge_chat_stream(
                 },
             );
         }
-        task_state.unregister_cancel(&request_id, &cancel);
     });
     Ok(())
 }

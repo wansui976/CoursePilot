@@ -32,7 +32,27 @@ import { useAiGeneration } from "@/lib/useAiGeneration";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { QuizSetDialog } from "./QuizSetDialog";
 
-const TYPES = ["single", "multi", "judge", "correct", "short"] as const;
+const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
+
+function canonicalFillAnswer(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, " ")
+    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
+}
+
+/** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
+function fillGroups(answer: QuizQuestion["answer"]): string[][] {
+  if (typeof answer !== "string") return [];
+  // 等价答案按两边带空白的「 / 」切（和后端 split_fill_alternatives 一致）：答案本身可以是 1/2、km/h。
+  return answer.split("|").map((group) =>
+    group
+      .split(/\s\/\s/)
+      .map((one) => one.trim())
+      .filter(Boolean),
+  );
+}
 
 function answerText(answer: QuizQuestion["answer"], t: (key: string) => string): string {
   if (Array.isArray(answer)) return answer.join("、");
@@ -69,6 +89,8 @@ function sanitizeQuestion(raw: unknown): QuizQuestion | null {
   const options = stringList(item.options);
   if (hasOptions && !options) return null;
   const type = TYPES.find((one) => one === item.type) ?? "single";
+  // 填空题答案必须是「答案组 | 答案组」字符串，否则画不出空位。
+  if (type === "fill" && (typeof answer !== "string" || !answer.trim())) return null;
   const notes = stringList(item.option_notes);
 
   return {
@@ -112,6 +134,9 @@ type AnswerState = {
   /** 判断题选的是「正确」还是「错误」。 */
   judged?: boolean;
   text?: string;
+  /** 填空题每个空填的字。 */
+  blanks?: string[];
+  fillResults?: boolean[];
   grade?: QuizGrade;
 };
 
@@ -478,6 +503,8 @@ function QuestionCard({
   // 作答过或者看过答案都算这道题结束了：先看答案再点选项不能算答对。
   const answered = Boolean(state.outcome);
   const written = q.type === "correct" || q.type === "short";
+  const groups = q.type === "fill" ? fillGroups(q.answer) : [];
+  const blanks = state.blanks ?? [];
 
   function pickOption(j: number) {
     if (answered || !q.options) return;
@@ -496,6 +523,20 @@ function QuestionCard({
     setFresh(true);
     onChange({ picked: draft, outcome: sameSet(chosen, expected) ? "correct" : "wrong" });
   }
+  function submitFill() {
+    if (groups.length === 0) return;
+    const results = groups.map((alternatives, index) => {
+      const answer = canonicalFillAnswer(blanks[index] ?? "");
+      return Boolean(answer) && alternatives.map(canonicalFillAnswer).includes(answer);
+    });
+    const correct = results.filter(Boolean).length;
+    setFresh(true);
+    onChange({
+      fillResults: results,
+      outcome: correct === results.length ? "correct" : correct > 0 ? "partial" : "wrong",
+    });
+  }
+
 
   const isAnswer = (opt: string) => (Array.isArray(q.answer) ? q.answer.includes(opt) : q.answer === opt);
   const rowLook = (picked: boolean, right: boolean) =>
@@ -590,6 +631,55 @@ function QuestionCard({
         </div>
       )}
 
+      {q.type === "fill" && (
+        <ol className="mt-3 space-y-1.5">
+          {groups.map((alternatives, k) => {
+            const result = state.fillResults?.[k];
+            const look = !answered
+              ? "border-[var(--border-subtle)] bg-[var(--surface-input)] focus:border-[var(--accent)]"
+              : result
+                ? "border-transparent bg-[var(--status-ok-bg)]"
+                : "border-transparent bg-[var(--status-err-bg)]";
+            return (
+              <li key={k} className="flex items-center gap-2">
+                {groups.length > 1 && (
+                  <span className="ca-t-2xs w-4 flex-none text-right font-[family-name:var(--font-mono)] text-[var(--text-faint)]">
+                    {k + 1}
+                  </span>
+                )}
+                <input
+                  type="text"
+                  aria-label={groups.length > 1 ? t("quiz.blankLabel", { n: k + 1 }) : t("quiz.placeholders.fill")}
+                  placeholder={t("quiz.placeholders.fill")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`ca-touch-44 min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-sm text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] disabled:text-[var(--text-strong)] ${look}`}
+                  value={blanks[k] ?? ""}
+                  disabled={answered}
+                  onChange={(event) => {
+                    const next = groups.map((_, j) => blanks[j] ?? "");
+                    next[k] = event.target.value;
+                    onChange({ blanks: next });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    const next = event.currentTarget.closest("ol")?.querySelectorAll("input")[k + 1];
+                    if (next) next.focus();
+                    else if (blanks.some((one) => one.trim())) submitFill();
+                  }}
+                />
+                {answered && !result && (
+                  <span className="ca-t-xs max-w-[45%] flex-none truncate text-[var(--text-muted)]" title={alternatives.join(" / ")}>
+                    → {alternatives[0]}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
       {written && (
         <textarea
           aria-label={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
@@ -613,6 +703,11 @@ function QuestionCard({
           </button>
           {q.type === "multi" && (
             <Button type="button" size="sm" variant="primary" className="ca-touch-44" disabled={draft.length === 0} onClick={submitMulti}>
+              {t("quiz.submit")}
+            </Button>
+          )}
+          {q.type === "fill" && (
+            <Button type="button" size="sm" variant="primary" className="ca-touch-44" disabled={!blanks.some((one) => one.trim())} onClick={submitFill}>
               {t("quiz.submit")}
             </Button>
           )}
@@ -653,9 +748,25 @@ function QuestionCard({
             </div>
           )}
           {/* 选择题的正确项已经标在选项上；判断、改错、简答把答案写出来。 */}
+          {q.type === "fill" && state.fillResults && (
+            <p className="ca-t-xs text-[var(--text-muted)]">
+              {t("quiz.fillResult", { correct: state.fillResults.filter(Boolean).length, total: state.fillResults.length })}
+            </p>
+          )}
           {!q.options && (
             <Labeled label={written ? t("quiz.referenceLabel") : t("quiz.answerLabel")} action={q.explanation ? null : seekLink}>
-              <MathText text={answerText(q.answer, t)} />
+              {q.type === "fill" && groups.length > 1 ? (
+                <ol className="space-y-0.5">
+                  {groups.map((g, k) => (
+                    <li key={k} className="flex gap-2">
+                      <span className="w-4 flex-none text-right font-[family-name:var(--font-mono)] text-[var(--text-faint)]">{k + 1}</span>
+                      <MathText text={g.join(" / ")} />
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <MathText text={q.type === "fill" ? (groups[0] ?? []).join(" / ") : answerText(q.answer, t)} />
+              )}
             </Labeled>
           )}
           {q.explanation && (

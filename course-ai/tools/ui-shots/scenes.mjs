@@ -1635,6 +1635,23 @@ export const scenes = [
     },
   },
   {
+    // B 站在线学习：存了链接和时间笔记，不下载视频。
+    name: "bilibili-online",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-bili-online", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
+      await page.getByText("虚线表示看不见的轮廓，别漏画。").waitFor({ timeout: 4000 });
+      await shot();
+      await page.getByRole("button", { name: "移除这个视频" }).click();
+      await page.getByText(/条笔记会一起删掉/).waitFor();
+      await shot("confirm-remove");
+    },
+  },
+  {
     // 导入文件夹：认出 B 站客户端的离线缓存。
     name: "bilibili-cache",
     devices: ["desktop"],
@@ -1649,7 +1666,7 @@ export const scenes = [
     },
   },
   {
-    // 练习：作答、逐项解析、改错题判分、「再出一套」对话框。
+    // 练习：作答、逐项解析、填空逐空判、改错题判分、「再出一套」对话框。
     name: "quiz",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1661,6 +1678,13 @@ export const scenes = [
       await shot();
       await page.getByRole("button", { name: /数据量太少/ }).click();
       await shot("answered");
+      const blank = page.getByRole("textbox", { name: "第 1 空" });
+      await blank.scrollIntoViewIfNeeded();
+      await blank.fill("η");
+      await page.getByRole("textbox", { name: "第 2 空" }).fill("动量");
+      await page.locator("article").filter({ has: blank }).getByRole("button", { name: "提交", exact: true }).click();
+      await page.getByText("答对 1/2 空").waitFor({ timeout: 3000 });
+      await shot("fill");
       const box = page.getByRole("textbox", { name: "指出错在哪，并写出正确的说法" });
       await box.scrollIntoViewIfNeeded();
       await box.fill("不是越大越快，太大反而不好");

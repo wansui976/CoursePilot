@@ -10,6 +10,7 @@ import {
   HardDriveDownload,
   GraduationCap,
   ListVideo,
+  Play,
   Plus,
 } from "lucide-react";
 import {
@@ -39,6 +40,9 @@ const CableImportDialog = lazy(() =>
 );
 const BilibiliImportDialog = lazy(() =>
   import("./BilibiliImportDialog").then((m) => ({ default: m.BilibiliImportDialog })),
+);
+const BilibiliOnlineDialog = lazy(() =>
+  import("./BilibiliOnlineDialog").then((m) => ({ default: m.BilibiliOnlineDialog })),
 );
 const FolderImportDialog = lazy(() =>
   import("./FolderImportDialog").then((m) => ({ default: m.FolderImportDialog })),
@@ -77,6 +81,8 @@ export function ImportVideoButton({
   // 导入失败的提示和菜单同一侧展开：按钮靠左时往右伸。
   const [alignLeft, setAlignLeft] = useState(false);
   const [showBili, setShowBili] = useState(false);
+  const [showOnline, setShowOnline] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState("");
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showChaoxing, setShowChaoxing] = useState(false);
@@ -237,6 +243,26 @@ export function ImportVideoButton({
                 </span>
                 <span className="block text-xs text-[var(--text-muted)]">
                   {t(mobile ? "import.uploadHintMobile" : "import.uploadHint")}
+                </span>
+              </span>
+            </button>
+
+            <button
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                setMenuOpen(false);
+                setShowOnline(true);
+              }}
+              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
+            >
+              <Play className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-[var(--text-strong)]">
+                  {t("bilibiliOnline.title")}
+                </span>
+                <span className="block text-xs text-[var(--text-muted)]">
+                  {t("bilibiliOnline.menuHint")}
                 </span>
               </span>
             </button>
@@ -420,11 +446,29 @@ export function ImportVideoButton({
           />
         </Suspense>
       )}
+      {showOnline && (
+        <Suspense fallback={null}>
+          <BilibiliOnlineDialog
+            courseId={courseId}
+            onClose={() => setShowOnline(false)}
+            returnFocusRef={triggerRef}
+            onDownload={mobile ? undefined : (url) => {
+              setShowOnline(false);
+              setDownloadUrl(url);
+              setShowBili(true);
+            }}
+          />
+        </Suspense>
+      )}
       {showBili && (
         <Suspense fallback={null}>
           <BilibiliImportDialog
             courseId={courseId}
-            onClose={() => setShowBili(false)}
+            initialUrl={downloadUrl}
+            onClose={() => {
+              setShowBili(false);
+              setDownloadUrl("");
+            }}
             returnFocusRef={triggerRef}
           />
         </Suspense>
