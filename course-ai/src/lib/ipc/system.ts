@@ -2,6 +2,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  BilibiliFavoriteFolder,
+  BilibiliFavoriteInfo,
+  BilibiliFavoriteProbeEvent,
+  BilibiliFavoriteProbeProgress,
   CleanupResult,
   ExplanationResult,
   PlaylistInfo,
@@ -210,6 +214,46 @@ export const tools = {
   // 扁平枚举播放列表/合集（不下载正片），得到各集清单。
   probePlaylist: (url: string): Promise<PlaylistInfo> =>
     invoke("cmd_probe_playlist", { url }),
+  /** 列出当前登录账号创建的收藏夹。 */
+  listBilibiliFavorites: (): Promise<BilibiliFavoriteFolder[]> =>
+    invoke("cmd_list_bilibili_favorites"),
+  /** 完整分页读取指定收藏夹；支持逐页进度与取消。 */
+  probeBilibiliFavorite: async (
+    mediaId: string,
+    onProgress?: (progress: BilibiliFavoriteProbeProgress) => void,
+    signal?: AbortSignal,
+  ): Promise<BilibiliFavoriteInfo> => {
+    const requestId = crypto.randomUUID();
+    let resolveResult!: (info: BilibiliFavoriteInfo) => void;
+    let rejectResult!: (error: Error) => void;
+    const result = new Promise<BilibiliFavoriteInfo>((resolve, reject) => {
+      resolveResult = resolve;
+      rejectResult = reject;
+    });
+    const unlisten = await listen<BilibiliFavoriteProbeEvent>(
+      `bilibili-favorite-probe:${requestId}`,
+      (event) => {
+        const payload = event.payload;
+        if (payload.type === "progress") onProgress?.(payload);
+        else if (payload.type === "done") resolveResult(payload.info);
+        else if (payload.type === "error") rejectResult(new Error(payload.message));
+        else rejectResult(new Error("收藏夹读取已取消"));
+      },
+    );
+    const cancel = () => {
+      void invoke("cmd_cancel_bilibili_favorite_probe", { requestId }).catch(() => undefined);
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      await invoke("cmd_start_bilibili_favorite_probe", { mediaId, requestId });
+      // 若 AbortSignal 在启动命令注册任务前触发，再补发一次取消，避免漏取消。
+      if (signal?.aborted) cancel();
+      return await result;
+    } finally {
+      unlisten();
+      signal?.removeEventListener("abort", cancel);
+    }
+  },
   setBilibiliCookies: (filePath: string): Promise<void> =>
     invoke("cmd_set_bilibili_cookies", { filePath }),
   hasBilibiliCookies: (): Promise<boolean> =>

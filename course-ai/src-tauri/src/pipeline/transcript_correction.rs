@@ -499,7 +499,7 @@ async fn raw_correction_segments(
     let raw: Option<String> = sqlx::query_scalar(
         "SELECT segments_json FROM transcript_backups
          WHERE video_id=?
-         ORDER BY (source='raw_asr') DESC, created_at DESC
+         ORDER BY created_at DESC, id DESC
          LIMIT 1",
     )
     .bind(video_id)
@@ -1153,6 +1153,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(text, "上一轮纠错后的文本");
+    }
+
+    #[tokio::test]
+    async fn recorrecting_after_importing_subtitles_over_asr_uses_the_imported_text() {
+        // 先语音识别过，后来用户又导入了字幕文件：重新纠错要以导入的字幕为原文，
+        // 不能退回那份早先的识别结果（句数都对不上）。
+        let (db, vid, _dir) = seed_video_with_transcript().await;
+        insert_raw_backup(&db, &vid, "早先的语音识别").await;
+        let segments = vec![crate::pipeline::asr::StoredSegment {
+            start_ms: 0,
+            end_ms: 5_000,
+            text: "导入的字幕".into(),
+            words_json: "[]".into(),
+        }];
+        crate::pipeline::asr::store_segments_with_backup(&db, &vid, "bilibili_sub", &segments)
+            .await
+            .unwrap();
+
+        let current = list_segments(&db, &vid).await.unwrap();
+        let candidate = raw_correction_segments(&db, &vid, &current).await.unwrap();
+        assert_eq!(candidate[0].text, "导入的字幕");
     }
 
     /// 收集进度上报，供断言使用。

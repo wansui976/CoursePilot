@@ -254,6 +254,7 @@ pub(super) const TOOL_POLICIES: &[ToolPolicy] = &[
     policy("list_weak_concepts", ToolEffect::ReadOnly),
     policy("list_due_reviews", ToolEffect::ReadOnly),
     policy("search_content", ToolEffect::ReadOnly),
+    policy("math_compute", ToolEffect::ReadOnly),
     policy("get_transcript_around", ToolEffect::ReadOnly),
     policy("open_video", ToolEffect::ClientAction),
     policy("seek_to", ToolEffect::ClientAction),
@@ -284,6 +285,129 @@ pub(super) fn tool_effect(name: &str) -> Option<ToolEffect> {
 
 /// 全部能执行的工具（常驻的 + 目录里的，不含两个入口工具）。做成自由函数而不是方法，
 /// 是为了能脱离数据库单测——「报出去的工具」和「真能执行的工具」必须一一对应，那是最值得盯的一致性。
+
+fn math_source_expression_schema() -> serde_json::Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "node": { "type": "string", "const": "source" },
+            "expression": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "description": "ASCII math expression; use explicit * for multiplication, e.g. 2*x"
+            }
+        },
+        "required": ["node", "expression"],
+        "additionalProperties": false
+    })
+}
+
+fn math_source_matrix_schema() -> serde_json::Value {
+    json!({
+        "type":"array",
+        "minItems":1,
+        "maxItems":32,
+        "items":{
+            "type":"array",
+            "minItems":1,
+            "maxItems":32,
+            "items":math_source_expression_schema()
+        }
+    })
+}
+
+fn math_goal_schema() -> serde_json::Value {
+    json!({
+        "oneOf": [
+            {"type":"object","properties":{"operation":{"const":"simplify"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"expand"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"factor"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"differentiate"},"variable":{"type":"string"},"order":{"type":"integer","minimum":1,"maximum":16}},"required":["operation","variable"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"integrate"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"definite_integrate"},"variable":{"type":"string"},"lower":math_source_expression_schema(),"upper":math_source_expression_schema()},"required":["operation","variable","lower","upper"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"numerical_definite_integrate"},"variable":{"type":"string"},"lower":math_source_expression_schema(),"upper":math_source_expression_schema()},"required":["operation","variable","lower","upper"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"limit"},"variable":{"type":"string"},"point":math_source_expression_schema(),"direction":{"type":"string","enum":["both","left","right"]}},"required":["operation","variable","point"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"solve"},"variable":{"type":"string"}},"required":["operation","variable"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"evaluate_decimal"},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"substitute_and_evaluate"},"substitutions":{"type":"object","additionalProperties":math_source_expression_schema()},"digits":{"type":"integer","minimum":1,"maximum":100}},"required":["operation","substitutions"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"prove_equivalent"},"other":math_source_expression_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_determinant"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_inverse"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_rank"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_trace"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_transpose"}},"required":["operation"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_add"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_subtract"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_multiply"},"other":math_source_matrix_schema()},"required":["operation","other"],"additionalProperties":false},
+            {"type":"object","properties":{"operation":{"const":"matrix_solve"},"rhs":math_source_matrix_schema()},"required":["operation","rhs"],"additionalProperties":false}
+        ]
+    })
+}
+
+fn math_problem_schema() -> serde_json::Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "schema_version": {"type":"integer","const":1},
+            "problem_id": {"type":"string","maxLength":128},
+            "target": {
+                "oneOf": [
+                    {
+                        "type":"object",
+                        "properties":{"kind":{"const":"expression"},"expression":math_source_expression_schema()},
+                        "required":["kind","expression"],
+                        "additionalProperties":false
+                    },
+                    {
+                        "type":"object",
+                        "properties":{
+                            "kind":{"const":"equation"},
+                            "lhs":math_source_expression_schema(),
+                            "relation":{"type":"string","enum":["equal"]},
+                            "rhs":math_source_expression_schema()
+                        },
+                        "required":["kind","lhs","relation","rhs"],
+                        "additionalProperties":false
+                    },
+                    {
+                        "type":"object",
+                        "properties":{"kind":{"const":"matrix"},"rows":math_source_matrix_schema()},
+                        "required":["kind","rows"],
+                        "additionalProperties":false
+                    }
+                ]
+            },
+            "goal": math_goal_schema(),
+            "variables": {
+                "type":"array",
+                "maxItems":32,
+                "items":{
+                    "type":"object",
+                    "properties":{
+                        "name":{"type":"string","minLength":1,"maxLength":64,"pattern":"^[A-Za-z][A-Za-z0-9_]*$"},
+                        "assumptions":{
+                            "type":"array",
+                            "maxItems":24,
+                            "items":{"type":"string","enum":[
+                                "real","complex","rational","integer","algebraic","transcendental",
+                                "irrational","imaginary","positive","negative","non_negative",
+                                "non_positive","zero","non_zero","even","odd","prime","composite",
+                                "finite","infinite"
+                            ]}
+                        }
+                    },
+                    "required":["name"],
+                    "additionalProperties":false
+                }
+            },
+            "source":{"type":"string","enum":["user_text","ocr","latex_converted","model_structured","course_material"]}
+        },
+        "required":["schema_version","target","goal"],
+        "additionalProperties":false
+    })
+}
+
 pub fn all_tool_specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
@@ -359,6 +483,11 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
                 }),
                 &["query"],
             ),
+        },
+        ToolSpec {
+            name: "math_compute".into(),
+            description: "通用数学计算与验算工具。只要问题涉及代数化简、展开、因式分解、求导、积分、极限、解方程、矩阵运算、数值计算或等价性检查，就应先调用本工具。表达式使用受限数学语法，乘法必须显式写 *（例如 2*x）；不要传入代码。必须尊重返回的 status：partially_verified 不是严格证明，unverified 不代表题目无解，rejected 表示输入不合法。不得把近似数值说成精确证明。".into(),
+            parameters: math_problem_schema(),
         },
         ToolSpec {
             name: "get_transcript_around".into(),
@@ -628,6 +757,14 @@ pub(super) const TOOL_GROUPS: &[ToolGroup] = &[
         ],
     },
     ToolGroup {
+        id: "math",
+        title: "计算与验算",
+        tools: &[(
+            "math_compute",
+            "代数、求导、积分、极限、解方程、矩阵的精确计算与验算（参数结构复杂，先 more_tools 查）",
+        )],
+    },
+    ToolGroup {
         id: "online",
         title: "网上内容",
         tools: &[
@@ -803,4 +940,37 @@ pub fn visible_tool_name(call: &ToolCall) -> String {
     effective_call(call)
         .map(|inner| inner.name)
         .unwrap_or_else(|_| call.name.clone())
+}
+
+#[cfg(test)]
+mod math_tool_tests {
+    use super::*;
+
+    #[test]
+    fn math_compute_is_a_cataloged_read_only_tool_with_versioned_ir_schema() {
+        // 参数结构很大，常驻会让每次请求都背着它；收进目录，用到时再查。
+        assert!(!CORE_TOOLS.contains(&"math_compute"));
+        assert!(TOOL_GROUPS
+            .iter()
+            .any(|group| group.tools.iter().any(|(tool, _)| *tool == "math_compute")));
+        assert_eq!(tool_effect("math_compute"), Some(ToolEffect::ReadOnly));
+        let spec = all_tool_specs()
+            .into_iter()
+            .find(|candidate| candidate.name == "math_compute")
+            .expect("math_compute tool spec must exist");
+        assert_eq!(spec.parameters["properties"]["schema_version"]["const"], 1);
+        assert_eq!(
+            spec.parameters["properties"]["target"]["oneOf"][0]["properties"]["expression"]
+                ["properties"]["node"]["const"],
+            "source"
+        );
+        assert_eq!(
+            spec.parameters["properties"]["target"]["oneOf"][2]["properties"]["kind"]["const"],
+            "matrix"
+        );
+        assert_eq!(
+            spec.parameters["properties"]["goal"]["oneOf"][12]["properties"]["operation"]["const"],
+            "matrix_determinant"
+        );
+    }
 }

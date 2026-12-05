@@ -10,6 +10,7 @@ import {
   Languages,
   ChevronDown,
   ChevronUp,
+  FileUp,
   Info,
   Locate,
   LocateFixed,
@@ -20,6 +21,8 @@ import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
+import { Modal } from "@/ui/dialog";
+import { isMobile } from "@/lib/platform";
 import { ExportMenu } from "./ExportMenu";
 import { MathText } from "@/ui/MathText";
 import { ipc } from "@/lib/ipc";
@@ -162,7 +165,7 @@ const TranscriptRow = memo(function TranscriptRow({
               onSeek(segment.start_ms);
             }
           }}
-          className="ca-transcript-text ca-prose block w-full cursor-pointer select-text px-2 py-1 text-left text-sm leading-relaxed"
+          className="ca-transcript-text ca-prose w-full cursor-pointer select-text px-2 py-1 text-left text-sm leading-relaxed"
         >
           <span className="ca-tr-time">{formatMs(segment.start_ms)}</span>
           {/* 外层是网格里的一格（块级），高亮要画在里面这层行内元素上，才会每一行各画一条。 */}
@@ -697,6 +700,76 @@ export function TranscriptPanel({
     onError: () => showNotice(t("transcript.quoteToNotesFailed")),
   });
 
+  // 导入字幕文件（SRT / VTT）：没有文稿时直接选文件；已有文稿先确认会被替换。
+  const subtitleInputRef = useRef<HTMLInputElement>(null);
+  const [confirmImport, setConfirmImport] = useState(false);
+  const importSubtitle = useMutation({
+    mutationFn: (file: File) => ipc.transcripts.importSubtitle(videoId, file),
+    onSuccess: (count) => {
+      void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
+      void qc.invalidateQueries({ queryKey: qk.videos.all() });
+      void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) });
+      showNotice(t("transcript.importSubtitleDone", { count }));
+    },
+  });
+  const pickSubtitle = () => {
+    importSubtitle.reset();
+    subtitleInputRef.current?.click();
+  };
+  const startImport = () => {
+    if (rows.length > 0) setConfirmImport(true);
+    else pickSubtitle();
+  };
+  const subtitleImport = (
+    <>
+      <input
+        ref={subtitleInputRef}
+        type="file"
+        // iOS 按 UTI 过滤，不认识 .srt / .vtt 会把文件全置灰；手机上不限类型，交给后端判断。
+        accept={isMobile() ? undefined : ".srt,.vtt"}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid="subtitle-file-input"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) importSubtitle.mutate(file);
+        }}
+      />
+      <Modal
+        open={confirmImport}
+        onOpenChange={setConfirmImport}
+        title={t("transcript.importSubtitleConfirmTitle")}
+        icon={<FileUp className="h-4 w-4 text-[var(--text-muted)]" />}
+        description={t("transcript.importSubtitleConfirm")}
+        size="sm"
+      >
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setConfirmImport(false)}>
+            {t("transcript.cancel")}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setConfirmImport(false);
+              pickSubtitle();
+            }}
+          >
+            {t("transcript.importSubtitleChoose")}
+          </Button>
+        </div>
+      </Modal>
+    </>
+  );
+  const importErrorNote = importSubtitle.isError ? (
+    <ErrorNote
+      className="mx-3 my-2"
+      error={importSubtitle.error}
+      onRetry={pickSubtitle}
+    />
+  ) : null;
+
   if (transcriptQuery.isPending) {
     return <TextSkeleton lines={6} label={t("transcript.loading")} />;
   }
@@ -713,10 +786,29 @@ export function TranscriptPanel({
 
   if (rows.length === 0) {
     return (
-      <PanelEmptyState
-        title={t("transcript.emptyTitle")}
-        description={missingNote ?? t("transcript.emptyDescription")}
-      />
+      <div className="flex h-full flex-col">
+        {importErrorNote}
+        <div className="min-h-0 flex-1">
+          <PanelEmptyState
+            title={t("transcript.emptyTitle")}
+            description={missingNote ?? t("transcript.emptyDescription")}
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={startImport}
+                disabled={importSubtitle.isPending}
+              >
+                <FileUp aria-hidden="true" className="h-4 w-4" />
+                {importSubtitle.isPending
+                  ? t("transcript.importingSubtitle")
+                  : t("transcript.importSubtitle")}
+              </Button>
+            }
+          />
+        </div>
+        {subtitleImport}
+      </div>
     );
   }
 
@@ -802,7 +894,18 @@ export function TranscriptPanel({
             >
               <Search aria-hidden="true" className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              onClick={startImport}
+              disabled={importSubtitle.isPending}
+              aria-label={t("transcript.importSubtitle")}
+              title={t("transcript.importSubtitleTitle")}
+              className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+            >
+              <FileUp aria-hidden="true" className="h-4 w-4" />
+            </button>
             <ExportMenu
+              labelClassName="hidden @sm:inline"
               items={[
                 { label: t("transcript.srtExport"), run: () => ipc.export.subtitles(videoId, "srt"), mime: "application/x-subrip", saveAs: "subtitles.srt" },
                 { label: t("transcript.vttExport"), run: () => ipc.export.subtitles(videoId, "vtt"), mime: "text/vtt", saveAs: "subtitles.vtt" },
@@ -873,6 +976,7 @@ export function TranscriptPanel({
           </div>
         )}
       </div>
+      {importErrorNote}
       {missingNote && (
         <div
           role="note"
@@ -1071,6 +1175,7 @@ export function TranscriptPanel({
           )}
         </div>
       )}
+      {subtitleImport}
       {notice && (
         <div
           role="status"

@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
 import { useRef, useState, type RefObject } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -257,12 +257,19 @@ export function PlaylistImportDialog({
       {step === "cookie" && (
         <div className="space-y-3 text-sm text-[var(--text-muted)]">
           {cookieReason === "expired" ? (
-            <p dangerouslySetInnerHTML={{ __html: t("playlistImport.cookieExpired") }} />
+            <p>
+              <Trans i18nKey="playlistImport.cookieExpired" components={{ b: <b /> }} />
+            </p>
           ) : (
             <p>{t("playlistImport.cookieNeeded")}</p>
           )}
           <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
-            <li dangerouslySetInnerHTML={{ __html: t("playlistImport.chromeExtension") }} />
+            <li>
+              <Trans
+                i18nKey="playlistImport.chromeExtension"
+                components={{ b: <b className="text-[var(--text-strong)]" /> }}
+              />
+            </li>
             <li>{t("playlistImport.cookieStep1")}</li>
             <li>{t("playlistImport.cookieStep2")}</li>
           </ol>

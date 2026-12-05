@@ -474,8 +474,8 @@ pub struct ChatResponse {
     pub usage: Option<Usage>,
     /// 输出撞上了 max_tokens 被截掉（OpenAI `finish_reason: length`、Anthropic
     /// `stop_reason: max_tokens`、Gemini `MAX_TOKENS`、Ollama `done_reason: length`）。
-    /// Markdown 产物截了也还能用一部分；要解析 JSON 的任务据此直接报「输出被截断」，
-    /// 不去解析半截 JSON、也不重问（同样的请求再问一次还是会截）。
+    /// 摘要、笔记、脑图等持久化 Markdown 产物和结构化 JSON 任务都必须检查该标记，
+    /// 不应把半截内容当成完整结果覆盖已有产物。
     pub truncated: bool,
 }
 

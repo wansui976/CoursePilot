@@ -2,9 +2,11 @@ use crate::commands::courses::AppState;
 use crate::commands::settings::get_setting;
 use crate::commands::videos::{add_local_video, Video};
 use crate::error::{AppError, AppResult};
-use crate::pipeline::{aliyun_ocr, deepseek_ocr, download, ocr};
+use crate::pipeline::{aliyun_ocr, bilibili_favorites, deepseek_ocr, download, ocr};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use std::sync::atomic::Ordering;
+use tauri::{AppHandle, Emitter, State};
 
 const DEFAULT_OCR_LANGS: &str = "chi_sim+eng";
 
@@ -534,6 +536,146 @@ pub async fn cmd_probe_playlist(
         None
     };
     download::probe_playlist(&url, cookies.as_deref()).await
+}
+
+/// 从应用设置读取 B 站 Cookie 文件。文件读取放到 blocking 线程，避免磁盘 I/O 占住
+/// Tokio worker；收藏夹 API 模块会在请求时校验登录态，认证失败不会伪装成空收藏夹。
+async fn bilibili_cookie_header(db: &crate::db::Db) -> AppResult<String> {
+    let raw = get_setting(db, "bilibili_cookies").await?;
+    let cookies = tokio::task::spawn_blocking(move || {
+        crate::pipeline::bilibili_extra::cookie_header_from_setting(raw.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Pipeline(format!("读取 B 站 cookies 失败：{error}")))?
+    .ok_or_else(|| AppError::Config("请先导入有效的 B 站 cookies.txt".into()))?;
+
+    // 收藏夹模块会在同一请求中校验 nav 登录态；这里仅负责安全地读取已保存的 Cookie。
+    Ok(cookies)
+}
+
+/// 列出当前登录账号创建的 B 站收藏夹。
+#[tauri::command]
+pub async fn cmd_list_bilibili_favorites(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<bilibili_favorites::FavoriteFolder>> {
+    let cookies = bilibili_cookie_header(&state.db).await?;
+    bilibili_favorites::list_folders(&cookies).await
+}
+
+/// 完整分页读取一个 B 站收藏夹；只返回可导入的视频，并报告失效/非视频条目数。
+#[tauri::command]
+pub async fn cmd_probe_bilibili_favorite(
+    state: State<'_, AppState>,
+    media_id: String,
+) -> AppResult<bilibili_favorites::FavoriteInfo> {
+    let cookies = bilibili_cookie_header(&state.db).await?;
+    bilibili_favorites::list_folder_items(&cookies, &media_id).await
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum BilibiliFavoriteProbeEvent {
+    Progress {
+        page: u32,
+        fetched_count: usize,
+        total_count: i64,
+        skipped_count: usize,
+        has_more: bool,
+    },
+    Done {
+        info: bilibili_favorites::FavoriteInfo,
+    },
+    Error {
+        message: String,
+    },
+    Cancelled,
+}
+
+/// 启动可取消的收藏夹分页读取。进度与结果通过 bilibili-favorite-probe:<request_id> 事件返回。
+#[tauri::command]
+pub async fn cmd_start_bilibili_favorite_probe(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    media_id: String,
+    request_id: String,
+) -> AppResult<()> {
+    if request_id.is_empty()
+        || request_id.len() > 80
+        || !request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err(AppError::Config("收藏夹读取请求 ID 无效".into()));
+    }
+
+    let Some(cancel) = state.register_cancel_if_free(&request_id) else {
+        return Err(AppError::Other("相同的收藏夹读取请求已经在运行".into()));
+    };
+
+    let cookies = match bilibili_cookie_header(&state.db).await {
+        Ok(cookies) => cookies,
+        Err(error) => {
+            state.unregister_cancel(&request_id, &cancel);
+            return Err(error);
+        }
+    };
+    let event_name = format!("bilibili-favorite-probe:{request_id}");
+    let task_state = state.inner().clone();
+    let task_cancel = cancel.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let progress_app = app.clone();
+        let progress_event = event_name.clone();
+        let cancel_for_scan = task_cancel.clone();
+        let result = bilibili_favorites::list_folder_items_with_progress(
+            &cookies,
+            &media_id,
+            move || cancel_for_scan.load(Ordering::SeqCst),
+            move |progress| {
+                let _ = progress_app.emit(
+                    &progress_event,
+                    BilibiliFavoriteProbeEvent::Progress {
+                        page: progress.page,
+                        fetched_count: progress.fetched_count,
+                        total_count: progress.total_count,
+                        skipped_count: progress.skipped_count,
+                        has_more: progress.has_more,
+                    },
+                );
+            },
+        )
+        .await;
+
+        match result {
+            Ok(info) => {
+                let _ = app.emit(&event_name, BilibiliFavoriteProbeEvent::Done { info });
+            }
+            Err(_error) if task_cancel.load(Ordering::SeqCst) => {
+                let _ = app.emit(&event_name, BilibiliFavoriteProbeEvent::Cancelled);
+            }
+            Err(error) => {
+                let _ = app.emit(
+                    &event_name,
+                    BilibiliFavoriteProbeEvent::Error {
+                        message: error.to_string(),
+                    },
+                );
+            }
+        }
+        task_state.unregister_cancel(&request_id, &task_cancel);
+    });
+
+    Ok(())
+}
+
+/// 取消正在进行的收藏夹读取。
+#[tauri::command]
+pub async fn cmd_cancel_bilibili_favorite_probe(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> AppResult<()> {
+    state.cancel(&request_id);
+    Ok(())
 }
 
 /// 当前 cookies 是否仍是 B站登录态（B站只为登录用户返回 AI 字幕）。

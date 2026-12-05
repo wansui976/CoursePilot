@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod keep_alive;
 pub mod lan_share;
 pub mod llm;
+pub mod math;
 pub mod media_server;
 pub mod mobile_files;
 #[cfg(test)]
@@ -34,6 +35,9 @@ use crate::commands::app::{
     cmd_check_update, cmd_exit_app, cmd_updater_check, cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
+use crate::commands::assistant_skills::{
+    cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
+};
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
@@ -45,9 +49,6 @@ use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
 };
-use crate::commands::assistant_skills::{
-    cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
-};
 use crate::commands::course_covers::{
     cmd_classify_course_cover, cmd_course_covers, cmd_set_course_cover_kind,
 };
@@ -56,7 +57,6 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
-use crate::commands::setup::cmd_setup_lecture_estimate;
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -69,6 +69,7 @@ use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
 };
+use crate::commands::math::{cmd_math_capabilities, cmd_math_execute};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -94,6 +95,7 @@ use crate::commands::semantic::{
     cmd_semantic_test, cmd_semantic_test_rerank,
 };
 use crate::commands::settings::{cmd_get_setting, cmd_has_secret, cmd_set_secret, cmd_set_setting};
+use crate::commands::setup::cmd_setup_lecture_estimate;
 use crate::commands::silence::cmd_video_skips;
 use crate::commands::slides::{
     cmd_cancel_slides_extract, cmd_cancel_slides_ocr, cmd_capture_frame, cmd_capture_frame_image,
@@ -122,12 +124,15 @@ use crate::commands::sync::{
     cmd_sync_status,
 };
 use crate::commands::tools::{
-    cmd_bilibili_login_state, cmd_find_explanations, cmd_has_bilibili_cookies, cmd_import_bilibili,
-    cmd_ocr_image, cmd_ocr_region, cmd_probe_bilibili, cmd_probe_playlist,
-    cmd_set_bilibili_cookies,
+    cmd_bilibili_login_state, cmd_cancel_bilibili_favorite_probe, cmd_find_explanations,
+    cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_list_bilibili_favorites, cmd_ocr_image,
+    cmd_ocr_region, cmd_probe_bilibili, cmd_probe_bilibili_favorite, cmd_probe_playlist,
+    cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
-use crate::commands::transcripts::{cmd_list_transcripts, cmd_update_transcript};
+use crate::commands::transcripts::{
+    cmd_import_subtitle, cmd_list_transcripts, cmd_update_transcript,
+};
 use crate::commands::translate::{
     cmd_cancel_translation, cmd_get_translations, cmd_translate_transcript,
 };
@@ -155,9 +160,9 @@ use crate::downloads::{
 };
 use crate::jobs::cmd_list_jobs;
 use crate::pipeline::{
-    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video,
-    cmd_list_processing_videos, cmd_list_recent_processed_videos, cmd_prioritize_processing,
-    cmd_process_video, cmd_recorrect_transcript, ProcessingTasks,
+    cmd_asr_ready, cmd_cancel_processing, cmd_dismiss_processing_video, cmd_list_processing_videos,
+    cmd_list_recent_processed_videos, cmd_prioritize_processing, cmd_process_video,
+    cmd_recorrect_transcript, ProcessingTasks,
 };
 use crate::usage_log::{
     cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_deepseek_balance, cmd_llm_usage,
@@ -411,6 +416,7 @@ pub fn run() {
             cmd_recorrect_transcript,
             cmd_list_transcripts,
             cmd_update_transcript,
+            cmd_import_subtitle,
             cmd_add_clip,
             cmd_list_clips,
             cmd_update_clip,
@@ -474,6 +480,8 @@ pub fn run() {
             cmd_rag_query_stream,
             cmd_assistant_ask,
             cmd_cancel_assistant,
+            cmd_math_execute,
+            cmd_math_capabilities,
             cmd_cancel_rag_query,
             cmd_search_transcript,
             cmd_ocr_region,
@@ -488,6 +496,10 @@ pub fn run() {
             cmd_list_downloads,
             cmd_probe_bilibili,
             cmd_probe_playlist,
+            cmd_list_bilibili_favorites,
+            cmd_probe_bilibili_favorite,
+            cmd_start_bilibili_favorite_probe,
+            cmd_cancel_bilibili_favorite_probe,
             cmd_bilibili_login_state,
             cmd_set_bilibili_cookies,
             cmd_get_danmaku,

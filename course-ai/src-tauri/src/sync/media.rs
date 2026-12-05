@@ -383,11 +383,43 @@ mod tests {
 
     #[test]
     fn broken_manifests_are_treated_as_missing() {
-        let ok = Manifest { size: 10, chunk_bytes: 4, chunks: 3, ext: "mp4".into() };
+        let ok = Manifest {
+            size: 10,
+            chunk_bytes: 4,
+            chunks: 3,
+            ext: "mp4".into(),
+        };
         assert!(ok.is_valid());
-        assert!(!Manifest { chunk_bytes: 0, ..ok.clone() }.is_valid(), "不能拿 0 去除");
-        assert!(!Manifest { chunks: 2, ..ok.clone() }.is_valid(), "块数和大小对不上");
-        assert!(!Manifest { ext: "../x".into(), ..ok.clone() }.is_valid(), "扩展名里不能带路径");
-        assert!(Manifest { size: 0, chunk_bytes: 4, chunks: 1, ext: "mp4".into() }.is_valid());
+        assert!(
+            !Manifest {
+                chunk_bytes: 0,
+                ..ok.clone()
+            }
+            .is_valid(),
+            "不能拿 0 去除"
+        );
+        assert!(
+            !Manifest {
+                chunks: 2,
+                ..ok.clone()
+            }
+            .is_valid(),
+            "块数和大小对不上"
+        );
+        assert!(
+            !Manifest {
+                ext: "../x".into(),
+                ..ok.clone()
+            }
+            .is_valid(),
+            "扩展名里不能带路径"
+        );
+        assert!(Manifest {
+            size: 0,
+            chunk_bytes: 4,
+            chunks: 1,
+            ext: "mp4".into()
+        }
+        .is_valid());
     }
 }

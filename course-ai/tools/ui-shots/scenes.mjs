@@ -758,6 +758,22 @@ export const scenes = [
     },
   },
   {
+    // 文稿页：工具条（跟随 / 翻译 / 搜索 / 导入字幕 / 导出）各种宽度下放不放得下；
+    // 再打开「导入字幕」的替换确认框。
+    name: "transcript",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /文稿/ }).first().click();
+      await page.locator(".ca-transcript-text").first().waitFor();
+      await shot();
+      await page.getByRole("button", { name: "导入字幕" }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await shot("import-confirm");
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
     name: "transcript-select",
     devices: ["desktop"],
     run: async ({ page, shot }) => {

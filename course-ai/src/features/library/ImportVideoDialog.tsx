@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Bookmark,
   Cable,
   ChevronDown,
   Download,
@@ -51,6 +52,9 @@ const ChaoxingImportDialog = lazy(() =>
 const PlaylistImportDialog = lazy(() =>
   import("./PlaylistImportDialog").then((m) => ({ default: m.PlaylistImportDialog })),
 );
+const BilibiliFavoritesImportDialog = lazy(() =>
+  import("./BilibiliFavoritesImportDialog").then((m) => ({ default: m.BilibiliFavoritesImportDialog })),
+);
 
 /** 单一「导入」入口：点开后可选「上传本地视频」或「下载网络视频（B 站 / 链接）」。 */
 export function ImportVideoButton({
@@ -74,6 +78,7 @@ export function ImportVideoButton({
   const [alignLeft, setAlignLeft] = useState(false);
   const [showBili, setShowBili] = useState(false);
   const [showPlaylist, setShowPlaylist] = useState(false);
+  const [showFavorites, setShowFavorites] = useState(false);
   const [showChaoxing, setShowChaoxing] = useState(false);
   const [showDrive, setShowDrive] = useState(false);
   const [showCable, setShowCable] = useState(false);
@@ -343,6 +348,25 @@ export function ImportVideoButton({
                   tabIndex={-1}
                   onClick={() => {
                     setMenuOpen(false);
+                    setShowFavorites(true);
+                  }}
+                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
+                >
+                  <Bookmark className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-[var(--text-strong)]">
+                      {t("import.importFavorites")}
+                    </span>
+                    <span className="block text-xs text-[var(--text-muted)]">
+                      {t("import.importFavoritesHint")}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    setMenuOpen(false);
                     setShowChaoxing(true);
                   }}
                   className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
@@ -438,6 +462,15 @@ export function ImportVideoButton({
           <PlaylistImportDialog
             courseId={courseId}
             onClose={() => setShowPlaylist(false)}
+            returnFocusRef={triggerRef}
+          />
+        </Suspense>
+      )}
+      {showFavorites && (
+        <Suspense fallback={null}>
+          <BilibiliFavoritesImportDialog
+            courseId={courseId}
+            onClose={() => setShowFavorites(false)}
             returnFocusRef={triggerRef}
           />
         </Suspense>

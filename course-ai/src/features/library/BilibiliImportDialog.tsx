@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Select } from "@/ui/select";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/ui/button";
@@ -223,7 +223,9 @@ export function BilibiliImportDialog({
       {step === "cookie" && (
         <div className="space-y-3 text-sm text-[var(--text-muted)]">
           {cookieReason === "expired" ? (
-            <p dangerouslySetInnerHTML={{ __html: t("bilibiliImport.cookieExpired") }} />
+            <p>
+              <Trans i18nKey="bilibiliImport.cookieExpired" components={{ b: <b /> }} />
+            </p>
           ) : (
             <p>{t("bilibiliImport.cookieNeeded")}</p>
           )}
