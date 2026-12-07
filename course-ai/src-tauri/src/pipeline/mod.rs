@@ -21,6 +21,7 @@ pub mod handout;
 pub mod highlights;
 pub mod llama_asr;
 pub mod local_asr;
+pub mod manual_import;
 pub mod math_verifier;
 pub mod media_kind;
 pub mod model_store;

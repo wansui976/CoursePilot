@@ -117,6 +117,7 @@ use crate::commands::slides::{
 use crate::commands::srs::{
     cmd_add_card, cmd_card_box, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course,
     cmd_due_cards, cmd_due_cards_by_concept, cmd_generate_cards, cmd_generate_cards_for_concept,
+    cmd_import_cards, cmd_import_quiz, cmd_preview_card_import, cmd_preview_quiz_import,
     cmd_review_card, cmd_weak_concepts,
 };
 use crate::commands::stats::{
@@ -682,6 +683,10 @@ pub fn run() {
             cmd_weather_find_place,
             cmd_due_by_course,
             cmd_add_card,
+            cmd_preview_quiz_import,
+            cmd_import_quiz,
+            cmd_preview_card_import,
+            cmd_import_cards,
             cmd_notify,
             cmd_sync_status,
             cmd_sync_start,

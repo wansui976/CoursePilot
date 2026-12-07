@@ -610,7 +610,10 @@ fn has_unique_strings(values: &[String]) -> bool {
 }
 
 /// 把一条原始 JSON 校验成一道题；形状或语义不一致时返回 None。
-fn validate_question(raw: &serde_json::Value, duration_ms: Option<i64>) -> Option<QuizQuestion> {
+pub(crate) fn validate_question(
+    raw: &serde_json::Value,
+    duration_ms: Option<i64>,
+) -> Option<QuizQuestion> {
     let kind = QuizKind::parse(raw.get("type")?.as_str()?)?;
     let stem = non_empty_string(raw.get("stem"))?;
     let answer_raw = raw.get("answer")?;

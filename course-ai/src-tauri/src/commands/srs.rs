@@ -1236,6 +1236,41 @@ pub async fn cmd_add_card(
     add_manual_card(&state.db, &video_id, &kind, &front, &back, source_ms).await
 }
 
+/// 手动导入：先看能导几题 / 几张、哪几行导不了，再真导。
+#[tauri::command]
+pub async fn cmd_preview_quiz_import(
+    state: State<'_, AppState>,
+    video_id: String,
+    text: String,
+) -> AppResult<crate::pipeline::manual_import::QuizImportPreview> {
+    crate::pipeline::manual_import::preview_quiz_for_video(&state.db, &video_id, &text).await
+}
+
+#[tauri::command]
+pub async fn cmd_import_quiz(
+    state: State<'_, AppState>,
+    video_id: String,
+    text: String,
+) -> AppResult<crate::pipeline::manual_import::ImportResult> {
+    crate::pipeline::manual_import::import_quiz(&state.db, &video_id, &text).await
+}
+
+#[tauri::command]
+pub async fn cmd_preview_card_import(
+    text: String,
+) -> AppResult<crate::pipeline::manual_import::CardImportPreview> {
+    crate::pipeline::manual_import::preview_cards(&text)
+}
+
+#[tauri::command]
+pub async fn cmd_import_cards(
+    state: State<'_, AppState>,
+    video_id: String,
+    text: String,
+) -> AppResult<crate::pipeline::manual_import::ImportResult> {
+    crate::pipeline::manual_import::import_cards(&state.db, &video_id, &text).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

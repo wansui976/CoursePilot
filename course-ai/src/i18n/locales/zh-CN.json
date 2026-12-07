@@ -834,7 +834,8 @@
       "recall": "记忆巩固",
       "apply": "理解应用",
       "correct": "找错改错",
-      "contrast": "易混辨析"
+      "contrast": "易混辨析",
+      "imported": "自己导入的"
     },
     "styleHints": {
       "recall": "考课上讲的定义、结论和步骤",
@@ -892,7 +893,11 @@
     },
     "explanationLabel": "解析",
     "blankLabel": "第 {{n}} 空",
-    "fillResult": "答对 {{correct}}/{{total}} 空"
+    "fillResult": "答对 {{correct}}/{{total}} 空",
+    "importQuiz": "导入题目…",
+    "importCards": "导入复习卡…",
+    "importQuizShort": "导入题目",
+    "importCardsShort": "导入复习卡"
   },
   "summary": {
     "expandTitle": "展开整体摘要",
@@ -3396,5 +3401,41 @@
     "grade": "重来 / 困难 / 良好 / 容易",
     "choose": "选择题选项",
     "customize": "在设置里改键位"
+  },
+  "manualImport": {
+    "cancel": "取消",
+    "close": "完成",
+    "fromFile": "从文件读…",
+    "fileError": "读不了这个文件：{{error}}",
+    "formats": "能认的写法",
+    "problemAt": "第 {{line}} 行：{{message}}",
+    "problemsTitle": "{{count}} 处没认出来，导入时会跳过：",
+    "moreProblems": "还有 {{count}} 处",
+    "quiz": {
+      "title": "导入题目",
+      "hint": "把试卷、讲义里的题粘贴进来，导成这一讲的一套题，和 AI 出的题一样作答、判分、加进复习。",
+      "inputLabel": "要导入的题目",
+      "placeholder": "1. 题干\nA. 选项一   B. 选项二\n答案：A\n解析：……",
+      "example": "1. 牛顿第二定律的表达式是？\nA. F=ma   B. F=mv   C. E=mc²\n答案：A\n解析：力等于质量乘加速度。\n\n2. 下列哪些是矢量？\nA. 速度  B. 质量  C. 力\n答案：AC\n\n3. 光速可以被超越。（ ）\n答案：错\n\n4. 速度的单位是____，加速度的单位是____。\n答案：m/s；m/s²\n\n5. 简述动量守恒的条件。\n答案：系统不受外力，或所受合外力为零。\n要点：不受外力；合外力为零\n时间：12:05",
+      "rules": "一题一块：题号开头，或者答案后空一行再写下一题。有选项按答案几个字母分单选 / 多选；答案写对 / 错的是判断；题干里有 ____ 的是填空（几个空的答案用「；」隔开，同一空的几种写法用「 / 」隔开）；其余是简答。可以加「题型：」「要点：」「时间：mm:ss」。也能贴 JSON。",
+      "found": "认出 {{count}} 道题",
+      "noneFound": "还没认出题目，看看下面的写法",
+      "import": "导入",
+      "importCount": "导入 {{count}} 道题"
+    },
+    "cards": {
+      "title": "导入复习卡",
+      "hint": "导进来的卡挂在这一讲下，今天就开始复习。同一正面的卡再导会跳过，不会重复，也不覆盖已有进度。",
+      "inputLabel": "要导入的复习卡",
+      "placeholder": "问题::答案\n一行一张",
+      "example": "梯度::函数增长最快的方向\n\n问：学习率是什么？\n答：每一步沿梯度走多远\n\n什么是过拟合\n?\n训练集上很好，测试集上很差\n\n（Anki「导出 → 纯文本」的文件：一行一张，正面和背面用制表符隔开）",
+      "rules": "认「问题::答案」（「:::」正反各一张）、「问：… 答：…」、问题和答案之间单独一行「?」，以及 Anki 导出的纯文本（制表符分隔，HTML 会去掉）。",
+      "found": "认出 {{count}} 张卡",
+      "noneFound": "还没认出复习卡，看看下面的写法",
+      "import": "导入",
+      "importCount": "导入 {{count}} 张卡",
+      "done": "导入了 {{count}} 张卡，今天就能复习。",
+      "doneWithSkipped": "导入了 {{count}} 张卡；{{skipped}} 张之前导过，跳过了。"
+    }
   }
 }

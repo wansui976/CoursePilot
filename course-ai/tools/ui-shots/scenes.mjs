@@ -1695,6 +1695,23 @@ export const scenes = [
     },
   },
   {
+    // 手动导入题目：练习还没出题时从空状态点「导入题目」，粘一段试卷，看预览（认出几题、哪行没认出）。
+    name: "quiz-import",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("button", { name: "导入题目" }).click();
+      await page.getByRole("textbox", { name: "要导入的题目" }).fill(
+        "1. 学习率过大时，损失曲线会怎样？\nA. 平稳下降\nB. 来回震荡\n答案：B\n解析：步长太大会越过谷底。\n2. 动量法能减少震荡。（ ）\n答案：对\n3. 梯度下降沿____方向更新参数。\n答案：负梯度\n4. 简述过拟合的表现\n",
+      );
+      await page.getByText(/认出 3 道题/).waitFor({ timeout: 4000 });
+      await shot();
+      await page.getByText("能认的写法").click();
+      await shot("formats");
+    },
+  },
+  {
     // 练习：作答、逐项解析、填空逐空判、改错题判分、「再出一套」对话框。
     name: "quiz",
     devices: ALL,

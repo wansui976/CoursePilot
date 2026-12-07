@@ -1,5 +1,5 @@
 /** ipc 各领域共用的载荷与进度事件类型。 */
-import type { Video } from "../types";
+import type { QuizQuestion, Video } from "../types";
 
 export interface WhisperModel {
   id: string;
@@ -750,4 +750,27 @@ export interface McpStatus {
   token: string | null;
   tools: string[];
   error: string | null;
+}
+
+/** 手动导入里没导进去的一题 / 一张：第几行开始（JSON 导入时为 0，题号写在 message 里），为什么。 */
+export interface ImportProblem {
+  line: number;
+  message: string;
+}
+
+export interface QuizImportPreview {
+  questions: QuizQuestion[];
+  problems: ImportProblem[];
+}
+
+export interface CardImportPreview {
+  cards: { front: string; back: string }[];
+  problems: ImportProblem[];
+}
+
+export interface ManualImportResult {
+  added: number;
+  /** 复习卡：这一讲里已经有同一正面的，跳过。 */
+  skipped: number;
+  problems: ImportProblem[];
 }

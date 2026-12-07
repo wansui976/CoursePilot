@@ -27,6 +27,9 @@ import type {
   CardHistory,
   MistakeCard,
   ConceptMastery,
+  QuizImportPreview,
+  CardImportPreview,
+  ManualImportResult,
 } from "./types";
 
 export const srs = {
@@ -45,6 +48,16 @@ export const srs = {
     sourceMs: number | null,
   ): Promise<string> =>
     invoke("cmd_add_card", { videoId, kind, front, back, sourceMs }),
+  // 手动导入习题：先看能导几题、哪几行导不了，再导成这一讲题库里新的一套。
+  previewQuizImport: (videoId: string, text: string): Promise<QuizImportPreview> =>
+    invoke("cmd_preview_quiz_import", { videoId, text }),
+  importQuiz: (videoId: string, text: string): Promise<ManualImportResult> =>
+    invoke("cmd_import_quiz", { videoId, text }),
+  // 手动导入复习卡（问题::答案、问：/答：、Anki 纯文本），挂在这一讲下，立即到期。
+  previewCardImport: (text: string): Promise<CardImportPreview> =>
+    invoke("cmd_preview_card_import", { text }),
+  importCards: (videoId: string, text: string): Promise<ManualImportResult> =>
+    invoke("cmd_import_cards", { videoId, text }),
   // 到期待复习卡（跨课程）。
   due: (limit: number): Promise<DueCard[]> => invoke("cmd_due_cards", { limit }),
   // 卡片盒五格的卡数：今天 / 明天 / 一周内 / 一个月内 / 更久（按下次到期离现在多远）。
