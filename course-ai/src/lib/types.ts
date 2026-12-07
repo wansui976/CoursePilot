@@ -344,6 +344,8 @@ export type AiTask = "chapters" | "notes" | "quiz" | "mindmap";
 
 /** 出题风格：记忆巩固 / 理解应用 / 找错改错 / 易混辨析。 */
 export type QuizStyle = "recall" | "apply" | "correct" | "contrast";
+/** 题库里一套题的来源：AI 按哪种风格出的，或者是用户自己导入的。 */
+export type QuizSetStyle = QuizStyle | "imported";
 
 export interface QuizQuestion {
   /** correct：找错改错（题干是一句带错的话，answer 是改正后的说法）；short：简答。 */
@@ -359,7 +361,7 @@ export interface QuizQuestion {
   key_points?: string[];
   /** 属于哪一套题（旧题库里没有）。 */
   set_id?: string;
-  style?: QuizStyle;
+  style?: QuizSetStyle;
   set_at?: number;
 }
 

@@ -14,12 +14,13 @@ import {
   ListPlus,
   Loader2,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import { usePlayer } from "@/stores/player";
-import type { QuizGrade, QuizQuestion, QuizStyle } from "@/lib/types";
+import type { QuizGrade, QuizQuestion, QuizSetStyle } from "@/lib/types";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -31,6 +32,7 @@ import { GenerateEmptyAction } from "./PanelActions";
 import { useAiGeneration } from "@/lib/useAiGeneration";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { QuizSetDialog } from "./QuizSetDialog";
+import { ManualImportDialog, type ManualImportKind } from "./ManualImportDialog";
 
 const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
 
@@ -109,13 +111,13 @@ function sanitizeQuestion(raw: unknown): QuizQuestion | null {
     option_notes: options && notes && notes.length === options.length ? notes : undefined,
     key_points: stringList(item.key_points),
     set_id: typeof item.set_id === "string" ? item.set_id : undefined,
-    style: QUIZ_STYLES.find((one) => one === item.style),
+    style: item.style === "imported" ? "imported" : QUIZ_STYLES.find((one) => one === item.style),
     set_at: typeof item.set_at === "number" ? item.set_at : undefined,
   };
 }
 
 /** 一套题：「再出一套」追加的题按 set_id 分组；旧题库里没有 set_id 的算一套（id 为空串）。 */
-type QuizSet = { id: string; style?: QuizStyle; at?: number; questions: QuizQuestion[] };
+type QuizSet = { id: string; style?: QuizSetStyle; at?: number; questions: QuizQuestion[] };
 
 function groupSets(questions: QuizQuestion[]): QuizSet[] {
   const sets: QuizSet[] = [];
@@ -157,6 +159,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   const { data: raw, isLoading, isError, error, refetch } = useQuery(queries.quiz(videoId));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [setMenuOpen, setSetMenuOpen] = useState(false);
+  const [importKind, setImportKind] = useState<ManualImportKind | null>(null);
 
   // 作答状态随题库版本重置：不能等 useEffect，后者会让新题先带着旧下标的答案画出一帧。
   const [answersState, setAnswersState] = useState<{
@@ -270,7 +273,19 @@ export function QuizPanel({ videoId }: { videoId: string }) {
           <PanelEmptyState
             title={t("quiz.emptyTitle")}
             description={t("quiz.emptyDescription")}
-            action={<GenerateEmptyAction onGenerate={generate.start} generating={generate.isPending} />}
+            action={
+              <div className="flex flex-col items-center gap-2">
+                <GenerateEmptyAction onGenerate={generate.start} generating={generate.isPending} />
+                <div className="flex flex-wrap justify-center gap-1">
+                  <Button type="button" variant="ghost" size="sm" className="ca-touch-44" onClick={() => setImportKind("quiz")}>
+                    {t("quiz.importQuizShort")}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" className="ca-touch-44" onClick={() => setImportKind("cards")}>
+                    {t("quiz.importCardsShort")}
+                  </Button>
+                </div>
+              </div>
+            }
           />
         ) : (
           <>
@@ -319,6 +334,27 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                           <span className="ca-t-2xs flex-none text-[var(--text-faint)]">{setMeta(set)}</span>
                         </MenuItem>
                       ))}
+                      <MenuSeparator />
+                      <MenuItem
+                        className="flex items-center gap-2"
+                        onClick={() => {
+                          setSetMenuOpen(false);
+                          setImportKind("quiz");
+                        }}
+                      >
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("quiz.importQuiz")}
+                      </MenuItem>
+                      <MenuItem
+                        className="flex items-center gap-2"
+                        onClick={() => {
+                          setSetMenuOpen(false);
+                          setImportKind("cards");
+                        }}
+                      >
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("quiz.importCards")}
+                      </MenuItem>
                       <MenuSeparator />
                       <MenuItem
                         tone="danger"
@@ -438,6 +474,12 @@ export function QuizPanel({ videoId }: { videoId: string }) {
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         onStart={(options) => generate.startWith(options)}
+      />
+      <ManualImportDialog
+        videoId={videoId}
+        kind={importKind ?? "quiz"}
+        open={importKind !== null}
+        onClose={() => setImportKind(null)}
       />
     </div>
   );

@@ -986,6 +986,29 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
+    // 手动导入的预览：截图只看对话框长什么样，按「答案：」粗数题数，没有答案的那块报一处。
+    cmd_preview_quiz_import: ({ text }) => {
+      const blocks = text.split(/\n(?=\d+[.、])/).filter((one) => one.trim());
+      const questions = [];
+      const problems = [];
+      let line = 1;
+      for (const block of blocks) {
+        const stem = block.split("\n")[0].replace(/^\d+[.、]\s*/, "");
+        const options = block.match(/^[A-D][.．]/m) ? ["甲", "乙"] : undefined;
+        if (/答案[：:]/.test(block)) {
+          const type = options ? (/答案[：:]\s*[A-D]{2,}/.test(block) ? "multi" : "single") : /答案[：:]\s*[对错√×]/.test(block) ? "judge" : /__/.test(stem) ? "fill" : "short";
+          questions.push({ type, stem, options, answer: options ? "甲" : "x" });
+        } else problems.push({ line, message: "没找到「答案：」" });
+        line += block.split("\n").length;
+      }
+      return { questions, problems };
+    },
+    cmd_preview_card_import: ({ text }) => ({
+      cards: text.split("\n").filter((one) => one.includes("::")).map((one) => ({ front: one.split("::")[0], back: one.split("::")[1] })),
+      problems: [],
+    }),
+    cmd_import_quiz: () => ({ added: 0, skipped: 0, problems: [] }),
+    cmd_import_cards: ({ text }) => ({ added: text.split("\n").filter((one) => one.includes("::")).length, skipped: 0, problems: [] }),
     // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
     cmd_has_bilibili_cookies: () => true,
     cmd_list_bilibili_favorites: () => [

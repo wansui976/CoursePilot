@@ -62,6 +62,7 @@ fn kind_tag(kind: &str) -> &'static str {
         "assistant" => "助手",
         "guided" => "引导",
         "feynman" => "费曼",
+        "imported" => "导入",
         _ => "复习卡",
     }
 }

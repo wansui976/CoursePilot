@@ -839,7 +839,8 @@
       "recall": "Recall",
       "apply": "Apply",
       "correct": "Find the error",
-      "contrast": "Tell apart"
+      "contrast": "Tell apart",
+      "imported": "Imported"
     },
     "styleHints": {
       "recall": "Definitions, conclusions and steps from the lecture",
@@ -897,7 +898,11 @@
     },
     "explanationLabel": "Why",
     "blankLabel": "Blank {{n}}",
-    "fillResult": "{{correct}}/{{total}} blanks correct"
+    "fillResult": "{{correct}}/{{total}} blanks correct",
+    "importQuiz": "Import questions…",
+    "importCards": "Import review cards…",
+    "importQuizShort": "Import questions",
+    "importCardsShort": "Import cards"
   },
   "summary": {
     "expandTitle": "Expand summary",
@@ -3419,5 +3424,47 @@
     "grade": "Again / Hard / Good / Easy",
     "choose": "Pick a choice option",
     "customize": "Change keys in Settings"
+  },
+  "manualImport": {
+    "cancel": "Cancel",
+    "close": "Done",
+    "fromFile": "Read from file…",
+    "fileError": "Couldn't read this file: {{error}}",
+    "formats": "Supported formats",
+    "problemAt": "Line {{line}}: {{message}}",
+    "problemsTitle": "{{count}} not recognized and will be skipped:",
+    "moreProblems": "{{count}} more",
+    "quiz": {
+      "title": "Import questions",
+      "hint": "Paste questions from an exam or handout. They become a set for this lecture that you can answer, grade and add to review like AI-made ones.",
+      "inputLabel": "Questions to import",
+      "placeholder": "1. Question\nA. Option one   B. Option two\nAnswer: A\nExplanation: …",
+      "example": "1. Which formula is Newton's second law?\nA. F=ma   B. F=mv   C. E=mc²\nAnswer: A\nExplanation: force equals mass times acceleration.\n\n2. Which of these are vectors?\nA. velocity  B. mass  C. force\nAnswer: AC\n\n3. Light speed can be exceeded.\nAnswer: false\n\n4. Speed is measured in ____ and acceleration in ____.\nAnswer: m/s; m/s²\n\n5. When is momentum conserved?\nAnswer: when no net external force acts on the system.\n时间: 12:05",
+      "rules": "One question per block: start with a number, or leave a blank line after the answer. With options, one letter means single choice and several mean multiple choice; true / false answers make a true-or-false question; ____ in the question makes a fill-in (separate blanks with “;”, alternatives with “ / ”); anything else is a short answer. JSON works too.",
+      "found": "Found {{count}} questions",
+      "noneFound": "No questions recognized yet. See the formats below.",
+      "import": "Import",
+      "importCount": "Import {{count}} questions",
+      "found_one": "Found 1 question",
+      "importCount_one": "Import 1 question"
+    },
+    "cards": {
+      "title": "Import review cards",
+      "hint": "Imported cards belong to this lecture and are due today. Re-importing a card with the same front skips it and keeps its progress.",
+      "inputLabel": "Cards to import",
+      "placeholder": "Question::Answer\none per line",
+      "example": "Gradient::the direction of steepest increase\n\nQ: What is the learning rate?\nA: how far each step moves along the gradient\n\nWhat is overfitting?\n?\nGreat on the training set, poor on the test set\n\n(Anki \"Export → Notes in Plain Text\": one card per line, front and back separated by a tab)",
+      "rules": "Recognizes “question::answer” (“:::” makes both directions), “Q: … A: …”, a line with just “?” between question and answer, and Anki plain-text exports (tab-separated; HTML is removed).",
+      "found": "Found {{count}} cards",
+      "noneFound": "No cards recognized yet. See the formats below.",
+      "import": "Import",
+      "importCount": "Import {{count}} cards",
+      "done": "Imported {{count}} cards. They're due today.",
+      "doneWithSkipped": "Imported {{count}} cards; {{skipped}} were already imported and skipped.",
+      "found_one": "Found 1 card",
+      "importCount_one": "Import 1 card",
+      "done_one": "Imported 1 card. It's due today."
+    },
+    "problemsTitle_one": "1 not recognized and will be skipped:"
   }
 }

@@ -110,15 +110,26 @@ fn join_rules(global: &str, course: &str) -> String {
 /// 套数超过 [`MAX_SETS`] 时丢掉最早的几套；旧题库里没有套别的题算作同一套。
 pub fn merge_set(
     existing: Option<&str>,
-    mut fresh: Vec<QuizQuestion>,
+    fresh: Vec<QuizQuestion>,
     style: QuizStyle,
+    at_ms: i64,
+    append: bool,
+) -> AppResult<String> {
+    merge_set_as(existing, fresh, style.id(), at_ms, append)
+}
+
+/// 同 [`merge_set`]，套别风格直接给字符串（手动导入的那套记为 `imported`）。
+pub fn merge_set_as(
+    existing: Option<&str>,
+    mut fresh: Vec<QuizQuestion>,
+    style: &str,
     at_ms: i64,
     append: bool,
 ) -> AppResult<String> {
     let set_id = uuid::Uuid::new_v4().to_string();
     for question in &mut fresh {
         question.set_id = Some(set_id.clone());
-        question.style = Some(style.id().to_string());
+        question.style = Some(style.to_string());
         question.set_at = Some(at_ms);
     }
     let mut items: Vec<Value> = if append {
