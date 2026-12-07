@@ -16,6 +16,7 @@ import {
   usePlaybackRevision,
 } from "@/lib/playback";
 import { formatMs } from "@/lib/time";
+import { resumePositionMs } from "@/lib/documents";
 import type { Course, VideoListItem } from "@/lib/types";
 import { displayTitle } from "@/lib/videoTitle";
 import { CourseDeck } from "./CourseDeck";
@@ -330,7 +331,9 @@ export function ResumeSection({
               <span className="ca-resume-course">{course.name}</span>
               <span className="ca-resume-title">{displayTitle(resume!.video.title)}</span>
               <span className="ca-resume-pos">
-                {t("home.continueAt", { time: formatMs(Math.round(resume!.positionSec * 1000)) })}
+                {t("home.continueAt", {
+                  time: formatMs(resumePositionMs(resume!.video, Math.round(resume!.positionSec * 1000))),
+                })}
                 {" · "}
                 {t("home.watchedPercentShort", { percent: Math.round(resume!.ratio * 100) })}
               </span>

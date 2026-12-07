@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { measureSafeInsets } from "@/lib/nativeInsets";
 import { tabLabel } from "@/lib/noteTabs";
 import { COURSE_COLORS } from "@/lib/types";
 import { useNotePaper } from "@/stores/notePaper";
@@ -93,8 +94,9 @@ export function NoteTabs({
   }, [scrollRef, track]);
 
   if (sections.length === 0) return null;
-  // 标签多时变矮，一排总能放进可视区；每张能写几个字跟着高度走。
-  const available = (scrollRef.current?.clientHeight ?? 600) - 40;
+  // 标签多时变矮，一排总能放进可视区；每张能写几个字跟着高度走。笔记一直铺到屏幕底边时
+  // （手机），最下面一张要让开底部指示条 / 手势条。
+  const available = visibleHeight(scrollRef.current) - 40;
   const tabHeight = Math.max(18, Math.min(64, Math.floor(available / sections.length) - 3));
   const chars = Math.max(1, Math.min(4, Math.floor((tabHeight - 10) / 11.5)));
   return (
@@ -140,4 +142,13 @@ export function NoteTabs({
       </div>
     </nav>
   );
+}
+
+/** 滚动区在屏幕上露出来、又不压着底部安全区的那一段高度。 */
+function visibleHeight(scroller: HTMLElement | null): number {
+  if (!scroller) return 600;
+  const rect = scroller.getBoundingClientRect();
+  const screenBottom = window.innerHeight - measureSafeInsets().bottom;
+  const overlap = Math.max(0, rect.bottom - screenBottom);
+  return Math.max(0, scroller.clientHeight - overlap);
 }

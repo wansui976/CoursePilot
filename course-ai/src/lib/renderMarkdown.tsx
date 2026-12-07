@@ -7,6 +7,7 @@ import { withClickableTimestamps } from "@/lib/clickableTimestamps";
 import { formatMs } from "@/lib/time";
 import {
   isTableDivider,
+  parseTimestamp,
   isTableRow,
   splitCells,
   splitTrailingTimestampSources,
@@ -29,11 +30,12 @@ export type SourceRenderer = (refs: SourceRef[], key: string) => ReactNode;
  */
 type Seek = ((ms: number) => void) & { renderSource?: SourceRenderer };
 
-const CLOCK = String.raw`\d{1,3}:\d{2}(?::\d{2})?`;
+const CLOCK = String.raw`(?:\d{1,3}:\d{2}(?::\d{2})?|p\.\d{1,4})`;
 const SOURCE_REF = String.raw`N\d{3,4}(?:\s+${CLOCK})?`;
 const SOURCE_RE = new RegExp(String.raw`\[(${SOURCE_REF}(?:;\s*${SOURCE_REF})*)\]`, "g");
 
 function parseClock(clock: string): number {
+  if (clock.startsWith("p.")) return parseTimestamp(clock);
   return clock.split(":").reduce((total, part) => total * 60 + Number(part), 0) * 1000;
 }
 

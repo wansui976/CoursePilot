@@ -136,6 +136,10 @@ pub fn slides_section(pages: &[(i64, i64, String)], video_id: &str) -> String {
 }
 
 fn clock(ms: i64) -> String {
+    // 文字教材的位置是页码（见 pipeline::document）。
+    if let Some(label) = crate::pipeline::document::page_label(ms) {
+        return label;
+    }
     let total = ms.max(0) / 1000;
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
     if h > 0 {

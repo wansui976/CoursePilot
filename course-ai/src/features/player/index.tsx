@@ -57,6 +57,7 @@ import {
   StageNotice,
   type TranscodeStatus,
 } from "./StageOverlays";
+import { isDocumentMs } from "@/lib/documents";
 
 /**
  * 手机上还没播过的视频不画首帧：Android WebView 画一张自带的灰底大播放图标盖住画面，
@@ -404,6 +405,8 @@ export function VideoPlayer({
 
   useEffect(() => {
     if (!ref.current || !seekRequest) return;
+    // 教材的页码（虚拟时间）不是这个视频的某一秒：别把视频拖到一万亿毫秒以后。
+    if (isDocumentMs(seekRequest.ms)) return;
     ref.current.currentTime = seekRequest.ms / 1000;
   }, [seekRequest]);
 

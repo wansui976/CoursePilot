@@ -40,6 +40,7 @@ import { TRANSLATION_LANGS, useCaptionPrefs, useTranslationLang } from "@/stores
 import type { TranslateProgress } from "@/lib/ipc";
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
+import { isDocumentMs } from "@/lib/documents";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
 const FOLLOW_PAUSE_MS = 4000;
@@ -172,7 +173,13 @@ const TranscriptRow = memo(function TranscriptRow({
           {/* 外层是网格里的一格（块级），高亮要画在里面这层行内元素上，才会每一行各画一条。 */}
           <span className="ca-tr-body">
             <span className="ca-tr-ink">
-              {highlight ? highlightSegment(segment.text, highlight) : <TranscriptText text={segment.text} />}
+              {highlight ? (
+                highlightSegment(segment.text, highlight)
+              ) : isDocumentMs(segment.start_ms) ? (
+                <BookText text={segment.text} />
+              ) : (
+                <TranscriptText text={segment.text} />
+              )}
             </span>
           </span>
           {translation && (
@@ -197,6 +204,19 @@ const TranscriptRow = memo(function TranscriptRow({
     </div>
   );
 });
+
+/** 教材原文：标题（导入时写成 `## 标题`）去掉井号、用标题字；正文不淡化口头禅（书里的「那么」是正经词）。 */
+function BookText({ text }: { text: string }) {
+  const heading = /^#{1,6}\s+(.*)$/s.exec(text);
+  if (heading) {
+    return (
+      <span className="font-[family-name:var(--font-display)] font-medium text-[var(--text-strong)]">
+        {heading[1]}
+      </span>
+    );
+  }
+  return text.includes("$") ? <MathText text={text} /> : <>{text}</>;
+}
 
 /** 老师的口头禅：在句子里变浅色，不删除（引用原话时仍然准确）。只认句首或逗号前后的独立用法。 */
 const VERBAL_TICS = /(^|[，,。\s])((?:那么|然后呢|然后|对吧|对不对|就是说|这个这个|嗯|呃|啊)[，,]?)/g;
@@ -360,6 +380,9 @@ export function TranscriptPanel({
         .sort((a, b) => a.start_ms - b.start_ms),
     [segments],
   );
+  // 文字教材的「文稿」是书里的原文（位置是页码）：没有字幕可导、没有区间复读，
+  // 也不导出成 SRT / VTT。
+  const isDocument = rows.length > 0 && isDocumentMs(rows[0].start_ms);
   // 按块分组，块级 content-visibility（见 CHUNK_SIZE 注释）。
   const chunks = useMemo(() => {
     const out: TranscriptSegment[][] = [];
@@ -668,7 +691,7 @@ export function TranscriptPanel({
       text,
       startMs,
       segmentText: seg ? seg.text : null,
-      loop: index >= 0 && first && last ? { startMs: first.start_ms, endMs: last.end_ms } : null,
+      loop: !isDocumentMs(first?.start_ms ?? 0) && index >= 0 && first && last ? { startMs: first.start_ms, endMs: last.end_ms } : null,
     });
   }
 
@@ -904,7 +927,7 @@ export function TranscriptPanel({
             >
               <Search aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button
+            {!isDocument && <button
               type="button"
               onClick={startImport}
               disabled={importSubtitle.isPending}
@@ -913,12 +936,16 @@ export function TranscriptPanel({
               className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
             >
               <FileUp aria-hidden="true" className="h-4 w-4" />
-            </button>
+            </button>}
             <ExportMenu
               labelClassName="hidden @sm:inline"
               items={[
-                { label: t("transcript.srtExport"), run: () => ipc.export.subtitles(videoId, "srt"), mime: "application/x-subrip", saveAs: "subtitles.srt" },
-                { label: t("transcript.vttExport"), run: () => ipc.export.subtitles(videoId, "vtt"), mime: "text/vtt", saveAs: "subtitles.vtt" },
+                ...(isDocument
+                  ? []
+                  : [
+                      { label: t("transcript.srtExport"), run: () => ipc.export.subtitles(videoId, "srt"), mime: "application/x-subrip", saveAs: "subtitles.srt" },
+                      { label: t("transcript.vttExport"), run: () => ipc.export.subtitles(videoId, "vtt"), mime: "text/vtt", saveAs: "subtitles.vtt" },
+                    ]),
                 { label: t("transcript.mdExport"), run: () => ipc.export.subtitles(videoId, "md"), mime: "text/markdown", saveAs: "transcript.md" },
                 { label: t("transcript.txtExport"), run: () => ipc.export.subtitles(videoId, "txt"), mime: "text/plain", saveAs: "transcript.txt" },
               ]}
@@ -1017,7 +1044,7 @@ export function TranscriptPanel({
         onMouseDown={() => setAskAnchor(null)}
         onMouseUp={refreshAskAnchor}
         onTouchEnd={refreshAskAnchor}
-        className="min-h-0 flex-1 overflow-y-auto py-2"
+        className="ca-panel-scroll-end min-h-0 flex-1 overflow-y-auto pt-2"
       >
         {chunks.map((chunk, chunkIndex) => (
           <div key={chunkIndex} className="ca-transcript-chunk">

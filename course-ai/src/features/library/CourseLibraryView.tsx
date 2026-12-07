@@ -50,6 +50,7 @@ import { stageMessage } from "@/lib/pipelineProgress";
 import { canRecorrect } from "@/lib/videoActions";
 import type { CourseColor, Folder, ItemRef, Video, VideoListItem } from "@/lib/types";
 import { formatMs } from "@/lib/time";
+import { documentRangeLabel, resumePositionMs } from "@/lib/documents";
 import { displayTitle } from "@/lib/videoTitle";
 import { useFindExplanation } from "@/stores/findExplanation";
 import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
@@ -991,9 +992,11 @@ export function CourseLibraryView({
 
   function renderVideoGridCard(video: VideoListItem) {
     const progress = readPlaybackProgress(video.id);
-    const durationMs =
-      video.duration_ms ??
-      (progress.durationSec ? Math.round(progress.durationSec * 1000) : null);
+    // 教材没有时长，写页码范围（本地记的「时长」是按页折算的，不是真时间）。
+    const pageRange = documentRangeLabel(video);
+    const durationMs = pageRange
+      ? null
+      : video.duration_ms ?? (progress.durationSec ? Math.round(progress.durationSec * 1000) : null);
     return (
       <article
         key={video.id}
@@ -1034,9 +1037,11 @@ export function CourseLibraryView({
             {/* 「已处理」是常态，不再每张卡都挂徽标；只有待处理/处理中/失败才提示。 */}
             {displayStatus(video) !== "done" && <span className="st">{statusBadge(video)}</span>}
             {/* 时长未知就不显示角标：假的「00:00」会让人以为视频是空的。 */}
-            {durationMs != null && (
+            {pageRange ? (
+              <span className="dur">{pageRange}</span>
+            ) : durationMs != null ? (
               <span className="dur">{formatMs(durationMs)}</span>
-            )}
+            ) : null}
             {/* 「已看完」只写在卡片下方的信息行里，封面上不再重复挂一枚徽标。 */}
             {progress.ratio > 0 && progress.ratio < WATCHED_RATIO && (
               <span
@@ -1072,7 +1077,7 @@ export function CourseLibraryView({
     progress: ReturnType<typeof readPlaybackProgress>,
     durationMs: number | null,
   ) {
-    const durationText = durationMs != null ? formatMs(durationMs) : null;
+    const durationText = documentRangeLabel(video) ?? (durationMs != null ? formatMs(durationMs) : null);
     const jobs = jobsByVideo[video.id] ?? {};
     const hasJobs = Object.keys(jobs).length > 0;
     // 处理中：jobs 数据到了才接管 meta 行；没到退回静态「处理中」徽标，不显示空进度条。
@@ -1126,11 +1131,12 @@ export function CourseLibraryView({
 
   function renderVideoListRow(video: VideoListItem) {
     const progress = readPlaybackProgress(video.id);
-    const durationMs =
-      video.duration_ms ??
-      (progress.durationSec ? Math.round(progress.durationSec * 1000) : null);
-    // 列表要保持列对齐，时长未知显示占位而不是假的 00:00。
-    const durationText = durationMs ? formatMs(durationMs) : "--:--";
+    const pageRange = documentRangeLabel(video);
+    const durationMs = pageRange
+      ? null
+      : video.duration_ms ?? (progress.durationSec ? Math.round(progress.durationSec * 1000) : null);
+    // 列表要保持列对齐，时长未知显示占位而不是假的 00:00；教材写页码范围。
+    const durationText = pageRange ?? (durationMs ? formatMs(durationMs) : "--:--");
     return (
       <article
         key={video.id}
@@ -1232,7 +1238,8 @@ export function CourseLibraryView({
     if (!lastVideo) return null;
     const progress = readPlaybackProgress(lastId);
     if (progress.ratio <= 0 || progress.ratio >= WATCHED_RATIO) return null;
-    const positionMs = Math.round(progress.positionSec * 1000);
+    // 教材存的是相对位置：换回页码再显示。
+    const positionMs = resumePositionMs(lastVideo, Math.round(progress.positionSec * 1000));
     const percent = Math.round(progress.ratio * 100);
     return (
       <button

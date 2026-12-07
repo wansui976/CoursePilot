@@ -863,3 +863,280 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
 }
+
+/* ===================== 文字教材阅读器（DocumentStage） =====================
+   舞台换成纸：原书页（PDF 画成图）或排好的原文，一页一张，靠发丝线和极淡的卡片影分开。
+   下沿一条页码栏：上一页 / p.12 · 3 / 29 / 下一页，有原 PDF 时可切「原书 / 文字」。 */
+.ca-stage:has(> .ca-doc-stage) {
+  background: var(--surface-app);
+}
+
+.ca-doc-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ca-doc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  padding: 16px 16px 24px;
+}
+
+.ca-doc-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.ca-doc-pages,
+.ca-doc-sheets {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.ca-doc-page {
+  position: relative;
+  max-width: 100%;
+  flex: none;
+  background: var(--book-page);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--border-faint), var(--shadow-card);
+  overflow: hidden;
+}
+
+.ca-doc-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease, ease);
+}
+
+.ca-doc-canvas[data-drawn] {
+  opacity: 1;
+}
+
+/* 黑板主题下原书页别白得刺眼。 */
+[data-theme="dark"] .ca-doc-page {
+  filter: brightness(0.9);
+}
+
+.ca-doc-pageno {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.ca-doc-page .ca-doc-pageno {
+  /* 画在白纸上：两个主题都用纸上的墨色。 */
+  color: var(--book-page-ink);
+}
+
+.ca-doc-page-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--book-page-ink);
+}
+
+.ca-doc-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 40em;
+  padding: 28px 32px 32px;
+  background: var(--surface-panel);
+  border-radius: var(--r-lg);
+  box-shadow: 0 0 0 1px var(--border-faint), var(--shadow-card);
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 30px;
+  color: var(--text-normal);
+}
+
+.ca-doc-sheet .ca-doc-pageno {
+  top: 10px;
+  bottom: auto;
+  right: 14px;
+}
+
+.ca-doc-p {
+  text-indent: 2em;
+  margin: 0 0 8px;
+}
+
+.ca-doc-h {
+  font-family: var(--font-display);
+  font-weight: 500;
+  color: var(--text-strong);
+  margin: 12px 0 10px;
+}
+
+.ca-doc-h[data-level="1"] {
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.ca-doc-h[data-level="2"] {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.ca-doc-h[data-level="3"] {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.ca-doc-h:first-of-type {
+  margin-top: 0;
+}
+
+.ca-doc-empty {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.ca-doc-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 2px 8px;
+  border-top: 1px solid var(--border-faint);
+  background: var(--surface-panel);
+  font-size: 13px;
+}
+
+/* 舞台铺到屏幕底边时（左右分栏；手机横屏见上面 medium 横屏那条）页码栏让开底部指示条；
+   叠放时下面是学习面板，不用让。 */
+.ca-wb:not([data-layout="stacked"]) .ca-doc-bar {
+  padding-bottom: calc(2px + var(--safe-bottom, 0px));
+}
+
+.ca-doc-bar .ca-icon-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.ca-doc-pos {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ca-doc-pos-page {
+  font-size: 13px;
+  color: var(--text-strong);
+}
+
+.ca-doc-pos-of {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.ca-doc-note {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ca-doc-modes {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--r-md);
+  padding: 2px;
+  background: var(--surface-card-hover);
+}
+
+.ca-doc-modes > button {
+  border-radius: var(--r-sm);
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: color 0.12s, background 0.12s;
+}
+
+/* 选中是一小张纸（中性底 + 浮起），不用主题色。 */
+.ca-doc-modes > button.on {
+  background: var(--surface-panel);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-raise);
+}
+
+/* 上下叠放（手机、平板竖屏）：16:9 的舞台读书太矮，给它大半屏；矮屏（SE）先保住下面学习面板
+   约 380px（笔记、文稿要能看几行），阅读区最少 240px。
+   宽显式铺满：只改高度时 aspect-ratio 会反推宽度。 */
+.ca-wb[data-layout="stacked"] > .ca-player-col .ca-stage:has(> .ca-doc-stage) {
+  width: 100%;
+  aspect-ratio: auto;
+  height: clamp(240px, calc(100dvh - 380px), min(56dvh, 150vw));
+}
+
+/* 手机横屏照 medium 档左右并排：阅读区撑满左栏的高，不套上面叠放时的高度。 */
+@media (orientation: landscape) {
+  .ca-app[data-bucket="medium"] .ca-wb[data-layout] > .ca-player-col .ca-stage:has(> .ca-doc-stage) {
+    height: auto;
+  }
+
+  .ca-app[data-bucket="medium"] .ca-doc-bar {
+    padding-bottom: calc(2px + var(--safe-bottom, 0px));
+  }
+}
+
+/* 手机上叠在舞台左上角的返回：视频上是带投影的白箭头，纸上看不见——换成一枚纸色小圆底、
+   墨色箭头；阅读区顶上让出它的高度，第一页的标题不被压住（往下读时纸从它底下滑过）。 */
+.ca-stage-wrap:has(.ca-doc-stage) > .ca-back-fab {
+  color: var(--text-strong);
+  filter: none;
+}
+
+.ca-stage-wrap:has(.ca-doc-stage) > .ca-back-fab::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise);
+}
+
+.ca-stage-wrap:has(> .ca-back-fab) .ca-doc-scroll {
+  padding-top: 48px;
+}
+
+@media (max-width: 520px) {
+  .ca-doc-scroll {
+    padding: 10px 8px 16px;
+  }
+  .ca-stage-wrap:has(> .ca-back-fab) .ca-doc-scroll {
+    padding-top: 48px;
+  }
+  .ca-doc-sheet {
+    padding: 22px 18px 24px;
+    font-size: 16px;
+    line-height: 28px;
+  }
+}

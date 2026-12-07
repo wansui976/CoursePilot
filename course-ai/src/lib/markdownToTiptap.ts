@@ -1,6 +1,10 @@
+import { pageStartMs } from "./documents";
 // 字幕用「总分钟:秒」拼时间戳，长视频分钟可达三位（如 105:30）；
 // LLM 也可能写成 hh:mm:ss。统一按「从右到左每段 ×60」折算成毫秒。
 export function parseTimestamp(clock: string): number {
+  // 文字教材的出处写成页码 p.12（见 lib/documents）。
+  const page = /^[pP]\.\s?(\d{1,4})$/.exec(clock.trim());
+  if (page) return Number(page[1]) >= 1 ? pageStartMs(Number(page[1])) : 0;
   const parts = clock.split(":").map(Number);
   // 秒位 0–59、分钟位 0–59（hh:mm:ss 时）、分钟位最多三位（mm:ss 时长视频）。
   // 以前 [99:99] 会被算成 6039 秒直接拿去 seek。
@@ -28,8 +32,11 @@ interface Node {
 // （hyphen、U+2010–U+2015 整个破折号区段、minus U+2212、全角连字符 U+FF0D、
 //  半/全角波浪号 ~ U+FF5E、波浪线 U+301C 等），少覆盖一个就会整段漏成纯文本。
 const DASH = "-\\u2010-\\u2015\\u2212\\uFF0D~\\uFF5E\\u301C\\u2053";
+// 文字教材的出处是页码：[p.12]、[p.12–p.14]、[p.12-14]（只认带点的 p.，免得 B 站分 P 的 [P2] 被当成页码）。
+const CLOCK_SRC = "\\d{1,3}:\\d{2}(?::\\d{2})?";
+const PAGE_SRC = "[pP]\\.\\s?\\d{1,4}";
 export const TIMESTAMP_RE = new RegExp(
-  `\\[(\\d{1,3}:\\d{2}(?::\\d{2})?)(?:\\s*[${DASH}]\\s*\\d{1,3}:\\d{2}(?::\\d{2})?)?\\]`,
+  `\\[(${CLOCK_SRC}|${PAGE_SRC})(?:\\s*[${DASH}]\\s*(?:${CLOCK_SRC}|(?:[pP]\\.\\s?)?\\d{1,4}))?\\]`,
   "g",
 );
 

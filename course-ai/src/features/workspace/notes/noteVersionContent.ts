@@ -26,6 +26,6 @@ export function noteContentToMarkdown(content: string): string {
 /** 大致字数：去掉 markdown 标记与空白后的字符数，只用于列表里「约 N 字」。 */
 export function noteContentLength(content: string): number {
   return noteContentToMarkdown(content)
-    .replace(/\[\d{1,3}:\d{2}(?::\d{2})?\]/g, "")
+    .replace(/\[(?:\d{1,3}:\d{2}(?::\d{2})?|[pP]\.\s?\d{1,4})\]/g, "")
     .replace(/[#>*_`|\-\s]/g, "").length;
 }

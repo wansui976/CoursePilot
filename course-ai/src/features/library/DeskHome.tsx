@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { BookOpen, FolderPlus, Loader2, Play } from "lucide-react";
 import { useOptionalShell } from "@/app/shell";
 import { formatMs } from "@/lib/time";
+import { resumePositionMs } from "@/lib/documents";
 import type { Course, VideoListItem } from "@/lib/types";
 import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
@@ -224,7 +225,7 @@ export function DeskHome({
                   <p className="ca-notebook-line">
                     <Mark>
                       {t("desk.lastStop", {
-                        time: formatMs(Math.round(resume.positionSec * 1000)),
+                        time: formatMs(resumePositionMs(resume.video, Math.round(resume.positionSec * 1000))),
                       })}
                     </Mark>
                   </p>
@@ -242,7 +243,7 @@ export function DeskHome({
                   >
                     <Play className="fill-current" />
                     {t("desk.continueAt", {
-                      time: formatMs(Math.round(resume.positionSec * 1000)),
+                      time: formatMs(resumePositionMs(resume.video, Math.round(resume.positionSec * 1000))),
                     })}
                   </Button>
                 </div>
@@ -257,7 +258,7 @@ export function DeskHome({
           {open && resume && (
             <LectureContents
               videoId={resume.video.id}
-              positionMs={Math.round(resume.positionSec * 1000)}
+              positionMs={resumePositionMs(resume.video, Math.round(resume.positionSec * 1000))}
               onJump={(ms) => onResume(open.course.id, resume.video.id, ms / 1000)}
             />
           )}

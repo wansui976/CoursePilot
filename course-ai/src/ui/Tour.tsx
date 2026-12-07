@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { measureSafeInsets } from "@/lib/nativeInsets";
 import { useTours, type TourId } from "@/stores/tours";
 
 /**
@@ -94,24 +95,10 @@ let cachedInsets: { top: number; right: number; bottom: number; left: number } |
 
 function screenInsets() {
   if (cachedInsets) return cachedInsets;
-  const zero = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (typeof document === "undefined" || !document.body) return zero;
-  // --safe-* 是 max(env(...), var(...))，custom property 的 computed value 还是没算过的
-  // token 串（parseFloat 只会得到 NaN）。借一个带内边距的临时元素让浏览器算成像素。
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:fixed;left:-9999px;top:-9999px;width:0;height:0;visibility:hidden;pointer-events:none;" +
-    "padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)";
-  document.body.appendChild(probe);
-  const style = getComputedStyle(probe);
-  cachedInsets = {
-    top: Number.parseFloat(style.paddingTop) || 0,
-    right: Number.parseFloat(style.paddingRight) || 0,
-    bottom: Number.parseFloat(style.paddingBottom) || 0,
-    left: Number.parseFloat(style.paddingLeft) || 0,
-  };
-  probe.remove();
-  return cachedInsets;
+  const insets = measureSafeInsets();
+  // 文档还没挂上 body 时量出来的是 0，不记，下次再量。
+  if (typeof document !== "undefined" && document.body) cachedInsets = insets;
+  return insets;
 }
 
 if (typeof window !== "undefined") {

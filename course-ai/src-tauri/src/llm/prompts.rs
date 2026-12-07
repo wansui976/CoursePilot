@@ -20,11 +20,99 @@ pub const FORMULA_RULE: &str = formula_rule!();
 /// 板书行与讲稿行的可信度不同，得让模型知道该信谁：定义/公式常常写在片子上，
 /// 老师念的时候会省略或口误；反过来 OCR 也可能认错字，明显不通时以讲稿为准。
 pub fn lecture_cacheable_context(transcript: &str) -> String {
-    format!(
-        "以下是课程视频的完整内容（每行格式 [mm:ss] 文本）。标了 (板书) 的行是课件页上\
-         认出来的文字，其余是老师讲的话。定义、公式、术语的写法以板书为准，\
-         理解、举例与推导以讲稿为准；板书文字可能有识别错漏，明显不通就以讲稿为准：\n{transcript}"
-    )
+    format!("{VIDEO_CONTEXT_HEADER}{transcript}")
+}
+
+const VIDEO_CONTEXT_HEADER: &str = "以下是课程视频的完整内容（每行格式 [mm:ss] 文本）。标了 (板书) 的行是课件页上\
+     认出来的文字，其余是老师讲的话。定义、公式、术语的写法以板书为准，\
+     理解、举例与推导以讲稿为准；板书文字可能有识别错漏，明显不通就以讲稿为准：\n";
+
+/// 文字教材的共享前缀：和 [`lecture_cacheable_context`] 一样要逐字节稳定（同一份教材的
+/// 摘要、笔记、出题、脑图和问答共用它）。
+const DOCUMENT_CONTEXT_HEADER: &str = "以下是一份文字教材的完整内容（每行格式 [p.页码] 文本，页码是原书的第几页；\
+     以 # 开头的行是书里的标题，# 越多级别越低）。下面说到「讲稿」「字幕」「视频」「老师」时，\
+     指的都是这份教材：\n";
+
+pub fn document_cacheable_context(transcript: &str) -> String {
+    format!("{DOCUMENT_CONTEXT_HEADER}{transcript}")
+}
+
+/// 按这一讲是视频还是教材选共享前缀。
+pub fn cacheable_context_for(transcript: &str, is_document: bool) -> String {
+    if is_document {
+        document_cacheable_context(transcript)
+    } else {
+        lecture_cacheable_context(transcript)
+    }
+}
+
+/// 任务说明里写给视频的说法，换成教材的说法。按顺序替换：长的、具体的先换。
+///
+/// 只改**任务说明**（系统提示和用户那句话），从不碰教材正文——正文在共享前缀里，
+/// 书里本来就可能写着「视频」「老师」。
+const DOCUMENT_WORDING: &[(&str, &str)] = &[
+    (
+        "ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）",
+        "ref_page（依据所在那一行行首 [p.页码] 里的页码，整数，照抄，不要编造）",
+    ),
+    ("ref_ms 指向讲这条原理的那一行", "ref_page 指向讲这条原理的那一页"),
+    ("ref_ms", "ref_page"),
+    ("[mm:ss]", "[p.页码]"),
+    ("课程视频", "教材"),
+    ("视频", "教材"),
+    ("讲稿", "教材原文"),
+    ("字幕", "教材原文"),
+    ("老师", "教材"),
+    ("课上", "教材里"),
+    ("这节课", "这部分教材"),
+    ("网课", "教材"),
+    ("时间戳", "页码"),
+    ("时间", "页码"),
+];
+
+/// 附在教材任务说明末尾：设置里自己改过的提示词可能还写着「视频」「[mm:ss]」，靠这句兜住。
+const DOCUMENT_NOTE: &str = "\n\n（注意：上面的材料是一份文字教材，不是视频。凡是要求写 [mm:ss] 时间的地方，\
+     一律改写成和行首一样的 [p.页码]；JSON 里要填 ref_ms 的，改填 ref_page（页码整数）。）";
+
+fn document_wording(text: &str) -> String {
+    DOCUMENT_WORDING
+        .iter()
+        .fold(text.to_string(), |acc, (from, to)| acc.replace(from, to))
+}
+
+/// 把一条按视频写的生成请求改成给教材用：共享前缀换成教材的开头，任务说明换说法、补一句提醒。
+pub fn for_document(mut req: ChatRequest) -> ChatRequest {
+    if let Some(context) = req.cacheable_context.take() {
+        req.cacheable_context = Some(match context.strip_prefix(VIDEO_CONTEXT_HEADER) {
+            Some(transcript) => document_cacheable_context(transcript),
+            None => context,
+        });
+    }
+    req.system = req.system.map(|system| document_wording(&system));
+    if let Some(message) = req.messages.iter_mut().rev().find(|m| m.role == "user") {
+        message.content = format!("{}{DOCUMENT_NOTE}", document_wording(&message.content));
+    }
+    req
+}
+
+/// 教材没有自己的小标题可分时，请模型按页分章节。
+pub fn document_chapters_request(model: &str, transcript: &str) -> ChatRequest {
+    ChatRequest {
+        model: model.to_string(),
+        system: Some("你是教材结构分析助手。只输出 JSON 数组，不要任何解释或代码围栏。".into()),
+        cacheable_context: Some(document_cacheable_context(transcript)),
+        messages: vec![ChatMessage::user(
+            "通读这份教材，按内容主题的自然切换分成 3-8 个章节，覆盖从头到尾、不留空档。\
+             输出 JSON 数组，每项 {\"title\":不超过 14 字的精炼标题,\"summary\":一句话说明这一部分讲了什么,\
+             \"start_page\":整数}。要求：\
+             1. 按页码升序排列，第一章从第一行的页码开始。\
+             2. start_page 照抄这一部分第一行行首 [p.页码] 里的数字，不要编造。\
+             3. 标题要具体，写出这一部分的主题，避免「介绍」「内容」这类空泛词。",
+        )],
+        temperature: 0.3,
+        tools: Vec::new(),
+        label: "chapters",
+    }
 }
 
 /// 用户在设置里改过的任务提示词存在 settings 表里的键：JSON 对象，任务 id -> 整段任务说明。
@@ -388,6 +476,29 @@ pub fn summary_request(model: &str, transcript: &str, custom: Option<&str>) -> C
 /// 只在讲稿超出输入预算时用。目标是让后续的笔记/出题/脑图仍能看到「讲了什么、
 /// 老师的原话怎么说」，同时把体量压下来——所以既要要点，也要留几条逐字原句：
 /// 应试类网课的价值大量在原话里（口诀、模板、判分点），全改写成概括就没用了。
+/// 教材的分块提要：和 [`digest_request`] 同一个格式，只是说法换成教材、引用写页码。
+/// 不能拿 [`for_document`] 去改 `digest_request`：那里教材正文就在用户消息里，换说法会改到正文。
+pub fn document_digest_request(model: &str, chunk: &str) -> ChatRequest {
+    ChatRequest {
+        model: model.to_string(),
+        system: Some("你是教材压缩助手。输出纯文本，不要代码围栏、不要任何解释。".into()),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            "把下面这段教材压缩成提要。格式固定为两部分：\n\
+                 第一部分「要点」：不超过 300 字，说清这一段讲了什么、给了什么定义、方法或结论；\
+                 保留这一段里的小标题层次。\n\
+                 第二部分「原句」：摘 3 条最值得逐字保留的句子，每条一行，\
+                 行首照抄该句在原文里的 [p.页码]。\n\
+                 优先摘定义、定理、公式、口诀、判定条件和例题的关键步骤——\
+                 这些换成同义句就失效了。没有这类句子时摘信息量最大的三句。\n\
+                 只用原文里有的内容，不要补充、不要评论。\n\n原文：\n{chunk}"
+        ))],
+        temperature: 0.2,
+        tools: Vec::new(),
+        label: "digest",
+    }
+}
+
 pub fn digest_request(model: &str, chunk: &str) -> ChatRequest {
     ChatRequest {
         model: model.to_string(),
@@ -519,6 +630,62 @@ pub fn transcript_correction_request(model: &str, batch_json: &str) -> ChatReque
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn document_requests_speak_of_the_textbook_but_leave_its_text_alone() {
+        // 教材正文里本来就有「视频」「老师」这类词，不能被换掉。
+        let transcript = "[p.12] # 第三章 传播学\n[p.12] 老师在课堂上播放视频，学生记笔记。\n";
+        let mut requests = vec![
+            notes_request("m", transcript, None),
+            summary_request("m", transcript, None),
+            mindmap_request("m", transcript, None),
+        ];
+        for style in ["recall", "apply", "correct", "contrast"] {
+            requests.push(quiz_request("m", transcript, style, "", None));
+        }
+        for request in requests {
+            let adapted = for_document(request);
+            let context = adapted.cacheable_context.as_deref().unwrap();
+            assert_eq!(context, document_cacheable_context(transcript));
+            assert!(context.ends_with(transcript));
+            let user = &adapted.messages.last().unwrap().content;
+            let instructions = user.split("（注意：").next().unwrap();
+            for leftover in ["[mm:ss]", "视频", "讲稿", "字幕", "老师", "ref_ms", "毫秒"] {
+                assert!(
+                    !instructions.contains(leftover),
+                    "{} 的任务说明里还有「{leftover}」：{instructions}",
+                    adapted.label
+                );
+            }
+            assert!(user.contains("[p.页码]"), "{}", adapted.label);
+            assert!(!adapted.system.as_deref().unwrap().contains("网课"));
+        }
+    }
+
+    #[test]
+    fn document_quiz_asks_for_the_source_page() {
+        let adapted = for_document(quiz_request("m", "[p.1] 正文\n", "recall", "", None));
+        let user = &adapted.messages[0].content;
+        assert!(user.contains("ref_page（依据所在那一行行首 [p.页码] 里的页码"), "{user}");
+    }
+
+    #[test]
+    fn custom_prompts_get_the_document_note() {
+        let adapted = for_document(notes_request("m", "[p.1] 正文\n", Some("每条后面写 [mm:ss]")));
+        let user = &adapted.messages[0].content;
+        assert!(user.starts_with("每条后面写 [p.页码]"));
+        assert!(user.contains("一律改写成和行首一样的 [p.页码]"));
+    }
+
+    #[test]
+    fn video_requests_are_untouched_by_the_document_helpers() {
+        let request = notes_request("m", "[00:05] 讲稿\n", None);
+        assert_eq!(
+            request.cacheable_context.as_deref(),
+            Some(cacheable_context_for("[00:05] 讲稿\n", false).as_str())
+        );
+        assert!(request.cacheable_context.unwrap().starts_with("以下是课程视频的完整内容"));
+    }
 
     #[test]
     fn all_prompts_embed_transcript_as_cacheable() {

@@ -31,6 +31,7 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { ProgressRing } from "@/ui/ProgressRing";
+import { isDocumentMs } from "@/lib/documents";
 
 /**
  * 费曼复述：把一个知识点用自己的话讲一遍（对着麦克风，或者打字），
@@ -300,7 +301,7 @@ function FeynmanResultView({
     videoId && ms != null ? (
       <button
         type="button"
-        onClick={() => onOpenAt(videoId, Math.max(0, ms - 3000))}
+        onClick={() => onOpenAt(videoId, isDocumentMs(ms) ? ms : Math.max(0, ms - 3000))}
         className="ca-touch-44 flex-none text-xs text-[var(--accent-text)] hover:underline"
       >
         {t("feynman.rewatch", { time: formatMs(ms) })}

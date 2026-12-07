@@ -59,6 +59,73 @@ async function dumpShareImages(page, out, prefix) {
 
 const ALL = ["desktop", "phone", "tablet"];
 
+/** 文字教材场景用的 PDF：用 Chromium 现场印一本四页的小书（A5，带书签），不往仓库里放二进制。
+ *  WebKit 印不了 PDF：那时不给原文件，阅读器退回文字版。 */
+const TEXTBOOK_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{font-family:"Songti SC","Noto Serif CJK SC","WenQuanYi Zen Hei",serif;font-size:10.5pt;line-height:1.75;margin:0;color:#222}
+h1{font-size:20pt;font-weight:600;margin:0 0 18pt}h2{font-size:13pt;margin:16pt 0 6pt}
+p{text-indent:2em;margin:0 0 6pt;text-align:justify}.page{page-break-after:always}
+</style></head><body>
+<div class="page"><h1>第一章 随机事件</h1><p>概率论研究的是随机现象的统计规律。我们先从随机试验说起：在相同条件下可以重复进行、每次结果事先不能确定、但所有可能结果事先已知的试验，叫做随机试验。</p><h2>1.1 样本空间</h2><p>随机试验所有可能结果组成的集合称为样本空间，记作 Ω。样本空间中的元素称为样本点。例如掷一枚硬币，样本空间就是 {正面, 反面}。</p></div>
+<div class="page"><p>样本空间可以是有限集，也可以是无限集。记录某地一天的最高气温，样本空间是一个区间；记录一部电话一天接到的呼叫次数，样本空间是全体非负整数。</p><h2>1.2 随机事件</h2><p>样本空间的子集称为随机事件，简称事件。在一次试验中，当且仅当事件包含的某个样本点出现时，称这个事件发生。</p></div>
+<div class="page"><p>事件之间有包含、相等、和、积、差、互斥与对立等关系，它们和集合的运算一一对应。把事件看成集合，用文氏图来想，常常一目了然。</p><h2>1.3 频率与概率</h2><p>在相同条件下重复 n 次试验，事件 A 发生的次数与 n 之比称为事件 A 发生的频率。当 n 增大时，频率会稳定在某个常数附近。</p></div>
+<div><p>概率的公理化定义：对每个事件 A 赋予一个实数 P(A)，满足非负性、规范性和可列可加性，就称 P(A) 为事件 A 的概率。</p></div>
+</body></html>`;
+
+// 导入时拍的整本书：封面、目录、两章（每章几节）、参考文献，拆讲时能看出「按章 / 按小节」。
+const TEXTBOOK_BOOK_HTML = (() => {
+  const para = (topic) =>
+    `<p>${topic}是这一节要弄清的概念。先看定义：把试验的全部可能结果放在一起考虑，再看我们关心的那一部分结果；定义里的每个条件都对应一种常见的误解，读的时候逐条对照例子。</p>` +
+    `<p>例题：掷两枚骰子，问点数之和为七的可能有多少种。把结果写成有序数对，列成六行六列的表，沿副对角线数，一共六种。换成点数之和为八，答案是五种；注意数对 (4, 4) 只算一次。</p>` +
+    `<p>小结：${topic}的关键在于先说清试验是什么、结果怎么记，再谈事件和概率。习题里常见的错，几乎都出在这一步没有写清楚。</p>`;
+  const chapter = (title, sections) =>
+    `<h1>${title}</h1>` + sections.map((name) => `<h2>${name}</h2>${para(name.replace(/^[\d.]+\s*/, ""))}`).join("") + '<div class="page"></div>';
+  return (
+    TEXTBOOK_HTML.slice(0, TEXTBOOK_HTML.indexOf("<body>") + 6) +
+    '<div class="page" style="padding-top:40%;text-align:center"><div style="font-size:26pt">概率论讲义</div><div style="margin-top:12pt">第二版</div></div>' +
+    '<div class="page"><div style="font-size:15pt;margin-bottom:12pt">目录</div><p>第一章 随机事件……3</p><p>第二章 随机变量……6</p><p>参考文献……9</p></div>' +
+    chapter("第一章 随机事件", ["1.1 样本空间", "1.2 随机事件", "1.3 频率与概率"]) +
+    chapter("第二章 随机变量", ["2.1 离散型随机变量", "2.2 分布函数", "2.3 连续型随机变量"]) +
+    "<h1>参考文献</h1><p>[1] 概率论与数理统计（第四版）。</p></body></html>"
+  );
+})();
+
+const shotPdfs = new Map();
+
+async function makeShotPdf(page, html) {
+  if (!shotPdfs.has(html)) {
+    const maker = await page.context().browser().newPage();
+    try {
+      await maker.setContent(html);
+      shotPdfs.set(
+        html,
+        await maker.pdf({ format: "A5", outline: true, tagged: true, margin: { top: "56px", bottom: "56px", left: "52px", right: "52px" } }),
+      );
+    } catch {
+      shotPdfs.set(html, Buffer.alloc(0));
+    } finally {
+      await maker.close();
+    }
+  }
+  return shotPdfs.get(html);
+}
+
+async function serveTextbookPdf(page, html = TEXTBOOK_HTML) {
+  const pdf = await makeShotPdf(page, html);
+  await page.route("**/__shot/textbook.pdf", (route) =>
+    pdf.length ? route.fulfill({ body: pdf, contentType: "application/pdf" }) : route.fulfill({ status: 404, body: "" }),
+  );
+}
+
+async function openTextbook(page) {
+  await page.evaluate(() => localStorage.setItem("__shot-textbook", "1"));
+  await page.reload({ waitUntil: "networkidle" });
+  await openCourse(page);
+  await page.getByRole("button", { name: /第一章 随机事件/ }).first().click();
+  await page.locator(".ca-doc-stage").first().waitFor({ timeout: 5000 });
+}
+
+
 /** 找到页面上内容最长的那个滚动区，往下逐屏截（最多 5 屏）：整页截图截不到内层滚动区。 */
 async function scrollShots(page, shot) {
   for (let i = 1; i <= 5; i++) {
@@ -635,6 +702,51 @@ export const scenes = [
         await shot("focus");
         await page.keyboard.press("Escape");
       }
+    },
+  },
+  {
+    // 文字教材：舞台上是原书页（PDF 画成图），下沿页码栏；切「文字」看排好的原文；笔记里的出处是页码。
+    name: "textbook",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await serveTextbookPdf(page);
+      await openTextbook(page);
+      const drawn = page.locator(".ca-doc-canvas[data-drawn]").first();
+      // 等 pdf.js 打开原书（打不开时页码栏会写原因，照样拍文字版）。
+      const pagesRadio = page.getByRole("radio", { name: "原书" });
+      await pagesRadio.waitFor({ timeout: 15000 }).catch(() => {});
+      const note = (await page.locator(".ca-doc-note").first().textContent()) ?? "";
+      if (note.trim()) console.warn(`教材页码栏提示：${note.trim()}`);
+      if (await pagesRadio.count()) {
+        await drawn.waitFor({ timeout: 10000 });
+        await page.waitForTimeout(300);
+        await shot();
+        await page.getByRole("radio", { name: "文字" }).click();
+      }
+      await page.locator(".ca-doc-sheet").first().waitFor();
+      await shot("text");
+      await openNotes(page);
+      await page.waitForTimeout(400);
+      await shot("notes");
+      const transcriptTab = page.getByRole("tab", { name: /文稿/ });
+      await transcriptTab.click();
+      await page.waitForTimeout(300);
+      await shot("transcript");
+    },
+  },
+  {
+    // 导入教材：选好 PDF → 读文字、按书签拆讲，封面目录这类不默认勾。
+    name: "textbook-import",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await serveTextbookPdf(page, TEXTBOOK_BOOK_HTML);
+      await page.evaluate(() => localStorage.setItem("__shot-folder", "/books/概率论讲义.pdf"));
+      await openCourse(page);
+      await page.locator('[data-tour="import"]').first().click();
+      await page.getByRole("menuitem", { name: /导入教材/ }).click();
+      await page.getByRole("list", { name: "要导入的部分" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(300);
+      await shot();
     },
   },
   {

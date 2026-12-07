@@ -14,6 +14,7 @@ pub mod chaoxing;
 pub mod concepts;
 pub mod crop_detect;
 pub mod deepseek_ocr;
+pub mod document;
 pub mod download;
 pub mod explain;
 pub mod feynman;
@@ -729,6 +730,14 @@ async fn run_all(
         .bind(&video_id)
         .execute(&db.pool)
         .await?;
+
+    // 文字教材：没有画面也没有声音，文字导入时就写好了，直接做 AI 那几步。
+    if document::DocumentRef::parse(video.source_uri.as_deref()).is_some() {
+        let _ = slides_done.send(());
+        let result = run_document(&app, &db, &video_id, &jobs_list).await;
+        drop(slot);
+        return result;
+    }
 
     // 黑边探测排最前：课件提取要按裁完的几何降采样采样帧，必须在它之前收口。
     // 平时导入后的后台任务已写好缓存，这一步通常只是标 done 跳过。
@@ -2021,6 +2030,45 @@ async fn run_ai_followups(
             }
         }
     }
+}
+
+/// 教材讲次：标好不需要的几步、识别算完成，再接着做 AI 那几步（和自带字幕的视频一样）。
+async fn run_document(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    jobs_list: &[jobs::Job],
+) -> AppResult<()> {
+    let marked = crate::commands::documents::mark_document_stages(db, video_id).await;
+    let refreshed = match &marked {
+        Ok(updated) => updated.clone(),
+        Err(_) => jobs::list_for_video(db, video_id).await?,
+    };
+    for job in refreshed.iter().filter(|job| {
+        !matches!(job.stage.as_str(), "chapters" | "summary" | "notes" | "quiz" | "mindmap")
+    }) {
+        emit_update(
+            app,
+            JobEvent {
+                video_id: video_id.to_string(),
+                job_id: job.id.clone(),
+                stage: job.stage.clone(),
+                status: job.status.clone(),
+                progress: job.progress,
+                message: job.message.clone(),
+            },
+        );
+    }
+    if let Err(error) = marked {
+        mark_failed(db, video_id).await?;
+        return Err(error);
+    }
+    sqlx::query("UPDATE videos SET processed_status='done' WHERE id=?")
+        .bind(video_id)
+        .execute(&db.pool)
+        .await?;
+    run_ai_followups(app, db, video_id, jobs_list).await;
+    Ok(())
 }
 
 fn emit_stage(

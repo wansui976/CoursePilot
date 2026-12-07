@@ -31,3 +31,27 @@ export function startNativeInsets() {
   void applyNativeInsets();
   window.addEventListener("resize", () => void applyNativeInsets());
 }
+
+/**
+ * 现在 `--safe-*` 算出来是多少像素。`--safe-*` 是 max(env(...), var(...))，custom property 的
+ * computed value 还是没算过的 token 串（parseFloat 只会得到 NaN）：借一个带内边距的临时元素
+ * 让浏览器算成像素。
+ */
+export function measureSafeInsets(): Insets {
+  const zero = { top: 0, right: 0, bottom: 0, left: 0 };
+  if (typeof document === "undefined" || !document.body) return zero;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;left:-9999px;top:-9999px;width:0;height:0;visibility:hidden;pointer-events:none;" +
+    "padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)";
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const insets = {
+    top: Number.parseFloat(style.paddingTop) || 0,
+    right: Number.parseFloat(style.paddingRight) || 0,
+    bottom: Number.parseFloat(style.paddingBottom) || 0,
+    left: Number.parseFloat(style.paddingLeft) || 0,
+  };
+  probe.remove();
+  return insets;
+}

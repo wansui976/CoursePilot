@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { formatMs } from "@/lib/time";
 import { parseTimestamp, TIMESTAMP_RE } from "@/lib/markdownToTiptap";
+import { isDocumentMs } from "@/lib/documents";
 
 /**
  * 把一段纯文本里的 [mm:ss] / [hh:mm:ss] 时间戳渲染成可点击跳转的标记，
@@ -32,7 +33,8 @@ export function withClickableTimestamps(
         onClick={() => onSeek(ms)}
         className="ca-ts-chip mx-0.5 inline-flex items-center rounded px-0.5 align-baseline [font-family:var(--font-app)] text-xs tabular-nums text-[var(--accent-text)] hover:bg-[var(--surface-card-hover)]"
       >
-        ▶ {formatMs(ms)}
+        {isDocumentMs(ms) ? "" : "▶ "}
+        {formatMs(ms)}
       </button>,
     );
     last = match.index + match[0].length;

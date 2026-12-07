@@ -62,6 +62,7 @@ import { useDailyLogSync } from "@/lib/useObsidian";
 import { CommandPalette } from "@/features/shell/CommandPalette";
 import { ShortcutHelp } from "@/features/shell/ShortcutHelp";
 import { useFocusTicker } from "@/features/shell/useFocusTicker";
+import { isDocumentMs } from "@/lib/documents";
 
 const SIDEBAR_COLLAPSED_KEY = "course-ai-sidebar-collapsed";
 
@@ -538,7 +539,8 @@ export function Home() {
   // 拍题找讲解：结果里点一段从它开头往前 3 秒播起，给一点上下文。
   function openExplanationAt(videoId: string, ms: number) {
     useClipQueue.getState().clear();
-    openVideoAt(videoId, ms - 3000);
+    // 教材按页翻，不往前倒（倒 3 秒会落到上一页底）。
+    openVideoAt(videoId, isDocumentMs(ms) ? ms : ms - 3000);
   }
 
   function openSettingsCategory(category: string) {

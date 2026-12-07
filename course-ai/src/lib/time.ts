@@ -1,4 +1,5 @@
 import i18n from "@/i18n";
+import { pageLabel, pageOfMs } from "./documents";
 
 type SupportedLanguage = "zh-CN" | "en";
 type RelativeUnit = "minute" | "hour" | "day";
@@ -100,6 +101,9 @@ export function formatStudyInterval(ms: number, language?: string): string {
 }
 
 export function formatMs(ms: number): string {
+  // 文字教材的位置是页码（虚拟时间，见 lib/documents）：写成 p.12。
+  const page = pageOfMs(ms);
+  if (page != null) return pageLabel(page);
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);

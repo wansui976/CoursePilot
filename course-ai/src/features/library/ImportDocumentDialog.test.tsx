@@ -1,0 +1,127 @@
+import "@testing-library/jest-dom/vitest";
+import "@/i18n";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { documentKindOfPath, type DocumentDraft } from "@/lib/documents";
+import { ImportDocumentDialog } from "./ImportDocumentDialog";
+
+const { mockIpc, mockPdf } = vi.hoisted(() => ({
+  mockIpc: {
+    documents: {
+      parseDocx: vi.fn(),
+      readFile: vi.fn(),
+      import: vi.fn(),
+      saveCover: vi.fn(),
+    },
+    tools: { ocrImage: vi.fn() },
+  },
+  mockPdf: {
+    extractPdfDraft: vi.fn(),
+    renderCovers: vi.fn(),
+  },
+}));
+vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+vi.mock("@/lib/pdfDocument", () => mockPdf);
+
+const body = (chars: number) => [{ text: "字".repeat(chars) }];
+
+const draft: DocumentDraft = {
+  kind: "docx",
+  title: "概率论讲义",
+  pages: [
+    { number: 1, blocks: [{ text: "目录", heading: 1 }, { text: "第一章……1" }] },
+    { number: 2, blocks: [{ text: "第一章 随机事件", heading: 1 }, ...body(3000)] },
+    { number: 3, blocks: body(3000) },
+    { number: 4, blocks: [{ text: "第二章 随机变量", heading: 1 }, ...body(3000)] },
+  ],
+  outline: [
+    { title: "目录", level: 1, page: 1 },
+    { title: "第一章 随机事件", level: 1, page: 2 },
+    { title: "第二章 随机变量", level: 1, page: 4 },
+  ],
+  estimated_pages: true,
+};
+
+function renderDialog(path: string) {
+  const onClose = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ImportDocumentDialog courseId="c1" path={path} onClose={onClose} />
+    </QueryClientProvider>,
+  );
+  return { onClose };
+}
+
+describe("ImportDocumentDialog", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIpc.documents.parseDocx.mockResolvedValue(draft);
+    mockIpc.documents.import.mockResolvedValue([]);
+  });
+
+  it("认文件类型", () => {
+    expect(documentKindOfPath("/a/b/线代.PDF")).toBe("pdf");
+    expect(documentKindOfPath("C:\\书\\讲义.docx")).toBe("docx");
+    expect(documentKindOfPath("/a/讲义.doc")).toBeNull();
+  });
+
+  it("Word 按章列出几讲，目录默认不勾；导入时只交勾上的", async () => {
+    const { onClose } = renderDialog("/books/概率论讲义.docx");
+    const list = await screen.findByRole("list", { name: "要导入的部分" });
+    expect(mockIpc.documents.parseDocx).toHaveBeenCalledWith("/books/概率论讲义.docx");
+    expect(screen.getByText("这份 Word 没记下分页，页码是按字数估的。")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "按章 · 3 讲" })).toHaveAttribute("aria-checked", "true");
+
+    const boxes = within(list).getAllByRole("checkbox");
+    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, true]);
+    expect(within(list).getByText("p.2–p.3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 讲" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockIpc.documents.import).toHaveBeenCalledWith("c1", "/books/概率论讲义.docx", draft, [
+      { title: "第一章 随机事件", first_page: 2, last_page: 3 },
+      { title: "第二章 随机变量", first_page: 4, last_page: 4 },
+    ]);
+    expect(mockPdf.renderCovers).not.toHaveBeenCalled();
+  });
+
+  it("换成整本一讲；手动勾上默认不导的段", async () => {
+    renderDialog("/books/概率论讲义.docx");
+    const list = await screen.findByRole("list", { name: "要导入的部分" });
+    fireEvent.click(within(list).getAllByRole("checkbox")[0]);
+    expect(screen.getByRole("button", { name: "导入 3 讲" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "整本一讲" }));
+    expect(within(screen.getByRole("list", { name: "要导入的部分" })).getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "导入 1 讲" })).toBeEnabled();
+  });
+
+  it("PDF 读完画封面：每讲第一页存成封面", async () => {
+    const pdfDraft: DocumentDraft = { ...draft, kind: "pdf", estimated_pages: false };
+    mockIpc.documents.readFile.mockResolvedValue(new ArrayBuffer(8));
+    mockPdf.extractPdfDraft.mockResolvedValue({ draft: pdfDraft, ocrPages: 2 });
+    mockPdf.renderCovers.mockResolvedValue(new Map([[2, "AAAA"], [4, "BBBB"]]));
+    mockIpc.documents.import.mockResolvedValue([
+      { id: "v1", source_uri: "document:pdf:2-3:概率论讲义.pdf" },
+      { id: "v2", source_uri: "document:pdf:4-4:概率论讲义.pdf" },
+    ]);
+    const { onClose } = renderDialog("/books/概率论讲义.pdf");
+    await screen.findByRole("list", { name: "要导入的部分" });
+    expect(mockPdf.extractPdfDraft.mock.calls[0][1]).toBe("概率论讲义");
+    expect(screen.getByText("有 2 页是扫描的图片，文字是 OCR 认出来的，可能有错字。")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 讲" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockPdf.renderCovers.mock.calls[0][1]).toEqual([2, 4]);
+    expect(mockIpc.documents.saveCover).toHaveBeenCalledWith("v1", "AAAA");
+    expect(mockIpc.documents.saveCover).toHaveBeenCalledWith("v2", "BBBB");
+  });
+
+  it("读不出来时说清楚原因", async () => {
+    mockIpc.documents.readFile.mockResolvedValue(new ArrayBuffer(8));
+    mockPdf.extractPdfDraft.mockRejectedValue(Object.assign(new Error("password"), { reason: "password" }));
+    renderDialog("/books/加密.pdf");
+    expect(await screen.findByRole("alert")).toHaveTextContent("这份 PDF 加了打开密码");
+  });
+});

@@ -40,6 +40,10 @@ pub struct MergedConcept {
 
 /// 解析 "mm:ss" / "h:mm:ss" / "hh:mm:ss" 为毫秒；容忍首尾方括号与空白；失败返回 None。
 pub fn parse_mmss(s: &str) -> Option<i64> {
+    // 文字教材的出处是页码（`p.12`），换成那一页的虚拟时间（见 pipeline::document）。
+    if let Some(ms) = crate::pipeline::document::parse_page_ref(s) {
+        return Some(ms);
+    }
     let s = s
         .trim()
         .trim_start_matches('[')

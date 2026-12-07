@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import type { CourseColor } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
+import { isDocumentMs } from "@/lib/documents";
 
 /**
  * 「板书与荧光笔」里的小记号：时间戳芯片、荧光笔高亮、键帽、标签。
@@ -52,7 +53,8 @@ export function Timestamp({
       onClick={() => onSeek(ms)}
       aria-label={label ? `${text} ${typeof label === "string" ? label : ""}`.trim() : undefined}
     >
-      {PLAY_GLYPH}
+      {/* 教材的页码是翻到那一页，不是播放：不画播放三角。 */}
+      {isDocumentMs(ms) ? null : PLAY_GLYPH}
       {text}
       {label ? <> · {label}</> : null}
     </button>

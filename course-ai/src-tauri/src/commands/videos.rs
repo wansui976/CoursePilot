@@ -853,13 +853,13 @@ pub async fn purge_expired_trash(db: &Db, owned_media_roots: &[PathBuf]) -> AppR
 /// （只读网盘、光盘、没有写权限的目录）时退到应用数据目录——原先直接报「拒绝访问」，
 /// 整个导入失败。移动端一律放应用数据目录。单个导入和文件夹批量导入都走这里：
 /// 批量导入原先连「默认存储位置」都不看。
-struct DataRoots {
+pub(crate) struct DataRoots {
     preferred: Option<PathBuf>,
     fallback: PathBuf,
 }
 
 impl DataRoots {
-    async fn load(app: &tauri::AppHandle, db: &Db) -> AppResult<Self> {
+    pub(crate) async fn load(app: &tauri::AppHandle, db: &Db) -> AppResult<Self> {
         let app_videos = app
             .path()
             .app_data_dir()
@@ -882,7 +882,7 @@ impl DataRoots {
     }
 
     /// 传给 add_local_video 的 `override_root`（`None` = 放视频旁边）。
-    fn for_video(&self, video: &Path) -> Option<PathBuf> {
+    pub(crate) fn for_video(&self, video: &Path) -> Option<PathBuf> {
         if self.preferred.is_some() {
             return self.preferred.clone();
         }
@@ -1317,6 +1317,10 @@ pub async fn video_cover_bytes(db: &Db, video_id: &str) -> AppResult<Vec<u8>> {
     // 从别的设备同步过来、本机没有文件：封面要么已经随同步过来了，要么还没有——
     // 没有文件截不出帧，别每次都白跑一趟 ffmpeg。
     if file_path.is_empty() && !had_cover {
+        return Err(AppError::NotFound(format!("cover of {video_id}")));
+    }
+    // 教材的封面是导入时前端画好的第一页；没有就是没有（Word、或者画失败了），别拿 ffmpeg 去截 PDF。
+    if !had_cover && crate::pipeline::document::is_document_path(std::path::Path::new(&file_path)) {
         return Err(AppError::NotFound(format!("cover of {video_id}")));
     }
     let cover =

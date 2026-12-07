@@ -2138,6 +2138,10 @@ async fn keyword_search_scope_scored_reference(
 /// 把毫秒格式化成 mm:ss（或含小时 h:mm:ss），用于上下文里给 LLM 标注出处。
 /// 课程知识问答也用它拼来源标签，两边的出处写法必须一致。
 pub fn mmss(ms: i64) -> String {
+    // 文字教材的位置是页码（见 pipeline::document）。
+    if let Some(label) = crate::pipeline::document::page_label(ms) {
+        return label;
+    }
     let total = (ms.max(0) / 1000) as u64;
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
     if h > 0 {

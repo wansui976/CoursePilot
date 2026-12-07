@@ -11,6 +11,8 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { TabsPanel } from "./TabsPanel";
 import { ClipQueueBar } from "./ClipQueueBar";
 import { RemoteMediaStage } from "./RemoteMediaStage";
+import { DocumentStage } from "./DocumentStage";
+import { isDocumentVideo } from "@/lib/documents";
 import { DriveDownloadBar } from "./DriveDownloadBar";
 import { LanDownloadBar } from "./LanDownloadBar";
 import { WorkspaceLayout } from "./WorkspaceLayout";
@@ -49,6 +51,8 @@ export function VideoWorkbench({
   const { t } = useTranslation();
   const studyPanelSide = useStudyLayout((s) => s.side);
   const hasLocalFile = video.file_path !== "";
+  // 文字教材（PDF / Word）：舞台上是阅读器，不要播放地址、不找网盘和局域网。
+  const isDocument = isDocumentVideo(video);
   // asset 协议在 macOS WKWebView 下放大文件会「有画面没声音」；改用本地 HTTP
   // 媒体服务（带 Range）提供视频，拿到 http://127.0.0.1 的 URL 再播。
   const {
@@ -60,7 +64,7 @@ export function VideoWorkbench({
     queryKey: qk.mediaUrl.video(video.id),
     queryFn: () => ipc.videos.mediaUrl(video.id),
     // 从别的设备同步过来、本机还没有文件：不去要播放地址，舞台上给「从网盘下载」。
-    enabled: hasLocalFile,
+    enabled: hasLocalFile && !isDocument,
   });
   // 本机没有文件：网盘导入的「在线看」视频从网盘边下边播；不是的话在局域网里找开着
   // 「局域网直连播放」的电脑。都找不到就给「从网盘下载」（RemoteMediaStage）。
@@ -78,7 +82,7 @@ export function VideoWorkbench({
       const lan = await ipc.lanShare.streamUrl(video.id);
       return { stream: lan ? { src: lan, kind: "lan" } : null, driveError };
     },
-    enabled: !hasLocalFile,
+    enabled: !hasLocalFile && !isDocument,
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -173,7 +177,9 @@ export function VideoWorkbench({
               </button>
             )}
             <div className="ca-stage">
-              {!hasLocalFile ? (
+              {isDocument ? (
+                <DocumentStage video={video} />
+              ) : !hasLocalFile ? (
                 remoteStream.data?.stream ? (
                   <VideoPlayer
                     src={remoteStream.data.stream.src}

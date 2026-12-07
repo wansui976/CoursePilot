@@ -32,6 +32,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 本地字幕文件常是 GBK/GB18030（中文 Windows 下做的字幕），也有带 BOM 的 UTF-16。
 encoding_rs = "0.8"
+# 文字教材导入：.docx 是 zip 包里的 XML。zip 只开 flate2 后端（和更新器用的是同一个 zip 4），
+# XML 用 plist 已经带进来的 quick-xml。PDF 的文字在前端用 pdf.js 取（中文字体编码认得全）。
+zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
+quick-xml = "0.39"
 # Pin the pre-1.0 CAS API behind CoursePilot adapters; upgrade only with full golden-test review.
 symplex = "=0.60.1"
 sha2 = "0.10"

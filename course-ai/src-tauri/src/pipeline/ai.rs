@@ -5,8 +5,11 @@ use crate::llm::Provider;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-/// "[mm:ss]" 时间前缀。
+/// "[mm:ss]" 时间前缀；教材的位置写成 "[p.12]"。
 fn stamp(start_ms: i64) -> String {
+    if let Some(label) = crate::pipeline::document::page_label(start_ms) {
+        return format!("[{label}]");
+    }
     let total = start_ms.max(0) / 1000;
     format!("[{:02}:{:02}]", total / 60, total % 60)
 }
@@ -73,7 +76,61 @@ pub async fn transcript_text(db: &Db, video_id: &str) -> AppResult<String> {
 /// 输出与从前完全一致（纯讲稿），所以对未提取课件的视频没有任何行为变化。
 pub async fn lecture_context(db: &Db, video_id: &str) -> AppResult<String> {
     let lines = lecture_lines(db, video_id).await?;
+    if is_document_lines(&lines) {
+        return Ok(format_document_lines(&lines));
+    }
     Ok(format_lines(&merge_speech(&lines, merge_window_ms(&lines))))
+}
+
+/// 文稿时间落在教材的页码区间里：这一讲是文字教材（见 [`crate::pipeline::document`]）。
+fn is_document_lines(lines: &[ContextLine]) -> bool {
+    lines
+        .first()
+        .is_some_and(|line| crate::pipeline::document::page_of_ms(line.start_ms).is_some())
+}
+
+/// 上下文是不是按教材格式写的（行首 `[p.页码]`）。提要稿的格式不一定，判断要在原文上做。
+pub fn is_document_context(full_context: &str) -> bool {
+    full_context.starts_with("[p.")
+}
+
+/// 教材一行最多并多少字：同一页相邻的段落并成一行，省掉重复的页码前缀。
+const DOCUMENT_LINE_MAX_CHARS: usize = 600;
+
+/// 教材的上下文：`[p.12] 文字`。标题单独占一行（模型靠它看出书的层次），
+/// 同一页相邻的正文段落并成一行，不跨页并。
+fn format_document_lines(lines: &[ContextLine]) -> String {
+    use crate::pipeline::document::{heading_of, page_of_ms};
+    let mut out = String::new();
+    let mut current: Option<(u32, bool, String)> = None;
+    let flush = |out: &mut String, current: &mut Option<(u32, bool, String)>| {
+        if let Some((page, _, text)) = current.take() {
+            out.push_str(&format!("[p.{page}] {text}\n"));
+        }
+    };
+    for line in lines {
+        let text = line.text.trim();
+        let Some(page) = page_of_ms(line.start_ms).filter(|_| !text.is_empty()) else {
+            continue;
+        };
+        let heading = heading_of(text).is_some();
+        let merge = current.as_ref().is_some_and(|(p, was_heading, buffer)| {
+            *p == page
+                && !*was_heading
+                && !heading
+                && buffer.chars().count() + 1 + text.chars().count() <= DOCUMENT_LINE_MAX_CHARS
+        });
+        if merge {
+            let (_, _, buffer) = current.as_mut().expect("merge 保证非空");
+            buffer.push(' ');
+            buffer.push_str(text);
+        } else {
+            flush(&mut out, &mut current);
+            current = Some((page, heading, text.to_string()));
+        }
+    }
+    flush(&mut out, &mut current);
+    out
 }
 
 /// 讲稿 + 板书，按时间排好序的原始行（未合并）。
@@ -1072,6 +1129,19 @@ fn digest_cache_key(fingerprint: &str, model: &str, budget: usize) -> String {
 pub struct LectureInput {
     pub context: String,
     pub fingerprint: Fingerprint,
+    /// 这一讲是文字教材：请求要换成教材的说法（[`crate::llm::prompts::for_document`]）。
+    pub is_document: bool,
+}
+
+impl LectureInput {
+    /// 按视频写好的请求，教材的话改成教材的说法。
+    pub fn adapt(&self, req: crate::llm::ChatRequest) -> crate::llm::ChatRequest {
+        if self.is_document {
+            crate::llm::prompts::for_document(req)
+        } else {
+            req
+        }
+    }
 }
 
 /// 步骤内进度上报：(0..=1 的完成度, 给用户看的一句话)。None 表示调用方不关心。
@@ -1162,6 +1232,7 @@ pub async fn budgeted_context(
 ) -> AppResult<LectureInput> {
     let full = lecture_context(db, video_id).await?;
     let fingerprint = context_fingerprint(&full);
+    let is_document = is_document_context(&full);
     let budget = context_budget_chars(model);
     // 提要与模型/预算绑定：大窗口模型生成的长提要不能被小窗口模型复用，
     // 否则「压缩过」的讲稿仍然可能超上下文。指纹本身仍只算原始讲稿，供产物过期判断。
@@ -1170,6 +1241,7 @@ pub async fn budgeted_context(
         return Ok(LectureInput {
             context: full,
             fingerprint,
+            is_document,
         });
     }
 
@@ -1177,10 +1249,11 @@ pub async fn budgeted_context(
         return Ok(LectureInput {
             context: cached,
             fingerprint,
+            is_document,
         });
     }
 
-    let digest = build_digest(db, provider, model, &full, progress).await?;
+    let digest = build_digest(db, provider, model, &full, is_document, progress).await?;
     sqlx::query(
         "INSERT INTO transcript_digests(video_id,fingerprint,content,generated_at)
          VALUES (?,?,?,?)
@@ -1198,6 +1271,7 @@ pub async fn budgeted_context(
     Ok(LectureInput {
         context: digest,
         fingerprint,
+        is_document,
     })
 }
 
@@ -1226,8 +1300,9 @@ pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResu
     }
     let artifact_budget = context_budget_chars(model);
     let ask_budget = artifact_budget.min(ASK_PREFIX_MAX_CHARS);
+    let is_document = is_document_context(&full);
     if full.chars().count() <= ask_budget {
-        return Ok(Some(crate::llm::prompts::lecture_cacheable_context(&full)));
+        return Ok(Some(crate::llm::prompts::cacheable_context_for(&full, is_document)));
     }
     // 提要按「讲稿指纹 + 模型 + 产物预算」缓存：换了模型、或字幕改过，都取不到，退回检索。
     let fingerprint = context_fingerprint(&full);
@@ -1235,7 +1310,7 @@ pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResu
     Ok(cached_digest(db, video_id, &key)
         .await?
         .filter(|digest| digest.chars().count() <= ask_budget)
-        .map(|digest| crate::llm::prompts::lecture_cacheable_context(&digest)))
+        .map(|digest| crate::llm::prompts::cacheable_context_for(&digest, is_document)))
 }
 
 async fn cached_digest(db: &Db, video_id: &str, fingerprint: &str) -> AppResult<Option<String>> {
@@ -1263,6 +1338,7 @@ async fn build_digest(
     fallback_provider: &Provider,
     fallback_model: &str,
     full: &str,
+    is_document: bool,
     progress: Progress<'_>,
 ) -> AppResult<String> {
     let routed = crate::commands::ai::resolved_provider_for_db(db, AiTask::Digest).await?;
@@ -1286,7 +1362,7 @@ async fn build_digest(
     let total = chunks.len();
     let mut parts = Vec::with_capacity(total);
     for (index, chunk) in chunks.iter().enumerate() {
-        let text = digest_one_chunk(provider, model, chunk)
+        let text = digest_one_chunk(provider, model, chunk, is_document)
             .await
             // rewrap 而不是 Other：这层只是加了句说明，「重试救不了」的判断得原样传上去，
             // 上层靠它决定后面四个任务还跑不跑。
@@ -1310,11 +1386,20 @@ async fn build_digest(
 }
 
 /// 压一块，失败重试。空回复也算失败——它和「跳过这一块」是一样的后果。
-async fn digest_one_chunk(provider: &Provider, model: &str, chunk: &str) -> AppResult<String> {
+async fn digest_one_chunk(
+    provider: &Provider,
+    model: &str,
+    chunk: &str,
+    is_document: bool,
+) -> AppResult<String> {
     let mut attempt = 0u32;
     loop {
         let outcome = provider
-            .complete(&crate::llm::prompts::digest_request(model, chunk))
+            .complete(&if is_document {
+                crate::llm::prompts::document_digest_request(model, chunk)
+            } else {
+                crate::llm::prompts::digest_request(model, chunk)
+            })
             .await
             .and_then(|response| {
                 let text = response.content.trim().to_string();
@@ -1363,24 +1448,70 @@ pub async fn generate_chapters(
     progress: Progress<'_>,
 ) -> AppResult<usize> {
     report(progress, AT_CONTEXT, "准备讲稿");
+    // 教材先按书里自己的小标题分：分得准，还不花钱。
+    if let Some(count) = store_document_heading_chapters(db, video_id).await? {
+        return Ok(count);
+    }
     // 提要占进度条的前半截；短讲稿不压提要，这一段会一闪而过。
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
-    let custom = load_prompt_override(db, "chapters").await?;
-    let req = crate::llm::prompts::chapters_request(model, transcript, custom.as_deref());
-    report(progress, AT_REQUEST, "正在请求模型划分章节");
-    let duration_ms = load_video_duration_ms(db, video_id).await?;
-    let drafts = complete_parsed(provider, &req, |content| {
-        let parsed = parse_chapters(content)?;
-        validate_chapter_drafts(&parsed, duration_ms)
-    })
-    .await?;
+    let drafts = if input.is_document {
+        // 教材没有可分的小标题：请模型按页分，结果换成虚拟时间。
+        let req = crate::llm::prompts::document_chapters_request(model, transcript);
+        report(progress, AT_REQUEST, "正在请求模型划分章节");
+        let reference = crate::pipeline::document::document_of(db, video_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("document {video_id}")))?;
+        let end_ms = crate::pipeline::document::document_end_ms(db, video_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("no transcript for {video_id}")))?;
+        complete_parsed(provider, &req, |content| {
+            let parsed = crate::pipeline::document::parse_page_chapters(content, &reference, end_ms)?;
+            validate_chapter_drafts(&parsed, Some(end_ms))
+        })
+        .await?
+    } else {
+        let custom = load_prompt_override(db, "chapters").await?;
+        let req = crate::llm::prompts::chapters_request(model, transcript, custom.as_deref());
+        report(progress, AT_REQUEST, "正在请求模型划分章节");
+        let duration_ms = load_video_duration_ms(db, video_id).await?;
+        complete_parsed(provider, &req, |content| {
+            let parsed = parse_chapters(content)?;
+            validate_chapter_drafts(&parsed, duration_ms)
+        })
+        .await?
+    };
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
     record_artifact_source(db, video_id, "chapters", &input.fingerprint).await?;
     Ok(count)
+}
+
+/// 教材讲次按自己的小标题存章节；不是教材、或小标题不够分时返回 None（调用方再问模型）。
+pub async fn store_document_heading_chapters(db: &Db, video_id: &str) -> AppResult<Option<usize>> {
+    if crate::pipeline::document::document_of(db, video_id).await?.is_none() {
+        return Ok(None);
+    }
+    let Some(end_ms) = crate::pipeline::document::document_end_ms(db, video_id).await? else {
+        return Ok(None);
+    };
+    let segments: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT start_ms, end_ms, text FROM transcripts WHERE video_id=? ORDER BY start_ms, segment_idx",
+    )
+    .bind(video_id)
+    .fetch_all(&db.pool)
+    .await?;
+    let drafts = crate::pipeline::document::heading_chapters(&segments, end_ms);
+    if drafts.is_empty() {
+        return Ok(None);
+    }
+    let drafts = validate_chapter_drafts(&drafts, Some(end_ms))?;
+    let count = store_chapters(db, video_id, &drafts).await?;
+    let fingerprint = context_fingerprint(&lecture_context(db, video_id).await?);
+    record_artifact_source(db, video_id, "chapters", &fingerprint).await?;
+    Ok(Some(count))
 }
 
 pub async fn generate_quiz(
@@ -1413,17 +1544,30 @@ pub async fn generate_quiz_with(
     let transcript = &input.context;
     let prompt_id = format!("quiz_{}", prefs.style.id());
     let custom = load_prompt_override(db, &prompt_id).await?;
-    let req = crate::llm::prompts::quiz_request(
+    let req = input.adapt(crate::llm::prompts::quiz_request(
         model,
         transcript,
         prefs.style.id(),
         &prefs.extra,
         custom.as_deref(),
-    );
+    ));
     report(progress, AT_REQUEST, "正在请求模型出题");
-    let duration_ms = load_video_duration_ms(db, video_id).await?;
-    let fresh = complete_parsed(provider, &req, |content| {
-        validate_quiz_for_generation(content, duration_ms)
+    // 教材上模型填的是出处页码（ref_page），校验前换成虚拟时间；出处上界是这一讲最后一页。
+    let document = if input.is_document {
+        crate::pipeline::document::document_of(db, video_id).await?
+    } else {
+        None
+    };
+    let duration_ms = match &document {
+        Some(_) => crate::pipeline::document::document_end_ms(db, video_id).await?,
+        None => load_video_duration_ms(db, video_id).await?,
+    };
+    let fresh = complete_parsed(provider, &req, |content| match &document {
+        Some(reference) => validate_quiz_for_generation(
+            &crate::pipeline::document::quiz_refs_to_ms(content, reference),
+            duration_ms,
+        ),
+        None => validate_quiz_for_generation(content, duration_ms),
     })
     .await?;
     report(progress, AT_PARSE, "校验题目");
@@ -1464,7 +1608,7 @@ pub async fn generate_mindmap(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "mindmap").await?;
-    let req = crate::llm::prompts::mindmap_request(model, transcript, custom.as_deref());
+    let req = input.adapt(crate::llm::prompts::mindmap_request(model, transcript, custom.as_deref()));
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
     let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
@@ -1494,7 +1638,7 @@ pub async fn generate_summary(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "summary").await?;
-    let req = crate::llm::prompts::summary_request(model, transcript, custom.as_deref());
+    let req = input.adapt(crate::llm::prompts::summary_request(model, transcript, custom.as_deref()));
     report(progress, AT_REQUEST, "正在请求模型写摘要");
     let md = complete_markdown(provider, &req, "摘要").await?;
     report(progress, AT_STORE, "写入摘要");
@@ -1608,7 +1752,7 @@ pub async fn generate_notes(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "notes").await?;
-    let req = crate::llm::prompts::notes_request(model, transcript, custom.as_deref());
+    let req = input.adapt(crate::llm::prompts::notes_request(model, transcript, custom.as_deref()));
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
     report(progress, AT_STORE, "写入笔记");
@@ -1668,6 +1812,49 @@ mod tests {
             vec!["梯度下降", "x = y + 1", "AI", "∑x", "第3章"],
             "页码、刻度、单字、纯符号行丢掉；两个字的词、公式留着"
         );
+    }
+
+    #[tokio::test]
+    async fn document_context_uses_page_stamps_and_keeps_headings_apart() {
+        use crate::pipeline::document::{page_start_ms, PAGE_MS};
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        sqlx::query("DELETE FROM transcripts WHERE video_id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let rows = [
+            (page_start_ms(12), "# 第三章 积分"),
+            (page_start_ms(12) + 10, "不定积分是求导的逆运算。"),
+            (page_start_ms(12) + 20, "原函数不唯一。"),
+            (page_start_ms(13), "## 一、换元法"),
+            (page_start_ms(13) + PAGE_MS / 2, "第一类换元法。"),
+            (page_start_ms(14), "第二类换元法。"),
+        ];
+        for (index, (start, text)) in rows.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,?,?,?,?)",
+            )
+            .bind(&vid)
+            .bind(index as i64)
+            .bind(start)
+            .bind(start + 1)
+            .bind(text)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        let context = lecture_context(&db, &vid).await.unwrap();
+        assert_eq!(
+            context,
+            "[p.12] # 第三章 积分\n\
+             [p.12] 不定积分是求导的逆运算。 原函数不唯一。\n\
+             [p.13] ## 一、换元法\n\
+             [p.13] 第一类换元法。\n\
+             [p.14] 第二类换元法。\n"
+        );
+        assert!(is_document_context(&context));
+        assert!(!is_document_context("[00:05] 讲稿"));
     }
 
     #[tokio::test]
@@ -2054,7 +2241,7 @@ mod tests {
         // 拿它去撞一个余额不足，只是让用户白等三轮，最后拿到同一句话。
         let provider = failing_provider(true, "OpenAI 402 Payment Required: Insufficient Balance");
 
-        let error = digest_one_chunk(&provider, "m", "一块讲稿")
+        let error = digest_one_chunk(&provider, "m", "一块讲稿", false)
             .await
             .unwrap_err();
 
@@ -2068,7 +2255,7 @@ mod tests {
         // 那正是「缺一块整份作废」赖以成立的前提。
         let provider = failing_provider(false, "OpenAI 503: upstream unavailable");
 
-        let error = digest_one_chunk(&provider, "m", "一块讲稿")
+        let error = digest_one_chunk(&provider, "m", "一块讲稿", false)
             .await
             .unwrap_err();
 

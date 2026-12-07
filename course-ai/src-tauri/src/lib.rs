@@ -61,6 +61,10 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
+use crate::commands::documents::{
+    cmd_document_file, cmd_import_document, cmd_parse_docx, cmd_read_document_file,
+    cmd_save_document_cover,
+};
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
     cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
@@ -434,6 +438,11 @@ pub fn run() {
             cmd_purge_trash,
             cmd_list_trash,
             cmd_add_local_video,
+            cmd_parse_docx,
+            cmd_read_document_file,
+            cmd_document_file,
+            cmd_import_document,
+            cmd_save_document_cover,
             cmd_scan_folder,
             cmd_add_local_batch,
             cmd_list_videos,

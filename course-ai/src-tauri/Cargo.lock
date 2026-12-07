@@ -934,6 +934,7 @@ dependencies = [
  "objc2-vision",
  "ort",
  "percent-encoding",
+ "quick-xml",
  "rcgen",
  "reqwest 0.12.28",
  "reqwest 0.13.4",
@@ -967,6 +968,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "which",
+ "zip 4.6.1",
 ]
 
 [[package]]
@@ -8288,6 +8290,7 @@ checksum = "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
 dependencies = [
  "arbitrary",
  "crc32fast",
+ "flate2",
  "indexmap 2.14.0",
  "memchr",
 ]

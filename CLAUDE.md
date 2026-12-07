@@ -71,6 +71,16 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 错题本是一串抽认卡环（`MistakeDeck`，课桌、学习面板、收集册都用它）：卡片左上角打孔、孔边一道细红表示答错过；一只直径 30px 的活页环最低点落在孔里，卡片上沿以上整圈可见，卡面上只露左半圈（遮罩画）；后面的卡绕孔一张多转 4°。点最上面那张或按 → 绕环转开、排到最后。这次打开时有错题、后来都赢回来了就只剩一只空环和「错题都赢回来了」，一开始就没有就什么都不显示。错题复习模式的卡片也打孔穿环（`.ca-review-card[data-ring]`）。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
+## 文字教材（PDF / Word）
+
+- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收。
+- 页码映射成虚拟时间：第 N 页从 `DOC_BASE_MS`（1e12）+ (N−1)·60 秒开始，一页一分钟（前后端各一份常量，`page_of_ms` / `pageOfMs`）。所以按时间开窗、合并的地方对教材自然变成「附近一两页」。时间格式化遇到这段一律写 `p.12`（`formatMs`），笔记 / 摘要 / 问答里的 `[p.12]` 是可点的跳转（只认带点的 `p.`，B 站的 `[P2]` 不算），点了翻到那一页、不画 ▶。
+- 讲次记号写在 `source_uri`：`document:pdf:12-40:书名.pdf`，`source_type` 照旧 `local`（表有 CHECK 约束，老版本收到新类型会整条同步失败）。抽音轨、课件、识别这几步标成不需要 / 已完成，再处理只跑 AI 步骤。
+- 给模型的上下文行首写 `[p.页码]`（同页相邻段落并一行、标题单独一行），任务说明按 `llm/prompts.rs` 的 `for_document` 把「视频 / [mm:ss] / ref_ms」换成「教材 / [p.页码] / ref_page」，末尾再补一句提醒（兜住用户自己改过的提示词）；不碰教材正文，共享前缀照样逐字节稳定。章节先按书里的小标题分，分不出再请模型按页分。
+- 阅读器 `workspace/DocumentStage` 占舞台：有原 PDF 时默认「原书」（pdf.js 画 canvas，离开视区就放掉），可切「文字」（按页排的衬线原文，标题用 `--font-display`）；Word、或这台设备上没有原文件时只有文字版。纸色用 `--book-page` / `--book-page-ink`，黑板主题压暗一点。下沿页码栏：上一页 / `p.12 3 / 29` / 下一页，←/→ 翻页。读到哪页就把播放器位置报成那页的虚拟时间（文稿跟随、记一笔、问 AI 都照视频那套走）；进度按「这一讲第几页」存相对位置（`resumePositionMs` 换回页码），继续学习、课程列表写页码范围不写时长。叠放时阅读区给大半屏但先保住下面面板约 380px，手机横屏撑满左栏；手机左上角的返回键在纸上换成纸色小圆底、阅读区顶上让开它。
+- pdf.js 的 cmaps / standard_fonts / wasm / iccs 由 `vite.config.ts` 的 `pdfjsAssetsPlugin` 开发时挂在 `/pdfjs/`、打包时拷进产物；交给 worker 的 ArrayBuffer 会被转走，要复用先 `.slice(0)`。
+- 截图场景 `textbook`（原书 / 文字 / 笔记 / 文稿）和 `textbook-import`：PDF 由 Chromium 现场印（不进仓库），mock 里 `__shot-textbook` 打开教材讲次。
+
 ## 移动端与不同屏幕比例
 
 - 底栏高度用 `--bottom-tab-h`（竖屏 56；横屏手机矮于 500 时 44，图标和字并排、四个 Tab 收在中间）。凡是要让开底栏的（内容底边距、助手浮球、后台任务胶囊、助手抽屉）一律写 `var(--bottom-tab-h)`，不写死 56。

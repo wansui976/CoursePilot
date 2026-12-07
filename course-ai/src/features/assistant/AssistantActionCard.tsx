@@ -514,7 +514,7 @@ function obsidianExcerpt(markdown: string, max = 140) {
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^\s*[-*+]\s+/gm, "")
     .replace(/^\s*\d+\.\s+/gm, "")
-    .replace(/\[(\d{1,3}:\d{2}(?::\d{2})?)\]/g, "$1")
+    .replace(/\[(\d{1,3}:\d{2}(?::\d{2})?|[pP]\.\s?\d{1,4})\]/g, "$1")
     .replace(/[|*_`~]/g, " ")
     .replace(/-{3,}/g, " ")
     .replace(/\s+/g, " ")
