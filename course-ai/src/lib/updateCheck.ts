@@ -82,9 +82,48 @@ export function pendingUpdate(
   return result.latest === ignored ? null : result;
 }
 
+/** 发布页：查不到新版本时让用户自己去看、去下载。 */
+export const RELEASES_URL = "https://github.com/wansui976/CoursePilot/releases/latest";
+const LATEST_RELEASE_API = "https://api.github.com/repos/wansui976/CoursePilot/releases/latest";
+const WEBVIEW_CHECK_TIMEOUT_MS = 15_000;
+
+/**
+ * 让 WebView 问一次 GitHub。后端的 HTTP 客户端只认环境变量里的代理：开着 Clash 这类
+ * 「系统代理」时浏览器上得了 GitHub、后端却在直连；装了 GitHub 加速器（本机证书）时
+ * 后端也不认那张证书。WebView 和浏览器一样认系统代理和系统证书，所以后端失败时再走这条路。
+ * 版本号仍交给后端去比，和后端自己查到的走同一套规则。
+ */
+async function checkThroughWebview(): Promise<UpdateCheck> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEBVIEW_CHECK_TIMEOUT_MS);
+  try {
+    const response = await fetch(LATEST_RELEASE_API, {
+      headers: { Accept: "application/vnd.github+json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`check update: GitHub HTTP ${response.status}`);
+    const release = (await response.json()) as { tag_name?: unknown; html_url?: unknown };
+    if (typeof release.tag_name !== "string") throw new Error("check update: no tag_name");
+    const url = typeof release.html_url === "string" ? release.html_url : "";
+    return await ipc.app.checkUpdateFromRelease(release.tag_name, url);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 手动检查（设置里的按钮）：总是去问，失败抛给调用方显示。 */
 export async function checkForUpdate(now = Date.now()): Promise<UpdateCheck> {
-  const result = await ipc.app.checkUpdate();
+  let result: UpdateCheck;
+  try {
+    result = await ipc.app.checkUpdate();
+  } catch (error) {
+    try {
+      result = await checkThroughWebview();
+    } catch {
+      // 两条路都不通：报后端的错，它带着具体原因（DNS、超时、证书……）。
+      throw error;
+    }
+  }
   useUpdate.getState().record(result, now);
   return result;
 }
