@@ -108,12 +108,12 @@ try {
     rows.push(
       await measure(page, "打开 400 讲的课程（首屏）", async () => {
         await page.getByRole("button", { name: /^机器学习导论/ }).first().click();
-        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length > 0, null, { polling: "raf" });
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length > 0, null, { polling: "raf" });
       }),
     );
     rows.push(
       await measure(page, "……其余卡片补齐到 400 张", async () => {
-        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length >= 400, null, { polling: "raf" });
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length >= 400, null, { polling: "raf" });
       }),
     );
     rows.push(
@@ -154,9 +154,37 @@ try {
         const back = page.getByRole("button", { name: /^返回/ }).first();
         if (await back.isVisible().catch(() => false)) await back.click();
         else await page.keyboard.press("Escape");
-        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length >= 400, null, { polling: "raf" });
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length >= 400, null, { polling: "raf" });
       }),
     );
+    // 从靠后的一讲回来：那张卡要先挂上、滚进视野（封面缩回到它），不能一次补齐几百张卡卡住。
+    rows.push(
+      await measure(page, "打开第 300 讲", async () => {
+        await page.evaluate(() =>
+          [...document.querySelectorAll("button")]
+            .find((b) => b.getAttribute("aria-label") === "打开视频：300 第 300 讲 专题复习")
+            ?.click(),
+        );
+        await page.waitForFunction(() => document.querySelector("[data-video-player]"), null, { polling: "raf" });
+      }),
+    );
+    rows.push(
+      await measure(page, "从第 300 讲回到课程页（卡片露出来）", async () => {
+        const back = page.getByRole("button", { name: /^返回/ }).first();
+        if (await back.isVisible().catch(() => false)) await back.click();
+        else await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector('.ca-grid [data-vt-video="v300"]'), null, { polling: "raf" });
+      }),
+    );
+    const inView = await page.evaluate(() => {
+      const card = document.querySelector('.ca-grid [data-vt-video="v300"]');
+      const scroller = card?.closest(".ca-scroll");
+      if (!card || !scroller) return false;
+      const box = card.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    });
+    if (!inView) console.log("第 300 讲的卡片回来后不在视野里");
     for (const row of rows) {
       if (!results.has(row.label)) results.set(row.label, []);
       results.get(row.label).push(row);

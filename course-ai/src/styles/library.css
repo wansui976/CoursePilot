@@ -155,6 +155,14 @@
 .ca-list > :not(.ca-list-head) {
   contain-intrinsic-size: auto 64px;
 }
+/* 还没挂上的卡片 / 列表行先占一个空格（ui/ProgressiveItems 的 placeholder）：滚动条一开始就是全长，
+   从视频回来时那张卡也落在自己的位置上。高度跟屏外卡片的估计值一样，换成真卡片时前后不跳。 */
+.ca-grid > .ca-slot {
+  min-height: 220px;
+}
+.ca-list > .ca-slot {
+  min-height: 64px;
+}
 .ca-grid > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])),
 .ca-list > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])) {
   content-visibility: visible;

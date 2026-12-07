@@ -1,5 +1,13 @@
 import { startTransition, useEffect, useState } from "react";
 
+export type ProgressiveRange = {
+  /** 从头数已经挂上的项数：[0, count)。 */
+  count: number;
+  /** 另外先挂上的一段（锚点前后），[from, to)；没有就是 from === to。 */
+  from: number;
+  to: number;
+};
+
 /**
  * 长列表分批挂上：先渲染前 `initial` 项（够铺满首屏），其余每个任务追加 `step` 项，
  * 不让几百张卡片挤进同一个长任务（打开 400 讲的课程页一次卡 180ms）。
@@ -7,30 +15,44 @@ import { startTransition, useEffect, useState } from "react";
  * - 追加走 transition：渲染按 5ms 切片，用户一点一滚就先让给输入。
  * - 数量只增不减：列表里增删几项不会把已经挂上的卡片卸掉重来。
  * - `resetKey` 变了（换文件夹、换视图）从首屏数量重新开始，免得新一层一次渲染几百张。
+ * - `anchor`（只在开始时读）：要先露出来的那一项。它不在首屏里时，先只挂它前后各约半屏，
+ *   从头往下的那一路从 0 开始补——首屏那几张这时不在视野里，不用抢先。
  * - 总数不超过 `initial` 时一次渲染完，和不分批一样。
  */
-export function useProgressiveCount(total: number, initial: number, step: number, resetKey: string = ""): number {
-  const [state, setState] = useState({ key: resetKey, count: initial });
-  let count = state.count;
+export function useProgressiveCount(
+  total: number,
+  initial: number,
+  step: number,
+  resetKey: string = "",
+  anchor: number = -1,
+): ProgressiveRange {
+  const start = (key: string) => {
+    if (anchor < initial || anchor >= total) return { key, count: initial, from: 0, to: 0 };
+    const half = Math.ceil(initial * 0.6);
+    return { key, count: 0, from: Math.max(0, anchor - half), to: anchor + half + 1 };
+  };
+  const [state, setState] = useState(() => start(resetKey));
+  let current = state;
   if (state.key !== resetKey) {
     // 渲染中按新 key 重置（React 允许在渲染里更新自己的 state，比 effect 少一轮整表渲染）。
-    count = initial;
-    setState({ key: resetKey, count: initial });
+    current = start(resetKey);
+    setState(current);
   }
+  const { count } = current;
 
   useEffect(() => {
     if (count >= total) return;
     const timer = window.setTimeout(() => {
       startTransition(() => {
-        setState((current) =>
-          current.key === resetKey ? { key: current.key, count: current.count + step } : current,
+        setState((previous) =>
+          previous.key === resetKey ? { ...previous, count: previous.count + step } : previous,
         );
       });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [count, total, step, resetKey]);
 
-  return Math.min(count, total);
+  return { count: Math.min(count, total), from: Math.min(current.from, total), to: Math.min(current.to, total) };
 }
 
 /** 课程页四周大约被占掉的地方：左边的栏 / 侧栏、上面的页头和工具条。按窄的估，宁可多挂几张。 */
