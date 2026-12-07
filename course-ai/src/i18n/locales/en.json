@@ -1378,6 +1378,7 @@
       "available": "Version {{version}} is available",
       "view": "View",
       "failed": "Couldn't check: {{error}}",
+      "releases": "Download from the releases page",
       "autoCheck": "Check for new versions automatically",
       "autoCheckHint": "At most once a day. Only asks GitHub for the latest version number; nothing is uploaded.",
       "tour": "Feature tips",

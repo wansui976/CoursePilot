@@ -14,6 +14,7 @@
 //! 这里把 `<video>` 的 Range 请求原样转过去。播放器永远只连 127.0.0.1，不用放宽 CSP，
 //! 访问电脑用的口令和证书校验也都留在 Rust 这边。
 
+use crate::error::error_chain;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -328,20 +329,6 @@ fn remote_host(url: &str) -> String {
             })
         })
         .unwrap_or_default()
-}
-
-/// 错误连同底下的原因（reqwest 自己只说「error sending request」）。
-fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let mut current = Some(error);
-    while let Some(error) = current {
-        let text = error.to_string();
-        if !parts.iter().any(|part| part.contains(&text)) {
-            parts.push(text);
-        }
-        current = error.source();
-    }
-    parts.join("：")
 }
 
 async fn proxy<S: AsyncWrite + Unpin>(

@@ -1,9 +1,12 @@
 import "@/i18n";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { checkUpdate } = vi.hoisted(() => ({ checkUpdate: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: { app: { checkUpdate } } }));
+const { checkUpdate, checkUpdateFromRelease } = vi.hoisted(() => ({
+  checkUpdate: vi.fn(),
+  checkUpdateFromRelease: vi.fn(),
+}));
+vi.mock("@/lib/ipc", () => ({ ipc: { app: { checkUpdate, checkUpdateFromRelease } } }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("0.3.4") }));
 const { openUrl } = vi.hoisted(() => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
@@ -16,8 +19,16 @@ describe("AboutSection", () => {
   beforeEach(() => {
     localStorage.clear();
     checkUpdate.mockReset();
+    checkUpdateFromRelease.mockReset();
+    // WebView 那条备用路也不通。
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Load failed")));
+    openUrl.mockReset();
     useUpdate.setState({ result: null, ignored: null });
     resetAutoCheckForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("显示当前版本，手动检查后说清有没有新版本", async () => {
@@ -35,11 +46,15 @@ describe("AboutSection", () => {
     expect(useUpdate.getState().result?.latest).toBe("0.3.5");
   });
 
-  it("检查失败时说明原因", async () => {
-    checkUpdate.mockRejectedValueOnce(new Error("check update: error sending request: dns error"));
+  it("检查失败时说明原因，并给发布页", async () => {
+    checkUpdate.mockRejectedValueOnce(
+      "check update: error sending request for url (https://api.github.com/repos/wansui976/CoursePilot/releases/latest)：client error (Connect)：dns error",
+    );
     render(<AboutSection />);
     fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
-    expect(await screen.findByText(/检查失败/)).toBeInTheDocument();
+    expect(await screen.findByText(/检查失败：网络连接失败/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "去发布页下载" }));
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/wansui976/CoursePilot/releases/latest");
   });
 
   it("自动检查默认开着，关掉后记住", () => {

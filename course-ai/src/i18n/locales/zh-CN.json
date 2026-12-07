@@ -1373,6 +1373,7 @@
       "available": "有新版本 {{version}}",
       "view": "查看",
       "failed": "检查失败：{{error}}",
+      "releases": "去发布页下载",
       "autoCheck": "自动检查新版本",
       "autoCheckHint": "每天最多查一次，只向 GitHub 询问最新的版本号，不上传任何数据。",
       "tour": "新手引导",

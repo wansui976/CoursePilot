@@ -29,7 +29,7 @@
         "img-src": "'self' data: blob: https: http://127.0.0.1:*",
         "media-src": "'self' data: blob: http://127.0.0.1:*",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:*",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* https://api.github.com",
         "worker-src": "'self' blob:",
         "object-src": "'none'",
         "frame-src": "'none'",
@@ -43,7 +43,7 @@
         "img-src": "'self' data: blob: https: http://127.0.0.1:*",
         "media-src": "'self' data: blob: http://127.0.0.1:*",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://localhost:* ws://127.0.0.1:* ws:",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://localhost:* ws://127.0.0.1:* ws: https://api.github.com",
         "worker-src": "'self' blob:",
         "object-src": "'none'",
         "frame-src": "'none'"

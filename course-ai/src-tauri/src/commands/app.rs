@@ -1,4 +1,4 @@
-use crate::error::{AppError, AppResult};
+use crate::error::{error_chain, AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -88,6 +88,8 @@ pub async fn cmd_updater_install(app: tauri::AppHandle) -> AppResult<()> {
 /// GitHub 上最新的正式版：`/releases/latest` 不含草稿和预发布版。
 const LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/wansui976/CoursePilot/releases/latest";
+/// 发布页。拿到的地址不是这个仓库的发布页时，一律打开这里。
+const RELEASES_PAGE: &str = "https://github.com/wansui976/CoursePilot/releases/";
 
 /// 一次版本检查的结果。
 #[derive(Debug, Serialize, PartialEq)]
@@ -109,10 +111,16 @@ struct Release {
 }
 
 /// 查一次 GitHub 上的最新版本。只取版本号和发布页地址，不上传任何东西。
+///
+/// 这里的 HTTP 客户端只认环境变量里的代理，不认系统代理（Clash 等开的「系统代理」），
+/// 也不认装进系统的证书（GitHub 加速器）。连不上时前端会让 WebView 再问一次，
+/// 拿到的版本号交给 `cmd_check_update_from_release` 比。
 #[tauri::command]
 pub async fn cmd_check_update(app: tauri::AppHandle) -> AppResult<UpdateCheck> {
     let current = app.package_info().version.to_string();
-    let failed = |error: reqwest::Error| AppError::Other(format!("check update: {error}"));
+    // reqwest 自己只说「error sending request」，具体原因（DNS、超时、证书）在底下几层。
+    let failed =
+        |error: reqwest::Error| AppError::Other(format!("check update: {}", error_chain(&error)));
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(format!("CoursePilot/{current}"))
@@ -132,17 +140,34 @@ pub async fn cmd_check_update(app: tauri::AppHandle) -> AppResult<UpdateCheck> {
     Ok(update_check(&current, release))
 }
 
+/// WebView 替后端问到的最新版本（tag_name、html_url 原样传来），和正在运行的版本比。
+#[tauri::command]
+pub fn cmd_check_update_from_release(
+    app: tauri::AppHandle,
+    tag_name: String,
+    html_url: String,
+) -> UpdateCheck {
+    let current = app.package_info().version.to_string();
+    update_check(&current, Release { tag_name, html_url })
+}
+
 fn update_check(current: &str, release: Release) -> UpdateCheck {
     let latest = release
         .tag_name
         .trim()
         .trim_start_matches(['v', 'V'])
         .to_string();
+    // 这个地址会用系统浏览器打开：不是本仓库的发布页就换成发布页。
+    let url = if release.html_url.starts_with(RELEASES_PAGE) {
+        release.html_url
+    } else {
+        format!("{RELEASES_PAGE}latest")
+    };
     UpdateCheck {
         newer: is_newer(&latest, current),
         current: current.to_string(),
         latest,
-        url: release.html_url,
+        url,
     }
 }
 
@@ -204,5 +229,19 @@ mod tests {
                 url: "https://github.com/wansui976/CoursePilot/releases/tag/v0.3.5".into(),
             }
         );
+    }
+
+    #[test]
+    fn only_opens_this_repositorys_release_page() {
+        for html_url in ["https://example.com/releases/tag/v0.3.5", ""] {
+            let release = Release {
+                tag_name: "v0.3.5".into(),
+                html_url: html_url.into(),
+            };
+            assert_eq!(
+                update_check("0.3.4", release).url,
+                "https://github.com/wansui976/CoursePilot/releases/latest"
+            );
+        }
     }
 }

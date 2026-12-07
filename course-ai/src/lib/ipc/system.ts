@@ -76,6 +76,9 @@ export const app = {
   networkInfo: (): Promise<{ metered: boolean }> => invoke("plugin:mobile-files|network_info"),
   // 问一次 GitHub 上的最新版本（只取版本号和发布页地址）。
   checkUpdate: (): Promise<UpdateCheck> => invoke("cmd_check_update"),
+  // 后端连不上 GitHub 时 WebView 替它问到的最新版本，交给后端和正在运行的版本比。
+  checkUpdateFromRelease: (tagName: string, htmlUrl: string): Promise<UpdateCheck> =>
+    invoke("cmd_check_update_from_release", { tagName, htmlUrl }),
   /** 应用内自动更新：有签过名、能直接装的新版本时返回它（只有桌面；手机恒为 null）。 */
   updaterCheck: (): Promise<{ version: string; current: string } | null> => invoke("cmd_updater_check"),
   /** 下载、校验、安装并重启。进度见 `updater:progress` 事件。 */

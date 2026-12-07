@@ -35,7 +35,8 @@ use crate::commands::ai::{
 };
 use crate::commands::anki_export::cmd_export_anki_deck;
 use crate::commands::app::{
-    cmd_check_update, cmd_exit_app, cmd_updater_check, cmd_updater_install,
+    cmd_check_update, cmd_check_update_from_release, cmd_exit_app, cmd_updater_check,
+    cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
 use crate::commands::assistant_skills::{
@@ -411,6 +412,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cmd_exit_app,
             cmd_check_update,
+            cmd_check_update_from_release,
             cmd_updater_check,
             cmd_updater_install,
             cmd_create_course,
