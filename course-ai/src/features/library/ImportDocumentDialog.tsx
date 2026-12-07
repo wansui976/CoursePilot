@@ -1,0 +1,365 @@
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
+import { Modal } from "@/ui/dialog";
+import { Button } from "@/ui/button";
+import { ErrorNote } from "@/ui/ErrorNote";
+import { ipc } from "@/lib/ipc";
+import { qk } from "@/lib/queryKeys";
+import { cn } from "@/lib/utils";
+import {
+  documentKindOfPath,
+  documentOf,
+  draftChars,
+  pageLabel,
+  sectionChoices,
+  type DocumentDraft,
+  type SectionChoice,
+} from "@/lib/documents";
+import type { PdfExtractProgress } from "@/lib/pdfDocument";
+
+function stemOf(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? name.slice(0, dot) : name).trim();
+}
+
+type Phase =
+  | { kind: "reading"; progress: PdfExtractProgress | null }
+  | { kind: "ready"; draft: DocumentDraft; ocrPages: number; bytes: ArrayBuffer | null }
+  | { kind: "error"; error: unknown };
+
+/**
+ * 导入文字教材：读 PDF / Word → 按目录拆成几讲（可换拆法、取消勾选封面目录这类）→ 导入。
+ * 导进来的每一讲走和视频同一条流水线（章节、摘要、笔记、出题），只是不用语音识别。
+ */
+export function ImportDocumentDialog({
+  courseId,
+  path,
+  onClose,
+  returnFocusRef,
+}: {
+  courseId: string;
+  path: string;
+  onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const restoreFocusRef = useRef<HTMLElement | null>(
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  const [phase, setPhase] = useState<Phase>({ kind: "reading", progress: null });
+  const [choiceId, setChoiceId] = useState<string | null>(null);
+  const [unchecked, setUnchecked] = useState<ReadonlySet<number>>(new Set());
+  const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
+  const [coverStep, setCoverStep] = useState(false);
+  const kind = documentKindOfPath(path);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let live = true;
+    setPhase({ kind: "reading", progress: null });
+    (async () => {
+      try {
+        if (kind === "docx") {
+          const draft = await ipc.documents.parseDocx(path);
+          if (live) setPhase({ kind: "ready", draft, ocrPages: 0, bytes: null });
+          return;
+        }
+        if (kind !== "pdf") throw new Error(t("documentImport.errors.unsupported"));
+        const bytes = await ipc.documents.readFile(path);
+        const { extractPdfDraft } = await import("@/lib/pdfDocument");
+        const result = await extractPdfDraft(bytes.slice(0), stemOf(path), {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (live) setPhase({ kind: "reading", progress });
+          },
+          ocr: (image) => ipc.tools.ocrImage(image),
+        });
+        if (draftChars(result.draft) === 0) throw new Error(t("documentImport.errors.empty"));
+        if (live) setPhase({ kind: "ready", draft: result.draft, ocrPages: result.ocrPages, bytes });
+      } catch (error) {
+        if (!live) return;
+        const reason = (error as { reason?: string } | null)?.reason;
+        if (reason === "password" || reason === "invalid") {
+          setPhase({ kind: "error", error: new Error(t(`documentImport.errors.${reason}`)) });
+        } else {
+          setPhase({ kind: "error", error });
+        }
+      }
+    })();
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [kind, path, t]);
+
+  const frontMatter = t("documentImport.frontMatter");
+  const choices = useMemo(
+    () => (phase.kind === "ready" ? sectionChoices(phase.draft, frontMatter) : []),
+    [phase, frontMatter],
+  );
+  const choice: SectionChoice | undefined =
+    choices.find((one) => one.id === choiceId) ?? choices[0];
+  const isChecked = (index: number) => {
+    const section = choice?.sections[index];
+    if (!section) return false;
+    return section.suggested ? !unchecked.has(index) : checked.has(index);
+  };
+  const picked = choice ? choice.sections.filter((_, index) => isChecked(index)) : [];
+
+  function pickChoice(id: string) {
+    setChoiceId(id);
+    setUnchecked(new Set());
+    setChecked(new Set());
+  }
+
+  function toggle(index: number) {
+    const section = choice?.sections[index];
+    if (!section) return;
+    const flip = (set: ReadonlySet<number>) => {
+      const next = new Set(set);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    };
+    if (section.suggested) setUnchecked(flip);
+    else setChecked(flip);
+  }
+
+  const outlineLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    choices
+      .filter((one) => one.kind === "outline")
+      .forEach((one, index) => {
+        labels.set(one.id, t(index === 0 ? "documentImport.byChapter" : "documentImport.bySection"));
+      });
+    return labels;
+  }, [choices, t]);
+
+  function choiceLabel(one: SectionChoice): string {
+    if (one.kind === "whole") return t("documentImport.whole");
+    const name = one.kind === "pages" ? t("documentImport.byPages") : outlineLabels.get(one.id) ?? "";
+    return t("documentImport.choiceCount", { name, count: one.sections.length });
+  }
+
+  function formatChars(chars: number): string {
+    if (i18n.language.startsWith("zh") && chars >= 10_000) {
+      return t("documentImport.charsWan", { value: (chars / 10_000).toFixed(1) });
+    }
+    if (!i18n.language.startsWith("zh") && chars >= 1_000) {
+      return t("documentImport.charsK", { value: (chars / 1_000).toFixed(1) });
+    }
+    return t("documentImport.chars", { count: chars });
+  }
+
+  const commit = useMutation({
+    mutationFn: async () => {
+      if (phase.kind !== "ready") return [];
+      const plans = picked.map(({ title, first_page, last_page }) => ({ title, first_page, last_page }));
+      const videos = await ipc.documents.import(courseId, path, phase.draft, plans);
+      queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
+      // PDF：每讲第一页画成封面（课程卡、课桌上用）。画不出来也不算导入失败。
+      if (phase.bytes && videos.length > 0) {
+        setCoverStep(true);
+        try {
+          const { renderCovers } = await import("@/lib/pdfDocument");
+          const firstPages = videos.map((video) => documentOf(video)?.firstPage ?? 0);
+          const covers = await renderCovers(phase.bytes.slice(0), firstPages);
+          await Promise.all(
+            videos.map(async (video, index) => {
+              const cover = covers.get(firstPages[index]);
+              if (!cover) return;
+              try {
+                await ipc.documents.saveCover(video.id, cover);
+                queryClient.invalidateQueries({ queryKey: qk.videoCover(video.id) });
+              } catch {
+                // 封面存不进去：退回黑板封面。
+              }
+            }),
+          );
+        } catch {
+          // 同上。
+        }
+      }
+      return videos;
+    },
+    onSuccess: () => onClose(),
+    onSettled: () => setCoverStep(false),
+  });
+
+  const draft = phase.kind === "ready" ? phase.draft : null;
+  const pageCount = draft?.pages.length ?? 0;
+  const progress = phase.kind === "reading" ? phase.progress : null;
+
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      locked={commit.isPending}
+      title={t("documentImport.title")}
+      icon={<BookOpen className="h-4 w-4" />}
+      size="lg"
+      className="flex flex-col"
+      returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
+    >
+      <p className="mt-0.5 truncate font-[family-name:var(--font-display)] text-base text-[var(--text-strong)]">
+        {stemOf(path)}
+      </p>
+
+      {phase.kind === "reading" && (
+        <div className="mt-3 space-y-3" aria-live="polite">
+          <p className="text-sm text-[var(--text-muted)]">
+            {progress == null
+              ? t("documentImport.reading")
+              : progress.phase === "ocr"
+                ? t("documentImport.ocrProgress", { done: progress.done + 1, total: progress.total })
+                : t("documentImport.readProgress", { done: progress.done, total: progress.total })}
+          </p>
+          {progress && (
+            <div className="h-1 overflow-hidden rounded-full bg-[var(--border-subtle)]" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[var(--text-faint)] transition-[width]"
+                style={{ width: `${Math.round((Math.min(progress.done, progress.total) / Math.max(1, progress.total)) * 100)}%` }}
+              />
+            </div>
+          )}
+          {progress?.phase === "ocr" && (
+            <p className="ca-t-xs text-[var(--text-faint)]">{t("documentImport.ocrHint")}</p>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              {t("documentImport.cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {phase.kind === "error" && (
+        <div className="mt-3 space-y-3">
+          <ErrorNote error={phase.error} />
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              {t("common.close")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {draft && choice && (
+        <>
+          <p className="ca-t-xs mt-1 text-[var(--text-muted)] tabular-nums">
+            {t("documentImport.meta", {
+              kind: draft.kind === "pdf" ? "PDF" : "Word",
+              pages: pageCount,
+              chars: formatChars(draftChars(draft)),
+            })}
+          </p>
+          {phase.kind === "ready" && phase.ocrPages > 0 && (
+            <p className="ca-t-xs mt-2 text-[var(--text-muted)]">
+              {t("documentImport.ocrNote", { count: phase.ocrPages })}
+            </p>
+          )}
+          {draft.estimated_pages && (
+            <p className="ca-t-xs mt-2 text-[var(--text-muted)]">{t("documentImport.estimatedPages")}</p>
+          )}
+
+          <p className="mt-4 text-xs font-medium text-[var(--text-muted)]">{t("documentImport.splitLabel")}</p>
+          <div
+            role="radiogroup"
+            aria-label={t("documentImport.splitLabel")}
+            className="mt-1.5 flex flex-wrap gap-1.5"
+          >
+            {choices.map((one) => {
+              const active = one.id === choice.id;
+              return (
+                <button
+                  key={one.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={commit.isPending}
+                  onClick={() => pickChoice(one.id)}
+                  className={cn(
+                    "ca-touch-44 rounded-md border px-2.5 py-1 text-xs transition-colors",
+                    // 选中用中性底：一屏里的主题色只留给「导入」。
+                    active
+                      ? "border-[var(--border-strong)] bg-[var(--surface-card-active)] font-medium text-[var(--text-strong)]"
+                      : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]",
+                  )}
+                >
+                  {choiceLabel(one)}
+                </button>
+              );
+            })}
+          </div>
+
+          <ul
+            className="mt-3 max-h-[min(46vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-[var(--border-faint)] py-1"
+            aria-label={t("documentImport.sections")}
+          >
+            {choice.sections.map((section, index) => (
+              <li key={`${choice.id}-${section.first_page}-${index}`}>
+                {/* 整行都是点按区（触屏上撑到 44px），勾选框本身保持小；勾上用中性色，主题色只留给「导入」。 */}
+                <label className="ca-touch-44 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-[var(--surface-card-hover)]">
+                  <input
+                    type="checkbox"
+                    checked={isChecked(index)}
+                    disabled={commit.isPending}
+                    onChange={() => toggle(index)}
+                    aria-label={section.title}
+                    className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
+                  />
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate font-[family-name:var(--font-reading)] text-sm",
+                      isChecked(index) ? "text-[var(--text-strong)]" : "text-[var(--text-muted)]",
+                    )}
+                    title={section.title}
+                  >
+                    {section.title}
+                  </span>
+                  <span className="flex-none font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-faint)]">
+                    {section.first_page === section.last_page
+                      ? pageLabel(section.first_page)
+                      : `${pageLabel(section.first_page)}–${pageLabel(section.last_page)}`}
+                  </span>
+                  <span className="w-[4.5em] flex-none text-right text-[11px] tabular-nums text-[var(--text-faint)]">
+                    {formatChars(section.chars)}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+
+          <p className="ca-t-xs mt-2 text-[var(--text-faint)]">{t("documentImport.pipelineHint")}</p>
+
+          {commit.isError && <ErrorNote className="mt-2" error={commit.error} />}
+
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" disabled={commit.isPending} onClick={onClose}>
+              {t("documentImport.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={picked.length === 0 || commit.isPending}
+              onClick={() => commit.mutate()}
+            >
+              {commit.isPending
+                ? t(coverStep ? "documentImport.coverStep" : "documentImport.importing")
+                : t("documentImport.importCount", { count: picked.length })}
+            </Button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}

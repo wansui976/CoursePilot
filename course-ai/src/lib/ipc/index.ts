@@ -33,6 +33,7 @@ import { assistant } from "./assistant";
 export type { AssistantMemory, AssistantMemoryList, AssistantSkill, AssistantSkillRef } from "./assistant";
 import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
 import { obsidian } from "./obsidian";
+import { documents } from "./documents";
 
 export * from "./types";
 
@@ -50,6 +51,7 @@ export const ipc = {
   courses,
   folders,
   videos,
+  documents,
   trash,
   subscriptions,
   onlineStudy,

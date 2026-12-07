@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { usePlayer } from "@/stores/player";
 import { formatMs } from "@/lib/time";
+import { isDocumentMs } from "@/lib/documents";
 
 export const TimestampNode = Node.create({
   name: "timestamp",
@@ -34,7 +35,7 @@ export const TimestampNode = Node.create({
       }),
       // 统一按播放器同款格式显示（>=1 小时为 hh:mm:ss，否则 mm:ss），
       // 不再沿用导入时模型/字幕写下的「总分钟:秒」，免得笔记里的时间与进度条对不上。
-      `${source ? "" : "▶ "}${formatMs(ms)}`,
+      `${source || isDocumentMs(ms) ? "" : "▶ "}${formatMs(ms)}`,
     ];
   },
 });

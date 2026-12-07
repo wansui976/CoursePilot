@@ -1,0 +1,497 @@
+//! 导入文字教材（PDF / Word）：一本书按章拆成几讲，文字写进文稿，接着走 AI 那几步。
+//!
+//! 页码怎么变成时间、讲次怎么标记，见 [`crate::pipeline::document`]。
+
+use crate::commands::courses::AppState;
+use crate::commands::videos::Video;
+use crate::db::Db;
+use crate::error::{AppError, AppResult};
+use crate::jobs;
+use crate::pipeline::document::{
+    self, DocumentDraft, DocumentKind, DocumentRef, SectionPlan,
+};
+use base64::Engine as _;
+use chrono::Utc;
+use std::path::{Path, PathBuf};
+use tauri::State;
+use uuid::Uuid;
+
+/// 交给 pdf.js 的原文件上限：再大的 PDF 多半是高清扫描件，文字层也读不出什么。
+const MAX_DOCUMENT_BYTES: u64 = 512 * 1024 * 1024;
+/// 封面图上限（前端把首页画成一张 JPEG）。
+const MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
+
+/// 教材讲次里用不着的几步：没有画面、没有声音。
+const SKIPPED_STAGES: &[&str] = &["crop", "audio", "slides", "slides_ocr"];
+const SKIPPED_MESSAGE: &str = "教材不需要这一步";
+const MISSING_TEXT_MESSAGE: &str = "这一讲教材的文字不见了，请重新导入";
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+fn file_stem_of(path: &Path) -> String {
+    path.file_stem()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+async fn read_limited(path: &Path) -> AppResult<Vec<u8>> {
+    let meta = tokio::fs::metadata(path)
+        .await
+        .map_err(|_| AppError::NotFound(format!("找不到文件：{}", path.display())))?;
+    if !meta.is_file() {
+        return Err(AppError::NotFound(format!("找不到文件：{}", path.display())));
+    }
+    if meta.len() > MAX_DOCUMENT_BYTES {
+        return Err(AppError::Other(format!(
+            "文件有 {} MB，超过教材导入的上限（{} MB）",
+            meta.len() / 1024 / 1024,
+            MAX_DOCUMENT_BYTES / 1024 / 1024
+        )));
+    }
+    Ok(tokio::fs::read(path).await?)
+}
+
+/// 解析一份 .docx（导入对话框预览用；PDF 在前端用 pdf.js 解析）。
+#[tauri::command]
+pub async fn cmd_parse_docx(path: String) -> AppResult<DocumentDraft> {
+    let path = PathBuf::from(path);
+    if DocumentKind::from_path(&path) != Some(DocumentKind::Docx) {
+        return Err(AppError::Other(
+            "只认 .docx（老版 .doc 请先在 Word / WPS 里另存为 .docx）".into(),
+        ));
+    }
+    let bytes = read_limited(&path).await?;
+    let title = file_stem_of(&path);
+    tauri::async_runtime::spawn_blocking(move || document::parse_docx(&bytes, &title))
+        .await
+        .map_err(|error| AppError::Other(format!("解析文档时出错：{error}")))?
+}
+
+/// 读导入对话框里选中的 PDF，原样交给 pdf.js。只认 .pdf：这条命令不是通用的读文件口子。
+#[tauri::command]
+pub async fn cmd_read_document_file(path: String) -> AppResult<tauri::ipc::Response> {
+    let path = PathBuf::from(path);
+    if DocumentKind::from_path(&path) != Some(DocumentKind::Pdf) {
+        return Err(AppError::Other("只能读 PDF 文件".into()));
+    }
+    Ok(tauri::ipc::Response::new(read_limited(&path).await?))
+}
+
+/// 这一讲教材的原文件（阅读器用 pdf.js 画原书页）。
+#[tauri::command]
+pub async fn cmd_document_file(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<tauri::ipc::Response> {
+    let (file_path, source_uri): (String, Option<String>) =
+        sqlx::query_as("SELECT file_path, source_uri FROM videos WHERE id=?")
+            .bind(&video_id)
+            .fetch_optional(&state.db.pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    if DocumentRef::parse(source_uri.as_deref()).is_none() {
+        return Err(AppError::Other("这一讲不是教材".into()));
+    }
+    if file_path.is_empty() {
+        return Err(AppError::NotFound("这台设备上没有这份教材的原文件".into()));
+    }
+    Ok(tauri::ipc::Response::new(
+        read_limited(Path::new(&file_path)).await?,
+    ))
+}
+
+/// 存一讲教材的封面（前端把这一讲第一页画成 JPEG，base64 传过来），并排进同步。
+#[tauri::command]
+pub async fn cmd_save_document_cover(
+    state: State<'_, AppState>,
+    video_id: String,
+    jpeg_base64: String,
+) -> AppResult<()> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(jpeg_base64.trim())
+        .map_err(|_| AppError::Other("封面图数据损坏".into()))?;
+    if bytes.len() > MAX_COVER_BYTES || !bytes.starts_with(&[0xFF, 0xD8]) {
+        return Err(AppError::Other("封面图不是 JPEG，或者太大".into()));
+    }
+    let data_dir: String = sqlx::query_scalar(
+        "SELECT data_dir FROM videos WHERE id=? AND deleted_at IS NULL",
+    )
+    .bind(&video_id)
+    .fetch_optional(&state.db.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let dir = PathBuf::from(&data_dir);
+    tokio::fs::create_dir_all(&dir).await?;
+    tokio::fs::write(dir.join("cover.jpg"), &bytes).await?;
+    if let Err(error) = crate::sync::content::enqueue_cover(&state.db, &video_id).await {
+        tracing::warn!(%error, "教材封面没能排进同步");
+    }
+    Ok(())
+}
+
+/// 把整理好的教材按选好的几段导进课程，每段一讲。返回这几讲（重复导入的同一段返回已有那讲）。
+#[tauri::command]
+pub async fn cmd_import_document(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    course_id: String,
+    path: String,
+    draft: DocumentDraft,
+    sections: Vec<SectionPlan>,
+) -> AppResult<Vec<Video>> {
+    let path = PathBuf::from(path);
+    let data_root = crate::commands::videos::DataRoots::load(&app, &state.db)
+        .await?
+        .for_video(&path);
+    let imported = import_document(&state.db, &course_id, &path, draft, &sections, data_root).await?;
+    let fresh: Vec<String> = imported
+        .iter()
+        .filter(|item| item.created)
+        .map(|item| item.video.id.clone())
+        .collect();
+    for id in &fresh {
+        if let Err(error) = mark_document_stages(&state.db, id).await {
+            tracing::warn!(%error, video_id = %id, "教材讲次的处理步骤没能标好");
+        }
+    }
+    // 和导入视频同一个开关：「导入后立刻处理」开着就马上排进流水线（受同时处理数限制）。
+    if crate::downloads::auto_process_imports(&state.db).await {
+        crate::downloads::spawn_batch_processing(app.clone(), fresh);
+    }
+    Ok(imported.into_iter().map(|item| item.video).collect())
+}
+
+pub struct ImportedLecture {
+    pub video: Video,
+    /// 这次新建的（不是重复导入时找回来的已有讲次）。
+    pub created: bool,
+}
+
+/// 导入的主体（不碰 AppHandle，方便测试）。所有讲次和文稿在一个事务里写完：
+/// 要么整本书都进来，要么一讲也不进。
+pub async fn import_document(
+    db: &Db,
+    course_id: &str,
+    path: &Path,
+    draft: DocumentDraft,
+    sections: &[SectionPlan],
+    data_root: Option<PathBuf>,
+) -> AppResult<Vec<ImportedLecture>> {
+    if !path.is_file() {
+        return Err(AppError::NotFound(format!("找不到文件：{}", path.display())));
+    }
+    let kind = DocumentKind::from_path(path)
+        .ok_or_else(|| AppError::Other("只能导入 PDF 或 .docx 文件".into()))?;
+    if kind != draft.kind {
+        return Err(AppError::Other("文件类型和解析结果对不上，请重新选择文件".into()));
+    }
+    let draft = draft.sanitized()?;
+    let plans = document::validate_sections(&draft, sections)?;
+    let file_path = path.to_string_lossy().to_string();
+    let file_name = file_name_of(path);
+
+    let mut tx = db.begin_write().await?;
+    let active: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM courses WHERE id=? AND deleted_at IS NULL)",
+    )
+    .bind(course_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !active {
+        return Err(AppError::NotFound(format!("course {course_id}")));
+    }
+    let mut order_index: i64 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(order_index),0)+1 FROM videos WHERE course_id=?")
+            .bind(course_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let now = Utc::now().timestamp_millis();
+    let mut out = Vec::with_capacity(plans.len());
+    for plan in &plans {
+        let reference = DocumentRef {
+            kind,
+            first_page: plan.first_page,
+            last_page: plan.last_page,
+            file_name: file_name.clone(),
+        };
+        let uri = reference.uri();
+        // 同一本书的同一段再导一次：直接给回已有那讲，不新建重复行（和导入视频一个规矩）。
+        if let Some(existing) = sqlx::query_as::<_, Video>(
+            "SELECT * FROM videos
+             WHERE course_id=? AND file_path=? AND source_uri=? AND deleted_at IS NULL LIMIT 1",
+        )
+        .bind(course_id)
+        .bind(&file_path)
+        .bind(&uri)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            out.push(ImportedLecture {
+                video: existing,
+                created: false,
+            });
+            continue;
+        }
+        let id = Uuid::new_v4().to_string();
+        let data_dir = crate::storage::video_data_dir(path, &id, data_root.as_deref());
+        std::fs::create_dir_all(&data_dir)?;
+        let video = Video {
+            id: id.clone(),
+            course_id: course_id.to_string(),
+            title: plan.title.clone(),
+            source_type: "local".into(),
+            source_uri: Some(uri),
+            file_path: file_path.clone(),
+            duration_ms: None,
+            width: None,
+            height: None,
+            order_index,
+            data_dir: data_dir.to_string_lossy().to_string(),
+            processed_status: "pending".into(),
+            subtitle_path: None,
+            subtitle_lang: None,
+            subtitle_autocorrect: None,
+            subtitle_missing: None,
+            bilibili_cid: None,
+            crop_top: None,
+            crop_right: None,
+            crop_bottom: None,
+            crop_left: None,
+            created_at: now,
+            folder_id: None,
+        };
+        sqlx::query(
+            "INSERT INTO videos (id,course_id,title,source_type,source_uri,file_path,
+             duration_ms,order_index,data_dir,processed_status,created_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(&video.id)
+        .bind(&video.course_id)
+        .bind(&video.title)
+        .bind(&video.source_type)
+        .bind(&video.source_uri)
+        .bind(&video.file_path)
+        .bind(video.duration_ms)
+        .bind(video.order_index)
+        .bind(&video.data_dir)
+        .bind(&video.processed_status)
+        .bind(video.created_at)
+        .execute(&mut *tx)
+        .await?;
+        for (index, row) in document::section_segments(&draft, plan.first_page, plan.last_page)
+            .iter()
+            .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,?,?,?,?)",
+            )
+            .bind(&id)
+            .bind(index as i64)
+            .bind(row.start_ms)
+            .bind(row.end_ms)
+            .bind(&row.text)
+            .execute(&mut *tx)
+            .await?;
+        }
+        order_index += 1;
+        out.push(ImportedLecture {
+            video,
+            created: true,
+        });
+    }
+    tx.commit().await?;
+    Ok(out)
+}
+
+/// 教材讲次的几步处理：抽音轨、课件这些「不需要」，识别直接算完成（文字是导入时写好的）。
+/// 返回标好之后的全部步骤；文稿是空的（同步还没到、或被删了）就把识别标成失败并报错。
+pub async fn mark_document_stages(db: &Db, video_id: &str) -> AppResult<Vec<jobs::Job>> {
+    let reference = document::document_of(db, video_id)
+        .await?
+        .ok_or_else(|| AppError::Other("这一讲不是教材".into()))?;
+    let jobs_list = jobs::ensure_jobs(db, video_id).await?;
+    for job in &jobs_list {
+        if SKIPPED_STAGES.contains(&job.stage.as_str()) && job.status != "canceled" {
+            jobs::cancel(db, &job.id, SKIPPED_MESSAGE).await?;
+        }
+    }
+    let segments: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transcripts WHERE video_id=?")
+        .bind(video_id)
+        .fetch_one(&db.pool)
+        .await?;
+    if let Some(asr) = jobs_list.iter().find(|job| job.stage == "asr") {
+        if segments == 0 {
+            jobs::fail(db, &asr.id, MISSING_TEXT_MESSAGE).await?;
+        } else {
+            let message = format!(
+                "{segments} segments（来源：{} 教材第 {}–{} 页）",
+                reference.kind.label(),
+                reference.first_page,
+                reference.last_page
+            );
+            jobs::update_progress(db, &asr.id, 1.0, Some(&message)).await?;
+            jobs::finish(db, &asr.id).await?;
+        }
+    }
+    let updated = jobs::ensure_jobs(db, video_id).await?;
+    if segments == 0 {
+        return Err(AppError::Pipeline(MISSING_TEXT_MESSAGE.into()));
+    }
+    Ok(updated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::courses::create_course;
+    use crate::pipeline::document::{DraftBlock, DraftPage, OutlineEntry};
+    use tempfile::tempdir;
+
+    fn draft() -> DocumentDraft {
+        let page = |number: u32, blocks: &[(Option<u8>, &str)]| DraftPage {
+            number,
+            blocks: blocks
+                .iter()
+                .map(|(heading, text)| DraftBlock {
+                    text: text.to_string(),
+                    heading: *heading,
+                })
+                .collect(),
+        };
+        DocumentDraft {
+            kind: DocumentKind::Pdf,
+            title: "高等数学".into(),
+            pages: vec![
+                page(1, &[(None, "高等数学 第七版")]),
+                page(2, &[(Some(1), "第一章 函数与极限"), (None, "映射是集合之间的对应。")]),
+                page(3, &[(None, "数列极限的 ε-N 定义。")]),
+                page(4, &[(Some(1), "第二章 导数"), (None, "导数是变化率。")]),
+            ],
+            outline: vec![
+                OutlineEntry { title: "第一章 函数与极限".into(), level: 1, page: 2 },
+                OutlineEntry { title: "第二章 导数".into(), level: 1, page: 4 },
+            ],
+            estimated_pages: false,
+        }
+    }
+
+    async fn setup() -> (Db, String, PathBuf, tempfile::TempDir) {
+        let dir = tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db")).await.unwrap();
+        let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
+            .await
+            .unwrap();
+        let pdf = dir.path().join("高等数学.pdf");
+        std::fs::write(&pdf, b"%PDF-1.7").unwrap();
+        (db, course.id, pdf, dir)
+    }
+
+    fn sections() -> Vec<SectionPlan> {
+        vec![
+            SectionPlan { title: "第一章 函数与极限".into(), first_page: 2, last_page: 3 },
+            SectionPlan { title: "第二章 导数".into(), first_page: 4, last_page: 4 },
+        ]
+    }
+
+    #[tokio::test]
+    async fn each_section_becomes_a_lecture_with_page_timed_transcript() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+            .await
+            .unwrap();
+        assert_eq!(imported.len(), 2);
+        assert!(imported.iter().all(|item| item.created));
+        let first = &imported[0].video;
+        assert_eq!(first.title, "第一章 函数与极限");
+        assert_eq!(first.source_type, "local");
+        assert_eq!(
+            DocumentRef::parse(first.source_uri.as_deref()),
+            Some(DocumentRef {
+                kind: DocumentKind::Pdf,
+                first_page: 2,
+                last_page: 3,
+                file_name: "高等数学.pdf".into(),
+            })
+        );
+        assert!(Path::new(&first.data_dir).is_dir());
+        assert!(imported[1].video.order_index > first.order_index);
+
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT start_ms, text FROM transcripts WHERE video_id=? ORDER BY segment_idx",
+        )
+        .bind(&first.id)
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        let texts: Vec<&str> = rows.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(texts, vec!["# 第一章 函数与极限", "映射是集合之间的对应。", "数列极限的 ε-N 定义。"]);
+        assert_eq!(document::page_of_ms(rows[2].0), Some(3));
+        assert_eq!(
+            document::document_end_ms(&db, &first.id).await.unwrap(),
+            Some(document::page_start_ms(4))
+        );
+    }
+
+    #[tokio::test]
+    async fn importing_the_same_section_twice_returns_the_existing_lecture() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let first = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+            .await
+            .unwrap();
+        let again = import_document(&db, &course_id, &pdf, draft(), &sections()[..1], None)
+            .await
+            .unwrap();
+        assert_eq!(again.len(), 1);
+        assert!(!again[0].created);
+        assert_eq!(again[0].video.id, first[0].video.id);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(count, 2);
+    }
+
+    #[tokio::test]
+    async fn wrong_kind_or_bad_range_imports_nothing() {
+        let (db, course_id, pdf, dir) = setup().await;
+        let docx = dir.path().join("讲义.docx");
+        std::fs::write(&docx, b"PK").unwrap();
+        assert!(import_document(&db, &course_id, &docx, draft(), &sections(), None).await.is_err());
+        let mut bad = sections();
+        bad.push(SectionPlan { title: "越界".into(), first_page: 4, last_page: 9 });
+        assert!(import_document(&db, &course_id, &pdf, draft(), &bad, None).await.is_err());
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos").fetch_one(&db.pool).await.unwrap();
+        assert_eq!(count, 0, "校验不过就一讲也不建");
+    }
+
+    #[tokio::test]
+    async fn document_stages_skip_media_work_and_finish_recognition() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+            .await
+            .unwrap();
+        let jobs_list = mark_document_stages(&db, &imported[0].video.id).await.unwrap();
+        let status = |stage: &str| {
+            jobs_list
+                .iter()
+                .find(|job| job.stage == stage)
+                .map(|job| job.status.clone())
+                .unwrap()
+        };
+        for stage in SKIPPED_STAGES {
+            assert_eq!(status(stage), "canceled", "{stage}");
+        }
+        assert_eq!(status("asr"), "done");
+        assert_eq!(status("notes"), "pending");
+        let asr = jobs_list.iter().find(|job| job.stage == "asr").unwrap();
+        assert!(asr.message.as_deref().unwrap().contains("PDF 教材第 2–3 页"));
+
+        sqlx::query("DELETE FROM transcripts WHERE video_id=?")
+            .bind(&imported[1].video.id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert!(mark_document_stages(&db, &imported[1].video.id).await.is_err());
+    }
+}

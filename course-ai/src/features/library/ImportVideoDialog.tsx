@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Bookmark,
+  BookOpen,
   Cable,
   ChevronDown,
   Download,
@@ -56,6 +57,9 @@ const ChaoxingImportDialog = lazy(() =>
 const PlaylistImportDialog = lazy(() =>
   import("./PlaylistImportDialog").then((m) => ({ default: m.PlaylistImportDialog })),
 );
+const ImportDocumentDialog = lazy(() =>
+  import("./ImportDocumentDialog").then((m) => ({ default: m.ImportDocumentDialog })),
+);
 const BilibiliFavoritesImportDialog = lazy(() =>
   import("./BilibiliFavoritesImportDialog").then((m) => ({ default: m.BilibiliFavoritesImportDialog })),
 );
@@ -89,6 +93,8 @@ export function ImportVideoButton({
   const [showDrive, setShowDrive] = useState(false);
   const [showCable, setShowCable] = useState(false);
   const [folderVideos, setFolderVideos] = useState<FolderVideo[] | null>(null);
+  // 选好的教材文件（PDF / Word）：开着拆讲预览。
+  const [documentPath, setDocumentPath] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   // 移动端无 yt-dlp sidecar / 无法扫描任意文件夹，隐藏「下载网络视频」「导入整个文件夹」入口。
   const mobile = isMobile();
@@ -196,6 +202,24 @@ export function ImportVideoButton({
     },
   });
 
+  // 文字教材：先选文件，再在预览里挑怎么拆成几讲。
+  const pickDocument = useMutation({
+    mutationFn: async () => {
+      setImportError(null);
+      const persisted = await pickPersistedFile({
+        category: "documents",
+        fallbackName: "textbook.pdf",
+        filters: [{ name: "PDF / Word", extensions: ["pdf", "docx"] }],
+        prompt: t("import.selectDocument"),
+      });
+      return persisted?.path ?? null;
+    },
+    onSuccess: (path) => {
+      if (path) setDocumentPath(path);
+    },
+    onError: (error) => setImportError(humanizeError(error)),
+  });
+
   return (
     <div className="relative flex-none">
       <Button
@@ -243,6 +267,26 @@ export function ImportVideoButton({
                 </span>
                 <span className="block text-xs text-[var(--text-muted)]">
                   {t(mobile ? "import.uploadHintMobile" : "import.uploadHint")}
+                </span>
+              </span>
+            </button>
+
+            <button
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                setMenuOpen(false);
+                pickDocument.mutate();
+              }}
+              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
+            >
+              <BookOpen className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-[var(--text-strong)]">
+                  {t("import.importDocument")}
+                </span>
+                <span className="block text-xs text-[var(--text-muted)]">
+                  {t("import.importDocumentHint")}
                 </span>
               </span>
             </button>
@@ -480,6 +524,16 @@ export function ImportVideoButton({
             courseId={courseId}
             videos={folderVideos}
             onClose={() => setFolderVideos(null)}
+            returnFocusRef={triggerRef}
+          />
+        </Suspense>
+      )}
+      {documentPath && (
+        <Suspense fallback={null}>
+          <ImportDocumentDialog
+            courseId={courseId}
+            path={documentPath}
+            onClose={() => setDocumentPath(null)}
             returnFocusRef={triggerRef}
           />
         </Suspense>

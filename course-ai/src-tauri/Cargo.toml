@@ -43,7 +43,8 @@ symplex = "=0.60.1"
 # 复习排期（FSRS-6）和按复习记录训练参数；见 commands/srs_model.rs。
 fsrs = "7.0.0"
 sha2 = "0.10"
-# 导入 PPT（.pptx 是 zip 包着的 XML）：读出每页的文字和演讲者备注，见 pipeline/pptx.rs。
+# 导入 PPT 和 Word 教材（.pptx / .docx 都是 zip 包着的 XML）：见 pipeline/pptx.rs、pipeline/document.rs。
+# PDF 的文字在前端用 pdf.js 取（中文字体编码认得全）。
 # 两个都已经随别的依赖在构建里了；zip 只开 deflate 解压（.pptx 不用别的压缩法）。
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 quick-xml = "0.39"
