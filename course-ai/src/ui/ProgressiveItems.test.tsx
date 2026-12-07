@@ -8,10 +8,14 @@ const items = Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 讲`);
 function List({
   values = items,
   resetKey,
+  anchor,
+  withSlots = false,
   onRender,
 }: {
   values?: string[];
   resetKey?: string;
+  anchor?: number;
+  withSlots?: boolean;
   onRender: (value: string) => void;
 }) {
   return (
@@ -21,6 +25,8 @@ function List({
         initial={10}
         step={30}
         resetKey={resetKey}
+        anchor={anchor}
+        placeholder={withSlots ? (value) => <li key={value} data-slot="" aria-hidden="true" /> : undefined}
         render={(value) => {
           onRender(value);
           return <li key={value}>{value}</li>;
@@ -29,6 +35,8 @@ function List({
     </ul>
   );
 }
+
+const slotCount = (container: HTMLElement) => container.querySelectorAll("[data-slot]").length;
 
 /** 让分批的定时器和 transition 渲染都跑完。 */
 async function flushBatches() {
@@ -84,6 +92,56 @@ describe("ProgressiveItems", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
     await flushBatches();
     expect(screen.getAllByRole("listitem")).toHaveLength(100);
+  });
+});
+
+describe("ProgressiveItems 占位格与锚点", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("没挂上的先占空格：一开始就是全长，补齐后空格都换成真的", async () => {
+    const onRender = vi.fn();
+    const { container } = render(<List withSlots onRender={onRender} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(slotCount(container)).toBe(90);
+    // 占位格排在自己的位置上：第 10 项之后紧跟的是第 11 项的格子。
+    expect(container.querySelectorAll("li")).toHaveLength(100);
+
+    await flushBatches();
+    expect(slotCount(container)).toBe(0);
+    expect(screen.getAllByRole("listitem")).toHaveLength(100);
+    expect(onRender).toHaveBeenCalledTimes(100);
+  });
+
+  it("锚点不在首屏：先只挂它前后各约半屏，首屏那几张也先占格", async () => {
+    const onRender = vi.fn();
+    const { container } = render(<List withSlots anchor={80} onRender={onRender} />);
+    const shown = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(shown).toContain("第 81 讲");
+    expect(shown).not.toContain("第 1 讲");
+    // initial 10 → 前后各 6 项：第 75～87 讲。
+    expect(shown).toEqual(Array.from({ length: 13 }, (_, k) => `第 ${75 + k} 讲`));
+    // 锚点那一项在列表里的位置不变（前面有 74 个格子撑着）。
+    expect([...container.querySelectorAll("li")].indexOf(screen.getByText("第 81 讲"))).toBe(80);
+
+    await flushBatches();
+    expect(slotCount(container)).toBe(0);
+    expect(onRender).toHaveBeenCalledTimes(100);
+  });
+
+  it("锚点在首屏里、或者没有占位格时，照常从头挂", () => {
+    const onRender = vi.fn();
+    const { unmount } = render(<List withSlots anchor={3} onRender={onRender} />);
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+      items.slice(0, 10),
+    );
+    unmount();
+    render(<List anchor={80} onRender={onRender} />);
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(items.slice(0, 10));
   });
 });
 

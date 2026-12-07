@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, type ReactNode } from "react";
 import { useHomeRoute } from "@/app/homeRoute";
 import { useShell } from "@/app/shell";
 import { CourseLibraryView } from "@/features/library/CourseLibraryView";
@@ -34,12 +34,23 @@ function Lazy({ children }: { children: ReactNode }) {
  * 导航动作统一走 useShell()，见 app/shell。
  */
 
+/**
+ * 刚从工作台离开的视频：回到课程页时把它那张卡露出来（只给紧接着打开的那一次课程页）。
+ * 记在模块里而不是 ref：主区按视图类型换 key（重播入场动画），工作台和课程页之间这个组件会重挂。
+ */
+let leftVideoId: string | null = null;
+
 /** `/`：选了视频是工作台；窄屏根层是整屏课程列表；否则是课程库（总览或某门课）。 */
 export function LibraryRouteView() {
   const shell = useShell();
   const { courseId, folderId, videoId, go } = useHomeRoute();
   const { selectedVideo, knowledgeReturn } = shell;
   const changeFolder = useCallback((id: string | null) => go({ folderId: id }), [go]);
+  if (selectedVideo) leftVideoId = selectedVideo.id;
+  const revealVideoId = selectedVideo ? null : leftVideoId;
+  useEffect(() => {
+    if (!selectedVideo) leftVideoId = null;
+  });
 
   if (selectedVideo) {
     return (
@@ -93,6 +104,7 @@ export function LibraryRouteView() {
       onSelectCourse={shell.selectCourse}
       onResume={shell.resumeStudy}
       onTransientCloseChange={shell.registerTransientClose}
+      revealVideoId={revealVideoId}
     />
   );
 }

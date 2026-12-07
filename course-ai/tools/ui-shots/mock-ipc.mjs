@@ -292,7 +292,9 @@ export function installMockIpc({ theme, safeArea }) {
   const mediaUrls = new Map();
   function silentWav(seconds) {
     const rate = 3000;
-    const samples = Math.round(seconds * rate);
+    // 大课靠后几讲长达十几小时：按全长生成要几百 MB、打开一下就卡几百毫秒，量的是 mock 自己。
+    // 截到 30 分钟；进度条和播放步骤都在这之内。
+    const samples = Math.round(Math.min(seconds, 30 * 60) * rate);
     const bytes = new Uint8Array(44 + samples);
     const view = new DataView(bytes.buffer);
     const ascii = (offset, text) => [...text].forEach((ch, k) => view.setUint8(offset + k, ch.charCodeAt(0)));

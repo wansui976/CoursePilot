@@ -28,8 +28,9 @@ import {
   Undo2,
   Wand2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { useCreateCourse } from "@/features/library/CourseList";
@@ -102,6 +103,11 @@ const statusTone: Record<Video["processed_status"], BadgeTone> = {
 /** 首屏之后每批补挂几张卡片：一批的提交 + 排版压在一帧左右。 */
 const PROGRESSIVE_STEP = 48;
 
+/** 还没挂上的卡片先占的空格（高度见 library.css 的 .ca-slot）。 */
+function renderSlot(video: VideoListItem) {
+  return <div key={video.id} className="ca-slot" aria-hidden="true" />;
+}
+
 function sameOrder(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
@@ -160,6 +166,7 @@ export function CourseLibraryView({
   onSelectCourse,
   onResume,
   onTransientCloseChange,
+  revealVideoId = null,
 }: {
   courseId: string | null;
   /** 课程里当前打开的文件夹；null = 根目录。由路由持有：打开视频再返回、系统返回都能回到原层。 */
@@ -177,6 +184,8 @@ export function CourseLibraryView({
   onSelectCourse: (courseId: string) => void;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
   onTransientCloseChange?: (close: (() => HTMLElement | null) | null) => void;
+  /** 刚从这个视频回来：先挂它前后的卡片，把它滚进视野（封面缩回的就是这张）。只在打开课程页时读一次。 */
+  revealVideoId?: string | null;
 }) {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
@@ -341,6 +350,26 @@ export function CourseLibraryView({
       : gridDensity === "compact"
         ? firstScreenCount(196, 160, 2)
         : firstScreenCount(260, 200, 2);
+  // 从视频回来：要露出来的那张卡在这一层里的位置（只认打开课程页时那一个，换文件夹就不再管它）。
+  const [revealOnMount] = useState(revealVideoId);
+  const revealAnchor = revealOnMount ? visibleVideos.findIndex((video) => video.id === revealOnMount) : -1;
+  const libraryScrollRef = useRef<HTMLDivElement>(null);
+  const revealedRef = useRef(false);
+  const releaseRevealRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    // 视频列表到了之后只试一次：这张卡不在这一层、正在搜索（网格换成了搜索结果）就算了。
+    if (revealedRef.current || !revealOnMount || videosPending) return;
+    revealedRef.current = true;
+    const scroller = libraryScrollRef.current;
+    const card = scroller
+      ? Array.from(scroller.querySelectorAll<HTMLElement>("[data-vt-video]")).find(
+          (element) => element.dataset.vtVideo === revealOnMount,
+        )
+      : undefined;
+    // 在提交里同步滚：封面缩回的过渡拍新画面时它已经在位。
+    if (scroller && card) releaseRevealRef.current = revealInScroller(scroller, card);
+  });
+  useEffect(() => () => releaseRevealRef.current?.(), []);
   // 卡片上的讲次兜底要「在整门课里第几个」：先建好表，免得每张卡片各扫一遍整门课。
   const videoIndex = useMemo(() => new Map(videos.map((video, index) => [video.id, index])), [videos]);
 
@@ -1628,7 +1657,7 @@ export function CourseLibraryView({
             </div>
           )}
         </header>
-        <div className="ca-scroll">
+        <div className="ca-scroll" ref={libraryScrollRef}>
           {recorrectError && (
             <ErrorNote
               error={recorrectError}
@@ -1739,6 +1768,8 @@ export function CourseLibraryView({
                 initial={firstScreen}
                 step={PROGRESSIVE_STEP}
                 resetKey={currentFolderId ?? ""}
+                anchor={revealAnchor}
+                placeholder={renderSlot}
                 render={(video) => (
                   <SortableVideoItem key={video.id} id={videoKey(video.id)}>
                     {renderVideoListRow(video)}
@@ -1760,6 +1791,8 @@ export function CourseLibraryView({
                 initial={firstScreen}
                 step={PROGRESSIVE_STEP}
                 resetKey={currentFolderId ?? ""}
+                anchor={revealAnchor}
+                placeholder={renderSlot}
                 render={(video) => (
                   <SortableVideoItem key={video.id} id={videoKey(video.id)}>
                     {renderVideoGridCard(video)}
