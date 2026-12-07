@@ -67,6 +67,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 评完分先批改再甩走（停 0.38 秒，减弱动效时跳过）：「困难 / 良好 / 容易」在答案上方那道分隔线右端盖一个章（评分名，困难 `--status-warn`、其余 `--status-ok`，往下一砸、微斜，不压题目和答案）；「重来」用一圈红笔（`--status-err`）把答案文字圈起来，首尾交叉、从左往右扫出来。
 - 复习样式可在设置 → 外观换成「卡片盒」（默认单张卡，`stores/lookPrefs` 的 `reviewStyle`）：复习页最下面一只从上往下看的索引卡盒，按下次到期分五格（今天 / 明天 / 一周内 / 一个月内 / 更久，界限和后端 `CARD_BOX_BOUNDS_MS` 一致，计数走 `cmd_card_box`，回收站的卡不算），每格一张探出盒口的分隔签写名字和张数，格里竖插的一摞卡按最满那格比宽窄（`lib/cardBox`）。评完分卡片缩小飞进按打分间隔算出的那一格，那格卡摞一沉、张数用 `--accent-text`；拿不到间隔（老后端）就照旧往右甩。窄屏签上的字和张数上下排。
 - 错题本是一串抽认卡环（`MistakeDeck`，课桌、学习面板、收集册都用它）：卡片左上角打孔、孔边一道细红表示答错过；一只直径 30px 的活页环最低点落在孔里，卡片上沿以上整圈可见，卡面上只露左半圈（遮罩画）；后面的卡绕孔一张多转 4°。点最上面那张或按 → 绕环转开、排到最后。这次打开时有错题、后来都赢回来了就只剩一只空环和「错题都赢回来了」，一开始就没有就什么都不显示。错题复习模式的卡片也打孔穿环（`.ca-review-card[data-ring]`）。
+- 课程页的视频卡片 / 列表行分批挂（`ui/ProgressiveItems`）：先挂首屏（`firstScreenCount`，窗口扣掉侧栏和页头按列宽 × 行高估），其余每批 48 张走 transition，换文件夹从首屏重来。批次数量是 `ProgressiveItems` 自己的状态、已建好的元素原样交回，补一批只渲染新来的；别把数量挪回课程页（一批就整页重渲染一遍）。几百项的列表照这个来。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
 ## 模拟考
@@ -120,4 +121,4 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 - `pnpm test`、`pnpm lint`、`pnpm exec tsc --noEmit`
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
-- 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
+- 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课，量各步耗时和 50ms 以上的长任务）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。

@@ -29,6 +29,8 @@ import {
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { useCreateCourse } from "@/features/library/CourseList";
 import { ImportVideoButton } from "@/features/library/ImportVideoDialog";
@@ -96,6 +98,9 @@ const statusTone: Record<Video["processed_status"], BadgeTone> = {
   done: "success",
   failed: "danger",
 };
+
+/** 首屏之后每批补挂几张卡片：一批的提交 + 排版压在一帧左右。 */
+const PROGRESSIVE_STEP = 48;
 
 function sameOrder(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index]);
@@ -327,6 +332,17 @@ export function CourseLibraryView({
       )
     : levelVideos;
   const visibleFolders = normalizedQuery ? [] : levelFolders;
+  // 几百讲的课：先挂首屏的卡片，其余分批补上（ProgressiveItems），打开 / 回到课程页不再一次卡住。
+  // 列宽 = 最小列宽 + 20px 间距（library.css 的 .ca-grid）；行高往矮里取（卡片 165–262px 按 200 算，
+  // 列表一行约 56px 按 48 算），宁可多挂几张。
+  const firstScreen =
+    view === "list"
+      ? firstScreenCount(Number.POSITIVE_INFINITY, 48)
+      : gridDensity === "compact"
+        ? firstScreenCount(196, 160, 2)
+        : firstScreenCount(260, 200, 2);
+  // 卡片上的讲次兜底要「在整门课里第几个」：先建好表，免得每张卡片各扫一遍整门课。
+  const videoIndex = useMemo(() => new Map(videos.map((video, index) => [video.id, index])), [videos]);
 
   // 搜索走后端：标题 + 笔记，设置里打开「也搜文稿」时再加文稿。范围是当前这一层及其下所有子文件夹。
   // 停顿 200ms 再发，打字时不每个字都查一次；上一次的结果先留着，不闪空。
@@ -1016,7 +1032,7 @@ export function CourseLibraryView({
               title={video.title}
               course={selectedCourse}
               showCaption={false}
-              index={videos.findIndex((v) => v.id === video.id)}
+              index={videoIndex.get(video.id)}
               className="absolute inset-0 h-full w-full"
             />
             {/* 悬停快捷播放：整卡本就是一个可点按钮，这里只做视觉 affordance（装饰，不嵌套真按钮）。
@@ -1154,7 +1170,7 @@ export function CourseLibraryView({
               title={video.title}
               course={selectedCourse}
               showCaption={false}
-              index={videos.findIndex((v) => v.id === video.id)}
+              index={videoIndex.get(video.id)}
               className="absolute inset-0 h-full w-full"
             />
               {progress.ratio >= WATCHED_RATIO && (
@@ -1718,11 +1734,17 @@ export function CourseLibraryView({
               </div>
               {visibleFolders.map(renderFolder)}
               {courseDownloads.map(renderDownloadListRow)}
-              {visibleVideos.map((video) => (
-                <SortableVideoItem key={video.id} id={videoKey(video.id)}>
-                  {renderVideoListRow(video)}
-                </SortableVideoItem>
-              ))}
+              <ProgressiveItems
+                items={visibleVideos}
+                initial={firstScreen}
+                step={PROGRESSIVE_STEP}
+                resetKey={currentFolderId ?? ""}
+                render={(video) => (
+                  <SortableVideoItem key={video.id} id={videoKey(video.id)}>
+                    {renderVideoListRow(video)}
+                  </SortableVideoItem>
+                )}
+              />
             </div>
           ) : (
             <div
@@ -1733,11 +1755,17 @@ export function CourseLibraryView({
             >
               {visibleFolders.map(renderFolder)}
               {courseDownloads.map(renderDownloadGridCard)}
-              {visibleVideos.map((video) => (
-                <SortableVideoItem key={video.id} id={videoKey(video.id)}>
-                  {renderVideoGridCard(video)}
-                </SortableVideoItem>
-              ))}
+              <ProgressiveItems
+                items={visibleVideos}
+                initial={firstScreen}
+                step={PROGRESSIVE_STEP}
+                resetKey={currentFolderId ?? ""}
+                render={(video) => (
+                  <SortableVideoItem key={video.id} id={videoKey(video.id)}>
+                    {renderVideoGridCard(video)}
+                  </SortableVideoItem>
+                )}
+              />
             </div>
           )}
           {(moveItems.isError || reorderLevel.isError || folderEdit.isError || createFolder.isError) &&
