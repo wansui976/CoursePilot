@@ -104,9 +104,15 @@ try {
         await page.getByRole("button", { name: /^机器学习导论/ }).first().waitFor();
       }),
     );
+    // 课程页的卡片分批挂（ui/ProgressiveItems）：先量首屏出来，再量其余补齐（这段时间主线程不该卡）。
     rows.push(
-      await measure(page, "打开 400 讲的课程", async () => {
+      await measure(page, "打开 400 讲的课程（首屏）", async () => {
         await page.getByRole("button", { name: /^机器学习导论/ }).first().click();
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length > 0, null, { polling: "raf" });
+      }),
+    );
+    rows.push(
+      await measure(page, "……其余卡片补齐到 400 张", async () => {
         await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length >= 400, null, { polling: "raf" });
       }),
     );
