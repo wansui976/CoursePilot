@@ -33,6 +33,7 @@ import type {
   SlidesOcrOutcome,
   LectureEstimate,
   HardSubProgress,
+  SlideFormulaStatus,
   TranslateProgress,
   TranslationRow,
 } from "./types";
@@ -326,6 +327,8 @@ export const slides = {
   // 取消进行中的识别：已认出文字的页留在库里，下次接着认。
   cancelOcr: (requestId: string): Promise<void> =>
     invoke("cmd_cancel_slides_ocr", { requestId }),
+  /** 公式页交给大模型重认：开没开、用哪个模型、它能不能看图。 */
+  formulaStatus: (): Promise<SlideFormulaStatus> => invoke("cmd_slide_formula_status"),
   list: (videoId: string): Promise<Slide[]> =>
     invoke("cmd_get_slides", { videoId }),
   capture: (videoId: string, atMs: number): Promise<Screenshot> =>

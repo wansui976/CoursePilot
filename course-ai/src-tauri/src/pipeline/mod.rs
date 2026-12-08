@@ -39,6 +39,7 @@ pub mod search_terms;
 pub mod semantic;
 pub mod sherpa_asr;
 pub mod silence;
+pub mod slide_formula;
 pub mod slide_match;
 pub mod slides;
 pub mod subscriptions;

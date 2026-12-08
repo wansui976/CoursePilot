@@ -1190,6 +1190,22 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 课件 / OCR：本地 OCR 下面一行「公式页交给大模型重认」，状态写着用哪个模型。
+    name: "settings-ocr",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: /课件/ })
+        .click();
+      const row = page.getByText("公式页交给大模型重认", { exact: true });
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot();
+    },
+  },
+  {
     // 设置 → 多设备同步：连接、同步状态、视频上传进度、局域网直连播放、设备列表（带「移除」）。
     name: "settings-sync",
     devices: ALL,

@@ -839,6 +839,7 @@ export function installMockIpc({ theme, safeArea }) {
       return new Promise(() => {});
     },
     cmd_cancel_hard_subtitles: () => null,
+    cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,
     // __shot-long-notes：把笔记重复十遍，看分页记号。

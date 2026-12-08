@@ -304,6 +304,7 @@ describe("SlidesPanel page OCR", () => {
       stoppedEarly: false,
       canceled: false,
       error: null,
+      formulas: 0,
       ...over,
     };
   }
@@ -374,6 +375,17 @@ describe("SlidesPanel page OCR", () => {
     await waitFor(() => expect(mockIpc.slides.ocr).toHaveBeenCalled());
     expect(mockIpc.slides.ocr.mock.calls[0][2]).toBe(true);
     expect(await screen.findByRole("status")).toHaveTextContent("已识别 2 页");
+  });
+
+  it("says how many formula pages the AI model re-read", async () => {
+    mockIpc.slides.list.mockReset().mockResolvedValue(pages);
+    mockIpc.slides.ocr.mockResolvedValue(outcome({ recognized: 2, total: 2, attempted: 2, formulas: 1 }));
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: /识别文字/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "已识别 2 页，其中 1 页公式交给大模型重认",
+    );
   });
 
   it("shows an explicit completion message when no usable text is found", async () => {

@@ -334,6 +334,15 @@ export interface SlidesOcrOutcome {
   stoppedEarly: boolean;
   canceled: boolean;
   error: string | null;
+  /** 其中几页像有公式（或本地认成了乱码），交给能看图的大模型重认成了带 LaTeX 的字。 */
+  formulas: number;
+}
+
+/** 设置里「公式页交给大模型重认」：开没开、「笔记」那一档用哪个模型、它能不能看图。 */
+export interface SlideFormulaStatus {
+  enabled: boolean;
+  model: string | null;
+  vision: boolean;
 }
 
 /** 分析命令通过 `concept-analyze:<requestId>` 事件推送的进度 / 完成 / 出错。 */

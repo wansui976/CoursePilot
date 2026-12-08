@@ -5,7 +5,7 @@ use crate::commands::tools::{
 use crate::commands::videos::Video;
 use crate::error::{AppError, AppResult};
 use crate::pipeline::crop_detect::{CropInsets, NO_CROP};
-use crate::pipeline::{aliyun_ocr, deepseek_ocr, ocr, slides};
+use crate::pipeline::{aliyun_ocr, deepseek_ocr, ocr, slide_formula, slides};
 use serde::Serialize;
 use std::path::Path;
 use tauri::{Emitter, State};
@@ -285,6 +285,8 @@ pub struct OcrBatchOutcome {
     pub canceled: bool,
     /// 首个失败原因，用于在界面上说清「为什么失败」。
     pub error: Option<String>,
+    /// 其中有几页像有公式（或本地认成了乱码），交给能看图的大模型重认成了带 LaTeX 的字。
+    pub formulas: usize,
 }
 
 /// 识别课件页上的文字的核心流程，供命令与导入后的自动流水线共用。
@@ -332,8 +334,15 @@ pub async fn ocr_slides_for_video(
         None
     };
     let langs = ocr_langs(&state.db).await;
+    // 本地 OCR 认不好公式：像有公式、认成乱码的页再交给能看图的大模型（云端引擎自己会认）。
+    let formula_model = if aliyun.is_none() && deepseek.is_none() {
+        slide_formula::vision_model(&state.db).await.unwrap_or(None)
+    } else {
+        None
+    };
 
     let mut recognized = 0;
+    let mut formulas = 0;
     let mut executed = 0;
     let mut failed = 0;
     let mut first_error = None;
@@ -349,6 +358,7 @@ pub async fn ocr_slides_for_video(
             let aliyun = aliyun.as_ref();
             let deepseek = deepseek.as_ref();
             let langs = langs.as_str();
+            let formula_model = formula_model.as_ref();
             async move {
                 let recognize = async {
                     if let Some(config) = deepseek {
@@ -390,12 +400,36 @@ pub async fn ocr_slides_for_video(
                             OCR_PAGE_TIMEOUT.as_secs()
                         )))
                     });
-                (*id, path.as_str(), text)
+                // 公式页重认：失败、超时、抄回来是空的，都留本地认的字。
+                let mut by_model = false;
+                let text = match (text, formula_model) {
+                    (Ok(local), Some((provider, model)))
+                        if slide_formula::wants_formula_pass(&local) =>
+                    {
+                        let retry = crate::usage_log::scoped(
+                            crate::usage_log::UsageScope::video(video_id),
+                            slide_formula::recognize(provider, model, Path::new(path)),
+                        );
+                        match tokio::time::timeout(OCR_PAGE_TIMEOUT, retry).await {
+                            Ok(Ok(latex)) if !latex.trim().is_empty() => {
+                                by_model = true;
+                                Ok(latex)
+                            }
+                            Ok(Err(error)) => {
+                                tracing::warn!(slide_id = id, %error, "课件公式页重认失败，留本地 OCR 的字");
+                                Ok(local)
+                            }
+                            _ => Ok(local),
+                        }
+                    }
+                    (text, _) => text,
+                };
+                (*id, path.as_str(), text, by_model)
             }
         });
         // 零星单页失败（网络抖动、某张图坏了）跳过继续；整批引擎不可用则在下方报错。
         let mut chunk_failed = 0;
-        for (id, path, text) in futures_util::future::join_all(jobs).await {
+        for (id, path, text, by_model) in futures_util::future::join_all(jobs).await {
             done += 1;
             let text = match text {
                 Ok(text) => {
@@ -419,7 +453,8 @@ pub async fn ocr_slides_for_video(
             };
             // 认过了就留个记号，哪怕认出来的是乱码：空串表示「这页认过，没有可用文字」。
             // 不留记号的话它和「还没认过」在库里没有区别，下次重跑还要再认一遍。
-            let usable = ocr::ocr_text_is_usable(&text);
+            // 大模型抄回来的带 LaTeX（\frac{…}），不按本地 OCR 的乱码规则判。
+            let usable = by_model || ocr::ocr_text_is_usable(&text);
             sqlx::query("UPDATE slides SET ocr_text=? WHERE id=?")
                 .bind(if usable { text.trim() } else { "" })
                 .bind(id)
@@ -427,6 +462,9 @@ pub async fn ocr_slides_for_video(
                 .await?;
             if usable {
                 recognized += 1;
+            }
+            if by_model {
+                formulas += 1;
             }
         }
         on_progress(done, total);
@@ -444,15 +482,18 @@ pub async fn ocr_slides_for_video(
         }
     }
     let stopped_early = !canceled && done < total;
-    Ok(finish_ocr_batch(
-        recognized,
-        failed,
-        done,
-        total,
-        canceled,
-        stopped_early,
-        first_error,
-    ))
+    Ok(OcrBatchOutcome {
+        formulas,
+        ..finish_ocr_batch(
+            recognized,
+            failed,
+            done,
+            total,
+            canceled,
+            stopped_early,
+            first_error,
+        )
+    })
 }
 
 /// 这一页要不要（重新）识别。
@@ -486,7 +527,39 @@ fn finish_ocr_batch(
         stopped_early,
         canceled,
         error: first_error,
+        formulas: 0,
     }
+}
+
+/// 设置里「公式页交给大模型重认」那一行要说的情况：开没开、用哪个模型、它能不能看图。
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SlideFormulaStatus {
+    pub enabled: bool,
+    /// 「笔记」那一档配的模型；还没配大模型时为 None。
+    pub model: Option<String>,
+    /// 按模型目录，这个模型能看图。
+    pub vision: bool,
+}
+
+#[tauri::command]
+pub async fn cmd_slide_formula_status(state: State<'_, AppState>) -> AppResult<SlideFormulaStatus> {
+    let enabled = crate::commands::settings::get_setting(&state.db, slide_formula::SETTING)
+        .await?
+        .as_deref()
+        != Some("false");
+    let model =
+        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Notes)
+            .await?
+            .map(|(_, model)| model);
+    let vision = model
+        .as_deref()
+        .is_some_and(slide_formula::model_sees_images);
+    Ok(SlideFormulaStatus {
+        enabled,
+        model,
+        vision,
+    })
 }
 
 /// 识别课件页上的文字（板书/公式/定义常常写在片子上却没被念出来，字幕里根本不存在）。
