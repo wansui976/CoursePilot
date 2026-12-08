@@ -3,7 +3,10 @@
 
 /* ===================== 基础 ===================== */
 
-::selection {
+/* 写成 body 的后代而不是光秃秃的 ::selection：每个元素都匹配高亮伪元素时，Chromium 一重算
+   <html> 的样式就连带重算整页（view transition 开始和结束都会重算 <html>），打开 / 收起视频时
+   400 讲的课程页白算 1700 多个元素、30ms 左右。body 自己没有文字，选中效果不变。 */
+body ::selection {
   background: var(--marker);
 }
 
@@ -2507,8 +2510,9 @@ button.ca-time:hover {
   }
 }
 
-/* 批注对应的原文：底下一道铅笔波浪线（CSS 自定义高亮，不改笔记内容）。 */
-::highlight(ca-pencil) {
+/* 批注对应的原文：底下一道铅笔波浪线（CSS 自定义高亮，不改笔记内容）。
+   只挂在笔记纸上（批注的原文都在这里）：理由同上面的 ::selection，全局匹配会让每次过渡重算整页。 */
+.ca-paper-sheet ::highlight(ca-pencil) {
   text-decoration: underline wavy color-mix(in srgb, var(--pencil) 70%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;

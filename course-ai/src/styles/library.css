@@ -267,6 +267,12 @@
   .ca-card:hover .ca-card-play {
     opacity: 1;
   }
+  /* 磨砂只在露出来的那一张上加。藏着（opacity 0）的磨砂照样要单独合成一层：几百讲的课
+     每张卡挂两个，滚动时光合成分层就占掉每帧 15ms 左右。 */
+  .ca-card:hover .ca-card-play-disc {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
 }
 
 /* 处理状态徽标：覆盖在封面左上角（与右下角的时长对角呼应）。 */
@@ -695,6 +701,23 @@
   .ca-row:focus-within .ca-card-more,
   .ca-card-more[aria-expanded="true"] {
     opacity: 1;
+  }
+  /* 藏着的时候不磨砂，露出来才加（理由见 .ca-card-play-disc）；磨砂跟着透明度一起淡入淡出。
+     触屏上一直露着，照旧磨砂。 */
+  .ca-card .ca-card-more {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      background var(--dur-fast),
+      -webkit-backdrop-filter var(--dur-fast),
+      backdrop-filter var(--dur-fast);
+  }
+  .ca-card:hover .ca-card-more,
+  .ca-card:focus-within .ca-card-more,
+  .ca-card .ca-card-more[aria-expanded="true"] {
+    -webkit-backdrop-filter: blur(10px) saturate(1.4);
+    backdrop-filter: blur(10px) saturate(1.4);
   }
 }
 

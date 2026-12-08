@@ -116,6 +116,33 @@ try {
         await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length >= 400, null, { polling: "raf" });
       }),
     );
+    // 滚轮一格一格地滚：滚动时每帧的活（排版、合成分层）摊不成长任务，只会一帧帧地慢，
+    // 所以另记超过 20ms 的帧。每张卡上挂两层看不见的磨砂时，这里一半的帧都超过 20ms，长任务却是 0。
+    let slowFrames = 0;
+    const wheelRow = await measure(page, "滚轮滚课程页（120 格）", async () => {
+      await page.mouse.move(720, 500);
+      await page.evaluate(() => {
+        window.__frameGaps = [];
+        window.__recordFrames = true;
+        let last = performance.now();
+        const tick = (now) => {
+          window.__frameGaps.push(now - last);
+          last = now;
+          if (window.__recordFrames) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      for (let i = 0; i < 120; i++) {
+        await page.mouse.wheel(0, 60);
+        await page.waitForTimeout(16);
+      }
+      await page.waitForTimeout(300);
+      slowFrames = await page.evaluate(() => {
+        window.__recordFrames = false;
+        return window.__frameGaps.filter((gap) => gap > 20).length;
+      });
+    });
+    rows.push({ ...wheelRow, slowFrames });
     rows.push(
       await measure(page, "课程页滚到底（封面陆续加载）", async () => {
         for (let i = 0; i < 12; i++) {
@@ -206,6 +233,6 @@ for (const [label, rows] of results) {
       median(rows.map((r) => r.count)),
     ).padStart(2)} 个 / 共 ${String(Math.round(median(rows.map((r) => r.total)))).padStart(5)} ms / 最长 ${String(
       Math.round(median(rows.map((r) => r.max))),
-    ).padStart(4)} ms`,
+    ).padStart(4)} ms${rows[0].slowFrames != null ? `   慢帧（>20ms）${median(rows.map((r) => r.slowFrames))} 帧` : ""}`,
   );
 }

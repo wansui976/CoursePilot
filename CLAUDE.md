@@ -68,6 +68,8 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 复习样式可在设置 → 外观换成「卡片盒」（默认单张卡，`stores/lookPrefs` 的 `reviewStyle`）：复习页最下面一只从上往下看的索引卡盒，按下次到期分五格（今天 / 明天 / 一周内 / 一个月内 / 更久，界限和后端 `CARD_BOX_BOUNDS_MS` 一致，计数走 `cmd_card_box`，回收站的卡不算），每格一张探出盒口的分隔签写名字和张数，格里竖插的一摞卡按最满那格比宽窄（`lib/cardBox`）。评完分卡片缩小飞进按打分间隔算出的那一格，那格卡摞一沉、张数用 `--accent-text`；拿不到间隔（老后端）就照旧往右甩。窄屏签上的字和张数上下排。
 - 错题本是一串抽认卡环（`MistakeDeck`，课桌、学习面板、收集册都用它）：卡片左上角打孔、孔边一道细红表示答错过；一只直径 30px 的活页环最低点落在孔里，卡片上沿以上整圈可见，卡面上只露左半圈（遮罩画）；后面的卡绕孔一张多转 4°。点最上面那张或按 → 绕环转开、排到最后。这次打开时有错题、后来都赢回来了就只剩一只空环和「错题都赢回来了」，一开始就没有就什么都不显示。错题复习模式的卡片也打孔穿环（`.ca-review-card[data-ring]`）。
 - 课程页的视频卡片 / 列表行分批挂（`ui/ProgressiveItems`）：先挂首屏（`firstScreenCount`，窗口扣掉侧栏和页头按列宽 × 行高估），其余每批 48 张走 transition，换文件夹从首屏重来。批次数量是 `ProgressiveItems` 自己的状态、已建好的元素原样交回，补一批只渲染新来的；别把数量挪回课程页（一批就整页重渲染一遍）。还没挂上的先占一个同高的空格（`.ca-slot`，和 `content-visibility` 的 220px / 64px 一致），滚动条一开始就是全长。从视频回到课程页时先挂刚看的那一讲前后约半屏（`anchor`），把那张卡滚到视野中间再钉 1.5 秒（`lib/revealInScroller`：侧栏展开改了列数、空格换成真卡片都会挤走它，WebKit 没有滚动锚定），收缩动画就能对上那张卡；刚离开的视频记在 `app/views.tsx` 模块里（主区按视图类型换 key，这个组件会重挂，ref 留不住）。试过用 `<Activity>` 把课程页藏在工作台后面保活：回来时整页 effect 重连、按新 props 重渲染，长任务反而更长、滚动位置还归零，没用。几百项的列表照这个来。
+- 高亮伪元素必须挂在容器下面：`body ::selection`、`.ca-paper-sheet ::highlight(ca-pencil)`，不写裸的 `::selection` / `::highlight()`，也不挂在 `html` / `:root` / `*` 上（`styles/highlightScope.test.ts` 会查）。每个元素都匹配时，Chromium 一重算 `<html>`（view transition 开始和结束、换主题都会）就连带重算整页，打开视频那一下白算 1700 多个元素、30ms 左右。
+- 每张卡都有、平时藏着（opacity 0）的东西不加 `backdrop-filter`：藏着也要单独合成一层，几百张卡滚起来每帧光分层就 15ms。卡片的播放圆钮（`.ca-card-play-disc`）和「⋯」（`.ca-card-more`）只在悬停 / 聚焦 / 菜单打开时磨砂；触屏上「⋯」一直露着，照旧磨砂。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
 ## 模拟考
@@ -121,4 +123,4 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 - `pnpm test`、`pnpm lint`、`pnpm exec tsc --noEmit`
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
-- 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课，量各步耗时和 50ms 以上的长任务，并查从第 300 讲回来那张卡在不在视野里）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
+- 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课，量各步耗时和 50ms 以上的长任务，滚轮一格格滚课程页时另记超过 20ms 的慢帧，并查从第 300 讲回来那张卡在不在视野里）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
