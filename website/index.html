@@ -9,9 +9,13 @@
       content="开源的 AI 网课学习工具：导入本地或 B 站课程视频，自动转写、笔记、章节、课件截图、脑图、练习题、知识点和间隔复习；费曼复述检验你是否真的讲得清，拍一道题就能找到课里讲它的地方；内置 SenseVoice / Qwen3-ASR 本地识别，电脑和手机都能离线转写；用自己的网盘在多台设备间同步，也能从网盘直接导入课程。本地优先，数据在你手里。"
     />
     <meta name="theme-color" content="#000000" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://wansui976.github.io/CoursePilot/" />
 
     <!-- Open Graph / 分享卡片 -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CoursePilot" />
+    <meta property="og:locale" content="zh_CN" />
     <meta property="og:title" content="CoursePilot — 把课程视频变成真正记得住的东西" />
     <meta
       property="og:description"
@@ -50,6 +54,8 @@
     <!-- SF Pro 的开源替身 Inter（Apple 设备上 system-ui 会优先解析为真正的 SF Pro） -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 下载卡片会用 GitHub API 取最新版本，提前建连减少等待 -->
+    <link rel="preconnect" href="https://api.github.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap"
       rel="stylesheet"
@@ -122,6 +128,8 @@
 
       html {
         scroll-behavior: smooth;
+        /* 顶部导航是 sticky 的，锚点跳转时给标题留出空间 */
+        scroll-padding-top: 60px;
       }
 
       html.motion-ready [data-animate] {
@@ -1190,6 +1198,113 @@
         transform: scale(1.03);
       }
 
+      /* ---------------- 中段下载 CTA ---------------- */
+      .cta-band {
+        background: var(--canvas);
+        border-top: 1px solid var(--divider-soft);
+        padding: 26px 22px;
+      }
+      .cta-band__inner {
+        max-width: 980px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: var(--s-xs) var(--s-lg);
+      }
+      .cta-band__text {
+        font-size: 17px;
+        color: var(--ink-muted-80);
+      }
+      .cta-band .btn-pill {
+        padding: 10px 22px;
+      }
+
+      /* ---------------- 常见问题 ---------------- */
+      .faq {
+        width: min(760px, 100%);
+        margin-top: var(--s-md);
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-xs);
+        text-align: left;
+      }
+      .faq details {
+        background: var(--canvas);
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        padding: 0 18px;
+      }
+      .faq summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--s-md);
+        padding: 15px 0;
+        cursor: pointer;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.374px;
+        color: var(--ink);
+        list-style: none;
+      }
+      .faq summary::-webkit-details-marker {
+        display: none;
+      }
+      .faq summary::after {
+        content: "+";
+        flex: 0 0 auto;
+        color: var(--primary);
+        font-size: 22px;
+        font-weight: 400;
+        line-height: 1;
+      }
+      .faq details[open] summary::after {
+        content: "−";
+      }
+      .faq details p {
+        padding-bottom: var(--s-md);
+        font-size: 15px;
+        line-height: 1.55;
+        color: var(--ink-muted-80);
+      }
+      .faq details p a {
+        color: var(--primary);
+      }
+
+      /* ---------------- 移动端底部下载条 ---------------- */
+      .mobile-dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 95;
+        display: none;
+        align-items: center;
+        gap: var(--s-sm);
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: saturate(180%) blur(18px);
+        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.06);
+      }
+      .mobile-dock[hidden] {
+        display: none !important;
+      }
+      .mobile-dock .btn-pill {
+        flex: 1;
+        text-align: center;
+        padding: 12px 18px;
+      }
+      .mobile-dock__note {
+        flex: 0 0 auto;
+        font-size: 12px;
+        line-height: 1.3;
+        color: var(--ink-muted-48);
+      }
+
       /* ---------------- 响应式 ---------------- */
       @media (max-width: 833px) {
         .global-nav__links {
@@ -1232,7 +1347,17 @@
           font-size: 22px;
         }
         .showcase__tab {
-          padding: 8px 14px 10px;
+          padding: 10px 14px 12px;
+        }
+        .nav-cta {
+          padding: 7px 14px;
+          font-size: 13px;
+        }
+        .mobile-dock:not([hidden]) {
+          display: flex;
+        }
+        body.dock-active {
+          padding-bottom: 76px;
         }
       }
       @media (max-width: 480px) {
@@ -1248,6 +1373,18 @@
         .lightbox__close {
           top: -44px;
           right: 0;
+        }
+        .cta-row {
+          gap: 10px;
+        }
+        .cta-row .btn-pill {
+          min-width: 200px;
+        }
+        .cta-band__inner {
+          flex-direction: column;
+        }
+        .faq summary {
+          font-size: 16px;
         }
       }
 
@@ -1287,6 +1424,95 @@
     <!-- GSAP(免费):仅作增强层,CDN 不可用时页面照常完整显示 -->
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
+
+    <!-- 结构化数据：软件信息 + 站点 + 常见问题（Bing / Google 搜索结果可直接展示） -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "CoursePilot",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Windows 10, Windows 11, macOS, Android 7+, iOS 17+",
+            "description": "开源的 AI 网课学习工具：导入本地视频、Bilibili 链接或网盘课程，自动转写字幕、生成笔记和脑图、截取课件、出练习题，再用知识点、间隔复习和费曼复述帮你记住。本地优先，数据在自己手里。",
+            "url": "https://wansui976.github.io/CoursePilot/",
+            "downloadUrl": "https://github.com/wansui976/CoursePilot/releases/latest",
+            "codeRepository": "https://github.com/wansui976/CoursePilot",
+            "license": "https://github.com/wansui976/CoursePilot/blob/main/LICENSE",
+            "image": "https://wansui976.github.io/CoursePilot/og-image.png",
+            "screenshot": "https://wansui976.github.io/CoursePilot/screenshots/workbench-overview.webp",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+            "inLanguage": "zh-CN",
+            "author": {
+              "@type": "Organization",
+              "name": "CoursePilot",
+              "url": "https://github.com/wansui976/CoursePilot"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "name": "CoursePilot",
+            "url": "https://wansui976.github.io/CoursePilot/",
+            "inLanguage": "zh-CN",
+            "description": "开源的 AI 网课学习工具：字幕转写、笔记、脑图、课件 OCR、练习题、间隔复习与带出处的课程问答。"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "CoursePilot 是什么？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "开源的 AI 网课学习工具：导入本地视频、Bilibili 链接或网盘课程，自动转写字幕、生成笔记和脑图、截取课件、出练习题，再用知识点、间隔复习和费曼复述帮你记住。支持 Windows、macOS、Android 和 iOS。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "免费吗？需要自己配置 API Key 吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 需要你在应用内填自己的 API Key，费用直接付给对应服务商；本地语音识别不用 Key，也能完全离线转写。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "视频和学习资料会上传到云端吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不会上传到 CoursePilot 的服务器，转写和资料默认存在你的设备上。只有你主动使用 AI 功能时，才把需要的字幕或课件片段发给你自己配置的模型服务。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持哪些视频来源？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "需要独立显卡吗？手机上能用吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不需要独立显卡：内置 SenseVoice / Qwen3-ASR 本地识别，CPU 也能转写，有 NVIDIA 或 Apple 芯片时可开 GPU 加速。手机端支持 Android 7+ 和 iOS 17+，也能本地转写；iOS 安装包需要自签。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "和普通播放器、笔记软件有什么不一样？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "普通播放器只负责播放、笔记软件只负责记录。CoursePilot 把转写、纠错、课件 OCR、知识点、练习题、间隔复习和带出处的课程问答串成一条链路，目标是让你看完、记住、用得上。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
 
   <body>
@@ -1308,7 +1534,7 @@
           <a href="#download">下载</a>
         </div>
         <span class="global-nav__spacer"></span>
-        <a class="nav-cta" href="#download">下载</a>
+        <a class="nav-cta" href="#download" data-umami-event="download-cta" data-umami-event-from="nav">下载</a>
       </div>
     </nav>
     <div class="scroll-progress" aria-hidden="true"></div>
@@ -1334,7 +1560,7 @@
           <p class="caption" data-animate="hero" style="--motion-delay: 380ms">macOS · Windows · iPhone · iPad · Android · 资料存在本地 · AI 功能使用你自己的 API Key</p>
 
           <div class="product-shot shot-frame" id="promo-hero" data-animate="scale" data-parallax>
-            <img src="./screenshots/workbench-overview.webp" width="1600" height="1005" alt="CoursePilot 学习工作台：左侧播放课程视频，右侧是 AI 概览——整体摘要、带时间戳的核心要点和重点章节时间线" />
+            <img src="./screenshots/workbench-overview.webp" width="1600" height="1005" fetchpriority="high" decoding="async" alt="CoursePilot 学习工作台：左侧播放课程视频，右侧是 AI 概览——整体摘要、带时间戳的核心要点和重点章节时间线" />
           </div>
           <p class="caption media-note" data-animate>本地优先 · 开源 MIT · 资料不上传 · 凭证存在系统钥匙串</p>
         </div>
@@ -1733,6 +1959,14 @@
         </div>
       </section>
 
+      <!-- ============ 中段转化 CTA ============ -->
+      <section class="cta-band" aria-label="下载 CoursePilot">
+        <div class="cta-band__inner">
+          <p class="cta-band__text">装好就能用，第一节课从拖进窗口开始。</p>
+          <a class="btn-pill" href="#download" data-umami-event="download-cta" data-umami-event-from="midpage">免费下载</a>
+        </div>
+      </section>
+
       <!-- ============ 课件提取（dark） ============ -->
       <section class="tile tile--parchment">
         <div class="tile__inner">
@@ -2059,6 +2293,40 @@
         </div>
       </section>
 
+      <!-- ============ 常见问题 ============ -->
+      <section class="tile tile--light" id="faq">
+        <div class="tile__inner">
+          <p class="eyebrow" data-animate>常见问题</p>
+          <h2 class="display-lg" data-animate>装之前，你可能想问。</h2>
+          <div class="faq" data-animate>
+            <details>
+              <summary>CoursePilot 是什么？</summary>
+              <p>开源的 AI 网课学习工具：导入本地视频、Bilibili 链接或网盘课程，自动转写字幕、生成笔记和脑图、截取课件、出练习题，再用知识点、间隔复习和费曼复述帮你记住。支持 Windows、macOS、Android 和 iOS。</p>
+            </details>
+            <details>
+              <summary>免费吗？需要自己配置 API Key 吗？</summary>
+              <p>应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 需要你在应用内填自己的 API Key，费用直接付给对应服务商；本地语音识别不用 Key，也能完全离线转写。</p>
+            </details>
+            <details>
+              <summary>视频和学习资料会上传到云端吗？</summary>
+              <p>不会上传到 CoursePilot 的服务器，转写和资料默认存在你的设备上。只有你主动使用 AI 功能时，才把需要的字幕或课件片段发给你自己配置的模型服务。</p>
+            </details>
+            <details>
+              <summary>支持哪些视频来源？</summary>
+              <p>本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理。</p>
+            </details>
+            <details>
+              <summary>需要独立显卡吗？手机上能用吗？</summary>
+              <p>不需要独立显卡：内置 SenseVoice / Qwen3-ASR 本地识别，CPU 也能转写，有 NVIDIA 或 Apple 芯片时可开 GPU 加速。手机端支持 Android 7+ 和 iOS 17+，也能本地转写；iOS 安装包需要自签。</p>
+            </details>
+            <details>
+              <summary>和普通播放器、笔记软件有什么不一样？</summary>
+              <p>普通播放器只负责播放、笔记软件只负责记录。CoursePilot 把转写、纠错、课件 OCR、知识点、练习题、间隔复习和带出处的课程问答串成一条链路，目标是让你看完、记住、用得上。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
       <!-- ============ 下载 ============ -->
       <section class="tile tile--parchment" id="download">
         <div class="tile__inner">
@@ -2137,7 +2405,7 @@
             <a href="#features">学习资料</a>
             <a href="#workbench">处理流程</a>
             <a href="#gallery">界面一览</a>
-            <a href="#download">下载</a>
+            <a href="#download" data-umami-event="download-cta" data-umami-event-from="footer">下载</a>
           </div>
           <div class="footer__col">
             <h4>功能</h4>
@@ -2148,6 +2416,7 @@
           </div>
           <div class="footer__col">
             <h4>支持</h4>
+            <a href="#faq">常见问题</a>
             <a href="#privacy">隐私说明</a>
             <a href="https://github.com/wansui976/CoursePilot/issues">反馈问题</a>
           </div>
@@ -2165,6 +2434,12 @@
         </p>
       </div>
     </footer>
+
+    <!-- 移动端底部下载条：滚过首屏后出现，进入下载区自动收起 -->
+    <div class="mobile-dock" data-mobile-dock hidden>
+      <a class="btn-pill" href="#download" data-umami-event="download-cta" data-umami-event-from="mobile-dock">免费下载</a>
+      <span class="mobile-dock__note">免费开源 · MIT</span>
+    </div>
 
     <script>
       document.getElementById("year").textContent = new Date().getFullYear();
@@ -2734,6 +3009,43 @@
           .catch(() => {
             /* 限流或离线：卡片继续指向 release 页 */
           });
+      })();
+
+      // ---- 移动端底部下载条：滚过首屏出现，接近下载区时收起 ----
+      (function () {
+        const dock = document.querySelector("[data-mobile-dock]");
+        if (!dock) return;
+        const downloadSection = document.getElementById("download");
+        const mobileQuery = matchMedia("(max-width: 833px)");
+        let ticking = false;
+
+        function updateDock() {
+          ticking = false;
+          const passedHero = heroSection
+            ? heroSection.getBoundingClientRect().bottom < 0
+            : window.scrollY > 600;
+          const nearDownload = downloadSection
+            ? downloadSection.getBoundingClientRect().top < window.innerHeight * 0.9
+            : false;
+          const visible = mobileQuery.matches && passedHero && !nearDownload;
+          dock.hidden = !visible;
+          document.body.classList.toggle("dock-active", visible);
+        }
+
+        function requestDockUpdate() {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(updateDock);
+        }
+
+        window.addEventListener("scroll", requestDockUpdate, { passive: true });
+        window.addEventListener("resize", requestDockUpdate);
+        if (mobileQuery.addEventListener) {
+          mobileQuery.addEventListener("change", requestDockUpdate);
+        } else if (mobileQuery.addListener) {
+          mobileQuery.addListener(requestDockUpdate);
+        }
+        updateDock();
       })();
     </script>
   </body>

@@ -52,13 +52,21 @@ python3 website/generate_mock_screenshots.py
 - **新功能轮播**（`[data-showcase]`）：分段控件切换截图，进度条走完自动下一项；不在视口、鼠标悬停、页面切到后台时暂停，手动点过就不再自动轮播；左右方向键可切换；reduced-motion 下不自动轮播。没有 JS 时四项依次排开。
 - **截图放大**：「界面一览」卡片和新功能截图点开在页内 `<dialog>` 里看大图，Esc 或点遮罩关闭。
 - **下载卡片**：按访客系统推荐安装包（Windows / Android / iOS 看 UA；Mac 用 `userAgentData` 的架构或 WebGL 显卡名区分 Apple 芯片和 Intel，分不出来就显示「怎么看芯片」的提示）。版本号、文件大小和直链从 GitHub API 的最新 release 取（会话内缓存一次），取不到时卡片仍指向 release 页。新增平台时同步改卡片的 `data-asset`（按文件名结尾匹配）。
+- **转化路径**：处理流程（`#workbench`）之后有一条中段下载 CTA；移动端滚过首屏后底部出现固定下载条（`data-mobile-dock`），进入 `#download` 区域自动收起，并给页面补上安全区留白；导航、页脚、中段和底部条的下载入口都记 `download-cta` 事件（属性 `from` 区分位置）。
+- **常见问题**（`#faq`）：下载区上方的折叠问答，同时输出 `FAQPage` 结构化数据。
 
 ## 访问统计（Umami Cloud）
 
 `<head>` 里的加载代码默认不启用，在 [Umami Cloud](https://cloud.umami.is) 添加站点 `wansui976.github.io` 后，把 Website ID 填进 `UMAMI_WEBSITE_ID` 即可。不用 Cookie、不收集个人信息；`data-domains` 只统计正式站点，本地预览不计数。
 
-- **自定义事件**：`download`（属性 `platform`：`mac-arm` / `mac-intel` / `windows` / `windows-msi` / `android` / `ios` / `auto`）、`github`（属性 `from`）、`hero-download`、`hero-whats-new`、`changelog`。
+- **自定义事件**：`download`（属性 `platform`：`mac-arm` / `mac-intel` / `windows` / `windows-msi` / `android` / `ios` / `auto`）、`download-cta`（属性 `from`：`nav` / `midpage` / `footer` / `mobile-dock`）、`github`（属性 `from`）、`hero-download`、`hero-whats-new`、`changelog`。
 - **渠道来源**：B 站、抖音、微信这类 App 打开链接时通常不带来源，发链接时加上 `?utm_source=bilibili`（或 `xiaohongshu`、`zhihu`、`v2ex`…），Umami 会按 UTM 参数分组。
+
+## SEO（Bing / Google）
+
+- `index.html` 带 canonical、`robots` meta，以及 `SoftwareApplication` / `WebSite` / `FAQPage` 三段 JSON-LD 结构化数据。
+- `robots.txt` 与 `sitemap.xml` 随站点一起发布；部署后在 [Bing Webmaster Tools](https://www.bing.com/webmasters) 提交 sitemap 并请求收录首页。
+- 页面内容里的标题、H2、常见问题按真实搜索词写（AI 网课学习、课程视频转文字、Bilibili 课程笔记、间隔复习等）。
 
 ## 验证
 

@@ -58,6 +58,12 @@ required_text = [
     "api.github.com/repos/wansui976/CoursePilot/releases/latest",
     "class=\"lightbox\"",
     "favicon.png",
+    "rel=\"canonical\"",
+    "application/ld+json",
+    "FAQPage",
+    "id=\"faq\"",
+    "data-mobile-dock",
+    "download-cta",
 ]
 
 missing = [text for text in required_text if text not in html]
@@ -73,6 +79,14 @@ if html.count("data-animate") < 12:
 for platform in ["mac-arm", "mac-intel", "windows", "android", "ios"]:
     if f'data-platform="{platform}"' not in html:
         raise SystemExit(f"Missing download card for {platform}")
+
+for seo_file, expected in [
+    ("robots.txt", "Sitemap: https://wansui976.github.io/CoursePilot/sitemap.xml"),
+    ("sitemap.xml", "<loc>https://wansui976.github.io/CoursePilot/</loc>"),
+]:
+    path = root / seo_file
+    if not path.exists() or expected not in path.read_text(encoding="utf-8"):
+        raise SystemExit(f"Missing or invalid SEO file: {seo_file}")
 
 if 'href="#"' in html:
     raise SystemExit("Found placeholder links (href=\"#\")")

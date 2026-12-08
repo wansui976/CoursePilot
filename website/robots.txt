@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://wansui976.github.io/CoursePilot/sitemap.xml
