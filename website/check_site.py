@@ -64,6 +64,7 @@ required_text = [
     "id=\"faq\"",
     "data-mobile-dock",
     "download-cta",
+    "google-site-verification",
 ]
 
 missing = [text for text in required_text if text not in html]
