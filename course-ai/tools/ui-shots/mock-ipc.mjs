@@ -833,6 +833,12 @@ export function installMockIpc({ theme, safeArea }) {
           )
         : [],
     cmd_list_transcripts: () => transcript,
+    // 从画面读字幕：报一次「认字」进度后一直读着（截进度条用）。
+    cmd_extract_hard_subtitles: ({ videoId }) => {
+      setTimeout(() => window.__emit(`hardsub:${videoId}`, { phase: "read", done: 128, total: 412 }), 50);
+      return new Promise(() => {});
+    },
+    cmd_cancel_hard_subtitles: () => null,
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,
     // __shot-long-notes：把笔记重复十遍，看分页记号。

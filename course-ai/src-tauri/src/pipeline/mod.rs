@@ -18,6 +18,7 @@ pub mod download;
 pub mod explain;
 pub mod feynman;
 pub mod handout;
+pub mod hard_subtitle;
 pub mod highlights;
 pub mod llama_asr;
 pub mod local_asr;

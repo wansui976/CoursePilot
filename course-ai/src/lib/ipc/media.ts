@@ -32,6 +32,7 @@ import type {
   SlidesOcrEvent,
   SlidesOcrOutcome,
   LectureEstimate,
+  HardSubProgress,
   TranslateProgress,
   TranslationRow,
 } from "./types";
@@ -80,6 +81,24 @@ export const transcripts = {
     const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
     return invoke("cmd_import_subtitle", { videoId, bytes });
   },
+  /**
+   * 从画面里认出烧进去的字幕当文稿（只有桌面），替换现有文稿，返回句数。
+   * 进度走事件 `hardsub:<videoId>`；开着字幕纠错、配了大模型时认完再纠一遍形近字。
+   */
+  readHardSubtitles: async (
+    videoId: string,
+    onProgress?: (progress: HardSubProgress) => void,
+  ): Promise<number> => {
+    // 先注册监听再 invoke，避免漏掉早到的事件。
+    const unlisten = await listen<HardSubProgress>(`hardsub:${videoId}`, (evt) => onProgress?.(evt.payload));
+    try {
+      return await invoke<number>("cmd_extract_hard_subtitles", { videoId });
+    } finally {
+      unlisten();
+    }
+  },
+  cancelHardSubtitles: (videoId: string): Promise<void> =>
+    invoke("cmd_cancel_hard_subtitles", { videoId }),
 };
 
 export const translation = {

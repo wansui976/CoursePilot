@@ -14,6 +14,7 @@ import {
   Info,
   Locate,
   LocateFixed,
+  ScanText,
   Search,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { Modal } from "@/ui/dialog";
+import { Menu, MenuItem } from "@/ui/menu";
 import { isMobile } from "@/lib/platform";
 import { ExportMenu } from "./ExportMenu";
 import { MathText } from "@/ui/MathText";
@@ -37,7 +39,7 @@ import { MIN_LOOP_MS } from "@/lib/abLoop";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
 import { findActiveSegmentIndex } from "@/lib/transcript";
 import { TRANSLATION_LANGS, useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
-import type { TranslateProgress } from "@/lib/ipc";
+import type { HardSubProgress, TranslateProgress } from "@/lib/ipc";
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 
@@ -711,8 +713,12 @@ export function TranscriptPanel({
   });
 
   // 导入字幕文件（SRT / VTT / ASS / SSA）：没有文稿时直接选文件；已有文稿先确认会被替换。
+  // 从画面读字幕（硬字幕 OCR，只有桌面）：同一个入口的第二项，同样先确认替换。
   const subtitleInputRef = useRef<HTMLInputElement>(null);
-  const [confirmImport, setConfirmImport] = useState(false);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState<"file" | "screen" | null>(null);
+  const canReadScreen = !isMobile();
   const importSubtitle = useMutation({
     mutationFn: (file: File) => ipc.transcripts.importSubtitle(videoId, file),
     onSuccess: (count) => {
@@ -722,14 +728,54 @@ export function TranscriptPanel({
       showNotice(t("transcript.importSubtitleDone", { count }));
     },
   });
+  const [screenProgress, setScreenProgress] = useState<HardSubProgress | null>(null);
+  // 按了停止：后端以「已停止」结束，不当成出错。
+  const [screenStopped, setScreenStopped] = useState(false);
+  const readScreen = useMutation({
+    mutationFn: () => {
+      setScreenStopped(false);
+      setScreenProgress(null);
+      return ipc.transcripts.readHardSubtitles(videoId, setScreenProgress);
+    },
+    onSuccess: (count) => showNotice(t("transcript.readScreenDone", { count })),
+    onSettled: () => {
+      setScreenProgress(null);
+      void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
+      void qc.invalidateQueries({ queryKey: qk.videos.all() });
+      void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) });
+    },
+  });
+  const subtitleBusy = importSubtitle.isPending || readScreen.isPending;
   const pickSubtitle = () => {
     importSubtitle.reset();
     subtitleInputRef.current?.click();
   };
-  const startImport = () => {
-    if (rows.length > 0) setConfirmImport(true);
-    else pickSubtitle();
+  const startReplace = (kind: "file" | "screen") => {
+    setImportMenuOpen(false);
+    if (rows.length > 0) setConfirmReplace(kind);
+    else if (kind === "file") pickSubtitle();
+    else readScreen.mutate();
   };
+  const stopReadScreen = () => {
+    setScreenStopped(true);
+    void ipc.transcripts.cancelHardSubtitles(videoId);
+  };
+  const screenStatus = (() => {
+    if (!screenProgress) return t("transcript.readScreenStarting");
+    const { phase, done, total } = screenProgress;
+    const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    switch (phase) {
+      case "locate":
+        return t("transcript.readScreenLocate");
+      case "scan":
+        return t("transcript.readScreenScan", { percent });
+      case "read":
+        return t("transcript.readScreenRead", { done, total });
+      case "correct":
+        return t("transcript.readScreenCorrect", { percent });
+    }
+  })();
+  const confirmingScreen = confirmReplace === "screen";
   const subtitleImport = (
     <>
       <input
@@ -748,36 +794,85 @@ export function TranscriptPanel({
         }}
       />
       <Modal
-        open={confirmImport}
-        onOpenChange={setConfirmImport}
-        title={t("transcript.importSubtitleConfirmTitle")}
-        icon={<FileUp className="h-4 w-4 text-[var(--text-muted)]" />}
-        description={t("transcript.importSubtitleConfirm")}
+        open={confirmReplace !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmReplace(null);
+        }}
+        title={t(confirmingScreen ? "transcript.readScreenConfirmTitle" : "transcript.importSubtitleConfirmTitle")}
+        icon={
+          confirmingScreen ? (
+            <ScanText className="h-4 w-4 text-[var(--text-muted)]" />
+          ) : (
+            <FileUp className="h-4 w-4 text-[var(--text-muted)]" />
+          )
+        }
+        description={t(confirmingScreen ? "transcript.readScreenConfirm" : "transcript.importSubtitleConfirm")}
         size="sm"
       >
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setConfirmImport(false)}>
+          <Button variant="ghost" size="sm" onClick={() => setConfirmReplace(null)}>
             {t("transcript.cancel")}
           </Button>
           <Button
             size="sm"
             onClick={() => {
-              setConfirmImport(false);
-              pickSubtitle();
+              setConfirmReplace(null);
+              if (confirmingScreen) readScreen.mutate();
+              else pickSubtitle();
             }}
           >
-            {t("transcript.importSubtitleChoose")}
+            {t(confirmingScreen ? "transcript.readScreenStart" : "transcript.importSubtitleChoose")}
           </Button>
         </div>
       </Modal>
     </>
   );
+  // 导入入口：手机上只有导入文件，直接点；桌面是个小菜单（导入字幕文件 / 从画面读字幕）。
+  const importMenu = importMenuOpen ? (
+    <Menu
+      aria-label={t("transcript.importSubtitle")}
+      onClose={() => setImportMenuOpen(false)}
+      triggerRef={importTriggerRef}
+      className="absolute right-0 top-full z-30 mt-1 w-max min-w-[200px]"
+    >
+      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("file")}>
+        <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("transcript.importSubtitleFile")}
+      </MenuItem>
+      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("screen")}>
+        <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("transcript.readScreen")}
+      </MenuItem>
+    </Menu>
+  ) : null;
   const importErrorNote = importSubtitle.isError ? (
     <ErrorNote
       className="mx-3 my-2"
       error={importSubtitle.error}
       onRetry={pickSubtitle}
     />
+  ) : readScreen.isError && !screenStopped ? (
+    <ErrorNote
+      className="mx-3 my-2"
+      error={readScreen.error}
+      onRetry={() => readScreen.mutate()}
+    />
+  ) : null;
+  const screenStrip = readScreen.isPending ? (
+    <div
+      role="status"
+      className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
+    >
+      <ScanText aria-hidden="true" className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" />
+      <span className="min-w-0 flex-1 truncate tabular-nums">
+        {t("transcript.readScreenRunning")}
+        {" · "}
+        {screenStatus}
+      </span>
+      <Button variant="ghost" size="sm" onClick={stopReadScreen} disabled={screenStopped}>
+        {t("transcript.readScreenStop")}
+      </Button>
+    </div>
   ) : null;
 
   if (transcriptQuery.isPending) {
@@ -797,23 +892,38 @@ export function TranscriptPanel({
   if (rows.length === 0) {
     return (
       <div className="flex h-full flex-col">
+        {screenStrip}
         {importErrorNote}
         <div className="min-h-0 flex-1">
           <PanelEmptyState
             title={t("transcript.emptyTitle")}
             description={missingNote ?? t("transcript.emptyDescription")}
             action={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={startImport}
-                disabled={importSubtitle.isPending}
-              >
-                <FileUp aria-hidden="true" className="h-4 w-4" />
-                {importSubtitle.isPending
-                  ? t("transcript.importingSubtitle")
-                  : t("transcript.importSubtitle")}
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => startReplace("file")}
+                  disabled={subtitleBusy}
+                >
+                  <FileUp aria-hidden="true" className="h-4 w-4" />
+                  {importSubtitle.isPending
+                    ? t("transcript.importingSubtitle")
+                    : t("transcript.importSubtitle")}
+                </Button>
+                {canReadScreen && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => startReplace("screen")}
+                    disabled={subtitleBusy}
+                    title={t("transcript.readScreenTitle")}
+                  >
+                    <ScanText aria-hidden="true" className="h-4 w-4" />
+                    {t("transcript.readScreen")}
+                  </Button>
+                )}
+              </div>
             }
           />
         </div>
@@ -904,16 +1014,25 @@ export function TranscriptPanel({
             >
               <Search aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={startImport}
-              disabled={importSubtitle.isPending}
-              aria-label={t("transcript.importSubtitle")}
-              title={t("transcript.importSubtitleTitle")}
-              className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
-            >
-              <FileUp aria-hidden="true" className="h-4 w-4" />
-            </button>
+            <div className="relative flex-none">
+              <button
+                ref={importTriggerRef}
+                type="button"
+                onClick={() => {
+                  if (canReadScreen) setImportMenuOpen((open) => !open);
+                  else startReplace("file");
+                }}
+                disabled={subtitleBusy}
+                aria-label={t("transcript.importSubtitle")}
+                aria-haspopup={canReadScreen ? "menu" : undefined}
+                aria-expanded={canReadScreen ? importMenuOpen : undefined}
+                title={t(canReadScreen ? "transcript.importSubtitleMenuTitle" : "transcript.importSubtitleTitle")}
+                className="ca-touch-44 grid h-8 w-8 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+              >
+                <FileUp aria-hidden="true" className="h-4 w-4" />
+              </button>
+              {importMenu}
+            </div>
             <ExportMenu
               labelClassName="hidden @sm:inline"
               items={[
@@ -986,6 +1105,7 @@ export function TranscriptPanel({
           </div>
         )}
       </div>
+      {screenStrip}
       {importErrorNote}
       {missingNote && (
         <div

@@ -146,7 +146,8 @@ use crate::commands::tools::{
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{
-    cmd_import_subtitle, cmd_list_transcripts, cmd_update_transcript,
+    cmd_cancel_hard_subtitles, cmd_extract_hard_subtitles, cmd_import_subtitle,
+    cmd_list_transcripts, cmd_update_transcript,
 };
 use crate::commands::translate::{
     cmd_cancel_translation, cmd_get_translations, cmd_translate_transcript,
@@ -514,6 +515,8 @@ pub fn run() {
             cmd_list_transcripts,
             cmd_update_transcript,
             cmd_import_subtitle,
+            cmd_extract_hard_subtitles,
+            cmd_cancel_hard_subtitles,
             cmd_add_clip,
             cmd_list_clips,
             cmd_online_study_list,

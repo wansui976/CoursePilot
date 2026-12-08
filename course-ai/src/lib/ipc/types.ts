@@ -421,6 +421,16 @@ export interface TranslationRow {
 }
 
 /** 字幕翻译进度：已翻 / 待翻句数。 */
+/**
+ * 从画面读字幕的进度：找字幕位置（截了几帧）→ 扫描画面（读了几帧）→ 认字（认了几句）
+ * → AI 纠正形近字（百分比）。
+ */
+export interface HardSubProgress {
+  phase: "locate" | "scan" | "read" | "correct";
+  done: number;
+  total: number;
+}
+
 export interface TranslateProgress {
   done: number;
   total: number;

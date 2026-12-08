@@ -912,6 +912,18 @@ pub async fn import_subtitle_bytes(db: &Db, video_id: &str, bytes: &[u8]) -> App
         }
     }
 
+    adopt_subtitle_segments(db, video_id, segments, "字幕文件").await
+}
+
+/// 拿一份带时间轴的字幕替换视频的文稿（原样留一份快照），并把「识别」记为完成、
+/// 「抽音轨」记为跳过：之后再点处理只补 AI 步骤，不会拿语音识别把它盖掉。
+/// 导入字幕文件和从画面认出的硬字幕都走这里，`source` 写进识别那一步的说明。返回句数。
+pub async fn adopt_subtitle_segments(
+    db: &Db,
+    video_id: &str,
+    segments: Vec<SubSegment>,
+    source: &str,
+) -> AppResult<usize> {
     let stored: Vec<StoredSegment> = segments
         .into_iter()
         .map(|segment| StoredSegment {
@@ -929,9 +941,8 @@ pub async fn import_subtitle_bytes(db: &Db, video_id: &str, bytes: &[u8]) -> App
         .execute(&db.pool)
         .await?;
 
-    // 「识别」记为完成、「抽音轨」记为跳过，之后处理只补 AI 步骤。
     let jobs = crate::jobs::ensure_jobs(db, video_id).await?;
-    let message = format!("{count} segments（来源：字幕文件）");
+    let message = format!("{count} segments（来源：{source}）");
     for job in &jobs {
         match job.stage.as_str() {
             "asr" => {
