@@ -109,6 +109,8 @@ export interface DraftBlock {
   text: string;
   /** 标题级别（1 最大）；正文不写。 */
   heading?: number;
+  /** Word 里嵌的一张图（.docx 压缩包里的路径）；这一块的文字是「【图】替代文字」。 */
+  figure?: string;
 }
 
 export interface DraftPage {
@@ -360,4 +362,56 @@ export function sectionChoices(
     ],
   });
   return choices;
+}
+
+// ---------------------------------------------------------------------------
+// 公式和插图
+
+/** 文稿里一块以它开头就是一张图（后面是模型看图写的说明，或者 Word 里的替代文字）。前后端各一份。 */
+export const FIGURE_MARK = "【图】";
+
+/** 一块是不是图：是就返回说明（可能是空串），不是返回 null。 */
+export function figureNote(text: string): string | null {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith(FIGURE_MARK) ? trimmed.slice(FIGURE_MARK.length).trim() : null;
+}
+
+/** 一页要不要让模型看图重写：排了公式，或者有插图（含扫描页）。 */
+export interface VisualPage {
+  page: number;
+  formula: boolean;
+  figure: boolean;
+}
+
+/** 选中的几讲里，要看图的页（PDF）。 */
+export function visualPagesIn(
+  visual: readonly VisualPage[],
+  sections: readonly Pick<SectionPlan, "first_page" | "last_page">[],
+): VisualPage[] {
+  return visual.filter((one) =>
+    sections.some((section) => one.page >= section.first_page && one.page <= section.last_page),
+  );
+}
+
+/** 选中的几讲里，Word 嵌的图有几张。 */
+export function figuresIn(
+  draft: DocumentDraft,
+  sections: readonly Pick<SectionPlan, "first_page" | "last_page">[],
+): number {
+  return draft.pages
+    .filter((page) =>
+      sections.some((section) => page.number >= section.first_page && page.number <= section.last_page),
+    )
+    .reduce((sum, page) => sum + page.blocks.filter((block) => block.figure).length, 0);
+}
+
+/** 不看图：把 Word 图的路径去掉（后端就不取图），文字里的「【图】替代文字」照留。 */
+export function withoutFigures(draft: DocumentDraft): DocumentDraft {
+  return {
+    ...draft,
+    pages: draft.pages.map((page) => ({
+      ...page,
+      blocks: page.blocks.map(({ figure: _figure, ...block }) => block),
+    })),
+  };
 }

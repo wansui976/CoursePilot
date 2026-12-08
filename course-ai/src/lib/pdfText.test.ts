@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyOutline,
   assignHeadings,
+  classifyVisualPage,
+  formulaScore,
   joinText,
   linesToBlocks,
   looksScanned,
@@ -170,5 +172,39 @@ describe("扫描件", () => {
       { text: "矩阵是由数排成的矩形数表，它在线性代数里处处都要用到。" },
       { text: "定义 1 由 m×n 个数排成的 m 行 n 列的数表称为矩阵。" },
     ]);
+  });
+});
+
+describe("公式和插图页", () => {
+  const run = (str: string, x: number, y: number, size = 10): TextRun => ({
+    str,
+    x,
+    y,
+    width: str.length * size * 0.5,
+    size,
+    eol: false,
+  });
+
+  it("上下标、大符号、数学斜体字母、私用区字符算公式分，正文里的希腊字母只算一点", () => {
+    expect(formulaScore([run("设随机变量 X 服从参数为 λ 的泊松分布，P(X = k) = λ^k e^(−λ) / k!", 0, 700)])).toBe(1);
+    const formula = [
+      run("𝑓(𝑥) = ∫", 0, 700),
+      run("0", 40, 696, 7),
+      run("1", 44, 706, 7),
+      run("𝑥", 50, 700),
+      run("2", 56, 704, 7),
+      run("d𝑥 ≤ \uf0e5", 62, 700),
+    ];
+    // 数学斜体 𝑓 𝑥 𝑥 𝑥（4）+ ∫（2）+ 私用区（2）+ ≤（0.25）+ 3 个上下标（6）
+    expect(formulaScore(formula)).toBe(14.25);
+    // 汉字、长串、同一基线的小字不算上下标。
+    expect(formulaScore([run("正文", 0, 700), run("注释文字", 30, 700, 7), run("脚注", 60, 704, 7)])).toBe(0);
+  });
+
+  it("够公式分或画了图的页才算", () => {
+    expect(classifyVisualPage(3, 4, { imageArea: 0.01, paths: 3 })).toBeNull();
+    expect(classifyVisualPage(3, 8, null)).toEqual({ page: 3, formula: true, figure: false });
+    expect(classifyVisualPage(4, 0, { imageArea: 0.3, paths: 0 })).toEqual({ page: 4, formula: false, figure: true });
+    expect(classifyVisualPage(5, 0, { imageArea: 0, paths: 60 })).toEqual({ page: 5, formula: false, figure: true });
   });
 });

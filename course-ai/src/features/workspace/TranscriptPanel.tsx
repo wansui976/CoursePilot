@@ -40,7 +40,7 @@ import { TRANSLATION_LANGS, useCaptionPrefs, useTranslationLang } from "@/stores
 import type { TranslateProgress } from "@/lib/ipc";
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
-import { isDocumentMs } from "@/lib/documents";
+import { figureNote, isDocumentMs } from "@/lib/documents";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
 const FOLLOW_PAUSE_MS = 4000;
@@ -205,14 +205,27 @@ const TranscriptRow = memo(function TranscriptRow({
   );
 });
 
-/** 教材原文：标题（导入时写成 `## 标题`）去掉井号、用标题字；正文不淡化口头禅（书里的「那么」是正经词）。 */
+/**
+ * 教材原文：标题（导入时写成 `## 标题`）去掉井号、用标题字；正文不淡化口头禅（书里的「那么」是正经词）；
+ * 图（`【图】说明`）前面挂一个「图」字小签。
+ */
 function BookText({ text }: { text: string }) {
+  const { t } = useTranslation();
   const heading = /^#{1,6}\s+(.*)$/s.exec(text);
   if (heading) {
     return (
       <span className="font-[family-name:var(--font-display)] font-medium text-[var(--text-strong)]">
         {heading[1]}
       </span>
+    );
+  }
+  const figure = figureNote(text);
+  if (figure != null) {
+    return (
+      <>
+        <span className="ca-tr-fig">{t("documentReader.figure")}</span>
+        {figure ? <MathText text={figure} /> : t("documentReader.figureWithoutNote")}
+      </>
     );
   }
   return text.includes("$") ? <MathText text={text} /> : <>{text}</>;

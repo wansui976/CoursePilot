@@ -1575,6 +1575,19 @@ button.ca-time:hover {
   animation: ca-chalk-write 0.9s linear both;
 }
 
+/* 文稿里的独立公式是原文（教材 $$…$$），不是 AI 写的板书：不画小黑板，照正文颜色排在行里。 */
+.ca-prose.ca-transcript-text .katex-display {
+  margin: 4px 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+}
+
+.ca-prose.ca-transcript-text .katex-display > .katex {
+  animation: none;
+}
+
 @keyframes ca-chalk-write {
   from {
     clip-path: inset(0 100% 0 0);

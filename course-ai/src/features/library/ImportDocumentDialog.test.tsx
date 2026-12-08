@@ -13,12 +13,15 @@ const { mockIpc, mockPdf } = vi.hoisted(() => ({
       readFile: vi.fn(),
       import: vi.fn(),
       saveCover: vi.fn(),
+      savePageImage: vi.fn(),
+      processImports: vi.fn(),
     },
     tools: { ocrImage: vi.fn() },
   },
   mockPdf: {
     extractPdfDraft: vi.fn(),
     renderCovers: vi.fn(),
+    renderPageImages: vi.fn(),
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -82,8 +85,11 @@ describe("ImportDocumentDialog", () => {
     expect(mockIpc.documents.import).toHaveBeenCalledWith("c1", "/books/概率论讲义.docx", draft, [
       { title: "第一章 随机事件", first_page: 2, last_page: 3 },
       { title: "第二章 随机变量", first_page: 4, last_page: 4 },
-    ]);
+    ], false);
     expect(mockPdf.renderCovers).not.toHaveBeenCalled();
+    // 没有图：不出「看图」那一项，也不推迟处理。
+    expect(screen.queryByText(/看图/)).not.toBeInTheDocument();
+    expect(mockIpc.documents.processImports).not.toHaveBeenCalled();
   });
 
   it("换成整本一讲；手动勾上默认不导的段", async () => {
@@ -100,7 +106,7 @@ describe("ImportDocumentDialog", () => {
   it("PDF 读完画封面：每讲第一页存成封面", async () => {
     const pdfDraft: DocumentDraft = { ...draft, kind: "pdf", estimated_pages: false };
     mockIpc.documents.readFile.mockResolvedValue(new ArrayBuffer(8));
-    mockPdf.extractPdfDraft.mockResolvedValue({ draft: pdfDraft, ocrPages: 2 });
+    mockPdf.extractPdfDraft.mockResolvedValue({ draft: pdfDraft, ocrPages: 2, visual: [] });
     mockPdf.renderCovers.mockResolvedValue(new Map([[2, "AAAA"], [4, "BBBB"]]));
     mockIpc.documents.import.mockResolvedValue([
       { id: "v1", source_uri: "document:pdf:2-3:概率论讲义.pdf" },
@@ -116,6 +122,62 @@ describe("ImportDocumentDialog", () => {
     expect(mockPdf.renderCovers.mock.calls[0][1]).toEqual([2, 4]);
     expect(mockIpc.documents.saveCover).toHaveBeenCalledWith("v1", "AAAA");
     expect(mockIpc.documents.saveCover).toHaveBeenCalledWith("v2", "BBBB");
+  });
+
+  it("PDF 有公式、插图页：导入先不处理，把新建那几讲的这些页画成图存好再开始处理", async () => {
+    const pdfDraft: DocumentDraft = { ...draft, kind: "pdf", estimated_pages: false };
+    mockIpc.documents.readFile.mockResolvedValue(new ArrayBuffer(8));
+    mockPdf.extractPdfDraft.mockResolvedValue({
+      draft: pdfDraft,
+      ocrPages: 0,
+      visual: [
+        { page: 1, formula: true, figure: false },
+        { page: 3, formula: true, figure: false },
+        { page: 4, formula: false, figure: true },
+      ],
+    });
+    mockPdf.renderCovers.mockResolvedValue(new Map());
+    mockPdf.renderPageImages.mockImplementation(async (_data, pages: number[], save) => {
+      for (const page of pages) await save(page, `IMG${page}`);
+      return pages.length;
+    });
+    mockIpc.documents.import.mockResolvedValue([
+      { id: "v1", source_uri: "document:pdf:2-3:概率论讲义.pdf", processed_status: "pending" },
+      // 同一段以前导过：给回已有那讲，不再画它的页。
+      { id: "v2", source_uri: "document:pdf:4-4:概率论讲义.pdf", processed_status: "done" },
+    ]);
+    const { onClose } = renderDialog("/books/概率论讲义.pdf");
+    await screen.findByRole("list", { name: "要导入的部分" });
+    // 目录那页（p.1）没勾，不算。
+    const option = screen.getByRole("checkbox", { name: /公式和插图页让 AI 看图重写（2 页）/ });
+    expect(option).toBeChecked();
+    expect(screen.getByText(/1 页排了公式、1 页有插图/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 讲" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockIpc.documents.import.mock.calls[0][4]).toBe(true);
+    expect(mockPdf.renderPageImages.mock.calls[0][1]).toEqual([3]);
+    expect(mockIpc.documents.savePageImage).toHaveBeenCalledWith("v1", 3, "IMG3");
+    expect(mockIpc.documents.processImports).toHaveBeenCalledWith(["v1"]);
+  });
+
+  it("不看图：照常导入、马上处理；Word 的图去掉路径", async () => {
+    const withFigure: DocumentDraft = {
+      ...draft,
+      pages: draft.pages.map((page) =>
+        page.number === 2 ? { ...page, blocks: [...page.blocks, { text: "【图】示意图", figure: "word/media/a.png" }] } : page,
+      ),
+    };
+    mockIpc.documents.parseDocx.mockResolvedValue(withFigure);
+    const { onClose } = renderDialog("/books/概率论讲义.docx");
+    const option = await screen.findByRole("checkbox", { name: /插图让 AI 看图写说明（1 张）/ });
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 讲" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [, , sent, , defer] = mockIpc.documents.import.mock.calls[0];
+    expect(defer).toBe(false);
+    expect(sent.pages[1].blocks.at(-1)).toEqual({ text: "【图】示意图" });
+    expect(mockIpc.documents.processImports).not.toHaveBeenCalled();
   });
 
   it("读不出来时说清楚原因", async () => {

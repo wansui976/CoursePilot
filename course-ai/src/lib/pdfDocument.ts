@@ -5,16 +5,19 @@
  * 用 legacy 构建：老一点的 macOS / iOS WebView 也能跑。
  * 预定义 CMap（中文 PDF 常用）、标准字体、解图用的 wasm 由 vite 插件放在 `/pdfjs/` 下。
  */
-import type { DocumentDraft, DraftPage, OutlineEntry } from "./documents";
+import type { DocumentDraft, DraftPage, OutlineEntry, VisualPage } from "./documents";
 import {
   applyOutline,
   assignHeadings,
+  classifyVisualPage,
+  formulaScore,
   linesToBlocks,
   looksScanned,
   ocrTextToBlocks,
   runsToLines,
   stripRunningHeaders,
   SCANNED_CHARS_PER_PAGE,
+  type PageGraphics,
   type TextLine,
   type TextRun,
 } from "./pdfText";
@@ -156,6 +159,56 @@ export async function pageRuns(pdfjs: PdfJs, page: PdfPage): Promise<TextRun[]> 
   return runs;
 }
 
+/**
+ * 一页画了什么：最大一张图占页面多大、单独画了几条路径。读的是 pdf.js 的绘图指令，
+ * 跟着变换矩阵（save / restore / transform、表单对象）算图实际画多大。
+ */
+export async function pageGraphics(pdfjs: PdfJs, page: PdfPage): Promise<PageGraphics> {
+  const { OPS, Util } = pdfjs;
+  const list = await page.getOperatorList();
+  const [x0, y0, x1, y1] = page.view;
+  const pageArea = Math.abs((x1 - x0) * (y1 - y0)) || 1;
+  type Matrix = [number, number, number, number, number, number];
+  let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+  const stack: Matrix[] = [];
+  let imageArea = 0;
+  let paths = 0;
+  for (let index = 0; index < list.fnArray.length; index += 1) {
+    const args = list.argsArray[index] as unknown[] | null;
+    switch (list.fnArray[index]) {
+      case OPS.save:
+      case OPS.paintFormXObjectBegin:
+        stack.push(ctm);
+        if (list.fnArray[index] === OPS.paintFormXObjectBegin && Array.isArray(args?.[0])) {
+          ctm = Util.transform(ctm, args[0] as Matrix) as Matrix;
+        }
+        break;
+      case OPS.restore:
+      case OPS.paintFormXObjectEnd:
+        ctm = stack.pop() ?? ctm;
+        break;
+      case OPS.transform:
+        if (args && args.length >= 6) ctm = Util.transform(ctm, args as Matrix) as Matrix;
+        break;
+      case OPS.paintImageXObject:
+      case OPS.paintInlineImageXObject:
+      case OPS.paintImageMaskXObject:
+      case OPS.paintImageXObjectRepeat: {
+        // 图画在单位正方形上，实际大小就是变换矩阵的行列式。
+        const area = Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]) / pageArea;
+        imageArea = Math.max(imageArea, Math.min(1, area));
+        break;
+      }
+      case OPS.constructPath:
+        paths += 1;
+        break;
+      default:
+        break;
+    }
+  }
+  return { imageArea, paths };
+}
+
 export interface PdfExtractProgress {
   phase: "text" | "ocr";
   done: number;
@@ -176,6 +229,8 @@ export interface PdfExtractResult {
   draft: DocumentDraft;
   /** 靠 OCR 认出来的页数（预览里提醒用户：文字可能有错字）。 */
   ocrPages: number;
+  /** 排了公式、有插图的页：导入后画成图，让模型看图重写。 */
+  visual: VisualPage[];
 }
 
 function throwIfAborted(signal?: AbortSignal) {
@@ -196,17 +251,29 @@ export async function extractPdfDraft(
     const outline = await readOutline(doc);
     throwIfAborted(signal);
     const linesByPage: TextLine[][] = [];
+    const visual: VisualPage[] = [];
     for (let number = 1; number <= total; number += 1) {
       throwIfAborted(signal);
       const page = await doc.getPage(number);
+      let score = 0;
       try {
-        linesByPage.push(runsToLines(await pageRuns(pdfjs, page)));
+        const runs = await pageRuns(pdfjs, page);
+        score = formulaScore(runs);
+        linesByPage.push(runsToLines(runs));
       } catch {
         // 这一页的文字取不出来（字体坏了）：当空页，别让整本书失败。
         linesByPage.push([]);
+      }
+      let graphics: PageGraphics | null = null;
+      try {
+        graphics = await pageGraphics(pdfjs, page);
+      } catch {
+        // 绘图指令读不出来：只按文字判断。
       } finally {
         page.cleanup();
       }
+      const flagged = classifyVisualPage(number, score, graphics);
+      if (flagged) visual.push(flagged);
       if (number % 4 === 0 || number === total) onProgress?.({ phase: "text", done: number, total });
     }
     const laid = stripRunningHeaders(linesByPage).map(linesToBlocks);
@@ -244,6 +311,7 @@ export async function extractPdfDraft(
     return {
       draft: { kind: "pdf", title, pages, outline },
       ocrPages,
+      visual,
     };
   } finally {
     void doc.loadingTask.destroy();
@@ -277,6 +345,50 @@ export async function renderPage(page: PdfPage, width: number): Promise<HTMLCanv
 export function releaseCanvas(canvas: HTMLCanvasElement) {
   canvas.width = 0;
   canvas.height = 0;
+}
+
+/** 给模型看的整页图：公式里的上下标要看得清。 */
+const VISUAL_RENDER_WIDTH = 1_400;
+
+/**
+ * 把要看图的页一页页画成 JPEG（base64，不带 data: 前缀）交给 `save`。画一页存一页，
+ * 不在内存里攒一整本书的图。画不出来的页跳过（那页照旧用取出的文字）。
+ */
+export async function renderPageImages(
+  data: ArrayBuffer | Uint8Array,
+  pages: readonly number[],
+  save: (page: number, jpegBase64: string) => Promise<void>,
+  options: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
+): Promise<number> {
+  const { onProgress, signal } = options;
+  const doc = await openPdf(data);
+  let saved = 0;
+  try {
+    const targets = [...new Set(pages)].filter((number) => number >= 1 && number <= doc.numPages);
+    for (let index = 0; index < targets.length; index += 1) {
+      throwIfAborted(signal);
+      onProgress?.(index, targets.length);
+      const page = await doc.getPage(targets[index]);
+      try {
+        const canvas = await renderPage(page, VISUAL_RENDER_WIDTH);
+        const url = canvas.toDataURL("image/jpeg", 0.85);
+        releaseCanvas(canvas);
+        const base64 = url.slice(url.indexOf(",") + 1);
+        if (base64) {
+          await save(targets[index], base64);
+          saved += 1;
+        }
+      } catch (error) {
+        if ((error as DOMException | null)?.name === "AbortError") throw error;
+      } finally {
+        page.cleanup();
+      }
+    }
+    onProgress?.(targets.length, targets.length);
+  } finally {
+    void doc.loadingTask.destroy();
+  }
+  return saved;
 }
 
 /** 封面：每讲第一页画成小图（JPEG base64，不带 data: 前缀）。 */

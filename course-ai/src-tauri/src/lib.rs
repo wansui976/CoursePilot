@@ -62,8 +62,8 @@ use crate::commands::courses::{
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
 use crate::commands::documents::{
-    cmd_document_file, cmd_import_document, cmd_parse_docx, cmd_read_document_file,
-    cmd_save_document_cover,
+    cmd_document_file, cmd_import_document, cmd_parse_docx, cmd_process_document_imports,
+    cmd_read_document_file, cmd_save_document_cover, cmd_save_document_page_image,
 };
 use crate::commands::export::{
     cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
@@ -443,6 +443,8 @@ pub fn run() {
             cmd_document_file,
             cmd_import_document,
             cmd_save_document_cover,
+            cmd_save_document_page_image,
+            cmd_process_document_imports,
             cmd_scan_folder,
             cmd_add_local_batch,
             cmd_list_videos,

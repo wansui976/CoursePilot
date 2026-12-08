@@ -1969,6 +1969,11 @@
     "importCount": "导入 {{count}} 讲",
     "importing": "正在导入…",
     "coverStep": "正在画封面…",
+    "pageImagesStep": "正在画公式和插图页（{{done}} / {{total}}）…",
+    "readPdfImages": "公式和插图页让 AI 看图重写（{{count}} 页）",
+    "readDocxImages": "插图让 AI 看图写说明（{{count}} 张）",
+    "readImagesPdfHint": "{{formula}} 页排了公式、{{figure}} 页有插图。处理时画成图交给能看图的模型重写：公式写成 LaTeX，图写成文字说明，每页一次请求。",
+    "readImagesDocxHint": "Word 里的公式直接读得出来；插图交给能看图的模型写一两句说明，每张一次请求。",
     "cancel": "取消",
     "errors": {
       "unsupported": "只能导入 PDF 或 .docx（老版 .doc 请先另存为 .docx）",
@@ -1978,6 +1983,8 @@
     }
   },
   "documentReader": {
+    "figure": "图",
+    "figureWithoutNote": "原书这里有一张图",
     "label": "教材：{{title}}",
     "prevPage": "上一页",
     "nextPage": "下一页",

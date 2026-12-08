@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  figuresIn,
+  visualPagesIn,
+  withoutFigures,
   DOC_BASE_MS,
   PAGE_MS,
   documentOf,
@@ -170,5 +173,34 @@ describe("阅读位置", () => {
     const video = { source_uri: "document:pdf:12-20:x.pdf" };
     expect(resumePositionMs(video, 3 * PAGE_MS)).toBe(pageStartMs(15));
     expect(resumePositionMs({ source_uri: null }, 95_000)).toBe(95_000);
+  });
+});
+
+describe("公式和插图", () => {
+  const draft: DocumentDraft = {
+    kind: "docx",
+    title: "讲义",
+    outline: [],
+    pages: [
+      { number: 1, blocks: [{ text: "正文" }, { text: "【图】函数图像", figure: "word/media/image1.png" }] },
+      { number: 2, blocks: [{ text: "【图】外链" }, { text: "【图】", figure: "word/media/image2.png" }] },
+    ],
+  };
+
+  it("只数选中的几讲", () => {
+    expect(figuresIn(draft, [{ first_page: 1, last_page: 2 }])).toBe(2);
+    expect(figuresIn(draft, [{ first_page: 2, last_page: 2 }])).toBe(1);
+    const visual = [
+      { page: 2, formula: true, figure: false },
+      { page: 9, formula: false, figure: true },
+    ];
+    expect(visualPagesIn(visual, [{ first_page: 1, last_page: 3 }])).toEqual([visual[0]]);
+  });
+
+  it("不看图就去掉图的路径，文字照留", () => {
+    const stripped = withoutFigures(draft);
+    expect(stripped.pages[0].blocks[1]).toEqual({ text: "【图】函数图像" });
+    expect(figuresIn(stripped, [{ first_page: 1, last_page: 2 }])).toBe(0);
+    expect(draft.pages[0].blocks[1].figure).toBe("word/media/image1.png");
   });
 });

@@ -5,7 +5,7 @@
  * 去掉每页重复的页眉页脚和页码，再按行距、缩进、字号把行并成段；
  * 字号明显大于正文的短段当标题，书签（目录）上的条目按书签的级别标成标题。
  */
-import type { DraftBlock, DraftPage, OutlineEntry } from "./documents";
+import type { DraftBlock, DraftPage, OutlineEntry, VisualPage } from "./documents";
 
 /** pdf.js 一个文字片段，坐标是 PDF 用户空间（原点在左下，y 向上）。 */
 export interface TextRun {
@@ -385,4 +385,79 @@ export function ocrTextToBlocks(text: string): DraftBlock[] {
   }
   flush();
   return blocks;
+}
+
+// ---------------------------------------------------------------------------
+// 公式和插图页
+
+/**
+ * 取出来就丢了结构的公式记号：∫∑√ 这种大符号（上下限、根号下的东西排不成一行）、
+ * 数学斜体字母（Word 导出的 Cambria Math 是 𝑥 这种，说明这是公式编辑器排的）、
+ * 私用区的字（公式字体没给 Unicode 映射，取出来是乱码）。
+ */
+const BIG_OPERATOR_RE = /[\u2210\u220f\u2211\u221a-\u221c\u222b-\u2233\u22c0-\u22c3]/gu;
+const MATH_LETTER_RE = /[\u{1d400}-\u{1d7ff}]/gu;
+const PRIVATE_USE_RE = /[\ue000-\uf8ff]/gu;
+/** 行内也写得清楚的记号（希腊字母、箭头、关系符号）：只算一点点，正文里提一句 λ 不算公式页。 */
+const MATH_SYMBOL_RE =
+  /[\u0391-\u03a9\u03b1-\u03c9\u2190-\u21ff\u2200-\u22ff\u27c0-\u27ef\u2980-\u29ff\u2a00-\u2aff±×÷∞′″]/gu;
+
+function count(text: string, re: RegExp): number {
+  return text.match(re)?.length ?? 0;
+}
+
+/**
+ * 一页的「公式分」：上下标、大符号、私用区字各 2 分，数学斜体字母 1 分，
+ * 其余数学记号 0.25 分。到 FORMULA_SCORE 才算这页排了公式（取出的文字读不明白，值得看图）。
+ */
+export function formulaScore(runs: readonly TextRun[]): number {
+  let strong = 0;
+  let weak = 0;
+  for (const run of runs) {
+    const big = count(run.str, BIG_OPERATOR_RE);
+    strong += 2 * big + count(run.str, MATH_LETTER_RE) + 2 * count(run.str, PRIVATE_USE_RE);
+    weak += count(run.str, MATH_SYMBOL_RE) - big;
+  }
+  // 上下标：比所在那行的字明显小、基线又高出或低下去一截的短片段（不含汉字）。
+  // 和「上一片正常大小的字」比，∫ 上下限这种连着两个小片段的也认得出。
+  let base: TextRun | null = null;
+  for (const run of runs) {
+    const text = run.str.trim();
+    if (!text) continue;
+    const shift = base ? Math.abs(run.y - base.y) : 0;
+    const script =
+      base != null &&
+      text.length <= 4 &&
+      !CJK_RE.test(text) &&
+      run.size < base.size * 0.85 &&
+      shift > base.size * 0.15 &&
+      shift < base.size * 0.7;
+    if (script) strong += 2;
+    else base = run;
+  }
+  return strong + weak / 4;
+}
+
+/** 一页的图形：最大一张图占页面的比例，和单独画的路径有几条（函数图像、示意图、表格线）。 */
+export interface PageGraphics {
+  imageArea: number;
+  paths: number;
+}
+
+/** 公式分到这么多算「排了公式」：正文里的希腊字母、一两个脚注上标不算。 */
+export const FORMULA_SCORE = 8;
+/** 一张图占页面 4% 以上算插图（小图标、装饰线不算）。 */
+export const FIGURE_IMAGE_AREA = 0.04;
+/** 这么多条路径算画了图（或者带框线的表格，一样值得看图重写）。 */
+export const FIGURE_PATHS = 40;
+
+export function classifyVisualPage(
+  page: number,
+  score: number,
+  graphics: PageGraphics | null,
+): VisualPage | null {
+  const formula = score >= FORMULA_SCORE;
+  const figure =
+    graphics != null && (graphics.imageArea >= FIGURE_IMAGE_AREA || graphics.paths >= FIGURE_PATHS);
+  return formula || figure ? { page, formula, figure } : null;
 }

@@ -976,6 +976,48 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   margin: 0 0 8px;
 }
 
+/* 单独成行的公式（$$…$$）不缩进；KaTeX 里面也不要继承首行缩进。 */
+.ca-doc-p[data-display] {
+  text-indent: 0;
+}
+
+.ca-doc-p .katex {
+  text-indent: 0;
+}
+
+/* 原书这里有一张图：发丝线框住模型看图写的说明，前面一个「图」字小签。 */
+.ca-doc-fig {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-muted);
+}
+
+.ca-doc-fig-tag,
+.ca-tr-fig {
+  flex: none;
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-family: var(--font-app);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+  text-indent: 0;
+}
+
+.ca-tr-fig {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
 .ca-doc-h {
   font-family: var(--font-display);
   font-weight: 500;

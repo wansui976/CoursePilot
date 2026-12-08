@@ -7,6 +7,7 @@ import { queries } from "@/lib/queries";
 import {
   documentOf,
   DOC_BASE_MS,
+  figureNote,
   pageLabel,
   pageOfMs,
   pageStartMs,
@@ -20,6 +21,7 @@ import type { PdfDocument } from "@/lib/pdfDocument";
 import type { TranscriptSegment, Video } from "@/lib/types";
 import { usePlayer } from "@/stores/player";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { MathText } from "@/ui/MathText";
 import { cn } from "@/lib/utils";
 
 type Mode = "pages" | "text";
@@ -605,6 +607,11 @@ const PdfPageSlot = memo(function PdfPageSlot({
 // ---------------------------------------------------------------------------
 // 原文（Word，或没有原 PDF 时）
 
+/** 书里的文字：有 `$…$` 公式就交给 KaTeX。 */
+function BookMath({ text }: { text: string }) {
+  return text.includes("$") ? <MathText text={text} /> : <>{text}</>;
+}
+
 function TextPages({
   doc,
   segments,
@@ -649,13 +656,30 @@ function TextPages({
               const level = Math.min(3, heading[1].length);
               return (
                 <p key={segment.id} className="ca-doc-h" data-level={level}>
-                  {heading[2]}
+                  <BookMath text={heading[2]} />
                 </p>
               );
             }
+            const figure = figureNote(segment.text);
+            if (figure != null) {
+              // 原书这里有一张图：写的是模型看图给的说明（没看过图时是 Word 里的替代文字）。
+              return (
+                <p key={segment.id} className="ca-doc-fig">
+                  <span className="ca-doc-fig-tag">{t("documentReader.figure")}</span>
+                  <span className="min-w-0">
+                    {figure ? <BookMath text={figure} /> : t("documentReader.figureWithoutNote")}
+                  </span>
+                </p>
+              );
+            }
+            const text = segment.text.trim();
             return (
-              <p key={segment.id} className="ca-doc-p">
-                {segment.text}
+              <p
+                key={segment.id}
+                className="ca-doc-p"
+                data-display={text.startsWith("$$") && text.endsWith("$$") ? "" : undefined}
+              >
+                <BookMath text={segment.text} />
               </p>
             );
           })}
