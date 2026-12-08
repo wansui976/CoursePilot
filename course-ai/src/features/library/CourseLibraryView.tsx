@@ -1071,7 +1071,7 @@ export function CourseLibraryView({
                 aria-hidden="true"
                 className="ca-card-play pointer-events-none absolute inset-0 z-10 grid place-items-center"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25 backdrop-blur-sm">
+                <span className="ca-card-play-disc flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25">
                   <Play className="h-6 w-6 fill-current" />
                 </span>
               </span>
