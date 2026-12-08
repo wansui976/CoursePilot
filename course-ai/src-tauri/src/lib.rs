@@ -129,8 +129,9 @@ use crate::commands::stats::{
     cmd_log_watch, cmd_next_due_at, cmd_save_video_progress, cmd_video_progress,
 };
 use crate::commands::storage::{cmd_cleanup_orphan_media, cmd_storage_usage};
+use crate::commands::mastery::{cmd_concept_mastery, cmd_log_quiz_answer, cmd_schedule_retest};
 use crate::commands::study_marks::{
-    cmd_card_history, cmd_card_marks, cmd_concept_mastery, cmd_mistake_cards, cmd_review_mistake,
+    cmd_card_history, cmd_card_marks, cmd_mistake_cards, cmd_review_mistake,
 };
 use crate::commands::subscriptions::{
     cmd_check_subscription, cmd_create_subscription, cmd_delete_subscription,
@@ -680,6 +681,8 @@ pub fn run() {
             cmd_mistake_cards,
             cmd_review_mistake,
             cmd_concept_mastery,
+            cmd_log_quiz_answer,
+            cmd_schedule_retest,
             cmd_course_covers,
             cmd_classify_course_cover,
             cmd_set_course_cover_kind,

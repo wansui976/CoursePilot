@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CalendarClock,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -14,6 +15,7 @@ import {
   Square,
 } from "lucide-react";
 import { feynmanTopicKey, ipc } from "@/lib/ipc";
+import { qk } from "@/lib/queryKeys";
 import {
   clearFeynmanDraft,
   coverage,
@@ -67,6 +69,8 @@ export function FeynmanDialog({
     writeFeynmanDraft(topicKey, text);
   }, [topicKey, text]);
   const [attempt, setAttempt] = useState<FeynmanAttempt | null>(null);
+  // 这次讲清以后排上的「隔几天再考」：哪天到期（只对刚讲完的这一次显示）。
+  const [retestDueAt, setRetestDueAt] = useState<number | null>(null);
   const history = useQuery({
     queryKey: ["feynman-attempts", topicKey],
     queryFn: () => ipc.feynman.attempts(topicKey),
@@ -98,7 +102,19 @@ export function FeynmanDialog({
     mutationFn: () => ipc.feynman.evaluate(topic, text),
     onSuccess: (result) => {
       setAttempt(result);
+      setRetestDueAt(null);
       clearFeynmanDraft(topicKey);
+      void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMasteryAll() });
+      // 讲清了一个知识点：隔几天不看资料再考一次（讲没讲清由后端按同一条规则判，没讲清就不排）。
+      if (topic.kind === "concept") {
+        ipc.srs
+          .scheduleRetest(topic.concept_id, t("feynman.retestFront", { topic: title }))
+          .then((dueAt) => {
+            setRetestDueAt(dueAt);
+            if (dueAt != null) void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMasteryAll() });
+          })
+          .catch(() => {});
+      }
       void queryClient.invalidateQueries({ queryKey: ["feynman-attempts", topicKey] });
       void queryClient.invalidateQueries({ queryKey: ["feynman-mastered"] });
       // 仪表盘的汇总用的是另一个 key，不复用「mastered」的前缀。
@@ -118,6 +134,7 @@ export function FeynmanDialog({
         <FeynmanResultView
           attempt={attempt}
           previous={previous}
+          retestDueAt={retestDueAt}
           cardVideoId={cardVideoId}
           onOpenAt={(videoId, ms) => {
             onOpenAt(videoId, ms);
@@ -127,6 +144,7 @@ export function FeynmanDialog({
             composingRef.current = true;
             setPrevious(attempt);
             setAttempt(null);
+            setRetestDueAt(null);
             setText("");
             evaluate.reset();
           }}
@@ -278,6 +296,7 @@ function SpeakInput({
 function FeynmanResultView({
   attempt,
   previous,
+  retestDueAt,
   cardVideoId,
   onOpenAt,
   onRetry,
@@ -285,12 +304,13 @@ function FeynmanResultView({
 }: {
   attempt: FeynmanAttempt;
   previous: FeynmanAttempt | null;
+  retestDueAt: number | null;
   cardVideoId: string | null;
   onOpenAt: (videoId: string, ms: number) => void;
   onRetry: () => void;
   onGuide: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { result } = attempt;
   const total = pointCount(result);
   const filled = previous ? filledGaps(previous.result, result) : [];
@@ -383,6 +403,15 @@ function FeynmanResultView({
         <p className="flex items-center gap-1.5 text-sm text-[var(--status-ok)]">
           <CircleCheck className="h-4 w-4" />
           {t("feynman.allClear")}
+        </p>
+      )}
+      {retestDueAt != null && (
+        <p className="flex items-start gap-1.5 text-xs leading-5 text-[var(--text-muted)]">
+          <CalendarClock className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
+          {t("feynman.retestScheduled", {
+            date: new Date(retestDueAt).toLocaleDateString(i18n.language, { month: "long", day: "numeric" }),
+            count: Math.max(1, Math.round((retestDueAt - Date.now()) / 86_400_000)),
+          })}
         </p>
       )}
 

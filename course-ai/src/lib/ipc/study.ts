@@ -87,9 +87,19 @@ export const srs = {
   // 复习错题本里的一张卡（可提前复习，走同一套 FSRS）。
   reviewMistake: (cardId: string, rating: number): Promise<void> =>
     invoke("cmd_review_mistake", { cardId, rating }),
-  // 每个知识点现在还记得多少（收集册里卡片的亮度）。
+  // 每个知识点的掌握度：复习、做题、复述、隔天再考合起来算，附依据和可信度。
   conceptMastery: (courseId: string): Promise<ConceptMastery[]> =>
     invoke("cmd_concept_mastery", { courseId }),
+  // 记下一道题第一次作答的结果（掌握度的证据）。没有出处时间的题后端不记，返回 false。
+  logQuizAnswer: (
+    videoId: string,
+    refMs: number | null,
+    outcome: "correct" | "partial" | "wrong" | "skip",
+    questionType: string,
+  ): Promise<boolean> => invoke("cmd_log_quiz_answer", { videoId, refMs, outcome, questionType }),
+  // 讲清一个知识点后排一次隔几天、不看资料的再考；返回到期时刻，没讲清 / 已考过时为 null。
+  scheduleRetest: (conceptId: string, front: string): Promise<number | null> =>
+    invoke("cmd_schedule_retest", { conceptId, front }),
 };
 
 export const stats = {

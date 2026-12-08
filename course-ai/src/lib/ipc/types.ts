@@ -694,12 +694,35 @@ export interface MistakeCard {
   streak: number;
 }
 
-/** 一个知识点的掌握情况（收集册）：卡数、复习过的卡数、复习过的卡现在平均还记得多少（0..1）。 */
+/** 掌握度依据：各类证据各有几条。 */
+export interface MasteryEvidence {
+  reviews: number;
+  /** 评「良好」「容易」的次数。 */
+  reviews_good: number;
+  quiz: number;
+  quiz_correct: number;
+  explains: number;
+  explains_clear: number;
+  /** 隔天再考（讲清以后隔几天、不看资料再答一次）。 */
+  retests: number;
+  retests_passed: number;
+}
+
+/**
+ * 一个知识点的掌握情况（收集册、知识点页）：卡数、复习过的卡数、复习过的卡现在平均还记得多少，
+ * 以及凭证据算的掌握度（0..1，没有证据时为 null）和可信度。
+ */
 export interface ConceptMastery {
   concept_id: string;
   cards: number;
   reviewed: number;
   retention: number | null;
+  mastery: number | null;
+  confidence: "low" | "medium" | "high" | null;
+  evidence: MasteryEvidence;
+  last_evidence_at: number | null;
+  /** 排着、还没考的隔天再考哪天到期。 */
+  retest_due_at: number | null;
 }
 
 /** 暂停即板书：两到四行板书，以及读了哪一段字幕。 */

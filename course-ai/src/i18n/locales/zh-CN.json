@@ -3044,6 +3044,8 @@
     "missed": "漏了：{{point}}",
     "rewatch": "回看 {{time}}",
     "allClear": "讲得很完整，没有漏也没有错。",
+    "retestFront": "隔了几天再考：不看资料，用自己的话讲讲「{{topic}}」。",
+    "retestScheduled": "{{date}}（{{count}} 天后）不看资料再考你一次，已排进复习。",
     "retry": "再讲一遍",
     "makeCards": "漏掉的 {{count}} 点做成复习卡",
     "cardsSaved": "已加入 {{count}} 张复习卡",
@@ -3208,10 +3210,26 @@
     "notReviewed_other": "{{count}} 张卡待复习",
     "state": {
       "lit": "已点亮",
-      "fading": "正在褪色，该复习了",
+      "fading": "还不牢或快忘了，该复习了",
       "pending": "有卡还没复习",
       "locked": "还没出过题"
     }
+  },
+  "mastery": {
+    "label": "掌握度",
+    "summary": "掌握 {{percent}}%（{{confidence}}）",
+    "confidence": {
+      "low": "依据少",
+      "medium": "依据一般",
+      "high": "依据充分"
+    },
+    "reviews": "复习 {{count}} 次，{{good}} 次记得",
+    "quiz": "做题 {{count}} 道，对 {{correct}} 道",
+    "explains": "讲过 {{count}} 次，讲清 {{clear}} 次",
+    "retests": "隔天再考 {{count}} 次，过了 {{passed}} 次",
+    "retestPending": "{{date}} 不看资料再考一次",
+    "none": "还没有依据：做几道题、复习几张卡，或者用自己的话讲一遍，这里才有数。",
+    "hint": "按复习、做题、复述和隔天再考的表现算，越近的越算数；只看过视频不算。"
   },
   "onboarding": {
     "title": "把第一门课放上来",

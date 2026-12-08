@@ -18,6 +18,7 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
     },
     srs: {
       generate: vi.fn(),
+      logQuizAnswer: vi.fn(),
     },
   },
   confirmDialog: vi.fn(),
@@ -49,6 +50,7 @@ describe("QuizPanel", () => {
     mockIpc.ai.getQuiz.mockReset();
     mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
     mockIpc.srs.generate.mockReset().mockResolvedValue(1);
+    mockIpc.srs.logQuizAnswer.mockReset().mockResolvedValue(true);
     mockIpc.ai.deleteQuizSet.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.gradeQuizAnswer.mockReset();
     mockIpc.ai.getQuizCourseRules.mockReset().mockResolvedValue("");
@@ -92,6 +94,30 @@ describe("QuizPanel", () => {
     // 重做这套：清掉作答。
     fireEvent.click(screen.getByRole("button", { name: "重做这套" }));
     expect(screen.getByText("已答 0/2")).toBeInTheDocument();
+  });
+
+  it("logs only the first answer to each question as mastery evidence", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "judge", stem: "地球是圆的", answer: true, ref_ms: 5000 },
+        { type: "judge", stem: "太阳从西边升起", answer: false },
+      ]),
+    );
+    renderQuizPanel();
+
+    await screen.findByText("已答 0/2");
+    fireEvent.click(screen.getAllByRole("button", { name: "正确" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "显示答案" })[0]);
+    await waitFor(() => expect(mockIpc.srs.logQuizAnswer).toHaveBeenCalledTimes(2));
+    expect(mockIpc.srs.logQuizAnswer).toHaveBeenNthCalledWith(1, "video-1", 5000, "correct", "judge");
+    // 看了答案没作答：承认不会，也是证据；没有出处时间的题交给后端决定记不记。
+    expect(mockIpc.srs.logQuizAnswer).toHaveBeenNthCalledWith(2, "video-1", null, "skip", "judge");
+
+    // 看过答案后重做：不再记。
+    fireEvent.click(await screen.findByRole("button", { name: "重做这套" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "错误" })[0]);
+    expect(screen.getByText("已答 1/2")).toBeInTheDocument();
+    expect(mockIpc.srs.logQuizAnswer).toHaveBeenCalledTimes(2);
   });
 
   it("explains every option once a choice question is answered", async () => {

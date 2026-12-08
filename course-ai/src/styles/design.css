@@ -2140,8 +2140,13 @@ button.ca-time:hover {
   display: block;
   height: 100%;
   width: calc(var(--r) * 100%);
-  /* 记得多少：粉笔白（黄色只给用户自己的高亮和播放头）。 */
+  /* 掌握多少：粉笔白（黄色只给用户自己的高亮和播放头）。 */
   background: var(--chalk);
+}
+
+/* 依据少：进度条画成一道粉笔虚线——有个数，但还不敢说准。 */
+.ca-kcard[data-confidence="low"] .m i b {
+  background: repeating-linear-gradient(90deg, var(--chalk) 0 4px, transparent 4px 7px);
 }
 
 /* 褪色：去饱和，贴一张「该复习了」小标签。 */

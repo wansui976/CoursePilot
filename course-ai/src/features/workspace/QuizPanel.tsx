@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -211,10 +211,28 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     });
   }
 
+  // 每道题第一次作答记进学习记录，算知识点掌握度的证据。改答案、看过答案后「再做一遍」都不再记：
+  // 那时已经不是自己想出来的了。换了视频或重新打开面板（隔了一段时间再做）照常记。
+  const loggedRef = useRef(new Set<string>());
+  function record(key: string, question: QuizQuestion, outcome: Outcome | undefined) {
+    const id = `${videoId}|${key}`;
+    if (!outcome || answers[key]?.outcome || loggedRef.current.has(id)) return;
+    loggedRef.current.add(id);
+    ipc.srs
+      .logQuizAnswer(videoId, question.ref_ms ?? null, outcome, question.type)
+      .then((logged) => {
+        if (logged) void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMasteryAll() });
+      })
+      .catch(() => {});
+  }
+
   const grade = useMutation({
     mutationFn: ({ question, text }: { key: string; question: QuizQuestion; text: string }) =>
       ipc.ai.gradeQuizAnswer(videoId, question, text),
-    onSuccess: (result, { key }) => update(key, { grade: result, outcome: result.verdict }),
+    onSuccess: (result, { key, question }) => {
+      record(key, question, result.verdict);
+      update(key, { grade: result, outcome: result.verdict });
+    },
   });
 
   const removeSet = useMutation({
@@ -458,7 +476,10 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   question={q}
                   state={answers[key] ?? {}}
                   grading={grade.isPending && grade.variables?.key === key}
-                  onChange={(patch) => update(key, patch)}
+                  onChange={(patch) => {
+                    record(key, q, patch.outcome);
+                    update(key, patch);
+                  }}
                   onGrade={(text) => grade.mutate({ key, question: q, text })}
                   onSeek={requestSeek}
                 />

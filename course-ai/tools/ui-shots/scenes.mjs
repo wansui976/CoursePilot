@@ -1218,6 +1218,9 @@ export const scenes = [
       await shot();
       await page.getByRole("button", { name: /梯度下降/ }).first().click();
       await shot("open");
+      // 展开后的「掌握度」：数字、依据够不够、凭的是什么。
+      await page.getByText("掌握度", { exact: true }).first().scrollIntoViewIfNeeded();
+      await shot("mastery");
     },
   },
   {

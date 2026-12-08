@@ -417,7 +417,7 @@ pub async fn attempts(db: &Db, topic_key: &str, limit: i64) -> AppResult<Vec<Fey
 }
 
 /// 一次复述算不算「已经能讲清」：没讲错，且讲到了至少八成要点。
-fn clearly_explained(result: &FeynmanResult) -> bool {
+pub(crate) fn clearly_explained(result: &FeynmanResult) -> bool {
     let total = result.covered.len() + result.missed.len();
     total > 0 && result.wrong.is_empty() && result.covered.len() * 5 >= total * 4
 }

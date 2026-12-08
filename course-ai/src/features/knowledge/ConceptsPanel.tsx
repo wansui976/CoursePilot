@@ -41,6 +41,7 @@ import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
 import { CollectionBook } from "./CollectionBook";
+import { MasteryNote } from "./MasteryNote";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -593,6 +594,7 @@ export function ConceptsPanel({
     setReviewing(null);
     void queryClient.invalidateQueries({ queryKey: qk.srs.conceptDue.course(courseId) });
     void queryClient.invalidateQueries({ queryKey: qk.srs.countDue() });
+    void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery(courseId) });
   }
 
   const allConcepts = knowledge?.groups.flatMap((group) => group.concepts) ?? [];
@@ -611,6 +613,17 @@ export function ConceptsPanel({
     enabled: conceptKeys.length > 0,
   });
   const mastered = useMemo(() => new Set(masteredKeys ?? []), [masteredKeys]);
+  // 掌握度（凭复习、做题、复述、隔天再考算）：和收集册同一份查询。
+  const { data: masteryList } = useQuery({
+    queryKey: qk.srs.conceptMastery(courseId),
+    queryFn: () => ipc.srs.conceptMastery(courseId),
+    enabled: conceptKeys.length > 0,
+    retry: false,
+  });
+  const masteryById = useMemo(
+    () => new Map((masteryList ?? []).map((item) => [item.concept_id, item])),
+    [masteryList],
+  );
   const busy = analyzePending || summarizePending;
   const hasKnowledge = allConcepts.length > 0;
   // 过滤后仍在列的知识点数：搜索时告诉用户命中了多少，而不是只剩下一堆卡片。
@@ -1286,6 +1299,7 @@ export function ConceptsPanel({
                                         jumpToOccurrence(concept, videoId, startMs)
                                       }
                                     />
+                                    <MasteryNote info={masteryById.get(concept.id)} />
                                     {due === 0 && (
                                       <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
                                         <p className="text-xs font-medium text-[var(--text-faint)]">

@@ -10,7 +10,7 @@ import { FeynmanDialog } from "./FeynmanDialog";
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
     feynman: { transcribe: vi.fn(), evaluate: vi.fn(), attempts: vi.fn() },
-    srs: { addCard: vi.fn() },
+    srs: { addCard: vi.fn(), scheduleRetest: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({
@@ -56,6 +56,28 @@ describe("FeynmanDialog", () => {
     mockIpc.feynman.attempts.mockResolvedValue([]);
     mockIpc.feynman.evaluate.mockResolvedValue(attempt());
     mockIpc.srs.addCard.mockResolvedValue("c1");
+    mockIpc.srs.scheduleRetest.mockResolvedValue(null);
+  });
+
+  it("讲清了：隔几天不看资料再考一次，告诉用户哪天", async () => {
+    mockIpc.feynman.evaluate.mockResolvedValue(attempt({ missed: [], wrong: [] }));
+    const dueAt = Date.now() + 3 * 86_400_000;
+    mockIpc.srs.scheduleRetest.mockResolvedValue(dueAt);
+    renderDialog();
+    await explain("沿负梯度走。");
+    expect(await screen.findByText(/3 天后）不看资料再考你一次/)).toBeInTheDocument();
+    expect(mockIpc.srs.scheduleRetest).toHaveBeenCalledWith(
+      "k1",
+      "隔了几天再考：不看资料，用自己的话讲讲「梯度下降」。",
+    );
+  });
+
+  it("没讲清：后端不排再考，也不显示", async () => {
+    renderDialog();
+    await explain("沿负梯度走。学习率越大越好。");
+    expect(await screen.findByText("讲到 1 / 2 个要点")).toBeInTheDocument();
+    await waitFor(() => expect(mockIpc.srs.scheduleRetest).toHaveBeenCalled());
+    expect(screen.queryByText(/不看资料再考你一次/)).not.toBeInTheDocument();
   });
 
   it("打开对话框先请求暂停播放：不能把正在讲的课录进麦克风", () => {

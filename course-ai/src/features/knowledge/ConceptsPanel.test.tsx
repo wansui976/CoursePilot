@@ -15,6 +15,7 @@ const {
   review,
   generate,
   generateForConcept,
+  conceptMastery,
   obsidianConfig,
   exportKnowledge,
 } = vi.hoisted(() => ({
@@ -27,13 +28,14 @@ const {
   review: vi.fn(),
   generate: vi.fn(),
   generateForConcept: vi.fn(),
+  conceptMastery: vi.fn(),
   obsidianConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
   exportKnowledge: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     concepts: { get, analyze, cancelAnalyze, summarize },
-    srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept },
+    srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept, conceptMastery },
     obsidian: { getConfig: obsidianConfig, exportKnowledge },
   },
 }));
@@ -127,6 +129,47 @@ describe("ConceptsPanel", () => {
     review.mockReset().mockResolvedValue(undefined);
     generate.mockReset().mockResolvedValue(3);
     generateForConcept.mockReset().mockResolvedValue(3);
+    conceptMastery.mockReset().mockResolvedValue([]);
+  });
+
+  it("展开的知识点写掌握度和凭的是什么；没有依据就直说", async () => {
+    conceptMastery.mockResolvedValue([
+      {
+        concept_id: "k1",
+        cards: 2,
+        reviewed: 2,
+        retention: 0.9,
+        mastery: 0.82,
+        confidence: "medium",
+        evidence: {
+          reviews: 4,
+          reviews_good: 3,
+          quiz: 2,
+          quiz_correct: 1,
+          explains: 0,
+          explains_clear: 0,
+          retests: 0,
+          retests_passed: 0,
+        },
+        last_evidence_at: 1,
+        retest_due_at: new Date(2026, 11, 11).getTime(),
+      },
+    ]);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /贝叶斯定理/ }));
+    expect(await screen.findByText("82%")).toBeInTheDocument();
+    expect(screen.getByText("依据一般")).toBeInTheDocument();
+    expect(screen.getByText("复习 4 次，3 次记得")).toBeInTheDocument();
+    expect(screen.getByText("做题 2 道，对 1 道")).toBeInTheDocument();
+    expect(screen.getByText("12月11日 不看资料再考一次")).toBeInTheDocument();
+    expect(conceptMastery).toHaveBeenCalledWith("c1");
+  });
+
+  it("没有任何依据时不给掌握度数字", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /贝叶斯定理/ }));
+    expect(await screen.findByText(/还没有依据/)).toBeInTheDocument();
+    expect(screen.queryByText(/^\d+%$/)).not.toBeInTheDocument();
   });
 
   it("开了 Obsidian 写入时可以把知识点导出成双链笔记，并说清写到了哪", async () => {

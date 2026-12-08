@@ -17,6 +17,7 @@ pub mod export;
 pub mod feynman;
 pub mod folders;
 pub mod lan_share;
+pub mod mastery;
 pub mod math;
 pub mod mcp;
 pub mod note_annotations;

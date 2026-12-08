@@ -547,11 +547,56 @@ export function installMockIpc({ theme, safeArea }) {
       };
     },
     // 收集册的四种卡面：点亮、褪色、待点亮，k4 没有卡（剪影）。
-    cmd_concept_mastery: () => [
-      { concept_id: "k1", cards: 3, reviewed: 3, retention: 0.94 },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62 },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null },
-    ],
+    cmd_concept_mastery: () => {
+      const evidence = (over) => ({
+        reviews: 0,
+        reviews_good: 0,
+        quiz: 0,
+        quiz_correct: 0,
+        explains: 0,
+        explains_clear: 0,
+        retests: 0,
+        retests_passed: 0,
+        ...over,
+      });
+      return [
+        {
+          concept_id: "k1",
+          cards: 4,
+          reviewed: 4,
+          retention: 0.94,
+          mastery: 0.91,
+          confidence: "high",
+          evidence: evidence({ reviews: 6, reviews_good: 5, quiz: 3, quiz_correct: 3, explains: 1, explains_clear: 1, retests: 1, retests_passed: 1 }),
+          last_evidence_at: now - 86_400_000,
+          retest_due_at: null,
+        },
+        {
+          concept_id: "k2",
+          cards: 2,
+          reviewed: 2,
+          retention: 0.62,
+          mastery: 0.58,
+          confidence: "medium",
+          evidence: evidence({ reviews: 3, reviews_good: 1, quiz: 1, quiz_correct: 0 }),
+          last_evidence_at: now - 12 * 86_400_000,
+          retest_due_at: null,
+        },
+        {
+          concept_id: "k3",
+          cards: 1,
+          reviewed: 0,
+          retention: null,
+          mastery: 0.78,
+          confidence: "low",
+          evidence: evidence({ explains: 1, explains_clear: 1 }),
+          last_evidence_at: now - 3_600_000,
+          retest_due_at: now + 3 * 86_400_000,
+        },
+      ];
+    },
+    cmd_log_quiz_answer: () => true,
+    cmd_schedule_retest: () => null,
     cmd_list_courses: () => {
       try {
         if (localStorage.getItem("__shot-empty") === "1") return [];

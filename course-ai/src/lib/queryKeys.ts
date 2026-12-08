@@ -80,6 +80,8 @@ export const qk = {
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
     conceptMastery: (courseId: string) => ["srs-concept-mastery", courseId] as const,
+    /** 所有课程的掌握度（做了题、讲了一遍，不知道是哪门课时整组作废）。 */
+    conceptMasteryAll: () => ["srs-concept-mastery"] as const,
     conceptDue: {
       all: () => ["srs-concept-due"] as const,
       course: (courseId: string) => ["srs-concept-due", courseId] as const,
