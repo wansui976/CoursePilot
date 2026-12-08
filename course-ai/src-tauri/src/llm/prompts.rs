@@ -30,8 +30,8 @@ const VIDEO_CONTEXT_HEADER: &str = "以下是课程视频的完整内容（每�
 /// 文字教材的共享前缀：和 [`lecture_cacheable_context`] 一样要逐字节稳定（同一份教材的
 /// 摘要、笔记、出题、脑图和问答共用它）。
 const DOCUMENT_CONTEXT_HEADER: &str = "以下是一份文字教材的完整内容（每行格式 [p.页码] 文本，页码是原书的第几页；\
-     以 # 开头的行是书里的标题，# 越多级别越低）。下面说到「讲稿」「字幕」「视频」「老师」时，\
-     指的都是这份教材：\n";
+     以 # 开头的行是书里的标题，# 越多级别越低；公式写成 LaTeX（$…$、$$…$$）；以「【图】」开头的行是书里的一张图，\
+     后面是看图写的说明）。下面说到「讲稿」「字幕」「视频」「老师」时，指的都是这份教材：\n";
 
 pub fn document_cacheable_context(transcript: &str) -> String {
     format!("{DOCUMENT_CONTEXT_HEADER}{transcript}")

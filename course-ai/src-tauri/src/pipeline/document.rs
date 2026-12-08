@@ -18,6 +18,7 @@
 
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::Read;
 
 /// 第 1 页的虚拟起点。
@@ -215,6 +216,10 @@ pub struct DraftBlock {
     /// 标题级别（1 最大）；正文为 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<u8>,
+    /// Word 里嵌的一张图：图片在 .docx 压缩包里的路径（`word/media/image3.png`）。
+    /// 这一块的文字是 `【图】` 加图的替代文字；导入时把图取出来，处理时让模型看图写说明。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -332,6 +337,7 @@ impl DocumentDraft {
         }
         let mut previous = 0u32;
         let mut chars = 0usize;
+        let kind = self.kind;
         for page in &mut self.pages {
             if page.number == 0 || page.number <= previous {
                 return Err(AppError::Other("教材的页码顺序不对，导入已取消".into()));
@@ -341,9 +347,13 @@ impl DocumentDraft {
                 .into_iter()
                 .filter_map(|block| {
                     let text = normalize_block_text(&block.text);
+                    let figure = block
+                        .figure
+                        .filter(|path| kind == DocumentKind::Docx && is_docx_media_path(path));
                     (!text.is_empty()).then(|| DraftBlock {
                         text,
                         heading: block.heading.map(|level| level.clamp(1, 6)),
+                        figure,
                     })
                 })
                 .collect();
@@ -440,19 +450,26 @@ pub fn validate_sections(
 ///
 /// 同一页的几块在这一页的一分钟里均匀排开：页内顺序靠它保持，按时间开窗的地方也能分得开。
 pub fn section_segments(draft: &DocumentDraft, first: u32, last: u32) -> Vec<SegmentRow> {
-    let mut rows = Vec::new();
-    for page in draft
+    draft
         .pages
         .iter()
         .filter(|page| page.number >= first && page.number <= last)
-    {
-        let start = page_start_ms(page.number);
-        let count = page.blocks.len() as i64;
-        if count == 0 {
-            continue;
-        }
-        let step = (PAGE_MS / count).max(1);
-        for (index, block) in page.blocks.iter().enumerate() {
+        .flat_map(|page| page_segments(page.number, &page.blocks))
+        .collect()
+}
+
+/// 一页的几块排进这一页的一分钟。
+pub fn page_segments(page: u32, blocks: &[DraftBlock]) -> Vec<SegmentRow> {
+    let start = page_start_ms(page);
+    let count = blocks.len() as i64;
+    if count == 0 {
+        return Vec::new();
+    }
+    let step = (PAGE_MS / count).max(1);
+    blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
             let block_start = start + step * index as i64;
             let block_end = if index as i64 + 1 == count {
                 start + PAGE_MS
@@ -463,14 +480,25 @@ pub fn section_segments(draft: &DocumentDraft, first: u32, last: u32) -> Vec<Seg
                 Some(level) => format!("{} {}", "#".repeat(level as usize), block.text),
                 None => block.text.clone(),
             };
-            rows.push(SegmentRow {
+            SegmentRow {
                 start_ms: block_start,
                 end_ms: block_end,
                 text,
-            });
-        }
-    }
-    rows
+            }
+        })
+        .collect()
+}
+
+/// 图在文稿里的记号：一段以它开头就是一张图（后面跟替代文字或模型写的说明）。
+pub const FIGURE_MARK: &str = "【图】";
+
+/// 前端交回来的图片路径只认 .docx 里 word/ 下的文件，别的（绝对路径、`..`）一律不要。
+pub fn is_docx_media_path(path: &str) -> bool {
+    path.starts_with("word/")
+        && path.len() <= 200
+        && !path.contains("..")
+        && !path.contains('\\')
+        && !path.contains(':')
 }
 
 /// 文稿里一段是不是标题：`## 标题` 返回 (2, "标题")。
@@ -663,7 +691,17 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> AppResult<DocumentDraft
         .and_then(|xml| core_title(&xml))
         .unwrap_or_default();
 
-    let parsed = parse_document_xml(&document_xml, &styles)?;
+    let mut parsed = parse_document_xml(&document_xml, &styles)?;
+    // 图的关系 id 换成压缩包里的路径；对不上的（外链图、坏引用）只留「【图】替代文字」。
+    let relations = read_zip_text(&mut archive, "word/_rels/document.xml.rels")?
+        .map(|xml| parse_relations(&xml))
+        .unwrap_or_default();
+    for paragraph in &mut parsed.paragraphs {
+        paragraph.figure = paragraph
+            .figure
+            .take()
+            .and_then(|id| relations.get(&id).cloned());
+    }
     let title = [core_title, parsed.title_text.clone(), fallback_title.to_string()]
         .into_iter()
         .map(|title| normalize_block_text(&title))
@@ -709,6 +747,38 @@ fn read_zip_text<R: std::io::Read + std::io::Seek>(
         .read_to_string(&mut text)
         .map_err(|error| AppError::Other(format!("读取 {name} 失败：{error}")))?;
     Ok(Some(text))
+}
+
+/// document.xml.rels 里的图片关系：Id → 压缩包里的路径（`media/image1.png` → `word/media/image1.png`）。
+fn parse_relations(xml: &str) -> HashMap<String, String> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(xml);
+    let mut out = HashMap::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Start(ref e) | Event::Empty(ref e))
+                if e.local_name().as_ref() == b"Relationship" =>
+            {
+                if attr_value(e, b"TargetMode").is_some_and(|mode| mode == "External") {
+                    continue;
+                }
+                let (Some(id), Some(target)) = (attr_value(e, b"Id"), attr_value(e, b"Target"))
+                else {
+                    continue;
+                };
+                let path = match target.strip_prefix('/') {
+                    Some(absolute) => absolute.to_string(),
+                    None => format!("word/{target}"),
+                };
+                if is_docx_media_path(&path) {
+                    out.insert(id, path);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// 段落样式：标题级别，或者是不是目录 / 文档标题。
@@ -880,6 +950,8 @@ fn push_reference(out: &mut String, reference: &quick_xml::events::BytesRef<'_>)
 struct DocxParagraph {
     text: String,
     heading: Option<u8>,
+    /// 一张图（关系 id，读完整份文档再换成压缩包里的路径）。
+    figure: Option<String>,
     /// 这一段从新的一页开始。
     break_before: bool,
     /// 这一段之后换页（分页符出现在段中间：段落算前一页的）。
@@ -899,8 +971,56 @@ struct OpenParagraph {
     text: String,
     style: Option<String>,
     outline_level: Option<u8>,
+    /// 段里嵌的图，段落读完后各自成一块接在文字后面。
+    figures: Vec<OpenFigure>,
     break_before: bool,
     break_after: bool,
+}
+
+/// 正在读的一张图：DrawingML 的 <w:drawing> 或老式 VML 的 <w:pict>。
+#[derive(Default)]
+struct OpenFigure {
+    relation: Option<String>,
+    alt: String,
+    /// 显示尺寸（EMU；VML 换算过来）。小图标、项目符号图不算插图。
+    width: i64,
+    height: i64,
+}
+
+/// 显示尺寸两边都不到 1.5 厘米的图（图标、行内小符号）不当插图。
+const MIN_FIGURE_EMU: i64 = 540_000;
+
+impl OpenFigure {
+    fn worth_keeping(&self) -> bool {
+        self.relation.is_some()
+            && (self.width == 0 && self.height == 0
+                || self.width.max(self.height) >= MIN_FIGURE_EMU)
+    }
+}
+
+/// VML 的 style 里的尺寸（`width:120pt;height:3cm`）换成 EMU；认不出就是 0。
+fn vml_length_emu(style: &str, key: &str) -> i64 {
+    style
+        .split(';')
+        .filter_map(|part| part.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case(key))
+        .and_then(|(_, value)| {
+            let value = value.trim();
+            let split = value
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .unwrap_or(value.len());
+            let number: f64 = value[..split].parse().ok()?;
+            let per_unit = match value[split..].trim() {
+                "pt" | "" => 12_700.0,
+                "in" => 914_400.0,
+                "cm" => 360_000.0,
+                "mm" => 36_000.0,
+                "px" => 9_525.0,
+                _ => return None,
+            };
+            Some((number * per_unit) as i64)
+        })
+        .unwrap_or(0)
 }
 
 impl OpenParagraph {
@@ -933,6 +1053,15 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
     let mut row_cells: Vec<String> = Vec::new();
     let mut cell = String::new();
     let mut row_break_before = false;
+    // 公式（OMML）：读到 <m:oMath> 就把整棵子树收起来，读完一次写成 LaTeX。
+    // 在 <m:oMathPara> 里的是独立成行的公式（$$…$$），其余是行内公式（$…$）。
+    let mut math_stack: Vec<crate::pipeline::omml::MathNode> = Vec::new();
+    let mut math_para_depth = 0usize;
+    // 图：<w:drawing> / <w:pict> 里读到图片的关系 id、替代文字和显示尺寸。
+    // <w:object> 里的是 OLE 对象（老公式编辑器、MathType）的预览图，多是 WMF，看不了，不收。
+    let mut figure: Option<OpenFigure> = None;
+    let mut figure_depth = 0usize;
+    let mut object_depth = 0usize;
 
     loop {
         let event = match reader.read_event() {
@@ -953,7 +1082,63 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                     }
                     continue;
                 }
+                if !math_stack.is_empty() {
+                    let node = crate::pipeline::omml::MathNode::new(
+                        &String::from_utf8_lossy(name),
+                        attr_value(e, b"val"),
+                    );
+                    if is_start {
+                        math_stack.push(node);
+                    } else if let Some(parent) = math_stack.last_mut() {
+                        parent.children.push(node);
+                    }
+                    continue;
+                }
                 match name {
+                    b"oMathPara" if is_start => math_para_depth += 1,
+                    b"oMath" if is_start => {
+                        math_stack.push(crate::pipeline::omml::MathNode::new("oMath", None));
+                    }
+                    b"object" if is_start => object_depth += 1,
+                    b"drawing" | b"pict" if is_start && object_depth == 0 && p_depth > 0 => {
+                        figure_depth += 1;
+                        if figure_depth == 1 {
+                            figure = Some(OpenFigure::default());
+                        }
+                    }
+                    b"extent" if figure_depth > 0 => {
+                        if let Some(open) = figure.as_mut().filter(|open| open.width == 0) {
+                            let read = |key: &[u8]| {
+                                attr_value(e, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)
+                            };
+                            open.width = read(b"cx");
+                            open.height = read(b"cy");
+                        }
+                    }
+                    b"docPr" if figure_depth > 0 => {
+                        if let Some(open) = figure.as_mut() {
+                            open.alt = attr_value(e, b"descr")
+                                .filter(|alt| !alt.trim().is_empty())
+                                .or_else(|| attr_value(e, b"title"))
+                                .unwrap_or_default();
+                        }
+                    }
+                    b"shape" if figure_depth > 0 => {
+                        if let (Some(open), Some(style)) = (figure.as_mut(), attr_value(e, b"style")) {
+                            if open.width == 0 {
+                                open.width = vml_length_emu(&style, "width");
+                                open.height = vml_length_emu(&style, "height");
+                            }
+                        }
+                    }
+                    b"blip" | b"imagedata" if figure_depth > 0 => {
+                        if let Some(open) = figure.as_mut().filter(|open| open.relation.is_none()) {
+                            open.relation = attr_value(e, b"embed").or_else(|| attr_value(e, b"id"));
+                            if open.alt.trim().is_empty() {
+                                open.alt = attr_value(e, b"title").unwrap_or_default();
+                            }
+                        }
+                    }
                     b"delText" | b"instrText" | b"Fallback" | b"footnoteReference" => {
                         if is_start {
                             skip_depth = 1;
@@ -1029,7 +1214,28 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                     skip_depth -= 1;
                     continue;
                 }
+                if let Some(node) = math_stack.pop() {
+                    match math_stack.last_mut() {
+                        Some(parent) => parent.children.push(node),
+                        None => push_math(
+                            &mut paragraph.text,
+                            &crate::pipeline::omml::to_latex(&node),
+                            math_para_depth > 0,
+                        ),
+                    }
+                    continue;
+                }
                 match name {
+                    b"object" => object_depth = object_depth.saturating_sub(1),
+                    b"drawing" | b"pict" if figure_depth > 0 => {
+                        figure_depth -= 1;
+                        if figure_depth == 0 {
+                            if let Some(open) = figure.take().filter(OpenFigure::worth_keeping) {
+                                paragraph.figures.push(open);
+                            }
+                        }
+                    }
+                    b"oMathPara" => math_para_depth = math_para_depth.saturating_sub(1),
                     b"t" => in_text = false,
                     b"r" => run_depth = run_depth.saturating_sub(1),
                     b"pPr" => ppr_depth = ppr_depth.saturating_sub(1),
@@ -1063,12 +1269,28 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                             .filter(|_| {
                                 !text.is_empty() && text.chars().count() <= MAX_HEADING_CHARS
                             });
+                        let figures = finished.figures.len();
                         paragraphs.push(DocxParagraph {
                             text,
                             heading,
+                            figure: None,
                             break_before: finished.break_before,
-                            break_after: finished.break_after,
+                            break_after: finished.break_after && figures == 0,
                         });
+                        for (index, open) in finished.figures.into_iter().enumerate() {
+                            let alt = normalize_block_text(&open.alt);
+                            paragraphs.push(DocxParagraph {
+                                text: if alt.is_empty() {
+                                    FIGURE_MARK.to_string()
+                                } else {
+                                    format!("{FIGURE_MARK}{alt}")
+                                },
+                                heading: None,
+                                figure: open.relation,
+                                break_before: false,
+                                break_after: finished.break_after && index + 1 == figures,
+                            });
+                        }
                     }
                     b"tc" if table_depth == 1 => {
                         row_cells.push(normalize_block_text(&cell));
@@ -1084,6 +1306,7 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                             paragraphs.push(DocxParagraph {
                                 text: cells.join(" | "),
                                 heading: None,
+                                figure: None,
                                 break_before: row_break_before,
                                 break_after: false,
                             });
@@ -1092,6 +1315,16 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                     }
                     b"tbl" => table_depth = table_depth.saturating_sub(1),
                     _ => {}
+                }
+            }
+            Event::Text(ref text) if !math_stack.is_empty() && skip_depth == 0 => {
+                if let Some(node) = math_stack.last_mut() {
+                    node.text.push_str(&text.xml_content().unwrap_or_default());
+                }
+            }
+            Event::GeneralRef(ref reference) if !math_stack.is_empty() && skip_depth == 0 => {
+                if let Some(node) = math_stack.last_mut() {
+                    push_reference(&mut node.text, reference);
                 }
             }
             Event::Text(ref text) if in_text && skip_depth == 0 => {
@@ -1110,6 +1343,25 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
         rendered_breaks,
         title_text,
     })
+}
+
+/// 把一个公式接进段落：行内 `$…$`，独立成行的 `$$…$$` 前后断开（各成一段由调用方的换行处理）。
+/// 公式两边挨着西文字母或数字时补一个空格，免得和正文粘在一起。
+fn push_math(text: &mut String, latex: &str, display: bool) {
+    if latex.trim().is_empty() {
+        return;
+    }
+    if display {
+        if !text.trim().is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&format!("$${latex}$$"));
+        return;
+    }
+    if text.ends_with(|c: char| c.is_ascii_alphanumeric()) {
+        text.push(' ');
+    }
+    text.push_str(&format!("${latex}$"));
 }
 
 /// 段落分页。Word 存过排版记号（lastRenderedPageBreak）就按它和手动分页符分，页码就是
@@ -1143,6 +1395,7 @@ fn paginate_docx(paragraphs: Vec<DocxParagraph>, rendered_breaks: usize) -> (Vec
         pages.last_mut().expect("至少一页").blocks.push(DraftBlock {
             text: paragraph.text,
             heading: paragraph.heading,
+            figure: paragraph.figure,
         });
     }
     // 末尾的空白页（文末一个分页符）去掉。
@@ -1153,11 +1406,20 @@ fn paginate_docx(paragraphs: Vec<DocxParagraph>, rendered_breaks: usize) -> (Vec
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
 
     fn docx(document_body: &str, styles: Option<&str>, core: Option<&str>) -> Vec<u8> {
+        docx_with_files(document_body, styles, core, &[])
+    }
+
+    pub(crate) fn docx_with_files(
+        document_body: &str,
+        styles: Option<&str>,
+        core: Option<&str>,
+        files: &[(&str, &[u8])],
+    ) -> Vec<u8> {
         let mut buffer = std::io::Cursor::new(Vec::new());
         {
             let mut zip = zip::ZipWriter::new(&mut buffer);
@@ -1187,6 +1449,10 @@ mod tests {
                     r#"<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{core}</dc:title></cp:coreProperties>"#
                 )
                 .unwrap();
+            }
+            for (name, bytes) in files {
+                zip.start_file(*name, options).unwrap();
+                zip.write_all(bytes).unwrap();
             }
             zip.finish().unwrap();
         }
@@ -1260,6 +1526,69 @@ mod tests {
         assert_eq!(normalize_block_text("differen-\ntiable map"), "differentiable map");
         assert_eq!(normalize_block_text("  a \t b  \n\n c "), "a b c");
         assert_eq!(normalize_block_text("设 f(x)\n在 x0 处连续"), "设 f(x)在 x0 处连续");
+    }
+
+    /// 一张 DrawingML 图（inline）：关系 id、替代文字、显示尺寸（EMU）。
+    pub(crate) fn drawing(relation: &str, alt: &str, cx: i64, cy: i64) -> String {
+        format!(
+            r#"<w:r><w:drawing><wp:inline><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="1" name="图片 1" descr="{alt}"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="{relation}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+        )
+    }
+
+    pub(crate) const RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/icon.png"/><Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="http://example.com/a.png" TargetMode="External"/></Relationships>"#;
+
+    #[test]
+    fn docx_figures_become_blocks_with_their_media_path() {
+        let body = format!(
+            r#"<w:p><w:r><w:t>如图所示，函数单调递增。</w:t></w:r>{}</w:p>
+<w:p>{}<w:r><w:t>小图标不算</w:t></w:r></w:p>
+<w:p>{}</w:p>
+<w:p><w:r><w:object><v:shape style="width:40pt;height:20pt"><v:imagedata r:id="rId5"/></v:shape></w:object></w:r><w:r><w:t>公式对象不收</w:t></w:r></w:p>
+<w:p><w:r><w:pict><v:shape style="width:200pt;height:120pt"><v:imagedata r:id="rId5" o:title="老式插图"/></v:shape></w:pict></w:r></w:p>"#,
+            drawing("rId5", "函数图像", 3_000_000, 2_000_000),
+            drawing("rId6", "", 200_000, 200_000),
+            drawing("rId7", "外链图", 3_000_000, 2_000_000),
+        );
+        let bytes = docx_with_files(&body, None, None, &[("word/_rels/document.xml.rels", RELS.as_bytes())]);
+        let draft = parse_docx(&bytes, "讲义").unwrap();
+        let blocks: Vec<(&str, Option<&str>)> = draft.pages[0]
+            .blocks
+            .iter()
+            .map(|b| (b.text.as_str(), b.figure.as_deref()))
+            .collect();
+        assert_eq!(
+            blocks,
+            vec![
+                ("如图所示，函数单调递增。", None),
+                ("【图】函数图像", Some("word/media/image1.png")),
+                ("小图标不算", None),
+                ("【图】外链图", None),
+                ("公式对象不收", None),
+                ("【图】老式插图", Some("word/media/image1.png")),
+            ]
+        );
+        // 交回来的稿子里乱填的路径会被丢掉。
+        let mut tampered = draft.clone();
+        tampered.pages[0].blocks[1].figure = Some("/etc/passwd".into());
+        let cleaned = tampered.sanitized().unwrap();
+        assert_eq!(cleaned.pages[0].blocks[1].figure, None);
+    }
+
+    #[test]
+    fn docx_formulas_become_latex() {
+        let body = r#"
+<w:p><w:r><w:t xml:space="preserve">泊松分布的概率为 </w:t></w:r><m:oMath><m:r><m:t>P</m:t></m:r><m:d><m:e><m:r><m:t>X=k</m:t></m:r></m:e></m:d><m:r><m:t>=</m:t></m:r><m:f><m:num><m:sSup><m:e><m:r><m:t>λ</m:t></m:r></m:e><m:sup><m:r><m:t>k</m:t></m:r></m:sup></m:sSup></m:num><m:den><m:r><m:t>k!</m:t></m:r></m:den></m:f></m:oMath><w:r><w:t>，其中 λ&gt;0。</w:t></w:r></w:p>
+<w:p><m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>k=0</m:t></m:r></m:sub><m:sup><m:r><m:t>∞</m:t></m:r></m:sup><m:e><m:r><m:t>P</m:t></m:r><m:d><m:e><m:r><m:t>X=k</m:t></m:r></m:e></m:d></m:e></m:nary><m:r><m:t>=1</m:t></m:r></m:oMath></m:oMathPara></w:p>
+"#;
+        let draft = parse_docx(&docx(body, None, None), "讲义").unwrap();
+        let texts: Vec<&str> = draft.pages[0].blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "泊松分布的概率为 $P\\left(X=k\\right)=\\frac{\\lambda^{k}}{k!}$，其中 λ>0。",
+                "$$\\sum_{k=0}^{\\infty}P\\left(X=k\\right)=1$$",
+            ]
+        );
     }
 
     #[test]
@@ -1386,19 +1715,19 @@ mod tests {
                 DraftPage {
                     number: 2,
                     blocks: vec![
-                        DraftBlock { text: "第一章 极限".into(), heading: Some(1) },
-                        DraftBlock { text: "数列的极限。定义如下".into(), heading: None },
+                        DraftBlock { text: "第一章 极限".into(), heading: Some(1), figure: None },
+                        DraftBlock { text: "数列的极限。定义如下".into(), heading: None, figure: None },
                     ],
                 },
                 DraftPage {
                     number: 3,
-                    blocks: vec![DraftBlock { text: "收敛数列有界。".into(), heading: None }],
+                    blocks: vec![DraftBlock { text: "收敛数列有界。".into(), heading: None, figure: None }],
                 },
                 DraftPage {
                     number: 4,
                     blocks: vec![
-                        DraftBlock { text: "第二章 导数".into(), heading: Some(1) },
-                        DraftBlock { text: "导数刻画变化率。".into(), heading: None },
+                        DraftBlock { text: "第二章 导数".into(), heading: Some(1), figure: None },
+                        DraftBlock { text: "导数刻画变化率。".into(), heading: None, figure: None },
                     ],
                 },
             ],

@@ -10,6 +10,7 @@ use crate::jobs;
 use crate::pipeline::document::{
     self, DocumentDraft, DocumentKind, DocumentRef, SectionPlan,
 };
+use crate::pipeline::document_images;
 use base64::Engine as _;
 use chrono::Utc;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,8 @@ const MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
 /// 教材讲次里用不着的几步：没有画面、没有声音。
 const SKIPPED_STAGES: &[&str] = &["crop", "audio", "slides", "slides_ocr"];
 const SKIPPED_MESSAGE: &str = "教材不需要这一步";
+/// 教材讲次的「看图」（公式、插图）借用课件文字识别这一步的位置。
+pub const IMAGE_STAGE: &str = "slides_ocr";
 const MISSING_TEXT_MESSAGE: &str = "这一讲教材的文字不见了，请重新导入";
 
 fn file_name_of(path: &Path) -> String {
@@ -142,6 +145,7 @@ pub async fn cmd_import_document(
     path: String,
     draft: DocumentDraft,
     sections: Vec<SectionPlan>,
+    defer_processing: Option<bool>,
 ) -> AppResult<Vec<Video>> {
     let path = PathBuf::from(path);
     let data_root = crate::commands::videos::DataRoots::load(&app, &state.db)
@@ -159,10 +163,65 @@ pub async fn cmd_import_document(
         }
     }
     // 和导入视频同一个开关：「导入后立刻处理」开着就马上排进流水线（受同时处理数限制）。
-    if crate::downloads::auto_process_imports(&state.db).await {
+    // 前端还要先存公式、插图页的图时（defer_processing）由它存完再调 cmd_process_document_imports。
+    if !defer_processing.unwrap_or(false) && crate::downloads::auto_process_imports(&state.db).await {
         crate::downloads::spawn_batch_processing(app.clone(), fresh);
     }
     Ok(imported.into_iter().map(|item| item.video).collect())
+}
+
+/// 导入时先存好图、再开始处理的那几讲：「导入后立刻处理」开着就排进流水线。
+#[tauri::command]
+pub async fn cmd_process_document_imports(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_ids: Vec<String>,
+) -> AppResult<()> {
+    let mut ids = Vec::with_capacity(video_ids.len());
+    for id in video_ids {
+        if document::document_of(&state.db, &id).await?.is_some() {
+            ids.push(id);
+        }
+    }
+    if !ids.is_empty() && crate::downloads::auto_process_imports(&state.db).await {
+        crate::downloads::spawn_batch_processing(app, ids);
+    }
+    Ok(())
+}
+
+/// 存教材里一页的整页图（前端把排了公式、插图的页画成 JPEG，base64 传过来），处理时让模型看图重写这一页。
+#[tauri::command]
+pub async fn cmd_save_document_page_image(
+    state: State<'_, AppState>,
+    video_id: String,
+    page: u32,
+    jpeg_base64: String,
+) -> AppResult<()> {
+    let reference = document::document_of(&state.db, &video_id)
+        .await?
+        .ok_or_else(|| AppError::Other("这一讲不是教材".into()))?;
+    if page < reference.first_page || page > reference.last_page {
+        return Err(AppError::Other(format!("第 {page} 页不在这一讲里")));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(jpeg_base64.trim())
+        .map_err(|_| AppError::Other("页面图数据损坏".into()))?;
+    let data_dir = lecture_data_dir(&state.db, &video_id).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        document_images::write_page_image(&data_dir, page, &bytes)
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("存页面图时出错：{error}")))?
+}
+
+async fn lecture_data_dir(db: &Db, video_id: &str) -> AppResult<PathBuf> {
+    let data_dir: String =
+        sqlx::query_scalar("SELECT data_dir FROM videos WHERE id=? AND deleted_at IS NULL")
+            .bind(video_id)
+            .fetch_optional(&db.pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    Ok(PathBuf::from(data_dir))
 }
 
 pub struct ImportedLecture {
@@ -211,6 +270,8 @@ pub async fn import_document(
             .await?;
     let now = Utc::now().timestamp_millis();
     let mut out = Vec::with_capacity(plans.len());
+    // Word 里嵌的图：每讲取哪几张、存到哪儿。事务提交后再取（解图慢，别占着写锁）。
+    let mut figure_jobs: Vec<(PathBuf, Vec<document_images::FigureSource>)> = Vec::new();
     for plan in &plans {
         let reference = DocumentRef {
             kind,
@@ -297,6 +358,18 @@ pub async fn import_document(
             .execute(&mut *tx)
             .await?;
         }
+        if kind == DocumentKind::Docx {
+            let pages: Vec<(u32, &[document::DraftBlock])> = draft
+                .pages
+                .iter()
+                .filter(|page| page.number >= plan.first_page && page.number <= plan.last_page)
+                .map(|page| (page.number, page.blocks.as_slice()))
+                .collect();
+            let sources = document_images::figure_sources(&pages);
+            if !sources.is_empty() {
+                figure_jobs.push((data_dir.clone(), sources));
+            }
+        }
         order_index += 1;
         out.push(ImportedLecture {
             video,
@@ -304,6 +377,21 @@ pub async fn import_document(
         });
     }
     tx.commit().await?;
+    if !figure_jobs.is_empty() {
+        let docx = path.to_path_buf();
+        let extracted = tokio::task::spawn_blocking(move || {
+            let Ok(bytes) = std::fs::read(&docx) else {
+                return 0;
+            };
+            figure_jobs
+                .iter()
+                .map(|(dir, sources)| document_images::extract_figures(&bytes, dir, sources))
+                .sum::<usize>()
+        })
+        .await
+        .unwrap_or(0);
+        tracing::info!(extracted, "教材里的插图已取出");
+    }
     Ok(out)
 }
 
@@ -314,7 +402,15 @@ pub async fn mark_document_stages(db: &Db, video_id: &str) -> AppResult<Vec<jobs
         .await?
         .ok_or_else(|| AppError::Other("这一讲不是教材".into()))?;
     let jobs_list = jobs::ensure_jobs(db, video_id).await?;
+    // 存了公式、插图的图：「看图」占 slides_ocr 那一步，没做完的重新排上；没有图就不需要。
+    let has_images = !document_images::list_images(&lecture_data_dir(db, video_id).await?).is_empty();
     for job in &jobs_list {
+        if job.stage == IMAGE_STAGE && has_images {
+            if !matches!(job.status.as_str(), "done" | "pending") {
+                jobs::reopen(db, &job.id).await?;
+            }
+            continue;
+        }
         if SKIPPED_STAGES.contains(&job.stage.as_str()) && job.status != "canceled" {
             jobs::cancel(db, &job.id, SKIPPED_MESSAGE).await?;
         }
@@ -359,6 +455,7 @@ mod tests {
                 .map(|(heading, text)| DraftBlock {
                     text: text.to_string(),
                     heading: *heading,
+                    figure: None,
                 })
                 .collect(),
         };
@@ -493,5 +590,141 @@ mod tests {
             .await
             .unwrap();
         assert!(mark_document_stages(&db, &imported[1].video.id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn saved_page_images_reopen_the_image_stage() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+            .await
+            .unwrap();
+        let video = &imported[0].video;
+        let stage = |jobs_list: &[jobs::Job]| {
+            jobs_list
+                .iter()
+                .find(|job| job.stage == IMAGE_STAGE)
+                .map(|job| job.status.clone())
+                .unwrap()
+        };
+        // 导入时还没存图：「不需要」。
+        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "canceled");
+        // 前端存了第 2 页的整页图之后再处理：重新排上。
+        document_images::write_page_image(Path::new(&video.data_dir), 2, &[0xFF, 0xD8, 0xFF])
+            .unwrap();
+        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "pending");
+        // 看完了就别再动它。
+        let jobs_list = jobs::list_for_video(&db, &video.id).await.unwrap();
+        let job = jobs_list.iter().find(|job| job.stage == IMAGE_STAGE).unwrap();
+        jobs::finish(&db, &job.id).await.unwrap();
+        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "done");
+    }
+
+    #[tokio::test]
+    async fn reading_page_images_rewrites_those_pages_and_can_rerun() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+            .await
+            .unwrap();
+        let video = &imported[0].video;
+        let data_dir = Path::new(&video.data_dir);
+        document_images::write_page_image(data_dir, 3, &[0xFF, 0xD8, 0xFF]).unwrap();
+        let texts = |db: Db, id: String| async move {
+            let rows: Vec<String> =
+                sqlx::query_scalar("SELECT text FROM transcripts WHERE video_id=? ORDER BY segment_idx")
+                    .bind(&id)
+                    .fetch_all(&db.pool)
+                    .await
+                    .unwrap();
+            rows
+        };
+
+        // 模型看不了图：一页也不改，原因交回去。
+        let failing = crate::llm::Provider::Failing {
+            permanent: true,
+            message: "model does not support image input".into(),
+            calls: Default::default(),
+        };
+        let outcome = document_images::read_lecture_images(
+            &db, &video.id, data_dir, "第一章", &failing, "m", |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!((outcome.total, outcome.read, outcome.failed), (1, 0, 1));
+        assert!(outcome.stopped.is_some());
+        assert_eq!(
+            texts(db.clone(), video.id.clone()).await,
+            vec!["# 第一章 函数与极限", "映射是集合之间的对应。", "数列极限的 ε-N 定义。"]
+        );
+
+        let reader = crate::llm::Provider::Mock {
+            canned: "数列极限的 $\\varepsilon$-$N$ 定义：\n$$\\lim_{n\\to\\infty}x_n=a$$\n【图】数轴上的点列逐渐靠近 $a$。".into(),
+        };
+        let outcome = document_images::read_lecture_images(
+            &db, &video.id, data_dir, "第一章", &reader, "m", |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!((outcome.total, outcome.pages, outcome.failed), (1, 1, 0));
+        let rewritten = vec![
+            "# 第一章 函数与极限",
+            "映射是集合之间的对应。",
+            "数列极限的 $\\varepsilon$-$N$ 定义：",
+            "$$\\lim_{n\\to\\infty}x_n=a$$",
+            "【图】数轴上的点列逐渐靠近 $a$。",
+        ];
+        assert_eq!(texts(db.clone(), video.id.clone()).await, rewritten);
+
+        // 再跑一遍：用存下的结果，不再请求（Failing 会报错），文稿不变。
+        let outcome = document_images::read_lecture_images(
+            &db, &video.id, data_dir, "第一章", &failing, "m", |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!((outcome.pages, outcome.failed), (1, 0));
+        assert_eq!(texts(db.clone(), video.id.clone()).await, rewritten);
+    }
+
+    #[tokio::test]
+    async fn word_figures_are_extracted_into_each_lecture() {
+        let dir = tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db")).await.unwrap();
+        let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
+            .await
+            .unwrap();
+        let mut png = Vec::new();
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 30, 30]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        use crate::pipeline::document::tests::{docx_with_files, drawing, RELS};
+        let body = format!(
+            r#"<w:p><w:r><w:t>第一章正文</w:t></w:r></w:p><w:p>{}</w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>第二章正文</w:t></w:r></w:p><w:p>{}</w:p>"#,
+            drawing("rId5", "图一", 3_000_000, 2_000_000),
+            drawing("rId5", "图二", 3_000_000, 2_000_000),
+        );
+        let bytes = docx_with_files(
+            &body,
+            None,
+            None,
+            &[("word/_rels/document.xml.rels", RELS.as_bytes()), ("word/media/image1.png", &png)],
+        );
+        let path = dir.path().join("讲义.docx");
+        std::fs::write(&path, &bytes).unwrap();
+        let parsed = document::parse_docx(&bytes, "讲义").unwrap();
+        assert_eq!(parsed.pages.len(), 2);
+        let plans = vec![
+            SectionPlan { title: "一".into(), first_page: 1, last_page: 1 },
+            SectionPlan { title: "二".into(), first_page: 2, last_page: 2 },
+        ];
+        let imported = import_document(&db, &course.id, &path, parsed, &plans, None)
+            .await
+            .unwrap();
+        for (lecture, page) in imported.iter().zip([1u32, 2]) {
+            let dir = Path::new(&lecture.video.data_dir);
+            assert_eq!(
+                document_images::list_images(dir),
+                vec![document_images::ImageKey::Figure(page, 1)]
+            );
+            assert!(document_images::ImageKey::Figure(page, 1).image_path(dir).is_file());
+        }
     }
 }

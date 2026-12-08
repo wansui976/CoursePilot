@@ -131,6 +131,19 @@ pub async fn fail(db: &Db, job_id: &str, err: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// 把某步放回「待做」：教材讲次导入时先标了「不需要」的看图那步，后来存进了图，要重新排上。
+pub async fn reopen(db: &Db, job_id: &str) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE processing_jobs
+         SET status='pending', progress=0.0, message=NULL, started_at=NULL, finished_at=NULL
+         WHERE id=?",
+    )
+    .bind(job_id)
+    .execute(&db.pool)
+    .await?;
+    Ok(())
+}
+
 /// 跳过/取消某步（如未配置大模型）：用 canceled 而非 failed，避免红色报错与触发整条重试。
 pub async fn cancel(db: &Db, job_id: &str, msg: &str) -> AppResult<()> {
     sqlx::query(

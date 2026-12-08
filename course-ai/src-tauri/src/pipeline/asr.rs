@@ -37,6 +37,7 @@ struct TranscriptBackupSegment {
 }
 
 /// 通用文稿段：whisper 与字幕共用，写入 transcripts / transcript_backups。
+#[derive(Debug, Clone, PartialEq)]
 pub struct StoredSegment {
     pub start_ms: i64,
     pub end_ms: i64,

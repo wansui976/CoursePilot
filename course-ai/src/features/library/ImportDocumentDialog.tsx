@@ -12,10 +12,14 @@ import {
   documentKindOfPath,
   documentOf,
   draftChars,
+  figuresIn,
   pageLabel,
   sectionChoices,
+  visualPagesIn,
+  withoutFigures,
   type DocumentDraft,
   type SectionChoice,
+  type VisualPage,
 } from "@/lib/documents";
 import type { PdfExtractProgress } from "@/lib/pdfDocument";
 
@@ -27,7 +31,14 @@ function stemOf(path: string): string {
 
 type Phase =
   | { kind: "reading"; progress: PdfExtractProgress | null }
-  | { kind: "ready"; draft: DocumentDraft; ocrPages: number; bytes: ArrayBuffer | null }
+  | {
+      kind: "ready";
+      draft: DocumentDraft;
+      ocrPages: number;
+      bytes: ArrayBuffer | null;
+      /** PDF 里排了公式、有插图的页。 */
+      visual: VisualPage[];
+    }
   | { kind: "error"; error: unknown };
 
 /**
@@ -56,7 +67,11 @@ export function ImportDocumentDialog({
   const [choiceId, setChoiceId] = useState<string | null>(null);
   const [unchecked, setUnchecked] = useState<ReadonlySet<number>>(new Set());
   const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
-  const [coverStep, setCoverStep] = useState(false);
+  /** 导入之后还在做的事：画封面、画要看图的页。 */
+  const [step, setStep] = useState<{ kind: "covers" } | { kind: "pages"; done: number; total: number } | null>(
+    null,
+  );
+  const [readImages, setReadImages] = useState(true);
   const kind = documentKindOfPath(path);
 
   useEffect(() => {
@@ -67,7 +82,7 @@ export function ImportDocumentDialog({
       try {
         if (kind === "docx") {
           const draft = await ipc.documents.parseDocx(path);
-          if (live) setPhase({ kind: "ready", draft, ocrPages: 0, bytes: null });
+          if (live) setPhase({ kind: "ready", draft, ocrPages: 0, bytes: null, visual: [] });
           return;
         }
         if (kind !== "pdf") throw new Error(t("documentImport.errors.unsupported"));
@@ -81,7 +96,15 @@ export function ImportDocumentDialog({
           ocr: (image) => ipc.tools.ocrImage(image),
         });
         if (draftChars(result.draft) === 0) throw new Error(t("documentImport.errors.empty"));
-        if (live) setPhase({ kind: "ready", draft: result.draft, ocrPages: result.ocrPages, bytes });
+        if (live) {
+          setPhase({
+            kind: "ready",
+            draft: result.draft,
+            ocrPages: result.ocrPages,
+            bytes,
+            visual: result.visual ?? [],
+          });
+        }
       } catch (error) {
         if (!live) return;
         const reason = (error as { reason?: string } | null)?.reason;
@@ -111,6 +134,11 @@ export function ImportDocumentDialog({
     return section.suggested ? !unchecked.has(index) : checked.has(index);
   };
   const picked = choice ? choice.sections.filter((_, index) => isChecked(index)) : [];
+
+  // 选中的几讲里要看图的：PDF 按页、Word 按图。
+  const visualPicked = phase.kind === "ready" ? visualPagesIn(phase.visual, picked) : [];
+  const docxFigures = phase.kind === "ready" && phase.draft.kind === "docx" ? figuresIn(phase.draft, picked) : 0;
+  const imageCount = phase.kind === "ready" && phase.draft.kind === "pdf" ? visualPicked.length : docxFigures;
 
   function pickChoice(id: string) {
     setChoiceId(id);
@@ -161,35 +189,86 @@ export function ImportDocumentDialog({
     mutationFn: async () => {
       if (phase.kind !== "ready") return [];
       const plans = picked.map(({ title, first_page, last_page }) => ({ title, first_page, last_page }));
-      const videos = await ipc.documents.import(courseId, path, phase.draft, plans);
+      const isPdf = phase.draft.kind === "pdf";
+      const read = readImages && imageCount > 0;
+      // Word 不看图：把图的路径去掉，后端就不取图；PDF 要看图：先别开始处理，等这边把页画好存进去。
+      const draft = !isPdf && !read ? withoutFigures(phase.draft) : phase.draft;
+      const defer = isPdf && read;
+      const videos = await ipc.documents.import(courseId, path, draft, plans, defer);
       queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
-      // PDF：每讲第一页画成封面（课程卡、课桌上用）。画不出来也不算导入失败。
-      if (phase.bytes && videos.length > 0) {
-        setCoverStep(true);
-        try {
-          const { renderCovers } = await import("@/lib/pdfDocument");
-          const firstPages = videos.map((video) => documentOf(video)?.firstPage ?? 0);
-          const covers = await renderCovers(phase.bytes.slice(0), firstPages);
-          await Promise.all(
-            videos.map(async (video, index) => {
-              const cover = covers.get(firstPages[index]);
-              if (!cover) return;
-              try {
-                await ipc.documents.saveCover(video.id, cover);
-                queryClient.invalidateQueries({ queryKey: qk.videoCover(video.id) });
-              } catch {
-                // 封面存不进去：退回黑板封面。
-              }
-            }),
-          );
-        } catch {
-          // 同上。
+      // 这次新建的讲次（同一段再导一次给回的已有讲次不动）。
+      const fresh = videos.filter((video) => video.processed_status === "pending");
+      try {
+        // PDF：每讲第一页画成封面（课程卡、课桌上用）。画不出来也不算导入失败。
+        if (phase.bytes && videos.length > 0) {
+          setStep({ kind: "covers" });
+          try {
+            const { renderCovers } = await import("@/lib/pdfDocument");
+            const firstPages = videos.map((video) => documentOf(video)?.firstPage ?? 0);
+            const covers = await renderCovers(phase.bytes.slice(0), firstPages);
+            await Promise.all(
+              videos.map(async (video, index) => {
+                const cover = covers.get(firstPages[index]);
+                if (!cover) return;
+                try {
+                  await ipc.documents.saveCover(video.id, cover);
+                  queryClient.invalidateQueries({ queryKey: qk.videoCover(video.id) });
+                } catch {
+                  // 封面存不进去：退回黑板封面。
+                }
+              }),
+            );
+          } catch {
+            // 同上。
+          }
+        }
+        // PDF：排了公式、有插图的页画成图存进各讲，处理时让模型看图重写。画不出来的页照旧用取出的文字。
+        if (defer && phase.bytes) {
+          const targets = fresh.flatMap((video) => {
+            const doc = documentOf(video);
+            if (!doc) return [];
+            return visualPagesIn(phase.visual, [{ first_page: doc.firstPage, last_page: doc.lastPage }]).map(
+              (one) => ({ videoId: video.id, page: one.page }),
+            );
+          });
+          if (targets.length > 0) {
+            setStep({ kind: "pages", done: 0, total: targets.length });
+            try {
+              const { renderPageImages } = await import("@/lib/pdfDocument");
+              const owners = new Map(targets.map((target) => [target.page, target.videoId]));
+              await renderPageImages(
+                phase.bytes.slice(0),
+                targets.map((target) => target.page),
+                async (page, jpeg) => {
+                  const videoId = owners.get(page);
+                  if (!videoId) return;
+                  try {
+                    await ipc.documents.savePageImage(videoId, page, jpeg);
+                  } catch {
+                    // 存不进去：这一页照旧用取出的文字。
+                  }
+                },
+                { onProgress: (done, total) => setStep({ kind: "pages", done, total }) },
+              );
+            } catch {
+              // 画不出来：这几讲照旧用取出的文字处理。
+            }
+          }
+        }
+      } finally {
+        // 先别处理的那几讲：图存好了（或者画失败了），现在开始处理。
+        if (defer && fresh.length > 0) {
+          try {
+            await ipc.documents.processImports(fresh.map((video) => video.id));
+          } catch {
+            // 排不进去：这几讲留在课程里，「处理」照样能点。
+          }
         }
       }
       return videos;
     },
     onSuccess: () => onClose(),
-    onSettled: () => setCoverStep(false),
+    onSettled: () => setStep(null),
   });
 
   const draft = phase.kind === "ready" ? phase.draft : null;
@@ -338,6 +417,33 @@ export function ImportDocumentDialog({
             ))}
           </ul>
 
+          {imageCount > 0 && (
+            <div className="mt-3">
+              <label className="ca-touch-44 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-[var(--surface-card-hover)]">
+                <input
+                  type="checkbox"
+                  checked={readImages}
+                  disabled={commit.isPending}
+                  onChange={(event) => setReadImages(event.target.checked)}
+                  className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
+                />
+                <span className="min-w-0 flex-1 text-sm text-[var(--text-strong)]">
+                  {draft.kind === "pdf"
+                    ? t("documentImport.readPdfImages", { count: imageCount })
+                    : t("documentImport.readDocxImages", { count: imageCount })}
+                </span>
+              </label>
+              <p className="ca-t-xs mt-0.5 pl-[34px] pr-2 text-[var(--text-faint)]">
+                {draft.kind === "pdf"
+                  ? t("documentImport.readImagesPdfHint", {
+                      formula: visualPicked.filter((one) => one.formula).length,
+                      figure: visualPicked.filter((one) => one.figure).length,
+                    })
+                  : t("documentImport.readImagesDocxHint")}
+              </p>
+            </div>
+          )}
+
           <p className="ca-t-xs mt-2 text-[var(--text-faint)]">{t("documentImport.pipelineHint")}</p>
 
           {commit.isError && <ErrorNote className="mt-2" error={commit.error} />}
@@ -354,7 +460,9 @@ export function ImportDocumentDialog({
               onClick={() => commit.mutate()}
             >
               {commit.isPending
-                ? t(coverStep ? "documentImport.coverStep" : "documentImport.importing")
+                ? step?.kind === "pages"
+                  ? t("documentImport.pageImagesStep", { done: step.done, total: step.total })
+                  : t(step?.kind === "covers" ? "documentImport.coverStep" : "documentImport.importing")
                 : t("documentImport.importCount", { count: picked.length })}
             </Button>
           </div>
