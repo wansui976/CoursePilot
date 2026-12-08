@@ -7,8 +7,8 @@
 
 use crate::commands::courses::AppState;
 use crate::commands::srs::{
-    concept_for_card, course_occurrences_by_video, occ_for, retrievability, step_review,
-    ScheduleState, DAY_MS, DECAY, FACTOR,
+    concept_for_card, course_occurrences_by_video, load_model, occ_for, step_review,
+    ScheduleState, DAY_MS,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -148,12 +148,13 @@ pub async fn card_history(db: &Db, card_id: &str) -> AppResult<CardHistory> {
         .await?
         .remove(card_id)
         .unwrap_or_default();
-    // 按事件重放 FSRS，得到每次复习后的稳定度——与排期落库用同一个 step_review。
+    // 按事件重放 FSRS，得到每次复习后的稳定度——与排期落库用同一个 step_review、同一组参数。
+    let model = load_model(&db.pool).await?;
     let mut state = ScheduleState::fresh(created_at);
     let reviews = ratings
         .into_iter()
         .map(|(ts, rating)| {
-            step_review(&mut state, rating, ts);
+            step_review(&model, &mut state, rating, ts);
             ReviewPoint {
                 ts,
                 rating,
@@ -167,8 +168,8 @@ pub async fn card_history(db: &Db, card_id: &str) -> AppResult<CardHistory> {
         created_at,
         reviews,
         due_at,
-        factor: FACTOR,
-        decay: DECAY,
+        factor: model.factor(),
+        decay: model.decay(),
     })
 }
 
@@ -248,6 +249,7 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
     .bind(course_id)
     .fetch_all(&db.pool)
     .await?;
+    let model = load_model(&db.pool).await?;
     // concept → (卡数, 复习过的卡数, 复习过的卡的记忆之和)
     let mut tally: HashMap<String, (i64, i64, f64)> = HashMap::new();
     for (video_id, source_ms, stability, last_reviewed) in cards {
@@ -260,7 +262,7 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
         if let Some(last) = last_reviewed {
             let days = (now - last) as f64 / DAY_MS as f64;
             entry.1 += 1;
-            entry.2 += retrievability(days, stability);
+            entry.2 += model.retrievability(days, stability);
         }
     }
     let mut out: Vec<ConceptMastery> = tally
@@ -480,7 +482,9 @@ mod tests {
             "复习后遗忘变慢"
         );
         assert!(history.due_at.unwrap() > t0 + 3 * day);
-        assert_eq!(history.factor, FACTOR);
+        let model = crate::commands::srs_model::SrsModel::default();
+        assert_eq!(history.factor, model.factor());
+        assert_eq!(history.decay, model.decay());
     }
 
     #[tokio::test]

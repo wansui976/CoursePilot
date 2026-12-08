@@ -1098,6 +1098,16 @@ export function installMockIpc({ theme, safeArea }) {
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
     cmd_count_due: () => 12,
     cmd_card_box: () => [12, 5, 23, 41, 9],
+    cmd_srs_params_info: () => ({
+      trained: true,
+      trainedAt: now - 3 * 86_400_000,
+      reviewCount: 1486,
+      cardCount: 312,
+      rmse: 0.027,
+      previousRmse: 0.041,
+      availableItems: 1174,
+      minItems: 64,
+    }),
     cmd_next_due_at: () => now + 3 * 3_600_000,
     cmd_due_by_course: () => [["c1", 9], ["c2", 3]],
     cmd_weak_concepts: () => [

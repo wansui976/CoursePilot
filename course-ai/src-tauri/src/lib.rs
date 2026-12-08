@@ -120,6 +120,7 @@ use crate::commands::srs::{
     cmd_import_cards, cmd_import_quiz, cmd_preview_card_import, cmd_preview_quiz_import,
     cmd_review_card, cmd_weak_concepts,
 };
+use crate::commands::srs_params::{cmd_srs_optimize, cmd_srs_params_info, cmd_srs_reset_params};
 use crate::commands::stats::{
     cmd_continue_learning, cmd_course_totals, cmd_course_video_ids, cmd_daily_totals,
     cmd_log_watch, cmd_next_due_at, cmd_save_video_progress, cmd_video_progress,
@@ -318,6 +319,20 @@ pub fn run() {
                     Ok(0) => {}
                     Ok(rewritten) => tracing::info!(rewritten, "已按新讲稿口径改写产物指纹"),
                     Err(error) => tracing::warn!("migrate context fingerprints failed: {error}"),
+                }
+                // 复习排期从 FSRS-4.5 换成 FSRS-6：升级后第一次启动换算一次，之后什么都不做。
+                // 要在同步开始收发之前做完，否则对端的事件会按新算法重放到旧排期上。
+                match crate::commands::srs_params::migrate_from_fsrs45(
+                    &db,
+                    chrono::Utc::now().timestamp_millis(),
+                )
+                .await
+                {
+                    Ok((0, 0)) => {}
+                    Ok((pinned, refolded)) => {
+                        tracing::info!(pinned, refolded, "复习排期已换算成 FSRS-6")
+                    }
+                    Err(error) => tracing::warn!("换算复习排期失败：{error}"),
                 }
                 let app_state = AppState::new(db.clone());
                 let sync_transition = app_state.sync_transition.clone();
@@ -661,6 +676,9 @@ pub fn run() {
             cmd_count_due,
             cmd_card_box,
             cmd_review_card,
+            cmd_srs_params_info,
+            cmd_srs_optimize,
+            cmd_srs_reset_params,
             cmd_concept_due_counts,
             cmd_due_cards_by_concept,
             cmd_weak_concepts,

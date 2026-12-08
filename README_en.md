@@ -37,7 +37,7 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 - 🖼️ **Slides included** — detects page turns, captures every slide, and OCRs it, so formulas and definitions that are shown but never spoken still reach the AI.
 - 💬 **Answers with sources** — ask about one video or a whole course; answers cite `[mm:ss]` timestamps and slide pages you can click to jump back.
 - 📝 **Take notes as you watch** — press `N` to jot a note (the video pauses and a timestamp is inserted), or select transcript text and send it to your notes. Notes hold images and one-click video frame captures, and keep a version history.
-- 🧠 **Built for retention** — FSRS-4.5 spaced repetition with flip cards, a memory curve and a mistake deck, knowledge points merged across videos (and a collection book), chaptered review notes for a whole course, a study heatmap, and weak-topic analysis.
+- 🧠 **Built for retention** — FSRS-6 spaced repetition with flip cards, a memory curve and a mistake deck (and parameters trained on your own reviews), knowledge points merged across videos (and a collection book), chaptered review notes for a whole course, a study heatmap, and weak-topic analysis.
 - 🤖 **Run the app in plain language** — the AI assistant searches Bilibili, creates courses, checks your progress, and turns a chat into notes. It asks before changing anything.
 - 📺 **Bilibili-friendly** — paste a link to download, batch-import playlists or collections, keep the danmaku and comment threads, and follow collections so new videos import themselves.
 - 🌍 **Beyond Bilibili** — YouTube, podcast links and local audio (mp3, m4a…) work too, and foreign-language lectures get one-click translated, bilingual subtitles.
@@ -290,7 +290,7 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 
 ### Retention loop
 
-- **Spaced repetition** — a built-in FSRS-4.5 scheduler with cards grouped by knowledge point. Before you rate a card you can see when each of the four ratings would schedule it. Highlight transcript text to make a cloze card.
+- **Spaced repetition** — a built-in FSRS-6 scheduler with cards grouped by knowledge point; once you have enough reviews, train its parameters on your own memory in Settings (synced across devices). Before you rate a card you can see when each of the four ratings would schedule it. Highlight transcript text to make a cloze card.
 - **Dashboard** — study heatmap, per-course completion, due-review badges, a continue-learning entry, and weak topics. Set a daily goal; desktop builds support native study reminders.
 
 ### Player
@@ -362,7 +362,7 @@ ASR and slide extraction run in parallel. Each step's progress shows in the proc
 
 ## 🛠️ Build from source
 
-**Stack**: Tauri 2 · React 19 + TypeScript + Vite + Tailwind CSS · Rust + SQLite (sqlx) · ffmpeg / llama.cpp / sherpa-onnx / yt-dlp / tesseract · FSRS-4.5
+**Stack**: Tauri 2 · React 19 + TypeScript + Vite + Tailwind CSS · Rust + SQLite (sqlx) · ffmpeg / llama.cpp / sherpa-onnx / yt-dlp / tesseract · FSRS-6 (fsrs-rs)
 
 You'll need Node.js 20+, pnpm, Rust stable, and Tauri's system prerequisites. On macOS, install the media tools first:
 

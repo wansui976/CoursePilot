@@ -34,6 +34,8 @@ pub mod setup;
 pub mod silence;
 pub mod slides;
 pub mod srs;
+pub mod srs_model;
+pub mod srs_params;
 pub mod stats;
 pub mod storage;
 pub mod study_marks;

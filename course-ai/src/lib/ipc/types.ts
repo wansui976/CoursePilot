@@ -682,6 +682,26 @@ export interface CardHistory {
   decay: number;
 }
 
+/** 复习排期的记忆参数（FSRS-6）。 */
+export interface SrsParamsInfo {
+  /** 用的是按自己的复习记录训练出来的参数。 */
+  trained: boolean;
+  trainedAt: number | null;
+  reviewCount: number;
+  cardCount: number;
+  /** 训练后 / 训练前的预测误差（0..1）。 */
+  rmse: number | null;
+  previousRmse: number | null;
+  /** 现在攒了多少条可训练的记录、至少要多少条。 */
+  availableItems: number;
+  minItems: number;
+}
+
+export type SrsOptimizeOutcome =
+  | { kind: "notEnough"; availableItems: number; minItems: number }
+  | { kind: "alreadyOptimal"; rmse: number }
+  | { kind: "updated"; rmse: number; previousRmse: number; reviewCount: number; cardCount: number };
+
 /** 错题本里的一张卡：答错过、还没连对三次。 */
 export interface MistakeCard {
   card_id: string;

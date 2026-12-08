@@ -1153,6 +1153,23 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 学习 → 复习排期：训练过的记忆参数（误差变化、恢复默认）。
+    name: "settings-review",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      // 底栏也有「学习」：只在设置的分类导航里找。
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "学习", exact: true })
+        .click();
+      const row = page.getByText("记忆参数", { exact: true });
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot();
+    },
+  },
+  {
     // 设置 → 多设备同步：连接、同步状态、视频上传进度、局域网直连播放、设备列表（带「移除」）。
     name: "settings-sync",
     devices: ALL,

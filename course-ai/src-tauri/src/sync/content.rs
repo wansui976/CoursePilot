@@ -71,6 +71,10 @@ pub const COURSE_COVER: &str = "CourseCover";
 /// 用户在助手里定义的技能（名字 + 指令），按技能一条，整条后写胜。不挂在课程或视频下面。
 pub const ASSISTANT_SKILL: &str = "AssistantSkill";
 
+/// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
+/// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
+pub const SRS_PARAMS: &str = "SrsParams";
+
 /// B 站在线学习存的一个视频（链接、名字、起播时间、带时间的笔记），按视频一条，整条后写胜。
 /// 记录 id 是「课程 id:BV 号:分 P」，挂在课程下面（见 `commands/online_study.rs`）。
 pub const ONLINE_STUDY: &str = "OnlineStudy";
@@ -88,6 +92,7 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == COURSE_COVER
         || record_type == ASSISTANT_SKILL
         || record_type == ONLINE_STUDY
+        || record_type == SRS_PARAMS
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -108,6 +113,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     ("CourseKnowledge", "course_knowledge_overviews", "course_id"),
     (ASSISTANT_SKILL, "assistant_skills", "id"),
     (ONLINE_STUDY, "online_study_videos", "id"),
+    (SRS_PARAMS, "srs_params", "id"),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -406,6 +412,12 @@ pub async fn payload(
             let notes: Value = serde_json::from_str(&notes_json).unwrap_or_else(|_| json!([]));
             json!({"courseID": course_id, "url": url, "title": title, "startMs": start_ms, "notes": notes, "createdAt": created_at})
         }
+        SRS_PARAMS => {
+            let Some(payload) = crate::commands::srs_params::synced_payload(tx).await? else {
+                return Ok(None);
+            };
+            payload
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source FROM concepts WHERE course_id=? ORDER BY id",
@@ -554,6 +566,8 @@ pub async fn save(
         COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
         // 技能不挂在任何东西下面，随到随落。
         ASSISTANT_SKILL => true,
+        // 参数也不挂在任何东西下面。
+        SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
         _ => exists(tx, "videos", owner_id(&envelope.record_type, id)).await?,
     };
@@ -709,6 +723,11 @@ pub async fn save(
             .bind(envelope.updated_at)
             .execute(&mut **tx)
             .await?;
+        }
+        SRS_PARAMS => {
+            if !crate::commands::srs_params::apply_synced(tx, payload, envelope.updated_at).await? {
+                return Ok(ContentOutcome::Skipped);
+            }
         }
         ONLINE_STUDY => {
             let Some((course_id, url, title, start_ms, notes_json, created_at)) =
@@ -962,6 +981,7 @@ pub async fn delete(
                 .execute(&mut **tx)
                 .await?;
         }
+        SRS_PARAMS => crate::commands::srs_params::apply_synced_delete(tx).await?,
         ONLINE_STUDY => {
             sqlx::query("DELETE FROM online_study_videos WHERE id=?")
                 .bind(id)

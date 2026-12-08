@@ -34,6 +34,8 @@ serde_json = "1"
 encoding_rs = "0.8"
 # Pin the pre-1.0 CAS API behind CoursePilot adapters; upgrade only with full golden-test review.
 symplex = "=0.60.1"
+# 复习排期（FSRS-6）和按复习记录训练参数；见 commands/srs_model.rs。
+fsrs = "7.0.0"
 sha2 = "0.10"
 # Anki 牌组里笔记的查重校验和按 SHA-1 算（Anki 自己的定义）。
 sha1 = "0.10"

@@ -19,7 +19,7 @@ use crate::sync::envelope::{SyncEnvelope, SyncOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -1320,56 +1320,83 @@ fn baseline_state(meta_json: &str) -> Option<ScheduleState> {
     })
 }
 
+/// 一条参与折叠的事件：（时刻, 事件 id, 种类, meta_json）。
+pub(crate) type FoldEvent = (i64, String, String, String);
+
+const FOLD_EVENTS_SQL: &str = "SELECT ts, COALESCE(event_id, CAST(id AS TEXT)), kind, meta_json
+     FROM study_events WHERE kind IN ('review', ?)
+     ORDER BY ts, COALESCE(event_id, CAST(id AS TEXT))";
+
+/// 所有复习 / 基线事件按卡分组，组内按（时刻, 事件 id）升序。重算全部卡时用，一次读完。
+pub(crate) async fn fold_events_by_card(
+    tx: &mut Transaction<'_, Sqlite>,
+) -> AppResult<HashMap<String, Vec<FoldEvent>>> {
+    let rows: Vec<FoldEvent> = sqlx::query_as(FOLD_EVENTS_SQL)
+        .bind(BASELINE_KIND)
+        .fetch_all(&mut **tx)
+        .await?;
+    let mut by_card: HashMap<String, Vec<FoldEvent>> = HashMap::new();
+    for row in rows {
+        if let Some(card_id) = card_id_of_meta(&row.3) {
+            by_card.entry(card_id).or_default().push(row);
+        }
+    }
+    Ok(by_card)
+}
+
 /// 折叠：以全序最新的基线为种子（没有则从建卡态起），把其后的复习按
 /// （时刻, 事件 id）升序递推。晚到的中间事件会改写其后每一步——这不是异常，
 /// 是真实交错的正确结果；外在表现只是同步后到期日可能移动。
-pub(crate) async fn fold_schedule(
-    tx: &mut Transaction<'_, Sqlite>,
-    card_id: &str,
+///
+/// `step` 平时就是 `srs::step_review` 配当前参数；只有换算旧版排期时传 FSRS-4.5。
+pub(crate) fn fold_events(
+    events: &[FoldEvent],
     card_created_at: i64,
-) -> AppResult<ScheduleState> {
-    let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
-        "SELECT ts, COALESCE(event_id, CAST(id AS TEXT)), kind, meta_json
-         FROM study_events WHERE kind IN ('review', ?)
-         ORDER BY ts, COALESCE(event_id, CAST(id AS TEXT))",
-    )
-    .bind(BASELINE_KIND)
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let mine: Vec<&(i64, String, String, String)> = rows
-        .iter()
-        .filter(|(_, _, _, meta)| card_id_of_meta(meta).as_deref() == Some(card_id))
-        .collect();
-    let seed_index = mine
+    mut step: impl FnMut(&mut ScheduleState, i64, i64),
+) -> ScheduleState {
+    let seed_index = events
         .iter()
         .rposition(|(_, _, kind, meta)| kind == BASELINE_KIND && baseline_state(meta).is_some());
-
     let mut state = match seed_index {
-        Some(index) => baseline_state(&mine[index].3).expect("checked above"),
+        Some(index) => baseline_state(&events[index].3).expect("checked above"),
         None => ScheduleState::fresh(card_created_at),
     };
-    for (ts, _, kind, meta) in mine
-        .into_iter()
-        .skip(seed_index.map_or(0, |index| index + 1))
-    {
+    for (ts, _, kind, meta) in events.iter().skip(seed_index.map_or(0, |index| index + 1)) {
         if kind != "review" {
             continue;
         }
         let Some((_, rating)) = crate::commands::srs::parse_review_meta(meta) else {
             continue;
         };
-        step_review(&mut state, rating, *ts);
+        step(&mut state, rating, *ts);
     }
-    Ok(state)
+    state
 }
 
-async fn refold_card(
+pub(crate) async fn fold_schedule(
     tx: &mut Transaction<'_, Sqlite>,
     card_id: &str,
     card_created_at: i64,
+) -> AppResult<ScheduleState> {
+    let model = crate::commands::srs::load_model(&mut **tx).await?;
+    let rows: Vec<FoldEvent> = sqlx::query_as(FOLD_EVENTS_SQL)
+        .bind(BASELINE_KIND)
+        .fetch_all(&mut **tx)
+        .await?;
+    let mine: Vec<FoldEvent> = rows
+        .into_iter()
+        .filter(|(_, _, _, meta)| card_id_of_meta(meta).as_deref() == Some(card_id))
+        .collect();
+    Ok(fold_events(&mine, card_created_at, |state, rating, ts| {
+        step_review(&model, state, rating, ts)
+    }))
+}
+
+pub(crate) async fn write_schedule(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    state: &ScheduleState,
 ) -> AppResult<()> {
-    let state = fold_schedule(tx, card_id, card_created_at).await?;
     sqlx::query(
         "INSERT INTO card_schedule(card_id,due_at,ease,interval_days,reps,lapses,last_reviewed,stability,difficulty)
          VALUES (?,?,0,?,?,?,?,?,?)
@@ -1386,6 +1413,71 @@ async fn refold_card(
     .bind(state.last_reviewed)
     .bind(state.stability)
     .bind(state.difficulty)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn refold_card(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    card_created_at: i64,
+) -> AppResult<()> {
+    let state = fold_schedule(tx, card_id, card_created_at).await?;
+    write_schedule(tx, card_id, &state).await
+}
+
+/// 复习参数变了（本机训练、恢复默认、收到对端的参数）：所有有排期的卡按事件重放重算。
+/// 两台设备参数一样、事件一样，重放出来的排期就一样——参数必须跟着事件一起收敛。
+pub(crate) async fn refold_all_cards(tx: &mut Transaction<'_, Sqlite>) -> AppResult<usize> {
+    let model = crate::commands::srs::load_model(&mut **tx).await?;
+    let cards: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.id, c.created_at FROM cards c JOIN card_schedule s ON s.card_id = c.id",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let by_card = fold_events_by_card(tx).await?;
+    let mut changed = 0usize;
+    for (card_id, created_at) in cards {
+        let events = by_card.get(&card_id).map(Vec::as_slice).unwrap_or_default();
+        let state = fold_events(events, created_at, |state, rating, ts| {
+            step_review(&model, state, rating, ts)
+        });
+        write_schedule(tx, &card_id, &state).await?;
+        changed += 1;
+    }
+    Ok(changed)
+}
+
+/// 把一张卡此刻的完整排期钉成一条不可变的基线事件（随事件一同外发）。
+pub(crate) async fn insert_baseline(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    course_id: Option<&str>,
+    video_id: Option<&str>,
+    state: &ScheduleState,
+    now: i64,
+) -> AppResult<()> {
+    let meta = serde_json::json!({
+        "cardId": card_id,
+        "stability": state.stability,
+        "difficulty": state.difficulty,
+        "intervalDays": state.interval_days,
+        "reps": state.reps,
+        "lapses": state.lapses,
+        "lastReviewed": state.last_reviewed,
+        "dueAt": state.due_at,
+    });
+    sqlx::query(
+        "INSERT INTO study_events(kind,course_id,video_id,ts,duration_ms,meta_json,event_id)
+         VALUES (?,?,?,?,0,?,?)",
+    )
+    .bind(BASELINE_KIND)
+    .bind(course_id)
+    .bind(video_id)
+    .bind(now)
+    .bind(meta.to_string())
+    .bind(uuid::Uuid::new_v4().to_string())
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -1437,27 +1529,14 @@ pub async fn ensure_srs_baselines(db: &Db, now: i64) -> AppResult<usize> {
             tx.rollback().await?;
             continue;
         }
-        let meta = serde_json::json!({
-            "cardId": card_id,
-            "stability": current.stability,
-            "difficulty": current.difficulty,
-            "intervalDays": current.interval_days,
-            "reps": current.reps,
-            "lapses": current.lapses,
-            "lastReviewed": current.last_reviewed,
-            "dueAt": current.due_at,
-        });
-        sqlx::query(
-            "INSERT INTO study_events(kind,course_id,video_id,ts,duration_ms,meta_json,event_id)
-             VALUES (?,?,?,?,0,?,?)",
+        insert_baseline(
+            &mut tx,
+            &card_id,
+            course_id.as_deref(),
+            video_id.as_deref(),
+            &current,
+            now,
         )
-        .bind(BASELINE_KIND)
-        .bind(&course_id)
-        .bind(&video_id)
-        .bind(now)
-        .bind(meta.to_string())
-        .bind(uuid::Uuid::new_v4().to_string())
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         emitted += 1;
@@ -2508,10 +2587,11 @@ mod tests {
             .fetch_one(&db_a.pool)
             .await
             .unwrap();
+        let model = crate::commands::srs::SrsModel::default();
         let mut expected = ScheduleState::fresh(created);
-        step_review(&mut expected, 3, 1_000_000);
-        step_review(&mut expected, 1, 150_000_000);
-        step_review(&mut expected, 4, 300_000_000);
+        step_review(&model, &mut expected, 3, 1_000_000);
+        step_review(&model, &mut expected, 1, 150_000_000);
+        step_review(&model, &mut expected, 4, 300_000_000);
 
         type Sched = (f64, f64, i64, i64, i64, Option<i64>, i64);
         let on_a: Sched = sqlx::query_as(
