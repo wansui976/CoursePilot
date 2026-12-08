@@ -47,3 +47,14 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # 部署完成后主动通知 IndexNow（Bing / Yandex 等参与引擎），加快收录
+      - name: Notify IndexNow
+        continue-on-error: true
+        run: |
+          curl -sS --retry 3 --retry-delay 5 -o /tmp/indexnow-response.txt \
+            -w "IndexNow HTTP %{http_code}\n" \
+            -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{"host":"wansui976.github.io","key":"2464202f8a454733b1fbd2540d7a5986","keyLocation":"https://wansui976.github.io/CoursePilot/2464202f8a454733b1fbd2540d7a5986.txt","urlList":["https://wansui976.github.io/CoursePilot/"]}'
+          cat /tmp/indexnow-response.txt

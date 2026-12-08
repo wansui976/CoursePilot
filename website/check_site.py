@@ -88,6 +88,11 @@ for seo_file, expected in [
     if not path.exists() or expected not in path.read_text(encoding="utf-8"):
         raise SystemExit(f"Missing or invalid SEO file: {seo_file}")
 
+indexnow_key = "2464202f8a454733b1fbd2540d7a5986"
+key_file = root / f"{indexnow_key}.txt"
+if not key_file.exists() or key_file.read_text(encoding="utf-8").strip() != indexnow_key:
+    raise SystemExit("Missing or invalid IndexNow key file")
+
 if 'href="#"' in html:
     raise SystemExit("Found placeholder links (href=\"#\")")
 

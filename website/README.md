@@ -66,6 +66,7 @@ python3 website/generate_mock_screenshots.py
 
 - `index.html` 带 canonical、`robots` meta，以及 `SoftwareApplication` / `WebSite` / `FAQPage` 三段 JSON-LD 结构化数据。
 - `robots.txt` 与 `sitemap.xml` 随站点一起发布；部署后在 [Bing Webmaster Tools](https://www.bing.com/webmasters) 提交 sitemap 并请求收录首页。
+- **IndexNow 自动推送**：`2464202f8a454733b1fbd2540d7a5986.txt` 是 IndexNow key 文件（内容即文件名，必须保留）；`.github/workflows/pages.yml` 在每次 Pages 部署成功后 POST `https://api.indexnow.org/indexnow` 推送首页，无需再手动提交。轮换 key 时同步改 key 文件、workflow 里的 `key` / `keyLocation` 和 `check_site.py` 的校验。
 - 页面内容里的标题、H2、常见问题按真实搜索词写（AI 网课学习、课程视频转文字、Bilibili 课程笔记、间隔复习等）。
 
 ## 验证
