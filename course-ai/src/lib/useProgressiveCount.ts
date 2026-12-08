@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useState } from "react";
+import { afterViewTransition } from "@/lib/viewTransition";
 
 export type ProgressiveRange = {
   /** 从头数已经挂上的项数：[0, count)。 */
@@ -18,6 +19,8 @@ export type ProgressiveRange = {
  * - `anchor`（只在开始时读）：要先露出来的那一项。它不在首屏里时，先只挂它前后各约半屏，
  *   从头往下的那一路从 0 开始补——首屏那几张这时不在视野里，不用抢先。
  * - 总数不超过 `initial` 时一次渲染完，和不分批一样。
+ * - 课程库 ⇄ 视频的过渡正在播时先不补（`afterViewTransition`）：每补一批整个网格重排一次，
+ *   正好落在收缩动画里就一顿一顿的。锚点那一段不等，它在过渡回调里就挂好了。
  */
 export function useProgressiveCount(
   total: number,
@@ -42,14 +45,20 @@ export function useProgressiveCount(
 
   useEffect(() => {
     if (count >= total) return;
-    const timer = window.setTimeout(() => {
-      startTransition(() => {
-        setState((previous) =>
-          previous.key === resetKey ? { ...previous, count: previous.count + step } : previous,
-        );
-      });
-    }, 0);
-    return () => window.clearTimeout(timer);
+    let timer = 0;
+    const stopWaiting = afterViewTransition(() => {
+      timer = window.setTimeout(() => {
+        startTransition(() => {
+          setState((previous) =>
+            previous.key === resetKey ? { ...previous, count: previous.count + step } : previous,
+          );
+        });
+      }, 0);
+    });
+    return () => {
+      stopWaiting();
+      window.clearTimeout(timer);
+    };
   }, [count, total, step, resetKey]);
 
   return { count: Math.min(count, total), from: Math.min(current.from, total), to: Math.min(current.to, total) };
