@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { transitionToLibrary, transitionToVideo } from "./viewTransition";
+import { afterViewTransition, transitionToLibrary, transitionToVideo } from "./viewTransition";
 
 function stubMatchMedia(reduce: boolean) {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduce && query.includes("reduce") }));
@@ -136,5 +136,37 @@ describe("viewTransition", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("afterViewTransition：没有过渡马上做；有过渡等它播完，被新过渡接管就接着等；取消了不做", async () => {
+    stubMatchMedia(false);
+    const now = vi.fn();
+    afterViewTransition(now);
+    expect(now).toHaveBeenCalledTimes(1);
+
+    document.body.innerHTML = `<div data-vt-stage=""></div>`;
+    const finishers: Array<() => void> = [];
+    // @ts-expect-error 测试替身
+    document.startViewTransition = () => ({
+      finished: new Promise<void>((resolve) => finishers.push(resolve)),
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    transitionToLibrary(null, vi.fn());
+    const later = vi.fn();
+    const cancelled = vi.fn();
+    afterViewTransition(later);
+    afterViewTransition(cancelled)();
+    // 第一个还没播完又开了一个（快速连续导航）：接着等新的那个。
+    transitionToLibrary(null, vi.fn());
+    await settle();
+    expect(later).not.toHaveBeenCalled();
+    finishers[0]();
+    await settle();
+    expect(later).not.toHaveBeenCalled();
+    finishers[1]();
+    await settle();
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
   });
 });

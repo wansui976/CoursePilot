@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProgressiveItems } from "./ProgressiveItems";
 import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { transitionToLibrary } from "@/lib/viewTransition";
 
 const items = Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 讲`);
 
@@ -142,6 +143,42 @@ describe("ProgressiveItems 占位格与锚点", () => {
     unmount();
     render(<List anchor={80} onRender={onRender} />);
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(items.slice(0, 10));
+  });
+});
+
+describe("ProgressiveItems 遇上课程库 ⇄ 视频的过渡", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    // @ts-expect-error 测试里临时挂上的 API
+    delete document.startViewTransition;
+    document.body.innerHTML = "";
+  });
+
+  it("过渡正在播时先不补（每补一批整个网格重排，收缩动画会一顿一顿的），播完再补齐", async () => {
+    const stage = document.createElement("div");
+    stage.dataset.vtStage = "";
+    document.body.append(stage);
+    let finish!: () => void;
+    // @ts-expect-error 测试替身
+    document.startViewTransition = () => ({ finished: new Promise<void>((resolve) => (finish = resolve)) });
+    transitionToLibrary(null, vi.fn());
+
+    const onRender = vi.fn();
+    render(<List withSlots onRender={onRender} />);
+    // 只往前拨一点：兜底收尾的计时（几秒）不能被一起触发。
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(20);
+      });
+    }
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+
+    finish();
+    await flushBatches();
+    expect(screen.getAllByRole("listitem")).toHaveLength(100);
   });
 });
 
