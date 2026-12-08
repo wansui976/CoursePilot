@@ -55,13 +55,21 @@ pub struct SrsParamsInfo {
 pub enum OptimizeOutcome {
     /// 记录还不够。
     #[serde(rename_all = "camelCase")]
-    NotEnough { available_items: usize, min_items: usize },
+    NotEnough {
+        available_items: usize,
+        min_items: usize,
+    },
     /// 训练出来的不比现在这组准：保留现在的。
     #[serde(rename_all = "camelCase")]
     AlreadyOptimal { rmse: f64 },
     /// 换上了新参数，所有卡已按新参数重排。
     #[serde(rename_all = "camelCase")]
-    Updated { rmse: f64, previous_rmse: f64, review_count: i64, card_count: i64 },
+    Updated {
+        rmse: f64,
+        previous_rmse: f64,
+        review_count: i64,
+        card_count: i64,
+    },
 }
 
 /// 训练集：每张卡的复习按（时刻, 事件 id）排好，第 2..n 次复习各成一条样本
@@ -163,7 +171,8 @@ pub async fn info(db: &Db) -> AppResult<SrsParamsInfo> {
 
 /// 在同一批样本上比两组参数的预测误差（分箱 RMSE）。
 fn evaluate(model: &SrsModel, items: &[FSRSItem]) -> AppResult<(f64, f64)> {
-    let fsrs = FSRS::new(model.params()).map_err(|e| AppError::Other(format!("FSRS 参数无效：{e}")))?;
+    let fsrs =
+        FSRS::new(model.params()).map_err(|e| AppError::Other(format!("FSRS 参数无效：{e}")))?;
     let evaluation = fsrs
         .evaluate(items.to_vec(), |_| true)
         .map_err(|e| AppError::Other(format!("评估复习参数失败：{e}")))?;
@@ -319,9 +328,7 @@ pub async fn apply_synced(
 }
 
 /// 对端恢复了默认参数。
-pub async fn apply_synced_delete(
-    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-) -> AppResult<()> {
+pub async fn apply_synced_delete(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>) -> AppResult<()> {
     let deleted = sqlx::query("DELETE FROM srs_params WHERE id='default'")
         .execute(&mut **tx)
         .await?
@@ -505,12 +512,19 @@ mod tests {
         // 同一天里两次：没有隔过整天的样本不要。
         by_card.insert("a".to_string(), vec![(0, 3), (3_600_000, 3)]);
         // 隔了 2.5 天：算 2 天。
-        by_card.insert("b".to_string(), vec![(0, 3), (DAY_MS * 5 / 2, 4), (DAY_MS * 9, 1)]);
+        by_card.insert(
+            "b".to_string(),
+            vec![(0, 3), (DAY_MS * 5 / 2, 4), (DAY_MS * 9, 1)],
+        );
         let set = training_set(&by_card);
         assert_eq!(set.review_count, 5);
         assert_eq!(set.card_count, 1);
         assert_eq!(set.items.len(), 2);
-        let longest = set.items.iter().max_by_key(|item| item.reviews.len()).unwrap();
+        let longest = set
+            .items
+            .iter()
+            .max_by_key(|item| item.reviews.len())
+            .unwrap();
         let deltas: Vec<f32> = longest.reviews.iter().map(|r| r.delta_t).collect();
         assert_eq!(deltas, vec![0.0, 2.0, 6.0]);
     }
@@ -520,7 +534,9 @@ mod tests {
         let db = fresh_db().await;
         let cards = seed_cards(&db, 2).await;
         review_card(&db, &cards[0], 3, 1_000).await.unwrap();
-        review_card(&db, &cards[0], 3, 1_000 + 3 * DAY_MS).await.unwrap();
+        review_card(&db, &cards[0], 3, 1_000 + 3 * DAY_MS)
+            .await
+            .unwrap();
         let outcome = optimize(&db, 10 * DAY_MS).await.unwrap();
         assert_eq!(
             outcome,
@@ -544,7 +560,13 @@ mod tests {
             let mut t = ts;
             for (step, gap) in [0i64, 1, 3, 8, 20].into_iter().enumerate() {
                 t += gap * DAY_MS;
-                let rating = if (i + step) % 9 == 0 { 1 } else if step % 2 == 0 { 4 } else { 3 };
+                let rating = if (i + step) % 9 == 0 {
+                    1
+                } else if step % 2 == 0 {
+                    4
+                } else {
+                    3
+                };
                 review_card(&db, card, rating, t).await.unwrap();
             }
             ts += 60_000;
@@ -608,7 +630,8 @@ mod tests {
         // 卡 0：按旧算法复习过两次，事件齐全——能重放，换成 FSRS-6 重算。
         // 卡 1：老卡，排期是手写的（早于事件日志），重放不出来——钉成基线、到期日不变。
         // 卡 2：没复习过。
-        let model45 = |state: &mut ScheduleState, rating, ts| legacy45::step_review(state, rating, ts);
+        let model45 =
+            |state: &mut ScheduleState, rating, ts| legacy45::step_review(state, rating, ts);
         let mut old0 = ScheduleState::fresh(0);
         for (rating, ts) in [(3, 1_000i64), (3, 1_000 + 4 * DAY_MS)] {
             model45(&mut old0, rating, ts);
@@ -679,11 +702,15 @@ mod tests {
         let db = fresh_db().await;
         let cards = seed_cards(&db, 1).await;
         review_card(&db, &cards[0], 3, 1_000).await.unwrap();
-        review_card(&db, &cards[0], 3, 1_000 + 2 * DAY_MS).await.unwrap();
+        review_card(&db, &cards[0], 3, 1_000 + 2 * DAY_MS)
+            .await
+            .unwrap();
         let before = schedule(&db, &cards[0]).await;
 
         let mut tx = db.begin_write().await.unwrap();
-        assert!(!apply_synced(&mut tx, &json!({"params": [1, 2, 3]}), 5).await.unwrap());
+        assert!(!apply_synced(&mut tx, &json!({"params": [1, 2, 3]}), 5)
+            .await
+            .unwrap());
         let mut params = fsrs::FSRS6_DEFAULT_PARAMETERS.to_vec();
         params[2] = 9.0; // 首评「良好」记得久得多
         let payload = json!({"params": params, "reviewCount": 300, "trainedAt": 5});

@@ -280,7 +280,10 @@ mod tests {
         for rating in 1..=4 {
             let (stability, difficulty) = model.next_memory(None, rating, 0);
             let expected = f64::from(FSRS6_DEFAULT_PARAMETERS[(rating - 1) as usize]);
-            assert!((stability - expected).abs() < 1e-4, "rating {rating}: {stability}");
+            assert!(
+                (stability - expected).abs() < 1e-4,
+                "rating {rating}: {stability}"
+            );
             assert!((1.0..=10.0).contains(&difficulty));
         }
     }

@@ -7,8 +7,8 @@
 
 use crate::commands::courses::AppState;
 use crate::commands::srs::{
-    concept_for_card, course_occurrences_by_video, load_model, occ_for, step_review,
-    ScheduleState, DAY_MS,
+    concept_for_card, course_occurrences_by_video, load_model, occ_for, step_review, ScheduleState,
+    DAY_MS,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
