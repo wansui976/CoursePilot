@@ -23,7 +23,7 @@ export function CollectionBook({
 }) {
   const { t } = useTranslation();
   const { data: mastery = [] } = useQuery({
-    queryKey: qk.srs.conceptMastery(courseId),
+    queryKey: qk.srs.conceptMastery.course(courseId),
     queryFn: () => ipc.srs.conceptMastery(courseId),
     retry: false,
   });

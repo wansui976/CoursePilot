@@ -771,12 +771,27 @@ export interface MistakeCard {
   streak: number;
 }
 
-/** 一个知识点的掌握情况（收集册）：卡数、复习过的卡数、复习过的卡现在平均还记得多少（0..1）。 */
+/**
+ * 一个知识点的掌握情况和依据（收集册、知识点的「掌握依据」）：卡数、复习过的卡数、
+ * 复习过的卡现在平均还记得多少（0..1）、最近一次复习、还没赢回来的错题、最近一次费曼复述。
+ */
 export interface ConceptMastery {
   concept_id: string;
   cards: number;
   reviewed: number;
   retention: number | null;
+  last_reviewed: number | null;
+  open_mistakes: number;
+  feynman: FeynmanEvidence | null;
+}
+
+/** 最近一次费曼复述：讲到几个要点（共几个）、讲错几处、算不算讲清了、什么时候。 */
+export interface FeynmanEvidence {
+  covered: number;
+  total: number;
+  wrong: number;
+  clear: boolean;
+  at: number;
 }
 
 /** 暂停即板书：两到四行板书，以及读了哪一段字幕。 */

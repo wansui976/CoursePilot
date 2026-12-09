@@ -607,7 +607,21 @@
     "exportingObsidian": "正在导出…",
     "exportObsidianDone": "已写进 Obsidian「{{dir}}」：新建 {{created}} 篇，更新 {{updated}} 篇。",
     "exportObsidianSkipped": "这几篇没写：{{names}}（同名笔记不是 CoursePilot 建的，没有覆盖）",
-    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}"
+    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}",
+    "evidence": {
+      "label": "掌握依据",
+      "none": "还没有依据：复述一遍，或者复习这个知识点的卡，这里会记下来。",
+      "feynman": "复述",
+      "feynmanClear": "讲清了，讲到 {{covered}}/{{total}} 个要点",
+      "feynmanPartial": "讲到 {{covered}}/{{total}} 个要点",
+      "feynmanWrong": "讲错 {{count}} 处",
+      "cards": "复习卡",
+      "cardsReviewed": "{{count}} 张，复习过 {{reviewed}} 张",
+      "recall": "现在平均还记得 {{percent}}%",
+      "lastReviewed": "上次复习 {{when}}",
+      "mistakes": "错题",
+      "openMistakes": "{{count}} 道还没赢回来"
+    }
   },
   "courseChat": {
     "askCourse": "向这门课程提问",
@@ -1650,6 +1664,30 @@
       "generic": "其他支持远程 MCP 的工具（如 Cursor）：填进它的 MCP 配置",
       "resetToken": "重置令牌",
       "resetTokenHint": "旧令牌立即失效，已经配好的工具要换成新的。"
+    },
+    "memory": {
+      "title": "助手记忆",
+      "hint": "助手跨对话记住的、关于你自己的事：学习目标、考试时间、哪里基础弱、喜欢怎么讲。助手觉得值得记时会提一张「记住」的卡片，你点了才会记下；也可以在这里自己写、改、删。每次提问都会带给模型，用来调整讲法。会同步到你的其它设备。",
+      "enable": "回答时参考这些记忆",
+      "empty": "还没有记住什么。在助手里说「记住我在准备 12 月的考研数学」试试。",
+      "new": "记一条",
+      "newTitle": "新记一条",
+      "editTitle": "修改这条记忆",
+      "content": "一句关于你的话",
+      "placeholder": "比如：在准备 12 月的考研数学，线代基础弱，喜欢先看例子再看定义",
+      "save": "保存",
+      "cancel": "取消",
+      "edit": "修改",
+      "editNamed": "修改记忆「{{content}}」",
+      "delete": "删除",
+      "deleteNamed": "删除记忆「{{content}}」",
+      "deleteTitle": "删除这条记忆",
+      "deleteConfirm": "删除「{{content}}」？其它设备上也会一起删掉。",
+      "saved": "已保存",
+      "deleted": "已删除",
+      "byAssistant": "助手记下的 · {{time}}",
+      "byUser": "自己写的 · {{time}}",
+      "count": "{{count}} / {{max}} 条"
     }
   },
   "assistant": {
@@ -1924,7 +1962,9 @@
     "obsidian_update_section": "准备修改 Obsidian 小节",
     "more_tools": "查看更多工具",
     "call_more_tool": "调用更多工具",
-    "recall_vault": "翻我的 Obsidian 笔记"
+    "recall_vault": "翻我的 Obsidian 笔记",
+    "remember": "准备记住",
+    "forget_memory": "准备忘掉一条记忆"
   },
   "assistantActions": {
     "cardTitle": "做成复习卡",
@@ -2005,7 +2045,13 @@
     "diffRemoved": "删除",
     "obsidianUndo": "撤销",
     "obsidianUndoing": "正在撤销…",
-    "obsidianUndone": "· 已撤销，这一节回到了改前的样子"
+    "obsidianUndone": "· 已撤销，这一节回到了改前的样子",
+    "rememberTitle": "记住这件事",
+    "rememberConfirm": "记住",
+    "forgetTitle": "忘掉这条记忆",
+    "forgetConfirm": "忘掉",
+    "memoryPrevious": "原来记的是：{{previous}}",
+    "memoryContext": "关于你 · 可在设置 → 大模型 → 助手记忆里改"
   },
   "import": {
     "title": "导入",

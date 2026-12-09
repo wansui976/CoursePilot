@@ -227,7 +227,9 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
         .collect())
 }
 
-/// 一个知识点的掌握情况（收集册用）：有几张卡、复习过几张、复习过的卡现在平均还记得多少。
+/// 一个知识点的掌握情况和依据（收集册、知识点页的「掌握依据」用）：有几张卡、复习过几张、
+/// 复习过的卡现在平均还记得多少、最近一次复习、还没赢回来的错题、最近一次费曼复述。
+/// 借鉴 DeepTutor：「学会了」要有看得见的依据，而不是一个说不清哪来的百分比。
 #[derive(Debug, Serialize, PartialEq)]
 pub struct ConceptMastery {
     pub concept_id: String,
@@ -235,12 +237,33 @@ pub struct ConceptMastery {
     pub reviewed: i64,
     /// 复习过的卡的平均当前记忆（0..1）；一张都没复习过时为 None。
     pub retention: Option<f64>,
+    /// 这个知识点的卡最近一次复习是什么时候。
+    pub last_reviewed: Option<i64>,
+    /// 答错过、还没连对三次的卡（错题本里的）。
+    pub open_mistakes: i64,
+    /// 最近一次费曼复述。
+    pub feynman: Option<FeynmanEvidence>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct FeynmanEvidence {
+    pub covered: usize,
+    pub total: usize,
+    pub wrong: usize,
+    /// 讲清了（没讲错，讲到了八成要点）。
+    pub clear: bool,
+    pub at: i64,
 }
 
 pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Vec<ConceptMastery>> {
     let by_video = course_occurrences_by_video(db, course_id).await?;
-    let cards: Vec<(Option<String>, Option<i64>, f64, Option<i64>)> = sqlx::query_as(
-        "SELECT c.video_id, c.source_ms, s.stability, s.last_reviewed
+    let open_mistakes: std::collections::HashSet<String> = mistake_cards(db, Some(course_id))
+        .await?
+        .into_iter()
+        .map(|card| card.card_id)
+        .collect();
+    let cards: Vec<(String, Option<String>, Option<i64>, f64, Option<i64>)> = sqlx::query_as(
+        "SELECT c.id, c.video_id, c.source_ms, s.stability, s.last_reviewed
          FROM cards c JOIN card_schedule s ON s.card_id = c.id
          LEFT JOIN videos v ON v.id = c.video_id
          WHERE COALESCE(v.course_id, c.course_id) = ?
@@ -250,28 +273,60 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
     .fetch_all(&db.pool)
     .await?;
     let model = load_model(&db.pool).await?;
-    // concept → (卡数, 复习过的卡数, 复习过的卡的记忆之和)
-    let mut tally: HashMap<String, (i64, i64, f64)> = HashMap::new();
-    for (video_id, source_ms, stability, last_reviewed) in cards {
+    #[derive(Default)]
+    struct Tally {
+        cards: i64,
+        reviewed: i64,
+        recall_sum: f64,
+        last_reviewed: Option<i64>,
+        open_mistakes: i64,
+    }
+    let mut tally: HashMap<String, Tally> = HashMap::new();
+    for (card_id, video_id, source_ms, stability, last_reviewed) in cards {
         let occ = occ_for(&by_video, video_id.as_deref());
         let Some(concept_id) = concept_for_card(source_ms, occ) else {
             continue;
         };
         let entry = tally.entry(concept_id).or_default();
-        entry.0 += 1;
+        entry.cards += 1;
+        if open_mistakes.contains(&card_id) {
+            entry.open_mistakes += 1;
+        }
         if let Some(last) = last_reviewed {
             let days = (now - last) as f64 / DAY_MS as f64;
-            entry.1 += 1;
-            entry.2 += model.retrievability(days, stability);
+            entry.reviewed += 1;
+            entry.recall_sum += model.retrievability(days, stability);
+            entry.last_reviewed = entry.last_reviewed.max(Some(last));
         }
+    }
+    let mut feynman: HashMap<String, FeynmanEvidence> =
+        crate::pipeline::feynman::latest_for_course(db, course_id)
+            .await?
+            .into_iter()
+            .map(|(concept_id, result, at)| {
+                let evidence = FeynmanEvidence {
+                    covered: result.covered.len(),
+                    total: result.covered.len() + result.missed.len(),
+                    wrong: result.wrong.len(),
+                    clear: crate::pipeline::feynman::clearly_explained(&result),
+                    at,
+                };
+                (concept_id, evidence)
+            })
+            .collect();
+    for concept_id in feynman.keys() {
+        tally.entry(concept_id.clone()).or_default();
     }
     let mut out: Vec<ConceptMastery> = tally
         .into_iter()
-        .map(|(concept_id, (cards, reviewed, sum))| ConceptMastery {
+        .map(|(concept_id, tally)| ConceptMastery {
+            feynman: feynman.remove(&concept_id),
             concept_id,
-            cards,
-            reviewed,
-            retention: (reviewed > 0).then(|| sum / reviewed as f64),
+            cards: tally.cards,
+            reviewed: tally.reviewed,
+            retention: (tally.reviewed > 0).then(|| tally.recall_sum / tally.reviewed as f64),
+            last_reviewed: tally.last_reviewed,
+            open_mistakes: tally.open_mistakes,
         })
         .collect();
     out.sort_by(|a, b| a.concept_id.cmp(&b.concept_id));
@@ -441,6 +496,75 @@ mod tests {
             .await
             .unwrap();
         assert!(later[0].retention.unwrap() < 0.9, "一个月不复习就褪色");
+    }
+
+    #[tokio::test]
+    async fn mastery_shows_its_evidence_mistakes_last_review_and_feynman() {
+        let db = fresh_db().await;
+        let vid = seed_video_with_quiz(&db).await;
+        let course_id: String = sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        for (id, name) in [("k1", "梯度"), ("k2", "链式法则")] {
+            sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES (?,?,?,0)")
+                .bind(id)
+                .bind(&course_id)
+                .bind(name)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO concept_occurrences(concept_id,video_id,start_ms) VALUES ('k1',?,1000)",
+        )
+        .bind(&vid)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let now = chrono::Utc::now().timestamp_millis();
+        review_card(&db, &quiz_card_id(&vid, "Q1"), 3, now)
+            .await
+            .unwrap();
+        review_card(&db, &quiz_card_id(&vid, "Q2"), 1, now + 5)
+            .await
+            .unwrap();
+        // k2 没有卡，只复述过：讲到 1/3、讲错一处，不算讲清。
+        let result = serde_json::json!({
+            "covered":[{"point":"a","quote":"a"}],
+            "missed":[{"point":"b"},{"point":"c"}],
+            "wrong":[{"quote":"x","correction":"y"}],
+            "comment":"再想想"
+        });
+        sqlx::query(
+            "INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,created_at)
+             VALUES('a1','concept:k2','讲了一遍',?,42)",
+        )
+        .bind(result.to_string())
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        let mastery = concept_mastery(&db, &course_id, now + 10).await.unwrap();
+        assert_eq!(mastery.len(), 2);
+        let k1 = &mastery[0];
+        assert_eq!(k1.concept_id, "k1");
+        assert_eq!((k1.cards, k1.reviewed, k1.open_mistakes), (2, 2, 1));
+        assert_eq!(k1.last_reviewed, Some(now + 5));
+        assert!(k1.feynman.is_none());
+        let k2 = &mastery[1];
+        assert_eq!((k2.cards, k2.reviewed, k2.retention), (0, 0, None));
+        assert_eq!(
+            k2.feynman,
+            Some(FeynmanEvidence {
+                covered: 1,
+                total: 3,
+                wrong: 1,
+                clear: false,
+                at: 42
+            })
+        );
     }
 
     #[test]

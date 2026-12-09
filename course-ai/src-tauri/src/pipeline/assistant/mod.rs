@@ -122,6 +122,16 @@ pub enum AssistantAction {
         /// 太长时截断：只为让人看清改了什么，写入不依赖它（版本靠 base_hash）。
         previous: Option<String>,
     },
+    /// 提案：记住一句关于用户的话（或改掉已有的一条）。后端不写库，用户点了才存。
+    ProposeRemember {
+        content: String,
+        /// 要改的那条的 id；新记一条时为 None。
+        replaces: Option<String>,
+        /// 被改的那条原来写的什么，确认卡上画「改前 / 改后」。
+        previous: Option<String>,
+    },
+    /// 提案：忘掉一条记忆。
+    ProposeForget { id: String, content: String },
 }
 
 /// 允许助手改动的设置，以及每项的取值约束。
@@ -352,6 +362,13 @@ impl<'a> AssistantTools<'a> {
                 "obsidian:{path}:{}",
                 heading.as_deref().unwrap_or_default()
             )),
+            AssistantAction::ProposeRemember {
+                replaces: Some(id), ..
+            }
+            | AssistantAction::ProposeForget { id, .. } => Some(format!("memory:{id}")),
+            AssistantAction::ProposeRemember { content, .. } => {
+                Some(format!("memory-new:{content}"))
+            }
             AssistantAction::OpenVideo { .. }
             | AssistantAction::SeekTo { .. }
             | AssistantAction::SetTheme { .. }
@@ -1169,6 +1186,16 @@ impl AssistantTools<'_> {
                 self.create_card(&args).await
             }
 
+            "remember" => {
+                let args: RememberArgs = parse_arguments(call)?;
+                self.remember(&args).await
+            }
+
+            "forget_memory" => {
+                let args: ForgetMemoryArgs = parse_arguments(call)?;
+                self.forget_memory(&args).await
+            }
+
             MORE_TOOLS => {
                 let args: MoreToolsArgs = parse_arguments(call)?;
                 describe_group(args.group.as_deref())
@@ -1933,6 +1960,77 @@ impl AssistantTools<'_> {
         })?;
         Ok(ToolOutcome::ok(
             "已生成复习卡提案。用户确认后才会加进复习，工具本身没有写库。",
+        ))
+    }
+
+    async fn remember(&self, args: &RememberArgs) -> Result<ToolOutcome, ToolOutcome> {
+        use crate::commands::assistant_memory as memory;
+        if !memory::is_enabled(self.db)
+            .await
+            .map_err(ToolOutcome::failed)?
+        {
+            return Err(ToolOutcome::failed(
+                "用户在设置里关掉了助手记忆，不能记。需要的话请用户到「设置 → 大模型 → 助手记忆」打开",
+            ));
+        }
+        let content = memory::clean_content(&args.content)
+            .map_err(|error| ToolOutcome::failed(error.to_string()))?;
+        let replaced = match args.replaces.as_deref().filter(|id| !id.trim().is_empty()) {
+            Some(handle) => Some(
+                memory::find_by_handle(self.db, handle)
+                    .await
+                    .map_err(ToolOutcome::failed)?
+                    .ok_or_else(|| {
+                        ToolOutcome::failed(format!(
+                            "没有编号为 {handle} 的记忆；编号见上下文里「关于这位用户」那段"
+                        ))
+                    })?,
+            ),
+            None => None,
+        };
+        if replaced.as_ref().is_some_and(|old| old.content == content) {
+            return Ok(ToolOutcome::ok("这条本来就是这么记的，不用改。"));
+        }
+        if replaced.is_none() {
+            let memories = memory::list_memories(self.db)
+                .await
+                .map_err(ToolOutcome::failed)?;
+            if memories.iter().any(|old| old.content == content) {
+                return Ok(ToolOutcome::ok("这条已经记着了。"));
+            }
+            if memories.len() as i64 >= memory::MAX_MEMORIES {
+                return Err(ToolOutcome::failed(format!(
+                    "已经记了 {} 条，满了。先用 forget_memory 提议删掉过时的，或请用户到设置里整理",
+                    memory::MAX_MEMORIES
+                )));
+            }
+        }
+        self.record(AssistantAction::ProposeRemember {
+            content,
+            replaces: replaced.as_ref().map(|old| old.id.clone()),
+            previous: replaced.map(|old| old.content),
+        })?;
+        Ok(ToolOutcome::ok(
+            "已生成「记住」的确认卡。用户点了才会记下，工具本身没有写库。",
+        ))
+    }
+
+    async fn forget_memory(&self, args: &ForgetMemoryArgs) -> Result<ToolOutcome, ToolOutcome> {
+        let memory = crate::commands::assistant_memory::find_by_handle(self.db, &args.id)
+            .await
+            .map_err(ToolOutcome::failed)?
+            .ok_or_else(|| {
+                ToolOutcome::failed(format!(
+                    "没有编号为 {} 的记忆；编号见上下文里「关于这位用户」那段",
+                    args.id
+                ))
+            })?;
+        self.record(AssistantAction::ProposeForget {
+            id: memory.id,
+            content: memory.content,
+        })?;
+        Ok(ToolOutcome::ok(
+            "已生成「忘掉」的确认卡。用户点了才会删，工具本身没有写库。",
         ))
     }
 

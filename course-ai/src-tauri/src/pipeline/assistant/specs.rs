@@ -53,6 +53,18 @@ pub(super) struct VideoMaterialArgs {
 }
 
 #[derive(Deserialize)]
+pub(super) struct RememberArgs {
+    pub(super) content: String,
+    #[serde(default)]
+    pub(super) replaces: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct ForgetMemoryArgs {
+    pub(super) id: String,
+}
+
+#[derive(Deserialize)]
 pub(super) struct CreateCardArgs {
     pub(super) front: String,
     pub(super) back: String,
@@ -273,7 +285,9 @@ impl AssistantAction {
             | Self::ProposeRenameCourse { .. }
             | Self::ProposeCreateNote { .. }
             | Self::ProposeCreateCard { .. }
-            | Self::ProposeObsidianEdit { .. } => ToolEffect::MutationProposal,
+            | Self::ProposeObsidianEdit { .. }
+            | Self::ProposeRemember { .. }
+            | Self::ProposeForget { .. } => ToolEffect::MutationProposal,
         }
     }
 }
@@ -315,6 +329,8 @@ pub(super) const TOOL_POLICIES: &[ToolPolicy] = &[
     policy("list_clips", ToolEffect::ReadOnly),
     policy("list_online_notes", ToolEffect::ReadOnly),
     policy("create_card", ToolEffect::MutationProposal),
+    policy("remember", ToolEffect::MutationProposal),
+    policy("forget_memory", ToolEffect::MutationProposal),
     policy("get_video_comments", ToolEffect::ReadOnly),
     policy("obsidian_search", ToolEffect::ReadOnly),
     policy("obsidian_read", ToolEffect::ReadOnly),
@@ -740,6 +756,29 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
             ),
         },
         ToolSpec {
+            name: "remember".into(),
+            description: "记住一句关于用户本人、以后每次提问都用得上的话（学习目标、考试时间、基础和薄弱处、\
+                 喜欢的讲法）。**会生成确认卡，用户点了才记下。** content 用第三人称写成一句陈述，\
+                 如「在准备 12 月的考研数学，线代基础弱」；只记用户自己说的，别记你的推测；\
+                 临时的、只对这一问有用的不记；密码、证件号、病情这类敏感信息不记。\
+                 已有的某条过时了就给 replaces（那条的编号，见上下文里「关于这位用户」那段），换成新的说法。"
+                .into(),
+            parameters: object(
+                json!({
+                    "content": {"type": "string"},
+                    "replaces": {"type": "string"}
+                }),
+                &["content"],
+            ),
+        },
+        ToolSpec {
+            name: "forget_memory".into(),
+            description: "忘掉一条记忆（用户说「别记着这个了」或那条已经不对了）。\
+                 **会生成确认卡，用户点了才删。** id 是上下文里「关于这位用户」那段方括号里的编号。"
+                .into(),
+            parameters: object(json!({"id": {"type": "string"}}), &["id"]),
+        },
+        ToolSpec {
             name: "get_video_comments".into(),
             description: "读取某个 B 站视频的评论区（全部根评论和楼中楼回复，含点赞数）。\
                  给 video_id 时读该视频；不提供时读当前正在看的视频。\
@@ -875,6 +914,14 @@ pub(super) const TOOL_GROUPS: &[ToolGroup] = &[
             ("list_clips", "用户自己摘下的片段和备注"),
             ("list_online_notes", "B 站在线学习里存的视频和带时间的笔记"),
             ("create_card", "把知识点做成复习卡（确认卡）"),
+        ],
+    },
+    ToolGroup {
+        id: "memory",
+        title: "关于用户的记忆",
+        tools: &[
+            ("remember", "记住一句关于用户、以后都用得上的话（确认卡）"),
+            ("forget_memory", "忘掉一条记忆（确认卡）"),
         ],
     },
     ToolGroup {

@@ -179,6 +179,7 @@ export function ReviewSession({
         queryClient.invalidateQueries({ queryKey: qk.weakConcepts() }),
         queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] }),
         queryClient.invalidateQueries({ queryKey: qk.srs.cardBox() }),
+        queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() }),
       ]);
       // 不论评几分都往右甩：放到「做完的那摞」上。等级只看按钮，不看方向。
       haptic(rating === 1 ? "warning" : "tick");

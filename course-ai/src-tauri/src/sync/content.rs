@@ -71,6 +71,9 @@ pub const COURSE_COVER: &str = "CourseCover";
 /// 用户在助手里定义的技能（名字 + 指令），按技能一条，整条后写胜。不挂在课程或视频下面。
 pub const ASSISTANT_SKILL: &str = "AssistantSkill";
 
+/// 助手的长期记忆（关于用户的一句话），按条整条后写胜（见 `commands/assistant_memory.rs`）。
+pub const ASSISTANT_MEMORY: &str = "AssistantMemory";
+
 /// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
 /// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
 pub const SRS_PARAMS: &str = "SrsParams";
@@ -99,6 +102,7 @@ pub fn is_content(record_type: &str) -> bool {
     record_type == COURSE_KNOWLEDGE
         || record_type == COURSE_COVER
         || record_type == ASSISTANT_SKILL
+        || record_type == ASSISTANT_MEMORY
         || record_type == ONLINE_STUDY
         || record_type == SRS_PARAMS
         || record_type == TRANSLATION_GLOSSARY
@@ -121,6 +125,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     ("CourseKnowledge", "concepts", "course_id"),
     ("CourseKnowledge", "course_knowledge_overviews", "course_id"),
     (ASSISTANT_SKILL, "assistant_skills", "id"),
+    (ASSISTANT_MEMORY, "assistant_memories", "id"),
     (ONLINE_STUDY, "online_study_videos", "id"),
     (SRS_PARAMS, "srs_params", "id"),
     (
@@ -413,6 +418,18 @@ pub async fn payload(
             };
             json!({"skillID": id, "name": name, "instruction": instruction, "createdAt": created_at})
         }
+        ASSISTANT_MEMORY => {
+            let row: Option<(String, String, i64)> = sqlx::query_as(
+                "SELECT content, origin, created_at FROM assistant_memories WHERE id=?",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some((content, origin, created_at)) = row else {
+                return Ok(None);
+            };
+            json!({"memoryID": id, "content": content, "origin": origin, "createdAt": created_at})
+        }
         ONLINE_STUDY => {
             let row: Option<(String, String, String, Option<i64>, String, i64)> = sqlx::query_as(
                 "SELECT course_id, url, title, start_ms, notes_json, created_at FROM online_study_videos WHERE id=?",
@@ -585,7 +602,7 @@ pub async fn save(
     let owner_ready = match envelope.record_type.as_str() {
         COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
         // 技能不挂在任何东西下面，随到随落。
-        ASSISTANT_SKILL => true,
+        ASSISTANT_SKILL | ASSISTANT_MEMORY => true,
         // 参数也不挂在任何东西下面。
         SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
@@ -740,6 +757,25 @@ pub async fn save(
             .bind(id)
             .bind(&name)
             .bind(&instruction)
+            .bind(created_at)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
+        }
+        ASSISTANT_MEMORY => {
+            let Some((content, origin, created_at)) =
+                crate::commands::assistant_memory::validate_synced(payload)
+            else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO assistant_memories(id,content,origin,created_at,updated_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(id) DO UPDATE SET content=excluded.content, origin=excluded.origin,
+                   created_at=excluded.created_at, updated_at=excluded.updated_at",
+            )
+            .bind(id)
+            .bind(&content)
+            .bind(origin)
             .bind(created_at)
             .bind(envelope.updated_at)
             .execute(&mut **tx)
@@ -1018,6 +1054,12 @@ pub async fn delete(
         }
         ASSISTANT_SKILL => {
             sqlx::query("DELETE FROM assistant_skills WHERE id=?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+        ASSISTANT_MEMORY => {
+            sqlx::query("DELETE FROM assistant_memories WHERE id=?")
                 .bind(id)
                 .execute(&mut **tx)
                 .await?;

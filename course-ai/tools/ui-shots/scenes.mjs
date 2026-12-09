@@ -1142,6 +1142,9 @@ export const scenes = [
       await shot();
       await page.getByRole("button", { name: /梯度下降/ }).first().click();
       await shot("open");
+      // 展开的知识点下面的「掌握依据」：复述、复习卡、错题。
+      await page.getByText("掌握依据").first().scrollIntoViewIfNeeded();
+      await shot("evidence");
     },
   },
   {
@@ -1237,6 +1240,21 @@ export const scenes = [
         }
       });
       await shot("bottom");
+    },
+  },
+  {
+    // 助手记忆：设置 → 大模型 → 助手记忆，两条记忆（助手提议的、自己写的），再改其中一条。
+    name: "settings-memory",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "大模型" }).first().click();
+      const heading = page.getByRole("heading", { name: "助手记忆" });
+      await heading.waitFor();
+      await heading.scrollIntoViewIfNeeded();
+      await shot();
+      await page.getByRole("button", { name: /^修改记忆/ }).first().click();
+      await shot("edit");
     },
   },
   {

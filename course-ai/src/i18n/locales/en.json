@@ -609,7 +609,24 @@
     "exportingObsidian": "Exporting…",
     "exportObsidianDone": "Written to Obsidian “{{dir}}”: {{created}} created, {{updated}} updated.",
     "exportObsidianSkipped": "Skipped: {{names}} (a note with that name wasn't made by CoursePilot, so it was left alone)",
-    "exportObsidianFailed": "Couldn't export to Obsidian: {{error}}"
+    "exportObsidianFailed": "Couldn't export to Obsidian: {{error}}",
+    "evidence": {
+      "label": "Evidence",
+      "none": "Nothing yet. Explain it in your own words or review its cards, and it will show up here.",
+      "feynman": "Explained",
+      "feynmanClear": "clearly, {{covered}}/{{total}} points",
+      "feynmanPartial": "{{covered}}/{{total}} points",
+      "feynmanWrong_one": "{{count}} mistake",
+      "feynmanWrong_other": "{{count}} mistakes",
+      "cards": "Cards",
+      "cardsReviewed_one": "{{count}} card, {{reviewed}} reviewed",
+      "cardsReviewed_other": "{{count}} cards, {{reviewed}} reviewed",
+      "recall": "{{percent}}% recall now",
+      "lastReviewed": "last reviewed {{when}}",
+      "mistakes": "Mistakes",
+      "openMistakes_one": "{{count}} not yet won back",
+      "openMistakes_other": "{{count}} not yet won back"
+    }
   },
   "courseChat": {
     "askCourse": "Ask about this course",
@@ -1658,6 +1675,30 @@
       "generic": "Other tools with remote MCP support (e.g. Cursor): add to their MCP config",
       "resetToken": "Reset token",
       "resetTokenHint": "The old token stops working at once; update tools that use it."
+    },
+    "memory": {
+      "title": "Assistant memory",
+      "hint": "Things the assistant remembers about you across conversations: your goals, exam dates, weak spots, how you like things explained. When something seems worth keeping, the assistant offers a \"Remember\" card and it's saved only if you confirm; you can also add, edit and delete entries here. They're sent with every question to tailor answers, and sync to your other devices.",
+      "enable": "Use these when answering",
+      "empty": "Nothing remembered yet. Try telling the assistant \"Remember that I'm preparing for the December math exam\".",
+      "new": "Add a memory",
+      "newTitle": "New memory",
+      "editTitle": "Edit memory",
+      "content": "One sentence about you",
+      "placeholder": "e.g. Preparing for the December math exam; weak in linear algebra; likes examples before definitions",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "editNamed": "Edit memory \"{{content}}\"",
+      "delete": "Delete",
+      "deleteNamed": "Delete memory \"{{content}}\"",
+      "deleteTitle": "Delete this memory",
+      "deleteConfirm": "Delete \"{{content}}\"? It will be deleted on your other devices too.",
+      "saved": "Saved",
+      "deleted": "Deleted",
+      "byAssistant": "Remembered by the assistant · {{time}}",
+      "byUser": "Written by you · {{time}}",
+      "count": "{{count}} / {{max}}"
     }
   },
   "assistant": {
@@ -1933,7 +1974,9 @@
     "obsidian_update_section": "Prepare Obsidian section edit",
     "more_tools": "Look up more tools",
     "call_more_tool": "Use a catalog tool",
-    "recall_vault": "Check my Obsidian notes"
+    "recall_vault": "Check my Obsidian notes",
+    "remember": "Prepare to remember",
+    "forget_memory": "Prepare to forget a memory"
   },
   "assistantActions": {
     "cardTitle": "Make a review card",
@@ -2014,7 +2057,13 @@
     "diffRemoved": "removed",
     "obsidianUndo": "Undo",
     "obsidianUndoing": "Undoing…",
-    "obsidianUndone": "· Undone — the section is back as it was"
+    "obsidianUndone": "· Undone — the section is back as it was",
+    "rememberTitle": "Remember this",
+    "rememberConfirm": "Remember",
+    "forgetTitle": "Forget this memory",
+    "forgetConfirm": "Forget",
+    "memoryPrevious": "Was: {{previous}}",
+    "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
     "title": "Import",

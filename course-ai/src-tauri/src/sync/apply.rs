@@ -1812,6 +1812,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn assistant_memories_sync_edits_and_deletes_without_echo() {
+        use crate::commands::assistant_memory::{
+            delete_memory, list_memories, save_memory, MemoryOrigin,
+        };
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+
+        let memory = save_memory(&db_b, None, "在准备考研数学", MemoryOrigin::Assistant)
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a.len(), 1);
+        assert_eq!(
+            (
+                on_a[0].id.as_str(),
+                on_a[0].content.as_str(),
+                on_a[0].origin
+            ),
+            (
+                memory.id.as_str(),
+                "在准备考研数学",
+                MemoryOrigin::Assistant
+            )
+        );
+        assert_eq!(on_a[0].created_at, memory.created_at);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的记忆不得回声外发");
+
+        save_memory(
+            &db_a,
+            Some(&memory.id),
+            "在准备 12 月的考研数学",
+            MemoryOrigin::User,
+        )
+        .await
+        .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        let on_b = list_memories(&db_b).await.unwrap();
+        assert_eq!(on_b[0].content, "在准备 12 月的考研数学");
+        assert_eq!(on_b[0].origin, MemoryOrigin::User);
+
+        delete_memory(&db_b, &memory.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list_memories(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn translation_glossaries_sync_per_course_and_language() {
         use crate::pipeline::glossary::{load, save_terms, GlossaryTerm, TermOrigin};
         let (db_b, _dir_b, incoming_b) = device().await;

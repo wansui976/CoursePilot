@@ -1,0 +1,55 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import "@/i18n";
+import { ConceptEvidence } from "./ConceptEvidence";
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 9, 12);
+
+describe("ConceptEvidence", () => {
+  it("says how to build evidence when there is none", () => {
+    render(<ConceptEvidence mastery={undefined} now={NOW} />);
+    expect(screen.getByText(/还没有依据/)).toBeTruthy();
+  });
+
+  it("lists the latest explanation, card recall and open mistakes as plain facts", () => {
+    render(
+      <ConceptEvidence
+        now={NOW}
+        mastery={{
+          concept_id: "k",
+          cards: 3,
+          reviewed: 2,
+          retention: 0.864,
+          last_reviewed: NOW - 2 * DAY,
+          open_mistakes: 1,
+          feynman: { covered: 3, total: 4, wrong: 1, clear: false, at: NOW - 3 * DAY },
+        }}
+      />,
+    );
+    expect(screen.getByText("讲到 3/4 个要点 · 讲错 1 处 · 3 天前")).toBeTruthy();
+    expect(
+      screen.getByText("3 张，复习过 2 张 · 现在平均还记得 86% · 上次复习 2 天前"),
+    ).toBeTruthy();
+    expect(screen.getByText("1 道还没赢回来")).toBeTruthy();
+  });
+
+  it("leaves out the cards row when the concept only has an explanation", () => {
+    render(
+      <ConceptEvidence
+        now={NOW}
+        mastery={{
+          concept_id: "k",
+          cards: 0,
+          reviewed: 0,
+          retention: null,
+          last_reviewed: null,
+          open_mistakes: 0,
+          feynman: { covered: 4, total: 4, wrong: 0, clear: true, at: NOW - 60_000 },
+        }}
+      />,
+    );
+    expect(screen.getByText(/讲清了，讲到 4\/4 个要点/)).toBeTruthy();
+    expect(screen.queryByText("复习卡")).toBeNull();
+  });
+});

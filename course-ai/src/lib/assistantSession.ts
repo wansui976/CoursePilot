@@ -50,6 +50,8 @@ type CheckpointAction = Exclude<
   | { kind: "set_theme" }
   | { kind: "propose_create_note" }
   | { kind: "propose_create_card" }
+  | { kind: "propose_remember" }
+  | { kind: "propose_forget" }
   | { kind: "propose_obsidian_edit" }
 >;
 export type AssistantCheckpointActionKind = CheckpointAction["kind"];

@@ -25,6 +25,7 @@ import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
 import { StudySection } from "./sections/StudySection";
 import { SkillsSection } from "./sections/SkillsSection";
+import { MemorySection } from "./sections/MemorySection";
 
 type PendingSettingsExit =
   | { kind: "category"; category: SettingsCategory | null }
@@ -264,6 +265,7 @@ export function SettingsPanel({
               )}
               {activeCategory === "llm" && <AutoGenerateSection />}
               {activeCategory === "llm" && <SkillsSection />}
+              {activeCategory === "llm" && <MemorySection />}
               {activeCategory === "llm" && <AiUsageSection />}
               {activeCategory === "prompts" && <PromptsSection />}
               {activeCategory === "llm" && <McpGroup />}

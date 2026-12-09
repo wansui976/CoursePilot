@@ -417,7 +417,7 @@ pub async fn attempts(db: &Db, topic_key: &str, limit: i64) -> AppResult<Vec<Fey
 }
 
 /// 一次复述算不算「已经能讲清」：没讲错，且讲到了至少八成要点。
-fn clearly_explained(result: &FeynmanResult) -> bool {
+pub fn clearly_explained(result: &FeynmanResult) -> bool {
     let total = result.covered.len() + result.missed.len();
     total > 0 && result.wrong.is_empty() && result.covered.len() * 5 >= total * 4
 }
@@ -433,6 +433,33 @@ pub async fn mastered_keys(db: &Db, keys: &[String]) -> AppResult<Vec<String>> {
         }
     }
     Ok(mastered)
+}
+
+/// 一门课里每个知识点最近一次复述：（知识点 id, 结果, 什么时候）。知识点页的「掌握依据」用。
+pub async fn latest_for_course(
+    db: &Db,
+    course_id: &str,
+) -> AppResult<Vec<(String, FeynmanResult, i64)>> {
+    let rows: Vec<(String, Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT c.id,
+                (SELECT a.result_json FROM feynman_attempts a
+                 WHERE a.topic_key = 'concept:' || c.id
+                 ORDER BY a.created_at DESC, a.id DESC LIMIT 1),
+                (SELECT a.created_at FROM feynman_attempts a
+                 WHERE a.topic_key = 'concept:' || c.id
+                 ORDER BY a.created_at DESC, a.id DESC LIMIT 1)
+         FROM concepts c WHERE c.course_id = ?",
+    )
+    .bind(course_id)
+    .fetch_all(&db.pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, json, at)| {
+            let result = serde_json::from_str::<FeynmanResult>(json.as_deref()?).ok()?;
+            Some((id, result, at?))
+        })
+        .collect())
 }
 
 /// 学习仪表盘的「已能讲清」汇总：所有未删除课程里的知识点，以及其中已讲清的个数。

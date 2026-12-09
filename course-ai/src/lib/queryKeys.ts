@@ -14,6 +14,7 @@ export const qk = {
   courseCovers: () => ["course-covers"] as const,
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
+  assistantMemories: () => ["assistant-memories"] as const,
   weather: (latitude: number, longitude: number) => ["weather", latitude, longitude] as const,
   noteAnnotations: (videoId: string) => ["note-annotations", videoId] as const,
   /** 进度条直尺上的铅笔记号：单独一份笔记读数，每次笔记存好就重读，不去碰笔记面板自己的缓存。 */
@@ -81,7 +82,10 @@ export const qk = {
     cardBox: () => ["srs-card-box"] as const,
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
-    conceptMastery: (courseId: string) => ["srs-concept-mastery", courseId] as const,
+    conceptMastery: {
+      all: () => ["srs-concept-mastery"] as const,
+      course: (courseId: string) => ["srs-concept-mastery", courseId] as const,
+    },
     conceptDue: {
       all: () => ["srs-concept-due"] as const,
       course: (courseId: string) => ["srs-concept-due", courseId] as const,

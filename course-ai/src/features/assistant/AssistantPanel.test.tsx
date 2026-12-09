@@ -35,7 +35,12 @@ import type {
 const { confirmMock, mockIpc, platformMock } = vi.hoisted(() => ({
   confirmMock: vi.fn(),
   mockIpc: {
-    assistant: { ask: vi.fn(), cancel: vi.fn(), skills: { list: vi.fn(async () => [] as unknown[]) } },
+    assistant: {
+      ask: vi.fn(),
+      cancel: vi.fn(),
+      skills: { list: vi.fn(async () => [] as unknown[]) },
+      memories: { save: vi.fn(), remove: vi.fn() },
+    },
     videos: { list: vi.fn(), updateTitle: vi.fn(), delete: vi.fn() },
     courses: { list: vi.fn(), create: vi.fn(), rename: vi.fn() },
     settings: { set: vi.fn(), get: vi.fn() },
@@ -1983,6 +1988,36 @@ describe("AssistantPanel", () => {
         "在谷底两侧来回震荡，甚至发散",
         430_000,
       ),
+    );
+  });
+
+  it("记住 / 改一条记忆都先给确认卡，点了才存", async () => {
+    mockIpc.assistant.memories.save.mockResolvedValueOnce({});
+    mockIpc.assistant.ask.mockResolvedValueOnce(
+      reply({
+        actions: [
+          {
+            kind: "propose_remember",
+            content: "在准备 12 月的考研数学",
+            replaces: "m-1",
+            previous: "在准备考研",
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    await ask("记住我考的是 12 月那场");
+
+    expect(await screen.findByText("在准备 12 月的考研数学")).toBeInTheDocument();
+    expect(screen.getByText("原来记的是：在准备考研")).toBeInTheDocument();
+    expect(mockIpc.assistant.memories.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "记住" }));
+    await waitFor(() =>
+      expect(mockIpc.assistant.memories.save).toHaveBeenCalledWith({
+        id: "m-1",
+        content: "在准备 12 月的考研数学",
+        origin: "assistant",
+      }),
     );
   });
 

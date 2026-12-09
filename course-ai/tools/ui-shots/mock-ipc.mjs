@@ -7,6 +7,16 @@
  * 不能引用模块作用域里的任何东西。未处理的命令记在 window.__unknownCmds。
  */
 export function installMockIpc({ theme, safeArea }) {
+  function readShotMemories() {
+    const saved = localStorage.getItem("__shot-memory-data");
+    if (saved) return JSON.parse(saved);
+    const day = 86_400_000;
+    return [
+      { id: "m1", content: "在准备 12 月的考研数学，线性代数基础弱", origin: "assistant", createdAt: Date.now() - 6 * day, updatedAt: Date.now() - 6 * day },
+      { id: "m2", content: "喜欢先看直观的例子，再看严格定义", origin: "user", createdAt: Date.now() - day, updatedAt: Date.now() - day },
+    ];
+  }
+
   function readShotSkills() {
     const saved = localStorage.getItem("__shot-skills-data");
     if (saved) return JSON.parse(saved);
@@ -376,6 +386,27 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     // 助手：回放一条完整回答。__shot-guided 时回一段引导模式的回答（带结构块）。
     // —— 助手技能：设 __shot-skills 时预置两个，增删改存在 localStorage 里 ——
+    // 助手记忆：两条（一条助手提议后用户点了确认，一条用户自己写的）。
+    cmd_assistant_memories: () => ({
+      enabled: localStorage.getItem("__shot-memory-off") !== "1",
+      memories: readShotMemories(),
+      max: 40,
+    }),
+    cmd_save_assistant_memory: ({ id, content, origin }) => {
+      const list = readShotMemories();
+      const memory = { id: id ?? `m${list.length + 1}`, content, origin, createdAt: now, updatedAt: now };
+      const next = id ? list.map((one) => (one.id === id ? memory : one)) : [...list, memory];
+      localStorage.setItem("__shot-memory-data", JSON.stringify(next));
+      return memory;
+    },
+    cmd_delete_assistant_memory: ({ id }) => {
+      localStorage.setItem("__shot-memory-data", JSON.stringify(readShotMemories().filter((one) => one.id !== id)));
+      return null;
+    },
+    cmd_set_assistant_memory_enabled: ({ enabled }) => {
+      localStorage.setItem("__shot-memory-off", enabled ? "0" : "1");
+      return null;
+    },
     cmd_assistant_skills: () => readShotSkills(),
     cmd_save_assistant_skill: ({ id, name, instruction }) => {
       const list = readShotSkills();
@@ -499,9 +530,17 @@ export function installMockIpc({ theme, safeArea }) {
     },
     // 收集册的四种卡面：点亮、褪色、待点亮，k4 没有卡（剪影）。
     cmd_concept_mastery: () => [
-      { concept_id: "k1", cards: 3, reviewed: 3, retention: 0.94 },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62 },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null },
+      {
+        concept_id: "k1",
+        cards: 3,
+        reviewed: 3,
+        retention: 0.94,
+        last_reviewed: now - 2 * 86_400_000,
+        open_mistakes: 1,
+        feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
+      },
+      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null },
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null },
     ],
     cmd_list_courses: () => {
       try {

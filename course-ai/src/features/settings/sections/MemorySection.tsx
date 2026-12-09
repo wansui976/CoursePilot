@@ -1,0 +1,204 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/ui/button";
+import { Switch } from "@/ui/switch";
+import { ipc, type AssistantMemory } from "@/lib/ipc";
+import { qk } from "@/lib/queryKeys";
+import { humanizeError } from "@/lib/errors";
+import { formatRelativeTime } from "@/lib/time";
+import { FIELD, Group, Row, SavedBadge, StackRow } from "@/features/settings/primitives";
+
+/** 与后端 commands/assistant_memory.rs 一致：一条是一句话。 */
+const CONTENT_MAX = 200;
+
+type Draft = { id: string | null; content: string };
+
+/**
+ * 设置 → 大模型 → 助手记忆：助手跨对话记住的、关于用户本人的事（学习目标、考试时间、
+ * 基础、喜欢的讲法）。助手提「记住……」的确认卡，点了才会出现在这里；也能自己写、改、删。
+ * 会同步到其它设备。
+ */
+export function MemorySection() {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: qk.assistantMemories(),
+    queryFn: () => ipc.assistant.memories.list(),
+  });
+  const memories = query.data?.memories ?? [];
+  const enabled = query.data?.enabled ?? true;
+  const max = query.data?.max ?? 40;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ text: string; error: boolean }>({ text: "", error: false });
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: qk.assistantMemories() });
+
+  async function save() {
+    if (!draft || saving) return;
+    setSaving(true);
+    try {
+      await ipc.assistant.memories.save({ id: draft.id, content: draft.content, origin: "user" });
+      await refresh();
+      setDraft(null);
+      setStatus({ text: t("settings.memory.saved"), error: false });
+    } catch (error) {
+      setStatus({ text: humanizeError(error), error: true });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(memory: AssistantMemory) {
+    const confirmed = await confirmDialog(t("settings.memory.deleteConfirm", { content: memory.content }), {
+      title: t("settings.memory.deleteTitle"),
+      kind: "warning",
+      okLabel: t("settings.memory.delete"),
+      cancelLabel: t("settings.memory.cancel"),
+    }).catch(() => false);
+    if (!confirmed) return;
+    try {
+      await ipc.assistant.memories.remove(memory.id);
+      await refresh();
+      if (draft?.id === memory.id) setDraft(null);
+      setStatus({ text: t("settings.memory.deleted"), error: false });
+    } catch (error) {
+      setStatus({ text: humanizeError(error), error: true });
+    }
+  }
+
+  async function toggle(next: boolean) {
+    try {
+      await ipc.assistant.memories.setEnabled(next);
+      await refresh();
+    } catch (error) {
+      setStatus({ text: humanizeError(error), error: true });
+    }
+  }
+
+  const contentId = "assistant-memory-content";
+  const form = draft && (
+    <StackRow key="form">
+      <form
+        aria-label={draft.id ? t("settings.memory.editTitle") : t("settings.memory.newTitle")}
+        className="flex flex-col gap-2.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label htmlFor={contentId} className="text-xs font-medium text-[var(--text-muted)]">
+          {t("settings.memory.content")}
+        </label>
+        <textarea
+          id={contentId}
+          className={`${FIELD} min-h-[72px] resize-y`}
+          value={draft.content}
+          maxLength={CONTENT_MAX}
+          autoFocus
+          placeholder={t("settings.memory.placeholder")}
+          onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+        />
+        <div className="flex items-center justify-end gap-2">
+          <span className="mr-auto text-xs tabular-nums text-[var(--text-faint)]">
+            {[...draft.content].length} / {CONTENT_MAX}
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            {t("settings.memory.cancel")}
+          </Button>
+          <Button type="submit" size="sm" variant="primary" disabled={saving || !draft.content.trim()}>
+            {t("settings.memory.save")}
+          </Button>
+        </div>
+      </form>
+    </StackRow>
+  );
+
+  return (
+    <Group
+      header={t("settings.memory.title")}
+      hint={t("settings.memory.hint")}
+      footnote={<SavedBadge text={status.text} isError={status.error} />}
+    >
+      <Row label={t("settings.memory.enable")} htmlFor="assistant-memory-enabled" layout="inline">
+        <Switch
+          id="assistant-memory-enabled"
+          checked={enabled}
+          aria-label={t("settings.memory.enable")}
+          onCheckedChange={(next) => void toggle(next)}
+        />
+      </Row>
+      {memories.length === 0 && !draft && (
+        <StackRow>
+          <p className="text-xs leading-relaxed text-[var(--text-muted)]">{t("settings.memory.empty")}</p>
+        </StackRow>
+      )}
+      {memories.map((memory) =>
+        draft?.id === memory.id ? (
+          form
+        ) : (
+          <div key={memory.id} className="flex items-start gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-relaxed text-[var(--text-normal)]">{memory.content}</p>
+              <p className="mt-0.5 text-xs text-[var(--text-faint)]">
+                {t(memory.origin === "assistant" ? "settings.memory.byAssistant" : "settings.memory.byUser", {
+                  time: formatRelativeTime(memory.updatedAt, Date.now(), i18n.language),
+                })}
+              </p>
+            </div>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t("settings.memory.editNamed", { content: memory.content })}
+              title={t("settings.memory.edit")}
+              onClick={() => {
+                setStatus({ text: "", error: false });
+                setDraft({ id: memory.id, content: memory.content });
+              }}
+              className="ca-touch-44 h-7 w-7 flex-none text-[var(--text-muted)]"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t("settings.memory.deleteNamed", { content: memory.content })}
+              title={t("settings.memory.delete")}
+              onClick={() => void remove(memory)}
+              className="ca-touch-44 h-7 w-7 flex-none text-[var(--text-muted)]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        ),
+      )}
+      {draft && !draft.id && form}
+      {!draft && (
+        <StackRow>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={memories.length >= max}
+              onClick={() => {
+                setStatus({ text: "", error: false });
+                setDraft({ id: null, content: "" });
+              }}
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              {t("settings.memory.new")}
+            </Button>
+            {memories.length > 0 && (
+              <span className="text-xs tabular-nums text-[var(--text-faint)]">
+                {t("settings.memory.count", { count: memories.length, max })}
+              </span>
+            )}
+          </div>
+        </StackRow>
+      )}
+    </Group>
+  );
+}
