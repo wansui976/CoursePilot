@@ -11,6 +11,7 @@ use crate::db::Db;
 use crate::error::AppResult;
 use crate::llm::{ChatMessage, ChatRequest, Provider, StreamPiece};
 // 中文问句切词元与课程问答那边共用同一套：两处对「什么算命中」的理解必须一致。
+use crate::pipeline::concept_graph;
 use crate::pipeline::search_terms::{query_terms, TermWeights};
 use crate::pipeline::semantic;
 use serde::Serialize;
@@ -849,6 +850,158 @@ fn augment_scope_with_semantic(
     *citations = renumbered;
 }
 
+/// 知识点图谱补一处片段：从知识点出现的时刻往前、往后各取多少讲稿，最多多少字。
+const GRAPH_BEFORE_MS: i64 = 5_000;
+const GRAPH_AFTER_MS: i64 = 25_000;
+const GRAPH_SNIPPET_CHARS: usize = 220;
+/// 助手搜索时最多从图谱补几条。
+const GRAPH_SEARCH_EXTRA: usize = 3;
+
+/// 图谱锚点那一刻附近的一段讲稿：(开始, 结束, 文字)。这一讲没有讲稿就是 None。
+fn graph_passage(segments: &[TranscriptSegment], at_ms: i64) -> Option<(i64, i64, String)> {
+    let window: Vec<&TranscriptSegment> = segments
+        .iter()
+        .filter(|seg| seg.end_ms > at_ms - GRAPH_BEFORE_MS && seg.start_ms < at_ms + GRAPH_AFTER_MS)
+        .collect();
+    let (first, last) = (window.first()?, window.last()?);
+    let mut text = String::new();
+    for seg in &window {
+        let piece = seg.text.trim();
+        // 英文讲稿两句之间要留空格，中文不留。
+        let ascii_seam = text
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+            && piece
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric());
+        if ascii_seam {
+            text.push(' ');
+        }
+        text.push_str(piece);
+    }
+    if text.chars().count() > GRAPH_SNIPPET_CHARS {
+        text = text.chars().take(GRAPH_SNIPPET_CHARS).collect::<String>() + "…";
+    }
+    (!text.is_empty()).then_some((first.start_ms, last.end_ms, text))
+}
+
+/// 问题里点了名的知识点，按图谱该补的片段（已有讲稿引用落在同一段里的跳过），最多 `limit` 条。
+fn graph_citations(
+    evidence: &concept_graph::GraphEvidence,
+    per_video: &[(String, String, Vec<TranscriptSegment>)],
+    existing: &[Citation],
+    limit: usize,
+) -> Vec<Citation> {
+    let mut added: Vec<Citation> = Vec::new();
+    for anchor in &evidence.anchors {
+        if added.len() >= limit {
+            break;
+        }
+        let Some((_, title, segments)) = per_video.iter().find(|(id, _, _)| *id == anchor.video_id)
+        else {
+            continue;
+        };
+        let Some((start_ms, end_ms, text)) = graph_passage(segments, anchor.start_ms) else {
+            continue;
+        };
+        let covered = existing.iter().chain(added.iter()).any(|citation| {
+            citation.slide_page.is_none()
+                && citation.video_id.as_deref() == Some(anchor.video_id.as_str())
+                && citation.start_ms < end_ms
+                && citation.end_ms > start_ms
+        });
+        if covered {
+            continue;
+        }
+        added.push(Citation {
+            index: 0,
+            text,
+            start_ms,
+            end_ms,
+            video_id: Some(anchor.video_id.clone()),
+            video_title: Some(title.clone()),
+            slide_image: None,
+            slide_page: None,
+        });
+    }
+    added
+}
+
+/// 课程级问答：问题里点了名的知识点，从知识点图谱补它们「挨着讲」的片段，
+/// 再在上下文开头放几行「〔知识点〕」摘要。放了摘要返回 true。没点到知识点、什么都补不上时原样不动。
+fn augment_scope_with_graph(
+    graph: &concept_graph::ConceptGraph,
+    per_video: &[(String, String, Vec<TranscriptSegment>)],
+    query: &str,
+    context: &mut String,
+    citations: &mut Vec<Citation>,
+) -> bool {
+    let matched = graph.match_query(query);
+    if matched.is_empty() {
+        return false;
+    }
+    let evidence = graph.evidence(&matched);
+    let added = graph_citations(&evidence, per_video, citations, concept_graph::MAX_ANCHORS);
+    for citation in &added {
+        if !context.is_empty() {
+            context.push('\n');
+        }
+        context.push_str(&format!(
+            "〈{} {}〉{}",
+            citation.video_title.as_deref().unwrap_or_default(),
+            mmss(citation.start_ms),
+            citation.text
+        ));
+    }
+    citations.extend(added);
+    let renumbered = renumber(std::mem::take(citations));
+    *citations = renumbered;
+    // 一段课程内容都没有时只放摘要没有意义：模型会把摘要当成出处。
+    if context.is_empty() || evidence.notes.is_empty() {
+        return false;
+    }
+    *context = format!("{}\n{context}", evidence.notes.join("\n"));
+    true
+}
+
+/// 助手的课程搜索：关键词搜到了东西时，再按问题里点名的知识点从图谱补几条「挨着讲」的片段
+/// （它们在一起讲的地方，关键词常常只捞到各讲各的）。读不出图谱就不补。
+pub async fn graph_extra_hits(
+    db: &Db,
+    videos: &[(String, String)],
+    query: &str,
+    existing: &[Citation],
+) -> Vec<Citation> {
+    let ids: Vec<String> = videos.iter().map(|(id, _)| id.clone()).collect();
+    let Ok(graph) = concept_graph::load_for_videos(db, &ids).await else {
+        return Vec::new();
+    };
+    let matched = graph.match_query(query);
+    if matched.is_empty() {
+        return Vec::new();
+    }
+    let evidence = graph.evidence(&matched);
+    let mut per_video = Vec::new();
+    for anchor in &evidence.anchors {
+        if per_video
+            .iter()
+            .any(|(id, _, _): &(String, String, Vec<TranscriptSegment>)| *id == anchor.video_id)
+        {
+            continue;
+        }
+        let Some((_, title)) = videos.iter().find(|(id, _)| *id == anchor.video_id) else {
+            continue;
+        };
+        let Ok(segments) = list_segments(db, &anchor.video_id).await else {
+            continue;
+        };
+        per_video.push((anchor.video_id.clone(), title.clone(), segments));
+    }
+    graph_citations(&evidence, &per_video, existing, GRAPH_SEARCH_EXTRA)
+}
+
 /// 搜索结果里一条语义命中最多显示多少字。
 const SEMANTIC_SNIPPET_CHARS: usize = 140;
 /// RRF 的平滑常数（取通行的 60）。
@@ -1624,8 +1777,15 @@ pub async fn course_answer_stream(
         )
         .await
     };
+    let ids: Vec<String> = videos.iter().map(|(id, _)| id.clone()).collect();
+    // 问题点了知识点的名：补它们在各讲里「挨着讲」的地方和几行关系摘要。图谱读不出来就当没有。
+    let graph_notes = match concept_graph::load_for_videos(db, &ids).await {
+        Ok(graph) => {
+            augment_scope_with_graph(&graph, &per_video, query, &mut context, &mut citations)
+        }
+        Err(_) => false,
+    };
     if !context.is_empty() {
-        let ids: Vec<String> = videos.iter().map(|(id, _)| id.clone()).collect();
         let hits = semantic::search_or_skip(db, &ids, query, SEMANTIC_EXTRA_SCOPE_LINES * 2).await;
         let titles: std::collections::HashMap<String, String> = videos.iter().cloned().collect();
         augment_scope_with_semantic(&mut context, &mut citations, &titles, &hits);
@@ -1647,7 +1807,13 @@ pub async fn course_answer_stream(
             COURSE_ASK_SYSTEM,
             Some(format!(
                 "下面是本课程多个视频里与问题相关的内容，每行以「〈视频标题 时间〉」标注来源，\
-标了「课件 P几」的来自课件画面上的文字：\n{context}"
+标了「课件 P几」的来自课件画面上的文字{}：\n{context}",
+                if graph_notes {
+                    "；开头以「〔知识点〕」起头的几行是课程知识点的简介和它们在课上常挨着讲的知识点，\
+帮你把不同视频里的片段串起来，它们不是出处，不要照它们标注"
+                } else {
+                    ""
+                }
             )),
         )
     };
@@ -2231,6 +2397,101 @@ mod tests {
     #[test]
     fn empty_in_empty_out() {
         assert!(chunk_transcript(&[], 100, 1).is_empty());
+    }
+
+    #[test]
+    fn graph_adds_where_named_concepts_are_taught_together_and_a_relation_note() {
+        use crate::pipeline::concept_graph::{ConceptGraph, ConceptNode};
+        let node = |id: &str, name: &str, at: &[(&str, i64)]| ConceptNode {
+            id: id.into(),
+            name: name.into(),
+            gist: Some(format!("{name}的讲解")),
+            occurrences: at.iter().map(|(v, t)| (v.to_string(), *t)).collect(),
+        };
+        let graph = ConceptGraph::build(vec![
+            node("k1", "梯度下降", &[("v1", 10_000), ("v2", 600_000)]),
+            node("k2", "反向传播", &[("v2", 640_000)]),
+        ]);
+        let per_video = vec![
+            (
+                "v1".to_string(),
+                "第一讲".to_string(),
+                vec![seg(0, 8_000, 14_000, "梯度下降就是沿负梯度走")],
+            ),
+            (
+                "v2".to_string(),
+                "第七讲".to_string(),
+                vec![
+                    seg(1, 598_000, 606_000, "先用反向传播求出梯度，"),
+                    seg(2, 606_000, 614_000, "再做一步梯度下降"),
+                    seg(3, 640_000, 650_000, "链式法则逐层往回传"),
+                ],
+            ),
+        ];
+        // 关键词已经捞到第一讲那句；第七讲两者挨着讲的地方是图谱补的。
+        let mut context = "〈第一讲 00:08〉梯度下降就是沿负梯度走".to_string();
+        let mut citations = vec![Citation {
+            index: 1,
+            text: "梯度下降就是沿负梯度走".into(),
+            start_ms: 8_000,
+            end_ms: 14_000,
+            video_id: Some("v1".into()),
+            video_title: Some("第一讲".into()),
+            slide_image: None,
+            slide_page: None,
+        }];
+        let noted = augment_scope_with_graph(
+            &graph,
+            &per_video,
+            "梯度下降和反向传播是什么关系",
+            &mut context,
+            &mut citations,
+        );
+        assert!(noted);
+        assert!(context.starts_with(
+            "〔知识点〕梯度下降：梯度下降的讲解；课上常和它挨着讲的：反向传播（1 处）\n"
+        ));
+        assert!(context.contains("〈第七讲 09:58〉先用反向传播求出梯度，再做一步梯度下降"));
+        // 第一讲那处已经在了，不重复。
+        assert_eq!(context.matches("〈第一讲").count(), 1);
+        let indexes: Vec<usize> = citations.iter().map(|c| c.index).collect();
+        assert_eq!(indexes, (1..=citations.len()).collect::<Vec<_>>());
+        assert!(
+            citations.iter().all(|c| !c.text.starts_with("〔知识点〕")),
+            "摘要不是出处"
+        );
+
+        // 没点到知识点：原样不动。
+        let mut untouched = String::new();
+        let mut none = Vec::new();
+        assert!(!augment_scope_with_graph(
+            &graph,
+            &per_video,
+            "今天讲什么",
+            &mut untouched,
+            &mut none
+        ));
+        assert!(untouched.is_empty() && none.is_empty());
+    }
+
+    #[test]
+    fn graph_passage_joins_english_with_spaces_and_caps_length() {
+        let segments = vec![
+            seg(0, 0, 4_000, "gradient descent"),
+            seg(1, 4_000, 8_000, "moves downhill"),
+            seg(2, 90_000, 95_000, "far away"),
+        ];
+        let (start, end, text) = graph_passage(&segments, 2_000).unwrap();
+        assert_eq!(
+            (start, end, text.as_str()),
+            (0, 8_000, "gradient descent moves downhill")
+        );
+        assert!(graph_passage(&segments, 300_000).is_none());
+        let long = vec![seg(0, 0, 4_000, &"讲".repeat(400))];
+        assert_eq!(
+            graph_passage(&long, 0).unwrap().2.chars().count(),
+            GRAPH_SNIPPET_CHARS + 1
+        );
     }
 
     #[test]

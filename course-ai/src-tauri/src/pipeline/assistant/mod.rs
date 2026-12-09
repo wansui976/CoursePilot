@@ -1574,7 +1574,21 @@ impl AssistantTools<'_> {
                     }
                 }
                 // 关键词命中了才按意思补充；零命中照旧交给下面的改写兜底。
-                crate::pipeline::rag::hybrid_search_scope(self.db, &videos, query, 8, true).await
+                let mut hits =
+                    crate::pipeline::rag::hybrid_search_scope(self.db, &videos, query, 8, true)
+                        .await
+                        .map_err(ToolOutcome::failed)?;
+                // 问题点了知识点的名：再按知识点图谱补几处它们挨着讲的地方（零命中不补，信号留给改写兜底）。
+                if !hits.is_empty() {
+                    let extra =
+                        crate::pipeline::rag::graph_extra_hits(self.db, &videos, query, &hits)
+                            .await;
+                    hits.extend(extra);
+                    for (i, hit) in hits.iter_mut().enumerate() {
+                        hit.index = i + 1;
+                    }
+                }
+                Ok(hits)
             }
             other => {
                 return Err(ToolOutcome::failed(format!(

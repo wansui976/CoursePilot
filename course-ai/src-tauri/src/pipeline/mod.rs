@@ -11,6 +11,7 @@ pub mod bilibili_cache;
 pub mod bilibili_extra;
 pub mod bilibili_favorites;
 pub mod chaoxing;
+pub mod concept_graph;
 pub mod concepts;
 pub mod crop_detect;
 pub mod deepseek_ocr;

@@ -285,7 +285,7 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 
 ### Q&A and the AI assistant
 
-- **Ask the course** — single-video Q&A retrieves only the relevant context; course-level Q&A works across videos with two-stage reranking. Select transcript text to ask a follow-up. If retrieval finds nothing, the question is rewritten and retried.
+- **Ask the course** — single-video Q&A retrieves only the relevant context; course-level Q&A works across videos with two-stage reranking. Ask how two knowledge points relate and it follows the course's concept graph to the moments where they were taught side by side. Select transcript text to ask a follow-up. If retrieval finds nothing, the question is rewritten and retried.
 - **AI assistant** — a floating button that operates the app for you: search Bilibili, create and manage courses, jump to videos, check progress and due reviews, analyze weak spots, and turn a conversation into notes. While you watch, it can read the transcript and slides around the current playback position. Changes to your data require a confirmation card first. Tool calls are explained in plain language and labeled running / succeeded / failed / cancelled. Conversations persist across restarts.
 
 ### Retention loop
