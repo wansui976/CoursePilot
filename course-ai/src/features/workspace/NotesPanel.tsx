@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type ExportItem } from "./ExportMenu";
-import { ArchiveRestore, Loader2, NotebookPen, PencilLine, X } from "lucide-react";
+import { ArchiveRestore, Loader2, NotebookPen, PencilLine, Square, Volume2, X } from "lucide-react";
 import { PencilMargin } from "./notes/PencilMargin";
 import { NoteTabs } from "./notes/NoteTabs";
 import { isMobile } from "@/lib/mobileFiles";
@@ -36,6 +36,8 @@ import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { installTimestampClick } from "./notes/timestampNode";
+import { useReadAloud } from "./notes/useReadAloud";
+import { speechLang, useVoices } from "@/lib/speech";
 import { notesExtensions } from "./notes/extensions";
 import {
   captureFrameBlocks,
@@ -519,6 +521,9 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     queryFn: () => ipc.ai.noteAnnotations(videoId),
   });
   const annotationCount = annotationsQuery.data?.length ?? 0;
+  // 朗读：按笔记的语言找系统声音，没有就不放这个按钮。
+  const readVoices = useVoices(speechLang((localDraft ?? notesContent ?? "").slice(0, 4000)));
+  const reading = useReadAloud(editor);
   const annotate = useMutation({
     mutationFn: () => {
       if (!editor || editor.isDestroyed) return Promise.reject(new Error(t("notes.editorUnavailable")));
@@ -727,6 +732,19 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                   >
                     {annotate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
                   </button>
+                  {readVoices.length > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={reading.speaking}
+                      aria-label={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.start")}
+                      title={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.hint")}
+                      disabled={!editor}
+                      onClick={() => (reading.speaking ? reading.stop() : reading.start())}
+                      className={`${inlineActionButtonClass} aria-pressed:bg-[var(--accent-weak)] aria-pressed:text-[var(--accent-text)]`}
+                    >
+                      {reading.speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                  )}
                   <TimestampToggle />
                 </>
               }

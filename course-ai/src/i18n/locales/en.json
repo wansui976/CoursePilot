@@ -874,6 +874,11 @@
     "imageMissing": "This image hasn't synced to this device yet",
     "imageBroken": "Image can't be displayed",
     "imageTooLarge": "The image is still too large after compression. Try a smaller one.",
+    "readAloud": {
+      "start": "Read this note aloud",
+      "stop": "Stop reading",
+      "hint": "Read this note aloud with the system voice, highlighting each sentence as it goes. Starts at the cursor if it is in the note; click a sentence while reading to jump there"
+    },
     "pencil": {
       "ask": "Ask AI for pencil notes in the margin",
       "again": "Annotate again (replaces current notes)",

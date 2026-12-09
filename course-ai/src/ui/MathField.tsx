@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MathfieldElement } from "mathlive";
 import { tidyAsciiMath } from "@/lib/mathAnswer";
 import { loadMathlive } from "@/lib/mathlive";
+import { scrollParent } from "@/lib/scrollParent";
 
 interface MathFieldProps {
   /** ASCII 写法（`sqrt(2)/2`），和普通输入框存的是同一种东西，判分照旧。 */
@@ -18,15 +19,6 @@ interface MathFieldProps {
  * 公式输入框（借鉴 MathLive，就是用的它）：打 `/` 出分数、`sqrt` 出根号，触屏上点进来弹出公式键盘。
  * 加载不了时退回普通输入框。
  */
-/** 最近的、真能滚的上层；都不能滚就是整页。 */
-function scrollParent(element: Element): Element | Window {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const { overflowY } = getComputedStyle(node);
-    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
-  }
-  return window;
-}
-
 export function MathField({ value, onChange, onEnter, disabled = false, label, className = "" }: MathFieldProps) {
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);

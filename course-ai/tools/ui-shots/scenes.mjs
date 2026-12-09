@@ -1929,6 +1929,24 @@ export const scenes = [
     },
   },
   {
+    // 朗读笔记：念到哪句标到哪句（假语音引擎从不念完，停在那一句）；念的时候点哪句从哪句念。
+    name: "notes-read-aloud",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await openNotes(page);
+      const editor = page.locator(".tiptap-notes").first();
+      await editor.waitFor({ timeout: 5000 });
+      await page.getByRole("button", { name: "朗读这篇笔记" }).click();
+      await page.getByRole("button", { name: "停止朗读" }).waitFor();
+      const target = editor.locator("li p, p").nth(3);
+      await target.scrollIntoViewIfNeeded();
+      await target.click({ position: { x: 8, y: 8 } });
+      await page.waitForTimeout(500);
+      await shot();
+    },
+  },
+  {
     // 填空题的公式输入（MathLive）：打开开关，打 2/5 出分数，交卷按字符串对上；触屏上还有公式键盘。
     name: "quiz-formula",
     devices: ALL,
