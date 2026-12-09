@@ -91,11 +91,16 @@ pub struct RemoteConfig {
     pub folder: String,
     pub user: String,
     pub password: String,
+    /// 开了端到端加密、这台设备也输过同步密码时才有（见 e2ee.rs）。
+    pub sealer: Option<Arc<crate::sync::crypt::Sealer>>,
 }
 
 impl RemoteConfig {
     pub fn client(&self) -> AppResult<WebDav> {
-        WebDav::new(&self.url, &self.folder, &self.user, &self.password)
+        Ok(
+            WebDav::new(&self.url, &self.folder, &self.user, &self.password)?
+                .with_sealer(self.sealer.clone()),
+        )
     }
 }
 
@@ -118,6 +123,7 @@ pub async fn saved_config(db: &Db) -> AppResult<Option<RemoteConfig>> {
         folder,
         user,
         password,
+        sealer: crate::sync::e2ee::local_sealer(db).await?,
     }))
 }
 
@@ -169,6 +175,9 @@ struct DeviceInfo {
     name: String,
     platform: String,
     last_sync_at: i64,
+    /// 开了加密、这台设备在网盘上的旧明文也都重写成密文了。别的设备从此只收它的密文。
+    #[serde(default)]
+    sealed: bool,
 }
 
 /// 网盘上看到的另一台设备。
@@ -228,6 +237,8 @@ struct Prepared {
     device_info_written: bool,
     /// 上次写到网盘上的局域网地址（`Some(None)` = 已经删掉了；None = 这次运行还没管过）。
     lan_published: Option<Option<crate::lan_share::Advert>>,
+    /// 上次核对网盘上的加密设置是什么时候、当时本机用的是哪把密钥（换了密钥要重新核对）。
+    e2ee_checked: Option<(std::time::Instant, Option<crate::sync::crypt::KeyId>)>,
 }
 
 fn prepared() -> &'static Mutex<std::collections::HashMap<String, Prepared>> {
@@ -243,6 +254,27 @@ fn prepared_key(config: &RemoteConfig, device_id: &str) -> String {
 }
 
 pub async fn run_once(
+    db: &Db,
+    config: &RemoteConfig,
+    spool_root: &Path,
+    video_root: &Path,
+) -> AppResult<RunReport> {
+    let result = run_round(db, config, spool_root, video_root).await;
+    if result.is_err() {
+        // 出了错（比如读到了解不开的密文）：下一轮推之前先重新核对加密设置。
+        let device_id = identity::ensure_sync_identity(db).await?.device_id;
+        if let Some(entry) = prepared()
+            .lock()
+            .unwrap()
+            .get_mut(&prepared_key(config, &device_id))
+        {
+            entry.e2ee_checked = None;
+        }
+    }
+    result
+}
+
+async fn run_round(
     db: &Db,
     config: &RemoteConfig,
     spool_root: &Path,
@@ -284,6 +316,27 @@ pub async fn run_once(
             .dirs_ready = true;
     }
 
+    // 加密：网盘上开了而这台设备没有密钥，推之前就停下（不把明文传上去）。一小时核对一次，
+    // 本机换了密钥、或上一轮出错时马上核对。
+    let key_id = config.sealer.as_ref().map(|sealer| sealer.key_id());
+    let e2ee_due = prepared()
+        .lock()
+        .unwrap()
+        .get(&key)
+        .and_then(|entry| entry.e2ee_checked)
+        .is_none_or(|(at, checked_with)| {
+            at.elapsed() >= CLOCK_CHECK_EVERY || checked_with != key_id
+        });
+    if e2ee_due {
+        crate::sync::e2ee::gate(db, &dav).await?;
+        prepared()
+            .lock()
+            .unwrap()
+            .entry(key.clone())
+            .or_default()
+            .e2ee_checked = Some((std::time::Instant::now(), key_id));
+    }
+
     // 第一次开启：本机已有的数据全部排进出件箱（出件箱只记开启同步内核之后的改动）。
     if !identity.bootstrap_complete {
         identity::enqueue_local_snapshot(db).await?;
@@ -314,7 +367,13 @@ pub async fn run_once(
     report.applied = applied.applied;
     report.parked = applied.parked;
     report.pending = outbox::pending_count(db).await?;
-    compact_own(db, &dav, &own_dir, &own_cache).await;
+    if compact_own(db, &dav, &own_dir, &own_cache).await {
+        // 自己的文件夹刚重写成密文：设备信息（标上 sealed）和局域网地址都按密文重写一遍。
+        if let Some(entry) = prepared().lock().unwrap().get_mut(&key) {
+            entry.device_info_written = false;
+            entry.lan_published = None;
+        }
+    }
 
     // 设备信息（名字、最近同步时间）只在推了新改动、或这次运行还没写过时更新。
     let written = prepared()
@@ -329,6 +388,7 @@ pub async fn run_once(
             name: device_label(),
             platform: platform_code().into(),
             last_sync_at: chrono::Utc::now().timestamp_millis(),
+            sealed: config.sealer.is_some() && crate::sync::e2ee::own_folder_sealed(db).await?,
         };
         dav.put(&format!("{own_dir}device.json"), serde_json::to_vec(&info)?)
             .await?;
@@ -513,14 +573,14 @@ async fn pull(db: &Db, dav: &WebDav, own_device: &str, incoming: &Path) -> AppRe
         .filter(|entry| entry.is_dir && entry.name != own_device)
     {
         let device_dir = format!("{DEVICES_DIR}{}/", device.name);
-        let cursor: Option<(String, bool)> = sqlx::query_as(
-            "SELECT last_batch, retired<>0 FROM sync_remote_cursors WHERE device_id=?",
+        let cursor: Option<(String, bool, bool)> = sqlx::query_as(
+            "SELECT last_batch, retired<>0, sealed<>0 FROM sync_remote_cursors WHERE device_id=?",
         )
         .bind(&device.name)
         .fetch_optional(&db.pool)
         .await?;
         let listing = compact::list(dav, &device_dir).await?;
-        if let Some((_, retired)) = &cursor {
+        if let Some((_, retired, _)) = &cursor {
             if *retired != listing.retired {
                 sqlx::query("UPDATE sync_remote_cursors SET retired=? WHERE device_id=?")
                     .bind(listing.retired)
@@ -531,7 +591,7 @@ async fn pull(db: &Db, dav: &WebDav, own_device: &str, incoming: &Path) -> AppRe
         }
         let position = cursor
             .as_ref()
-            .and_then(|(name, _)| batch_seq(name))
+            .and_then(|(name, _, _)| batch_seq(name))
             .unwrap_or(0);
         // 游标落在底稿覆盖范围里、中间的批次又已经删了（新设备、或者很久没同步）：先读底稿。
         let base = listing
@@ -547,15 +607,42 @@ async fn pull(db: &Db, dav: &WebDav, own_device: &str, incoming: &Path) -> AppRe
             // 这台设备没有新东西：不读它的设备信息，省一个请求。
             continue;
         }
-        let info: Option<DeviceInfo> =
-            match dav.get_optional(&format!("{device_dir}device.json")).await {
-                Ok(Some(bytes)) => serde_json::from_slice(&bytes).ok(),
-                _ => None,
-            };
+        let (info, info_sealed): (Option<DeviceInfo>, bool) = match dav
+            .fetch_optional(&format!("{device_dir}device.json"))
+            .await
+        {
+            Ok(Some((bytes, sealed))) => (serde_json::from_slice(&bytes).ok(), sealed),
+            _ => (None, false),
+        };
+        // 那台设备只写密文了吗：本机记着的，或者它（加了密、冒充不了的）设备信息里这么说。
+        // 一旦知道就记下来，以后它文件夹里出现的明文一概不收——就算有人把设备信息换成明文的。
+        let announced = info_sealed
+            && info
+                .as_ref()
+                .is_some_and(|info| info.sealed && info.device_id == device.name);
+        let known = cursor.as_ref().is_some_and(|(_, _, sealed)| *sealed);
+        let require_sealed = dav.sealer().is_some() && (known || announced);
+        if announced && !known {
+            sqlx::query(
+                "INSERT INTO sync_remote_cursors(device_id,last_batch,seen_at,sealed) VALUES (?,'',?,1)
+                 ON CONFLICT(device_id) DO UPDATE SET sealed=1",
+            )
+            .bind(&device.name)
+            .bind(chrono::Utc::now().timestamp_millis())
+            .execute(&db.pool)
+            .await?;
+        }
         if let Some((upto, manifest)) = base {
-            // 底稿的某一份不见了：那台设备正好在重新压缩。这一轮先跳过它，下一轮重新列目录。
-            let Some((_, parts)) = compact::read_base(dav, &device_dir, &manifest).await? else {
-                continue;
+            let parts = match compact::read_base(dav, &device_dir, &manifest, require_sealed)
+                .await?
+            {
+                compact::BaseRead::Ready(_, parts) => parts,
+                // 底稿的某一份不见了：那台设备正好在重新压缩。这一轮先跳过它，下一轮重新列目录。
+                compact::BaseRead::Missing => continue,
+                compact::BaseRead::Refused => {
+                    tracing::warn!(device = %device.name, "同步底稿是明文，而这台设备只写密文：可能被人改过，不收");
+                    continue;
+                }
             };
             for (part, envelopes) in parts.iter().enumerate() {
                 for (index, envelope) in envelopes.iter().enumerate() {
@@ -571,12 +658,16 @@ async fn pull(db: &Db, dav: &WebDav, own_device: &str, incoming: &Path) -> AppRe
         }
         for (_, name) in pending {
             // 读的时候被压缩删掉了：下一轮重新列目录，会改读底稿。
-            let Some(bytes) = dav
-                .get_optional(&format!("{device_dir}batches/{name}"))
+            let Some((bytes, sealed)) = dav
+                .fetch_optional(&format!("{device_dir}batches/{name}"))
                 .await?
             else {
                 break;
             };
+            if require_sealed && !sealed {
+                tracing::warn!(device = %device.name, batch = %name, "同步批次是明文，而这台设备只写密文：可能被人改过，不收");
+                break;
+            }
             // 读坏了（上传还没写完、文件损坏）：停在这里，游标不往前走，下一轮再读。
             let Ok(envelopes) = serde_json::from_slice::<Vec<SyncEnvelope>>(&bytes) else {
                 tracing::warn!(device = %device.name, batch = %name, "同步批次读不出来，下一轮再试");
@@ -602,7 +693,8 @@ async fn pull(db: &Db, dav: &WebDav, own_device: &str, incoming: &Path) -> AppRe
 }
 
 /// 自己的批次攒够了就压缩一次；上次没删完的旧文件接着删。出错只记日志——压缩不影响这一轮同步本身。
-async fn compact_own(db: &Db, dav: &WebDav, own_dir: &str, cache: &compact::Cache<'_>) {
+/// 返回 true：这一轮刚把自己文件夹里开启加密前的明文都重写成了密文。
+async fn compact_own(db: &Db, dav: &WebDav, own_dir: &str, cache: &compact::Cache<'_>) -> bool {
     let setting = |key| async move {
         get_setting(db, key)
             .await
@@ -616,10 +708,16 @@ async fn compact_own(db: &Db, dav: &WebDav, own_dir: &str, cache: &compact::Cach
         .saturating_sub(1);
     let base_upto = setting(SETTING_BASE_UPTO).await.unwrap_or(0);
     let tidy_pending = setting(SETTING_TIDY_PENDING).await.unwrap_or(0) > 0;
-    if last_pushed.saturating_sub(base_upto) < compact::COMPACT_AFTER && !tidy_pending {
-        return;
+    // 开了加密、自己的文件夹还没重写过：不管攒了多少批，强制压缩一次，把旧明文都换成密文。
+    let resealing = dav.sealer().is_some()
+        && !crate::sync::e2ee::own_folder_sealed(db)
+            .await
+            .unwrap_or(true);
+    if !resealing && last_pushed.saturating_sub(base_upto) < compact::COMPACT_AFTER && !tidy_pending
+    {
+        return false;
     }
-    match compact::compact(dav, own_dir, Some(cache)).await {
+    match compact::compact(dav, own_dir, Some(cache), resealing).await {
         Ok(outcome) => {
             tracing::info!(?outcome, "压缩了网盘上的同步批次");
             let _ = set_setting(
@@ -634,8 +732,16 @@ async fn compact_own(db: &Db, dav: &WebDav, own_dir: &str, cache: &compact::Cach
                 if outcome.remaining > 0 { "1" } else { "0" },
             )
             .await;
+            if resealing && outcome.remaining == 0 {
+                tracing::info!("这台设备在网盘上的同步数据都重写成了密文");
+                return crate::sync::e2ee::mark_own_folder_sealed(db).await.is_ok();
+            }
+            false
         }
-        Err(error) => tracing::warn!(%error, "压缩网盘上的同步批次失败，下一轮再试"),
+        Err(error) => {
+            tracing::warn!(%error, "压缩网盘上的同步批次失败，下一轮再试");
+            false
+        }
     }
 }
 
@@ -689,7 +795,11 @@ pub async fn retire_device(db: &Db, config: &RemoteConfig, device_id: &str) -> A
     let device_dir = format!("{DEVICES_DIR}{device_id}/");
     // 旧文件一次最多删一百个，删不完接着删（移除是用户点的，不必等下一轮）。
     for _ in 0..20 {
-        if compact::compact(&dav, &device_dir, None).await?.remaining == 0 {
+        if compact::compact(&dav, &device_dir, None, false)
+            .await?
+            .remaining
+            == 0
+        {
             break;
         }
     }
@@ -1606,6 +1716,7 @@ mod tests {
             folder: "学习/CoursePilot".into(),
             user: "u".into(),
             password: "p".into(),
+            sealer: None,
         }
     }
 
@@ -2626,6 +2737,287 @@ mod tests {
             store.lock().unwrap().files.is_empty(),
             "时钟不对时什么都不写"
         );
+    }
+
+    fn sealed_config(url: &str, sealer: Option<Arc<crate::sync::crypt::Sealer>>) -> RemoteConfig {
+        RemoteConfig {
+            sealer,
+            ..config(url)
+        }
+    }
+
+    /// 网盘上除了密钥文件，有没有哪个文件里能直接读到这几个字。
+    fn plaintext_visible(store: &Arc<Mutex<test_server::Store>>, needle: &str) -> Vec<String> {
+        store
+            .lock()
+            .unwrap()
+            .files
+            .iter()
+            .filter(|(path, bytes)| {
+                !path.ends_with(crate::sync::crypt::KEY_FILE)
+                    && bytes
+                        .windows(needle.len())
+                        .any(|window| window == needle.as_bytes())
+            })
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn end_to_end_encryption_hides_everything_and_locks_out_devices_without_the_passphrase() {
+        use crate::sync::e2ee;
+        let (url, store) = test_server::start().await;
+        let pc = Device::new("pc").await;
+        let phone = Device::new("phone").await;
+        let pc_id = identity::ensure_sync_identity(&pc.db)
+            .await
+            .unwrap()
+            .device_id;
+        let phone_id = identity::ensure_sync_identity(&phone.db)
+            .await
+            .unwrap()
+            .device_id;
+
+        // 开加密之前已经同步过：网盘上是明文。
+        let course = crate::commands::courses::create_course(
+            &pc.db,
+            "申论".into(),
+            pc.dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        pc.sync(&config(&url)).await.unwrap();
+        assert!(!plaintext_visible(&store, "申论").is_empty());
+        let old_plaintext_batch = store
+            .lock()
+            .unwrap()
+            .files
+            .iter()
+            .find(|(path, _)| path.contains(&format!("/devices/{pc_id}/batches/0")))
+            .map(|(_, bytes)| bytes.clone())
+            .unwrap();
+
+        // 太短的密码不收；开了以后不能再开一次。
+        let dav = config(&url).client().unwrap();
+        assert!(e2ee::enable(&pc.db, &dav, "short".into()).await.is_err());
+        e2ee::enable(&pc.db, &dav, "correct horse battery".into())
+            .await
+            .unwrap();
+        assert!(e2ee::enable(&pc.db, &dav, "another passphrase".into())
+            .await
+            .is_err());
+        let pc_config = sealed_config(&url, e2ee::local_sealer(&pc.db).await.unwrap());
+
+        // 电脑下一轮把自己文件夹里的旧明文全部重写成密文，设备信息标上 sealed。
+        pc.sync(&pc_config).await.unwrap();
+        assert!(e2ee::own_folder_sealed(&pc.db).await.unwrap());
+        assert_eq!(plaintext_visible(&store, "申论"), Vec::<String>::new());
+        assert_eq!(
+            plaintext_visible(&store, "\"deviceId\""),
+            Vec::<String>::new()
+        );
+        for (path, bytes) in store.lock().unwrap().files.iter() {
+            if !path.ends_with(crate::sync::crypt::KEY_FILE) {
+                assert!(crate::sync::crypt::is_sealed(bytes), "{path} 还是明文");
+            }
+        }
+        let status = e2ee::status(&pc.db, &dav).await.unwrap();
+        assert_eq!(status.remote, e2ee::RemoteState::On);
+        assert!(status.unlocked && status.sealed && !status.mismatch);
+
+        // 手机没输同步密码：整轮不同步，一个文件都不写。
+        let error = phone.sync(&config(&url)).await.unwrap_err().to_string();
+        assert!(error.contains("同步密码"), "{error}");
+        assert!(remote_files(&store, &phone_id).is_empty());
+        let status = e2ee::status(&phone.db, &dav).await.unwrap();
+        assert!(!status.unlocked && status.remote == e2ee::RemoteState::On);
+
+        // 输错不行；输对了解开，课程过来了。
+        let wrong = e2ee::unlock(&phone.db, &dav, "wrong passphrase".into())
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(wrong.contains("同步密码不对"), "{wrong}");
+        e2ee::unlock(&phone.db, &dav, "correct horse battery".into())
+            .await
+            .unwrap();
+        let phone_config = sealed_config(&url, e2ee::local_sealer(&phone.db).await.unwrap());
+        phone.sync(&phone_config).await.unwrap();
+        let name: String = sqlx::query_scalar("SELECT name FROM courses WHERE id=?")
+            .bind(&course.id)
+            .fetch_one(&phone.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(name, "申论");
+
+        // 手机写的也是密文，电脑收得到。
+        let file = pc.dir.path().join("01.mp4");
+        std::fs::write(&file, b"x").unwrap();
+        let video = crate::commands::videos::add_local_video(&pc.db, &course.id, file, None)
+            .await
+            .unwrap();
+        pc.sync(&pc_config).await.unwrap();
+        phone.sync(&phone_config).await.unwrap();
+        crate::commands::stats::save_video_progress(&phone.db, &video.id, 90_000, Some(600_000))
+            .await
+            .unwrap();
+        phone.sync(&phone_config).await.unwrap();
+        assert!(!remote_files(&store, &phone_id).is_empty());
+        for (path, bytes) in store.lock().unwrap().files.iter() {
+            if path.contains(&format!("/devices/{phone_id}/")) {
+                assert!(crate::sync::crypt::is_sealed(bytes), "{path} 还是明文");
+            }
+        }
+        pc.sync(&pc_config).await.unwrap();
+        assert_eq!(progress(&pc.db, &video.id).await, Some(90_000));
+
+        // 有人把一份明文批次塞进电脑的文件夹（冒充它）：手机不收，游标不往前走。
+        let forged = format!("/devices/{pc_id}/batches/000000000099.json");
+        let forged_path = {
+            let store = store.lock().unwrap();
+            let base = store
+                .files
+                .keys()
+                .find(|path| path.contains(&format!("/devices/{pc_id}/device.json")))
+                .unwrap()
+                .split_once(&format!("/devices/{pc_id}/"))
+                .unwrap()
+                .0
+                .to_string();
+            format!("{base}{forged}")
+        };
+        store
+            .lock()
+            .unwrap()
+            .files
+            .insert(forged_path, old_plaintext_batch);
+        phone.sync(&phone_config).await.unwrap();
+        let cursor: String =
+            sqlx::query_scalar("SELECT last_batch FROM sync_remote_cursors WHERE device_id=?")
+                .bind(&pc_id)
+                .fetch_one(&phone.db.pool)
+                .await
+                .unwrap();
+        assert_ne!(cursor, "000000000099.json");
+
+        // 改密码：要旧密码；改了以后已经解开的设备照常同步，新密码能解开、旧的不行。
+        let changed = e2ee::change_passphrase(
+            &pc.db,
+            &dav,
+            "not the passphrase".into(),
+            "new passphrase here".into(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(changed.contains("现在的同步密码不对"), "{changed}");
+        e2ee::change_passphrase(
+            &pc.db,
+            &dav,
+            "correct horse battery".into(),
+            "new passphrase here".into(),
+        )
+        .await
+        .unwrap();
+        phone.sync(&phone_config).await.unwrap();
+        let tablet = Device::new("tablet").await;
+        assert!(
+            e2ee::unlock(&tablet.db, &dav, "correct horse battery".into())
+                .await
+                .is_err()
+        );
+        e2ee::unlock(&tablet.db, &dav, "new passphrase here".into())
+            .await
+            .unwrap();
+        assert_eq!(
+            e2ee::local_key(&tablet.db).await.unwrap(),
+            e2ee::local_key(&pc.db).await.unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deleted_key_file_is_put_back_instead_of_silently_turning_encryption_off() {
+        use crate::sync::e2ee;
+        let (url, store) = test_server::start().await;
+        let pc = Device::new("pc").await;
+        let dav = config(&url).client().unwrap();
+        e2ee::enable(&pc.db, &dav, "correct horse battery".into())
+            .await
+            .unwrap();
+        let original = e2ee::read_remote(&dav).await.unwrap().unwrap();
+        store
+            .lock()
+            .unwrap()
+            .files
+            .retain(|path, _| !path.ends_with(crate::sync::crypt::KEY_FILE));
+        assert!(e2ee::read_remote(&dav).await.unwrap().is_none());
+        // 状态里仍算开着；下一次核对把本机的副本放回去。
+        let status = e2ee::status(&pc.db, &dav).await.unwrap();
+        assert_eq!(status.remote, e2ee::RemoteState::On);
+        e2ee::gate(&pc.db, &dav).await.unwrap();
+        let restored = e2ee::read_remote(&dav).await.unwrap().unwrap();
+        assert_eq!(restored.key_id, original.key_id);
+
+        // 网盘上换成了另一把密钥（别处重新设置过）：本机的对不上，不同步。
+        let other = Device::new("other").await;
+        store
+            .lock()
+            .unwrap()
+            .files
+            .retain(|path, _| !path.ends_with(crate::sync::crypt::KEY_FILE));
+        e2ee::enable(&other.db, &dav, "a different one".into())
+            .await
+            .unwrap();
+        let error = e2ee::gate(&pc.db, &dav).await.unwrap_err().to_string();
+        assert!(error.contains("不一样"), "{error}");
+        assert!(e2ee::status(&pc.db, &dav).await.unwrap().mismatch);
+    }
+
+    #[tokio::test]
+    async fn sealed_media_with_a_plaintext_chunk_swapped_in_is_refused() {
+        use crate::sync::e2ee;
+        let (url, store) = test_server::start().await;
+        let pc = Device::new("pc").await;
+        let dav = config(&url).client().unwrap();
+        e2ee::enable(&pc.db, &dav, "correct horse battery".into())
+            .await
+            .unwrap();
+        let dav = dav.with_sealer(e2ee::local_sealer(&pc.db).await.unwrap());
+        let source = pc.dir.path().join("lecture.mp4");
+        std::fs::write(&source, vec![7u8; 3000]).unwrap();
+        let fingerprint = crate::sync::media::quick_fingerprint(&source).unwrap();
+        crate::sync::media::upload_in_chunks(
+            &dav,
+            &fingerprint,
+            &source,
+            1024,
+            &|_, _| {},
+            &|| true,
+        )
+        .await
+        .unwrap();
+        assert!(plaintext_visible(&store, "\"chunkBytes\"").is_empty());
+        let out = pc.dir.path().join("out");
+        crate::sync::media::download(&dav, &fingerprint, &out, "a", &|_, _| {})
+            .await
+            .unwrap();
+
+        // 中间那块换成同样长度的明文（指纹只看头尾，核对不出来）。
+        {
+            let mut store = store.lock().unwrap();
+            let middle = store
+                .files
+                .keys()
+                .find(|path| path.ends_with("000001.part"))
+                .unwrap()
+                .clone();
+            store.files.insert(middle, vec![0u8; 1024]);
+        }
+        let error = crate::sync::media::download(&dav, &fingerprint, &out, "b", &|_, _| {})
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("没加密"), "{error}");
     }
 
     #[tokio::test]

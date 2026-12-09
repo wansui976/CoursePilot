@@ -41,6 +41,7 @@ import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
 import { CollectionBook } from "./CollectionBook";
+import { ConceptEvidence } from "./ConceptEvidence";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -611,6 +612,16 @@ export function ConceptsPanel({
     enabled: conceptKeys.length > 0,
   });
   const mastered = useMemo(() => new Set(masteredKeys ?? []), [masteredKeys]);
+  // 展开的知识点下面写「掌握依据」：和收集册同一份数据。
+  const { data: masteryList } = useQuery({
+    queryKey: qk.srs.conceptMastery.course(courseId),
+    queryFn: () => ipc.srs.conceptMastery(courseId),
+    enabled: conceptKeys.length > 0,
+  });
+  const masteryById = useMemo(
+    () => new Map((masteryList ?? []).map((item) => [item.concept_id, item])),
+    [masteryList],
+  );
   const busy = analyzePending || summarizePending;
   const hasKnowledge = allConcepts.length > 0;
   // 过滤后仍在列的知识点数：搜索时告诉用户命中了多少，而不是只剩下一堆卡片。
@@ -1286,6 +1297,7 @@ export function ConceptsPanel({
                                         jumpToOccurrence(concept, videoId, startMs)
                                       }
                                     />
+                                    <ConceptEvidence mastery={masteryById.get(concept.id)} />
                                     {due === 0 && (
                                       <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
                                         <p className="text-xs font-medium text-[var(--text-faint)]">

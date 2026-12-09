@@ -34,6 +34,8 @@ serde_json = "1"
 encoding_rs = "0.8"
 # Pin the pre-1.0 CAS API behind CoursePilot adapters; upgrade only with full golden-test review.
 symplex = "=0.60.1"
+# 复习排期（FSRS-6）和按复习记录训练参数；见 commands/srs_model.rs。
+fsrs = "7.0.0"
 sha2 = "0.10"
 # Anki 牌组里笔记的查重校验和按 SHA-1 算（Anki 自己的定义）。
 sha1 = "0.10"
@@ -52,6 +54,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # 局域网直连播放：电脑上开一个 TLS 服务，手机按网盘上公布的证书指纹钉住连接。
 # 和 reqwest 用同一套 rustls（ring 加密实现），不多带一套 TLS。
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# 网盘同步的端到端加密（ChaCha20-Poly1305 + PBKDF2，见 sync/crypt.rs）：用 rustls 已经带着的那份 ring。
+ring = "0.17"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 which = "6"

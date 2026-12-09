@@ -60,6 +60,7 @@
     "lxgw-wenkai-screen-webfont": "1.7.0",
     "markmap-lib": "^0.18.12",
     "markmap-view": "^0.18.12",
+    "mathlive": "^0.111.4",
     "postcss": "^8.5.15",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

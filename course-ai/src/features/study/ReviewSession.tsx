@@ -13,6 +13,7 @@ import { haptic, playSound } from "@/lib/feedback";
 import { MathText } from "@/ui/MathText";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { MemoryCurve } from "./MemoryCurve";
+import { SourceClip } from "./SourceClip";
 import { useSwipeCard } from "./useSwipeCard";
 import { CardBox } from "./CardBox";
 import { cardBoxSlot } from "@/lib/cardBox";
@@ -179,6 +180,7 @@ export function ReviewSession({
         queryClient.invalidateQueries({ queryKey: qk.weakConcepts() }),
         queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] }),
         queryClient.invalidateQueries({ queryKey: qk.srs.cardBox() }),
+        queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() }),
       ]);
       // 不论评几分都往右甩：放到「做完的那摞」上。等级只看按钮，不看方向。
       haptic(rating === 1 ? "warning" : "tick");
@@ -564,6 +566,9 @@ export function ReviewSession({
                       )}
                       </span>
                     </div>
+                    {card.source_ms != null && card.video_id && (
+                      <SourceClip key={card.id} videoId={card.video_id} sourceMs={card.source_ms} />
+                    )}
                     {card.source_ms != null && card.video_id && (
                       <button
                         onClick={() => onJump(card)}

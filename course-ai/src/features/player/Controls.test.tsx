@@ -603,6 +603,20 @@ describe("Controls loop & sleep section", () => {
     expect(onSleep).toHaveBeenCalledWith("chapter");
   });
 
+  it("toggles pausing after each sentence and marks the gear while it is on", () => {
+    const onToggleSentencePause = vi.fn();
+    const props = { onLoop: vi.fn(), onSleep: vi.fn(), hasSentences: true, onToggleSentencePause };
+    const { rerender } = renderControls(props);
+    expect(screen.queryByTestId("settings-active-dot")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    const item = screen.getByRole("menuitemcheckbox", { name: "逐句暂停" });
+    expect(item).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(item);
+    expect(onToggleSentencePause).toHaveBeenCalled();
+    rerender(<Controls {...renderControlsProps({ ...props, sentencePause: true })} />);
+    expect(screen.getByTestId("settings-active-dot")).toBeInTheDocument();
+  });
+
   it("shows the loop range and marks the gear while looping", () => {
     renderControls({
       onLoop: vi.fn(),

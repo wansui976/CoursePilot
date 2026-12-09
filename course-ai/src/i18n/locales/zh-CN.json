@@ -118,6 +118,19 @@
     "boardNoteFailed": "没写出来：{{error}}",
     "boardNoteRetry": "再写一次",
     "boardNoteEmpty": "这一段没有要记的。",
+    "boardNoteSpeak": "讲一遍",
+    "boardNoteStop": "停下",
+    "boardDiscuss": "听同学讨论",
+    "boardDiscussTitle": "课堂讨论",
+    "boardDiscussWriting": "正在组织讨论…",
+    "boardDiscussFailed": "没编出来：{{error}}",
+    "boardDiscussEmpty": "这一段太短，编不出讨论。",
+    "boardBack": "回到板书",
+    "boardSpeaker": {
+      "teacher": "老师",
+      "asker": "同学甲",
+      "doubter": "同学乙"
+    },
     "clipHover": "摘录",
     "play": "播放",
     "pause": "暂停",
@@ -364,6 +377,10 @@
     "answerCorrect": "回答正确",
     "answerIncorrect": "回答不正确",
     "reviewSource": "回看出处",
+    "clip": {
+      "play": "听原句",
+      "stop": "停止"
+    },
     "ratingError": "评分保存失败：{{error}}。请重试。",
     "submitAnswer": "提交答案",
     "showAnswer": "显示答案",
@@ -421,6 +438,7 @@
     "samplingPercent": "采样 {{percent}}%",
     "sampling": "采样中…",
     "recognized": "已识别 {{count}} 页",
+    "recognizedWithFormulas": "已识别 {{count}} 页，其中 {{formulas}} 页公式交给大模型重认",
     "stoppedRecognized": "已停止，已识别 {{count}} 页",
     "ocrPartialStop": "识别提前停止，已尝试 {{attempted}}/{{total}} 页，剩余 {{remaining}} 页未尝试{{reason}}",
     "ocrPartialFail": "已识别 {{recognized}} 页，{{failed}} 页失败{{reason}}",
@@ -526,7 +544,25 @@
     "usageGuide": "三轮复习指南",
     "formulaSheet": "公式速查表",
     "glossary": "专业术语表",
-    "flashCards": "记忆闪卡"
+    "flashCards": "记忆闪卡",
+    "podcast": {
+      "listen": "听这一章（复习播客）",
+      "title": "复习播客 · 第 {{n}} 章",
+      "meta": "{{count}} 句 · 约 {{minutes}} 分钟 · {{time}}写的",
+      "speed": "语速",
+      "play": "播放",
+      "stop": "停下",
+      "rewrite": "重写稿子",
+      "close": "收起复习播客",
+      "writing": "正在写播客稿，要半分钟左右…",
+      "noVoice": "这台设备没有可用的系统语音，可以照着稿子读一遍。",
+      "playFrom": "从第 {{n}} 句（{{who}}）开始念",
+      "playFromHint": "从这句开始念",
+      "speaker": {
+        "host": "主讲",
+        "guest": "同学"
+      }
+    }
   },
   "concepts": {
     "title": "课程知识",
@@ -606,7 +642,21 @@
     "exportingObsidian": "正在导出…",
     "exportObsidianDone": "已写进 Obsidian「{{dir}}」：新建 {{created}} 篇，更新 {{updated}} 篇。",
     "exportObsidianSkipped": "这几篇没写：{{names}}（同名笔记不是 CoursePilot 建的，没有覆盖）",
-    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}"
+    "exportObsidianFailed": "没能导出到 Obsidian：{{error}}",
+    "evidence": {
+      "label": "掌握依据",
+      "none": "还没有依据：复述一遍，或者复习这个知识点的卡，这里会记下来。",
+      "feynman": "复述",
+      "feynmanClear": "讲清了，讲到 {{covered}}/{{total}} 个要点",
+      "feynmanPartial": "讲到 {{covered}}/{{total}} 个要点",
+      "feynmanWrong": "讲错 {{count}} 处",
+      "cards": "复习卡",
+      "cardsReviewed": "{{count}} 张，复习过 {{reviewed}} 张",
+      "recall": "现在平均还记得 {{percent}}%",
+      "lastReviewed": "上次复习 {{when}}",
+      "mistakes": "错题",
+      "openMistakes": "{{count}} 道还没赢回来"
+    }
   },
   "courseChat": {
     "askCourse": "向这门课程提问",
@@ -693,6 +743,21 @@
     "importSubtitleConfirmTitle": "用字幕文件替换文稿？",
     "importSubtitleConfirm": "导入的字幕会替换现在的文稿（原文稿留有备份），手动改过的句子也会被换掉。之后可以重新生成摘要、笔记等。",
     "importSubtitleChoose": "选择字幕文件",
+    "importSubtitleMenuTitle": "导入字幕文件，或从画面里读烧进去的字幕",
+    "importSubtitleFile": "导入字幕文件…",
+    "readScreen": "从画面读字幕",
+    "readScreenTitle": "视频里烧着字幕时，从画面下方认出来当文稿",
+    "readScreenConfirmTitle": "用画面里的字幕替换文稿？",
+    "readScreenConfirm": "会从画面下方认出烧在视频里的字幕，替换现在的文稿（原文稿留有备份），手动改过的句子也会被换掉。只认居中、浅色带深色描边的字幕；用本机 OCR，一小时的课大约要几分钟。",
+    "readScreenStart": "开始读",
+    "readScreenRunning": "正在从画面读字幕",
+    "readScreenStarting": "准备中",
+    "readScreenLocate": "找字幕在画面里的位置",
+    "readScreenScan": "扫描画面 {{percent}}%",
+    "readScreenRead": "认字 {{done}} / {{total}} 句",
+    "readScreenCorrect": "AI 纠正认错的字 {{percent}}%",
+    "readScreenStop": "停止",
+    "readScreenDone": "已从画面读出 {{count}} 句字幕",
     "vttExport": "VTT 字幕",
     "scrollArea": "文稿内容滚动区",
     "editSubtitle": "编辑文稿",
@@ -726,6 +791,18 @@
       "ja": "日本語",
       "ko": "한국어"
     },
+    "translateGlossaryPhase": "整理术语…",
+    "translatePolishProgress": "校对中 {{done}}/{{total}}",
+    "translateSummary": {
+      "translated": "新翻 {{count}} 句",
+      "polished": "检查后改了 {{count}} 句",
+      "termsAdded": "术语表新加 {{count}} 条",
+      "upToDate": "译文已是最新，术语都对得上",
+      "sep": "，"
+    },
+    "translateSummaryDismiss": "知道了",
+    "glossaryOpen": "术语表",
+    "glossaryOpenTitle": "术语表：统一这门课的译法",
     "quoteToNotes": "摘到笔记",
     "quotedToNotes": "已摘到笔记",
     "quoteToNotesFailed": "没能写进笔记，请重试",
@@ -741,10 +818,20 @@
     "saveToObsidianFailed": "没能存到 Obsidian：{{error}}",
     "mdExport": "文稿 Markdown（分章节、带时间）",
     "txtExport": "文稿纯文本",
+    "srtBilingualExport": "双语 SRT 字幕（原文 + {{lang}}）",
+    "vttBilingualExport": "双语 VTT 字幕（原文 + {{lang}}）",
+    "mdBilingualExport": "双语文稿 Markdown（原文 + {{lang}}）",
     "loopSelection": "复读这段",
     "loopSelectionHint": "反复播放选中的这几句，在播放设置里取消"
   },
   "notes": {
+    "crop": {
+      "title": "框选截图",
+      "hint": "在画面上拖出要的那一块，也可以整张插进去。",
+      "frameAlt": "截下的画面",
+      "whole": "整张插入",
+      "insert": "插入选中的部分"
+    },
     "obsidianChanged": "Obsidian 里改过这篇笔记。",
     "obsidianBothChanged": "这篇笔记两边都改过。拉回来会替换这边，替换前的版本留在历史里。",
     "obsidianShowDiff": "看改动",
@@ -780,11 +867,17 @@
     "imageMissing": "这张图片还没同步到这台设备",
     "imageBroken": "图片无法显示",
     "imageTooLarge": "图片太大，压缩后仍超过上限，换一张小一些的试试",
+    "readAloud": {
+      "start": "朗读这篇笔记",
+      "stop": "停止朗读",
+      "hint": "朗读这篇笔记（系统语音）：念到哪句标到哪句；光标在正文里就从那句念起，念的时候点哪句从哪句念"
+    },
     "pencil": {
       "ask": "请 AI 在页边写铅笔批注",
       "again": "重新批注（替换现在的批注）",
       "margin": "页边批注",
       "about": "批注：{{quote}}",
+      "moved": "笔记改过了，这条批注贴在最像「{{quote}}」的那段旁边",
       "lost": "笔记改过了，找不到这条批注对应的原文",
       "erase": "擦掉这条批注"
     },
@@ -892,6 +985,8 @@
       "skip": "看了答案"
     },
     "explanationLabel": "解析",
+    "formulaInput": "公式输入",
+    "formulaInputHint": "用公式输入框作答：打 / 出分数、sqrt 出根号；触屏上点进来有公式键盘",
     "blankLabel": "第 {{n}} 空",
     "fillResult": "答对 {{correct}}/{{total}} 空",
     "importQuiz": "导入题目…",
@@ -1091,6 +1186,29 @@
       "noteFontSizeAuto": "跟随字号",
       "noteFontSizePx": "{{size}} px"
     },
+    "reviewSchedule": {
+      "title": "复习排期",
+      "hint": "按 FSRS-6 记忆模型安排下次复习。攒够复习记录后，可以按你自己的记性训练一组参数：记得牢的内容隔得更久，常忘的来得更勤。训练出来的不比现在准就不换；参数随多设备同步。",
+      "params": "记忆参数",
+      "tagDefault": "默认",
+      "tagTrained": "已训练",
+      "defaultNeedMore_one": "默认参数 · 再复习约 {{count}} 次就能按你的记录训练",
+      "defaultNeedMore_other": "默认参数 · 再复习约 {{count}} 次就能按你的记录训练",
+      "defaultReady_one": "默认参数 · 已有 {{items}} 条复习记录可以训练",
+      "defaultReady_other": "默认参数 · 已有 {{items}} 条复习记录可以训练",
+      "trainedOn_one": "按你的 {{reviews}} 次复习训练",
+      "trainedOn_other": "按你的 {{reviews}} 次复习训练",
+      "error": "预测误差 {{before}} → {{after}}",
+      "train": "按我的记录训练",
+      "training": "正在训练…",
+      "reset": "恢复默认",
+      "resetDone": "已恢复默认参数，所有卡已重排",
+      "updated": "已换上新参数，预测误差 {{before}} → {{after}}，所有卡已重排",
+      "alreadyOptimal": "现在这组参数已经够准，没有换",
+      "notEnough_one": "复习记录还不够，再复习约 {{count}} 次再来",
+      "notEnough_other": "复习记录还不够，再复习约 {{count}} 次再来",
+      "failed": "没能训练：{{error}}"
+    },
     "studyReminder": {
       "title": "学习提醒",
       "footnote": "提醒只在打开应用时检查，不会在后台常驻推送。",
@@ -1219,6 +1337,12 @@
     "ocr": {
       "title": "图文识别 (OCR)",
       "engine": "OCR 引擎",
+      "formula": "公式页交给大模型重认",
+      "formulaHint": "本地 OCR 认公式常认成一串怪字。像有公式、或者认成乱码的课件页，再交给「笔记」那一档配的、能看图的大模型认一遍，公式写成 LaTeX；别的页不发。",
+      "formulaOn": "用「{{model}}」重认，只发像有公式的页，按页计费",
+      "formulaOff": "关着：公式页照旧用本地 OCR",
+      "formulaNoModel": "还没配置大模型：公式页照旧用本地 OCR",
+      "formulaNoVision": "「{{model}}」看不了图，公式页照旧用本地 OCR；给「笔记」那一档换个能看图的模型就能用",
       "localOcr": "本地 OCR（离线）",
       "paddleOcr": "PaddleOCR（本地，需下载 30 MB）",
       "paddleModel": "PaddleOCR 模型",
@@ -1350,7 +1474,39 @@
       "uploadMedia": "上传视频文件",
       "uploadMediaHint": "把这台设备上的视频按 64 MB 一块传到网盘，别的设备打开没有文件的视频时可以下载。视频很占空间和流量：坚果云免费版每月只能上传 1 GB、专业版 42 GB，传整门课更适合 Nextcloud、群晖或用 Alist 挂载的大容量网盘。只在存着视频的那台设备上打开就行。",
       "uploading": "正在上传：{{title}}（{{percent}}%）",
-      "uploadIdle": "网盘上已有的不会重传；断了会从缺的那一块接着传"
+      "uploadIdle": "网盘上已有的不会重传；断了会从缺的那一块接着传",
+      "e2ee": {
+        "group": "端到端加密",
+        "hint": "开启后，进度、笔记、复习卡、字幕这些同步数据先在本机加密再传上去，网盘服务商（和拿到你网盘账号的人）只看得到密文。每台设备第一次要输一次同步密码，之后不用再输。开了不能关；忘了密码找不回来：已经输过密码的设备照常同步，新设备只能换一个空文件夹重来。所有设备都要更新到这一版。",
+        "label": "加密网盘上的同步数据",
+        "onTag": "已开启",
+        "off": "没开：网盘服务商能看到笔记、进度这些内容",
+        "onSealed": "网盘上只有密文",
+        "onSealing": "下一次同步时，把这台设备之前传上去的数据重写成密文",
+        "locked": "网盘上的同步数据加密了：输入同步密码，这台设备才会继续同步",
+        "mismatch": "这台设备记着的密钥和网盘上的不一样（可能换了文件夹，或在别处重新设置过）：输入这个文件夹的同步密码",
+        "unknown": "连不上网盘，看不到加密设置：{{error}}",
+        "recheck": "重新检查",
+        "enableOpen": "设置同步密码…",
+        "unlockOpen": "输入同步密码…",
+        "changeOpen": "改同步密码…",
+        "enableTitle": "设置同步密码",
+        "enableBody": "开启后，同步数据先在本机加密再传上去。别的设备第一次同步前要输一次这个密码。",
+        "enableWarning": "开了以后不能关。忘了密码找不回来，也没人能帮你解开。开启前已经传到网盘上的视频文件不会重新加密。",
+        "enableSubmit": "开启加密",
+        "unlockTitle": "输入同步密码",
+        "unlockBody": "这个网盘文件夹里的同步数据加密了。输入在别的设备上设的同步密码，这台设备会记住它。",
+        "unlockSubmit": "解开",
+        "changeTitle": "改同步密码",
+        "changeBody": "已经输过密码的设备不用重新输；以后新设备用新密码。",
+        "changeSubmit": "改密码",
+        "passphraseLabel": "同步密码",
+        "currentLabel": "现在的同步密码",
+        "newLabel": "新的同步密码",
+        "againLabel": "再输一次",
+        "tooShort": "至少 {{count}} 个字",
+        "notSame": "两次输的不一样"
+      }
     },
     "courseware": {
       "title": "课件提取",
@@ -1509,6 +1665,26 @@
       "videos": "{{count}} 个",
       "asrNotReady": "语音识别未配好"
     },
+    "noteStamp": {
+      "title": "记笔记",
+      "stamp": "「记一笔」写成",
+      "frame": "截图下面写",
+      "preview": "效果",
+      "reset": "恢复默认",
+      "footnote": "时间换成可点的时间戳；模板里没写时间时，时间放在最前面。只在这台设备上生效。",
+      "vars": {
+        "time": "时间",
+        "title": "视频名",
+        "chapter": "所在章节",
+        "sentence": "正在讲的那句",
+        "date": "日期"
+      },
+      "sample": {
+        "title": "03 梯度下降的直觉",
+        "chapter": "学习率：步子迈多大",
+        "sentence": "学习率太大，参数会在谷底两侧来回震荡"
+      }
+    },
     "playback": {
       "title": "播放",
       "miniPlayer": "离开视频页时小窗接着放",
@@ -1561,6 +1737,30 @@
       "generic": "其他支持远程 MCP 的工具（如 Cursor）：填进它的 MCP 配置",
       "resetToken": "重置令牌",
       "resetTokenHint": "旧令牌立即失效，已经配好的工具要换成新的。"
+    },
+    "memory": {
+      "title": "助手记忆",
+      "hint": "助手跨对话记住的、关于你自己的事：学习目标、考试时间、哪里基础弱、喜欢怎么讲。助手觉得值得记时会提一张「记住」的卡片，你点了才会记下；也可以在这里自己写、改、删。每次提问都会带给模型，用来调整讲法。会同步到你的其它设备。",
+      "enable": "回答时参考这些记忆",
+      "empty": "还没有记住什么。在助手里说「记住我在准备 12 月的考研数学」试试。",
+      "new": "记一条",
+      "newTitle": "新记一条",
+      "editTitle": "修改这条记忆",
+      "content": "一句关于你的话",
+      "placeholder": "比如：在准备 12 月的考研数学，线代基础弱，喜欢先看例子再看定义",
+      "save": "保存",
+      "cancel": "取消",
+      "edit": "修改",
+      "editNamed": "修改记忆「{{content}}」",
+      "delete": "删除",
+      "deleteNamed": "删除记忆「{{content}}」",
+      "deleteTitle": "删除这条记忆",
+      "deleteConfirm": "删除「{{content}}」？其它设备上也会一起删掉。",
+      "saved": "已保存",
+      "deleted": "已删除",
+      "byAssistant": "助手记下的 · {{time}}",
+      "byUser": "自己写的 · {{time}}",
+      "count": "{{count}} / {{max}} 条"
     }
   },
   "assistant": {
@@ -1835,7 +2035,9 @@
     "obsidian_update_section": "准备修改 Obsidian 小节",
     "more_tools": "查看更多工具",
     "call_more_tool": "调用更多工具",
-    "recall_vault": "翻我的 Obsidian 笔记"
+    "recall_vault": "翻我的 Obsidian 笔记",
+    "remember": "准备记住",
+    "forget_memory": "准备忘掉一条记忆"
   },
   "assistantActions": {
     "cardTitle": "做成复习卡",
@@ -1916,7 +2118,13 @@
     "diffRemoved": "删除",
     "obsidianUndo": "撤销",
     "obsidianUndoing": "正在撤销…",
-    "obsidianUndone": "· 已撤销，这一节回到了改前的样子"
+    "obsidianUndone": "· 已撤销，这一节回到了改前的样子",
+    "rememberTitle": "记住这件事",
+    "rememberConfirm": "记住",
+    "forgetTitle": "忘掉这条记忆",
+    "forgetConfirm": "忘掉",
+    "memoryPrevious": "原来记的是：{{previous}}",
+    "memoryContext": "关于你 · 可在设置 → 大模型 → 助手记忆里改"
   },
   "import": {
     "title": "导入",
@@ -2647,6 +2855,7 @@
     "divider": "分隔线",
     "image": "插入图片",
     "captureFrame": "截取当前画面",
+    "captureRegion": "框选截图",
     "tableInsert": "插入表格",
     "tableAddRow": "加一行",
     "tableAddCol": "加一列",
@@ -3049,6 +3258,9 @@
       "history_digest": "对话摘要",
       "handout": "讲义",
       "assistant": "AI 助手",
+      "board_note": "板书",
+      "board_discussion": "课堂讨论",
+      "review_podcast": "复习播客",
       "other": "其他"
     }
   },
@@ -3322,7 +3534,11 @@
     "sleepMinutesSet": "{{count}} 分钟后停止播放",
     "sleepChapterSet": "播到 {{time}}（本章结束）时停止",
     "sleepFired": "定时已到，已暂停",
-    "sleepRemaining": "还剩 {{time}} 停止播放"
+    "sleepRemaining": "还剩 {{time}} 停止播放",
+    "sentencePause": "逐句暂停",
+    "sentencePauseHint": "每句说完停一下，按播放接着下一句（跟读、听写时用）",
+    "sentencePauseOn": "逐句暂停：每句说完停一下",
+    "sentencePauseOff": "已关闭逐句暂停"
   },
   "palette": {
     "title": "搜索课程、视频和功能",
@@ -3437,5 +3653,26 @@
       "done": "导入了 {{count}} 张卡，今天就能复习。",
       "doneWithSkipped": "导入了 {{count}} 张卡；{{skipped}} 张之前导过，跳过了。"
     }
+  },
+  "glossary": {
+    "title": "术语表 · {{lang}}",
+    "hint": "翻译这门课的字幕时统一用这些译法。翻译时 AI 会从讲稿里挑术语补进来，你写的优先。改完再点「翻译」，已翻的句子会按新术语检查、改掉不合的。",
+    "source": "原文",
+    "target": "译法",
+    "sourceOf": "第 {{index}} 条原文",
+    "targetOf": "第 {{index}} 条译法",
+    "byAi": "AI 挑的，改过就算你的",
+    "remove": "删掉「{{term}}」",
+    "removeEmpty": "删掉这一条",
+    "add": "加一条",
+    "filter": "筛选术语",
+    "filterPlaceholder": "找术语…",
+    "count": "共 {{count}} 条",
+    "empty": "还没有术语。翻译时 AI 会从讲稿里挑，也可以自己加。",
+    "noMatch": "没有对得上的术语",
+    "loading": "正在读术语表…",
+    "cancel": "取消",
+    "save": "保存",
+    "saving": "保存中…"
   }
 }

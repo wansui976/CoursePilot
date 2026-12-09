@@ -3333,6 +3333,34 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；
    章的颜色跟评分按钮一致（良好、容易用 ok，困难用 warn）。 */
+/* 框选截图：选区外压暗，选区描一圈粉笔白（画面什么颜色都看得清）。 */
+.ca-crop-box {
+  position: absolute;
+  outline: 2px solid var(--chalk);
+  box-shadow: 0 0 0 9999px var(--surface-scrim);
+  pointer-events: none;
+}
+
+/* 复习卡翻面后的「原片」：出处那一刻的画面，点了只放那一句（SourceClip）。 */
+.ca-source-clip-frame {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  flex: none;
+}
+.ca-source-clip-mark {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-stage-overlay);
+  color: var(--chalk);
+  pointer-events: none;
+}
+
 .ca-grade-stamp {
   position: absolute;
   top: -17px;
@@ -3494,9 +3522,12 @@ button[data-tour="assistant"][data-tucked] {
   top: 14px;
   right: 14px;
   z-index: 12;
+  /* 只让板书 / 讨论那一段滚，底下「讲一遍」「回到板书」那行一直看得见。 */
+  display: flex;
+  flex-direction: column;
   width: min(340px, 48%);
   max-height: calc(100% - 96px);
-  overflow-y: auto;
+  overflow: hidden;
   padding: 16px 20px 22px;
   border-radius: var(--r-sm);
   background: var(--board);
@@ -3519,9 +3550,12 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 .ca-pause-board-lines {
-  margin: 0;
-  /* 右上角让开关闭按钮。 */
-  padding: 0 18px 0 0;
+  /* 黑板再矮也至少露两行，剩下的在里面滚。 */
+  min-height: 2.9em;
+  overflow-y: auto;
+  /* 右上角让开关闭按钮；左边留出念到那行的粉笔灰往外探的 6px，滚动容器不裁掉它。 */
+  margin: 0 0 0 -6px;
+  padding: 0 18px 0 6px;
   list-style: none;
   font-size: 17px;
   line-height: 1.6;
@@ -3563,6 +3597,127 @@ button[data-tour="assistant"][data-tucked] {
   cursor: pointer;
 }
 
+/* 念到哪行，哪行底下浮一层粉笔灰（像老师指着那一行讲）。不用主题色和荧光黄：这是老师的黑板。 */
+.ca-pause-board-lines li,
+.ca-pause-board-talk li {
+  margin-inline: -6px;
+  padding-inline: 6px;
+  border-radius: var(--r-xs);
+  transition: background-color 0.2s var(--ease-out);
+}
+
+.ca-pause-board-lines li[data-speaking],
+.ca-pause-board-talk li[data-speaking] {
+  background: color-mix(in srgb, var(--chalk) 13%, transparent);
+}
+
+/* 黑板底下一行：左边读了哪段，右边「讲一遍」「听同学讨论」。窄了就换行，操作靠右。 */
+.ca-pause-board-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 14px;
+  margin-top: 8px;
+}
+
+.ca-pause-board-foot .ca-pause-board-range {
+  margin: 0;
+}
+
+.ca-pause-board-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  margin-left: auto;
+}
+
+/* 点按区靠自身高度撑到 28px，不用 .ca-hit-expand：那个往外扩 12px，两个按钮挨着会互相盖住。 */
+.ca-pause-board-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--chalk) 78%, transparent);
+  font-family: var(--font-app);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ca-pause-board-action:hover,
+.ca-pause-board-action[aria-pressed="true"] {
+  color: var(--chalk);
+}
+
+.ca-pause-board-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+/* 课堂讨论：每句前面一小行写谁说的；老师的话粉笔写得实一些，同学的淡一点。 */
+.ca-pause-board-title {
+  flex: none;
+  margin: 0 0 8px;
+  padding-right: 18px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--chalk) 60%, transparent);
+}
+
+/* 讨论比板书长：画面里的黑板放宽一些，少折行、少滚。手机上本来就横满屏幕。 */
+.ca-pause-board[data-view="discussion"] {
+  width: min(420px, 58%);
+}
+
+/* 谁说的那一列所有句子共用（subgrid），「老师」「同学甲」后面的话左边对齐；
+   不支持 subgrid 的老 WebView 退成固定宽。 */
+.ca-pause-board-talk {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 8px;
+  min-height: 2.9em;
+  overflow-y: auto;
+  margin: 0 0 0 -6px;
+  padding: 0 18px 0 6px;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.ca-pause-board-talk li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  animation: ca-chalk-write 0.55s var(--ease-out) both;
+}
+
+@supports not (grid-template-columns: subgrid) {
+  .ca-pause-board-talk li {
+    grid-template-columns: 3.6em minmax(0, 1fr);
+    column-gap: 10px;
+  }
+}
+
+.ca-pause-board-who {
+  font-family: var(--font-app);
+  font-size: 12px;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--chalk) 58%, transparent);
+}
+
+.ca-pause-board-talk li:not([data-speaker="teacher"]) .ca-pause-board-said {
+  color: color-mix(in srgb, var(--chalk) 84%, transparent);
+}
+
 .ca-pause-board-close {
   position: absolute;
   top: 8px;
@@ -3585,14 +3740,16 @@ button[data-tour="assistant"][data-tucked] {
 @media (prefers-reduced-motion: reduce) {
   .ca-pause-board,
   .ca-pause-board-btn,
-  .ca-pause-board-lines li {
+  .ca-pause-board-lines li,
+  .ca-pause-board-talk li {
     animation: none;
   }
 }
 
 /* 手机上画面太矮放不下：小黑板改成从屏幕底部升起，横在学习面板上面，不挤在画面里。 */
 @media (max-width: 640px) {
-  .ca-pause-board {
+  .ca-pause-board,
+  .ca-pause-board[data-view="discussion"] {
     position: fixed;
     top: auto;
     left: calc(var(--safe-left, 0px) + 12px);
@@ -3622,9 +3779,16 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 横屏手机：画面矮，黑板放宽、字小一号，少折行，尽量不用滚。 */
 @media (max-height: 500px) and (min-width: 641px) {
-  .ca-pause-board {
+  .ca-pause-board,
+  .ca-pause-board[data-view="discussion"] {
     width: min(440px, 64%);
+    max-height: calc(100% - 28px);
     padding: 12px 16px 16px;
+  }
+
+  /* 太矮：讨论不写「课堂讨论」这行标题（黑板的名字里已经有了），把地方留给对话。 */
+  .ca-pause-board-title {
+    display: none;
   }
 
   .ca-pause-board-lines {
@@ -3635,6 +3799,100 @@ button[data-tour="assistant"][data-tucked] {
   .ca-pause-board-lines li + li {
     margin-top: 2px;
   }
+
+  .ca-pause-board-talk {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .ca-pause-board-talk {
+    row-gap: 4px;
+  }
+}
+
+/* ===================== 复习资料：复习播客 ===================== */
+
+/* 稿子：每句前面一小列写谁说的（所有句子共用这一列，后面的话左边对齐），点说话人从这句念起。 */
+.ca-podcast-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 10px;
+  max-height: min(26rem, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px 12px 14px;
+  list-style: none;
+}
+
+.ca-podcast-lines li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+@supports not (grid-template-columns: subgrid) {
+  .ca-podcast-lines li {
+    grid-template-columns: 3.4em minmax(0, 1fr);
+    column-gap: 12px;
+  }
+}
+
+.ca-podcast-who {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-app);
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text-faint);
+}
+
+/* 点按区往外扩到 28px 高：上下各 5px，正好填满两句之间 10px 的行距，相邻两句不互相盖住。 */
+button.ca-podcast-who {
+  position: relative;
+  cursor: pointer;
+}
+
+button.ca-podcast-who::after {
+  content: "";
+  position: absolute;
+  inset: -5px -6px;
+}
+
+button.ca-podcast-who:hover {
+  color: var(--text-strong);
+}
+
+button.ca-podcast-who:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.ca-podcast-said {
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-normal);
+}
+
+/* 主讲的话写实，同学的话淡一档：一眼分出谁在讲、谁在问。 */
+.ca-podcast-lines li[data-speaker="guest"] .ca-podcast-said {
+  color: var(--text-muted);
+}
+
+/* 念到的那句：和文稿里正在播放的那句同一写法，主题色淡底画在行内元素上，多行逐行画。 */
+.ca-podcast-current {
+  background: var(--accent-weak);
+  border-radius: 3px;
+  padding: 1px 2px;
+  margin: 0 -2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--text-strong);
 }
 
 /* ===================== Obsidian：笔记改动对比 ===================== */
@@ -3663,4 +3921,75 @@ button[data-tour="assistant"][data-tucked] {
 .ca-sync-diff [data-kind="del"] {
   color: var(--status-err);
   background: var(--status-err-bg);
+}
+
+/* 填空题的公式输入框（MathLive）：外框照普通输入框画（.ca-math-box），框里的 math-field 透明、
+   光标和选区用主题色；右键菜单不要，公式键盘按钮淡色。键盘本身（挂在 body 上）也换成本主题的颜色。 */
+.ca-math-box {
+  display: flex;
+  align-items: center;
+}
+.ca-math-field {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.05em;
+  outline: none;
+  --caret-color: var(--accent);
+  --selection-background-color: var(--accent-weak);
+  --selection-color: inherit;
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--text-faint);
+  --smart-fence-color: var(--text-faint);
+  --primary-color: var(--accent);
+  --text-font-family: var(--font-app);
+}
+.ca-math-field::part(menu-toggle) {
+  display: none;
+}
+.ca-math-field::part(virtual-keyboard-toggle) {
+  color: var(--text-faint);
+}
+.ML__keyboard {
+  --keyboard-zindex: 60;
+  --keyboard-background: var(--surface-panel);
+  --keyboard-border: var(--border-subtle);
+  --keyboard-horizontal-rule: var(--border-faint);
+  /* 键盘上选中的那一页（123 / abc…）是选中态，用中性色；占位方块也不上主题色。 */
+  --keyboard-accent-color: var(--text-strong);
+  --box-placeholder-color: var(--text-muted);
+  --keyboard-toolbar-text: var(--text-muted);
+  --keyboard-toolbar-text-active: var(--text-strong);
+  --keyboard-toolbar-background: transparent;
+  --keyboard-toolbar-background-hover: var(--surface-card-hover);
+  --keyboard-toolbar-background-selected: transparent;
+  --keycap-background: var(--surface-card);
+  --keycap-background-hover: var(--surface-card-hover);
+  --keycap-background-active: var(--surface-card-active);
+  --keycap-background-pressed: var(--surface-card-active);
+  --keycap-border: var(--border-subtle);
+  --keycap-border-bottom: var(--border-control);
+  --keycap-text: var(--text-strong);
+  --keycap-text-active: var(--text-strong);
+  --keycap-text-hover: var(--text-strong);
+  --keycap-text-pressed: var(--text-strong);
+  --keycap-shift-text: var(--text-faint);
+  --keycap-secondary-background: var(--surface-input);
+  --keycap-secondary-background-hover: var(--surface-card-hover);
+  --keycap-secondary-text: var(--text-muted);
+  --keycap-secondary-border: var(--border-subtle);
+  --keycap-secondary-border-bottom: var(--border-control);
+  --keycap-primary-background: var(--accent);
+  --keycap-primary-background-hover: var(--accent);
+  --keycap-primary-text: var(--on-accent);
+  --keyboard-padding-bottom: max(8px, var(--safe-bottom, 0px));
+}
+
+/* 朗读笔记时正在念的那句：主题色淡底，和文稿里正在播放的那句同一写法（CSS 自定义高亮，逐行画）。 */
+::highlight(ca-read-aloud) {
+  background-color: var(--accent-weak);
 }

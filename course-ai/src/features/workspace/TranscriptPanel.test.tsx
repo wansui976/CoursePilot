@@ -10,6 +10,7 @@ import { useInlineAsk } from "@/stores/inlineAsk";
 import { usePlayer } from "@/stores/player";
 import { useCaptionPrefs } from "@/stores/captionPrefs";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
+import type { TranslateProgress } from "@/lib/ipc";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
@@ -17,6 +18,8 @@ const { mockIpc } = vi.hoisted(() => ({
       list: vi.fn(),
       update: vi.fn(),
       importSubtitle: vi.fn(),
+      readHardSubtitles: vi.fn(),
+      cancelHardSubtitles: vi.fn(async () => {}),
     },
     obsidian: {
       getConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
@@ -32,6 +35,8 @@ const { mockIpc } = vi.hoisted(() => ({
       list: vi.fn(),
       run: vi.fn(),
       cancel: vi.fn(),
+      glossary: vi.fn(),
+      saveGlossary: vi.fn(),
     },
     videos: {
       dismissSubtitleMissing: vi.fn(),
@@ -90,6 +95,8 @@ describe("TranscriptPanel", () => {
     mockIpc.translation.list.mockReset().mockResolvedValue([]);
     mockIpc.translation.run.mockReset();
     mockIpc.translation.cancel.mockReset().mockResolvedValue(undefined);
+    mockIpc.translation.glossary.mockReset().mockResolvedValue({ courseId: "c", lang: "en", terms: [] });
+    mockIpc.translation.saveGlossary.mockReset();
     useCaptionPrefs.setState({ mode: "original", lang: "zh" });
     useInlineAsk.setState({ pending: null });
     usePlayer.setState({
@@ -144,6 +151,32 @@ describe("TranscriptPanel", () => {
     expect(mockIpc.transcripts.list).toHaveBeenCalledTimes(2);
   });
 
+  it("没有译文时导出菜单只有原文的四种", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    renderTranscriptPanel("plain-export");
+
+    fireEvent.click(await screen.findByRole("button", { name: "导出" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(4);
+    expect(screen.queryByRole("menuitem", { name: /双语/ })).not.toBeInTheDocument();
+  });
+
+  it("有译文时导出菜单多出双语字幕和双语文稿，导出时带上译文语言", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    mockIpc.translation.list.mockResolvedValue([{ segment_idx: 0, text: "Sentence one" }]);
+    mockIpc.export.subtitles.mockResolvedValue("/exports/video-1/subtitles.bilingual-en.srt");
+    renderTranscriptPanel("bilingual-export");
+
+    fireEvent.click(await screen.findByRole("button", { name: "导出" }));
+    const bilingual = await screen.findByRole("menuitem", { name: "双语 SRT 字幕（原文 + English）" });
+    expect(screen.getAllByRole("menuitem")).toHaveLength(7);
+    expect(screen.getByRole("menuitem", { name: /双语文稿 Markdown/ })).toBeInTheDocument();
+    fireEvent.click(bilingual);
+
+    await waitFor(() =>
+      expect(mockIpc.export.subtitles).toHaveBeenCalledWith("video-1", "srt", "en"),
+    );
+  });
+
   it("shows a distinct empty state after an empty transcript loads", async () => {
     mockIpc.transcripts.list.mockResolvedValue([]);
 
@@ -186,7 +219,9 @@ describe("TranscriptPanel", () => {
     await screen.findByText("第 1 句文稿内容");
     const input = screen.getByTestId("subtitle-file-input");
     const click = vi.spyOn(input, "click");
+    // 桌面上工具条的导入是个小菜单：导入字幕文件 / 从画面读字幕。
     fireEvent.click(screen.getByRole("button", { name: "导入字幕" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "导入字幕文件…" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("替换现在的文稿");
@@ -197,6 +232,79 @@ describe("TranscriptPanel", () => {
     fireEvent.change(input, { target: { files: [new File(["笔记"], "notes.txt")] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("SRT 和 VTT");
     expect(screen.getByText("第 1 句文稿内容")).toBeInTheDocument();
+  });
+
+  it("从画面读字幕：先确认替换，读的时候报进度、能停，读完换上新文稿", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    let report: ((progress: { phase: string; done: number; total: number }) => void) | undefined;
+    let finish: ((count: number) => void) | undefined;
+    mockIpc.transcripts.readHardSubtitles.mockImplementation(
+      (_videoId: string, onProgress: typeof report) =>
+        new Promise<number>((resolve) => {
+          report = onProgress;
+          finish = resolve;
+        }),
+    );
+    renderTranscriptPanel("read-screen");
+
+    await screen.findByText("第 1 句文稿内容");
+    fireEvent.click(screen.getByRole("button", { name: "导入字幕" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "从画面读字幕" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("用画面里的字幕替换文稿？");
+    expect(mockIpc.transcripts.readHardSubtitles).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "开始读" }));
+
+    await waitFor(() => expect(mockIpc.transcripts.readHardSubtitles).toHaveBeenCalled());
+    expect(mockIpc.transcripts.readHardSubtitles.mock.calls[0][0]).toBe("video-1");
+    const strip = await screen.findByText(/正在从画面读字幕/);
+    expect(strip).toHaveTextContent("准备中");
+    act(() => report?.({ phase: "scan", done: 420, total: 1000 }));
+    expect(strip).toHaveTextContent("扫描画面 42%");
+    act(() => report?.({ phase: "read", done: 12, total: 80 }));
+    expect(strip).toHaveTextContent("认字 12 / 80 句");
+    expect(screen.getByRole("button", { name: "导入字幕" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "停止" }));
+    expect(mockIpc.transcripts.cancelHardSubtitles).toHaveBeenCalledWith("video-1");
+
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(3));
+    await act(async () => finish?.(3));
+    expect(await screen.findByText("已从画面读出 3 句字幕")).toBeInTheDocument();
+    expect(await screen.findByText("第 3 句文稿内容")).toBeInTheDocument();
+    expect(screen.queryByText(/正在从画面读字幕/)).not.toBeInTheDocument();
+  });
+
+  it("没有文稿时空状态也能从画面读字幕；按了停止就不报错", async () => {
+    mockIpc.transcripts.list.mockResolvedValue([]);
+    let fail: ((error: Error) => void) | undefined;
+    mockIpc.transcripts.readHardSubtitles.mockImplementation(
+      () =>
+        new Promise<number>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    renderTranscriptPanel("read-screen-empty");
+
+    fireEvent.click(await screen.findByRole("button", { name: "从画面读字幕" }));
+    // 还没有文稿：不用确认，直接开始。
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await screen.findByText(/正在从画面读字幕/);
+    fireEvent.click(screen.getByRole("button", { name: "停止" }));
+    await act(async () => fail?.(new Error("已停止")));
+    await waitFor(() => expect(screen.queryByText(/正在从画面读字幕/)).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("从画面没读出字幕时原地说明原因，可以重试", async () => {
+    mockIpc.transcripts.list.mockResolvedValue([]);
+    mockIpc.transcripts.readHardSubtitles.mockRejectedValue(
+      new Error("没在画面下方找到字幕：目前只认居中的、浅色带深色描边的字幕"),
+    );
+    renderTranscriptPanel("read-screen-none");
+
+    fireEvent.click(await screen.findByRole("button", { name: "从画面读字幕" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("没在画面下方找到字幕");
   });
 
   it("划选后「摘到笔记」：作为引用追加到笔记末尾，带上所在句的时间戳", async () => {
@@ -757,9 +865,9 @@ describe("TranscriptPanel", () => {
 
   it("translates into the chosen language and switches to bilingual when done", async () => {
     mockIpc.translation.run.mockImplementation(
-      async (_v: string, _l: string, _id: string, onProgress?: (p: { done: number; total: number }) => void) => {
-        onProgress?.({ done: 40, total: 60 });
-        return 60;
+      async (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) => {
+        onProgress?.({ phase: "translate", done: 40, total: 60 });
+        return { translated: 60, polished: 3, termsAdded: 5 };
       },
     );
     renderTranscriptPanel();
@@ -774,6 +882,43 @@ describe("TranscriptPanel", () => {
     );
     await waitFor(() => expect(useCaptionPrefs.getState().mode).toBe("bilingual"));
     expect(await screen.findByText("Line one")).toBeInTheDocument();
+    expect(screen.getByText("新翻 60 句，检查后改了 3 句，术语表新加 5 条")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "知道了" }));
+    expect(screen.queryByText(/新翻 60 句/)).not.toBeInTheDocument();
+  });
+
+  it("shows which step translation is on and reports a failure unless the user stopped it", async () => {
+    let finish: (error: Error) => void = () => {};
+    mockIpc.translation.run.mockImplementation(
+      (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) =>
+        new Promise((_resolve, reject) => {
+          onProgress?.({ phase: "glossary", done: 0, total: 1 });
+          finish = reject;
+        }),
+    );
+    renderTranscriptPanel();
+    await screen.findByText("第 1 句文稿内容");
+    fireEvent.click(screen.getByRole("button", { name: "翻译" }));
+    expect(await screen.findByRole("button", { name: "整理术语…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "术语表" })).toBeDisabled();
+    act(() => finish(new Error("网络断了")));
+    expect(await screen.findByText(/网络断了/)).toBeInTheDocument();
+
+    // 用户自己点停止：不报错。
+    mockIpc.translation.run.mockImplementation(
+      (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) =>
+        new Promise((_resolve, reject) => {
+          onProgress?.({ phase: "polish", done: 2, total: 5 });
+          finish = reject;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "翻译" }));
+    const stop = await screen.findByRole("button", { name: "校对中 2/5" });
+    fireEvent.click(stop);
+    expect(mockIpc.translation.cancel).toHaveBeenCalled();
+    act(() => finish(new Error("已取消")));
+    await waitFor(() => expect(screen.getByRole("button", { name: "翻译" })).toBeInTheDocument());
+    expect(screen.queryByText(/已取消/)).not.toBeInTheDocument();
   });
 
   it("hides translations in original mode", async () => {

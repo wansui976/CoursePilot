@@ -334,6 +334,15 @@ export interface SlidesOcrOutcome {
   stoppedEarly: boolean;
   canceled: boolean;
   error: string | null;
+  /** 其中几页像有公式（或本地认成了乱码），交给能看图的大模型重认成了带 LaTeX 的字。 */
+  formulas: number;
+}
+
+/** 设置里「公式页交给大模型重认」：开没开、「笔记」那一档用哪个模型、它能不能看图。 */
+export interface SlideFormulaStatus {
+  enabled: boolean;
+  model: string | null;
+  vision: boolean;
 }
 
 /** 分析命令通过 `concept-analyze:<requestId>` 事件推送的进度 / 完成 / 出错。 */
@@ -370,6 +379,20 @@ export interface ReviewChapter {
   /** 写这版正文之后，这章用到的笔记有了变化。 */
   stale: boolean;
   generated_at: number | null;
+}
+
+/** 复习播客的一句：主讲或一起复习的同学；text 里可能带出处标记，say 是念的版本。 */
+export interface PodcastLine {
+  speaker: "host" | "guest";
+  text: string;
+  say: string;
+}
+
+/** 复习资料某一章的两人对谈稿（系统语音念），按那一章正文缓存在本机。 */
+export interface ReviewPodcast {
+  chapter_idx: number;
+  lines: PodcastLine[];
+  generated_at: number;
 }
 
 /** 课程复习资料。还没生成过时 chapters 为空。 */
@@ -421,9 +444,44 @@ export interface TranslationRow {
 }
 
 /** 字幕翻译进度：已翻 / 待翻句数。 */
-export interface TranslateProgress {
+/**
+ * 从画面读字幕的进度：找字幕位置（截了几帧）→ 扫描画面（读了几帧）→ 认字（认了几句）
+ * → AI 纠正形近字（百分比）。
+ */
+export interface HardSubProgress {
+  phase: "locate" | "scan" | "read" | "correct";
   done: number;
   total: number;
+}
+
+export interface TranslateProgress {
+  /** glossary：从讲稿里挑术语；translate：逐批翻译；polish：检查后改有问题的句子。 */
+  phase: "glossary" | "translate" | "polish";
+  done: number;
+  total: number;
+}
+
+export interface TranslateOutcome {
+  /** 本次新翻的句数。 */
+  translated: number;
+  /** 检查后改过的句数。 */
+  polished: number;
+  /** 术语表新加了几条。 */
+  termsAdded: number;
+}
+
+/** 翻译术语表里的一条：原文 → 译法。origin 记是 AI 挑的还是用户写的（用户写的优先）。 */
+export interface GlossaryTerm {
+  source: string;
+  target: string;
+  origin: "ai" | "user";
+}
+
+/** 一门课翻成某种语言时用的术语表。 */
+export interface TranslationGlossary {
+  courseId: string;
+  lang: string;
+  terms: GlossaryTerm[];
 }
 
 /** 订阅：跟踪一个合集 / 播放列表 / UP 主投稿页，有新视频时自动导入到课程。 */
@@ -589,6 +647,19 @@ export type RemoteSyncStatus = {
   media: RemoteSyncMediaState;
 };
 
+/** 网盘同步的端到端加密（`sync/e2ee.rs` 的 `E2eeStatus`）。 */
+export type RemoteSyncE2eeStatus = {
+  /** 网盘上开没开；unknown = 连不上网盘。 */
+  remote: "off" | "on" | "unknown";
+  /** 这台设备有对得上的密钥。 */
+  unlocked: boolean;
+  /** 本机有密钥，但和网盘上的不是同一把。 */
+  mismatch: boolean;
+  /** 这台设备在网盘上的旧明文都重写成密文了。 */
+  sealed: boolean;
+  error: string | null;
+};
+
 /** 视频上传进度（`remote-sync:media` 事件也是这个形状）。 */
 export type RemoteSyncMediaState = {
   uploading: { videoId: string; title: string; sent: number; total: number } | null;
@@ -682,6 +753,26 @@ export interface CardHistory {
   decay: number;
 }
 
+/** 复习排期的记忆参数（FSRS-6）。 */
+export interface SrsParamsInfo {
+  /** 用的是按自己的复习记录训练出来的参数。 */
+  trained: boolean;
+  trainedAt: number | null;
+  reviewCount: number;
+  cardCount: number;
+  /** 训练后 / 训练前的预测误差（0..1）。 */
+  rmse: number | null;
+  previousRmse: number | null;
+  /** 现在攒了多少条可训练的记录、至少要多少条。 */
+  availableItems: number;
+  minItems: number;
+}
+
+export type SrsOptimizeOutcome =
+  | { kind: "notEnough"; availableItems: number; minItems: number }
+  | { kind: "alreadyOptimal"; rmse: number }
+  | { kind: "updated"; rmse: number; previousRmse: number; reviewCount: number; cardCount: number };
+
 /** 错题本里的一张卡：答错过、还没连对三次。 */
 export interface MistakeCard {
   card_id: string;
@@ -694,17 +785,44 @@ export interface MistakeCard {
   streak: number;
 }
 
-/** 一个知识点的掌握情况（收集册）：卡数、复习过的卡数、复习过的卡现在平均还记得多少（0..1）。 */
+/**
+ * 一个知识点的掌握情况和依据（收集册、知识点的「掌握依据」）：卡数、复习过的卡数、
+ * 复习过的卡现在平均还记得多少（0..1）、最近一次复习、还没赢回来的错题、最近一次费曼复述。
+ */
 export interface ConceptMastery {
   concept_id: string;
   cards: number;
   reviewed: number;
   retention: number | null;
+  last_reviewed: number | null;
+  open_mistakes: number;
+  feynman: FeynmanEvidence | null;
 }
 
-/** 暂停即板书：两到四行板书，以及读了哪一段字幕。 */
+/** 最近一次费曼复述：讲到几个要点（共几个）、讲错几处、算不算讲清了、什么时候。 */
+export interface FeynmanEvidence {
+  covered: number;
+  total: number;
+  wrong: number;
+  clear: boolean;
+  at: number;
+}
+
+/** 暂停即板书：两到四行板书、每行老师会怎么念（公式念成话），以及读了哪一段字幕。 */
 export interface BoardNote {
   lines: string[];
+  /** 和 lines 一一对应；老后端没有这一项。 */
+  speech?: string[];
+  start_ms: number;
+  end_ms: number;
+}
+
+/** 课堂讨论里谁在说：老师、同学甲（提问）、同学乙（说出常见的想错处）。 */
+export type BoardSpeaker = "teacher" | "asker" | "doubter";
+
+/** 暂停时「听同学讨论」：四到六句，最后是老师的小结。 */
+export interface BoardDiscussion {
+  turns: { speaker: BoardSpeaker; text: string; say: string }[];
   start_ms: number;
   end_ms: number;
 }

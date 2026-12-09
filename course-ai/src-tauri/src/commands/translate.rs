@@ -1,16 +1,24 @@
 use crate::commands::courses::AppState;
 use crate::error::{AppError, AppResult};
 use crate::llm::profiles::AiTask;
-use crate::pipeline::translate::{current_translations, translate_video, TranslationRow};
+use crate::pipeline::glossary::{self, Glossary, GlossaryTerm};
+use crate::pipeline::translate::{
+    current_translations, language_name, translate_video, TranslateOutcome, TranslatePhase,
+    TranslationRow,
+};
 use tauri::{Emitter, State};
 
 #[derive(serde::Serialize, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TranslateEvent {
-    Progress { done: usize, total: usize },
+    Progress {
+        phase: TranslatePhase,
+        done: usize,
+        total: usize,
+    },
 }
 
-/// 把讲稿翻成目标语言（zh / en / ja / ko），返回本次新翻的句数。
+/// 把讲稿翻成目标语言（zh / en / ja / ko）：先挑术语，再翻，再检查、改有问题的句子。
 /// 进度走 `translate:<request_id>`，可用 `cmd_cancel_translation` 中断；已翻的句子留在库里。
 #[tauri::command]
 pub async fn cmd_translate_transcript(
@@ -19,7 +27,7 @@ pub async fn cmd_translate_transcript(
     video_id: String,
     lang: String,
     request_id: String,
-) -> AppResult<usize> {
+) -> AppResult<TranslateOutcome> {
     let (provider, model) = crate::commands::ai::provider_for_db(&state.db, AiTask::Rag)
         .await?
         .ok_or_else(|| {
@@ -28,8 +36,8 @@ pub async fn cmd_translate_transcript(
     let registration = state.register_task(&request_id);
     let cancel = registration.cancel_token();
     let event = format!("translate:{request_id}");
-    let mut on_progress = |done: usize, total: usize| {
-        let _ = app.emit(&event, TranslateEvent::Progress { done, total });
+    let mut on_progress = |phase: TranslatePhase, done: usize, total: usize| {
+        let _ = app.emit(&event, TranslateEvent::Progress { phase, done, total });
     };
     let result = crate::usage_log::scoped(
         crate::usage_log::UsageScope::video(&video_id),
@@ -65,4 +73,35 @@ pub async fn cmd_get_translations(
     lang: String,
 ) -> AppResult<Vec<TranslationRow>> {
     current_translations(&state.db, &video_id, &lang).await
+}
+
+fn check_lang(lang: &str) -> AppResult<()> {
+    language_name(lang)
+        .map(|_| ())
+        .ok_or_else(|| AppError::Other(format!("unsupported language {lang}")))
+}
+
+/// 这个视频所在课程、这种语言的翻译术语表。
+#[tauri::command]
+pub async fn cmd_get_glossary(
+    state: State<'_, AppState>,
+    video_id: String,
+    lang: String,
+) -> AppResult<Glossary> {
+    check_lang(&lang)?;
+    let course = glossary::course_of_video(&state.db, &video_id).await?;
+    glossary::load(&state.db, &course, &lang).await
+}
+
+/// 用户改完术语表保存（整份替换）。下次点翻译时，已翻的句子按新术语检查、改掉不合的。
+#[tauri::command]
+pub async fn cmd_save_glossary(
+    state: State<'_, AppState>,
+    video_id: String,
+    lang: String,
+    terms: Vec<GlossaryTerm>,
+) -> AppResult<Glossary> {
+    check_lang(&lang)?;
+    let course = glossary::course_of_video(&state.db, &video_id).await?;
+    glossary::save_terms(&state.db, &course, &lang, terms).await
 }

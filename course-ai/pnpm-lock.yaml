@@ -125,6 +125,9 @@ importers:
       markmap-view:
         specifier: ^0.18.12
         version: 0.18.12(markmap-common@0.18.9)
+      mathlive:
+        specifier: ^0.111.4
+        version: 0.111.4
       postcss:
         specifier: ^8.5.15
         version: 8.5.15
@@ -2439,6 +2442,9 @@ packages:
     resolution: {integrity: sha512-D8bzT1YwIC/8rkbwm6WzigVUrpOAGv7ioEGTi1Lj+Oo8gO5sAm6hhli27jvTgUcZ9TwBeIWZ+dSUP+AupYUGlQ==}
     peerDependencies:
       markmap-common: '*'
+
+  mathlive@0.111.4:
+    resolution: {integrity: sha512-1E5EOQnUHWn+KfEXaDTmuyxRWZrZw4WlQFyZLzJmjKEPdaX4WAnFqVfZb36mhulykcIl7/W7gKkTmutP2/9wjQ==}
 
   mdn-data@2.27.1:
     resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
@@ -5180,6 +5186,8 @@ snapshots:
       '@babel/runtime': 7.29.7
       d3: 7.9.0
       markmap-common: 0.18.9
+
+  mathlive@0.111.4: {}
 
   mdn-data@2.27.1: {}
 

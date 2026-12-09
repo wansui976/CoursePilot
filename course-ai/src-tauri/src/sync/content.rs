@@ -71,6 +71,13 @@ pub const COURSE_COVER: &str = "CourseCover";
 /// 用户在助手里定义的技能（名字 + 指令），按技能一条，整条后写胜。不挂在课程或视频下面。
 pub const ASSISTANT_SKILL: &str = "AssistantSkill";
 
+/// 助手的长期记忆（关于用户的一句话），按条整条后写胜（见 `commands/assistant_memory.rs`）。
+pub const ASSISTANT_MEMORY: &str = "AssistantMemory";
+
+/// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
+/// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
+pub const SRS_PARAMS: &str = "SrsParams";
+
 /// B 站在线学习存的一个视频（链接、名字、起播时间、带时间的笔记），按视频一条，整条后写胜。
 /// 记录 id 是「课程 id:BV 号:分 P」，挂在课程下面（见 `commands/online_study.rs`）。
 pub const ONLINE_STUDY: &str = "OnlineStudy";
@@ -80,6 +87,14 @@ fn online_study_course(id: &str) -> &str {
     id.split(':').next().unwrap_or(id)
 }
 
+/// 字幕翻译的术语表（课程 + 目标语言一份），整条后写胜。记录 id 是「课程 id:语言」，
+/// 挂在课程下面（见 `pipeline/glossary.rs`）。
+pub const TRANSLATION_GLOSSARY: &str = "TranslationGlossary";
+
+fn glossary_course(id: &str) -> &str {
+    crate::pipeline::glossary::record_key(id).map_or(id, |(course, _)| course)
+}
+
 /// 自动判断结果的戳：比任何真实写入都旧，只用来填空白。
 pub const WEAK_STAMP: i64 = 1;
 
@@ -87,7 +102,10 @@ pub fn is_content(record_type: &str) -> bool {
     record_type == COURSE_KNOWLEDGE
         || record_type == COURSE_COVER
         || record_type == ASSISTANT_SKILL
+        || record_type == ASSISTANT_MEMORY
         || record_type == ONLINE_STUDY
+        || record_type == SRS_PARAMS
+        || record_type == TRANSLATION_GLOSSARY
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -107,7 +125,14 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     ("CourseKnowledge", "concepts", "course_id"),
     ("CourseKnowledge", "course_knowledge_overviews", "course_id"),
     (ASSISTANT_SKILL, "assistant_skills", "id"),
+    (ASSISTANT_MEMORY, "assistant_memories", "id"),
     (ONLINE_STUDY, "online_study_videos", "id"),
+    (SRS_PARAMS, "srs_params", "id"),
+    (
+        TRANSLATION_GLOSSARY,
+        "translation_glossaries",
+        "course_id || ':' || lang",
+    ),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -393,6 +418,18 @@ pub async fn payload(
             };
             json!({"skillID": id, "name": name, "instruction": instruction, "createdAt": created_at})
         }
+        ASSISTANT_MEMORY => {
+            let row: Option<(String, String, i64)> = sqlx::query_as(
+                "SELECT content, origin, created_at FROM assistant_memories WHERE id=?",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some((content, origin, created_at)) = row else {
+                return Ok(None);
+            };
+            json!({"memoryID": id, "content": content, "origin": origin, "createdAt": created_at})
+        }
         ONLINE_STUDY => {
             let row: Option<(String, String, String, Option<i64>, String, i64)> = sqlx::query_as(
                 "SELECT course_id, url, title, start_ms, notes_json, created_at FROM online_study_videos WHERE id=?",
@@ -405,6 +442,18 @@ pub async fn payload(
             };
             let notes: Value = serde_json::from_str(&notes_json).unwrap_or_else(|_| json!([]));
             json!({"courseID": course_id, "url": url, "title": title, "startMs": start_ms, "notes": notes, "createdAt": created_at})
+        }
+        SRS_PARAMS => {
+            let Some(payload) = crate::commands::srs_params::synced_payload(tx).await? else {
+                return Ok(None);
+            };
+            payload
+        }
+        TRANSLATION_GLOSSARY => {
+            let Some(payload) = crate::pipeline::glossary::synced_payload(tx, id).await? else {
+                return Ok(None);
+            };
+            payload
         }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
@@ -553,8 +602,11 @@ pub async fn save(
     let owner_ready = match envelope.record_type.as_str() {
         COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
         // 技能不挂在任何东西下面，随到随落。
-        ASSISTANT_SKILL => true,
+        ASSISTANT_SKILL | ASSISTANT_MEMORY => true,
+        // 参数也不挂在任何东西下面。
+        SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
+        TRANSLATION_GLOSSARY => exists(tx, "courses", glossary_course(id)).await?,
         _ => exists(tx, "videos", owner_id(&envelope.record_type, id)).await?,
     };
     if !owner_ready {
@@ -706,6 +758,50 @@ pub async fn save(
             .bind(&name)
             .bind(&instruction)
             .bind(created_at)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
+        }
+        ASSISTANT_MEMORY => {
+            let Some((content, origin, created_at)) =
+                crate::commands::assistant_memory::validate_synced(payload)
+            else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO assistant_memories(id,content,origin,created_at,updated_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(id) DO UPDATE SET content=excluded.content, origin=excluded.origin,
+                   created_at=excluded.created_at, updated_at=excluded.updated_at",
+            )
+            .bind(id)
+            .bind(&content)
+            .bind(origin)
+            .bind(created_at)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
+        }
+        SRS_PARAMS => {
+            if !crate::commands::srs_params::apply_synced(tx, payload, envelope.updated_at).await? {
+                return Ok(ContentOutcome::Skipped);
+            }
+        }
+        TRANSLATION_GLOSSARY => {
+            let (Some((course, lang)), Some((terms, extracted))) = (
+                crate::pipeline::glossary::record_key(id),
+                crate::pipeline::glossary::validate_synced(payload),
+            ) else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO translation_glossaries(course_id,lang,terms_json,extracted_json,updated_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(course_id,lang) DO UPDATE SET terms_json=excluded.terms_json,
+                   extracted_json=excluded.extracted_json, updated_at=excluded.updated_at",
+            )
+            .bind(course)
+            .bind(lang)
+            .bind(&terms)
+            .bind(&extracted)
             .bind(envelope.updated_at)
             .execute(&mut **tx)
             .await?;
@@ -961,6 +1057,22 @@ pub async fn delete(
                 .bind(id)
                 .execute(&mut **tx)
                 .await?;
+        }
+        ASSISTANT_MEMORY => {
+            sqlx::query("DELETE FROM assistant_memories WHERE id=?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+        SRS_PARAMS => crate::commands::srs_params::apply_synced_delete(tx).await?,
+        TRANSLATION_GLOSSARY => {
+            if let Some((course, lang)) = crate::pipeline::glossary::record_key(id) {
+                sqlx::query("DELETE FROM translation_glossaries WHERE course_id=? AND lang=?")
+                    .bind(course)
+                    .bind(lang)
+                    .execute(&mut **tx)
+                    .await?;
+            }
         }
         ONLINE_STUDY => {
             sqlx::query("DELETE FROM online_study_videos WHERE id=?")

@@ -32,12 +32,12 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 ## ✨ Highlights
 
 - 🎬 **One lecture, a full study kit** — chapters, overview, illustrated notes, mind map, quiz, and knowledge points, all generated automatically, editable, and exportable.
-- ✍️ **Quizzes that make you think** — beyond recall: new situations the lecture never showed, find-the-error and short-answer questions. Choices are graded as you click, every option explains why it is right or wrong, and written answers are graded by the AI against the transcript. Write your own quiz rules.
+- ✍️ **Quizzes that make you think** — beyond recall: new situations the lecture never showed, find-the-error and short-answer questions. Choices are graded as you click, every option explains why it is right or wrong, and written answers are graded by the AI against the transcript. Write your own quiz rules. Blanks that take a number or expression can switch to a formula box with an on-screen math keyboard on phones, and “0.5” counts the same as “1/2”.
 - 🗂️ **Folders inside a course** — multi-level chapters, drag to organize, move or delete in bulk, and search titles, notes and transcripts in the current folder.
 - 🖼️ **Slides included** — detects page turns, captures every slide, and OCRs it, so formulas and definitions that are shown but never spoken still reach the AI.
 - 💬 **Answers with sources** — ask about one video or a whole course; answers cite `[mm:ss]` timestamps and slide pages you can click to jump back.
 - 📝 **Take notes as you watch** — press `N` to jot a note (the video pauses and a timestamp is inserted), or select transcript text and send it to your notes. Notes hold images and one-click video frame captures, and keep a version history.
-- 🧠 **Built for retention** — FSRS-4.5 spaced repetition with flip cards, a memory curve and a mistake deck, knowledge points merged across videos (and a collection book), chaptered review notes for a whole course, a study heatmap, and weak-topic analysis.
+- 🧠 **Built for retention** — FSRS-6 spaced repetition with flip cards (the back shows the lecture frame and replays just the source sentence), a memory curve and a mistake deck (and parameters trained on your own reviews), knowledge points merged across videos (and a collection book), each showing the evidence for how well you know it (your last explanation, current card recall, mistakes not yet won back), chaptered review notes for a whole course (each chapter can become a two-voice review podcast read by your system voice), a study heatmap, and weak-topic analysis.
 - 🤖 **Run the app in plain language** — the AI assistant searches Bilibili, creates courses, checks your progress, and turns a chat into notes. It asks before changing anything.
 - 📺 **Bilibili-friendly** — paste a link to download, batch-import playlists or collections, keep the danmaku and comment threads, and follow collections so new videos import themselves.
 - 🌍 **Beyond Bilibili** — YouTube, podcast links and local audio (mp3, m4a…) work too, and foreign-language lectures get one-click translated, bilingual subtitles.
@@ -50,10 +50,10 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 ## 🆕 Recent updates (v0.5.0)
 
 - **Practice that feels like the exam** — new fill-in-the-blank questions with one box per blank, graded blank by blank. The course review book now ends with an appendix: a three-round review plan, a formula sheet, a glossary and flashcards. Export flashcards and quiz questions as an Anki deck; try the "card box" review style; set an exam date and a countdown chalkboard appears on the desk.
-- **The assistant really does the math** — matrices, limits, integrals and equations are computed and checked by a built-in engine instead of guessed by the model; multi-step working is written on grid scratch paper, with wrong steps crossed out. Define your own assistant skills (pick one with /name), and ask for a few lines of chalk notes when you pause the video.
+- **The assistant really does the math** — matrices, limits, integrals and equations are computed and checked by a built-in engine instead of guessed by the model; multi-step working is written on grid scratch paper, with wrong steps crossed out. Define your own assistant skills (pick one with /name), and ask for a few lines of chalk notes when you pause the video — have them read aloud with your system voice, or hear a short class discussion of that moment (one student asks, one voices a common misunderstanding, the teacher sets it straight). The assistant remembers what you ask it to (your background, goals, preferences); every memory needs your confirmation, and you can view, edit, delete or turn them off in Settings.
 - **Obsidian** — send notes with their images and slides, compare and pull back edits made in Obsidian, export knowledge points as linked notes and mind maps as canvases; `coursepilot://` links jump back to the exact second. A read-only MCP endpoint (off by default) lets other local AI tools such as Claude Desktop or Cursor read your course material.
-- **More sources** — Chaoxing, Xiaoe-tech and whole Bilibili favorites folders; Bilibili online study keeps only the link while you take timestamped notes; SRT / VTT / ASS / SSA subtitles next to a local video become the transcript with no speech recognition.
-- **Playback and notes** — picture-in-picture and a mini player, A-B repeat and a sleep timer; the progress bar is now a ruler marking chapters, notes and clips; the study panel can sit left, right or below; note templates and a handwriting font; a bookshelf style for the library; a ⌘K command palette that searches every course and jumps to "12:30".
+- **More sources** — Chaoxing, Xiaoe-tech and whole Bilibili favorites folders; Bilibili online study keeps only the link while you take timestamped notes; SRT / VTT / ASS / SSA subtitles next to a local video become the transcript with no speech recognition; on desktop, subtitles burned into the picture can be read with on-device OCR ("Read subtitles from the picture").
+- **Playback and notes** — picture-in-picture and a mini player, A-B repeat, pause after each sentence (for shadowing and dictation) and a sleep timer; the progress bar is now a ruler marking chapters, notes and clips; the study panel can sit left, right or below; note templates and a handwriting font; capture just part of a frame, and set your own template for what "take a note" and screenshots write (time, chapter, current sentence); a bookshelf style for the library; subtitle translation keeps a per-course glossary (AI picks the terms, you can edit them) and checks every line for terms and length, fixing the ones that miss; a ⌘K command palette that searches every course and jumps to "12:30".
 - **Fixes** — the Qwen3-ASR download no longer restarts at 78%; subtitle translations into different languages on two devices no longer overwrite each other; fill-in answers containing a slash are graded correctly; large courses open without lag.
 
 > Subtitle-translation sync uses a new format — please update every device to v0.5.0.
@@ -63,7 +63,7 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 
 - **A complete review loop** — flashcards are now paper cards you flip (swipe left for "forgot", right for "remembered" on phones), with a memory curve under the answer. Wrong answers go into a mistake deck you can review on its own, and a new collection book gives every knowledge point a small chalkboard card that lights up when you know it and fades when it's due.
 - **Chalkboard covers and a study desk** — course covers are chalkboards: AI picks the subject from the course name, draws it in chalk and writes a few key terms. The home page can become a desk with a window showing your local sky, season and weather, the lecture you left open, and your due cards and mistakes.
-- **Notes** — lined / grid / dot / practice-grid paper, index tabs down the edge of long notes, AI margin notes in pencil you can erase, and A4 handout export with a binding margin.
+- **Notes** — lined / grid / dot / practice-grid paper, index tabs down the edge of long notes, AI margin notes in pencil you can erase (they stay with their passage after you edit the note), read-aloud with the system voice that highlights each sentence as it goes, and A4 handout export with a binding margin.
 - **Import** — copy videos in over a cable on iPhone, iPad and Android; new imports start processing right away by default; missing subtitles are explained; cloud-drive import no longer imports a video twice.
 - **Faster and cheaper** — downloads on Mac and Windows start in a fraction of a second instead of 20+ seconds; multi-device sync no longer gets rate-limited by Jianguoyun.
 - **Fixes** — subtitle translations made on the computer now sync to phones; "use current location" no longer crashes on Android and images can be inserted into notes there; transcript search no longer mixes in unrelated passages.
@@ -73,7 +73,7 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 <details>
 <summary>v0.4.2</summary>
 
-- **Multi-device sync** — in Settings → Sync, sign in to Jianguoyun (or any WebDAV drive: Nextcloud, Synology…) and progress, notes and flashcards sync between Windows, Android, Mac and iOS. Transcripts, summaries, quizzes, mind maps and thumbnails come along, so another device doesn't have to transcribe or generate again. Video files can optionally be uploaded and downloaded on other devices in one click.
+- **Multi-device sync** — in Settings → Sync, sign in to Jianguoyun (or any WebDAV drive: Nextcloud, Synology…) and progress, notes and flashcards sync between Windows, Android, Mac and iOS (if two devices both edit the same note, both sets of changes are merged). Transcripts, summaries, quizzes, mind maps and thumbnails come along, so another device doesn't have to transcribe or generate again. Video files can optionally be uploaded and downloaded on other devices in one click.
 - **Play over the local network** — turn it on on your computer, and phones and tablets on the same Wi‑Fi play its videos directly: nothing goes to the cloud drive and nothing takes space on the phone. Codecs the phone can't play are converted on the computer first, and a streamed video can be saved to the device.
 - **Import courses from a cloud drive** — browse folders on your drive and tick videos to import. Quark Drive connects with a cookie from its website; Baidu Netdisk, Aliyun Drive and 115 work through OpenList (a five-step guide is in the dialog). Download to the device or stream — on phones too.
 - **Semantic search and review notes** — find passages by meaning even when your words differ from the lecture's; turn a whole course's notes into chaptered review notes where every point links back to the moment in the video.
@@ -86,7 +86,7 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 <summary>v0.4.1</summary>
 
 - **One-click updates on desktop** — from this version on, the update notice has an "Update now" button: it downloads, verifies the signature, installs and restarts. No more release-page downloads, and no more "damaged" warning on macOS. Getting from v0.4.0 to this version is still a manual install.
-- **PaddleOCR on-device OCR** — pick PP-OCRv6 in Settings → Slides / OCR (30 MB download, fully offline). It reads Chinese slides far better than Tesseract — especially worth it on Windows.
+- **PaddleOCR on-device OCR** — pick PP-OCRv6 in Settings → Slides / OCR (30 MB download, fully offline). It reads Chinese slides far better than Tesseract — especially worth it on Windows. Formula pages that on-device OCR gets wrong (pages that look like formulas or come out garbled) are read again by your vision-capable AI model, with formulas written as LaTeX. Only those pages are sent, and you can turn it off.
 - **More accurate local recognition** — desktop can use Qwen3-ASR 1.7B, about a sixth fewer errors than 0.6B on Mandarin; best with a GPU.
 - **See what AI costs** — Settings → LLM → Usage & cost shows this month's spend broken down by task, course and model; set a monthly budget and automatic generation pauses when it's reached.
 - **Also** — start processing a whole selection at once; volume remembered per course (up to 200% on Windows); large-screen layout, a "recently finished" list in the queue, and a friendlier assistant empty state.
@@ -267,11 +267,11 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 - **Full-text search** — searches transcripts and slide text across videos and jumps straight to the moment. Chinese search uses bigram tokenization weighted by rarity, so natural-language questions match too.
 - **Semantic search** — optional embeddings (a local model on desktop, or a cloud embeddings API) find passages by meaning when the wording differs from the lecture's.
 - **Review notes** — a whole course's notes regrouped by topic into chaptered review notes; every point links back to the moment in the video.
-- **Subtitle translation** — your LLM translates subtitles into Chinese, English, Japanese or Korean, aligned line by line; after edits only the changed lines are re-translated.
+- **Subtitle translation** — your LLM translates subtitles into Chinese, English, Japanese or Korean, aligned line by line, with the previous lines as context and a per-course glossary; each line is then checked (untranslated, glossary term missed, too long to read in time) and only the lines that fail are sent back for a fix. After edits only the changed lines are re-translated.
 - **Formulas** — slide OCR (DeepSeek vision), notes, summaries and quizzes write formulas as LaTeX, rendered with KaTeX.
 - **Handouts** — each slide with the key points said during it (transcript excerpts without an LLM), grouped by chapter, one click from PDF.
 - **Share images** — notes, mind maps and weekly study reports with the course and lecture title.
-- **Export** — subtitles (SRT / VTT), notes, mind maps, and quizzes.
+- **Export** — subtitles (SRT / VTT), notes, mind maps, and quizzes; translated subtitles and transcripts can also be exported bilingual, each line with its translation underneath.
 
 ### Notes & reading
 
@@ -285,12 +285,12 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 
 ### Q&A and the AI assistant
 
-- **Ask the course** — single-video Q&A retrieves only the relevant context; course-level Q&A works across videos with two-stage reranking. Select transcript text to ask a follow-up. If retrieval finds nothing, the question is rewritten and retried.
+- **Ask the course** — single-video Q&A retrieves only the relevant context; course-level Q&A works across videos with two-stage reranking. Ask how two knowledge points relate and it follows the course's concept graph to the moments where they were taught side by side. Select transcript text to ask a follow-up. If retrieval finds nothing, the question is rewritten and retried.
 - **AI assistant** — a floating button that operates the app for you: search Bilibili, create and manage courses, jump to videos, check progress and due reviews, analyze weak spots, and turn a conversation into notes. While you watch, it can read the transcript and slides around the current playback position. Changes to your data require a confirmation card first. Tool calls are explained in plain language and labeled running / succeeded / failed / cancelled. Conversations persist across restarts.
 
 ### Retention loop
 
-- **Spaced repetition** — a built-in FSRS-4.5 scheduler with cards grouped by knowledge point. Before you rate a card you can see when each of the four ratings would schedule it. Highlight transcript text to make a cloze card.
+- **Spaced repetition** — a built-in FSRS-6 scheduler with cards grouped by knowledge point; once you have enough reviews, train its parameters on your own memory in Settings (synced across devices). Before you rate a card you can see when each of the four ratings would schedule it. Highlight transcript text to make a cloze card.
 - **Dashboard** — study heatmap, per-course completion, due-review badges, a continue-learning entry, and weak topics. Set a daily goal; desktop builds support native study reminders.
 
 ### Player
@@ -356,13 +356,13 @@ ASR and slide extraction run in parallel. Each step's progress shows in the proc
 - All study materials (database, transcripts, slide images, notes) are stored **on your own device**.
 - Cloud ASR, LLM, and OCR calls use **your own API keys**. They're kept in the system keychain, can't be read back from the UI, and never pass through a third-party relay.
 - With local transcription, slide extraction, and local OCR only, CoursePilot runs **fully offline**.
-- Multi-device sync lives in **your own cloud drive** and never goes through a CoursePilot server; local-network playback is encrypted and only between your own devices.
+- Multi-device sync lives in **your own cloud drive** and never goes through a CoursePilot server; add a sync passphrase for **end-to-end encryption** and the drive provider only ever sees ciphertext. Local-network playback is encrypted and only between your own devices.
 
 ---
 
 ## 🛠️ Build from source
 
-**Stack**: Tauri 2 · React 19 + TypeScript + Vite + Tailwind CSS · Rust + SQLite (sqlx) · ffmpeg / llama.cpp / sherpa-onnx / yt-dlp / tesseract · FSRS-4.5
+**Stack**: Tauri 2 · React 19 + TypeScript + Vite + Tailwind CSS · Rust + SQLite (sqlx) · ffmpeg / llama.cpp / sherpa-onnx / yt-dlp / tesseract · FSRS-6 (fsrs-rs)
 
 You'll need Node.js 20+, pnpm, Rust stable, and Tauri's system prerequisites. On macOS, install the media tools first:
 
@@ -399,6 +399,8 @@ Open **Settings → Sync** and enter the same drive account and folder on every 
 1. **Jianguoyun**: pick Jianguoyun as the service; the user name is your login email and the password is an **app password** (Jianguoyun web → Account → Security), not your login password.
 2. **Nextcloud / Synology / Alist, etc.**: enter its WebDAV address, user name and password.
 3. Test the connection, save, and turn sync on. Changes on a device usually go up within a minute or two, and the app syncs again whenever it comes back to the foreground.
+
+**End-to-end encryption** (optional; best set up before the first sync): after saving the drive, click "Set sync passphrase…" under End-to-end encryption. From then on progress, notes, flashcards, transcripts and other sync data are encrypted on the device (ChaCha20-Poly1305, with the key wrapped by your passphrase through 600,000 rounds of PBKDF2) before upload, and so are video files uploaded afterwards. Other devices ask for the passphrase once in the same place and stop syncing until it's entered. Data uploaded before you turned it on is rewritten as ciphertext by each device on its next sync (video files excepted). It can't be turned off, and a forgotten passphrase can't be recovered: devices that already have it keep syncing, while a new device has to start over in an empty folder. Every device needs a version that supports encryption.
 
 Video files aren't uploaded by default. To watch on another device, turn on "Upload video files" on the computer that has them — videos take a lot of space and traffic (Jianguoyun's free plan uploads only 1 GB a month, so Nextcloud, Synology or a large drive mounted through OpenList suit whole courses better) — or turn on local-network playback so phones on the same Wi‑Fi play straight from the computer.
 
@@ -490,6 +492,8 @@ In **Settings → Slides / OCR**, choose "DeepSeek Vision (AI)" and fill in the 
 - **Does Q&A need embeddings?** No. Q&A selects relevant transcript passages and sends them to the LLM, and transcript search is local keyword matching, so there's nothing extra to configure.
 - **Can Alibaba OCR and DashScope ASR share credentials?** No. OCR uses an AccessKey ID/Secret, while DashScope uses an API key; API keys are also region-specific.
 - **DashScope says "no speech detected"?** The endpoint and key are fine; the audio simply has no human speech (music-only, silent, or a broken track). Use built-in subtitles or local recognition for those.
+- **"Endpoint not found" (HTTP 404) when connecting a model?** The base URL normally ends at `/v1`. A full endpoint pasted in (`…/v1/chat/completions`, `…/models`) is cut back automatically, and so is Gemini's OpenAI-compatible `/v1beta/openai`; if it still fails, check the model name.
+- **"Request too large" (HTTP 413)?** The provider or a proxy in between caps the size of a single request. Send fewer images, or use a provider with a higher limit.
 - **AI stopped working after restoring a backup?** API keys live in the system keychain, not in backups, so re-enter them after restoring.
 
 ## 🤝 Contributing & support

@@ -6,6 +6,7 @@ import { AUTO_SENSITIVITY, DEFAULT_SLIDES_SENSITIVITY } from "@/lib/slides";
 import { FIELD, Select, Group, Row, StackRow, SavedBadge, type RowTag } from "@/features/settings/primitives";
 import type { SettingsForm } from "@/features/settings/useSettingsForm";
 import { PaddleOcrModelRow } from "@/features/settings/PaddleOcrModelRow";
+import { SlideFormulaRow } from "@/features/settings/SlideFormulaRow";
 import { usePaddleOcrStatus } from "@/features/settings/usePaddleOcrStatus";
 
 /** 课件提取与文字识别。 */
@@ -78,6 +79,7 @@ export function CoursewareSection({ form }: { form: SettingsForm }) {
           />
         )}
 
+        {(ocrBackend === "local" || ocrBackend === "paddle") && <SlideFormulaRow />}
         {ocrBackend === "aliyun" && (
           <>
             <Row label={t("settings.ocr.aliyunType")} htmlFor="aliyun-ocr-type">

@@ -115,6 +115,8 @@ fn action_kind(action: &AssistantAction) -> &'static str {
         AssistantAction::ProposeCreateNote { .. } => "propose_create_note",
         AssistantAction::ProposeCreateCard { .. } => "propose_create_card",
         AssistantAction::ProposeObsidianEdit { .. } => "propose_obsidian_edit",
+        AssistantAction::ProposeRemember { .. } => "propose_remember",
+        AssistantAction::ProposeForget { .. } => "propose_forget",
     }
 }
 
@@ -1424,6 +1426,76 @@ async fn updating_a_setting_only_proposes_and_leaves_the_database_unchanged() {
 }
 
 #[tokio::test]
+async fn remembering_only_proposes_and_respects_the_off_switch() {
+    use crate::commands::assistant_memory::{list_memories, save_memory, MemoryOrigin};
+    let (db, _c, _v, _d) = seed().await;
+    let tools = AssistantTools::new(&db, AssistantContext::default());
+    let out = tools
+        .run(&call(
+            "remember",
+            r#"{"content":"  在准备 12 月的\n考研数学 "}"#,
+        ))
+        .await;
+    assert!(out.content.contains("确认卡"), "{}", out.content);
+    assert!(
+        list_memories(&db).await.unwrap().is_empty(),
+        "不能绕过确认卡直接记"
+    );
+    match tools.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            content,
+            replaces: None,
+            previous: None,
+        }] => assert_eq!(content, "在准备 12 月的 考研数学"),
+        other => panic!("应当只生成一条记住提案，实际 {other:?}"),
+    }
+
+    // 改已有的一条：按编号找到，卡上带着原来的说法；忘掉同理。
+    let old = save_memory(&db, None, "在准备考研", MemoryOrigin::Assistant)
+        .await
+        .unwrap();
+    let args = format!(
+        r#"{{"content":"在准备考研数学","replaces":"{}"}}"#,
+        old.handle()
+    );
+    tools.run(&call("remember", &args)).await;
+    match tools.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            replaces: Some(replaces),
+            previous: Some(previous),
+            ..
+        }] => assert_eq!((replaces, previous.as_str()), (&old.id, "在准备考研")),
+        other => panic!("应当是一条改，实际 {other:?}"),
+    }
+    let args = format!(r#"{{"id":"[{}]"}}"#, old.handle());
+    tools.run(&call("forget_memory", &args)).await;
+    match tools.take_actions().as_slice() {
+        [AssistantAction::ProposeForget { id, content }] => {
+            assert_eq!((id, content.as_str()), (&old.id, "在准备考研"))
+        }
+        other => panic!("应当是一条忘，实际 {other:?}"),
+    }
+    assert!(tools
+        .run(&call("forget_memory", r#"{"id":"nope"}"#))
+        .await
+        .content
+        .contains("没有编号"));
+
+    crate::commands::settings::set_setting(
+        &db,
+        crate::commands::assistant_memory::SETTING_ENABLED,
+        "false",
+    )
+    .await
+    .unwrap();
+    let out = tools
+        .run(&call("remember", r#"{"content":"喜欢先看例子"}"#))
+        .await;
+    assert!(out.content.contains("关掉了助手记忆"), "{}", out.content);
+    assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
 async fn searching_the_current_course_without_one_open_says_so() {
     // 用户完全可能在首页、根本没打开课程。按「当前课程」筛出空列表 → 搜不到 →
     // 模型转头说「课程里没讲到」，把「没打开课程」伪装成了内容判断。
@@ -1692,6 +1764,8 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "list_clips",
             "list_online_notes",
             "create_card",
+            "remember",
+            "forget_memory",
             "get_video_comments",
             "obsidian_search",
             "obsidian_read",

@@ -21,6 +21,9 @@
 //! 读的一方（别的设备）：游标落在底稿覆盖范围里、而中间的批次已经删了，就读底稿，游标跳到
 //! 底稿末尾，再接着读后面的批次。
 //!
+//! 开了端到端加密以后，底稿文件名改用带密钥的哈希（`Sealer::part_name`），网盘上看不出内容；
+//! 开启加密时还会强制重写一遍（`force`），把开启前写的明文批次和底稿都换成密文。
+//!
 //! 「移除设备」用的也是这一套：把那台设备的批次全部折进底稿、删掉它的设备信息、留一个
 //! `retired.json` 标记。它写过的数据（只有它改过的笔记之类）留在底稿里，新设备照样能拿到；
 //! 那台设备要是其实还在用，下次推送时会自己把标记删掉，重新出现在列表里。
@@ -31,7 +34,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
+use crate::sync::crypt::Sealer;
 use crate::sync::envelope::SyncEnvelope;
 use crate::sync::webdav::{Entry, WebDav};
 
@@ -135,30 +139,46 @@ pub async fn list(dav: &WebDav, device_dir: &str) -> AppResult<Listing> {
     Ok(Listing::parse(&entries))
 }
 
-/// 读一份底稿。某一份文件不见了（另一台设备正好在重新压缩）返回 None，下一轮重新列目录再读。
+/// 读底稿的结果。
+pub enum BaseRead {
+    /// 某一份文件不见了（那台设备正好在重新压缩）：下一轮重新列目录再读。
+    Missing,
+    /// 那台设备早就只写密文了，却读到了明文：多半是有人冒充它往网盘里放了东西，不收。
+    Refused,
+    Ready(Manifest, Vec<Vec<SyncEnvelope>>),
+}
+
+/// 读一份底稿。`require_sealed`：那台设备已经只写密文了，读到明文就拒收。
 pub async fn read_base(
     dav: &WebDav,
     device_dir: &str,
     manifest: &str,
-) -> AppResult<Option<(Manifest, Vec<Vec<SyncEnvelope>>)>> {
-    let Some(bytes) = dav
-        .get_optional(&format!("{device_dir}batches/{manifest}"))
+    require_sealed: bool,
+) -> AppResult<BaseRead> {
+    let Some((bytes, sealed)) = dav
+        .fetch_optional(&format!("{device_dir}batches/{manifest}"))
         .await?
     else {
-        return Ok(None);
+        return Ok(BaseRead::Missing);
     };
+    if require_sealed && !sealed {
+        return Ok(BaseRead::Refused);
+    }
     let manifest: Manifest = serde_json::from_slice(&bytes)?;
     let mut parts = Vec::with_capacity(manifest.parts.len());
     for part in &manifest.parts {
-        let Some(bytes) = dav
-            .get_optional(&format!("{device_dir}base/{part}"))
+        let Some((bytes, sealed)) = dav
+            .fetch_optional(&format!("{device_dir}base/{part}"))
             .await?
         else {
-            return Ok(None);
+            return Ok(BaseRead::Missing);
         };
+        if require_sealed && !sealed {
+            return Ok(BaseRead::Refused);
+        }
         parts.push(serde_json::from_slice(&bytes)?);
     }
-    Ok(Some((manifest, parts)))
+    Ok(BaseRead::Ready(manifest, parts))
 }
 
 /// 把旧底稿和之后的批次折成每条记录一份：后来的覆盖先前的。结果按（类型, id）排好。
@@ -174,8 +194,11 @@ pub fn fold(base: Vec<SyncEnvelope>, batches: Vec<Vec<SyncEnvelope>>) -> Vec<Syn
 }
 
 /// 分份：同一类记录按 id 的哈希分桶，字幕和生成内容分得细一些（它们又大又很少改）。
-/// 同样的内容永远分出同样的文件、同样的文件名。
-pub fn partition(envelopes: &[SyncEnvelope]) -> AppResult<Vec<(String, Vec<u8>)>> {
+/// 同样的内容永远分出同样的文件、同样的文件名（加密时文件名带密钥，见模块注释）。
+pub fn partition(
+    envelopes: &[SyncEnvelope],
+    sealer: Option<&Sealer>,
+) -> AppResult<Vec<(String, Vec<u8>)>> {
     let mut buckets: BTreeMap<(String, u8), Vec<&SyncEnvelope>> = BTreeMap::new();
     for envelope in envelopes {
         let spread: u8 = if crate::sync::content::is_content(&envelope.record_type) {
@@ -196,7 +219,7 @@ pub fn partition(envelopes: &[SyncEnvelope]) -> AppResult<Vec<(String, Vec<u8>)>
         for envelope in members {
             let bytes = serde_json::to_vec(envelope)?.len() + 1;
             if !chunk.is_empty() && size + bytes > PART_MAX_BYTES {
-                parts.push(named_part(&chunk)?);
+                parts.push(named_part(&chunk, sealer)?);
                 chunk.clear();
                 size = 0;
             }
@@ -204,14 +227,17 @@ pub fn partition(envelopes: &[SyncEnvelope]) -> AppResult<Vec<(String, Vec<u8>)>
             size += bytes;
         }
         if !chunk.is_empty() {
-            parts.push(named_part(&chunk)?);
+            parts.push(named_part(&chunk, sealer)?);
         }
     }
     Ok(parts)
 }
 
-fn named_part(chunk: &[&SyncEnvelope]) -> AppResult<(String, Vec<u8>)> {
+fn named_part(chunk: &[&SyncEnvelope], sealer: Option<&Sealer>) -> AppResult<(String, Vec<u8>)> {
     let bytes = serde_json::to_vec(chunk)?;
+    if let Some(sealer) = sealer {
+        return Ok((format!("{}.json", sealer.part_name(&bytes)), bytes));
+    }
     let digest = Sha256::digest(&bytes);
     let name: String = digest[..12]
         .iter()
@@ -295,10 +321,12 @@ fn remove_files_where(dir: &Path, remove: impl Fn(&str) -> bool) -> AppResult<()
 
 /// 压缩一台设备的批次：把最新底稿之后的批次全部折进一份新底稿，然后清掉折进去的旧文件。
 /// 没有新批次时只做清理（上一轮没删完的）。`cache` 只在压缩自己的批次时传。
+/// `force`（刚开启加密时）：没有新批次也把底稿重写一遍，开启前写的明文底稿换成密文。
 pub async fn compact(
     dav: &WebDav,
     device_dir: &str,
     cache: Option<&Cache<'_>>,
+    force: bool,
 ) -> AppResult<Outcome> {
     let listing = list(dav, device_dir).await?;
     let previous = listing
@@ -315,14 +343,24 @@ pub async fn compact(
         base_upto: previous_upto,
         ..Outcome::default()
     };
-    let mut current: Option<Manifest> = match &previous {
-        Some((_, name)) => Some(serde_json::from_slice(
-            &dav.get(&format!("{device_dir}batches/{name}")).await?,
-        )?),
-        None => None,
+    let (mut current, manifest_sealed): (Option<Manifest>, bool) = match &previous {
+        Some((_, name)) => {
+            let path = format!("{device_dir}batches/{name}");
+            let (bytes, sealed) = dav
+                .fetch_optional(&path)
+                .await?
+                .ok_or_else(|| AppError::NotFound(path))?;
+            (Some(serde_json::from_slice(&bytes)?), sealed)
+        }
+        None => (None, false),
     };
     let mut listing = listing;
-    if let Some(&(upto, _)) = pending.last() {
+    let rebuild_upto = match pending.last() {
+        Some(&(upto, _)) => Some(upto),
+        None if force && current.is_some() => Some(previous_upto),
+        None => None,
+    };
+    if let Some(upto) = rebuild_upto {
         // 旧底稿：先看本地缓存，缺哪份再下载。
         let mut base = Vec::new();
         let mut old_parts: BTreeSet<String> = BTreeSet::new();
@@ -345,32 +383,42 @@ pub async fn compact(
             batches.push(serde_json::from_slice::<Vec<SyncEnvelope>>(&bytes)?);
         }
         let folded = fold(base, batches);
-        let parts = partition(&folded)?;
-        dav.ensure_dir(&format!("{device_dir}base/")).await?;
-        for (name, bytes) in &parts {
-            if !old_parts.contains(name) {
-                dav.put(&format!("{device_dir}base/{name}"), bytes.clone())
-                    .await?;
-                outcome.uploaded_parts += 1;
+        let parts = partition(&folded, dav.sealer())?;
+        let names: Vec<String> = parts.iter().map(|(name, _)| name.clone()).collect();
+        // 强制重写、但底稿早就是密文了（文件名也一样）：什么都不用传。
+        let already_sealed = pending.is_empty()
+            && manifest_sealed
+            && dav.sealer().is_some()
+            && current
+                .as_ref()
+                .is_some_and(|manifest| manifest.parts == names);
+        if !already_sealed {
+            dav.ensure_dir(&format!("{device_dir}base/")).await?;
+            for (name, bytes) in &parts {
+                if !old_parts.contains(name) {
+                    dav.put(&format!("{device_dir}base/{name}"), bytes.clone())
+                        .await?;
+                    outcome.uploaded_parts += 1;
+                }
             }
+            let manifest = Manifest {
+                upto,
+                parts: names,
+                created_at: chrono::Utc::now().timestamp_millis(),
+            };
+            dav.put(
+                &format!("{device_dir}batches/{}", manifest_name(upto)),
+                serde_json::to_vec(&manifest)?,
+            )
+            .await?;
+            if let Some(cache) = cache {
+                cache.retain(&manifest, &parts)?;
+            }
+            listing.manifests.insert(upto, manifest_name(upto));
+            current = Some(manifest);
+            outcome.base_upto = upto;
+            outcome.folded = pending.len();
         }
-        let manifest = Manifest {
-            upto,
-            parts: parts.iter().map(|(name, _)| name.clone()).collect(),
-            created_at: chrono::Utc::now().timestamp_millis(),
-        };
-        dav.put(
-            &format!("{device_dir}batches/{}", manifest_name(upto)),
-            serde_json::to_vec(&manifest)?,
-        )
-        .await?;
-        if let Some(cache) = cache {
-            cache.retain(&manifest, &parts)?;
-        }
-        listing.manifests.insert(upto, manifest_name(upto));
-        current = Some(manifest);
-        outcome.base_upto = upto;
-        outcome.folded = pending.len();
     }
 
     // 清理：折进底稿的批次、旧清单，以及不再被最新清单引用的底稿文件。
@@ -455,7 +503,7 @@ mod tests {
         let mut after = transcripts;
         after.push(envelope("VideoProgress", "v1", 101, "20s"));
         let names = |envelopes: &[SyncEnvelope]| -> BTreeSet<String> {
-            partition(envelopes)
+            partition(envelopes, None)
                 .unwrap()
                 .into_iter()
                 .map(|(name, _)| name)

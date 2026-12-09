@@ -19,7 +19,7 @@ use crate::sync::envelope::{SyncEnvelope, SyncOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -36,6 +36,8 @@ pub struct ApplyReport {
     pub invalid: usize,
     /// 本次新记录的冲突条数（笔记败方、指纹分歧）。
     pub conflicts: usize,
+    /// 两台设备都改过、自动合在一起的笔记篇数。
+    pub merged: usize,
 }
 
 enum Outcome {
@@ -923,27 +925,59 @@ async fn save_note(
             .map(|value| value.to_string())
             .unwrap_or_default();
         let local_hash = sha256_hex(local_payload.as_bytes());
-        let basis: Option<String> = sqlx::query_scalar(
-            "SELECT content_hash FROM sync_apply_basis WHERE record_type='Note' AND record_id=?",
+        let basis: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT content_hash, content FROM sync_apply_basis WHERE record_type='Note' AND record_id=?",
         )
         .bind(&envelope.record_id)
         .fetch_optional(&mut **tx)
-        .await?
-        .flatten();
-        let same_content = local_json == content_json && local_md == content_md;
-        let diverged = basis.as_deref() != Some(local_hash.as_str());
-        if diverged
-            && !same_content
-            && record_conflict(
-                tx,
-                "Note",
-                &envelope.record_id,
-                &local_payload,
-                &envelope.payload.to_string(),
-            )
-            .await?
-        {
-            report.conflicts += 1;
+        .await?;
+        let (basis_hash, basis_content) = basis.unwrap_or_default();
+        let same_content = (local_json == content_json && local_md == content_md)
+            || same_document(local_json.as_deref(), content_json.as_deref());
+        let diverged = basis_hash.as_deref() != Some(local_hash.as_str());
+        let remote_payload = envelope.payload.to_string();
+        // 远端就是上次一致的那份：不是并发，只是本地后来又改了（全序更晚的远端不会这样）。
+        let remote_diverged =
+            basis_hash.as_deref() != Some(sha256_hex(remote_payload.as_bytes()).as_str());
+        if diverged && !same_content && remote_diverged {
+            // 两边都改过：只在收到较晚那份的设备上合（另一台照旧跳过、等合好的那份过来），
+            // 免得两台设备各合一份再互相合下去。
+            let local = NoteSide {
+                json: local_json.as_deref(),
+                md: local_md.as_deref(),
+                ai: local_ai,
+                stamp: local_stamp,
+            };
+            let remote = NoteSide {
+                json: content_json.as_deref(),
+                md: content_md.as_deref(),
+                ai: remote_ai,
+                stamp: remote_stamp,
+            };
+            match merge_concurrent_note(tx, envelope, basis_content.as_deref(), &local, &remote)
+                .await?
+            {
+                NoteMerge::Merged => {
+                    report.merged += 1;
+                    update_note_basis(tx, envelope).await?;
+                    return Ok(Outcome::Applied);
+                }
+                // 远端那份已经包含本地的改动：直接取，不算冲突。
+                NoteMerge::TheirsContainsOurs => report.merged += 1,
+                NoteMerge::Unavailable => {
+                    if record_conflict(
+                        tx,
+                        "Note",
+                        &envelope.record_id,
+                        &local_payload,
+                        &remote_payload,
+                    )
+                    .await?
+                    {
+                        report.conflicts += 1;
+                    }
+                }
+            }
         }
     }
     take(
@@ -964,16 +998,40 @@ async fn update_note_basis(
     tx: &mut Transaction<'_, Sqlite>,
     envelope: &SyncEnvelope,
 ) -> AppResult<()> {
-    upsert_basis(
+    upsert_note_basis(
         tx,
-        "Note",
         &envelope.record_id,
         envelope.updated_at,
-        Some(&sha256_hex(envelope.payload.to_string().as_bytes())),
+        &envelope.payload,
     )
     .await
 }
 
+/// 笔记的基准连原文一起存：下次两边都改过时拿它当三方合并的底。
+async fn upsert_note_basis(
+    tx: &mut Transaction<'_, Sqlite>,
+    record_id: &str,
+    stamp_ms: i64,
+    payload: &Value,
+) -> AppResult<()> {
+    let text = payload.to_string();
+    upsert_basis(
+        tx,
+        "Note",
+        record_id,
+        stamp_ms,
+        Some(&sha256_hex(text.as_bytes())),
+    )
+    .await?;
+    sqlx::query("UPDATE sync_apply_basis SET content=? WHERE record_type='Note' AND record_id=?")
+        .bind(&text)
+        .bind(record_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// 写基准（指纹）。原文一律清掉，只有笔记经 `upsert_note_basis` 再补上——指纹和原文不会对不上。
 pub(crate) async fn upsert_basis(
     tx: &mut Transaction<'_, Sqlite>,
     record_type: &str,
@@ -985,7 +1043,7 @@ pub(crate) async fn upsert_basis(
         "INSERT INTO sync_apply_basis(record_type,record_id,stamp_ms,content_hash)
          VALUES (?,?,?,?)
          ON CONFLICT(record_type,record_id) DO UPDATE SET
-           stamp_ms=excluded.stamp_ms, content_hash=excluded.content_hash",
+           stamp_ms=excluded.stamp_ms, content_hash=excluded.content_hash, content=NULL",
     )
     .bind(record_type)
     .bind(record_id)
@@ -994,6 +1052,113 @@ pub(crate) async fn upsert_basis(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// 笔记一边的内容（合并用）。
+struct NoteSide<'a> {
+    json: Option<&'a str>,
+    md: Option<&'a str>,
+    ai: Option<i64>,
+    stamp: i64,
+}
+
+enum NoteMerge {
+    /// 合好了、写进本地并排进出件。
+    Merged,
+    /// 远端那份已经包含本地的全部改动。
+    TheirsContainsOurs,
+    /// 没有底或不是编辑器文档：照旧后写胜、败方进冲突表。
+    Unavailable,
+}
+
+fn parse_doc(text: Option<&str>) -> Option<Value> {
+    let doc: Value = serde_json::from_str(text?).ok()?;
+    (doc.get("type")?.as_str()? == "doc").then_some(doc)
+}
+
+/// 两份编辑器文档内容一样（字段顺序不同也算）。
+fn same_document(a: Option<&str>, b: Option<&str>) -> bool {
+    matches!((parse_doc(a), parse_doc(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// 人写对人写、两边都在上次一致之后改过：以上次一致的那份为底三方合并（`sync/note_merge.rs`）。
+/// 合出来的那份时间戳比两边都晚，经出件发给所有设备，大家都换成它。
+async fn merge_concurrent_note(
+    tx: &mut Transaction<'_, Sqlite>,
+    envelope: &SyncEnvelope,
+    basis_content: Option<&str>,
+    local: &NoteSide<'_>,
+    remote: &NoteSide<'_>,
+) -> AppResult<NoteMerge> {
+    use crate::sync::note_merge::{merge_docs, Base};
+    let base_payload: Option<Value> =
+        basis_content.and_then(|text| serde_json::from_str(text).ok());
+    let base = base_payload.as_ref().and_then(|payload| {
+        match payload.get("contentJson").and_then(Value::as_str) {
+            Some(json) => parse_doc(Some(json)).map(Base::Doc),
+            None => payload
+                .get("contentMd")
+                .and_then(Value::as_str)
+                .map(|md| Base::Markdown(md.to_string())),
+        }
+    });
+    let (Some(base), Some(ours), Some(theirs)) =
+        (base, parse_doc(local.json), parse_doc(remote.json))
+    else {
+        return Ok(NoteMerge::Unavailable);
+    };
+    let Some(merged) = merge_docs(&base, &ours, &theirs, true) else {
+        return Ok(NoteMerge::Unavailable);
+    };
+    if merged.doc == theirs {
+        return Ok(NoteMerge::TheirsContainsOurs);
+    }
+
+    let now = chrono::Utc::now().timestamp_millis();
+    // 合并前本机那份进笔记历史（和上一份留底一样就不重复留）。
+    let last_kept: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT content_json FROM note_versions WHERE video_id=? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&envelope.record_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if last_kept.flatten().as_deref() != local.json {
+        sqlx::query(
+            "INSERT INTO note_versions(video_id,content_json,content_md,edited_at,captured_at)
+             VALUES (?,?,?,?,?)",
+        )
+        .bind(&envelope.record_id)
+        .bind(local.json)
+        .bind(local.md)
+        .bind(local.stamp)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE notes SET content_json=?, content_md=?, ai_generated_at=?, user_edited_at=?
+         WHERE video_id=?",
+    )
+    .bind(merged.doc.to_string())
+    .bind(remote.md)
+    .bind(local.ai.max(remote.ai))
+    .bind(local.stamp.max(remote.stamp) + 1)
+    .bind(&envelope.record_id)
+    .execute(&mut **tx)
+    .await?;
+    // 这个事务关着出件触发器（回声抑制），合出来的新内容要自己排进出件。
+    sqlx::query(
+        "INSERT INTO sync_outbox(record_type,record_id,operation,changed_at)
+         VALUES ('Note',?,'save',?)
+         ON CONFLICT(record_type,record_id) DO UPDATE SET
+           operation='save',changed_at=excluded.changed_at,attempts=0,leased_at=NULL,
+           last_error=NULL,version_counter=NULL,version_device=NULL",
+    )
+    .bind(&envelope.record_id)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+    Ok(NoteMerge::Merged)
 }
 
 // ---------- 片段 ----------
@@ -1320,56 +1485,83 @@ fn baseline_state(meta_json: &str) -> Option<ScheduleState> {
     })
 }
 
+/// 一条参与折叠的事件：（时刻, 事件 id, 种类, meta_json）。
+pub(crate) type FoldEvent = (i64, String, String, String);
+
+const FOLD_EVENTS_SQL: &str = "SELECT ts, COALESCE(event_id, CAST(id AS TEXT)), kind, meta_json
+     FROM study_events WHERE kind IN ('review', ?)
+     ORDER BY ts, COALESCE(event_id, CAST(id AS TEXT))";
+
+/// 所有复习 / 基线事件按卡分组，组内按（时刻, 事件 id）升序。重算全部卡时用，一次读完。
+pub(crate) async fn fold_events_by_card(
+    tx: &mut Transaction<'_, Sqlite>,
+) -> AppResult<HashMap<String, Vec<FoldEvent>>> {
+    let rows: Vec<FoldEvent> = sqlx::query_as(FOLD_EVENTS_SQL)
+        .bind(BASELINE_KIND)
+        .fetch_all(&mut **tx)
+        .await?;
+    let mut by_card: HashMap<String, Vec<FoldEvent>> = HashMap::new();
+    for row in rows {
+        if let Some(card_id) = card_id_of_meta(&row.3) {
+            by_card.entry(card_id).or_default().push(row);
+        }
+    }
+    Ok(by_card)
+}
+
 /// 折叠：以全序最新的基线为种子（没有则从建卡态起），把其后的复习按
 /// （时刻, 事件 id）升序递推。晚到的中间事件会改写其后每一步——这不是异常，
 /// 是真实交错的正确结果；外在表现只是同步后到期日可能移动。
-pub(crate) async fn fold_schedule(
-    tx: &mut Transaction<'_, Sqlite>,
-    card_id: &str,
+///
+/// `step` 平时就是 `srs::step_review` 配当前参数；只有换算旧版排期时传 FSRS-4.5。
+pub(crate) fn fold_events(
+    events: &[FoldEvent],
     card_created_at: i64,
-) -> AppResult<ScheduleState> {
-    let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
-        "SELECT ts, COALESCE(event_id, CAST(id AS TEXT)), kind, meta_json
-         FROM study_events WHERE kind IN ('review', ?)
-         ORDER BY ts, COALESCE(event_id, CAST(id AS TEXT))",
-    )
-    .bind(BASELINE_KIND)
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let mine: Vec<&(i64, String, String, String)> = rows
-        .iter()
-        .filter(|(_, _, _, meta)| card_id_of_meta(meta).as_deref() == Some(card_id))
-        .collect();
-    let seed_index = mine
+    mut step: impl FnMut(&mut ScheduleState, i64, i64),
+) -> ScheduleState {
+    let seed_index = events
         .iter()
         .rposition(|(_, _, kind, meta)| kind == BASELINE_KIND && baseline_state(meta).is_some());
-
     let mut state = match seed_index {
-        Some(index) => baseline_state(&mine[index].3).expect("checked above"),
+        Some(index) => baseline_state(&events[index].3).expect("checked above"),
         None => ScheduleState::fresh(card_created_at),
     };
-    for (ts, _, kind, meta) in mine
-        .into_iter()
-        .skip(seed_index.map_or(0, |index| index + 1))
-    {
+    for (ts, _, kind, meta) in events.iter().skip(seed_index.map_or(0, |index| index + 1)) {
         if kind != "review" {
             continue;
         }
         let Some((_, rating)) = crate::commands::srs::parse_review_meta(meta) else {
             continue;
         };
-        step_review(&mut state, rating, *ts);
+        step(&mut state, rating, *ts);
     }
-    Ok(state)
+    state
 }
 
-async fn refold_card(
+pub(crate) async fn fold_schedule(
     tx: &mut Transaction<'_, Sqlite>,
     card_id: &str,
     card_created_at: i64,
+) -> AppResult<ScheduleState> {
+    let model = crate::commands::srs::load_model(&mut **tx).await?;
+    let rows: Vec<FoldEvent> = sqlx::query_as(FOLD_EVENTS_SQL)
+        .bind(BASELINE_KIND)
+        .fetch_all(&mut **tx)
+        .await?;
+    let mine: Vec<FoldEvent> = rows
+        .into_iter()
+        .filter(|(_, _, _, meta)| card_id_of_meta(meta).as_deref() == Some(card_id))
+        .collect();
+    Ok(fold_events(&mine, card_created_at, |state, rating, ts| {
+        step_review(&model, state, rating, ts)
+    }))
+}
+
+pub(crate) async fn write_schedule(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    state: &ScheduleState,
 ) -> AppResult<()> {
-    let state = fold_schedule(tx, card_id, card_created_at).await?;
     sqlx::query(
         "INSERT INTO card_schedule(card_id,due_at,ease,interval_days,reps,lapses,last_reviewed,stability,difficulty)
          VALUES (?,?,0,?,?,?,?,?,?)
@@ -1386,6 +1578,71 @@ async fn refold_card(
     .bind(state.last_reviewed)
     .bind(state.stability)
     .bind(state.difficulty)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn refold_card(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    card_created_at: i64,
+) -> AppResult<()> {
+    let state = fold_schedule(tx, card_id, card_created_at).await?;
+    write_schedule(tx, card_id, &state).await
+}
+
+/// 复习参数变了（本机训练、恢复默认、收到对端的参数）：所有有排期的卡按事件重放重算。
+/// 两台设备参数一样、事件一样，重放出来的排期就一样——参数必须跟着事件一起收敛。
+pub(crate) async fn refold_all_cards(tx: &mut Transaction<'_, Sqlite>) -> AppResult<usize> {
+    let model = crate::commands::srs::load_model(&mut **tx).await?;
+    let cards: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.id, c.created_at FROM cards c JOIN card_schedule s ON s.card_id = c.id",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let by_card = fold_events_by_card(tx).await?;
+    let mut changed = 0usize;
+    for (card_id, created_at) in cards {
+        let events = by_card.get(&card_id).map(Vec::as_slice).unwrap_or_default();
+        let state = fold_events(events, created_at, |state, rating, ts| {
+            step_review(&model, state, rating, ts)
+        });
+        write_schedule(tx, &card_id, &state).await?;
+        changed += 1;
+    }
+    Ok(changed)
+}
+
+/// 把一张卡此刻的完整排期钉成一条不可变的基线事件（随事件一同外发）。
+pub(crate) async fn insert_baseline(
+    tx: &mut Transaction<'_, Sqlite>,
+    card_id: &str,
+    course_id: Option<&str>,
+    video_id: Option<&str>,
+    state: &ScheduleState,
+    now: i64,
+) -> AppResult<()> {
+    let meta = serde_json::json!({
+        "cardId": card_id,
+        "stability": state.stability,
+        "difficulty": state.difficulty,
+        "intervalDays": state.interval_days,
+        "reps": state.reps,
+        "lapses": state.lapses,
+        "lastReviewed": state.last_reviewed,
+        "dueAt": state.due_at,
+    });
+    sqlx::query(
+        "INSERT INTO study_events(kind,course_id,video_id,ts,duration_ms,meta_json,event_id)
+         VALUES (?,?,?,?,0,?,?)",
+    )
+    .bind(BASELINE_KIND)
+    .bind(course_id)
+    .bind(video_id)
+    .bind(now)
+    .bind(meta.to_string())
+    .bind(uuid::Uuid::new_v4().to_string())
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -1437,27 +1694,14 @@ pub async fn ensure_srs_baselines(db: &Db, now: i64) -> AppResult<usize> {
             tx.rollback().await?;
             continue;
         }
-        let meta = serde_json::json!({
-            "cardId": card_id,
-            "stability": current.stability,
-            "difficulty": current.difficulty,
-            "intervalDays": current.interval_days,
-            "reps": current.reps,
-            "lapses": current.lapses,
-            "lastReviewed": current.last_reviewed,
-            "dueAt": current.due_at,
-        });
-        sqlx::query(
-            "INSERT INTO study_events(kind,course_id,video_id,ts,duration_ms,meta_json,event_id)
-             VALUES (?,?,?,?,0,?,?)",
+        insert_baseline(
+            &mut tx,
+            &card_id,
+            course_id.as_deref(),
+            video_id.as_deref(),
+            &current,
+            now,
         )
-        .bind(BASELINE_KIND)
-        .bind(&course_id)
-        .bind(&video_id)
-        .bind(now)
-        .bind(meta.to_string())
-        .bind(uuid::Uuid::new_v4().to_string())
-        .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         emitted += 1;
@@ -1475,8 +1719,7 @@ pub async fn record_acked_note_basis(db: &Db, record_id: &str, stamp_ms: i64) ->
         tx.rollback().await?;
         return Ok(());
     };
-    let hash = sha256_hex(payload.to_string().as_bytes());
-    upsert_basis(&mut tx, "Note", record_id, stamp_ms, Some(&hash)).await?;
+    upsert_note_basis(&mut tx, record_id, stamp_ms, &payload).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -1730,6 +1973,98 @@ mod tests {
         delete_skill(&db_b, &skill.id).await.unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
         assert!(list_skills(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn assistant_memories_sync_edits_and_deletes_without_echo() {
+        use crate::commands::assistant_memory::{
+            delete_memory, list_memories, save_memory, MemoryOrigin,
+        };
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+
+        let memory = save_memory(&db_b, None, "在准备考研数学", MemoryOrigin::Assistant)
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a.len(), 1);
+        assert_eq!(
+            (
+                on_a[0].id.as_str(),
+                on_a[0].content.as_str(),
+                on_a[0].origin
+            ),
+            (
+                memory.id.as_str(),
+                "在准备考研数学",
+                MemoryOrigin::Assistant
+            )
+        );
+        assert_eq!(on_a[0].created_at, memory.created_at);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的记忆不得回声外发");
+
+        save_memory(
+            &db_a,
+            Some(&memory.id),
+            "在准备 12 月的考研数学",
+            MemoryOrigin::User,
+        )
+        .await
+        .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        let on_b = list_memories(&db_b).await.unwrap();
+        assert_eq!(on_b[0].content, "在准备 12 月的考研数学");
+        assert_eq!(on_b[0].origin, MemoryOrigin::User);
+
+        delete_memory(&db_b, &memory.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list_memories(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn translation_glossaries_sync_per_course_and_language() {
+        use crate::pipeline::glossary::{load, save_terms, GlossaryTerm, TermOrigin};
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let course = create_course(&db_b, "机器学习".into(), "/c".into())
+            .await
+            .unwrap();
+        let term = |source: &str, target: &str| GlossaryTerm {
+            source: source.into(),
+            target: target.into(),
+            origin: TermOrigin::User,
+        };
+        save_terms(&db_b, &course.id, "zh", vec![term("loss", "损失")])
+            .await
+            .unwrap();
+        save_terms(&db_b, &course.id, "ja", vec![term("loss", "損失")])
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(
+            load(&db_a, &course.id, "zh").await.unwrap().terms,
+            vec![term("loss", "损失")]
+        );
+        assert_eq!(
+            load(&db_a, &course.id, "ja").await.unwrap().terms,
+            vec![term("loss", "損失")]
+        );
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的术语表不得回声外发");
+
+        // A 上改中文那份，同步回 B：日文那份不受影响。
+        save_terms(&db_a, &course.id, "zh", vec![term("loss", "代价")])
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(
+            load(&db_b, &course.id, "zh").await.unwrap().terms[0].target,
+            "代价"
+        );
+        assert_eq!(
+            load(&db_b, &course.id, "ja").await.unwrap().terms[0].target,
+            "損失"
+        );
     }
 
     #[tokio::test]
@@ -2226,6 +2561,113 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_user_edits_to_one_note_are_merged_on_both_devices() {
+        // 借鉴 Loro：两台设备在同步间隙里各改了同一篇笔记的不同地方，两边的改动都留下，
+        // 而且两台设备最后是同一份。
+        let (db_b, dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let (_course, video) = seed_video(&db_b, dir_b.path()).await;
+        ship(&db_b, &db_a, &incoming_a).await;
+
+        let para =
+            |text: &str| json!({"type": "paragraph", "content": [{"type": "text", "text": text}]});
+        let doc = |blocks: Vec<Value>| json!({"type": "doc", "content": blocks}).to_string();
+        let write = |db: &Db, content: String, at: i64| {
+            let pool = db.pool.clone();
+            let video = video.clone();
+            async move {
+                sqlx::query(
+                    "INSERT INTO notes(video_id,content_json,user_edited_at) VALUES (?,?,?)
+                     ON CONFLICT(video_id) DO UPDATE SET content_json=excluded.content_json,
+                       user_edited_at=excluded.user_edited_at",
+                )
+                .bind(&video)
+                .bind(content)
+                .bind(at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        };
+        let read = |db: &Db| {
+            let pool = db.pool.clone();
+            let video = video.clone();
+            async move {
+                let (json, stamp): (String, i64) = sqlx::query_as(
+                    "SELECT content_json, user_edited_at FROM notes WHERE video_id=?",
+                )
+                .bind(&video)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                (serde_json::from_str::<Value>(&json).unwrap(), stamp)
+            }
+        };
+
+        // 上次一致：B 写好、A 收到，两边都记下这份当底。
+        write(
+            &db_b,
+            doc(vec![para("沿负梯度走。"), para("学习率要合适。")]),
+            1000,
+        )
+        .await;
+        ship(&db_b, &db_a, &incoming_a).await;
+        record_acked_note_basis(&db_b, &video, 1000).await.unwrap();
+
+        // 断开期间两边各改一处。
+        write(
+            &db_a,
+            doc(vec![para("沿负梯度方向走一小步。"), para("学习率要合适。")]),
+            2000,
+        )
+        .await;
+        write(
+            &db_b,
+            doc(vec![
+                para("沿负梯度走。"),
+                para("学习率要合适。"),
+                para("第 5 讲讲衰减。"),
+            ]),
+            3000,
+        )
+        .await;
+
+        // A 收到较晚的 B：合在一起，时间戳比两边都晚，排进出件。
+        let report = ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!((report.merged, report.conflicts), (1, 0), "{report:?}");
+        let (merged, stamp) = read(&db_a).await;
+        let expected = serde_json::from_str::<Value>(&doc(vec![
+            para("沿负梯度方向走一小步。"),
+            para("学习率要合适。"),
+            para("第 5 讲讲衰减。"),
+        ]))
+        .unwrap();
+        assert_eq!(merged, expected);
+        assert_eq!(stamp, 3001);
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM note_versions WHERE video_id=? AND content_json LIKE '%一小步%'",
+        )
+        .bind(&video)
+        .fetch_one(&db_a.pool)
+        .await
+        .unwrap();
+        assert!(kept >= 1, "合并前本机那份留在历史里");
+
+        // B 收到合好的那份：它已经包含 B 的改动，直接换上，不再合、不再外发。
+        let report = ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(report.conflicts, 0, "{report:?}");
+        assert_eq!(read(&db_b).await, (expected, 3001));
+        let pending: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sync_outbox WHERE record_type='Note' AND record_id=?",
+        )
+        .bind(&video)
+        .fetch_one(&db_b.pool)
+        .await
+        .unwrap();
+        assert_eq!(pending, 0, "B 没有新东西要发");
+    }
+
+    #[tokio::test]
     async fn an_older_user_edit_still_beats_a_newer_machine_note() {
         // 层级律的另一个方向：远端的人写内容哪怕墙钟更早，也要赢本地更晚的机器重生成。
         // 只测「本地人写挡远端机器」的话，把取用分支删掉测试照样绿——
@@ -2508,10 +2950,11 @@ mod tests {
             .fetch_one(&db_a.pool)
             .await
             .unwrap();
+        let model = crate::commands::srs::SrsModel::default();
         let mut expected = ScheduleState::fresh(created);
-        step_review(&mut expected, 3, 1_000_000);
-        step_review(&mut expected, 1, 150_000_000);
-        step_review(&mut expected, 4, 300_000_000);
+        step_review(&model, &mut expected, 3, 1_000_000);
+        step_review(&model, &mut expected, 1, 150_000_000);
+        step_review(&model, &mut expected, 4, 300_000_000);
 
         type Sched = (f64, f64, i64, i64, i64, Option<i64>, i64);
         let on_a: Sched = sqlx::query_as(

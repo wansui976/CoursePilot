@@ -118,6 +118,19 @@
     "boardNoteFailed": "Couldn't write it: {{error}}",
     "boardNoteRetry": "Try again",
     "boardNoteEmpty": "Nothing here worth writing down.",
+    "boardNoteSpeak": "Read aloud",
+    "boardNoteStop": "Stop",
+    "boardDiscuss": "Hear a discussion",
+    "boardDiscussTitle": "Class discussion",
+    "boardDiscussWriting": "Setting up the discussion…",
+    "boardDiscussFailed": "Couldn't write it: {{error}}",
+    "boardDiscussEmpty": "This part is too short for a discussion.",
+    "boardBack": "Back to the board",
+    "boardSpeaker": {
+      "teacher": "Teacher",
+      "asker": "Student A",
+      "doubter": "Student B"
+    },
     "clipHover": "Clip",
     "play": "Play",
     "pause": "Pause",
@@ -366,6 +379,10 @@
     "answerCorrect": "Correct",
     "answerIncorrect": "Incorrect",
     "reviewSource": "Review source",
+    "clip": {
+      "play": "Hear the sentence",
+      "stop": "Stop"
+    },
     "ratingError": "Failed to save rating: {{error}}. Please try again.",
     "submitAnswer": "Submit answer",
     "showAnswer": "Show answer",
@@ -423,6 +440,7 @@
     "samplingPercent": "Sampling {{percent}}%",
     "sampling": "Sampling…",
     "recognized": "Recognized {{count}} pages",
+    "recognizedWithFormulas": "Recognized {{count}} pages; {{formulas}} formula pages were re-read by the AI model",
     "stoppedRecognized": "Stopped, recognized {{count}} pages",
     "ocrPartialStop": "OCR stopped early, attempted {{attempted}}/{{total}} pages, {{remaining}} pages remaining{{reason}}",
     "ocrPartialFail": "Recognized {{recognized}} pages, {{failed}} pages failed{{reason}}",
@@ -528,7 +546,26 @@
     "usageGuide": "Three-round study guide",
     "formulaSheet": "Formula sheet",
     "glossary": "Glossary",
-    "flashCards": "Flashcards"
+    "flashCards": "Flashcards",
+    "podcast": {
+      "listen": "Listen to this chapter (review podcast)",
+      "title": "Review podcast · Chapter {{n}}",
+      "meta_one": "{{count}} line · about {{minutes}} min · written {{time}}",
+      "meta_other": "{{count}} lines · about {{minutes}} min · written {{time}}",
+      "speed": "Speed",
+      "play": "Play",
+      "stop": "Stop",
+      "rewrite": "Rewrite the script",
+      "close": "Close the review podcast",
+      "writing": "Writing the script, about half a minute…",
+      "noVoice": "No system voice is available on this device; you can read the script instead.",
+      "playFrom": "Read from line {{n}} ({{who}})",
+      "playFromHint": "Read from here",
+      "speaker": {
+        "host": "Host",
+        "guest": "Student"
+      }
+    }
   },
   "concepts": {
     "title": "Course Knowledge",
@@ -608,7 +645,24 @@
     "exportingObsidian": "Exporting…",
     "exportObsidianDone": "Written to Obsidian “{{dir}}”: {{created}} created, {{updated}} updated.",
     "exportObsidianSkipped": "Skipped: {{names}} (a note with that name wasn't made by CoursePilot, so it was left alone)",
-    "exportObsidianFailed": "Couldn't export to Obsidian: {{error}}"
+    "exportObsidianFailed": "Couldn't export to Obsidian: {{error}}",
+    "evidence": {
+      "label": "Evidence",
+      "none": "Nothing yet. Explain it in your own words or review its cards, and it will show up here.",
+      "feynman": "Explained",
+      "feynmanClear": "clearly, {{covered}}/{{total}} points",
+      "feynmanPartial": "{{covered}}/{{total}} points",
+      "feynmanWrong_one": "{{count}} mistake",
+      "feynmanWrong_other": "{{count}} mistakes",
+      "cards": "Cards",
+      "cardsReviewed_one": "{{count}} card, {{reviewed}} reviewed",
+      "cardsReviewed_other": "{{count}} cards, {{reviewed}} reviewed",
+      "recall": "{{percent}}% recall now",
+      "lastReviewed": "last reviewed {{when}}",
+      "mistakes": "Mistakes",
+      "openMistakes_one": "{{count}} not yet won back",
+      "openMistakes_other": "{{count}} not yet won back"
+    }
   },
   "courseChat": {
     "askCourse": "Ask about this course",
@@ -695,6 +749,21 @@
     "importSubtitleConfirmTitle": "Replace the transcript with a subtitle file?",
     "importSubtitleConfirm": "The imported subtitles replace the current transcript (a backup is kept), including lines you edited by hand. You can regenerate the summary, notes and so on afterwards.",
     "importSubtitleChoose": "Choose subtitle file",
+    "importSubtitleMenuTitle": "Import a subtitle file, or read subtitles burned into the picture",
+    "importSubtitleFile": "Import subtitle file…",
+    "readScreen": "Read subtitles from the picture",
+    "readScreenTitle": "When the video has burned-in subtitles, read them from the bottom of the picture as the transcript",
+    "readScreenConfirmTitle": "Replace the transcript with subtitles read from the picture?",
+    "readScreenConfirm": "Subtitles burned into the bottom of the picture are recognized and replace the current transcript (a backup is kept), including lines you edited by hand. Only centered, light subtitles with a dark outline are recognized. It uses on-device OCR and takes a few minutes for an hour-long lecture.",
+    "readScreenStart": "Start",
+    "readScreenRunning": "Reading subtitles from the picture",
+    "readScreenStarting": "Getting ready",
+    "readScreenLocate": "Finding where the subtitles are",
+    "readScreenScan": "Scanning the video {{percent}}%",
+    "readScreenRead": "Recognizing {{done}} / {{total}} lines",
+    "readScreenCorrect": "AI fixing misread characters {{percent}}%",
+    "readScreenStop": "Stop",
+    "readScreenDone": "Read {{count}} subtitle lines from the picture",
     "vttExport": "VTT Subtitles",
     "scrollArea": "Transcript scroll area",
     "editSubtitle": "Edit transcript",
@@ -728,6 +797,21 @@
       "ja": "日本語",
       "ko": "한국어"
     },
+    "translateGlossaryPhase": "Collecting terms…",
+    "translatePolishProgress": "Checking {{done}}/{{total}}",
+    "translateSummary": {
+      "translated_one": "{{count}} new line translated",
+      "translated_other": "{{count}} new lines translated",
+      "polished_one": "{{count}} fixed after checking",
+      "polished_other": "{{count}} fixed after checking",
+      "termsAdded_one": "{{count}} term added to the glossary",
+      "termsAdded_other": "{{count}} terms added to the glossary",
+      "upToDate": "Translation is up to date and matches the glossary",
+      "sep": ", "
+    },
+    "translateSummaryDismiss": "Got it",
+    "glossaryOpen": "Glossary",
+    "glossaryOpenTitle": "Glossary: keep this course's translations consistent",
     "quoteToNotes": "Quote to notes",
     "quotedToNotes": "Quoted to notes",
     "quoteToNotesFailed": "Couldn't add to notes. Try again.",
@@ -743,10 +827,20 @@
     "saveToObsidianFailed": "Couldn't save to Obsidian: {{error}}",
     "mdExport": "Transcript Markdown (chapters, timestamps)",
     "txtExport": "Transcript plain text",
+    "srtBilingualExport": "Bilingual SRT (original + {{lang}})",
+    "vttBilingualExport": "Bilingual VTT (original + {{lang}})",
+    "mdBilingualExport": "Bilingual transcript Markdown (original + {{lang}})",
     "loopSelection": "Loop this",
     "loopSelectionHint": "Replay the selected lines over and over; clear it in playback settings"
   },
   "notes": {
+    "crop": {
+      "title": "Capture part of the frame",
+      "hint": "Drag over the part you want, or insert the whole frame.",
+      "frameAlt": "Captured frame",
+      "whole": "Insert whole frame",
+      "insert": "Insert selection"
+    },
     "obsidianChanged": "This note was edited in Obsidian.",
     "obsidianBothChanged": "This note was edited on both sides. Pulling replaces this side; the replaced version stays in history.",
     "obsidianShowDiff": "Show changes",
@@ -783,11 +877,17 @@
     "imageMissing": "This image hasn't synced to this device yet",
     "imageBroken": "Image can't be displayed",
     "imageTooLarge": "The image is still too large after compression. Try a smaller one.",
+    "readAloud": {
+      "start": "Read this note aloud",
+      "stop": "Stop reading",
+      "hint": "Read this note aloud with the system voice, highlighting each sentence as it goes. Starts at the cursor if it is in the note; click a sentence while reading to jump there"
+    },
     "pencil": {
       "ask": "Ask AI for pencil notes in the margin",
       "again": "Annotate again (replaces current notes)",
       "margin": "Margin notes",
       "about": "Note on: {{quote}}",
+      "moved": "The note changed; this sits next to the passage closest to “{{quote}}”",
       "lost": "The notes changed; the text this refers to is gone",
       "erase": "Erase this note"
     },
@@ -897,6 +997,8 @@
       "skip": "Answer viewed"
     },
     "explanationLabel": "Why",
+    "formulaInput": "Formula input",
+    "formulaInputHint": "Answer in a formula box: type / for a fraction, sqrt for a root; on touch screens a math keyboard opens",
     "blankLabel": "Blank {{n}}",
     "fillResult": "{{correct}}/{{total}} blanks correct",
     "importQuiz": "Import questions…",
@@ -1096,6 +1198,29 @@
       "noteFontSizeAuto": "Follow text size",
       "noteFontSizePx": "{{size}} px"
     },
+    "reviewSchedule": {
+      "title": "Review Scheduling",
+      "hint": "Reviews are scheduled with the FSRS-6 memory model. Once you have enough reviews, you can train parameters on your own memory: what you know well comes back later, what you often forget comes back sooner. New parameters are only used if they predict better. Parameters sync across devices.",
+      "params": "Memory parameters",
+      "tagDefault": "Default",
+      "tagTrained": "Trained",
+      "defaultNeedMore_one": "Default parameters · about {{count}} more review before you can train",
+      "defaultNeedMore_other": "Default parameters · about {{count}} more reviews before you can train",
+      "defaultReady_one": "Default parameters · {{items}} review ready for training",
+      "defaultReady_other": "Default parameters · {{items}} reviews ready for training",
+      "trainedOn_one": "Trained on your {{reviews}} review",
+      "trainedOn_other": "Trained on your {{reviews}} reviews",
+      "error": "prediction error {{before}} → {{after}}",
+      "train": "Train on my reviews",
+      "training": "Training…",
+      "reset": "Restore defaults",
+      "resetDone": "Default parameters restored, all cards rescheduled",
+      "updated": "New parameters in use, prediction error {{before}} → {{after}}, all cards rescheduled",
+      "alreadyOptimal": "The current parameters are already accurate; nothing changed",
+      "notEnough_one": "Not enough reviews yet, about {{count}} more to go",
+      "notEnough_other": "Not enough reviews yet, about {{count}} more to go",
+      "failed": "Couldn't train: {{error}}"
+    },
     "studyReminder": {
       "title": "Study Reminder",
       "footnote": "Reminders are checked only when the app is opened, not in the background.",
@@ -1224,6 +1349,12 @@
     "ocr": {
       "title": "OCR",
       "engine": "OCR engine",
+      "formula": "Re-read formula pages with the AI model",
+      "formulaHint": "On-device OCR often turns formulas into gibberish. Slide pages that look like formulas, or that came out garbled, are read again by the vision-capable model set for Notes, with formulas written as LaTeX. Other pages are not sent.",
+      "formulaOn": "Using “{{model}}”, only for pages that look like formulas; billed per page",
+      "formulaOff": "Off: formula pages use on-device OCR",
+      "formulaNoModel": "No AI model set up yet: formula pages use on-device OCR",
+      "formulaNoVision": "“{{model}}” can't read images, so formula pages use on-device OCR. Pick a vision-capable model for Notes to use this",
       "localOcr": "Local OCR (offline)",
       "paddleOcr": "PaddleOCR (on-device, 30 MB download)",
       "paddleModel": "PaddleOCR model",
@@ -1355,7 +1486,39 @@
       "uploadMedia": "Upload video files",
       "uploadMediaHint": "Uploads this device's videos to the drive in 64 MB pieces so other devices can download them. Videos are big: Jianguoyun's free plan allows only 1 GB of uploads a month (42 GB on Pro); for whole courses, Nextcloud, Synology or a large drive mounted via Alist works better. Turn this on only on the device that has the videos.",
       "uploading": "Uploading: {{title}} ({{percent}}%)",
-      "uploadIdle": "Files already on the drive aren't re-uploaded; interrupted uploads resume from the missing piece"
+      "uploadIdle": "Files already on the drive aren't re-uploaded; interrupted uploads resume from the missing piece",
+      "e2ee": {
+        "group": "End-to-end encryption",
+        "hint": "When on, progress, notes, review cards, subtitles and other sync data are encrypted on this device before upload, so the drive provider (or anyone with your drive account) only sees ciphertext. Each device asks for the sync passphrase once. It can't be turned off, and a forgotten passphrase can't be recovered: devices that already have it keep syncing; a new device has to start over in an empty folder. Update every device to this version.",
+        "label": "Encrypt sync data on the drive",
+        "onTag": "On",
+        "off": "Off: the drive provider can read your notes and progress",
+        "onSealed": "Only ciphertext on the drive",
+        "onSealing": "Next sync rewrites what this device uploaded earlier as ciphertext",
+        "locked": "Sync data on the drive is encrypted. Enter the sync passphrase to keep this device syncing",
+        "mismatch": "This device's key doesn't match the drive's (different folder, or set up again elsewhere). Enter this folder's sync passphrase",
+        "unknown": "Can't reach the drive to check encryption: {{error}}",
+        "recheck": "Check again",
+        "enableOpen": "Set sync passphrase…",
+        "unlockOpen": "Enter sync passphrase…",
+        "changeOpen": "Change passphrase…",
+        "enableTitle": "Set a sync passphrase",
+        "enableBody": "Sync data will be encrypted on this device before upload. Other devices ask for this passphrase once before their next sync.",
+        "enableWarning": "This can't be turned off. A forgotten passphrase can't be recovered by anyone. Video files already uploaded stay unencrypted.",
+        "enableSubmit": "Turn on encryption",
+        "unlockTitle": "Enter sync passphrase",
+        "unlockBody": "Sync data in this drive folder is encrypted. Enter the passphrase set on your other device; this device will remember it.",
+        "unlockSubmit": "Unlock",
+        "changeTitle": "Change sync passphrase",
+        "changeBody": "Devices that already have it don't need to re-enter it; new devices use the new one.",
+        "changeSubmit": "Change",
+        "passphraseLabel": "Sync passphrase",
+        "currentLabel": "Current passphrase",
+        "newLabel": "New passphrase",
+        "againLabel": "Enter it again",
+        "tooShort": "At least {{count}} characters",
+        "notSame": "The two entries don't match"
+      }
     },
     "courseware": {
       "title": "Slide Extraction",
@@ -1514,6 +1677,26 @@
       "videos": "{{count}}",
       "asrNotReady": "Speech recognition not set up"
     },
+    "noteStamp": {
+      "title": "Taking notes",
+      "stamp": "\"Take a note\" writes",
+      "frame": "Under a screenshot",
+      "preview": "Looks like",
+      "reset": "Reset",
+      "footnote": "The time becomes a clickable timestamp; if a template has no time, it goes first. Saved on this device only.",
+      "vars": {
+        "time": "time",
+        "title": "video title",
+        "chapter": "chapter",
+        "sentence": "current sentence",
+        "date": "date"
+      },
+      "sample": {
+        "title": "03 Intuition for gradient descent",
+        "chapter": "Learning rate: how big a step",
+        "sentence": "With a large learning rate the parameters bounce across the valley"
+      }
+    },
     "playback": {
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
@@ -1566,6 +1749,30 @@
       "generic": "Other tools with remote MCP support (e.g. Cursor): add to their MCP config",
       "resetToken": "Reset token",
       "resetTokenHint": "The old token stops working at once; update tools that use it."
+    },
+    "memory": {
+      "title": "Assistant memory",
+      "hint": "Things the assistant remembers about you across conversations: your goals, exam dates, weak spots, how you like things explained. When something seems worth keeping, the assistant offers a \"Remember\" card and it's saved only if you confirm; you can also add, edit and delete entries here. They're sent with every question to tailor answers, and sync to your other devices.",
+      "enable": "Use these when answering",
+      "empty": "Nothing remembered yet. Try telling the assistant \"Remember that I'm preparing for the December math exam\".",
+      "new": "Add a memory",
+      "newTitle": "New memory",
+      "editTitle": "Edit memory",
+      "content": "One sentence about you",
+      "placeholder": "e.g. Preparing for the December math exam; weak in linear algebra; likes examples before definitions",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "editNamed": "Edit memory \"{{content}}\"",
+      "delete": "Delete",
+      "deleteNamed": "Delete memory \"{{content}}\"",
+      "deleteTitle": "Delete this memory",
+      "deleteConfirm": "Delete \"{{content}}\"? It will be deleted on your other devices too.",
+      "saved": "Saved",
+      "deleted": "Deleted",
+      "byAssistant": "Remembered by the assistant · {{time}}",
+      "byUser": "Written by you · {{time}}",
+      "count": "{{count}} / {{max}}"
     }
   },
   "assistant": {
@@ -1841,7 +2048,9 @@
     "obsidian_update_section": "Prepare Obsidian section edit",
     "more_tools": "Look up more tools",
     "call_more_tool": "Use a catalog tool",
-    "recall_vault": "Check my Obsidian notes"
+    "recall_vault": "Check my Obsidian notes",
+    "remember": "Prepare to remember",
+    "forget_memory": "Prepare to forget a memory"
   },
   "assistantActions": {
     "cardTitle": "Make a review card",
@@ -1922,7 +2131,13 @@
     "diffRemoved": "removed",
     "obsidianUndo": "Undo",
     "obsidianUndoing": "Undoing…",
-    "obsidianUndone": "· Undone — the section is back as it was"
+    "obsidianUndone": "· Undone — the section is back as it was",
+    "rememberTitle": "Remember this",
+    "rememberConfirm": "Remember",
+    "forgetTitle": "Forget this memory",
+    "forgetConfirm": "Forget",
+    "memoryPrevious": "Was: {{previous}}",
+    "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
     "title": "Import",
@@ -2667,6 +2882,7 @@
     "divider": "Divider",
     "image": "Insert image",
     "captureFrame": "Capture current frame",
+    "captureRegion": "Capture part of the frame",
     "tableInsert": "Insert table",
     "tableAddRow": "Add row",
     "tableAddCol": "Add column",
@@ -3069,6 +3285,9 @@
       "history_digest": "Chat summary",
       "handout": "Handout",
       "assistant": "AI assistant",
+      "board_note": "Board notes",
+      "board_discussion": "Class discussion",
+      "review_podcast": "Review podcast",
       "other": "Other"
     }
   },
@@ -3345,7 +3564,11 @@
     "sleepMinutesSet": "Stopping in {{count}} minutes",
     "sleepChapterSet": "Stopping at {{time}} (end of chapter)",
     "sleepFired": "Timer's up — paused",
-    "sleepRemaining": "Stops in {{time}}"
+    "sleepRemaining": "Stops in {{time}}",
+    "sentencePause": "Pause after each sentence",
+    "sentencePauseHint": "Stop when each sentence ends; press play for the next one (for shadowing and dictation)",
+    "sentencePauseOn": "Pausing after each sentence",
+    "sentencePauseOff": "Sentence pause off"
   },
   "palette": {
     "title": "Search courses, videos and actions",
@@ -3466,5 +3689,27 @@
       "done_one": "Imported 1 card. It's due today."
     },
     "problemsTitle_one": "1 not recognized and will be skipped:"
+  },
+  "glossary": {
+    "title": "Glossary · {{lang}}",
+    "hint": "These renderings are used whenever this course is translated into {{lang}}. While translating, AI adds terms it finds in the transcript; yours always win. After editing, press Translate again: translated lines are checked against the new glossary and fixed where they differ.",
+    "source": "Term",
+    "target": "Translation",
+    "sourceOf": "Term {{index}}",
+    "targetOf": "Translation {{index}}",
+    "byAi": "Picked by AI; becomes yours once edited",
+    "remove": "Remove “{{term}}”",
+    "removeEmpty": "Remove this row",
+    "add": "Add a term",
+    "filter": "Filter terms",
+    "filterPlaceholder": "Find a term…",
+    "count_one": "{{count}} term",
+    "count_other": "{{count}} terms",
+    "empty": "No terms yet. AI picks some while translating, or add your own.",
+    "noMatch": "No matching terms",
+    "loading": "Loading the glossary…",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…"
   }
 }

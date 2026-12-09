@@ -16,8 +16,20 @@ use crate::llm::{
 
 pub const DEFAULT_BASE: &str = "https://generativelanguage.googleapis.com";
 
-fn api_base(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
+/// `{host}/v1beta`。别处（Cherry Studio 之类）抄来的地址常带着 OpenAI 兼容层的
+/// `/openai`，或者整条 `/models/…:generateContent`：这些都截回到版本号为止。
+pub fn api_base(base_url: &str) -> String {
+    let mut trimmed = base_url.trim().trim_end_matches('/');
+    if let Some(at) = trimmed.find("/models/").or_else(|| {
+        trimmed
+            .ends_with("/models")
+            .then(|| trimmed.len() - "/models".len())
+    }) {
+        trimmed = trimmed[..at].trim_end_matches('/');
+    }
+    if let Some(stripped) = trimmed.strip_suffix("/openai") {
+        trimmed = stripped.trim_end_matches('/');
+    }
     let base = if trimmed.is_empty() {
         DEFAULT_BASE
     } else {
@@ -480,6 +492,24 @@ mod tests {
             generate_url("https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-pro", false),
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
         );
+    }
+
+    #[test]
+    fn addresses_copied_from_elsewhere_are_cut_back_to_the_version() {
+        for pasted in [
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+            "https://generativelanguage.googleapis.com",
+            "",
+        ] {
+            assert_eq!(
+                api_base(pasted),
+                "https://generativelanguage.googleapis.com/v1beta",
+                "{pasted}"
+            );
+        }
     }
 
     #[test]

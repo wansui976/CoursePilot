@@ -28,7 +28,7 @@ export type { OnlineNote, OnlineVideo, OnlineNoteHit } from "./library";
 import { srs, stats, concepts, feynman, reviewBook } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
-export type { AssistantSkill, AssistantSkillRef } from "./assistant";
+export type { AssistantMemory, AssistantMemoryList, AssistantSkill, AssistantSkillRef } from "./assistant";
 import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
 import { obsidian } from "./obsidian";
 

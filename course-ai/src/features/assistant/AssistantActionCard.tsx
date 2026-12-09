@@ -3,6 +3,8 @@ import { qk } from "@/lib/queryKeys";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Brain,
+  BrainCog,
   Check,
   ChevronRight,
   Download,
@@ -94,6 +96,10 @@ async function refreshAfter(action: Proposal, queryClient: QueryClient) {
       return;
     case "propose_obsidian_edit":
       // 外部 vault，应用里没有对应查询缓存。
+      return;
+    case "propose_remember":
+    case "propose_forget":
+      await queryClient.invalidateQueries({ queryKey: qk.assistantMemories() });
       return;
     case "propose_create_card":
       await Promise.all([
@@ -259,6 +265,16 @@ async function execute(
         action.at_ms ?? null,
       );
       return;
+    case "propose_remember":
+      await ipc.assistant.memories.save({
+        id: action.replaces ?? null,
+        content: action.content,
+        origin: "assistant",
+      });
+      return;
+    case "propose_forget":
+      await ipc.assistant.memories.remove(action.id);
+      return;
   }
 }
 
@@ -413,6 +429,16 @@ function describe(
               })
             : i18n.t("assistantActions.cardVideo", { title: action.video_title }),
       };
+    case "propose_remember":
+      return {
+        primary: action.content,
+        secondary: action.previous
+          ? i18n.t("assistantActions.memoryPrevious", { previous: action.previous })
+          : undefined,
+        context: i18n.t("assistantActions.memoryContext"),
+      };
+    case "propose_forget":
+      return { primary: action.content, context: i18n.t("assistantActions.memoryContext") };
     case "propose_obsidian_edit": {
       const operation = i18n.t(`assistantActions.obsidianOp.${action.operation}`, {
         defaultValue: action.operation,
@@ -478,6 +504,17 @@ const META: Record<
     icon: <FileText className="h-3.5 w-3.5" />,
     titleKey: "assistantActions.obsidianTitle",
     confirmKey: "assistantActions.obsidianConfirm",
+  },
+  propose_remember: {
+    icon: <Brain className="h-3.5 w-3.5" />,
+    titleKey: "assistantActions.rememberTitle",
+    confirmKey: "assistantActions.rememberConfirm",
+  },
+  propose_forget: {
+    icon: <BrainCog className="h-3.5 w-3.5" />,
+    titleKey: "assistantActions.forgetTitle",
+    confirmKey: "assistantActions.forgetConfirm",
+    danger: true,
   },
 };
 

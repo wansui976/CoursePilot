@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 
 /**
  * 「记一笔」：插入一个时间戳和一个空格，光标停在后面，接着就能写。是一次普通编辑
@@ -11,11 +11,16 @@ import type { Editor } from "@tiptap/react";
  * - 还没放过光标（刚打开、光标停在文档开头的默认位置）：接在末尾。最后一段是空段就写进它，
  *   否则另起一段——否则时间戳会插到第一个标题前面。和贴图（insertBlocks）同一个规矩。
  */
-export function insertNoteStamp(editor: Editor, ms: number, hasCursor = true) {
-  const content = [
+export function insertNoteStamp(
+  editor: Editor,
+  ms: number,
+  hasCursor = true,
+  // 设置里换过模板时由调用方按模板生成（lib/stampTemplate）；默认就是时间戳加一个空格。
+  content: JSONContent[] = [
     { type: "timestamp", attrs: { ms } },
     { type: "text", text: " " },
-  ];
+  ],
+) {
   if (hasCursor) {
     const at = editor.state.selection.to;
     editor.chain().focus().insertContentAt(at, content).scrollIntoView().run();

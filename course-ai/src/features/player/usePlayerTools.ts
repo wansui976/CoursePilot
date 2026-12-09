@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   chapterTimer,
@@ -11,6 +11,7 @@ import {
   stepLoop,
   type AbLoop,
 } from "@/lib/abLoop";
+import { crossedSentenceEnd } from "@/lib/sentencePause";
 import { formatMs } from "@/lib/time";
 import type { Chapter, TranscriptSegment } from "@/lib/types";
 import { usePlaybackTools } from "@/stores/playbackTools";
@@ -25,7 +26,7 @@ export type LoopAction = "start" | "end" | "sentence" | "clear" | "step";
 export type SleepChoice = "off" | "chapter" | number;
 
 /**
- * 播放器里的区间复读和定时停止：timeupdate 时问一下要不要跳回起点、要不要停，
+ * 播放器里的区间复读、逐句暂停和定时停止：timeupdate 时问一下要不要跳回起点、要不要停，
  * 动了设置就在画面上方说一句（「复读 01:20 – 01:35」「30 分钟后停止播放」）。
  */
 export function usePlayerTools(
@@ -37,6 +38,7 @@ export function usePlayerTools(
   const { t } = useTranslation();
   const loop = usePlaybackTools((s) => s.loop);
   const sleep = usePlaybackTools((s) => s.sleep);
+  const sentencePause = usePlaybackTools((s) => s.sentencePause);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef(0);
 
@@ -118,6 +120,38 @@ export function usePlayerTools(
     say(describeLoop(next));
   }, [kick, videoId, videoRef, say, describeLoop]);
 
+  const sortedSegments = useMemo(
+    () => [...segments].sort((a, b) => a.start_ms - b.start_ms),
+    [segments],
+  );
+
+  const toggleSentencePause = useCallback(() => {
+    const next = !usePlaybackTools.getState().sentencePause;
+    usePlaybackTools.getState().setSentencePause(next);
+    say(t(next ? "playbackTools.sentencePauseOn" : "playbackTools.sentencePauseOff"));
+  }, [say, t]);
+
+  // 逐句暂停：timeupdate 一秒只来四次，等它就会冲进下一句好几个字；开着时每帧看一次
+  // 这一帧有没有播过某句的结尾。停在结尾之后一点点，再按播放就从下一句接着放。
+  useEffect(() => {
+    if (!sentencePause || sortedSegments.length === 0) return;
+    let previous = currentMsOf(videoRef);
+    let frame = 0;
+    const tick = () => {
+      const video = videoRef.current;
+      if (video) {
+        const now = video.currentTime * 1000;
+        if (!video.paused && !video.seeking && crossedSentenceEnd(sortedSegments, previous, now) != null) {
+          video.pause();
+        }
+        previous = now;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [sentencePause, sortedSegments, videoRef]);
+
   const applySleep = useCallback(
     (choice: SleepChoice) => {
       const store = usePlaybackTools.getState();
@@ -195,6 +229,8 @@ export function usePlayerTools(
   return {
     loop: loop?.videoId === videoId ? loop : null,
     sleep: sleep?.kind === "chapter" && sleep.videoId !== videoId ? null : sleep,
+    sentencePause,
+    toggleSentencePause,
     notice,
     applyLoop,
     applySleep,

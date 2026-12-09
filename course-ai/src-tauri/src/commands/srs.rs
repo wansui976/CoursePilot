@@ -10,86 +10,7 @@ pub(crate) const DAY_MS: i64 = 86_400_000;
 /// 题目出处与最近概念出现点最多相隔 5 分钟；超过后不再把后续无关内容归给该概念。
 const CONCEPT_CARD_MAX_DISTANCE_MS: i64 = 5 * 60 * 1000;
 
-// FSRS-4.5 DSR 核心，已对照官方 py-fsrs 2.2.1 的固定提交校验：
-// https://github.com/open-spaced-repetition/py-fsrs/tree/f443b6ebddd11f45124bb2a3569d25ed3e64c977
-// learning/relearning 步骤与 Again 的分钟级延迟属于 review_card 的应用策略，不属于下列公式。
-const FSRS_W: [f64; 17] = [
-    0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.0310, 1.6474, 0.1367, 1.0461,
-    2.1072, 0.0793, 0.3246, 1.5870, 0.2272, 2.8755,
-];
-pub(crate) const DECAY: f64 = -0.5;
-pub(crate) const FACTOR: f64 = 19.0 / 81.0; // 使幂遗忘曲线在 t=S 时 R=0.9
-const TARGET_RETENTION: f64 = 0.9;
-const S_MIN: f64 = 0.1;
-
-/// 记忆可提取概率 R：随距上次复习的天数 t 按幂遗忘曲线衰减。R(0)=1，R(t=S,S)=0.9。
-pub(crate) fn retrievability(elapsed_days: f64, stability: f64) -> f64 {
-    (1.0 + FACTOR * elapsed_days.max(0.0) / stability.max(S_MIN)).powf(DECAY)
-}
-
-/// 目标保持率 0.9 下由稳定度反推的下次间隔（天，至少 1）；数值上间隔≈稳定度。
-/// pub(crate)：同步收方向按事件重放排期时必须用同一个函数，否则「增量 ≡ 重放」不成立。
-pub(crate) fn interval_days_for(stability: f64) -> i64 {
-    let days = stability / FACTOR * (TARGET_RETENTION.powf(1.0 / DECAY) - 1.0);
-    (days.round() as i64).max(1)
-}
-
-/// 首评初始稳定度：取该评分档权重（≥S_MIN）。rating 1..=4。
-fn init_stability(rating: i64) -> f64 {
-    FSRS_W[(rating.clamp(1, 4) - 1) as usize].max(S_MIN)
-}
-
-/// 首评初始难度：Again 最难、Easy 最易（线性），夹到 [1,10]。
-fn init_difficulty(rating: i64) -> f64 {
-    (FSRS_W[4] - (rating as f64 - 3.0) * FSRS_W[5]).clamp(1.0, 10.0)
-}
-
-/// 难度更新：按评分升降，再向 Good 的初始难度 D0(3) 做均值回归；夹到 [1,10]。
-fn next_difficulty(difficulty: f64, rating: i64) -> f64 {
-    let delta = difficulty - FSRS_W[6] * (rating as f64 - 3.0);
-    (FSRS_W[7] * init_difficulty(3) + (1.0 - FSRS_W[7]) * delta).clamp(1.0, 10.0)
-}
-
-/// 回忆成功（rating≥2）后的新稳定度：难度低、当前稳定度低、当时可提取率低时增长更多；
-/// 困难档打折(w15)、容易档加成(w16)。
-fn next_recall_stability(difficulty: f64, stability: f64, r: f64, rating: i64) -> f64 {
-    let hard = if rating == 2 { FSRS_W[15] } else { 1.0 };
-    let easy = if rating == 4 { FSRS_W[16] } else { 1.0 };
-    stability
-        * (1.0
-            + FSRS_W[8].exp()
-                * (11.0 - difficulty)
-                * stability.powf(-FSRS_W[9])
-                * ((1.0 - r) * FSRS_W[10]).exp_m1()
-                * hard
-                * easy)
-}
-
-/// 遗忘（rating=1）后的新稳定度（通常低于原值）。
-fn next_forget_stability(difficulty: f64, stability: f64, r: f64) -> f64 {
-    FSRS_W[11]
-        * difficulty.powf(-FSRS_W[12])
-        * ((stability + 1.0).powf(FSRS_W[13]) - 1.0)
-        * ((1.0 - r) * FSRS_W[14]).exp()
-}
-
-/// 一次复习后的新 (stability, difficulty)。rating 1=重来 2=困难 3=良好 4=容易。
-/// prev=None（首评/稳定度未初始化）走初始化；否则按距上次天数算可提取率再更新。
-pub fn fsrs_review(prev: Option<(f64, f64)>, rating: i64, elapsed_days: f64) -> (f64, f64) {
-    match prev {
-        None => (init_stability(rating), init_difficulty(rating)),
-        Some((stability, difficulty)) => {
-            let r = retrievability(elapsed_days, stability);
-            let new_d = next_difficulty(difficulty, rating);
-            let new_s = if rating <= 1 {
-                next_forget_stability(difficulty, stability, r)
-            } else {
-                next_recall_stability(difficulty, stability, r, rating)
-            };
-            (new_s.max(S_MIN), new_d)
-        }
-    }
-}
+pub(crate) use crate::commands::srs_model::{load_model, SrsModel};
 
 /// 一张卡的排期状态。三处共用同一个结构：本地打分的增量更新、同步收方向按事件重放的
 /// 折叠、以及打分前给用户看的间隔预览。
@@ -123,19 +44,21 @@ impl ScheduleState {
 ///
 /// 只此一处的意义有两层：「增量 ≡ 重放」是同步收方向的收敛前提（由测试钉死）；
 /// 而预览若另算一遍，它迟早会与真正落库的排期分家——按钮上写着 8 天、按下去变成 5 天，
-/// 比不给预览更糟。
-pub fn step_review(state: &mut ScheduleState, rating: i64, ts: i64) {
+/// 比不给预览更糟。模型（FSRS-6 参数）也必须是同一组：参数一变，所有卡按事件重放重算
+/// （见 `srs_params`）。
+pub fn step_review(model: &SrsModel, state: &mut ScheduleState, rating: i64, ts: i64) {
     let prev = if state.stability > 0.0 && state.last_reviewed.is_some() {
         Some((state.stability, state.difficulty))
     } else {
         None
     };
+    // 整 24 小时数，不看本地日历：两台设备在不同时区也算出同一个数。
     let elapsed_days = state
         .last_reviewed
-        .map(|last| ((ts - last) as f64 / DAY_MS as f64).max(0.0))
-        .unwrap_or(0.0);
-    let (stability, difficulty) = fsrs_review(prev, rating, elapsed_days);
-    let interval = interval_days_for(stability);
+        .map(|last| u32::try_from((ts - last).max(0) / DAY_MS).unwrap_or(u32::MAX))
+        .unwrap_or(0);
+    let (stability, difficulty) = model.next_memory(prev, rating, elapsed_days);
+    let interval = model.interval_days_for(stability);
     // Again 保留「本会话很快再来」（~1 分钟）；其余按 FSRS 间隔。
     state.due_at = if rating <= 1 {
         ts + 60_000
@@ -158,11 +81,11 @@ pub fn step_review(state: &mut ScheduleState, rating: i64, ts: i64) {
 ///
 /// 给的是间隔而非绝对到期时刻：卡片列表在会话开始时一次取回，用户可能十分钟后才按下按钮，
 /// 绝对时刻届时已经偏了，间隔不会。
-pub fn preview_intervals_ms(state: &ScheduleState, now: i64) -> Vec<i64> {
+pub fn preview_intervals_ms(model: &SrsModel, state: &ScheduleState, now: i64) -> Vec<i64> {
     (1..=4)
         .map(|rating| {
             let mut next = state.clone();
-            step_review(&mut next, rating, now);
+            step_review(model, &mut next, rating, now);
             (next.due_at - now).max(0)
         })
         .collect()
@@ -211,7 +134,7 @@ struct DueCardRow {
 }
 
 impl DueCardRow {
-    fn into_due_card(self, now: i64) -> DueCard {
+    fn into_due_card(self, model: &SrsModel, now: i64) -> DueCard {
         let choice = choice_payload_for_card(&self);
         let schedule = ScheduleState {
             stability: self.stability,
@@ -232,7 +155,7 @@ impl DueCardRow {
             question_type: choice.as_ref().map(|(kind, _, _)| kind.clone()),
             options: choice.as_ref().map(|(_, options, _)| options.clone()),
             correct_options: choice.map(|(_, _, correct)| correct),
-            preview_ms: preview_intervals_ms(&schedule, now),
+            preview_ms: preview_intervals_ms(model, &schedule, now),
         }
     }
 }
@@ -417,9 +340,10 @@ pub async fn due_cards_for_concept(
     .fetch_all(&db.pool)
     .await?;
 
+    let model = load_model(&db.pool).await?;
     Ok(cards
         .into_iter()
-        .map(|row| row.into_due_card(now))
+        .map(|row| row.into_due_card(&model, now))
         .filter(|card| {
             let occ = occ_for(&by_video, card.video_id.as_deref());
             concept_for_card(card.source_ms, occ).as_deref() == Some(concept_id)
@@ -917,7 +841,11 @@ pub async fn due_cards(db: &Db, now: i64, limit: i64) -> AppResult<Vec<DueCard>>
     .bind(limit)
     .fetch_all(&db.pool)
     .await?;
-    Ok(rows.into_iter().map(|row| row.into_due_card(now)).collect())
+    let model = load_model(&db.pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| row.into_due_card(&model, now))
+        .collect())
 }
 
 /// 某门课程的到期待复习卡，按到期时间升序。
@@ -946,7 +874,11 @@ pub async fn due_cards_for_course(
     .bind(limit)
     .fetch_all(&db.pool)
     .await?;
-    Ok(rows.into_iter().map(|row| row.into_due_card(now)).collect())
+    let model = load_model(&db.pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| row.into_due_card(&model, now))
+        .collect())
 }
 
 pub async fn count_due(db: &Db, now: i64) -> AppResult<i64> {
@@ -1036,6 +968,7 @@ async fn review_card_with_policy(
         )));
     }
     let mut tx = db.begin_write().await?;
+    let model = load_model(&mut *tx).await?;
     let row: Option<(
         f64,
         f64,
@@ -1090,7 +1023,7 @@ async fn review_card_with_policy(
         last_reviewed,
         due_at: now,
     };
-    step_review(&mut schedule, rating, now);
+    step_review(&model, &mut schedule, rating, now);
 
     let updated = sqlx::query(
         "UPDATE card_schedule SET due_at=?, stability=?, difficulty=?, interval_days=?, reps=?, lapses=?, last_reviewed=?
@@ -1311,104 +1244,6 @@ mod tests {
             .await
             .unwrap();
         vid
-    }
-
-    fn assert_fsrs_close(actual: f64, expected: f64) {
-        assert!(
-            (actual - expected).abs() < 1e-9,
-            "FSRS reference mismatch: actual={actual:.12}, expected={expected:.12}"
-        );
-    }
-
-    #[test]
-    fn fsrs_45_default_weights_match_official_parameters() {
-        assert_eq!(
-            FSRS_W,
-            [
-                0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.0310, 1.6474, 0.1367,
-                1.0461, 2.1072, 0.0793, 0.3246, 1.5870, 0.2272, 2.8755,
-            ]
-        );
-    }
-
-    #[test]
-    fn fsrs_45_matches_official_initial_state_reference() {
-        // FSRS-4.5 官方默认权重与 D0(G)=w4-(G-3)*w5。
-        let expected = [
-            (1, 0.4872, 7.6214),
-            (2, 1.4003, 6.3916),
-            (3, 3.7145, 5.1618),
-            (4, 13.8206, 3.9320),
-        ];
-
-        for (rating, expected_s, expected_d) in expected {
-            let (stability, difficulty) = fsrs_review(None, rating, 0.0);
-            assert_fsrs_close(stability, expected_s);
-            assert_fsrs_close(difficulty, expected_d);
-        }
-    }
-
-    #[test]
-    fn fsrs_45_matches_official_review_state_reference() {
-        // 官方公式参考向量：S=5、D=5、t=5 时 R=0.9，覆盖失败/成功、Hard/Easy 修正项。
-        let expected = [
-            (1, 1.714_849_773_397_375_8, 6.744_370_8, 2),
-            (2, 8.132_738_131_507_487, 5.874_693_3, 8),
-            (3, 18.788_460_085_860_414, 5.005_015_8, 19),
-            (4, 44.648_716_976_891_62, 4.135_338_3, 45),
-        ];
-
-        for (rating, expected_s, expected_d, expected_interval) in expected {
-            let (stability, difficulty) = fsrs_review(Some((5.0, 5.0)), rating, 5.0);
-            assert_fsrs_close(stability, expected_s);
-            assert_fsrs_close(difficulty, expected_d);
-            assert_eq!(interval_days_for(stability), expected_interval);
-        }
-    }
-
-    // 除固定参考向量外，再保留性质测试保护单调性和边界。
-
-    #[test]
-    fn fsrs_first_review_orders_stability_and_bounds_difficulty() {
-        // 评分越高，初始稳定度越大；Again 最难、Easy 最易；难度恒在 [1,10]。
-        let (s_again, d_again) = fsrs_review(None, 1, 0.0);
-        let (s_good, _) = fsrs_review(None, 3, 0.0);
-        let (s_easy, d_easy) = fsrs_review(None, 4, 0.0);
-        assert!(s_again < s_good && s_good < s_easy);
-        assert!(d_again > d_easy);
-        for d in [d_again, d_easy] {
-            assert!((1.0..=10.0).contains(&d));
-        }
-    }
-
-    #[test]
-    fn fsrs_retrievability_decays_and_interval_tracks_stability() {
-        // R(0)=1，R(t=S,S)=0.9，且随时间下降。
-        assert!((retrievability(0.0, 5.0) - 1.0).abs() < 1e-9);
-        assert!((retrievability(5.0, 5.0) - 0.9).abs() < 1e-6);
-        assert!(retrievability(20.0, 5.0) < retrievability(5.0, 5.0));
-        // 间隔随稳定度增大；0.9 目标下间隔≈稳定度。
-        assert!(interval_days_for(10.0) > interval_days_for(2.0));
-        assert_eq!(interval_days_for(5.0), 5);
-    }
-
-    #[test]
-    fn fsrs_good_grows_stability_again_shrinks_it_and_hardens() {
-        let (s_good, _) = fsrs_review(Some((5.0, 5.0)), 3, 5.0);
-        assert!(s_good > 5.0, "答对应增长稳定度");
-        let (s_again, d_again) = fsrs_review(Some((5.0, 5.0)), 1, 5.0);
-        assert!(s_again < 5.0, "答错应回落稳定度");
-        assert!(d_again > 5.0, "答错应提高难度");
-        assert!(s_again >= S_MIN, "稳定度有下限");
-    }
-
-    #[test]
-    fn fsrs_higher_grade_gives_longer_interval() {
-        let iv = |rating| {
-            let (s, _) = fsrs_review(Some((5.0, 5.0)), rating, 5.0);
-            interval_days_for(s)
-        };
-        assert!(iv(2) <= iv(3) && iv(3) < iv(4), "困难 ≤ 良好 < 容易");
     }
 
     #[tokio::test]

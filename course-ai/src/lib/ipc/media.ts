@@ -23,6 +23,7 @@ import type {
 } from "../types";
 import type {
   AiPromptTemplate,
+  BoardDiscussion,
   BoardNote,
   NoteVersion,
   SavedNoteImage,
@@ -32,7 +33,12 @@ import type {
   SlidesOcrEvent,
   SlidesOcrOutcome,
   LectureEstimate,
+  HardSubProgress,
+  SlideFormulaStatus,
+  TranslateOutcome,
   TranslateProgress,
+  TranslationGlossary,
+  GlossaryTerm,
   TranslationRow,
 } from "./types";
 
@@ -41,6 +47,9 @@ export interface NoteAnnotation {
   id: string;
   quote: string;
   note: string;
+  /** 原文前后各最多 32 个字（去掉空白和记号），老批注是空的。 */
+  prefix?: string;
+  suffix?: string;
   created_at: number;
 }
 
@@ -80,16 +89,37 @@ export const transcripts = {
     const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
     return invoke("cmd_import_subtitle", { videoId, bytes });
   },
+  /**
+   * 从画面里认出烧进去的字幕当文稿（只有桌面），替换现有文稿，返回句数。
+   * 进度走事件 `hardsub:<videoId>`；开着字幕纠错、配了大模型时认完再纠一遍形近字。
+   */
+  readHardSubtitles: async (
+    videoId: string,
+    onProgress?: (progress: HardSubProgress) => void,
+  ): Promise<number> => {
+    // 先注册监听再 invoke，避免漏掉早到的事件。
+    const unlisten = await listen<HardSubProgress>(`hardsub:${videoId}`, (evt) => onProgress?.(evt.payload));
+    try {
+      return await invoke<number>("cmd_extract_hard_subtitles", { videoId });
+    } finally {
+      unlisten();
+    }
+  },
+  cancelHardSubtitles: (videoId: string): Promise<void> =>
+    invoke("cmd_cancel_hard_subtitles", { videoId }),
 };
 
 export const translation = {
-  /** 把讲稿翻成目标语言，返回新翻的句数。已翻且原文没变的句子会跳过。 */
+  /**
+   * 把讲稿翻成目标语言：先挑术语，再翻还没译的句子，最后检查、改有问题的句子。
+   * 已翻且原文没变的句子不重翻，但会按术语表检查。
+   */
   run: async (
     videoId: string,
     lang: string,
     requestId: string,
     onProgress?: (progress: TranslateProgress) => void,
-  ): Promise<number> => {
+  ): Promise<TranslateOutcome> => {
     // 先注册监听再 invoke，避免漏掉早到的事件。
     const unlisten = await listen<{ type: "progress" } & TranslateProgress>(
       `translate:${requestId}`,
@@ -98,7 +128,7 @@ export const translation = {
       },
     );
     try {
-      return await invoke<number>("cmd_translate_transcript", { videoId, lang, requestId });
+      return await invoke<TranslateOutcome>("cmd_translate_transcript", { videoId, lang, requestId });
     } finally {
       unlisten();
     }
@@ -106,6 +136,12 @@ export const translation = {
   cancel: (requestId: string): Promise<void> => invoke("cmd_cancel_translation", { requestId }),
   list: (videoId: string, lang: string): Promise<TranslationRow[]> =>
     invoke("cmd_get_translations", { videoId, lang }),
+  /** 这个视频所在课程、这种语言的术语表。 */
+  glossary: (videoId: string, lang: string): Promise<TranslationGlossary> =>
+    invoke("cmd_get_glossary", { videoId, lang }),
+  /** 整份替换术语表（空行、重复的原文由后端去掉）。 */
+  saveGlossary: (videoId: string, lang: string, terms: GlossaryTerm[]): Promise<TranslationGlossary> =>
+    invoke("cmd_save_glossary", { videoId, lang, terms }),
 };
 
 export const ai = {
@@ -180,6 +216,9 @@ export const ai = {
   /** 暂停即板书：AI 读停点前后的字幕写 2–4 行板书（只读，不写库）。 */
   boardNote: (videoId: string, atMs: number): Promise<BoardNote> =>
     invoke("cmd_board_note", { videoId, atMs }),
+  /** 暂停时听老师和两个同学就这一段讨论几句（只读，不写库）。 */
+  boardDiscussion: (videoId: string, atMs: number): Promise<BoardDiscussion> =>
+    invoke("cmd_board_discussion", { videoId, atMs }),
   eraseNoteAnnotation: (videoId: string, id: string): Promise<void> =>
     invoke("cmd_erase_note_annotation", { videoId, id }),
   // 笔记的历史版本（本机留底 + 每日启动快照），新的在前；只读，恢复由前端装回编辑器。
@@ -307,6 +346,8 @@ export const slides = {
   // 取消进行中的识别：已认出文字的页留在库里，下次接着认。
   cancelOcr: (requestId: string): Promise<void> =>
     invoke("cmd_cancel_slides_ocr", { requestId }),
+  /** 公式页交给大模型重认：开没开、用哪个模型、它能不能看图。 */
+  formulaStatus: (): Promise<SlideFormulaStatus> => invoke("cmd_slide_formula_status"),
   list: (videoId: string): Promise<Slide[]> =>
     invoke("cmd_get_slides", { videoId }),
   capture: (videoId: string, atMs: number): Promise<Screenshot> =>
@@ -342,9 +383,15 @@ export const clips = {
 };
 
 export const exporting = {
-  /** 字幕（srt / vtt）或文稿（md：按章节分节、每段带时间；txt：纯正文）。 */
-  subtitles: (videoId: string, format: "srt" | "vtt" | "md" | "txt"): Promise<string> =>
-    invoke("cmd_export_subtitles", { videoId, format }),
+  /**
+   * 字幕（srt / vtt）或文稿（md：按章节分节、每段带时间；txt：纯正文）。
+   * 给了 `lang` 导出双语：每句（文稿每段）原文下面接这种语言的译文。
+   */
+  subtitles: (
+    videoId: string,
+    format: "srt" | "vtt" | "md" | "txt",
+    lang?: string,
+  ): Promise<string> => invoke("cmd_export_subtitles", { videoId, format, lang: lang ?? null }),
   notes: (videoId: string, contentMarkdown?: string): Promise<string> =>
     invoke("cmd_export_notes", { videoId, contentMarkdown }),
   /** 笔记讲义：A4 打印页，留装订线、打孔。`open` 时桌面端用浏览器打开并弹出打印框。 */

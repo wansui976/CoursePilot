@@ -53,7 +53,10 @@ function ocrFeedbackText(outcome: SlidesOcrOutcome, t: TFunction): string {
     const reason = outcome.error ? `：${humanizeError(outcome.error)}` : "";
     return t("slides.ocrPartialFail", { recognized: outcome.recognized, failed: outcome.failed, reason });
   }
-  return outcome.recognized > 0 ? t("slides.recognized", { count: outcome.recognized }) : t("slides.ocrNoText");
+  if (outcome.recognized === 0) return t("slides.ocrNoText");
+  return outcome.formulas > 0
+    ? t("slides.recognizedWithFormulas", { count: outcome.recognized, formulas: outcome.formulas })
+    : t("slides.recognized", { count: outcome.recognized });
 }
 
 type SlidesOperation = "extract" | "pages-ocr" | "capture" | "frame-ocr" | "handout";

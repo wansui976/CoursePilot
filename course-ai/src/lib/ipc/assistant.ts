@@ -42,6 +42,24 @@ export interface AssistantSkill {
   updated_at: number;
 }
 
+/** 助手的长期记忆：关于用户的一句话（`commands/assistant_memory.rs`）。 */
+export interface AssistantMemory {
+  id: string;
+  content: string;
+  /** user：自己在设置里写的；assistant：助手提议、自己点了「记住」的。 */
+  origin: "user" | "assistant";
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AssistantMemoryList {
+  /** 「回答时参考这些记忆」开着没有。 */
+  enabled: boolean;
+  memories: AssistantMemory[];
+  /** 最多存几条。 */
+  max: number;
+}
+
 /** 一问用到的技能：名字和指令都记在那一轮上，技能后来被改、被删，重答照旧。 */
 export interface AssistantSkillRef {
   name: string;
@@ -142,6 +160,18 @@ export const assistant = {
         instruction: skill.instruction,
       }),
     remove: (id: string): Promise<void> => invoke("cmd_delete_assistant_skill", { id }),
+  },
+  memories: {
+    list: (): Promise<AssistantMemoryList> => invoke("cmd_assistant_memories"),
+    /** id 不给是新记一条；同一句话已经记过就返回那条。 */
+    save: (memory: { id?: string | null; content: string; origin?: AssistantMemory["origin"] }): Promise<AssistantMemory> =>
+      invoke("cmd_save_assistant_memory", {
+        id: memory.id ?? null,
+        content: memory.content,
+        origin: memory.origin ?? "user",
+      }),
+    remove: (id: string): Promise<void> => invoke("cmd_delete_assistant_memory", { id }),
+    setEnabled: (enabled: boolean): Promise<void> => invoke("cmd_set_assistant_memory_enabled", { enabled }),
   },
   cancel: async (requestId: string): Promise<void> => {
     const requestState = assistantRequestStates.get(requestId);

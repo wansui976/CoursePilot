@@ -23,6 +23,7 @@ import type {
   ReviewEvent,
   ReviewOutcome,
   ReviewProgress,
+  ReviewPodcast,
   CardMark,
   CardHistory,
   MistakeCard,
@@ -30,6 +31,8 @@ import type {
   QuizImportPreview,
   CardImportPreview,
   ManualImportResult,
+  SrsParamsInfo,
+  SrsOptimizeOutcome,
 } from "./types";
 
 export const srs = {
@@ -64,6 +67,12 @@ export const srs = {
   cardBox: (): Promise<number[]> => invoke("cmd_card_box"),
   // 今日待复习张数。
   countDue: (): Promise<number> => invoke("cmd_count_due"),
+  // 复习排期的 FSRS-6 参数：现在用的是不是自己训练的、攒了多少条可训练的记录。
+  paramsInfo: (): Promise<SrsParamsInfo> => invoke("cmd_srs_params_info"),
+  // 按自己的复习记录训练参数；比现在准才换上，换上后所有卡重排。
+  optimize: (): Promise<SrsOptimizeOutcome> => invoke("cmd_srs_optimize"),
+  // 恢复默认参数，所有卡重排。
+  resetParams: (): Promise<void> => invoke("cmd_srs_reset_params"),
   // 复习评分：1=重来 2=困难 3=良好 4=容易。
   review: (cardId: string, rating: number): Promise<void> =>
     invoke("cmd_review_card", { cardId, rating }),
@@ -237,6 +246,12 @@ export const reviewBook = {
     }
   },
   cancel: (courseId: string): Promise<void> => invoke("cmd_cancel_review_book", { courseId }),
+  /**
+   * 复习播客：第 `chapterIdx` 章（从 0 起）的两人对谈稿。有和当前正文对得上的旧稿直接给，
+   * 没有或 `regenerate` 时请模型写一份。
+   */
+  podcast: (courseId: string, chapterIdx: number, regenerate = false): Promise<ReviewPodcast> =>
+    invoke("cmd_review_podcast", { courseId, chapterIdx, regenerate }),
 };
 
 export const feynman = {

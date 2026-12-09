@@ -106,3 +106,26 @@ pub async fn cmd_cancel_review_book(
     state.cancel(&task_key(&course_id));
     Ok(())
 }
+
+/// 复习播客：复习资料第 `chapter_idx` 章（从 0 起）的两人对谈稿。有和当前正文对得上的旧稿就直接给，
+/// `regenerate` 为真或没有时请模型写一份（走「笔记」那一档的模型）。
+#[tauri::command]
+pub async fn cmd_review_podcast(
+    state: State<'_, AppState>,
+    course_id: String,
+    chapter_idx: i64,
+    regenerate: Option<bool>,
+) -> AppResult<crate::pipeline::review_podcast::ReviewPodcast> {
+    use crate::pipeline::review_podcast;
+    if !regenerate.unwrap_or(false) {
+        if let Some(hit) = review_podcast::cached(&state.db, &course_id, chapter_idx).await? {
+            return Ok(hit);
+        }
+    }
+    let (provider, model) = crate::commands::ai::provider_for_db(&state.db, AiTask::Notes)
+        .await?
+        .ok_or_else(|| {
+            AppError::Config("尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into())
+        })?;
+    review_podcast::generate(&state.db, &provider, &model, &course_id, chapter_idx).await
+}

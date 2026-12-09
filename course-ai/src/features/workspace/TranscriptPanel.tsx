@@ -6,6 +6,7 @@ import { GhostSelect } from "@/ui/select";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BookA,
   Check,
   Languages,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Info,
   Locate,
   LocateFixed,
+  ScanText,
   Search,
   X,
 } from "lucide-react";
@@ -22,8 +24,10 @@ import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { Modal } from "@/ui/dialog";
+import { Menu, MenuItem } from "@/ui/menu";
 import { isMobile } from "@/lib/platform";
 import { ExportMenu } from "./ExportMenu";
+import { TranslationGlossaryDialog } from "./TranslationGlossaryDialog";
 import { MathText } from "@/ui/MathText";
 import { ipc } from "@/lib/ipc";
 import { buildCloze } from "@/lib/cloze";
@@ -37,7 +41,7 @@ import { MIN_LOOP_MS } from "@/lib/abLoop";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
 import { findActiveSegmentIndex } from "@/lib/transcript";
 import { TRANSLATION_LANGS, useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
-import type { TranslateProgress } from "@/lib/ipc";
+import type { HardSubProgress, TranslateOutcome, TranslateProgress } from "@/lib/ipc";
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 
@@ -291,14 +295,21 @@ export function TranscriptPanel({
   );
   const [translateProgress, setTranslateProgress] = useState<TranslateProgress | null>(null);
   const translateRequest = useRef<string | null>(null);
+  // 翻完写一行结果（新翻几句、改了几句、术语表加了几条），点「知道了」收起；用户自己停的不报错。
+  const [translateResult, setTranslateResult] = useState<TranslateOutcome | null>(null);
+  const [translateStopped, setTranslateStopped] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const translate = useMutation({
     mutationFn: () => {
       const requestId = crypto.randomUUID();
       translateRequest.current = requestId;
       setTranslateProgress(null);
+      setTranslateResult(null);
+      setTranslateStopped(false);
       return ipc.translation.run(videoId, translationLang, requestId, setTranslateProgress);
     },
-    onSuccess: () => {
+    onSuccess: (outcome) => {
+      setTranslateResult(outcome);
       // 翻完直接切到双语，免得用户还要去找开关。
       if (useCaptionPrefs.getState().mode === "original") setCaptionMode("bilingual");
     },
@@ -306,8 +317,15 @@ export function TranscriptPanel({
       translateRequest.current = null;
       setTranslateProgress(null);
       void qc.invalidateQueries({ queryKey: qk.translations(videoId, translationLang) });
+      void qc.invalidateQueries({ queryKey: qk.glossary(videoId, translationLang) });
     },
   });
+  const resetTranslate = translate.reset;
+  useEffect(() => {
+    // 换了视频或语言，上一次的结果和报错不再相关。
+    setTranslateResult(null);
+    resetTranslate();
+  }, [videoId, translationLang, resetTranslate]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   // 用户手动滚动时间戳：其后一小段窗口内暂停「跟随播放自动居中」，避免与手滚打架而抽搐。
   const userScrollRef = useRef(0);
@@ -711,8 +729,12 @@ export function TranscriptPanel({
   });
 
   // 导入字幕文件（SRT / VTT / ASS / SSA）：没有文稿时直接选文件；已有文稿先确认会被替换。
+  // 从画面读字幕（硬字幕 OCR，只有桌面）：同一个入口的第二项，同样先确认替换。
   const subtitleInputRef = useRef<HTMLInputElement>(null);
-  const [confirmImport, setConfirmImport] = useState(false);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState<"file" | "screen" | null>(null);
+  const canReadScreen = !isMobile();
   const importSubtitle = useMutation({
     mutationFn: (file: File) => ipc.transcripts.importSubtitle(videoId, file),
     onSuccess: (count) => {
@@ -722,14 +744,54 @@ export function TranscriptPanel({
       showNotice(t("transcript.importSubtitleDone", { count }));
     },
   });
+  const [screenProgress, setScreenProgress] = useState<HardSubProgress | null>(null);
+  // 按了停止：后端以「已停止」结束，不当成出错。
+  const [screenStopped, setScreenStopped] = useState(false);
+  const readScreen = useMutation({
+    mutationFn: () => {
+      setScreenStopped(false);
+      setScreenProgress(null);
+      return ipc.transcripts.readHardSubtitles(videoId, setScreenProgress);
+    },
+    onSuccess: (count) => showNotice(t("transcript.readScreenDone", { count })),
+    onSettled: () => {
+      setScreenProgress(null);
+      void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
+      void qc.invalidateQueries({ queryKey: qk.videos.all() });
+      void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) });
+    },
+  });
+  const subtitleBusy = importSubtitle.isPending || readScreen.isPending;
   const pickSubtitle = () => {
     importSubtitle.reset();
     subtitleInputRef.current?.click();
   };
-  const startImport = () => {
-    if (rows.length > 0) setConfirmImport(true);
-    else pickSubtitle();
+  const startReplace = (kind: "file" | "screen") => {
+    setImportMenuOpen(false);
+    if (rows.length > 0) setConfirmReplace(kind);
+    else if (kind === "file") pickSubtitle();
+    else readScreen.mutate();
   };
+  const stopReadScreen = () => {
+    setScreenStopped(true);
+    void ipc.transcripts.cancelHardSubtitles(videoId);
+  };
+  const screenStatus = (() => {
+    if (!screenProgress) return t("transcript.readScreenStarting");
+    const { phase, done, total } = screenProgress;
+    const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    switch (phase) {
+      case "locate":
+        return t("transcript.readScreenLocate");
+      case "scan":
+        return t("transcript.readScreenScan", { percent });
+      case "read":
+        return t("transcript.readScreenRead", { done, total });
+      case "correct":
+        return t("transcript.readScreenCorrect", { percent });
+    }
+  })();
+  const confirmingScreen = confirmReplace === "screen";
   const subtitleImport = (
     <>
       <input
@@ -748,36 +810,85 @@ export function TranscriptPanel({
         }}
       />
       <Modal
-        open={confirmImport}
-        onOpenChange={setConfirmImport}
-        title={t("transcript.importSubtitleConfirmTitle")}
-        icon={<FileUp className="h-4 w-4 text-[var(--text-muted)]" />}
-        description={t("transcript.importSubtitleConfirm")}
+        open={confirmReplace !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmReplace(null);
+        }}
+        title={t(confirmingScreen ? "transcript.readScreenConfirmTitle" : "transcript.importSubtitleConfirmTitle")}
+        icon={
+          confirmingScreen ? (
+            <ScanText className="h-4 w-4 text-[var(--text-muted)]" />
+          ) : (
+            <FileUp className="h-4 w-4 text-[var(--text-muted)]" />
+          )
+        }
+        description={t(confirmingScreen ? "transcript.readScreenConfirm" : "transcript.importSubtitleConfirm")}
         size="sm"
       >
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setConfirmImport(false)}>
+          <Button variant="ghost" size="sm" onClick={() => setConfirmReplace(null)}>
             {t("transcript.cancel")}
           </Button>
           <Button
             size="sm"
             onClick={() => {
-              setConfirmImport(false);
-              pickSubtitle();
+              setConfirmReplace(null);
+              if (confirmingScreen) readScreen.mutate();
+              else pickSubtitle();
             }}
           >
-            {t("transcript.importSubtitleChoose")}
+            {t(confirmingScreen ? "transcript.readScreenStart" : "transcript.importSubtitleChoose")}
           </Button>
         </div>
       </Modal>
     </>
   );
+  // 导入入口：手机上只有导入文件，直接点；桌面是个小菜单（导入字幕文件 / 从画面读字幕）。
+  const importMenu = importMenuOpen ? (
+    <Menu
+      aria-label={t("transcript.importSubtitle")}
+      onClose={() => setImportMenuOpen(false)}
+      triggerRef={importTriggerRef}
+      className="absolute right-0 top-full z-30 mt-1 w-max min-w-[200px]"
+    >
+      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("file")}>
+        <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("transcript.importSubtitleFile")}
+      </MenuItem>
+      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("screen")}>
+        <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("transcript.readScreen")}
+      </MenuItem>
+    </Menu>
+  ) : null;
   const importErrorNote = importSubtitle.isError ? (
     <ErrorNote
       className="mx-3 my-2"
       error={importSubtitle.error}
       onRetry={pickSubtitle}
     />
+  ) : readScreen.isError && !screenStopped ? (
+    <ErrorNote
+      className="mx-3 my-2"
+      error={readScreen.error}
+      onRetry={() => readScreen.mutate()}
+    />
+  ) : null;
+  const screenStrip = readScreen.isPending ? (
+    <div
+      role="status"
+      className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
+    >
+      <ScanText aria-hidden="true" className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" />
+      <span className="min-w-0 flex-1 truncate tabular-nums">
+        {t("transcript.readScreenRunning")}
+        {" · "}
+        {screenStatus}
+      </span>
+      <Button variant="ghost" size="sm" onClick={stopReadScreen} disabled={screenStopped}>
+        {t("transcript.readScreenStop")}
+      </Button>
+    </div>
   ) : null;
 
   if (transcriptQuery.isPending) {
@@ -797,23 +908,38 @@ export function TranscriptPanel({
   if (rows.length === 0) {
     return (
       <div className="flex h-full flex-col">
+        {screenStrip}
         {importErrorNote}
         <div className="min-h-0 flex-1">
           <PanelEmptyState
             title={t("transcript.emptyTitle")}
             description={missingNote ?? t("transcript.emptyDescription")}
             action={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={startImport}
-                disabled={importSubtitle.isPending}
-              >
-                <FileUp aria-hidden="true" className="h-4 w-4" />
-                {importSubtitle.isPending
-                  ? t("transcript.importingSubtitle")
-                  : t("transcript.importSubtitle")}
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => startReplace("file")}
+                  disabled={subtitleBusy}
+                >
+                  <FileUp aria-hidden="true" className="h-4 w-4" />
+                  {importSubtitle.isPending
+                    ? t("transcript.importingSubtitle")
+                    : t("transcript.importSubtitle")}
+                </Button>
+                {canReadScreen && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => startReplace("screen")}
+                    disabled={subtitleBusy}
+                    title={t("transcript.readScreenTitle")}
+                  >
+                    <ScanText aria-hidden="true" className="h-4 w-4" />
+                    {t("transcript.readScreen")}
+                  </Button>
+                )}
+              </div>
             }
           />
         </div>
@@ -822,11 +948,51 @@ export function TranscriptPanel({
     );
   }
 
-  const translateLabel = translate.isPending
-    ? translateProgress && translateProgress.total > 0
-      ? t("transcript.translateProgress", { done: translateProgress.done, total: translateProgress.total })
-      : t("transcript.translating")
-    : t("transcript.translate");
+  const translateLabel = !translate.isPending
+    ? t("transcript.translate")
+    : translateProgress?.phase === "glossary"
+      ? t("transcript.translateGlossaryPhase")
+      : translateProgress && translateProgress.total > 0
+        ? t(
+            translateProgress.phase === "polish"
+              ? "transcript.translatePolishProgress"
+              : "transcript.translateProgress",
+            { done: translateProgress.done, total: translateProgress.total },
+          )
+        : t("transcript.translating");
+  const translateLangLabel = t(`transcript.translateLangs.${translationLang}`);
+  const translateSummary = translateResult
+    ? (
+        [
+          ["translated", translateResult.translated],
+          ["polished", translateResult.polished],
+          ["termsAdded", translateResult.termsAdded],
+        ] as const
+      )
+        .filter(([, count]) => count > 0)
+        .map(([key, count]) => t(`transcript.translateSummary.${key}`, { count }))
+        .join(t("transcript.translateSummary.sep")) || t("transcript.translateSummary.upToDate")
+    : null;
+  const translateStrip =
+    translate.isError && !translateStopped ? (
+      <ErrorNote className="mx-3 my-2" error={translate.error} onRetry={() => translate.mutate()} />
+    ) : translateSummary ? (
+      <div
+        role="status"
+        className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
+      >
+        <Languages aria-hidden="true" className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" />
+        <span className="min-w-[14em] flex-1 tabular-nums">{translateSummary}</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setGlossaryOpen(true)}>
+            {t("transcript.glossaryOpen")}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setTranslateResult(null)}>
+            {t("transcript.translateSummaryDismiss")}
+          </Button>
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="flex h-full flex-col text-[var(--text-normal)]">
@@ -872,6 +1038,7 @@ export function TranscriptPanel({
               type="button"
               onClick={() => {
                 if (translate.isPending) {
+                  setTranslateStopped(true);
                   if (translateRequest.current) void ipc.translation.cancel(translateRequest.current);
                 } else {
                   translate.mutate();
@@ -885,6 +1052,17 @@ export function TranscriptPanel({
               <span aria-hidden="true" className="hidden @sm:inline">
                 {translateLabel}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setGlossaryOpen(true)}
+              disabled={translate.isPending}
+              aria-label={t("transcript.glossaryOpen")}
+              title={t("transcript.glossaryOpenTitle")}
+              // 手机上工具条放不下第七个按钮：窄于 28rem 时只从翻完那一行「术语表」打开。
+              className="ca-touch-44 hidden h-8 w-8 flex-none place-items-center @md:grid rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+            >
+              <BookA aria-hidden="true" className="h-4 w-4" />
             </button>
             <button
               ref={searchTriggerRef}
@@ -904,16 +1082,25 @@ export function TranscriptPanel({
             >
               <Search aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={startImport}
-              disabled={importSubtitle.isPending}
-              aria-label={t("transcript.importSubtitle")}
-              title={t("transcript.importSubtitleTitle")}
-              className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
-            >
-              <FileUp aria-hidden="true" className="h-4 w-4" />
-            </button>
+            <div className="relative flex-none">
+              <button
+                ref={importTriggerRef}
+                type="button"
+                onClick={() => {
+                  if (canReadScreen) setImportMenuOpen((open) => !open);
+                  else startReplace("file");
+                }}
+                disabled={subtitleBusy}
+                aria-label={t("transcript.importSubtitle")}
+                aria-haspopup={canReadScreen ? "menu" : undefined}
+                aria-expanded={canReadScreen ? importMenuOpen : undefined}
+                title={t(canReadScreen ? "transcript.importSubtitleMenuTitle" : "transcript.importSubtitleTitle")}
+                className="ca-touch-44 grid h-8 w-8 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+              >
+                <FileUp aria-hidden="true" className="h-4 w-4" />
+              </button>
+              {importMenu}
+            </div>
             <ExportMenu
               labelClassName="hidden @sm:inline"
               items={[
@@ -921,6 +1108,14 @@ export function TranscriptPanel({
                 { label: t("transcript.vttExport"), run: () => ipc.export.subtitles(videoId, "vtt"), mime: "text/vtt", saveAs: "subtitles.vtt" },
                 { label: t("transcript.mdExport"), run: () => ipc.export.subtitles(videoId, "md"), mime: "text/markdown", saveAs: "transcript.md" },
                 { label: t("transcript.txtExport"), run: () => ipc.export.subtitles(videoId, "txt"), mime: "text/plain", saveAs: "transcript.txt" },
+                // 有译文才给双语：每句原文下面接一行译文，对照着看。
+                ...(translationByIdx.size > 0
+                  ? [
+                      { label: t("transcript.srtBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "srt", translationLang), mime: "application/x-subrip", saveAs: `subtitles.bilingual-${translationLang}.srt` },
+                      { label: t("transcript.vttBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "vtt", translationLang), mime: "text/vtt", saveAs: `subtitles.bilingual-${translationLang}.vtt` },
+                      { label: t("transcript.mdBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "md", translationLang), mime: "text/markdown", saveAs: `transcript.bilingual-${translationLang}.md` },
+                    ]
+                  : []),
               ]}
             />
           </div>
@@ -986,7 +1181,17 @@ export function TranscriptPanel({
           </div>
         )}
       </div>
+      {screenStrip}
+      {translateStrip}
       {importErrorNote}
+      {glossaryOpen && (
+        <TranslationGlossaryDialog
+          videoId={videoId}
+          lang={translationLang}
+          langLabel={translateLangLabel}
+          onClose={() => setGlossaryOpen(false)}
+        />
+      )}
       {missingNote && (
         <div
           role="note"

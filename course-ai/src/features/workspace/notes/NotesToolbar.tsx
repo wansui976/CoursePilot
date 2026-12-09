@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Bold,
   Camera,
+  Crop,
   Check,
   Code,
   ExternalLink,
@@ -114,11 +115,14 @@ export function NotesToolbar({
   editor,
   onInsertImages,
   onCaptureFrame,
+  onCaptureRegion,
   imageBusy,
 }: {
   editor: Editor;
   onInsertImages: (files: File[]) => void;
   onCaptureFrame: () => void;
+  /** 框选截图：截下画面后先拖出要的那一块。不传就没有这个按钮。 */
+  onCaptureRegion?: () => void;
   imageBusy: boolean;
 }) {
   const { t } = useTranslation();
@@ -247,6 +251,9 @@ export function NotesToolbar({
         <Divider />
         <Tool icon={ImagePlus} label={t("notesToolbar.image")} disabled={imageBusy} onRun={() => fileRef.current?.click()} />
         <Tool icon={Camera} label={t("notesToolbar.captureFrame")} disabled={imageBusy} onRun={onCaptureFrame} />
+        {onCaptureRegion && (
+          <Tool icon={Crop} label={t("notesToolbar.captureRegion")} disabled={imageBusy} onRun={onCaptureRegion} />
+        )}
         {/* 触屏上没有 ⌘Z，撤销 / 重做要有按钮。 */}
         {touch && (
           <>

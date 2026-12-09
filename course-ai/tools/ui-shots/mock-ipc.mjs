@@ -7,6 +7,16 @@
  * 不能引用模块作用域里的任何东西。未处理的命令记在 window.__unknownCmds。
  */
 export function installMockIpc({ theme, safeArea }) {
+  function readShotMemories() {
+    const saved = localStorage.getItem("__shot-memory-data");
+    if (saved) return JSON.parse(saved);
+    const day = 86_400_000;
+    return [
+      { id: "m1", content: "在准备 12 月的考研数学，线性代数基础弱", origin: "assistant", createdAt: Date.now() - 6 * day, updatedAt: Date.now() - 6 * day },
+      { id: "m2", content: "喜欢先看直观的例子，再看严格定义", origin: "user", createdAt: Date.now() - day, updatedAt: Date.now() - day },
+    ];
+  }
+
   function readShotSkills() {
     const saved = localStorage.getItem("__shot-skills-data");
     if (saved) return JSON.parse(saved);
@@ -15,6 +25,30 @@ export function installMockIpc({ theme, safeArea }) {
       { id: "s1", name: "费曼", instruction: "用费曼学习法讲给我听：先打一个生活里的比方，再讲准确的定义，最后指出最容易误解的一点。不要堆术语。", created_at: 1, updated_at: 1 },
       { id: "s2", name: "考前速记", instruction: "整理成考前速记清单：只留必须记住的定义、公式和结论，每条一行。", created_at: 2, updated_at: 2 },
     ];
+  }
+  // 系统语音：无头浏览器没有声音，装一个只有一个中文声音、从不念完的假引擎，
+  // 「讲一遍」按钮才会出现，点了停在第一句，截图里能看到那一行被标出来。
+  try {
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        getVoices: () => [{ lang: "zh-CN", name: "婷婷", localService: true, default: true, voiceURI: "tingting" }],
+        speak: () => {},
+        cancel: () => {},
+        pause: () => {},
+        resume: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    // 真的 SpeechSynthesisUtterance 不收假声音对象，一并换掉。
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+  } catch {
+    // 改不了就照真实情况：没有声音时不放朗读按钮
   }
   // 模拟真机安全区：iOS 上页面读 env()（浏览器里恒为 0），直接写 --native-inset-*；
   // Android 上页面会经 system_bar_insets 重取一遍，下面的 handler 返回同一组值。
@@ -376,6 +410,27 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     // 助手：回放一条完整回答。__shot-guided 时回一段引导模式的回答（带结构块）。
     // —— 助手技能：设 __shot-skills 时预置两个，增删改存在 localStorage 里 ——
+    // 助手记忆：两条（一条助手提议后用户点了确认，一条用户自己写的）。
+    cmd_assistant_memories: () => ({
+      enabled: localStorage.getItem("__shot-memory-off") !== "1",
+      memories: readShotMemories(),
+      max: 40,
+    }),
+    cmd_save_assistant_memory: ({ id, content, origin }) => {
+      const list = readShotMemories();
+      const memory = { id: id ?? `m${list.length + 1}`, content, origin, createdAt: now, updatedAt: now };
+      const next = id ? list.map((one) => (one.id === id ? memory : one)) : [...list, memory];
+      localStorage.setItem("__shot-memory-data", JSON.stringify(next));
+      return memory;
+    },
+    cmd_delete_assistant_memory: ({ id }) => {
+      localStorage.setItem("__shot-memory-data", JSON.stringify(readShotMemories().filter((one) => one.id !== id)));
+      return null;
+    },
+    cmd_set_assistant_memory_enabled: ({ enabled }) => {
+      localStorage.setItem("__shot-memory-off", enabled ? "0" : "1");
+      return null;
+    },
     cmd_assistant_skills: () => readShotSkills(),
     cmd_save_assistant_skill: ({ id, name, instruction }) => {
       const list = readShotSkills();
@@ -499,9 +554,17 @@ export function installMockIpc({ theme, safeArea }) {
     },
     // 收集册的四种卡面：点亮、褪色、待点亮，k4 没有卡（剪影）。
     cmd_concept_mastery: () => [
-      { concept_id: "k1", cards: 3, reviewed: 3, retention: 0.94 },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62 },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null },
+      {
+        concept_id: "k1",
+        cards: 3,
+        reviewed: 3,
+        retention: 0.94,
+        last_reviewed: now - 2 * 86_400_000,
+        open_mistakes: 1,
+        feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
+      },
+      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null },
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null },
     ],
     cmd_list_courses: () => {
       try {
@@ -725,6 +788,16 @@ export function installMockIpc({ theme, safeArea }) {
         v("c2", "3.2 对数几率回归", "第三章 线性模型"),
       ];
     },
+    // __shot-e2ee：on（默认）/ off / locked。
+    cmd_remote_sync_e2ee_status: () => {
+      const mode = localStorage.getItem("__shot-e2ee") ?? "on";
+      if (mode === "off") return { remote: "off", unlocked: false, mismatch: false, sealed: false, error: null };
+      if (mode === "locked") return { remote: "on", unlocked: false, mismatch: false, sealed: false, error: null };
+      return { remote: "on", unlocked: true, mismatch: false, sealed: true, error: null };
+    },
+    cmd_remote_sync_e2ee_enable: () => null,
+    cmd_remote_sync_e2ee_unlock: () => null,
+    cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: () => null,
     cmd_remote_stream_problem: () => null,
@@ -833,6 +906,28 @@ export function installMockIpc({ theme, safeArea }) {
           )
         : [],
     cmd_list_transcripts: () => transcript,
+    // 从画面读字幕：报一次「认字」进度后一直读着（截进度条用）。
+    cmd_extract_hard_subtitles: ({ videoId }) => {
+      setTimeout(() => window.__emit(`hardsub:${videoId}`, { phase: "read", done: 128, total: 412 }), 50);
+      return new Promise(() => {});
+    },
+    cmd_cancel_hard_subtitles: () => null,
+    cmd_translate_transcript: () => ({ translated: 412, polished: 9, termsAdded: 14 }),
+    cmd_get_glossary: ({ lang }) => ({
+      courseId: "c1",
+      lang,
+      terms: [
+        { source: "gradient descent", target: "梯度下降", origin: "ai" },
+        { source: "learning rate", target: "学习率", origin: "ai" },
+        { source: "loss function", target: "损失函数", origin: "user" },
+        { source: "stochastic gradient descent", target: "随机梯度下降", origin: "ai" },
+        { source: "mini-batch", target: "小批量", origin: "ai" },
+        { source: "momentum", target: "动量", origin: "user" },
+        { source: "Andrew Ng", target: "吴恩达", origin: "ai" },
+      ],
+    }),
+    cmd_save_glossary: ({ lang, terms }) => ({ courseId: "c1", lang, terms }),
+    cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,
     // __shot-long-notes：把笔记重复十遍，看分页记号。
@@ -879,6 +974,12 @@ export function installMockIpc({ theme, safeArea }) {
               stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。",
               answer: "η / eta / α | 学习率 / 步长",
               explanation: "依据：03:00 更新公式。", ref_ms: 180000,
+            },
+            {
+              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              stem: "学习率 η = 0.1、梯度为 4 时，参数这一步变化多少？____",
+              answer: "0.4 / 2/5",
+              explanation: "依据：03:00 步长 = 学习率 × 梯度。", ref_ms: 180000,
             },
             {
               type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,
@@ -948,6 +1049,18 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_screenshots: () => [],
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
+      speech: ["随机梯度下降每一步只拿一小批数据来估计梯度", "w 减去学习率乘这一小批上的梯度", "用一点噪声换来速度，噪声还能帮着跳出浅坑"],
+      start_ms: Math.max(0, atMs - 75_000),
+      end_ms: atMs + 8_000,
+    }),
+    cmd_board_discussion: ({ atMs }) => ({
+      turns: [
+        { speaker: "asker", text: "为什么不每次都用全部数据算梯度？", say: "为什么不每次都用全部数据算梯度" },
+        { speaker: "teacher", text: "数据太多时一步要算很久，小批量一步快得多。", say: "数据太多时一步要算很久，小批量一步快得多" },
+        { speaker: "doubter", text: "那小批量算出来的梯度就是错的吧？", say: "那小批量算出来的梯度就是错的吧" },
+        { speaker: "teacher", text: "不是错，是带噪声的估计：平均下来方向和 $\\nabla L$ 一致。", say: "不是错，是带噪声的估计，平均下来方向和整体梯度一致" },
+        { speaker: "teacher", text: "所以随机梯度下降是用一点噪声换速度。", say: "所以随机梯度下降是用一点噪声换速度" },
+      ],
       start_ms: Math.max(0, atMs - 75_000),
       end_ms: atMs + 8_000,
     }),
@@ -1079,6 +1192,23 @@ export function installMockIpc({ theme, safeArea }) {
         ? reviewBook
         : { title: null, generated_at: null, chapters: [], outline_stale: false, videos_with_notes: 2, videos_without_notes: [] },
     cmd_review_book_running: () => false,
+    // 复习播客：第一章的两人对谈稿。
+    cmd_review_podcast: ({ chapterIdx }) => ({
+      chapter_idx: chapterIdx,
+      generated_at: now - 3_600_000,
+      lines: [
+        { speaker: "host", text: "这一集复习梯度下降：损失怎么一步步变小。", say: "这一集复习梯度下降，损失怎么一步步变小" },
+        { speaker: "guest", text: "先说最基本的：参数到底往哪个方向更新？", say: "先说最基本的，参数到底往哪个方向更新" },
+        { speaker: "host", text: "沿负梯度。梯度指向函数值增长最快的方向，反过来走就是下山最快：$\\theta \\leftarrow \\theta - \\eta \\nabla L$。[N003 03:12]", say: "沿负梯度。梯度指向函数值增长最快的方向，反过来走就是下山最快：theta 减去学习率乘梯度" },
+        { speaker: "guest", text: "那反向传播是另一种优化方法吗？", say: "那反向传播是另一种优化方法吗" },
+        { speaker: "host", text: "不是。它只是把这个梯度高效地算出来，怎么走还是梯度下降说了算。[N019 02:10]", say: "不是。它只是把这个梯度高效地算出来，怎么走还是梯度下降说了算" },
+        { speaker: "guest", text: "我总觉得学习率越大收敛越快。", say: "我总觉得学习率越大收敛越快" },
+        { speaker: "host", text: "太大会在谷底两侧来回震荡，甚至发散；太小又几乎不动。所以常先大后小、逐步衰减。[N004 07:40]", say: "太大会在谷底两侧来回震荡，甚至发散；太小又几乎不动。所以常先大后小、逐步衰减" },
+        { speaker: "guest", text: "批量、随机、小批量怎么选？", say: "批量、随机、小批量怎么选" },
+        { speaker: "host", text: "全量平滑但慢，随机快但抖，小批量折中，还能借一点噪声跳出浅坑。[N005 11:05]", say: "全量平滑但慢，随机快但抖，小批量折中，还能借一点噪声跳出浅坑" },
+        { speaker: "host", text: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍。", say: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍" },
+      ],
+    }),
     cmd_list_course_concepts: ({ courseId }) => (courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : []),
     cmd_concept_due_counts: () => [{ concept_id: "k1", due: 2 }, { concept_id: "k3", due: 1 }],
     cmd_due_cards: () => dueCards,
@@ -1098,6 +1228,16 @@ export function installMockIpc({ theme, safeArea }) {
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
     cmd_count_due: () => 12,
     cmd_card_box: () => [12, 5, 23, 41, 9],
+    cmd_srs_params_info: () => ({
+      trained: true,
+      trainedAt: now - 3 * 86_400_000,
+      reviewCount: 1486,
+      cardCount: 312,
+      rmse: 0.027,
+      previousRmse: 0.041,
+      availableItems: 1174,
+      minItems: 64,
+    }),
     cmd_next_due_at: () => now + 3 * 3_600_000,
     cmd_due_by_course: () => [["c1", 9], ["c2", 3]],
     cmd_weak_concepts: () => [

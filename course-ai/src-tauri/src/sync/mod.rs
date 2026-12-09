@@ -1,9 +1,12 @@
 pub mod apply;
 pub mod compact;
 pub mod content;
+pub mod crypt;
+pub mod e2ee;
 pub mod envelope;
 pub mod identity;
 pub mod media;
+pub mod note_merge;
 pub mod outbox;
 pub mod probe;
 pub mod remote;

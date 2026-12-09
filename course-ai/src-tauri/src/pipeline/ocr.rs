@@ -97,7 +97,11 @@ pub async fn run_ocr_on_image(image: &Path, langs: &str) -> AppResult<String> {
     let image_bytes = tokio::fs::read(image).await?;
     let args = build_tesseract_args("stdin", langs);
     let mut cmd = crate::sidecar::command(&tesseract);
+    // 课件页、硬字幕都是同时开三个 tesseract 认；每个默认按核数开 OpenMP 线程，几个进程
+    // 互相抢核、忙等，实测三张小图从 0.2 秒拖到 50 秒（30 秒超时全部跳过）。一个进程一个线程，
+    // 并发交给调用方。
     cmd.args(&args)
+        .env("OMP_THREAD_LIMIT", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -195,7 +199,7 @@ const OCR_MIN_CHARS: usize = 4;
 const OCR_MIN_VALID_RATIO: f64 = 0.6;
 
 /// 一个字符是否算「像正常文本」。
-fn is_meaningful_char(ch: char) -> bool {
+pub(crate) fn is_meaningful_char(ch: char) -> bool {
     ch.is_alphanumeric()
         || matches!(
             ch,

@@ -42,7 +42,7 @@ use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
-use crate::commands::board_note::cmd_board_note;
+use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
@@ -93,13 +93,15 @@ use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
 use crate::commands::remote_sync::{
-    cmd_remote_sync_download_video, cmd_remote_sync_media_size, cmd_remote_sync_now,
-    cmd_remote_sync_nudge, cmd_remote_sync_retire_device, cmd_remote_sync_save,
-    cmd_remote_sync_set_enabled, cmd_remote_sync_set_upload_media, cmd_remote_sync_status,
-    cmd_remote_sync_test,
+    cmd_remote_sync_download_video, cmd_remote_sync_e2ee_change, cmd_remote_sync_e2ee_enable,
+    cmd_remote_sync_e2ee_status, cmd_remote_sync_e2ee_unlock, cmd_remote_sync_media_size,
+    cmd_remote_sync_now, cmd_remote_sync_nudge, cmd_remote_sync_retire_device,
+    cmd_remote_sync_save, cmd_remote_sync_set_enabled, cmd_remote_sync_set_upload_media,
+    cmd_remote_sync_status, cmd_remote_sync_test,
 };
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
+    cmd_review_podcast,
 };
 use crate::commands::search::{cmd_search_all, cmd_search_course};
 use crate::commands::semantic::{
@@ -113,6 +115,7 @@ use crate::commands::silence::cmd_video_skips;
 use crate::commands::slides::{
     cmd_cancel_slides_extract, cmd_cancel_slides_ocr, cmd_capture_frame, cmd_capture_frame_image,
     cmd_extract_slides, cmd_get_screenshots, cmd_get_slides, cmd_ocr_slides, cmd_read_slide_image,
+    cmd_slide_formula_status,
 };
 use crate::commands::srs::{
     cmd_add_card, cmd_card_box, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course,
@@ -120,6 +123,7 @@ use crate::commands::srs::{
     cmd_import_cards, cmd_import_quiz, cmd_preview_card_import, cmd_preview_quiz_import,
     cmd_review_card, cmd_weak_concepts,
 };
+use crate::commands::srs_params::{cmd_srs_optimize, cmd_srs_params_info, cmd_srs_reset_params};
 use crate::commands::stats::{
     cmd_continue_learning, cmd_course_totals, cmd_course_video_ids, cmd_daily_totals,
     cmd_log_watch, cmd_next_due_at, cmd_save_video_progress, cmd_video_progress,
@@ -145,10 +149,12 @@ use crate::commands::tools::{
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{
-    cmd_import_subtitle, cmd_list_transcripts, cmd_update_transcript,
+    cmd_cancel_hard_subtitles, cmd_extract_hard_subtitles, cmd_import_subtitle,
+    cmd_list_transcripts, cmd_update_transcript,
 };
 use crate::commands::translate::{
-    cmd_cancel_translation, cmd_get_translations, cmd_translate_transcript,
+    cmd_cancel_translation, cmd_get_glossary, cmd_get_translations, cmd_save_glossary,
+    cmd_translate_transcript,
 };
 use crate::commands::videos::{
     cmd_add_local_batch, cmd_add_local_video, cmd_cancel_crop_detect, cmd_delete_video,
@@ -318,6 +324,20 @@ pub fn run() {
                     Ok(0) => {}
                     Ok(rewritten) => tracing::info!(rewritten, "已按新讲稿口径改写产物指纹"),
                     Err(error) => tracing::warn!("migrate context fingerprints failed: {error}"),
+                }
+                // 复习排期从 FSRS-4.5 换成 FSRS-6：升级后第一次启动换算一次，之后什么都不做。
+                // 要在同步开始收发之前做完，否则对端的事件会按新算法重放到旧排期上。
+                match crate::commands::srs_params::migrate_from_fsrs45(
+                    &db,
+                    chrono::Utc::now().timestamp_millis(),
+                )
+                .await
+                {
+                    Ok((0, 0)) => {}
+                    Ok((pinned, refolded)) => {
+                        tracing::info!(pinned, refolded, "复习排期已换算成 FSRS-6")
+                    }
+                    Err(error) => tracing::warn!("换算复习排期失败：{error}"),
                 }
                 let app_state = AppState::new(db.clone());
                 let sync_transition = app_state.sync_transition.clone();
@@ -499,6 +519,8 @@ pub fn run() {
             cmd_list_transcripts,
             cmd_update_transcript,
             cmd_import_subtitle,
+            cmd_extract_hard_subtitles,
+            cmd_cancel_hard_subtitles,
             cmd_add_clip,
             cmd_list_clips,
             cmd_online_study_list,
@@ -541,6 +563,7 @@ pub fn run() {
             cmd_cancel_slides_extract,
             cmd_video_skips,
             cmd_ocr_slides,
+            cmd_slide_formula_status,
             cmd_cancel_slides_ocr,
             cmd_get_slides,
             cmd_read_slide_image,
@@ -562,6 +585,8 @@ pub fn run() {
             cmd_translate_transcript,
             cmd_cancel_translation,
             cmd_get_translations,
+            cmd_get_glossary,
+            cmd_save_glossary,
             cmd_create_subscription,
             cmd_list_subscriptions,
             cmd_delete_subscription,
@@ -632,6 +657,10 @@ pub fn run() {
             cmd_remote_sync_media_size,
             cmd_remote_sync_download_video,
             cmd_remote_sync_retire_device,
+            cmd_remote_sync_e2ee_status,
+            cmd_remote_sync_e2ee_enable,
+            cmd_remote_sync_e2ee_unlock,
+            cmd_remote_sync_e2ee_change,
             cmd_lan_share_status,
             cmd_webdav_sources,
             cmd_webdav_source_save,
@@ -654,6 +683,7 @@ pub fn run() {
             cmd_get_review_book,
             cmd_generate_review_book,
             cmd_cancel_review_book,
+            cmd_review_podcast,
             cmd_review_book_running,
             cmd_generate_cards,
             cmd_generate_cards_for_concept,
@@ -661,6 +691,9 @@ pub fn run() {
             cmd_count_due,
             cmd_card_box,
             cmd_review_card,
+            cmd_srs_params_info,
+            cmd_srs_optimize,
+            cmd_srs_reset_params,
             cmd_concept_due_counts,
             cmd_due_cards_by_concept,
             cmd_weak_concepts,
@@ -675,9 +708,14 @@ pub fn run() {
             cmd_assistant_skills,
             cmd_save_assistant_skill,
             cmd_delete_assistant_skill,
+            crate::commands::assistant_memory::cmd_assistant_memories,
+            crate::commands::assistant_memory::cmd_save_assistant_memory,
+            crate::commands::assistant_memory::cmd_delete_assistant_memory,
+            crate::commands::assistant_memory::cmd_set_assistant_memory_enabled,
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_board_note,
+            cmd_board_discussion,
             cmd_erase_note_annotation,
             cmd_weather_now,
             cmd_weather_find_place,

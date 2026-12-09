@@ -36,7 +36,7 @@ function setup(video: HTMLVideoElement) {
 
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
-  usePlaybackTools.setState({ loop: null, sleep: null, kick: 0 });
+  usePlaybackTools.setState({ loop: null, sleep: null, kick: 0, sentencePause: false });
 });
 
 describe("usePlayerTools", () => {
@@ -76,6 +76,48 @@ describe("usePlayerTools", () => {
     expect(video.pause).toHaveBeenCalled();
     expect(usePlaybackTools.getState().sleep).toBeNull();
     expect(result.current.notice).toBe("定时已到，已暂停");
+  });
+
+  it("pauses right after each sentence ends, then plays on into the next one", () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const step = () => act(() => frames.shift()?.(0));
+    try {
+      const video = fakeVideo(3.5);
+      (video as { paused: boolean }).paused = false;
+      Object.assign(video, { seeking: false });
+      const { result } = setup(video);
+      act(() => result.current.toggleSentencePause());
+      expect(result.current.sentencePause).toBe(true);
+      expect(result.current.notice).toBe("逐句暂停：每句说完停一下");
+      step();
+      video.currentTime = 3.9;
+      step();
+      expect(video.pause).not.toHaveBeenCalled();
+      video.currentTime = 4.02;
+      step();
+      expect(video.pause).toHaveBeenCalledTimes(1);
+      // 接着播：同一个结尾不再停，播到下一句的结尾才停。
+      (video as { paused: boolean }).paused = false;
+      video.currentTime = 6;
+      step();
+      video.currentTime = 6.5;
+      step();
+      expect(video.pause).toHaveBeenCalledTimes(1);
+      // 拖过去的不算：一步跨过结尾太远是在跳转。
+      video.currentTime = 30;
+      step();
+      expect(video.pause).toHaveBeenCalledTimes(1);
+      act(() => result.current.toggleSentencePause());
+      expect(result.current.notice).toBe("已关闭逐句暂停");
+    } finally {
+      raf.mockRestore();
+      caf.mockRestore();
+    }
   });
 
   it("starts a loop requested from elsewhere", () => {

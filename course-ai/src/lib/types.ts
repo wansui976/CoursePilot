@@ -533,7 +533,17 @@ export type AssistantAction =
       vault_name: string;
       /** 改之前这一节的原文（新建时为空），确认卡画「改前 / 改后」用。 */
       previous?: string | null;
-    };
+    }
+  /** 提案：记住一句关于用户的话（replaces 有值时是改掉已有的那条）。用户确认才存。 */
+  | {
+      kind: "propose_remember";
+      content: string;
+      replaces?: string | null;
+      /** 被改的那条原来写的什么。 */
+      previous?: string | null;
+    }
+  /** 提案：忘掉一条记忆。 */
+  | { kind: "propose_forget"; id: string; content: string };
 
 /** Obsidian MCP 预设。 */
 export type ObsidianPreset = "local_rest_api" | "cyanheads" | "custom";

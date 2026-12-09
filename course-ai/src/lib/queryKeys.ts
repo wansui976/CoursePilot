@@ -14,6 +14,7 @@ export const qk = {
   courseCovers: () => ["course-covers"] as const,
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
+  assistantMemories: () => ["assistant-memories"] as const,
   weather: (latitude: number, longitude: number) => ["weather", latitude, longitude] as const,
   noteAnnotations: (videoId: string) => ["note-annotations", videoId] as const,
   /** 进度条直尺上的铅笔记号：单独一份笔记读数，每次笔记存好就重读，不去碰笔记面板自己的缓存。 */
@@ -60,6 +61,8 @@ export const qk = {
   danmaku: (videoId: string) => ["danmaku", videoId] as const,
   subscriptions: (courseId: string) => ["subscriptions", courseId] as const,
   translations: (videoId: string, lang: string) => ["translations", videoId, lang] as const,
+  /** 翻译术语表按课程 + 语言一份；这里按视频取，后端换成它所在的课程。 */
+  glossary: (videoId: string, lang: string) => ["glossary", videoId, lang] as const,
   videoCover: (videoId: string) => ["video-cover", videoId] as const,
   videoCrop: (videoId: string) => ["video-crop", videoId] as const,
   silenceSkips: (videoId: string) => ["video-skips", videoId] as const,
@@ -68,6 +71,9 @@ export const qk = {
   courseKnowledge: (courseId: string) => ["course-knowledge", courseId] as const,
   courseConcepts: (courseId: string) => ["course-concepts", courseId] as const,
   reviewBook: (courseId: string) => ["review-book", courseId] as const,
+  /** 复习播客稿：按章节正文的生成时刻区分，章节重写后自然换一份。 */
+  reviewPodcast: (courseId: string, chapterIdx: number, chapterAt: number | null) =>
+    ["review-podcast", courseId, chapterIdx, chapterAt] as const,
 
   // —— 间隔复习 ——
   srs: {
@@ -79,7 +85,10 @@ export const qk = {
     cardBox: () => ["srs-card-box"] as const,
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
-    conceptMastery: (courseId: string) => ["srs-concept-mastery", courseId] as const,
+    conceptMastery: {
+      all: () => ["srs-concept-mastery"] as const,
+      course: (courseId: string) => ["srs-concept-mastery", courseId] as const,
+    },
     conceptDue: {
       all: () => ["srs-concept-due"] as const,
       course: (courseId: string) => ["srs-concept-due", courseId] as const,

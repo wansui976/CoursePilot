@@ -6,6 +6,8 @@ import { readReminderEnabled, writeReminderEnabled } from "@/lib/studyReminder";
 import { loadMiniPlayerEnabled, persistMiniPlayerEnabled } from "@/features/player/playerPrefs";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
+import { ReviewScheduleGroup } from "@/features/settings/sections/ReviewScheduleGroup";
+import { NoteStampGroup } from "@/features/settings/sections/NoteStampGroup";
 import type { QuizStyle } from "@/lib/types";
 
 const DEFAULT_STYLE_KEY = "quiz_default_style";
@@ -87,6 +89,7 @@ export function StudySection() {
           />
         </Row>
       </Group>
+      <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row
           label={t("settings.playback.miniPlayer")}
@@ -105,6 +108,7 @@ export function StudySection() {
           />
         </Row>
       </Group>
+      <NoteStampGroup />
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>
         <Row
           label={t("settings.search.transcripts")}

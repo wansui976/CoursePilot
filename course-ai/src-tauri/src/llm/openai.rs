@@ -37,6 +37,13 @@ pub(crate) fn http_error(what: &str, status: reqwest::StatusCode, body: &str) ->
         reqwest::StatusCode::FORBIDDEN => {
             "这个 API Key 没有调用该模型的权限：请检查模型名与账号权限。"
         }
+        reqwest::StatusCode::NOT_FOUND => {
+            "找不到这个接口或模型：Base URL 一般写到 /v1 为止，再核对一下模型名。"
+        }
+        // 网关、代理常给单次请求设上限（有的只有几 MB），超了直接 413。
+        reqwest::StatusCode::PAYLOAD_TOO_LARGE => {
+            "这次请求太大，服务拒收：这家接口或中间的代理限制了单次请求的大小，可以少带几张图，或换一个限制宽一些的服务。"
+        }
         _ if quota_exhausted => {
             "大模型账户余额或额度已用尽：请充值、提升额度或更换 API Key 后重试。"
         }
@@ -155,8 +162,29 @@ fn request_error(error: reqwest::Error) -> AppError {
     AppError::Other(message)
 }
 
+/// 用户常把完整接口地址（`…/v1/chat/completions`）粘进 Base URL；按原样再拼一遍
+/// 就成了 `…/chat/completions/chat/completions`，只能报 404。这些结尾先去掉。
+const PASTED_ENDPOINTS: &[&str] = &[
+    "/chat/completions",
+    "/completions",
+    "/responses",
+    "/embeddings",
+    "/rerank",
+    "/models",
+];
+
 pub fn normalize_openai_base_url(base_url: &str) -> String {
-    let trimmed = base_url.trim().trim_end_matches('/');
+    let mut trimmed = base_url.trim().trim_end_matches('/');
+    // 查询串（`?api-version=…`）留给专门的协议处理，这里只认纯路径。
+    if !trimmed.contains('?') {
+        for suffix in PASTED_ENDPOINTS {
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.ends_with(suffix) && trimmed.len() > suffix.len() {
+                trimmed = trimmed[..trimmed.len() - suffix.len()].trim_end_matches('/');
+                break;
+            }
+        }
+    }
     match reqwest::Url::parse(trimmed) {
         Ok(url) if url.path() == "/" => format!("{trimmed}/v1"),
         _ => trimmed.to_string(),
@@ -993,6 +1021,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_missing_endpoint_and_an_oversized_request_are_explained() {
+        let missing = http_error(
+            "OpenAI",
+            reqwest::StatusCode::NOT_FOUND,
+            "404 page not found",
+        );
+        assert!(missing.to_string().contains("Base URL"), "{missing}");
+        assert!(
+            missing.to_string().contains("404 page not found"),
+            "{missing}"
+        );
+        let too_big = http_error(
+            "OpenAI",
+            reqwest::StatusCode::PAYLOAD_TOO_LARGE,
+            "too large",
+        );
+        assert!(too_big.to_string().contains("请求太大"), "{too_big}");
+        assert!(too_big.is_permanent());
+    }
+
     /// 把整段 SSE 按给定大小切块喂进状态机，模拟网络分包。
     fn drive(sse: &str, chunk_size: usize) -> AppResult<StreamOutcome> {
         let cancel = AtomicBool::new(false);
@@ -1551,6 +1600,40 @@ mod tests {
         assert_eq!(
             normalize_openai_base_url("https://api.openai.com/v1/"),
             "https://api.openai.com/v1"
+        );
+    }
+
+    #[test]
+    fn a_pasted_full_endpoint_is_cut_back_to_the_base() {
+        for (pasted, base) in [
+            (
+                "https://api.deepseek.com/chat/completions",
+                "https://api.deepseek.com/v1",
+            ),
+            (
+                "https://api.openai.com/v1/chat/completions/",
+                "https://api.openai.com/v1",
+            ),
+            (
+                "https://x.example/v1/Chat/Completions",
+                "https://x.example/v1",
+            ),
+            (
+                "https://x.example/api/v3/models",
+                "https://x.example/api/v3",
+            ),
+            (
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+            ),
+            ("https://x.example/v1/responses", "https://x.example/v1"),
+        ] {
+            assert_eq!(normalize_openai_base_url(pasted), base, "{pasted}");
+        }
+        // 带查询串的不动：那是别的协议的写法。
+        assert_eq!(
+            normalize_openai_base_url("https://x.example/v1/chat/completions?x=1"),
+            "https://x.example/v1/chat/completions?x=1"
         );
     }
 

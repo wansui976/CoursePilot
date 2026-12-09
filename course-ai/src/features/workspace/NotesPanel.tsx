@@ -8,9 +8,9 @@ import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
-import { type Editor, EditorContent, useEditor } from "@tiptap/react";
+import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type ExportItem } from "./ExportMenu";
-import { ArchiveRestore, Loader2, NotebookPen, PencilLine, X } from "lucide-react";
+import { ArchiveRestore, Loader2, NotebookPen, PencilLine, Square, Volume2, X } from "lucide-react";
 import { PencilMargin } from "./notes/PencilMargin";
 import { NoteTabs } from "./notes/NoteTabs";
 import { isMobile } from "@/lib/mobileFiles";
@@ -36,9 +36,13 @@ import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { installTimestampClick } from "./notes/timestampNode";
+import { useReadAloud } from "./notes/useReadAloud";
+import { speechLang, useVoices } from "@/lib/speech";
 import { notesExtensions } from "./notes/extensions";
 import {
   captureFrameBlocks,
+  captureFrameImage,
+  frameBlocks,
   imageBlocks,
   imageFilesFromTransfer,
   insertBlocks,
@@ -49,6 +53,11 @@ import { ImageTooLargeError, ImageUnreadableError } from "./notes/prepareImage";
 import { looksLikeMarkdown, markdownPasteContent } from "./notes/pasteMarkdown";
 import { loadDocument } from "./notes/loadDocument";
 import { insertNoteStamp } from "./notes/insertNoteStamp";
+import { FrameCropDialog } from "./notes/FrameCropDialog";
+import { stampContext } from "./notes/stampContext";
+import { cropImage, type CropRect } from "@/lib/cropImage";
+import { renderStampTemplate } from "@/lib/stampTemplate";
+import { useNoteTemplates } from "@/stores/noteTemplates";
 import { NotesToolbar } from "./notes/NotesToolbar";
 import { TimestampToggle } from "./TimestampToggle";
 import { useTimestampPrefs } from "@/stores/timestampPrefs";
@@ -252,11 +261,40 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   }
   insertImagesRef.current = insertImages;
 
+  /** 「记一笔」/ 截图说明按设置里的模板写（默认只有时间戳）。 */
+  function templateContent(kind: "stamp" | "frame", target: string, ms: number): JSONContent[] {
+    return renderStampTemplate(useNoteTemplates.getState()[kind], stampContext(qc, target, ms));
+  }
+
   function captureFrame() {
+    const ms = usePlayer.getState().currentMs;
     void withImageWork(async (target) => {
-      const blocks = await captureFrameBlocks(target, usePlayer.getState().currentMs);
+      const blocks = await captureFrameBlocks(target, ms, templateContent("frame", target, ms));
       insertWhenStillHere(target, (editor) => insertBlocks(editor, blocks));
     });
+  }
+
+  // 框选截图：先截下这一刻，摆进对话框拖出要的那一块，再存、再插。
+  const [cropDraft, setCropDraft] = useState<{ target: string; ms: number; image: Blob } | null>(null);
+  function captureRegion() {
+    const ms = usePlayer.getState().currentMs;
+    void withImageWork(async (target) => {
+      const image = await captureFrameImage(target, ms);
+      setCropDraft({ target, ms, image });
+    });
+  }
+  function insertCrop(rect: CropRect | null) {
+    const draft = cropDraft;
+    if (!draft) return;
+    void withImageWork(async (target) => {
+      // 截图后切了视频：这张图属于原来那个视频，不插进现在这篇。
+      if (target !== draft.target) return;
+      const blob = rect ? await cropImage(draft.image, rect) : draft.image;
+      const image = await storeNoteImage(target, blob);
+      insertWhenStillHere(target, (editor) =>
+        insertBlocks(editor, frameBlocks(image, draft.ms, templateContent("frame", target, draft.ms))),
+      );
+    }).finally(() => setCropDraft(null));
   }
 
   function debounceSave(json: string) {
@@ -408,10 +446,15 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     if (!editor || editor.isDestroyed || notesQuery.isPending) return;
     // 刚恢复完滚动位置的钉住期里也要让插入点滚进视野，不能被拉回去。
     pinUntilRef.current = 0;
-    insertNoteStamp(editor, captureRequest.ms, cursorPlacedRef.current === videoId);
+    insertNoteStamp(
+      editor,
+      captureRequest.ms,
+      cursorPlacedRef.current === videoId,
+      renderStampTemplate(useNoteTemplates.getState().stamp, stampContext(qc, videoId, captureRequest.ms)),
+    );
     cursorPlacedRef.current = videoId;
     useNoteCapture.getState().done(captureRequest.nonce);
-  }, [captureRequest, editor, notesQuery.isPending, videoId]);
+  }, [captureRequest, editor, notesQuery.isPending, videoId, qc]);
 
   // 卸载时补写最后一次滚动位置。写的是 onScroll 记下的值，不能在 cleanup 里现读容器：
   // 离开工作台（进设置、回收站……）时视图已经整块卸掉，那时读到的 scrollTop 永远是 0，
@@ -478,6 +521,9 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     queryFn: () => ipc.ai.noteAnnotations(videoId),
   });
   const annotationCount = annotationsQuery.data?.length ?? 0;
+  // 朗读：按笔记的语言找系统声音，没有就不放这个按钮。
+  const readVoices = useVoices(speechLang((localDraft ?? notesContent ?? "").slice(0, 4000)));
+  const reading = useReadAloud(editor);
   const annotate = useMutation({
     mutationFn: () => {
       if (!editor || editor.isDestroyed) return Promise.reject(new Error(t("notes.editorUnavailable")));
@@ -633,6 +679,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 imageBusy={imageBusy}
                 onInsertImages={(files) => insertImages(files)}
                 onCaptureFrame={captureFrame}
+                onCaptureRegion={captureRegion}
               />
             ) : (
               <span className="flex-1" />
@@ -685,6 +732,19 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                   >
                     {annotate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
                   </button>
+                  {readVoices.length > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={reading.speaking}
+                      aria-label={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.start")}
+                      title={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.hint")}
+                      disabled={!editor}
+                      onClick={() => (reading.speaking ? reading.stop() : reading.start())}
+                      className={`${inlineActionButtonClass} aria-pressed:bg-[var(--accent-weak)] aria-pressed:text-[var(--accent-text)]`}
+                    >
+                      {reading.speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                  )}
                   <TimestampToggle />
                 </>
               }
@@ -717,6 +777,12 @@ export function NotesPanel({ videoId }: { videoId: string }) {
         />
       )}
       {imageError != null && <ErrorNote className="mx-3 mt-2" error={imageError} />}
+      <FrameCropDialog
+        image={cropDraft?.image ?? null}
+        busy={imageBusy}
+        onCancel={() => setCropDraft(null)}
+        onInsert={insertCrop}
+      />
       {annotate.isError && <ErrorNote className="mx-3 mt-2" error={annotate.error} onRetry={() => annotate.mutate()} />}
       {notesQuery.isError && (
         <ErrorNote

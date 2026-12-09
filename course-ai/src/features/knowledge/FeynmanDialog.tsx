@@ -23,6 +23,7 @@ import {
   readFeynmanDraft,
   writeFeynmanDraft,
 } from "@/lib/feynman";
+import { qk } from "@/lib/queryKeys";
 import { formatMs } from "@/lib/time";
 import type { FeynmanAttempt, FeynmanTopic } from "@/lib/types";
 import { canRecord, MAX_RECORDING_MS, useRecorder } from "@/lib/useRecorder";
@@ -102,6 +103,8 @@ export function FeynmanDialog({
       void queryClient.invalidateQueries({ queryKey: ["feynman-mastered"] });
       // 仪表盘的汇总用的是另一个 key，不复用「mastered」的前缀。
       void queryClient.invalidateQueries({ queryKey: ["feynman-mastery-summary"] });
+      // 知识点的「掌握依据」也写着最近一次复述。
+      void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });
     },
   });
 

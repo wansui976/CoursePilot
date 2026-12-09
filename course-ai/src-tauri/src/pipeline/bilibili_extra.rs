@@ -223,6 +223,13 @@ async fn http_get(url: &str, cookies: Option<&str>) -> AppResult<(reqwest::Statu
 async fn bilibili_view(bvid: &str, cookies: Option<&str>) -> AppResult<(String, String)> {
     let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
     let (status, body) = http_get(&url, cookies).await?;
+    // 412 回的是一张「出错啦」网页，不是 JSON：先按状态说清楚，别报成「解码失败」。
+    if status == reqwest::StatusCode::PRECONDITION_FAILED {
+        return Err(AppError::Pipeline(
+            "B 站拦下了这次请求（HTTP 412 风控，短时间请求太多或网络环境被限制）：过一会儿再试，或在设置里配上登录的 cookies"
+                .into(),
+        ));
+    }
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| {
         AppError::Pipeline(format!(
             "bilibili view decode: {e}；响应：{}",
@@ -420,6 +427,18 @@ fn parse_emotes(v: &serde_json::Value) -> Vec<VideoEmote> {
         .unwrap_or_default()
 }
 
+/// 根评论一页（reply/main，按热度，`next` 是上一页给的游标）。
+fn root_comments_url(aid: &str, next: i64) -> String {
+    format!("https://api.bilibili.com/x/v2/reply/main?oid={aid}&type=1&mode=3&next={next}")
+}
+
+/// 一条根评论的楼中楼一页（reply/reply，按时间）。
+fn comment_replies_url(aid: &str, root_rpid: &str, pn: usize) -> String {
+    format!(
+        "https://api.bilibili.com/x/v2/reply/reply?oid={aid}&type=1&root={root_rpid}&pn={pn}&ps=20"
+    )
+}
+
 /// 抓取某视频的**全部根评论**（reply/main 按热度 cursor 翻页），顺路收集表情映射。
 /// 尽力而为：某页失败就停在那里，返回已拿到的部分。
 async fn fetch_all_root_comments(
@@ -430,8 +449,7 @@ async fn fetch_all_root_comments(
     let mut emotes = Vec::new();
     let mut next: i64 = 0;
     for _page in 0..MAX_ROOT_PAGES {
-        let url =
-            format!("https://api.bilibili.com/x/v2/reply/main?oid={aid}&type=1&mode=3&next={next}");
+        let url = root_comments_url(aid, next);
         let Ok((status, body)) = http_get(&url, cookies).await else {
             break;
         };
@@ -482,9 +500,7 @@ async fn fetch_comment_replies(
             break;
         }
         *budget -= 1;
-        let url = format!(
-            "https://api.bilibili.com/x/v2/reply/reply?oid={aid}&type=1&root={root_rpid}&pn={pn}&ps=20"
-        );
+        let url = comment_replies_url(aid, root_rpid, pn);
         let Ok((status, body)) = http_get(&url, cookies).await else {
             break;
         };
@@ -939,5 +955,152 @@ mod tests {
         );
         assert_eq!(parse_nav_login(r#"{"code":-352,"data":null}"#), None);
         assert_eq!(parse_nav_login("<html>风控</html>"), None);
+    }
+}
+
+/// 联网冒烟：真去请求 B 站，看应用用到的接口返回的还是认得的样子。B 站改了接口、
+/// 或者开始拦请求（HTTP 412、-352 风控）时，这里先红，不用等用户来报。默认不跑：
+///
+/// ```text
+/// cargo test --lib live_bilibili -- --ignored --nocapture --test-threads=1
+/// ```
+///
+/// 收藏夹要登录：设 `COURSEPILOT_BILIBILI_COOKIES` 指向 yt-dlp 导出的 cookies 文件，
+/// 没设就跳过。yt-dlp 那条要本机装着 yt-dlp（或应用自带的那份），找不到也跳过。
+#[cfg(test)]
+mod live_bilibili {
+    use super::*;
+
+    /// 一个长期公开、弹幕评论都多的视频：av170001，B 站接口文档里常拿它当例子。
+    /// 它哪天没了（view 回 -404）就换一个，或者设 `COURSEPILOT_BILIBILI_BVID` 临时指定。
+    const DEFAULT_BVID: &str = "BV17x411w7KC";
+
+    fn bvid() -> String {
+        std::env::var("COURSEPILOT_BILIBILI_BVID").unwrap_or_else(|_| DEFAULT_BVID.to_string())
+    }
+
+    async fn view() -> (String, String) {
+        bilibili_view(&bvid(), None)
+            .await
+            .unwrap_or_else(|error| panic!("view 接口：{error}"))
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_view_still_gives_aid_and_cid() {
+        let (aid, cid) = view().await;
+        assert!(aid.parse::<i64>().is_ok_and(|n| n > 0), "aid {aid}");
+        assert!(cid.parse::<i64>().is_ok_and(|n| n > 0), "cid {cid}");
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_danmaku_xml_still_parses() {
+        let (_, cid) = view().await;
+        let xml = fetch_danmaku_xml(&cid, None)
+            .await
+            .unwrap_or_else(|error| panic!("弹幕接口：{error}"));
+        let entries = parse_danmaku_xml(&xml);
+        assert!(
+            !entries.is_empty(),
+            "弹幕一条都没解析出来，开头是：{}",
+            truncate(&xml, 200)
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_comments_still_parse_without_login() {
+        let (aid, _) = view().await;
+        // 只取第一页：全量翻页要几十次请求，冒烟用不着。
+        let (status, body) = http_get(&root_comments_url(&aid, 0), None)
+            .await
+            .unwrap_or_else(|error| panic!("评论接口：{error}"));
+        assert!(status.is_success(), "评论接口 HTTP {status}");
+        let v: serde_json::Value = serde_json::from_str(&body)
+            .unwrap_or_else(|error| panic!("评论接口不是 JSON：{error}；{}", truncate(&body, 200)));
+        assert_eq!(
+            v["code"].as_i64(),
+            Some(0),
+            "评论接口被拒（-352 是风控）：{}",
+            v["message"]
+        );
+        let replies = v["data"]["replies"].as_array().cloned().unwrap_or_default();
+        let parsed = replies.iter().filter_map(parse_comment).count();
+        assert!(parsed > 0, "{} 条根评论一条都没解析出来", replies.len());
+        let root = replies
+            .iter()
+            .filter_map(parse_comment)
+            .map(|(rpid, _)| rpid)
+            .next()
+            .unwrap();
+        let (status, body) = http_get(&comment_replies_url(&aid, &root, 1), None)
+            .await
+            .unwrap_or_else(|error| panic!("楼中楼接口：{error}"));
+        assert!(status.is_success(), "楼中楼接口 HTTP {status}");
+        let v: serde_json::Value = serde_json::from_str(&body).expect("楼中楼接口不是 JSON");
+        assert_eq!(
+            v["code"].as_i64(),
+            Some(0),
+            "楼中楼接口被拒：{}",
+            v["message"]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_nav_still_reports_logged_out() {
+        // 没登录的 cookie：nav 返回 -101，但 isLogin 仍是 false——应用靠它分辨
+        // 「登录失效」和「这个视频没有字幕」。
+        assert_eq!(bilibili_login_state(FALLBACK_COOKIE).await, Some(false));
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_search_still_returns_titled_hits() {
+        let hits = crate::pipeline::download::search_bilibili("线性代数 课程", 5)
+            .await
+            .unwrap_or_else(|error| panic!("搜索接口：{error}"));
+        assert!(!hits.is_empty(), "搜不到任何东西");
+        assert!(hits.iter().all(|hit| !hit.title.trim().is_empty()));
+        assert!(hits.iter().all(|hit| hit.url.contains("/video/BV")));
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟，要登录的 cookies"]
+    async fn live_bilibili_favorite_folders_still_list() {
+        let Ok(path) = std::env::var("COURSEPILOT_BILIBILI_COOKIES") else {
+            eprintln!("跳过收藏夹：没设 COURSEPILOT_BILIBILI_COOKIES");
+            return;
+        };
+        let cookies = cookie_header_from_setting(Some(&path)).expect("cookies 文件读不出来");
+        let folders = crate::pipeline::bilibili_favorites::list_folders(&cookies)
+            .await
+            .unwrap_or_else(|error| panic!("收藏夹接口：{error}"));
+        eprintln!("收藏夹 {} 个", folders.len());
+    }
+
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟，要 yt-dlp"]
+    async fn live_bilibili_ytdlp_still_resolves_the_video() {
+        if crate::sidecar::resolve(&crate::sidecar::YTDLP, None).is_err() {
+            eprintln!("跳过 yt-dlp：本机找不到");
+            return;
+        }
+        // 应用探测视频走的就是这条（下载前读标题、字幕轨和清晰度）。HTTP 412 就在这里冒出来。
+        let probe = crate::pipeline::download::probe(
+            &format!("https://www.bilibili.com/video/{}", bvid()),
+            None,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("yt-dlp 解析：{error}"));
+        assert!(!probe.title.trim().is_empty());
+        assert!(!probe.qualities.is_empty(), "一个清晰度都没有");
+        eprintln!(
+            "yt-dlp：{}，清晰度 {:?}，字幕轨 {}",
+            probe.title,
+            probe.qualities,
+            probe.tracks.len()
+        );
     }
 }
