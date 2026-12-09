@@ -977,6 +977,8 @@
       "skip": "看了答案"
     },
     "explanationLabel": "解析",
+    "formulaInput": "公式输入",
+    "formulaInputHint": "用公式输入框作答：打 / 出分数、sqrt 出根号；触屏上点进来有公式键盘",
     "blankLabel": "第 {{n}} 空",
     "fillResult": "答对 {{correct}}/{{total}} 空",
     "importQuiz": "导入题目…",

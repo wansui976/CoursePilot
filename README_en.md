@@ -32,7 +32,7 @@ CoursePilot exists to fix that. Whether it's a public course on Bilibili, a reco
 ## ✨ Highlights
 
 - 🎬 **One lecture, a full study kit** — chapters, overview, illustrated notes, mind map, quiz, and knowledge points, all generated automatically, editable, and exportable.
-- ✍️ **Quizzes that make you think** — beyond recall: new situations the lecture never showed, find-the-error and short-answer questions. Choices are graded as you click, every option explains why it is right or wrong, and written answers are graded by the AI against the transcript. Write your own quiz rules.
+- ✍️ **Quizzes that make you think** — beyond recall: new situations the lecture never showed, find-the-error and short-answer questions. Choices are graded as you click, every option explains why it is right or wrong, and written answers are graded by the AI against the transcript. Write your own quiz rules. Blanks that take a number or expression can switch to a formula box with an on-screen math keyboard on phones, and “0.5” counts the same as “1/2”.
 - 🗂️ **Folders inside a course** — multi-level chapters, drag to organize, move or delete in bulk, and search titles, notes and transcripts in the current folder.
 - 🖼️ **Slides included** — detects page turns, captures every slide, and OCRs it, so formulas and definitions that are shown but never spoken still reach the AI.
 - 💬 **Answers with sources** — ask about one video or a whole course; answers cite `[mm:ss]` timestamps and slide pages you can click to jump back.

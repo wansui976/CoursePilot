@@ -13,6 +13,7 @@ import {
   RotateCcw,
   ListPlus,
   Loader2,
+  Sigma,
   Trash2,
   Upload,
   X,
@@ -26,6 +27,9 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { Button } from "@/ui/button";
 import { MathText } from "@/ui/MathText";
+import { MathField } from "@/ui/MathField";
+import { looksMathematical } from "@/lib/mathAnswer";
+import { useFillFormula } from "@/stores/fillFormula";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { ProgressRing } from "@/ui/ProgressRing";
 import { GenerateEmptyAction } from "./PanelActions";
@@ -42,12 +46,6 @@ function canonicalFillAnswer(value: string): string {
     .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, " ")
     .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
-}
-
-/** 像个数或式子（带数字或运算符、没有汉字）：字符串对不上时值得问一下计算引擎。 */
-function looksMathematical(value: string): boolean {
-  const text = value.trim();
-  return /[0-9０-９+\-*/^×÷√π²³%（）()]/.test(text) && !/[\u4e00-\u9fff]/.test(text) && text.length <= 80;
 }
 
 /** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
@@ -555,6 +553,20 @@ function QuestionCard({
   const written = q.type === "correct" || q.type === "short";
   const groups = q.type === "fill" ? fillGroups(q.answer) : [];
   const blanks = state.blanks ?? [];
+  const formulaOn = useFillFormula((store) => store.on);
+  const setFormulaOn = useFillFormula((store) => store.setOn);
+
+  function setBlank(k: number, value: string) {
+    const next = groups.map((_, j) => blanks[j] ?? "");
+    next[k] = value;
+    onChange({ blanks: next });
+  }
+  /** 回车：跳到下一空，最后一空就交卷。 */
+  function advanceFrom(k: number, from: Element) {
+    const next = from.closest("ol")?.querySelectorAll<HTMLElement>("[data-blank]")[k + 1];
+    if (next) next.focus();
+    else if (blanks.some((one) => one.trim())) void submitFill();
+  }
 
   function pickOption(j: number) {
     if (answered || !q.options) return;
@@ -706,10 +718,14 @@ function QuestionCard({
           {groups.map((alternatives, k) => {
             const result = state.fillResults?.[k];
             const look = !answered
-              ? "border-[var(--border-subtle)] bg-[var(--surface-input)] focus:border-[var(--accent)]"
+              ? "border-[var(--border-subtle)] bg-[var(--surface-input)] focus:border-[var(--accent)] focus-within:border-[var(--accent)]"
               : result
                 ? "border-transparent bg-[var(--status-ok-bg)]"
                 : "border-transparent bg-[var(--status-err-bg)]";
+            // 答案像数或式子的空才给公式输入（填汉字、术语的空用不上）。
+            const mathy = alternatives.some(looksMathematical);
+            const blankLabel = groups.length > 1 ? t("quiz.blankLabel", { n: k + 1 }) : t("quiz.placeholders.fill");
+            const boxClass = `ca-touch-44 min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-sm text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] disabled:text-[var(--text-strong)] ${look}`;
             return (
               <li key={k} className="flex items-center gap-2">
                 {groups.length > 1 && (
@@ -717,28 +733,49 @@ function QuestionCard({
                     {k + 1}
                   </span>
                 )}
-                <input
-                  type="text"
-                  aria-label={groups.length > 1 ? t("quiz.blankLabel", { n: k + 1 }) : t("quiz.placeholders.fill")}
-                  placeholder={t("quiz.placeholders.fill")}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className={`ca-touch-44 min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-sm text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] disabled:text-[var(--text-strong)] ${look}`}
-                  value={blanks[k] ?? ""}
-                  disabled={answered}
-                  onChange={(event) => {
-                    const next = groups.map((_, j) => blanks[j] ?? "");
-                    next[k] = event.target.value;
-                    onChange({ blanks: next });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                    event.preventDefault();
-                    const next = event.currentTarget.closest("ol")?.querySelectorAll("input")[k + 1];
-                    if (next) next.focus();
-                    else if (blanks.some((one) => one.trim())) void submitFill();
-                  }}
-                />
+                {mathy && formulaOn ? (
+                  <MathField
+                    label={blankLabel}
+                    className={`${boxClass} ca-math-box`}
+                    value={blanks[k] ?? ""}
+                    disabled={answered}
+                    onChange={(value) => setBlank(k, value)}
+                    onEnter={() => {
+                      const here = document.activeElement;
+                      if (here) advanceFrom(k, here);
+                    }}
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    data-blank=""
+                    aria-label={blankLabel}
+                    placeholder={t("quiz.placeholders.fill")}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={boxClass}
+                    value={blanks[k] ?? ""}
+                    disabled={answered}
+                    onChange={(event) => setBlank(k, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      advanceFrom(k, event.currentTarget);
+                    }}
+                  />
+                )}
+                {mathy && !answered && (
+                  <button
+                    type="button"
+                    aria-pressed={formulaOn}
+                    aria-label={t("quiz.formulaInput")}
+                    title={t("quiz.formulaInputHint")}
+                    className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] aria-pressed:bg-[var(--accent-weak)] aria-pressed:text-[var(--accent-text)]"
+                    onClick={() => setFormulaOn(!formulaOn)}
+                  >
+                    <Sigma className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
                 {answered && !result && (
                   <span className="ca-t-xs max-w-[45%] flex-none truncate text-[var(--text-muted)]" title={alternatives.join(" / ")}>
                     → {alternatives[0]}

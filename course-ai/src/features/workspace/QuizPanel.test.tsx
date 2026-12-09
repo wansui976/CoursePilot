@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizPanel } from "./QuizPanel";
+import { useFillFormula } from "@/stores/fillFormula";
 
 const { mockIpc, confirmDialog } = vi.hoisted(() => ({
   mockIpc: {
@@ -25,6 +26,24 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmDialog }));
+// 公式输入框：jsdom 跑不动 MathLive，换一个同样接口的自定义元素（LaTeX 进、ASCII 出）。
+vi.mock("@/lib/mathlive", () => ({
+  loadMathlive: async () => {
+    class FakeMathField extends HTMLElement {
+      value = "";
+      readOnly = false;
+      mathVirtualKeyboardPolicy = "";
+      getValue() {
+        return this.value.replace(/\\frac\{(.+?)\}\{(.+?)\}/, "($1)/($2)");
+      }
+    }
+    if (!customElements.get("fake-math-field")) customElements.define("fake-math-field", FakeMathField);
+    return {
+      MathfieldElement: customElements.get("fake-math-field"),
+      convertAsciiMathToLatex: (ascii: string) => `\\text{${ascii}}`,
+    };
+  },
+}));
 
 function renderQuizPanel() {
   const queryClient = new QueryClient({
@@ -55,6 +74,7 @@ describe("QuizPanel", () => {
     mockIpc.ai.setQuizCourseRules.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.fillEquivalent.mockReset().mockResolvedValue([]);
     confirmDialog.mockReset().mockResolvedValue(true);
+    useFillFormula.getState().setOn(false);
   });
 
   it("adds the quiz to spaced-repetition review", async () => {
@@ -181,6 +201,37 @@ describe("QuizPanel", () => {
     expect(await screen.findByText("答对 1/3 空")).toBeInTheDocument();
     // 汉字、纯字母的空不去问：那些交给字符串规则。
     expect(mockIpc.ai.fillEquivalent).toHaveBeenCalledWith(["0.5"], [["1/2"]]);
+  });
+
+  it("answers a numeric blank in the formula box and remembers the choice", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([{ type: "fill", stem: "一半是 ____，学习率记作 ____。", answer: "1/2 | η" }]),
+    );
+    renderQuizPanel();
+    // 只有像数或式子的空才有公式输入的开关。
+    const toggles = await screen.findAllByRole("button", { name: "公式输入" });
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggles[0]);
+    expect(toggles[0]).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("course-ai-fill-formula")).toBe("1");
+
+    const field = await waitFor(() => {
+      const found = document.querySelector<HTMLElement & { value: string; readOnly: boolean }>("fake-math-field");
+      if (!found) throw new Error("公式框还没出来");
+      return found;
+    });
+    expect(field).toHaveAttribute("aria-label", "第 1 空");
+    act(() => {
+      field.value = "\\frac{1}{2}";
+      field.dispatchEvent(new Event("input"));
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "第 2 空" }), { target: { value: "η" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    // 公式框写出来的 (1)/(2) 收拾成 1/2，按字符串就对上了。
+    expect(await screen.findByText("答对 2/2 空")).toBeInTheDocument();
+    expect(field.readOnly).toBe(true);
+    expect(mockIpc.ai.fillEquivalent).not.toHaveBeenCalled();
   });
 
   it("falls back to string matching when the math engine fails", async () => {

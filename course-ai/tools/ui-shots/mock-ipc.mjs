@@ -976,6 +976,12 @@ export function installMockIpc({ theme, safeArea }) {
               explanation: "依据：03:00 更新公式。", ref_ms: 180000,
             },
             {
+              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              stem: "学习率 η = 0.1、梯度为 4 时，参数这一步变化多少？____",
+              answer: "0.4 / 2/5",
+              explanation: "依据：03:00 步长 = 学习率 × 梯度。", ref_ms: 180000,
+            },
+            {
               type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,
               stem: "学习率越大，梯度下降收敛得越快。",
               answer: "学习率过大反而会震荡甚至发散；学习率太小才是收敛慢。",

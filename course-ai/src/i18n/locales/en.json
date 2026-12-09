@@ -989,6 +989,8 @@
       "skip": "Answer viewed"
     },
     "explanationLabel": "Why",
+    "formulaInput": "Formula input",
+    "formulaInputHint": "Answer in a formula box: type / for a fraction, sqrt for a root; on touch screens a math keyboard opens",
     "blankLabel": "Blank {{n}}",
     "fillResult": "{{correct}}/{{total}} blanks correct",
     "importQuiz": "Import questions…",

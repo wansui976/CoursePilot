@@ -27,3 +27,15 @@ The Symplex package metadata specifies Rust 1.93.0 or newer. Its API is pre-1.0 
 
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/fsrs-rs/LICENSE
+
+## MathLive 0.111.4
+
+- Project: MathLive, a web component for math input
+- Source: https://github.com/arnog/mathlive
+- Package: https://www.npmjs.com/package/mathlive/v/0.111.4
+- License: MIT
+- Usage: Course AI formula input box and on-screen math keyboard for fill-in-the-blank answers (`src/ui/MathField.tsx`), loaded only when the formula input is turned on
+- Local changes: none; Course AI imports the published package, turns off its font and sound loading (the KaTeX fonts already bundled are used) and styles it with Course AI design tokens
+
+The upstream license text is included in the published package as `node_modules/mathlive/LICENSE.txt` and is reproduced in:
+- course-ai/src-tauri/licenses/mathlive/LICENSE.txt

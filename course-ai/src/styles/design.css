@@ -3922,3 +3922,69 @@ button.ca-podcast-who:focus-visible {
   color: var(--status-err);
   background: var(--status-err-bg);
 }
+
+/* 填空题的公式输入框（MathLive）：外框照普通输入框画（.ca-math-box），框里的 math-field 透明、
+   光标和选区用主题色；右键菜单不要，公式键盘按钮淡色。键盘本身（挂在 body 上）也换成本主题的颜色。 */
+.ca-math-box {
+  display: flex;
+  align-items: center;
+}
+.ca-math-field {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.05em;
+  outline: none;
+  --caret-color: var(--accent);
+  --selection-background-color: var(--accent-weak);
+  --selection-color: inherit;
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--text-faint);
+  --smart-fence-color: var(--text-faint);
+  --primary-color: var(--accent);
+  --text-font-family: var(--font-app);
+}
+.ca-math-field::part(menu-toggle) {
+  display: none;
+}
+.ca-math-field::part(virtual-keyboard-toggle) {
+  color: var(--text-faint);
+}
+.ML__keyboard {
+  --keyboard-zindex: 60;
+  --keyboard-background: var(--surface-panel);
+  --keyboard-border: var(--border-subtle);
+  --keyboard-horizontal-rule: var(--border-faint);
+  /* 键盘上选中的那一页（123 / abc…）是选中态，用中性色；占位方块也不上主题色。 */
+  --keyboard-accent-color: var(--text-strong);
+  --box-placeholder-color: var(--text-muted);
+  --keyboard-toolbar-text: var(--text-muted);
+  --keyboard-toolbar-text-active: var(--text-strong);
+  --keyboard-toolbar-background: transparent;
+  --keyboard-toolbar-background-hover: var(--surface-card-hover);
+  --keyboard-toolbar-background-selected: transparent;
+  --keycap-background: var(--surface-card);
+  --keycap-background-hover: var(--surface-card-hover);
+  --keycap-background-active: var(--surface-card-active);
+  --keycap-background-pressed: var(--surface-card-active);
+  --keycap-border: var(--border-subtle);
+  --keycap-border-bottom: var(--border-control);
+  --keycap-text: var(--text-strong);
+  --keycap-text-active: var(--text-strong);
+  --keycap-text-hover: var(--text-strong);
+  --keycap-text-pressed: var(--text-strong);
+  --keycap-shift-text: var(--text-faint);
+  --keycap-secondary-background: var(--surface-input);
+  --keycap-secondary-background-hover: var(--surface-card-hover);
+  --keycap-secondary-text: var(--text-muted);
+  --keycap-secondary-border: var(--border-subtle);
+  --keycap-secondary-border-bottom: var(--border-control);
+  --keycap-primary-background: var(--accent);
+  --keycap-primary-background-hover: var(--accent);
+  --keycap-primary-text: var(--on-accent);
+  --keyboard-padding-bottom: max(8px, var(--safe-bottom, 0px));
+}

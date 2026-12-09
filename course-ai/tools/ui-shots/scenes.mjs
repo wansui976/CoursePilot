@@ -1929,6 +1929,45 @@ export const scenes = [
     },
   },
   {
+    // 填空题的公式输入（MathLive）：打开开关，打 2/5 出分数，交卷按字符串对上；触屏上还有公式键盘。
+    name: "quiz-formula",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-quiz", "1");
+        localStorage.removeItem("course-ai-fill-formula");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      const question = page.locator("article").filter({ hasText: "参数这一步变化多少" });
+      await question.waitFor({ timeout: 5000 });
+      const toggle = question.getByRole("button", { name: "公式输入" });
+      await toggle.scrollIntoViewIfNeeded();
+      await toggle.click();
+      const field = question.locator("math-field");
+      await field.waitFor({ timeout: 10000 });
+      const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+      if (touch) await field.tap();
+      else await field.click();
+      await page.waitForTimeout(500);
+      await page.keyboard.type("2/5");
+      await page.waitForTimeout(400);
+      if (touch) {
+        await page.locator(".ML__keyboard.is-visible").waitFor({ timeout: 5000 });
+        await page.waitForTimeout(800);
+        await shot("keyboard");
+        await page.evaluate(() => window.mathVirtualKeyboard?.hide());
+        await page.waitForTimeout(300);
+      } else {
+        await shot();
+      }
+      await question.getByRole("button", { name: "提交", exact: true }).click();
+      await question.getByText("答对 1/1 空").waitFor({ timeout: 3000 });
+      await shot("answered");
+    },
+  },
+  {
     // 设置 → AI 提示词 / 知识库（Obsidian）。
     name: "settings-new",
     devices: ["desktop", "phone"],
