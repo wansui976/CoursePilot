@@ -1240,6 +1240,41 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 多设备同步 → 端到端加密：还没开时「设置同步密码」对话框（两遍密码 + 开了不能关的提醒）。
+    name: "settings-sync-e2ee",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-e2ee", "off"));
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "多设备同步" }).first().click();
+      const row = page.getByText("加密网盘上的同步数据", { exact: true });
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot();
+      await page.getByRole("button", { name: "设置同步密码…" }).click();
+      await page.getByLabel("同步密码", { exact: true }).fill("short");
+      await page.getByText("至少 8 个字").waitFor();
+      await shot("enable");
+    },
+  },
+  {
+    // 别的设备开了加密：这台设备停在「输入同步密码」。
+    name: "settings-sync-e2ee-locked",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-e2ee", "locked"));
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "多设备同步" }).first().click();
+      const row = page.getByText("加密网盘上的同步数据", { exact: true });
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot();
+      await page.getByRole("button", { name: "输入同步密码…" }).click();
+      await page.getByRole("dialog").waitFor();
+      await shot("unlock");
+    },
+  },
+  {
     // 从超星 / 学习通导入：登录（账号密码 / 粘贴 Cookie）→ 课程列表 → 按章勾选视频。
     name: "chaoxing-import",
     // 手机 / 平板上没有网络视频下载（同 B 站），菜单里没有这一项。

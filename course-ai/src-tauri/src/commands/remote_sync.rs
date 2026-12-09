@@ -83,6 +83,7 @@ async fn draft_config(
         folder,
         user: user.trim().to_string(),
         password,
+        sealer: crate::sync::e2ee::local_sealer(&state.db).await?,
     })
 }
 
@@ -209,4 +210,59 @@ pub async fn cmd_remote_sync_download_video(video_id: String) -> AppResult<Strin
 #[tauri::command]
 pub async fn cmd_remote_sync_retire_device(device_id: String) -> AppResult<()> {
     remote::retire_now(&device_id).await
+}
+
+async fn saved_client(state: &AppState) -> AppResult<crate::sync::webdav::WebDav> {
+    remote::saved_config(&state.db)
+        .await?
+        .ok_or_else(|| AppError::Config("先填好并保存网盘地址和账号".into()))?
+        .client()
+}
+
+/// 端到端加密的状态。还没配网盘时返回 None。会读一次网盘上的密钥文件。
+#[tauri::command]
+pub async fn cmd_remote_sync_e2ee_status(
+    state: State<'_, AppState>,
+) -> AppResult<Option<crate::sync::e2ee::E2eeStatus>> {
+    let Some(config) = remote::saved_config(&state.db).await? else {
+        return Ok(None);
+    };
+    Ok(Some(
+        crate::sync::e2ee::status(&state.db, &config.client()?).await?,
+    ))
+}
+
+/// 开启端到端加密：设一个同步密码，之后传到网盘上的同步数据都加密。开了不能关。
+#[tauri::command]
+pub async fn cmd_remote_sync_e2ee_enable(
+    state: State<'_, AppState>,
+    passphrase: String,
+) -> AppResult<()> {
+    let dav = saved_client(&state).await?;
+    crate::sync::e2ee::enable(&state.db, &dav, passphrase).await?;
+    remote::nudge();
+    Ok(())
+}
+
+/// 在这台设备上输入同步密码（别的设备开了加密之后）。
+#[tauri::command]
+pub async fn cmd_remote_sync_e2ee_unlock(
+    state: State<'_, AppState>,
+    passphrase: String,
+) -> AppResult<()> {
+    let dav = saved_client(&state).await?;
+    crate::sync::e2ee::unlock(&state.db, &dav, passphrase).await?;
+    remote::nudge();
+    Ok(())
+}
+
+/// 改同步密码。别的设备已经存着密钥，不用重新输。
+#[tauri::command]
+pub async fn cmd_remote_sync_e2ee_change(
+    state: State<'_, AppState>,
+    current: String,
+    next: String,
+) -> AppResult<()> {
+    let dav = saved_client(&state).await?;
+    crate::sync::e2ee::change_passphrase(&state.db, &dav, current, next).await
 }

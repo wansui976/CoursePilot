@@ -54,6 +54,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # 局域网直连播放：电脑上开一个 TLS 服务，手机按网盘上公布的证书指纹钉住连接。
 # 和 reqwest 用同一套 rustls（ring 加密实现），不多带一套 TLS。
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# 网盘同步的端到端加密（ChaCha20-Poly1305 + PBKDF2，见 sync/crypt.rs）：用 rustls 已经带着的那份 ring。
+ring = "0.17"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 which = "6"

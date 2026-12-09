@@ -5,7 +5,9 @@
 //! 名字里有中文、空格，所以列出来的名字一律做百分号解码，拼路径时用 `encode_path` 编码。
 
 use crate::error::{AppError, AppResult};
+use crate::sync::crypt::{self, Sealer};
 use reqwest::{Method, StatusCode};
+use std::sync::Arc;
 use std::time::Duration;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -20,6 +22,8 @@ pub struct WebDav {
     root: String,
     user: String,
     password: String,
+    /// 开了端到端加密：上传前加密、下载后解密（见 sync/crypt.rs）。没有就原样收发。
+    sealer: Option<Arc<Sealer>>,
 }
 
 /// 目录里的一项。
@@ -59,7 +63,47 @@ impl WebDav {
             root,
             user: user.to_string(),
             password: password.to_string(),
+            sealer: None,
         })
+    }
+
+    /// 带上加密密钥：之后上传的文件都加密（密钥文件本身除外），读到的加密文件都解开。
+    pub fn with_sealer(mut self, sealer: Option<Arc<Sealer>>) -> Self {
+        self.sealer = sealer;
+        self
+    }
+
+    pub fn sealer(&self) -> Option<&Sealer> {
+        self.sealer.as_deref()
+    }
+
+    /// 一份 `plain` 字节的文件传上去以后在网盘上占多少字节（加密多出一个头和标签）。
+    pub fn stored_len(&self, plain: u64) -> u64 {
+        if self.sealer.is_some() {
+            plain + crypt::OVERHEAD as u64
+        } else {
+            plain
+        }
+    }
+
+    fn outgoing(&self, path: &str, bytes: Vec<u8>) -> AppResult<Vec<u8>> {
+        match &self.sealer {
+            Some(sealer) if path.trim_start_matches('/') != crypt::KEY_FILE => sealer.seal(&bytes),
+            _ => Ok(bytes),
+        }
+    }
+
+    fn incoming(&self, bytes: Vec<u8>) -> AppResult<Vec<u8>> {
+        crypt::open_any(self.sealer(), bytes)
+    }
+
+    /// 读一个文件，顺带告诉调用方它在网盘上是不是加了密（同步用它拒收冒充的明文）。
+    pub async fn fetch_optional(&self, path: &str) -> AppResult<Option<(Vec<u8>, bool)>> {
+        let Some(bytes) = self.get_raw_optional(path).await? else {
+            return Ok(None);
+        };
+        let sealed = crypt::is_sealed(&bytes);
+        Ok(Some((self.incoming(bytes)?, sealed)))
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -184,6 +228,7 @@ impl WebDav {
     }
 
     pub async fn put(&self, path: &str, bytes: Vec<u8>) -> AppResult<()> {
+        let bytes = self.outgoing(path, bytes)?;
         let response = self
             .request(Method::PUT, path)
             .header("Content-Type", "application/json")
@@ -222,6 +267,14 @@ impl WebDav {
 
     /// 文件在不在（GET 不下载内容太重时用；这里只给小文件用 GET 判断）。
     pub async fn get_optional(&self, path: &str) -> AppResult<Option<Vec<u8>>> {
+        self.get_raw_optional(path)
+            .await?
+            .map(|bytes| self.incoming(bytes))
+            .transpose()
+    }
+
+    /// 原样读（不解密）。
+    async fn get_raw_optional(&self, path: &str) -> AppResult<Option<Vec<u8>>> {
         let response = self
             .request(Method::GET, path)
             .send()
@@ -238,6 +291,7 @@ impl WebDav {
 
     /// 大块上传（视频分块）：慢网络上一块要传好几分钟，单独放宽超时。
     pub async fn put_large(&self, path: &str, bytes: Vec<u8>) -> AppResult<()> {
+        let bytes = self.outgoing(path, bytes)?;
         let response = self
             .request(Method::PUT, path)
             .header("Content-Type", "application/octet-stream")
@@ -249,8 +303,8 @@ impl WebDav {
         check(response.status(), "上传视频")
     }
 
-    /// 大块下载（视频分块）。
-    pub async fn get_large(&self, path: &str) -> AppResult<Vec<u8>> {
+    /// 大块下载（视频分块），顺带告诉调用方这一块在网盘上是不是加了密。
+    pub async fn get_large(&self, path: &str) -> AppResult<(Vec<u8>, bool)> {
         let response = self
             .request(Method::GET, path)
             .timeout(LARGE_TIMEOUT)
@@ -258,7 +312,9 @@ impl WebDav {
             .await
             .map_err(network_error)?;
         check(response.status(), "下载视频")?;
-        Ok(response.bytes().await.map_err(network_error)?.to_vec())
+        let bytes = response.bytes().await.map_err(network_error)?.to_vec();
+        let sealed = crypt::is_sealed(&bytes);
+        Ok((self.incoming(bytes)?, sealed))
     }
 
     pub async fn get(&self, path: &str) -> AppResult<Vec<u8>> {
@@ -268,7 +324,7 @@ impl WebDav {
             .await
             .map_err(network_error)?;
         check(response.status(), "下载")?;
-        Ok(response.bytes().await.map_err(network_error)?.to_vec())
+        self.incoming(response.bytes().await.map_err(network_error)?.to_vec())
     }
 
     /// 服务器时钟与本机时钟之差（毫秒，服务器 − 本机）。拿不到 Date 头时返回 None。

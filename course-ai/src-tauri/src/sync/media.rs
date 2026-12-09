@@ -69,15 +69,23 @@ fn dir_of(fingerprint: &str) -> String {
 
 /// 网盘上这个视频传完了没有（有清单 = 每一块都齐了）。
 pub async fn remote_manifest(dav: &WebDav, fingerprint: &str) -> AppResult<Option<Manifest>> {
+    Ok(read_manifest(dav, fingerprint)
+        .await?
+        .map(|(manifest, _)| manifest))
+}
+
+/// 清单和它在网盘上是不是加了密。
+async fn read_manifest(dav: &WebDav, fingerprint: &str) -> AppResult<Option<(Manifest, bool)>> {
     match dav
-        .get_optional(&format!("{}manifest.json", dir_of(fingerprint)))
+        .fetch_optional(&format!("{}manifest.json", dir_of(fingerprint)))
         .await?
     {
         // 清单在共享的网盘文件夹里，别的版本、手改过的都可能有：对不上的当作没有（会被重新上传覆盖），
         // 不让后面拿 0 去除、做减法下溢而崩掉，也不让扩展名里带路径。
-        Some(bytes) => Ok(serde_json::from_slice::<Manifest>(&bytes)
+        Some((bytes, sealed)) => Ok(serde_json::from_slice::<Manifest>(&bytes)
             .ok()
-            .filter(Manifest::is_valid)),
+            .filter(Manifest::is_valid)
+            .map(|manifest| (manifest, sealed))),
         None => Ok(None),
     }
 }
@@ -129,7 +137,7 @@ pub async fn upload(
     upload_in_chunks(dav, fingerprint, path, CHUNK_BYTES, progress, keep_going).await
 }
 
-async fn upload_in_chunks(
+pub(crate) async fn upload_in_chunks(
     dav: &WebDav,
     fingerprint: &str,
     path: &Path,
@@ -148,9 +156,11 @@ async fn upload_in_chunks(
     for index in 0..chunks {
         let expected = chunk_bytes.min(size - index * chunk_bytes);
         let name = chunk_name(index);
+        // 开了加密，网盘上的分块比原文多一个头和标签；开加密之前传的明文分块对不上大小，会按密文重传。
+        let stored = dav.stored_len(expected);
         let done = existing
             .iter()
-            .any(|entry| entry.name == name && entry.size == Some(expected));
+            .any(|entry| entry.name == name && entry.size == Some(stored));
         if !done {
             if !keep_going() {
                 return Err(AppError::Other("视频上传已暂停".into()));
@@ -199,7 +209,7 @@ pub async fn download(
     file_stem: &str,
     progress: &(dyn Fn(u64, u64) + Send + Sync),
 ) -> AppResult<PathBuf> {
-    let manifest = remote_manifest(dav, fingerprint).await?.ok_or_else(|| {
+    let (manifest, manifest_sealed) = read_manifest(dav, fingerprint).await?.ok_or_else(|| {
         AppError::Other(
             "网盘上还没有这个视频：在有文件的设备上打开「上传视频文件」，传完再来下载".into(),
         )
@@ -229,9 +239,16 @@ pub async fn download(
     }
     progress(start_chunk * manifest.chunk_bytes, manifest.size);
     for index in start_chunk..manifest.chunks {
-        let bytes = dav
+        let (bytes, sealed) = dav
             .get_large(&format!("{}{}", dir_of(fingerprint), chunk_name(index)))
             .await?;
+        // 内容指纹只核对开头和结尾：加了密的视频，中间混进一块明文（有人换过）一概不收。
+        if manifest_sealed && !sealed {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(AppError::Other(
+                "网盘上这个视频有一块没加密，可能被人换过：已停止下载".into(),
+            ));
+        }
         let expected = manifest
             .chunk_bytes
             .min(manifest.size - index * manifest.chunk_bytes);

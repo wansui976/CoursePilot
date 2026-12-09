@@ -725,6 +725,16 @@ export function installMockIpc({ theme, safeArea }) {
         v("c2", "3.2 对数几率回归", "第三章 线性模型"),
       ];
     },
+    // __shot-e2ee：on（默认）/ off / locked。
+    cmd_remote_sync_e2ee_status: () => {
+      const mode = localStorage.getItem("__shot-e2ee") ?? "on";
+      if (mode === "off") return { remote: "off", unlocked: false, mismatch: false, sealed: false, error: null };
+      if (mode === "locked") return { remote: "on", unlocked: false, mismatch: false, sealed: false, error: null };
+      return { remote: "on", unlocked: true, mismatch: false, sealed: true, error: null };
+    },
+    cmd_remote_sync_e2ee_enable: () => null,
+    cmd_remote_sync_e2ee_unlock: () => null,
+    cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: () => null,
     cmd_remote_stream_problem: () => null,

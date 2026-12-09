@@ -633,6 +633,19 @@ export type RemoteSyncStatus = {
   media: RemoteSyncMediaState;
 };
 
+/** 网盘同步的端到端加密（`sync/e2ee.rs` 的 `E2eeStatus`）。 */
+export type RemoteSyncE2eeStatus = {
+  /** 网盘上开没开；unknown = 连不上网盘。 */
+  remote: "off" | "on" | "unknown";
+  /** 这台设备有对得上的密钥。 */
+  unlocked: boolean;
+  /** 本机有密钥，但和网盘上的不是同一把。 */
+  mismatch: boolean;
+  /** 这台设备在网盘上的旧明文都重写成密文了。 */
+  sealed: boolean;
+  error: string | null;
+};
+
 /** 视频上传进度（`remote-sync:media` 事件也是这个形状）。 */
 export type RemoteSyncMediaState = {
   uploading: { videoId: string; title: string; sent: number; total: number } | null;

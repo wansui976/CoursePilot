@@ -16,6 +16,7 @@ const { mockIpc, mockConfirm } = vi.hoisted(() => ({
       now: vi.fn(),
       nudge: vi.fn(),
       retireDevice: vi.fn(),
+      e2eeStatus: vi.fn(),
     },
     lanShare: {
       status: vi.fn(() =>

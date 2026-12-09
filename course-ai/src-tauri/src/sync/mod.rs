@@ -1,6 +1,8 @@
 pub mod apply;
 pub mod compact;
 pub mod content;
+pub mod crypt;
+pub mod e2ee;
 pub mod envelope;
 pub mod identity;
 pub mod media;

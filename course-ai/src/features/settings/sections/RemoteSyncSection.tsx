@@ -11,6 +11,7 @@ import { formatRelativeTime } from "@/lib/time";
 import { isMobile } from "@/lib/platform";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { LanShareGroup } from "./LanShareGroup";
+import { RemoteSyncE2eeGroup } from "./RemoteSyncE2eeGroup";
 
 /** 常见的 WebDAV 服务。选了就把地址填好；自定义时自己填。 */
 const PROVIDERS = [
@@ -245,6 +246,9 @@ export function RemoteSyncSection() {
         </StackRow>
         {actionError != null && <ErrorNote className="mx-4 mb-3" error={actionError} />}
       </Group>
+
+      {/* 先设好密码再打开同步，一份明文都不会传上去；每同步完一轮重读（旧明文重写完、别处开了加密）。 */}
+      {configured && <RemoteSyncE2eeGroup round={`${status.url}|${run.lastSuccessAt ?? ""}|${run.lastError ?? ""}`} />}
 
       <Group header={t("settings.remoteSync.syncGroup")} hint={t("settings.remoteSync.syncHint")}>
         <Row

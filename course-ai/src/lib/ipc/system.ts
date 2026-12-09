@@ -33,6 +33,7 @@ import type {
   SemanticTest,
   RerankTest,
   RemoteSyncReport,
+  RemoteSyncE2eeStatus,
   RemoteSyncStatus,
   LanShareStatus,
   RequestHeaders,
@@ -338,6 +339,13 @@ export const remoteSync = {
   downloadVideo: (videoId: string): Promise<string> => invoke("cmd_remote_sync_download_video", { videoId }),
   /** 移除网盘上的另一台设备：它的数据留着（折成一份底稿），只是不再列出。 */
   retireDevice: (deviceId: string): Promise<void> => invoke("cmd_remote_sync_retire_device", { deviceId }),
+  /** 端到端加密的状态；还没保存网盘设置时为 null。会读一次网盘。 */
+  e2eeStatus: (): Promise<RemoteSyncE2eeStatus | null> => invoke("cmd_remote_sync_e2ee_status"),
+  /** 设同步密码、开启加密（开了不能关）。 */
+  e2eeEnable: (passphrase: string): Promise<void> => invoke("cmd_remote_sync_e2ee_enable", { passphrase }),
+  /** 在这台设备上输入别处设的同步密码。 */
+  e2eeUnlock: (passphrase: string): Promise<void> => invoke("cmd_remote_sync_e2ee_unlock", { passphrase }),
+  e2eeChange: (current: string, next: string): Promise<void> => invoke("cmd_remote_sync_e2ee_change", { current, next }),
 };
 
 export const lanShare = {

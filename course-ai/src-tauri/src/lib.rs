@@ -93,10 +93,11 @@ use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
 use crate::commands::remote_sync::{
-    cmd_remote_sync_download_video, cmd_remote_sync_media_size, cmd_remote_sync_now,
-    cmd_remote_sync_nudge, cmd_remote_sync_retire_device, cmd_remote_sync_save,
-    cmd_remote_sync_set_enabled, cmd_remote_sync_set_upload_media, cmd_remote_sync_status,
-    cmd_remote_sync_test,
+    cmd_remote_sync_download_video, cmd_remote_sync_e2ee_change, cmd_remote_sync_e2ee_enable,
+    cmd_remote_sync_e2ee_status, cmd_remote_sync_e2ee_unlock, cmd_remote_sync_media_size,
+    cmd_remote_sync_now, cmd_remote_sync_nudge, cmd_remote_sync_retire_device,
+    cmd_remote_sync_save, cmd_remote_sync_set_enabled, cmd_remote_sync_set_upload_media,
+    cmd_remote_sync_status, cmd_remote_sync_test,
 };
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
@@ -655,6 +656,10 @@ pub fn run() {
             cmd_remote_sync_media_size,
             cmd_remote_sync_download_video,
             cmd_remote_sync_retire_device,
+            cmd_remote_sync_e2ee_status,
+            cmd_remote_sync_e2ee_enable,
+            cmd_remote_sync_e2ee_unlock,
+            cmd_remote_sync_e2ee_change,
             cmd_lan_share_status,
             cmd_webdav_sources,
             cmd_webdav_source_save,

@@ -356,7 +356,7 @@ ASR and slide extraction run in parallel. Each step's progress shows in the proc
 - All study materials (database, transcripts, slide images, notes) are stored **on your own device**.
 - Cloud ASR, LLM, and OCR calls use **your own API keys**. They're kept in the system keychain, can't be read back from the UI, and never pass through a third-party relay.
 - With local transcription, slide extraction, and local OCR only, CoursePilot runs **fully offline**.
-- Multi-device sync lives in **your own cloud drive** and never goes through a CoursePilot server; local-network playback is encrypted and only between your own devices.
+- Multi-device sync lives in **your own cloud drive** and never goes through a CoursePilot server; add a sync passphrase for **end-to-end encryption** and the drive provider only ever sees ciphertext. Local-network playback is encrypted and only between your own devices.
 
 ---
 
@@ -399,6 +399,8 @@ Open **Settings → Sync** and enter the same drive account and folder on every 
 1. **Jianguoyun**: pick Jianguoyun as the service; the user name is your login email and the password is an **app password** (Jianguoyun web → Account → Security), not your login password.
 2. **Nextcloud / Synology / Alist, etc.**: enter its WebDAV address, user name and password.
 3. Test the connection, save, and turn sync on. Changes on a device usually go up within a minute or two, and the app syncs again whenever it comes back to the foreground.
+
+**End-to-end encryption** (optional; best set up before the first sync): after saving the drive, click "Set sync passphrase…" under End-to-end encryption. From then on progress, notes, flashcards, transcripts and other sync data are encrypted on the device (ChaCha20-Poly1305, with the key wrapped by your passphrase through 600,000 rounds of PBKDF2) before upload, and so are video files uploaded afterwards. Other devices ask for the passphrase once in the same place and stop syncing until it's entered. Data uploaded before you turned it on is rewritten as ciphertext by each device on its next sync (video files excepted). It can't be turned off, and a forgotten passphrase can't be recovered: devices that already have it keep syncing, while a new device has to start over in an empty folder. Every device needs a version that supports encryption.
 
 Video files aren't uploaded by default. To watch on another device, turn on "Upload video files" on the computer that has them — videos take a lot of space and traffic (Jianguoyun's free plan uploads only 1 GB a month, so Nextcloud, Synology or a large drive mounted through OpenList suit whole courses better) — or turn on local-network playback so phones on the same Wi‑Fi play straight from the computer.
 

@@ -939,6 +939,7 @@ dependencies = [
  "reqwest 0.12.28",
  "reqwest 0.13.4",
  "rfd",
+ "ring",
  "rmcp",
  "rustls",
  "security-framework 3.7.0",

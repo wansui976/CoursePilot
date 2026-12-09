@@ -934,10 +934,13 @@ async fn peer_adverts(config: &RemoteConfig, own_device: &str) -> AppResult<Vec<
             crate::sync::remote::DEVICES_DIR,
             device.name
         );
+        // 开了端到端加密：只信加了密的公布（明文的可能是别人放进来、想把手机引到自己那儿去的）。
+        let require_sealed = dav.sealer().is_some();
         if let Some(advert) = dav
-            .get_optional(&path)
+            .fetch_optional(&path)
             .await?
-            .and_then(|bytes| serde_json::from_slice::<Advert>(&bytes).ok())
+            .filter(|(_, sealed)| *sealed || !require_sealed)
+            .and_then(|(bytes, _)| serde_json::from_slice::<Advert>(&bytes).ok())
         {
             adverts.push(advert);
         }
@@ -1789,6 +1792,7 @@ mod tests {
             folder: crate::sync::remote::DEFAULT_FOLDER.into(),
             user: env("COURSEPILOT_DAV_USER"),
             password: env("COURSEPILOT_DAV_PASSWORD"),
+            sealer: None,
         };
         let sync = |db: Db, config: crate::sync::remote::RemoteConfig, root: std::path::PathBuf| async move {
             crate::sync::remote::run_once(&db, &config, &root.join("sync"), &root.join("videos"))
