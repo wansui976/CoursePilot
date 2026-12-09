@@ -908,6 +908,22 @@ export const scenes = [
     },
   },
   {
+    name: "transcript-glossary",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /文稿/ }).first().click();
+      await page.locator(".ca-transcript-text").first().waitFor();
+      await page.getByRole("button", { name: "翻译", exact: true }).first().click();
+      await page.getByText(/新翻 412 句/).first().waitFor();
+      await shot();
+      await page.getByRole("button", { name: "术语表", exact: true }).first().click();
+      await page.getByRole("dialog").getByRole("textbox", { name: "第 1 条原文" }).waitFor();
+      await shot("dialog");
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
     // 从画面读字幕：工具条下面一行进度和「停止」。
     name: "transcript-read-screen",
     devices: ["desktop"],

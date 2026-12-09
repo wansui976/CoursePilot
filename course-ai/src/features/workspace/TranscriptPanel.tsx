@@ -6,6 +6,7 @@ import { GhostSelect } from "@/ui/select";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BookA,
   Check,
   Languages,
   ChevronDown,
@@ -26,6 +27,7 @@ import { Modal } from "@/ui/dialog";
 import { Menu, MenuItem } from "@/ui/menu";
 import { isMobile } from "@/lib/platform";
 import { ExportMenu } from "./ExportMenu";
+import { TranslationGlossaryDialog } from "./TranslationGlossaryDialog";
 import { MathText } from "@/ui/MathText";
 import { ipc } from "@/lib/ipc";
 import { buildCloze } from "@/lib/cloze";
@@ -39,7 +41,7 @@ import { MIN_LOOP_MS } from "@/lib/abLoop";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
 import { findActiveSegmentIndex } from "@/lib/transcript";
 import { TRANSLATION_LANGS, useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
-import type { HardSubProgress, TranslateProgress } from "@/lib/ipc";
+import type { HardSubProgress, TranslateOutcome, TranslateProgress } from "@/lib/ipc";
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 
@@ -293,14 +295,21 @@ export function TranscriptPanel({
   );
   const [translateProgress, setTranslateProgress] = useState<TranslateProgress | null>(null);
   const translateRequest = useRef<string | null>(null);
+  // 翻完写一行结果（新翻几句、改了几句、术语表加了几条），点「知道了」收起；用户自己停的不报错。
+  const [translateResult, setTranslateResult] = useState<TranslateOutcome | null>(null);
+  const [translateStopped, setTranslateStopped] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const translate = useMutation({
     mutationFn: () => {
       const requestId = crypto.randomUUID();
       translateRequest.current = requestId;
       setTranslateProgress(null);
+      setTranslateResult(null);
+      setTranslateStopped(false);
       return ipc.translation.run(videoId, translationLang, requestId, setTranslateProgress);
     },
-    onSuccess: () => {
+    onSuccess: (outcome) => {
+      setTranslateResult(outcome);
       // 翻完直接切到双语，免得用户还要去找开关。
       if (useCaptionPrefs.getState().mode === "original") setCaptionMode("bilingual");
     },
@@ -308,8 +317,15 @@ export function TranscriptPanel({
       translateRequest.current = null;
       setTranslateProgress(null);
       void qc.invalidateQueries({ queryKey: qk.translations(videoId, translationLang) });
+      void qc.invalidateQueries({ queryKey: qk.glossary(videoId, translationLang) });
     },
   });
+  const resetTranslate = translate.reset;
+  useEffect(() => {
+    // 换了视频或语言，上一次的结果和报错不再相关。
+    setTranslateResult(null);
+    resetTranslate();
+  }, [videoId, translationLang, resetTranslate]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   // 用户手动滚动时间戳：其后一小段窗口内暂停「跟随播放自动居中」，避免与手滚打架而抽搐。
   const userScrollRef = useRef(0);
@@ -932,11 +948,51 @@ export function TranscriptPanel({
     );
   }
 
-  const translateLabel = translate.isPending
-    ? translateProgress && translateProgress.total > 0
-      ? t("transcript.translateProgress", { done: translateProgress.done, total: translateProgress.total })
-      : t("transcript.translating")
-    : t("transcript.translate");
+  const translateLabel = !translate.isPending
+    ? t("transcript.translate")
+    : translateProgress?.phase === "glossary"
+      ? t("transcript.translateGlossaryPhase")
+      : translateProgress && translateProgress.total > 0
+        ? t(
+            translateProgress.phase === "polish"
+              ? "transcript.translatePolishProgress"
+              : "transcript.translateProgress",
+            { done: translateProgress.done, total: translateProgress.total },
+          )
+        : t("transcript.translating");
+  const translateLangLabel = t(`transcript.translateLangs.${translationLang}`);
+  const translateSummary = translateResult
+    ? (
+        [
+          ["translated", translateResult.translated],
+          ["polished", translateResult.polished],
+          ["termsAdded", translateResult.termsAdded],
+        ] as const
+      )
+        .filter(([, count]) => count > 0)
+        .map(([key, count]) => t(`transcript.translateSummary.${key}`, { count }))
+        .join(t("transcript.translateSummary.sep")) || t("transcript.translateSummary.upToDate")
+    : null;
+  const translateStrip =
+    translate.isError && !translateStopped ? (
+      <ErrorNote className="mx-3 my-2" error={translate.error} onRetry={() => translate.mutate()} />
+    ) : translateSummary ? (
+      <div
+        role="status"
+        className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
+      >
+        <Languages aria-hidden="true" className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" />
+        <span className="min-w-[14em] flex-1 tabular-nums">{translateSummary}</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setGlossaryOpen(true)}>
+            {t("transcript.glossaryOpen")}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setTranslateResult(null)}>
+            {t("transcript.translateSummaryDismiss")}
+          </Button>
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="flex h-full flex-col text-[var(--text-normal)]">
@@ -982,6 +1038,7 @@ export function TranscriptPanel({
               type="button"
               onClick={() => {
                 if (translate.isPending) {
+                  setTranslateStopped(true);
                   if (translateRequest.current) void ipc.translation.cancel(translateRequest.current);
                 } else {
                   translate.mutate();
@@ -995,6 +1052,17 @@ export function TranscriptPanel({
               <span aria-hidden="true" className="hidden @sm:inline">
                 {translateLabel}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setGlossaryOpen(true)}
+              disabled={translate.isPending}
+              aria-label={t("transcript.glossaryOpen")}
+              title={t("transcript.glossaryOpenTitle")}
+              // 手机上工具条放不下第七个按钮：窄于 28rem 时只从翻完那一行「术语表」打开。
+              className="ca-touch-44 hidden h-8 w-8 flex-none place-items-center @md:grid rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+            >
+              <BookA aria-hidden="true" className="h-4 w-4" />
             </button>
             <button
               ref={searchTriggerRef}
@@ -1106,7 +1174,16 @@ export function TranscriptPanel({
         )}
       </div>
       {screenStrip}
+      {translateStrip}
       {importErrorNote}
+      {glossaryOpen && (
+        <TranslationGlossaryDialog
+          videoId={videoId}
+          lang={translationLang}
+          langLabel={translateLangLabel}
+          onClose={() => setGlossaryOpen(false)}
+        />
+      )}
       {missingNote && (
         <div
           role="note"

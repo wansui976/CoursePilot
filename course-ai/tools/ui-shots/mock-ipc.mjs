@@ -839,6 +839,21 @@ export function installMockIpc({ theme, safeArea }) {
       return new Promise(() => {});
     },
     cmd_cancel_hard_subtitles: () => null,
+    cmd_translate_transcript: () => ({ translated: 412, polished: 9, termsAdded: 14 }),
+    cmd_get_glossary: ({ lang }) => ({
+      courseId: "c1",
+      lang,
+      terms: [
+        { source: "gradient descent", target: "梯度下降", origin: "ai" },
+        { source: "learning rate", target: "学习率", origin: "ai" },
+        { source: "loss function", target: "损失函数", origin: "user" },
+        { source: "stochastic gradient descent", target: "随机梯度下降", origin: "ai" },
+        { source: "mini-batch", target: "小批量", origin: "ai" },
+        { source: "momentum", target: "动量", origin: "user" },
+        { source: "Andrew Ng", target: "吴恩达", origin: "ai" },
+      ],
+    }),
+    cmd_save_glossary: ({ lang, terms }) => ({ courseId: "c1", lang, terms }),
     cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,

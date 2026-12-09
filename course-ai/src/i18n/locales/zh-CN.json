@@ -742,6 +742,18 @@
       "ja": "日本語",
       "ko": "한국어"
     },
+    "translateGlossaryPhase": "整理术语…",
+    "translatePolishProgress": "校对中 {{done}}/{{total}}",
+    "translateSummary": {
+      "translated": "新翻 {{count}} 句",
+      "polished": "检查后改了 {{count}} 句",
+      "termsAdded": "术语表新加 {{count}} 条",
+      "upToDate": "译文已是最新，术语都对得上",
+      "sep": "，"
+    },
+    "translateSummaryDismiss": "知道了",
+    "glossaryOpen": "术语表",
+    "glossaryOpenTitle": "术语表：统一这门课的译法",
     "quoteToNotes": "摘到笔记",
     "quotedToNotes": "已摘到笔记",
     "quoteToNotesFailed": "没能写进笔记，请重试",
@@ -3482,5 +3494,26 @@
       "done": "导入了 {{count}} 张卡，今天就能复习。",
       "doneWithSkipped": "导入了 {{count}} 张卡；{{skipped}} 张之前导过，跳过了。"
     }
+  },
+  "glossary": {
+    "title": "术语表 · {{lang}}",
+    "hint": "翻译这门课的字幕时统一用这些译法。翻译时 AI 会从讲稿里挑术语补进来，你写的优先。改完再点「翻译」，已翻的句子会按新术语检查、改掉不合的。",
+    "source": "原文",
+    "target": "译法",
+    "sourceOf": "第 {{index}} 条原文",
+    "targetOf": "第 {{index}} 条译法",
+    "byAi": "AI 挑的，改过就算你的",
+    "remove": "删掉「{{term}}」",
+    "removeEmpty": "删掉这一条",
+    "add": "加一条",
+    "filter": "筛选术语",
+    "filterPlaceholder": "找术语…",
+    "count": "共 {{count}} 条",
+    "empty": "还没有术语。翻译时 AI 会从讲稿里挑，也可以自己加。",
+    "noMatch": "没有对得上的术语",
+    "loading": "正在读术语表…",
+    "cancel": "取消",
+    "save": "保存",
+    "saving": "保存中…"
   }
 }

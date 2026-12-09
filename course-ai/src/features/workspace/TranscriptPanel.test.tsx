@@ -10,6 +10,7 @@ import { useInlineAsk } from "@/stores/inlineAsk";
 import { usePlayer } from "@/stores/player";
 import { useCaptionPrefs } from "@/stores/captionPrefs";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
+import type { TranslateProgress } from "@/lib/ipc";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
@@ -34,6 +35,8 @@ const { mockIpc } = vi.hoisted(() => ({
       list: vi.fn(),
       run: vi.fn(),
       cancel: vi.fn(),
+      glossary: vi.fn(),
+      saveGlossary: vi.fn(),
     },
     videos: {
       dismissSubtitleMissing: vi.fn(),
@@ -92,6 +95,8 @@ describe("TranscriptPanel", () => {
     mockIpc.translation.list.mockReset().mockResolvedValue([]);
     mockIpc.translation.run.mockReset();
     mockIpc.translation.cancel.mockReset().mockResolvedValue(undefined);
+    mockIpc.translation.glossary.mockReset().mockResolvedValue({ courseId: "c", lang: "en", terms: [] });
+    mockIpc.translation.saveGlossary.mockReset();
     useCaptionPrefs.setState({ mode: "original", lang: "zh" });
     useInlineAsk.setState({ pending: null });
     usePlayer.setState({
@@ -834,9 +839,9 @@ describe("TranscriptPanel", () => {
 
   it("translates into the chosen language and switches to bilingual when done", async () => {
     mockIpc.translation.run.mockImplementation(
-      async (_v: string, _l: string, _id: string, onProgress?: (p: { done: number; total: number }) => void) => {
-        onProgress?.({ done: 40, total: 60 });
-        return 60;
+      async (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) => {
+        onProgress?.({ phase: "translate", done: 40, total: 60 });
+        return { translated: 60, polished: 3, termsAdded: 5 };
       },
     );
     renderTranscriptPanel();
@@ -851,6 +856,43 @@ describe("TranscriptPanel", () => {
     );
     await waitFor(() => expect(useCaptionPrefs.getState().mode).toBe("bilingual"));
     expect(await screen.findByText("Line one")).toBeInTheDocument();
+    expect(screen.getByText("新翻 60 句，检查后改了 3 句，术语表新加 5 条")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "知道了" }));
+    expect(screen.queryByText(/新翻 60 句/)).not.toBeInTheDocument();
+  });
+
+  it("shows which step translation is on and reports a failure unless the user stopped it", async () => {
+    let finish: (error: Error) => void = () => {};
+    mockIpc.translation.run.mockImplementation(
+      (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) =>
+        new Promise((_resolve, reject) => {
+          onProgress?.({ phase: "glossary", done: 0, total: 1 });
+          finish = reject;
+        }),
+    );
+    renderTranscriptPanel();
+    await screen.findByText("第 1 句文稿内容");
+    fireEvent.click(screen.getByRole("button", { name: "翻译" }));
+    expect(await screen.findByRole("button", { name: "整理术语…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "术语表" })).toBeDisabled();
+    act(() => finish(new Error("网络断了")));
+    expect(await screen.findByText(/网络断了/)).toBeInTheDocument();
+
+    // 用户自己点停止：不报错。
+    mockIpc.translation.run.mockImplementation(
+      (_v: string, _l: string, _id: string, onProgress?: (p: TranslateProgress) => void) =>
+        new Promise((_resolve, reject) => {
+          onProgress?.({ phase: "polish", done: 2, total: 5 });
+          finish = reject;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "翻译" }));
+    const stop = await screen.findByRole("button", { name: "校对中 2/5" });
+    fireEvent.click(stop);
+    expect(mockIpc.translation.cancel).toHaveBeenCalled();
+    act(() => finish(new Error("已取消")));
+    await waitFor(() => expect(screen.getByRole("button", { name: "翻译" })).toBeInTheDocument());
+    expect(screen.queryByText(/已取消/)).not.toBeInTheDocument();
   });
 
   it("hides translations in original mode", async () => {

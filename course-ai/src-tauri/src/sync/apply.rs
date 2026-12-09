@@ -1812,6 +1812,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn translation_glossaries_sync_per_course_and_language() {
+        use crate::pipeline::glossary::{load, save_terms, GlossaryTerm, TermOrigin};
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let course = create_course(&db_b, "机器学习".into(), "/c".into())
+            .await
+            .unwrap();
+        let term = |source: &str, target: &str| GlossaryTerm {
+            source: source.into(),
+            target: target.into(),
+            origin: TermOrigin::User,
+        };
+        save_terms(&db_b, &course.id, "zh", vec![term("loss", "损失")])
+            .await
+            .unwrap();
+        save_terms(&db_b, &course.id, "ja", vec![term("loss", "損失")])
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(
+            load(&db_a, &course.id, "zh").await.unwrap().terms,
+            vec![term("loss", "损失")]
+        );
+        assert_eq!(
+            load(&db_a, &course.id, "ja").await.unwrap().terms,
+            vec![term("loss", "損失")]
+        );
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的术语表不得回声外发");
+
+        // A 上改中文那份，同步回 B：日文那份不受影响。
+        save_terms(&db_a, &course.id, "zh", vec![term("loss", "代价")])
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(
+            load(&db_b, &course.id, "zh").await.unwrap().terms[0].target,
+            "代价"
+        );
+        assert_eq!(
+            load(&db_b, &course.id, "ja").await.unwrap().terms[0].target,
+            "損失"
+        );
+    }
+
+    #[tokio::test]
     async fn an_automatic_cover_fills_a_device_that_has_none() {
         use crate::commands::course_covers::{list_covers, write_cover};
         let (db_b, dir_b, _incoming_b) = device().await;

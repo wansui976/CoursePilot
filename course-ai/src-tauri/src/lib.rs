@@ -151,7 +151,8 @@ use crate::commands::transcripts::{
     cmd_list_transcripts, cmd_update_transcript,
 };
 use crate::commands::translate::{
-    cmd_cancel_translation, cmd_get_translations, cmd_translate_transcript,
+    cmd_cancel_translation, cmd_get_glossary, cmd_get_translations, cmd_save_glossary,
+    cmd_translate_transcript,
 };
 use crate::commands::videos::{
     cmd_add_local_batch, cmd_add_local_video, cmd_cancel_crop_detect, cmd_delete_video,
@@ -582,6 +583,8 @@ pub fn run() {
             cmd_translate_transcript,
             cmd_cancel_translation,
             cmd_get_translations,
+            cmd_get_glossary,
+            cmd_save_glossary,
             cmd_create_subscription,
             cmd_list_subscriptions,
             cmd_delete_subscription,

@@ -441,8 +441,33 @@ export interface HardSubProgress {
 }
 
 export interface TranslateProgress {
+  /** glossary：从讲稿里挑术语；translate：逐批翻译；polish：检查后改有问题的句子。 */
+  phase: "glossary" | "translate" | "polish";
   done: number;
   total: number;
+}
+
+export interface TranslateOutcome {
+  /** 本次新翻的句数。 */
+  translated: number;
+  /** 检查后改过的句数。 */
+  polished: number;
+  /** 术语表新加了几条。 */
+  termsAdded: number;
+}
+
+/** 翻译术语表里的一条：原文 → 译法。origin 记是 AI 挑的还是用户写的（用户写的优先）。 */
+export interface GlossaryTerm {
+  source: string;
+  target: string;
+  origin: "ai" | "user";
+}
+
+/** 一门课翻成某种语言时用的术语表。 */
+export interface TranslationGlossary {
+  courseId: string;
+  lang: string;
+  terms: GlossaryTerm[];
 }
 
 /** 订阅：跟踪一个合集 / 播放列表 / UP 主投稿页，有新视频时自动导入到课程。 */

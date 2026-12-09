@@ -744,6 +744,21 @@
       "ja": "日本語",
       "ko": "한국어"
     },
+    "translateGlossaryPhase": "Collecting terms…",
+    "translatePolishProgress": "Checking {{done}}/{{total}}",
+    "translateSummary": {
+      "translated_one": "{{count}} new line translated",
+      "translated_other": "{{count}} new lines translated",
+      "polished_one": "{{count}} fixed after checking",
+      "polished_other": "{{count}} fixed after checking",
+      "termsAdded_one": "{{count}} term added to the glossary",
+      "termsAdded_other": "{{count}} terms added to the glossary",
+      "upToDate": "Translation is up to date and matches the glossary",
+      "sep": ", "
+    },
+    "translateSummaryDismiss": "Got it",
+    "glossaryOpen": "Glossary",
+    "glossaryOpenTitle": "Glossary: keep this course's translations consistent",
     "quoteToNotes": "Quote to notes",
     "quotedToNotes": "Quoted to notes",
     "quoteToNotesFailed": "Couldn't add to notes. Try again.",
@@ -3511,5 +3526,27 @@
       "done_one": "Imported 1 card. It's due today."
     },
     "problemsTitle_one": "1 not recognized and will be skipped:"
+  },
+  "glossary": {
+    "title": "Glossary · {{lang}}",
+    "hint": "These renderings are used whenever this course is translated into {{lang}}. While translating, AI adds terms it finds in the transcript; yours always win. After editing, press Translate again: translated lines are checked against the new glossary and fixed where they differ.",
+    "source": "Term",
+    "target": "Translation",
+    "sourceOf": "Term {{index}}",
+    "targetOf": "Translation {{index}}",
+    "byAi": "Picked by AI; becomes yours once edited",
+    "remove": "Remove “{{term}}”",
+    "removeEmpty": "Remove this row",
+    "add": "Add a term",
+    "filter": "Filter terms",
+    "filterPlaceholder": "Find a term…",
+    "count_one": "{{count}} term",
+    "count_other": "{{count}} terms",
+    "empty": "No terms yet. AI picks some while translating, or add your own.",
+    "noMatch": "No matching terms",
+    "loading": "Loading the glossary…",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…"
   }
 }

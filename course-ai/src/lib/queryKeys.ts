@@ -60,6 +60,8 @@ export const qk = {
   danmaku: (videoId: string) => ["danmaku", videoId] as const,
   subscriptions: (courseId: string) => ["subscriptions", courseId] as const,
   translations: (videoId: string, lang: string) => ["translations", videoId, lang] as const,
+  /** 翻译术语表按课程 + 语言一份；这里按视频取，后端换成它所在的课程。 */
+  glossary: (videoId: string, lang: string) => ["glossary", videoId, lang] as const,
   videoCover: (videoId: string) => ["video-cover", videoId] as const,
   videoCrop: (videoId: string) => ["video-crop", videoId] as const,
   silenceSkips: (videoId: string) => ["video-skips", videoId] as const,

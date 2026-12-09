@@ -34,7 +34,10 @@ import type {
   LectureEstimate,
   HardSubProgress,
   SlideFormulaStatus,
+  TranslateOutcome,
   TranslateProgress,
+  TranslationGlossary,
+  GlossaryTerm,
   TranslationRow,
 } from "./types";
 
@@ -103,13 +106,16 @@ export const transcripts = {
 };
 
 export const translation = {
-  /** 把讲稿翻成目标语言，返回新翻的句数。已翻且原文没变的句子会跳过。 */
+  /**
+   * 把讲稿翻成目标语言：先挑术语，再翻还没译的句子，最后检查、改有问题的句子。
+   * 已翻且原文没变的句子不重翻，但会按术语表检查。
+   */
   run: async (
     videoId: string,
     lang: string,
     requestId: string,
     onProgress?: (progress: TranslateProgress) => void,
-  ): Promise<number> => {
+  ): Promise<TranslateOutcome> => {
     // 先注册监听再 invoke，避免漏掉早到的事件。
     const unlisten = await listen<{ type: "progress" } & TranslateProgress>(
       `translate:${requestId}`,
@@ -118,7 +124,7 @@ export const translation = {
       },
     );
     try {
-      return await invoke<number>("cmd_translate_transcript", { videoId, lang, requestId });
+      return await invoke<TranslateOutcome>("cmd_translate_transcript", { videoId, lang, requestId });
     } finally {
       unlisten();
     }
@@ -126,6 +132,12 @@ export const translation = {
   cancel: (requestId: string): Promise<void> => invoke("cmd_cancel_translation", { requestId }),
   list: (videoId: string, lang: string): Promise<TranslationRow[]> =>
     invoke("cmd_get_translations", { videoId, lang }),
+  /** 这个视频所在课程、这种语言的术语表。 */
+  glossary: (videoId: string, lang: string): Promise<TranslationGlossary> =>
+    invoke("cmd_get_glossary", { videoId, lang }),
+  /** 整份替换术语表（空行、重复的原文由后端去掉）。 */
+  saveGlossary: (videoId: string, lang: string, terms: GlossaryTerm[]): Promise<TranslationGlossary> =>
+    invoke("cmd_save_glossary", { videoId, lang, terms }),
 };
 
 export const ai = {

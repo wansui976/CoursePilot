@@ -84,6 +84,14 @@ fn online_study_course(id: &str) -> &str {
     id.split(':').next().unwrap_or(id)
 }
 
+/// 字幕翻译的术语表（课程 + 目标语言一份），整条后写胜。记录 id 是「课程 id:语言」，
+/// 挂在课程下面（见 `pipeline/glossary.rs`）。
+pub const TRANSLATION_GLOSSARY: &str = "TranslationGlossary";
+
+fn glossary_course(id: &str) -> &str {
+    crate::pipeline::glossary::record_key(id).map_or(id, |(course, _)| course)
+}
+
 /// 自动判断结果的戳：比任何真实写入都旧，只用来填空白。
 pub const WEAK_STAMP: i64 = 1;
 
@@ -93,6 +101,7 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == ASSISTANT_SKILL
         || record_type == ONLINE_STUDY
         || record_type == SRS_PARAMS
+        || record_type == TRANSLATION_GLOSSARY
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -114,6 +123,11 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     (ASSISTANT_SKILL, "assistant_skills", "id"),
     (ONLINE_STUDY, "online_study_videos", "id"),
     (SRS_PARAMS, "srs_params", "id"),
+    (
+        TRANSLATION_GLOSSARY,
+        "translation_glossaries",
+        "course_id || ':' || lang",
+    ),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -418,6 +432,12 @@ pub async fn payload(
             };
             payload
         }
+        TRANSLATION_GLOSSARY => {
+            let Some(payload) = crate::pipeline::glossary::synced_payload(tx, id).await? else {
+                return Ok(None);
+            };
+            payload
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source FROM concepts WHERE course_id=? ORDER BY id",
@@ -569,6 +589,7 @@ pub async fn save(
         // 参数也不挂在任何东西下面。
         SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
+        TRANSLATION_GLOSSARY => exists(tx, "courses", glossary_course(id)).await?,
         _ => exists(tx, "videos", owner_id(&envelope.record_type, id)).await?,
     };
     if !owner_ready {
@@ -728,6 +749,26 @@ pub async fn save(
             if !crate::commands::srs_params::apply_synced(tx, payload, envelope.updated_at).await? {
                 return Ok(ContentOutcome::Skipped);
             }
+        }
+        TRANSLATION_GLOSSARY => {
+            let (Some((course, lang)), Some((terms, extracted))) = (
+                crate::pipeline::glossary::record_key(id),
+                crate::pipeline::glossary::validate_synced(payload),
+            ) else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO translation_glossaries(course_id,lang,terms_json,extracted_json,updated_at) VALUES (?,?,?,?,?)
+                 ON CONFLICT(course_id,lang) DO UPDATE SET terms_json=excluded.terms_json,
+                   extracted_json=excluded.extracted_json, updated_at=excluded.updated_at",
+            )
+            .bind(course)
+            .bind(lang)
+            .bind(&terms)
+            .bind(&extracted)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
         }
         ONLINE_STUDY => {
             let Some((course_id, url, title, start_ms, notes_json, created_at)) =
@@ -982,6 +1023,15 @@ pub async fn delete(
                 .await?;
         }
         SRS_PARAMS => crate::commands::srs_params::apply_synced_delete(tx).await?,
+        TRANSLATION_GLOSSARY => {
+            if let Some((course, lang)) = crate::pipeline::glossary::record_key(id) {
+                sqlx::query("DELETE FROM translation_glossaries WHERE course_id=? AND lang=?")
+                    .bind(course)
+                    .bind(lang)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
         ONLINE_STUDY => {
             sqlx::query("DELETE FROM online_study_videos WHERE id=?")
                 .bind(id)

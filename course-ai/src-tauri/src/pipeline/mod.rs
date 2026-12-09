@@ -17,6 +17,7 @@ pub mod deepseek_ocr;
 pub mod download;
 pub mod explain;
 pub mod feynman;
+pub mod glossary;
 pub mod handout;
 pub mod hard_subtitle;
 pub mod highlights;
