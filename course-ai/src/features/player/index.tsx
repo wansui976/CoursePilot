@@ -1113,8 +1113,10 @@ export function VideoPlayer({
               hasSentences={segments.length > 0}
               loop={playbackTools.loop}
               sleep={playbackTools.sleep}
+              sentencePause={playbackTools.sentencePause}
               onLoop={playbackTools.applyLoop}
               onSleep={playbackTools.applySleep}
+              onToggleSentencePause={playbackTools.toggleSentencePause}
               onToggleCrop={toggleCrop}
               onToggleCaptions={() => setCaptionsOn((on) => !on)}
               onToggleDanmaku={() => {

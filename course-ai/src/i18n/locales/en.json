@@ -379,6 +379,10 @@
     "answerCorrect": "Correct",
     "answerIncorrect": "Incorrect",
     "reviewSource": "Review source",
+    "clip": {
+      "play": "Hear the sentence",
+      "stop": "Stop"
+    },
     "ratingError": "Failed to save rating: {{error}}. Please try again.",
     "submitAnswer": "Submit answer",
     "showAnswer": "Show answer",
@@ -3521,7 +3525,11 @@
     "sleepMinutesSet": "Stopping in {{count}} minutes",
     "sleepChapterSet": "Stopping at {{time}} (end of chapter)",
     "sleepFired": "Timer's up — paused",
-    "sleepRemaining": "Stops in {{time}}"
+    "sleepRemaining": "Stops in {{time}}",
+    "sentencePause": "Pause after each sentence",
+    "sentencePauseHint": "Stop when each sentence ends; press play for the next one (for shadowing and dictation)",
+    "sentencePauseOn": "Pausing after each sentence",
+    "sentencePauseOff": "Sentence pause off"
   },
   "palette": {
     "title": "Search courses, videos and actions",

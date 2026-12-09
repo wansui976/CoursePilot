@@ -377,6 +377,10 @@
     "answerCorrect": "回答正确",
     "answerIncorrect": "回答不正确",
     "reviewSource": "回看出处",
+    "clip": {
+      "play": "听原句",
+      "stop": "停止"
+    },
     "ratingError": "评分保存失败：{{error}}。请重试。",
     "submitAnswer": "提交答案",
     "showAnswer": "显示答案",
@@ -3491,7 +3495,11 @@
     "sleepMinutesSet": "{{count}} 分钟后停止播放",
     "sleepChapterSet": "播到 {{time}}（本章结束）时停止",
     "sleepFired": "定时已到，已暂停",
-    "sleepRemaining": "还剩 {{time}} 停止播放"
+    "sleepRemaining": "还剩 {{time}} 停止播放",
+    "sentencePause": "逐句暂停",
+    "sentencePauseHint": "每句说完停一下，按播放接着下一句（跟读、听写时用）",
+    "sentencePauseOn": "逐句暂停：每句说完停一下",
+    "sentencePauseOff": "已关闭逐句暂停"
   },
   "palette": {
     "title": "搜索课程、视频和功能",

@@ -13,6 +13,7 @@ import { haptic, playSound } from "@/lib/feedback";
 import { MathText } from "@/ui/MathText";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { MemoryCurve } from "./MemoryCurve";
+import { SourceClip } from "./SourceClip";
 import { useSwipeCard } from "./useSwipeCard";
 import { CardBox } from "./CardBox";
 import { cardBoxSlot } from "@/lib/cardBox";
@@ -565,6 +566,9 @@ export function ReviewSession({
                       )}
                       </span>
                     </div>
+                    {card.source_ms != null && card.video_id && (
+                      <SourceClip key={card.id} videoId={card.video_id} sourceMs={card.source_ms} />
+                    )}
                     {card.source_ms != null && card.video_id && (
                       <button
                         onClick={() => onJump(card)}

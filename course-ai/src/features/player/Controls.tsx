@@ -229,12 +229,16 @@ function LoopSleepSection({
   onLoop,
   onSleep,
   hasSentences,
+  sentencePause,
+  onToggleSentencePause,
 }: {
   loop: AbLoop | null;
   sleep: SleepTimer | null;
   onLoop: (action: LoopAction) => void;
   onSleep: (choice: SleepChoice) => void;
   hasSentences: boolean;
+  sentencePause: boolean;
+  onToggleSentencePause?: () => void;
 }) {
   const { t } = useTranslation();
   const remaining = sleepRemainingMs(sleep);
@@ -296,6 +300,21 @@ function LoopSleepSection({
           </button>
         )}
       </div>
+      {onToggleSentencePause && (
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={sentencePause}
+          tabIndex={-1}
+          className={menuItemClass}
+          disabled={!hasSentences}
+          title={t("playbackTools.sentencePauseHint")}
+          onClick={onToggleSentencePause}
+        >
+          {t("playbackTools.sentencePause")}
+          <SwitchMark on={sentencePause} />
+        </button>
+      )}
       {/* 定时五个选项放不进带标签的一行（会把「15 分」挤成两行）：标签单独一行，选项占满宽。 */}
       <div role="group" aria-label={t("playbackTools.sleep")} className="px-3 py-1">
         <div className="pb-1 text-xs text-white/60">{t("playbackTools.sleep")}</div>
@@ -400,8 +419,10 @@ export function Controls({
   hasSentences = false,
   loop = null,
   sleep = null,
+  sentencePause = false,
   onLoop,
   onSleep,
+  onToggleSentencePause,
   onToggleCrop,
   onToggleCaptions,
   onToggleDanmaku,
@@ -449,9 +470,12 @@ export function Controls({
   loop?: AbLoop | null;
   /** 定时停止。 */
   sleep?: SleepTimer | null;
+  /** 逐句暂停开着没有。 */
+  sentencePause?: boolean;
   /** 不传就不出「复读与定时」这一节。 */
   onLoop?: (action: LoopAction) => void;
   onSleep?: (choice: SleepChoice) => void;
+  onToggleSentencePause?: () => void;
   onToggleCrop: () => void;
   onToggleCaptions: () => void;
   onToggleDanmaku: () => void;
@@ -511,7 +535,7 @@ export function Controls({
       : null;
   // 设置齿轮上的小圆点：有「会改变播放行为」的开关开着，提醒一眼。
   const playbackTweaked =
-    smartRate || skipSilence || (cropOn && hasCrop) || loop != null || sleep != null;
+    smartRate || skipSilence || (cropOn && hasCrop) || loop != null || sleep != null || sentencePause;
   const audible = !muted && volume > 0;
   const volumeMax = maxVolume();
   const volumePercent = audible ? Math.min(100, Math.max(0, (volume / volumeMax) * 100)) : 0;
@@ -753,6 +777,8 @@ export function Controls({
             onLoop={onLoop}
             onSleep={onSleep}
             hasSentences={hasSentences}
+            sentencePause={sentencePause}
+            onToggleSentencePause={onToggleSentencePause}
           />
         </>
       )}
