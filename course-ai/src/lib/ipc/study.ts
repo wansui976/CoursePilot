@@ -23,6 +23,7 @@ import type {
   ReviewEvent,
   ReviewOutcome,
   ReviewProgress,
+  ReviewPodcast,
   CardMark,
   CardHistory,
   MistakeCard,
@@ -245,6 +246,12 @@ export const reviewBook = {
     }
   },
   cancel: (courseId: string): Promise<void> => invoke("cmd_cancel_review_book", { courseId }),
+  /**
+   * 复习播客：第 `chapterIdx` 章（从 0 起）的两人对谈稿。有和当前正文对得上的旧稿直接给，
+   * 没有或 `regenerate` 时请模型写一份。
+   */
+  podcast: (courseId: string, chapterIdx: number, regenerate = false): Promise<ReviewPodcast> =>
+    invoke("cmd_review_podcast", { courseId, chapterIdx, regenerate }),
 };
 
 export const feynman = {

@@ -71,6 +71,9 @@ export const qk = {
   courseKnowledge: (courseId: string) => ["course-knowledge", courseId] as const,
   courseConcepts: (courseId: string) => ["course-concepts", courseId] as const,
   reviewBook: (courseId: string) => ["review-book", courseId] as const,
+  /** 复习播客稿：按章节正文的生成时刻区分，章节重写后自然换一份。 */
+  reviewPodcast: (courseId: string, chapterIdx: number, chapterAt: number | null) =>
+    ["review-podcast", courseId, chapterIdx, chapterAt] as const,
 
   // —— 间隔复习 ——
   srs: {

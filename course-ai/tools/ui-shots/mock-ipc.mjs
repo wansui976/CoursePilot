@@ -1186,6 +1186,23 @@ export function installMockIpc({ theme, safeArea }) {
         ? reviewBook
         : { title: null, generated_at: null, chapters: [], outline_stale: false, videos_with_notes: 2, videos_without_notes: [] },
     cmd_review_book_running: () => false,
+    // 复习播客：第一章的两人对谈稿。
+    cmd_review_podcast: ({ chapterIdx }) => ({
+      chapter_idx: chapterIdx,
+      generated_at: now - 3_600_000,
+      lines: [
+        { speaker: "host", text: "这一集复习梯度下降：损失怎么一步步变小。", say: "这一集复习梯度下降，损失怎么一步步变小" },
+        { speaker: "guest", text: "先说最基本的：参数到底往哪个方向更新？", say: "先说最基本的，参数到底往哪个方向更新" },
+        { speaker: "host", text: "沿负梯度。梯度指向函数值增长最快的方向，反过来走就是下山最快：$\\theta \\leftarrow \\theta - \\eta \\nabla L$。[N003 03:12]", say: "沿负梯度。梯度指向函数值增长最快的方向，反过来走就是下山最快：theta 减去学习率乘梯度" },
+        { speaker: "guest", text: "那反向传播是另一种优化方法吗？", say: "那反向传播是另一种优化方法吗" },
+        { speaker: "host", text: "不是。它只是把这个梯度高效地算出来，怎么走还是梯度下降说了算。[N019 02:10]", say: "不是。它只是把这个梯度高效地算出来，怎么走还是梯度下降说了算" },
+        { speaker: "guest", text: "我总觉得学习率越大收敛越快。", say: "我总觉得学习率越大收敛越快" },
+        { speaker: "host", text: "太大会在谷底两侧来回震荡，甚至发散；太小又几乎不动。所以常先大后小、逐步衰减。[N004 07:40]", say: "太大会在谷底两侧来回震荡，甚至发散；太小又几乎不动。所以常先大后小、逐步衰减" },
+        { speaker: "guest", text: "批量、随机、小批量怎么选？", say: "批量、随机、小批量怎么选" },
+        { speaker: "host", text: "全量平滑但慢，随机快但抖，小批量折中，还能借一点噪声跳出浅坑。[N005 11:05]", say: "全量平滑但慢，随机快但抖，小批量折中，还能借一点噪声跳出浅坑" },
+        { speaker: "host", text: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍。", say: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍" },
+      ],
+    }),
     cmd_list_course_concepts: ({ courseId }) => (courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : []),
     cmd_concept_due_counts: () => [{ concept_id: "k1", due: 2 }, { concept_id: "k3", due: 1 }],
     cmd_due_cards: () => dueCards,

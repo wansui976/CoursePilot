@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, X } from "lucide-react";
+import { Headphones, RefreshCw, X } from "lucide-react";
 import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
@@ -11,6 +11,7 @@ import { useContainerWidth } from "@/lib/useContainerWidth";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Select } from "@/ui/select";
+import { ReviewPodcastPlayer } from "./ReviewPodcastPlayer";
 import { Skeleton } from "@/ui/skeleton";
 
 const NO_SEEK = () => {};
@@ -153,6 +154,8 @@ export function ReviewBookPanel({
   const [progress, setProgress] = useState<ReviewProgress | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  // 正在听哪一章的复习播客（一次只开一章）。
+  const [podcastIdx, setPodcastIdx] = useState<number | null>(null);
 
   const bookKey = qk.reviewBook(courseId);
   const key = generateKey(courseId);
@@ -485,6 +488,18 @@ export function ReviewBookPanel({
                       {chapter.content_md && (
                         <button
                           type="button"
+                          onClick={() => setPodcastIdx(podcastIdx === chapter.idx ? null : chapter.idx)}
+                          aria-pressed={podcastIdx === chapter.idx}
+                          aria-label={t("reviewBook.podcast.listen")}
+                          title={t("reviewBook.podcast.listen")}
+                          className="ca-icon-btn ca-touch-44 flex-none"
+                        >
+                          <Headphones className="h-4 w-4" />
+                        </button>
+                      )}
+                      {chapter.content_md && (
+                        <button
+                          type="button"
                           onClick={() => start(chapter.idx)}
                           disabled={running}
                           aria-label={t("reviewBook.rewrite")}
@@ -497,6 +512,15 @@ export function ReviewBookPanel({
                     </div>
                     {chapter.intro && (
                       <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">{chapter.intro}</p>
+                    )}
+                    {chapter.content_md && podcastIdx === chapter.idx && (
+                      <ReviewPodcastPlayer
+                        courseId={courseId}
+                        chapter={chapter}
+                        number={index + 1}
+                        renderSource={sourceRenderer(chapter)}
+                        onClose={() => setPodcastIdx(null)}
+                      />
                     )}
                     {chapter.content_md ? (
                       <div className="ca-reading ca-review-chapter mt-3">

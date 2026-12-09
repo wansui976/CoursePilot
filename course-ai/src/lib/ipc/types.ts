@@ -381,6 +381,20 @@ export interface ReviewChapter {
   generated_at: number | null;
 }
 
+/** 复习播客的一句：主讲或一起复习的同学；text 里可能带出处标记，say 是念的版本。 */
+export interface PodcastLine {
+  speaker: "host" | "guest";
+  text: string;
+  say: string;
+}
+
+/** 复习资料某一章的两人对谈稿（系统语音念），按那一章正文缓存在本机。 */
+export interface ReviewPodcast {
+  chapter_idx: number;
+  lines: PodcastLine[];
+  generated_at: number;
+}
+
 /** 课程复习资料。还没生成过时 chapters 为空。 */
 export interface ReviewBook {
   title: string | null;

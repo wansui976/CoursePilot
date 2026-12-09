@@ -540,7 +540,25 @@
     "usageGuide": "三轮复习指南",
     "formulaSheet": "公式速查表",
     "glossary": "专业术语表",
-    "flashCards": "记忆闪卡"
+    "flashCards": "记忆闪卡",
+    "podcast": {
+      "listen": "听这一章（复习播客）",
+      "title": "复习播客 · 第 {{n}} 章",
+      "meta": "{{count}} 句 · 约 {{minutes}} 分钟 · {{time}}写的",
+      "speed": "语速",
+      "play": "播放",
+      "stop": "停下",
+      "rewrite": "重写稿子",
+      "close": "收起复习播客",
+      "writing": "正在写播客稿，要半分钟左右…",
+      "noVoice": "这台设备没有可用的系统语音，可以照着稿子读一遍。",
+      "playFrom": "从第 {{n}} 句（{{who}}）开始念",
+      "playFromHint": "从这句开始念",
+      "speaker": {
+        "host": "主讲",
+        "guest": "同学"
+      }
+    }
   },
   "concepts": {
     "title": "课程知识",
@@ -3199,6 +3217,7 @@
       "assistant": "AI 助手",
       "board_note": "板书",
       "board_discussion": "课堂讨论",
+      "review_podcast": "复习播客",
       "other": "其他"
     }
   },

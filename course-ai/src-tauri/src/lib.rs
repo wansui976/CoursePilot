@@ -101,6 +101,7 @@ use crate::commands::remote_sync::{
 };
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
+    cmd_review_podcast,
 };
 use crate::commands::search::{cmd_search_all, cmd_search_course};
 use crate::commands::semantic::{
@@ -682,6 +683,7 @@ pub fn run() {
             cmd_get_review_book,
             cmd_generate_review_book,
             cmd_cancel_review_book,
+            cmd_review_podcast,
             cmd_review_book_running,
             cmd_generate_cards,
             cmd_generate_cards_for_concept,

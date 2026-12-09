@@ -8,6 +8,7 @@ use crate::commands::courses::AppState;
 use crate::commands::transcripts::{list_segments, TranscriptSegment};
 use crate::error::{AppError, AppResult};
 use crate::llm::{ChatMessage, ChatRequest, Provider};
+use crate::pipeline::review_podcast::speakable;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -163,16 +164,12 @@ fn clip(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-/// 模型没给怎么念时的兜底：去掉美元符号和反斜杠，至少不把它们念出来。
-pub fn speakable(line: &str) -> String {
-    line.chars().filter(|c| *c != '$' && *c != '\\').collect()
-}
-
 /// 解析模型回的板书：去掉空行和问句，每行截断，最多四行；每行配上怎么念（和留下的行对齐，
 /// 模型没给或对不齐就用这一行去掉公式符号兜底）。
 pub fn parse_board(content: &str) -> AppResult<(Vec<String>, Vec<String>)> {
     let bad = || AppError::Other("板书格式不对".into());
-    let raw: RawBoard = serde_json::from_str(json_slice(content).ok_or_else(bad)?).map_err(|_| bad())?;
+    let raw: RawBoard =
+        serde_json::from_str(json_slice(content).ok_or_else(bad)?).map_err(|_| bad())?;
     let aligned = raw.say.len() == raw.lines.len();
     let mut lines = Vec::new();
     let mut speech = Vec::new();
@@ -224,7 +221,10 @@ pub fn parse_discussion(content: &str) -> AppResult<Vec<DiscussionTurn>> {
         })
         .take(MAX_TURNS)
         .collect();
-    while turns.last().is_some_and(|turn| turn.speaker != Speaker::Teacher) {
+    while turns
+        .last()
+        .is_some_and(|turn| turn.speaker != Speaker::Teacher)
+    {
         turns.pop();
     }
     Ok(turns)
@@ -353,7 +353,10 @@ mod tests {
         .unwrap();
         assert_eq!(lines, vec!["$a^2+b^2=c^2$", "直角三角形才成立"]);
         // 第三行的 say 是空的：用原文兜底，不错位成第二行的话。
-        assert_eq!(speech, vec!["a 平方加 b 平方等于 c 平方", "直角三角形才成立"]);
+        assert_eq!(
+            speech,
+            vec!["a 平方加 b 平方等于 c 平方", "直角三角形才成立"]
+        );
 
         // 条数对不上：整份 say 不可信，逐行兜底。
         let (_, speech) = parse_board(r#"{"lines": ["一", "二"], "say": ["只有一句"]}"#).unwrap();
@@ -376,7 +379,10 @@ mod tests {
         )
         .unwrap();
         let speakers: Vec<Speaker> = turns.iter().map(|turn| turn.speaker).collect();
-        assert_eq!(speakers, vec![Speaker::Asker, Speaker::Doubter, Speaker::Teacher]);
+        assert_eq!(
+            speakers,
+            vec![Speaker::Asker, Speaker::Doubter, Speaker::Teacher]
+        );
         assert_eq!(turns[1].say, "那就设成 10 吧");
 
         let no_teacher =

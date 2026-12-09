@@ -36,6 +36,7 @@ pub mod rag;
 pub mod request_pacing;
 pub mod rerank;
 pub mod review_book;
+pub mod review_podcast;
 pub mod search_terms;
 pub mod semantic;
 pub mod sherpa_asr;

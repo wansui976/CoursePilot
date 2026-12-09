@@ -3782,6 +3782,91 @@ button[data-tour="assistant"][data-tucked] {
   }
 }
 
+/* ===================== 复习资料：复习播客 ===================== */
+
+/* 稿子：每句前面一小列写谁说的（所有句子共用这一列，后面的话左边对齐），点说话人从这句念起。 */
+.ca-podcast-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 10px;
+  max-height: min(26rem, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px 12px 14px;
+  list-style: none;
+}
+
+.ca-podcast-lines li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+@supports not (grid-template-columns: subgrid) {
+  .ca-podcast-lines li {
+    grid-template-columns: 3.4em minmax(0, 1fr);
+    column-gap: 12px;
+  }
+}
+
+.ca-podcast-who {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-app);
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text-faint);
+}
+
+/* 点按区往外扩到 28px 高：上下各 5px，正好填满两句之间 10px 的行距，相邻两句不互相盖住。 */
+button.ca-podcast-who {
+  position: relative;
+  cursor: pointer;
+}
+
+button.ca-podcast-who::after {
+  content: "";
+  position: absolute;
+  inset: -5px -6px;
+}
+
+button.ca-podcast-who:hover {
+  color: var(--text-strong);
+}
+
+button.ca-podcast-who:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.ca-podcast-said {
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-normal);
+}
+
+/* 主讲的话写实，同学的话淡一档：一眼分出谁在讲、谁在问。 */
+.ca-podcast-lines li[data-speaker="guest"] .ca-podcast-said {
+  color: var(--text-muted);
+}
+
+/* 念到的那句：和文稿里正在播放的那句同一写法，主题色淡底画在行内元素上，多行逐行画。 */
+.ca-podcast-current {
+  background: var(--accent-weak);
+  border-radius: 3px;
+  padding: 1px 2px;
+  margin: 0 -2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--text-strong);
+}
+
 /* ===================== Obsidian：笔记改动对比 ===================== */
 
 .ca-sync-diff {

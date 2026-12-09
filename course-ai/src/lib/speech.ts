@@ -72,9 +72,10 @@ export function useSpeech() {
     setIndex(null);
   }, []);
 
-  const speak = useCallback((items: SpeechItem[], lang: string) => {
+  /** 从第 `startAt` 句念起（`index` 照原来的编号报）。 */
+  const speak = useCallback((items: SpeechItem[], lang: string, startAt = 0) => {
     const s = synth();
-    if (!s || items.length === 0) return;
+    if (!s || startAt >= items.length) return;
     const current = ++run.current;
     s.cancel();
     const next = (i: number) => {
@@ -96,7 +97,7 @@ export function useSpeech() {
       setIndex(i);
       s.speak(utterance);
     };
-    next(0);
+    next(startAt);
   }, []);
 
   useEffect(() => stop, [stop]);

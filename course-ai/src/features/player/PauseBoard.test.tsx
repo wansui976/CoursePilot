@@ -4,45 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { usePlayer } from "@/stores/player";
+import { installSpeech, uninstallSpeech } from "@/test/fakeSpeech";
 import { PauseBoard } from "./PauseBoard";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: { ai: { boardNote: vi.fn(), boardDiscussion: vi.fn() } },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
-
-/** jsdom 没有语音：装一个假的 speechSynthesis，记下念了什么，onend 由测试手动触发。 */
-class FakeUtterance {
-  text: string;
-  lang = "";
-  pitch = 1;
-  rate = 1;
-  voice: unknown = null;
-  onend: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(text: string) {
-    this.text = text;
-  }
-}
-
-function installSpeech() {
-  const spoken: FakeUtterance[] = [];
-  const synth = {
-    getVoices: () => [{ lang: "zh-CN", name: "婷婷", localService: true }],
-    speak: vi.fn((utterance: FakeUtterance) => spoken.push(utterance)),
-    cancel: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  };
-  Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
-  vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
-  return { synth, spoken };
-}
-
-function uninstallSpeech() {
-  Reflect.deleteProperty(window, "speechSynthesis");
-  vi.unstubAllGlobals();
-}
 
 function renderBoard(playing: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

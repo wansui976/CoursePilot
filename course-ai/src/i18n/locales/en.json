@@ -542,7 +542,26 @@
     "usageGuide": "Three-round study guide",
     "formulaSheet": "Formula sheet",
     "glossary": "Glossary",
-    "flashCards": "Flashcards"
+    "flashCards": "Flashcards",
+    "podcast": {
+      "listen": "Listen to this chapter (review podcast)",
+      "title": "Review podcast · Chapter {{n}}",
+      "meta_one": "{{count}} line · about {{minutes}} min · written {{time}}",
+      "meta_other": "{{count}} lines · about {{minutes}} min · written {{time}}",
+      "speed": "Speed",
+      "play": "Play",
+      "stop": "Stop",
+      "rewrite": "Rewrite the script",
+      "close": "Close the review podcast",
+      "writing": "Writing the script, about half a minute…",
+      "noVoice": "No system voice is available on this device; you can read the script instead.",
+      "playFrom": "Read from line {{n}} ({{who}})",
+      "playFromHint": "Read from here",
+      "speaker": {
+        "host": "Host",
+        "guest": "Student"
+      }
+    }
   },
   "concepts": {
     "title": "Course Knowledge",
@@ -3225,6 +3244,7 @@
       "assistant": "AI assistant",
       "board_note": "Board notes",
       "board_discussion": "Class discussion",
+      "review_podcast": "Review podcast",
       "other": "Other"
     }
   },
