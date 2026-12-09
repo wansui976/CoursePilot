@@ -117,3 +117,5 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - `pnpm test`、`pnpm lint`、`pnpm exec tsc --noEmit`
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
 - 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
+- B 站接口冒烟（联网，默认不跑）：`cargo test --lib live_bilibili -- --ignored --nocapture --test-threads=1`。查 view、弹幕、评论（不登录）、nav 登录态、搜索，有 yt-dlp 再查解析（412 在这里冒出来），设了 `COURSEPILOT_BILIBILI_COOKIES` 再查收藏夹。B 站改接口或开始拦请求时这里先红；改了 `bilibili_extra.rs` / `download.rs` 里的请求就跑一遍。
+- 新加依赖或借了别的项目的思路，写进根目录 `THIRD_PARTY_NOTICES.md`：用到的库带许可证原文（`src-tauri/licenses/<名字>/`），只借思路的列进表里写清借了什么；AGPL 的项目（Readest、asbplayer）只借思路，不抄代码和文字。

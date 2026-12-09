@@ -39,3 +39,36 @@ The upstream license text is included in:
 
 The upstream license text is included in the published package as `node_modules/mathlive/LICENSE.txt` and is reproduced in:
 - course-ai/src-tauri/licenses/mathlive/LICENSE.txt
+
+## ring 0.17.14
+
+- Project: ring, safe and fast cryptography for Rust
+- Source: https://github.com/briansmith/ring
+- Crate: https://crates.io/crates/ring/0.17.14
+- License: Apache-2.0 AND ISC (parts sourced from BoringSSL under Apache-2.0 or ISC; the license of each file is at its top)
+- Usage: end-to-end encryption of cloud sync (ChaCha20-Poly1305, PBKDF2-HMAC-SHA256, HMAC-SHA256; `sync/crypt.rs`, `sync/e2ee.rs`). The same crate was already in the build as a dependency of rustls.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/ring/LICENSE
+- course-ai/src-tauri/licenses/ring/LICENSE-BoringSSL
+- course-ai/src-tauri/licenses/ring/LICENSE-other-bits
+
+## Projects whose ideas were borrowed (no code copied)
+
+These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.
+
+| Project | License | Idea taken | Where in Course AI |
+| --- | --- | --- | --- |
+| [video-subtitle-extractor](https://github.com/YaoFANGUK/video-subtitle-extractor) | Apache-2.0 | Find the subtitle band first, sample only that band, keep one frame per sentence by a change fingerprint, then OCR | `pipeline/hard_subtitle.rs` |
+| [VideoLingo](https://github.com/Huanshere/VideoLingo) | Apache-2.0 | Translate, then check each line, then revise only the lines that fail | `pipeline/translate.rs` |
+| [DeepTutor](https://github.com/HKUDS/DeepTutor) | Apache-2.0 | Long-term memory about the learner that the assistant proposes and the user confirms | `commands/assistant_memory.rs` |
+| [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC) | MIT | A short classroom discussion between a teacher and two students | `commands/board_note.rs` (`cmd_board_discussion`) |
+| [open-notebook](https://github.com/lfnovo/open-notebook) | MIT | Turn study material into a two-voice podcast | `pipeline/review_podcast.rs` |
+| [LightRAG](https://github.com/HKUDS/LightRAG) | MIT | Retrieve along a graph of entities and the relations between them | `pipeline/concept_graph.rs` |
+| [asbplayer](https://github.com/asbplayer/asbplayer) | AGPL-3.0 | Pause at the end of every subtitle line; review cards that replay their source sentence | `lib/sentencePause.ts`, `study/SourceClip.tsx` |
+| [Media Extended](https://github.com/aidenlx/media-extended) (Obsidian plugin) | see upstream | Crop a region of the frame before inserting it; templates for timestamp notes | `notes/FrameCropDialog.tsx`, `lib/stampTemplate.ts` |
+| [Hypothesis client](https://github.com/hypothesis/client) | see upstream | Anchor an annotation by its quote plus the text before and after it (W3C TextQuoteSelector), with fuzzy re-anchoring | `lib/textAnchor.ts` |
+| [Loro](https://github.com/loro-dev/loro) | MIT | Merge concurrent edits of one document instead of last-writer-wins | `sync/note_merge.rs` |
+| [Readest](https://github.com/readest/readest) | AGPL-3.0 | Read aloud and highlight the sentence being read | `lib/readAloud.ts`, `notes/useReadAloud.ts` |
+| [BiliNote](https://github.com/JefferyHcool/BiliNote) | MIT | Its issue tracker: bilingual transcript export, tolerant model addresses | `export.rs`, `llm/openai.rs`, `llm/gemini.rs` |
