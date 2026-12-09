@@ -223,6 +223,13 @@ async fn http_get(url: &str, cookies: Option<&str>) -> AppResult<(reqwest::Statu
 async fn bilibili_view(bvid: &str, cookies: Option<&str>) -> AppResult<(String, String)> {
     let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
     let (status, body) = http_get(&url, cookies).await?;
+    // 412 回的是一张「出错啦」网页，不是 JSON：先按状态说清楚，别报成「解码失败」。
+    if status == reqwest::StatusCode::PRECONDITION_FAILED {
+        return Err(AppError::Pipeline(
+            "B 站拦下了这次请求（HTTP 412 风控，短时间请求太多或网络环境被限制）：过一会儿再试，或在设置里配上登录的 cookies"
+                .into(),
+        ));
+    }
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| {
         AppError::Pipeline(format!(
             "bilibili view decode: {e}；响应：{}",
@@ -964,11 +971,16 @@ mod tests {
 mod live_bilibili {
     use super::*;
 
-    /// 一个长期公开、弹幕评论都多的视频（官方 MV），应用自己的测试里也拿它当例子。
-    const BVID: &str = "BV1GJ411x7h7";
+    /// 一个长期公开、弹幕评论都多的视频：av170001，B 站接口文档里常拿它当例子。
+    /// 它哪天没了（view 回 -404）就换一个，或者设 `COURSEPILOT_BILIBILI_BVID` 临时指定。
+    const DEFAULT_BVID: &str = "BV17x411w7KC";
+
+    fn bvid() -> String {
+        std::env::var("COURSEPILOT_BILIBILI_BVID").unwrap_or_else(|_| DEFAULT_BVID.to_string())
+    }
 
     async fn view() -> (String, String) {
-        bilibili_view(BVID, None)
+        bilibili_view(&bvid(), None)
             .await
             .unwrap_or_else(|error| panic!("view 接口：{error}"))
     }
@@ -1077,7 +1089,7 @@ mod live_bilibili {
         }
         // 应用探测视频走的就是这条（下载前读标题、字幕轨和清晰度）。HTTP 412 就在这里冒出来。
         let probe = crate::pipeline::download::probe(
-            &format!("https://www.bilibili.com/video/{BVID}"),
+            &format!("https://www.bilibili.com/video/{}", bvid()),
             None,
         )
         .await
