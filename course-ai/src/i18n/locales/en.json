@@ -831,6 +831,13 @@
     "loopSelectionHint": "Replay the selected lines over and over; clear it in playback settings"
   },
   "notes": {
+    "crop": {
+      "title": "Capture part of the frame",
+      "hint": "Drag over the part you want, or insert the whole frame.",
+      "frameAlt": "Captured frame",
+      "whole": "Insert whole frame",
+      "insert": "Insert selection"
+    },
     "obsidianChanged": "This note was edited in Obsidian.",
     "obsidianBothChanged": "This note was edited on both sides. Pulling replaces this side; the replaced version stays in history.",
     "obsidianShowDiff": "Show changes",
@@ -1658,6 +1665,26 @@
       "concurrencyHint": "How many videos are processed at the same time; the rest wait in the order you started them. Higher is faster overall but makes the computer busier. Local speech recognition always runs one video at a time (it gets the GPU and CPU to itself); slides and AI steps of other videos keep going in parallel.",
       "videos": "{{count}}",
       "asrNotReady": "Speech recognition not set up"
+    },
+    "noteStamp": {
+      "title": "Taking notes",
+      "stamp": "\"Take a note\" writes",
+      "frame": "Under a screenshot",
+      "preview": "Looks like",
+      "reset": "Reset",
+      "footnote": "The time becomes a clickable timestamp; if a template has no time, it goes first. Saved on this device only.",
+      "vars": {
+        "time": "time",
+        "title": "video title",
+        "chapter": "chapter",
+        "sentence": "current sentence",
+        "date": "date"
+      },
+      "sample": {
+        "title": "03 Intuition for gradient descent",
+        "chapter": "Learning rate: how big a step",
+        "sentence": "With a large learning rate the parameters bounce across the valley"
+      }
     },
     "playback": {
       "title": "Playback",
@@ -2844,6 +2871,7 @@
     "divider": "Divider",
     "image": "Insert image",
     "captureFrame": "Capture current frame",
+    "captureRegion": "Capture part of the frame",
     "tableInsert": "Insert table",
     "tableAddRow": "Add row",
     "tableAddCol": "Add column",

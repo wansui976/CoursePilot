@@ -822,6 +822,13 @@
     "loopSelectionHint": "反复播放选中的这几句，在播放设置里取消"
   },
   "notes": {
+    "crop": {
+      "title": "框选截图",
+      "hint": "在画面上拖出要的那一块，也可以整张插进去。",
+      "frameAlt": "截下的画面",
+      "whole": "整张插入",
+      "insert": "插入选中的部分"
+    },
     "obsidianChanged": "Obsidian 里改过这篇笔记。",
     "obsidianBothChanged": "这篇笔记两边都改过。拉回来会替换这边，替换前的版本留在历史里。",
     "obsidianShowDiff": "看改动",
@@ -1646,6 +1653,26 @@
       "concurrencyHint": "同时最多处理几个视频，其余按点「开始处理」的先后排队。数越大总体越快，但电脑越卡。本地语音识别另外一次只跑一个视频（显卡和 CPU 都让给它），其余视频的课件、AI 步骤照常并行。",
       "videos": "{{count}} 个",
       "asrNotReady": "语音识别未配好"
+    },
+    "noteStamp": {
+      "title": "记笔记",
+      "stamp": "「记一笔」写成",
+      "frame": "截图下面写",
+      "preview": "效果",
+      "reset": "恢复默认",
+      "footnote": "时间换成可点的时间戳；模板里没写时间时，时间放在最前面。只在这台设备上生效。",
+      "vars": {
+        "time": "时间",
+        "title": "视频名",
+        "chapter": "所在章节",
+        "sentence": "正在讲的那句",
+        "date": "日期"
+      },
+      "sample": {
+        "title": "03 梯度下降的直觉",
+        "chapter": "学习率：步子迈多大",
+        "sentence": "学习率太大，参数会在谷底两侧来回震荡"
+      }
     },
     "playback": {
       "title": "播放",
@@ -2817,6 +2844,7 @@
     "divider": "分隔线",
     "image": "插入图片",
     "captureFrame": "截取当前画面",
+    "captureRegion": "框选截图",
     "tableInsert": "插入表格",
     "tableAddRow": "加一行",
     "tableAddCol": "加一列",

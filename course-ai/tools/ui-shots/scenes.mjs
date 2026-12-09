@@ -894,6 +894,36 @@ export const scenes = [
     },
   },
   {
+    // 框选截图：截下画面后拖出要的那一块，插进笔记，下面一行按「截图说明」模板写（时间 + 所在章节）。
+    name: "notes-crop",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("course-ai-frame-template", "{{time}} {{chapter}}："));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const editor = page.locator(".tiptap-notes").first();
+      await editor.waitFor({ timeout: 5000 });
+      await editor.click();
+      await editor.evaluate((node) => node.editor?.commands.focus("end"));
+      await page.getByRole("button", { name: "框选截图" }).click();
+      const stage = page.getByTestId("crop-stage");
+      await stage.locator("img").waitFor();
+      await page.waitForTimeout(300);
+      const box = await stage.boundingBox();
+      await page.mouse.move(box.x + box.width * 0.18, box.y + box.height * 0.22);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.7, { steps: 6 });
+      await page.mouse.up();
+      await shot();
+      await page.getByRole("button", { name: "插入选中的部分" }).click();
+      await page.locator(".ca-note-image").last().waitFor({ timeout: 5000 }).catch(() => {});
+      await page.locator(".ca-note-image").last().scrollIntoViewIfNeeded().catch(() => {});
+      await page.waitForTimeout(400);
+      await shot("inserted");
+    },
+  },
+  {
     // 文稿页：工具条（跟随 / 翻译 / 搜索 / 导入字幕 / 导出）各种宽度下放不放得下；
     // 再打开「导入字幕」：桌面是个小菜单（导入字幕文件 / 从画面读字幕），手机直接是替换确认框。
     name: "transcript",
@@ -1220,6 +1250,25 @@ export const scenes = [
       const row = page.getByText("记忆参数", { exact: true });
       await row.waitFor();
       await row.scrollIntoViewIfNeeded();
+      await shot();
+    },
+  },
+  {
+    // 设置 → 学习 → 记笔记：「记一笔」和截图说明的模板，下面按示例写出效果。
+    name: "settings-note-stamp",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "学习", exact: true })
+        .click();
+      const input = page.getByLabel("「记一笔」写成");
+      await input.waitFor();
+      await input.scrollIntoViewIfNeeded();
+      await input.fill("{{time}} 〔{{chapter}}〕");
+      await input.blur();
+      await page.getByText("{{sentence}}").scrollIntoViewIfNeeded();
       await shot();
     },
   },

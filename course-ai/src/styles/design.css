@@ -3333,6 +3333,14 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；
    章的颜色跟评分按钮一致（良好、容易用 ok，困难用 warn）。 */
+/* 框选截图：选区外压暗，选区描一圈粉笔白（画面什么颜色都看得清）。 */
+.ca-crop-box {
+  position: absolute;
+  outline: 2px solid var(--chalk);
+  box-shadow: 0 0 0 9999px var(--surface-scrim);
+  pointer-events: none;
+}
+
 /* 复习卡翻面后的「原片」：出处那一刻的画面，点了只放那一句（SourceClip）。 */
 .ca-source-clip-frame {
   width: 112px;

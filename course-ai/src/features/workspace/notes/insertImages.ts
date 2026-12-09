@@ -84,19 +84,32 @@ export function imageBlocks(images: StoredImage[]): JSONContent[] {
   return images.map((image) => ({ type: "image", attrs: { ...image, alt: null } }));
 }
 
-/** 截取视频当前画面：图片下面跟一行带时间戳的说明，光标停在后面接着写。 */
-export async function captureFrameBlocks(videoId: string, ms: number): Promise<JSONContent[]> {
-  // 只取图片字节，不登记成课件页「我的截图」里的一张。
+/** 截下视频这一刻的画面（只取图片字节，不登记成课件页「我的截图」里的一张）。 */
+export async function captureFrameImage(videoId: string, ms: number): Promise<Blob> {
   const buffer = await ipc.slides.captureImage(videoId, Math.max(0, Math.round(ms)));
-  const image = await storeNoteImage(videoId, new Blob([buffer], { type: "image/jpeg" }));
+  return new Blob([buffer], { type: "image/jpeg" });
+}
+
+/** 一张截图连同下面那行说明（默认只有时间戳；设置里可换模板，见 lib/stampTemplate）。 */
+export function frameBlocks(image: StoredImage, ms: number, caption?: JSONContent[]): JSONContent[] {
   return [
     ...imageBlocks([image]),
     {
       type: "paragraph",
-      content: [
+      content: caption ?? [
         { type: "timestamp", attrs: { ms: Math.max(0, Math.round(ms)) } },
         { type: "text", text: " " },
       ],
     },
   ];
+}
+
+/** 截取视频当前画面：图片下面跟一行带时间戳的说明，光标停在后面接着写。 */
+export async function captureFrameBlocks(
+  videoId: string,
+  ms: number,
+  caption?: JSONContent[],
+): Promise<JSONContent[]> {
+  const image = await storeNoteImage(videoId, await captureFrameImage(videoId, ms));
+  return frameBlocks(image, ms, caption);
 }
