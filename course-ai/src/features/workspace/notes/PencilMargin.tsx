@@ -24,12 +24,13 @@ const CRUMBS: [number, number, number][] = [
 /** 没有批注时用同一个空数组：每次渲染新建一个会让测量的 effect 反复触发。 */
 const NONE: NoteAnnotation[] = [];
 
-type Placed = { annotation: NoteAnnotation; wanted: number; anchored: boolean };
+/** exact 为 false：笔记改过，原文对不上了，贴在最像的那段旁边。 */
+type Placed = { annotation: NoteAnnotation; wanted: number; anchored: boolean; exact: boolean };
 
 /**
  * 页边的铅笔批注：AI 读完笔记后在页边写的几句话，锚在笔记里的一小段原文旁边，
  * 原文下面一道铅笔波浪线（CSS 自定义高亮，不改笔记内容）。每条都能擦掉。
- * 找不到原文（笔记改过了）的批注排在最后，颜色更淡。
+ * 笔记改过、原文对不上时按前后文找最像的那段（lib/textAnchor）；连最像的都找不到的排在最后，颜色更淡。
  */
 export function PencilMargin({
   videoId,
@@ -72,12 +73,12 @@ export function PencilMargin({
     const ranges: Range[] = [];
     let lastBottom = 0;
     const next: Placed[] = annotations.map((annotation) => {
-      const range = findQuoteRange(root, annotation.quote);
-      if (!range) return { annotation, wanted: Number.POSITIVE_INFINITY, anchored: false };
-      ranges.push(range);
-      const rect = range.getBoundingClientRect();
+      const found = findQuoteRange(root, annotation);
+      if (!found) return { annotation, wanted: Number.POSITIVE_INFINITY, anchored: false, exact: false };
+      ranges.push(found.range);
+      const rect = found.range.getBoundingClientRect();
       lastBottom = Math.max(lastBottom, rect.bottom - base);
-      return { annotation, wanted: rect.top - base - 2, anchored: true };
+      return { annotation, wanted: rect.top - base - 2, anchored: true, exact: found.exact };
     });
     for (const item of next) if (!item.anchored) item.wanted = lastBottom + GAP;
     setPlaced(next);
@@ -133,7 +134,7 @@ export function PencilMargin({
           ))}
         </span>
       ))}
-      {placed.map(({ annotation, anchored }, i) => (
+      {placed.map(({ annotation, anchored, exact }, i) => (
         <div
           key={annotation.id}
           ref={(node) => {
@@ -142,7 +143,13 @@ export function PencilMargin({
           className="ca-pencil-note"
           data-loose={anchored ? undefined : ""}
           style={{ top: tops[i] ?? 0 }}
-          title={anchored ? t("notes.pencil.about", { quote: annotation.quote }) : t("notes.pencil.lost")}
+          title={
+            !anchored
+              ? t("notes.pencil.lost")
+              : exact
+                ? t("notes.pencil.about", { quote: annotation.quote })
+                : t("notes.pencil.moved", { quote: annotation.quote })
+          }
         >
           <span>{annotation.note}</span>
           <button

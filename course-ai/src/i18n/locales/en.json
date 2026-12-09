@@ -879,6 +879,7 @@
       "again": "Annotate again (replaces current notes)",
       "margin": "Margin notes",
       "about": "Note on: {{quote}}",
+      "moved": "The note changed; this sits next to the passage closest to “{{quote}}”",
       "lost": "The notes changed; the text this refers to is gone",
       "erase": "Erase this note"
     },

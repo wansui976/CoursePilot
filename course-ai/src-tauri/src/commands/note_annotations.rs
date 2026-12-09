@@ -15,12 +15,27 @@ const MAX_NOTE_CHARS: usize = 40;
 /// 笔记太长时只给模型看前面这么多字。
 const MAX_INPUT_CHARS: usize = 12_000;
 
+/// 锚点前后各留多少字的上下文。
+const CONTEXT_CHARS: usize = 32;
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct NoteAnnotation {
     pub id: String,
     pub quote: String,
     pub note: String,
+    /// 原文前后的字（去掉空白和 Markdown 记号），前端靠它认是哪一处、笔记改过后找最像的那段。
+    pub prefix: String,
+    pub suffix: String,
     pub created_at: i64,
+}
+
+/// 一条锚得住的新批注。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedAnnotation {
+    pub quote: String,
+    pub note: String,
+    pub prefix: String,
+    pub suffix: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,11 +51,55 @@ fn plain(text: &str) -> String {
         .collect()
 }
 
+/// 笔记渲染出来看得见的字：图片整段去掉，链接只留文字（网址不在页面上，锚不到也不该当上下文）。
+fn visible_markdown(markdown: &str) -> String {
+    let chars: Vec<char> = markdown.chars().collect();
+    let find = |from: usize, target: char| (from..chars.len()).find(|&k| chars[k] == target);
+    let mut out = String::with_capacity(markdown.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let image = chars[i] == '!' && chars.get(i + 1) == Some(&'[');
+        if chars[i] == '[' || image {
+            let open = if image { i + 1 } else { i };
+            if let Some(close) = find(open + 1, ']') {
+                if chars.get(close + 1) == Some(&'(') {
+                    if let Some(end) = find(close + 2, ')') {
+                        if !image {
+                            out.extend(&chars[open + 1..close]);
+                        }
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// 原文在笔记里第一次出现处前后各最多 32 个字。
+fn context_around(haystack: &str, quote_plain: &str) -> (String, String) {
+    let Some(at) = haystack.find(quote_plain) else {
+        return (String::new(), String::new());
+    };
+    let before: Vec<char> = haystack[..at].chars().collect();
+    let prefix: String = before[before.len().saturating_sub(CONTEXT_CHARS)..]
+        .iter()
+        .collect();
+    let suffix: String = haystack[at + quote_plain.len()..]
+        .chars()
+        .take(CONTEXT_CHARS)
+        .collect();
+    (prefix, suffix)
+}
+
 /// 只留下锚得住（quote 确实出现在笔记里）、长短合适的批注，最多 6 条，去重。
-pub fn parse_annotations(content: &str, markdown: &str) -> AppResult<Vec<(String, String)>> {
+pub fn parse_annotations(content: &str, markdown: &str) -> AppResult<Vec<ParsedAnnotation>> {
     let raw: Vec<RawAnnotation> = crate::pipeline::ai::parse_lenient_json(content)?;
-    let haystack = plain(markdown);
-    let mut out: Vec<(String, String)> = Vec::new();
+    let haystack = plain(&visible_markdown(markdown));
+    let mut out: Vec<ParsedAnnotation> = Vec::new();
     for item in raw {
         let quote = item.quote.trim().to_string();
         let note = item.note.trim().to_string();
@@ -54,11 +113,17 @@ pub fn parse_annotations(content: &str, markdown: &str) -> AppResult<Vec<(String
             || note.contains('？')
             || note.contains('?')
             || !haystack.contains(&quote_plain)
-            || out.iter().any(|(q, _)| plain(q) == quote_plain)
+            || out.iter().any(|item| plain(&item.quote) == quote_plain)
         {
             continue;
         }
-        out.push((quote, note));
+        let (prefix, suffix) = context_around(&haystack, &quote_plain);
+        out.push(ParsedAnnotation {
+            quote,
+            note,
+            prefix,
+            suffix,
+        });
         if out.len() >= MAX_ANNOTATIONS {
             break;
         }
@@ -91,20 +156,25 @@ fn annotate_request(model: &str, title: &str, markdown: &str) -> ChatRequest {
 }
 
 pub async fn list(db: &Db, video_id: &str) -> AppResult<Vec<NoteAnnotation>> {
-    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
-        "SELECT id, quote, note, created_at FROM note_annotations WHERE video_id=? ORDER BY created_at, id",
+    let rows: Vec<(String, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT id, quote, note, prefix, suffix, created_at FROM note_annotations
+         WHERE video_id=? ORDER BY created_at, id",
     )
     .bind(video_id)
     .fetch_all(&db.pool)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, quote, note, created_at)| NoteAnnotation {
-            id,
-            quote,
-            note,
-            created_at,
-        })
+        .map(
+            |(id, quote, note, prefix, suffix, created_at)| NoteAnnotation {
+                id,
+                quote,
+                note,
+                prefix,
+                suffix,
+                created_at,
+            },
+        )
         .collect())
 }
 
@@ -112,7 +182,7 @@ pub async fn list(db: &Db, video_id: &str) -> AppResult<Vec<NoteAnnotation>> {
 pub async fn replace(
     db: &Db,
     video_id: &str,
-    items: &[(String, String)],
+    items: &[ParsedAnnotation],
 ) -> AppResult<Vec<NoteAnnotation>> {
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.begin_write().await?;
@@ -120,14 +190,17 @@ pub async fn replace(
         .bind(video_id)
         .execute(&mut *tx)
         .await?;
-    for (index, (quote, note)) in items.iter().enumerate() {
+    for (index, item) in items.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO note_annotations(video_id,id,quote,note,created_at) VALUES (?,?,?,?,?)",
+            "INSERT INTO note_annotations(video_id,id,quote,note,prefix,suffix,created_at)
+             VALUES (?,?,?,?,?,?,?)",
         )
         .bind(video_id)
         .bind(format!("{now}-{index}"))
-        .bind(quote)
-        .bind(note)
+        .bind(&item.quote)
+        .bind(&item.note)
+        .bind(&item.prefix)
+        .bind(&item.suffix)
         .bind(now)
         .execute(&mut *tx)
         .await?;
@@ -216,9 +289,29 @@ mod tests {
         ]"#;
         let items = parse_annotations(content, markdown).unwrap();
         assert_eq!(items.len(), 2);
-        assert_eq!(items[0].0, "在谷底两侧来回震荡");
+        assert_eq!(items[0].quote, "在谷底两侧来回震荡");
         // 问句（「为什么会慢？」）不算批注。
-        assert!(items.iter().all(|(_, note)| !note.contains('？')));
+        assert!(items.iter().all(|item| !item.note.contains('？')));
+        // 上下文按去掉空白和记号后的字记。
+        assert_eq!(items[0].prefix, "学习率-太大：");
+        assert_eq!(items[0].suffix, "-太小：收敛很慢");
+    }
+
+    #[test]
+    fn context_skips_images_and_link_addresses_and_stops_at_32_chars() {
+        let markdown = format!(
+            "{}![](note-image:abc)看[链接](https://x.y/z)里的梯度方向，然后{}",
+            "前".repeat(40),
+            "后".repeat(40)
+        );
+        let items = parse_annotations(r#"[{"quote":"梯度方向","note":"沿负梯度走。"}]"#, &markdown)
+            .unwrap();
+        assert_eq!(items[0].prefix, format!("{}看链接里的", "前".repeat(27)));
+        assert_eq!(items[0].prefix.chars().count(), 32);
+        assert_eq!(items[0].suffix, format!("，然后{}", "后".repeat(29)));
+        // 网址里的字不算笔记原文。
+        let none = parse_annotations(r#"[{"quote":"x.y","note":"锚不上。"}]"#, &markdown).unwrap();
+        assert!(none.is_empty());
     }
 
     #[tokio::test]
@@ -236,17 +329,21 @@ mod tests {
         let video = crate::commands::videos::add_local_video(&db, &course.id, path, None)
             .await
             .unwrap();
-        let saved = replace(
-            &db,
-            &video.id,
-            &[("a b".into(), "n1".into()), ("c d".into(), "n2".into())],
-        )
-        .await
-        .unwrap();
-        assert_eq!(saved.len(), 2);
-        let again = replace(&db, &video.id, &[("e f".into(), "n3".into())])
+        let item = |quote: &str, note: &str| ParsedAnnotation {
+            quote: quote.into(),
+            note: note.into(),
+            prefix: "前文".into(),
+            suffix: "后文".into(),
+        };
+        let saved = replace(&db, &video.id, &[item("a b", "n1"), item("c d", "n2")])
             .await
             .unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(
+            (saved[0].prefix.as_str(), saved[0].suffix.as_str()),
+            ("前文", "后文")
+        );
+        let again = replace(&db, &video.id, &[item("e f", "n3")]).await.unwrap();
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].note, "n3");
     }

@@ -47,6 +47,9 @@ export interface NoteAnnotation {
   id: string;
   quote: string;
   note: string;
+  /** 原文前后各最多 32 个字（去掉空白和记号），老批注是空的。 */
+  prefix?: string;
+  suffix?: string;
   created_at: number;
 }
 
