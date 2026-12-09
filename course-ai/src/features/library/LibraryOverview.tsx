@@ -25,6 +25,7 @@ import { LectureCover } from "./LectureCover";
 import { CourseBoardCover } from "./CourseBoardCover";
 import { SolarTermBoard } from "./SolarTermBoard";
 import { useNow } from "@/lib/useNow";
+import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
 import { UpdateNotice } from "./UpdateNotice";
 /** 「继续学习」最多列几门课。 */
 const RESUME_LIMIT = 3;
@@ -89,6 +90,8 @@ export function LibraryOverview({
   const courseStyle = useHomeLayout((state) => state.courseStyle);
   const setDeckExpanded = useHomeLayout((state) => state.setDeckExpanded);
   const [deckFront, setDeckFront] = useState(0);
+  // 课程卡片网格挂上时前几张错峰入场（新建、删掉课程不重播）。
+  const enterRef = useStaggerEntrance<HTMLDivElement>("courses");
   const lists = useQueries({
     queries: courses.map((course) => queries.videos(course.id)),
   });
@@ -227,7 +230,7 @@ export function LibraryOverview({
               onContinue={continueCourse}
             />
           ) : (
-            <div className="ca-course-grid">
+            <div ref={enterRef} className="ca-course-grid">
               {summaries.map(({ course, videos, watched }) => {
                 const ratio = videos.length > 0 ? watched / videos.length : 0;
                 return (

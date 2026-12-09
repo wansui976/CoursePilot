@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
 import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -354,6 +355,9 @@ export function CourseLibraryView({
   const [revealOnMount] = useState(revealVideoId);
   const revealAnchor = revealOnMount ? visibleVideos.findIndex((video) => video.id === revealOnMount) : -1;
   const libraryScrollRef = useRef<HTMLDivElement>(null);
+  // 进课程、换文件夹、切网格 / 列表时前几张卡片错峰入场。网格和列表在同一个位置上都是 div，
+  // React 会复用同一个元素只换类名，所以视图也要算进 key，否则切过去不重播。
+  const enterRef = useStaggerEntrance<HTMLDivElement>(`${selectedCourseId ?? ""}:${currentFolderId ?? ""}:${view}`);
   const revealedRef = useRef(false);
   const releaseRevealRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
@@ -1755,7 +1759,7 @@ export function CourseLibraryView({
               <EmptyState title={t("folders.empty")} description={t("folders.emptyHint")} />
             </div>
           ) : view === "list" ? (
-            <div className="ca-list" data-selecting={selecting || undefined}>
+            <div ref={enterRef} className="ca-list" data-selecting={selecting || undefined}>
               <div className="ca-list-head">
                 <span>{t("home.colName")}</span>
                 <span className="h-progress">{t("home.colProgress")}</span>
@@ -1779,6 +1783,7 @@ export function CourseLibraryView({
             </div>
           ) : (
             <div
+              ref={enterRef}
               className="ca-grid"
               data-density={gridDensity}
               data-selecting={selecting || undefined}
