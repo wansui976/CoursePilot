@@ -933,6 +933,11 @@ export const scenes = [
       await page.getByRole("tab", { name: /文稿/ }).first().click();
       await page.locator(".ca-transcript-text").first().waitFor();
       await shot();
+      // 导出菜单：有英文译文，多出三项双语，长名字要放得下。
+      await page.getByRole("button", { name: "导出" }).first().click();
+      await page.getByRole("menuitem", { name: /双语 SRT/ }).waitFor();
+      await shot("export-menu");
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "导入字幕" }).first().click();
       const menuItem = page.getByRole("menuitem", { name: "从画面读字幕" });
       if (await menuItem.isVisible().catch(() => false)) {

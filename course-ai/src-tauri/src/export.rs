@@ -3,6 +3,24 @@
 use crate::commands::transcripts::TranscriptSegment;
 use crate::error::{AppError, AppResult};
 use serde_json::Value;
+use std::collections::HashMap;
+
+/// 字幕译文：分句序号 → 这一句的译文。导出双语时每句原文下面接一行译文。
+pub type Translations = HashMap<i64, String>;
+
+/// 一句字幕的文字；有译文就在原文下面另起一行（双语字幕的常见写法，播放器上下两行显示）。
+fn cue_text(seg: &TranscriptSegment, translations: Option<&Translations>) -> String {
+    let original = strip_math_delimiters(seg.text.trim()).trim().to_string();
+    let translated = translations
+        .and_then(|map| map.get(&seg.segment_idx))
+        .map(|text| strip_math_delimiters(text.trim()).trim().to_string())
+        .filter(|text| !text.is_empty() && *text != original);
+    match translated {
+        Some(text) if original.is_empty() => text,
+        Some(text) => format!("{original}\n{text}"),
+        None => original,
+    }
+}
 
 /// 字幕里去掉 LaTeX 公式定界符（\( \) \[ \]），只留公式内容，避免反斜杠噪声。
 /// 文稿面板用 KaTeX 渲染这些定界符；字幕是纯文本，去掉定界符更干净。
@@ -22,7 +40,7 @@ fn format_time(ms: i64, sep: char) -> String {
     format!("{h:02}:{m:02}:{s:02}{sep}{millis:03}")
 }
 
-pub fn to_srt(segments: &[TranscriptSegment]) -> String {
+pub fn to_srt(segments: &[TranscriptSegment], translations: Option<&Translations>) -> String {
     let mut out = String::new();
     for (idx, seg) in segments.iter().enumerate() {
         out.push_str(&format!("{}\n", idx + 1));
@@ -31,13 +49,13 @@ pub fn to_srt(segments: &[TranscriptSegment]) -> String {
             format_time(seg.start_ms, ','),
             format_time(seg.end_ms, ',')
         ));
-        out.push_str(strip_math_delimiters(seg.text.trim()).trim());
+        out.push_str(&cue_text(seg, translations));
         out.push_str("\n\n");
     }
     out
 }
 
-pub fn to_vtt(segments: &[TranscriptSegment]) -> String {
+pub fn to_vtt(segments: &[TranscriptSegment], translations: Option<&Translations>) -> String {
     let mut out = String::from("WEBVTT\n\n");
     for seg in segments {
         out.push_str(&format!(
@@ -45,7 +63,7 @@ pub fn to_vtt(segments: &[TranscriptSegment]) -> String {
             format_time(seg.start_ms, '.'),
             format_time(seg.end_ms, '.')
         ));
-        out.push_str(strip_math_delimiters(seg.text.trim()).trim());
+        out.push_str(&cue_text(seg, translations));
         out.push_str("\n\n");
     }
     out
@@ -87,11 +105,17 @@ const PARAGRAPH_GAP_MS: i64 = 2_500;
 struct Paragraph {
     start_ms: i64,
     text: String,
+    /// 这一段各句译文接起来（导出双语时才有）。
+    translation: String,
     /// 这一段开头的章节标题（章节从这里开始）。
     chapter: Option<(i64, String)>,
 }
 
-fn paragraphs(segments: &[TranscriptSegment], chapters: &[(i64, String)]) -> Vec<Paragraph> {
+fn paragraphs(
+    segments: &[TranscriptSegment],
+    chapters: &[(i64, String)],
+    translations: Option<&Translations>,
+) -> Vec<Paragraph> {
     let mut out: Vec<Paragraph> = Vec::new();
     let mut next_chapter = 0usize;
     let mut last_end = i64::MIN;
@@ -117,11 +141,15 @@ fn paragraphs(segments: &[TranscriptSegment], chapters: &[(i64, String)]) -> Vec
             out.push(Paragraph {
                 start_ms: seg.start_ms,
                 text: String::new(),
+                translation: String::new(),
                 chapter,
             });
         }
         if let Some(current) = out.last_mut() {
             push_piece(&mut current.text, &text);
+            if let Some(translated) = translations.and_then(|map| map.get(&seg.segment_idx)) {
+                push_piece(&mut current.translation, &strip_math_delimiters(translated));
+            }
         }
         last_end = seg.end_ms;
     }
@@ -129,13 +157,15 @@ fn paragraphs(segments: &[TranscriptSegment], chapters: &[(i64, String)]) -> Vec
 }
 
 /// 文稿 Markdown：标题、按章节分小节，每段开头一个 `[mm:ss]`（在应用里粘回笔记还能点）。
+/// 双语时每段原文后面接一段译文（引用块，一眼分得出哪段是译文）。
 pub fn to_transcript_markdown(
     title: &str,
     segments: &[TranscriptSegment],
     chapters: &[(i64, String)],
+    translations: Option<&Translations>,
 ) -> String {
     let mut out = format!("# {}\n\n", title.trim());
-    for paragraph in paragraphs(segments, chapters) {
+    for paragraph in paragraphs(segments, chapters, translations) {
         if let Some((start, name)) = &paragraph.chapter {
             out.push_str(&format!("## {} [{}]\n\n", name.trim(), clock(*start)));
         }
@@ -144,15 +174,27 @@ pub fn to_transcript_markdown(
             clock(paragraph.start_ms),
             paragraph.text
         ));
+        if !paragraph.translation.is_empty() {
+            out.push_str(&format!("> {}\n\n", paragraph.translation));
+        }
     }
     out
 }
 
-/// 纯文本文稿：只有分好段的正文，没有时间、没有标记。
-pub fn to_transcript_text(segments: &[TranscriptSegment]) -> String {
-    paragraphs(segments, &[])
+/// 纯文本文稿：只有分好段的正文，没有时间、没有标记；双语时每段原文下面接译文。
+pub fn to_transcript_text(
+    segments: &[TranscriptSegment],
+    translations: Option<&Translations>,
+) -> String {
+    paragraphs(segments, &[], translations)
         .into_iter()
-        .map(|paragraph| paragraph.text)
+        .map(|paragraph| {
+            if paragraph.translation.is_empty() {
+                paragraph.text
+            } else {
+                format!("{}\n{}", paragraph.text, paragraph.translation)
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n\n")
         + "\n"
@@ -256,24 +298,27 @@ mod tests {
 
     #[test]
     fn srt_has_index_and_arrow() {
-        let srt = to_srt(&[seg(0, 1500, " hello "), seg(1500, 3000, "world")]);
+        let srt = to_srt(&[seg(0, 1500, " hello "), seg(1500, 3000, "world")], None);
         assert!(srt.starts_with("1\n00:00:00,000 --> 00:00:01,500\nhello\n\n2\n"));
         assert!(srt.contains("00:00:01,500 --> 00:00:03,000\nworld"));
     }
 
     #[test]
     fn vtt_starts_with_header_and_dot_time() {
-        let vtt = to_vtt(&[seg(0, 1500, "hi")]);
+        let vtt = to_vtt(&[seg(0, 1500, "hi")], None);
         assert!(vtt.starts_with("WEBVTT\n\n"));
         assert!(vtt.contains("00:00:00.000 --> 00:00:01.500\nhi"));
     }
 
     #[test]
     fn subtitles_strip_latex_delimiters() {
-        let srt = to_srt(&[seg(0, 1000, r"速度公式 \(\sqrt{1-v^2/c^2}\) 很重要")]);
+        let srt = to_srt(
+            &[seg(0, 1000, r"速度公式 \(\sqrt{1-v^2/c^2}\) 很重要")],
+            None,
+        );
         assert!(srt.contains(r"速度公式 \sqrt{1-v^2/c^2} 很重要"));
         assert!(!srt.contains(r"\("));
-        let vtt = to_vtt(&[seg(0, 1000, r"行间 \[E=mc^2\] 结束")]);
+        let vtt = to_vtt(&[seg(0, 1000, r"行间 \[E=mc^2\] 结束")], None);
         assert!(vtt.contains("行间 E=mc^2 结束"));
     }
 
@@ -317,7 +362,7 @@ mod tests {
             seg(66_100, 67_000, "matters."),
         ];
         let chapters = vec![(0, "开场".to_string()), (65_000, "学习率".to_string())];
-        let md = to_transcript_markdown("01 梯度下降", &segments, &chapters);
+        let md = to_transcript_markdown("01 梯度下降", &segments, &chapters, None);
         assert_eq!(
             md,
             "# 01 梯度下降\n\n## 开场 [00:00]\n\n[00:00] 大家好。今天讲梯度下降。\n\n\
@@ -331,11 +376,65 @@ mod tests {
         for i in 0..10 {
             segments.push(seg(i * 10_000, i * 10_000 + 9_000, "一句话"));
         }
-        let text = to_transcript_text(&segments);
+        let text = to_transcript_text(&segments, None);
         assert!(!text.contains('['));
         // 60 秒一段：10 句话分成两段。
         assert_eq!(text.matches("\n\n").count(), 1);
         assert!(text.ends_with('\n'));
+    }
+
+    fn idx(segment_idx: i64, start_ms: i64, end_ms: i64, text: &str) -> TranscriptSegment {
+        TranscriptSegment {
+            segment_idx,
+            ..seg(start_ms, end_ms, text)
+        }
+    }
+
+    #[test]
+    fn bilingual_subtitles_put_the_translation_under_each_line() {
+        let segments = vec![
+            idx(0, 0, 1_500, "Learning rate matters."),
+            idx(1, 1_500, 3_000, "Let's see why."),
+            idx(2, 3_000, 4_000, "OK"),
+        ];
+        let translations: Translations = [
+            (0, "学习率很重要。".to_string()),
+            (1, "  ".to_string()),
+            (2, "OK".to_string()),
+        ]
+        .into_iter()
+        .collect();
+        let srt = to_srt(&segments, Some(&translations));
+        assert!(srt.contains("00:00:01,500\nLearning rate matters.\n学习率很重要。\n\n2\n"));
+        // 空译文、和原文一样的译文都不重复写一行。
+        assert!(srt.contains("00:00:03,000\nLet's see why.\n\n3\n"));
+        assert!(srt.ends_with("00:00:04,000\nOK\n\n"));
+        let vtt = to_vtt(&segments, Some(&translations));
+        assert!(vtt.contains("00:00:01.500\nLearning rate matters.\n学习率很重要。\n\n"));
+    }
+
+    #[test]
+    fn bilingual_transcript_follows_each_paragraph_with_its_translation() {
+        let segments = vec![
+            idx(0, 0, 1_000, "Welcome."),
+            idx(1, 1_200, 2_000, "Today: gradients."),
+            idx(2, 9_000, 10_000, "No translation here."),
+        ];
+        let translations: Translations =
+            [(0, "欢迎。".to_string()), (1, "今天讲梯度。".to_string())]
+                .into_iter()
+                .collect();
+        let md = to_transcript_markdown("L1", &segments, &[], Some(&translations));
+        assert_eq!(
+            md,
+            "# L1\n\n[00:00] Welcome. Today: gradients.\n\n> 欢迎。今天讲梯度。\n\n\
+             [00:09] No translation here.\n\n"
+        );
+        let text = to_transcript_text(&segments, Some(&translations));
+        assert_eq!(
+            text,
+            "Welcome. Today: gradients.\n欢迎。今天讲梯度。\n\nNo translation here.\n"
+        );
     }
 
     #[test]

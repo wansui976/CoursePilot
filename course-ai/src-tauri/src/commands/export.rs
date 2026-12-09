@@ -2,7 +2,9 @@ use crate::commands::courses::AppState;
 use crate::commands::transcripts::list_segments;
 use crate::commands::videos::Video;
 use crate::error::{AppError, AppResult};
-use crate::export::{quiz_to_anki, to_srt, to_transcript_markdown, to_transcript_text, to_vtt};
+use crate::export::{
+    quiz_to_anki, to_srt, to_transcript_markdown, to_transcript_text, to_vtt, Translations,
+};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use tauri::Manager as _;
@@ -42,21 +44,44 @@ fn export_dir(video: &Video, app: &tauri::AppHandle) -> AppResult<PathBuf> {
 }
 
 /// 导出字幕 / 文稿到应用导出目录，返回落地文件路径。format = "srt" | "vtt" | "md" | "txt"。
+/// 给了 `lang` 就导出双语：每句（文稿是每段）原文下面接这种语言的译文，
+/// 只用原文还和当前字幕一致的译文。
 #[tauri::command]
 pub async fn cmd_export_subtitles(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     format: String,
+    lang: Option<String>,
 ) -> AppResult<String> {
     let segments = list_segments(&state.db, &video_id).await?;
     if segments.is_empty() {
         return Err(AppError::NotFound("no transcript to export".into()));
     }
+    let lang = lang.filter(|lang| !lang.trim().is_empty());
+    let translations = match lang.as_deref() {
+        Some(lang) => {
+            if crate::pipeline::translate::language_name(lang).is_none() {
+                return Err(AppError::Other(format!("unsupported language {lang}")));
+            }
+            let rows = crate::pipeline::translate::current_translations(&state.db, &video_id, lang)
+                .await?;
+            if rows.is_empty() {
+                return Err(AppError::NotFound("no translation to export".into()));
+            }
+            Some(
+                rows.into_iter()
+                    .map(|row| (row.segment_idx, row.text))
+                    .collect::<Translations>(),
+            )
+        }
+        None => None,
+    };
+    let translations = translations.as_ref();
     let video = load_video(&state, &video_id).await?;
     let content = match format.as_str() {
-        "srt" => to_srt(&segments),
-        "vtt" => to_vtt(&segments),
+        "srt" => to_srt(&segments, translations),
+        "vtt" => to_vtt(&segments, translations),
         // 文稿：md 按章节分小节、每段带时间；txt 只有分好段的正文。
         "md" => {
             let chapters: Vec<(i64, String)> = sqlx::query_as(
@@ -69,20 +94,29 @@ pub async fn cmd_export_subtitles(
                 &crate::export::display_title(&video.title),
                 &segments,
                 &chapters,
+                translations,
             )
         }
-        "txt" => to_transcript_text(&segments),
+        "txt" => to_transcript_text(&segments, translations),
         other => return Err(AppError::Other(format!("unknown subtitle format {other}"))),
     };
     let dir = export_dir(&video, &app)?;
-    let file_name = match format.as_str() {
-        "md" => "transcript.md".to_string(),
-        "txt" => "transcript.txt".to_string(),
-        _ => format!("subtitles.{format}"),
-    };
+    let file_name = subtitle_file_name(&format, lang.as_deref());
     let path = dir.join(file_name);
     std::fs::write(&path, content)?;
     Ok(path.to_string_lossy().to_string())
+}
+
+/// 双语的另起名字（`subtitles.bilingual-zh.srt`），不覆盖只有原文的那份。
+fn subtitle_file_name(format: &str, lang: Option<&str>) -> String {
+    let stem = match format {
+        "md" | "txt" => "transcript",
+        _ => "subtitles",
+    };
+    match lang {
+        Some(lang) => format!("{stem}.bilingual-{lang}.{format}"),
+        None => format!("{stem}.{format}"),
+    }
 }
 
 /// 导出笔记 Markdown，返回落地文件路径。
@@ -517,6 +551,20 @@ mod tests {
         assert_eq!(share_image_name("../../etc/passwd"), "_.._etc_passwd.png");
         assert_eq!(share_image_name("a:b?.png"), "a_b_.png");
         assert_eq!(share_image_name("  "), "share.png");
+    }
+
+    #[test]
+    fn bilingual_exports_get_their_own_file_names() {
+        assert_eq!(subtitle_file_name("srt", None), "subtitles.srt");
+        assert_eq!(subtitle_file_name("md", None), "transcript.md");
+        assert_eq!(
+            subtitle_file_name("vtt", Some("zh")),
+            "subtitles.bilingual-zh.vtt"
+        );
+        assert_eq!(
+            subtitle_file_name("txt", Some("en")),
+            "transcript.bilingual-en.txt"
+        );
     }
 
     #[test]

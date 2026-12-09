@@ -1108,6 +1108,14 @@ export function TranscriptPanel({
                 { label: t("transcript.vttExport"), run: () => ipc.export.subtitles(videoId, "vtt"), mime: "text/vtt", saveAs: "subtitles.vtt" },
                 { label: t("transcript.mdExport"), run: () => ipc.export.subtitles(videoId, "md"), mime: "text/markdown", saveAs: "transcript.md" },
                 { label: t("transcript.txtExport"), run: () => ipc.export.subtitles(videoId, "txt"), mime: "text/plain", saveAs: "transcript.txt" },
+                // 有译文才给双语：每句原文下面接一行译文，对照着看。
+                ...(translationByIdx.size > 0
+                  ? [
+                      { label: t("transcript.srtBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "srt", translationLang), mime: "application/x-subrip", saveAs: `subtitles.bilingual-${translationLang}.srt` },
+                      { label: t("transcript.vttBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "vtt", translationLang), mime: "text/vtt", saveAs: `subtitles.bilingual-${translationLang}.vtt` },
+                      { label: t("transcript.mdBilingualExport", { lang: translateLangLabel }), run: () => ipc.export.subtitles(videoId, "md", translationLang), mime: "text/markdown", saveAs: `transcript.bilingual-${translationLang}.md` },
+                    ]
+                  : []),
               ]}
             />
           </div>

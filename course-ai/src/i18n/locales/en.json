@@ -827,6 +827,9 @@
     "saveToObsidianFailed": "Couldn't save to Obsidian: {{error}}",
     "mdExport": "Transcript Markdown (chapters, timestamps)",
     "txtExport": "Transcript plain text",
+    "srtBilingualExport": "Bilingual SRT (original + {{lang}})",
+    "vttBilingualExport": "Bilingual VTT (original + {{lang}})",
+    "mdBilingualExport": "Bilingual transcript Markdown (original + {{lang}})",
     "loopSelection": "Loop this",
     "loopSelectionHint": "Replay the selected lines over and over; clear it in playback settings"
   },

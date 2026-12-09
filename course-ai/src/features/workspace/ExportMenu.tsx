@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -96,6 +96,16 @@ export function ExportMenu({
     setActiveIndex(0);
     window.requestAnimationFrame(() => itemRefs.current[0]?.focus());
   }, [open]);
+
+  // 菜单宽度跟着最长的条目走（双语导出的名字带语言），最窄 12rem、最宽不出屏幕；
+  // 条目多、屏幕矮（手机横屏）时不伸出屏幕：按弹出方向量出剩下的高度，超了就在菜单里滚。
+  const [roomPx, setRoomPx] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setRoomPx(placement === "up" ? rect.top - 12 : window.innerHeight - rect.bottom - 12);
+  }, [open, placement]);
 
   useEffect(() => {
     if (busy || !pendingFocusRef.current) return;
@@ -271,7 +281,14 @@ export function ExportMenu({
             role="menu"
             aria-label={t("export.exportButton")}
             onKeyDown={onMenuKeyDown}
-            className={`ca-menu absolute right-0 z-20 w-48 ${popClass}`}
+            className={`ca-menu absolute right-0 z-20 w-max min-w-48 max-w-[min(20rem,calc(100vw-24px))] overflow-y-auto overscroll-contain ${popClass}`}
+            style={
+              roomPx === null
+                ? undefined
+                : {
+                    maxHeight: `max(132px, calc(${Math.round(roomPx)}px - var(${up ? "--safe-top" : "--safe-bottom"}, 0px)))`,
+                  }
+            }
           >
             {items.map((item, index) => (
               <div key={item.label} className="flex items-center">

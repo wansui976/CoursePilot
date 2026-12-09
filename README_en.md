@@ -271,7 +271,7 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 - **Formulas** — slide OCR (DeepSeek vision), notes, summaries and quizzes write formulas as LaTeX, rendered with KaTeX.
 - **Handouts** — each slide with the key points said during it (transcript excerpts without an LLM), grouped by chapter, one click from PDF.
 - **Share images** — notes, mind maps and weekly study reports with the course and lecture title.
-- **Export** — subtitles (SRT / VTT), notes, mind maps, and quizzes.
+- **Export** — subtitles (SRT / VTT), notes, mind maps, and quizzes; translated subtitles and transcripts can also be exported bilingual, each line with its translation underneath.
 
 ### Notes & reading
 
@@ -492,6 +492,8 @@ In **Settings → Slides / OCR**, choose "DeepSeek Vision (AI)" and fill in the 
 - **Does Q&A need embeddings?** No. Q&A selects relevant transcript passages and sends them to the LLM, and transcript search is local keyword matching, so there's nothing extra to configure.
 - **Can Alibaba OCR and DashScope ASR share credentials?** No. OCR uses an AccessKey ID/Secret, while DashScope uses an API key; API keys are also region-specific.
 - **DashScope says "no speech detected"?** The endpoint and key are fine; the audio simply has no human speech (music-only, silent, or a broken track). Use built-in subtitles or local recognition for those.
+- **"Endpoint not found" (HTTP 404) when connecting a model?** The base URL normally ends at `/v1`. A full endpoint pasted in (`…/v1/chat/completions`, `…/models`) is cut back automatically, and so is Gemini's OpenAI-compatible `/v1beta/openai`; if it still fails, check the model name.
+- **"Request too large" (HTTP 413)?** The provider or a proxy in between caps the size of a single request. Send fewer images, or use a provider with a higher limit.
 - **AI stopped working after restoring a backup?** API keys live in the system keychain, not in backups, so re-enter them after restoring.
 
 ## 🤝 Contributing & support

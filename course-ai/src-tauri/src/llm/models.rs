@@ -477,12 +477,7 @@ async fn fetch_gemini(
     profile: &LlmProfile,
     key: Option<&str>,
 ) -> AppResult<Vec<Provided>> {
-    let base = base(profile, "https://generativelanguage.googleapis.com");
-    let base = if base.ends_with("/v1beta") || base.ends_with("/v1") {
-        base
-    } else {
-        format!("{base}/v1beta")
-    };
+    let base = crate::llm::gemini::api_base(&profile.base_url);
     let url = resolve_endpoint(&base, path_override(profile).as_deref(), || {
         format!("{base}/models?pageSize=1000")
     });

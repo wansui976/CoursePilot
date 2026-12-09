@@ -383,9 +383,15 @@ export const clips = {
 };
 
 export const exporting = {
-  /** 字幕（srt / vtt）或文稿（md：按章节分节、每段带时间；txt：纯正文）。 */
-  subtitles: (videoId: string, format: "srt" | "vtt" | "md" | "txt"): Promise<string> =>
-    invoke("cmd_export_subtitles", { videoId, format }),
+  /**
+   * 字幕（srt / vtt）或文稿（md：按章节分节、每段带时间；txt：纯正文）。
+   * 给了 `lang` 导出双语：每句（文稿每段）原文下面接这种语言的译文。
+   */
+  subtitles: (
+    videoId: string,
+    format: "srt" | "vtt" | "md" | "txt",
+    lang?: string,
+  ): Promise<string> => invoke("cmd_export_subtitles", { videoId, format, lang: lang ?? null }),
   notes: (videoId: string, contentMarkdown?: string): Promise<string> =>
     invoke("cmd_export_notes", { videoId, contentMarkdown }),
   /** 笔记讲义：A4 打印页，留装订线、打孔。`open` 时桌面端用浏览器打开并弹出打印框。 */

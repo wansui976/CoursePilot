@@ -151,6 +151,32 @@ describe("TranscriptPanel", () => {
     expect(mockIpc.transcripts.list).toHaveBeenCalledTimes(2);
   });
 
+  it("没有译文时导出菜单只有原文的四种", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    renderTranscriptPanel("plain-export");
+
+    fireEvent.click(await screen.findByRole("button", { name: "导出" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(4);
+    expect(screen.queryByRole("menuitem", { name: /双语/ })).not.toBeInTheDocument();
+  });
+
+  it("有译文时导出菜单多出双语字幕和双语文稿，导出时带上译文语言", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    mockIpc.translation.list.mockResolvedValue([{ segment_idx: 0, text: "Sentence one" }]);
+    mockIpc.export.subtitles.mockResolvedValue("/exports/video-1/subtitles.bilingual-en.srt");
+    renderTranscriptPanel("bilingual-export");
+
+    fireEvent.click(await screen.findByRole("button", { name: "导出" }));
+    const bilingual = await screen.findByRole("menuitem", { name: "双语 SRT 字幕（原文 + English）" });
+    expect(screen.getAllByRole("menuitem")).toHaveLength(7);
+    expect(screen.getByRole("menuitem", { name: /双语文稿 Markdown/ })).toBeInTheDocument();
+    fireEvent.click(bilingual);
+
+    await waitFor(() =>
+      expect(mockIpc.export.subtitles).toHaveBeenCalledWith("video-1", "srt", "en"),
+    );
+  });
+
   it("shows a distinct empty state after an empty transcript loads", async () => {
     mockIpc.transcripts.list.mockResolvedValue([]);
 
