@@ -425,13 +425,16 @@ html[data-vt-nav="close"]::view-transition-new(root) {
 /* ===================== 卡片网格 / 列表的错峰入场 =====================
    进课程、进文件夹、切网格/列表时，卡片按顺序一张接一张浮上来（每张晚 28ms）。
    几个要点：
+   - 哪些元素播、各晚多少由 lib/useStaggerEntrance 在容器挂上时写到元素自己身上
+     （data-ca-enter + --ca-enter-delay），播完摘掉。不用 :nth-child(k) 写延迟：父元素的
+     子元素一被 :nth-child 匹配过，往中间插 / 删一张，后面所有兄弟连同整棵子树都要重算样式、
+     重建排版对象，几百讲的课分批补卡时每批白花 10ms 上下（styles/listSelectors.test.ts 会查）。
    - 只有前 16 个播：一屏之外的卡片反正看不见，几百张同时提层反而掉帧；第 17 个起直接出现。
-   - 骨架屏（role="status"）不播，否则「骨架错峰一遍、真卡片再错峰一遍」。
+   - 骨架屏（role="status"）不挂这个 ref，否则「骨架错峰一遍、真卡片再错峰一遍」。
    - 动的是网格的直接子元素（拖拽排序的外壳）。dnd-kit 的位移写在它的行内 transform 上，
      动画期间会被盖住，但入场只有零点几秒，且 backwards 结束后不留 transform。
    - 从工作台返回时封面还在做共享元素过渡：过渡组每帧跟随新元素的实时位置，
-     卡片自己上浮不会让封面落点错位（已在 Chromium 与 WebKit 实测）。
-   - 调换顺序会改 nth-child，从而改已播完动画的 delay——早已结束的动画不受影响。 */
+     卡片自己上浮不会让封面落点错位（已在 Chromium 与 WebKit 实测）。 */
 @keyframes ca-stagger-in {
   from {
     opacity: 0;
@@ -443,25 +446,10 @@ html[data-vt-nav="close"]::view-transition-new(root) {
   }
 }
 
-/* 延迟规则的选择器必须与上面那条等权重（都带 :not(.ca-list-head)）并排在它后面：
-   animation 简写会把 delay 重置成 0，权重低一档就全体同时入场。 */
+/* animation 简写会把 delay 重置成 0：延迟写在同一条规则里、简写之后。 */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(-n + 16):not(.ca-list-head) {
+  :is(.ca-grid, .ca-course-grid, .ca-list) > [data-ca-enter] {
     animation: ca-stagger-in 0.34s var(--ease-out) backwards;
+    animation-delay: var(--ca-enter-delay, 0ms);
   }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(2):not(.ca-list-head) { animation-delay: 28ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(3):not(.ca-list-head) { animation-delay: 56ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(4):not(.ca-list-head) { animation-delay: 84ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(5):not(.ca-list-head) { animation-delay: 112ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(6):not(.ca-list-head) { animation-delay: 140ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(7):not(.ca-list-head) { animation-delay: 168ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(8):not(.ca-list-head) { animation-delay: 196ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(9):not(.ca-list-head) { animation-delay: 224ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(10):not(.ca-list-head) { animation-delay: 252ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(11):not(.ca-list-head) { animation-delay: 280ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(12):not(.ca-list-head) { animation-delay: 308ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(13):not(.ca-list-head) { animation-delay: 336ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(14):not(.ca-list-head) { animation-delay: 364ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(15):not(.ca-list-head) { animation-delay: 392ms; }
-  :is(.ca-grid, .ca-course-grid, .ca-list):not([role="status"]) > :nth-child(16):not(.ca-list-head) { animation-delay: 420ms; }
 }
