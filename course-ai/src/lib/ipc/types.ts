@@ -794,9 +794,21 @@ export interface FeynmanEvidence {
   at: number;
 }
 
-/** 暂停即板书：两到四行板书，以及读了哪一段字幕。 */
+/** 暂停即板书：两到四行板书、每行老师会怎么念（公式念成话），以及读了哪一段字幕。 */
 export interface BoardNote {
   lines: string[];
+  /** 和 lines 一一对应；老后端没有这一项。 */
+  speech?: string[];
+  start_ms: number;
+  end_ms: number;
+}
+
+/** 课堂讨论里谁在说：老师、同学甲（提问）、同学乙（说出常见的想错处）。 */
+export type BoardSpeaker = "teacher" | "asker" | "doubter";
+
+/** 暂停时「听同学讨论」：四到六句，最后是老师的小结。 */
+export interface BoardDiscussion {
+  turns: { speaker: BoardSpeaker; text: string; say: string }[];
   start_ms: number;
   end_ms: number;
 }

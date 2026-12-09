@@ -26,6 +26,30 @@ export function installMockIpc({ theme, safeArea }) {
       { id: "s2", name: "考前速记", instruction: "整理成考前速记清单：只留必须记住的定义、公式和结论，每条一行。", created_at: 2, updated_at: 2 },
     ];
   }
+  // 系统语音：无头浏览器没有声音，装一个只有一个中文声音、从不念完的假引擎，
+  // 「讲一遍」按钮才会出现，点了停在第一句，截图里能看到那一行被标出来。
+  try {
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        getVoices: () => [{ lang: "zh-CN", name: "婷婷", localService: true, default: true, voiceURI: "tingting" }],
+        speak: () => {},
+        cancel: () => {},
+        pause: () => {},
+        resume: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    // 真的 SpeechSynthesisUtterance 不收假声音对象，一并换掉。
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+  } catch {
+    // 改不了就照真实情况：没有声音时不放朗读按钮
+  }
   // 模拟真机安全区：iOS 上页面读 env()（浏览器里恒为 0），直接写 --native-inset-*；
   // Android 上页面会经 system_bar_insets 重取一遍，下面的 handler 返回同一组值。
   if (safeArea) {
@@ -1019,6 +1043,18 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_screenshots: () => [],
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
+      speech: ["随机梯度下降每一步只拿一小批数据来估计梯度", "w 减去学习率乘这一小批上的梯度", "用一点噪声换来速度，噪声还能帮着跳出浅坑"],
+      start_ms: Math.max(0, atMs - 75_000),
+      end_ms: atMs + 8_000,
+    }),
+    cmd_board_discussion: ({ atMs }) => ({
+      turns: [
+        { speaker: "asker", text: "为什么不每次都用全部数据算梯度？", say: "为什么不每次都用全部数据算梯度" },
+        { speaker: "teacher", text: "数据太多时一步要算很久，小批量一步快得多。", say: "数据太多时一步要算很久，小批量一步快得多" },
+        { speaker: "doubter", text: "那小批量算出来的梯度就是错的吧？", say: "那小批量算出来的梯度就是错的吧" },
+        { speaker: "teacher", text: "不是错，是带噪声的估计：平均下来方向和 $\\nabla L$ 一致。", say: "不是错，是带噪声的估计，平均下来方向和整体梯度一致" },
+        { speaker: "teacher", text: "所以随机梯度下降是用一点噪声换速度。", say: "所以随机梯度下降是用一点噪声换速度" },
+      ],
       start_ms: Math.max(0, atMs - 75_000),
       end_ms: atMs + 8_000,
     }),

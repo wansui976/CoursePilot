@@ -23,6 +23,7 @@ import type {
 } from "../types";
 import type {
   AiPromptTemplate,
+  BoardDiscussion,
   BoardNote,
   NoteVersion,
   SavedNoteImage,
@@ -212,6 +213,9 @@ export const ai = {
   /** 暂停即板书：AI 读停点前后的字幕写 2–4 行板书（只读，不写库）。 */
   boardNote: (videoId: string, atMs: number): Promise<BoardNote> =>
     invoke("cmd_board_note", { videoId, atMs }),
+  /** 暂停时听老师和两个同学就这一段讨论几句（只读，不写库）。 */
+  boardDiscussion: (videoId: string, atMs: number): Promise<BoardDiscussion> =>
+    invoke("cmd_board_discussion", { videoId, atMs }),
   eraseNoteAnnotation: (videoId: string, id: string): Promise<void> =>
     invoke("cmd_erase_note_annotation", { videoId, id }),
   // 笔记的历史版本（本机留底 + 每日启动快照），新的在前；只读，恢复由前端装回编辑器。

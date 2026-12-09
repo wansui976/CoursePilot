@@ -42,7 +42,7 @@ use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
-use crate::commands::board_note::cmd_board_note;
+use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
@@ -713,6 +713,7 @@ pub fn run() {
             cmd_note_annotations,
             cmd_annotate_notes,
             cmd_board_note,
+            cmd_board_discussion,
             cmd_erase_note_annotation,
             cmd_weather_now,
             cmd_weather_find_place,

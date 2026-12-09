@@ -3494,9 +3494,12 @@ button[data-tour="assistant"][data-tucked] {
   top: 14px;
   right: 14px;
   z-index: 12;
+  /* 只让板书 / 讨论那一段滚，底下「讲一遍」「回到板书」那行一直看得见。 */
+  display: flex;
+  flex-direction: column;
   width: min(340px, 48%);
   max-height: calc(100% - 96px);
-  overflow-y: auto;
+  overflow: hidden;
   padding: 16px 20px 22px;
   border-radius: var(--r-sm);
   background: var(--board);
@@ -3519,9 +3522,12 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 .ca-pause-board-lines {
-  margin: 0;
-  /* 右上角让开关闭按钮。 */
-  padding: 0 18px 0 0;
+  /* 黑板再矮也至少露两行，剩下的在里面滚。 */
+  min-height: 2.9em;
+  overflow-y: auto;
+  /* 右上角让开关闭按钮；左边留出念到那行的粉笔灰往外探的 6px，滚动容器不裁掉它。 */
+  margin: 0 0 0 -6px;
+  padding: 0 18px 0 6px;
   list-style: none;
   font-size: 17px;
   line-height: 1.6;
@@ -3563,6 +3569,127 @@ button[data-tour="assistant"][data-tucked] {
   cursor: pointer;
 }
 
+/* 念到哪行，哪行底下浮一层粉笔灰（像老师指着那一行讲）。不用主题色和荧光黄：这是老师的黑板。 */
+.ca-pause-board-lines li,
+.ca-pause-board-talk li {
+  margin-inline: -6px;
+  padding-inline: 6px;
+  border-radius: var(--r-xs);
+  transition: background-color 0.2s var(--ease-out);
+}
+
+.ca-pause-board-lines li[data-speaking],
+.ca-pause-board-talk li[data-speaking] {
+  background: color-mix(in srgb, var(--chalk) 13%, transparent);
+}
+
+/* 黑板底下一行：左边读了哪段，右边「讲一遍」「听同学讨论」。窄了就换行，操作靠右。 */
+.ca-pause-board-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 14px;
+  margin-top: 8px;
+}
+
+.ca-pause-board-foot .ca-pause-board-range {
+  margin: 0;
+}
+
+.ca-pause-board-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  margin-left: auto;
+}
+
+/* 点按区靠自身高度撑到 28px，不用 .ca-hit-expand：那个往外扩 12px，两个按钮挨着会互相盖住。 */
+.ca-pause-board-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--chalk) 78%, transparent);
+  font-family: var(--font-app);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ca-pause-board-action:hover,
+.ca-pause-board-action[aria-pressed="true"] {
+  color: var(--chalk);
+}
+
+.ca-pause-board-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+/* 课堂讨论：每句前面一小行写谁说的；老师的话粉笔写得实一些，同学的淡一点。 */
+.ca-pause-board-title {
+  flex: none;
+  margin: 0 0 8px;
+  padding-right: 18px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--chalk) 60%, transparent);
+}
+
+/* 讨论比板书长：画面里的黑板放宽一些，少折行、少滚。手机上本来就横满屏幕。 */
+.ca-pause-board[data-view="discussion"] {
+  width: min(420px, 58%);
+}
+
+/* 谁说的那一列所有句子共用（subgrid），「老师」「同学甲」后面的话左边对齐；
+   不支持 subgrid 的老 WebView 退成固定宽。 */
+.ca-pause-board-talk {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 8px;
+  min-height: 2.9em;
+  overflow-y: auto;
+  margin: 0 0 0 -6px;
+  padding: 0 18px 0 6px;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.ca-pause-board-talk li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  animation: ca-chalk-write 0.55s var(--ease-out) both;
+}
+
+@supports not (grid-template-columns: subgrid) {
+  .ca-pause-board-talk li {
+    grid-template-columns: 3.6em minmax(0, 1fr);
+    column-gap: 10px;
+  }
+}
+
+.ca-pause-board-who {
+  font-family: var(--font-app);
+  font-size: 12px;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--chalk) 58%, transparent);
+}
+
+.ca-pause-board-talk li:not([data-speaker="teacher"]) .ca-pause-board-said {
+  color: color-mix(in srgb, var(--chalk) 84%, transparent);
+}
+
 .ca-pause-board-close {
   position: absolute;
   top: 8px;
@@ -3585,14 +3712,16 @@ button[data-tour="assistant"][data-tucked] {
 @media (prefers-reduced-motion: reduce) {
   .ca-pause-board,
   .ca-pause-board-btn,
-  .ca-pause-board-lines li {
+  .ca-pause-board-lines li,
+  .ca-pause-board-talk li {
     animation: none;
   }
 }
 
 /* 手机上画面太矮放不下：小黑板改成从屏幕底部升起，横在学习面板上面，不挤在画面里。 */
 @media (max-width: 640px) {
-  .ca-pause-board {
+  .ca-pause-board,
+  .ca-pause-board[data-view="discussion"] {
     position: fixed;
     top: auto;
     left: calc(var(--safe-left, 0px) + 12px);
@@ -3622,9 +3751,16 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 横屏手机：画面矮，黑板放宽、字小一号，少折行，尽量不用滚。 */
 @media (max-height: 500px) and (min-width: 641px) {
-  .ca-pause-board {
+  .ca-pause-board,
+  .ca-pause-board[data-view="discussion"] {
     width: min(440px, 64%);
+    max-height: calc(100% - 28px);
     padding: 12px 16px 16px;
+  }
+
+  /* 太矮：讨论不写「课堂讨论」这行标题（黑板的名字里已经有了），把地方留给对话。 */
+  .ca-pause-board-title {
+    display: none;
   }
 
   .ca-pause-board-lines {
@@ -3634,6 +3770,15 @@ button[data-tour="assistant"][data-tucked] {
 
   .ca-pause-board-lines li + li {
     margin-top: 2px;
+  }
+
+  .ca-pause-board-talk {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .ca-pause-board-talk {
+    row-gap: 4px;
   }
 }
 

@@ -118,6 +118,19 @@
     "boardNoteFailed": "Couldn't write it: {{error}}",
     "boardNoteRetry": "Try again",
     "boardNoteEmpty": "Nothing here worth writing down.",
+    "boardNoteSpeak": "Read aloud",
+    "boardNoteStop": "Stop",
+    "boardDiscuss": "Hear a discussion",
+    "boardDiscussTitle": "Class discussion",
+    "boardDiscussWriting": "Setting up the discussion…",
+    "boardDiscussFailed": "Couldn't write it: {{error}}",
+    "boardDiscussEmpty": "This part is too short for a discussion.",
+    "boardBack": "Back to the board",
+    "boardSpeaker": {
+      "teacher": "Teacher",
+      "asker": "Student A",
+      "doubter": "Student B"
+    },
     "clipHover": "Clip",
     "play": "Play",
     "pause": "Pause",
@@ -3210,6 +3223,8 @@
       "history_digest": "Chat summary",
       "handout": "Handout",
       "assistant": "AI assistant",
+      "board_note": "Board notes",
+      "board_discussion": "Class discussion",
       "other": "Other"
     }
   },

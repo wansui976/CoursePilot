@@ -118,6 +118,19 @@
     "boardNoteFailed": "没写出来：{{error}}",
     "boardNoteRetry": "再写一次",
     "boardNoteEmpty": "这一段没有要记的。",
+    "boardNoteSpeak": "讲一遍",
+    "boardNoteStop": "停下",
+    "boardDiscuss": "听同学讨论",
+    "boardDiscussTitle": "课堂讨论",
+    "boardDiscussWriting": "正在组织讨论…",
+    "boardDiscussFailed": "没编出来：{{error}}",
+    "boardDiscussEmpty": "这一段太短，编不出讨论。",
+    "boardBack": "回到板书",
+    "boardSpeaker": {
+      "teacher": "老师",
+      "asker": "同学甲",
+      "doubter": "同学乙"
+    },
     "clipHover": "摘录",
     "play": "播放",
     "pause": "暂停",
@@ -3184,6 +3197,8 @@
       "history_digest": "对话摘要",
       "handout": "讲义",
       "assistant": "AI 助手",
+      "board_note": "板书",
+      "board_discussion": "课堂讨论",
       "other": "其他"
     }
   },
