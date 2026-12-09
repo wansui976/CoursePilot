@@ -36,6 +36,8 @@ pub struct ApplyReport {
     pub invalid: usize,
     /// 本次新记录的冲突条数（笔记败方、指纹分歧）。
     pub conflicts: usize,
+    /// 两台设备都改过、自动合在一起的笔记篇数。
+    pub merged: usize,
 }
 
 enum Outcome {
@@ -923,27 +925,59 @@ async fn save_note(
             .map(|value| value.to_string())
             .unwrap_or_default();
         let local_hash = sha256_hex(local_payload.as_bytes());
-        let basis: Option<String> = sqlx::query_scalar(
-            "SELECT content_hash FROM sync_apply_basis WHERE record_type='Note' AND record_id=?",
+        let basis: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT content_hash, content FROM sync_apply_basis WHERE record_type='Note' AND record_id=?",
         )
         .bind(&envelope.record_id)
         .fetch_optional(&mut **tx)
-        .await?
-        .flatten();
-        let same_content = local_json == content_json && local_md == content_md;
-        let diverged = basis.as_deref() != Some(local_hash.as_str());
-        if diverged
-            && !same_content
-            && record_conflict(
-                tx,
-                "Note",
-                &envelope.record_id,
-                &local_payload,
-                &envelope.payload.to_string(),
-            )
-            .await?
-        {
-            report.conflicts += 1;
+        .await?;
+        let (basis_hash, basis_content) = basis.unwrap_or_default();
+        let same_content = (local_json == content_json && local_md == content_md)
+            || same_document(local_json.as_deref(), content_json.as_deref());
+        let diverged = basis_hash.as_deref() != Some(local_hash.as_str());
+        let remote_payload = envelope.payload.to_string();
+        // 远端就是上次一致的那份：不是并发，只是本地后来又改了（全序更晚的远端不会这样）。
+        let remote_diverged =
+            basis_hash.as_deref() != Some(sha256_hex(remote_payload.as_bytes()).as_str());
+        if diverged && !same_content && remote_diverged {
+            // 两边都改过：只在收到较晚那份的设备上合（另一台照旧跳过、等合好的那份过来），
+            // 免得两台设备各合一份再互相合下去。
+            let local = NoteSide {
+                json: local_json.as_deref(),
+                md: local_md.as_deref(),
+                ai: local_ai,
+                stamp: local_stamp,
+            };
+            let remote = NoteSide {
+                json: content_json.as_deref(),
+                md: content_md.as_deref(),
+                ai: remote_ai,
+                stamp: remote_stamp,
+            };
+            match merge_concurrent_note(tx, envelope, basis_content.as_deref(), &local, &remote)
+                .await?
+            {
+                NoteMerge::Merged => {
+                    report.merged += 1;
+                    update_note_basis(tx, envelope).await?;
+                    return Ok(Outcome::Applied);
+                }
+                // 远端那份已经包含本地的改动：直接取，不算冲突。
+                NoteMerge::TheirsContainsOurs => report.merged += 1,
+                NoteMerge::Unavailable => {
+                    if record_conflict(
+                        tx,
+                        "Note",
+                        &envelope.record_id,
+                        &local_payload,
+                        &remote_payload,
+                    )
+                    .await?
+                    {
+                        report.conflicts += 1;
+                    }
+                }
+            }
         }
     }
     take(
@@ -964,16 +998,40 @@ async fn update_note_basis(
     tx: &mut Transaction<'_, Sqlite>,
     envelope: &SyncEnvelope,
 ) -> AppResult<()> {
-    upsert_basis(
+    upsert_note_basis(
         tx,
-        "Note",
         &envelope.record_id,
         envelope.updated_at,
-        Some(&sha256_hex(envelope.payload.to_string().as_bytes())),
+        &envelope.payload,
     )
     .await
 }
 
+/// 笔记的基准连原文一起存：下次两边都改过时拿它当三方合并的底。
+async fn upsert_note_basis(
+    tx: &mut Transaction<'_, Sqlite>,
+    record_id: &str,
+    stamp_ms: i64,
+    payload: &Value,
+) -> AppResult<()> {
+    let text = payload.to_string();
+    upsert_basis(
+        tx,
+        "Note",
+        record_id,
+        stamp_ms,
+        Some(&sha256_hex(text.as_bytes())),
+    )
+    .await?;
+    sqlx::query("UPDATE sync_apply_basis SET content=? WHERE record_type='Note' AND record_id=?")
+        .bind(&text)
+        .bind(record_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// 写基准（指纹）。原文一律清掉，只有笔记经 `upsert_note_basis` 再补上——指纹和原文不会对不上。
 pub(crate) async fn upsert_basis(
     tx: &mut Transaction<'_, Sqlite>,
     record_type: &str,
@@ -985,7 +1043,7 @@ pub(crate) async fn upsert_basis(
         "INSERT INTO sync_apply_basis(record_type,record_id,stamp_ms,content_hash)
          VALUES (?,?,?,?)
          ON CONFLICT(record_type,record_id) DO UPDATE SET
-           stamp_ms=excluded.stamp_ms, content_hash=excluded.content_hash",
+           stamp_ms=excluded.stamp_ms, content_hash=excluded.content_hash, content=NULL",
     )
     .bind(record_type)
     .bind(record_id)
@@ -994,6 +1052,113 @@ pub(crate) async fn upsert_basis(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// 笔记一边的内容（合并用）。
+struct NoteSide<'a> {
+    json: Option<&'a str>,
+    md: Option<&'a str>,
+    ai: Option<i64>,
+    stamp: i64,
+}
+
+enum NoteMerge {
+    /// 合好了、写进本地并排进出件。
+    Merged,
+    /// 远端那份已经包含本地的全部改动。
+    TheirsContainsOurs,
+    /// 没有底或不是编辑器文档：照旧后写胜、败方进冲突表。
+    Unavailable,
+}
+
+fn parse_doc(text: Option<&str>) -> Option<Value> {
+    let doc: Value = serde_json::from_str(text?).ok()?;
+    (doc.get("type")?.as_str()? == "doc").then_some(doc)
+}
+
+/// 两份编辑器文档内容一样（字段顺序不同也算）。
+fn same_document(a: Option<&str>, b: Option<&str>) -> bool {
+    matches!((parse_doc(a), parse_doc(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// 人写对人写、两边都在上次一致之后改过：以上次一致的那份为底三方合并（`sync/note_merge.rs`）。
+/// 合出来的那份时间戳比两边都晚，经出件发给所有设备，大家都换成它。
+async fn merge_concurrent_note(
+    tx: &mut Transaction<'_, Sqlite>,
+    envelope: &SyncEnvelope,
+    basis_content: Option<&str>,
+    local: &NoteSide<'_>,
+    remote: &NoteSide<'_>,
+) -> AppResult<NoteMerge> {
+    use crate::sync::note_merge::{merge_docs, Base};
+    let base_payload: Option<Value> =
+        basis_content.and_then(|text| serde_json::from_str(text).ok());
+    let base = base_payload.as_ref().and_then(|payload| {
+        match payload.get("contentJson").and_then(Value::as_str) {
+            Some(json) => parse_doc(Some(json)).map(Base::Doc),
+            None => payload
+                .get("contentMd")
+                .and_then(Value::as_str)
+                .map(|md| Base::Markdown(md.to_string())),
+        }
+    });
+    let (Some(base), Some(ours), Some(theirs)) =
+        (base, parse_doc(local.json), parse_doc(remote.json))
+    else {
+        return Ok(NoteMerge::Unavailable);
+    };
+    let Some(merged) = merge_docs(&base, &ours, &theirs, true) else {
+        return Ok(NoteMerge::Unavailable);
+    };
+    if merged.doc == theirs {
+        return Ok(NoteMerge::TheirsContainsOurs);
+    }
+
+    let now = chrono::Utc::now().timestamp_millis();
+    // 合并前本机那份进笔记历史（和上一份留底一样就不重复留）。
+    let last_kept: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT content_json FROM note_versions WHERE video_id=? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&envelope.record_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if last_kept.flatten().as_deref() != local.json {
+        sqlx::query(
+            "INSERT INTO note_versions(video_id,content_json,content_md,edited_at,captured_at)
+             VALUES (?,?,?,?,?)",
+        )
+        .bind(&envelope.record_id)
+        .bind(local.json)
+        .bind(local.md)
+        .bind(local.stamp)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE notes SET content_json=?, content_md=?, ai_generated_at=?, user_edited_at=?
+         WHERE video_id=?",
+    )
+    .bind(merged.doc.to_string())
+    .bind(remote.md)
+    .bind(local.ai.max(remote.ai))
+    .bind(local.stamp.max(remote.stamp) + 1)
+    .bind(&envelope.record_id)
+    .execute(&mut **tx)
+    .await?;
+    // 这个事务关着出件触发器（回声抑制），合出来的新内容要自己排进出件。
+    sqlx::query(
+        "INSERT INTO sync_outbox(record_type,record_id,operation,changed_at)
+         VALUES ('Note',?,'save',?)
+         ON CONFLICT(record_type,record_id) DO UPDATE SET
+           operation='save',changed_at=excluded.changed_at,attempts=0,leased_at=NULL,
+           last_error=NULL,version_counter=NULL,version_device=NULL",
+    )
+    .bind(&envelope.record_id)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+    Ok(NoteMerge::Merged)
 }
 
 // ---------- 片段 ----------
@@ -1554,8 +1719,7 @@ pub async fn record_acked_note_basis(db: &Db, record_id: &str, stamp_ms: i64) ->
         tx.rollback().await?;
         return Ok(());
     };
-    let hash = sha256_hex(payload.to_string().as_bytes());
-    upsert_basis(&mut tx, "Note", record_id, stamp_ms, Some(&hash)).await?;
+    upsert_note_basis(&mut tx, record_id, stamp_ms, &payload).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -2394,6 +2558,113 @@ mod tests {
         write_envelope(&incoming_a, "sequential", &sequential);
         let report = apply_incoming(&db_a, &incoming_a, None).await.unwrap();
         assert_eq!(report.conflicts, 0, "顺序快进不是并发");
+    }
+
+    #[tokio::test]
+    async fn concurrent_user_edits_to_one_note_are_merged_on_both_devices() {
+        // 借鉴 Loro：两台设备在同步间隙里各改了同一篇笔记的不同地方，两边的改动都留下，
+        // 而且两台设备最后是同一份。
+        let (db_b, dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let (_course, video) = seed_video(&db_b, dir_b.path()).await;
+        ship(&db_b, &db_a, &incoming_a).await;
+
+        let para =
+            |text: &str| json!({"type": "paragraph", "content": [{"type": "text", "text": text}]});
+        let doc = |blocks: Vec<Value>| json!({"type": "doc", "content": blocks}).to_string();
+        let write = |db: &Db, content: String, at: i64| {
+            let pool = db.pool.clone();
+            let video = video.clone();
+            async move {
+                sqlx::query(
+                    "INSERT INTO notes(video_id,content_json,user_edited_at) VALUES (?,?,?)
+                     ON CONFLICT(video_id) DO UPDATE SET content_json=excluded.content_json,
+                       user_edited_at=excluded.user_edited_at",
+                )
+                .bind(&video)
+                .bind(content)
+                .bind(at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        };
+        let read = |db: &Db| {
+            let pool = db.pool.clone();
+            let video = video.clone();
+            async move {
+                let (json, stamp): (String, i64) = sqlx::query_as(
+                    "SELECT content_json, user_edited_at FROM notes WHERE video_id=?",
+                )
+                .bind(&video)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                (serde_json::from_str::<Value>(&json).unwrap(), stamp)
+            }
+        };
+
+        // 上次一致：B 写好、A 收到，两边都记下这份当底。
+        write(
+            &db_b,
+            doc(vec![para("沿负梯度走。"), para("学习率要合适。")]),
+            1000,
+        )
+        .await;
+        ship(&db_b, &db_a, &incoming_a).await;
+        record_acked_note_basis(&db_b, &video, 1000).await.unwrap();
+
+        // 断开期间两边各改一处。
+        write(
+            &db_a,
+            doc(vec![para("沿负梯度方向走一小步。"), para("学习率要合适。")]),
+            2000,
+        )
+        .await;
+        write(
+            &db_b,
+            doc(vec![
+                para("沿负梯度走。"),
+                para("学习率要合适。"),
+                para("第 5 讲讲衰减。"),
+            ]),
+            3000,
+        )
+        .await;
+
+        // A 收到较晚的 B：合在一起，时间戳比两边都晚，排进出件。
+        let report = ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!((report.merged, report.conflicts), (1, 0), "{report:?}");
+        let (merged, stamp) = read(&db_a).await;
+        let expected = serde_json::from_str::<Value>(&doc(vec![
+            para("沿负梯度方向走一小步。"),
+            para("学习率要合适。"),
+            para("第 5 讲讲衰减。"),
+        ]))
+        .unwrap();
+        assert_eq!(merged, expected);
+        assert_eq!(stamp, 3001);
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM note_versions WHERE video_id=? AND content_json LIKE '%一小步%'",
+        )
+        .bind(&video)
+        .fetch_one(&db_a.pool)
+        .await
+        .unwrap();
+        assert!(kept >= 1, "合并前本机那份留在历史里");
+
+        // B 收到合好的那份：它已经包含 B 的改动，直接换上，不再合、不再外发。
+        let report = ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(report.conflicts, 0, "{report:?}");
+        assert_eq!(read(&db_b).await, (expected, 3001));
+        let pending: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sync_outbox WHERE record_type='Note' AND record_id=?",
+        )
+        .bind(&video)
+        .fetch_one(&db_b.pool)
+        .await
+        .unwrap();
+        assert_eq!(pending, 0, "B 没有新东西要发");
     }
 
     #[tokio::test]
