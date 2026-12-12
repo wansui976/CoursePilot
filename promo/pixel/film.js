@@ -158,7 +158,7 @@ export async function build(cv, A) {
     text(g, 'CoursePilot', W / 2, yy, { scale: sc, color: P.gold, outline: P.ink, shadow: P.orange, align: 'center' });
     const sub = prog(t, 1.6, 2.0);
     if (sub > 0) {
-      text(g, 'Clawd 的学习大冒险', W / 2, yy + (PT ? 46 : 58), { scale: PT ? 1 : 2, color: P.white, outline: P.ink, align: 'center', chars: Math.floor(sub * 11) });
+      text(g, 'Clawd 的学习大冒险', W / 2, yy + (PT ? 46 : 58), { scale: PT ? 1 : 2, color: P.white, outline: P.ink, align: 'center', chars: Math.ceil(sub * 12) });
     }
     if (t > 2.1) {
       const vx = W / 2 + (PT ? 70 : 128), vy = yy - (PT ? 12 : 16);
