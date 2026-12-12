@@ -45,6 +45,7 @@ use crate::commands::assistant_skills::{
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
 use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
+use crate::commands::calendar_export::{cmd_review_forecast, cmd_save_calendar_file};
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
@@ -745,6 +746,8 @@ pub fn run() {
             cmd_network_proxy_get,
             cmd_network_proxy_save,
             cmd_network_proxy_test,
+            cmd_review_forecast,
+            cmd_save_calendar_file,
             cmd_weather_find_place,
             cmd_due_by_course,
             cmd_add_card,

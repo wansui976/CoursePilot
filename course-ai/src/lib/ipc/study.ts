@@ -1,6 +1,7 @@
 /** 学习闭环：间隔复习、学习统计与课程知识点。 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ForecastDay } from "../studyCalendar";
 import type {
   AskEvent,
   ChatMessage,
@@ -43,6 +44,12 @@ import type {
 } from "./types";
 
 export const srs = {
+  /**
+   * 接下来每天要复习几张卡（导出日历用）。`boundaries` 是本地每天零点（n + 1 个），
+   * 回 n 天；第一天连过期的也算上。
+   */
+  reviewForecast: (boundaries: number[]): Promise<ForecastDay[]> =>
+    invoke("cmd_review_forecast", { boundaries }),
   // 从出题结果生成/更新复习卡，返回卡片数。
   generate: (videoId: string): Promise<number> =>
     invoke("cmd_generate_cards", { videoId }),

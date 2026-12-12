@@ -1677,6 +1677,24 @@ export const scenes = [
     },
   },
   {
+    // 考试倒数「导出到日历」：两项开关（考试日和复习安排、每天要复习的卡），底下写会加进几条。
+    name: "calendar-export",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "导出到日历" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByText(/会加进/).waitFor();
+      await shot();
+      // 手机上是系统分享面板（拍不到）；桌面上选好位置后对话框里写导出到哪了。
+      if (await page.evaluate(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))) return;
+      await page.evaluate(() => localStorage.setItem("__shot-save", "/Users/me/Desktop/CoursePilot 学习日程.ics"));
+      await page.getByRole("dialog").getByRole("button", { name: "导出" }).click();
+      await page.getByText(/已导出/).waitFor();
+      await shot("done");
+    },
+  },
+  {
     name: "review",
     devices: ALL,
     run: async ({ page, shot }) => {

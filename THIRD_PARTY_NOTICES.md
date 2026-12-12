@@ -62,7 +62,7 @@ These open-source projects shaped how some features work. Course AI took only th
 | --- | --- | --- | --- |
 | [video-subtitle-extractor](https://github.com/YaoFANGUK/video-subtitle-extractor) | Apache-2.0 | Find the subtitle band first, sample only that band, keep one frame per sentence by a change fingerprint, then OCR | `pipeline/hard_subtitle.rs` |
 | [VideoLingo](https://github.com/Huanshere/VideoLingo) | Apache-2.0 | Translate, then check each line, then revise only the lines that fail | `pipeline/translate.rs` |
-| [DeepTutor](https://github.com/HKUDS/DeepTutor) | Apache-2.0 | Long-term memory about the learner that the assistant proposes and the user confirms | `commands/assistant_memory.rs` |
+| [DeepTutor](https://github.com/HKUDS/DeepTutor) | Apache-2.0 | Long-term memory about the learner that the assistant proposes and the user confirms; exporting exam days and the review schedule as an .ics calendar | `commands/assistant_memory.rs`, `lib/studyCalendar.ts`, `commands/calendar_export.rs` |
 | [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC) | MIT | A short classroom discussion between a teacher and two students | `commands/board_note.rs` (`cmd_board_discussion`) |
 | [open-notebook](https://github.com/lfnovo/open-notebook) | MIT | Turn study material into a two-voice podcast | `pipeline/review_podcast.rs` |
 | [LightRAG](https://github.com/HKUDS/LightRAG) | MIT | Retrieve along a graph of entities and the relations between them | `pipeline/concept_graph.rs` |

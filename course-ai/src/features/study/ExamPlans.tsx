@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { PencilLine, Plus } from "lucide-react";
+import { CalendarPlus, PencilLine, Plus } from "lucide-react";
 import { ipc, type VideoProgress } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { isWatchedThrough, readPlaybackProgress } from "@/lib/playback";
@@ -20,6 +20,7 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { MockExam } from "./MockExam";
+import { CalendarExportDialog } from "./CalendarExportDialog";
 
 /**
  * 学习面板上的「考试倒数」：每门设了考试日的课一行——还有几天、今天该看哪几讲、
@@ -41,6 +42,7 @@ export function ExamPlans({
   const [editing, setEditing] = useState<ExamPlanEntry | "new" | null>(null);
   // 正在为哪场考试做模拟考。
   const [mockFor, setMockFor] = useState<ExamPlanEntry | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const plansQuery = useQuery({
     queryKey: EXAM_PLANS_QUERY,
@@ -88,11 +90,20 @@ export function ExamPlans({
     <section aria-labelledby="dashboard-exams-title">
       <div className="ca-section-head">
         <h2 id="dashboard-exams-title">{t("exams.title")}</h2>
-        <span className="ca-section-more">
+        {/* 两个钮挨着，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。 */}
+        <span className="ca-section-more flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setCalendarOpen(true)}
+            className="inline-flex min-h-7 items-center gap-1 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+          >
+            <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("calendarExport.entry")}
+          </button>
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="ca-hit-expand relative inline-flex items-center gap-1 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+            className="inline-flex min-h-7 items-center gap-1 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {t("exams.add")}
@@ -171,6 +182,18 @@ export function ExamPlans({
             );
           })}
         </ul>
+      )}
+
+      {calendarOpen && (
+        <CalendarExportDialog
+          today={today}
+          exams={visible.map((plan) => ({
+            ...plan,
+            courseName: courseName(plan.courseId),
+            remaining: (remainingByCourse.get(plan.courseId) ?? []).length,
+          }))}
+          onClose={() => setCalendarOpen(false)}
+        />
       )}
 
       {mockFor && (

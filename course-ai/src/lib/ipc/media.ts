@@ -418,6 +418,9 @@ export const exporting = {
    */
   ankiDeck: (scope: "course" | "video", id: string, dest?: string): Promise<string> =>
     invoke("cmd_export_anki_deck", { scope, id, dest: dest ?? null }),
+  /** 日历文件（.ics）：`dest` 是桌面端存储对话框选的路径；不给时（手机）写进应用目录再交给系统分享。 */
+  calendar: (content: string, fileName: string, dest?: string): Promise<string> =>
+    invoke("cmd_save_calendar_file", { content, fileName, dest: dest ?? null }),
   mindmap: (videoId: string): Promise<string> =>
     invoke("cmd_export_mindmap", { videoId }),
   /** 讲义 HTML：每页课件配讲解要点。`open` 时桌面端导出后直接用浏览器打开（自动弹打印框）。 */

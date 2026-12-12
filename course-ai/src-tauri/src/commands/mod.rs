@@ -6,6 +6,7 @@ pub mod assistant_memory;
 pub mod assistant_skills;
 pub mod backup;
 pub mod board_note;
+pub mod calendar_export;
 pub mod chaoxing;
 pub mod client_store;
 pub mod clips;

@@ -1332,6 +1332,14 @@ export function installMockIpc({ theme, safeArea }) {
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
     cmd_count_due: () => 12,
     cmd_card_box: () => [12, 5, 23, 41, 9],
+    // 日历导出：接下来两周每天到期几张（每三天空一天），按课程分。
+    cmd_review_forecast: (args) =>
+      (args?.boundaries ?? []).slice(1).map((_, i) =>
+        i % 3 === 2
+          ? { total: 0, courses: [] }
+          : { total: 12 - (i % 5) * 2, courses: [{ name: "机器学习导论", count: 8 - (i % 5) * 2 }, { name: "线性代数的本质", count: 4 }] },
+      ),
+    cmd_save_calendar_file: () => "/Users/me/Desktop/CoursePilot 学习日程.ics",
     cmd_srs_params_info: () => ({
       trained: true,
       trainedAt: now - 3 * 86_400_000,
@@ -1378,6 +1386,7 @@ export function installMockIpc({ theme, safeArea }) {
         return args.handler;
       }
       if (cmd === "plugin:dialog|open") return localStorage.getItem("__shot-folder");
+      if (cmd === "plugin:dialog|save") return localStorage.getItem("__shot-save");
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {
         const android = /Android/i.test(navigator.userAgent);
