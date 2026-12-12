@@ -114,8 +114,8 @@ use crate::commands::setup::cmd_setup_lecture_estimate;
 use crate::commands::silence::cmd_video_skips;
 use crate::commands::slides::{
     cmd_cancel_slides_extract, cmd_cancel_slides_ocr, cmd_capture_frame, cmd_capture_frame_image,
-    cmd_extract_slides, cmd_get_screenshots, cmd_get_slides, cmd_ocr_slides, cmd_read_slide_image,
-    cmd_slide_formula_status,
+    cmd_extract_slides, cmd_get_screenshots, cmd_get_slides, cmd_import_pptx, cmd_ocr_slides,
+    cmd_read_slide_image, cmd_remove_slide_deck, cmd_slide_deck_status, cmd_slide_formula_status,
 };
 use crate::commands::srs::{
     cmd_add_card, cmd_card_box, cmd_concept_due_counts, cmd_count_due, cmd_due_by_course,
@@ -566,6 +566,9 @@ pub fn run() {
             cmd_slide_formula_status,
             cmd_cancel_slides_ocr,
             cmd_get_slides,
+            cmd_import_pptx,
+            cmd_slide_deck_status,
+            cmd_remove_slide_deck,
             cmd_read_slide_image,
             cmd_capture_frame,
             cmd_capture_frame_image,

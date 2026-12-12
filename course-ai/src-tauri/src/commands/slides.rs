@@ -21,6 +21,8 @@ pub struct SlideRow {
     pub end_ms: Option<i64>,
     pub page_no: i64,
     pub ocr_text: Option<String>,
+    /// 文字换成了导入的 PPT 第几页的原文（从 1 起）；NULL 是 OCR 认的或还没认。
+    pub deck_page: Option<i64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -300,7 +302,8 @@ pub async fn ocr_slides_for_video(
     on_progress: &mut (dyn FnMut(usize, usize) + Send),
 ) -> AppResult<OcrBatchOutcome> {
     let pages: Vec<(i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT id,image_path,ocr_text FROM slides WHERE video_id=? ORDER BY page_no",
+        // 文字来自导入的 PPT 的页不再认：原文比 OCR 准，「重新识别」也不该盖掉它。
+        "SELECT id,image_path,ocr_text FROM slides WHERE video_id=? AND deck_page IS NULL ORDER BY page_no",
     )
     .bind(video_id)
     .fetch_all(&state.db.pool)
@@ -482,6 +485,12 @@ pub async fn ocr_slides_for_video(
         }
     }
     let stopped_early = !canceled && done < total;
+    // 导入过 PPT 的话，新认出字的页这时才能和 PPT 对上。对不上不算识别失败。
+    if recognized > 0 {
+        if let Err(e) = crate::pipeline::pptx::apply_deck(&state.db, video_id).await {
+            tracing::warn!("slides ocr: matching imported pptx failed: {e}");
+        }
+    }
     Ok(OcrBatchOutcome {
         formulas,
         ..finish_ocr_batch(
@@ -855,4 +864,45 @@ mod tests {
             Err(AppError::NotFound(_))
         ));
     }
+}
+
+/// 给这一讲导入一份 PPT（.pptx）：读出每页文字和演讲者备注，和课件页对一遍。
+/// 文件内容走原始请求体（PPT 常有几十 MB，转成 JSON 数字数组太慢）；视频 id、文件名
+/// 放在请求头 `x-video-id` / `x-file-name` 里（前端 encodeURIComponent 过）。
+#[tauri::command]
+pub async fn cmd_import_pptx(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> AppResult<crate::pipeline::pptx::DeckStatus> {
+    let header = |name: &str| -> AppResult<String> {
+        let raw = request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| AppError::Other(format!("缺少请求头 {name}")))?;
+        Ok(percent_encoding::percent_decode_str(raw)
+            .decode_utf8_lossy()
+            .into_owned())
+    };
+    let video_id = header("x-video-id")?;
+    let file_name = header("x-file-name").unwrap_or_default();
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::Other("PPT 内容应以二进制传入".into()));
+    };
+    crate::pipeline::pptx::import_deck(&state.db, &video_id, &file_name, bytes).await
+}
+
+/// 这一讲导入的 PPT 现在对上了几页；没导入过是 null。
+#[tauri::command]
+pub async fn cmd_slide_deck_status(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<Option<crate::pipeline::pptx::DeckStatus>> {
+    crate::pipeline::pptx::deck_status(&state.db, &video_id).await
+}
+
+/// 去掉这一讲导入的 PPT：换成 PPT 原文的课件页回到「没认过」。
+#[tauri::command]
+pub async fn cmd_remove_slide_deck(state: State<'_, AppState>, video_id: String) -> AppResult<()> {
+    crate::pipeline::pptx::remove_deck(&state.db, &video_id).await
 }

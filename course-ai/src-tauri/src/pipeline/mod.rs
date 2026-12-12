@@ -32,6 +32,7 @@ pub mod ocr;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod paddle_ocr;
 pub mod playable;
+pub mod pptx;
 pub mod quiz;
 pub mod rag;
 pub mod request_pacing;

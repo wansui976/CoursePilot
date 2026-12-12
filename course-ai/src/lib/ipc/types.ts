@@ -345,6 +345,16 @@ export interface SlideFormulaStatus {
   vision: boolean;
 }
 
+/** 这一讲导入的 PPT 现在的情况：一共几页、对上了几页课件、还有几页课件没认字所以对不上。 */
+export interface SlideDeckStatus {
+  fileName: string;
+  pages: number;
+  matchedPages: number;
+  matchedSlides: number;
+  slidesWaitingOcr: number;
+  totalSlides: number;
+}
+
 /** 分析命令通过 `concept-analyze:<requestId>` 事件推送的进度 / 完成 / 出错。 */
 export type AnalyzeEvent =
   | ({ type: "progress" } & AnalyzeProgress)

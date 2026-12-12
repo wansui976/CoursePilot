@@ -1046,6 +1046,8 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     cmd_stale_ai_artifacts: () => [],
     cmd_get_slides: () => [],
+    // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
+    cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
