@@ -31,7 +31,7 @@ SR = 24000
 EN = {
     'coursepilot': 'kˈɔɹs pˈIlət', 'mac': 'mˈæk', 'windows': 'wˈɪndOz', 'iphone': 'ˈIfˌOn',
     'wi': 'wˈI', 'fi': 'fˌI', 'a': 'ˈA', 'i': 'ˈI', 'ai': 'ˌAˈI',
-    'anki': 'ˈæŋki', 'obsidian': 'əbsˈɪdiən', 'command': 'kəmˈænd', 'b': 'bˈi', 'c': 'sˈi', 'k': 'kˈA', 'm': 'ˈɛm', 'p': 'pˈi',
+    'anki': 'ˈæŋki', 'boss': 'bˈɔs', 'obsidian': 'əbsˈɪdiən', 'command': 'kəmˈænd', 'b': 'bˈi', 'c': 'sˈi', 'k': 'kˈA', 'm': 'ˈɛm', 'p': 'pˈi',
 }
 
 
