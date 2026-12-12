@@ -129,6 +129,27 @@ pub async fn cmd_get_course_knowledge(
     concepts::get_course_knowledge(&state.db, &course_id).await
 }
 
+/// 重新排一遍这门课的知识点先修关系（分析时排失败了、或者分析早于这个功能）。返回留下的边数。
+#[tauri::command]
+pub async fn cmd_rank_prerequisites(
+    state: State<'_, AppState>,
+    course_id: String,
+) -> AppResult<usize> {
+    let (provider, chat_model) = concepts_provider(&state).await?;
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    crate::usage_log::scoped(
+        crate::usage_log::UsageScope::course(&course_id),
+        crate::pipeline::concept_route::rank_prerequisites(
+            &state.db,
+            &provider,
+            &chat_model,
+            &course_id,
+            &cancel,
+        ),
+    )
+    .await
+}
+
 /// 对已有概念做一次课程级归纳，不重新扫描整门课字幕。
 #[tauri::command]
 pub async fn cmd_generate_course_knowledge(

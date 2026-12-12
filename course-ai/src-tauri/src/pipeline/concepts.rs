@@ -108,7 +108,7 @@ pub fn parse_aliases(json: &str) -> Vec<String> {
 }
 
 /// 规范化名：折叠内部空白 + ASCII 小写（中文不受影响），用于判同名。
-fn normalize_name(name: &str) -> String {
+pub(crate) fn normalize_name(name: &str) -> String {
     name.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -266,6 +266,8 @@ pub struct CourseKnowledge {
     pub covered_videos: i64,
     pub total_videos: i64,
     pub stale: bool,
+    /// 先修关系和建议的学习顺序（没排过时 `ranked_at` 为空）。
+    pub route: crate::pipeline::concept_route::ConceptRoute,
 }
 
 #[derive(Debug, Clone)]
@@ -448,6 +450,16 @@ async fn replace_course_concepts_on_connection(
             .bind(course_id)
             .fetch_all(&mut *connection)
             .await?;
+    // 先修关系同理：删知识点会级联删边，先按名字记下来，插完再按名字连回去。
+    let previous_edges: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.name, p.name FROM concept_prerequisites e
+         JOIN concepts c ON c.id = e.concept_id
+         JOIN concepts p ON p.id = e.prereq_id
+         WHERE c.course_id = ?",
+    )
+    .bind(course_id)
+    .fetch_all(&mut *connection)
+    .await?;
     sqlx::query(
         "DELETE FROM concept_occurrences
          WHERE concept_id IN (SELECT id FROM concepts WHERE course_id=?)",
@@ -492,6 +504,19 @@ async fn replace_course_concepts_on_connection(
             .bind(start_ms)
             .execute(&mut *connection)
             .await?;
+        }
+    }
+    for (concept, prereq) in &previous_edges {
+        if let (Some(concept_id), Some(prereq_id)) = (by_name.get(concept), by_name.get(prereq)) {
+            if concept_id != prereq_id {
+                sqlx::query(
+                    "INSERT OR IGNORE INTO concept_prerequisites(concept_id, prereq_id) VALUES (?, ?)",
+                )
+                .bind(concept_id)
+                .bind(prereq_id)
+                .execute(&mut *connection)
+                .await?;
+            }
         }
     }
     for (old_id, name) in &previous {
@@ -1082,6 +1107,9 @@ pub async fn get_course_knowledge(db: &Db, course_id: &str) -> AppResult<CourseK
         }
     }
 
+    let ids: Vec<String> = concepts.iter().map(|concept| concept.id.clone()).collect();
+    let route =
+        crate::pipeline::concept_route::load_route(db, course_id, &ids, &teaching_order).await?;
     Ok(CourseKnowledge {
         overview: snapshot.as_ref().map(|value| value.overview.clone()),
         groups: materialize_groups(&concepts, snapshot.as_ref(), &teaching_order),
@@ -1089,6 +1117,7 @@ pub async fn get_course_knowledge(db: &Db, course_id: &str) -> AppResult<CourseK
         covered_videos,
         total_videos,
         stale,
+        route,
     })
 }
 
@@ -1921,6 +1950,20 @@ pub async fn analyze_course_concepts(
     )
     .await?;
     tx.commit().await?;
+
+    // 知识点落库之后再排学习先后：多一次请求，失败了不丢前面的分析，知识页上可以再排。
+    on_progress(AnalyzeProgress {
+        done: total,
+        total,
+        title: "排学习先后…".into(),
+    });
+    if let Err(error) = crate::pipeline::concept_route::rank_prerequisites(
+        db, provider, chat_model, course_id, cancel,
+    )
+    .await
+    {
+        tracing::warn!(%error, "排知识点先修关系失败，知识点照常保存");
+    }
     Ok(current_merged.len())
 }
 
@@ -2023,6 +2066,7 @@ mod tests {
             covered_videos: 2,
             total_videos: 2,
             stale: false,
+            route: Default::default(),
         }
     }
 
@@ -2064,6 +2108,7 @@ mod tests {
             covered_videos: 0,
             total_videos: 1,
             stale: false,
+            route: Default::default(),
         };
         assert!(course_outline_context(&knowledge).trim().is_empty());
     }
@@ -2708,6 +2753,51 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(key, format!("concept:{}", concepts[0].id));
+    }
+
+    #[tokio::test]
+    async fn prerequisites_follow_concepts_to_their_new_ids_when_reanalyzed() {
+        let db = fresh_db().await;
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
+        let v1 = seed_video(&db, &course.id, "第一讲", 0).await;
+        let concept = |name: &str, aliases: &[&str]| MergedConcept {
+            name: name.into(),
+            aliases: aliases.iter().map(|one| one.to_string()).collect(),
+            occurrences: vec![(v1.clone(), 1000)],
+        };
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[concept("导数", &[]), concept("梯度下降法", &[])],
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO concept_prerequisites(concept_id,prereq_id)
+             SELECT a.id, b.id FROM concepts a, concepts b WHERE a.name='梯度下降法' AND b.name='导数'",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        // 换了一批 id，「梯度下降法」还并进了「梯度下降」：边按名字（别名也认）连回去。
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[concept("导数", &[]), concept("梯度下降", &["梯度下降法"])],
+        )
+        .await
+        .unwrap();
+        let names: Vec<(String, String)> = sqlx::query_as(
+            "SELECT c.name, p.name FROM concept_prerequisites e
+             JOIN concepts c ON c.id=e.concept_id JOIN concepts p ON p.id=e.prereq_id",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(names, [("梯度下降".to_string(), "导数".to_string())]);
     }
 
     #[tokio::test]

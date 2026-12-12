@@ -184,6 +184,9 @@ export const concepts = {
   // 仅基于已有概念生成课程总览与主题，不重新扫描全课字幕。
   summarize: (courseId: string): Promise<void> =>
     invoke("cmd_generate_course_knowledge", { courseId }),
+  // 重新排这门课的知识点先修关系，返回留下几条。
+  rankPrerequisites: (courseId: string): Promise<number> =>
+    invoke("cmd_rank_prerequisites", { courseId }),
   // 以整门课程的总览+知识点为背景的流式问答。命令立即返回、活儿丢后台跑，token 与最终
   // 结果都走 `course-chat:<requestId>` 事件到达；先注册监听再 invoke，避免漏早到的事件。
   chat: async (

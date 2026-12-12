@@ -669,6 +669,27 @@
       "guessedRight_other": "{{count}} lucky guesses",
       "sureWrong_one": "{{count}} missed while sure",
       "sureWrong_other": "{{count}} missed while sure"
+    },
+    "route": {
+      "label": "Learning order",
+      "needs": "Needs first",
+      "unlocks": "Leads to",
+      "needsLine": "Needs first: {{names}}",
+      "weakMistakes_one": "Shore up \"{{name}}\" first: {{count}} mistake not yet won back.",
+      "weakMistakes_other": "Shore up \"{{name}}\" first: {{count}} mistakes not yet won back.",
+      "weakRecall": "Shore up \"{{name}}\" first: its cards are at {{percent}}% recall right now.",
+      "viewLabel": "Arrange concepts",
+      "byTopic": "By topic",
+      "byOrder": "In order",
+      "listLabel": "Concepts in learning order",
+      "orderHint": "Earlier ones are used by later ones",
+      "notRanked": "These concepts haven't been put in learning order yet.",
+      "rank": "Put in order",
+      "ranking": "Ordering…",
+      "ranked_one": "Done: found {{count}} prerequisite link.",
+      "ranked_other": "Done: found {{count}} prerequisite links.",
+      "noEdges": "None of these concepts seems to need another one first.",
+      "learnNext": "Next in learning order: \"{{name}}\""
     }
   },
   "courseChat": {

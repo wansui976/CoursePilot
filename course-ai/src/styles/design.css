@@ -2696,6 +2696,78 @@ button.ca-time:hover {
   color: var(--text-strong);
 }
 
+/* 按先后排时行首的序号：计数用等宽，淡色，固定宽度让名字对齐成一列。 */
+.ca-kn-step {
+  flex: none;
+  align-self: flex-start;
+  /* 和知识点名同一行高，序号落在名字那一行，不跟着整行居中。 */
+  line-height: 22px;
+  width: 1.75rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+/* 「按主题 | 按先后」：两个挨着的小按钮，选中是中性深一档底（不用主题色）。 */
+.ca-kn-view {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+}
+.ca-kn-view > button {
+  border-radius: var(--r-xs);
+  padding: 4px 10px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  transition: background-color 120ms, color 120ms;
+}
+.ca-kn-view > button:hover {
+  color: var(--text-strong);
+}
+.ca-kn-view > button[aria-pressed="true"] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+/* 「先要懂 / 学完能接着学」里的知识点：中性小签，衬线写名字。 */
+.ca-kn-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-card);
+  padding: 2px 10px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-normal);
+  transition: border-color 120ms, color 120ms;
+}
+.ca-kn-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+/* 挨着排，不能用 .ca-hit-expand 往外扩（会互相盖住）；触屏上靠自身高度撑够 28px。 */
+@media (pointer: coarse) {
+  .ca-kn-view > button,
+  .ca-kn-chip {
+    min-height: 28px;
+  }
+}
+
 /* ===================== 手机上的助手浮球：往下读时收起 ===================== */
 /* 浮球固定在右下角，正文、按钮滚过去总有一截被它压着。往下滚时沉到底栏后面，
    往回滚或滚到顶再浮上来（useTuckOnScroll）。只动 transform / opacity。 */

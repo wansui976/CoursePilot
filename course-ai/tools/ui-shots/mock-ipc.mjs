@@ -303,6 +303,8 @@ export function installMockIpc({ theme, safeArea }) {
         { id: "k4", name: "正则化", summary: "给参数加惩罚以抑制过拟合。", explanation: null, occurrences: [occ("v5", "05 过拟合、正则化与偏差方差.mp4", 15, "L2 正则让权重倾向于变小。")] },
       ] },
     ],
+    // 学习先后：学习率衰减要先懂梯度下降（它还有一道错题没赢回来），正则化要先懂偏差-方差。
+    route: { ranked_at: now - 2 * DAY, edges: [["k2", "k1"], ["k4", "k3"]], order: ["k1", "k3", "k2", "k4"] },
   };
   const preview = [60_000, 6 * 3_600_000, 2 * DAY, 5 * DAY];
   const dueCards = [
@@ -1199,6 +1201,7 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, at_ms: now - 30_000, kind: "asr", video_id: "v7", request: "transcribe", response: "timeout", status: "error" },
     ],
     cmd_get_course_knowledge: ({ courseId }) => (courseId === "c1" ? knowledge : null),
+    cmd_rank_prerequisites: () => knowledge.route.edges.length,
     cmd_get_review_book: ({ courseId }) =>
       courseId === "c1"
         ? reviewBook

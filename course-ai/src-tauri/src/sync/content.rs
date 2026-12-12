@@ -481,12 +481,33 @@ pub async fn payload(
             if concepts.is_empty() && overview.is_none() {
                 return Ok(None);
             }
+            let ranked_at: Option<i64> = sqlx::query_scalar(
+                "SELECT ranked_at FROM concept_prerequisite_runs WHERE course_id=?",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let edges: Vec<(String, String)> = sqlx::query_as(
+                "SELECT p.concept_id,p.prereq_id FROM concept_prerequisites p
+                 JOIN concepts c ON c.id=p.concept_id WHERE c.course_id=? ORDER BY 1,2",
+            )
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await?;
+            // 先修关系是后加的：排过才带这一项；老版本不认识，收到也不出错。
+            let prerequisites = ranked_at.map(|at| {
+                json!({
+                    "rankedAt": at,
+                    "edges": edges.into_iter().map(|(c, p)| json!([c, p])).collect::<Vec<_>>(),
+                })
+            });
             json!({
                 "courseID": id,
                 // 第 6 项别名是后加的：老版本只读前 5 项，收到也不出错。
                 "concepts": concepts.into_iter().map(|(cid, name, created, explanation, source, aliases)| json!([cid, name, created, explanation, source, crate::pipeline::concepts::parse_aliases(&aliases)])).collect::<Vec<_>>(),
                 "occurrences": occurrences.into_iter().map(|(cid, vid, at)| json!([cid, vid, at])).collect::<Vec<_>>(),
                 "overview": overview.map(|(content, fingerprint, generated)| json!({"contentJson": content, "sourceFingerprint": fingerprint, "generatedAt": generated})),
+                "prerequisites": prerequisites,
             })
         }
         _ => return Ok(None),
@@ -835,7 +856,15 @@ pub async fn save(
         }
         COURSE_KNOWLEDGE => {
             // 知识点 id 跨设备保持不变：费曼复述的记录按「concept:<id>」引用它们。
-            // 删知识点只会级联删出处（下面整份重写），不会碰到用户自己的东西。
+            // 删知识点只会级联删出处和先修边（下面整份重写），不会碰到用户自己的东西。
+            // 老版本发来的不带先修关系：先记下本机的边，知识点重写完再按原 id 连回去。
+            let kept_edges: Vec<(String, String)> = sqlx::query_as(
+                "SELECT p.concept_id,p.prereq_id FROM concept_prerequisites p
+                 JOIN concepts c ON c.id=p.concept_id WHERE c.course_id=?",
+            )
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await?;
             sqlx::query("DELETE FROM concepts WHERE course_id=?")
                 .bind(id)
                 .execute(&mut **tx)
@@ -884,6 +913,55 @@ pub async fn save(
                 .bind(occurrence.get(2).and_then(Value::as_i64).unwrap_or(0))
                 .bind(occurrence.get(1).and_then(Value::as_str).unwrap_or_default())
                 .bind(occurrence.get(0).and_then(Value::as_str).unwrap_or_default())
+                .execute(&mut **tx)
+                .await?;
+            }
+            let prerequisites = payload
+                .get("prerequisites")
+                .filter(|value| value.is_object());
+            let edges: Vec<(String, String)> = match prerequisites {
+                Some(value) => value
+                    .get("edges")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|edge| {
+                        Some((
+                            edge.get(0)?.as_str()?.to_string(),
+                            edge.get(1)?.as_str()?.to_string(),
+                        ))
+                    })
+                    .collect(),
+                None => kept_edges,
+            };
+            for (concept, prereq) in &edges {
+                sqlx::query(
+                    "INSERT OR IGNORE INTO concept_prerequisites(concept_id,prereq_id)
+                     SELECT ?,? WHERE ? <> ?
+                       AND EXISTS(SELECT 1 FROM concepts WHERE id=? AND course_id=?)
+                       AND EXISTS(SELECT 1 FROM concepts WHERE id=? AND course_id=?)",
+                )
+                .bind(concept)
+                .bind(prereq)
+                .bind(concept)
+                .bind(prereq)
+                .bind(concept)
+                .bind(id)
+                .bind(prereq)
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+            }
+            if let Some(at) = prerequisites
+                .and_then(|value| value.get("rankedAt"))
+                .and_then(Value::as_i64)
+            {
+                sqlx::query(
+                    "INSERT INTO concept_prerequisite_runs(course_id,ranked_at) VALUES (?,?)
+                     ON CONFLICT(course_id) DO UPDATE SET ranked_at=excluded.ranked_at",
+                )
+                .bind(id)
+                .bind(at)
                 .execute(&mut **tx)
                 .await?;
             }
@@ -1120,6 +1198,99 @@ mod tests {
         assert_eq!(translation_key("v1:"), None);
         assert_eq!(owner_id(TRANSLATION, "v1:zh"), "v1");
         assert_eq!(owner_id("Summary", "v1"), "v1");
+    }
+
+    /// 老版本发来的课程知识不带先修关系：本机排好的边按原 id 留着；新版本带了就整份换掉。
+    #[tokio::test]
+    async fn course_knowledge_from_an_old_version_keeps_local_prerequisites() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = crate::commands::courses::create_course(
+            &db,
+            "c".into(),
+            dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        for (id, name) in [("k0", "审题"), ("k1", "概括题"), ("k2", "细节题")] {
+            sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES (?,?,?,1)")
+                .bind(id)
+                .bind(&course.id)
+                .bind(name)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query("INSERT INTO concept_prerequisites(concept_id,prereq_id) VALUES ('k1','k0')")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let concepts = json!([
+            ["k0", "审题", 1, null, null],
+            ["k1", "概括题", 1, null, null],
+            ["k2", "细节题", 1, null, null]
+        ]);
+        let envelope = |at: i64, payload: Value| {
+            SyncEnvelope::new(
+                COURSE_KNOWLEDGE.into(),
+                course.id.clone(),
+                SyncOperation::Save,
+                SyncVersion {
+                    counter: at,
+                    device: "phone".into(),
+                },
+                at,
+                payload,
+            )
+        };
+        let edges = |db: crate::db::Db| async move {
+            sqlx::query_as::<_, (String, String)>(
+                "SELECT concept_id,prereq_id FROM concept_prerequisites ORDER BY 1",
+            )
+            .fetch_all(&db.pool)
+            .await
+            .unwrap()
+        };
+
+        let mut tx = db.begin_write().await.unwrap();
+        sqlx::query("UPDATE sync_apply_guard SET applying=1 WHERE singleton=1")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        save(
+            &mut tx,
+            &envelope(
+                i64::MAX / 4,
+                json!({ "concepts": concepts, "occurrences": [] }),
+            ),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(edges(db.clone()).await, [("k1".into(), "k0".into())]);
+
+        let mut tx = db.begin_write().await.unwrap();
+        save(
+            &mut tx,
+            &envelope(
+                i64::MAX / 2,
+                json!({
+                    "concepts": concepts,
+                    "occurrences": [],
+                    "prerequisites": { "rankedAt": 7, "edges": [["k2", "k0"], ["k2", "k2"], ["k9", "k0"]] },
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            edges(db.clone()).await,
+            [("k2".into(), "k0".into())],
+            "自指和不认识的知识点丢掉"
+        );
     }
 
     /// 0.4.3 发出去的整条译文：只覆盖本机比它旧的语言，它没有的语言不动。

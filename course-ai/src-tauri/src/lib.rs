@@ -52,6 +52,7 @@ use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_
 use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
+    cmd_rank_prerequisites,
 };
 use crate::commands::course_covers::{
     cmd_classify_course_cover, cmd_course_covers, cmd_set_course_cover_kind,
@@ -681,6 +682,7 @@ pub fn run() {
             cmd_list_course_concepts,
             cmd_get_course_knowledge,
             cmd_generate_course_knowledge,
+            cmd_rank_prerequisites,
             cmd_course_knowledge_chat_stream,
             cmd_get_review_book,
             cmd_generate_review_book,

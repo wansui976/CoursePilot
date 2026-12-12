@@ -661,6 +661,25 @@
       "quiz": "练习",
       "guessedRight": "猜对 {{count}} 题",
       "sureWrong": "有把握却答错 {{count}} 题"
+    },
+    "route": {
+      "label": "学习先后",
+      "needs": "先要懂",
+      "unlocks": "学完能接着学",
+      "needsLine": "先要懂：{{names}}",
+      "weakMistakes": "先补「{{name}}」：还有 {{count}} 道错题没赢回来。",
+      "weakRecall": "先补「{{name}}」：它的复习卡现在平均只记得 {{percent}}%。",
+      "viewLabel": "知识点排法",
+      "byTopic": "按主题",
+      "byOrder": "按先后",
+      "listLabel": "按学习先后排的知识点",
+      "orderHint": "排在前面的是后面要用到的",
+      "notRanked": "还没排过这些知识点谁先谁后。",
+      "rank": "排学习先后",
+      "ranking": "正在排…",
+      "ranked": "排好了，找到 {{count}} 条先后关系。",
+      "noEdges": "这些知识点之间看不出谁要先学。",
+      "learnNext": "按学习先后，下一个学「{{name}}」"
     }
   },
   "courseChat": {

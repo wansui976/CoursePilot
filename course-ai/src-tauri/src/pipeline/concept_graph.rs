@@ -35,6 +35,8 @@ pub struct ConceptNode {
     pub gist: Option<String>,
     /// (视频 id, 时刻)，按时间排好。
     pub occurrences: Vec<(String, i64)>,
+    /// 学它之前要先懂的知识点名（先修关系，排过才有）。
+    pub prereqs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,6 +257,9 @@ impl ConceptGraph {
             if !together.is_empty() {
                 line.push_str(&format!("；课上常和它挨着讲的：{}", together.join("、")));
             }
+            if !node.prereqs.is_empty() {
+                line.push_str(&format!("；学它之前要先懂：{}", node.prereqs.join("、")));
+            }
             evidence.notes.push(line);
         }
         evidence
@@ -338,10 +343,26 @@ pub async fn load_for_videos(db: &Db, video_ids: &[String]) -> AppResult<Concept
                 aliases: crate::pipeline::concepts::parse_aliases(&aliases),
                 gist: gist(explanation),
                 occurrences: Vec::new(),
+                prereqs: Vec::new(),
             });
             nodes.len() - 1
         });
         nodes[at].occurrences.push((video_id, start_ms));
+    }
+    let ids: Vec<&String> = nodes.iter().map(|node| &node.id).collect();
+    let prereqs: Vec<(String, String)> = sqlx::query_as(
+        "SELECT e.concept_id, p.name FROM concept_prerequisites e
+         JOIN concepts p ON p.id = e.prereq_id
+         WHERE e.concept_id IN (SELECT value FROM json_each(?))
+         ORDER BY e.concept_id, p.name",
+    )
+    .bind(serde_json::to_string(&ids)?)
+    .fetch_all(&db.pool)
+    .await?;
+    for (concept_id, prereq) in prereqs {
+        if let Some(&at) = index.get(&concept_id) {
+            nodes[at].prereqs.push(prereq);
+        }
     }
     for node in &mut nodes {
         node.occurrences
@@ -364,6 +385,7 @@ mod tests {
                 .iter()
                 .map(|(v, t)| (v.to_string(), *t))
                 .collect(),
+            prereqs: Vec::new(),
         }
     }
 
@@ -483,12 +505,21 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisites(concept_id,prereq_id) VALUES ('k2','k1')")
+            .execute(&db.pool)
+            .await
+            .unwrap();
         let g = load_for_videos(&db, &["va".into(), "vgone".into()])
             .await
             .unwrap();
         let k1 = (0..2).find(|i| g.node(*i).id == "k1").unwrap();
+        let k2 = 1 - k1;
         assert_eq!(g.node(k1).occurrences, vec![("va".to_string(), 1000)]);
         assert_eq!(g.node(k1).gist.as_deref(), Some("沿负梯度走"));
         assert_eq!(g.neighbors(k1).len(), 1);
+        // 先修关系写进摘要行，模型答「先学什么」时有依据。
+        assert_eq!(g.node(k2).prereqs, vec!["梯度下降"]);
+        let notes = g.evidence(&[k2]).notes;
+        assert!(notes[0].contains("学它之前要先懂：梯度下降"), "{notes:?}");
     }
 }

@@ -316,6 +316,7 @@ mod tests {
             covered_videos: 2,
             total_videos: 2,
             stale: false,
+            route: Default::default(),
         }
     }
 

@@ -1906,6 +1906,20 @@ mod tests {
         .execute(&pc.db.pool)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES ('k0',?,'审题',1)")
+            .bind(&course.id)
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisites(concept_id,prereq_id) VALUES ('k1','k0')")
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisite_runs(course_id,ranked_at) VALUES (?,42)")
+            .bind(&course.id)
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
 
         pc.sync(&config).await.unwrap();
         let report = phone.sync(&config).await.unwrap();
@@ -1964,6 +1978,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(aliases, r#"["总结题"]"#, "知识点的别名一起过来");
+        let edges: Vec<(String, String)> =
+            sqlx::query_as("SELECT concept_id,prereq_id FROM concept_prerequisites")
+                .fetch_all(&phone.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            edges,
+            [("k1".to_string(), "k0".to_string())],
+            "先修关系一起过来"
+        );
+        let ranked_at: i64 =
+            sqlx::query_scalar("SELECT ranked_at FROM concept_prerequisite_runs WHERE course_id=?")
+                .bind(&course.id)
+                .fetch_one(&phone.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(ranked_at, 42);
         let occurrence: i64 = sqlx::query_scalar(
             "SELECT start_ms FROM concept_occurrences WHERE concept_id='k1' AND video_id=?",
         )

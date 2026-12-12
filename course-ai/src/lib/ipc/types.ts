@@ -361,6 +361,16 @@ export interface CourseKnowledge {
   covered_videos: number;
   total_videos: number;
   stale: boolean;
+  /** 先修关系和建议的学习顺序；老后端没有这一项。 */
+  route?: ConceptRoute;
+}
+
+/** 一门课的先修关系：[知识点 id, 它的前置 id]，和按先修排好的学习顺序。 */
+export interface ConceptRoute {
+  /** 什么时候排的；没排过是 null。 */
+  ranked_at: number | null;
+  edges: [string, string][];
+  order: string[];
 }
 
 /** 复习资料正文里一条出处编号指向的视频与时间。 */

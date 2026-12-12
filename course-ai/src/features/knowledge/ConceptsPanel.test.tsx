@@ -17,6 +17,8 @@ const {
   generateForConcept,
   obsidianConfig,
   exportKnowledge,
+  rankPrerequisites,
+  conceptMastery,
 } = vi.hoisted(() => ({
   get: vi.fn(),
   analyze: vi.fn(),
@@ -29,11 +31,13 @@ const {
   generateForConcept: vi.fn(),
   obsidianConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
   exportKnowledge: vi.fn(),
+  rankPrerequisites: vi.fn(),
+  conceptMastery: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
-    concepts: { get, analyze, cancelAnalyze, summarize },
-    srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept },
+    concepts: { get, analyze, cancelAnalyze, summarize, rankPrerequisites },
+    srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept, conceptMastery },
     obsidian: { getConfig: obsidianConfig, exportKnowledge },
   },
 }));
@@ -127,6 +131,9 @@ describe("ConceptsPanel", () => {
     review.mockReset().mockResolvedValue(undefined);
     generate.mockReset().mockResolvedValue(3);
     generateForConcept.mockReset().mockResolvedValue(3);
+    rankPrerequisites.mockReset().mockResolvedValue(0);
+    conceptMastery.mockReset().mockResolvedValue([]);
+    localStorage.removeItem("ca.knowledge.view.c1");
   });
 
   it("开了 Obsidian 写入时可以把知识点导出成双链笔记，并说清写到了哪", async () => {
@@ -253,6 +260,117 @@ describe("ConceptsPanel", () => {
     fireEvent.change(search, { target: { value: "Bayes" } });
     const region = await screen.findByRole("region", { name: "贝叶斯定理的解释与来源" });
     expect(within(region).getByText("也叫：贝叶斯公式、Bayes")).toBeInTheDocument();
+  });
+
+  const prereq = {
+    id: "k0",
+    name: "条件概率",
+    summary: "已知一件事发生时另一件事的概率。",
+    explanation: "条件概率是在已知某事件发生的前提下，另一事件发生的概率。",
+    occurrences: [
+      {
+        video_id: "v1",
+        video_title: "第一讲.mp4",
+        start_ms: 20000,
+        end_ms: 26000,
+        excerpt: "先看条件概率。",
+      },
+    ],
+  };
+  // 主题里贝叶斯排在前面；先修关系说它要先懂条件概率。
+  const routed = {
+    ...knowledge,
+    groups: [
+      knowledge.groups[0],
+      { title: "基础", summary: "", concepts: [prereq] },
+    ],
+    route: { ranked_at: 1, edges: [["k1", "k0"]], order: ["k0", "k1"] },
+  };
+
+  it("arranges concepts in learning order and links each one to what it needs", async () => {
+    get.mockReset().mockResolvedValue(routed);
+    renderPanel();
+
+    // 排过先后：下一步按学习顺序挑还没学过的那个，而不是主题里排第一的。
+    expect(await screen.findByText("按学习先后，下一个学「条件概率」")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "按先后" }));
+    expect(screen.getByRole("button", { name: "按先后" })).toHaveAttribute("aria-pressed", "true");
+    const list = screen.getByRole("list", { name: "按学习先后排的知识点" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((row) => row.id)).toEqual(["concept-row-k0", "concept-row-k1"]);
+    expect(within(rows[1]).getByText("先要懂：条件概率")).toBeInTheDocument();
+    // 记住这门课的排法。
+    expect(localStorage.getItem("ca.knowledge.view.c1")).toBe("route");
+
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /贝叶斯定理/ }));
+    const region = await screen.findByRole("region", { name: "贝叶斯定理的解释与来源" });
+    expect(within(region).getByText("学习先后")).toBeInTheDocument();
+    // 点「先要懂」里的知识点：展开它。
+    fireEvent.click(within(region).getByRole("button", { name: "条件概率" }));
+    await waitFor(() =>
+      expect(within(rows[0]).getByRole("button", { name: /条件概率/ })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      ),
+    );
+    const prereqRegion = screen.getByRole("region", { name: "条件概率的解释与来源" });
+    expect(within(prereqRegion).getByText("学完能接着学")).toBeInTheDocument();
+    expect(within(prereqRegion).getByRole("button", { name: "贝叶斯定理" })).toBeInTheDocument();
+  });
+
+  it("says which prerequisite to shore up first, from mistakes or fading recall", async () => {
+    get.mockReset().mockResolvedValue(routed);
+    conceptMastery.mockResolvedValue([
+      {
+        concept_id: "k0",
+        cards: 3,
+        reviewed: 3,
+        retention: 0.9,
+        last_reviewed: 1,
+        open_mistakes: 2,
+        feynman: null,
+        guessed_right: 0,
+        sure_wrong: 0,
+      },
+    ]);
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: /贝叶斯定理/ }));
+    const region = await screen.findByRole("region", { name: "贝叶斯定理的解释与来源" });
+    expect(
+      await within(region).findByText("先补「条件概率」：还有 2 道错题没赢回来。"),
+    ).toBeInTheDocument();
+    // 条件概率已经复习过，下一步顺着学习顺序到贝叶斯定理。
+    expect(screen.getByText("按学习先后，下一个学「贝叶斯定理」")).toBeInTheDocument();
+  });
+
+  it("offers to put concepts in order for data analyzed before there was a route", async () => {
+    get.mockReset().mockResolvedValue({
+      ...routed,
+      route: { ranked_at: null, edges: [], order: ["k1", "k0"] },
+    });
+    rankPrerequisites.mockImplementation(async () => {
+      get.mockResolvedValue(routed);
+      return 1;
+    });
+    renderPanel();
+
+    expect(await screen.findByText("还没排过这些知识点谁先谁后。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "按先后" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "排学习先后" }));
+    await waitFor(() => expect(rankPrerequisites).toHaveBeenCalledWith("c1"));
+    // 排出了先后就直接换成按先后排。
+    expect(await screen.findByRole("list", { name: "按学习先后排的知识点" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "按先后" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not offer ordering when the backend has no route at all", async () => {
+    get.mockReset().mockResolvedValue({ ...routed, route: undefined });
+    renderPanel();
+    await screen.findByText("条件概率");
+    expect(screen.queryByRole("button", { name: "排学习先后" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "按先后" })).not.toBeInTheDocument();
   });
 
   it("toggles the course AI chat drawer from the header", async () => {

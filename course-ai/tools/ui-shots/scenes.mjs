@@ -1188,6 +1188,14 @@ export const scenes = [
       // 展开的知识点下面的「掌握依据」：复述、复习卡、错题。
       await page.getByText("掌握依据").first().scrollIntoViewIfNeeded();
       await shot("evidence");
+      // 按先后排：行首序号，第三行写先要懂什么。
+      await page.getByRole("button", { name: "按先后" }).click();
+      await page.getByRole("group", { name: "知识点排法" }).scrollIntoViewIfNeeded();
+      await shot("route");
+      // 展开学习率衰减：「先要懂 / 学完能接着学」和该先补的前置。
+      await page.getByRole("button", { name: /学习率衰减/ }).first().click();
+      await page.getByText(/^先补「/).first().scrollIntoViewIfNeeded();
+      await shot("prereq");
     },
   },
   {
