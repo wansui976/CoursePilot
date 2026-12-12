@@ -21,7 +21,7 @@
   cv.width = W; cv.height = H;
   cv.style.width = W * 4 + 'px'; cv.style.height = H * 4 + 'px';
   window.__film = { ready: false };
-  build(cv, { W, H, portrait, subs: q.get('subs') !== '0' }).then((film) => {
+  build(cv, { W, H, portrait, subs: q.get('subs') === '1' }).then((film) => {
     window.__film = { ...film, ready: true };
     film.seek(parseFloat(q.get('t') || '0'));
   }).catch((e) => { window.__film = { error: String(e.stack || e) }; console.error(e); });
