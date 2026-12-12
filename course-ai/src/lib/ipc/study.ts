@@ -28,6 +28,9 @@ import type {
   CardHistory,
   MistakeCard,
   ConceptMastery,
+  QuizConfidence,
+  QuizAnswerRecorded,
+  CalibrationRow,
   QuizImportPreview,
   CardImportPreview,
   ManualImportResult,
@@ -99,6 +102,17 @@ export const srs = {
   // 每个知识点现在还记得多少（收集册里卡片的亮度）。
   conceptMastery: (courseId: string): Promise<ConceptMastery[]> =>
     invoke("cmd_concept_mastery", { courseId }),
+  // 记一次练习作答：答错、对一部分、猜对的题收进错题本。
+  recordQuizAnswer: (
+    videoId: string,
+    stem: string,
+    outcome: "correct" | "partial" | "wrong",
+    confidence: QuizConfidence | null,
+  ): Promise<QuizAnswerRecorded> =>
+    invoke("cmd_record_quiz_answer", { videoId, stem, outcome, confidence }),
+  // 每档把握下答对了几成；不传课程就是全部。
+  quizCalibration: (courseId: string | null): Promise<CalibrationRow[]> =>
+    invoke("cmd_quiz_calibration", { courseId }),
 };
 
 export const stats = {

@@ -243,6 +243,10 @@ pub struct ConceptMastery {
     pub open_mistakes: i64,
     /// 最近一次费曼复述。
     pub feynman: Option<FeynmanEvidence>,
+    /// 练习里标了「猜的」却答对了的题（按题去重）。
+    pub guessed_right: i64,
+    /// 练习里标了「有把握」却没答对的题（按题去重）。
+    pub sure_wrong: i64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -314,19 +318,25 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
                 (concept_id, evidence)
             })
             .collect();
-    for concept_id in feynman.keys() {
+    let mut quiz = crate::commands::quiz_answers::quiz_evidence_by_concept(db, course_id).await?;
+    for concept_id in feynman.keys().chain(quiz.keys()) {
         tally.entry(concept_id.clone()).or_default();
     }
     let mut out: Vec<ConceptMastery> = tally
         .into_iter()
-        .map(|(concept_id, tally)| ConceptMastery {
-            feynman: feynman.remove(&concept_id),
-            concept_id,
-            cards: tally.cards,
-            reviewed: tally.reviewed,
-            retention: (tally.reviewed > 0).then(|| tally.recall_sum / tally.reviewed as f64),
-            last_reviewed: tally.last_reviewed,
-            open_mistakes: tally.open_mistakes,
+        .map(|(concept_id, tally)| {
+            let quiz = quiz.remove(&concept_id).unwrap_or_default();
+            ConceptMastery {
+                feynman: feynman.remove(&concept_id),
+                guessed_right: quiz.guessed_right,
+                sure_wrong: quiz.sure_wrong,
+                concept_id,
+                cards: tally.cards,
+                reviewed: tally.reviewed,
+                retention: (tally.reviewed > 0).then(|| tally.recall_sum / tally.reviewed as f64),
+                last_reviewed: tally.last_reviewed,
+                open_mistakes: tally.open_mistakes,
+            }
         })
         .collect();
     out.sort_by(|a, b| a.concept_id.cmp(&b.concept_id));

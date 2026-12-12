@@ -89,6 +89,7 @@ use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
     cmd_online_study_save, cmd_online_study_search,
 };
+use crate::commands::quiz_answers::{cmd_quiz_calibration, cmd_record_quiz_answer};
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
@@ -701,6 +702,8 @@ pub fn run() {
             cmd_card_marks,
             cmd_card_history,
             cmd_mistake_cards,
+            cmd_record_quiz_answer,
+            cmd_quiz_calibration,
             cmd_review_mistake,
             cmd_concept_mastery,
             cmd_course_covers,

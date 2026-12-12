@@ -1445,6 +1445,12 @@ export const scenes = [
     run: async ({ page, shot }) => {
       await nav(page, "学习面板", "学习");
       await shot();
+      // 「把握和实际」：练习里标的三档把握各答对几成。
+      const calibration = page.getByRole("heading", { name: "把握和实际" });
+      if (await calibration.count()) {
+        await calibration.scrollIntoViewIfNeeded();
+        await shot("calibration");
+      }
       // 热力图在页面下方：滚过去再拍一张（触屏上格子放大，看排得下几周）。
       const heatmap = page.getByRole("group", { name: /学习热力图|热力图/ }).first();
       if (await heatmap.count()) {
@@ -1913,6 +1919,8 @@ export const scenes = [
       await openVideo(page);
       await page.getByRole("tab", { name: /更多/ }).click();
       await page.getByText(/损失曲线前几轮/).waitFor({ timeout: 5000 });
+      // 答前标把握：标「不太确定」再作答，答错的题收进错题本。
+      await page.locator("article").first().getByRole("button", { name: "不太确定" }).click();
       await shot();
       await page.getByRole("button", { name: /数据量太少/ }).click();
       await shot("answered");

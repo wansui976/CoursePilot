@@ -85,6 +85,7 @@ export const qk = {
     cardBox: () => ["srs-card-box"] as const,
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
+    quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,

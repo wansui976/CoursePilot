@@ -3634,6 +3634,13 @@ button[data-tour="assistant"][data-tucked] {
   margin-left: auto;
 }
 
+/* 练习题答前标把握的三个小签：挨着排，同样不用 .ca-hit-expand，触屏上靠自身高度撑到 28px。 */
+@media (pointer: coarse) {
+  .ca-quiz-confidence > button {
+    min-height: 28px;
+  }
+}
+
 /* 点按区靠自身高度撑到 28px，不用 .ca-hit-expand：那个往外扩 12px，两个按钮挨着会互相盖住。 */
 .ca-pause-board-action {
   display: inline-flex;

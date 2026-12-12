@@ -805,6 +805,26 @@ export interface ConceptMastery {
   last_reviewed: number | null;
   open_mistakes: number;
   feynman: FeynmanEvidence | null;
+  /** 练习里标了「猜的」却答对了的题（按题去重）。 */
+  guessed_right: number;
+  /** 练习里标了「有把握」却没答对的题（按题去重）。 */
+  sure_wrong: number;
+}
+
+/** 答练习题之前标的把握。 */
+export type QuizConfidence = "sure" | "unsure" | "guess";
+
+/** 记下一次作答之后：这道题有没有收进错题本。 */
+export interface QuizAnswerRecorded {
+  mistake: boolean;
+}
+
+/** 一档把握下答过几题、答对几题、对一部分几题。 */
+export interface CalibrationRow {
+  confidence: QuizConfidence;
+  answered: number;
+  correct: number;
+  partial: number;
 }
 
 /** 最近一次费曼复述：讲到几个要点（共几个）、讲错几处、算不算讲清了、什么时候。 */

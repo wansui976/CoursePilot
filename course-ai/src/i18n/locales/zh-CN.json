@@ -657,7 +657,10 @@
       "recall": "现在平均还记得 {{percent}}%",
       "lastReviewed": "上次复习 {{when}}",
       "mistakes": "错题",
-      "openMistakes": "{{count}} 道还没赢回来"
+      "openMistakes": "{{count}} 道还没赢回来",
+      "quiz": "练习",
+      "guessedRight": "猜对 {{count}} 题",
+      "sureWrong": "有把握却答错 {{count}} 题"
     }
   },
   "courseChat": {
@@ -925,6 +928,16 @@
     "addingToReview": "加入中…",
     "addToReview": "加入每日复习",
     "showAnswer": "显示答案",
+    "confidence": {
+      "label": "把握",
+      "hint": "答之前标一下有几成把握：猜对的也会收进错题本",
+      "sure": "有把握",
+      "unsure": "不太确定",
+      "guess": "猜的"
+    },
+    "filed": "收进了错题本",
+    "filedGuess": "猜对的也收进了错题本，过几天再考你一次",
+    "filedSure": "有把握却没答对，收进了错题本",
     "answerLabel": "答案",
     "jumpTo": "回看 {{time}}",
     "progress": "第 {{current}}/{{total}} 题",
@@ -2526,6 +2539,13 @@
     "studiedToday": "今天已学习",
     "notStudiedToday": "今天尚未学习",
     "weakTopics": "薄弱主题",
+    "calibration": {
+      "title": "把握和实际",
+      "rate": "答对 {{correct}}/{{answered}} · {{percent}}%",
+      "partial": "，另有 {{count}} 题对一部分",
+      "sureMissed": "标了有把握却没答对 {{count}} 次",
+      "guessedRight": "猜对 {{count}} 次，都当错题再考"
+    },
     "weakDetail": "{{course}} · 差评率 {{rate}}%（{{fails}}/{{reviews}}）",
     "reviewButton": "复习",
     "month1": "1月",

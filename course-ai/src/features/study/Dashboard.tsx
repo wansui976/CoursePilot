@@ -30,6 +30,7 @@ import { useObsidianWritable } from "@/lib/useObsidian";
 import { coarsePointer } from "@/lib/useContainerWidth";
 import { localDay as focusLocalDay, useFocusTimer } from "@/stores/focusTimer";
 import { MistakeDeck } from "./MistakeDeck";
+import { QuizCalibration } from "./QuizCalibration";
 import { ExamPlans } from "./ExamPlans";
 import {
   computeStreak,
@@ -857,6 +858,8 @@ export function Dashboard({
               </ul>
             </section>
           ) : null}
+
+          <QuizCalibration />
 
           {!dailyQuery.isPending && !dailyQuery.isError && (
             // 热力图是数据图形，色阶本身就是信息：审计的「强调色用量」检查放行。

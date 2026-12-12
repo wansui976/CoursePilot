@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizPanel } from "./QuizPanel";
 import { useFillFormula } from "@/stores/fillFormula";
@@ -19,6 +19,7 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
     },
     srs: {
       generate: vi.fn(),
+      recordQuizAnswer: vi.fn(),
     },
   },
   confirmDialog: vi.fn(),
@@ -68,6 +69,7 @@ describe("QuizPanel", () => {
     mockIpc.ai.getQuiz.mockReset();
     mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
     mockIpc.srs.generate.mockReset().mockResolvedValue(1);
+    mockIpc.srs.recordQuizAnswer.mockReset().mockResolvedValue({ mistake: false });
     mockIpc.ai.deleteQuizSet.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.gradeQuizAnswer.mockReset();
     mockIpc.ai.getQuizCourseRules.mockReset().mockResolvedValue("");
@@ -112,6 +114,41 @@ describe("QuizPanel", () => {
     // 重做这套：清掉作答。
     fireEvent.click(screen.getByRole("button", { name: "重做这套" }));
     expect(screen.getByText("已答 0/2")).toBeInTheDocument();
+  });
+
+  it("records the confidence marked before answering and files lucky guesses as mistakes", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "judge", stem: "地球是圆的", answer: true },
+        { type: "judge", stem: "太阳从西边升起", answer: false },
+      ]),
+    );
+    mockIpc.srs.recordQuizAnswer.mockResolvedValueOnce({ mistake: true });
+    renderQuizPanel();
+
+    await screen.findByText("已答 0/2");
+    const confidence = screen.getAllByRole("group", { name: "把握" });
+    // 标了再点一次就取消；最后标「猜的」。
+    const sure = within(confidence[0]).getByRole("button", { name: "有把握" });
+    fireEvent.click(sure);
+    expect(sure).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(sure);
+    expect(sure).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(within(confidence[0]).getByRole("button", { name: "猜的" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "正确" })[0]);
+
+    await waitFor(() =>
+      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "地球是圆的", "correct", "guess"),
+    );
+    expect(await screen.findByText("猜对的也收进了错题本，过几天再考你一次")).toBeInTheDocument();
+    // 答完把握签换成标过的那一档，不能再改。
+    expect(screen.getAllByRole("group", { name: "把握" })).toHaveLength(1);
+    const first = screen.getByText("地球是圆的").closest("article")!;
+    expect(within(first).getByText("猜的")).toBeInTheDocument();
+
+    // 看答案不算作答，不记。
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledTimes(1);
   });
 
   it("explains every option once a choice question is answered", async () => {

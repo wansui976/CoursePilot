@@ -11,6 +11,8 @@ function mastery(cards: number, reviewed: number, retention: number | null): Con
     last_reviewed: null,
     open_mistakes: 0,
     feynman: null,
+    guessed_right: 0,
+    sure_wrong: 0,
   };
 }
 

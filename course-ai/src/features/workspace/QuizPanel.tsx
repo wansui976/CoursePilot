@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import {
+  BookmarkPlus,
   Brain,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import { usePlayer } from "@/stores/player";
 import type { QuizGrade, QuizQuestion, QuizSetStyle } from "@/lib/types";
+import type { QuizConfidence } from "@/lib/ipc";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -39,6 +41,8 @@ import { QuizSetDialog } from "./QuizSetDialog";
 import { ManualImportDialog, type ManualImportKind } from "./ManualImportDialog";
 
 const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
+/** 答题前能标的三档把握。 */
+const CONFIDENCES: QuizConfidence[] = ["sure", "unsure", "guess"];
 
 function canonicalFillAnswer(value: string): string {
   return value
@@ -144,6 +148,10 @@ type AnswerState = {
   blanks?: string[];
   fillResults?: boolean[];
   grade?: QuizGrade;
+  /** 作答前标的把握。 */
+  confidence?: QuizConfidence;
+  /** 这道题收进了错题本（答错、对一部分或者猜对）。 */
+  filed?: boolean;
 };
 
 function sameSet(a: string[], b: string[]) {
@@ -209,10 +217,49 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     });
   }
 
+  // 每次判完记一笔：答错、对一部分、猜对的题收进错题本；标过把握的进学习面板的「把握和实际」。
+  const record = useMutation({
+    mutationFn: ({
+      question,
+      outcome,
+      confidence,
+    }: {
+      key: string;
+      rawAt: string | null | undefined;
+      question: QuizQuestion;
+      outcome: "correct" | "partial" | "wrong";
+      confidence: QuizConfidence | null;
+    }) => ipc.srs.recordQuizAnswer(videoId, question.stem, outcome, confidence),
+    onSuccess: (result, { key, rawAt }) => {
+      void queryClient.invalidateQueries({ queryKey: ["srs-quiz-calibration"] });
+      if (!result.mistake) return;
+      // 记下来的时候题库换过了（又出了一套）：下标对不上原来那道题，不往上标。
+      setAnswersState((state) =>
+        state.videoId !== videoId || state.raw !== rawAt
+          ? state
+          : { ...state, values: { ...state.values, [key]: { ...state.values[key], filed: true } } },
+      );
+      void queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.countDue() });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.cardMarks(videoId) });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });
+    },
+  });
+
+  /** 作答：更新这道题的状态，第一次判出对错时记一笔（看答案不算作答）。 */
+  function answer(key: string, question: QuizQuestion, patch: AnswerState) {
+    const before = answers[key];
+    update(key, patch);
+    const outcome = patch.outcome;
+    if (!outcome || outcome === "skip" || before?.outcome) return;
+    record.mutate({ key, rawAt: raw, question, outcome, confidence: before?.confidence ?? null });
+  }
+
   const grade = useMutation({
     mutationFn: ({ question, text }: { key: string; question: QuizQuestion; text: string }) =>
       ipc.ai.gradeQuizAnswer(videoId, question, text),
-    onSuccess: (result, { key }) => update(key, { grade: result, outcome: result.verdict }),
+    onSuccess: (result, { key, question }) =>
+      answer(key, question, { grade: result, outcome: result.verdict }),
   });
 
   const removeSet = useMutation({
@@ -456,7 +503,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   question={q}
                   state={answers[key] ?? {}}
                   grading={grade.isPending && grade.variables?.key === key}
-                  onChange={(patch) => update(key, patch)}
+                  onChange={(patch) => answer(key, q, patch)}
                   onGrade={(text) => grade.mutate({ key, question: q, text })}
                   onSeek={requestSeek}
                 />
@@ -479,6 +526,40 @@ export function QuizPanel({ videoId }: { videoId: string }) {
         open={importKind !== null}
         onClose={() => setImportKind(null)}
       />
+    </div>
+  );
+}
+
+/**
+ * 作答前标把握：有把握 / 不太确定 / 猜的，可不标，再点一次取消。选中是中性的深一档底，
+ * 不用主题色。三个挨着排，触屏上靠自身高度撑够点按区（.ca-quiz-confidence）。
+ */
+function ConfidencePicker({
+  value,
+  onChange,
+}: {
+  value: QuizConfidence | undefined;
+  onChange: (level: QuizConfidence) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="group"
+      aria-label={t("quiz.confidence.label")}
+      title={t("quiz.confidence.hint")}
+      className="ca-quiz-confidence flex flex-none items-center gap-0.5"
+    >
+      {CONFIDENCES.map((level) => (
+        <button
+          key={level}
+          type="button"
+          aria-pressed={value === level}
+          onClick={() => onChange(level)}
+          className="rounded px-1.5 py-0.5 transition hover:text-[var(--text-strong)] aria-pressed:bg-[var(--surface-card-active)] aria-pressed:font-medium aria-pressed:text-[var(--text-strong)]"
+        >
+          {t(`quiz.confidence.${level}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -651,7 +732,17 @@ function QuestionCard({
         <span>
           {t("quiz.questionNumber", { n: index + 1 })} · {t(`quiz.types.${q.type}`)}
         </span>
-        {state.outcome && <OutcomeTag outcome={state.outcome} />}
+        {state.outcome ? (
+          <span className="flex flex-none items-center gap-2">
+            {state.confidence && <span>{t(`quiz.confidence.${state.confidence}`)}</span>}
+            <OutcomeTag outcome={state.outcome} />
+          </span>
+        ) : (
+          <ConfidencePicker
+            value={state.confidence}
+            onChange={(level) => onChange({ confidence: level === state.confidence ? undefined : level })}
+          />
+        )}
       </div>
       <div className="ca-prose mt-1.5 text-sm font-medium leading-relaxed text-[var(--text-strong)]">
         <MathText text={q.stem} />
@@ -882,6 +973,18 @@ function QuestionCard({
             </Labeled>
           )}
           {!q.explanation && q.options && seekLink && <div className="flex justify-end">{seekLink}</div>}
+          {state.filed && (
+            <p className="ca-t-xs flex items-start gap-1.5 text-[var(--text-muted)]">
+              <BookmarkPlus className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
+              {t(
+                state.outcome === "correct"
+                  ? "quiz.filedGuess"
+                  : state.confidence === "sure"
+                    ? "quiz.filedSure"
+                    : "quiz.filed",
+              )}
+            </p>
+          )}
         </div>
       )}
     </article>

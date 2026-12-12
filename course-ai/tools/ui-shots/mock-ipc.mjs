@@ -562,9 +562,21 @@ export function installMockIpc({ theme, safeArea }) {
         last_reviewed: now - 2 * 86_400_000,
         open_mistakes: 1,
         feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
+        guessed_right: 1,
+        sure_wrong: 1,
       },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null },
+      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
+    ],
+    // 练习作答：答错、对一部分、猜对的收进错题本。
+    cmd_record_quiz_answer: ({ outcome, confidence }) => ({
+      mistake: outcome !== "correct" || confidence === "guess",
+    }),
+    // 学习面板「把握和实际」。
+    cmd_quiz_calibration: () => [
+      { confidence: "sure", answered: 24, correct: 19, partial: 2 },
+      { confidence: "unsure", answered: 11, correct: 6, partial: 1 },
+      { confidence: "guess", answered: 7, correct: 2, partial: 0 },
     ],
     cmd_list_courses: () => {
       try {

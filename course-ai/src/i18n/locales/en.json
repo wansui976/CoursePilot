@@ -663,7 +663,12 @@
       "lastReviewed": "last reviewed {{when}}",
       "mistakes": "Mistakes",
       "openMistakes_one": "{{count}} not yet won back",
-      "openMistakes_other": "{{count}} not yet won back"
+      "openMistakes_other": "{{count}} not yet won back",
+      "quiz": "Quiz",
+      "guessedRight_one": "{{count}} lucky guess",
+      "guessedRight_other": "{{count}} lucky guesses",
+      "sureWrong_one": "{{count}} missed while sure",
+      "sureWrong_other": "{{count}} missed while sure"
     }
   },
   "courseChat": {
@@ -937,6 +942,16 @@
     "addingToReview": "Adding…",
     "addToReview": "Add to daily review",
     "showAnswer": "Show answer",
+    "confidence": {
+      "label": "Confidence",
+      "hint": "Mark how sure you are before answering: lucky guesses go into the mistake deck too",
+      "sure": "Sure",
+      "unsure": "Unsure",
+      "guess": "Guess"
+    },
+    "filed": "Added to your mistake deck",
+    "filedGuess": "Lucky guesses go into the mistake deck too; it will come back in a few days",
+    "filedSure": "You were sure but missed it, so it is in your mistake deck",
     "answerLabel": "Answer",
     "jumpTo": "Rewatch {{time}}",
     "progress": "Question {{current}}/{{total}}",
@@ -2541,6 +2556,15 @@
     "studiedToday": "Studied today",
     "notStudiedToday": "Not studied today",
     "weakTopics": "Weak topics",
+    "calibration": {
+      "title": "Confidence vs. results",
+      "rate": "{{correct}}/{{answered}} right · {{percent}}%",
+      "partial": ", {{count}} partly right",
+      "sureMissed_one": "missed {{count}} answer you were sure of",
+      "sureMissed_other": "missed {{count}} answers you were sure of",
+      "guessedRight_one": "{{count}} lucky guess, asked again as a mistake",
+      "guessedRight_other": "{{count}} lucky guesses, asked again as mistakes"
+    },
     "weakDetail": "{{course}} · {{rate}}% fail rate ({{fails}}/{{reviews}})",
     "reviewButton": "Review",
     "month1": "Jan",
