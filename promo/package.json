@@ -13,6 +13,7 @@
     "@fontsource/caveat": "^5.2.0",
     "@fontsource/noto-sans-sc": "^5.2.0",
     "@fontsource/noto-serif-sc": "^5.2.0",
+    "@vp-tw/cjk-web-fonts-fusion-pixel-font": "^0.0.1",
     "hanzi-writer-data": "^2.0.1",
     "hersheytext": "^2.0.0",
     "opentype.js": "^1.3.4"

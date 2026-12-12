@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>CoursePilot 0.5.0 像素宣传片</title>
+<link rel="stylesheet" href="../node_modules/@vp-tw/cjk-web-fonts-fusion-pixel-font/dist/12px/proportional/index.css" />
+<link rel="stylesheet" href="../node_modules/@vp-tw/cjk-web-fonts-fusion-pixel-font/dist/8px/proportional/index.css" />
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+  import { build } from './film.js';
+  const q = new URLSearchParams(location.search);
+  const portrait = q.get('aspect') === '9x16';
+  const W = portrait ? 270 : 480, H = portrait ? 480 : 270;
+  const cv = document.getElementById('c');
+  cv.width = W; cv.height = H;
+  cv.style.width = W * 4 + 'px'; cv.style.height = H * 4 + 'px';
+  window.__film = { ready: false };
+  build(cv, { W, H, portrait, subs: q.get('subs') !== '0' }).then((film) => {
+    window.__film = { ...film, ready: true };
+    film.seek(parseFloat(q.get('t') || '0'));
+  }).catch((e) => { window.__film = { error: String(e.stack || e) }; console.error(e); });
+</script>
+</body>
+</html>

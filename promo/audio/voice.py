@@ -21,6 +21,7 @@ ap.add_argument('--out', default=os.path.join(ROOT, 'out', 'voice'))
 ap.add_argument('--dur', type=float, default=120)
 ap.add_argument('--speed', type=float, default=1.0, help='基础语速')
 ap.add_argument('--write-back', action='store_true', help='把每句实际结束时间写回 narration.json')
+ap.add_argument('--narration', default=None, help='旁白文件，默认 script/narration.json')
 a = ap.parse_args()
 
 import onnxruntime as ort
@@ -30,6 +31,7 @@ SR = 24000
 EN = {
     'coursepilot': 'kˈɔɹs pˈIlət', 'mac': 'mˈæk', 'windows': 'wˈɪndOz', 'iphone': 'ˈIfˌOn',
     'wi': 'wˈI', 'fi': 'fˌI', 'a': 'ˈA', 'i': 'ˈI', 'ai': 'ˌAˈI',
+    'anki': 'ˈæŋki', 'obsidian': 'əbsˈɪdiən', 'command': 'kəmˈænd', 'b': 'bˈi', 'c': 'sˈi', 'k': 'kˈA', 'm': 'ˈɛm', 'p': 'pˈi',
 }
 
 
@@ -61,7 +63,7 @@ def synth(text, speed):
     return wav, ph
 
 
-narr_path = os.path.join(ROOT, 'script', 'narration.json')
+narr_path = a.narration or os.path.join(ROOT, 'script', 'narration.json')
 narr = json.load(open(narr_path))
 lines = narr['lines']
 os.makedirs(a.out, exist_ok=True)
