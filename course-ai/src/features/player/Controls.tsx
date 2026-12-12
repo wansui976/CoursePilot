@@ -81,7 +81,7 @@ function SwitchMark({ on }: { on: boolean }) {
     <span
       aria-hidden="true"
       className={`relative ml-auto h-4 w-7 flex-none rounded-full transition-colors ${
-        on ? "bg-[var(--video-accent)]" : "bg-white/25"
+        on ? "bg-[var(--accent)]" : "bg-white/25"
       }`}
     >
       <span
@@ -133,7 +133,7 @@ function HighlightSection({ highlights }: { highlights: HighlightControls }) {
       <SectionLabel>
         {t("highlights.title")}
         {highlights.available && highlights.mode !== "off" && highlights.savedMs > 0 && (
-          <span className="ml-1.5 font-normal text-[var(--video-accent)]">
+          <span className="ml-1.5 font-normal text-white/85">
             {minutesLabel(highlights.savedMs, t)}
           </span>
         )}
@@ -248,7 +248,7 @@ function LoopSleepSection({
       <SectionLabel>
         {t("playbackTools.title")}
         {loop && (
-          <span className="ml-1.5 font-normal tabular-nums text-[var(--video-accent)]">
+          <span className="ml-1.5 font-normal tabular-nums text-white/85">
             {loop.endMs == null
               ? t("playbackTools.loopFrom", { time: formatMs(loop.startMs) })
               : `${formatMs(loop.startMs)} – ${formatMs(loop.endMs)}`}
@@ -637,7 +637,7 @@ export function Controls({
         tabIndex={-1}
         className={
           variant === "list"
-            ? `${menuItemClass} justify-center ${rate === speed ? "text-[var(--video-accent)]" : ""}`
+            ? `${menuItemClass} justify-center ${rate === speed ? "bg-white/15" : ""}`
             : chipClass(rate === speed)
         }
         onClick={() => {
@@ -916,7 +916,7 @@ export function Controls({
           <button
             ref={speedTriggerRef}
             type="button"
-            className={`${textButtonClass} ${effectiveRate !== 1 ? "text-[var(--video-accent)] hover:text-[var(--video-accent)]" : ""}`}
+            className={`${textButtonClass} ${effectiveRate !== 1 ? "bg-white/15 text-white" : ""}`}
             aria-haspopup="menu"
             aria-expanded={speedOpen}
             aria-label={t("videoPlayer.rateCurrent", { rate: formatRate(effectiveRate) })}
@@ -957,7 +957,7 @@ export function Controls({
         {/* 开着时图标下面一道强调色短线（YouTube 的 CC 就是这么标的）。 */}
         <span
           aria-hidden="true"
-          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-[var(--video-accent)] transition-[width,opacity] duration-150 ${
+          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
             captionsOn ? "w-4 opacity-100" : "w-0 opacity-0"
           }`}
         />
@@ -1003,7 +1003,7 @@ export function Controls({
             <span
               aria-hidden="true"
               data-testid="settings-active-dot"
-              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--video-accent)]"
+              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-white"
             />
           )}
         </button>

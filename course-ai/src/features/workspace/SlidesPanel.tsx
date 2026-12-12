@@ -606,7 +606,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               <button
                 key={s.id}
                 onClick={() => requestSeek(s.start_ms)}
-                className="group overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-left transition hover:border-primary hover:shadow-[var(--shadow-card)]"
+                className="group overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-left transition hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-card)]"
               >
                 <SlideImage
                   videoId={videoId}
@@ -650,7 +650,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                     videoId={videoId}
                     imagePath={sh.image_path}
                     alt={`shot ${sh.at_ms}`}
-                    className="h-16 rounded-lg border border-[var(--border-subtle)] hover:border-primary"
+                    className="h-16 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
                   />
                 </button>
               ))}

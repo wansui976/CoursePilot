@@ -8,6 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc } from "@/lib/ipc";
 import { SlideImage } from "./SlideImage";
 import { formatMs } from "@/lib/time";
+import { Timestamp } from "@/ui/marks";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { isMobile } from "@/lib/platform";
 import { usePlayer } from "@/stores/player";
@@ -71,7 +72,7 @@ function CitationSources({
             {c.video_id && c.video_id !== currentVideoId && c.video_title && (
               <span className="mr-1.5 text-[var(--text-faint)]">{c.video_title} ·</span>
             )}
-            <span className="mr-1.5 text-primary">{formatMs(c.start_ms)}</span>
+            <Timestamp ms={c.start_ms} className="mr-1.5" />
             {/* 这条出处来自课件画面而不是老师念的话——不标一下，读者会以为是原话。 */}
             {c.slide_image && (
               <span className="mr-1.5 rounded bg-[var(--surface-card-hover)] px-1 ca-t-2xs text-[var(--text-muted)]">
@@ -882,7 +883,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
             key={entry.id}
             className="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3"
           >
-            <div className="mb-2 text-xs font-medium text-primary">{entry.query}</div>
+            <div className="mb-2 text-xs font-medium text-[var(--text-strong)]">{entry.query}</div>
             {entry.mode !== "search" || entry.citations.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)]">{t("ragSearch.noSearchResults")}</p>
             ) : (
@@ -920,7 +921,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
                           {t("ragSearch.slidePage", { page: (c.slide_page ?? 0) + 1 })}
                         </span>
                       )}
-                      <span className="mr-1.5 text-primary">{formatMs(c.start_ms)}</span>
+                      <Timestamp ms={c.start_ms} className="mr-1.5" />
                       <span className="text-[var(--text-normal)]"><MathText text={c.text} /></span>
                     </span>
                   </button>

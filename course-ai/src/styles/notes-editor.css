@@ -120,7 +120,7 @@
   border-radius: var(--r-sm);
   background: var(--surface-input);
   overflow-x: auto;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.82em;
   line-height: 1.6;
   white-space: pre;
@@ -134,7 +134,7 @@
   font-size: inherit;
 }
 .tiptap-notes code {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .tiptap-notes hr {
