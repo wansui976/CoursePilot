@@ -1,7 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProgressiveItems } from "./ProgressiveItems";
-import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { firstScreenCount, firstScreenGridCount } from "@/lib/useProgressiveCount";
+import { mainWidth, observeMainWidth } from "@/lib/mainWidth";
 import { transitionToLibrary } from "@/lib/viewTransition";
 
 const items = Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 讲`);
@@ -118,14 +120,42 @@ describe("ProgressiveItems 占位格与锚点", () => {
     expect(onRender).toHaveBeenCalledTimes(100);
   });
 
+  it("没有锚点时首屏那一批也晚一步：第一次提交只有空格，紧接着走 transition 挂上首屏", () => {
+    const commits: number[] = [];
+    function Probe() {
+      useLayoutEffect(() => {
+        commits.push(document.querySelectorAll("li:not([data-slot])").length);
+      });
+      return null;
+    }
+    const onRender = vi.fn();
+    function Page({ anchor }: { anchor?: number }) {
+      return (
+        <>
+          <List withSlots anchor={anchor} onRender={onRender} />
+          <Probe />
+        </>
+      );
+    }
+    const { unmount } = render(<Page />);
+    // 渲染完（act 会把 transition 一起跑掉）是首屏 10 项；但第一次提交时一张都没有。
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(commits[0]).toBe(0);
+    unmount();
+    // 从视频回来（锚点在首屏里）照旧第一次提交就有：收缩动画要对得上那张卡。
+    commits.length = 0;
+    render(<Page anchor={3} />);
+    expect(commits[0]).toBe(10);
+  });
+
   it("锚点不在首屏：先只挂它前后各约半屏，首屏那几张也先占格", async () => {
     const onRender = vi.fn();
     const { container } = render(<List withSlots anchor={80} onRender={onRender} />);
     const shown = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(shown).toContain("第 81 讲");
     expect(shown).not.toContain("第 1 讲");
-    // initial 10 → 前后各 6 项：第 75～87 讲。
-    expect(shown).toEqual(Array.from({ length: 13 }, (_, k) => `第 ${75 + k} 讲`));
+    // initial 10 → 前后各 8 项：第 73～89 讲。
+    expect(shown).toEqual(Array.from({ length: 17 }, (_, k) => `第 ${73 + k} 讲`));
     // 锚点那一项在列表里的位置不变（前面有 74 个格子撑着）。
     expect([...container.querySelectorAll("li")].indexOf(screen.getByText("第 81 讲"))).toBe(80);
 
@@ -194,3 +224,53 @@ describe("firstScreenCount", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("firstScreenGridCount", () => {
+  const comfortable = { minColumnWidth: 240, gap: 20, bodyHeight: 70, minColumns: 2 };
+  // 课程页有「继续学习」时调用方给的网格顶：页头最矮 112 + 继续卡 92。
+  const top = 204;
+  function measureMain(width: number) {
+    class FakeResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        const entry = { borderBoxSize: [{ inlineSize: width }], contentRect: { width } };
+        this.callback([entry as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    return observeMainWidth(document.createElement("main"));
+  }
+  function at(width: number, height: number, main: number) {
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("innerHeight", height);
+    const stop = measureMain(main);
+    const count = firstScreenGridCount(comfortable, top);
+    stop();
+    return count;
+  }
+
+  it("按主区宽和卡片比例算：不少于看得见的张数，也不像按固定行高那样多挂好几排", () => {
+    // 实测看得见：1440×900 12 张（4 列 × 3 排）、1280×800 9 张、1920×1080 24 张、1024×768 4 张。
+    expect(at(1440, 900, 1184)).toBe(12);
+    expect(at(1280, 800, 1024)).toBe(9);
+    expect(at(1920, 1080, 1664)).toBe(24);
+    expect(at(1024, 768, 768)).toBe(6);
+    // 侧栏收起、主区变宽：5 列，卡片变矮，多一排。
+    expect(at(1440, 900, 1376)).toBe(20);
+    vi.unstubAllGlobals();
+  });
+
+  it("主区还没量到时按窗口宽扣侧栏估；停止观察后清掉", () => {
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    expect(mainWidth()).toBeNull();
+    expect(firstScreenGridCount(comfortable, top)).toBe(12);
+    const stop = measureMain(900);
+    expect(mainWidth()).toBe(900);
+    stop();
+    expect(mainWidth()).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+

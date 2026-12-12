@@ -29,7 +29,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { firstScreenCount } from "@/lib/useProgressiveCount";
+import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
 import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
 import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
@@ -103,6 +103,25 @@ const statusTone: Record<Video["processed_status"], BadgeTone> = {
 
 /** 首屏之后每批补挂几张卡片：一批的提交 + 排版压在一帧左右。 */
 const PROGRESSIVE_STEP = 48;
+
+/** 估首屏用的网格尺寸（library.css 的 .ca-grid）；卡片正文最矮约 70px（标题一行 + 信息行）。 */
+const GRID_COMFORTABLE: GridGeometry = { minColumnWidth: 240, gap: 20, bodyHeight: 70, minColumns: 2 };
+const GRID_COMPACT: GridGeometry = { minColumnWidth: 176, gap: 12, bodyHeight: 70, minColumns: 2 };
+/** 网格顶在视口里最高到哪：页头最矮约 103px（窄了工具条折行更高）+ 网格上沿 16px。 */
+const GRID_TOP_MIN_PX = 112;
+/** 有「继续学习」时网格再往下让：卡 78px + 下沿留白，各尺寸实测 95～113px。 */
+const RESUME_BANNER_MIN_PX = 92;
+
+/** 「继续学习」要回到的那一讲：这门课最近打开、看了但没看完的。 */
+function findResumeTarget(courseId: string, videos: readonly VideoListItem[]) {
+  const lastId = readLastVideoId(courseId);
+  if (!lastId) return null;
+  const video = videos.find((item) => item.id === lastId);
+  if (!video) return null;
+  const progress = readPlaybackProgress(lastId);
+  if (progress.ratio <= 0 || progress.ratio >= WATCHED_RATIO) return null;
+  return { video, progress };
+}
 
 /** 还没挂上的卡片先占的空格（高度见 library.css 的 .ca-slot）。 */
 function renderSlot(video: VideoListItem) {
@@ -342,15 +361,21 @@ export function CourseLibraryView({
       )
     : levelVideos;
   const visibleFolders = normalizedQuery ? [] : levelFolders;
+  // 「继续学习」hero：搜索过滤时（用户在找别的）、进了文件夹时不显示。
+  const resume =
+    selectedCourseId && !normalizedQuery && !currentFolderId
+      ? findResumeTarget(selectedCourseId, videos)
+      : null;
   // 几百讲的课：先挂首屏的卡片，其余分批补上（ProgressiveItems），打开 / 回到课程页不再一次卡住。
-  // 列宽 = 最小列宽 + 20px 间距（library.css 的 .ca-grid）；行高往矮里取（卡片 165–262px 按 200 算，
-  // 列表一行约 56px 按 48 算），宁可多挂几张。
+  // 网格按主区宽和卡片比例算（firstScreenGridCount），有「继续学习」时网格顶再往下让一截；
+  // 列表一行约 56px 按 48 算，宁可多挂几行。
   const firstScreen =
     view === "list"
       ? firstScreenCount(Number.POSITIVE_INFINITY, 48)
-      : gridDensity === "compact"
-        ? firstScreenCount(196, 160, 2)
-        : firstScreenCount(260, 200, 2);
+      : firstScreenGridCount(
+          gridDensity === "compact" ? GRID_COMPACT : GRID_COMFORTABLE,
+          GRID_TOP_MIN_PX + (resume ? RESUME_BANNER_MIN_PX : 0),
+        );
   // 从视频回来：要露出来的那张卡在这一层里的位置（只认打开课程页时那一个，换文件夹就不再管它）。
   const [revealOnMount] = useState(revealVideoId);
   const revealAnchor = revealOnMount ? visibleVideos.findIndex((video) => video.id === revealOnMount) : -1;
@@ -1272,15 +1297,11 @@ export function CourseLibraryView({
   }
 
   // 「继续学习」hero 卡：该课程最近打开、且看了但没看完的视频，一键回到工作台
-  // （播放器自带断点续播）。搜索过滤时不显示（那会儿用户在找别的）。
+  // （播放器自带断点续播）。显示条件见上面的 resume。
   function renderContinueBanner() {
-    if (!selectedCourseId || normalizedQuery || currentFolderId) return null;
-    const lastId = readLastVideoId(selectedCourseId);
-    if (!lastId) return null;
-    const lastVideo = videos.find((video) => video.id === lastId);
-    if (!lastVideo) return null;
-    const progress = readPlaybackProgress(lastId);
-    if (progress.ratio <= 0 || progress.ratio >= WATCHED_RATIO) return null;
+    if (!resume) return null;
+    const { video: lastVideo, progress } = resume;
+    const lastId = lastVideo.id;
     const positionMs = Math.round(progress.positionSec * 1000);
     const percent = Math.round(progress.ratio * 100);
     return (
