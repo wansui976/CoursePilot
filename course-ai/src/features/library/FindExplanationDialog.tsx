@@ -319,7 +319,7 @@ function CropStep({ src, onDone }: { src: string; onDone: (rect: CropRect | null
         {rect && (
           <div
             data-testid="crop-rect"
-            className="pointer-events-none absolute border-2 border-[var(--accent)] shadow-[0_0_0_9999px_rgb(0_0_0/0.45)]"
+            className="pointer-events-none absolute border-2 border-[var(--accent)] shadow-[0_0_0_9999px_var(--surface-scrim)]"
             style={{
               left: `${rect.x * 100}%`,
               top: `${rect.y * 100}%`,
@@ -434,7 +434,7 @@ function ResultsStep({
                 ) : (
                   <VideoCover videoId={hit.video_id} className="absolute inset-0 h-full w-full" />
                 )}
-                <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">
+                <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[length:var(--fs-2xs)] text-white">
                   {formatMs(hit.start_ms)}
                 </span>
               </span>

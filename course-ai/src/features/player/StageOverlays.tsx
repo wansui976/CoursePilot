@@ -208,7 +208,7 @@ export function StreamStalledCard({
         {kind === "lan" ? t("videoPlayer.streamStalledLan") : t("videoPlayer.streamStalledDrive")}
       </p>
       {problem && (
-        <p className="break-words text-[11px] leading-relaxed text-white/55">
+        <p className="break-words text-[length:var(--fs-2xs)] leading-relaxed text-white/55">
           {t("videoPlayer.streamStalledDetail", { problem })}
         </p>
       )}

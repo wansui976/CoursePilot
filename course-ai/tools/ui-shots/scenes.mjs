@@ -638,6 +638,28 @@ export const scenes = [
     },
   },
   {
+    // 课件面板：工具条「导入 PPT」，导入过的话下面一行写对上了几页、还有几张没认字，可移除。
+    name: "slides-pptx",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        window.__mockSlideDeck = {
+          fileName: "第三讲 梯度下降.pptx",
+          pages: 24,
+          matchedPages: 18,
+          matchedSlides: 21,
+          slidesWaitingOcr: 3,
+          totalSlides: 26,
+        };
+      });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "课件", exact: true }).first().click();
+      await page.getByText(/已导入「第三讲/).waitFor();
+      await shot();
+    },
+  },
+  {
     // 直尺式进度条：章节长刻度、分钟短刻度、笔记处铅笔记号、摘录涂荧光黄；再拍一张素色的。
     name: "player-ruler",
     devices: ["desktop", "phone"],
@@ -767,6 +789,21 @@ export const scenes = [
         await page.locator(".ca-paper-sheet .tiptap-notes").waitFor();
         await shot(paper);
       }
+    },
+  },
+  {
+    // 笔记高亮：示例笔记里一段黄色、一段蓝色；再选中一个词打开高亮色格。
+    name: "notes-highlight",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.locator(".ca-paper-sheet .tiptap-notes mark").first().waitFor();
+      await shot("marks");
+      await page.locator(".tiptap-notes strong").first().dblclick();
+      await page.getByRole("button", { name: "高亮" }).click();
+      await page.getByRole("menuitemradio", { name: "粉色" }).waitFor();
+      await shot("picker");
     },
   },
   {
@@ -1224,7 +1261,7 @@ export const scenes = [
     },
   },
   {
-    // 重新生成笔记前的对话框：替换提示 + 这次的额外要求（点了一个常用要求、自己补一句）。
+    // 重新生成笔记前的对话框：替换提示 + 这次的要求（自己写一句、再点一个常用要求接上）。
     name: "note-regenerate",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1234,10 +1271,10 @@ export const scenes = [
       await openNotes(page);
       await page.locator(".tiptap-notes li").first().waitFor({ timeout: 5000 });
       await page.locator(".ca-notes-bar").getByRole("button", { name: "重新生成" }).click();
-      const dialog = page.getByRole("dialog", { name: "替换当前笔记？" });
+      const dialog = page.getByRole("dialog", { name: "重新生成笔记" });
       await dialog.waitFor({ timeout: 4000 });
-      await dialog.getByRole("button", { name: "加一节易错点" }).click();
-      await dialog.getByRole("textbox").fill("加一节易错点\n每个公式写一句什么时候用");
+      await dialog.getByRole("textbox").fill("每个公式写一句什么时候用");
+      await dialog.getByRole("button", { name: "补上易错点" }).click();
       await page.waitForTimeout(350);
       await shot();
     },

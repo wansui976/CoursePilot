@@ -200,7 +200,7 @@ export function ObsidianSection() {
                   status.state === "online" ? "bg-[var(--status-ok)]" : "bg-[var(--status-err)]"
                 }`}
               />
-              <span className="min-w-0 text-[13px] text-[var(--text-normal)]">
+              <span className="min-w-0 text-[length:var(--fs-sm)] text-[var(--text-normal)]">
                 {status.state === "online"
                   ? t("settings.obsidian.statusOnline", { server: status.server })
                   : t("settings.obsidian.statusOffline")}
@@ -307,7 +307,7 @@ export function ObsidianSection() {
           hint={t("settings.obsidian.pathTemplateHint")}
         >
           <input
-            className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+            className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
             value={config.note_path_template ?? ""}
             onChange={(event) => patch({ note_path_template: event.target.value })}
             placeholder={DEFAULT_NOTE_PATH_TEMPLATE}
@@ -335,7 +335,7 @@ export function ObsidianSection() {
         <StackRow label={t("settings.obsidian.vaultDir")} hint={t("settings.obsidian.vaultDirHint")}>
           <div className="flex gap-2">
             <input
-              className={`${FIELD} min-w-0 flex-1 font-[family-name:var(--font-mono)] text-[13px]`}
+              className={`${FIELD} min-w-0 flex-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.vault_dir ?? ""}
               onChange={(event) => patch({ vault_dir: event.target.value })}
               placeholder={t("settings.obsidian.vaultDirPlaceholder")}
@@ -358,7 +358,7 @@ export function ObsidianSection() {
         {Boolean(config.vault_dir?.trim()) && (
           <StackRow label={t("settings.obsidian.attachmentDir")} hint={t("settings.obsidian.attachmentDirHint")}>
             <input
-              className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+              className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.attachment_dir ?? ""}
               onChange={(event) => patch({ attachment_dir: event.target.value })}
               placeholder="附件/CoursePilot"
@@ -380,7 +380,7 @@ export function ObsidianSection() {
         {config.daily_log_enabled && (
           <StackRow label={t("settings.obsidian.dailyPath")} hint={t("settings.obsidian.dailyPathHint")}>
             <input
-              className={`${FIELD} font-[family-name:var(--font-mono)] text-[13px]`}
+              className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.daily_note_template ?? ""}
               onChange={(event) => patch({ daily_note_template: event.target.value })}
               placeholder="{date}.md"

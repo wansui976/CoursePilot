@@ -53,6 +53,8 @@ export const qk = {
   artifact: (kind: ArtifactKind, videoId: string) => [kind, videoId] as const,
   transcripts: (videoId: string) => ["transcripts", videoId] as const,
   slides: (videoId: string) => ["slides", videoId] as const,
+  /** 导入的 PPT：挂在 slides 键下面，课件页一刷新（提取、认字会重新对页）它跟着刷。 */
+  slideDeck: (videoId: string) => ["slides", videoId, "deck"] as const,
   slideImage: (videoId: string, imagePath: string) =>
     ["slide-image", videoId, imagePath] as const,
   screenshots: (videoId: string) => ["screenshots", videoId] as const,

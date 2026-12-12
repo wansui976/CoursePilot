@@ -221,7 +221,7 @@ export function installMockIpc({ theme, safeArea }) {
         "> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。",
     ),
   ].join("\n\n");
-  const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，直到损失不再明显下降。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：收敛很慢\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
+  const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，==直到损失不再明显下降==。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：<mark data-color=\"blue\">收敛很慢</mark>\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
 
   // —— 课程知识 ——
   const occ = (vid, title, min, excerpt) => ({ video_id: vid, video_title: title, start_ms: min * 60_000, end_ms: min * 60_000 + 40_000, excerpt });
@@ -1157,6 +1157,8 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     cmd_stale_ai_artifacts: () => [],
     cmd_get_slides: () => [],
+    // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
+    cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],

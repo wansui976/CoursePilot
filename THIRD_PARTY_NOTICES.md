@@ -54,6 +54,30 @@ The upstream license texts are included in:
 - course-ai/src-tauri/licenses/ring/LICENSE-BoringSSL
 - course-ai/src-tauri/licenses/ring/LICENSE-other-bits
 
+## zip 9.1.2
+
+- Project: zip, a library to read and write ZIP archives
+- Source: https://github.com/zip-rs/zip2
+- Crate: https://crates.io/crates/zip/9.1.2
+- License: MIT
+- Usage: reading imported PowerPoint (.pptx) files, which are ZIP packages (`pipeline/pptx.rs`). Only the deflate decoder is enabled. The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/zip/LICENSE
+
+## quick-xml 0.39.4
+
+- Project: quick-xml, a high performance XML reader and writer
+- Source: https://github.com/tafia/quick-xml
+- Crate: https://crates.io/crates/quick-xml/0.39.4
+- License: MIT
+- Usage: reading the slide, notes and relationship XML inside imported PowerPoint (.pptx) files (`pipeline/pptx.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/quick-xml/LICENSE-MIT.md
+
 ## Projects whose ideas were borrowed (no code copied)
 
 These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.
@@ -71,7 +95,7 @@ These open-source projects shaped how some features work. Course AI took only th
 | [Hypothesis client](https://github.com/hypothesis/client) | see upstream | Anchor an annotation by its quote plus the text before and after it (W3C TextQuoteSelector), with fuzzy re-anchoring | `lib/textAnchor.ts` |
 | [Loro](https://github.com/loro-dev/loro) | MIT | Merge concurrent edits of one document instead of last-writer-wins | `sync/note_merge.rs` |
 | [Readest](https://github.com/readest/readest) | AGPL-3.0 | Read aloud and highlight the sentence being read | `lib/readAloud.ts`, `notes/useReadAloud.ts` |
-| [BiliNote](https://github.com/JefferyHcool/BiliNote) | MIT | Its issue tracker: bilingual transcript export, tolerant model addresses; the "extra requirements" box when regenerating notes; one proxy setting shared by AI requests, downloads and Bilibili | `export.rs`, `llm/openai.rs`, `llm/gemini.rs`, `llm/prompts.rs`, `notes/RegenerateNotesDialog.tsx`, `net_proxy.rs` |
+| [BiliNote](https://github.com/JefferyHcool/BiliNote) | MIT | Its issue tracker: bilingual transcript export, tolerant model addresses; the "extra requirements" box when regenerating notes; one proxy setting shared by AI requests, downloads and Bilibili | `export.rs`, `llm/openai.rs`, `llm/gemini.rs`, `llm/prompts.rs`, `workspace/RegenerateNotesDialog.tsx`, `net_proxy.rs` |
 | [VideoCaptioner](https://github.com/WEIFENG2333/VideoCaptioner) | GPL-3.0 | Re-split recognized speech into lines by meaning with an LLM before correcting it (here the model only quotes where each line ends; timings come from word timestamps) | `pipeline/resegment.rs` |
 | [learnharness](https://github.com/amosblomqvist/learnharness) | AGPL-3.0 | An identity check before merging concepts (merge only true synonyms, not special cases or related ideas) and keeping the merged names as aliases; marking your confidence before answering; prerequisite links between concepts, kept free of cycles | `pipeline/concepts.rs`, `commands/quiz_answers.rs`, `pipeline/concept_route.rs` |
 | [LogiNote](https://github.com/GlimmerElve/LogiNote-Chinese-version-) | MIT | A right answer you guessed does not count as mastered: send it back for review; links between notes typed with `[[` and a backlinks list for each lecture and knowledge point; a quiz style that tests understanding rather than memory, each question tagged with the one kind of reasoning it asks for (compare, what if, diagnose, predict, missing evidence) | `commands/quiz_answers.rs`, `commands/note_links.rs`, `notes/noteLinkSuggestion.ts`, `llm/prompts.rs`, `pipeline/ai.rs` |

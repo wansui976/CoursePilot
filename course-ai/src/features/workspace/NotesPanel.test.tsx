@@ -538,9 +538,10 @@ describe("NotesPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "替换当前笔记？" });
-    expect(dialog).toHaveTextContent("替换前的笔记会留在「历史版本」里");
-    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    const dialog = await screen.findByRole("dialog", { name: "重新生成笔记" });
+    expect(dialog).toHaveTextContent("替换当前笔记");
+    expect(screen.getByRole("button", { name: "替换并重新生成" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mockIpc.ai.generate).not.toHaveBeenCalled();
@@ -571,36 +572,28 @@ describe("NotesPanel", () => {
     );
   });
 
-  it("passes this run's extra requirements to regeneration and remembers them", async () => {
-    renderNotesPanel("video-regenerate-extra", "regenerate-extra");
+  it("sends the prompt typed for this regeneration and remembers it", async () => {
+    localStorage.removeItem("ca.notes.regenerateInstructions");
+    renderNotesPanel("video-instruction", "instruction");
     await screen.findByText("笔记正文");
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
-    const dialog = await screen.findByRole("dialog", { name: "替换当前笔记？" });
-    const preset = within(dialog).getByRole("button", { name: "加一节易错点" });
-    fireEvent.click(preset);
-    expect(preset).toHaveAttribute("aria-pressed", "true");
-    const input = within(dialog).getByRole("textbox", { name: /这次的额外要求/ });
-    expect(input).toHaveValue("加一节易错点");
-    fireEvent.change(input, { target: { value: "加一节易错点\n只记结论" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "替换并重新生成" }));
+    const input = await screen.findByRole("textbox", { name: /这次有什么要求/ });
+    fireEvent.change(input, { target: { value: "  只写第二部分。 " } });
+    // 常用要求点一下接在后面。
+    fireEvent.click(screen.getByRole("button", { name: "多写例题的解法" }));
+    expect(input).toHaveValue("只写第二部分，多写例题的解法");
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
 
     await waitFor(() =>
-      expect(mockIpc.ai.generate).toHaveBeenCalledWith("video-regenerate-extra", "notes", {
-        extra: "加一节易错点\n只记结论",
+      expect(mockIpc.ai.generate).toHaveBeenCalledWith("video-instruction", "notes", {
+        instruction: "只写第二部分，多写例题的解法",
       }),
     );
-    expect(localStorage.getItem("notes_regenerate_extra")).toBe("加一节易错点\n只记结论");
-
-    // 再生成一次时预填上次写的，清空了就不带。
+    // 下次打开排在常用要求最前面。
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
-    const again = await screen.findByRole("textbox", { name: /这次的额外要求/ });
-    expect(again).toHaveValue("加一节易错点\n只记结论");
-    fireEvent.change(again, { target: { value: "  " } });
-    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
-    await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalledTimes(2));
-    expect(mockIpc.ai.generate).toHaveBeenLastCalledWith("video-regenerate-extra", "notes");
-    expect(localStorage.getItem("notes_regenerate_extra")).toBeNull();
+    const chips = within(await screen.findByRole("group", { name: "常用要求" })).getAllByRole("button");
+    expect(chips[0]).toHaveTextContent("只写第二部分，多写例题的解法");
   });
 
   it("shows a regeneration conflict and reconfirms before retrying", async () => {
@@ -613,20 +606,25 @@ describe("NotesPanel", () => {
     await screen.findByText("笔记正文");
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: /这次有什么要求/ }), {
+      target: { value: "更简洁" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
 
     const conflict = await screen.findByRole("alert");
     expect(conflict).toHaveTextContent("已保留新的人工编辑");
     expect(screen.getByText("笔记正文")).toBeInTheDocument();
-    expect(mockIpc.ai.generate).toHaveBeenCalledTimes(1);
 
-    // 重试照样先问一句：冲突说明期间又有了新编辑，不能从错误条直接开始覆盖。
+    // 重试先回到确认框，带着上次写的要求。
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("textbox", { name: /这次有什么要求/ })).toHaveValue("更简洁");
     expect(mockIpc.ai.generate).toHaveBeenCalledTimes(1);
-    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
 
     await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalledTimes(2));
+    expect(mockIpc.ai.generate).toHaveBeenLastCalledWith("video-regenerate-conflict", "notes", {
+      instruction: "更简洁",
+    });
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 

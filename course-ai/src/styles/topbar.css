@@ -34,7 +34,7 @@
   width: 44px;
   height: 44px;
   margin-left: -12px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   flex: 0 0 auto;
   border: none;
   background: transparent;
@@ -71,7 +71,7 @@
 .tb-titles .sub {
   margin-top: 3px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   white-space: nowrap;
   /* 课程名可能很长：截断加省略号，别溢出压到右侧的视图切换/导入按钮。 */
   overflow: hidden;
@@ -85,7 +85,7 @@
   width: 80px;
   height: 4px;
   margin-left: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-card-hover);
   overflow: hidden;
 }
@@ -93,7 +93,7 @@
 .ca-sub-progress i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--grad-accent);
 }
 
@@ -145,7 +145,7 @@
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(
     to right,
     var(--accent) var(--slider-fill, 0%),
@@ -161,11 +161,9 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   border: none;
-  box-shadow:
-    0 0 0 0.5px rgb(15 18 28 / 0.12),
-    0 1px 4px rgb(15 18 28 / 0.3);
+  box-shadow: var(--shadow-raise);
   transition: transform 0.12s var(--ease);
 }
 
@@ -177,23 +175,21 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   border: none;
-  box-shadow:
-    0 0 0 0.5px rgb(15 18 28 / 0.12),
-    0 1px 4px rgb(15 18 28 / 0.3);
+  box-shadow: var(--shadow-raise);
   transition: transform 0.12s var(--ease);
 }
 
 .ca-slider::-moz-range-track {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-card-hover);
 }
 
 .ca-slider::-moz-range-progress {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--accent);
 }
 
@@ -214,7 +210,7 @@
 .ca-seg {
   display: inline-flex;
   background: var(--bg-sunken);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   padding: 3px;
   gap: 2px;
   flex: 0 0 auto;
@@ -224,7 +220,7 @@
 .ca-seg button {
   width: 34px;
   height: 32px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -306,7 +302,7 @@
 }
 
 .ca-tab-count {
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text-4);

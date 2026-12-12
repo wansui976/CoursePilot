@@ -680,7 +680,7 @@ pub async fn cmd_get_highlights(
 }
 
 /// 生成时的附加选项。出题用：风格，以及是否接在已有题目后面（「再出一套」）；
-/// 笔记用：这一次的额外要求（重新生成时写的「更简洁」「多举例」，不存）。
+/// 笔记用：`instruction` 是用户这次重新生成另外写的要求（「更简洁」「多加例题」）。
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerateOptions {
@@ -688,7 +688,7 @@ pub struct GenerateOptions {
     #[serde(default)]
     pub append: bool,
     #[serde(default)]
-    pub extra: Option<String>,
+    pub instruction: Option<String>,
 }
 
 #[tauri::command]
@@ -741,7 +741,7 @@ async fn generate_ai(
                 &provider,
                 &model,
                 &video_id,
-                options.extra.as_deref(),
+                options.instruction.as_deref(),
                 None,
             )
             .await?

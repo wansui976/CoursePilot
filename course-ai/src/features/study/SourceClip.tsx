@@ -96,7 +96,7 @@ export function SourceClip({ videoId, sourceMs }: { videoId: string; sourceMs: n
         >
           {label}
         </button>
-        <span className="font-mono text-[11px] text-[var(--text-faint)]">
+        <span className="font-mono text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
           {formatMs(range.start)} – {formatMs(range.end)}
         </span>
       </div>

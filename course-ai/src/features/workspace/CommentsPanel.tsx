@@ -279,7 +279,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
                             type="button"
                             data-testid="expand-replies"
                             onClick={() => toggleRoot(root.rpid!)}
-                            className="flex items-center gap-1 text-xs font-medium text-[var(--video-accent)] transition hover:opacity-80"
+                            className="flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] transition hover:opacity-80"
                           >
                             {expanded ? (
                               <>

@@ -104,9 +104,9 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
-  color: #fff;
+  color: var(--on-stage);
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
@@ -138,9 +138,9 @@
   height: calc(100% + 56px);
   background: linear-gradient(
     to top,
-    rgb(0 0 0 / 0.72) 0%,
-    rgb(0 0 0 / 0.42) 45%,
-    rgb(0 0 0 / 0.12) 78%,
+    color-mix(in srgb, var(--surface-stage) 72%, transparent) 0%,
+    color-mix(in srgb, var(--surface-stage) 42%, transparent) 45%,
+    color-mix(in srgb, var(--surface-stage) 12%, transparent) 78%,
     transparent 100%
   );
 }
@@ -160,13 +160,11 @@
 .ca-player-popover,
 .ca-player-mobile-menu {
   z-index: 30;
-  background: rgb(24 24 27 / 0.9);
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.08),
-    0 12px 32px rgb(0 0 0 / 0.45);
+  background: var(--surface-stage-overlay);
+  box-shadow: var(--shadow-stage-pop);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
-  color: #fff;
+  color: var(--on-stage);
 }
 
 .ca-player-mobile-menu-backdrop {
@@ -174,7 +172,7 @@
   z-index: 69;
   inset: 0;
   border: 0;
-  background: rgb(0 0 0 / 0.32);
+  background: var(--surface-scrim);
 }
 
 /* 窄播放器的设置菜单：固定在屏幕右下角的一张面板，不受播放器高度限制。 */
@@ -187,7 +185,7 @@
   max-height: min(70dvh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   padding: 6px;
   -webkit-overflow-scrolling: touch;
 }
@@ -220,12 +218,12 @@
 }
 
 .ca-caption-line[data-bg="translucent"] {
-  background: rgb(8 8 8 / 0.6);
+  background: color-mix(in srgb, var(--surface-stage) 60%, transparent);
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
 }
 
 .ca-caption-line[data-bg="solid"] {
-  background: rgb(8 8 8 / 0.88);
+  background: color-mix(in srgb, var(--surface-stage) 88%, transparent);
 }
 
 .ca-caption-line[data-bg="none"] {
@@ -395,7 +393,7 @@
   text-overflow: ellipsis;
   font-weight: 500;
   color: var(--text-2);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   transition: color var(--dur-fast);
 }
 
@@ -428,7 +426,7 @@
   align-items: baseline;
   width: 100%;
   padding: 8px 10px 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   text-align: left;
   transition: background var(--dur-fast);
 }
@@ -497,7 +495,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
    深浅主题都用深色舞台：字幕层按「白字压在画面上」设计，浅色主题的白色留白舞台
    上双语字幕会白字叠白底，音频态等同于一帧深色画面。 */
 .ca-stage:has(.ca-audio-stage) {
-  background: #0b0d12;
+  background: var(--surface-stage);
 }
 
 /* 「视频文件不在本机」的说明（标题 + 下载按钮 + 局域网重试）比手机 16:9 舞台高：
@@ -538,9 +536,9 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   aspect-ratio: 1;
   border-radius: 22%;
   /* 中性的深色图块：纯音频只需一个安静的占位，不要发光的彩色徽章。 */
-  color: rgb(255 255 255 / 0.82);
-  background: rgb(255 255 255 / 0.07);
-  border: 1px solid rgb(255 255 255 / 0.1);
+  color: var(--on-stage-muted);
+  background: color-mix(in srgb, var(--chalk) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chalk) 10%, transparent);
 }
 
 .ca-audio-art > svg {
@@ -559,7 +557,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   width: 4px;
   height: 100%;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 55%, #fff);
+  background: var(--chalk-dim);
   transform: scaleY(0.25);
   transform-origin: bottom;
   opacity: 0.8;
@@ -583,7 +581,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-audio-label {
   font-size: var(--fs-xs);
   letter-spacing: 0.08em;
-  color: rgb(255 255 255 / 0.55);
+  color: var(--on-stage-muted);
 }
 
 /* 矮舞台（手机竖屏、窄分栏）只留图块，律动条与标签让给字幕。 */
@@ -828,7 +826,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-mm-time {
   margin-left: 4px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
@@ -846,8 +844,8 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-highlight-stripes {
   background: repeating-linear-gradient(
     -45deg,
-    rgb(251 191 36 / 0.75) 0 3px,
-    rgb(251 191 36 / 0.25) 3px 6px
+    color-mix(in srgb, var(--chalk) 55%, transparent) 0 3px,
+    var(--chalk-dim) 3px 6px
   );
 }
 

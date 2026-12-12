@@ -86,12 +86,20 @@ async fn lecture_lines(db: &Db, video_id: &str) -> AppResult<Vec<ContextLine>> {
     if spoken.is_empty() {
         return Err(AppError::NotFound(format!("no transcript for {video_id}")));
     }
-    let slides: Vec<(i64, Option<String>)> = sqlx::query_as(
+    let mut slides: Vec<(i64, Option<String>)> = sqlx::query_as(
         "SELECT start_ms, ocr_text FROM slides WHERE video_id=? ORDER BY page_no, start_ms",
     )
     .bind(video_id)
     .fetch_all(&db.pool)
     .await?;
+    // 导入的 PPT 里没对上任何课件页的页（没提取课件时就是整份），排在前一页对上的 PPT
+    // 出现的时刻。对上了的页文字已经写进课件页，上面那条查询就有。
+    slides.extend(
+        crate::pipeline::pptx::unplaced_pages(db, video_id)
+            .await?
+            .into_iter()
+            .map(|(start_ms, text)| (start_ms, Some(text))),
+    );
 
     let mut lines: Vec<ContextLine> = spoken
         .into_iter()
@@ -1614,14 +1622,13 @@ pub async fn generate_notes(
     generate_notes_with(db, provider, model, video_id, None, progress).await
 }
 
-/// 生成笔记，可带用户这一次写的额外要求（重新生成时的「更简洁」「多举例」这类，
-/// 见 `prompts::notes_request_with`）。处理流水线里自动生成的不带。
+/// 重新生成笔记，`instruction` 是用户这次另外写的要求（只影响这一次，不存）。
 pub async fn generate_notes_with(
     db: &Db,
     provider: &Provider,
     model: &str,
     video_id: &str,
-    extra: Option<&str>,
+    instruction: Option<&str>,
     progress: Progress<'_>,
 ) -> AppResult<()> {
     // Capture only the user-owned fields. AI metadata may legitimately change in
@@ -1633,7 +1640,8 @@ pub async fn generate_notes_with(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "notes").await?;
-    let req = crate::llm::prompts::notes_request_with(model, transcript, custom.as_deref(), extra);
+    let req =
+        crate::llm::prompts::notes_request_with(model, transcript, custom.as_deref(), instruction);
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
     // 模型常把「5个」「用GPU」挤在一起：中英文之间补空格（设置里可关）。

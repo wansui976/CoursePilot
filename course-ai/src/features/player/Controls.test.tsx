@@ -120,7 +120,7 @@ describe("Controls speed button", () => {
     renderControls({ rate: 1.5, effectiveRate: 1.5 });
     const button = screen.getByRole("button", { name: /倍速，当前 1\.5x/ });
     expect(button).toHaveTextContent("1.5x");
-    expect(button.className).toContain("text-[var(--video-accent)]");
+    expect(button.className).toContain("bg-white/15");
   });
 
   it("shows the smart-adjusted effective rate while keeping the base menu selection", () => {

@@ -860,7 +860,7 @@ export function Home() {
       {missingLink && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--r-md)] bg-[var(--surface-panel)] px-3 py-2 text-[13px] text-[var(--text-strong)] shadow-[var(--shadow-pop)]"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--r-md)] bg-[var(--surface-panel)] px-3 py-2 text-[length:var(--fs-sm)] text-[var(--text-strong)] shadow-[var(--shadow-pop)]"
         >
           {t("deepLink.missing")}
         </div>

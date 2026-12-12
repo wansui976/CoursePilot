@@ -473,7 +473,20 @@
     "noOcrText": "(No text recognized)",
     "emptyTitle": "No slides yet",
     "emptyDescription": "Click \"Extract slides\" at the top right to auto-detect page changes, or use \"Screenshot\" / \"Screenshot OCR\" to capture the current frame.",
-    "myScreenshots": "My screenshots"
+    "myScreenshots": "My screenshots",
+    "importPptx": "Import PPT",
+    "importPptxTitle": "Import this lecture's .pptx: each slide's text and speaker notes replace less accurate recognized text and feed notes, quizzes and Q&A",
+    "importPptxBusy": "Reading PPT…",
+    "deckSummary": "Imported \"{{name}}\", {{pages}} slides.",
+    "deckMatched": "{{matched}} slides matched slide pages; their text now comes from the PPT.",
+    "deckWaiting": "{{count}} slide pages have no recognized text yet and will be matched once recognized.",
+    "deckNoSlides": "No slide pages extracted yet; the PPT text goes straight into notes and quizzes.",
+    "deckNoneMatched": "No slide pages matched yet; the PPT text goes straight into notes and quizzes.",
+    "deckRegenerate": "Regenerate notes to use it.",
+    "removeDeck": "Remove",
+    "removeDeckTitle": "Remove the imported PPT: pages that took its text go back to unrecognized and are recognized again next time",
+    "deckPage": "PPT slide {{page}}",
+    "deckSep": " "
   },
   "clips": {
     "markStart": "Mark start",
@@ -894,23 +907,22 @@
     "saved": "Saved",
     "error": "Save failed",
     "scrollArea": "Notes scroll area",
-    "regenerateConfirmTitle": "Replace current notes?",
+    "regenerate": {
+      "titleReplace": "Regenerate notes",
+      "titleNew": "Generate notes",
+      "label": "Anything to change this time? Optional",
+      "placeholder": "e.g. More concise, exam points only; work through more examples",
+      "suggestionsLabel": "Common requests",
+      "suggestions": {
+        "concise": "More concise, exam points only",
+        "examples": "Work through more examples",
+        "tables": "Use tables to compare",
+        "pitfalls": "Add common mistakes"
+      },
+      "hint": "Applies to this run only. Notes still cover only what the lecture says, with timestamps as usual."
+    },
     "regenerateConfirm": "Regenerating replaces the current note, including your manual edits. The old note stays in Version history and can be restored anytime.",
     "regenerateConfirmAction": "Replace and regenerate",
-    "regenerate": {
-      "extraLabel": "Extra instructions for this run",
-      "optional": "optional",
-      "placeholder": "e.g. Keep only conclusions and formulas; give one example from the lecture for each concept",
-      "presets": "Common requests",
-      "preset": {
-        "concise": "Make it more concise",
-        "examples": "More examples from the lecture",
-        "derivations": "Keep the derivations",
-        "exam": "Organize by exam topic",
-        "pitfalls": "Add a common-mistakes section",
-        "terms": "Keep key terms in the original language"
-      }
-    },
     "editorUnavailable": "Notes editor is not ready",
     "cancel": "Cancel",
     "emptyTitle": "No notes yet",
@@ -3059,6 +3071,15 @@
     "heading3": "Heading 3",
     "bold": "Bold",
     "italic": "Italic",
+    "highlight": "Highlight",
+    "highlightNone": "Remove highlight",
+    "highlightColors": {
+      "yellow": "Yellow",
+      "orange": "Orange",
+      "pink": "Pink",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
     "strike": "Strikethrough",
     "code": "Inline code",
     "link": "Link",

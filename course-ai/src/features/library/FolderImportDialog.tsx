@@ -87,7 +87,7 @@ export function FolderImportDialog({
         <button
           type="button"
           onClick={toggleAll}
-          className="ca-touch-44 text-xs text-primary hover:underline"
+          className="ca-touch-44 text-xs text-[var(--accent-text)] hover:underline"
         >
           {allSelected ? t("folderImport.deselectAll") : t("folderImport.selectAll")}
         </button>
@@ -112,7 +112,7 @@ export function FolderImportDialog({
               </span>
               {v.bilibili_cache && (
                 <span
-                  className="flex-none rounded bg-[var(--surface-card-hover)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]"
+                  className="flex-none rounded bg-[var(--surface-card-hover)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]"
                   title={t("folderImport.bilibiliCacheHint")}
                 >
                   {t("folderImport.bilibiliCache")}

@@ -185,10 +185,10 @@
 .course-video-volume {
   --progress-percent: 0%;
   --video-control-color: var(--video-accent);
-  --video-track: rgb(255 255 255 / 0.22);
+  --video-track: color-mix(in srgb, var(--on-stage) 22%, transparent);
   appearance: none;
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(
     to right,
     var(--video-control-color) 0 var(--progress-percent),
@@ -207,7 +207,7 @@
 .course-video-progress::-webkit-slider-runnable-track,
 .course-video-volume::-webkit-slider-runnable-track {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
 }
 
@@ -215,7 +215,7 @@
 .course-video-volume::-webkit-slider-thumb {
   appearance: none;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--video-control-color);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--video-control-color) 22%, transparent);
 }
@@ -243,14 +243,14 @@
 .course-video-progress::-moz-range-track,
 .course-video-volume::-moz-range-track {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
 }
 
 .course-video-progress::-moz-range-thumb,
 .course-video-volume::-moz-range-thumb {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--video-control-color);
 }
 
@@ -470,7 +470,7 @@
   .ca-heat-cell {
     width: 20px;
     height: 20px;
-    border-radius: 3px;
+    border-radius: var(--r-xs);
   }
 
   button.ca-heat-cell::after {

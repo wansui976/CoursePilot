@@ -96,7 +96,7 @@ function OpenListGuide() {
   const { t } = useTranslation();
   return (
     <details className="group rounded-lg border border-[var(--border-faint)] px-3.5 py-3">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
         <ChevronRight
           className="h-4 w-4 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
           aria-hidden="true"
@@ -108,7 +108,7 @@ function OpenListGuide() {
           const link = OPENLIST_LINKS[step];
           return (
             <li key={step} className="flex gap-2.5">
-              <span className="mt-px flex h-5 w-5 flex-none items-center justify-center rounded-[var(--r-xs)] bg-[var(--surface-card-hover)] font-mono text-[11px] text-[var(--text-muted)]">
+              <span className="mt-px flex h-5 w-5 flex-none items-center justify-center rounded-[var(--r-xs)] bg-[var(--surface-card-hover)] font-mono text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
                 {index + 1}
               </span>
               <p className="ca-t-xs min-w-0 leading-relaxed text-[var(--text-normal)]">
@@ -139,7 +139,7 @@ function OpenListGuide() {
 function Field({ label, children, htmlFor }: { label: string; htmlFor: string; children: ReactNode }) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-[13px] font-medium text-[var(--text-normal)]">
+      <label htmlFor={htmlFor} className="block text-[length:var(--fs-sm)] font-medium text-[var(--text-normal)]">
         {label}
       </label>
       {children}
@@ -428,7 +428,7 @@ function ListingSkeleton() {
 /** 行尾的小签：已经在课程里、正在下载。中性色，配一个词。 */
 function RowTag({ children }: { children: ReactNode }) {
   return (
-    <span className="flex-none rounded-[var(--r-xs)] border border-[var(--border-faint)] px-1.5 py-px text-[12px] leading-[18px] text-[var(--text-muted)]">
+    <span className="flex-none rounded-[var(--r-xs)] border border-[var(--border-faint)] px-1.5 py-px text-[length:var(--fs-xs)] leading-[18px] text-[var(--text-muted)]">
       {children}
     </span>
   );
@@ -724,7 +724,7 @@ export function WebDavImportDialog({
               )}
               {listing.isSuccess && entries.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center">
-                  <p className="font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)]">
+                  <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
                     {t("webdavImport.empty")}
                   </p>
                   <p className="ca-t-xs max-w-[22rem] text-[var(--text-muted)]">{t("webdavImport.emptyHint")}</p>
@@ -804,7 +804,7 @@ export function WebDavImportDialog({
                         </span>
                         {state && <RowTag>{t(`webdavImport.${state}`)}</RowTag>}
                         {entry.size != null && (
-                          <span className="flex-none font-mono text-[12px] text-[var(--text-faint)]">{formatFileSize(entry.size)}</span>
+                          <span className="flex-none font-mono text-[length:var(--fs-xs)] text-[var(--text-faint)]">{formatFileSize(entry.size)}</span>
                         )}
                       </label>
                     </li>
@@ -827,7 +827,7 @@ export function WebDavImportDialog({
                   <label
                     key={value}
                     className={cn(
-                      "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]",
+                      "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-[length:var(--fs-sm)] font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]",
                       activeMode
                         ? "bg-[var(--surface-panel)] text-[var(--text-strong)] shadow-[var(--shadow-raise)]"
                         : "text-[var(--text-muted)] hover:text-[var(--text-strong)]",

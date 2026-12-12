@@ -149,7 +149,7 @@ const TranscriptRow = memo(function TranscriptRow({
         // 触屏上只有当前句露出纠错按钮（styles/responsive.css）。
         data-active={active ? "" : undefined}
         className={`ca-tr-row group relative rounded-md ${
-          currentMatch && !active ? "bg-[var(--accent-weak)]" : "hover:bg-[var(--surface-card-hover)]"
+          currentMatch && !active ? "bg-[var(--marker)]" : "hover:bg-[var(--surface-card-hover)]"
         }`}
       >
         {/* 文字占满整行宽度：纠错按钮改为绝对定位在右下角，不再在行内流式占位。 */}

@@ -768,7 +768,7 @@ export function VideoPlayer({
         onMouseMove={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
         className={`relative flex min-h-0 w-full min-w-0 flex-1 items-center justify-center overflow-hidden ${
-          fullscreen ? "bg-black" : audioOnly ? "bg-[#0b0d12]" : "bg-[var(--surface-stage)]"
+          fullscreen ? "bg-black" : audioOnly ? "bg-[var(--surface-stage)]" : "bg-[var(--surface-stage)]"
         } ${hideCursor ? "cursor-none" : ""}`}
       >
         <div
@@ -793,7 +793,7 @@ export function VideoPlayer({
             playsInline
             disablePictureInPicture
             className={`h-full w-full object-contain ${
-              fullscreen ? "bg-black" : audioOnly ? "bg-[#0b0d12]" : "bg-[var(--surface-stage)]"
+              fullscreen ? "bg-black" : audioOnly ? "bg-[var(--surface-stage)]" : "bg-[var(--surface-stage)]"
             } ${isIosImmersive ? "pointer-events-none" : ""}`}
             // 提升到独立 GPU 合成层：暂停后让这一帧留在自己的层上，减少回退到
             // 「栅格化再缩放」的软化；backface-visibility 进一步固定层、避免半像素抖动。

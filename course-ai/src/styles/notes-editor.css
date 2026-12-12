@@ -72,7 +72,7 @@
 }
 .tiptap-notes code {
   background: var(--surface-input);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 0.1em 0.35em;
   font-size: 0.85em;
 }
@@ -138,10 +138,10 @@
 .tiptap-notes pre {
   margin: 0.8em 0;
   padding: 0.75em 1em;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-input);
   overflow-x: auto;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.82em;
   line-height: 1.6;
   white-space: pre;
@@ -155,7 +155,7 @@
   font-size: inherit;
 }
 .tiptap-notes code {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 /* 示意图块：平时只见图，光标进来（或画不出来）才露出 JSON 源码。点图把光标放进源码。 */
@@ -243,7 +243,7 @@
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   outline: 1px solid var(--border-faint, var(--border-subtle));
   outline-offset: -1px;
 }
@@ -258,7 +258,7 @@
   display: block;
   padding: 1.2em 1em;
   border: 1px dashed var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text-faint);
   font-family: var(--font-app);
   font-size: 0.8rem;
@@ -360,4 +360,22 @@
   color: var(--text-strong);
   text-decoration: underline 1.5px var(--text-muted);
   text-underline-offset: 0.22em;
+}
+
+/* 格式条的荧光笔：光标在高亮里时，笔尖下面一道那种颜色。 */
+.ca-highlight-tip {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--swatch);
+  pointer-events: none;
+}
+
+/* 高亮色格：去掉 + 五种颜色，一行六格。 */
+.ca-highlight-colors {
+  grid-template-columns: repeat(6, 1fr);
+  min-width: 13rem;
 }

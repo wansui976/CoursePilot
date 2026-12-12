@@ -126,8 +126,8 @@ function StepHeading({ index, title, done }: { index: number; title: string; don
   const { t } = useTranslation();
   return (
     <div className="mb-2 flex items-center gap-3">
-      <h3 className="font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)]">
-        <span className="mr-1.5 font-[family-name:var(--font-mono)] text-[13px] text-[var(--text-faint)]">
+      <h3 className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
+        <span className="mr-1.5 font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)] text-[var(--text-faint)]">
           {index}
         </span>
         {title}

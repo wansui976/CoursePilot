@@ -213,7 +213,7 @@ export function BilibiliFavoritesImportDialog({
         <span className="max-w-40 truncate text-xs text-[var(--text-faint)]">{item.uploader}</span>
       )}
       {item.page_count > 1 && (
-        <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+        <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
           {item.page_count}P
         </span>
       )}
@@ -409,7 +409,7 @@ export function BilibiliFavoritesImportDialog({
                   </span>
                 </span>
                 {item.is_private && (
-                  <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                  <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
                     {t("bilibiliFavorites.private")}
                   </span>
                 )}
@@ -520,7 +520,7 @@ export function BilibiliFavoritesImportDialog({
             </Button>
             <div className="flex min-w-0 flex-col items-end gap-1">
               {queueProgress && (enqueueing || (error && queueProgress.queued > 0)) && (
-                <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                <span className="text-[length:var(--fs-2xs)] tabular-nums text-[var(--text-muted)]">
                   {t("bilibiliFavorites.queueProgress", { queued: queueProgress.queued, total: queueProgress.total })}
                 </span>
               )}

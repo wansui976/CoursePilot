@@ -1,12 +1,12 @@
 /* 设计令牌：Tailwind @theme、浅色 :root 与深色主题变量。 */
 
 @theme {
-  --color-background: #151a18;
-  --color-foreground: oklch(0.985 0 0);
-  --color-primary: #1d6b52;
+  --color-background: var(--surface-app);
+  --color-foreground: var(--text-strong);
+  --color-primary: var(--accent);
   --color-primary-foreground: var(--on-accent);
-  --color-muted: oklch(0.25 0.01 256);
-  --color-border: rgb(255 255 255 / 0.1);
+  --color-muted: var(--text-muted);
+  --color-border: var(--border-subtle);
   --color-ring: var(--focus-ring);
 
   /* 圆角单一刻度：让 Tailwind 的 rounded-md/lg/xl 对齐设计 token --r-sm/md/lg。
@@ -17,7 +17,7 @@
   --radius-xl: 12px;
   /* 2xl / 3xl 也收进同一刻度：对话气泡、对话框等不再是 16px+ 的大圆角。 */
   --radius-2xl: 12px;
-  --radius-3xl: 14px;
+  --radius-3xl: 12px;
 }
 
 /* 浅色「纸」与深色「黑板」两套主题（设计语言：板书与荧光笔，设计系统见 CLAUDE.md）。
@@ -52,6 +52,13 @@
   --surface-stage-scrim: rgb(13 16 15 / 0.24);
   /* 对话框、命令面板后面压暗的那层（两种主题都是墨色压一层）。 */
   --surface-scrim: rgb(13 16 15 / 0.42);
+  /* 画面上（视频、缩略图、播放器浮层）的字和描边：两种主题都是白。 */
+  --on-stage: #ffffff;
+  --on-stage-muted: rgb(255 255 255 / 0.72);
+  /* 滑块、开关的圆点：两种主题都是白的小实物。 */
+  --knob: #ffffff;
+  /* 浮在画面上的深色菜单：主题的 --shadow-pop 在深色玻璃上看不见，单独一套。 */
+  --shadow-stage-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 12px 32px rgb(0 0 0 / 0.45);
   --surface-titlebar: #f6f7f5;
 
   /* 黑板与粉笔：课程封面、视频舞台、AI 板书、费曼复述。两种主题相同。 */
@@ -112,7 +119,15 @@
   --marker-strong: #ffd60a;
   --marker-weak: #fff6cc;
   --marker-ink: #5c4a00;
-  --video-accent: #ffd60a;
+  --video-accent: var(--marker-strong);
+
+  /* 笔记高亮（用户自己选的背景色）：黄色就是荧光笔，另几种是标签色的半透明版，画在字的下半部。
+     不给绿色：正在朗读的那句是主题色淡底，绿色高亮会和它混。 */
+  --hl-yellow: var(--marker);
+  --hl-orange: color-mix(in srgb, var(--tag-orange) 30%, transparent);
+  --hl-pink: color-mix(in srgb, var(--tag-pink) 28%, transparent);
+  --hl-blue: color-mix(in srgb, var(--tag-blue) 26%, transparent);
+  --hl-purple: color-mix(in srgb, var(--tag-purple) 26%, transparent);
 
   --status-ok: #1f7a4d;
   --on-status-ok: #ffffff;
@@ -231,6 +246,12 @@
   --marker: rgb(255 214 10 / 0.26);
   --marker-weak: rgb(255 214 10 / 0.14);
   --marker-ink: #ffe58a;
+
+  --hl-yellow: var(--marker);
+  --hl-orange: color-mix(in srgb, var(--tag-orange) 28%, transparent);
+  --hl-pink: color-mix(in srgb, var(--tag-pink) 26%, transparent);
+  --hl-blue: color-mix(in srgb, var(--tag-blue) 28%, transparent);
+  --hl-purple: color-mix(in srgb, var(--tag-purple) 28%, transparent);
 
   --status-ok: #5ccf8f;
   --on-status-ok: #0c1a14;

@@ -49,7 +49,7 @@ function ThemeMock({ pref }: { pref: ThemePref }) {
         />
         <span
           className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full"
-          style={{ background: "var(--accent, #1d6b52)" }}
+          style={{ background: "var(--accent)" }}
         />
       </span>
     );
@@ -57,9 +57,9 @@ function ThemeMock({ pref }: { pref: ThemePref }) {
   const c = pref === "dark" ? dark : light;
   return (
     <span className="relative block h-full w-full" style={{ background: c.bg }}>
-      <span className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full" style={{ background: "var(--accent, #1d6b52)" }} />
+      <span className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full" style={{ background: "var(--accent)" }} />
       <span
-        className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[3px]"
+        className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[var(--r-xs)]"
         style={{ background: c.win, boxShadow: `inset 0 0 0 1px ${c.line}` }}
       />
     </span>

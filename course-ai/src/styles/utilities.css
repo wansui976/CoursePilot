@@ -1,6 +1,6 @@
 /* 工具类与小动效：字阶、页签与手风琴淡入、实色按钮受光面、渐变填充、模态与卡片过渡。 */
 
-/* 字阶工具类：显式字号+行高，替代散落的 text-[13px]/[15px] 等。
+/* 字阶工具类：显式字号+行高，替代散落的 text-[length:var(--fs-sm)]/[15px] 等。
    挂在 body 上的浮层（对话框、手机上的弹层菜单）不在 .ca-app 里，也要生效；:is 取最高权重，与原来一致。 */
 :is(.ca-app, body) .ca-t-2xs { font-size: var(--fs-2xs); line-height: var(--lh-2xs); }
 :is(.ca-app, body) .ca-t-xs { font-size: var(--fs-xs); line-height: var(--lh-xs); }
@@ -279,9 +279,9 @@
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-family: inherit;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 16px;
   color: var(--text-4);
   background: var(--bg-sunken);
@@ -361,10 +361,10 @@
   max-width: 15em;
   margin: 0 2px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   vertical-align: 1px;
   font-family: var(--font-app);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 18px;
   letter-spacing: 0;
   color: var(--text-3);
@@ -409,7 +409,7 @@
   position: fixed;
   inset: 0;
   z-index: 55;
-  background: rgb(0 0 0 / 0.32);
+  background: var(--surface-scrim);
 }
 
 .ca-menu.ca-menu-sheet {
@@ -423,7 +423,7 @@
   /* 横屏时刘海 / 挖孔在左右两侧：弹层铺满整宽，菜单项让进安全区。竖屏这两边是 0。 */
   padding: 8px max(8px, var(--safe-right)) calc(var(--safe-bottom) + 8px)
     max(8px, var(--safe-left));
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
   border-width: 1px 0 0;
 }
 
@@ -476,7 +476,7 @@
   margin: -4px 0;
   display: inline-grid;
   place-items: center;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: var(--text-faint);
   transition: color 0.12s, background 0.12s;
 }
@@ -525,7 +525,7 @@
 .ca-row-tag {
   margin-left: 4px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.5;
@@ -548,7 +548,7 @@
   overflow: hidden;
   background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
 }
 
@@ -564,7 +564,7 @@
   bottom: calc(var(--bottom-tab-h) + var(--safe-bottom) + 8px);
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 
 .ca-app[data-mini-player="bar"] {
@@ -641,7 +641,7 @@
   white-space: nowrap;
   text-align: left;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-strong);
 }
 
@@ -652,7 +652,7 @@
   width: 32px;
   height: 32px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text-muted);
   transition: background 0.12s, color 0.12s;
 }

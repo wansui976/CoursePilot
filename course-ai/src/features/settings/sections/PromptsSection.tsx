@@ -194,7 +194,7 @@ export function PromptsSection() {
                   </label>
                   {customized && (
                     // 改过的标记用中性底：强调色只留给主操作（设计系统「一种操作色」）。
-                    <span className="rounded-[var(--r-xs)] bg-[var(--surface-card-active)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                    <span className="rounded-[var(--r-xs)] bg-[var(--surface-card-active)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] font-medium text-[var(--text-muted)]">
                       {t("settings.prompts.customized")}
                     </span>
                   )}
@@ -213,14 +213,14 @@ export function PromptsSection() {
                 id={`ai-prompt-${template.id}`}
                 aria-label={label}
                 // 提示词是成段的中文说明，用界面字体读；等宽字体排中文又宽又散。
-                className={`${FIELD} min-h-[104px] resize-y font-[family-name:var(--font-app)] text-[13px] leading-relaxed`}
+                className={`${FIELD} min-h-[104px] resize-y font-[family-name:var(--font-app)] text-[length:var(--fs-sm)] leading-relaxed`}
                 value={value}
                 spellCheck={false}
                 onChange={(event) => update(template.id, event.target.value)}
                 onBlur={() => void persist()}
               />
               {JSON_PROMPTS.has(template.id) && (
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-faint)]">
+                <p className="mt-1.5 text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)]">
                   {t("settings.prompts.jsonHint")}
                 </p>
               )}

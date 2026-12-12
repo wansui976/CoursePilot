@@ -37,6 +37,7 @@ import type {
   HardSubProgress,
   ResegmentOutcome,
   SlideFormulaStatus,
+  SlideDeckStatus,
   TranslateOutcome,
   TranslateProgress,
   TranslationGlossary,
@@ -191,11 +192,12 @@ export const ai = {
       ...(apiKey ? { apiKey } : {}),
       refresh,
     }),
-  // options 只有出题用：风格、是否接在已有题目后面（「再出一套」）。
+  // options：出题用风格、是否接在已有题目后面（「再出一套」）；
+  // 笔记用 instruction：用户这次重新生成另外写的要求，只影响这一次。
   generate: (
     videoId: string,
     task: string,
-    options?: { style?: QuizStyle; append?: boolean; extra?: string },
+    options?: { style?: QuizStyle; append?: boolean; instruction?: string },
   ): Promise<void> =>
     invoke("cmd_generate_ai", options ? { videoId, task, options } : { videoId, task }),
   deleteQuizSet: (videoId: string, setId: string): Promise<void> =>
@@ -360,6 +362,26 @@ export const slides = {
   // 取消进行中的识别：已认出文字的页留在库里，下次接着认。
   cancelOcr: (requestId: string): Promise<void> =>
     invoke("cmd_cancel_slides_ocr", { requestId }),
+  /**
+   * 给这一讲导入一份 PPT（.pptx）：读出每页文字和演讲者备注，和已认过字的课件页对上，
+   * 对上的页文字换成 PPT 原文。文件走原始二进制请求体（PPT 常有几十 MB），
+   * 视频 id 和文件名放请求头。
+   */
+  importPptx: async (videoId: string, file: File): Promise<SlideDeckStatus> => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return invoke("cmd_import_pptx", bytes, {
+      headers: {
+        "x-video-id": encodeURIComponent(videoId),
+        "x-file-name": encodeURIComponent(file.name),
+      },
+    });
+  },
+  /** 这一讲导入的 PPT 现在对上了几页；没导入过是 null。 */
+  deckStatus: (videoId: string): Promise<SlideDeckStatus | null> =>
+    invoke("cmd_slide_deck_status", { videoId }),
+  /** 去掉导入的 PPT：换成 PPT 原文的课件页回到「没认过」。 */
+  removeDeck: (videoId: string): Promise<void> =>
+    invoke("cmd_remove_slide_deck", { videoId }),
   /** 公式页交给大模型重认：开没开、用哪个模型、它能不能看图。 */
   formulaStatus: (): Promise<SlideFormulaStatus> => invoke("cmd_slide_formula_status"),
   list: (videoId: string): Promise<Slide[]> =>

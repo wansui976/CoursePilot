@@ -289,3 +289,23 @@ describe("markdownToTiptap：编辑器支持的其余 Markdown", () => {
     expect(doc.content?.[0].content?.map((node) => node.text).join("")).toBe("看 ![图](a.png) 这里");
   });
 });
+
+describe("高亮", () => {
+  const inlineOf = (markdown: string) => markdownToTiptap(markdown).content?.[0]?.content;
+
+  it("认 Obsidian 的 ==高亮==，比较式 a == b 不算", () => {
+    expect(inlineOf("看 ==这里== 和 a == b")).toEqual([
+      { type: "text", text: "看 " },
+      { type: "text", text: "这里", marks: [{ type: "highlight", attrs: { color: "yellow" } }] },
+      { type: "text", text: " 和 a == b" },
+    ]);
+  });
+
+  it("认带 data-color 的 <mark>，没有或认不出的颜色当黄色", () => {
+    expect(inlineOf('<mark data-color="blue">蓝</mark><mark>黄</mark><mark data-color="red">红</mark>')).toEqual([
+      { type: "text", text: "蓝", marks: [{ type: "highlight", attrs: { color: "blue" } }] },
+      { type: "text", text: "黄", marks: [{ type: "highlight", attrs: { color: "yellow" } }] },
+      { type: "text", text: "红", marks: [{ type: "highlight", attrs: { color: "yellow" } }] },
+    ]);
+  });
+});

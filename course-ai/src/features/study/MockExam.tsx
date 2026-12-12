@@ -470,7 +470,7 @@ function ExamSheet({
                 {t("mockExam.progress", { number: index + 1, total: items.length })}
               </span>
             </p>
-            <div id="mock-exam-stem" className="ca-reading text-[15px] leading-7 text-[var(--text-strong)]">
+            <div id="mock-exam-stem" className="ca-reading text-[length:var(--fs-md)] leading-7 text-[var(--text-strong)]">
               <MathText text={item.q.stem} />
             </div>
             <QuestionInput item={item} response={response} onChange={update} />

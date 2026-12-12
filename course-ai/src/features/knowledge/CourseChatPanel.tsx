@@ -14,6 +14,7 @@ import { ipc } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { formatMs } from "@/lib/time";
+import { Timestamp } from "@/ui/marks";
 import { displayTitle } from "@/lib/videoTitle";
 import type { AskEvent, ChatMessage, Citation } from "@/lib/types";
 
@@ -46,7 +47,7 @@ function ChatSources({
                   {displayTitle(c.video_title)} ·
                 </span>
               )}
-              <span className="mr-1.5 text-primary">{formatMs(c.start_ms)}</span>
+              <Timestamp ms={c.start_ms} className="mr-1.5" />
               <span className="text-[var(--text-normal)]">{c.text}</span>
             </>
           );

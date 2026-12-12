@@ -257,7 +257,7 @@ export function DailyGoalDialog({
         </svg>
 
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-4xl font-semibold tabular-nums text-[var(--text-strong)]">
+          <span className="font-[family-name:var(--font-display)] text-[length:var(--fs-stat)] font-medium tabular-nums lining-nums text-[var(--text-strong)]">
             {draft}
           </span>
           <span className="mt-1 text-xs text-[var(--text-muted)]">{t("dailyGoal.minutes")}</span>

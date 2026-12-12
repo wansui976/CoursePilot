@@ -217,39 +217,26 @@ pub fn notes_request(model: &str, transcript: &str, custom: Option<&str>) -> Cha
     notes_request_with(model, transcript, custom, None)
 }
 
-/// 「额外要求」最多留多少字：一两句话的偏好，不是另一份提示词。
-pub const NOTES_EXTRA_MAX_CHARS: usize = 300;
+/// 用户这次重新生成另外提的要求最多留多少字：一两句话的口头要求，不是第二份提示词。
+pub const NOTES_INSTRUCTION_MAX_CHARS: usize = 300;
 
-/// 重新生成笔记时用户这一次写的额外要求（借鉴 BiliNote）：去掉首尾空白、合并空行、截到
-/// [`NOTES_EXTRA_MAX_CHARS`] 字；空的当没写。
-pub fn tidy_notes_extra(extra: Option<&str>) -> Option<String> {
-    let lines: Vec<&str> = extra?
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect();
-    let text: String = lines
-        .join("\n")
-        .chars()
-        .take(NOTES_EXTRA_MAX_CHARS)
-        .collect();
-    let text = text.trim().to_string();
-    (!text.is_empty()).then_some(text)
-}
-
-/// 笔记请求，可带这一次的额外要求：接在笔记要求（默认或用户改过的）后面，
-/// 只在不违背前面规则时照做——格式、时间戳、出处这些约束不让它推翻。
+/// 和 [`notes_request`] 一样，另外带上用户这次重新生成时随手写的要求（「更简洁」「多加例题」）。
+///
+/// 要求接在规则后面、只影响这一次；讲稿仍在可缓存的上下文里，不打断前缀缓存。
+/// 「只写视频真讲过的」「时间戳取自讲稿」压过这句要求：用户要「多加例题」，
+/// 也只能多写课上真讲过的例题。
 pub fn notes_request_with(
     model: &str,
     transcript: &str,
     custom: Option<&str>,
-    extra: Option<&str>,
+    instruction: Option<&str>,
 ) -> ChatRequest {
     let mut user = custom_or_default(custom, notes_prompt);
-    if let Some(extra) = tidy_notes_extra(extra) {
+    if let Some(extra) = tidy_notes_instruction(instruction) {
         user.push_str(
-            "\n\n这次重新整理时，用户另外提了要求（在不违背上面规则的前提下照做；\
-             和上面的格式、时间戳、出处要求冲突时以上面为准）：\n",
+            "\n\n这一次用户另外提了要求，照它调整写法、详略和取舍；\
+             但仍然只写视频真讲过的内容、时间戳照旧取自讲稿，要求和这两条冲突时以这两条为准。\n\
+             用户的要求：",
         );
         user.push_str(&extra);
     }
@@ -260,6 +247,18 @@ pub fn notes_request_with(
         transcript,
         &user,
     )
+}
+
+/// 去掉首尾空白、把换行压成空格、截到上限；空的当没写。
+pub fn tidy_notes_instruction(instruction: Option<&str>) -> Option<String> {
+    let text = instruction?
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text.is_empty() {
+        return None;
+    }
+    Some(text.chars().take(NOTES_INSTRUCTION_MAX_CHARS).collect())
 }
 
 /// 助手把「整理成笔记」的请求落成一段可追加进视频笔记的 Markdown。
@@ -649,6 +648,46 @@ mod tests {
     }
 
     #[test]
+    fn notes_instruction_rides_after_the_rules_and_is_tidied() {
+        let plain = notes_request("m", "[00:01] 概括对策题", None);
+        let req = notes_request_with(
+            "m",
+            "[00:01] 概括对策题",
+            None,
+            Some("  更简洁\n 多加例题  "),
+        );
+        let user = &req.messages[0].content;
+        assert!(
+            user.starts_with(plain.messages[0].content.as_str()),
+            "规则照旧在前"
+        );
+        assert!(user.ends_with("用户的要求：更简洁 多加例题"), "{user}");
+        assert!(
+            user.contains("只写视频真讲过的内容"),
+            "出处规则压过这句要求"
+        );
+        // 讲稿留在可缓存的上下文里，系统提示不变。
+        assert_eq!(req.system, plain.system);
+        assert_eq!(req.cacheable_context, plain.cacheable_context);
+
+        // 空白当没写；太长截到上限。
+        let blank = notes_request_with("m", "t", None, Some(" \n "));
+        assert_eq!(
+            blank.messages[0].content,
+            notes_request("m", "t", None).messages[0].content
+        );
+        let long = "简".repeat(NOTES_INSTRUCTION_MAX_CHARS + 50);
+        assert_eq!(
+            tidy_notes_instruction(Some(&long)).unwrap().chars().count(),
+            NOTES_INSTRUCTION_MAX_CHARS
+        );
+        // 设置里改过的笔记提示词也接得上。
+        let custom = notes_request_with("m", "t", Some("我的规则"), Some("加表格"));
+        assert!(custom.messages[0].content.starts_with("我的规则"));
+        assert!(custom.messages[0].content.ends_with("加表格"));
+    }
+
+    #[test]
     fn notes_prompt_lets_content_decide_the_structure() {
         let req = notes_request("m", "[00:01] 概括对策题", None);
         // 详细规则放在任务说明里（设置里能改的是这一段），系统提示只留角色与输出格式。
@@ -858,35 +897,6 @@ mod tests {
                 "correction prompt should mention {required}"
             );
         }
-    }
-
-    #[test]
-    fn notes_extra_is_appended_after_the_rules_and_capped() {
-        let plain = notes_request("m", "t", None);
-        let with = notes_request_with("m", "t", None, Some("  多举例子\n\n\n  加一节易错点  "));
-        let with_user = &with.messages[0].content;
-        assert!(
-            with_user.ends_with("多举例子\n加一节易错点"),
-            "空行合并、首尾去空白，接在最后"
-        );
-        assert!(with_user.contains("以上面为准"));
-        assert!(with_user.starts_with(&plain.messages[0].content));
-        assert!(!plain.messages[0].content.contains("另外提了要求"));
-        // 系统提示和讲稿缓存块不动：额外要求只进用户消息，换要求不打断前缀缓存。
-        assert_eq!(plain.system, with.system);
-        assert_eq!(plain.cacheable_context, with.cacheable_context);
-
-        assert_eq!(tidy_notes_extra(Some("  \n \n")), None);
-        assert_eq!(tidy_notes_extra(None), None);
-        let long = "很".repeat(NOTES_EXTRA_MAX_CHARS + 50);
-        assert_eq!(
-            tidy_notes_extra(Some(&long)).unwrap().chars().count(),
-            NOTES_EXTRA_MAX_CHARS
-        );
-        // 用户改过笔记提示词时，额外要求接在改过的那份后面。
-        let custom = notes_request_with("m", "t", Some("只列要点"), Some("用英文"));
-        let custom_user = &custom.messages[0].content;
-        assert!(custom_user.starts_with("只列要点") && custom_user.ends_with("用英文"));
     }
 
     #[test]

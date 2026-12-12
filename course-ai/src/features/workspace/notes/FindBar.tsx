@@ -15,7 +15,7 @@ import {
 const iconButton =
   "flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40 aria-pressed:bg-[var(--surface-card-active)] aria-pressed:text-[var(--text-strong)]";
 const textButton =
-  "flex h-7 flex-none items-center rounded-md px-2 text-[13px] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40";
+  "flex h-7 flex-none items-center rounded-md px-2 text-[length:var(--fs-sm)] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40";
 
 /**
  * 笔记的查找 / 替换栏（Ctrl/⌘+F 查找，Ctrl+H 或 ⌘⌥F 替换；格式条「更多」里也有）。

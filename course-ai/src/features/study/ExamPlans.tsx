@@ -95,7 +95,7 @@ export function ExamPlans({
           <button
             type="button"
             onClick={() => setCalendarOpen(true)}
-            className="inline-flex min-h-7 items-center gap-1 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+            className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
           >
             <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             {t("calendarExport.entry")}
@@ -103,7 +103,7 @@ export function ExamPlans({
           <button
             type="button"
             onClick={() => setEditing("new")}
-            className="inline-flex min-h-7 items-center gap-1 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+            className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {t("exams.add")}
@@ -126,7 +126,7 @@ export function ExamPlans({
               <li key={plan.id} className="flex items-start gap-4 py-3">
                 <Countdown plan={daily} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)]">
+                  <div className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
                     {plan.name}
                   </div>
                   {/* 课程名和日期单独一行：窄屏上和考试名挤在一行，两样都会被截掉。 */}
@@ -258,7 +258,7 @@ function Countdown({ plan }: { plan: ExamDailyPlan }) {
   return (
     <div className="w-14 flex-none text-center">
       {label ? (
-        <span className="font-[family-name:var(--font-display)] text-[15px] text-[var(--text-muted)]">{label}</span>
+        <span className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] text-[var(--text-muted)]">{label}</span>
       ) : (
         <>
           <span className="ca-dashboard-stat-value block">{plan.daysLeft}</span>

@@ -15,14 +15,14 @@
   width: 300px;
   max-width: calc(100vw - 24px);
   padding: 16px 16px 14px 18px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   /* 气泡本身就是一块强调色实心块。下面「知道了」是反色按钮（--on-accent 底），
      字色要用这块底色本身：--accent 与 --on-accent 的对比度是成对保证的；
      换成 --accent-text 的话，深色主题下是浅色字压在白底上。 */
   --ca-tour-fill: var(--accent);
   background: var(--ca-tour-fill);
   color: var(--on-accent);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-app, system-ui, sans-serif);
   text-align: left;
 }
@@ -34,7 +34,7 @@
   width: 16px;
   height: 16px;
   background: inherit;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   transform: rotate(45deg);
 }
 .ca-tour-bubble[data-placement="bottom"] .ca-tour-arrow { top: -6px; }
@@ -51,7 +51,7 @@
 .ca-tour-title {
   flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -61,16 +61,16 @@
   width: 26px;
   height: 26px;
   margin: -4px -6px 0 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: inherit;
   opacity: 0.85;
 }
-.ca-tour-close:hover { opacity: 1; background: rgb(255 255 255 / 0.16); }
+.ca-tour-close:hover { opacity: 1; background: color-mix(in srgb, var(--on-accent) 16%, transparent); }
 
 .ca-tour-body {
   position: relative;
   margin: 6px 0 0;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
   opacity: 0.95;
 }
@@ -80,16 +80,16 @@
   margin: 8px 0 0;
   padding-left: 1.3em;
   list-style: decimal;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 .ca-tour-items li + li { margin-top: 4px; }
 .ca-tour-items li::marker { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .ca-tour-bubble code {
   padding: 0 4px;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.18);
-  font-size: 12.5px;
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--on-accent) 18%, transparent);
+  font-size: var(--fs-sm);
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   word-break: break-all;
 }
@@ -107,17 +107,17 @@
   margin-top: 14px;
 }
 .ca-tour-count {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   opacity: 0.72;
   font-variant-numeric: tabular-nums;
 }
 .ca-tour-next {
   margin-left: auto;
   padding: 6px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--on-accent);
   color: var(--ca-tour-fill);
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 .ca-tour-next:hover { opacity: 0.92; }

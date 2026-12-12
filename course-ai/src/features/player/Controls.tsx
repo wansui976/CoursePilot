@@ -58,9 +58,9 @@ const NO_CHAPTERS: Chapter[] = [];
 const iconButtonClass =
   "relative flex h-9 w-9 flex-none items-center justify-center rounded-full text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-35";
 const textButtonClass =
-  "h-9 flex-none whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold tabular-nums text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+  "h-9 flex-none whitespace-nowrap rounded-full px-2.5 text-[length:var(--fs-sm)] font-semibold tabular-nums text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 const menuItemClass =
-  "flex min-h-9 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
+  "flex min-h-9 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-[length:var(--fs-sm)] font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
 const popoverClass =
   "ca-player-popover absolute bottom-full mb-2 overflow-y-auto overscroll-contain rounded-xl p-1.5 text-white";
 
@@ -81,11 +81,11 @@ function SwitchMark({ on }: { on: boolean }) {
     <span
       aria-hidden="true"
       className={`relative ml-auto h-4 w-7 flex-none rounded-full transition-colors ${
-        on ? "bg-[var(--video-accent)]" : "bg-white/25"
+        on ? "bg-[var(--accent)]" : "bg-white/25"
       }`}
     >
       <span
-        className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-[left] ${
+        className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-[var(--shadow-raise)] transition-[left] ${
           on ? "left-3.5" : "left-0.5"
         }`}
       />
@@ -97,7 +97,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div
       role="presentation"
-      className="px-3 pb-1 pt-2 text-[11px] font-semibold tracking-wide text-white/50"
+      className="px-3 pb-1 pt-2 text-[length:var(--fs-2xs)] font-semibold tracking-wide text-white/50"
     >
       {children}
     </div>
@@ -133,7 +133,7 @@ function HighlightSection({ highlights }: { highlights: HighlightControls }) {
       <SectionLabel>
         {t("highlights.title")}
         {highlights.available && highlights.mode !== "off" && highlights.savedMs > 0 && (
-          <span className="ml-1.5 font-normal text-[var(--video-accent)]">
+          <span className="ml-1.5 font-normal text-white/85">
             {minutesLabel(highlights.savedMs, t)}
           </span>
         )}
@@ -248,7 +248,7 @@ function LoopSleepSection({
       <SectionLabel>
         {t("playbackTools.title")}
         {loop && (
-          <span className="ml-1.5 font-normal tabular-nums text-[var(--video-accent)]">
+          <span className="ml-1.5 font-normal tabular-nums text-white/85">
             {loop.endMs == null
               ? t("playbackTools.loopFrom", { time: formatMs(loop.startMs) })
               : `${formatMs(loop.startMs)} – ${formatMs(loop.endMs)}`}
@@ -341,7 +341,7 @@ function LoopSleepSection({
         </div>
       </div>
       {remaining != null && (
-        <div className="px-3 pb-1 text-[11px] tabular-nums text-white/55" aria-live="off">
+        <div className="px-3 pb-1 text-[length:var(--fs-2xs)] tabular-nums text-white/55" aria-live="off">
           {t("playbackTools.sleepRemaining", { time: formatMs(remaining) })}
         </div>
       )}
@@ -637,7 +637,7 @@ export function Controls({
         tabIndex={-1}
         className={
           variant === "list"
-            ? `${menuItemClass} justify-center ${rate === speed ? "text-[var(--video-accent)]" : ""}`
+            ? `${menuItemClass} justify-center ${rate === speed ? "bg-white/15" : ""}`
             : chipClass(rate === speed)
         }
         onClick={() => {
@@ -863,20 +863,20 @@ export function Controls({
             style={
               {
                 "--progress-percent": `${volumePercent}%`,
-                "--video-control-color": "#fff",
+                "--video-control-color": "var(--on-stage)",
               } as CSSProperties
             }
           />
         </div>
       </div>
 
-      <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[13px] font-medium tabular-nums text-white/90">
+      <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[length:var(--fs-sm)] font-medium tabular-nums text-white/90">
         {formatMs(currentMs)}
         {showTotalTime && <span className="text-white/55"> / {formatMs(durationMs)}</span>}
       </span>
       {currentChapter && !compactControls && (
         <span
-          className="ml-2 min-w-0 truncate text-[13px] text-white/75"
+          className="ml-2 min-w-0 truncate text-[length:var(--fs-sm)] text-white/75"
           title={currentChapter.title}
         >
           <span aria-hidden="true" className="mr-2 text-white/40">·</span>
@@ -916,7 +916,7 @@ export function Controls({
           <button
             ref={speedTriggerRef}
             type="button"
-            className={`${textButtonClass} ${effectiveRate !== 1 ? "text-[var(--video-accent)] hover:text-[var(--video-accent)]" : ""}`}
+            className={`${textButtonClass} ${effectiveRate !== 1 ? "bg-white/15 text-white" : ""}`}
             aria-haspopup="menu"
             aria-expanded={speedOpen}
             aria-label={t("videoPlayer.rateCurrent", { rate: formatRate(effectiveRate) })}
@@ -957,7 +957,7 @@ export function Controls({
         {/* 开着时图标下面一道强调色短线（YouTube 的 CC 就是这么标的）。 */}
         <span
           aria-hidden="true"
-          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-[var(--video-accent)] transition-[width,opacity] duration-150 ${
+          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
             captionsOn ? "w-4 opacity-100" : "w-0 opacity-0"
           }`}
         />
@@ -1003,7 +1003,7 @@ export function Controls({
             <span
               aria-hidden="true"
               data-testid="settings-active-dot"
-              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--video-accent)]"
+              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-white"
             />
           )}
         </button>

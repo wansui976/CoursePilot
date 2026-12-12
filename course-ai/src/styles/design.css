@@ -61,7 +61,7 @@
 .ca-section-head > h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: 500;
   color: var(--text-strong);
@@ -79,7 +79,7 @@
 
 .ca-section-head > .ca-section-more {
   order: 2;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -91,8 +91,8 @@
   color: inherit;
   background: linear-gradient(
     transparent 38%,
-    var(--marker) 38%,
-    var(--marker) 92%,
+    var(--ca-mark-color, var(--marker)) 38%,
+    var(--ca-mark-color, var(--marker)) 92%,
     transparent 92%
   );
   -webkit-box-decoration-break: clone;
@@ -102,13 +102,19 @@
   border-radius: 2px;
 }
 
+/* 笔记里自己划的彩色高亮：同一支笔，换个颜色（颜色名见 lib/highlightColors）。 */
+mark.ca-mark[data-color="orange"] { --ca-mark-color: var(--hl-orange); }
+mark.ca-mark[data-color="pink"] { --ca-mark-color: var(--hl-pink); }
+mark.ca-mark[data-color="blue"] { --ca-mark-color: var(--hl-blue); }
+mark.ca-mark[data-color="purple"] { --ca-mark-color: var(--hl-purple); }
+
 /* 时间戳芯片：每条结论都指回课上的某一秒。 */
 .ca-time {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -151,7 +157,7 @@ button.ca-time:hover {
   height: 20px;
   padding: 0 5px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   line-height: 1;
   color: var(--text-muted);
@@ -170,7 +176,7 @@ button.ca-time:hover {
   height: 22px;
   padding: 0 7px;
   border-radius: var(--r-xs);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
@@ -181,15 +187,15 @@ button.ca-time:hover {
 .ca-tag.sm {
   height: 18px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
 }
 
 .ca-badge {
   gap: 6px;
   height: 22px;
   padding: 0 9px 0 8px;
-  border-radius: 9999px;
-  font-size: 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
   line-height: 16px;
   font-weight: 500;
 }
@@ -218,7 +224,7 @@ button.ca-time:hover {
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--text-normal);
 }
@@ -327,7 +333,7 @@ button.ca-time:hover {
 
 .ca-dialog-title {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: 500;
   letter-spacing: -0.006em;
@@ -352,14 +358,14 @@ button.ca-time:hover {
 
 .ca-empty-state-title {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--fs-subheading);
   line-height: 30px;
   font-weight: 500;
 }
 
 .ca-empty-state-description {
   font-family: var(--font-reading);
-  font-size: 16px;
+  font-size: var(--fs-body);
   line-height: 26px;
   text-wrap: balance;
 }
@@ -395,7 +401,7 @@ button.ca-time:hover {
 
 .ca-nav-label {
   font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   letter-spacing: 0;
   color: var(--text-faint);
@@ -420,7 +426,7 @@ button.ca-time:hover {
 .tb-titles h1,
 .ca-view-header[data-level="root"] .ca-view-title {
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: var(--fs-title);
   line-height: 1.2;
   font-weight: 500;
   letter-spacing: -0.012em;
@@ -429,7 +435,7 @@ button.ca-time:hover {
 
 .ca-app[data-bucket="compact"] .tb-titles h1,
 .ca-app[data-bucket="medium"] .tb-titles h1 {
-  font-size: 26px;
+  font-size: var(--fs-heading);
 }
 
 .ca-view-title {
@@ -445,7 +451,7 @@ button.ca-time:hover {
 /* 学习面板页签：衬线、细墨线下划线。 */
 .ca-study-tab {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-optical-sizing: auto;
 }
 
@@ -485,7 +491,7 @@ button.ca-time:hover {
 
 .ca-stat .v {
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: var(--fs-2xl);
   line-height: 32px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -501,7 +507,7 @@ button.ca-time:hover {
 }
 
 .ca-stat .k {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 16px;
   color: var(--text-muted);
 }
@@ -781,7 +787,7 @@ button.ca-time:hover {
   right: 8px;
   bottom: 9px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: var(--chalk);
   background: var(--surface-stage-overlay);
   padding: 1px 6px;
@@ -812,7 +818,7 @@ button.ca-time:hover {
 .ca-deck-name {
   display: block;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--text-strong);
@@ -831,7 +837,7 @@ button.ca-time:hover {
 .ca-deck-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--fs-heading);
   line-height: 32px;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -841,7 +847,7 @@ button.ca-time:hover {
 .ca-deck-next {
   margin: 0;
   font-family: var(--font-reading);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 24px;
   color: var(--text-normal);
 }
@@ -849,7 +855,7 @@ button.ca-time:hover {
 .ca-deck-stats {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -879,7 +885,7 @@ button.ca-time:hover {
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 
@@ -915,7 +921,7 @@ button.ca-time:hover {
 /* 总览页的小节标题用衬线。 */
 .ca-overview-heading {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: 500;
   letter-spacing: 0;
@@ -941,7 +947,7 @@ button.ca-time:hover {
 .ca-desk-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: var(--fs-title);
   line-height: 42px;
   font-weight: 500;
   letter-spacing: -0.012em;
@@ -1075,7 +1081,7 @@ button.ca-time:hover {
   box-shadow: inset 0 -4px 0 var(--wood);
   color: var(--chalk);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 20px;
   font-weight: 400;
   letter-spacing: 0.04em;
@@ -1087,7 +1093,7 @@ button.ca-time:hover {
 }
 
 .ca-term-board span {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: color-mix(in srgb, var(--chalk) 68%, transparent);
 }
 
@@ -1097,7 +1103,7 @@ button.ca-time:hover {
 
 .ca-desk-label {
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -1168,7 +1174,7 @@ button.ca-time:hover {
 .ca-desk-toc-count {
   margin-left: 8px;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
@@ -1209,7 +1215,7 @@ button.ca-time:hover {
   flex: none;
   min-width: 3.6em;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
 }
@@ -1221,7 +1227,7 @@ button.ca-time:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: var(--text-normal);
 }
 
@@ -1231,7 +1237,7 @@ button.ca-time:hover {
 
 .ca-desk-toc-here {
   flex: none;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -1261,7 +1267,7 @@ button.ca-time:hover {
 .ca-notebook-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--fs-subheading);
   line-height: 28px;
   font-weight: 500;
   color: var(--text-strong);
@@ -1270,7 +1276,7 @@ button.ca-time:hover {
 .ca-notebook-line {
   margin: 0 0 auto;
   font-family: var(--font-reading);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 25px;
   color: var(--text-normal);
 }
@@ -1324,7 +1330,7 @@ button.ca-time:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -1411,7 +1417,7 @@ button.ca-time:hover {
   grid-template-columns: 46px minmax(0, 1fr);
   column-gap: 10px;
   font-family: var(--font-reading);
-  font-size: 15.5px;
+  font-size: var(--fs-md);
   line-height: 1.75;
   color: var(--text-normal);
 }
@@ -1423,7 +1429,7 @@ button.ca-time:hover {
 
 .ca-tr-time {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: inherit;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
@@ -1442,7 +1448,7 @@ button.ca-time:hover {
 
 .ca-tr-row[data-active] .ca-tr-ink {
   padding: 1px 0;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   background: var(--accent-weak);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -1459,7 +1465,7 @@ button.ca-time:hover {
   align-items: center;
   gap: 10px;
   padding: 6px 8px 2px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 
@@ -1481,7 +1487,7 @@ button.ca-time:hover {
   align-items: center;
   height: 24px;
   padding: 0 10px;
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   background: var(--surface-panel);
   color: var(--text-muted);
@@ -1523,7 +1529,7 @@ button.ca-time:hover {
   height: 5px;
   border-radius: 50%;
   background: var(--chalk);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  box-shadow: 0 0 0 1px var(--surface-stage-overlay);
 }
 
 /* 答错过：轨道下方的红色刻度。 */
@@ -1538,7 +1544,7 @@ button.ca-time:hover {
 /* 所有可点的时间戳（摘要、问答、笔记、出处）统一成主题色芯片：它是可以点的跳转。 */
 .ca-ts-chip {
   font-family: var(--font-mono) !important;
-  font-size: 11.5px !important;
+  font-size: var(--fs-xs) !important;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--accent-text) !important;
@@ -1568,7 +1574,7 @@ button.ca-time:hover {
   color: var(--chalk);
   overflow-x: auto;
   overflow-y: hidden;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px var(--border-faint);
 }
 
 .ca-prose .katex-display > .katex {
@@ -1719,7 +1725,7 @@ button.ca-time:hover {
 .ca-curve .axis {
   fill: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
 }
 
 .ca-curve .line {
@@ -1769,7 +1775,7 @@ button.ca-time:hover {
 .ca-curve figcaption,
 .ca-curve-empty {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -1791,7 +1797,7 @@ button.ca-time:hover {
 .ca-mistakes-head h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 500;
   color: var(--text-strong);
 }
@@ -1800,7 +1806,7 @@ button.ca-time:hover {
   /* 等宽字体里的空格有一个字宽，「2 张」看着像「2  张」：数字用表格数字，字体随界面。 */
   font-family: var(--font-app);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--status-err);
 }
 
@@ -1813,7 +1819,7 @@ button.ca-time:hover {
 }
 
 .ca-mistakes--section .ca-mistakes-head h3 {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
 }
 
@@ -1844,7 +1850,7 @@ button.ca-time:hover {
 /* 窄屏两栏时一栏只有一百二三十像素：「5 小时 19 分」在 28px 下会折成两行，缩一档、不折行。 */
 @media (max-width: 420px) {
   .ca-dashboard-stat-value {
-    font-size: 22px;
+    font-size: var(--fs-stat);
     line-height: 28px;
     white-space: nowrap;
   }
@@ -1981,12 +1987,12 @@ button.ca-time:hover {
   margin: 0;
   padding: 6px 0 0 44px;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: var(--text-muted);
 }
 
 .ca-ring-card .lbl {
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   color: var(--status-err);
 }
@@ -1994,7 +2000,7 @@ button.ca-time:hover {
 .ca-ring-card .q {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--text-strong);
@@ -2005,7 +2011,7 @@ button.ca-time:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: var(--text-muted);
 }
 
@@ -2083,9 +2089,7 @@ button.ca-time:hover {
   color: var(--chalk);
   text-align: left;
   overflow: hidden;
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06),
-    0 6px 14px -10px rgb(16 24 20 / 0.5);
+  box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-card);
   transition:
     transform 0.18s var(--ease-out),
     box-shadow 0.18s;
@@ -2093,14 +2097,12 @@ button.ca-time:hover {
 
 .ca-kcard:hover {
   transform: translateY(-3px);
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06),
-    0 14px 24px -14px rgb(16 24 20 / 0.55);
+  box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-card-hover);
 }
 
 .ca-kcard .k {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 21px;
   font-weight: 500;
   opacity: calc(0.45 + var(--r) * 0.55);
@@ -2111,7 +2113,7 @@ button.ca-time:hover {
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
   opacity: 0.75;
 }
 
@@ -2119,7 +2121,7 @@ button.ca-time:hover {
   flex: 1;
   height: 3px;
   border-radius: 2px;
-  background: rgb(238 242 236 / 0.16);
+  background: color-mix(in srgb, var(--chalk) 16%, transparent);
   overflow: hidden;
 }
 
@@ -2145,7 +2147,7 @@ button.ca-time:hover {
   /* 一小条粉笔白的纸签（不用荧光黄：黄色只给用户自己的高亮和播放头）。 */
   background: var(--chalk);
   color: var(--board);
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
   font-weight: 600;
 }
 
@@ -2219,7 +2221,7 @@ button.ca-time:hover {
   list-style: none;
   font-family: var(--font-display);
   font-style: italic;
-  font-size: 17px;
+  font-size: var(--fs-lg);
   color: color-mix(in srgb, var(--chalk) 78%, transparent);
 }
 
@@ -2233,7 +2235,7 @@ button.ca-time:hover {
 .ca-chalk-hint {
   margin: 14px auto 0;
   max-width: 34em;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: rgb(238 242 236 / 0.55);
 }
@@ -2287,7 +2289,7 @@ button.ca-time:hover {
   border: 2px solid currentColor;
   border-radius: var(--r-sm);
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 600;
   opacity: 0;
   pointer-events: none;
@@ -2327,7 +2329,7 @@ button.ca-time:hover {
   gap: 6px;
   padding: 4px;
   border-radius: var(--r-md);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   text-align: left;
 }
@@ -2445,7 +2447,7 @@ button.ca-time:hover {
   padding-left: 10px;
   border-left: 1px solid color-mix(in srgb, var(--pencil) 45%, transparent);
   font-family: var(--font-reading);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.55;
   color: var(--pencil);
   transform: rotate(-0.6deg);
@@ -2555,7 +2557,7 @@ button.ca-time:hover {
     inset 0 0 0 1px var(--border-subtle),
     -1px 1px 2px rgb(16 24 20 / 0.16);
   font-family: var(--font-app);
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
   transform: translateX(4px) rotate(var(--tilt, 0deg));
   transform-origin: right center;
   transition: transform 0.15s var(--ease-out);
@@ -2626,7 +2628,7 @@ button.ca-time:hover {
 .ca-kn-heading {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: 500;
   color: var(--text-strong);
@@ -2634,7 +2636,7 @@ button.ca-time:hover {
 
 .ca-kn-overview .ca-reading {
   font-family: var(--font-reading);
-  font-size: 15.5px;
+  font-size: var(--fs-md);
   line-height: 1.8;
   color: var(--text-normal);
 }
@@ -2648,14 +2650,14 @@ button.ca-time:hover {
 }
 
 .ca-kn-stats dt {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
 .ca-kn-stats dd {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--fs-stat);
   line-height: 32px;
   font-weight: 500;
   font-variant-numeric: lining-nums tabular-nums;
@@ -2674,7 +2676,7 @@ button.ca-time:hover {
   gap: 14px;
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-lg);
   line-height: 26px;
   font-weight: 500;
   color: var(--text-strong);
@@ -2690,7 +2692,7 @@ button.ca-time:hover {
 /* 知识点名字用衬线。 */
 .ca-kn-concept {
   font-family: var(--font-display);
-  font-size: 15.5px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--text-strong);
@@ -2705,7 +2707,7 @@ button.ca-time:hover {
   width: 1.75rem;
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
@@ -2723,7 +2725,7 @@ button.ca-time:hover {
   border-radius: var(--r-xs);
   padding: 4px 10px;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 18px;
   color: var(--text-muted);
   transition: background-color 120ms, color 120ms;
@@ -2750,7 +2752,7 @@ button.ca-time:hover {
   background: var(--surface-card);
   padding: 2px 10px;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--text-normal);
   transition: border-color 120ms, color 120ms;
@@ -2782,7 +2784,7 @@ button.ca-time:hover {
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   transition: background-color 120ms, color 120ms;
@@ -2831,7 +2833,7 @@ button.ca-time:hover {
   display: grid;
   place-items: center;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: var(--text-muted);
 }
 .ca-exam-option[aria-pressed="true"] .ca-exam-letter {
@@ -3044,7 +3046,7 @@ button[data-tour="assistant"][data-tucked] {
 .ca-shelf-book-count {
   flex: none;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   font-variant-numeric: lining-nums;
   line-height: 1;
@@ -3082,19 +3084,19 @@ button[data-tour="assistant"][data-tucked] {
   bottom: 0;
   width: 1px;
   height: 3px;
-  background: rgb(255 255 255 / 0.32);
+  background: color-mix(in srgb, var(--on-stage) 32%, transparent);
   transform: translateX(-50%);
 }
 
 .ca-ruler-tick--major {
   height: 5px;
-  background: rgb(255 255 255 / 0.45);
+  background: color-mix(in srgb, var(--on-stage) 45%, transparent);
 }
 
 .ca-ruler-tick--chapter {
   width: 1.5px;
   height: 8px;
-  background: rgb(255 255 255 / 0.8);
+  background: color-mix(in srgb, var(--on-stage) 80%, transparent);
 }
 
 /* 铅笔记号：轨道下沿一道斜划的石墨短线（视频是暗底，铅笔灰提亮一些才看得见）。 */
@@ -3269,7 +3271,7 @@ button[data-tour="assistant"][data-tucked] {
     align-items: center;
     gap: 0;
     padding-inline: 2px;
-    font-size: 10px;
+    font-size: var(--fs-2xs);
   }
 }
 
@@ -3414,7 +3416,7 @@ button[data-tour="assistant"][data-tucked] {
   width: 30px;
   text-align: right;
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -3448,7 +3450,7 @@ button[data-tour="assistant"][data-tucked] {
   margin: 6px 0 0;
   padding: 2px 10px;
   border: 1.5px solid var(--text-strong);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   color: var(--text-strong);
   animation: ca-scratch-write 0.5s var(--ease-out) both;
 }
@@ -3499,14 +3501,14 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-diagram-pending {
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
 .ca-diagram-invalid {
   margin: -6px 0 12px;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -3529,7 +3531,7 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-diagram-node-text {
   fill: var(--text-strong);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .ca-diagram-edge {
@@ -3553,7 +3555,7 @@ button[data-tour="assistant"][data-tucked] {
 .ca-diagram-edge-label {
   fill: var(--text-muted);
   font-family: var(--font-app);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
 }
 
 .ca-diagram-lifeline {
@@ -3563,7 +3565,7 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-diagram-step-text {
   fill: var(--text-normal);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* 时间线：竖线串起空心圆点，左边一列写时间（有才排）。 */
@@ -3588,7 +3590,7 @@ button[data-tour="assistant"][data-tucked] {
   max-width: 7em;
   padding-bottom: 12px;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 22px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -3773,7 +3775,7 @@ button[data-tour="assistant"][data-tucked] {
   border-radius: var(--r-md);
   box-shadow: var(--shadow-pop);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .ca-suggest-empty {
@@ -3828,13 +3830,13 @@ button[data-tour="assistant"][data-tucked] {
 /* / 命令是操作：名字用界面字体；右边淡淡写一下对应的 Markdown 写法（顺手学会快捷写法）。 */
 .ca-suggest[data-variant="commands"] .ca-suggest-option-label {
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .ca-suggest-option-shortcut {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: var(--text-faint);
 }
 
@@ -3851,7 +3853,7 @@ button[data-tour="assistant"][data-tucked] {
   border-radius: var(--r-md);
   box-shadow: var(--shadow-pop);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .ca-math-editor-source {
@@ -3864,7 +3866,7 @@ button[data-tour="assistant"][data-tucked] {
   background: var(--surface-input);
   color: var(--text-strong);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   outline: none;
 }
@@ -3881,12 +3883,12 @@ button[data-tour="assistant"][data-tucked] {
   border-radius: var(--r-sm);
   background: var(--surface-card);
   color: var(--text-strong);
-  font-size: 15px;
+  font-size: var(--fs-md);
 }
 
 .ca-math-editor-hint {
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .ca-math-editor-actions {
@@ -3956,7 +3958,7 @@ button[data-tour="assistant"][data-tucked] {
   border-radius: var(--r-sm);
   background: var(--surface-input);
   color: var(--text-strong);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   outline: none;
 }
 
@@ -3967,7 +3969,7 @@ button[data-tour="assistant"][data-tucked] {
 .ca-find-count {
   flex: none;
   min-width: 3.5em;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -4000,7 +4002,7 @@ button[data-tour="assistant"][data-tucked] {
   background: transparent;
   color: var(--text-strong);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.7;
   tab-size: 2;
   white-space: pre-wrap;
@@ -4027,7 +4029,7 @@ button[data-tour="assistant"][data-tucked] {
   gap: 8px;
   margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--text-strong);
@@ -4113,7 +4115,7 @@ button[data-tour="assistant"][data-tucked] {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-family: var(--font-reading);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--text-muted);
 }
@@ -4144,7 +4146,7 @@ button[data-tour="assistant"][data-tucked] {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-stage-overlay);
   color: var(--chalk);
   pointer-events: none;
@@ -4242,7 +4244,7 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-exam-name,
 .ca-exam-unit {
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: color-mix(in srgb, var(--chalk) 78%, transparent);
 }
 
@@ -4346,7 +4348,7 @@ button[data-tour="assistant"][data-tucked] {
   margin: 0 0 0 -6px;
   padding: 0 18px 0 6px;
   list-style: none;
-  font-size: 17px;
+  font-size: var(--fs-lg);
   line-height: 1.6;
   letter-spacing: 0.02em;
 }
@@ -4362,14 +4364,14 @@ button[data-tour="assistant"][data-tucked] {
 .ca-pause-board-range {
   margin: 12px 0 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: color-mix(in srgb, var(--chalk) 55%, transparent);
 }
 
 .ca-pause-board-wait {
   margin: 0;
   padding-right: 18px;
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: color-mix(in srgb, var(--chalk) 80%, transparent);
 }
 
@@ -4380,7 +4382,7 @@ button[data-tour="assistant"][data-tucked] {
   background: none;
   color: var(--chalk);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -4441,7 +4443,7 @@ button[data-tour="assistant"][data-tucked] {
   background: none;
   color: color-mix(in srgb, var(--chalk) 78%, transparent);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -4462,7 +4464,7 @@ button[data-tour="assistant"][data-tucked] {
   margin: 0 0 8px;
   padding-right: 18px;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.04em;
   color: color-mix(in srgb, var(--chalk) 60%, transparent);
 }
@@ -4484,7 +4486,7 @@ button[data-tour="assistant"][data-tucked] {
   margin: 0 0 0 -6px;
   padding: 0 18px 0 6px;
   list-style: none;
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 1.55;
 }
 
@@ -4505,7 +4507,7 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-pause-board-who {
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
   color: color-mix(in srgb, var(--chalk) 58%, transparent);
 }
@@ -4588,7 +4590,7 @@ button[data-tour="assistant"][data-tucked] {
   }
 
   .ca-pause-board-lines {
-    font-size: 15px;
+    font-size: var(--fs-md);
     line-height: 1.45;
   }
 
@@ -4640,7 +4642,7 @@ button[data-tour="assistant"][data-tucked] {
   border: 0;
   background: none;
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
   text-align: left;
   color: var(--text-faint);
@@ -4670,7 +4672,7 @@ button.ca-podcast-who:focus-visible {
 
 .ca-podcast-said {
   font-family: var(--font-reading);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 1.75;
   color: var(--text-normal);
 }
@@ -4683,7 +4685,7 @@ button.ca-podcast-who:focus-visible {
 /* 念到的那句：和文稿里正在播放的那句同一写法，主题色淡底画在行内元素上，多行逐行画。 */
 .ca-podcast-current {
   background: var(--accent-weak);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   padding: 1px 2px;
   margin: 0 -2px;
   -webkit-box-decoration-break: clone;
@@ -4702,7 +4704,7 @@ button.ca-podcast-who:focus-visible {
   background: var(--surface-card);
   box-shadow: 0 0 0 1px var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
@@ -4801,7 +4803,7 @@ button.ca-podcast-who:focus-visible {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-app);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
@@ -4828,7 +4830,7 @@ button.ca-podcast-who:focus-visible {
   line-height: 28px;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* 设置 → 网络：「试一下」的结果，每个地址一行。主机名等宽淡色；通了写耗时（界面字体 + 等宽数字），
@@ -4843,14 +4845,14 @@ button.ca-podcast-who:focus-visible {
   padding: 8px 0;
   border-bottom: 1px solid var(--border-faint);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 .ca-proxy-host {
   margin-left: 8px;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .ca-proxy-route {
   flex: none;
@@ -4858,7 +4860,7 @@ button.ca-podcast-who:focus-visible {
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .ca-proxy-ok,
 .ca-proxy-fail {

@@ -47,12 +47,13 @@ import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { RegenerateNotesDialog } from "./RegenerateNotesDialog";
+import { rememberNoteInstruction } from "./regenerateNotesInstructions";
 import { installTimestampClick } from "./notes/timestampNode";
 import { useReadAloud } from "./notes/useReadAloud";
 import { speechLang, useVoices } from "@/lib/speech";
 import { notesExtensions } from "./notes/extensions";
 import { NoteLinkSuggestion, noteLinkCandidates, type NoteLinkItem } from "./notes/noteLinkSuggestion";
-import { RegenerateNotesDialog } from "./notes/RegenerateNotesDialog";
 import { SuggestionPicker } from "./notes/SuggestionPicker";
 import { useSuggestionMenu } from "./notes/useSuggestionMenu";
 import { SLASH_KEYWORDS, SlashCommands, slashMatches, type SlashCommand } from "./notes/slashCommands";
@@ -174,7 +175,6 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   // `/` 命令菜单：截图、时间戳要用到下面定义的函数，到打字时才建（那时都已就绪）。
   const slashMenu = useSuggestionMenu<SlashCommand>((query) => slashMatches(query, slashCommands()));
   const [mathDraft, setMathDraft] = useState<MathDraft | null>(null);
-  const [regenerateOpen, setRegenerateOpen] = useState(false);
   // 查找 / 替换栏：Ctrl/⌘+F（替换 Ctrl+H、⌘⌥F）或格式条「更多」打开；再按一次换成选中的字。
   const [findOpen, setFindOpen] = useState<{ query: string; replace: boolean; nonce: number } | null>(null);
   // Markdown 源码模式：源码框里改的字停一会儿再转回编辑器（编辑器藏着不卸载），照常自动保存。
@@ -833,10 +833,12 @@ export function NotesPanel({ videoId }: { videoId: string }) {
 
   const generate = useMutation({
     meta: taskMeta("notes", { videoId }),
-    mutationFn: async (extra?: string) => {
+    mutationFn: async (instruction: string) => {
       // 生成前先把协调器中的实时草稿刷盘；后端还会用内容快照 CAS 防止请求期间的新编辑。
       await notesCoordinator.flush(videoId);
-      return extra ? ipc.ai.generate(videoId, "notes", { extra }) : ipc.ai.generate(videoId, "notes");
+      return instruction
+        ? ipc.ai.generate(videoId, "notes", { instruction })
+        : ipc.ai.generate(videoId, "notes");
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
@@ -859,13 +861,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     if (target != null) current.commands.setTextSelection(target);
   }
 
-  // 已有笔记时先问一句（会替换、旧的留在历史里），顺便可以写这次的额外要求；空笔记直接生成。
-  function requestGenerate() {
-    if (Boolean(notesContent?.trim()) || hasLocalEdits) {
-      setRegenerateOpen(true);
-      return;
-    }
-    generate.mutate(undefined);
+  // 重新生成先弹一个小框：顺手写一句这次的要求（可不填），已有笔记时同时确认替换。
+  // 失败后重试再弹一次、带上次写的，不从错误条直接开始另一次会清掉新内容的生成。
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [lastInstruction, setLastInstruction] = useState("");
+  const replacingNotes = Boolean(notesContent?.trim()) || hasLocalEdits;
+  function startGenerate(instruction: string) {
+    setRegenerateOpen(false);
+    setLastInstruction(instruction);
+    rememberNoteInstruction(instruction);
+    generate.mutate(instruction);
   }
 
   const shareLabels = useShareCardLabels();
@@ -970,7 +975,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           >
             {editor && source !== null ? (
               <div className="ca-notes-source-bar flex min-w-0 flex-1 items-center gap-2">
-                <span className="min-w-0 truncate text-[13px] text-[var(--text-muted)]">{t("notes.source.heading")}</span>
+                <span className="min-w-0 truncate text-[length:var(--fs-sm)] text-[var(--text-muted)]">{t("notes.source.heading")}</span>
                 <Button type="button" variant="ghost" size="sm" onClick={exitSource} title={t("notes.source.backHint")}>
                   {t("notes.source.back")}
                 </Button>
@@ -1054,7 +1059,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                   <TimestampToggle />
                 </>
               }
-              onRegenerate={() => requestGenerate()}
+              onRegenerate={() => setRegenerateOpen(true)}
               regenerating={generate.isPending}
               hasContent={Boolean(localDraft ?? notesContent) || hasLocalEdits}
               exportItems={
@@ -1080,9 +1085,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           error={generate.error}
           // 冲突说明首次确认后又有了新编辑；重试必须重新走覆盖确认，
           // 不能从错误条直接开始另一次会清掉新内容的生成。
-          onRetry={() => requestGenerate()}
+          onRetry={() => setRegenerateOpen(true)}
         />
       )}
+      <RegenerateNotesDialog
+        open={regenerateOpen}
+        onOpenChange={setRegenerateOpen}
+        replacing={replacingNotes}
+        initialInstruction={lastInstruction}
+        onConfirm={startGenerate}
+      />
       {writeState.error != null && (
         <ErrorNote
           className="mx-3 mb-2"
@@ -1170,7 +1182,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                     type="button"
                     variant="primary"
                     size="sm"
-                    onClick={() => requestGenerate()}
+                    onClick={() => startGenerate("")}
                     disabled={generate.isPending}
                     className="ca-touch-44 mt-2 gap-1.5"
                   >
@@ -1280,14 +1292,6 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           }}
         />
       )}
-      <RegenerateNotesDialog
-        open={regenerateOpen}
-        onCancel={() => setRegenerateOpen(false)}
-        onConfirm={(extra) => {
-          setRegenerateOpen(false);
-          generate.mutate(extra || undefined);
-        }}
-      />
       <NoteHistoryDialog
         videoId={videoId}
         open={historyOpen}

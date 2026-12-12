@@ -10,6 +10,7 @@ import { MathNode } from "./mathNode";
 import { NoteImage } from "./noteImage";
 import { NoteCodeBlock } from "./diagramCodeBlock";
 import { NoteLinkNode } from "./noteLinkNode";
+import { HighlightMark } from "./highlightMark";
 
 /**
  * 笔记编辑器与历史预览共用的一套节点：两边一致，预览才能和编辑器里看到的一样。
@@ -33,6 +34,7 @@ export function notesExtensions(): Extensions {
       },
     }),
     NoteCodeBlock,
+    HighlightMark,
     TaskList,
     TaskItem.configure({ nested: true }),
     TimestampNode,
