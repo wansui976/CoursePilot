@@ -225,7 +225,7 @@ export function ImportVideoButton({
             aria-label={t("import.title")}
             onKeyDown={handleMenuKeyDown}
             style={menuStyle}
-            className="z-50 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1.5 shadow-[var(--shadow-pop)]"
+            className="z-50 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1.5 shadow-[var(--shadow-pop)]"
           >
             <button
               role="menuitem"
@@ -236,7 +236,7 @@ export function ImportVideoButton({
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
-              <FileVideo className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <FileVideo className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-[var(--text-strong)]">
                   {t("import.uploadLocal")}
@@ -256,7 +256,7 @@ export function ImportVideoButton({
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
-              <Play className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <Play className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-[var(--text-strong)]">
                   {t("bilibiliOnline.title")}
@@ -277,7 +277,7 @@ export function ImportVideoButton({
                 }}
                 className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
               >
-                <Cable className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                <Cable className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-[var(--text-strong)]">
                     {t("import.fromComputer")}
@@ -299,7 +299,7 @@ export function ImportVideoButton({
                 }}
                 className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
               >
-                <FolderInput className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                <FolderInput className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-[var(--text-strong)]">
                     {t("import.importFolder")}
@@ -321,7 +321,7 @@ export function ImportVideoButton({
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
-              <HardDriveDownload className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <HardDriveDownload className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-[var(--text-strong)]">{t("import.fromDrive")}</span>
                 <span className="block text-xs text-[var(--text-muted)]">{t("import.fromDriveHint")}</span>
@@ -340,7 +340,7 @@ export function ImportVideoButton({
                   }}
                   className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
                 >
-                  <Download className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                  <Download className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--text-strong)]">
                       {t("import.downloadOnline")}
@@ -359,7 +359,7 @@ export function ImportVideoButton({
                   }}
                   className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
                 >
-                  <ListVideo className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                  <ListVideo className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--text-strong)]">
                       {t("import.importPlaylist")}
@@ -379,7 +379,7 @@ export function ImportVideoButton({
                   }}
                   className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
                 >
-                  <GraduationCap className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                  <GraduationCap className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--text-strong)]">
                       {t("import.fromChaoxing")}
@@ -400,7 +400,7 @@ export function ImportVideoButton({
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
-              <Bookmark className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <Bookmark className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-[var(--text-strong)]">
                   {t("import.importFavorites")}
@@ -422,7 +422,7 @@ export function ImportVideoButton({
                   }}
                   className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
                 >
-                  <FolderPlus className="mt-0.5 h-4 w-4 flex-none text-primary" />
+                  <FolderPlus className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--text-strong)]">
                       {t("folders.newFolder")}

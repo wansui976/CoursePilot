@@ -26,7 +26,7 @@ function splitSections(markdown: string): string[] {
 /** 附录里的小标题：衬线字，后面一道发丝线拉到边（和课程知识页同一写法）。 */
 function AppendixHeading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mt-6 flex items-center gap-3 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--text-strong)]">
+    <h3 className="mt-6 flex items-center gap-3 font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-semibold text-[var(--text-strong)]">
       <span className="flex-none">{children}</span>
       <span aria-hidden="true" className="h-px flex-1 bg-[var(--border-subtle)]" />
     </h3>
@@ -43,7 +43,7 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
   return (
     <section aria-labelledby="review-appendix-title" className="@container scroll-mt-4 border-t border-[var(--border-subtle)] pt-6">
       <p className="text-xs font-medium text-[var(--text-faint)]">{t("reviewBook.appendixLabel")}</p>
-      <h2 id="review-appendix-title" className="mt-1 text-lg font-semibold leading-snug text-[var(--text-strong)]">
+      <h2 id="review-appendix-title" className="mt-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]">
         {t("reviewBook.appendixTitle")}
       </h2>
       {appendix.overview && (
@@ -380,7 +380,7 @@ export function ReviewBookPanel({
           ) : chapters.length === 0 ? (
             !running && (
               <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-                <h2 className="text-base font-semibold text-[var(--text-strong)]">{t("reviewBook.emptyTitle")}</h2>
+                <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-semibold text-[var(--text-strong)]">{t("reviewBook.emptyTitle")}</h2>
                 <p className="max-w-[360px] text-sm leading-relaxed text-[var(--text-muted)]">
                   {book && book.videos_with_notes === 0 ? t("reviewBook.noNotesDesc") : t("reviewBook.emptyDesc")}
                 </p>
@@ -404,7 +404,7 @@ export function ReviewBookPanel({
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 id="review-book-title" className="text-base font-semibold text-[var(--text-strong)]">
+                    <h2 id="review-book-title" className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-semibold text-[var(--text-strong)]">
                       {book?.title ?? t("reviewBook.tabReview")}
                     </h2>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -476,7 +476,7 @@ export function ReviewBookPanel({
                     <div className="mt-1 flex items-center gap-2">
                       <h2
                         id={`review-chapter-title-${chapter.idx}`}
-                        className="min-w-0 flex-1 text-lg font-semibold leading-snug text-[var(--text-strong)]"
+                        className="min-w-0 flex-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
                       >
                         {chapter.title}
                         {chapter.stale && (

@@ -214,7 +214,6 @@
 
 @media (hover: hover) {
 .ca-card:hover {
-  box-shadow: var(--shadow-card-hover);
   border-color: var(--line);
 }
 }
@@ -975,7 +974,6 @@
 @media (hover: hover) {
   .ca-resume-card:hover,
   .ca-course-card:hover {
-    box-shadow: var(--shadow-card-hover);
     border-color: var(--line);
   }
   .ca-resume-card:hover .ca-resume-play > svg {
@@ -1212,14 +1210,14 @@
 }
 
 article[data-selected] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text-strong);
   outline-offset: 2px;
 }
 
 /* 列表行紧挨着：选中用浅强调色底，而不是一圈圈描边叠在一起。 */
 .ca-row[data-selected] {
   outline: none;
-  background: var(--accent-weak);
+  background: var(--surface-card-active);
 }
 
 

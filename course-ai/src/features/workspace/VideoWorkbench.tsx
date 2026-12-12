@@ -124,7 +124,7 @@ export function VideoWorkbench({
                     onClick={onReturnToKnowledge}
                     aria-label={t("home.backToConcept", { name: backToConceptName })}
                     title={t("home.backToConcept", { name: backToConceptName })}
-                    className="ca-touch-44 inline-flex max-w-[45%] flex-none items-center gap-1 text-sm font-medium text-primary transition hover:opacity-80"
+                    className="ca-touch-44 inline-flex max-w-[45%] flex-none items-center gap-1 text-sm font-medium text-[var(--accent-text)] transition hover:opacity-80"
                   >
                     <ChevronLeft className="h-4 w-4 flex-none" />
                     <span className="truncate">{t("home.backToConcepts", { name: backToConceptName })}</span>

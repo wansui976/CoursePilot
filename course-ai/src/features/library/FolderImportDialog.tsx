@@ -87,7 +87,7 @@ export function FolderImportDialog({
         <button
           type="button"
           onClick={toggleAll}
-          className="ca-touch-44 text-xs text-primary hover:underline"
+          className="ca-touch-44 text-xs text-[var(--accent-text)] hover:underline"
         >
           {allSelected ? t("folderImport.deselectAll") : t("folderImport.selectAll")}
         </button>

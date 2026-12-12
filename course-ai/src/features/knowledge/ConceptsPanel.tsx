@@ -319,7 +319,7 @@ function ConceptSources({
           onClick={() => setShowAll((value) => !value)}
           aria-expanded={showAll}
           aria-controls={sourceListId}
-          className="ca-touch-44 mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="ca-touch-44 mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[var(--accent-text)] transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           <ChevronDown
             aria-hidden="true"
@@ -936,7 +936,7 @@ export function ConceptsPanel({
             <ErrorNote error={error} onRetry={() => refetch()} />
           ) : !hasKnowledge ? (
             <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-              <h2 className="text-base font-semibold text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
+              <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-semibold text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
               <p className="max-w-[340px] text-sm leading-relaxed text-[var(--text-muted)]">
                 {t("concepts.noKnowledgeDesc")}
               </p>
@@ -1102,7 +1102,7 @@ export function ConceptsPanel({
                     }
                     className="ca-touch-44 flex-none gap-1.5 bg-[var(--surface-card)]"
                   >
-                    <Play className="h-3.5 w-3.5 text-primary" />
+                    <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                     {t("concepts.continueLearning")}
                   </Button>
                 )}
