@@ -770,6 +770,21 @@ export const scenes = [
     },
   },
   {
+    // 笔记高亮：示例笔记里一段黄色、一段蓝色；再选中一个词打开高亮色格。
+    name: "notes-highlight",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /笔记/ }).click();
+      await page.locator(".ca-paper-sheet .tiptap-notes mark").first().waitFor();
+      await shot("marks");
+      await page.locator(".tiptap-notes strong").first().dblclick();
+      await page.getByRole("button", { name: "高亮" }).click();
+      await page.getByRole("menuitemradio", { name: "粉色" }).waitFor();
+      await shot("picker");
+    },
+  },
+  {
     // 铅笔批注：横线纸上，页边三条批注，原文下一道铅笔波浪线。
     name: "notes-pencil",
     devices: ["desktop"],

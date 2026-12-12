@@ -1,3 +1,5 @@
+import { highlightColor } from "@/lib/highlightColors";
+
 // 字幕用「总分钟:秒」拼时间戳，长视频分钟可达三位（如 105:30）；
 // LLM 也可能写成 hh:mm:ss。统一按「从右到左每段 ×60」折算成毫秒。
 export function parseTimestamp(clock: string): number {
@@ -131,10 +133,17 @@ function inline(text: string): Node[] {
   return nodes.length ? nodes : [{ type: "text", text: text || " " }];
 }
 
-// 行内标记（加粗另行处理）：反斜杠转义、`代码`、![图](地址)、[文字](链接)、~~删除线~~、*斜体* / _斜体_。
+// 行内标记（加粗另行处理）：反斜杠转义、`代码`、![图](地址)、[文字](链接)、~~删除线~~、*斜体* / _斜体_、
+// ==高亮==（Obsidian 写法，贴着字才算，`a == b` 不算）和 <mark data-color="…">彩色高亮</mark>。
 // 斜体两侧不能紧挨字母数字，免得 2*3*4、snake_case_name 被当成斜体；中文不算 \w，「这是_重点_」照常识别。
 const INLINE_MARK_RE =
-  /\\([\\`*_[\]~])|`([^`\n]+)`|!\[([^\]\n]*)\]\(([^)\s]+)\)|\[([^\]\n]+)\]\(([^)\s]+)\)|~~([^~\n]+)~~|(?<![\w*\\])\*(?![\s*])([^*\n]+?)(?<![\s\\])\*(?![\w*])|(?<![\w\\])_(?![\s_])([^_\n]+?)(?<![\s\\])_(?!\w)/g;
+  /\\([\\`*_[\]~=])|`([^`\n]+)`|!\[([^\]\n]*)\]\(([^)\s]+)\)|\[([^\]\n]+)\]\(([^)\s]+)\)|~~([^~\n]+)~~|(?<![\w*\\])\*(?![\s*])([^*\n]+?)(?<![\s\\])\*(?![\w*])|(?<![\w\\])_(?![\s_])([^_\n]+?)(?<![\s\\])_(?!\w)|(?<![=\\])==(?![\s=])([^=\n]+?)(?<![\s\\])==|<mark(\s[^>\n]*)?>(.+?)<\/mark>/g;
+
+const MARK_COLOR_RE = /\bdata-color\s*=\s*["']?([a-z]+)/i;
+
+function highlightMark(attrs: string | undefined): { type: string; attrs: { color: string } } {
+  return { type: "highlight", attrs: { color: highlightColor(MARK_COLOR_RE.exec(attrs ?? "")?.[1]?.toLowerCase()) } };
+}
 
 function withMark(nodes: Node[], mark: { type: string; attrs?: Record<string, unknown> }): Node[] {
   return nodes.map((node) =>
@@ -160,6 +169,8 @@ function inlinePlain(text: string): Node[] {
     else if (m[6] !== undefined) {
       nodes.push(...withMark(inlinePlain(m[5]), { type: "link", attrs: { href: m[6] } }));
     } else if (m[7] !== undefined) nodes.push(...withMark(inlinePlain(m[7]), { type: "strike" }));
+    else if (m[10] !== undefined) nodes.push(...withMark(inlinePlain(m[10]), highlightMark(undefined)));
+    else if (m[12] !== undefined) nodes.push(...withMark(inlinePlain(m[12]), highlightMark(m[11])));
     else nodes.push(...withMark(inlinePlain(m[8] ?? m[9] ?? ""), { type: "italic" }));
     last = m.index + m[0].length;
   }

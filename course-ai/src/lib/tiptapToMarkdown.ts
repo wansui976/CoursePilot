@@ -1,11 +1,15 @@
 import type { JSONContent } from "@tiptap/core";
 import { formatMs } from "@/lib/time";
 
+// 正文里一对贴着字的 `==…==` 会被读成高亮（Obsidian 写法），转义开头那对；`a == b` 照写。
+const HIGHLIGHT_LIKE_RE = /==(?=[^\s=](?:[^=\n]*[^\s\\=])?==)/g;
+
 // 方括号不转义：`\[ … \]` 是行间公式的定界符，转义了读回来会变成公式。
 function escapeText(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
-    .replace(/([`*_~])/g, "\\$1");
+    .replace(/([`*_~])/g, "\\$1")
+    .replace(HIGHLIGHT_LIKE_RE, "\\=\\=");
 }
 
 // 导出统一用播放器同款时间格式：>=1 小时写 hh:mm:ss，否则 mm:ss。
@@ -16,8 +20,31 @@ function timestampLabel(node: JSONContent): string {
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
 // 由外到内的嵌套顺序；行内代码直接包在文字上，不参与嵌套。
-const MARK_ORDER = ["link", "bold", "italic", "strike"];
+// 高亮在最里面：读回来时加粗、斜体、删除线、链接文字都会再往里解析一层，高亮包在外面就丢了。
+const MARK_ORDER = ["link", "bold", "italic", "strike", "highlight"];
 const DELIMITER: Record<string, string> = { link: "[", bold: "**", italic: "_", strike: "~~" };
+
+/**
+ * 彩色高亮导出成 `<mark>`：Obsidian 只有黄色的 `==…==`，别的颜色靠内联样式显示，
+ * `data-color` 留给读回来时认颜色。色值是标签色板的半透明版，Obsidian 深浅主题上都看得清；
+ * 这里写死是因为 Obsidian 里没有我们的变量。
+ */
+const HIGHLIGHT_EXPORT_BG: Record<string, string> = {
+  orange: "rgba(208, 106, 34, 0.3)",
+  pink: "rgba(214, 80, 143, 0.28)",
+  blue: "rgba(59, 125, 221, 0.28)",
+  purple: "rgba(138, 92, 214, 0.28)",
+};
+
+function highlightBg(mark: Mark): string | undefined {
+  return HIGHLIGHT_EXPORT_BG[String(mark.attrs?.color ?? "")];
+}
+
+function openMark(mark: Mark): string {
+  if (mark.type !== "highlight") return DELIMITER[mark.type];
+  const bg = highlightBg(mark);
+  return bg ? `<mark data-color="${String(mark.attrs?.color)}" style="background: ${bg}">` : "==";
+}
 
 function sortedMarks(node: JSONContent): Mark[] {
   return (node.marks ?? [])
@@ -30,10 +57,14 @@ function sortedMarks(node: JSONContent): Mark[] {
 }
 
 function sameMark(a: Mark, b: Mark): boolean {
-  return a.type === b.type && (a.type !== "link" || a.attrs?.href === b.attrs?.href);
+  if (a.type !== b.type) return false;
+  if (a.type === "link") return a.attrs?.href === b.attrs?.href;
+  if (a.type === "highlight") return highlightBg(a) === highlightBg(b);
+  return true;
 }
 
 function closeMark(mark: Mark): string {
+  if (mark.type === "highlight") return highlightBg(mark) ? "</mark>" : "==";
   return mark.type === "link" ? `](${String(mark.attrs?.href)})` : DELIMITER[mark.type];
 }
 
@@ -89,7 +120,7 @@ function serializeInline(nodes: JSONContent[] = []): string {
       text = text.slice(leading.length);
       for (const mark of marks.slice(keep)) {
         stack.push(mark);
-        out += DELIMITER[mark.type];
+        out += openMark(mark);
       }
     }
     out += text;

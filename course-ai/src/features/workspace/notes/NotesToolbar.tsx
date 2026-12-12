@@ -8,6 +8,7 @@ import {
   Check,
   Code,
   ExternalLink,
+  Highlighter,
   ImagePlus,
   Italic,
   Link2,
@@ -24,13 +25,14 @@ import {
   Table as TableIcon,
   Undo2,
 } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { coarsePointer } from "@/lib/useContainerWidth";
 import { cn } from "@/lib/utils";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { NOTE_FONT_SIZES, stepNoteSize, useReadingFont } from "@/stores/readingFont";
 import { GhostSelect } from "@/ui/select";
+import { HIGHLIGHT_COLORS, type HighlightColor, highlightColor } from "@/lib/highlightColors";
 import { imageFiles } from "./insertImages";
 import { normalizeLinkHref } from "./linkHref";
 
@@ -147,6 +149,9 @@ export function NotesToolbar({
       strike: current.isActive("strike"),
       code: current.isActive("code"),
       link: current.isActive("link"),
+      highlight: current.isActive("highlight")
+        ? highlightColor(current.getAttributes("highlight").color)
+        : null,
       href: String(current.getAttributes("link").href ?? ""),
       bulletList: current.isActive("bulletList"),
       orderedList: current.isActive("orderedList"),
@@ -263,6 +268,10 @@ export function NotesToolbar({
           </>
         )}
       </div>
+        <HighlightPicker
+          value={state.highlight}
+          onPick={(color) => run((c) => (color ? c.setHighlight(color) : c.unsetHighlight()))}
+        />
         <div ref={moreRef} className="relative flex-none">
           <button
             ref={moreTriggerRef}
@@ -419,6 +428,107 @@ export function NotesToolbar({
         ))}
       </BubbleMenu>
     </>
+  );
+}
+
+/** 色格里画的实色：黄色用荧光笔本色，其余用标签实色，比画在字上的半透明版好认。 */
+const SWATCH: Record<HighlightColor, string> = {
+  yellow: "var(--marker-strong)",
+  orange: "var(--tag-orange)",
+  pink: "var(--tag-pink)",
+  blue: "var(--tag-blue)",
+  purple: "var(--tag-purple)",
+};
+
+/**
+ * 高亮（背景色）：一支荧光笔，点开选颜色，第一格去掉高亮。
+ * 放在横向滑动区外面（和「⋯」挨着），弹出的色格不会被裁掉。⌘⇧H 直接划黄色。
+ */
+function HighlightPicker({
+  value,
+  onPick,
+}: {
+  value: HighlightColor | null;
+  onPick: (color: HighlightColor | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  const pick = (color: HighlightColor | null) => {
+    setOpen(false);
+    onPick(color);
+  };
+  return (
+    <div ref={rootRef} className="relative flex-none">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={t("notesToolbar.highlight")}
+        title={t("notesToolbar.highlight")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setOpen((current) => !current)}
+        className={cn(toolClass(open || value !== null), "relative")}
+      >
+        <Highlighter className="h-4 w-4" />
+        {/* 笔尖下一道当前颜色：光标所在的字划的是哪种颜色。 */}
+        {value && (
+          <span
+            aria-hidden="true"
+            className="ca-highlight-tip"
+            style={{ "--swatch": SWATCH[value] } as CSSProperties}
+          />
+        )}
+      </button>
+      {open && (
+        <Menu
+          aria-label={t("notesToolbar.highlight")}
+          triggerRef={triggerRef}
+          onClose={() => setOpen(false)}
+          className="absolute right-0 top-full z-30 mt-1"
+        >
+          <div role="group" aria-label={t("notesToolbar.highlight")} className="ca-course-colors ca-highlight-colors">
+            <button
+              type="button"
+              role="menuitemradio"
+              tabIndex={-1}
+              aria-checked={value === null}
+              aria-label={t("notesToolbar.highlightNone")}
+              title={t("notesToolbar.highlightNone")}
+              data-none
+              className="ca-color-swatch"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(null)}
+            />
+            {HIGHLIGHT_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                role="menuitemradio"
+                tabIndex={-1}
+                aria-checked={value === color}
+                aria-label={t(`notesToolbar.highlightColors.${color}`)}
+                title={t(`notesToolbar.highlightColors.${color}`)}
+                className="ca-color-swatch"
+                style={{ "--swatch": SWATCH[color] } as CSSProperties}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pick(color)}
+              />
+            ))}
+          </div>
+        </Menu>
+      )}
+    </div>
   );
 }
 

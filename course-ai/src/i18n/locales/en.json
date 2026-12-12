@@ -2878,6 +2878,15 @@
     "heading3": "Heading 3",
     "bold": "Bold",
     "italic": "Italic",
+    "highlight": "Highlight",
+    "highlightNone": "Remove highlight",
+    "highlightColors": {
+      "yellow": "Yellow",
+      "orange": "Orange",
+      "pink": "Pink",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
     "strike": "Strikethrough",
     "code": "Inline code",
     "link": "Link",
