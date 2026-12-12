@@ -409,7 +409,7 @@
   position: fixed;
   inset: 0;
   z-index: 55;
-  background: rgb(0 0 0 / 0.32);
+  background: var(--surface-scrim);
 }
 
 .ca-menu.ca-menu-sheet {

@@ -161,11 +161,9 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   border: none;
-  box-shadow:
-    0 0 0 0.5px rgb(15 18 28 / 0.12),
-    0 1px 4px rgb(15 18 28 / 0.3);
+  box-shadow: var(--shadow-raise);
   transition: transform 0.12s var(--ease);
 }
 
@@ -177,11 +175,9 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   border: none;
-  box-shadow:
-    0 0 0 0.5px rgb(15 18 28 / 0.12),
-    0 1px 4px rgb(15 18 28 / 0.3);
+  box-shadow: var(--shadow-raise);
   transition: transform 0.12s var(--ease);
 }
 

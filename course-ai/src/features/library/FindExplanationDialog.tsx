@@ -319,7 +319,7 @@ function CropStep({ src, onDone }: { src: string; onDone: (rect: CropRect | null
         {rect && (
           <div
             data-testid="crop-rect"
-            className="pointer-events-none absolute border-2 border-[var(--accent)] shadow-[0_0_0_9999px_rgb(0_0_0/0.45)]"
+            className="pointer-events-none absolute border-2 border-[var(--accent)] shadow-[0_0_0_9999px_var(--surface-scrim)]"
             style={{
               left: `${rect.x * 100}%`,
               top: `${rect.y * 100}%`,

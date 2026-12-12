@@ -132,7 +132,7 @@
     padding: 5px 9px;
     border-radius: var(--r-md);
     background: var(--surface-stage-overlay);
-    color: #fff;
+    color: var(--on-stage);
     font-size: var(--fs-xs);
     font-weight: 500;
     line-height: 1.3;

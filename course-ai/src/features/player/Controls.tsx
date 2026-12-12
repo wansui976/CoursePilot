@@ -85,7 +85,7 @@ function SwitchMark({ on }: { on: boolean }) {
       }`}
     >
       <span
-        className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition-[left] ${
+        className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow-[var(--shadow-raise)] transition-[left] ${
           on ? "left-3.5" : "left-0.5"
         }`}
       />
@@ -863,7 +863,7 @@ export function Controls({
             style={
               {
                 "--progress-percent": `${volumePercent}%`,
-                "--video-control-color": "#fff",
+                "--video-control-color": "var(--on-stage)",
               } as CSSProperties
             }
           />

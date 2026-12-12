@@ -22,7 +22,7 @@
   --ca-tour-fill: var(--accent);
   background: var(--ca-tour-fill);
   color: var(--on-accent);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-app, system-ui, sans-serif);
   text-align: left;
 }
@@ -65,7 +65,7 @@
   color: inherit;
   opacity: 0.85;
 }
-.ca-tour-close:hover { opacity: 1; background: rgb(255 255 255 / 0.16); }
+.ca-tour-close:hover { opacity: 1; background: color-mix(in srgb, var(--on-accent) 16%, transparent); }
 
 .ca-tour-body {
   position: relative;
@@ -88,7 +88,7 @@
 .ca-tour-bubble code {
   padding: 0 4px;
   border-radius: var(--r-xs);
-  background: rgb(255 255 255 / 0.18);
+  background: color-mix(in srgb, var(--on-accent) 18%, transparent);
   font-size: var(--fs-sm);
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   word-break: break-all;
