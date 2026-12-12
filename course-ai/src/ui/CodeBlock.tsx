@@ -8,7 +8,7 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="group/code relative my-2">
-      <pre className="overflow-x-auto rounded-md border border-[var(--border-faint)] bg-[var(--surface-card-hover)] px-3 py-2.5 font-[family-name:var(--mono)] text-[12.5px] leading-relaxed text-[var(--text-strong)]">
+      <pre className="overflow-x-auto rounded-md border border-[var(--border-faint)] bg-[var(--surface-card-hover)] px-3 py-2.5 font-[family-name:var(--mono)] text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-strong)]">
         <code data-lang={lang || undefined}>{code}</code>
       </pre>
       <button

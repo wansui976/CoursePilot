@@ -50,7 +50,7 @@ function Segmented<K extends string>({
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.key)}
-            className={`ca-touch-44 rounded-[5px] px-3 py-1 text-xs transition-colors ${
+            className={`ca-touch-44 rounded-[var(--r-sm)] px-3 py-1 text-xs transition-colors ${
               selected
                 ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"
@@ -95,7 +95,7 @@ function ThemeMock({ pref }: { pref: ThemePref }) {
     <span className="relative block h-full w-full" style={{ background: c.bg }}>
       <span className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full" style={{ background: "var(--accent, #1d6b52)" }} />
       <span
-        className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[3px]"
+        className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[var(--r-xs)]"
         style={{ background: c.win, boxShadow: `inset 0 0 0 1px ${c.line}` }}
       />
     </span>

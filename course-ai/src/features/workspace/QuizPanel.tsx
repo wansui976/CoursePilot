@@ -511,7 +511,7 @@ function OptionBadge({ letter, state, pop = false }: { letter: string; state: "i
     wrong: "bg-[var(--status-err)] text-[var(--on-status-err)]",
   }[state];
   return (
-    <span className={`mt-px grid h-5 w-5 flex-none place-items-center rounded-full text-[11px] font-semibold ${look}${pop && (state === "right" || state === "wrong") ? " ca-answer-pop" : ""}`} aria-hidden="true">
+    <span className={`mt-px grid h-5 w-5 flex-none place-items-center rounded-full text-[length:var(--fs-2xs)] font-semibold ${look}${pop && (state === "right" || state === "wrong") ? " ca-answer-pop" : ""}`} aria-hidden="true">
       {state === "right" ? <Check className="h-3 w-3" strokeWidth={3} /> : state === "wrong" ? <X className="h-3 w-3" strokeWidth={3} /> : letter}
     </span>
   );

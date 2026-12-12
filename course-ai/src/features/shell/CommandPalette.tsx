@@ -327,7 +327,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onKeyDown}
-                className="h-12 min-w-0 flex-1 bg-transparent font-[family-name:var(--font-app)] text-[15px] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
+                className="h-12 min-w-0 flex-1 bg-transparent font-[family-name:var(--font-app)] text-[length:var(--fs-md)] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
               />
               <kbd className="ca-kbd">Esc</kbd>
             </div>
@@ -339,12 +339,12 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
             >
               {results.length === 0 && (contentSearching || onlineSearching) && (
-                <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+                <p className="px-3 py-6 text-center text-[length:var(--fs-sm)] text-[var(--text-muted)]">
                   {t("palette.searching")}
                 </p>
               )}
               {results.length === 0 && !(contentSearching || onlineSearching) && (
-                <p className="px-3 py-6 text-center text-[13px] text-[var(--text-muted)]">
+                <p className="px-3 py-6 text-center text-[length:var(--fs-sm)] text-[var(--text-muted)]">
                   {t("palette.empty")}
                 </p>
               )}
@@ -358,7 +358,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                     {header && (
                       <div
                         role="presentation"
-                        className="px-2.5 pb-1 pt-2.5 font-[family-name:var(--font-display)] text-[12px] font-medium text-[var(--text-muted)]"
+                        className="px-2.5 pb-1 pt-2.5 font-[family-name:var(--font-display)] text-[length:var(--fs-xs)] font-medium text-[var(--text-muted)]"
                       >
                         {t(`palette.group.${entry.group}`)}
                       </div>
@@ -370,7 +370,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                       data-index={index}
                       onPointerMove={() => setActive(index)}
                       onClick={() => run(entry.run)}
-                      className={`flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[var(--r-xs)] px-2.5 py-1.5 text-[13px] ${
+                      className={`flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[var(--r-xs)] px-2.5 py-1.5 text-[length:var(--fs-sm)] ${
                         selected
                           ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                           : "text-[var(--text-normal)]"
@@ -394,7 +394,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                           : entry.label}
                       </span>
                       {entry.detail && (
-                        <span className="ml-auto min-w-0 flex-none truncate pl-3 text-[12px] text-[var(--text-faint)] max-w-[40%]">
+                        <span className="ml-auto min-w-0 flex-none truncate pl-3 text-[length:var(--fs-xs)] text-[var(--text-faint)] max-w-[40%]">
                           {entry.detail}
                         </span>
                       )}
@@ -409,7 +409,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                 );
               })}
             </div>
-            <div className="flex items-center gap-3 border-t border-[var(--border-faint)] px-4 py-2 text-[12px] text-[var(--text-faint)]">
+            <div className="flex items-center gap-3 border-t border-[var(--border-faint)] px-4 py-2 text-[length:var(--fs-xs)] text-[var(--text-faint)]">
               <span className="flex items-center gap-1">
                 <kbd className="ca-kbd">↑</kbd>
                 <kbd className="ca-kbd">↓</kbd>

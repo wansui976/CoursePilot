@@ -24,12 +24,12 @@ function Keys({ keys }: { keys: string[] }) {
 function Section({ title, rows }: { title: string; rows: { label: string; keys: string[] }[] }) {
   return (
     <section className="min-w-0">
-      <h3 className="mb-1 flex items-center gap-3 font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--text-strong)] after:h-px after:flex-1 after:bg-[var(--border-faint)]">
+      <h3 className="mb-1 flex items-center gap-3 font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)] after:h-px after:flex-1 after:bg-[var(--border-faint)]">
         {title}
       </h3>
       <ul>
         {rows.map((row) => (
-          <li key={row.label} className="flex min-h-8 items-center justify-between gap-3 text-[13px] text-[var(--text-normal)]">
+          <li key={row.label} className="flex min-h-8 items-center justify-between gap-3 text-[length:var(--fs-sm)] text-[var(--text-normal)]">
             <span className="min-w-0">{row.label}</span>
             <Keys keys={row.keys} />
           </li>

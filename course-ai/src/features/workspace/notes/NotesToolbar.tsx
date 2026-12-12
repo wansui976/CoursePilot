@@ -543,12 +543,12 @@ function NoteSizeStepper() {
   const sizes = NOTE_FONT_SIZES as readonly number[];
   const atMin = size === sizes[0];
   const atMax = size === sizes[sizes.length - 1];
-  const step = "grid h-7 w-8 place-items-center rounded-[var(--r-xs)] text-[13px] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] disabled:opacity-40";
+  const step = "grid h-7 w-8 place-items-center rounded-[var(--r-xs)] text-[length:var(--fs-sm)] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] disabled:opacity-40";
   return (
     <>
       <MenuSeparator />
       <div role="group" aria-label={t("notesToolbar.fontSize")} className="flex items-center gap-1 px-2 py-1">
-        <span className="flex-1 text-[12px] text-[var(--text-muted)]">{t("notesToolbar.fontSize")}</span>
+        <span className="flex-1 text-[length:var(--fs-xs)] text-[var(--text-muted)]">{t("notesToolbar.fontSize")}</span>
         <button
           type="button"
           role="menuitem"
@@ -568,7 +568,7 @@ function NoteSizeStepper() {
           title={t("notesToolbar.fontReset")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(null)}
-          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
         >
           {size == null ? t("notesToolbar.fontAuto") : size}
         </button>

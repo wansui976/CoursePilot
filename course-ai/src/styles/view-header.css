@@ -103,7 +103,7 @@
   padding: 2px 4px;
   border-radius: var(--r-xs, 4px);
   font-family: var(--font-app);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 18px;
   color: var(--text-faint);
   transition: color 0.12s var(--ease), background-color 0.12s var(--ease);

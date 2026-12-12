@@ -634,7 +634,7 @@ function ObsidianChanges({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="ca-hit-expand inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+        className="ca-hit-expand inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[length:var(--fs-xs)] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
       >
         <ChevronRight
           aria-hidden="true"
@@ -642,7 +642,7 @@ function ObsidianChanges({
         />
         {open ? t("assistantActions.obsidianHideChanges") : t("assistantActions.obsidianShowChanges")}
         {open && (
-          <span className="font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-faint)]">
+          <span className="font-[family-name:var(--font-mono)] text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
             +{added} −{removed}
           </span>
         )}
@@ -651,7 +651,7 @@ function ObsidianChanges({
         <div
           role="region"
           aria-label={t("assistantActions.obsidianChangesLabel")}
-          className="mt-1.5 max-h-60 overflow-auto rounded-[var(--r-sm)] border border-[var(--border-faint)] bg-[var(--surface-panel)] py-1 font-[family-name:var(--font-mono)] text-[12px] leading-[18px]"
+          className="mt-1.5 max-h-60 overflow-auto rounded-[var(--r-sm)] border border-[var(--border-faint)] bg-[var(--surface-panel)] py-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] leading-[18px]"
         >
           {lines.map((line, index) => (
             <div
@@ -988,11 +988,11 @@ function ProposalGroup({
     >
       {obsidianCard ? (
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <h4 className="font-[family-name:var(--font-display)] text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
+          <h4 className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
             {obsidianTitleText}
           </h4>
           {batch && (
-            <span className="font-[family-name:var(--font-app)] text-[11px] leading-4 text-[var(--text-faint)]">
+            <span className="font-[family-name:var(--font-app)] text-[length:var(--fs-2xs)] leading-4 text-[var(--text-faint)]">
               {t("assistantActions.items", { count: chosen.length })}
             </span>
           )}
@@ -1027,11 +1027,11 @@ function ProposalGroup({
             <li key={i} className="flex items-start gap-1.5">
               {action.kind === "propose_obsidian_edit" ? (
                 <div className="min-w-0 flex-1">
-                  <p className="break-all font-mono text-[12px] leading-[18px] text-[var(--text-strong)]">
+                  <p className="break-all font-mono text-[length:var(--fs-xs)] leading-[18px] text-[var(--text-strong)]">
                     {action.path}
                   </p>
                   {excerpt && (
-                    <p className="mt-1 line-clamp-2 font-[family-name:var(--font-reading)] text-[13px] leading-5 text-[var(--text-muted)]">
+                    <p className="mt-1 line-clamp-2 font-[family-name:var(--font-reading)] text-[length:var(--fs-sm)] leading-5 text-[var(--text-muted)]">
                       {excerpt}
                     </p>
                   )}

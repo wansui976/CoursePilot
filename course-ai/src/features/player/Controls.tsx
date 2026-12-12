@@ -58,9 +58,9 @@ const NO_CHAPTERS: Chapter[] = [];
 const iconButtonClass =
   "relative flex h-9 w-9 flex-none items-center justify-center rounded-full text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-35";
 const textButtonClass =
-  "h-9 flex-none whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold tabular-nums text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+  "h-9 flex-none whitespace-nowrap rounded-full px-2.5 text-[length:var(--fs-sm)] font-semibold tabular-nums text-white/90 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 const menuItemClass =
-  "flex min-h-9 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
+  "flex min-h-9 w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-[length:var(--fs-sm)] font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
 const popoverClass =
   "ca-player-popover absolute bottom-full mb-2 overflow-y-auto overscroll-contain rounded-xl p-1.5 text-white";
 
@@ -97,7 +97,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div
       role="presentation"
-      className="px-3 pb-1 pt-2 text-[11px] font-semibold tracking-wide text-white/50"
+      className="px-3 pb-1 pt-2 text-[length:var(--fs-2xs)] font-semibold tracking-wide text-white/50"
     >
       {children}
     </div>
@@ -341,7 +341,7 @@ function LoopSleepSection({
         </div>
       </div>
       {remaining != null && (
-        <div className="px-3 pb-1 text-[11px] tabular-nums text-white/55" aria-live="off">
+        <div className="px-3 pb-1 text-[length:var(--fs-2xs)] tabular-nums text-white/55" aria-live="off">
           {t("playbackTools.sleepRemaining", { time: formatMs(remaining) })}
         </div>
       )}
@@ -870,13 +870,13 @@ export function Controls({
         </div>
       </div>
 
-      <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[13px] font-medium tabular-nums text-white/90">
+      <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[length:var(--fs-sm)] font-medium tabular-nums text-white/90">
         {formatMs(currentMs)}
         {showTotalTime && <span className="text-white/55"> / {formatMs(durationMs)}</span>}
       </span>
       {currentChapter && !compactControls && (
         <span
-          className="ml-2 min-w-0 truncate text-[13px] text-white/75"
+          className="ml-2 min-w-0 truncate text-[length:var(--fs-sm)] text-white/75"
           title={currentChapter.title}
         >
           <span aria-hidden="true" className="mr-2 text-white/40">·</span>

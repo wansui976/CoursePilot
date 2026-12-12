@@ -237,7 +237,7 @@ export function BilibiliImportDialog({
           {needsHlsCredentials(url) && !isXiaoePageUrl(url) && (
             // 只有 m3u8 / 小鹅通链接才用得上这几格；默认展开，标题一眼看出要填什么。
             <details open className="group rounded-[var(--r-md)] border border-[var(--border-faint)] bg-[var(--surface-card)]">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[13px] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[length:var(--fs-sm)] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
                 <ChevronRight
                   aria-hidden="true"
                   className="h-3.5 w-3.5 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
