@@ -183,11 +183,12 @@ export const ai = {
       ...(apiKey ? { apiKey } : {}),
       refresh,
     }),
-  // options 只有出题用：风格、是否接在已有题目后面（「再出一套」）。
+  // options：出题用风格、是否接在已有题目后面（「再出一套」）；
+  // 笔记用 instruction：用户这次重新生成另外写的要求，只影响这一次。
   generate: (
     videoId: string,
     task: string,
-    options?: { style?: QuizStyle; append?: boolean },
+    options?: { style?: QuizStyle; append?: boolean; instruction?: string },
   ): Promise<void> =>
     invoke("cmd_generate_ai", options ? { videoId, task, options } : { videoId, task }),
   deleteQuizSet: (videoId: string, setId: string): Promise<void> =>
