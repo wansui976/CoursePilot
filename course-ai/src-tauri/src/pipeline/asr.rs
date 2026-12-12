@@ -126,6 +126,19 @@ pub async fn store_segments_with_backup(
     source: &str,
     segs: &[StoredSegment],
 ) -> AppResult<usize> {
+    let mut tx = db.begin_write().await?;
+    replace_with_backup_on_connection(&mut tx, video_id, source, segs).await?;
+    tx.commit().await?;
+    Ok(segs.len())
+}
+
+/// 在调用方的事务里存一份快照并替换正式文稿（按意思重新断句写回时要先在同一事务里核对）。
+pub(crate) async fn replace_with_backup_on_connection(
+    connection: &mut sqlx::SqliteConnection,
+    video_id: &str,
+    source: &str,
+    segs: &[StoredSegment],
+) -> AppResult<()> {
     require_segments(segs)?;
     let backup: Vec<TranscriptBackupSegment> = segs
         .iter()
@@ -138,7 +151,6 @@ pub async fn store_segments_with_backup(
             words_json: seg.words_json.clone(),
         })
         .collect();
-    let mut tx = db.begin_write().await?;
     sqlx::query(
         "INSERT INTO transcript_backups(video_id,source,segments_json,created_at)
          VALUES (?,?,?,?)",
@@ -147,11 +159,9 @@ pub async fn store_segments_with_backup(
     .bind(source)
     .bind(serde_json::to_string(&backup)?)
     .bind(chrono::Utc::now().timestamp_millis())
-    .execute(&mut *tx)
+    .execute(&mut *connection)
     .await?;
-    replace_segments_on_connection(&mut tx, video_id, segs).await?;
-    tx.commit().await?;
-    Ok(segs.len())
+    replace_segments_on_connection(connection, video_id, segs).await
 }
 
 /// 比这更长的一段 whisper 输出才往下切。

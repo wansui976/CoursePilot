@@ -34,6 +34,7 @@ import type {
   SlidesOcrOutcome,
   LectureEstimate,
   HardSubProgress,
+  ResegmentOutcome,
   SlideFormulaStatus,
   TranslateOutcome,
   TranslateProgress,
@@ -107,6 +108,12 @@ export const transcripts = {
   },
   cancelHardSubtitles: (videoId: string): Promise<void> =>
     invoke("cmd_cancel_hard_subtitles", { videoId }),
+  /**
+   * 按意思重新断句：大模型只说每行在哪儿断，字一个不改；原来的分行留一份快照。
+   * 已有译文会因为原文对不上而重翻。
+   */
+  resegment: (videoId: string): Promise<ResegmentOutcome> =>
+    invoke("cmd_resegment_transcript", { videoId }),
 };
 
 export const translation = {

@@ -448,6 +448,12 @@ export interface TranslationRow {
  * 从画面读字幕的进度：找字幕位置（截了几帧）→ 扫描画面（读了几帧）→ 认字（认了几句）
  * → AI 纠正形近字（百分比）。
  */
+/** 按意思重新断句的结果：skipped / unchanged 都是没改。 */
+export type ResegmentOutcome =
+  | { kind: "skipped" }
+  | { kind: "unchanged" }
+  | { kind: "applied"; before: number; after: number };
+
 export interface HardSubProgress {
   phase: "locate" | "scan" | "read" | "correct";
   done: number;

@@ -849,12 +849,14 @@ pub async fn autocorrect_enabled(db: &Db, video_id: &str) -> AppResult<bool> {
 }
 
 /// 消化一份 SRT 字幕：解析 → 存原始快照(bilibili_sub) → 写文稿 →（可选）AI 纠错。
-/// 返回写入的段数。
+/// `resegment`：纠错前先按意思重新分行（网上抓的字幕按画面切，常断在半句话中间；
+/// 用户自己放在视频旁边的字幕文件不动它的分行）。返回写入的段数。
 pub async fn ingest_subtitle(
     db: &Db,
     video_id: &str,
     srt_text: &str,
     correct: Option<(Provider, String)>,
+    resegment: bool,
     progress: crate::pipeline::ai::Progress<'_>,
 ) -> AppResult<usize> {
     let segs: Vec<StoredSegment> = parse_subtitle(srt_text)
@@ -873,8 +875,38 @@ pub async fn ingest_subtitle(
         .execute(&db.pool)
         .await?;
     if let Some((provider, model)) = correct {
-        transcript_correction::autocorrect_transcript(db, &provider, &model, video_id, progress)
+        if resegment {
+            let first =
+                |at: f64, message: &str| crate::pipeline::ai::report(progress, at * 0.3, message);
+            if let Err(error) = crate::pipeline::resegment::resegment_transcript(
+                db,
+                &provider,
+                &model,
+                video_id,
+                false,
+                Some(&first),
+            )
+            .await
+            {
+                tracing::warn!(%video_id, %error, "字幕按意思断句没成，照原来的分行纠错");
+            }
+            let rest = |at: f64, message: &str| {
+                crate::pipeline::ai::report(progress, 0.3 + at * 0.7, message)
+            };
+            transcript_correction::autocorrect_transcript(
+                db,
+                &provider,
+                &model,
+                video_id,
+                Some(&rest),
+            )
             .await?;
+        } else {
+            transcript_correction::autocorrect_transcript(
+                db, &provider, &model, video_id, progress,
+            )
+            .await?;
+        }
     }
     Ok(count)
 }
@@ -1416,7 +1448,7 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
 
         let srt =
             "1\n00:00:00,000 --> 00:00:01,000\n第一句\n\n2\n00:00:01,000 --> 00:00:02,000\n第二句";
-        let n = ingest_subtitle(&db, &video.id, srt, None, None)
+        let n = ingest_subtitle(&db, &video.id, srt, None, false, None)
             .await
             .unwrap();
         assert_eq!(n, 2);
@@ -1432,7 +1464,7 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
             .execute(&db.pool)
             .await
             .unwrap();
-        ingest_subtitle(&db, &video.id, srt, None, None)
+        ingest_subtitle(&db, &video.id, srt, None, false, None)
             .await
             .unwrap();
         let missing: Option<String> =
@@ -1477,7 +1509,7 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
             },
             "m".to_string(),
         ));
-        ingest_subtitle(&db, &video.id, srt, correct, Some(&sink))
+        ingest_subtitle(&db, &video.id, srt, correct, false, Some(&sink))
             .await
             .unwrap();
 
@@ -1504,7 +1536,7 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
             .await
             .unwrap();
         let valid = "1\n00:00:00,000 --> 00:00:01,000\n原文";
-        ingest_subtitle(&db, &video.id, valid, None, None)
+        ingest_subtitle(&db, &video.id, valid, None, false, None)
             .await
             .unwrap();
         let backups_before: i64 =
@@ -1515,7 +1547,7 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
                 .unwrap();
 
         assert!(
-            ingest_subtitle(&db, &video.id, "not an srt file", None, None)
+            ingest_subtitle(&db, &video.id, "not an srt file", None, false, None)
                 .await
                 .is_err()
         );

@@ -925,7 +925,8 @@ export const scenes = [
   },
   {
     // 文稿页：工具条（跟随 / 翻译 / 搜索 / 导入字幕 / 导出）各种宽度下放不放得下；
-    // 再打开「导入字幕」：桌面是个小菜单（导入字幕文件 / 从画面读字幕），手机直接是替换确认框。
+    // 再打开「导入字幕」小菜单（导入字幕文件 / 从画面读字幕（只有桌面）/ 按意思重新断句）
+    // 和「按意思重新断句」的确认框。
     name: "transcript",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -939,13 +940,11 @@ export const scenes = [
       await shot("export-menu");
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "导入字幕" }).first().click();
-      const menuItem = page.getByRole("menuitem", { name: "从画面读字幕" });
-      if (await menuItem.isVisible().catch(() => false)) {
-        await shot("import-menu");
-        await menuItem.click();
-      }
+      await page.getByRole("menuitem", { name: "按意思重新断句" }).waitFor();
+      await shot("import-menu");
+      await page.getByRole("menuitem", { name: "按意思重新断句" }).click();
       await page.getByRole("dialog").waitFor();
-      await shot("import-confirm");
+      await shot("resegment-confirm");
       await page.keyboard.press("Escape");
     },
   },

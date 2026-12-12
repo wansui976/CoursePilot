@@ -36,6 +36,7 @@ pub mod quiz;
 pub mod rag;
 pub mod request_pacing;
 pub mod rerank;
+pub mod resegment;
 pub mod review_book;
 pub mod review_podcast;
 pub mod search_terms;
@@ -852,7 +853,8 @@ async fn run_all(
         let sink = asr_progress_sink(&app, &video_id, &asr_job.id, 0.60, 0.99);
 
         let count =
-            subtitle::ingest_subtitle(&db, &video_id, &srt_text, correct, Some(&sink)).await?;
+            subtitle::ingest_subtitle(&db, &video_id, &srt_text, correct, !local_file, Some(&sink))
+                .await?;
 
         // 消化完成：清空 path（保留 lang 作来源展示），标记完成。
         sqlx::query("UPDATE videos SET subtitle_path=NULL, processed_status='done' WHERE id=?")
@@ -1240,18 +1242,34 @@ async fn run_all(
             };
             let final_message = match provider {
                 Some((provider, model)) => {
+                    // 识别是按停顿切的，常在半句话中间断开：先按意思重新分行（看着断得对就
+                    // 不请求），纠错再按新行跑。失败就照原来的行接着纠错。
+                    let resegment_sink =
+                        asr_progress_sink(&app, &video_id, &asr_job.id, 0.90, 0.93);
+                    if let Err(error) = resegment::resegment_transcript(
+                        &db,
+                        &provider,
+                        &model,
+                        &video_id,
+                        false,
+                        Some(&resegment_sink),
+                    )
+                    .await
+                    {
+                        tracing::warn!(%video_id, %error, "按意思断句没成，照原来的分行纠错");
+                    }
                     emit_running_progress(
                         &app,
                         &db,
                         &video_id,
                         &asr_job.id,
-                        0.90,
+                        0.93,
                         "正在 AI 纠正文稿",
                     )
                     .await?;
-                    // 纠错分批跑，每批一次模型往返。把批进度铺进 0.90–0.99：
+                    // 纠错分批跑，每批一次模型往返。把批进度铺进 0.93–0.99：
                     // 长课要纠十几批，此前整段都压在一个静止的 98% 下面。
-                    let sink = asr_progress_sink(&app, &video_id, &asr_job.id, 0.90, 0.99);
+                    let sink = asr_progress_sink(&app, &video_id, &asr_job.id, 0.93, 0.99);
                     match transcript_correction::autocorrect_transcript(
                         &db,
                         &provider,

@@ -468,6 +468,32 @@ pub fn query_expansion_request(model: &str, query: &str) -> ChatRequest {
     }
 }
 
+/// 按意思重新断句：模型只回每行末尾的几个字，程序在原文里找到再断（字不改，回得也少）。
+pub fn transcript_resegment_request(model: &str, text: &str) -> ChatRequest {
+    ChatRequest {
+        model: model.to_string(),
+        system: Some(
+            "你是课程文稿断句助手。只输出 JSON，不要任何解释、标题或代码围栏。\
+             输入是一段讲课的识别文字，原来是按停顿或画面分行的，常在半句话中间断开，或者一行太长。\
+             请按意思重新分行：每行是一句完整的话或一个完整的分句，\
+             不在词语、术语、人名、数字、公式中间断开；\
+             一行最好不超过 25 个字（英文约 15 个词），长句在逗号、连词等自然停顿处再分，\
+             但不要切出只有两三个字的碎行。不改字、不加标点、不删内容。\
+             输出 {\"ends\":[\"…\",\"…\"]}：按顺序给出每一行末尾的 6 到 10 个字\
+             （英文给最后 3 到 6 个词），必须和原文一字不差（原文里有标点就照抄），\
+             程序靠它们在原文里找断开的位置；最后一行不用给。"
+                .into(),
+        ),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            "按意思重新分行下面这段文字，只回 ends：\n{text}"
+        ))],
+        temperature: 0.1,
+        tools: Vec::new(),
+        label: "resegment",
+    }
+}
+
 pub fn transcript_correction_request(model: &str, batch_json: &str) -> ChatRequest {
     ChatRequest {
         model: model.to_string(),

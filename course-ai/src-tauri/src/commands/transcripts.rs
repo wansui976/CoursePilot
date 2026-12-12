@@ -188,12 +188,32 @@ async fn extract_hard_subtitles(
         done: 0,
         total: 100,
     });
-    let sink = |at: f64, _message: &str| {
+    // 画面上的字幕是按屏切的，常在半句话中间换屏：先按意思重新分行（占这一段进度的前三成），
+    // 再纠形近字。
+    let report = |at: f64| {
         emit(HardSubProgress::Correct {
             done: (at.clamp(0.0, 1.0) * 100.0).round() as usize,
             total: 100,
         });
     };
+    let resegment_sink = |at: f64, _message: &str| report(at * 0.3);
+    let sink = |at: f64, _message: &str| report(0.3 + at * 0.7);
+    let resegment = crate::pipeline::resegment::resegment_transcript(
+        db,
+        &provider,
+        &model,
+        video_id,
+        false,
+        Some(&resegment_sink),
+    );
+    tokio::select! {
+        result = resegment => {
+            if let Err(error) = result {
+                tracing::warn!("hard subtitle resegment failed: {error}");
+            }
+        }
+        _ = wait_for_stop(cancel) => return Ok(count),
+    }
     let correction = crate::pipeline::transcript_correction::autocorrect_transcript(
         db,
         &provider,
@@ -202,18 +222,46 @@ async fn extract_hard_subtitles(
         Some(&sink),
     );
     // 纠错不能中途停：按停止就不等它了，已认出的字幕照样留着（纠错是整份写回的）。
-    let stopped = async {
-        while !cancel.load(Ordering::SeqCst) {
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        }
-    };
     tokio::select! {
         result = correction => {
             if let Err(error) = result {
                 tracing::warn!("hard subtitle autocorrect failed: {error}");
             }
         }
-        _ = stopped => {}
+        _ = wait_for_stop(cancel) => {}
     }
     Ok(count)
+}
+
+async fn wait_for_stop(cancel: &std::sync::atomic::AtomicBool) {
+    while !cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+}
+
+/// 按意思重新断句（文稿页里点的）：不看原来的分行像不像断错了，直接请求大模型。
+/// 字不改，只改每行从哪儿到哪儿；用户自己点的，到了月预算也照常跑。
+#[tauri::command]
+pub async fn cmd_resegment_transcript(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<crate::pipeline::resegment::ResegmentOutcome> {
+    if crate::pipeline::is_processing(&app, &video_id) {
+        return Err(crate::error::AppError::Other(
+            "这个视频正在处理，等处理完或取消后再断句".into(),
+        ));
+    }
+    let (provider, model) =
+        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Correction)
+            .await?
+            .ok_or_else(|| {
+                crate::error::AppError::Config(
+                    "未配置大模型，没法按意思断句（请到设置 → 大模型 配置）".into(),
+                )
+            })?;
+    crate::pipeline::resegment::resegment_transcript(
+        &state.db, &provider, &model, &video_id, true, None,
+    )
+    .await
 }
