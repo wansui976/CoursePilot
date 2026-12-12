@@ -263,7 +263,7 @@ Full notes for every version are on the [Releases](https://github.com/wansui976/
 
 - **One-click generation** — chapters, overview, notes, quizzes, and mind maps, generated from the transcript plus slide text. All editable.
 - **Quizzes** — four styles (Recall / Apply / Find the error / Tell apart) and five question types (single, multiple, true/false, find-the-error, short answer). Choices are graded on click with per-option explanations; find-the-error and short answers are graded by the AI against the transcript. "New set" adds more, and quiz rules can be written in Settings (all courses) and the quiz panel (this course).
-- **Knowledge points** — extracted from every video, with duplicates and synonyms merged into a course-wide list. Each point gets an explanation, AI Q&A, progress tracking, and a shortcut to add flashcards.
+- **Knowledge points** — extracted from every video, with duplicates and synonyms merged into a course-wide list. Only true synonyms merge ("gradient descent" and "GD"), and the other names are kept as aliases that Q&A and search recognize; special cases such as "stochastic gradient descent" stay separate. Each point gets an explanation, AI Q&A, progress tracking, and a shortcut to add flashcards.
 - **Full-text search** — searches transcripts and slide text across videos and jumps straight to the moment. Chinese search uses bigram tokenization weighted by rarity, so natural-language questions match too.
 - **Semantic search** — optional embeddings (a local model on desktop, or a cloud embeddings API) find passages by meaning when the wording differs from the lecture's.
 - **Review notes** — a whole course's notes regrouped by topic into chaptered review notes; every point links back to the moment in the video.

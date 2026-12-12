@@ -231,6 +231,7 @@ function filterGroups(groups: CourseKnowledgeGroup[], query: string): IndexedGro
         : group.concepts.filter(
             (concept) =>
               containsQuery(concept.name, query) ||
+              (concept.aliases ?? []).some((alias) => containsQuery(alias, query)) ||
               containsQuery(concept.summary, query) ||
               containsQuery(concept.explanation, query) ||
               concept.occurrences.some(
@@ -1260,6 +1261,13 @@ export function ConceptsPanel({
                                   className="ca-concept-expand border-t border-[var(--border-subtle)] bg-[var(--surface-panel)]"
                                 >
                                   <div className="px-3 py-3">
+                                    {concept.aliases && concept.aliases.length > 0 && (
+                                      <p className="mb-2 text-xs leading-5 text-[var(--text-muted)]">
+                                        {t("concepts.aliases", {
+                                          names: concept.aliases.join(t("concepts.aliasSeparator")),
+                                        })}
+                                      </p>
+                                    )}
                                     <p className="mb-1 text-xs font-medium text-[var(--text-faint)]">
                                       {t("concepts.explanationLabel")}
                                     </p>

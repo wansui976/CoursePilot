@@ -614,6 +614,8 @@
     "clearSearch": "清空搜索",
     "topicNav": "主题导航",
     "explanationLabel": "讲解",
+    "aliases": "也叫：{{names}}",
+    "aliasSeparator": "、",
     "reviewSectionLabel": "复习卡",
     "searchResults": "命中 {{matched}}/{{total}} 个知识点 · {{groups}} 个主题",
     "noSearchResults": "没有匹配「{{query}}」的知识点。",

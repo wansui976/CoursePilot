@@ -236,6 +236,25 @@ describe("ConceptsPanel", () => {
     expect(within(region).queryByText(/\*\*核心\*\*/)).not.toBeInTheDocument();
   });
 
+  it("lists merged-in aliases under the expanded concept and finds the concept by them", async () => {
+    get.mockReset().mockResolvedValue({
+      ...knowledge,
+      groups: [
+        {
+          ...knowledge.groups[0],
+          concepts: [{ ...concept, aliases: ["贝叶斯公式", "Bayes"] }],
+        },
+      ],
+    });
+    renderPanel();
+
+    const search = await screen.findByRole("searchbox", { name: "搜索课程知识" });
+    // 别名命中也算搜到，搜到的知识点自动展开，展开处写出它的其他叫法。
+    fireEvent.change(search, { target: { value: "Bayes" } });
+    const region = await screen.findByRole("region", { name: "贝叶斯定理的解释与来源" });
+    expect(within(region).getByText("也叫：贝叶斯公式、Bayes")).toBeInTheDocument();
+  });
+
   it("toggles the course AI chat drawer from the header", async () => {
     renderPanel();
     const toggle = await screen.findByRole("button", { name: "课程问答" });

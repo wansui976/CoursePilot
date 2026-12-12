@@ -19,6 +19,9 @@ use crate::sync::envelope::SyncEnvelope;
 use serde_json::{json, Value};
 use sqlx::{Sqlite, Transaction};
 
+/// 同步导出用的一行知识点：id、名字、创建时间、解释、解释来源、别名 JSON。
+type ConceptRow = (String, String, i64, Option<String>, Option<String>, String);
+
 /// 按视频的内容记录：（记录类型, 生成指纹里的产物名）。
 const VIDEO_TYPES: &[(&str, Option<&str>)] = &[
     ("Transcript", None),
@@ -456,8 +459,8 @@ pub async fn payload(
             payload
         }
         COURSE_KNOWLEDGE => {
-            let concepts: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT id,name,created_at,explanation,explanation_source FROM concepts WHERE course_id=? ORDER BY id",
+            let concepts: Vec<ConceptRow> = sqlx::query_as(
+                "SELECT id,name,created_at,explanation,explanation_source,aliases FROM concepts WHERE course_id=? ORDER BY id",
             )
             .bind(id)
             .fetch_all(&mut **tx)
@@ -480,7 +483,8 @@ pub async fn payload(
             }
             json!({
                 "courseID": id,
-                "concepts": concepts.into_iter().map(|(cid, name, created, explanation, source)| json!([cid, name, created, explanation, source])).collect::<Vec<_>>(),
+                // 第 6 项别名是后加的：老版本只读前 5 项，收到也不出错。
+                "concepts": concepts.into_iter().map(|(cid, name, created, explanation, source, aliases)| json!([cid, name, created, explanation, source, crate::pipeline::concepts::parse_aliases(&aliases)])).collect::<Vec<_>>(),
                 "occurrences": occurrences.into_iter().map(|(cid, vid, at)| json!([cid, vid, at])).collect::<Vec<_>>(),
                 "overview": overview.map(|(content, fingerprint, generated)| json!({"contentJson": content, "sourceFingerprint": fingerprint, "generatedAt": generated})),
             })
@@ -842,11 +846,17 @@ pub async fn save(
                 .into_iter()
                 .flatten()
             {
+                // 老版本发来的没有第 6 项别名：当没有。
+                let aliases = concept
+                    .get(5)
+                    .filter(|value| value.is_array())
+                    .map(Value::to_string)
+                    .unwrap_or_else(|| "[]".to_string());
                 sqlx::query(
-                    "INSERT INTO concepts(id,course_id,name,created_at,explanation,explanation_source) VALUES (?,?,?,?,?,?)
+                    "INSERT INTO concepts(id,course_id,name,created_at,explanation,explanation_source,aliases) VALUES (?,?,?,?,?,?,?)
                      ON CONFLICT(id) DO UPDATE SET course_id=excluded.course_id, name=excluded.name,
                        created_at=excluded.created_at, explanation=excluded.explanation,
-                       explanation_source=excluded.explanation_source",
+                       explanation_source=excluded.explanation_source, aliases=excluded.aliases",
                 )
                 .bind(concept.get(0).and_then(Value::as_str).unwrap_or_default())
                 .bind(id)
@@ -854,6 +864,7 @@ pub async fn save(
                 .bind(concept.get(2).and_then(Value::as_i64).unwrap_or(0))
                 .bind(concept.get(3).and_then(Value::as_str))
                 .bind(concept.get(4).and_then(Value::as_str))
+                .bind(aliases)
                 .execute(&mut **tx)
                 .await?;
             }

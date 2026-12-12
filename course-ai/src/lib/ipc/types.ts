@@ -193,6 +193,8 @@ export interface CourseConcept {
   summary?: string | null;
   /** 展开知识点时展示的一段 AI 解释（分析时依据字幕片段预生成）。 */
   explanation?: string | null;
+  /** 合并进来的别名（同一个知识点的其他叫法，比如缩写、英文名）。 */
+  aliases?: string[];
   occurrences: ConceptOccurrence[];
 }
 

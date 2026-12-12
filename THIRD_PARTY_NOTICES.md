@@ -73,3 +73,4 @@ These open-source projects shaped how some features work. Course AI took only th
 | [Readest](https://github.com/readest/readest) | AGPL-3.0 | Read aloud and highlight the sentence being read | `lib/readAloud.ts`, `notes/useReadAloud.ts` |
 | [BiliNote](https://github.com/JefferyHcool/BiliNote) | MIT | Its issue tracker: bilingual transcript export, tolerant model addresses | `export.rs`, `llm/openai.rs`, `llm/gemini.rs` |
 | [VideoCaptioner](https://github.com/WEIFENG2333/VideoCaptioner) | GPL-3.0 | Re-split recognized speech into lines by meaning with an LLM before correcting it (here the model only quotes where each line ends; timings come from word timestamps) | `pipeline/resegment.rs` |
+| [learnharness](https://github.com/amosblomqvist/learnharness) | AGPL-3.0 | An identity check before merging concepts (merge only true synonyms, not special cases or related ideas) and keeping the merged names as aliases | `pipeline/concepts.rs` |

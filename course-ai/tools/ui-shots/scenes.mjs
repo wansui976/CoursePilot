@@ -1182,6 +1182,8 @@ export const scenes = [
       await page.getByRole("button", { name: "知识点" }).click();
       await shot();
       await page.getByRole("button", { name: /梯度下降/ }).first().click();
+      // 展开处最上面一行写合并进来的别名「也叫：…」。
+      await page.getByText(/^也叫：/).first().scrollIntoViewIfNeeded();
       await shot("open");
       // 展开的知识点下面的「掌握依据」：复述、复习卡、错题。
       await page.getByText("掌握依据").first().scrollIntoViewIfNeeded();

@@ -46,7 +46,8 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 对话超限要先压缩较早几轮时，显示成一次工具调用「整理较早的对话」（`compact_history`），不让用户对着空白等。
 - 空状态：看过 30 秒以上，第一条建议是「刚才 mm:ss 讲了什么」；提示句不拼范围名（上面已经写着在看什么）。
 - 工具目录（渐进式披露，`pipeline/assistant/specs.rs`）：每次请求只报常驻工具（`CORE_TOOLS`）和两个入口 `more_tools`（查某组完整说明）、`call_more_tool`（转调目录里的工具）；其余按组（`TOOL_GROUPS`：复习与错题 / 课程与视频管理 / 设置与外观 / 计算与验算 / 网上内容）收进系统提示末尾的「更多工具」目录，每个工具一行签名 + 一句话。工具列表和目录都由常量生成、逐字节不变，中途绝不增删工具（会打断前缀缓存）。转调的工具照样过 preflight、按内层 effect 判只读并发和动作策略，界面上显示内层工具名（`visible_tool_name`）。新工具：先定 effect（`TOOL_POLICIES`），再决定常驻还是进哪一组，测试会查「恰好在一处」。
-- 知识点图谱检索（借鉴 LightRAG，`pipeline/concept_graph.rs`）：知识点是节点，同一讲里相隔 3 分钟以内各出现一次算「挨着讲」一次（边权）。问题点了知识点的名（至少两个字，长名压短名，括注前的也认）时，课程问答补：两两挨着讲的地方 → 各自的两处（不同讲优先，再取同讲另一段）→ 沿最强两条边各走一步，最多 8 处，已有讲稿引用的那段不重复；上下文开头再放几行「〔知识点〕简介；课上常和它挨着讲的：…」，说明里告诉模型这几行不是出处。助手课程搜索有关键词命中时补最多 3 条（零命中不补，留给改写兜底）。图谱读不出来就当没有。
+- 知识点图谱检索（借鉴 LightRAG，`pipeline/concept_graph.rs`）：知识点是节点，同一讲里相隔 3 分钟以内各出现一次算「挨着讲」一次（边权）。问题点了知识点的名或别名（至少两个字，长名压短名，括注前的也认；纯英文名按整词认，「GD」不认「GDP」）时，课程问答补：两两挨着讲的地方 → 各自的两处（不同讲优先，再取同讲另一段）→ 沿最强两条边各走一步，最多 8 处，已有讲稿引用的那段不重复；上下文开头再放几行「〔知识点〕简介；课上常和它挨着讲的：…」，说明里告诉模型这几行不是出处。助手课程搜索有关键词命中时补最多 3 条（零命中不补，留给改写兜底）。图谱读不出来就当没有。
+- 知识点同义合并（借鉴 learnharness 的身份审查，AGPL 只借思路，`pipeline/concepts.rs`）：各讲抽出的知识点先按名字合并，再请模型只合「同一个东西换个叫法」（缩写、英文名、全称简称），每个名字带它在讲稿里第一次出现的那句（截 40 字）；特例、变体、组成部分（「随机梯度下降」之于「梯度下降」）和只是相关的不合。模型给的几组按并查集连起来，规范名取最大那组给的。被合掉的名字存进 `concepts.aliases`（迁移 0070），费曼复述记录跟着合到规范名上；别名参与知识点打分、图谱检索点名和知识点页搜索，展开处最上面一行写「也叫：…」。同步随 `CourseKnowledge` 每个知识点的第 6 个元素走（老版本忽略）；导出到 Obsidian 的知识点笔记新建时写 `aliases:` 前言，之后不改。
 - 对外的 MCP 接口（`mcp_server.rs`，设置 → 大模型 → 接入其他 AI 工具）：默认关，只监听 127.0.0.1，要令牌，Host / Origin 必须是本机；只开放 `MCP_TOOLS` 里的只读工具（测试会查都是 `ReadOnly`），执行走助手同一套 `run_unchecked`。新加只读工具时顺手决定要不要放进 `MCP_TOOLS`；确认卡类、操作界面的工具不开放。
 - 视频资料合成一个 `get_video_material(part: summary|chapters|notes|quiz)`；`list_mistakes` 读错题本、`list_clips` 读用户摘录、`create_card` 出复习卡确认卡（`propose_create_card`，后端不写库，前端点确认才调 `srs.addCard`，卡种 `assistant`，一轮最多 5 张，不进中断恢复检查点）。批量复习卡按「题面 → 答案 → 出处」排。
 - 助手技能（用户自己定义的「名字 + 指令」，`commands/assistant_skills.rs`，存 `assistant_skills` 表，作为 `AssistantSkill` 记录整条后写胜同步）：设置 → 大模型 → 助手技能里增删改（没有技能时给示例，点了只填表单）；助手里「/名字」或空状态「我的技能」选用，挂在输入框上方（空输入退格去掉），不打字也能发。指令随 `cmd_assistant_ask` 的 `skill` 参数并进这一问的「界面状态」上下文消息（不另起一条，免得打乱分组），系统提示和工具列表不动。轮次上记下名字和指令，重答 / 编辑沿用；气泡上方一小行显示技能名。
@@ -119,4 +120,4 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
 - 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
 - B 站接口冒烟（联网，默认不跑）：`cargo test --lib live_bilibili -- --ignored --nocapture --test-threads=1`。查 view、弹幕、评论（不登录）、nav 登录态、搜索，有 yt-dlp 再查解析（412 在这里冒出来），设了 `COURSEPILOT_BILIBILI_COOKIES` 再查收藏夹。B 站改接口或开始拦请求时这里先红；改了 `bilibili_extra.rs` / `download.rs` 里的请求就跑一遍。
-- 新加依赖或借了别的项目的思路，写进根目录 `THIRD_PARTY_NOTICES.md`：用到的库带许可证原文（`src-tauri/licenses/<名字>/`），只借思路的列进表里写清借了什么；AGPL 的项目（Readest、asbplayer）只借思路，不抄代码和文字。
+- 新加依赖或借了别的项目的思路，写进根目录 `THIRD_PARTY_NOTICES.md`：用到的库带许可证原文（`src-tauri/licenses/<名字>/`），只借思路的列进表里写清借了什么；AGPL 的项目（Readest、asbplayer、learnharness）只借思路，不抄代码和文字。

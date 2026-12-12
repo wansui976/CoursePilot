@@ -617,6 +617,8 @@
     "clearSearch": "Clear search",
     "topicNav": "Topics",
     "explanationLabel": "Explanation",
+    "aliases": "Also called: {{names}}",
+    "aliasSeparator": ", ",
     "reviewSectionLabel": "Review cards",
     "searchResults": "{{matched}}/{{total}} concepts matched · {{groups}} topics",
     "noSearchResults": "No concepts matching \"{{query}}\".",
