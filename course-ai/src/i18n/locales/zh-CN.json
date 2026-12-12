@@ -471,7 +471,20 @@
     "noOcrText": "（未识别到文字）",
     "emptyTitle": "还没有课件页",
     "emptyDescription": "点右上角「提取课件」按画面变化自动识别换页，或用「截图」「截图 OCR」单独抓取当前帧。",
-    "myScreenshots": "我的截图"
+    "myScreenshots": "我的截图",
+    "importPptx": "导入 PPT",
+    "importPptxTitle": "导入这一讲的 .pptx：每页文字和演讲者备注会替换认得不准的课件文字，也会用在生成笔记、出题和问答里",
+    "importPptxBusy": "读取 PPT…",
+    "deckSummary": "已导入「{{name}}」，共 {{pages}} 页。",
+    "deckMatched": "{{matched}} 页对上了课件页，课件文字已换成 PPT 原文。",
+    "deckWaiting": "还有 {{count}} 张课件页没认字，认完会自动对上。",
+    "deckNoSlides": "还没提取课件页，PPT 的文字会直接用在生成笔记和出题里。",
+    "deckNoneMatched": "还没对上课件页，PPT 的文字会直接用在生成笔记和出题里。",
+    "deckRegenerate": "重新生成笔记后用上。",
+    "removeDeck": "移除",
+    "removeDeckTitle": "移除导入的 PPT：换成 PPT 原文的课件页回到「没认过」，下次识别时重认",
+    "deckPage": "PPT 第 {{page}} 页",
+    "deckSep": ""
   },
   "clips": {
     "markStart": "标记起点",

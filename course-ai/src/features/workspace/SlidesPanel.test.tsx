@@ -17,6 +17,9 @@ const { mockIpc, player } = vi.hoisted(() => ({
       cancelExtract: vi.fn(),
       ocr: vi.fn(),
       cancelOcr: vi.fn(),
+      deckStatus: vi.fn(),
+      importPptx: vi.fn(),
+      removeDeck: vi.fn(),
     },
     tools: { ocr: vi.fn() },
     export: { handout: vi.fn() },
@@ -66,6 +69,9 @@ describe("SlidesPanel", () => {
     mockIpc.slides.ocr.mockReset();
     mockIpc.slides.cancelOcr.mockReset().mockResolvedValue(undefined);
     mockIpc.tools.ocr.mockReset();
+    mockIpc.slides.deckStatus.mockReset().mockResolvedValue(null);
+    mockIpc.slides.importPptx.mockReset();
+    mockIpc.slides.removeDeck.mockReset().mockResolvedValue(undefined);
   });
 
   it("shows extraction progress per phase and can stop it", async () => {
@@ -331,6 +337,49 @@ describe("SlidesPanel page OCR", () => {
       ocr_text: null,
     },
   ];
+
+  it("imports a pptx, says how many pages matched and marks matched pages", async () => {
+    const deck = {
+      fileName: "第三讲.pptx",
+      pages: 12,
+      matchedPages: 1,
+      matchedSlides: 1,
+      slidesWaitingOcr: 1,
+      totalSlides: 2,
+    };
+    mockIpc.slides.list.mockReset().mockResolvedValue(pages);
+    mockIpc.slides.importPptx.mockImplementation(async () => {
+      mockIpc.slides.deckStatus.mockResolvedValue(deck);
+      mockIpc.slides.list.mockResolvedValue([{ ...pages[0], deck_page: 3 }, pages[1]]);
+      return deck;
+    });
+    const { container } = renderPanel();
+    await screen.findByText("P2");
+
+    const file = new File([new Uint8Array([80, 75, 3, 4])], "第三讲.pptx");
+    const input = container.querySelector<HTMLInputElement>('[data-testid="pptx-input"]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockIpc.slides.importPptx).toHaveBeenCalledWith("video-1", file));
+    const status = await screen.findByText(/已导入「第三讲.pptx」，共 12 页/);
+    expect(status.closest('[role="status"]')).toHaveTextContent(
+      "1 页对上了课件页，课件文字已换成 PPT 原文。还有 1 张课件页没认字，认完会自动对上。重新生成笔记后用上。",
+    );
+    expect(await screen.findByText("· PPT 3")).toBeInTheDocument();
+
+    mockIpc.slides.deckStatus.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(mockIpc.slides.removeDeck).toHaveBeenCalledWith("video-1"));
+    await waitFor(() => expect(screen.queryByText(/已导入「第三讲.pptx」/)).not.toBeInTheDocument());
+  });
+
+  it("shows why a pptx could not be read", async () => {
+    mockIpc.slides.importPptx.mockRejectedValue(new Error("读不出这个 PPT：这是老的 .ppt 格式"));
+    const { container } = renderPanel();
+    const input = container.querySelector<HTMLInputElement>('[data-testid="pptx-input"]')!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "old.ppt")] } });
+    expect(await screen.findByText(/这是老的 .ppt 格式/)).toBeInTheDocument();
+  });
 
   it("recognizes only the pages that still need it, and can be stopped", async () => {
     mockIpc.slides.list.mockReset().mockResolvedValue(pages);

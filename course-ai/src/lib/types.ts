@@ -381,6 +381,8 @@ export interface Slide {
   end_ms: number | null;
   page_no: number;
   ocr_text: string | null;
+  /** 文字换成了导入的 PPT 第几页的原文（从 1 起）；null 是 OCR 认的或还没认。 */
+  deck_page?: number | null;
 }
 
 export interface Screenshot {

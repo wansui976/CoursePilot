@@ -54,6 +54,30 @@ The upstream license texts are included in:
 - course-ai/src-tauri/licenses/ring/LICENSE-BoringSSL
 - course-ai/src-tauri/licenses/ring/LICENSE-other-bits
 
+## zip 9.1.2
+
+- Project: zip, a library to read and write ZIP archives
+- Source: https://github.com/zip-rs/zip2
+- Crate: https://crates.io/crates/zip/9.1.2
+- License: MIT
+- Usage: reading imported PowerPoint (.pptx) files, which are ZIP packages (`pipeline/pptx.rs`). Only the deflate decoder is enabled. The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/zip/LICENSE
+
+## quick-xml 0.39.4
+
+- Project: quick-xml, a high performance XML reader and writer
+- Source: https://github.com/tafia/quick-xml
+- Crate: https://crates.io/crates/quick-xml/0.39.4
+- License: MIT
+- Usage: reading the slide, notes and relationship XML inside imported PowerPoint (.pptx) files (`pipeline/pptx.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/quick-xml/LICENSE-MIT.md
+
 ## Projects whose ideas were borrowed (no code copied)
 
 These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.

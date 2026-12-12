@@ -4,7 +4,7 @@ import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Camera, FileText, Images, ScanText, Square, X } from "lucide-react";
+import { Camera, FileText, FileUp, Images, ScanText, Square, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -13,6 +13,7 @@ import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
 import {
   ipc,
+  type SlideDeckStatus,
   type SlidesOcrOutcome,
   type SlidesOcrProgress,
   type SlidesProgress,
@@ -59,7 +60,22 @@ function ocrFeedbackText(outcome: SlidesOcrOutcome, t: TFunction): string {
     : t("slides.recognized", { count: outcome.recognized });
 }
 
-type SlidesOperation = "extract" | "pages-ocr" | "capture" | "frame-ocr" | "handout";
+/** 导入的 PPT 那一行在文件名后面接着说的话：对上了几页、还在等认字的、要不要重新生成笔记。 */
+function deckDetails(deck: SlideDeckStatus, justImported: boolean, t: TFunction): string {
+  const parts = [
+    deck.totalSlides === 0
+      ? t("slides.deckNoSlides")
+      : deck.matchedSlides > 0
+        ? t("slides.deckMatched", { matched: deck.matchedPages })
+        : t("slides.deckNoneMatched"),
+  ];
+  if (deck.slidesWaitingOcr > 0) parts.push(t("slides.deckWaiting", { count: deck.slidesWaitingOcr }));
+  if (justImported) parts.push(t("slides.deckRegenerate"));
+  const sep = t("slides.deckSep");
+  return sep + parts.join(sep);
+}
+
+type SlidesOperation = "extract" | "pages-ocr" | "capture" | "frame-ocr" | "handout" | "pptx";
 type RequestOperation = { requestId: string };
 type PagesOcrRequest = RequestOperation & { force: boolean };
 type FrameRequest = { atMs: number };
@@ -115,14 +131,23 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
     queryKey: qk.screenshots(videoId),
     queryFn: () => ipc.slides.screenshots(videoId),
   });
+  // 导入的 PPT 对上了几页。键挂在 slides 下面：提取、认字之后课件页一刷新它也跟着刷
+  // （认完字后端会再对一遍页）。
+  const deckQuery = useQuery({
+    queryKey: qk.slideDeck(videoId),
+    queryFn: () => ipc.slides.deckStatus(videoId),
+  });
+  const deck = deckQuery.data ?? null;
   const slides = slidesQuery.data ?? [];
   const shots = shotsQuery.data ?? [];
+  const pptxInput = useRef<HTMLInputElement>(null);
 
   const extractKey = operationKey(videoId, "extract");
   const pagesOcrKey = operationKey(videoId, "pages-ocr");
   const captureKey = operationKey(videoId, "capture");
   const frameOcrKey = operationKey(videoId, "frame-ocr");
   const handoutKey = operationKey(videoId, "handout");
+  const pptxKey = operationKey(videoId, "pptx");
 
   const extractState = useLatestOperation<number, RequestOperation>(extractKey);
   const pagesOcrState = useLatestOperation<SlidesOcrOutcome, PagesOcrRequest>(pagesOcrKey);
@@ -131,12 +156,14 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 讲义要等大模型逐页写讲解，一份要几十秒。切到别的界面再回来时，组件已经重新挂载，
   // 只看 useMutation 自己的状态会回到空闲——任务明明还在后台跑，按钮却又能点了。
   const handoutState = useLatestOperation<string, void>(handoutKey);
+  const pptxState = useLatestOperation<SlideDeckStatus, File>(pptxKey);
 
   const extractPending = extractState?.status === "pending";
   const pagesOcrPending = pagesOcrState?.status === "pending";
   const capturePending = captureState?.status === "pending";
   const frameOcrPending = frameOcrState?.status === "pending";
   const handoutPending = handoutState?.status === "pending";
+  const pptxPending = pptxState?.status === "pending";
 
   // 进行中那次提取的进度与 requestId（供「停止」定位后台任务）。
   const [progress, setProgress] = useState<SlidesProgress | null>(null);
@@ -192,6 +219,25 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       if (mobile) await shareFile(path, "text/html");
       return path;
     },
+  });
+  // 导入 PPT：读出每页文字和备注，对上的课件页文字换成原文（课件页列表和笔记上下文都变了）。
+  const importPptx = useMutation<SlideDeckStatus, unknown, File>({
+    mutationKey: pptxKey,
+    mutationFn: (file) => ipc.slides.importPptx(videoId, file),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.slides(videoId) });
+      releaseStart("pptx");
+    },
+  });
+  const removeDeck = useMutation<void, unknown, void>({
+    mutationFn: () => ipc.slides.removeDeck(videoId),
+    onSuccess: () => {
+      importPptx.reset();
+      for (const mutation of qc.getMutationCache().findAll({ mutationKey: pptxKey, exact: true })) {
+        qc.getMutationCache().remove(mutation);
+      }
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.slides(videoId) }),
   });
   // 整批认课件页上的文字。默认只认还没认过的页；按住 shift 点则全部重认（换了引擎时用）。
   const pagesOcr = useMutation<SlidesOcrOutcome, unknown, PagesOcrRequest>({
@@ -343,6 +389,28 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {handoutPending ? t("slides.handoutBusy") : t("slides.handout")}
             </Button>
           )}
+          <input
+            ref={pptxInput}
+            type="file"
+            accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            className="hidden"
+            data-testid="pptx-input"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) startOnce("pptx", () => importPptx.mutate(file));
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pptxPending || pagesOcrPending || extractPending}
+            onClick={() => pptxInput.current?.click()}
+            title={t("slides.importPptxTitle")}
+          >
+            <FileUp className="h-3.5 w-3.5" />
+            {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -395,6 +463,38 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       </div>
 
+      {pptxState?.status === "error" && (
+        <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
+      )}
+      {removeDeck.isError && (
+        <ErrorNote
+          className="mx-3 mb-2 flex-none"
+          error={removeDeck.error}
+          onRetry={() => removeDeck.mutate()}
+        />
+      )}
+      {deck && (
+        <div
+          role="status"
+          className="mx-3 mb-2 mt-2 flex flex-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs text-[var(--text-muted)]"
+        >
+          <span className="min-w-[14em] flex-1">
+            <span className="text-[var(--text-normal)]">
+              {t("slides.deckSummary", { name: deck.fileName, pages: deck.pages })}
+            </span>
+            {deckDetails(deck, pptxState?.status === "success", t)}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={removeDeck.isPending || pptxPending}
+            onClick={() => removeDeck.mutate()}
+            title={t("slides.removeDeckTitle")}
+          >
+            {t("slides.removeDeck")}
+          </Button>
+        </div>
+      )}
       {pagesOcrState?.status === "error" && (
         <ErrorNote
           className="mx-3 mb-2 flex-none"
@@ -517,6 +617,14 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                 <div className="flex items-center justify-between px-2 py-1.5 text-xs text-[var(--text-muted)]">
                   <span className="font-medium text-[var(--text-normal)]">
                     P{s.page_no + 1}
+                    {s.deck_page != null && (
+                      <span
+                        className="ml-1.5 font-normal text-[var(--text-muted)]"
+                        title={t("slides.deckPage", { page: s.deck_page })}
+                      >
+                        · PPT {s.deck_page}
+                      </span>
+                    )}
                   </span>
                   <span>{formatMs(s.start_ms)}</span>
                 </div>

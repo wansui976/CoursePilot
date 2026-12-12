@@ -86,12 +86,20 @@ async fn lecture_lines(db: &Db, video_id: &str) -> AppResult<Vec<ContextLine>> {
     if spoken.is_empty() {
         return Err(AppError::NotFound(format!("no transcript for {video_id}")));
     }
-    let slides: Vec<(i64, Option<String>)> = sqlx::query_as(
+    let mut slides: Vec<(i64, Option<String>)> = sqlx::query_as(
         "SELECT start_ms, ocr_text FROM slides WHERE video_id=? ORDER BY page_no, start_ms",
     )
     .bind(video_id)
     .fetch_all(&db.pool)
     .await?;
+    // 导入的 PPT 里没对上任何课件页的页（没提取课件时就是整份），排在前一页对上的 PPT
+    // 出现的时刻。对上了的页文字已经写进课件页，上面那条查询就有。
+    slides.extend(
+        crate::pipeline::pptx::unplaced_pages(db, video_id)
+            .await?
+            .into_iter()
+            .map(|(start_ms, text)| (start_ms, Some(text))),
+    );
 
     let mut lines: Vec<ContextLine> = spoken
         .into_iter()

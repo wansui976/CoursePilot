@@ -473,7 +473,20 @@
     "noOcrText": "(No text recognized)",
     "emptyTitle": "No slides yet",
     "emptyDescription": "Click \"Extract slides\" at the top right to auto-detect page changes, or use \"Screenshot\" / \"Screenshot OCR\" to capture the current frame.",
-    "myScreenshots": "My screenshots"
+    "myScreenshots": "My screenshots",
+    "importPptx": "Import PPT",
+    "importPptxTitle": "Import this lecture's .pptx: each slide's text and speaker notes replace less accurate recognized text and feed notes, quizzes and Q&A",
+    "importPptxBusy": "Reading PPT…",
+    "deckSummary": "Imported \"{{name}}\", {{pages}} slides.",
+    "deckMatched": "{{matched}} slides matched slide pages; their text now comes from the PPT.",
+    "deckWaiting": "{{count}} slide pages have no recognized text yet and will be matched once recognized.",
+    "deckNoSlides": "No slide pages extracted yet; the PPT text goes straight into notes and quizzes.",
+    "deckNoneMatched": "No slide pages matched yet; the PPT text goes straight into notes and quizzes.",
+    "deckRegenerate": "Regenerate notes to use it.",
+    "removeDeck": "Remove",
+    "removeDeckTitle": "Remove the imported PPT: pages that took its text go back to unrecognized and are recognized again next time",
+    "deckPage": "PPT slide {{page}}",
+    "deckSep": " "
   },
   "clips": {
     "markStart": "Mark start",

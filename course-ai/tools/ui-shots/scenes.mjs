@@ -638,6 +638,28 @@ export const scenes = [
     },
   },
   {
+    // 课件面板：工具条「导入 PPT」，导入过的话下面一行写对上了几页、还有几张没认字，可移除。
+    name: "slides-pptx",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        window.__mockSlideDeck = {
+          fileName: "第三讲 梯度下降.pptx",
+          pages: 24,
+          matchedPages: 18,
+          matchedSlides: 21,
+          slidesWaitingOcr: 3,
+          totalSlides: 26,
+        };
+      });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "课件", exact: true }).first().click();
+      await page.getByText(/已导入「第三讲/).waitFor();
+      await shot();
+    },
+  },
+  {
     // 直尺式进度条：章节长刻度、分钟短刻度、笔记处铅笔记号、摘录涂荧光黄；再拍一张素色的。
     name: "player-ruler",
     devices: ["desktop", "phone"],

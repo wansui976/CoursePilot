@@ -935,6 +935,7 @@ dependencies = [
  "objc2-vision",
  "ort",
  "percent-encoding",
+ "quick-xml",
  "rcgen",
  "reqwest 0.12.28",
  "reqwest 0.13.4",
@@ -969,6 +970,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "which",
+ "zip 9.1.2",
 ]
 
 [[package]]
