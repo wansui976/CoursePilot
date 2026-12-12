@@ -185,7 +185,7 @@
 .course-video-volume {
   --progress-percent: 0%;
   --video-control-color: var(--video-accent);
-  --video-track: rgb(255 255 255 / 0.22);
+  --video-track: color-mix(in srgb, var(--on-stage) 22%, transparent);
   appearance: none;
   cursor: pointer;
   border-radius: var(--r-pill);

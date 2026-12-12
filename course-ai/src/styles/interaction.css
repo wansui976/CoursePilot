@@ -166,7 +166,7 @@ a,
 
 .ca-back-fab:active {
   transform: scale(0.92);
-  background: rgb(0 0 0 / 0.3);
+  background: var(--surface-scrim);
 }
 
 .ca-bottom-tab-btn:active {

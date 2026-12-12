@@ -35,7 +35,7 @@ export function Switch({
     >
       <span
         className={cn(
-          "block h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.25)]",
+          "block h-[14px] w-[14px] rounded-full bg-white shadow-[var(--shadow-raise)]",
           checked ? "translate-x-[16px]" : "translate-x-[2px]",
         )}
       />
