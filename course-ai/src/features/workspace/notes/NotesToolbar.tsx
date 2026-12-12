@@ -118,6 +118,7 @@ export function NotesToolbar({
   onCaptureFrame,
   onCaptureRegion,
   imageBusy,
+  moreActions = [],
 }: {
   editor: Editor;
   onInsertImages: (files: File[]) => void;
@@ -125,6 +126,8 @@ export function NotesToolbar({
   /** 框选截图：截下画面后先拖出要的那一块。不传就没有这个按钮。 */
   onCaptureRegion?: () => void;
   imageBusy: boolean;
+  /** 「更多」菜单里另加的几项（查找替换、Markdown 源码），排在格式项后面。 */
+  moreActions?: { icon: LucideIcon; label: string; active?: boolean; onSelect: () => void }[];
 }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -296,6 +299,21 @@ export function NotesToolbar({
                     run(command);
                   }}
                   className={cn("flex items-center gap-2", active && "text-[var(--accent-text)]")}
+                >
+                  <Icon className="h-3.5 w-3.5 flex-none" />
+                  <span className="flex-1">{label}</span>
+                  {active && <Check aria-hidden="true" className="h-3.5 w-3.5 flex-none" />}
+                </MenuItem>
+              ))}
+              {moreActions.length > 0 && <MenuSeparator />}
+              {moreActions.map(({ icon: Icon, label, active, onSelect }) => (
+                <MenuItem
+                  key={label}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onSelect();
+                  }}
+                  className="flex items-center gap-2"
                 >
                   <Icon className="h-3.5 w-3.5 flex-none" />
                   <span className="flex-1">{label}</span>

@@ -241,6 +241,8 @@ export const ai = {
     image: { mime: string; dataBase64: string; width?: number; height?: number },
   ): Promise<SavedNoteImage> =>
     invoke("cmd_save_note_image", { videoId, ...image }),
+  /** 下载从网页粘进笔记的图（原始字节；只收公网 http(s) 地址，前端再压缩存库）。 */
+  fetchRemoteImage: (url: string): Promise<ArrayBuffer> => invoke("cmd_fetch_remote_image", { url }),
   // 原始二进制（后端 ipc::Response），不是 JSON 数字数组。
   readNoteImage: (id: string): Promise<ArrayBuffer> => invoke("cmd_read_note_image", { id }),
   getQuiz: (videoId: string): Promise<string | null> =>

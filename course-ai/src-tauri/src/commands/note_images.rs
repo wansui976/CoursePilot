@@ -127,6 +127,132 @@ pub async fn cmd_save_note_image(
     save_note_image(&state.db, &video_id, &mime, &bytes, width, height).await
 }
 
+/// 从网页粘进笔记的图最多下这么大（原图；前端再压到 [`MAX_IMAGE_BYTES`] 以内存库）。
+const REMOTE_IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
+
+fn is_local_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => {
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+        }
+        std::net::IpAddr::V6(ip) => {
+            let first = ip.segments()[0];
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+                || ip.to_ipv4_mapped().is_some_and(|v4| is_local_ip(v4.into()))
+        }
+    }
+}
+
+/// 粘进来的网上图片地址能不能下：只认 http(s)，不碰本机和局域网地址（网页里藏一个
+/// `<img src="http://192.168.1.1/…">`，粘一下就让应用去请求内网，这不行）。
+fn remote_image_url(raw: &str) -> AppResult<reqwest::Url> {
+    let url =
+        reqwest::Url::parse(raw.trim()).map_err(|_| AppError::Other("图片地址不对".into()))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(AppError::Other("只能下载 http / https 的图片".into()));
+    }
+    let host = url
+        .host_str()
+        .unwrap_or("")
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let local = match host.parse::<std::net::IpAddr>() {
+        _ if host.is_empty() => true,
+        Ok(ip) => is_local_ip(ip),
+        Err(_) => host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local"),
+    };
+    if local {
+        return Err(AppError::Other("不下载本机或局域网地址的图片".into()));
+    }
+    Ok(url)
+}
+
+/// 看头几个字节是不是常见位图（PNG / JPEG / GIF / WebP / BMP / AVIF / HEIC）。SVG 不收。
+fn looks_like_bitmap(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"GIF8")
+        || (bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+        || bytes.starts_with(b"BM")
+        || (bytes.len() > 12
+            && &bytes[4..8] == b"ftyp"
+            && matches!(
+                &bytes[8..12],
+                b"avif" | b"avis" | b"heic" | b"heix" | b"mif1"
+            ))
+}
+
+/// 下载从网页粘进笔记的图片，原样交给前端（前端照常压缩、存进 note_images，换掉原网址）。
+/// 只在用户粘贴时调用，不发任何别的信息。
+#[tauri::command]
+pub async fn cmd_fetch_remote_image(url: String) -> AppResult<tauri::ipc::Response> {
+    let url = remote_image_url(&url)?;
+    // 域名在本机解析到内网地址的也不下（解析不了就交给代理，不在这里拦）。
+    if let Some(host) = url.host_str() {
+        let port = url.port_or_known_default().unwrap_or(443);
+        if let Ok(addrs) = tokio::net::lookup_host((host, port)).await {
+            if addrs.into_iter().any(|addr| is_local_ip(addr.ip())) {
+                return Err(AppError::Other("不下载本机或局域网地址的图片".into()));
+            }
+        }
+    }
+    // 跳转到的每一站同样不能是本机或局域网。
+    let redirect = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5 || remote_image_url(attempt.url().as_str()).is_err() {
+            attempt.stop()
+        } else {
+            attempt.follow()
+        }
+    });
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .redirect(redirect)
+        .user_agent("Mozilla/5.0 (CoursePilot)")
+        .build()
+        .map_err(|error| AppError::Other(error.to_string()))?;
+    let mut response = client
+        .get(url)
+        .header(
+            reqwest::header::ACCEPT,
+            "image/avif,image/webp,image/png,image/*;q=0.8",
+        )
+        .send()
+        .await
+        .map_err(|error| AppError::Other(format!("图片下载失败：{error}")))?;
+    if !response.status().is_success() {
+        return Err(AppError::Other(format!(
+            "图片下载失败：HTTP {}",
+            response.status().as_u16()
+        )));
+    }
+    if response
+        .content_length()
+        .is_some_and(|len| len as usize > REMOTE_IMAGE_MAX_BYTES)
+    {
+        return Err(AppError::Other("图片太大（超过 20MB）".into()));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| AppError::Other(format!("图片下载失败：{error}")))?
+    {
+        if bytes.len() + chunk.len() > REMOTE_IMAGE_MAX_BYTES {
+            return Err(AppError::Other("图片太大（超过 20MB）".into()));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !looks_like_bitmap(&bytes) {
+        return Err(AppError::Other("下回来的不是图片".into()));
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 // 返回 ipc::Response（原始二进制），避免 Vec<u8> 被序列化成 JSON 数字数组（见 cmd_video_cover）。
 #[tauri::command]
 pub async fn cmd_read_note_image(
@@ -191,6 +317,47 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn remote_image_urls_must_be_public_http() {
+        assert!(remote_image_url("https://example.com/a.png").is_ok());
+        assert!(remote_image_url("http://8.8.8.8/a.png").is_ok());
+        for bad in [
+            "file:///etc/passwd",
+            "data:image/png;base64,aGk=",
+            "ftp://example.com/a.png",
+            "http://localhost:8080/a.png",
+            "http://LOCALHOST./a.png",
+            "http://printer.local/a.png",
+            "http://127.0.0.1/a.png",
+            "http://10.1.2.3/a.png",
+            "http://192.168.1.1/a.png",
+            "http://172.16.0.1/a.png",
+            "http://169.254.169.254/latest/meta-data",
+            "http://0.0.0.0/a.png",
+            "http://[::1]/a.png",
+            "http://[fd00::1]/a.png",
+            "http://[fe80::1]/a.png",
+            "http://[::ffff:127.0.0.1]/a.png",
+            "not a url",
+        ] {
+            assert!(remote_image_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_bitmaps_count_as_images() {
+        assert!(looks_like_bitmap(b"\x89PNG\r\n\x1a\n...."));
+        assert!(looks_like_bitmap(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0]));
+        assert!(looks_like_bitmap(b"GIF89a...."));
+        assert!(looks_like_bitmap(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(looks_like_bitmap(b"\0\0\0\x1cftypavif\0\0"));
+        assert!(!looks_like_bitmap(
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"
+        ));
+        assert!(!looks_like_bitmap(b"<!doctype html><html>"));
+        assert!(!looks_like_bitmap(b""));
     }
 
     #[tokio::test]

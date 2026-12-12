@@ -3761,8 +3761,8 @@ button[data-tour="assistant"][data-tucked] {
 
 /* ===================== 笔记互链 ===================== */
 
-/* [[ 的候选：跟着光标的小弹层。选中那行用中性底色，不用主题色。 */
-.ca-note-link-picker {
+/* [[ 的候选、/ 命令菜单：跟着光标的小弹层。选中那行用中性底色，不用主题色。 */
+.ca-suggest {
   position: fixed;
   z-index: calc(var(--z-fullscreen) + 10);
   width: min(300px, calc(100vw - 16px));
@@ -3776,14 +3776,14 @@ button[data-tour="assistant"][data-tucked] {
   font-size: 13px;
 }
 
-.ca-note-link-picker-empty {
+.ca-suggest-empty {
   margin: 0;
   padding: 8px 10px;
   color: var(--text-muted);
   line-height: 1.5;
 }
 
-.ca-note-link-option {
+.ca-suggest-option {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3794,35 +3794,225 @@ button[data-tour="assistant"][data-tucked] {
   color: var(--text-normal);
 }
 
-.ca-note-link-option[aria-selected="true"] {
+.ca-suggest-option[aria-selected="true"] {
   background: var(--surface-card-hover);
   color: var(--text-strong);
 }
 
-.ca-note-link-option-icon {
+.ca-suggest-option-icon {
   display: flex;
   flex: none;
   color: var(--text-faint);
 }
 
-.ca-note-link-option-label,
-.ca-note-link-option-hint {
+.ca-suggest-option-label,
+.ca-suggest-option-hint {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.ca-note-link-option-label {
+.ca-suggest-option-label {
   font-family: var(--font-display);
   font-size: 14px;
   line-height: 20px;
 }
 
-.ca-note-link-option-hint {
+.ca-suggest-option-hint {
   font-size: 11.5px;
   line-height: 16px;
   color: var(--text-faint);
+}
+
+/* / 命令是操作：名字用界面字体；右边淡淡写一下对应的 Markdown 写法（顺手学会快捷写法）。 */
+.ca-suggest[data-variant="commands"] .ca-suggest-option-label {
+  font-family: var(--font-app);
+  font-size: 13px;
+}
+
+.ca-suggest-option-shortcut {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* 写 / 改一个公式：上面 LaTeX 源码（等宽），下面跟着画出来；弹层才有阴影。 */
+.ca-math-editor {
+  position: fixed;
+  z-index: calc(var(--z-fullscreen) + 10);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 16px));
+  padding: 10px;
+  background: var(--surface-panel);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-app);
+  font-size: 13px;
+}
+
+.ca-math-editor-source {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.ca-math-editor-source:focus-visible {
+  border-color: var(--accent-text);
+}
+
+.ca-math-editor-preview {
+  min-height: 36px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+  color: var(--text-strong);
+  font-size: 15px;
+}
+
+.ca-math-editor-hint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.ca-math-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-math-editor-display {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ca-math-editor-display input {
+  accent-color: var(--accent);
+}
+
+/* ===================== 笔记查找 / 替换 ===================== */
+
+/* 找到的每处一层中性淡底，当前那处深一档再描一道墨色细框（不用主题色和荧光黄：
+   主题色留给时间戳和正在播放的那句，荧光黄只给用户自己划的）。 */
+.tiptap-notes .ca-find-match {
+  background: var(--surface-card-active);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.tiptap-notes .ca-find-current {
+  background: var(--border-strong);
+  box-shadow: 0 0 0 1.5px var(--text-muted);
+}
+
+.ca-find-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  font-family: var(--font-app);
+}
+
+.ca-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 替换那一行和查找框左边对齐（让开展开按钮）。 */
+.ca-find-replace-row {
+  padding-left: 32px;
+}
+
+.ca-find-input {
+  flex: 1;
+  min-width: 6rem;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  color: var(--text-strong);
+  font-size: 13px;
+  outline: none;
+}
+
+.ca-find-input:focus-visible {
+  border-color: var(--accent-text);
+}
+
+.ca-find-count {
+  flex: none;
+  min-width: 3.5em;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+/* 「3/12」是计数，用等宽；「换了 3 处」「没找到」是话，用界面字体。 */
+.ca-find-count[data-kind="count"] {
+  font-family: var(--font-mono);
+}
+
+.ca-find-count.is-none {
+  color: var(--status-err);
+}
+
+/* Markdown 源码：和正文同一栏宽，等宽字，跟着内容长高（由笔记滚动区来滚）。 */
+.ca-notes-source-wrap {
+  max-width: calc(42 * var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))));
+  padding: 16px;
+}
+
+.ca-notes-source {
+  display: block;
+  width: 100%;
+  min-height: 12rem;
+  overflow: hidden;
+  resize: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+/* 源码框就是整篇笔记，不画对焦框（光标看得见），否则像给全文框了一圈。 */
+.ca-notes-source:focus,
+.ca-notes-source:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 /* 笔记最下面「提到这一讲的笔记」：和正文同一栏宽，衬线小标题后一道发丝线拉到边。 */

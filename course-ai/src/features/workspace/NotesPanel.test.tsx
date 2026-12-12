@@ -9,10 +9,12 @@ import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useTimestampPrefs } from "@/stores/timestampPrefs";
 import { ShellContext, type Shell } from "@/app/shell";
 
-const { mockIpc, editorCapture, confirmMock, editorLinks } = vi.hoisted(() => ({
+const { mockIpc, editorCapture, confirmMock, editorLinks, editorExtensions } = vi.hoisted(() => ({
   confirmMock: vi.fn(),
   /** 替身正文里摆的 [[链接]]（真节点画出来就是这样一个 span）。 */
   editorLinks: [] as { kind: string; id: string; label: string }[],
+  // 面板交给编辑器的扩展（替身不跑它们，测试里直接调它们的回调）。
+  editorExtensions: { current: [] as { name: string; options: Record<string, unknown> }[] },
   mockIpc: {
     concepts: {
       list: vi.fn(async () => [] as unknown[]),
@@ -52,7 +54,7 @@ const { mockIpc, editorCapture, confirmMock, editorLinks } = vi.hoisted(() => ({
         handlePaste?: (view: unknown, event: unknown) => boolean;
       };
       editor: {
-        commands: { setContent: ReturnType<typeof vi.fn>; undo: ReturnType<typeof vi.fn> };
+        commands: { setContent: ReturnType<typeof vi.fn>; undo: ReturnType<typeof vi.fn>; focus: () => boolean };
         chain: () => unknown;
         getJSON: ReturnType<typeof vi.fn>;
         isDestroyed: boolean;
@@ -71,14 +73,17 @@ const { mockIpc, editorCapture, confirmMock, editorLinks } = vi.hoisted(() => ({
       capture.onUpdate?.({ editor: capture.editor });
     });
     capture.editor = {
-      commands: { setContent: capture.setContent, undo: capture.undo },
+      commands: { setContent: capture.setContent, undo: capture.undo, focus: () => true },
       // 恢复历史版本走 chain().focus().setContent(doc).run()：一次普通（可撤销）编辑。
-      chain: () => ({
-        focus: () => ({
+      chain: () => {
+        const focused = {
           setContent: (doc: unknown) => ({ run: () => capture.restore(doc) }),
           insertContent: (content: unknown) => ({ run: () => capture.inserted(content) }),
-        }),
-      }),
+          // Markdown 粘贴打一个「把网上的图转存」的标记（notes/remoteImages）。
+          setMeta: () => focused,
+        };
+        return { focus: () => focused };
+      },
       getJSON: capture.getJSON,
       isDestroyed: false,
     };
@@ -128,9 +133,11 @@ vi.mock("@tiptap/react", () => ({
   useEditor: (opts: {
     onUpdate?: (p: { editor: unknown }) => void;
     editorProps?: typeof editorCapture.editorProps;
+    extensions?: { name: string; options: Record<string, unknown> }[];
   }) => {
     editorCapture.onUpdate = opts?.onUpdate;
     editorCapture.editorProps = opts?.editorProps;
+    editorExtensions.current = opts?.extensions ?? [];
     return editorCapture.editor;
   },
 }));
@@ -819,6 +826,66 @@ describe("NotesPanel", () => {
       expect(bar.previousElementSibling).toBeNull();
     });
   });
+  describe("Markdown 源码", () => {
+    function toggleSource() {
+      const shortcut = editorExtensions.current.find((extension) => extension.name === "sourceModeShortcut");
+      act(() => (shortcut!.options.onToggle as () => void)());
+    }
+
+    it("改源码后停一会儿转回编辑器，回到排版", async () => {
+      editorCapture.getJSON.mockReturnValue({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "旧的" }] }],
+      });
+      renderNotesPanel();
+      await notesLoaded();
+      editorCapture.setContent.mockClear();
+      toggleSource();
+      const source = screen.getByRole("textbox", { name: "笔记的 Markdown 源码" });
+      expect((source as HTMLTextAreaElement).value).toBe("旧的");
+      fireEvent.change(source, { target: { value: "# 新标题\n\n新的" } });
+      await waitFor(() =>
+        expect(editorCapture.setContent).toHaveBeenCalledWith({
+          type: "doc",
+          content: [
+            { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "新标题" }] },
+            { type: "paragraph", content: [{ type: "text", text: "新的" }] },
+          ],
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "回到排版" }));
+      expect(screen.queryByRole("textbox", { name: "笔记的 Markdown 源码" })).toBeNull();
+    });
+
+    it("没改就回去时不动编辑器", async () => {
+      renderNotesPanel();
+      await notesLoaded();
+      editorCapture.setContent.mockClear();
+      toggleSource();
+      toggleSource();
+      expect(editorCapture.setContent).not.toHaveBeenCalled();
+    });
+
+    it("还没转回去就换了一讲：改的字存给原来那讲", async () => {
+      mockIpc.ai.getNotes.mockResolvedValue(null);
+      const { rerender } = renderNotesPanel("video-1", "one");
+      await notesLoaded();
+      toggleSource();
+      fireEvent.change(screen.getByRole("textbox", { name: "笔记的 Markdown 源码" }), {
+        target: { value: "换讲前写的" },
+      });
+      rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <NotesPanel key="one" videoId="video-2" />
+        </QueryClientProvider>,
+      );
+      await waitFor(() =>
+        expect(mockIpc.ai.saveNotes).toHaveBeenCalledWith("video-1", expect.stringContaining("换讲前写的")),
+      );
+      expect(screen.queryByRole("textbox", { name: "笔记的 Markdown 源码" })).toBeNull();
+    });
+  });
+
   describe("笔记互链", () => {
     const videos = [
       { id: "video-1", course_id: "course-1", title: "绪论" },

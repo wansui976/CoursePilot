@@ -1611,6 +1611,8 @@ pub async fn generate_notes(
     let req = crate::llm::prompts::notes_request(model, transcript, custom.as_deref());
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
+    // 模型常把「5个」「用GPU」挤在一起：中英文之间补空格（设置里可关）。
+    let md = crate::text_spacing::space_if_enabled(db, md).await?;
     report(progress, AT_STORE, "写入笔记");
     let now = chrono::Utc::now().timestamp_millis();
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md

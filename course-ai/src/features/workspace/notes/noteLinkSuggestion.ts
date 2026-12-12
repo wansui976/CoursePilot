@@ -1,9 +1,9 @@
 import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
 import type { CourseConcept } from "@/lib/ipc";
 import type { Video } from "@/lib/types";
 import type { NoteLinkKind } from "./noteLinkNode";
+import { menuSuggestion, type HandlersRef, type SuggestionMenuHandlers, type SuggestionMenuState } from "./suggestionMenu";
 
 export interface NoteLinkItem {
   kind: NoteLinkKind;
@@ -13,19 +13,8 @@ export interface NoteLinkItem {
   hint: string;
 }
 
-export interface NoteLinkPickerState {
-  items: NoteLinkItem[];
-  query: string;
-  rect: DOMRect | null;
-  choose: (item: NoteLinkItem) => void;
-}
-
-/** NotesPanel 交给扩展的几样东西：候选从哪来、弹层状态往哪送、方向键回车交给谁。 */
-export interface NoteLinkPickerHandlers {
-  items: (query: string) => NoteLinkItem[];
-  onState: (state: NoteLinkPickerState | null) => void;
-  onKeyDown: (event: KeyboardEvent) => boolean;
-}
+export type NoteLinkPickerState = SuggestionMenuState<NoteLinkItem>;
+export type NoteLinkPickerHandlers = SuggestionMenuHandlers<NoteLinkItem>;
 
 const MAX_ITEMS = 8;
 /** `[[` 后面最多认多长的字：再长多半是写别的东西用到了方括号。 */
@@ -87,7 +76,7 @@ export const noteLinkPluginKey = new PluginKey("noteLinkSuggestion");
  * 打 `[[` 弹出候选，选了插一个笔记互链节点（后面带一个空格，接着打字）。
  * 只在主编辑器里用（历史预览不需要）；候选和弹层由 NotesPanel 经 `handlers` 接上。
  */
-export const NoteLinkSuggestion = Extension.create<{ handlers: { current: NoteLinkPickerHandlers | null } }>({
+export const NoteLinkSuggestion = Extension.create<{ handlers: HandlersRef<NoteLinkItem> }>({
   name: "noteLinkSuggestion",
 
   addOptions() {
@@ -95,26 +84,11 @@ export const NoteLinkSuggestion = Extension.create<{ handlers: { current: NoteLi
   },
 
   addProseMirrorPlugins() {
-    const handlers = this.options.handlers;
-    // 弹层贴在哪：插件按它画的那个装饰量位置；量不到（装饰还没画出来）就按光标处算。
-    const caretRect = (props: SuggestionProps<NoteLinkItem, NoteLinkItem>): DOMRect | null => {
-      try {
-        const at = props.editor.view.coordsAtPos(props.range.to);
-        return new DOMRect(at.left, at.top, 0, at.bottom - at.top);
-      } catch {
-        return null;
-      }
-    };
-    const toState = (props: SuggestionProps<NoteLinkItem, NoteLinkItem>): NoteLinkPickerState => ({
-      items: props.items,
-      query: props.query,
-      rect: props.clientRect?.() ?? caretRect(props),
-      choose: (item) => props.command(item),
-    });
     return [
-      Suggestion<NoteLinkItem, NoteLinkItem>({
+      menuSuggestion<NoteLinkItem>({
         editor: this.editor,
         pluginKey: noteLinkPluginKey,
+        handlers: this.options.handlers,
         char: "[[",
         allowedPrefixes: null,
         // 自己认：光标前面是 `[[` 加不含方括号、换行的一小段字。
@@ -131,7 +105,6 @@ export const NoteLinkSuggestion = Extension.create<{ handlers: { current: NoteLi
             text: match[0],
           };
         },
-        items: ({ query }) => handlers.current?.items(query) ?? [],
         command: ({ editor, range, props }) => {
           editor
             .chain()
@@ -142,15 +115,6 @@ export const NoteLinkSuggestion = Extension.create<{ handlers: { current: NoteLi
             ])
             .run();
         },
-        render: () => ({
-          onStart: (props) => handlers.current?.onState(toState(props)),
-          onUpdate: (props) => handlers.current?.onState(toState(props)),
-          onExit: () => handlers.current?.onState(null),
-          onKeyDown: ({ event }) => {
-            if (event.key === "Escape") return false;
-            return handlers.current?.onKeyDown(event) ?? false;
-          },
-        }),
       }),
     ];
   },

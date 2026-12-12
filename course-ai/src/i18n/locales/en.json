@@ -913,6 +913,8 @@
     "imageMissing": "This image hasn't synced to this device yet",
     "imageBroken": "Image can't be displayed",
     "imageTooLarge": "The image is still too large after compression. Try a smaller one.",
+    "remoteImagesFailed_one": "{{count}} pasted web image couldn't be saved locally; it still points to the original address",
+    "remoteImagesFailed_other": "{{count}} pasted web images couldn't be saved locally; they still point to the original addresses",
     "readAloud": {
       "start": "Read this note aloud",
       "stop": "Stop reading",
@@ -962,6 +964,47 @@
       "lectureBacklinks": "Notes that mention this lecture",
       "conceptBacklinks": "Mentioned in notes",
       "missing": "Can't find “{{label}}”: the lecture or concept may have been renamed or deleted."
+    },
+    "math": {
+      "label": "Formula",
+      "source": "LaTeX source",
+      "placeholder": "e.g. \\frac{a}{b}, x^2 + y^2 = r^2",
+      "empty": "Type LaTeX and the preview appears here",
+      "invalid": "Can't render this yet. Check the braces and commands.",
+      "display": "On its own line",
+      "insert": "Insert",
+      "update": "Update"
+    },
+    "slash": {
+      "label": "Insert",
+      "stamp": "Timestamp",
+      "frame": "Screenshot",
+      "region": "Screenshot a region",
+      "math": "Formula",
+      "link": "Link to a lecture or concept"
+    },
+    "find": {
+      "label": "Find and replace",
+      "open": "Find and replace",
+      "query": "Find",
+      "replacement": "Replace with",
+      "toggleReplace": "Show or hide replace",
+      "caseSensitive": "Match case",
+      "previous": "Previous (Shift+Enter)",
+      "next": "Next (Enter)",
+      "close": "Close (Esc)",
+      "none": "No results",
+      "replace": "Replace",
+      "replaceAll": "Replace all",
+      "replaced_one": "Replaced {{count}} match",
+      "replaced_other": "Replaced {{count}} matches"
+    },
+    "source": {
+      "open": "Markdown source",
+      "label": "Markdown source of the note",
+      "heading": "Source",
+      "back": "Back to formatted",
+      "backHint": "Back to formatted view (Ctrl/⌘+/)"
     }
   },
   "quiz": {
@@ -1737,6 +1780,8 @@
     },
     "noteStamp": {
       "title": "Taking notes",
+      "spacing": "Space between Chinese and Latin text",
+      "spacingHint": "In AI-written notes and exported Markdown, add a space between Chinese characters and Latin letters or digits. Code, formulas and links are left alone; what you type in the editor is never changed.",
       "stamp": "\"Take a note\" writes",
       "frame": "Under a screenshot",
       "preview": "Looks like",

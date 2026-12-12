@@ -1154,7 +1154,7 @@ export const scenes = [
       await para.click({ position: { x: 8, y: 8 } });
       await page.keyboard.press("Control+End");
       await page.keyboard.type("还有 [[正则");
-      await page.locator(".ca-note-link-option").first().waitFor({ timeout: 4000 });
+      await page.locator(".ca-suggest-option").first().waitFor({ timeout: 4000 });
       await page.waitForTimeout(200);
       await shot("picker");
       await page.keyboard.press("Enter");
@@ -1166,6 +1166,54 @@ export const scenes = [
       await section.scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
       await shot("concept");
+    },
+  },
+  {
+    // 笔记编辑器：空行打 / 出命令菜单；/公式 打开公式编辑；「更多」里的查找替换、Markdown 源码。
+    name: "note-editor",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      // 点在「太小：收敛很慢」这行右边的空白处：光标落到行尾（无头浏览器里 End 键不动光标）。
+      const item = page.locator(".tiptap-notes li", { hasText: "太小：收敛很慢" });
+      await item.waitFor({ timeout: 5000 });
+      // 笔记装好后 2.5 秒内钉住恢复的滚动位置，等它放手。
+      await page.waitForTimeout(2700);
+      await item.scrollIntoViewIfNeeded();
+      const box = await item.boundingBox();
+      await item.click({ position: { x: box.width - 6, y: box.height / 2 } });
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await page.locator(".ca-suggest-option").first().waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("slash");
+      await page.keyboard.type("gs");
+      await page.waitForTimeout(200);
+      await page.keyboard.press("Enter");
+      const math = page.locator(".ca-math-editor textarea");
+      await math.waitFor({ timeout: 4000 });
+      await math.fill("\\theta \\leftarrow \\theta - \\eta \\nabla_\\theta L");
+      await page.waitForTimeout(200);
+      await shot("math");
+      await math.press("Enter");
+      await page.waitForTimeout(200);
+      const more = page.getByRole("button", { name: "更多格式" });
+      await more.click();
+      await page.getByRole("menuitem", { name: "查找和替换" }).click();
+      await page.getByRole("searchbox", { name: "查找" }).fill("学习率");
+      await page.getByRole("button", { name: "显示 / 收起替换" }).click();
+      await page.getByRole("textbox", { name: "替换为" }).fill("步长");
+      await page.waitForTimeout(300);
+      await shot("find");
+      await page.getByRole("button", { name: "关闭（Esc）" }).click();
+      await more.click();
+      await page.getByRole("menuitem", { name: "Markdown 源码" }).click();
+      await page.locator(".ca-notes-source").waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("source");
     },
   },
   {

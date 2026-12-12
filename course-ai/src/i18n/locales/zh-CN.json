@@ -899,6 +899,7 @@
     "imageMissing": "这张图片还没同步到这台设备",
     "imageBroken": "图片无法显示",
     "imageTooLarge": "图片太大，压缩后仍超过上限，换一张小一些的试试",
+    "remoteImagesFailed": "有 {{count}} 张网上的图没能存到本机，还连着原网址",
     "readAloud": {
       "start": "朗读这篇笔记",
       "stop": "停止朗读",
@@ -945,6 +946,46 @@
       "lectureBacklinks": "提到这一讲的笔记",
       "conceptBacklinks": "笔记里提到它",
       "missing": "找不到「{{label}}」了：那一讲或知识点可能改了名，或者已经删掉。"
+    },
+    "math": {
+      "label": "公式",
+      "source": "LaTeX 源码",
+      "placeholder": "例如 \\frac{a}{b}、x^2 + y^2 = r^2",
+      "empty": "打上 LaTeX，这里跟着画出来",
+      "invalid": "这样写画不出来，再看看括号和命令",
+      "display": "单独一行",
+      "insert": "插入",
+      "update": "更新"
+    },
+    "slash": {
+      "label": "插入",
+      "stamp": "时间戳",
+      "frame": "截图",
+      "region": "框选截图",
+      "math": "公式",
+      "link": "链到另一讲或知识点"
+    },
+    "find": {
+      "label": "查找和替换",
+      "open": "查找和替换",
+      "query": "查找",
+      "replacement": "替换为",
+      "toggleReplace": "显示 / 收起替换",
+      "caseSensitive": "区分大小写",
+      "previous": "上一处（Shift+回车）",
+      "next": "下一处（回车）",
+      "close": "关闭（Esc）",
+      "none": "没找到",
+      "replace": "替换",
+      "replaceAll": "全部替换",
+      "replaced": "换了 {{count}} 处"
+    },
+    "source": {
+      "open": "Markdown 源码",
+      "label": "笔记的 Markdown 源码",
+      "heading": "源码",
+      "back": "回到排版",
+      "backHint": "回到排版（Ctrl/⌘+/）"
     }
   },
   "quiz": {
@@ -1720,6 +1761,8 @@
     },
     "noteStamp": {
       "title": "记笔记",
+      "spacing": "中英文之间加空格",
+      "spacingHint": "AI 写的笔记、导出的 Markdown 里，汉字和英文、数字之间补一个空格（「用GPU算」写成「用 GPU 算」）；代码、公式、链接不动，你在编辑器里写的字不改。",
       "stamp": "「记一笔」写成",
       "frame": "截图下面写",
       "preview": "效果",

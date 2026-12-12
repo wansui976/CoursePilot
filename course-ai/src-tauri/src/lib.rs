@@ -23,6 +23,7 @@ pub mod quark;
 pub mod sidecar;
 pub mod storage;
 pub mod sync;
+pub mod text_spacing;
 mod usage_log;
 pub mod webdav_import;
 
@@ -81,7 +82,9 @@ use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
 use crate::commands::note_history::cmd_list_note_versions;
-use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
+use crate::commands::note_images::{
+    cmd_fetch_remote_image, cmd_read_note_image, cmd_save_note_image,
+};
 use crate::commands::note_links::cmd_note_backlinks;
 use crate::commands::notify::cmd_notify;
 use crate::commands::obsidian::{
@@ -546,6 +549,7 @@ pub fn run() {
             cmd_save_notes,
             cmd_list_note_versions,
             cmd_save_note_image,
+            cmd_fetch_remote_image,
             cmd_read_note_image,
             cmd_get_quiz,
             cmd_delete_quiz_set,
