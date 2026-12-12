@@ -1224,6 +1224,25 @@ export const scenes = [
     },
   },
   {
+    // 重新生成笔记前的对话框：替换提示 + 这次的额外要求（点了一个常用要求、自己补一句）。
+    name: "note-regenerate",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".tiptap-notes li").first().waitFor({ timeout: 5000 });
+      await page.locator(".ca-notes-bar").getByRole("button", { name: "重新生成" }).click();
+      const dialog = page.getByRole("dialog", { name: "替换当前笔记？" });
+      await dialog.waitFor({ timeout: 4000 });
+      await dialog.getByRole("button", { name: "加一节易错点" }).click();
+      await dialog.getByRole("textbox").fill("加一节易错点\n每个公式写一句什么时候用");
+      await page.waitForTimeout(350);
+      await shot();
+    },
+  },
+  {
     // 助手技能：空状态露出技能、「/」菜单、挂在输入框上的技能、按技能回答；设置里的技能列表。
     name: "assistant-skills",
     devices: ALL,

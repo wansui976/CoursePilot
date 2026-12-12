@@ -623,13 +623,16 @@ pub async fn cmd_get_highlights(
     crate::pipeline::highlights::get_highlights(&state.db, &video_id).await
 }
 
-/// 生成时的附加选项。目前只有出题用：风格，以及是否接在已有题目后面（「再出一套」）。
+/// 生成时的附加选项。出题用：风格，以及是否接在已有题目后面（「再出一套」）；
+/// 笔记用：这一次的额外要求（重新生成时写的「更简洁」「多举例」，不存）。
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerateOptions {
     pub style: Option<String>,
     #[serde(default)]
     pub append: bool,
+    #[serde(default)]
+    pub extra: Option<String>,
 }
 
 #[tauri::command]
@@ -676,7 +679,17 @@ async fn generate_ai(
         AiTask::Chapters => {
             ai::generate_chapters(&db, &provider, &model, &video_id, None).await?;
         }
-        AiTask::Notes => ai::generate_notes(&db, &provider, &model, &video_id, None).await?,
+        AiTask::Notes => {
+            ai::generate_notes_with(
+                &db,
+                &provider,
+                &model,
+                &video_id,
+                options.extra.as_deref(),
+                None,
+            )
+            .await?
+        }
         AiTask::Summary => ai::generate_summary(&db, &provider, &model, &video_id, None).await?,
         AiTask::Quiz => {
             ai::generate_quiz_with(

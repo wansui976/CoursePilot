@@ -4789,3 +4789,44 @@ button.ca-podcast-who:focus-visible {
 ::highlight(ca-read-aloud) {
   background-color: var(--accent-weak);
 }
+
+/* ===================== 重新生成笔记：这次的额外要求 =====================
+   常用要求是一排中性小签：点了加进要求框，再点拿掉；按下的那几个中性深一档底（不用主题色）。
+   挨着排，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。 */
+.ca-regen-presets > button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-app);
+  font-size: 12px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+@media (hover: hover) {
+  .ca-regen-presets > button:hover {
+    background: var(--surface-card-hover);
+    color: var(--text-strong);
+  }
+}
+
+.ca-regen-presets > button[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+
+.ca-regen-presets > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.ca-regen-count {
+  flex: none;
+  line-height: 28px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

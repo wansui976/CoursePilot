@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotesPanel } from "./NotesPanel";
@@ -533,21 +533,16 @@ describe("NotesPanel", () => {
   });
 
   it("asks before replacing existing notes and leaves them untouched when cancelled", async () => {
-    confirmMock.mockResolvedValue(false);
     renderNotesPanel("video-confirm-cancel", "confirm-cancel");
     await screen.findByText("笔记正文");
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 
-    await waitFor(() =>
-      expect(confirmMock).toHaveBeenCalledWith(
-        expect.stringContaining("替换当前笔记"),
-        expect.objectContaining({
-          title: "替换当前笔记？",
-          okLabel: "替换并重新生成",
-        }),
-      ),
-    );
+    const dialog = await screen.findByRole("dialog", { name: "替换当前笔记？" });
+    expect(dialog).toHaveTextContent("替换前的笔记会留在「历史版本」里");
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mockIpc.ai.generate).not.toHaveBeenCalled();
     expect(mockIpc.ai.saveNotes).not.toHaveBeenCalled();
   });
@@ -560,6 +555,7 @@ describe("NotesPanel", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
 
     await waitFor(() =>
       expect(mockIpc.ai.saveNotes).toHaveBeenCalledWith(
@@ -575,6 +571,38 @@ describe("NotesPanel", () => {
     );
   });
 
+  it("passes this run's extra requirements to regeneration and remembers them", async () => {
+    renderNotesPanel("video-regenerate-extra", "regenerate-extra");
+    await screen.findByText("笔记正文");
+
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    const dialog = await screen.findByRole("dialog", { name: "替换当前笔记？" });
+    const preset = within(dialog).getByRole("button", { name: "加一节易错点" });
+    fireEvent.click(preset);
+    expect(preset).toHaveAttribute("aria-pressed", "true");
+    const input = within(dialog).getByRole("textbox", { name: /这次的额外要求/ });
+    expect(input).toHaveValue("加一节易错点");
+    fireEvent.change(input, { target: { value: "加一节易错点\n只记结论" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "替换并重新生成" }));
+
+    await waitFor(() =>
+      expect(mockIpc.ai.generate).toHaveBeenCalledWith("video-regenerate-extra", "notes", {
+        extra: "加一节易错点\n只记结论",
+      }),
+    );
+    expect(localStorage.getItem("notes_regenerate_extra")).toBe("加一节易错点\n只记结论");
+
+    // 再生成一次时预填上次写的，清空了就不带。
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    const again = await screen.findByRole("textbox", { name: /这次的额外要求/ });
+    expect(again).toHaveValue("加一节易错点\n只记结论");
+    fireEvent.change(again, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
+    await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalledTimes(2));
+    expect(mockIpc.ai.generate).toHaveBeenLastCalledWith("video-regenerate-extra", "notes");
+    expect(localStorage.getItem("notes_regenerate_extra")).toBeNull();
+  });
+
   it("shows a regeneration conflict and reconfirms before retrying", async () => {
     mockIpc.ai.generate
       .mockRejectedValueOnce(
@@ -586,14 +614,18 @@ describe("NotesPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 
+    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
+
     const conflict = await screen.findByRole("alert");
     expect(conflict).toHaveTextContent("已保留新的人工编辑");
     expect(screen.getByText("笔记正文")).toBeInTheDocument();
-    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(mockIpc.ai.generate).toHaveBeenCalledTimes(1);
 
+    // 重试照样先问一句：冲突说明期间又有了新编辑，不能从错误条直接开始覆盖。
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(mockIpc.ai.generate).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
 
-    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });

@@ -195,7 +195,7 @@ export const ai = {
   generate: (
     videoId: string,
     task: string,
-    options?: { style?: QuizStyle; append?: boolean },
+    options?: { style?: QuizStyle; append?: boolean; extra?: string },
   ): Promise<void> =>
     invoke("cmd_generate_ai", options ? { videoId, task, options } : { videoId, task }),
   deleteQuizSet: (videoId: string, setId: string): Promise<void> =>

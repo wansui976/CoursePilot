@@ -883,6 +883,20 @@
     "regenerateConfirmTitle": "替换当前笔记？",
     "regenerateConfirm": "重新生成会替换当前笔记，包括你手动编辑的内容。替换前的笔记会留在「历史版本」里，可以随时恢复。",
     "regenerateConfirmAction": "替换并重新生成",
+    "regenerate": {
+      "extraLabel": "这次的额外要求",
+      "optional": "可不填",
+      "placeholder": "比如：只记结论和公式；每个概念配一个课上的例子",
+      "presets": "常用要求",
+      "preset": {
+        "concise": "更简洁一点",
+        "examples": "多举课上的例子",
+        "derivations": "保留推导过程",
+        "exam": "按考点整理",
+        "pitfalls": "加一节易错点",
+        "terms": "术语附上英文原词"
+      }
+    },
     "editorUnavailable": "笔记编辑器尚未就绪",
     "cancel": "取消",
     "emptyTitle": "还没有笔记",

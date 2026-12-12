@@ -1599,6 +1599,19 @@ pub async fn generate_notes(
     video_id: &str,
     progress: Progress<'_>,
 ) -> AppResult<()> {
+    generate_notes_with(db, provider, model, video_id, None, progress).await
+}
+
+/// 生成笔记，可带用户这一次写的额外要求（重新生成时的「更简洁」「多举例」这类，
+/// 见 `prompts::notes_request_with`）。处理流水线里自动生成的不带。
+pub async fn generate_notes_with(
+    db: &Db,
+    provider: &Provider,
+    model: &str,
+    video_id: &str,
+    extra: Option<&str>,
+    progress: Progress<'_>,
+) -> AppResult<()> {
     // Capture only the user-owned fields. AI metadata may legitimately change in
     // parallel, but any manual note save during this request must win.
     let edit_snapshot = capture_notes_edit_snapshot(db, video_id).await?;
@@ -1608,7 +1621,7 @@ pub async fn generate_notes(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "notes").await?;
-    let req = crate::llm::prompts::notes_request(model, transcript, custom.as_deref());
+    let req = crate::llm::prompts::notes_request_with(model, transcript, custom.as_deref(), extra);
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
     // 模型常把「5个」「用GPU」挤在一起：中英文之间补空格（设置里可关）。

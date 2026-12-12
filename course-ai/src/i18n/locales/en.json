@@ -897,6 +897,20 @@
     "regenerateConfirmTitle": "Replace current notes?",
     "regenerateConfirm": "Regenerating replaces the current note, including your manual edits. The old note stays in Version history and can be restored anytime.",
     "regenerateConfirmAction": "Replace and regenerate",
+    "regenerate": {
+      "extraLabel": "Extra instructions for this run",
+      "optional": "optional",
+      "placeholder": "e.g. Keep only conclusions and formulas; give one example from the lecture for each concept",
+      "presets": "Common requests",
+      "preset": {
+        "concise": "Make it more concise",
+        "examples": "More examples from the lecture",
+        "derivations": "Keep the derivations",
+        "exam": "Organize by exam topic",
+        "pitfalls": "Add a common-mistakes section",
+        "terms": "Keep key terms in the original language"
+      }
+    },
     "editorUnavailable": "Notes editor is not ready",
     "cancel": "Cancel",
     "emptyTitle": "No notes yet",
