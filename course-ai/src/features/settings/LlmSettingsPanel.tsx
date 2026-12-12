@@ -828,7 +828,7 @@ export function LlmSettingsPanel({
                   onCheckedChange={(next) => update(p.id, { thinking: next ? true : null })}
                   className="col-start-2 row-start-1 justify-self-end sm:justify-self-auto"
                 />
-                <p className="col-span-2 mt-0.5 text-[11px] leading-relaxed text-[var(--text-faint)] sm:col-span-1 sm:mt-0">
+                <p className="col-span-2 mt-0.5 text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)] sm:col-span-1 sm:mt-0">
                   {t("llmSettings.thinkingHint")}
                 </p>
               </div>
@@ -917,7 +917,7 @@ export function LlmSettingsPanel({
                   <span className="mb-1 block text-xs text-[var(--text-muted)]">
                     {t("llmSettings.maxOutput")}
                   </span>
-                  <span className="mb-1 block text-[11px] leading-relaxed text-[var(--text-faint)]">
+                  <span className="mb-1 block text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)]">
                     {t("llmSettings.maxOutputHint")}
                   </span>
                   <input
@@ -940,7 +940,7 @@ export function LlmSettingsPanel({
                   <span className="mb-1 block text-xs text-[var(--text-muted)]">
                     {t("llmSettings.modelsPath")}
                   </span>
-                  <span className="mb-1 block text-[11px] leading-relaxed text-[var(--text-faint)]">
+                  <span className="mb-1 block text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)]">
                     {t("llmSettings.modelsPathHint")}
                   </span>
                   <input

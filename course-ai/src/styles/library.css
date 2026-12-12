@@ -37,7 +37,7 @@
 
 .ca-continue-label {
   display: block;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-3);
 }
@@ -52,7 +52,7 @@
 .ca-continue-pos {
   display: block;
   margin-top: 3px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
@@ -67,7 +67,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   /* 课程页唯一的实色主操作。不再呼吸缩放：动个不停的按钮是模板感的来源之一。 */
   background: var(--accent);
   color: var(--on-accent);
@@ -94,7 +94,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
@@ -121,7 +121,7 @@
 .ca-meta-progress {
   flex: 1 1 auto;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-card-hover);
   overflow: hidden;
 }
@@ -129,7 +129,7 @@
 .ca-meta-progress i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--grad-accent);
 }
 
@@ -195,7 +195,7 @@
 @media (hover: hover) {
   .ca-grid[data-density="compact"] .ca-thumb .dur,
   .ca-grid[data-density="compact"] .ca-card-title {
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 }
 
@@ -284,11 +284,11 @@
   bottom: 8px;
   z-index: 2;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   color: #fff;
   background: rgb(15 18 28 / 0.7);
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 
 /* 列表缩略图上的「已看完」小勾：窄屏时进度列会被收起，靠它区分看完与没看过。
@@ -301,12 +301,12 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   color: rgb(255 255 255 / 0.92);
   background: rgb(15 18 28 / 0.72);
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 
 .row-thumb .done {
@@ -367,10 +367,10 @@
   align-items: center;
   gap: 5px;
   flex: 0 0 auto;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 3px 9px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
 }
 
 .ca-badge .dot,
@@ -438,7 +438,7 @@
     background: var(--bg-panel);
     padding: 5px;
     min-width: 11rem;
-    font-size: 14px;
+    font-size: var(--fs-body);
     box-shadow: var(--shadow-pop), 0 0 0 0.5px rgb(0 0 0 / 0.02);
   }
 
@@ -491,7 +491,6 @@
 
 .ca-empty-state-title {
   color: var(--text-1);
-  font-size: 16px;
   font-weight: 650;
 }
 
@@ -522,7 +521,7 @@
   /* 右侧留出与行内一致的空间（行尾有绝对定位的「操作」按钮），让表头列与行内列对齐。 */
   padding: 0 54px 10px 14px;
   color: var(--text-4);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   border-bottom: 1px solid var(--line);
@@ -536,7 +535,7 @@
 
 .ca-row {
   border-bottom: 1px solid var(--line-soft);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   transition: background 0.12s, box-shadow 0.12s;
 }
 
@@ -562,7 +561,7 @@
 .row-thumb {
   width: 64px;
   height: 40px;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   flex: 0 0 auto;
   position: relative;
   overflow: hidden;
@@ -591,7 +590,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-1);
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   font-weight: 550;
 }
 
@@ -599,13 +598,13 @@
   display: none;
   margin-top: 2px;
   color: var(--text-4);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .ca-row .c-dur {
   font-family: var(--mono);
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -618,7 +617,7 @@
   gap: 5px;
   min-width: 0;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -646,7 +645,7 @@
 .ca-card .ca-card-more {
   width: 30px;
   height: 30px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   color: #fff;
   background: rgb(12 14 20 / 0.42);
   border: 1px solid rgb(255 255 255 / 0.16);
@@ -751,7 +750,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--accent-text);
@@ -778,7 +777,7 @@
   flex: 0 0 auto;
   width: 120px;
   aspect-ratio: 16 / 9;
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   overflow: hidden;
   background: var(--bg-sunken);
 }
@@ -795,7 +794,7 @@
 .ca-resume-play > svg {
   box-sizing: content-box;
   padding: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgb(0 0 0 / 0.45);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -962,7 +961,7 @@
   margin-top: 9px;
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--bg-sunken);
 }
 
@@ -1059,7 +1058,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: rgb(0 0 0 / 0.55);
   color: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
@@ -1072,7 +1071,7 @@
   bottom: 4px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 
 .row-thumb .ca-folder-badge svg {
@@ -1117,7 +1116,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 0 3px;
   color: var(--text-2);
 }
@@ -1191,7 +1190,7 @@
   height: 20px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   border: 1.5px solid rgb(255 255 255 / 0.9);
   background: rgb(0 0 0 / 0.28);
   color: var(--on-accent);
@@ -1283,7 +1282,7 @@ article[data-selected] {
   align-items: center;
   gap: 12px;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   text-align: left;
 }
 
@@ -1313,7 +1312,7 @@ article[data-selected] {
   gap: 8px;
   margin-top: 4px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   text-align: left;
   font-size: var(--fs-sm);
   line-height: 1.55;

@@ -198,7 +198,7 @@ export function TranslationGlossaryDialog({
                           <span
                             aria-hidden="true"
                             title={t("glossary.byAi")}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[var(--text-faint)]"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[length:var(--fs-2xs)] text-[var(--text-faint)]"
                           >
                             AI
                           </span>

@@ -184,7 +184,7 @@ export function Modal({
             {description && (
               <Dialog.Description
                 className={cn(
-                  "mt-1.5 break-words text-[13px] leading-relaxed text-[var(--text-muted)]",
+                  "mt-1.5 break-words text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-muted)]",
                   descriptionClassName,
                 )}
               >

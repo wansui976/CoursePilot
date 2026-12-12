@@ -316,7 +316,7 @@ export function ReviewBookPanel({
                   type="button"
                   onClick={() => scrollToChapter(index)}
                   aria-current={activeIdx === index ? "location" : undefined}
-                  className={`flex w-full items-baseline gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] leading-5 transition-colors ${
+                  className={`flex w-full items-baseline gap-2 rounded-md px-2.5 py-1.5 text-left text-[length:var(--fs-sm)] leading-5 transition-colors ${
                     activeIdx === index
                       ? "bg-[var(--surface-card-active)] font-medium text-[var(--text-strong)]"
                       : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
@@ -480,7 +480,7 @@ export function ReviewBookPanel({
                       >
                         {chapter.title}
                         {chapter.stale && (
-                          <span className="ml-2 inline-block rounded-full border border-[var(--status-warn)]/40 px-2 align-middle text-[11px] font-medium leading-5 text-[var(--status-warn)]">
+                          <span className="ml-2 inline-block rounded-full border border-[var(--status-warn)]/40 px-2 align-middle text-[length:var(--fs-2xs)] font-medium leading-5 text-[var(--status-warn)]">
                             {t("reviewBook.staleBadge")}
                           </span>
                         )}

@@ -48,7 +48,7 @@ export function DeepLinkRow() {
               ok && test !== "failed" ? "bg-[var(--status-ok)]" : "bg-[var(--status-warn)]"
             }`}
           />
-          <span className="min-w-0 text-[13px] text-[var(--text-normal)]">
+          <span className="min-w-0 text-[length:var(--fs-sm)] text-[var(--text-normal)]">
             {test === "ok"
               ? t("settings.obsidian.linksTestOk")
               : test === "failed"

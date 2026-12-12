@@ -104,7 +104,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: #fff;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
@@ -187,7 +187,7 @@
   max-height: min(70dvh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   padding: 6px;
   -webkit-overflow-scrolling: touch;
 }
@@ -395,7 +395,7 @@
   text-overflow: ellipsis;
   font-weight: 500;
   color: var(--text-2);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   transition: color var(--dur-fast);
 }
 
@@ -428,7 +428,7 @@
   align-items: baseline;
   width: 100%;
   padding: 8px 10px 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   text-align: left;
   transition: background var(--dur-fast);
 }
@@ -828,7 +828,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-mm-time {
   margin-left: 4px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);

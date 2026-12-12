@@ -33,7 +33,7 @@ a,
   width: 44px;
   height: 44px;
   transform: translate(-50%, -50%);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
 }
 
 /* 流式状态文字的轻呼吸：比再加一个转圈安静，也让「还活着」可感知。
@@ -86,7 +86,7 @@ a,
   display: inline-block;
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: currentColor;
   animation: ca-typing-dot 1.1s infinite ease-in-out;
 }

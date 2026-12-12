@@ -794,7 +794,7 @@ export function ConceptsPanel({
       {(exportToObsidian.isSuccess || exportToObsidian.isError) && (
         <div
           role="status"
-          className="mx-auto mt-2 flex w-full max-w-[860px] items-start gap-2 px-4 text-[13px] leading-relaxed text-[var(--text-normal)]"
+          className="mx-auto mt-2 flex w-full max-w-[860px] items-start gap-2 px-4 text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-normal)]"
         >
           <span className="min-w-0 flex-1">
             {exportToObsidian.isError

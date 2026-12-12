@@ -26,7 +26,7 @@ const byLectureOrder = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitiv
 const CHECKBOX = "h-[18px] w-[18px] flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed";
 // 文字按钮（刷新、全选）：中性色，不和主操作抢绿色。
 const TEXT_ACTION =
-  "ca-touch-44 inline-flex items-center gap-1 rounded-md px-1.5 text-[13px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] disabled:opacity-50";
+  "ca-touch-44 inline-flex items-center gap-1 rounded-md px-1.5 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] disabled:opacity-50";
 
 /** 对话框开着时多久重新看一次文件夹。Android 用 USB 传文件时 App 一直在前台，
  *  不会有「回到前台」这个时机，只能自己定时看；iOS 也顺带受益（拷完不用手点刷新）。 */
@@ -279,7 +279,7 @@ export function CableImportDialog({
             )}
 
             {files != null && files.length === 0 && (
-              <p className="flex h-full min-h-[9rem] items-center justify-center px-6 text-center text-[13px] leading-relaxed text-[var(--text-muted)]">
+              <p className="flex h-full min-h-[9rem] items-center justify-center px-6 text-center text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-muted)]">
                 {scan && scan.scanned > 0
                   ? t("cableImport.emptyUnsupported", {
                       count: scan.scanned,
@@ -322,11 +322,11 @@ export function CableImportDialog({
                           {file.name}
                         </span>
                         {file.settling ? (
-                          <span className="flex-none rounded-[var(--r-xs)] border border-[var(--border-faint)] px-1.5 py-px text-[12px] leading-[18px] text-[var(--text-muted)]">
+                          <span className="flex-none rounded-[var(--r-xs)] border border-[var(--border-faint)] px-1.5 py-px text-[length:var(--fs-xs)] leading-[18px] text-[var(--text-muted)]">
                             {t("cableImport.settling")}
                           </span>
                         ) : (
-                          <span className="flex-none font-mono text-[12px] text-[var(--text-faint)]">
+                          <span className="flex-none font-mono text-[length:var(--fs-xs)] text-[var(--text-faint)]">
                             {formatFileSize(file.size)}
                           </span>
                         )}

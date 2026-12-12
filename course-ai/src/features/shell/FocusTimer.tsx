@@ -151,7 +151,7 @@ export function FocusTimerButton({ variant }: { variant: "sidebar" | "rail" }) {
             value={breakMinutes}
             onChange={(minutes) => timer().setPrefs({ breakMinutes: minutes })}
           />
-          <p className="px-2 pb-1 pt-2 text-[12px] text-[var(--text-muted)]">
+          <p className="px-2 pb-1 pt-2 text-[length:var(--fs-xs)] text-[var(--text-muted)]">
             {done.count > 0
               ? t("focusTimer.today", { count: done.count, minutes: done.minutes })
               : t("focusTimer.todayNone")}
@@ -176,7 +176,7 @@ function MinutesRow({
   const { t } = useTranslation();
   return (
     <div role="group" aria-label={label} className="flex items-center gap-2 px-2 py-1">
-      <span className="w-10 flex-none text-[12px] text-[var(--text-muted)]">{label}</span>
+      <span className="w-10 flex-none text-[length:var(--fs-xs)] text-[var(--text-muted)]">{label}</span>
       <div className="flex flex-1 gap-1">
         {options.map((minutes) => (
           <button
@@ -186,7 +186,7 @@ function MinutesRow({
             aria-checked={value === minutes}
             tabIndex={-1}
             onClick={() => onChange(minutes)}
-            className={`ca-hit-expand min-h-7 flex-1 rounded-[var(--r-xs)] font-[family-name:var(--font-mono)] text-[12px] transition-colors ${
+            className={`ca-hit-expand min-h-7 flex-1 rounded-[var(--r-xs)] font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] transition-colors ${
               value === minutes
                 ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
