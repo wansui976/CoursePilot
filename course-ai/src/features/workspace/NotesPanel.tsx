@@ -7,7 +7,6 @@ import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type ExportItem } from "./ExportMenu";
 import { ArchiveRestore, Loader2, NotebookPen, PencilLine, Square, Volume2, X } from "lucide-react";
@@ -35,6 +34,8 @@ import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { RegenerateNotesDialog } from "./RegenerateNotesDialog";
+import { rememberNoteInstruction } from "./regenerateNotesInstructions";
 import { installTimestampClick } from "./notes/timestampNode";
 import { useReadAloud } from "./notes/useReadAloud";
 import { speechLang, useVoices } from "@/lib/speech";
@@ -534,10 +535,12 @@ export function NotesPanel({ videoId }: { videoId: string }) {
 
   const generate = useMutation({
     meta: taskMeta("notes", { videoId }),
-    mutationFn: async () => {
+    mutationFn: async (instruction: string) => {
       // 生成前先把协调器中的实时草稿刷盘；后端还会用内容快照 CAS 防止请求期间的新编辑。
       await notesCoordinator.flush(videoId);
-      return ipc.ai.generate(videoId, "notes");
+      return instruction
+        ? ipc.ai.generate(videoId, "notes", { instruction })
+        : ipc.ai.generate(videoId, "notes");
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
@@ -560,17 +563,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     if (target != null) current.commands.setTextSelection(target);
   }
 
-  async function requestGenerate() {
-    if (Boolean(notesContent?.trim()) || hasLocalEdits) {
-      const confirmed = await confirmDialog(t("notes.regenerateConfirm"), {
-        title: t("notes.regenerateConfirmTitle"),
-        kind: "warning",
-        okLabel: t("notes.regenerateConfirmAction"),
-        cancelLabel: t("notes.cancel"),
-      });
-      if (!confirmed) return;
-    }
-    generate.mutate();
+  // 重新生成先弹一个小框：顺手写一句这次的要求（可不填），已有笔记时同时确认替换。
+  // 失败后重试再弹一次、带上次写的，不从错误条直接开始另一次会清掉新内容的生成。
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [lastInstruction, setLastInstruction] = useState("");
+  const replacingNotes = Boolean(notesContent?.trim()) || hasLocalEdits;
+  function startGenerate(instruction: string) {
+    setRegenerateOpen(false);
+    setLastInstruction(instruction);
+    rememberNoteInstruction(instruction);
+    generate.mutate(instruction);
   }
 
   const shareLabels = useShareCardLabels();
@@ -748,7 +750,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                   <TimestampToggle />
                 </>
               }
-              onRegenerate={() => void requestGenerate()}
+              onRegenerate={() => setRegenerateOpen(true)}
               regenerating={generate.isPending}
               hasContent={Boolean(localDraft ?? notesContent) || hasLocalEdits}
               exportItems={
@@ -764,9 +766,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           error={generate.error}
           // 冲突说明首次确认后又有了新编辑；重试必须重新走覆盖确认，
           // 不能从错误条直接开始另一次会清掉新内容的生成。
-          onRetry={() => void requestGenerate()}
+          onRetry={() => setRegenerateOpen(true)}
         />
       )}
+      <RegenerateNotesDialog
+        open={regenerateOpen}
+        onOpenChange={setRegenerateOpen}
+        replacing={replacingNotes}
+        initialInstruction={lastInstruction}
+        onConfirm={startGenerate}
+      />
       {writeState.error != null && (
         <ErrorNote
           className="mx-3 mb-2"
@@ -854,7 +863,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                     type="button"
                     variant="primary"
                     size="sm"
-                    onClick={() => void requestGenerate()}
+                    onClick={() => startGenerate("")}
                     disabled={generate.isPending}
                     className="ca-touch-44 mt-2 gap-1.5"
                   >

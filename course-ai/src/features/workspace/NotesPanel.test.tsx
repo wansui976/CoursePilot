@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotesPanel } from "./NotesPanel";
@@ -510,21 +510,17 @@ describe("NotesPanel", () => {
   });
 
   it("asks before replacing existing notes and leaves them untouched when cancelled", async () => {
-    confirmMock.mockResolvedValue(false);
     renderNotesPanel("video-confirm-cancel", "confirm-cancel");
     await screen.findByText("笔记正文");
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 
-    await waitFor(() =>
-      expect(confirmMock).toHaveBeenCalledWith(
-        expect.stringContaining("替换当前笔记"),
-        expect.objectContaining({
-          title: "替换当前笔记？",
-          okLabel: "替换并重新生成",
-        }),
-      ),
-    );
+    const dialog = await screen.findByRole("dialog", { name: "重新生成笔记" });
+    expect(dialog).toHaveTextContent("替换当前笔记");
+    expect(screen.getByRole("button", { name: "替换并重新生成" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mockIpc.ai.generate).not.toHaveBeenCalled();
     expect(mockIpc.ai.saveNotes).not.toHaveBeenCalled();
   });
@@ -537,6 +533,7 @@ describe("NotesPanel", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    fireEvent.click(await screen.findByRole("button", { name: "替换并重新生成" }));
 
     await waitFor(() =>
       expect(mockIpc.ai.saveNotes).toHaveBeenCalledWith(
@@ -552,6 +549,30 @@ describe("NotesPanel", () => {
     );
   });
 
+  it("sends the prompt typed for this regeneration and remembers it", async () => {
+    localStorage.removeItem("ca.notes.regenerateInstructions");
+    renderNotesPanel("video-instruction", "instruction");
+    await screen.findByText("笔记正文");
+
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    const input = await screen.findByRole("textbox", { name: /这次有什么要求/ });
+    fireEvent.change(input, { target: { value: "  只写第二部分。 " } });
+    // 常用要求点一下接在后面。
+    fireEvent.click(screen.getByRole("button", { name: "多写例题的解法" }));
+    expect(input).toHaveValue("只写第二部分，多写例题的解法");
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
+
+    await waitFor(() =>
+      expect(mockIpc.ai.generate).toHaveBeenCalledWith("video-instruction", "notes", {
+        instruction: "只写第二部分，多写例题的解法",
+      }),
+    );
+    // 下次打开排在常用要求最前面。
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    const chips = within(await screen.findByRole("group", { name: "常用要求" })).getAllByRole("button");
+    expect(chips[0]).toHaveTextContent("只写第二部分，多写例题的解法");
+  });
+
   it("shows a regeneration conflict and reconfirms before retrying", async () => {
     mockIpc.ai.generate
       .mockRejectedValueOnce(
@@ -562,16 +583,25 @@ describe("NotesPanel", () => {
     await screen.findByText("笔记正文");
 
     fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: /这次有什么要求/ }), {
+      target: { value: "更简洁" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
 
     const conflict = await screen.findByRole("alert");
     expect(conflict).toHaveTextContent("已保留新的人工编辑");
     expect(screen.getByText("笔记正文")).toBeInTheDocument();
-    expect(confirmMock).toHaveBeenCalledTimes(1);
 
+    // 重试先回到确认框，带着上次写的要求。
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("textbox", { name: /这次有什么要求/ })).toHaveValue("更简洁");
+    expect(mockIpc.ai.generate).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "替换并重新生成" }));
 
-    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mockIpc.ai.generate).toHaveBeenCalledTimes(2));
+    expect(mockIpc.ai.generate).toHaveBeenLastCalledWith("video-regenerate-conflict", "notes", {
+      instruction: "更简洁",
+    });
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 

@@ -858,7 +858,20 @@
     "saved": "Saved",
     "error": "Save failed",
     "scrollArea": "Notes scroll area",
-    "regenerateConfirmTitle": "Replace current notes?",
+    "regenerate": {
+      "titleReplace": "Regenerate notes",
+      "titleNew": "Generate notes",
+      "label": "Anything to change this time? Optional",
+      "placeholder": "e.g. More concise, exam points only; work through more examples",
+      "suggestionsLabel": "Common requests",
+      "suggestions": {
+        "concise": "More concise, exam points only",
+        "examples": "Work through more examples",
+        "tables": "Use tables to compare",
+        "pitfalls": "Add common mistakes"
+      },
+      "hint": "Applies to this run only. Notes still cover only what the lecture says, with timestamps as usual."
+    },
     "regenerateConfirm": "Regenerating replaces the current note, including your manual edits. The old note stays in Version history and can be restored anytime.",
     "regenerateConfirmAction": "Replace and regenerate",
     "editorUnavailable": "Notes editor is not ready",

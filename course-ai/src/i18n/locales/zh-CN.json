@@ -848,7 +848,20 @@
     "saved": "已保存",
     "error": "保存失败",
     "scrollArea": "笔记内容滚动区",
-    "regenerateConfirmTitle": "替换当前笔记？",
+    "regenerate": {
+      "titleReplace": "重新生成笔记",
+      "titleNew": "整理成笔记",
+      "label": "这次有什么要求？可以不填",
+      "placeholder": "比如：更简洁，只留考点；多写几道例题的解法",
+      "suggestionsLabel": "常用要求",
+      "suggestions": {
+        "concise": "更简洁，只留考点",
+        "examples": "多写例题的解法",
+        "tables": "多用表格对比",
+        "pitfalls": "补上易错点"
+      },
+      "hint": "要求只影响这一次。笔记仍然只写课上真讲过的，时间戳照旧。"
+    },
     "regenerateConfirm": "重新生成会替换当前笔记，包括你手动编辑的内容。替换前的笔记会留在「历史版本」里，可以随时恢复。",
     "regenerateConfirmAction": "替换并重新生成",
     "editorUnavailable": "笔记编辑器尚未就绪",
