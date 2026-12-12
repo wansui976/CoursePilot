@@ -2838,6 +2838,15 @@
     "heading3": "标题 3",
     "bold": "加粗",
     "italic": "斜体",
+    "highlight": "高亮",
+    "highlightNone": "去掉高亮",
+    "highlightColors": {
+      "yellow": "黄色",
+      "orange": "橙色",
+      "pink": "粉色",
+      "blue": "蓝色",
+      "purple": "紫色"
+    },
     "strike": "删除线",
     "code": "行内代码",
     "link": "链接",

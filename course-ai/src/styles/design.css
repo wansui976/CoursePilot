@@ -91,8 +91,8 @@
   color: inherit;
   background: linear-gradient(
     transparent 38%,
-    var(--marker) 38%,
-    var(--marker) 92%,
+    var(--ca-mark-color, var(--marker)) 38%,
+    var(--ca-mark-color, var(--marker)) 92%,
     transparent 92%
   );
   -webkit-box-decoration-break: clone;
@@ -101,6 +101,12 @@
   margin: 0 -2px;
   border-radius: 2px;
 }
+
+/* 笔记里自己划的彩色高亮：同一支笔，换个颜色（颜色名见 lib/highlightColors）。 */
+mark.ca-mark[data-color="orange"] { --ca-mark-color: var(--hl-orange); }
+mark.ca-mark[data-color="pink"] { --ca-mark-color: var(--hl-pink); }
+mark.ca-mark[data-color="blue"] { --ca-mark-color: var(--hl-blue); }
+mark.ca-mark[data-color="purple"] { --ca-mark-color: var(--hl-purple); }
 
 /* 时间戳芯片：每条结论都指回课上的某一秒。 */
 .ca-time {

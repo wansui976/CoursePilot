@@ -57,6 +57,29 @@ describe("笔记格式条", () => {
     expect(editor.isActive("taskList")).toBe(true);
   });
 
+  it("高亮：点开选颜色，换颜色、去掉高亮；快捷命令默认划黄色", () => {
+    const { editor } = setup();
+    selectAll(editor);
+    fireEvent.click(screen.getByRole("button", { name: "高亮" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "蓝色" }));
+    expect(editor.getAttributes("highlight").color).toBe("blue");
+    expect(editor.getHTML()).toContain('<mark data-color="blue" class="ca-mark">梯度下降</mark>');
+
+    fireEvent.click(screen.getByRole("button", { name: "高亮" }));
+    expect(screen.getByRole("menuitemradio", { name: "蓝色" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "粉色" }));
+    expect(editor.getAttributes("highlight").color).toBe("pink");
+
+    fireEvent.click(screen.getByRole("button", { name: "高亮" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "去掉高亮" }));
+    expect(editor.isActive("highlight")).toBe(false);
+
+    act(() => {
+      editor.commands.toggleHighlight();
+    });
+    expect(editor.getAttributes("highlight").color).toBe("yellow");
+  });
+
   it("段落样式下拉切换标题级别", () => {
     const { editor } = setup();
     const select = screen.getByRole("combobox", { name: "段落样式" });

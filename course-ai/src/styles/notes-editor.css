@@ -326,3 +326,21 @@
   text-decoration: underline 1.5px var(--text-muted);
   text-underline-offset: 0.22em;
 }
+
+/* 格式条的荧光笔：光标在高亮里时，笔尖下面一道那种颜色。 */
+.ca-highlight-tip {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--swatch);
+  pointer-events: none;
+}
+
+/* 高亮色格：去掉 + 五种颜色，一行六格。 */
+.ca-highlight-colors {
+  grid-template-columns: repeat(6, 1fr);
+  min-width: 13rem;
+}
