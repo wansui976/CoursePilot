@@ -79,7 +79,7 @@ struct FavoritePage {
 }
 
 fn client() -> AppResult<Client> {
-    Client::builder()
+    crate::net_proxy::client_builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|error| AppError::Pipeline(format!("构造 B 站 HTTP 客户端失败：{error}")))

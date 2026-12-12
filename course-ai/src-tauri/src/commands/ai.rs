@@ -443,22 +443,78 @@ pub async fn cmd_set_quiz_course_rules(
     .await
 }
 
-/// 改错 / 简答题判分。`question` 是题库里那道题的原始 JSON。
+/// 改错 / 简答题判分。`question` 是题库里那道题的原始 JSON；`photo` 是拍的手写解答
+/// （data URL），交了照片时 `answer` 是补充说明、可以为空。
 #[tauri::command]
 pub async fn cmd_grade_quiz_answer(
     state: State<'_, AppState>,
     video_id: String,
     question: serde_json::Value,
     answer: String,
+    photo: Option<String>,
 ) -> AppResult<crate::pipeline::quiz::QuizGrade> {
-    let (provider, model) = provider_for(&state, AiTask::Quiz).await?;
-    crate::usage_log::scoped(
+    let photo = photo.filter(|photo| !photo.is_empty());
+    let (provider, model, tested) = match photo {
+        Some(_) => photo_grader(&state.db).await?,
+        None => {
+            let (provider, model) = provider_for(&state, AiTask::Quiz).await?;
+            (provider, model, true)
+        }
+    };
+    let graded = crate::usage_log::scoped(
         crate::usage_log::UsageScope::video(&video_id),
         crate::pipeline::quiz::grade_answer(
-            &state.db, &provider, &model, &video_id, &question, &answer,
+            &state.db,
+            &provider,
+            &model,
+            &video_id,
+            &question,
+            &answer,
+            photo.as_deref(),
         ),
     )
-    .await
+    .await;
+    match graded {
+        // 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图。
+        Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
+            "{model} 可能看不了图（{error}）。到设置 → 大模型给「出题」换一个能看图的模型。"
+        ))),
+        other => other,
+    }
+}
+
+/// 看照片判分的模型：出题、助手、笔记三档里第一个按模型目录能看图的；都不是时，
+/// 目录里查不到的那个（自建、本地、刚出的模型）照样试一次（第三项为 false）；
+/// 目录里明说都看不了图就不发。
+async fn photo_grader(db: &crate::db::Db) -> AppResult<(crate::llm::Provider, String, bool)> {
+    use crate::pipeline::quiz::{pick_photo_grader, PhotoGrader};
+    let mut tiers: Vec<(crate::llm::Provider, String)> = Vec::new();
+    for task in [AiTask::Quiz, AiTask::Assistant, AiTask::Notes] {
+        if let Some((provider, model)) = provider_for_db(db, task).await? {
+            if !tiers.iter().any(|(_, seen)| *seen == model) {
+                tiers.push((provider, model));
+            }
+        }
+    }
+    if tiers.is_empty() {
+        return Err(AppError::Config(
+            "尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into(),
+        ));
+    }
+    let names: Vec<&str> = tiers.iter().map(|(_, model)| model.as_str()).collect();
+    let (index, tested) = match pick_photo_grader(&names) {
+        PhotoGrader::Sees(index) => (index, true),
+        PhotoGrader::Untested(index) => (index, false),
+        PhotoGrader::Blind => {
+            return Err(AppError::Config(format!(
+                "还未配置能看图的大模型：出题、助手、笔记用的模型（{}）都看不了照片。\
+                 到设置 → 大模型给「出题」换一个能看图的模型。",
+                names.join("、")
+            )))
+        }
+    };
+    let (provider, model) = tiers.swap_remove(index);
+    Ok((provider, model, tested))
 }
 
 #[tauri::command]

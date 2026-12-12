@@ -88,7 +88,7 @@ pub async fn run_deepseek_ocr(
     });
 
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
-    let client = reqwest::Client::new();
+    let client = crate::net_proxy::client();
     let resp = client
         .post(&url)
         .bearer_auth(api_key)

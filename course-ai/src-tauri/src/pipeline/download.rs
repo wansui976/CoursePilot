@@ -114,6 +114,8 @@ fn push_site_headers(args: &mut Vec<String>, url: &str, cookies: Option<&str>) {
             args.push(c.to_string());
         }
     }
+    // 设置 → 网络里的代理（跟随系统时不加，yt-dlp 自己读系统代理）。
+    args.extend(crate::net_proxy::ytdlp_args(url));
 }
 
 /// 字幕被限流（HTTP 429）时，重试前各等几秒。YouTube 的限流通常几十秒内就松开。
@@ -999,6 +1001,7 @@ pub async fn probe_playlist(url: &str, cookies: Option<&str>) -> AppResult<Playl
             cmd.args(["--cookies", c]);
         }
     }
+    cmd.args(crate::net_proxy::ytdlp_args(url));
     cmd.arg(url);
     crate::pipeline::request_pacing::pace_url(url).await;
     let output = cmd
@@ -1055,6 +1058,7 @@ pub async fn probe(url: &str, cookies: Option<&str>) -> AppResult<ProbeResult> {
             cmd.args(["--cookies", c]);
         }
     }
+    cmd.args(crate::net_proxy::ytdlp_args(url));
     cmd.arg(url);
     crate::pipeline::request_pacing::pace_url(url).await;
     let output = cmd
@@ -1758,7 +1762,7 @@ pub async fn search_bilibili(query: &str, limit: usize) -> AppResult<Vec<SearchH
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .timeout(std::time::Duration::from_secs(20))
         .build()
         .map_err(|e| AppError::Pipeline(format!("构造 HTTP 客户端失败: {e}")))?;

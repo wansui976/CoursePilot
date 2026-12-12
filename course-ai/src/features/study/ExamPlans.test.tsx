@@ -18,10 +18,15 @@ const { mockIpc, store } = vi.hoisted(() => {
         }),
       },
       videos: { list: vi.fn() },
+      mockExam: { history: vi.fn(async () => []), draw: vi.fn(), submit: vi.fn() },
+      srs: { reviewForecast: vi.fn() },
+      export: { calendar: vi.fn() },
     },
   };
 });
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const { saveDialog } = vi.hoisted(() => ({ saveDialog: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: saveDialog }));
 
 const courses = [
   { id: "c1", name: "机器学习导论" },
@@ -60,6 +65,50 @@ describe("ExamPlans", () => {
     );
   });
 
+  it("exports the exam plan and the flashcards due each day to a calendar file", async () => {
+    store.set("exam_plans", JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" }]));
+    mockIpc.srs.reviewForecast.mockReset().mockImplementation(async (boundaries: number[]) =>
+      boundaries.slice(1).map((_, i) =>
+        i === 0 ? { total: 5, courses: [{ name: "机器学习导论", count: 5 }] } : { total: 0, courses: [] },
+      ),
+    );
+    saveDialog.mockReset().mockResolvedValue("/Users/me/Desktop/CoursePilot 学习日程.ics");
+    mockIpc.export.calendar.mockReset().mockResolvedValue("/Users/me/Desktop/CoursePilot 学习日程.ics");
+    renderPlans();
+    await screen.findByText("今天看 1 讲：03 第 3 讲");
+    fireEvent.click(screen.getByRole("button", { name: "导出到日历" }));
+
+    const dialog = await screen.findByRole("dialog");
+    // 考试日 + 每天看几讲 + 考前复习 + 一天的复习卡。
+    expect(await within(dialog).findByText("会加进 4 条")).toBeInTheDocument();
+    expect(mockIpc.srs.reviewForecast.mock.calls[0][0]).toHaveLength(15);
+    fireEvent.click(within(dialog).getByRole("switch", { name: "每天要复习几张卡" }));
+    expect(within(dialog).getByText("会加进 3 条")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("switch", { name: "每天要复习几张卡" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "导出" }));
+
+    await waitFor(() => expect(mockIpc.export.calendar).toHaveBeenCalled());
+    const [ics, fileName, dest] = mockIpc.export.calendar.mock.calls[0];
+    expect(fileName).toBe("CoursePilot 学习日程");
+    expect(dest).toBe("/Users/me/Desktop/CoursePilot 学习日程.ics");
+    expect(ics).toContain("SUMMARY:期中考试 · 机器学习导论");
+    expect(ics).toContain("SUMMARY:每天看 1 讲 · 机器学习导论");
+    expect(ics).toContain("SUMMARY:复习 5 张卡");
+    expect(await within(dialog).findByText(/已导出 CoursePilot 学习日程\.ics/)).toBeInTheDocument();
+  });
+
+  it("greys out the exam option when no exam is set", async () => {
+    mockIpc.srs.reviewForecast.mockReset().mockResolvedValue(
+      Array.from({ length: 14 }, () => ({ total: 0, courses: [] })),
+    );
+    renderPlans();
+    fireEvent.click(await screen.findByRole("button", { name: "导出到日历" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("switch", { name: "考试日和考前安排" })).toBeDisabled();
+    expect(await within(dialog).findByText("接下来 14 天没有要复习的卡")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "导出" })).toBeDisabled();
+  });
+
   it("invites setting an exam when there is none", async () => {
     renderPlans();
     expect(await screen.findByText(/设一个考试日/)).toBeInTheDocument();
@@ -75,6 +124,21 @@ describe("ExamPlans", () => {
     expect(within(row).getByText("还剩 7 讲 · 考前留 2 天复习")).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "开始" }));
     expect(onResume).toHaveBeenCalledWith("c1", "v3", 0);
+  });
+
+  it("opens a mock exam for that exam from its countdown row", async () => {
+    store.set(
+      "exam_plans",
+      JSON.stringify([
+        { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
+        { id: "e0", courseId: "c2", name: "上学期期末", date: "2026-11-01" },
+      ]),
+    );
+    renderPlans();
+    const row = (await screen.findByText("期中考试")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
+    expect(await screen.findByRole("dialog", { name: "模拟考 · 期中考试" })).toBeInTheDocument();
+    expect(screen.getByText("机器学习导论")).toBeInTheDocument();
   });
 
   it("adds an exam and stores it in settings", async () => {

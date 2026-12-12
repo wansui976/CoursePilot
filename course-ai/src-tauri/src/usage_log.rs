@@ -506,7 +506,7 @@ pub async fn cmd_deepseek_balance(
     let Some((profile_name, key)) = deepseek_profile(&state.db).await? else {
         return Ok(None);
     };
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| AppError::Other(e.to_string()))?;

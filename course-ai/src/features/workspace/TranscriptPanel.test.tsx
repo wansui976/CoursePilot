@@ -20,6 +20,7 @@ const { mockIpc } = vi.hoisted(() => ({
       importSubtitle: vi.fn(),
       readHardSubtitles: vi.fn(),
       cancelHardSubtitles: vi.fn(async () => {}),
+      resegment: vi.fn(),
     },
     obsidian: {
       getConfig: vi.fn(async () => ({ enabled: false, write_enabled: true })),
@@ -273,6 +274,48 @@ describe("TranscriptPanel", () => {
     expect(await screen.findByText("已从画面读出 3 句字幕")).toBeInTheDocument();
     expect(await screen.findByText("第 3 句文稿内容")).toBeInTheDocument();
     expect(screen.queryByText(/正在从画面读字幕/)).not.toBeInTheDocument();
+  });
+
+  it("按意思重新断句：先确认，断的时候报状态，断完说几行变几行并换上新文稿", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(3));
+    let finish: ((outcome: { kind: "applied"; before: number; after: number }) => void) | undefined;
+    mockIpc.transcripts.resegment.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    renderTranscriptPanel("resegment");
+
+    await screen.findByText("第 1 句文稿内容");
+    fireEvent.click(screen.getByRole("button", { name: "导入字幕" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "按意思重新断句" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("字一个不改");
+    expect(mockIpc.transcripts.resegment).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "开始断句" }));
+
+    expect(await screen.findByText("正在按意思重新断句…")).toBeInTheDocument();
+    expect(mockIpc.transcripts.resegment).toHaveBeenCalledWith("video-1");
+    mockIpc.transcripts.list.mockResolvedValue([
+      { ...makeSegments(1)[0], text: "合成一句的文稿", end_ms: 3_900 },
+    ]);
+    await act(async () => finish?.({ kind: "applied", before: 3, after: 1 }));
+    expect(await screen.findByText("重新断好了：3 行 → 1 行")).toBeInTheDocument();
+    expect(await screen.findByText("合成一句的文稿")).toBeInTheDocument();
+    expect(screen.queryByText("正在按意思重新断句…")).not.toBeInTheDocument();
+  });
+
+  it("按意思断句失败时原地说明，文稿不动", async () => {
+    mockIpc.transcripts.list.mockResolvedValue(makeSegments(2));
+    mockIpc.transcripts.resegment.mockRejectedValue(
+      new Error("文稿在断句期间改过了，已保留改动，需要的话再点一次「按意思重新断句」"),
+    );
+    renderTranscriptPanel("resegment-fail");
+
+    await screen.findByText("第 1 句文稿内容");
+    fireEvent.click(screen.getByRole("button", { name: "导入字幕" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "按意思重新断句" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "开始断句" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("文稿在断句期间改过了");
+    expect(screen.getByText("第 2 句文稿内容")).toBeInTheDocument();
   });
 
   it("没有文稿时空状态也能从画面读字幕；按了停止就不报错", async () => {

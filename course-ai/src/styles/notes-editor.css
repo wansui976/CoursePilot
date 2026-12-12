@@ -113,6 +113,27 @@
   text-underline-offset: 0.2em;
 }
 
+/* 笔记互链（[[ ]]）：像书里的「参见」，字还是墨色，底下一道点线；指上去才换主题色。
+   一屏里时间戳已经是主题色了，链接再用主题色就满页都是强调色。
+   它是一个整体（atom），点一下就跳；选中时用中性底色。 */
+.tiptap-notes .ca-note-link {
+  color: inherit;
+  text-decoration: underline dotted var(--text-faint);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease);
+}
+.tiptap-notes .ca-note-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
+}
+.tiptap-notes .ca-note-link.ProseMirror-selectednode {
+  background: var(--surface-card-active);
+  outline: none;
+}
+
 /* 代码块：等宽、不换行、横向滚动；与行内代码同一块底色。 */
 .tiptap-notes pre {
   margin: 0.8em 0;
@@ -135,6 +156,20 @@
 }
 .tiptap-notes code {
   font-family: var(--font-mono);
+}
+
+/* 示意图块：平时只见图，光标进来（或画不出来）才露出 JSON 源码。点图把光标放进源码。 */
+.tiptap-notes .ca-note-diagram:not([data-editing]):not([data-invalid]) > pre {
+  display: none;
+}
+.tiptap-notes .ca-note-diagram-preview {
+  font-size: 1rem;
+}
+.tiptap[contenteditable="true"] .ca-note-diagram-preview {
+  cursor: text;
+}
+.tiptap-notes .ca-note-diagram[data-editing] > pre {
+  margin-top: -4px;
 }
 
 .tiptap-notes hr {

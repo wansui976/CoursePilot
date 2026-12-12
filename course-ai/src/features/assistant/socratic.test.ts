@@ -81,3 +81,18 @@ describe("guidedTopic / visibleAnswer", () => {
     expect(visibleAnswer({ answer: block(false), mode: "socratic" })).not.toContain("```");
   });
 });
+
+describe("visibleAnswer with diagrams", () => {
+  const answer = [
+    "分三步：",
+    "",
+    "```diagram",
+    JSON.stringify({ kind: "timeline", items: [{ label: "读题" }, { label: "列式" }] }),
+    "```",
+  ].join("\n");
+
+  it("copies a diagram as a text outline but keeps the block when saving to notes", () => {
+    expect(visibleAnswer({ answer })).toBe("分三步：\n\n- 读题\n- 列式");
+    expect(visibleAnswer({ answer }, { keepDiagrams: true })).toBe(answer);
+  });
+});

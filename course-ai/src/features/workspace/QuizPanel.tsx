@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import {
+  BookmarkPlus,
   Brain,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import { usePlayer } from "@/stores/player";
 import type { QuizGrade, QuizQuestion, QuizSetStyle } from "@/lib/types";
+import type { QuizConfidence } from "@/lib/ipc";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -29,90 +31,19 @@ import { Button } from "@/ui/button";
 import { MathText } from "@/ui/MathText";
 import { MathField } from "@/ui/MathField";
 import { looksMathematical } from "@/lib/mathAnswer";
+import { answerText, fillGroups, gradeFillBlanks, sameSet, sanitizeQuestion } from "@/lib/quizGrade";
 import { useFillFormula } from "@/stores/fillFormula";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { ProgressRing } from "@/ui/ProgressRing";
 import { GenerateEmptyAction } from "./PanelActions";
 import { useAiGeneration } from "@/lib/useAiGeneration";
-import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { QuizSetDialog } from "./QuizSetDialog";
 import { ManualImportDialog, type ManualImportKind } from "./ManualImportDialog";
+import { PhotoAnswerButton, PhotoAnswerPreview } from "./PhotoAnswer";
+import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
 
-const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
-
-function canonicalFillAnswer(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[！-～]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
-    .replace(/\u3000/g, " ")
-    .replace(/[\s,.;:!?，。；：！？、'"’“”‘’()（）\x5B\x5D{}<>《》*=]+/g, "");
-}
-
-/** 填空题答案「F=ma / F = ma | kg」拆成每空的等价答案组。 */
-function fillGroups(answer: QuizQuestion["answer"]): string[][] {
-  if (typeof answer !== "string") return [];
-  // 等价答案按两边带空白的「 / 」切（和后端 split_fill_alternatives 一致）：答案本身可以是 1/2、km/h。
-  return answer.split("|").map((group) =>
-    group
-      .split(/\s\/\s/)
-      .map((one) => one.trim())
-      .filter(Boolean),
-  );
-}
-
-function answerText(answer: QuizQuestion["answer"], t: (key: string) => string): string {
-  if (Array.isArray(answer)) return answer.join("、");
-  if (typeof answer === "boolean") return answer ? t("quiz.correct") : t("quiz.incorrect");
-  return answer;
-}
-
-const stringList = (value: unknown): string[] | undefined =>
-  Array.isArray(value) && value.every((one) => typeof one === "string") ? (value as string[]) : undefined;
-
-/**
- * 把库里存的一条题目收敛成能安全渲染的形状；不合格返回 null。
- *
- * 后端现在逐题校验了，但**已经存在库里的**题库是在那之前生成的，里面可能有
- * `{}`、`stem: null`、options 写成字符串这些东西。渲染时 `options.map` 撞上字符串
- * 就是 TypeError，整个面板白屏——一道坏题不该毁掉整套题。
- */
-function sanitizeQuestion(raw: unknown): QuizQuestion | null {
-  if (!raw || typeof raw !== "object") return null;
-  const item = raw as Record<string, unknown>;
-  const stem = typeof item.stem === "string" ? item.stem.trim() : "";
-  if (!stem) return null;
-
-  const answer = item.answer;
-  const answerOk =
-    typeof answer === "string" ||
-    typeof answer === "boolean" ||
-    (Array.isArray(answer) && answer.every((one) => typeof one === "string"));
-  if (!answerOk) return null;
-
-  // 没有 options 是正常的（判断、改错、简答就没有）；有但不是字符串数组，说明这道题本身坏了：
-  // 渲染出来是一道选不了的选择题，不如不显示。
-  const hasOptions = item.options !== undefined && item.options !== null;
-  const options = stringList(item.options);
-  if (hasOptions && !options) return null;
-  const type = TYPES.find((one) => one === item.type) ?? "single";
-  // 填空题答案必须是「答案组 | 答案组」字符串，否则画不出空位。
-  if (type === "fill" && (typeof answer !== "string" || !answer.trim())) return null;
-  const notes = stringList(item.option_notes);
-
-  return {
-    type,
-    stem,
-    options,
-    answer: answer as QuizQuestion["answer"],
-    explanation: typeof item.explanation === "string" ? item.explanation : undefined,
-    ref_ms: typeof item.ref_ms === "number" && item.ref_ms >= 0 ? item.ref_ms : undefined,
-    option_notes: options && notes && notes.length === options.length ? notes : undefined,
-    key_points: stringList(item.key_points),
-    set_id: typeof item.set_id === "string" ? item.set_id : undefined,
-    style: item.style === "imported" ? "imported" : QUIZ_STYLES.find((one) => one === item.style),
-    set_at: typeof item.set_at === "number" ? item.set_at : undefined,
-  };
-}
+/** 答题前能标的三档把握。 */
+const CONFIDENCES: QuizConfidence[] = ["sure", "unsure", "guess"];
 
 /** 一套题：「再出一套」追加的题按 set_id 分组；旧题库里没有 set_id 的算一套（id 为空串）。 */
 type QuizSet = { id: string; style?: QuizSetStyle; at?: number; questions: QuizQuestion[] };
@@ -140,15 +71,18 @@ type AnswerState = {
   /** 判断题选的是「正确」还是「错误」。 */
   judged?: boolean;
   text?: string;
+  /** 改错 / 简答题拍的手写解答（data URL，只在这次打开时留着）。 */
+  photo?: string;
   /** 填空题每个空填的字。 */
   blanks?: string[];
   fillResults?: boolean[];
   grade?: QuizGrade;
+  /** 作答前标的把握。 */
+  confidence?: QuizConfidence;
+  /** 这道题收进了错题本（答错、对一部分或者猜对）。 */
+  filed?: boolean;
 };
 
-function sameSet(a: string[], b: string[]) {
-  return a.length === b.length && a.every((one) => b.includes(one));
-}
 
 export function QuizPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
@@ -209,10 +143,49 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     });
   }
 
+  // 每次判完记一笔：答错、对一部分、猜对的题收进错题本；标过把握的进学习面板的「把握和实际」。
+  const record = useMutation({
+    mutationFn: ({
+      question,
+      outcome,
+      confidence,
+    }: {
+      key: string;
+      rawAt: string | null | undefined;
+      question: QuizQuestion;
+      outcome: "correct" | "partial" | "wrong";
+      confidence: QuizConfidence | null;
+    }) => ipc.srs.recordQuizAnswer(videoId, question.stem, outcome, confidence),
+    onSuccess: (result, { key, rawAt }) => {
+      void queryClient.invalidateQueries({ queryKey: ["srs-quiz-calibration"] });
+      if (!result.mistake) return;
+      // 记下来的时候题库换过了（又出了一套）：下标对不上原来那道题，不往上标。
+      setAnswersState((state) =>
+        state.videoId !== videoId || state.raw !== rawAt
+          ? state
+          : { ...state, values: { ...state.values, [key]: { ...state.values[key], filed: true } } },
+      );
+      void queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.countDue() });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.cardMarks(videoId) });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });
+    },
+  });
+
+  /** 作答：更新这道题的状态，第一次判出对错时记一笔（看答案不算作答）。 */
+  function answer(key: string, question: QuizQuestion, patch: AnswerState) {
+    const before = answers[key];
+    update(key, patch);
+    const outcome = patch.outcome;
+    if (!outcome || outcome === "skip" || before?.outcome) return;
+    record.mutate({ key, rawAt: raw, question, outcome, confidence: before?.confidence ?? null });
+  }
+
   const grade = useMutation({
-    mutationFn: ({ question, text }: { key: string; question: QuizQuestion; text: string }) =>
-      ipc.ai.gradeQuizAnswer(videoId, question, text),
-    onSuccess: (result, { key }) => update(key, { grade: result, outcome: result.verdict }),
+    mutationFn: ({ question, text, photo }: { key: string; question: QuizQuestion; text: string; photo?: string }) =>
+      photo ? ipc.ai.gradeQuizAnswer(videoId, question, text, photo) : ipc.ai.gradeQuizAnswer(videoId, question, text),
+    onSuccess: (result, { key, question }) =>
+      answer(key, question, { grade: result, outcome: result.verdict }),
   });
 
   const removeSet = useMutation({
@@ -289,7 +262,6 @@ export function QuizPanel({ videoId }: { videoId: string }) {
           <>
             {addToReview.isError && <ErrorNote error={addToReview.error} onRetry={() => addToReview.mutate()} />}
             {removeSet.isError && <ErrorNote error={removeSet.error} />}
-            {grade.isError && <ErrorNote error={grade.error} />}
 
             {/* 套别 + 操作：套名是个菜单（切换、删除），右边加入复习、再出一套。 */}
             <header className="space-y-2.5">
@@ -456,8 +428,10 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   question={q}
                   state={answers[key] ?? {}}
                   grading={grade.isPending && grade.variables?.key === key}
-                  onChange={(patch) => update(key, patch)}
-                  onGrade={(text) => grade.mutate({ key, question: q, text })}
+                  // 判分出错（照片看不清、模型看不了图）写在这道题底下，不在面板顶上。
+                  gradeError={grade.isError && grade.variables?.key === key ? grade.error : null}
+                  onChange={(patch) => answer(key, q, patch)}
+                  onGrade={(text, photo) => grade.mutate({ key, question: q, text, photo })}
                   onSeek={requestSeek}
                 />
               );
@@ -479,6 +453,40 @@ export function QuizPanel({ videoId }: { videoId: string }) {
         open={importKind !== null}
         onClose={() => setImportKind(null)}
       />
+    </div>
+  );
+}
+
+/**
+ * 作答前标把握：有把握 / 不太确定 / 猜的，可不标，再点一次取消。选中是中性的深一档底，
+ * 不用主题色。三个挨着排，触屏上靠自身高度撑够点按区（.ca-quiz-confidence）。
+ */
+function ConfidencePicker({
+  value,
+  onChange,
+}: {
+  value: QuizConfidence | undefined;
+  onChange: (level: QuizConfidence) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="group"
+      aria-label={t("quiz.confidence.label")}
+      title={t("quiz.confidence.hint")}
+      className="ca-quiz-confidence flex flex-none items-center gap-0.5"
+    >
+      {CONFIDENCES.map((level) => (
+        <button
+          key={level}
+          type="button"
+          aria-pressed={value === level}
+          onClick={() => onChange(level)}
+          className="rounded px-1.5 py-0.5 transition hover:text-[var(--text-strong)] aria-pressed:bg-[var(--surface-card-active)] aria-pressed:font-medium aria-pressed:text-[var(--text-strong)]"
+        >
+          {t(`quiz.confidence.${level}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -524,6 +532,7 @@ function QuestionCard({
   question: q,
   state,
   grading,
+  gradeError,
   onChange,
   onGrade,
   onSeek,
@@ -532,14 +541,22 @@ function QuestionCard({
   question: QuizQuestion;
   state: AnswerState;
   grading: boolean;
+  gradeError: unknown;
   onChange: (patch: AnswerState) => void;
-  onGrade: (text: string) => void;
+  onGrade: (text: string, photo?: string) => void;
   onSeek: (ms: number) => void;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<number[]>([]);
   /** 填空题提交后正在问计算引擎（一般几毫秒）。 */
   const [checking, setChecking] = useState(false);
+  /** 选的图读不出来。 */
+  const [photoError, setPhotoError] = useState<unknown>(null);
+  const takePhoto = (photo: string) => {
+    setPhotoError(null);
+    onChange({ photo });
+  };
+  const acceptPhoto = (file: File) => void prepareAssistantImage(file).then(takePhoto, setPhotoError);
   // 刚作答的片刻：对错图标弹出、选错的行晃一下。过后摘掉，否则页签切走再切回来
   // （display:none → 显示会重播 CSS 动画）每道做过的题都要再晃一遍。
   const [fresh, setFresh] = useState(false);
@@ -587,38 +604,15 @@ function QuestionCard({
   }
   async function submitFill() {
     if (groups.length === 0 || checking) return;
-    const results = groups.map((alternatives, index) => {
-      const answer = canonicalFillAnswer(blanks[index] ?? "");
-      return Boolean(answer) && alternatives.map(canonicalFillAnswer).includes(answer);
-    });
-    // 字符串对不上、但两边都像数学式的空：「0.5」和「1/2」是同一个数。判断不了就照原样判。
-    const unsure = results
-      .map((ok, index) => (!ok && looksMathematical(blanks[index] ?? "") && groups[index].some(looksMathematical) ? index : -1))
-      .filter((index) => index >= 0);
-    if (unsure.length > 0) {
-      setChecking(true);
-      try {
-        const equal = await ipc.ai.fillEquivalent(
-          unsure.map((index) => blanks[index] ?? ""),
-          unsure.map((index) => groups[index]),
-        );
-        unsure.forEach((index, k) => {
-          if (equal[k]) results[index] = true;
-        });
-      } catch {
-        // 计算引擎出错：照字符串规则判。
-      } finally {
-        setChecking(false);
-      }
+    setChecking(true);
+    try {
+      const { results, outcome } = await gradeFillBlanks(blanks, groups);
+      setFresh(true);
+      onChange({ fillResults: results, outcome });
+    } finally {
+      setChecking(false);
     }
-    const correct = results.filter(Boolean).length;
-    setFresh(true);
-    onChange({
-      fillResults: results,
-      outcome: correct === results.length ? "correct" : correct > 0 ? "partial" : "wrong",
-    });
   }
-
 
   const isAnswer = (opt: string) => (Array.isArray(q.answer) ? q.answer.includes(opt) : q.answer === opt);
   const rowLook = (picked: boolean, right: boolean) =>
@@ -650,8 +644,19 @@ function QuestionCard({
       <div className="ca-t-2xs flex items-center justify-between gap-2 text-[var(--text-faint)]">
         <span>
           {t("quiz.questionNumber", { n: index + 1 })} · {t(`quiz.types.${q.type}`)}
+          {q.skill && ` · ${t(`quiz.skills.${q.skill}`)}`}
         </span>
-        {state.outcome && <OutcomeTag outcome={state.outcome} />}
+        {state.outcome ? (
+          <span className="flex flex-none items-center gap-2">
+            {state.confidence && <span>{t(`quiz.confidence.${state.confidence}`)}</span>}
+            <OutcomeTag outcome={state.outcome} />
+          </span>
+        ) : (
+          <ConfidencePicker
+            value={state.confidence}
+            onChange={(level) => onChange({ confidence: level === state.confidence ? undefined : level })}
+          />
+        )}
       </div>
       <div className="ca-prose mt-1.5 text-sm font-medium leading-relaxed text-[var(--text-strong)]">
         <MathText text={q.stem} />
@@ -787,16 +792,43 @@ function QuestionCard({
         </ol>
       )}
 
-      {written && (
+      {written && !(answered && state.photo && !state.text?.trim()) && (
         <textarea
           aria-label={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
           className="mt-3 min-h-[72px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] disabled:text-[var(--text-normal)]"
-          placeholder={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
+          placeholder={
+            state.photo
+              ? t("quiz.photo.notePlaceholder")
+              : t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")
+          }
           value={state.text ?? ""}
           disabled={answered || grading}
           onChange={(event) => onChange({ text: event.target.value })}
+          // 电脑上截了图、拍完传过来的照片：直接粘贴或拖进答题框。
+          onPaste={(event) => {
+            const file = imageFilesFromClipboard(event.clipboardData)[0];
+            if (!file) return;
+            event.preventDefault();
+            acceptPhoto(file);
+          }}
+          onDragOver={(event) => {
+            if (Array.from(event.dataTransfer.items ?? []).some((item) => item.kind === "file")) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            const file = Array.from(event.dataTransfer.files ?? []).find((one) => one.type.startsWith("image/"));
+            if (!file) return;
+            event.preventDefault();
+            acceptPhoto(file);
+          }}
         />
       )}
+      {written && state.photo && (
+        <PhotoAnswerPreview
+          src={state.photo}
+          onRemove={answered || grading ? undefined : () => onChange({ photo: undefined })}
+        />
+      )}
+      {photoError != null && <ErrorNote className="mt-2" error={t("quiz.photo.unreadableFile")} />}
 
       {!answered && (
         <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -819,22 +851,33 @@ function QuestionCard({
             </Button>
           )}
           {written && (
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              className="ca-touch-44"
-              disabled={grading || (state.text ?? "").trim().length < 2}
-              onClick={() => onGrade(state.text ?? "")}
-            >
-              {grading ? t("quiz.grading") : t("quiz.submitGrade")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <PhotoAnswerButton disabled={grading} onPhoto={takePhoto} onError={setPhotoError} />
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="ca-touch-44"
+                disabled={grading || (!state.photo && (state.text ?? "").trim().length < 2)}
+                onClick={() => onGrade(state.text ?? "", state.photo)}
+              >
+                {grading ? t("quiz.grading") : t("quiz.submitGrade")}
+              </Button>
+            </div>
           )}
         </div>
       )}
+      {gradeError != null && <ErrorNote className="mt-2" error={gradeError} />}
 
       {answered && (
         <div className="mt-3 space-y-2.5 border-t border-[var(--border-faint)] pt-3">
+          {state.grade?.read && (
+            <Labeled label={t("quiz.photo.read")} action={null}>
+              <span className="whitespace-pre-line">
+                <MathText text={state.grade.read} />
+              </span>
+            </Labeled>
+          )}
           {state.grade && (
             <div role="status" className="space-y-1">
               {state.grade.feedback && (
@@ -882,6 +925,18 @@ function QuestionCard({
             </Labeled>
           )}
           {!q.explanation && q.options && seekLink && <div className="flex justify-end">{seekLink}</div>}
+          {state.filed && (
+            <p className="ca-t-xs flex items-start gap-1.5 text-[var(--text-muted)]">
+              <BookmarkPlus className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
+              {t(
+                state.outcome === "correct"
+                  ? "quiz.filedGuess"
+                  : state.confidence === "sure"
+                    ? "quiz.filedSure"
+                    : "quiz.filed",
+              )}
+            </p>
+          )}
         </div>
       )}
     </article>

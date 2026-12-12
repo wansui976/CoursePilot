@@ -301,7 +301,7 @@ export function ChaoxingImportDialog({
             </span>
             <button
               type="button"
-              className="ca-hit-expand text-xs text-[var(--text-muted)] underline-offset-2 hover:underline"
+              className="ca-hit-expand relative text-xs text-[var(--text-muted)] underline-offset-2 hover:underline"
               onClick={() => void logout()}
             >
               {t("chaoxingImport.logout")}

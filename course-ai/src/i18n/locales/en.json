@@ -630,6 +630,8 @@
     "clearSearch": "Clear search",
     "topicNav": "Topics",
     "explanationLabel": "Explanation",
+    "aliases": "Also called: {{names}}",
+    "aliasSeparator": ", ",
     "reviewSectionLabel": "Review cards",
     "searchResults": "{{matched}}/{{total}} concepts matched · {{groups}} topics",
     "noSearchResults": "No concepts matching \"{{query}}\".",
@@ -674,7 +676,33 @@
       "lastReviewed": "last reviewed {{when}}",
       "mistakes": "Mistakes",
       "openMistakes_one": "{{count}} not yet won back",
-      "openMistakes_other": "{{count}} not yet won back"
+      "openMistakes_other": "{{count}} not yet won back",
+      "quiz": "Quiz",
+      "guessedRight_one": "{{count}} lucky guess",
+      "guessedRight_other": "{{count}} lucky guesses",
+      "sureWrong_one": "{{count}} missed while sure",
+      "sureWrong_other": "{{count}} missed while sure"
+    },
+    "route": {
+      "label": "Learning order",
+      "needs": "Needs first",
+      "unlocks": "Leads to",
+      "needsLine": "Needs first: {{names}}",
+      "weakMistakes_one": "Shore up \"{{name}}\" first: {{count}} mistake not yet won back.",
+      "weakMistakes_other": "Shore up \"{{name}}\" first: {{count}} mistakes not yet won back.",
+      "weakRecall": "Shore up \"{{name}}\" first: its cards are at {{percent}}% recall right now.",
+      "viewLabel": "Arrange concepts",
+      "byTopic": "By topic",
+      "byOrder": "In order",
+      "listLabel": "Concepts in learning order",
+      "orderHint": "Earlier ones are used by later ones",
+      "notRanked": "These concepts haven't been put in learning order yet.",
+      "rank": "Put in order",
+      "ranking": "Ordering…",
+      "ranked_one": "Done: found {{count}} prerequisite link.",
+      "ranked_other": "Done: found {{count}} prerequisite links.",
+      "noEdges": "None of these concepts seems to need another one first.",
+      "learnNext": "Next in learning order: \"{{name}}\""
     }
   },
   "courseChat": {
@@ -777,6 +805,14 @@
     "readScreenCorrect": "AI fixing misread characters {{percent}}%",
     "readScreenStop": "Stop",
     "readScreenDone": "Read {{count}} subtitle lines from the picture",
+    "subtitleMenuTitleMobile": "Import a subtitle file, or re-split lines by meaning",
+    "resegment": "Re-split lines by meaning",
+    "resegmentConfirmTitle": "Re-split lines by meaning?",
+    "resegmentConfirm": "The model re-splits the transcript by meaning: lines cut off mid-sentence are joined, and lines that run too long are split at natural pauses. No words change, only where each line starts and ends; the old lines are kept as a backup. Existing translations will need translating again; summaries, notes and the like can be regenerated later.",
+    "resegmentStart": "Re-split",
+    "resegmentRunning": "Re-splitting lines by meaning…",
+    "resegmentDone": "Re-split: {{before}} lines → {{after}} lines",
+    "resegmentUnchanged": "Lines already follow the meaning; nothing changed",
     "vttExport": "VTT Subtitles",
     "scrollArea": "Transcript scroll area",
     "editSubtitle": "Edit transcript",
@@ -903,6 +939,8 @@
     "imageMissing": "This image hasn't synced to this device yet",
     "imageBroken": "Image can't be displayed",
     "imageTooLarge": "The image is still too large after compression. Try a smaller one.",
+    "remoteImagesFailed_one": "{{count}} pasted web image couldn't be saved locally; it still points to the original address",
+    "remoteImagesFailed_other": "{{count}} pasted web images couldn't be saved locally; they still point to the original addresses",
     "readAloud": {
       "start": "Read this note aloud",
       "stop": "Stop reading",
@@ -940,7 +978,60 @@
     "wordCount_one": "{{formatted}} word",
     "wordCount_other": "{{formatted}} words",
     "readingTime_one": "About {{count}} minute to read",
-    "readingTime_other": "About {{count}} minutes to read"
+    "readingTime_other": "About {{count}} minutes to read",
+    "links": {
+      "noMatch": "No lecture or concept called “{{query}}” in this course",
+      "nothingYet": "This course has no other lectures or concepts to link to yet",
+      "pickerLabel": "Link to a lecture or concept",
+      "lecture": "Lecture {{index}}",
+      "concept": "Concept",
+      "mentions_one": "Mentioned {{count}} time",
+      "mentions_other": "Mentioned {{count}} times",
+      "lectureBacklinks": "Notes that mention this lecture",
+      "conceptBacklinks": "Mentioned in notes",
+      "missing": "Can't find “{{label}}”: the lecture or concept may have been renamed or deleted."
+    },
+    "math": {
+      "label": "Formula",
+      "source": "LaTeX source",
+      "placeholder": "e.g. \\frac{a}{b}, x^2 + y^2 = r^2",
+      "empty": "Type LaTeX and the preview appears here",
+      "invalid": "Can't render this yet. Check the braces and commands.",
+      "display": "On its own line",
+      "insert": "Insert",
+      "update": "Update"
+    },
+    "slash": {
+      "label": "Insert",
+      "stamp": "Timestamp",
+      "frame": "Screenshot",
+      "region": "Screenshot a region",
+      "math": "Formula",
+      "link": "Link to a lecture or concept"
+    },
+    "find": {
+      "label": "Find and replace",
+      "open": "Find and replace",
+      "query": "Find",
+      "replacement": "Replace with",
+      "toggleReplace": "Show or hide replace",
+      "caseSensitive": "Match case",
+      "previous": "Previous (Shift+Enter)",
+      "next": "Next (Enter)",
+      "close": "Close (Esc)",
+      "none": "No results",
+      "replace": "Replace",
+      "replaceAll": "Replace all",
+      "replaced_one": "Replaced {{count}} match",
+      "replaced_other": "Replaced {{count}} matches"
+    },
+    "source": {
+      "open": "Markdown source",
+      "label": "Markdown source of the note",
+      "heading": "Source",
+      "back": "Back to formatted",
+      "backHint": "Back to formatted view (Ctrl/⌘+/)"
+    }
   },
   "quiz": {
     "correct": "Correct",
@@ -953,6 +1044,16 @@
     "addingToReview": "Adding…",
     "addToReview": "Add to daily review",
     "showAnswer": "Show answer",
+    "confidence": {
+      "label": "Confidence",
+      "hint": "Mark how sure you are before answering: lucky guesses go into the mistake deck too",
+      "sure": "Sure",
+      "unsure": "Unsure",
+      "guess": "Guess"
+    },
+    "filed": "Added to your mistake deck",
+    "filedGuess": "Lucky guesses go into the mistake deck too; it will come back in a few days",
+    "filedSure": "You were sure but missed it, so it is in your mistake deck",
     "answerLabel": "Answer",
     "jumpTo": "Rewatch {{time}}",
     "progress": "Question {{current}}/{{total}}",
@@ -966,13 +1067,15 @@
       "apply": "Apply",
       "correct": "Find the error",
       "contrast": "Tell apart",
+      "reason": "Reasoning",
       "imported": "Imported"
     },
     "styleHints": {
       "recall": "Definitions, conclusions and steps from the lecture",
       "apply": "New situations not shown in class, judged with what you learned",
       "correct": "A statement with one mistake: find it and fix it",
-      "contrast": "Concepts that are easy to mix up, side by side"
+      "contrast": "Concepts that are easy to mix up, side by side",
+      "reason": "Compare, what-if, diagnose, predict, spot missing evidence: only understanding gets you there"
     },
     "types": {
       "single": "Single",
@@ -981,6 +1084,13 @@
       "correct": "Fix the error",
       "short": "Short answer",
       "fill": "Fill in"
+    },
+    "skills": {
+      "compare": "Compare",
+      "counterfactual": "What if",
+      "diagnose": "Diagnose",
+      "predict": "Predict",
+      "gap": "Missing evidence"
     },
     "legacySet": "First set",
     "setPicker": "Choose a question set",
@@ -1030,7 +1140,18 @@
     "importQuiz": "Import questions…",
     "importCards": "Import review cards…",
     "importQuizShort": "Import questions",
-    "importCardsShort": "Import cards"
+    "importCardsShort": "Import cards",
+    "photo": {
+      "take": "Photo",
+      "attach": "Add photo",
+      "hint": "Photograph working written on paper; a model that can read images transcribes and grades it",
+      "notePlaceholder": "Add a note (optional)",
+      "alt": "Your photographed answer",
+      "view": "View full size",
+      "remove": "Remove photo",
+      "read": "Read from your photo",
+      "unreadableFile": "This image can't be opened. Try another one."
+    }
   },
   "summary": {
     "expandTitle": "Expand summary",
@@ -1114,6 +1235,7 @@
       "study": "Study",
       "shortcuts": "Shortcuts",
       "storage": "Storage",
+      "network": "Network",
       "sync": "Sync",
       "asr": "Speech Recognition",
       "llm": "LLM",
@@ -1315,6 +1437,52 @@
       "cleanupConfirm": "Remove cache files that no video references anymore? Only files older than 10 minutes are removed; imports in progress are not affected.",
       "cleanupDone": "Cleaned up {{size}} ({{count}} items).",
       "usageError": "Failed to read storage usage: {{error}}"
+    },
+    "network": {
+      "group": "Proxy",
+      "groupHint": "AI models, video downloads, Bilibili and other import sources, cloud sync and model downloads all follow this setting. It stays on this device and is not synced.",
+      "mode": "Proxy",
+      "modes": {
+        "system": "System",
+        "direct": "None",
+        "custom": "Custom"
+      },
+      "modeHints": {
+        "system": "Uses the proxy in system settings (what Clash and similar apps set with \"system proxy\") and HTTP_PROXY-style environment variables. Local and LAN addresses connect directly.",
+        "direct": "Always connect directly, ignoring any system proxy.",
+        "custom": "Uses the proxy below. Local and LAN addresses connect directly."
+      },
+      "url": "Proxy address",
+      "urlHint": "http, https, socks5 or socks5h (the proxy resolves host names). Put the port from Clash, v2rayN and similar apps here, e.g. http://127.0.0.1:7890. If the proxy needs a login, write http://user@host:port and enter the password below.",
+      "password": "Proxy password",
+      "passwordSaved": "Saved in the keychain. Leave empty to keep it",
+      "passwordEmpty": "Leave empty if there is none",
+      "domestic": "Connect directly to sites in China",
+      "domesticHint": "These addresses (and their subdomains) skip the proxy: {{list}}",
+      "bypass": "Other addresses that skip the proxy",
+      "bypassHint": "Domains (including subdomains), IPs or networks, separated by commas or new lines.",
+      "bypassPlaceholder": "e.g. corp.lan, 203.0.113.0/24",
+      "save": "Save",
+      "saved": "Saved and in effect",
+      "test": "Test",
+      "testing": "Testing…",
+      "results": "Test results",
+      "targets": {
+        "overseas": "Sites outside China",
+        "bilibili": "Bilibili"
+      },
+      "route": {
+        "direct": "Direct",
+        "proxy": "Via proxy"
+      },
+      "ms": "{{ms}} ms",
+      "failure": {
+        "timeout": "Timed out",
+        "proxy": "Proxy unreachable",
+        "connect": "Can't connect",
+        "tls": "Certificate problem",
+        "other": "Failed"
+      }
     },
     "asr": {
       "engineTitle": "Recognition Engine",
@@ -1604,7 +1772,8 @@
         "quizRecall": "Quiz · Recall",
         "quizApply": "Quiz · Application",
         "quizCorrect": "Quiz · Error correction",
-        "quizContrast": "Quiz · Contrast"
+        "quizContrast": "Quiz · Contrast",
+        "quizReason": "Quiz · Reasoning"
       },
       "groupTitle": "Generation tasks"
     },
@@ -1705,6 +1874,8 @@
     },
     "noteStamp": {
       "title": "Taking notes",
+      "spacing": "Space between Chinese and Latin text",
+      "spacingHint": "In AI-written notes and exported Markdown, add a space between Chinese characters and Latin letters or digits. Code, formulas and links are left alone; what you type in the editor is never changed.",
       "stamp": "\"Take a note\" writes",
       "frame": "Under a screenshot",
       "preview": "Looks like",
@@ -2557,6 +2728,15 @@
     "studiedToday": "Studied today",
     "notStudiedToday": "Not studied today",
     "weakTopics": "Weak topics",
+    "calibration": {
+      "title": "Confidence vs. results",
+      "rate": "{{correct}}/{{answered}} right · {{percent}}%",
+      "partial": ", {{count}} partly right",
+      "sureMissed_one": "missed {{count}} answer you were sure of",
+      "sureMissed_other": "missed {{count}} answers you were sure of",
+      "guessedRight_one": "{{count}} lucky guess, asked again as a mistake",
+      "guessedRight_other": "{{count}} lucky guesses, asked again as mistakes"
+    },
     "weakDetail": "{{course}} · {{rate}}% fail rate ({{fails}}/{{reviews}})",
     "reviewButton": "Review",
     "month1": "Jan",
@@ -2931,7 +3111,8 @@
     "fontSmaller": "Smaller text",
     "fontLarger": "Larger text",
     "fontReset": "Follow the text size in Settings",
-    "fontAuto": "Auto"
+    "fontAuto": "Auto",
+    "noteLink": "Link to a lecture or concept"
   },
   "library": {
     "shelfLabel": "Courses on the shelf",
@@ -3306,6 +3487,7 @@
       "highlights": "Highlights",
       "digest": "Transcript digest",
       "correction": "Subtitle correction",
+      "resegment": "Sentence splitting",
       "quiz_grade": "Answer grading",
       "note_snippet": "Note snippets",
       "translate": "Translation",
@@ -3556,6 +3738,42 @@
     "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
     "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
   },
+  "calendarExport": {
+    "entry": "Export to calendar",
+    "title": "Export to calendar",
+    "description": "Exports an .ics calendar file. Open it with your system calendar (or Google Calendar, Outlook) to add the events. They are all-day events and do not mark you busy.",
+    "exams": "Exams and the run-up",
+    "examsHint_one": "{{count}} exam: the exam day (reminder the morning before), lectures per day, and the review days before it",
+    "examsHint_other": "{{count}} exams: each exam day (reminder the morning before), lectures per day, and the review days before it",
+    "examsNone": "No exams set yet",
+    "cards": "Flashcards due each day",
+    "cardsHint": "One event a day for the next {{days}} days, broken down by course",
+    "cardsNone": "No flashcards due in the next {{days}} days",
+    "count_one": "Adds {{count}} event",
+    "count_other": "Adds {{count}} events",
+    "snapshot": "This is the plan as of now: card counts change as you review. Export again into the same calendar to update the events.",
+    "export": "Export",
+    "exporting": "Exporting…",
+    "done": "Exported {{file}}. Open it (or use Import in your calendar) to add the events.",
+    "ok": "OK",
+    "fileName": "CoursePilot study plan",
+    "filterName": "Calendar file",
+    "calendarName": "CoursePilot study plan",
+    "event": {
+      "exam": "{{name}} · {{course}}",
+      "examDescription": "An exam set in CoursePilot's exam countdown.",
+      "learn_one": "Watch {{count}} lecture a day · {{course}}",
+      "learn_other": "Watch {{count}} lectures a day · {{course}}",
+      "learnDescription": "{{count}} lectures left before {{name}}, spread over these days.",
+      "review": "Exam review · {{course}}",
+      "reviewDescription": "Days kept for review before {{name}}: redo mistakes and flashcards, no new lectures.",
+      "cards_one": "Review {{count}} flashcard",
+      "cards_other": "Review {{count}} flashcards",
+      "cardsByCourse": "{{course}}: {{count}}",
+      "noCourse": "Cards without a course",
+      "cardsNote": "Schedule as exported on {{month}}/{{day}}. It changes as you review; export again to update."
+    }
+  },
   "chaoxingImport": {
     "title": "Import from Chaoxing / Xuexitong",
     "checking": "Checking sign-in…",
@@ -3746,5 +3964,85 @@
     "cancel": "Cancel",
     "save": "Save",
     "saving": "Saving…"
+  },
+  "mockExam": {
+    "entry": "Mock exam",
+    "title": "Mock exam",
+    "titleFor": "Mock exam · {{name}}",
+    "setupTitle": "Draw a paper",
+    "setupHint": "Questions are drawn from this course's practice sets by knowledge point (single choice, multiple choice, true/false, fill-in), with weak points first. It's timed, and nothing is marked until you hand it in. Wrong answers go to the mistake book; scores stay on this device.",
+    "sizeLabel": "Questions",
+    "sizeOption": "{{count}}",
+    "start": "Start exam",
+    "drawing": "Drawing questions…",
+    "noQuestions": "This course has no questions that can go into a paper yet. Generate practice questions in its lectures first: single choice, multiple choice, true/false and fill-in all count.",
+    "leave": "Leave mock exam",
+    "leaveTitle": "Leave mock exam",
+    "leaveConfirm": "If you leave now, your answers and score won't be kept.",
+    "giveUp": "Leave",
+    "keepGoing": "Keep going",
+    "submit": "Hand in",
+    "submitting": "Handing in…",
+    "submitTitle": "Hand in",
+    "submitConfirm_one": "{{count}} question is unanswered and will score nothing. Hand in anyway?",
+    "submitConfirm_other": "{{count}} questions are unanswered and will score nothing. Hand in anyway?",
+    "remaining": "{{time}} left",
+    "questionNav": "Questions",
+    "questionNumber": "Question {{number}}",
+    "section": {
+      "single": "Single choice",
+      "multi": "Multiple choice",
+      "judge": "True or false",
+      "fill": "Fill in the blank"
+    },
+    "progress": "Question {{number}} of {{total}}",
+    "previous": "Previous",
+    "next": "Next",
+    "unanswered_zero": "All answered",
+    "unanswered_one": "{{count}} unanswered",
+    "unanswered_other": "{{count}} unanswered",
+    "judgeLabel": "True or false",
+    "singleLabel": "Pick one",
+    "multiLabel": "Pick all that apply",
+    "multiHint": "Multiple choice: pick every correct option.",
+    "blank": "Blank {{number}}",
+    "points": "points",
+    "tally": "{{correct}} right · {{partial}} partly right · {{wrong}} wrong · {{blank}} unanswered",
+    "used": "Time used",
+    "higher": "{{count}} points up on last time",
+    "lower": "{{count}} points down on last time",
+    "same": "Same as last time",
+    "filed_one": "{{count}} wrong or partly right question went into the mistake book.",
+    "filed_other": "{{count}} wrong or partly right questions went into the mistake book.",
+    "lostMost": "Most points lost on: {{names}}",
+    "lostItem": "{{name}} ({{count}})",
+    "done": "Done",
+    "again": "Take another",
+    "reviewTitle": "Question by question",
+    "outcome": {
+      "correct": "Right",
+      "partial": "Partly right",
+      "wrong": "Wrong",
+      "blank": "Unanswered"
+    },
+    "yourAnswer": "Your answer",
+    "rightAnswer": "Answer",
+    "explanation": "Why",
+    "timeSpent": "Time",
+    "jumpTo": "Watch the source at {{time}}",
+    "historyTitle": "Past scores",
+    "historyCorrect": "{{correct}}/{{total}} right"
+  },
+  "diagram": {
+    "kind": {
+      "flow": "Flowchart",
+      "timeline": "Timeline",
+      "tree": "Hierarchy",
+      "compare": "Comparison",
+      "sequence": "Exchange diagram"
+    },
+    "drawing": "Drawing a diagram…",
+    "invalid": "This diagram isn't in a shape we can draw, so here's the source.",
+    "editHint": "Click the diagram to edit its source"
   }
 }

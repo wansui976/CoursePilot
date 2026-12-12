@@ -53,7 +53,7 @@ impl WebDav {
             root.push_str(&encode_segment(part));
         }
         root.push('/');
-        let http = reqwest::Client::builder()
+        let http = crate::net_proxy::client_builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .build()

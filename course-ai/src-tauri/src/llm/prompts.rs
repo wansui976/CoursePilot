@@ -43,6 +43,7 @@ pub const EDITABLE_PROMPTS: &[&str] = &[
     "quiz_apply",
     "quiz_correct",
     "quiz_contrast",
+    "quiz_reason",
 ];
 
 /// 从设置表的 JSON 里取某个任务的自定义提示词。空串与损坏的值都当没改。
@@ -171,6 +172,7 @@ pub fn default_prompt(id: &str) -> Option<String> {
         "quiz_apply" => Some(quiz_prompt("apply")),
         "quiz_correct" => Some(quiz_prompt("correct")),
         "quiz_contrast" => Some(quiz_prompt("contrast")),
+        "quiz_reason" => Some(quiz_prompt("reason")),
         _ => None,
     }
 }
@@ -305,6 +307,16 @@ fn quiz_style_rules(style: &str) -> &'static str {
         "contrast" => "风格：易混辨析。出 5-7 道题，题型用 single / multi / judge / fill。\
                        fill 用于辨析术语、条件或方法的关键差异；每道题围绕课上一组容易混淆的概念、条件或方法，问在具体情形下该用哪个、两者差在哪；\
                        干扰项就是它的「近亲」。",
+        "reason" => "风格：考理解。出 5-7 道题，题型用 single / multi / judge，可以有 1-2 道 short；不出 fill。\
+                     每道题只考一种推理，写在 skill 字段里（照抄英文词）：\
+                     compare（比较：两种概念或方法放进同一个具体情形，差在哪、哪个更合适、为什么）、\
+                     counterfactual（反事实：去掉或改掉课上讲的某个条件、假设或步骤，结果会怎么变）、\
+                     diagnose（诊断：给一个出了问题的结果或现象，最可能是哪一步、哪个条件出了错）、\
+                     predict（预测：给一个课上没讲过的新情形，按课上的原理会发生什么）、\
+                     gap（找证据缺口：给一段结论和推理，还缺哪个条件或证据才成立，或哪一步推不出来）。\
+                     五种尽量都覆盖，同一种不超过两题；讲稿撑不起的那种就跳过，不要硬凑。\
+                     题干只给情形，不点明该用哪条原理；判断依据必须是课上讲过的原理，靠背老师原话答不出来。\
+                     ref_ms 指向讲这条原理的那一行，explanation 写清从哪条原理、怎么推到答案。",
         // recall：记忆巩固
         _ => "风格：记忆巩固。出 5-8 道题，题型用 single / multi / judge / fill，覆盖不同章节，\
               fill 用于考查关键术语、公式和结论；考定义、结论、条件和步骤的准确理解；题干尽量给具体情境，问该怎么判断或怎么处理。",
@@ -341,36 +353,75 @@ pub fn quiz_request(
     )
 }
 
-/// 给改错 / 简答题判分。`excerpt` 是题目依据附近的讲稿（可为空）。
-pub fn quiz_grade_request(
-    model: &str,
-    kind: &str,
-    question: &str,
-    reference: &str,
-    key_points: &[String],
-    explanation: &str,
-    excerpt: &str,
-    answer: &str,
-) -> ChatRequest {
-    let task = if kind == "correct" {
+/// 一道改错 / 简答题的判分材料。
+pub struct QuizGradeInput<'a> {
+    /// correct / short
+    pub kind: &'a str,
+    pub question: &'a str,
+    pub reference: &'a str,
+    pub key_points: &'a [String],
+    pub explanation: &'a str,
+    /// 题目依据附近的讲稿（可为空）。
+    pub excerpt: &'a str,
+    /// 打的字。交了照片时是补充的一句说明，可为空。
+    pub answer: &'a str,
+    /// 拍的手写解答（data URL）。
+    pub photo: Option<&'a str>,
+}
+
+/// 给改错 / 简答题判分。交了照片时先认字再判，认不出来回 `unreadable`。
+pub fn quiz_grade_request(model: &str, input: &QuizGradeInput) -> ChatRequest {
+    let task = if input.kind == "correct" {
         "这是一道找错改错题：学生要指出题干里那处错误，并给出正确说法。没指出真正的错处就是 wrong；\
          指出了错处但改得不对或不完整是 partial。"
     } else {
         "这是一道简答题：按判分要点看学生答到了几条。全答到是 correct，答到一部分是 partial，没答到或说错是 wrong。"
     };
-    let points = if key_points.is_empty() {
+    let points = if input.key_points.is_empty() {
         "（无，按参考答案判）".to_string()
     } else {
-        key_points
+        input
+            .key_points
             .iter()
             .map(|p| format!("- {p}"))
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let excerpt = if excerpt.trim().is_empty() {
+    let excerpt = if input.excerpt.trim().is_empty() {
         String::new()
     } else {
-        format!("\n\n课程原文（判分以此为准）：\n{excerpt}")
+        format!("\n\n课程原文（判分以此为准）：\n{}", input.excerpt)
+    };
+    let material = format!(
+        "{task}\n\n题目：{}\n参考答案：{}\n判分要点：\n{points}\n解析：{}{excerpt}",
+        input.question, input.reference, input.explanation
+    );
+    let message = match input.photo {
+        None => ChatMessage::user(format!(
+            "{material}\n\n学生的回答：{}\n\n\
+             输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\",\"feedback\":\"一两句：对在哪、错在哪\",\"missed\":[\"没答到或答错的要点\"]}}。\
+             feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。",
+            input.answer
+        )),
+        Some(photo) => {
+            let note = if input.answer.trim().is_empty() {
+                String::new()
+            } else {
+                format!("，另外补了一句：{}", input.answer.trim())
+            };
+            ChatMessage::user_with_images(
+                format!(
+                    "{material}\n\n学生的解答写在纸上，拍了照片（见图）{note}。\
+                     先逐行认出写的内容（划掉的不算作答），认不出的字别猜；再按认出来的判分，\
+                     字迹、版式、步骤的写法不扣分，只看意思和推导对不对。\
+                     图里不是这道题的解答，或者大半认不出来时，verdict 写 \"unreadable\"，feedback 说清哪里看不清。\n\n\
+                     输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\"|\"unreadable\",\"feedback\":\"一两句：对在哪、错在哪\",\
+                     \"missed\":[\"没答到或答错的要点\"],\"read\":\"从照片认出的解答，照抄，公式写成 $…$，分行用 \\n\"}}。\
+                     feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。"
+                ),
+                vec![photo.to_string()],
+            )
+        }
     };
     ChatRequest {
         model: model.to_string(),
@@ -378,11 +429,7 @@ pub fn quiz_grade_request(
             "你是阅卷老师。只依据题目、参考答案和课程原文判分；意思对就算对，不抠字眼和措辞。只输出 JSON，不要代码围栏。".into(),
         ),
         cacheable_context: None,
-        messages: vec![ChatMessage::user(format!(
-            "{task}\n\n题目：{question}\n参考答案：{reference}\n判分要点：\n{points}\n解析：{explanation}{excerpt}\n\n学生的回答：{answer}\n\n\
-             输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\",\"feedback\":\"一两句：对在哪、错在哪\",\"missed\":[\"没答到或答错的要点\"]}}。\
-             feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。"
-        ))],
+        messages: vec![message],
         temperature: 0.0,
         tools: Vec::new(),
         label: "quiz_grade",
@@ -503,6 +550,32 @@ pub fn query_expansion_request(model: &str, query: &str) -> ChatRequest {
         temperature: 0.3,
         tools: Vec::new(),
         label: "query_expansion",
+    }
+}
+
+/// 按意思重新断句：模型只回每行末尾的几个字，程序在原文里找到再断（字不改，回得也少）。
+pub fn transcript_resegment_request(model: &str, text: &str) -> ChatRequest {
+    ChatRequest {
+        model: model.to_string(),
+        system: Some(
+            "你是课程文稿断句助手。只输出 JSON，不要任何解释、标题或代码围栏。\
+             输入是一段讲课的识别文字，原来是按停顿或画面分行的，常在半句话中间断开，或者一行太长。\
+             请按意思重新分行：每行是一句完整的话或一个完整的分句，\
+             不在词语、术语、人名、数字、公式中间断开；\
+             一行最好不超过 25 个字（英文约 15 个词），长句在逗号、连词等自然停顿处再分，\
+             但不要切出只有两三个字的碎行。不改字、不加标点、不删内容。\
+             输出 {\"ends\":[\"…\",\"…\"]}：按顺序给出每一行末尾的 6 到 10 个字\
+             （英文给最后 3 到 6 个词），必须和原文一字不差（原文里有标点就照抄），\
+             程序靠它们在原文里找断开的位置；最后一行不用给。"
+                .into(),
+        ),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(format!(
+            "按意思重新分行下面这段文字，只回 ends：\n{text}"
+        ))],
+        temperature: 0.1,
+        tools: Vec::new(),
+        label: "resegment",
     }
 }
 
@@ -824,5 +897,21 @@ mod tests {
                 "correction prompt should mention {required}"
             );
         }
+    }
+
+    #[test]
+    fn reason_style_asks_for_one_tagged_reasoning_skill_per_question() {
+        let req = quiz_request("m", "t", "reason", "", None);
+        let user = &req.messages[0].content;
+        for skill in crate::pipeline::ai::QUIZ_SKILLS {
+            assert!(user.contains(skill), "提示词里要列出 {skill}");
+        }
+        assert!(user.contains("不出 fill"));
+        assert!(default_prompt("quiz_reason").is_some());
+        assert!(EDITABLE_PROMPTS.contains(&"quiz_reason"));
+        // 别的风格不要求 skill：老提示词一个字都不变。
+        assert!(!quiz_request("m", "t", "apply", "", None).messages[0]
+            .content
+            .contains("skill"));
     }
 }

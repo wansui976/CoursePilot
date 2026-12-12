@@ -962,7 +962,8 @@ export const scenes = [
   },
   {
     // 文稿页：工具条（跟随 / 翻译 / 搜索 / 导入字幕 / 导出）各种宽度下放不放得下；
-    // 再打开「导入字幕」：桌面是个小菜单（导入字幕文件 / 从画面读字幕），手机直接是替换确认框。
+    // 再打开「导入字幕」小菜单（导入字幕文件 / 从画面读字幕（只有桌面）/ 按意思重新断句）
+    // 和「按意思重新断句」的确认框。
     name: "transcript",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -976,13 +977,11 @@ export const scenes = [
       await shot("export-menu");
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "导入字幕" }).first().click();
-      const menuItem = page.getByRole("menuitem", { name: "从画面读字幕" });
-      if (await menuItem.isVisible().catch(() => false)) {
-        await shot("import-menu");
-        await menuItem.click();
-      }
+      await page.getByRole("menuitem", { name: "按意思重新断句" }).waitFor();
+      await shot("import-menu");
+      await page.getByRole("menuitem", { name: "按意思重新断句" }).click();
       await page.getByRole("dialog").waitFor();
-      await shot("import-confirm");
+      await shot("resegment-confirm");
       await page.keyboard.press("Escape");
     },
   },
@@ -1120,6 +1119,167 @@ export const scenes = [
     },
   },
   {
+    // 示意图块：助手回答里五种图各一张（流程带回线、对比、时间线、层级、几方来回）；笔记里存进来的那张，再点进去露出源码。
+    name: "assistant-diagram",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
+        if (await sidebarShell(page)) {
+          await page.getByRole("button", { name: "切换 AI 助手" }).click();
+        } else {
+          await page.getByRole("button", { name: "打开 AI 助手" }).click();
+        }
+      }
+      const asks = [
+        ["流程", "flow", "画一下训练的流程"],
+        ["对比", "compare", "对比一下三种梯度下降"],
+        ["顺序", "timeline", "这一讲按什么顺序讲的"],
+        ["分类", "tree", "优化方法怎么分类"],
+        ["来回", "sequence", "数据、模型、优化器怎么来回"],
+      ];
+      for (const [, kind, question] of asks) {
+        await page.getByLabel("对 AI 助手说").fill(question);
+        await page.getByLabel("发送").click();
+        const figure = page.locator(`.ca-diagram[data-kind="${kind}"]`).last();
+        await figure.waitFor({ timeout: 4000 });
+        await page.waitForTimeout(300);
+        await figure.scrollIntoViewIfNeeded();
+        await shot(kind);
+      }
+      // 助手开着会被记住，手机上重新载入后抽屉挡住课程按钮：载入前把「开着」的记录清掉。
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-note-diagram", "1");
+        localStorage.setItem("assistant_open", "0");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const note = page.locator(".ca-note-diagram").first();
+      await note.waitFor({ timeout: 5000 });
+      await note.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot("note");
+      await note.locator(".ca-note-diagram-preview").click();
+      await page.waitForTimeout(300);
+      await note.scrollIntoViewIfNeeded();
+      await shot("note-editing");
+    },
+  },
+  {
+    // 笔记互链：笔记下面「提到这一讲的笔记」；打 [[ 弹出候选；点 [[知识点]] 到知识点页，展开处「笔记里提到它」。
+    name: "note-links",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-note-links", "1");
+        localStorage.setItem("assistant_open", "0");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const backlinks = page.locator(".ca-note-backlinks");
+      await backlinks.waitFor({ timeout: 5000 });
+      // 笔记装好后 2.5 秒内钉住恢复的滚动位置（不是用户滚的会被拉回），等它放手再滚。
+      await page.waitForTimeout(2700);
+      await backlinks.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("backlinks");
+      const para = page.locator(".tiptap-notes p", { hasText: "正则化怎么调学习率" });
+      await para.scrollIntoViewIfNeeded();
+      // 点在段首（右边可能压着助手浮球），再挪到全文末尾（就是这一段的末尾）。
+      await para.click({ position: { x: 8, y: 8 } });
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type("还有 [[正则");
+      await page.locator(".ca-suggest-option").first().waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("picker");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+      await shot("inserted");
+      await page.locator(".tiptap-notes .ca-note-link", { hasText: "学习率衰减" }).click();
+      const section = page.locator(".ca-concept-backlinks");
+      await section.waitFor({ timeout: 5000 });
+      await section.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot("concept");
+    },
+  },
+  {
+    // 笔记编辑器：空行打 / 出命令菜单；/公式 打开公式编辑；「更多」里的查找替换、Markdown 源码。
+    name: "note-editor",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      // 点在「太小：收敛很慢」这行右边的空白处：光标落到行尾（无头浏览器里 End 键不动光标）。
+      const item = page.locator(".tiptap-notes li", { hasText: "太小：收敛很慢" });
+      await item.waitFor({ timeout: 5000 });
+      // 笔记装好后 2.5 秒内钉住恢复的滚动位置，等它放手。
+      await page.waitForTimeout(2700);
+      // 光标真落进这一行再往下走（偶尔点下去时排版还在动，光标落到别处）。
+      const caretInItem = () =>
+        page.evaluate(() => (getSelection()?.anchorNode?.textContent ?? "").includes("太小：收敛很慢"));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await item.scrollIntoViewIfNeeded();
+        const box = await item.boundingBox();
+        await item.click({ position: { x: box.width - 6, y: box.height / 2 } });
+        await page.waitForTimeout(300);
+        if (await caretInItem()) break;
+      }
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("/");
+      await page.locator(".ca-suggest-option").first().waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("slash");
+      await page.keyboard.type("gs");
+      await page.waitForTimeout(200);
+      await page.keyboard.press("Enter");
+      const math = page.locator(".ca-math-editor textarea");
+      await math.waitFor({ timeout: 4000 });
+      await math.fill("\\theta \\leftarrow \\theta - \\eta \\nabla_\\theta L");
+      await page.waitForTimeout(200);
+      await shot("math");
+      await math.press("Enter");
+      await page.waitForTimeout(200);
+      const more = page.getByRole("button", { name: "更多格式" });
+      await more.click();
+      await page.getByRole("menuitem", { name: "查找和替换" }).click();
+      await page.getByRole("searchbox", { name: "查找" }).fill("学习率");
+      await page.getByRole("button", { name: "显示 / 收起替换" }).click();
+      await page.getByRole("textbox", { name: "替换为" }).fill("步长");
+      await page.waitForTimeout(300);
+      await shot("find");
+      await page.getByRole("button", { name: "关闭（Esc）" }).click();
+      await more.click();
+      await page.getByRole("menuitem", { name: "Markdown 源码" }).click();
+      await page.locator(".ca-notes-source").waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("source");
+    },
+  },
+  {
+    // 重新生成笔记前的对话框：替换提示 + 这次的要求（自己写一句、再点一个常用要求接上）。
+    name: "note-regenerate",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".tiptap-notes li").first().waitFor({ timeout: 5000 });
+      await page.locator(".ca-notes-bar").getByRole("button", { name: "重新生成" }).click();
+      const dialog = page.getByRole("dialog", { name: "重新生成笔记" });
+      await dialog.waitFor({ timeout: 4000 });
+      await dialog.getByRole("textbox").fill("每个公式写一句什么时候用");
+      await dialog.getByRole("button", { name: "补上易错点" }).click();
+      await page.waitForTimeout(350);
+      await shot();
+    },
+  },
+  {
     // 助手技能：空状态露出技能、「/」菜单、挂在输入框上的技能、按技能回答；设置里的技能列表。
     name: "assistant-skills",
     devices: ALL,
@@ -1220,10 +1380,48 @@ export const scenes = [
       await page.getByRole("button", { name: "知识点" }).click();
       await shot();
       await page.getByRole("button", { name: /梯度下降/ }).first().click();
+      // 展开处最上面一行写合并进来的别名「也叫：…」。
+      await page.getByText(/^也叫：/).first().scrollIntoViewIfNeeded();
       await shot("open");
       // 展开的知识点下面的「掌握依据」：复述、复习卡、错题。
       await page.getByText("掌握依据").first().scrollIntoViewIfNeeded();
       await shot("evidence");
+      // 按先后排：行首序号，第三行写先要懂什么。
+      await page.getByRole("button", { name: "按先后" }).click();
+      await page.getByRole("group", { name: "知识点排法" }).scrollIntoViewIfNeeded();
+      await shot("route");
+      // 展开学习率衰减：「先要懂 / 学完能接着学」和该先补的前置。
+      await page.getByRole("button", { name: /学习率衰减/ }).first().click();
+      await page.getByText(/^先补「/).first().scrollIntoViewIfNeeded();
+      await shot("prereq");
+    },
+  },
+  {
+    // 模拟考：选题数（下面是历次成绩）→ 答卷（不判对错）→ 交卷后的分数和逐题对照。
+    name: "mock-exam",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("button", { name: "模拟考" }).first().click();
+      await page.getByText("历次成绩").waitFor();
+      await shot();
+      await page.getByRole("button", { name: "开始考试" }).click();
+      await page.getByRole("button", { name: /学习率过大/ }).click();
+      await shot("sheet");
+      await page.getByRole("button", { name: "第 3 题" }).click();
+      await page.getByRole("button", { name: /把学习率调小/ }).click();
+      await page.getByRole("button", { name: /使用学习率衰减/ }).click();
+      await page.getByRole("button", { name: "第 5 题" }).click();
+      await page.getByRole("button", { name: "正确" }).click();
+      await page.getByRole("button", { name: "交卷" }).click();
+      await page.getByRole("alertdialog").waitFor();
+      await shot("confirm");
+      await page.getByRole("alertdialog").getByRole("button", { name: "交卷" }).click();
+      await page.getByText("逐题对照").waitFor();
+      await shot("result");
+      await page.getByText("逐题对照").scrollIntoViewIfNeeded();
+      await shot("review");
     },
   },
   {
@@ -1346,6 +1544,24 @@ export const scenes = [
         }
       });
       await shot("bottom");
+    },
+  },
+  {
+    // 设置 → 网络：自定义代理（地址、存过的密码、国内站点直连、另外直连的地址），再点「试一下」看四行结果。
+    name: "settings-network",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "网络" }).first().click();
+      await page.getByRole("textbox", { name: "代理地址" }).waitFor();
+      await shot();
+      const test = page.getByRole("button", { name: "试一下" });
+      await test.scrollIntoViewIfNeeded();
+      await test.click();
+      const results = page.getByRole("list", { name: "试连结果" });
+      await results.waitFor();
+      await results.scrollIntoViewIfNeeded();
+      await shot("tested");
     },
   },
   {
@@ -1481,6 +1697,12 @@ export const scenes = [
     run: async ({ page, shot }) => {
       await nav(page, "学习面板", "学习");
       await shot();
+      // 「把握和实际」：练习里标的三档把握各答对几成。
+      const calibration = page.getByRole("heading", { name: "把握和实际" });
+      if (await calibration.count()) {
+        await calibration.scrollIntoViewIfNeeded();
+        await shot("calibration");
+      }
       // 热力图在页面下方：滚过去再拍一张（触屏上格子放大，看排得下几周）。
       const heatmap = page.getByRole("group", { name: /学习热力图|热力图/ }).first();
       if (await heatmap.count()) {
@@ -1489,6 +1711,24 @@ export const scenes = [
       }
       // 学习面板一屏放不下：往下逐屏截，看完整页。
       await scrollShots(page, shot);
+    },
+  },
+  {
+    // 考试倒数「导出到日历」：两项开关（考试日和复习安排、每天要复习的卡），底下写会加进几条。
+    name: "calendar-export",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "导出到日历" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByText(/会加进/).waitFor();
+      await shot();
+      // 手机上是系统分享面板（拍不到）；桌面上选好位置后对话框里写导出到哪了。
+      if (await page.evaluate(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))) return;
+      await page.evaluate(() => localStorage.setItem("__shot-save", "/Users/me/Desktop/CoursePilot 学习日程.ics"));
+      await page.getByRole("dialog").getByRole("button", { name: "导出" }).click();
+      await page.getByText(/已导出/).waitFor();
+      await shot("done");
     },
   },
   {
@@ -1949,6 +2189,8 @@ export const scenes = [
       await openVideo(page);
       await page.getByRole("tab", { name: /更多/ }).click();
       await page.getByText(/损失曲线前几轮/).waitFor({ timeout: 5000 });
+      // 答前标把握：标「不太确定」再作答，答错的题收进错题本。
+      await page.locator("article").first().getByRole("button", { name: "不太确定" }).click();
       await shot();
       await page.getByRole("button", { name: /数据量太少/ }).click();
       await shot("answered");
@@ -1968,6 +2210,70 @@ export const scenes = [
       await page.getByRole("button", { name: "再出一套" }).click();
       await page.getByRole("dialog").waitFor();
       await shot("new-set");
+    },
+  },
+  {
+    // 拍手写解答交卷：简答题附一张纸上写的解答照片，交给能看图的模型判，写出从照片认出的字。
+    name: "quiz-photo",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-quiz", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      const question = page.locator("article").filter({ hasText: "之」字形" });
+      await question.waitFor({ timeout: 5000 });
+      // 一张拍歪了一点的作业纸：几行手写、一个椭圆和之字形箭头。
+      const dataUrl = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1200;
+        canvas.height = 860;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#d9d4c7";
+        ctx.fillRect(0, 0, 1200, 860);
+        ctx.translate(600, 430);
+        ctx.rotate(-0.025);
+        ctx.translate(-600, -430);
+        ctx.fillStyle = "#f7f4ec";
+        ctx.fillRect(40, 30, 1120, 800);
+        ctx.strokeStyle = "rgba(90, 120, 170, 0.25)";
+        ctx.lineWidth = 2;
+        for (let y = 110; y < 820; y += 70) {
+          ctx.beginPath();
+          ctx.moveTo(40, y);
+          ctx.lineTo(1160, y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#1f2a44";
+        ctx.font = "44px 'LXGW WenKai', 'Kaiti SC', 'STKaiti', serif";
+        ["特征尺度差很大 → 等高线是细长的椭圆", "梯度 ⊥ 等高线，不指向最低点", "所以一步步走成「之」字形"].forEach((line, i) =>
+          ctx.fillText(line, 90 + i * 6, 96 + i * 70),
+        );
+        ctx.strokeStyle = "#1f2a44";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(600, 560, 400, 120, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(600, 560, 220, 60, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        [[250, 520], [330, 610], [420, 515], [500, 600], [570, 540], [600, 560]].forEach(([x, y], i) =>
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
+        );
+        ctx.stroke();
+        return canvas.toDataURL("image/jpeg", 0.9);
+      });
+      const photo = question.getByTestId("quiz-photo-input");
+      await question.getByRole("button", { name: /拍解答|附照片/ }).scrollIntoViewIfNeeded();
+      await photo.setInputFiles({ name: "解答.jpg", mimeType: "image/jpeg", buffer: Buffer.from(dataUrl.split(",")[1], "base64") });
+      await question.getByRole("img", { name: "你交的解答照片" }).waitFor();
+      await question.getByRole("button", { name: "提交批改" }).scrollIntoViewIfNeeded();
+      await shot();
+      await question.getByRole("button", { name: "提交批改" }).click();
+      await question.getByText("从照片认出的").waitFor({ timeout: 3000 });
+      await question.getByText("从照片认出的").scrollIntoViewIfNeeded();
+      await shot("graded");
     },
   },
   {

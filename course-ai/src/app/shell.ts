@@ -60,6 +60,8 @@ export interface Shell {
   resumeStudy: (courseId: string, videoId: string, positionSec: number) => void;
   reviewJump: (card: DueCard) => void;
   conceptJump: (videoId: string, startMs: number, navigationState?: ConceptNavigationState) => void;
+  /** 打开课程知识页，展开某个知识点并滚过去（笔记里的 [[知识点]]）。 */
+  openConcept: (courseId: string, conceptId: string, conceptName: string) => void;
   closeConcepts: () => void;
   returnToKnowledge: () => void;
   returnFromVideo: () => void;

@@ -295,7 +295,7 @@ export function installMockIpc({ theme, safeArea }) {
     generated_at: now - 2 * DAY, covered_videos: 6, total_videos: 9, stale: false,
     groups: [
       { title: "优化基础", summary: "如何让损失函数变小。", concepts: [
-        { id: "k1", name: "梯度下降", summary: "沿负梯度方向迭代更新参数。", explanation: "把损失看成地形，梯度告诉你哪边最陡；每一步朝下坡走一小段。", occurrences: [occ("v3", "03 梯度下降的直觉.mp4", 3, "梯度指向函数值增长最快的方向，所以要沿着负梯度走。"), occ("v7", "07 反向传播推导.mp4", 12, "反向传播只是高效地算出了这个梯度。")] },
+        { id: "k1", name: "梯度下降", summary: "沿负梯度方向迭代更新参数。", explanation: "把损失看成地形，梯度告诉你哪边最陡；每一步朝下坡走一小段。", aliases: ["GD", "最速下降法"], occurrences: [occ("v3", "03 梯度下降的直觉.mp4", 3, "梯度指向函数值增长最快的方向，所以要沿着负梯度走。"), occ("v7", "07 反向传播推导.mp4", 12, "反向传播只是高效地算出了这个梯度。")] },
         { id: "k2", name: "学习率衰减", summary: "训练后期逐步减小步长。", explanation: null, occurrences: [occ("v3", "03 梯度下降的直觉.mp4", 8, "这就是为什么实践中常用学习率衰减。")] },
       ] },
       { title: "模型与泛化", summary: "模型复杂度与泛化能力的取舍。", concepts: [
@@ -303,6 +303,8 @@ export function installMockIpc({ theme, safeArea }) {
         { id: "k4", name: "正则化", summary: "给参数加惩罚以抑制过拟合。", explanation: null, occurrences: [occ("v5", "05 过拟合、正则化与偏差方差.mp4", 15, "L2 正则让权重倾向于变小。")] },
       ] },
     ],
+    // 学习先后：学习率衰减要先懂梯度下降（它还有一道错题没赢回来），正则化要先懂偏差-方差。
+    route: { ranked_at: now - 2 * DAY, edges: [["k2", "k1"], ["k4", "k3"]], order: ["k1", "k3", "k2", "k4"] },
   };
   const preview = [60_000, 6 * 3_600_000, 2 * DAY, 5 * DAY];
   const dueCards = [
@@ -451,7 +453,18 @@ export function installMockIpc({ theme, safeArea }) {
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
       const wantsSteps = query.includes("推导");
-      const answer = skill
+      // 示意图：问「流程 / 对比 / 顺序 / 分类 / 来回」各画一种。
+      const diagramAnswers = {
+        流程: "一轮训练就是前向、反向、更新三步，没收敛就回到前向再来一遍 [02:15]。\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```\n\n学习率决定每次更新迈多大一步 [06:30]。",
+        对比: "三种只差在每一步用多少样本算梯度 [12:00]。\n\n```diagram\n{\"kind\": \"compare\", \"title\": \"三种梯度下降\", \"columns\": [\"批量\", \"随机\", \"小批量\"], \"rows\": [{\"label\": \"每步用的样本\", \"cells\": [\"全部\", \"一个\", \"几十到几百个\"]}, {\"label\": \"每步的开销\", \"cells\": [\"大\", \"很小\", \"适中\"]}, {\"label\": \"损失曲线\", \"cells\": [\"平滑\", \"抖得厉害\", \"略有抖动\"]}]}\n```\n\n实践里几乎都用小批量。",
+        顺序: "这一讲按这个顺序展开：\n\n```diagram\n{\"kind\": \"timeline\", \"title\": \"这一讲的顺序\", \"items\": [{\"when\": \"02:15\", \"label\": \"核心思想\", \"note\": \"沿负梯度方向一步步走\"}, {\"when\": \"06:30\", \"label\": \"学习率太大\", \"note\": \"在谷底两侧来回震荡\"}, {\"when\": \"09:45\", \"label\": \"学习率衰减\"}, {\"when\": \"12:00\", \"label\": \"三种变体\"}]}\n```",
+        分类: "课上提到的优化方法可以这样归类：\n\n```diagram\n{\"kind\": \"tree\", \"title\": \"优化方法\", \"root\": {\"label\": \"优化方法\", \"children\": [{\"label\": \"一阶方法\", \"children\": [{\"label\": \"梯度下降\", \"children\": [{\"label\": \"批量\"}, {\"label\": \"随机\"}, {\"label\": \"小批量\"}]}, {\"label\": \"动量法\"}]}, {\"label\": \"自适应学习率\", \"children\": [{\"label\": \"AdaGrad\"}, {\"label\": \"Adam\"}]}]}}\n```",
+        来回: "一次更新里三方是这样来回的：\n\n```diagram\n{\"kind\": \"sequence\", \"title\": \"一次参数更新\", \"actors\": [\"数据\", \"模型\", \"优化器\"], \"steps\": [{\"from\": \"数据\", \"to\": \"模型\", \"label\": \"送进一批样本\"}, {\"from\": \"模型\", \"to\": \"模型\", \"label\": \"算损失\"}, {\"from\": \"模型\", \"to\": \"优化器\", \"label\": \"交出梯度\"}, {\"from\": \"优化器\", \"to\": \"模型\", \"label\": \"按学习率改参数\"}]}\n```",
+      };
+      const diagramKey = Object.keys(diagramAnswers).find((key) => query.includes(key));
+      const answer = diagramKey
+        ? diagramAnswers[diagramKey]
+        : skill
         ? "先打个比方：你蒙着眼下山，只能用脚探一探哪边更陡，然后朝那边迈一小步——这就是**梯度下降**。[03:00]\n\n准确地说：每一步把参数往负梯度方向挪一点，挪多远由学习率决定。\n\n最容易误解的一点：梯度指向的是**上坡**最陡的方向，所以要取负号往下走。"
         : guided
         ? query.includes("远")
@@ -562,9 +575,61 @@ export function installMockIpc({ theme, safeArea }) {
         last_reviewed: now - 2 * 86_400_000,
         open_mistakes: 1,
         feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
+        guessed_right: 1,
+        sure_wrong: 1,
       },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null },
+      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
+    ],
+    // 练习作答：答错、对一部分、猜对的收进错题本。
+    cmd_record_quiz_answer: ({ outcome, confidence }) => ({
+      mistake: outcome !== "correct" || confidence === "guess",
+    }),
+    // 学习面板「把握和实际」。
+    // 模拟考：一套六题的卷子（单选、多选、判断、填空），两次历史成绩。
+    cmd_draw_mock_exam: () => {
+      const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
+        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null,
+        question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
+      });
+      const gd = ["k1", "梯度下降"];
+      const decay = ["k2", "学习率衰减"];
+      const reg = ["k4", "正则化"];
+      return {
+        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000,
+        questions: [
+          q({ type: "single", stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因是：", options: ["数据量太少", "学习率过大，在谷底两侧来回越过", "模型太简单", "迭代轮数不够"], answer: "学习率过大，在谷底两侧来回越过", explanation: "07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430_000 }, gd),
+          q({ type: "single", stem: "L2 正则化会让权重怎样变化？", options: ["倾向于变小", "倾向于变大", "变成稀疏的 0", "不受影响"], answer: "倾向于变小", explanation: "15:00 L2 正则让权重倾向于变小。", ref_ms: 900_000 }, reg, "05 过拟合、正则化与偏差方差.mp4", "v5"),
+          q({ type: "multi", stem: "下面哪些做法能缓解训练时的震荡？", options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"], answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"], explanation: "08:20 学习率与批量的讨论。", ref_ms: 500_000 }, decay),
+          q({ type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, ref_ms: 180_000 }, gd),
+          q({ type: "judge", stem: "学习率衰减是在训练前期逐步减小步长。", answer: false, explanation: "08:00 是训练后期逐步减小。", ref_ms: 480_000 }, decay),
+          q({ type: "fill", stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。", answer: "η / eta / α | 学习率 / 步长", explanation: "03:00 更新公式。", ref_ms: 180_000 }, gd),
+        ],
+      };
+    },
+    cmd_submit_mock_exam: ({ startedAt, timeLimitMs, answers }) => {
+      const count = (outcome) => answers.filter((a) => a.outcome === outcome).length;
+      const total = answers.length;
+      const correct = count("correct");
+      const partial = count("partial");
+      return {
+        summary: {
+          id: "m-new", name: null, started_at: startedAt, finished_at: startedAt + 4 * 60_000 + 12_000,
+          time_limit_ms: timeLimitMs, total, correct, partial, wrong: count("wrong"), blank: count("blank"),
+          score: Math.round(((correct + partial * 0.5) / total) * 100),
+        },
+        filed: count("wrong") + count("partial"),
+        previous_score: 70,
+      };
+    },
+    cmd_mock_exam_history: () => [
+      { id: "m2", name: "期中考试", started_at: now - 2 * DAY - 14 * 60_000, finished_at: now - 2 * DAY, time_limit_ms: 15 * 60_000, total: 10, correct: 7, partial: 0, wrong: 2, blank: 1, score: 70 },
+      { id: "m1", name: null, started_at: now - 6 * DAY - 22 * 60_000, finished_at: now - 6 * DAY, time_limit_ms: 25 * 60_000, total: 20, correct: 11, partial: 2, wrong: 6, blank: 1, score: 60 },
+    ],
+    cmd_quiz_calibration: () => [
+      { confidence: "sure", answered: 24, correct: 19, partial: 2 },
+      { confidence: "unsure", answered: 11, correct: 6, partial: 1 },
+      { confidence: "guess", answered: 7, correct: 2, partial: 0 },
     ],
     cmd_list_courses: () => {
       try {
@@ -704,6 +769,19 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     // —— 铅笔批注：设 __shot-pencil 时笔记页边有三条 ——
     cmd_note_annotations: () => (localStorage.getItem("__shot-pencil") === "1" ? pencilNotes : []),
+    // __shot-note-links：别的讲的笔记用 [[ ]] 链到这一讲 / 这个知识点。
+    cmd_note_backlinks: ({ kind }) =>
+      localStorage.getItem("__shot-note-links") !== "1"
+        ? []
+        : kind === "video"
+          ? [
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉.mp4 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
+              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉.mp4）。", mentions: 1, ms: null },
+            ]
+          : [
+              { video_id: "v3", video_title: "03 梯度下降的直觉.mp4", snippet: "学习率太大会在谷底两侧来回震荡，后期改用 学习率衰减 让步子越走越小。", mentions: 1, ms: 405_000 },
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…带正则的损失照样用 梯度下降 求，每一步多减一项 λw…", mentions: 3, ms: 1_385_000 },
+            ],
     cmd_annotate_notes: () => pencilNotes,
     cmd_erase_note_annotation: () => null,
     // —— 黑板封面：AI 判断的学科 / 关键术语 / 新学科的图 ——
@@ -750,6 +828,23 @@ export function installMockIpc({ theme, safeArea }) {
       uploadMedia: true,
       media: { uploading: { videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
     }),
+    // 设置 → 网络：自定义代理（带用户名、存过密码），试连三处：境外走代理、B 站直连、一处代理连不上。
+    cmd_network_proxy_get: () => ({
+      settings: { mode: "custom", url: "http://me@127.0.0.1:7890", domesticDirect: true, bypass: "corp.lan" },
+      hasPassword: true,
+      domestic: ["bilibili.com", "bilivideo.com", "hdslb.com", "chaoxing.com", "deepseek.com", "aliyuncs.com"],
+    }),
+    cmd_network_proxy_save: (args) => ({
+      settings: args?.settings,
+      hasPassword: true,
+      domestic: ["bilibili.com", "bilivideo.com", "hdslb.com", "chaoxing.com", "deepseek.com", "aliyuncs.com"],
+    }),
+    cmd_network_proxy_test: () => [
+      { target: "overseas", name: "", host: "www.gstatic.com", direct: false, ok: true, ms: 231, status: 204, failure: null, detail: null },
+      { target: "bilibili", name: "", host: "api.bilibili.com", direct: true, ok: true, ms: 48, status: 200, failure: null, detail: null },
+      { target: "llm", name: "DeepSeek", host: "api.deepseek.com", direct: true, ok: true, ms: 62, status: 404, failure: null, detail: null },
+      { target: "llm", name: "Claude", host: "api.anthropic.com", direct: false, ok: false, ms: null, status: null, failure: "proxy", detail: "error sending request: proxy refused the connection" },
+    ],
     cmd_semantic_status: () => ({
       backend: "local",
       localSupported: true,
@@ -931,7 +1026,15 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,
     // __shot-long-notes：把笔记重复十遍，看分页记号。
-    cmd_get_notes: () => (localStorage.getItem("__shot-long-notes") === "1" ? longNotes : notes),
+    // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
+    cmd_get_notes: () =>
+      localStorage.getItem("__shot-long-notes") === "1"
+        ? longNotes
+        : localStorage.getItem("__shot-note-links") === "1"
+          ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
+        : localStorage.getItem("__shot-note-diagram") === "1"
+          ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
+          : notes,
     cmd_list_note_versions: () => [
       { id: "h:3", source: "history", edited_at: now - 25 * 60_000, captured_at: now - 20 * 60_000, content: notes.replace("> 一句话", "> 草稿：一句话") },
       { id: "h:2", source: "history", edited_at: now - 3 * 3_600_000, captured_at: now - 2 * 3_600_000, content: "# 梯度下降笔记\n\n## 核心思想\n\n沿负梯度方向迭代更新参数。[00:15]" },
@@ -948,13 +1051,13 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_capture_frame: ({ videoId, atMs }) => ({ id: 1, video_id: videoId, image_path: `/shots/${atMs}.jpg`, at_ms: atMs, created_at: now }),
     cmd_read_slide_image: ({ videoId }) => cover(videoId),
     cmd_capture_frame_image: ({ videoId }) => cover(videoId),
-    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、填空、改错、简答。
+    // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
             { type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, explanation: "讲稿：沿着负梯度的方向走一小步。", ref_ms: 180000 },
             {
-              type: "single", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "single", set_id: "s2", style: "reason", skill: "diagnose", set_at: now - 3_600_000,
               stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因和处理是：",
               options: ["数据量太少，应该先多收集数据", "学习率过大，在谷底两侧来回越过，应调小学习率", "模型太简单，应该加深网络", "迭代轮数不够，应该多训练几轮"],
               answer: "学习率过大，在谷底两侧来回越过，应调小学习率",
@@ -962,7 +1065,7 @@ export function installMockIpc({ theme, safeArea }) {
               explanation: "依据：07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430000,
             },
             {
-              type: "multi", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "multi", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "下面哪些做法能缓解上题的震荡？",
               options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"],
               answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"],
@@ -970,26 +1073,26 @@ export function installMockIpc({ theme, safeArea }) {
               explanation: "依据：08:20 学习率与批量的讨论。", ref_ms: 500000,
             },
             {
-              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "fill", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。",
               answer: "η / eta / α | 学习率 / 步长",
               explanation: "依据：03:00 更新公式。", ref_ms: 180000,
             },
             {
-              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "fill", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "学习率 η = 0.1、梯度为 4 时，参数这一步变化多少？____",
               answer: "0.4 / 2/5",
               explanation: "依据：03:00 步长 = 学习率 × 梯度。", ref_ms: 180000,
             },
             {
-              type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "correct", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "学习率越大，梯度下降收敛得越快。",
               answer: "学习率过大反而会震荡甚至发散；学习率太小才是收敛慢。",
               key_points: ["指出「越大越快」是错的", "说出过大会震荡或发散"],
               explanation: "依据：07:10。", ref_ms: 430000,
             },
             {
-              type: "short", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "short", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "为什么特征尺度差别很大时，梯度下降会走「之」字形？",
               answer: "各方向曲率差别大，等高线呈细长椭圆，梯度方向偏向陡的一侧，来回折返。",
               key_points: ["等高线细长", "梯度方向不指向最低点"], ref_ms: 610000,
@@ -997,7 +1100,15 @@ export function installMockIpc({ theme, safeArea }) {
           ])
         : null,
     cmd_get_quiz_course_rules: () => "多出需要计算的题；题干用中文",
-    cmd_grade_quiz_answer: () => ({ verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] }),
+    cmd_grade_quiz_answer: (args) =>
+      args?.photo
+        ? {
+            verdict: "partial",
+            feedback: "细长的椭圆等高线和「梯度不指向最低点」都说到了；还差一句为什么会来回折返。",
+            missed: ["梯度偏向陡的方向，每步越过谷底再折回来"],
+            read: "特征尺度差很大 → 等高线是细长的椭圆\n梯度 ⊥ 等高线，不指向最低点\n所以一步步走成「之」字形",
+          }
+        : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
     cmd_get_mindmap: () => mindmap,
     cmd_save_mindmap: () => null,
     // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。
@@ -1189,6 +1300,7 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, at_ms: now - 30_000, kind: "asr", video_id: "v7", request: "transcribe", response: "timeout", status: "error" },
     ],
     cmd_get_course_knowledge: ({ courseId }) => (courseId === "c1" ? knowledge : null),
+    cmd_rank_prerequisites: () => knowledge.route.edges.length,
     cmd_get_review_book: ({ courseId }) =>
       courseId === "c1"
         ? reviewBook
@@ -1230,6 +1342,14 @@ export function installMockIpc({ theme, safeArea }) {
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
     cmd_count_due: () => 12,
     cmd_card_box: () => [12, 5, 23, 41, 9],
+    // 日历导出：接下来两周每天到期几张（每三天空一天），按课程分。
+    cmd_review_forecast: (args) =>
+      (args?.boundaries ?? []).slice(1).map((_, i) =>
+        i % 3 === 2
+          ? { total: 0, courses: [] }
+          : { total: 12 - (i % 5) * 2, courses: [{ name: "机器学习导论", count: 8 - (i % 5) * 2 }, { name: "线性代数的本质", count: 4 }] },
+      ),
+    cmd_save_calendar_file: () => "/Users/me/Desktop/CoursePilot 学习日程.ics",
     cmd_srs_params_info: () => ({
       trained: true,
       trainedAt: now - 3 * 86_400_000,
@@ -1276,6 +1396,7 @@ export function installMockIpc({ theme, safeArea }) {
         return args.handler;
       }
       if (cmd === "plugin:dialog|open") return localStorage.getItem("__shot-folder");
+      if (cmd === "plugin:dialog|save") return localStorage.getItem("__shot-save");
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {
         const android = /Android/i.test(navigator.userAgent);

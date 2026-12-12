@@ -67,7 +67,7 @@ pub async fn run_aliyun_ocr(
     );
 
     let url = format!("https://{HOST}/?{}", canonical_query_string(&query));
-    let client = reqwest::Client::new();
+    let client = crate::net_proxy::client();
     let resp = client
         .post(&url)
         .header("Authorization", &authorization)

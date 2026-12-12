@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { screenInsets } from "@/lib/safeInsets";
 import { useTours, type TourId } from "@/stores/tours";
 
 /**
@@ -90,37 +91,6 @@ type Position = { left: number; top: number; placement: Placement; arrow: number
  * 气泡离「能用的屏幕」边缘的最小距离。横屏时刘海 / 灵动岛 / 挖孔占掉左右两侧，
  * 竖屏顶部是状态栏：只按 MARGIN 收 12px 会把关闭、下一步按钮送进挖孔底下。
  */
-let cachedInsets: { top: number; right: number; bottom: number; left: number } | null = null;
-
-function screenInsets() {
-  if (cachedInsets) return cachedInsets;
-  const zero = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (typeof document === "undefined" || !document.body) return zero;
-  // --safe-* 是 max(env(...), var(...))，custom property 的 computed value 还是没算过的
-  // token 串（parseFloat 只会得到 NaN）。借一个带内边距的临时元素让浏览器算成像素。
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:fixed;left:-9999px;top:-9999px;width:0;height:0;visibility:hidden;pointer-events:none;" +
-    "padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)";
-  document.body.appendChild(probe);
-  const style = getComputedStyle(probe);
-  cachedInsets = {
-    top: Number.parseFloat(style.paddingTop) || 0,
-    right: Number.parseFloat(style.paddingRight) || 0,
-    bottom: Number.parseFloat(style.paddingBottom) || 0,
-    left: Number.parseFloat(style.paddingLeft) || 0,
-  };
-  probe.remove();
-  return cachedInsets;
-}
-
-if (typeof window !== "undefined") {
-  // 转屏 / 横竖屏切换会改变刘海在哪一侧。
-  window.addEventListener("resize", () => {
-    cachedInsets = null;
-  });
-}
-
 function safeMargins() {
   const insets = screenInsets();
   return {

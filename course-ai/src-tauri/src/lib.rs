@@ -15,6 +15,7 @@ pub mod math;
 pub mod mcp_server;
 pub mod media_server;
 pub mod mobile_files;
+pub mod net_proxy;
 pub mod obsidian;
 #[cfg(test)]
 mod perf_bench;
@@ -23,6 +24,7 @@ pub mod quark;
 pub mod sidecar;
 pub mod storage;
 pub mod sync;
+pub mod text_spacing;
 mod usage_log;
 pub mod webdav_import;
 
@@ -43,6 +45,7 @@ use crate::commands::assistant_skills::{
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
 use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
+use crate::commands::calendar_export::{cmd_review_forecast, cmd_save_calendar_file};
 use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
@@ -52,6 +55,7 @@ use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_
 use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
+    cmd_rank_prerequisites,
 };
 use crate::commands::course_covers::{
     cmd_classify_course_cover, cmd_course_covers, cmd_set_course_cover_kind,
@@ -75,11 +79,18 @@ use crate::commands::lan_share::{
 };
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
+use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
+use crate::commands::network::{
+    cmd_network_proxy_get, cmd_network_proxy_save, cmd_network_proxy_test,
+};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
 use crate::commands::note_history::cmd_list_note_versions;
-use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
+use crate::commands::note_images::{
+    cmd_fetch_remote_image, cmd_read_note_image, cmd_save_note_image,
+};
+use crate::commands::note_links::cmd_note_backlinks;
 use crate::commands::notify::cmd_notify;
 use crate::commands::obsidian::{
     cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_status, cmd_obsidian_undo_edit,
@@ -89,6 +100,7 @@ use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
     cmd_online_study_save, cmd_online_study_search,
 };
+use crate::commands::quiz_answers::{cmd_quiz_calibration, cmd_record_quiz_answer};
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
@@ -150,7 +162,7 @@ use crate::commands::tools::{
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{
     cmd_cancel_hard_subtitles, cmd_extract_hard_subtitles, cmd_import_subtitle,
-    cmd_list_transcripts, cmd_update_transcript,
+    cmd_list_transcripts, cmd_resegment_transcript, cmd_update_transcript,
 };
 use crate::commands::translate::{
     cmd_cancel_translation, cmd_get_glossary, cmd_get_translations, cmd_save_glossary,
@@ -298,6 +310,10 @@ pub fn run() {
                     )),
                 };
                 crate::usage_log::attach_db(db.clone());
+                // 代理要在任何联网请求之前装上（同步、下载队列、模型目录都在后面起）。
+                if let Err(error) = crate::net_proxy::load(&db).await {
+                    tracing::warn!(%error, "读代理设置失败，按跟随系统处理");
+                }
                 if let Err(error) = crate::usage_log::prune(&db).await {
                     tracing::warn!(%error, "清理一年前的大模型用量记录失败");
                 }
@@ -520,6 +536,7 @@ pub fn run() {
             cmd_update_transcript,
             cmd_import_subtitle,
             cmd_extract_hard_subtitles,
+            cmd_resegment_transcript,
             cmd_cancel_hard_subtitles,
             cmd_add_clip,
             cmd_list_clips,
@@ -541,6 +558,7 @@ pub fn run() {
             cmd_save_notes,
             cmd_list_note_versions,
             cmd_save_note_image,
+            cmd_fetch_remote_image,
             cmd_read_note_image,
             cmd_get_quiz,
             cmd_delete_quiz_set,
@@ -682,6 +700,7 @@ pub fn run() {
             cmd_list_course_concepts,
             cmd_get_course_knowledge,
             cmd_generate_course_knowledge,
+            cmd_rank_prerequisites,
             cmd_course_knowledge_chat_stream,
             cmd_get_review_book,
             cmd_generate_review_book,
@@ -703,6 +722,12 @@ pub fn run() {
             cmd_card_marks,
             cmd_card_history,
             cmd_mistake_cards,
+            cmd_record_quiz_answer,
+            cmd_quiz_calibration,
+            cmd_draw_mock_exam,
+            cmd_submit_mock_exam,
+            cmd_mock_exam_history,
+            cmd_note_backlinks,
             cmd_review_mistake,
             cmd_concept_mastery,
             cmd_course_covers,
@@ -721,6 +746,11 @@ pub fn run() {
             cmd_board_discussion,
             cmd_erase_note_annotation,
             cmd_weather_now,
+            cmd_network_proxy_get,
+            cmd_network_proxy_save,
+            cmd_network_proxy_test,
+            cmd_review_forecast,
+            cmd_save_calendar_file,
             cmd_weather_find_place,
             cmd_due_by_course,
             cmd_add_card,

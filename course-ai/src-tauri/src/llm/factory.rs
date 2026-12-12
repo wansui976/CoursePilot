@@ -13,7 +13,7 @@ pub fn build_provider(profile: &LlmProfile, api_key: String) -> Provider {
     // 长笔记和推理模型可能超过三分钟才返回，给完整生成留出十分钟；连接阶段仍快速失败。
     // tcp_nodelay 禁用 Nagle 算法：对 SSE 流式场景可减少 TCP 小包延迟，
     // 让 bytes_stream 更早收到服务端发出的每个 SSE 事件行。
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .timeout(LLM_REQUEST_TIMEOUT)
         .connect_timeout(LLM_CONNECT_TIMEOUT)
         .tcp_nodelay(true)

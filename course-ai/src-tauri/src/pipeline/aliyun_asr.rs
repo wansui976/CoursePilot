@@ -78,7 +78,7 @@ pub async fn run_aliyun(
         .filter(|value| !value.is_empty() && *value != "auto");
 
     let size = tokio::fs::metadata(audio).await?.len();
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
         .build()

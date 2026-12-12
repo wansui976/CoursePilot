@@ -568,7 +568,7 @@ async fn adopt_legacy_quiz_schedule(
     Ok(())
 }
 
-async fn upsert_quiz_card(
+pub(crate) async fn upsert_quiz_card(
     conn: &mut sqlx::SqliteConnection,
     video_id: &str,
     course_id: Option<&str>,

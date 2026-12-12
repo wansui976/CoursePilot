@@ -2405,8 +2405,10 @@ mod tests {
         let node = |id: &str, name: &str, at: &[(&str, i64)]| ConceptNode {
             id: id.into(),
             name: name.into(),
+            aliases: Vec::new(),
             gist: Some(format!("{name}的讲解")),
             occurrences: at.iter().map(|(v, t)| (v.to_string(), *t)).collect(),
+            prereqs: Vec::new(),
         };
         let graph = ConceptGraph::build(vec![
             node("k1", "梯度下降", &[("v1", 10_000), ("v2", 600_000)]),

@@ -23,6 +23,7 @@ import { PromptsSection } from "./sections/PromptsSection";
 import { ObsidianSection } from "./sections/ObsidianSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { StorageSection } from "./sections/StorageSection";
+import { NetworkSection } from "./sections/NetworkSection";
 import { StudySection } from "./sections/StudySection";
 import { SkillsSection } from "./sections/SkillsSection";
 import { MemorySection } from "./sections/MemorySection";
@@ -252,6 +253,7 @@ export function SettingsPanel({
               {activeCategory === "study" && <StudySection />}
               {activeCategory === "shortcuts" && <ShortcutsSection />}
               {activeCategory === "storage" && <StorageSection form={form} />}
+              {activeCategory === "network" && <NetworkSection />}
               {activeCategory === "asr" && <AsrSection form={form} />}
               {activeCategory === "llm" && (
                 <Group header={t("settings.llm.profilesGroup")}>

@@ -154,7 +154,7 @@ fn is_rate_limited(status: Option<&str>, message: Option<&str>, http: reqwest::S
 
 /// 带请求超时的客户端。两个阶段的超时不同：提交要上传整段 base64 音频，慢得多。
 fn asr_client() -> reqwest::Client {
-    reqwest::Client::builder()
+    crate::net_proxy::client_builder()
         .timeout(SUBMIT_TIMEOUT)
         .build()
         .unwrap_or_default()

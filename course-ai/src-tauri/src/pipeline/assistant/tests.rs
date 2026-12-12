@@ -860,6 +860,7 @@ async fn stale_course_outline_never_exposes_its_old_content_as_authoritative() {
         covered_videos: 1,
         total_videos: 2,
         stale: true,
+        route: Default::default(),
     };
 
     let out = format_course_outline(&course, &knowledge);

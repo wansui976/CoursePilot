@@ -178,6 +178,18 @@ export interface ContinueRow {
 }
 
 /** 概念的一处出现（带视频标题，供点击跳转）。 */
+/** 一篇链到某一讲 / 某个知识点的笔记（反链）。 */
+export interface NoteBacklink {
+  video_id: string;
+  video_title: string;
+  /** 第一处提到它的那一段。 */
+  snippet: string;
+  /** 这篇笔记里链了它几次。 */
+  mentions: number;
+  /** 那一段里第一个时间戳（毫秒）。 */
+  ms: number | null;
+}
+
 export interface ConceptOccurrence {
   video_id: string;
   video_title: string;
@@ -193,6 +205,8 @@ export interface CourseConcept {
   summary?: string | null;
   /** 展开知识点时展示的一段 AI 解释（分析时依据字幕片段预生成）。 */
   explanation?: string | null;
+  /** 合并进来的别名（同一个知识点的其他叫法，比如缩写、英文名）。 */
+  aliases?: string[];
   occurrences: ConceptOccurrence[];
 }
 
@@ -369,6 +383,16 @@ export interface CourseKnowledge {
   covered_videos: number;
   total_videos: number;
   stale: boolean;
+  /** 先修关系和建议的学习顺序；老后端没有这一项。 */
+  route?: ConceptRoute;
+}
+
+/** 一门课的先修关系：[知识点 id, 它的前置 id]，和按先修排好的学习顺序。 */
+export interface ConceptRoute {
+  /** 什么时候排的；没排过是 null。 */
+  ranked_at: number | null;
+  edges: [string, string][];
+  order: string[];
 }
 
 /** 复习资料正文里一条出处编号指向的视频与时间。 */
@@ -458,6 +482,12 @@ export interface TranslationRow {
  * 从画面读字幕的进度：找字幕位置（截了几帧）→ 扫描画面（读了几帧）→ 认字（认了几句）
  * → AI 纠正形近字（百分比）。
  */
+/** 按意思重新断句的结果：skipped / unchanged 都是没改。 */
+export type ResegmentOutcome =
+  | { kind: "skipped" }
+  | { kind: "unchanged" }
+  | { kind: "applied"; before: number; after: number };
+
 export interface HardSubProgress {
   phase: "locate" | "scan" | "read" | "correct";
   done: number;
@@ -807,6 +837,78 @@ export interface ConceptMastery {
   last_reviewed: number | null;
   open_mistakes: number;
   feynman: FeynmanEvidence | null;
+  /** 练习里标了「猜的」却答对了的题（按题去重）。 */
+  guessed_right: number;
+  /** 练习里标了「有把握」却没答对的题（按题去重）。 */
+  sure_wrong: number;
+}
+
+/** 模拟考卷子上的一道题：题目原样（前端清洗后渲染），带出处和归到的知识点。 */
+export interface MockExamQuestion {
+  video_id: string;
+  video_title: string;
+  concept_id: string | null;
+  concept_name: string | null;
+  question: unknown;
+  /** 建议用时。 */
+  time_ms: number;
+}
+
+export interface MockExamPaper {
+  course_id: string;
+  /** 这门课一共有几道能进卷子的题。 */
+  available: number;
+  questions: MockExamQuestion[];
+  time_limit_ms: number;
+}
+
+/** 交卷时一道题的结果；blank 是没答。 */
+export interface MockExamAnswer {
+  video_id: string;
+  stem: string;
+  type: string;
+  outcome: "correct" | "partial" | "wrong" | "blank";
+  elapsed_ms: number;
+  concept_id: string | null;
+}
+
+export interface MockExamSummary {
+  id: string;
+  name: string | null;
+  started_at: number;
+  finished_at: number;
+  time_limit_ms: number;
+  total: number;
+  correct: number;
+  partial: number;
+  wrong: number;
+  blank: number;
+  /** 百分制：答对算一题，对一部分算半题。 */
+  score: number;
+}
+
+export interface MockExamResult {
+  summary: MockExamSummary;
+  /** 这次收进错题本的题数。 */
+  filed: number;
+  /** 上一次的分数；第一次考是 null。 */
+  previous_score: number | null;
+}
+
+/** 答练习题之前标的把握。 */
+export type QuizConfidence = "sure" | "unsure" | "guess";
+
+/** 记下一次作答之后：这道题有没有收进错题本。 */
+export interface QuizAnswerRecorded {
+  mistake: boolean;
+}
+
+/** 一档把握下答过几题、答对几题、对一部分几题。 */
+export interface CalibrationRow {
+  confidence: QuizConfidence;
+  answered: number;
+  correct: number;
+  partial: number;
 }
 
 /** 最近一次费曼复述：讲到几个要点（共几个）、讲错几处、算不算讲清了、什么时候。 */
@@ -902,3 +1004,38 @@ export interface ManualImportResult {
   skipped: number;
   problems: ImportProblem[];
 }
+
+/** 设置 → 网络：代理。跟随系统 / 不用代理 / 自定义。 */
+export type ProxyMode = "system" | "direct" | "custom";
+
+export type ProxySettings = {
+  mode: ProxyMode;
+  /** 自定义代理地址（不带密码），如 http://127.0.0.1:7890。 */
+  url: string;
+  /** 自定义代理时国内站点直连。 */
+  domesticDirect: boolean;
+  /** 另外不走代理的地址，逗号或换行隔开。 */
+  bypass: string;
+};
+
+export type ProxyView = {
+  settings: ProxySettings;
+  /** 钥匙串里存着代理密码（不回读）。 */
+  hasPassword: boolean;
+  /** 「国内站点直连」包括的域名。 */
+  domestic: string[];
+};
+
+export type ProxyProbe = {
+  target: "overseas" | "bilibili" | "llm";
+  /** 大模型配置的名字（其它目标为空）。 */
+  name: string;
+  host: string;
+  /** 按设置直连，不走代理。 */
+  direct: boolean;
+  ok: boolean;
+  ms: number | null;
+  status: number | null;
+  failure: "timeout" | "proxy" | "connect" | "tls" | "other" | null;
+  detail: string | null;
+};

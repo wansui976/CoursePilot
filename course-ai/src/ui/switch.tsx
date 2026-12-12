@@ -9,12 +9,15 @@ export function Switch({
   checked,
   onCheckedChange,
   className,
+  disabled,
   "aria-label": ariaLabel,
 }: {
   id?: string;
   checked: boolean;
   onCheckedChange: (next: boolean) => void;
   className?: string;
+  /** 用不上时（没有可选的内容）灰掉、点不动。 */
+  disabled?: boolean;
   "aria-label"?: string;
 }) {
   return (
@@ -24,9 +27,10 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "ca-switch inline-flex h-[18px] w-[32px] flex-none items-center rounded-full transition-colors duration-150",
+        "ca-switch inline-flex h-[18px] w-[32px] flex-none items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
         checked
           ? "bg-[var(--accent)]"
           : "bg-[var(--border-strong)]",

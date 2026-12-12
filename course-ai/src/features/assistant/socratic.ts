@@ -8,6 +8,7 @@
 
 import { splitFollowups } from "./followups";
 import { scratchToMarkdown } from "@/lib/scratch";
+import { diagramsToMarkdown } from "@/lib/diagram";
 
 export interface SocraticBlock {
   step?: number;
@@ -76,9 +77,16 @@ export function splitSocratic(answer: string): { text: string; block: SocraticBl
   return { text, block: parseSocraticBlock(body.slice(0, end).trim()) };
 }
 
-/** 给人看的回答正文：引导模式去掉结构块，普通问答去掉追问建议块（复制、存笔记、导出对话都用它）。 */
-export function visibleAnswer(turn: { answer: string; mode?: "socratic" }): string {
-  return scratchToMarkdown(rawVisibleAnswer(turn));
+/**
+ * 给人看的回答正文：引导模式去掉结构块，普通问答去掉追问建议块（复制、存笔记、导出对话都用它）。
+ * 示意图块复制出去时换成文字大纲（别处画不出来）；存笔记时留着，笔记里照样画成图。
+ */
+export function visibleAnswer(
+  turn: { answer: string; mode?: "socratic" },
+  options?: { keepDiagrams?: boolean },
+): string {
+  const text = scratchToMarkdown(rawVisibleAnswer(turn));
+  return options?.keepDiagrams ? text : diagramsToMarkdown(text);
 }
 
 function rawVisibleAnswer(turn: { answer: string; mode?: "socratic" }): string {

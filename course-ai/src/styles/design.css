@@ -2698,6 +2698,150 @@ button.ca-time:hover {
   color: var(--text-strong);
 }
 
+/* 按先后排时行首的序号：计数用等宽，淡色，固定宽度让名字对齐成一列。 */
+.ca-kn-step {
+  flex: none;
+  align-self: flex-start;
+  /* 和知识点名同一行高，序号落在名字那一行，不跟着整行居中。 */
+  line-height: 22px;
+  width: 1.75rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+/* 「按主题 | 按先后」：两个挨着的小按钮，选中是中性深一档底（不用主题色）。 */
+.ca-kn-view {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+}
+.ca-kn-view > button {
+  border-radius: var(--r-xs);
+  padding: 4px 10px;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+  transition: background-color 120ms, color 120ms;
+}
+.ca-kn-view > button:hover {
+  color: var(--text-strong);
+}
+.ca-kn-view > button[aria-pressed="true"] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+/* 「先要懂 / 学完能接着学」里的知识点：中性小签，衬线写名字。 */
+.ca-kn-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-card);
+  padding: 2px 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-normal);
+  transition: border-color 120ms, color 120ms;
+}
+.ca-kn-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}
+
+/* 挨着排，不能用 .ca-hit-expand 往外扩（会互相盖住）；触屏上靠自身高度撑够 28px。 */
+@media (pointer: coarse) {
+  .ca-kn-view > button,
+  .ca-kn-chip {
+    min-height: 28px;
+  }
+}
+
+/* ===================== 模拟考 ===================== */
+/* 题号一排：答过的中性深一档底，当前这道一圈墨色细框；不提示对错，也不用主题色。 */
+.ca-exam-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ca-exam-nav > button {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  transition: background-color 120ms, color 120ms;
+}
+.ca-exam-nav > button:hover {
+  color: var(--text-strong);
+}
+.ca-exam-nav > button[data-answered] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+.ca-exam-nav > button[aria-current="step"] {
+  border-color: var(--text-strong);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+  color: var(--text-strong);
+}
+
+/* 选项和对错按钮：选中是中性深底 + 墨色细框，和练习面板作答前一样。 */
+.ca-exam-option {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  border-radius: var(--r-sm);
+  padding: 9px 12px;
+  background: var(--surface-card-hover);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-normal);
+  transition: background-color 120ms, box-shadow 120ms;
+}
+.ca-exam-option:hover {
+  background: var(--surface-card-active);
+}
+.ca-exam-option[aria-pressed="true"] {
+  background: var(--surface-card-active);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+  color: var(--text-strong);
+}
+.ca-exam-letter {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+.ca-exam-option[aria-pressed="true"] .ca-exam-letter {
+  border-color: var(--text-strong);
+  background: var(--text-strong);
+  color: var(--surface-card);
+}
+
 /* ===================== 手机上的助手浮球：往下读时收起 ===================== */
 /* 浮球固定在右下角，正文、按钮滚过去总有一截被它压着。往下滚时沉到底栏后面，
    往回滚或滚到顶再浮上来（useTuckOnScroll）。只动 transform / opacity。 */
@@ -3331,6 +3475,651 @@ button[data-tour="assistant"][data-tucked] {
   }
 }
 
+/* ===================== 示意图块 ===================== */
+
+/* 助手回答、笔记里的 ```diagram：发丝线卡片、中性墨色，不用主题色和荧光黄，也不加板书质感。
+   流程、几方来回是 SVG 元素（颜色走类名，SVG 属性里写 var() 不生效）；时间线、层级、对比是 HTML。 */
+.ca-diagram {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+  font-family: var(--font-reading);
+  font-size: calc(14px * var(--reading-scale, 1));
+  line-height: 1.55;
+  color: var(--text-normal);
+}
+
+.ca-diagram-title {
+  margin-bottom: 10px;
+  font-family: var(--font-display);
+  font-size: calc(14px * var(--reading-scale, 1));
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-pending {
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ca-diagram-invalid {
+  margin: -6px 0 12px;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.ca-diagram-scroll {
+  overflow-x: auto;
+}
+
+.ca-diagram-svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font-reading);
+}
+
+.ca-diagram-node {
+  fill: var(--surface-rail);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.ca-diagram-node-text {
+  fill: var(--text-strong);
+  font-size: var(--fs-sm);
+}
+
+.ca-diagram-edge {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.25;
+}
+
+.ca-diagram-edge[data-back] {
+  stroke-dasharray: 4 3;
+}
+
+.ca-diagram-arrowhead {
+  fill: var(--text-faint);
+}
+
+.ca-diagram-edge-label-bg {
+  fill: var(--surface-card);
+}
+
+.ca-diagram-edge-label {
+  fill: var(--text-muted);
+  font-family: var(--font-app);
+  font-size: var(--fs-2xs);
+}
+
+.ca-diagram-lifeline {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 4;
+}
+
+.ca-diagram-step-text {
+  fill: var(--text-normal);
+  font-size: var(--fs-xs);
+}
+
+/* 时间线：竖线串起空心圆点，左边一列写时间（有才排）。 */
+.ca-diagram-timeline {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-diagram-timeline[data-when] {
+  grid-template-columns: max-content 14px minmax(0, 1fr);
+}
+
+.ca-diagram-timeline-item {
+  display: contents;
+}
+
+.ca-diagram-when {
+  max-width: 7em;
+  padding-bottom: 12px;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+
+.ca-diagram-dot {
+  position: relative;
+}
+
+.ca-diagram-dot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6.5px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.ca-diagram-timeline-item:first-child .ca-diagram-dot::before {
+  top: 11px;
+}
+
+.ca-diagram-timeline-item:last-child .ca-diagram-dot::before {
+  bottom: auto;
+  height: 11px;
+}
+
+.ca-diagram-timeline-item:only-child .ca-diagram-dot::before {
+  display: none;
+}
+
+.ca-diagram-dot::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+  background: var(--surface-card);
+}
+
+.ca-diagram-timeline-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.ca-diagram-timeline-item:last-child .ca-diagram-timeline-body,
+.ca-diagram-timeline-item:last-child .ca-diagram-when {
+  padding-bottom: 0;
+}
+
+.ca-diagram-timeline-label {
+  line-height: 22px;
+  color: var(--text-strong);
+}
+
+.ca-diagram-timeline-note {
+  font-size: 0.93em;
+  color: var(--text-muted);
+}
+
+/* 层级：缩进的大纲，发丝线连到每个子项。 */
+.ca-diagram-tree,
+.ca-diagram-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-diagram-tree ul {
+  padding-left: 8px;
+}
+
+.ca-diagram-tree li {
+  position: relative;
+}
+
+.ca-diagram-tree ul > li {
+  padding-left: 16px;
+}
+
+.ca-diagram-tree ul > li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid var(--border-strong);
+}
+
+.ca-diagram-tree ul > li:last-child::before {
+  bottom: auto;
+  height: 12px;
+}
+
+.ca-diagram-tree ul > li::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 11px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.ca-diagram-tree-label {
+  display: inline-block;
+  line-height: 24px;
+}
+
+.ca-diagram-tree > li > .ca-diagram-tree-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-tree > li > ul > li > .ca-diagram-tree-label {
+  color: var(--text-strong);
+}
+
+/* 对比：左列是比的方面，上面一行是比的几样。 */
+.ca-diagram-compare {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-diagram-compare th,
+.ca-diagram-compare td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ca-diagram-compare thead th {
+  border-bottom-color: var(--border-subtle);
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-compare thead td {
+  border-bottom-color: var(--border-subtle);
+}
+
+.ca-diagram-compare tbody th {
+  min-width: 4em;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-compare tbody td {
+  min-width: 6em;
+}
+
+.ca-diagram-compare tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ca-diagram-compare :is(th, td):first-child {
+  padding-left: 0;
+}
+
+/* ===================== 笔记互链 ===================== */
+
+/* [[ 的候选、/ 命令菜单：跟着光标的小弹层。选中那行用中性底色，不用主题色。 */
+.ca-suggest {
+  position: fixed;
+  z-index: calc(var(--z-fullscreen) + 10);
+  width: min(300px, calc(100vw - 16px - var(--safe-left) - var(--safe-right)));
+  max-height: min(288px, 50vh);
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--surface-panel);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+}
+
+.ca-suggest-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.ca-suggest-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  color: var(--text-normal);
+}
+
+.ca-suggest-option[aria-selected="true"] {
+  background: var(--surface-card-hover);
+  color: var(--text-strong);
+}
+
+.ca-suggest-option-icon {
+  display: flex;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.ca-suggest-option-label,
+.ca-suggest-option-hint {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ca-suggest-option-label {
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ca-suggest-option-hint {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-faint);
+}
+
+/* / 命令是操作：名字用界面字体；右边淡淡写一下对应的 Markdown 写法（顺手学会快捷写法）。 */
+.ca-suggest[data-variant="commands"] .ca-suggest-option-label {
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+}
+
+.ca-suggest-option-shortcut {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-faint);
+}
+
+/* 写 / 改一个公式：上面 LaTeX 源码（等宽），下面跟着画出来；弹层才有阴影。 */
+.ca-math-editor {
+  position: fixed;
+  z-index: calc(var(--z-fullscreen) + 10);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 16px - var(--safe-left) - var(--safe-right)));
+  padding: 10px;
+  background: var(--surface-panel);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+}
+
+.ca-math-editor-source {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  outline: none;
+}
+
+.ca-math-editor-source:focus-visible {
+  border-color: var(--accent-text);
+}
+
+.ca-math-editor-preview {
+  min-height: 36px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-card);
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+}
+
+.ca-math-editor-hint {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.ca-math-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-math-editor-display {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ca-math-editor-display input {
+  accent-color: var(--accent);
+}
+
+/* ===================== 笔记查找 / 替换 ===================== */
+
+/* 找到的每处一层中性淡底，当前那处深一档再描一道墨色细框（不用主题色和荧光黄：
+   主题色留给时间戳和正在播放的那句，荧光黄只给用户自己划的）。 */
+.tiptap-notes .ca-find-match {
+  background: var(--surface-card-active);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.tiptap-notes .ca-find-current {
+  background: var(--border-strong);
+  box-shadow: 0 0 0 1.5px var(--text-muted);
+}
+
+.ca-find-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-panel);
+  font-family: var(--font-app);
+}
+
+.ca-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 替换那一行和查找框左边对齐（让开展开按钮）。 */
+.ca-find-replace-row {
+  padding-left: 32px;
+}
+
+.ca-find-input {
+  flex: 1;
+  min-width: 6rem;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+.ca-find-input:focus-visible {
+  border-color: var(--accent-text);
+}
+
+.ca-find-count {
+  flex: none;
+  min-width: 3.5em;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+/* 「3/12」是计数，用等宽；「换了 3 处」「没找到」是话，用界面字体。 */
+.ca-find-count[data-kind="count"] {
+  font-family: var(--font-mono);
+}
+
+.ca-find-count.is-none {
+  color: var(--status-err);
+}
+
+/* Markdown 源码：和正文同一栏宽，等宽字，跟着内容长高（由笔记滚动区来滚）。 */
+.ca-notes-source-wrap {
+  max-width: calc(42 * var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))));
+  padding: 16px;
+}
+
+.ca-notes-source {
+  display: block;
+  width: 100%;
+  min-height: 12rem;
+  overflow: hidden;
+  resize: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+/* 源码框就是整篇笔记，不画对焦框（光标看得见），否则像给全文框了一圈。 */
+.ca-notes-source:focus,
+.ca-notes-source:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* 笔记最下面「提到这一讲的笔记」：和正文同一栏宽，衬线小标题后一道发丝线拉到边。 */
+.ca-note-backlinks {
+  max-width: calc(42 * var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))));
+  padding: 20px 16px 24px;
+}
+
+.ca-note-backlinks-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.ca-note-backlinks-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-faint);
+  transform: translateY(-4px);
+}
+
+.ca-note-backlinks-total {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.ca-note-backlinks-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-note-backlink {
+  display: block;
+  width: calc(100% + 16px);
+  min-height: 28px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.ca-note-backlink:hover {
+  background: var(--surface-card-hover);
+}
+
+.ca-note-backlink-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ca-note-backlink-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.ca-note-backlink-count {
+  flex: none;
+  font-family: var(--font-app);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.ca-note-backlink-time {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+  background: var(--accent-weak);
+}
+
+.ca-note-backlink-snippet {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--font-reading);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
 /* ===================== 复习：批改 ===================== */
 
 /* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；
@@ -3634,6 +4423,13 @@ button[data-tour="assistant"][data-tucked] {
   justify-content: flex-end;
   gap: 4px 14px;
   margin-left: auto;
+}
+
+/* 练习题答前标把握的三个小签：挨着排，同样不用 .ca-hit-expand，触屏上靠自身高度撑到 28px。 */
+@media (pointer: coarse) {
+  .ca-quiz-confidence > button {
+    min-height: 28px;
+  }
 }
 
 /* 点按区靠自身高度撑到 28px，不用 .ca-hit-expand：那个往外扩 12px，两个按钮挨着会互相盖住。 */
@@ -3994,4 +4790,89 @@ button.ca-podcast-who:focus-visible {
 /* 朗读笔记时正在念的那句：主题色淡底，和文稿里正在播放的那句同一写法（CSS 自定义高亮，逐行画）。 */
 ::highlight(ca-read-aloud) {
   background-color: var(--accent-weak);
+}
+
+/* ===================== 重新生成笔记：这次的额外要求 =====================
+   常用要求是一排中性小签：点了加进要求框，再点拿掉；按下的那几个中性深一档底（不用主题色）。
+   挨着排，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。 */
+.ca-regen-presets > button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+@media (hover: hover) {
+  .ca-regen-presets > button:hover {
+    background: var(--surface-card-hover);
+    color: var(--text-strong);
+  }
+}
+
+.ca-regen-presets > button[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+
+.ca-regen-presets > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.ca-regen-count {
+  flex: none;
+  line-height: 28px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+/* 设置 → 网络：「试一下」的结果，每个地址一行。主机名等宽淡色；通了写耗时（界面字体 + 等宽数字），
+   不通写原因（悬停看原始报错）。走没走代理是一个中性小签。 */
+.ca-proxy-probes {
+  border-top: 1px solid var(--border-faint);
+}
+.ca-proxy-probes > li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-faint);
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.ca-proxy-host {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+.ca-proxy-route {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.ca-proxy-ok,
+.ca-proxy-fail {
+  flex: none;
+  min-width: 5.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ca-proxy-ok {
+  color: var(--status-ok);
+}
+.ca-proxy-fail {
+  color: var(--status-err);
+  cursor: help;
 }

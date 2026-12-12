@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuizPanel } from "./QuizPanel";
 import { useFillFormula } from "@/stores/fillFormula";
@@ -19,6 +19,7 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
     },
     srs: {
       generate: vi.fn(),
+      recordQuizAnswer: vi.fn(),
     },
   },
   confirmDialog: vi.fn(),
@@ -26,6 +27,11 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmDialog }));
+// jsdom 解不了图：照片直接给一个 data URL。
+vi.mock("@/lib/assistantImages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: async () => "data:image/jpeg;base64,PHOTO",
+}));
 // 公式输入框：jsdom 跑不动 MathLive，换一个同样接口的自定义元素（LaTeX 进、ASCII 出）。
 vi.mock("@/lib/mathlive", () => ({
   loadMathlive: async () => {
@@ -68,6 +74,7 @@ describe("QuizPanel", () => {
     mockIpc.ai.getQuiz.mockReset();
     mockIpc.ai.generate.mockReset().mockResolvedValue(undefined);
     mockIpc.srs.generate.mockReset().mockResolvedValue(1);
+    mockIpc.srs.recordQuizAnswer.mockReset().mockResolvedValue({ mistake: false });
     mockIpc.ai.deleteQuizSet.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.gradeQuizAnswer.mockReset();
     mockIpc.ai.getQuizCourseRules.mockReset().mockResolvedValue("");
@@ -112,6 +119,41 @@ describe("QuizPanel", () => {
     // 重做这套：清掉作答。
     fireEvent.click(screen.getByRole("button", { name: "重做这套" }));
     expect(screen.getByText("已答 0/2")).toBeInTheDocument();
+  });
+
+  it("records the confidence marked before answering and files lucky guesses as mistakes", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "judge", stem: "地球是圆的", answer: true },
+        { type: "judge", stem: "太阳从西边升起", answer: false },
+      ]),
+    );
+    mockIpc.srs.recordQuizAnswer.mockResolvedValueOnce({ mistake: true });
+    renderQuizPanel();
+
+    await screen.findByText("已答 0/2");
+    const confidence = screen.getAllByRole("group", { name: "把握" });
+    // 标了再点一次就取消；最后标「猜的」。
+    const sure = within(confidence[0]).getByRole("button", { name: "有把握" });
+    fireEvent.click(sure);
+    expect(sure).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(sure);
+    expect(sure).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(within(confidence[0]).getByRole("button", { name: "猜的" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "正确" })[0]);
+
+    await waitFor(() =>
+      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "地球是圆的", "correct", "guess"),
+    );
+    expect(await screen.findByText("猜对的也收进了错题本，过几天再考你一次")).toBeInTheDocument();
+    // 答完把握签换成标过的那一档，不能再改。
+    expect(screen.getAllByRole("group", { name: "把握" })).toHaveLength(1);
+    const first = screen.getByText("地球是圆的").closest("article")!;
+    expect(within(first).getByText("猜的")).toBeInTheDocument();
+
+    // 看答案不算作答，不记。
+    fireEvent.click(screen.getByRole("button", { name: "显示答案" }));
+    expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledTimes(1);
   });
 
   it("explains every option once a choice question is answered", async () => {
@@ -303,6 +345,66 @@ describe("QuizPanel", () => {
     expect(screen.getByText(/部分正确 1 题/)).toBeInTheDocument();
   });
 
+  it("grades a photographed answer and shows what was read from it", async () => {
+    const question = { type: "short", stem: "求 sin(x^2) 的导数", answer: "2x cos(x^2)", ref_ms: 60000 };
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([question]));
+    mockIpc.ai.gradeQuizAnswer.mockResolvedValue({
+      verdict: "correct",
+      feedback: "推导完整。",
+      missed: [],
+      read: "y' = 2x cos(x^2)",
+    });
+    renderQuizPanel();
+
+    const submit = await screen.findByRole("button", { name: "提交批改" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("button", { name: "附照片" })).toBeEnabled();
+    fireEvent.change(screen.getByTestId("quiz-photo-input"), {
+      target: { files: [new File(["x"], "work.jpg", { type: "image/jpeg" })] },
+    });
+    expect(await screen.findByRole("img", { name: "你交的解答照片" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "写下你的回答" })).toHaveAttribute("placeholder", "可以补一句说明（可不填）");
+    // 只交照片、不写字也能交。
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(mockIpc.ai.gradeQuizAnswer).toHaveBeenCalledWith(
+        "video-1",
+        expect.objectContaining({ type: "short", stem: "求 sin(x^2) 的导数" }),
+        "",
+        "data:image/jpeg;base64,PHOTO",
+      ),
+    );
+    expect(await screen.findByText("从照片认出的")).toBeInTheDocument();
+    expect(screen.getByText("y' = 2x cos(x^2)")).toBeInTheDocument();
+    // 交了之后照片留着看，不能再去掉；没写字的空答题框收起。
+    expect(screen.getByRole("img", { name: "你交的解答照片" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "去掉照片" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "写下你的回答" })).not.toBeInTheDocument();
+  });
+
+  it("says under the question when a photo can't be read, and lets the photo be removed", async () => {
+    const question = { type: "short", stem: "求 sin(x^2) 的导数", answer: "2x cos(x^2)" };
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([question]));
+    mockIpc.ai.gradeQuizAnswer.mockRejectedValue("照片里认不出这道题的解答：太暗了。只拍这一道、拍正、光线亮一点再试。");
+    renderQuizPanel();
+
+    fireEvent.change(await screen.findByTestId("quiz-photo-input"), {
+      target: { files: [new File(["x"], "work.jpg", { type: "image/jpeg" })] },
+    });
+    await screen.findByRole("img", { name: "你交的解答照片" });
+    fireEvent.click(screen.getByRole("button", { name: "提交批改" }));
+
+    const card = screen.getByText("求 sin(x^2) 的导数").closest("article") ?? document.body;
+    expect(await within(card as HTMLElement).findByText(/照片里认不出这道题的解答/)).toBeInTheDocument();
+    // 没判出对错：不记作答，可以去掉照片重来。
+    expect(mockIpc.srs.recordQuizAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "去掉照片" }));
+    expect(screen.queryByRole("img", { name: "你交的解答照片" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "提交批改" })).toBeDisabled();
+  });
+
   it("shows the newest set by default and switches between sets", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([
@@ -317,6 +419,20 @@ describe("QuizPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "选择题目套" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /最初的一套/ }));
     expect(await screen.findByText("最早的旧题")).toBeInTheDocument();
+  });
+
+  it("labels which kind of reasoning a 「考理解」 question tests", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "judge", stem: "去掉归一化会更快收敛", answer: false, set_id: "s3", style: "reason", skill: "counterfactual", set_at: 2 },
+        { type: "judge", stem: "没标推理的题", answer: true, set_id: "s3", style: "reason", set_at: 2 },
+      ]),
+    );
+    renderQuizPanel();
+
+    expect(await screen.findByText("第 1 题 · 判断 · 反事实")).toBeInTheDocument();
+    expect(screen.getByText("第 2 题 · 判断")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "选择题目套" })).toHaveTextContent("考理解");
   });
 
   it("deletes the shown set after confirming", async () => {

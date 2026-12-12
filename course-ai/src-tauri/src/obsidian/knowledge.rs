@@ -189,9 +189,28 @@ pub fn map_body(knowledge: &CourseKnowledge, paths: &BTreeMap<String, String>) -
     parts.join("\n\n")
 }
 
+fn yaml_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 fn frontmatter(course: &str, kind: &str) -> String {
-    let course = course.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("---\ncourse: \"{course}\"\ntags: [coursepilot, {kind}]\n---")
+    frontmatter_with_aliases(course, kind, &[])
+}
+
+/// 知识点的其他说法写进 Obsidian 认的 `aliases`：在库里写 [[GD]] 也能链到「梯度下降」那篇。
+/// 只在新建时写（再导出只换我们管的那一节，不动用户改过的属性）。
+fn frontmatter_with_aliases(course: &str, kind: &str, aliases: &[String]) -> String {
+    let mut lines = vec![
+        "---".to_string(),
+        format!("course: {}", yaml_string(course)),
+        format!("tags: [coursepilot, {kind}]"),
+    ];
+    if !aliases.is_empty() {
+        let list: Vec<String> = aliases.iter().map(|alias| yaml_string(alias)).collect();
+        lines.push(format!("aliases: [{}]", list.join(", ")));
+    }
+    lines.push("---".to_string());
+    lines.join("\n")
 }
 
 /// 整门课导出：先写每个知识点，再写知识地图。单篇失败不影响别的，最后一起报。
@@ -215,12 +234,12 @@ pub async fn export_knowledge(
         map_path: map_path.clone(),
         ..Default::default()
     };
-    let concept_frontmatter = frontmatter(course, "知识点");
     for concept in concepts {
         let Some(path) = paths.get(&concept.id) else {
             continue;
         };
         let body = concept_body(knowledge, concept, &paths, lecture_path);
+        let concept_frontmatter = frontmatter_with_aliases(course, "知识点", &concept.aliases);
         match upsert_managed(service, path, &concept_frontmatter, CONCEPT_HEADING, &body).await {
             Ok(true) => result.created += 1,
             Ok(false) => result.updated += 1,
@@ -256,6 +275,7 @@ mod tests {
         CourseConcept {
             id: id.into(),
             name: name.into(),
+            aliases: Vec::new(),
             summary: Some(format!("{name}的一句话")),
             explanation: None,
             occurrences: videos
@@ -296,6 +316,7 @@ mod tests {
             covered_videos: 2,
             total_videos: 2,
             stale: false,
+            route: Default::default(),
         }
     }
 

@@ -17,6 +17,7 @@ import {
   LocateFixed,
   ScanText,
   Search,
+  WrapText,
   X,
 } from "lucide-react";
 import { Button } from "@/ui/button";
@@ -24,7 +25,7 @@ import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { Modal } from "@/ui/dialog";
-import { Menu, MenuItem } from "@/ui/menu";
+import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { isMobile } from "@/lib/platform";
 import { ExportMenu } from "./ExportMenu";
 import { TranslationGlossaryDialog } from "./TranslationGlossaryDialog";
@@ -733,7 +734,7 @@ export function TranscriptPanel({
   const subtitleInputRef = useRef<HTMLInputElement>(null);
   const importTriggerRef = useRef<HTMLButtonElement>(null);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
-  const [confirmReplace, setConfirmReplace] = useState<"file" | "screen" | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState<"file" | "screen" | "resegment" | null>(null);
   const canReadScreen = !isMobile();
   const importSubtitle = useMutation({
     mutationFn: (file: File) => ipc.transcripts.importSubtitle(videoId, file),
@@ -761,13 +762,29 @@ export function TranscriptPanel({
       void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) });
     },
   });
-  const subtitleBusy = importSubtitle.isPending || readScreen.isPending;
+  // 按意思重新断句：大模型只说在哪儿断，字不改。断在半句话中间的接起来、太长的拆开。
+  const resegment = useMutation({
+    mutationFn: () => ipc.transcripts.resegment(videoId),
+    onSuccess: (outcome) => {
+      if (outcome.kind === "applied") {
+        showNotice(t("transcript.resegmentDone", { before: outcome.before, after: outcome.after }));
+      } else {
+        showNotice(t("transcript.resegmentUnchanged"));
+      }
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
+      void qc.invalidateQueries({ queryKey: ["translations", videoId] });
+    },
+  });
+  const subtitleBusy = importSubtitle.isPending || readScreen.isPending || resegment.isPending;
   const pickSubtitle = () => {
     importSubtitle.reset();
     subtitleInputRef.current?.click();
   };
-  const startReplace = (kind: "file" | "screen") => {
+  const startReplace = (kind: "file" | "screen" | "resegment") => {
     setImportMenuOpen(false);
+    if (kind === "resegment") resegment.reset();
     if (rows.length > 0) setConfirmReplace(kind);
     else if (kind === "file") pickSubtitle();
     else readScreen.mutate();
@@ -792,6 +809,23 @@ export function TranscriptPanel({
     }
   })();
   const confirmingScreen = confirmReplace === "screen";
+  const confirmText = {
+    file: {
+      title: "transcript.importSubtitleConfirmTitle",
+      body: "transcript.importSubtitleConfirm",
+      go: "transcript.importSubtitleChoose",
+    },
+    screen: {
+      title: "transcript.readScreenConfirmTitle",
+      body: "transcript.readScreenConfirm",
+      go: "transcript.readScreenStart",
+    },
+    resegment: {
+      title: "transcript.resegmentConfirmTitle",
+      body: "transcript.resegmentConfirm",
+      go: "transcript.resegmentStart",
+    },
+  }[confirmReplace ?? "file"];
   const subtitleImport = (
     <>
       <input
@@ -814,15 +848,17 @@ export function TranscriptPanel({
         onOpenChange={(open) => {
           if (!open) setConfirmReplace(null);
         }}
-        title={t(confirmingScreen ? "transcript.readScreenConfirmTitle" : "transcript.importSubtitleConfirmTitle")}
+        title={t(confirmText.title)}
         icon={
-          confirmingScreen ? (
+          confirmReplace === "resegment" ? (
+            <WrapText className="h-4 w-4 text-[var(--text-muted)]" />
+          ) : confirmingScreen ? (
             <ScanText className="h-4 w-4 text-[var(--text-muted)]" />
           ) : (
             <FileUp className="h-4 w-4 text-[var(--text-muted)]" />
           )
         }
-        description={t(confirmingScreen ? "transcript.readScreenConfirm" : "transcript.importSubtitleConfirm")}
+        description={t(confirmText.body)}
         size="sm"
       >
         <div className="mt-4 flex justify-end gap-2">
@@ -833,17 +869,19 @@ export function TranscriptPanel({
             size="sm"
             onClick={() => {
               setConfirmReplace(null);
-              if (confirmingScreen) readScreen.mutate();
+              if (confirmReplace === "resegment") resegment.mutate();
+              else if (confirmingScreen) readScreen.mutate();
               else pickSubtitle();
             }}
           >
-            {t(confirmingScreen ? "transcript.readScreenStart" : "transcript.importSubtitleChoose")}
+            {t(confirmText.go)}
           </Button>
         </div>
       </Modal>
     </>
   );
-  // 导入入口：手机上只有导入文件，直接点；桌面是个小菜单（导入字幕文件 / 从画面读字幕）。
+  // 工具条的字幕菜单：导入字幕文件、从画面读字幕（只有桌面）、按意思重新断句。
+  // 没有文稿时工具条不出现，空状态里的按钮直接选文件。
   const importMenu = importMenuOpen ? (
     <Menu
       aria-label={t("transcript.importSubtitle")}
@@ -855,9 +893,16 @@ export function TranscriptPanel({
         <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
         {t("transcript.importSubtitleFile")}
       </MenuItem>
-      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("screen")}>
-        <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
-        {t("transcript.readScreen")}
+      {canReadScreen && (
+        <MenuItem className="flex items-center gap-2" onClick={() => startReplace("screen")}>
+          <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("transcript.readScreen")}
+        </MenuItem>
+      )}
+      <MenuSeparator />
+      <MenuItem className="flex items-center gap-2" onClick={() => startReplace("resegment")}>
+        <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("transcript.resegment")}
       </MenuItem>
     </Menu>
   ) : null;
@@ -872,6 +917,12 @@ export function TranscriptPanel({
       className="mx-3 my-2"
       error={readScreen.error}
       onRetry={() => readScreen.mutate()}
+    />
+  ) : resegment.isError ? (
+    <ErrorNote
+      className="mx-3 my-2"
+      error={resegment.error}
+      onRetry={() => resegment.mutate()}
     />
   ) : null;
   const screenStrip = readScreen.isPending ? (
@@ -888,6 +939,14 @@ export function TranscriptPanel({
       <Button variant="ghost" size="sm" onClick={stopReadScreen} disabled={screenStopped}>
         {t("transcript.readScreenStop")}
       </Button>
+    </div>
+  ) : resegment.isPending ? (
+    <div
+      role="status"
+      className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
+    >
+      <WrapText aria-hidden="true" className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" />
+      <span className="min-w-0 flex-1 truncate">{t("transcript.resegmentRunning")}</span>
     </div>
   ) : null;
 
@@ -1086,15 +1145,12 @@ export function TranscriptPanel({
               <button
                 ref={importTriggerRef}
                 type="button"
-                onClick={() => {
-                  if (canReadScreen) setImportMenuOpen((open) => !open);
-                  else startReplace("file");
-                }}
+                onClick={() => setImportMenuOpen((open) => !open)}
                 disabled={subtitleBusy}
                 aria-label={t("transcript.importSubtitle")}
-                aria-haspopup={canReadScreen ? "menu" : undefined}
-                aria-expanded={canReadScreen ? importMenuOpen : undefined}
-                title={t(canReadScreen ? "transcript.importSubtitleMenuTitle" : "transcript.importSubtitleTitle")}
+                aria-haspopup="menu"
+                aria-expanded={importMenuOpen}
+                title={t(canReadScreen ? "transcript.importSubtitleMenuTitle" : "transcript.subtitleMenuTitleMobile")}
                 className="ca-touch-44 grid h-8 w-8 place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
               >
                 <FileUp aria-hidden="true" className="h-4 w-4" />

@@ -13,6 +13,7 @@ import {
 } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { qk } from "@/lib/queryKeys";
+import { ConceptBacklinks } from "@/features/workspace/notes/NoteBacklinks";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -20,11 +21,13 @@ import {
   Brain,
   Check,
   ChevronDown,
+  ClipboardCheck,
   FileText,
   MessageCircle,
   Mic,
   Play,
   RefreshCw,
+  Route,
   Search,
   Send,
   Wand2,
@@ -33,6 +36,8 @@ import {
 import {
   ipc,
   type AnalyzeProgress,
+  type ConceptMastery,
+  type ConceptRoute,
   type CourseConcept,
   type CourseKnowledgeGroup,
 } from "@/lib/ipc";
@@ -52,6 +57,7 @@ import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { VideoCover } from "@/features/library/VideoCover";
+import { MockExam } from "@/features/study/MockExam";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
 const NO_SEEK = () => {};
@@ -182,6 +188,8 @@ export type ConceptNavigationState = {
   search: string;
   expandedConceptId: string | null;
   scrollTop: number;
+  /** 从别处点进来看某个知识点（笔记里的 [[知识点]]）：不恢复滚动位置，滚到展开的那个。 */
+  focus?: boolean;
 };
 
 function sourceStats(concept: CourseConcept, t: TFunction) {
@@ -231,6 +239,7 @@ function filterGroups(groups: CourseKnowledgeGroup[], query: string): IndexedGro
         : group.concepts.filter(
             (concept) =>
               containsQuery(concept.name, query) ||
+              (concept.aliases ?? []).some((alias) => containsQuery(alias, query)) ||
               containsQuery(concept.summary, query) ||
               containsQuery(concept.explanation, query) ||
               concept.occurrences.some(
@@ -249,6 +258,99 @@ const SOURCE_PREVIEW_LIMIT = 3;
 const TOPIC_COLOR_COUNT = 6;
 /** 搜索命中的概念自动展开的上限：宽泛词命中一大片时不展开，避免一次性渲染几十个 markdown 详情区。 */
 const SEARCH_AUTO_EXPAND_LIMIT = 8;
+/** 前置知识点的复习保持率低于这个就提醒先补它。 */
+const WEAK_RETENTION = 0.7;
+
+/** 先修关系查起来方便的样子：每个知识点要先懂哪些、学完能接着学哪些（都按学习顺序排），和它在顺序里排第几。 */
+type RouteIndex = {
+  needs: Map<string, string[]>;
+  unlocks: Map<string, string[]>;
+  step: Map<string, number>;
+};
+
+function buildRouteIndex(route: ConceptRoute | undefined): RouteIndex {
+  const step = new Map((route?.order ?? []).map((id, index) => [id, index + 1]));
+  const needs = new Map<string, string[]>();
+  const unlocks = new Map<string, string[]>();
+  for (const [concept, prereq] of route?.edges ?? []) {
+    needs.set(concept, [...(needs.get(concept) ?? []), prereq]);
+    unlocks.set(prereq, [...(unlocks.get(prereq) ?? []), concept]);
+  }
+  const rank = (id: string) => step.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const byStep = (a: string, b: string) => rank(a) - rank(b);
+  for (const list of needs.values()) list.sort(byStep);
+  for (const list of unlocks.values()) list.sort(byStep);
+  return { needs, unlocks, step };
+}
+
+type WeakPrerequisite =
+  | { id: string; kind: "mistakes"; count: number }
+  | { id: string; kind: "recall"; percent: number };
+
+/** 前置里第一个还没掌握牢的：有没赢回来的错题，或复习卡现在平均记得不到七成。只看事实，没依据的不算弱。 */
+function findWeakPrerequisite(
+  ids: string[],
+  masteryById: Map<string, ConceptMastery>,
+): WeakPrerequisite | null {
+  for (const id of ids) {
+    const mastery = masteryById.get(id);
+    if (!mastery) continue;
+    if (mastery.open_mistakes > 0) return { id, kind: "mistakes", count: mastery.open_mistakes };
+    if (mastery.retention != null && mastery.retention < WEAK_RETENTION) {
+      return { id, kind: "recall", percent: Math.round(mastery.retention * 100) };
+    }
+  }
+  return null;
+}
+
+/** 展开的知识点里「学习先后」一节：先要懂的、学完能接着学的，点了跳到那个知识点。 */
+function ConceptRouteLinks({
+  needs,
+  unlocks,
+  nameOf,
+  weak,
+  onOpen,
+}: {
+  needs: string[];
+  unlocks: string[];
+  nameOf: (id: string) => string;
+  weak: WeakPrerequisite | null;
+  onOpen: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const chips = (ids: string[]) =>
+    ids.map((id) => (
+      <button key={id} type="button" onClick={() => onOpen(id)} className="ca-kn-chip">
+        {nameOf(id)}
+      </button>
+    ));
+  return (
+    <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+      <p className="mb-1.5 text-xs font-medium text-[var(--text-faint)]">{t("concepts.route.label")}</p>
+      <dl className="space-y-1.5 text-xs">
+        {needs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <dt className="mr-0.5 text-[var(--text-muted)]">{t("concepts.route.needs")}</dt>
+            <dd className="contents">{chips(needs)}</dd>
+          </div>
+        )}
+        {unlocks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <dt className="mr-0.5 text-[var(--text-muted)]">{t("concepts.route.unlocks")}</dt>
+            <dd className="contents">{chips(unlocks)}</dd>
+          </div>
+        )}
+      </dl>
+      {weak && (
+        <p className="mt-2 text-xs leading-5 text-[var(--text-normal)]">
+          {weak.kind === "mistakes"
+            ? t("concepts.route.weakMistakes", { name: nameOf(weak.id), count: weak.count })
+            : t("concepts.route.weakRecall", { name: nameOf(weak.id), percent: weak.percent })}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function ConceptSources({
   concept,
@@ -349,6 +451,19 @@ function readSection(courseId: string): KnowledgeSection {
   }
 }
 
+type ConceptView = "topics" | "route";
+
+const viewStorageKey = (courseId: string) => `ca.knowledge.view.${courseId}`;
+
+/** 「按主题 | 按先后」按课程记在本机：下次打开还是上次那种排法。 */
+function readView(courseId: string): ConceptView {
+  try {
+    return localStorage.getItem(viewStorageKey(courseId)) === "route" ? "route" : "topics";
+  } catch {
+    return "topics";
+  }
+}
+
 export function ConceptsPanel({
   courseId,
   courseName,
@@ -392,9 +507,21 @@ export function ConceptsPanel({
   // 正在按概念复习的目标（打开全屏 ReviewSession）。
   const [reviewing, setReviewing] = useState<{ conceptId: string; name: string } | null>(null);
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
+  const [mockExamOpen, setMockExamOpen] = useState(false);
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
+  const [view, setView] = useState<ConceptView>(() => readView(courseId));
+  function changeView(next: ConceptView) {
+    setView(next);
+    try {
+      localStorage.setItem(viewStorageKey(courseId), next);
+    } catch {
+      // 存不了就只在这次挂载里记着。
+    }
+  }
+  // 点「先要懂 / 学完能接着学」里的知识点：展开它、滚到它那一行（等它渲染出来再滚）。
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
   function changeSection(next: KnowledgeSection) {
     setSection(next);
     try {
@@ -435,6 +562,10 @@ export function ConceptsPanel({
   useEffect(() => {
     if (!initialNavigationState || isLoading || restoredScrollRef.current) return;
     restoredScrollRef.current = true;
+    if (initialNavigationState.focus && initialNavigationState.expandedConceptId) {
+      setScrollTarget(initialNavigationState.expandedConceptId);
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       if (mainScrollRef.current) {
         mainScrollRef.current.scrollTop = initialNavigationState.scrollTop;
@@ -589,6 +720,18 @@ export function ConceptsPanel({
     },
   });
 
+  // 老资料（这版之前分析的）或上次没排成：手动排一次学习先后。
+  const rankRoute = useMutation({
+    mutationFn: () => ipc.concepts.rankPrerequisites(courseId),
+    onSuccess: (count) => {
+      setAnnouncement(count > 0 ? t("concepts.route.ranked", { count }) : t("concepts.route.noEdges"));
+      if (count > 0) changeView("route");
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.courseKnowledge(courseId) });
+    },
+  });
+
   // 复习结束（或退出）：刷新概念待复习数与仪表盘计数。
   function closeReview() {
     setReviewing(null);
@@ -638,8 +781,70 @@ export function ConceptsPanel({
   });
   const totalDue = dueConcepts.reduce((total, item) => total + item.due, 0);
   const nextReview = dueConcepts[0];
-  const nextLearnConcept = allConcepts.find((concept) => concept.occurrences.length > 0);
+  const route = knowledge?.route;
+  const routeIndex = useMemo(() => buildRouteIndex(route), [route]);
+  const conceptById = useMemo(
+    () =>
+      new Map(
+        (knowledge?.groups ?? []).flatMap((group) =>
+          group.concepts.map((concept) => [concept.id, concept] as const),
+        ),
+      ),
+    [knowledge?.groups],
+  );
+  const hasRoute = (route?.edges.length ?? 0) > 0;
+  const showRoute = view === "route" && hasRoute;
+  // 排过先后的课按学习顺序找第一个还没学过的（没讲清过、也没复习过它的卡）；没排过照旧取第一个有出处的。
+  const routeNextConcept = hasRoute
+    ? route!.order
+        .map((id) => conceptById.get(id))
+        .find(
+          (concept): concept is CourseConcept =>
+            !!concept &&
+            concept.occurrences.length > 0 &&
+            !mastered.has(`concept:${concept.id}`) &&
+            !(masteryById.get(concept.id)?.reviewed ?? 0),
+        )
+    : undefined;
+  const nextLearnConcept =
+    routeNextConcept ?? allConcepts.find((concept) => concept.occurrences.length > 0);
   const nextOccurrence = nextLearnConcept?.occurrences[0];
+  // 按先后排时的列表：搜索时只留命中的，顺序不变；顺序里漏掉的（不该有）接在最后。
+  const routeConcepts = useMemo(() => {
+    if (!showRoute || !route) return [];
+    const visible = groups.flatMap(({ group }) => group.concepts);
+    const rank = (concept: CourseConcept) =>
+      routeIndex.step.get(concept.id) ?? Number.MAX_SAFE_INTEGER;
+    return [...new Map(visible.map((concept) => [concept.id, concept])).values()].sort(
+      (a, b) => rank(a) - rank(b),
+    );
+  }, [showRoute, route, groups, routeIndex]);
+  const nameOf = (id: string) => conceptById.get(id)?.name ?? "";
+  const weakPrerequisite = (ids: string[]) => findWeakPrerequisite(ids, masteryById);
+
+  function openConcept(conceptId: string) {
+    // 搜索把它滤掉了就先清掉搜索，不然展开了也看不到。
+    const visible = groups.some(({ group }) => group.concepts.some((concept) => concept.id === conceptId));
+    if (!visible) setSearch("");
+    setExpanded((prev) => new Set(prev).add(conceptId));
+    setScrollTarget(conceptId);
+  }
+
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const row = document.getElementById(`concept-row-${scrollTarget}`);
+    if (!row) {
+      // 还在等清掉搜索后的那次渲染；搜索已经清了还找不到，就不等了。
+      if (!query) setScrollTarget(null);
+      return;
+    }
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    row.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+    setScrollTarget(null);
+  }, [scrollTarget, query, groups, showRoute]);
 
   function toggleConcept(conceptId: string) {
     setExpanded((prev) => {
@@ -699,6 +904,194 @@ export function ConceptsPanel({
     onJump(videoId, startMs, navigationStateFor(concept));
   }
 
+  /** 一行知识点：按主题和按先后两种排法共用。step 只在按先后时给，行首写序号、第三行写「先要懂」。 */
+  function renderConceptRow(
+    concept: CourseConcept,
+    { reserveDue, step }: { reserveDue: boolean; step?: number },
+  ) {
+    const isExpanded = expanded.has(concept.id);
+    const due = dueCountByConcept.get(concept.id) ?? 0;
+    const detailId = `concept-detail-${concept.id}`;
+    const needs = routeIndex.needs.get(concept.id) ?? [];
+    const unlocks = routeIndex.unlocks.get(concept.id) ?? [];
+    return (
+      <li key={concept.id} id={`concept-row-${concept.id}`} className="scroll-mt-4">
+        <div className="flex min-w-0 items-stretch gap-1 pr-2">
+          <button
+            type="button"
+            onClick={() => toggleConcept(concept.id)}
+            aria-expanded={isExpanded}
+            aria-controls={detailId}
+            className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[var(--surface-card-hover)] ${
+              isExpanded ? "bg-[var(--surface-card-active)]" : ""
+            }`}
+          >
+            {step != null && (
+              <span aria-hidden="true" className="ca-kn-step">
+                {step}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="ca-kn-concept flex flex-wrap items-center gap-x-1.5 break-words">
+                {highlightQuery(concept.name, query)}
+                {mastered.has(`concept:${concept.id}`) && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--status-ok-bg)] px-1.5 ca-t-2xs font-medium text-[var(--status-ok)]">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    {t("feynman.masteredBadge")}
+                  </span>
+                )}
+              </span>
+              {concept.summary && (
+                <span className="mt-1 block line-clamp-1 text-xs leading-5 text-[var(--text-muted)]">
+                  {highlightQuery(concept.summary, query)}
+                </span>
+              )}
+              <span className="mt-1 block text-xs text-[var(--text-faint)]">
+                {step != null && needs.length > 0
+                  ? t("concepts.route.needsLine", { names: needs.map(nameOf).join(t("concepts.aliasSeparator")) })
+                  : sourceStats(concept, t)}
+              </span>
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 flex-none text-[var(--text-muted)] transition-transform ${
+                isExpanded ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+          {due > 0 ? (
+            <button
+              type="button"
+              onClick={() => setReviewing({ conceptId: concept.id, name: concept.name })}
+              className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--surface-card-hover)]"
+            >
+              <Brain className="h-3.5 w-3.5" />
+              {t("concepts.reviewDue", { count: due })}
+            </button>
+          ) : reserveDue ? (
+            <span aria-hidden="true" className="w-[5.5rem] flex-none" />
+          ) : null}
+        </div>
+        {isExpanded && (
+          <div
+            id={detailId}
+            role="region"
+            aria-label={t("concepts.conceptExplanation", { name: concept.name })}
+            className="ca-concept-expand border-t border-[var(--border-subtle)] bg-[var(--surface-panel)]"
+          >
+            <div className="px-3 py-3">
+              {concept.aliases && concept.aliases.length > 0 && (
+                <p className="mb-2 text-xs leading-5 text-[var(--text-muted)]">
+                  {t("concepts.aliases", {
+                    names: concept.aliases.join(t("concepts.aliasSeparator")),
+                  })}
+                </p>
+              )}
+              <p className="mb-1 text-xs font-medium text-[var(--text-faint)]">
+                {t("concepts.explanationLabel")}
+              </p>
+              {concept.explanation ? (
+                <div className="ca-reading text-sm leading-6 text-[var(--text-normal)]">
+                  {renderMarkdown(concept.explanation, NO_SEEK)}
+                </div>
+              ) : (
+                <p className="text-xs leading-5 text-[var(--text-muted)]">
+                  {t("concepts.noExplanation")}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  useFeynman
+                    .getState()
+                    .open(
+                      { kind: "concept", concept_id: concept.id },
+                      concept.name,
+                      concept.occurrences[0]?.video_id ?? null,
+                    )
+                }
+                className="ca-touch-44 mt-2 gap-1.5 bg-[var(--surface-card)]"
+              >
+                <Mic className="h-3.5 w-3.5" />
+                {t("feynman.entry")}
+              </Button>
+              {(needs.length > 0 || unlocks.length > 0) && (
+                <ConceptRouteLinks
+                  needs={needs}
+                  unlocks={unlocks}
+                  nameOf={nameOf}
+                  weak={weakPrerequisite(needs)}
+                  onOpen={openConcept}
+                />
+              )}
+              <ConceptSources
+                concept={concept}
+                query={query}
+                onJump={(videoId, startMs) =>
+                  jumpToOccurrence(concept, videoId, startMs)
+                }
+              />
+              <ConceptBacklinks
+                courseId={courseId}
+                conceptId={concept.id}
+                // 跳到那段笔记里的时间戳；那段没有就跳到这个知识点在那一讲第一次出现的地方。
+                onOpen={(link) =>
+                  jumpToOccurrence(
+                    concept,
+                    link.video_id,
+                    link.ms ??
+                      concept.occurrences.find((occurrence) => occurrence.video_id === link.video_id)?.start_ms ??
+                      0,
+                  )
+                }
+              />
+              <ConceptEvidence mastery={masteryById.get(concept.id)} />
+              {due === 0 && (
+                <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+                  <p className="text-xs font-medium text-[var(--text-faint)]">
+                    {t("concepts.reviewSectionLabel")}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+                    {t("concepts.noReviewCards")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => makeCards.mutate(concept)}
+                    disabled={makeCards.isPending}
+                    className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
+                  </Button>
+                  {/* 结果只贴在发起的那个知识点下，换知识点后不跟着走。 */}
+                  {makeCards.variables?.id === concept.id &&
+                    makeCards.isSuccess && (
+                      <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+                        {makeCards.data > 0
+                          ? t("concepts.madeCards", { count: makeCards.data })
+                          : t("concepts.noCardsAvailable")}
+                      </p>
+                    )}
+                  {makeCards.variables?.id === concept.id &&
+                    makeCards.isError && (
+                      <ErrorNote
+                        className="mt-1.5"
+                        error={makeCards.error}
+                        onRetry={() => makeCards.mutate(concept)}
+                      />
+                    )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </li>
+    );
+  }
+
   const chatBody = (
     <>
       <div className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 py-2.5">
@@ -755,6 +1148,18 @@ export function ConceptsPanel({
             >
               <MessageCircle className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t("concepts.aiChat")}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMockExamOpen(true)}
+              aria-label={t("mockExam.entry")}
+              title={t("mockExam.entry")}
+              className="ca-touch-44 gap-1.5"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("mockExam.entry")}</span>
             </Button>
             {obsidianWritable && (
               <Button
@@ -816,7 +1221,7 @@ export function ConceptsPanel({
             type="button"
             aria-label={t("common.close")}
             onClick={() => exportToObsidian.reset()}
-            className="ca-hit-expand grid h-6 w-6 flex-none place-items-center rounded-[var(--r-xs)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
+            className="ca-hit-expand relative grid h-6 w-6 flex-none place-items-center rounded-[var(--r-xs)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1062,7 +1467,9 @@ export function ConceptsPanel({
                     </p>
                   ) : nextLearnConcept && nextOccurrence ? (
                     <p className="mt-1 text-sm text-[var(--text-strong)] sm:truncate">
-                      {t("concepts.reviewConcept", { name: nextLearnConcept.name })}
+                      {routeNextConcept
+                        ? t("concepts.route.learnNext", { name: nextLearnConcept.name })
+                        : t("concepts.reviewConcept", { name: nextLearnConcept.name })}
                       <span className="mt-0.5 block text-xs text-[var(--text-muted)] sm:ml-2 sm:mt-0 sm:inline">
                         {dueCountsError ? t("concepts.reviewUnavailable") : t("concepts.noDueCards")}
                       </span>
@@ -1136,8 +1543,57 @@ export function ConceptsPanel({
                 </p>
               )}
 
+              {/* 排法：排出了先修关系才有「按先后」；老资料没排过时给一个「排学习先后」。 */}
+              {(hasRoute ||
+                rankRoute.isSuccess ||
+                (route != null && route.ranked_at == null && allConcepts.length > 1)) && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {hasRoute ? (
+                    <div role="group" aria-label={t("concepts.route.viewLabel")} className="ca-kn-view">
+                      <button
+                        type="button"
+                        aria-pressed={!showRoute}
+                        onClick={() => changeView("topics")}
+                      >
+                        {t("concepts.route.byTopic")}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={showRoute}
+                        onClick={() => changeView("route")}
+                      >
+                        {t("concepts.route.byOrder")}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {rankRoute.isSuccess ? t("concepts.route.noEdges") : t("concepts.route.notRanked")}
+                    </p>
+                  )}
+                  {!hasRoute && !rankRoute.isSuccess && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => rankRoute.mutate()}
+                      disabled={rankRoute.isPending || busy}
+                      className="ca-touch-44 gap-1.5"
+                    >
+                      <Route className="h-3.5 w-3.5" />
+                      {rankRoute.isPending ? t("concepts.route.ranking") : t("concepts.route.rank")}
+                    </Button>
+                  )}
+                  {showRoute && (
+                    <p className="text-xs text-[var(--text-muted)]">{t("concepts.route.orderHint")}</p>
+                  )}
+                </div>
+              )}
+              {rankRoute.isError && (
+                <ErrorNote error={rankRoute.error} onRetry={() => rankRoute.mutate()} />
+              )}
+
               {/* 主题锚点：主题多了一屏看不全时一键跳转；搜索时列表已按命中过滤，锚点隐藏。 */}
-              {!query && groups.length > 1 && (
+              {!query && !showRoute && groups.length > 1 && (
                 <nav
                   aria-label={t("concepts.topicNav")}
                   className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1160,6 +1616,23 @@ export function ConceptsPanel({
                 <div className="py-10 text-center text-sm text-[var(--text-muted)]">
                   {t("concepts.noSearchResults", { query: search.trim() })}
                 </div>
+              ) : showRoute ? (
+                <ol
+                  aria-label={t("concepts.route.listLabel")}
+                  className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] divide-y divide-[var(--border-subtle)]"
+                >
+                  {(() => {
+                    const anyDue = routeConcepts.some(
+                      (item) => (dueCountByConcept.get(item.id) ?? 0) > 0,
+                    );
+                    return routeConcepts.map((concept) =>
+                      renderConceptRow(concept, {
+                        reserveDue: anyDue,
+                        step: routeIndex.step.get(concept.id),
+                      }),
+                    );
+                  })()}
+                </ol>
               ) : (
                 <div className="space-y-7">
                   {/* 主题标题由模型生成，可能重复；key 与 DOM id 用序号，避免同名主题互相顶掉。
@@ -1198,150 +1671,9 @@ export function ConceptsPanel({
                           const groupHasDue = group.concepts.some(
                             (item) => (dueCountByConcept.get(item.id) ?? 0) > 0,
                           );
-                          return group.concepts.map((concept) => {
-                          const isExpanded = expanded.has(concept.id);
-                          const due = dueCountByConcept.get(concept.id) ?? 0;
-                          const detailId = `concept-detail-${concept.id}`;
-                          return (
-                            <li key={concept.id}>
-                              <div className="flex min-w-0 items-stretch gap-1 pr-2">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleConcept(concept.id)}
-                                  aria-expanded={isExpanded}
-                                  aria-controls={detailId}
-                                  className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[var(--surface-card-hover)] ${
-                                    isExpanded ? "bg-[var(--surface-card-active)]" : ""
-                                  }`}
-                                >
-                                  <span className="min-w-0 flex-1">
-                                    <span className="ca-kn-concept flex flex-wrap items-center gap-x-1.5 break-words">
-                                      {highlightQuery(concept.name, query)}
-                                      {mastered.has(`concept:${concept.id}`) && (
-                                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--status-ok-bg)] px-1.5 ca-t-2xs font-medium text-[var(--status-ok)]">
-                                          <Check className="h-3 w-3" aria-hidden="true" />
-                                          {t("feynman.masteredBadge")}
-                                        </span>
-                                      )}
-                                    </span>
-                                    {concept.summary && (
-                                      <span className="mt-1 block line-clamp-1 text-xs leading-5 text-[var(--text-muted)]">
-                                        {highlightQuery(concept.summary, query)}
-                                      </span>
-                                    )}
-                                    <span className="mt-1 block text-xs text-[var(--text-faint)]">
-                                      {sourceStats(concept, t)}
-                                    </span>
-                                  </span>
-                                  <ChevronDown
-                                    className={`h-4 w-4 flex-none text-[var(--text-muted)] transition-transform ${
-                                      isExpanded ? "rotate-180" : ""
-                                    }`}
-                                  />
-                                </button>
-                                {due > 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setReviewing({ conceptId: concept.id, name: concept.name })}
-                                    className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--surface-card-hover)]"
-                                  >
-                                    <Brain className="h-3.5 w-3.5" />
-                                    {t("concepts.reviewDue", { count: due })}
-                                  </button>
-                                ) : groupHasDue ? (
-                                  <span aria-hidden="true" className="w-[5.5rem] flex-none" />
-                                ) : null}
-                              </div>
-                              {isExpanded && (
-                                <div
-                                  id={detailId}
-                                  role="region"
-                                  aria-label={t("concepts.conceptExplanation", { name: concept.name })}
-                                  className="ca-concept-expand border-t border-[var(--border-subtle)] bg-[var(--surface-panel)]"
-                                >
-                                  <div className="px-3 py-3">
-                                    <p className="mb-1 text-xs font-medium text-[var(--text-faint)]">
-                                      {t("concepts.explanationLabel")}
-                                    </p>
-                                    {concept.explanation ? (
-                                      <div className="ca-reading text-sm leading-6 text-[var(--text-normal)]">
-                                        {renderMarkdown(concept.explanation, NO_SEEK)}
-                                      </div>
-                                    ) : (
-                                      <p className="text-xs leading-5 text-[var(--text-muted)]">
-                                        {t("concepts.noExplanation")}
-                                      </p>
-                                    )}
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        useFeynman
-                                          .getState()
-                                          .open(
-                                            { kind: "concept", concept_id: concept.id },
-                                            concept.name,
-                                            concept.occurrences[0]?.video_id ?? null,
-                                          )
-                                      }
-                                      className="ca-touch-44 mt-2 gap-1.5 bg-[var(--surface-card)]"
-                                    >
-                                      <Mic className="h-3.5 w-3.5" />
-                                      {t("feynman.entry")}
-                                    </Button>
-                                    <ConceptSources
-                                      concept={concept}
-                                      query={query}
-                                      onJump={(videoId, startMs) =>
-                                        jumpToOccurrence(concept, videoId, startMs)
-                                      }
-                                    />
-                                    <ConceptEvidence mastery={masteryById.get(concept.id)} />
-                                    {due === 0 && (
-                                      <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
-                                        <p className="text-xs font-medium text-[var(--text-faint)]">
-                                          {t("concepts.reviewSectionLabel")}
-                                        </p>
-                                        <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
-                                          {t("concepts.noReviewCards")}
-                                        </p>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() => makeCards.mutate(concept)}
-                                          disabled={makeCards.isPending}
-                                          className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
-                                        >
-                                          <Wand2 className="h-3.5 w-3.5" />
-                                          {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
-                                        </Button>
-                                        {/* 结果只贴在发起的那个知识点下，换知识点后不跟着走。 */}
-                                        {makeCards.variables?.id === concept.id &&
-                                          makeCards.isSuccess && (
-                                            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                                              {makeCards.data > 0
-                                                ? t("concepts.madeCards", { count: makeCards.data })
-                                                : t("concepts.noCardsAvailable")}
-                                            </p>
-                                          )}
-                                        {makeCards.variables?.id === concept.id &&
-                                          makeCards.isError && (
-                                            <ErrorNote
-                                              className="mt-1.5"
-                                              error={makeCards.error}
-                                              onRetry={() => makeCards.mutate(concept)}
-                                            />
-                                          )}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                            </li>
+                          return group.concepts.map((concept) =>
+                            renderConceptRow(concept, { reserveDue: groupHasDue }),
                           );
-                          });
                         })()}
                       </ul>
                     </section>
@@ -1401,6 +1733,15 @@ export function ConceptsPanel({
               );
             }
           }}
+        />
+      )}
+
+      {mockExamOpen && (
+        <MockExam
+          courseId={courseId}
+          courseName={courseName}
+          onClose={() => setMockExamOpen(false)}
+          onJump={(videoId, startMs) => onJump(videoId, startMs)}
         />
       )}
 

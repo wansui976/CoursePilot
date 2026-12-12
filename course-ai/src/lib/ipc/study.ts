@@ -1,6 +1,7 @@
 /** 学习闭环：间隔复习、学习统计与课程知识点。 */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ForecastDay } from "../studyCalendar";
 import type {
   AskEvent,
   ChatMessage,
@@ -28,6 +29,13 @@ import type {
   CardHistory,
   MistakeCard,
   ConceptMastery,
+  QuizConfidence,
+  QuizAnswerRecorded,
+  CalibrationRow,
+  MockExamPaper,
+  MockExamAnswer,
+  MockExamResult,
+  MockExamSummary,
   QuizImportPreview,
   CardImportPreview,
   ManualImportResult,
@@ -36,6 +44,12 @@ import type {
 } from "./types";
 
 export const srs = {
+  /**
+   * 接下来每天要复习几张卡（导出日历用）。`boundaries` 是本地每天零点（n + 1 个），
+   * 回 n 天；第一天连过期的也算上。
+   */
+  reviewForecast: (boundaries: number[]): Promise<ForecastDay[]> =>
+    invoke("cmd_review_forecast", { boundaries }),
   // 从出题结果生成/更新复习卡，返回卡片数。
   generate: (videoId: string): Promise<number> =>
     invoke("cmd_generate_cards", { videoId }),
@@ -99,6 +113,34 @@ export const srs = {
   // 每个知识点现在还记得多少（收集册里卡片的亮度）。
   conceptMastery: (courseId: string): Promise<ConceptMastery[]> =>
     invoke("cmd_concept_mastery", { courseId }),
+  // 记一次练习作答：答错、对一部分、猜对的题收进错题本。
+  recordQuizAnswer: (
+    videoId: string,
+    stem: string,
+    outcome: "correct" | "partial" | "wrong",
+    confidence: QuizConfidence | null,
+  ): Promise<QuizAnswerRecorded> =>
+    invoke("cmd_record_quiz_answer", { videoId, stem, outcome, confidence }),
+  // 每档把握下答对了几成；不传课程就是全部。
+  quizCalibration: (courseId: string | null): Promise<CalibrationRow[]> =>
+    invoke("cmd_quiz_calibration", { courseId }),
+};
+
+/** 模拟考：抽卷、交卷、历次成绩。 */
+export const mockExam = {
+  // size 只能是 10 / 20 / 30；题不够时全收。
+  draw: (courseId: string, size: number): Promise<MockExamPaper> =>
+    invoke("cmd_draw_mock_exam", { courseId, size }),
+  submit: (
+    courseId: string,
+    name: string | null,
+    startedAt: number,
+    timeLimitMs: number,
+    answers: MockExamAnswer[],
+  ): Promise<MockExamResult> =>
+    invoke("cmd_submit_mock_exam", { courseId, name, startedAt, timeLimitMs, answers }),
+  history: (courseId: string): Promise<MockExamSummary[]> =>
+    invoke("cmd_mock_exam_history", { courseId }),
 };
 
 export const stats = {
@@ -170,6 +212,9 @@ export const concepts = {
   // 仅基于已有概念生成课程总览与主题，不重新扫描全课字幕。
   summarize: (courseId: string): Promise<void> =>
     invoke("cmd_generate_course_knowledge", { courseId }),
+  // 重新排这门课的知识点先修关系，返回留下几条。
+  rankPrerequisites: (courseId: string): Promise<number> =>
+    invoke("cmd_rank_prerequisites", { courseId }),
   // 以整门课程的总览+知识点为背景的流式问答。命令立即返回、活儿丢后台跑，token 与最终
   // 结果都走 `course-chat:<requestId>` 事件到达；先注册监听再 invoke，避免漏早到的事件。
   chat: async (

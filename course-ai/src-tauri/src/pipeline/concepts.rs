@@ -32,9 +32,11 @@ pub struct RawConcept {
 }
 
 /// 合并后的概念：规范展示名 + 各出现位置 (video_id, start_ms)。入库时再分配 id。
+/// `aliases`：归并进来的其他说法（「梯度下降法」「GD」之于「梯度下降」），问答、图谱检索按它们也认。
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergedConcept {
     pub name: String,
+    pub aliases: Vec<String>,
     pub occurrences: Vec<(String, i64)>,
 }
 
@@ -95,8 +97,18 @@ pub fn parse_concepts_json(raw: &str) -> AppResult<Vec<RawConcept>> {
     Ok(out)
 }
 
+/// 库里存的别名（JSON 数组）。读不出来当没有。
+pub fn parse_aliases(json: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<String>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|alias| alias.trim().to_string())
+        .filter(|alias| !alias.is_empty())
+        .collect()
+}
+
 /// 规范化名：折叠内部空白 + ASCII 小写（中文不受影响），用于判同名。
-fn normalize_name(name: &str) -> String {
+pub(crate) fn normalize_name(name: &str) -> String {
     name.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -129,6 +141,7 @@ pub fn merge_by_name(raw: Vec<(String, RawConcept)>) -> Vec<MergedConcept> {
             let (name, occ) = map.remove(&norm).unwrap();
             MergedConcept {
                 name,
+                aliases: Vec::new(),
                 occurrences: occ,
             }
         })
@@ -148,7 +161,7 @@ fn merge_by_canonical(
     merged: Vec<MergedConcept>,
     canonical_of: &HashMap<String, String>,
 ) -> Vec<MergedConcept> {
-    let mut map: HashMap<String, (String, Vec<(String, i64)>)> = HashMap::new();
+    let mut map: HashMap<String, MergedConcept> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     for concept in merged {
         let canonical = canonical_of
@@ -158,23 +171,33 @@ fn merge_by_canonical(
         let key = normalize_name(&canonical);
         let entry = map.entry(key.clone()).or_insert_with(|| {
             order.push(key.clone());
-            (canonical.clone(), Vec::new())
+            MergedConcept {
+                name: canonical.clone(),
+                aliases: Vec::new(),
+                occurrences: Vec::new(),
+            }
         });
+        // 归并进来的原名（和它原来带的别名）都记成别名；和规范名只差大小写空白的不记。
+        for alias in std::iter::once(concept.name).chain(concept.aliases) {
+            let norm = normalize_name(&alias);
+            if norm != key
+                && !entry
+                    .aliases
+                    .iter()
+                    .any(|known| normalize_name(known) == norm)
+            {
+                entry.aliases.push(alias);
+            }
+        }
         for occ in concept.occurrences {
-            if !entry.1.contains(&occ) {
-                entry.1.push(occ);
+            if !entry.occurrences.contains(&occ) {
+                entry.occurrences.push(occ);
             }
         }
     }
     let mut out: Vec<MergedConcept> = order
         .into_iter()
-        .map(|key| {
-            let (name, occ) = map.remove(&key).unwrap();
-            MergedConcept {
-                name,
-                occurrences: occ,
-            }
-        })
+        .filter_map(|key| map.remove(&key))
         .collect();
     out.sort_by(|a, b| {
         b.occurrences
@@ -217,6 +240,9 @@ pub struct ConceptOccurrence {
 pub struct CourseConcept {
     pub id: String,
     pub name: String,
+    /// 这个知识点的其他说法（同义词、缩写、中英文名），知识页写「也叫」。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     pub summary: Option<String>,
     /// 展开知识点时展示的一段 AI 解释（依据其字幕片段，分析时预生成）。
     pub explanation: Option<String>,
@@ -240,6 +266,8 @@ pub struct CourseKnowledge {
     pub covered_videos: i64,
     pub total_videos: i64,
     pub stale: bool,
+    /// 先修关系和建议的学习顺序（没排过时 `ranked_at` 为空）。
+    pub route: crate::pipeline::concept_route::ConceptRoute,
 }
 
 #[derive(Debug, Clone)]
@@ -371,11 +399,13 @@ fn materialize_candidate_concepts(
 
         persisted.push(MergedConcept {
             name: concept.name.clone(),
+            aliases: concept.aliases.clone(),
             occurrences,
         });
         concepts.push(CourseConcept {
             id: format!("pending-{:03}", concepts.len() + 1),
             name: concept.name.clone(),
+            aliases: concept.aliases.clone(),
             summary: None,
             explanation: None,
             occurrences: resolved,
@@ -420,6 +450,16 @@ async fn replace_course_concepts_on_connection(
             .bind(course_id)
             .fetch_all(&mut *connection)
             .await?;
+    // 先修关系同理：删知识点会级联删边，先按名字记下来，插完再按名字连回去。
+    let previous_edges: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.name, p.name FROM concept_prerequisites e
+         JOIN concepts c ON c.id = e.concept_id
+         JOIN concepts p ON p.id = e.prereq_id
+         WHERE c.course_id = ?",
+    )
+    .bind(course_id)
+    .fetch_all(&mut *connection)
+    .await?;
     sqlx::query(
         "DELETE FROM concept_occurrences
          WHERE concept_id IN (SELECT id FROM concepts WHERE course_id=?)",
@@ -437,18 +477,23 @@ async fn replace_course_concepts_on_connection(
         // 解释按归一化名匹配（与分析阶段用同一份合并结果，名字一致）。
         let explanation = explanations.get(&normalize_name(&c.name));
         sqlx::query(
-            "INSERT INTO concepts(id,course_id,name,explanation,explanation_source,created_at)
-             VALUES (?,?,?,?,?,?)",
+            "INSERT INTO concepts(id,course_id,name,aliases,explanation,explanation_source,created_at)
+             VALUES (?,?,?,?,?,?,?)",
         )
         .bind(&id)
         .bind(course_id)
         .bind(&c.name)
+        .bind(serde_json::to_string(&c.aliases)?)
         .bind(explanation.map(|item| item.text.as_str()))
         .bind(explanation.map(|item| item.source_sig.as_str()))
         .bind(now)
         .execute(&mut *connection)
         .await?;
         by_name.insert(c.name.clone(), id.clone());
+        // 上一轮叫别的名字、这一轮被归并进来的：复述记录跟过来，不当成孤儿删掉。
+        for alias in &c.aliases {
+            by_name.entry(alias.clone()).or_insert_with(|| id.clone());
+        }
         for (video_id, start_ms) in &c.occurrences {
             sqlx::query(
                 "INSERT OR IGNORE INTO concept_occurrences(concept_id,video_id,start_ms)
@@ -459,6 +504,19 @@ async fn replace_course_concepts_on_connection(
             .bind(start_ms)
             .execute(&mut *connection)
             .await?;
+        }
+    }
+    for (concept, prereq) in &previous_edges {
+        if let (Some(concept_id), Some(prereq_id)) = (by_name.get(concept), by_name.get(prereq)) {
+            if concept_id != prereq_id {
+                sqlx::query(
+                    "INSERT OR IGNORE INTO concept_prerequisites(concept_id, prereq_id) VALUES (?, ?)",
+                )
+                .bind(concept_id)
+                .bind(prereq_id)
+                .execute(&mut *connection)
+                .await?;
+            }
         }
     }
     for (old_id, name) in &previous {
@@ -539,8 +597,8 @@ async fn list_course_concepts_ranked(
     course_id: &str,
 ) -> AppResult<(Vec<CourseConcept>, HashMap<String, usize>)> {
     let context = load_course_context(db, course_id).await?;
-    let rows: Vec<(String, String, Option<String>, String, i64)> = sqlx::query_as(
-        "SELECT c.id, c.name, c.explanation, v.id, o.start_ms
+    let rows: Vec<(String, String, String, Option<String>, String, i64)> = sqlx::query_as(
+        "SELECT c.id, c.name, c.aliases, c.explanation, v.id, o.start_ms
          FROM concepts c
          JOIN concept_occurrences o ON o.concept_id = c.id
          JOIN videos v ON v.id = o.video_id AND v.deleted_at IS NULL
@@ -554,13 +612,14 @@ async fn list_course_concepts_ranked(
     let mut out: Vec<CourseConcept> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut teaching_order: HashMap<String, usize> = HashMap::new();
-    for (cid, cname, explanation, vid, start_ms) in rows {
+    for (cid, cname, aliases, explanation, vid, start_ms) in rows {
         let i = *index.entry(cid.clone()).or_insert_with(|| {
             // 行已按 (order_index, start_ms) 排序，首次见到即该概念最早出现的位置。
             teaching_order.insert(cid.clone(), teaching_order.len());
             out.push(CourseConcept {
                 id: cid.clone(),
                 name: cname.clone(),
+                aliases: parse_aliases(&aliases),
                 summary: None,
                 explanation: explanation.filter(|text| !text.trim().is_empty()),
                 occurrences: Vec::new(),
@@ -1048,6 +1107,9 @@ pub async fn get_course_knowledge(db: &Db, course_id: &str) -> AppResult<CourseK
         }
     }
 
+    let ids: Vec<String> = concepts.iter().map(|concept| concept.id.clone()).collect();
+    let route =
+        crate::pipeline::concept_route::load_route(db, course_id, &ids, &teaching_order).await?;
     Ok(CourseKnowledge {
         overview: snapshot.as_ref().map(|value| value.overview.clone()),
         groups: materialize_groups(&concepts, snapshot.as_ref(), &teaching_order),
@@ -1055,6 +1117,7 @@ pub async fn get_course_knowledge(db: &Db, course_id: &str) -> AppResult<CourseK
         covered_videos,
         total_videos,
         stale,
+        route,
     })
 }
 
@@ -1091,7 +1154,11 @@ const COURSE_CHAT_NO_KNOWLEDGE_SYSTEM: &str = "你是这门课程的学习助手
 /// 只属于某一两个知识点的术语说话重——否则问「贝叶斯」会被一堆名字里带「方法」的
 /// 知识点挤掉。
 fn concept_score(concept: &CourseConcept, weights: &TermWeights) -> f64 {
-    let mut score = weights.score(&concept.name) * 4.0;
+    let mut score = std::iter::once(&concept.name)
+        .chain(&concept.aliases)
+        .map(|name| weights.score(name))
+        .fold(0.0, f64::max)
+        * 4.0;
     if let Some(summary) = concept.summary.as_deref() {
         score += weights.score(summary) * 2.0;
     }
@@ -1114,6 +1181,7 @@ fn weigh_concept_terms(knowledge: &CourseKnowledge, query: &str) -> TermWeights 
     for group in &knowledge.groups {
         for concept in &group.concepts {
             let mut parts: Vec<&str> = vec![concept.name.as_str()];
+            parts.extend(concept.aliases.iter().map(String::as_str));
             parts.extend(concept.summary.as_deref());
             parts.extend(concept.explanation.as_deref());
             parts.extend(
@@ -1539,22 +1607,37 @@ struct CanonicalGroup {
     aliases: Vec<String>,
 }
 
-fn concept_canonicalization_request(model: &str, names: &[String]) -> AppResult<ChatRequest> {
-    let list = serde_json::to_string(names)?;
+/// 例句截多长：够看出讲的是什么就行，名字多的课别把请求撑太大。
+const CANONICAL_EXAMPLE_CHARS: usize = 40;
+
+#[derive(Debug, Clone, Serialize)]
+struct CanonicalCandidate<'a> {
+    name: &'a str,
+    /// 它在课上第一次出现时老师说的那句话（截断）。
+    said: Option<String>,
+}
+
+fn concept_canonicalization_request(
+    model: &str,
+    candidates: &[CanonicalCandidate<'_>],
+) -> AppResult<ChatRequest> {
+    let list = serde_json::to_string(candidates)?;
     Ok(ChatRequest {
         model: model.to_string(),
         system: Some(
-            "你是知识点归并助手。把指同一个知识点的不同说法归为一组：近义词、只差「方法/法/技巧/思维/\
-             原则」等可有可无后缀的、以及详略不同的写法，都要合并（例如「粗读方法」「粗读法」「粗读」→「粗读」）。\
-             粗颗粒优先：宁可合并成更大的知识点，也不要拆得太碎。给每组一个最简洁规范的中文规范名。\
-             只输出一个 JSON 数组，不要解释或代码围栏。"
+            "你是知识点归并助手。下面每个知识点名后面附了它在课上第一次出现时老师说的那句话（said），\
+             用来判断两个名字说的是不是同一个东西。把指同一个知识点的不同说法归为一组：近义词、缩写和全称、\
+             中英文名、只差「方法/法/技巧/思维/原则」等可有可无后缀的、以及详略不同的写法，都要合并\
+             （例如「粗读方法」「粗读法」「粗读」→「粗读」，「梯度下降法」「GD」→「梯度下降」）。\
+             不是同一个东西的不要合并：一个是另一个的特例、变体或组成部分（「随机梯度下降」之于「梯度下降」），\
+             只是常常一起讲，或者名字相近但例句讲的是两回事，都各自成组。\
+             给每组一个最简洁规范的中文规范名。只输出一个 JSON 数组，不要解释或代码围栏。"
                 .into(),
         ),
         cacheable_context: Some(format!("知识点名列表：\n{list}")),
         messages: vec![ChatMessage::user("把上面的名字归并分组。输出结构：\
                       [{\"canonical\":\"规范名\",\"aliases\":[\"原始名1\",\"原始名2\"]}]。\
-                      aliases 只能从给定列表里原样选取，每个原始名最多归入一组；能合并的尽量合并，\
-                      独立的知识点各自成组。"
+                      aliases 只能从给定列表的 name 里原样选取；只有一个名字、没有别的说法的知识点不用输出。"
         )],
         temperature: 0.1,
         tools: Vec::new(),
@@ -1562,12 +1645,78 @@ fn concept_canonicalization_request(model: &str, names: &[String]) -> AppResult<
     })
 }
 
-/// 用 LLM 把近义/含后缀的知识点归并成更粗的规范概念。归并是尽力而为：解析失败或未产出映射时
-/// 原样退回精确合并结果，绝不让整门课分析失败。少于 2 个概念直接返回。
+/// 模型分的组 → 「归一化名 → 规范名」。只认给定列表里的名字（规范名本身也在列表里时算进组）；
+/// 两组共用了名字就并成一组（并查集），规范名取成员最多那组给的。
+fn canonical_mapping(names: &[String], groups: Vec<CanonicalGroup>) -> HashMap<String, String> {
+    let position: HashMap<String, usize> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (normalize_name(name), index))
+        .collect();
+    let mut parent: Vec<usize> = (0..names.len()).collect();
+    fn find(parent: &mut [usize], mut at: usize) -> usize {
+        while parent[at] != at {
+            parent[at] = parent[parent[at]];
+            at = parent[at];
+        }
+        at
+    }
+    // 每组：(规范名, 组里认得的名字下标)。
+    let mut accepted: Vec<(String, Vec<usize>)> = Vec::new();
+    for group in groups {
+        let canonical = group.canonical.trim().to_string();
+        if canonical.is_empty() {
+            continue;
+        }
+        let mut members: Vec<usize> = std::iter::once(&canonical)
+            .chain(&group.aliases)
+            .filter_map(|name| position.get(&normalize_name(name)).copied())
+            .collect();
+        members.sort_unstable();
+        members.dedup();
+        if members.is_empty() {
+            continue;
+        }
+        for pair in members.windows(2) {
+            let (a, b) = (find(&mut parent, pair[0]), find(&mut parent, pair[1]));
+            if a != b {
+                parent[b] = a;
+            }
+        }
+        accepted.push((canonical, members));
+    }
+    // 每个连通块的规范名：成员最多的那组给的；一样多取先给的。
+    let mut chosen: HashMap<usize, (usize, String)> = HashMap::new();
+    for (canonical, members) in &accepted {
+        let root = find(&mut parent, members[0]);
+        let better = chosen
+            .get(&root)
+            .is_none_or(|(size, _)| members.len() > *size);
+        if better {
+            chosen.insert(root, (members.len(), canonical.clone()));
+        }
+    }
+    let mut canonical_of = HashMap::new();
+    for (index, name) in names.iter().enumerate() {
+        let root = find(&mut parent, index);
+        if let Some((_, canonical)) = chosen.get(&root) {
+            // 自己成一组、规范名又和自己一样的不用记。
+            if normalize_name(canonical) != normalize_name(name) || root != index {
+                canonical_of.insert(normalize_name(name), canonical.clone());
+            }
+        }
+    }
+    canonical_of
+}
+
+/// 用 LLM 把同一个知识点的不同说法归并起来，别名留着（问答、图谱检索按别名也认）。
+/// 给模型看每个名字第一次出现时的那句话，免得只凭名字把两回事并成一个。归并是尽力而为：
+/// 解析失败或未产出映射时原样退回精确合并结果，绝不让整门课分析失败。少于 2 个概念直接返回。
 async fn canonicalize_merged_concepts(
     provider: &Provider,
     chat_model: &str,
     merged: Vec<MergedConcept>,
+    context: &HashMap<String, VideoContext>,
     cancel: &AtomicBool,
 ) -> AppResult<Vec<MergedConcept>> {
     if merged.len() < 2 {
@@ -1577,7 +1726,14 @@ async fn canonicalize_merged_concepts(
         return Err(AppError::Other("分析已取消".into()));
     }
     let names: Vec<String> = merged.iter().map(|concept| concept.name.clone()).collect();
-    let request = concept_canonicalization_request(chat_model, &names)?;
+    let candidates: Vec<CanonicalCandidate<'_>> = merged
+        .iter()
+        .map(|concept| CanonicalCandidate {
+            name: &concept.name,
+            said: first_said(concept, context),
+        })
+        .collect();
+    let request = concept_canonicalization_request(chat_model, &candidates)?;
     // 调用失败也算「归并没做成」：退回精确合并结果，别让整门课的分析为一次可选的优化作废。
     let content = match provider.complete(&request).await {
         Ok(response) => response.content,
@@ -1587,28 +1743,22 @@ async fn canonicalize_merged_concepts(
         }
     };
     let groups: Vec<CanonicalGroup> = parse_lenient_json(&content).unwrap_or_default();
-
-    let known: HashSet<String> = names.iter().map(|name| normalize_name(name)).collect();
-    let mut canonical_of: HashMap<String, String> = HashMap::new();
-    for group in groups {
-        let canonical = group.canonical.trim().to_string();
-        if canonical.is_empty() {
-            continue;
-        }
-        for alias in group.aliases {
-            let norm = normalize_name(&alias);
-            // 只接受给定列表里的别名；每个原始名以先到的分组为准。
-            if known.contains(&norm) {
-                canonical_of
-                    .entry(norm)
-                    .or_insert_with(|| canonical.clone());
-            }
-        }
-    }
+    let canonical_of = canonical_mapping(&names, groups);
     if canonical_of.is_empty() {
         return Ok(merged);
     }
     Ok(merge_by_canonical(merged, &canonical_of))
+}
+
+/// 知识点按讲课顺序第一次出现时的那句字幕（截断）。
+fn first_said(concept: &MergedConcept, context: &HashMap<String, VideoContext>) -> Option<String> {
+    let (video_id, start_ms) = concept
+        .occurrences
+        .iter()
+        .filter(|(video_id, _)| context.contains_key(video_id))
+        .min_by_key(|(video_id, start_ms)| (context[video_id].order_index, *start_ms))?;
+    let segment = resolve_segment(&context[video_id].segments, *start_ms)?;
+    Some(truncate_chars(segment.text.trim(), CANONICAL_EXAMPLE_CHARS))
 }
 
 const CONCEPT_SYSTEM: &str = "你是课程知识点抽取助手。读这段课程内容（每行以 [mm:ss] 开头，\
@@ -1714,16 +1864,17 @@ pub async fn analyze_course_concepts(
         }));
     }
 
-    // 把近义/含后缀的知识点归并成更粗的规范概念（尽力而为，失败退回精确合并）。
+    // 把同一个知识点的不同说法归并起来，别名留着（尽力而为，失败退回精确合并）。
     on_progress(AnalyzeProgress {
         done: total,
         total,
         title: "归并相近知识点…".into(),
     });
-    let merged = canonicalize_merged_concepts(provider, chat_model, merged, cancel).await?;
+    let context = load_course_context(db, course_id).await?;
+    let merged =
+        canonicalize_merged_concepts(provider, chat_model, merged, &context, cancel).await?;
 
     // 先在内存中构建候选集并生成解释与总结；任一 LLM/校验失败都不会改动已落库的概念或快照。
-    let context = load_course_context(db, course_id).await?;
     let (_, mut candidate_concepts) = materialize_candidate_concepts(&merged, &context);
     // 逐概念生成一段 AI 解释（依据其字幕片段），供知识点展开时展示，替换原始字幕。
     // 上一轮的解释按「上下文指纹」复用：只有新增或上下文变动的知识点才真正重算。
@@ -1799,6 +1950,20 @@ pub async fn analyze_course_concepts(
     )
     .await?;
     tx.commit().await?;
+
+    // 知识点落库之后再排学习先后：多一次请求，失败了不丢前面的分析，知识页上可以再排。
+    on_progress(AnalyzeProgress {
+        done: total,
+        total,
+        title: "排学习先后…".into(),
+    });
+    if let Err(error) = crate::pipeline::concept_route::rank_prerequisites(
+        db, provider, chat_model, course_id, cancel,
+    )
+    .await
+    {
+        tracing::warn!(%error, "排知识点先修关系失败，知识点照常保存");
+    }
     Ok(current_merged.len())
 }
 
@@ -1886,6 +2051,7 @@ mod tests {
         CourseConcept {
             id: format!("k-{name}"),
             name: name.into(),
+            aliases: Vec::new(),
             summary: Some(summary.into()),
             explanation: Some(explanation.into()),
             occurrences: vec![],
@@ -1900,6 +2066,7 @@ mod tests {
             covered_videos: 2,
             total_videos: 2,
             stale: false,
+            route: Default::default(),
         }
     }
 
@@ -1941,6 +2108,7 @@ mod tests {
             covered_videos: 0,
             total_videos: 1,
             stale: false,
+            route: Default::default(),
         };
         assert!(course_outline_context(&knowledge).trim().is_empty());
     }
@@ -2192,14 +2360,17 @@ mod tests {
         let merged = vec![
             MergedConcept {
                 name: "粗读方法".into(),
+                aliases: Vec::new(),
                 occurrences: vec![("v1".into(), 1_000), ("v2".into(), 2_000)],
             },
             MergedConcept {
                 name: "粗读法".into(),
+                aliases: Vec::new(),
                 occurrences: vec![("v2".into(), 2_000), ("v3".into(), 3_000)],
             },
             MergedConcept {
                 name: "精读".into(),
+                aliases: Vec::new(),
                 occurrences: vec![("v1".into(), 5_000)],
             },
         ];
@@ -2211,7 +2382,107 @@ mod tests {
         // 「粗读」合并两组、去重后 3 处来源，排在最前；「精读」未映射保留自身。
         assert_eq!(out[0].name, "粗读");
         assert_eq!(out[0].occurrences.len(), 3);
+        // 归并进来的原名留作别名。
+        assert_eq!(out[0].aliases, vec!["粗读方法", "粗读法"]);
         assert_eq!(out[1].name, "精读");
+        assert!(out[1].aliases.is_empty());
+    }
+
+    #[test]
+    fn groups_sharing_a_name_are_joined_and_unknown_names_are_ignored() {
+        let names: Vec<String> = ["梯度下降法", "GD", "梯度下降", "最速下降", "随机梯度下降"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let groups = vec![
+            // 规范名本身也在列表里：算进组。
+            CanonicalGroup {
+                canonical: "梯度下降".into(),
+                aliases: vec!["梯度下降法".into(), "GD".into(), "瞎编的名字".into()],
+            },
+            // 和上一组共用「GD」：并成一组，规范名取成员多的那组给的。
+            CanonicalGroup {
+                canonical: "最速下降法".into(),
+                aliases: vec!["最速下降".into(), "gd".into()],
+            },
+        ];
+        let canonical_of = canonical_mapping(&names, groups);
+        for name in ["梯度下降法", "GD", "最速下降"] {
+            assert_eq!(canonical_of[&normalize_name(name)], "梯度下降", "{name}");
+        }
+        assert!(!canonical_of.contains_key(&normalize_name("随机梯度下降")));
+        assert!(!canonical_of.contains_key(&normalize_name("瞎编的名字")));
+
+        // 只给一个名字换个规范写法：改名，原名留作别名。
+        let renamed = canonical_mapping(
+            &["粗读法".to_string()],
+            vec![CanonicalGroup {
+                canonical: "粗读".into(),
+                aliases: vec!["粗读法".into()],
+            }],
+        );
+        assert_eq!(renamed[&normalize_name("粗读法")], "粗读");
+    }
+
+    #[tokio::test]
+    async fn canonicalizing_shows_the_model_the_first_sentence_and_keeps_aliases() {
+        let mut context = HashMap::new();
+        context.insert(
+            "v1".to_string(),
+            VideoContext {
+                title: "第一讲".into(),
+                order_index: 0,
+                segments: vec![
+                    TranscriptSegment {
+                        start_ms: 0,
+                        end_ms: 5_000,
+                        text: "梯度下降法就是沿着负梯度一步步走".into(),
+                    },
+                    TranscriptSegment {
+                        start_ms: 5_000,
+                        end_ms: 9_000,
+                        text: "简称 GD，后面我们都这么叫".into(),
+                    },
+                ],
+            },
+        );
+        let merged = vec![
+            MergedConcept {
+                name: "梯度下降法".into(),
+                aliases: Vec::new(),
+                occurrences: vec![("v1".into(), 1_000)],
+            },
+            MergedConcept {
+                name: "GD".into(),
+                aliases: Vec::new(),
+                occurrences: vec![("v1".into(), 6_000)],
+            },
+        ];
+        let said = first_said(&merged[1], &context);
+        assert_eq!(said.as_deref(), Some("简称 GD，后面我们都这么叫"));
+        let candidates: Vec<CanonicalCandidate<'_>> = merged
+            .iter()
+            .map(|concept| CanonicalCandidate {
+                name: &concept.name,
+                said: first_said(concept, &context),
+            })
+            .collect();
+        let request = concept_canonicalization_request("m", &candidates).unwrap();
+        let listed = request.cacheable_context.unwrap();
+        assert!(listed.contains("沿着负梯度"), "{listed}");
+        assert!(request.system.unwrap().contains("特例"));
+
+        let provider = Provider::Mock {
+            canned: r#"[{"canonical":"梯度下降","aliases":["梯度下降法","GD"]}]"#.into(),
+        };
+        let out =
+            canonicalize_merged_concepts(&provider, "m", merged, &context, &AtomicBool::new(false))
+                .await
+                .unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].name, "梯度下降");
+        assert_eq!(out[0].aliases, vec!["梯度下降法", "GD"]);
+        assert_eq!(out[0].occurrences.len(), 2);
     }
 
     #[test]
@@ -2270,6 +2541,7 @@ mod tests {
         let concept = CourseConcept {
             id: "k1".into(),
             name: "x".into(),
+            aliases: Vec::new(),
             summary: None,
             explanation: None,
             occurrences: vec![
@@ -2298,6 +2570,7 @@ mod tests {
         let concept = CourseConcept {
             id: "k1".into(),
             name: "甲概念".into(),
+            aliases: Vec::new(),
             summary: None,
             explanation: None,
             occurrences: (0..3)
@@ -2329,10 +2602,12 @@ mod tests {
         let merged = vec![
             MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 1000), (v2.clone(), 2000)],
             },
             MergedConcept {
                 name: "乙概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 500)],
             },
         ];
@@ -2364,10 +2639,12 @@ mod tests {
             &[
                 MergedConcept {
                     name: "甲概念".into(),
+                    aliases: Vec::new(),
                     occurrences: vec![(v1.clone(), 1000)],
                 },
                 MergedConcept {
                     name: "乙概念".into(),
+                    aliases: Vec::new(),
                     occurrences: vec![(v1.clone(), 2000)],
                 },
             ],
@@ -2399,6 +2676,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1, 1000)],
             }],
         )
@@ -2424,6 +2702,105 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn aliases_are_stored_listed_and_carry_feynman_attempts_of_a_merged_name() {
+        let db = fresh_db().await;
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
+        let v1 = seed_video(&db, &course.id, "第一讲", 0).await;
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[MergedConcept {
+                name: "梯度下降法".into(),
+                aliases: Vec::new(),
+                occurrences: vec![(v1.clone(), 1000)],
+            }],
+        )
+        .await
+        .unwrap();
+        let old_id: String = sqlx::query_scalar("SELECT id FROM concepts WHERE course_id=?")
+            .bind(&course.id)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,created_at)
+             VALUES('a','concept:' || ?,'讲过了','{}',0)",
+        )
+        .bind(&old_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        // 重新分析时「梯度下降法」被归并进「梯度下降」：复述记录跟过去，别名能读出来。
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[MergedConcept {
+                name: "梯度下降".into(),
+                aliases: vec!["梯度下降法".into(), "GD".into()],
+                occurrences: vec![(v1, 1000)],
+            }],
+        )
+        .await
+        .unwrap();
+        let concepts = list_course_concepts(&db, &course.id).await.unwrap();
+        assert_eq!(concepts.len(), 1);
+        assert_eq!(concepts[0].aliases, vec!["梯度下降法", "GD"]);
+        let key: String = sqlx::query_scalar("SELECT topic_key FROM feynman_attempts")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(key, format!("concept:{}", concepts[0].id));
+    }
+
+    #[tokio::test]
+    async fn prerequisites_follow_concepts_to_their_new_ids_when_reanalyzed() {
+        let db = fresh_db().await;
+        let course = create_course(&db, "c".into(), "/tmp/c".into())
+            .await
+            .unwrap();
+        let v1 = seed_video(&db, &course.id, "第一讲", 0).await;
+        let concept = |name: &str, aliases: &[&str]| MergedConcept {
+            name: name.into(),
+            aliases: aliases.iter().map(|one| one.to_string()).collect(),
+            occurrences: vec![(v1.clone(), 1000)],
+        };
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[concept("导数", &[]), concept("梯度下降法", &[])],
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO concept_prerequisites(concept_id,prereq_id)
+             SELECT a.id, b.id FROM concepts a, concepts b WHERE a.name='梯度下降法' AND b.name='导数'",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        // 换了一批 id，「梯度下降法」还并进了「梯度下降」：边按名字（别名也认）连回去。
+        replace_course_concepts(
+            &db,
+            &course.id,
+            &[concept("导数", &[]), concept("梯度下降", &["梯度下降法"])],
+        )
+        .await
+        .unwrap();
+        let names: Vec<(String, String)> = sqlx::query_as(
+            "SELECT c.name, p.name FROM concept_prerequisites e
+             JOIN concepts c ON c.id=e.concept_id JOIN concepts p ON p.id=e.prereq_id",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(names, [("梯度下降".to_string(), "导数".to_string())]);
+    }
+
+    #[tokio::test]
     async fn list_excludes_deleted_video_occurrences_and_replace_replaces() {
         let db = fresh_db().await;
         let course = create_course(&db, "c".into(), "/tmp/c".into())
@@ -2437,6 +2814,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 1000), (v2.clone(), 2000)],
             }],
         )
@@ -2460,6 +2838,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "丙概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 100)],
             }],
         )
@@ -2483,6 +2862,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 // LLM 时标并非字幕起点，也应命中覆盖它的真实字幕段。
                 occurrences: vec![(video.clone(), 6_500)],
             }],
@@ -2510,6 +2890,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(video, 0)],
             }],
         )
@@ -2530,6 +2911,7 @@ mod tests {
             CourseConcept {
                 id: "k1".into(),
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 summary: None,
                 explanation: None,
                 occurrences: vec![ConceptOccurrence {
@@ -2543,6 +2925,7 @@ mod tests {
             CourseConcept {
                 id: "k2".into(),
                 name: "乙概念".into(),
+                aliases: Vec::new(),
                 summary: None,
                 explanation: None,
                 occurrences: vec![ConceptOccurrence {
@@ -2586,6 +2969,7 @@ mod tests {
         CourseConcept {
             id: id.into(),
             name: name.into(),
+            aliases: Vec::new(),
             summary: None,
             explanation: explanation.map(str::to_string),
             occurrences: vec![ConceptOccurrence {
@@ -2686,10 +3070,12 @@ mod tests {
         let merged = vec![
             MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 1000)],
             },
             MergedConcept {
                 name: "乙概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(v1.clone(), 2000)],
             },
         ];
@@ -2745,10 +3131,12 @@ mod tests {
         let merged = vec![
             MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(second.clone(), 0), (first.clone(), 0), (first.clone(), 0)],
             },
             MergedConcept {
                 name: "乙概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![
                     (second.clone(), 0),
                     (first.clone(), 2_000),
@@ -2783,6 +3171,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "甲概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(video, 0)],
             }],
         )
@@ -2825,6 +3214,7 @@ mod tests {
             &course.id,
             &[MergedConcept {
                 name: "旧概念".into(),
+                aliases: Vec::new(),
                 occurrences: vec![(video.clone(), 0)],
             }],
         )

@@ -1897,7 +1897,7 @@ mod tests {
         exec("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,'[1,2]',1)")
             .await;
         exec("INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at) VALUES (?,'summary','fp-1',1)").await;
-        sqlx::query("INSERT INTO concepts(id,course_id,name,created_at,explanation) VALUES ('k1',?,'概括题',1,'讲解')")
+        sqlx::query("INSERT INTO concepts(id,course_id,name,created_at,explanation,aliases) VALUES ('k1',?,'概括题',1,'讲解','[\"总结题\"]')")
             .bind(&course.id).execute(&pc.db.pool).await.unwrap();
         sqlx::query(
             "INSERT INTO concept_occurrences(concept_id,video_id,start_ms) VALUES ('k1',?,1000)",
@@ -1906,6 +1906,20 @@ mod tests {
         .execute(&pc.db.pool)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES ('k0',?,'审题',1)")
+            .bind(&course.id)
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisites(concept_id,prereq_id) VALUES ('k1','k0')")
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisite_runs(course_id,ranked_at) VALUES (?,42)")
+            .bind(&course.id)
+            .execute(&pc.db.pool)
+            .await
+            .unwrap();
 
         pc.sync(&config).await.unwrap();
         let report = phone.sync(&config).await.unwrap();
@@ -1959,6 +1973,28 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(quiz, "[1,2]");
+        let aliases: String = sqlx::query_scalar("SELECT aliases FROM concepts WHERE id='k1'")
+            .fetch_one(&phone.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(aliases, r#"["总结题"]"#, "知识点的别名一起过来");
+        let edges: Vec<(String, String)> =
+            sqlx::query_as("SELECT concept_id,prereq_id FROM concept_prerequisites")
+                .fetch_all(&phone.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            edges,
+            [("k1".to_string(), "k0".to_string())],
+            "先修关系一起过来"
+        );
+        let ranked_at: i64 =
+            sqlx::query_scalar("SELECT ranked_at FROM concept_prerequisite_runs WHERE course_id=?")
+                .bind(&course.id)
+                .fetch_one(&phone.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(ranked_at, 42);
         let occurrence: i64 = sqlx::query_scalar(
             "SELECT start_ms FROM concept_occurrences WHERE concept_id='k1' AND video_id=?",
         )

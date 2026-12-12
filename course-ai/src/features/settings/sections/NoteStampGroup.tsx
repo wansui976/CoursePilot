@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FIELD, Group, StackRow } from "@/features/settings/primitives";
+import { FIELD, Group, Row, StackRow } from "@/features/settings/primitives";
+import { ipc } from "@/lib/ipc";
+import { Switch } from "@/ui/switch";
 import {
   DEFAULT_FRAME_TEMPLATE,
   DEFAULT_STAMP_TEMPLATE,
@@ -21,6 +23,7 @@ export function NoteStampGroup() {
   const setFrame = useNoteTemplates((s) => s.setFrame);
   return (
     <Group header={t("settings.noteStamp.title")} footnote={t("settings.noteStamp.footnote")}>
+      <SpacingRow />
       <TemplateRow
         id="stamp-template"
         label={t("settings.noteStamp.stamp")}
@@ -45,6 +48,55 @@ export function NoteStampGroup() {
         ))}
       </ul>
     </Group>
+  );
+}
+
+/** 存在后端（AI 写笔记、导出时读），没设过算开。 */
+const CJK_LATIN_SPACING_KEY = "cjk_latin_spacing";
+
+/**
+ * 中英文之间补空格（借鉴 Vditor / MarkText）：AI 写的笔记和导出的 Markdown 里，汉字和英文、数字之间
+ * 补一个空格。编辑器里显示本来就有自动间距（CSS），用户自己写的字不改。
+ */
+function SpacingRow() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    ipc.settings
+      .get(CJK_LATIN_SPACING_KEY)
+      .then((value) => alive && setOn(value !== "false"))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  async function toggle(next: boolean) {
+    setOn(next);
+    setError(null);
+    try {
+      await ipc.settings.set(CJK_LATIN_SPACING_KEY, next ? "true" : "false");
+    } catch (err) {
+      setOn(!next);
+      setError(String(err));
+    }
+  }
+  return (
+    <Row
+      label={t("settings.noteStamp.spacing")}
+      hint={t("settings.noteStamp.spacingHint")}
+      status={error ?? undefined}
+      htmlFor="cjk-latin-spacing"
+      layout="inline"
+    >
+      <Switch
+        id="cjk-latin-spacing"
+        aria-label={t("settings.noteStamp.spacing")}
+        checked={on}
+        onCheckedChange={(next) => void toggle(next)}
+      />
+    </Row>
   );
 }
 

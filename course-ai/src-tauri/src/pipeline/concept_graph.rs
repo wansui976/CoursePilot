@@ -29,10 +29,14 @@ const GIST_CHARS: usize = 60;
 pub struct ConceptNode {
     pub id: String,
     pub name: String,
+    /// 其他说法（同义词、缩写、中英文名）：问题里点了这些名字也算点了这个知识点。
+    pub aliases: Vec<String>,
     /// 讲解的第一句（截断），给模型知道它讲的是什么。
     pub gist: Option<String>,
     /// (视频 id, 时刻)，按时间排好。
     pub occurrences: Vec<(String, i64)>,
+    /// 学它之前要先懂的知识点名（先修关系，排过才有）。
+    pub prereqs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,41 +116,48 @@ impl ConceptGraph {
 
     /// 问题里点了名的知识点（按在问题里出现的先后）。名字至少两个字；
     /// 一个名字是另一个点名的名字的一部分时（「梯度」和「梯度下降」）只算长的那个；
-    /// 「梯度下降（GD）」这种带括注的，括号前的部分也认。
+    /// 「梯度下降（GD）」这种带括注的，括号前的部分也认；归并时记下的别名（「GD」「梯度下降法」）也认，
+    /// 英文缩写这类短别名两个字母也算（「GD」），但要整词出现，不认长词里的一截。
     pub fn match_query(&self, query: &str) -> Vec<usize> {
         let query = query.to_lowercase();
-        let mut found: Vec<(usize, usize, usize)> = Vec::new(); // (位置, 名字字数, 节点)
+        let mut found: Vec<(usize, usize, usize, String)> = Vec::new(); // (位置, 名字字数, 节点, 认出的名字)
         for (index, node) in self.nodes.iter().enumerate() {
-            let full = node.name.trim().to_lowercase();
-            let base = full
-                .split(['（', '('])
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_string();
-            let hit = [full.as_str(), base.as_str()]
-                .into_iter()
+            let mut names: Vec<String> = Vec::new();
+            for name in std::iter::once(&node.name).chain(&node.aliases) {
+                let full = name.trim().to_lowercase();
+                let base = full
+                    .split(['（', '('])
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
+                names.push(full);
+                names.push(base);
+            }
+            let hit = names
+                .iter()
                 .filter(|name| name.chars().count() >= 2)
-                .filter_map(|name| query.find(name).map(|at| (at, name.chars().count())))
-                .min_by_key(|(at, len)| (*at, usize::MAX - len));
-            if let Some((at, len)) = hit {
-                found.push((at, len, index));
+                .filter_map(|name| {
+                    find_name(&query, name).map(|at| (at, name.chars().count(), name))
+                })
+                .min_by_key(|(at, len, _)| (*at, usize::MAX - len));
+            if let Some((at, len, name)) = hit {
+                found.push((at, len, index, name.clone()));
             }
         }
-        let names: Vec<(usize, String)> = found
+        let matched: Vec<(usize, String)> = found
             .iter()
-            .map(|(_, _, index)| (*index, self.nodes[*index].name.to_lowercase()))
+            .map(|(_, _, index, name)| (*index, name.clone()))
             .collect();
-        found.retain(|(_, _, index)| {
-            let own = &self.nodes[*index].name.to_lowercase();
-            !names.iter().any(|(other, name)| {
+        found.retain(|(_, _, index, own)| {
+            !matched.iter().any(|(other, name)| {
                 other != index && name.len() > own.len() && name.contains(own.as_str())
             })
         });
-        found.sort_by_key(|(at, len, _)| (*at, usize::MAX - len));
+        found.sort_by_key(|(at, len, _, _)| (*at, usize::MAX - len));
         found
             .into_iter()
-            .map(|(_, _, index)| index)
+            .map(|(_, _, index, _)| index)
             .take(MAX_MATCHED)
             .collect()
     }
@@ -246,6 +257,9 @@ impl ConceptGraph {
             if !together.is_empty() {
                 line.push_str(&format!("；课上常和它挨着讲的：{}", together.join("、")));
             }
+            if !node.prereqs.is_empty() {
+                line.push_str(&format!("；学它之前要先懂：{}", node.prereqs.join("、")));
+            }
             evidence.notes.push(line);
         }
         evidence
@@ -272,6 +286,28 @@ impl ConceptGraph {
     }
 }
 
+/// 名字在问题里第一次出现的位置。纯英文字母数字的名字要整词出现（「GD」不认「GDP」里的一截）。
+fn find_name(query: &str, name: &str) -> Option<usize> {
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '-')
+    {
+        return query.find(name);
+    }
+    let mut from = 0;
+    while let Some(offset) = query[from..].find(name) {
+        let at = from + offset;
+        let before = query[..at].chars().next_back();
+        let after = query[at + name.len()..].chars().next();
+        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_ascii_alphanumeric());
+        if boundary(before) && boundary(after) {
+            return Some(at);
+        }
+        from = at + name.len();
+    }
+    None
+}
+
 fn gist(explanation: Option<String>) -> Option<String> {
     let text = explanation?;
     let first = text
@@ -286,8 +322,8 @@ pub async fn load_for_videos(db: &Db, video_ids: &[String]) -> AppResult<Concept
     if video_ids.is_empty() {
         return Ok(ConceptGraph::build(Vec::new()));
     }
-    let rows: Vec<(String, String, Option<String>, String, i64)> = sqlx::query_as(
-        "SELECT c.id, c.name, c.explanation, o.video_id, o.start_ms
+    let rows: Vec<(String, String, String, Option<String>, String, i64)> = sqlx::query_as(
+        "SELECT c.id, c.name, c.aliases, c.explanation, o.video_id, o.start_ms
          FROM concept_occurrences o
          JOIN concepts c ON c.id = o.concept_id
          JOIN videos v ON v.id = o.video_id AND v.deleted_at IS NULL
@@ -299,17 +335,34 @@ pub async fn load_for_videos(db: &Db, video_ids: &[String]) -> AppResult<Concept
     .await?;
     let mut nodes: Vec<ConceptNode> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
-    for (id, name, explanation, video_id, start_ms) in rows {
+    for (id, name, aliases, explanation, video_id, start_ms) in rows {
         let at = *index.entry(id.clone()).or_insert_with(|| {
             nodes.push(ConceptNode {
                 id,
                 name,
+                aliases: crate::pipeline::concepts::parse_aliases(&aliases),
                 gist: gist(explanation),
                 occurrences: Vec::new(),
+                prereqs: Vec::new(),
             });
             nodes.len() - 1
         });
         nodes[at].occurrences.push((video_id, start_ms));
+    }
+    let ids: Vec<&String> = nodes.iter().map(|node| &node.id).collect();
+    let prereqs: Vec<(String, String)> = sqlx::query_as(
+        "SELECT e.concept_id, p.name FROM concept_prerequisites e
+         JOIN concepts p ON p.id = e.prereq_id
+         WHERE e.concept_id IN (SELECT value FROM json_each(?))
+         ORDER BY e.concept_id, p.name",
+    )
+    .bind(serde_json::to_string(&ids)?)
+    .fetch_all(&db.pool)
+    .await?;
+    for (concept_id, prereq) in prereqs {
+        if let Some(&at) = index.get(&concept_id) {
+            nodes[at].prereqs.push(prereq);
+        }
     }
     for node in &mut nodes {
         node.occurrences
@@ -326,11 +379,13 @@ mod tests {
         ConceptNode {
             id: id.into(),
             name: name.into(),
+            aliases: Vec::new(),
             gist: None,
             occurrences: occurrences
                 .iter()
                 .map(|(v, t)| (v.to_string(), *t))
                 .collect(),
+            prereqs: Vec::new(),
         }
     }
 
@@ -351,6 +406,17 @@ mod tests {
         // 梯度下降 v3 01:00 和学习率 v3 02:00 挨着；15:00 那次隔太远不算。
         assert_eq!(g.neighbors(0), &[(1, 1), (2, 1)]);
         assert!(g.neighbors(4).is_empty(), "从没和别的知识点挨着讲");
+    }
+
+    #[test]
+    fn query_matching_reads_stored_aliases_and_whole_word_abbreviations() {
+        let mut gd = node("k1", "梯度下降", &[("v1", 0)]);
+        gd.aliases = vec!["GD".into(), "梯度下降法".into()];
+        let graph = ConceptGraph::build(vec![gd, node("k2", "学习率", &[("v1", 60_000)])]);
+        assert_eq!(graph.match_query("GD 和学习率有什么关系"), vec![0, 1]);
+        assert_eq!(graph.match_query("用梯度下降法训练时"), vec![0]);
+        // 「GDP」里的 GD 不算。
+        assert!(graph.match_query("GDP 是什么").is_empty());
     }
 
     #[test]
@@ -439,12 +505,21 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO concept_prerequisites(concept_id,prereq_id) VALUES ('k2','k1')")
+            .execute(&db.pool)
+            .await
+            .unwrap();
         let g = load_for_videos(&db, &["va".into(), "vgone".into()])
             .await
             .unwrap();
         let k1 = (0..2).find(|i| g.node(*i).id == "k1").unwrap();
+        let k2 = 1 - k1;
         assert_eq!(g.node(k1).occurrences, vec![("va".to_string(), 1000)]);
         assert_eq!(g.node(k1).gist.as_deref(), Some("沿负梯度走"));
         assert_eq!(g.neighbors(k1).len(), 1);
+        // 先修关系写进摘要行，模型答「先学什么」时有依据。
+        assert_eq!(g.node(k2).prereqs, vec!["梯度下降"]);
+        let notes = g.evidence(&[k2]).notes;
+        assert!(notes[0].contains("学它之前要先懂：梯度下降"), "{notes:?}");
     }
 }

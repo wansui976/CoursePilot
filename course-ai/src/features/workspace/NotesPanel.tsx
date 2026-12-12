@@ -9,7 +9,20 @@ import { qk } from "@/lib/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type ExportItem } from "./ExportMenu";
-import { ArchiveRestore, Loader2, NotebookPen, PencilLine, Square, Volume2, X } from "lucide-react";
+import {
+  ArchiveRestore,
+  FileCode2,
+  FileText,
+  Lightbulb,
+  Loader2,
+  NotebookPen,
+  PencilLine,
+  Search,
+  Square,
+  Volume2,
+  X,
+} from "lucide-react";
+import { NodeSelection } from "@tiptap/pm/state";
 import { PencilMargin } from "./notes/PencilMargin";
 import { NoteTabs } from "./notes/NoteTabs";
 import { isMobile } from "@/lib/mobileFiles";
@@ -40,6 +53,17 @@ import { installTimestampClick } from "./notes/timestampNode";
 import { useReadAloud } from "./notes/useReadAloud";
 import { speechLang, useVoices } from "@/lib/speech";
 import { notesExtensions } from "./notes/extensions";
+import { NoteLinkSuggestion, noteLinkCandidates, type NoteLinkItem } from "./notes/noteLinkSuggestion";
+import { SuggestionPicker } from "./notes/SuggestionPicker";
+import { useSuggestionMenu } from "./notes/useSuggestionMenu";
+import { SLASH_KEYWORDS, SlashCommands, slashMatches, type SlashCommand } from "./notes/slashCommands";
+import { MathEditor, type MathDraft } from "./notes/MathEditor";
+import { SlashIcon } from "./notes/SlashIcon";
+import { FindReplace } from "./notes/findReplace";
+import { FindBar } from "./notes/FindBar";
+import { SourceModeShortcut, docToSource, sourceToDoc } from "./notes/markdownSource";
+import { MarkdownSourceView } from "./notes/MarkdownSourceView";
+import { LectureBacklinks } from "./notes/NoteBacklinks";
 import {
   captureFrameBlocks,
   captureFrameImage,
@@ -52,6 +76,7 @@ import {
 } from "./notes/insertImages";
 import { ImageTooLargeError, ImageUnreadableError } from "./notes/prepareImage";
 import { looksLikeMarkdown, markdownPasteContent } from "./notes/pasteMarkdown";
+import { LOCALIZE_IMAGES_META, RemoteImages } from "./notes/remoteImages";
 import { loadDocument } from "./notes/loadDocument";
 import { insertNoteStamp } from "./notes/insertNoteStamp";
 import { FrameCropDialog } from "./notes/FrameCropDialog";
@@ -120,8 +145,65 @@ function docTextLength(editor: { state?: { doc: { textContent: string } } }): nu
 const RESTORE_PIN_MS = 2500;
 
 export function NotesPanel({ videoId }: { videoId: string }) {
-  const selectedVideo = useOptionalShell()?.selectedVideo;
+  const shell = useOptionalShell();
+  const selectedVideo = shell?.selectedVideo;
   const { t } = useTranslation();
+  // 笔记互链（[[ ]]）的候选：这门课的各讲和知识点。
+  const linkVideos = shell?.courseVideos ?? [];
+  const courseId =
+    linkVideos.find((video) => video.id === videoId)?.course_id ??
+    (selectedVideo?.id === videoId ? selectedVideo.course_id : null);
+  const conceptsQuery = useQuery({
+    queryKey: qk.courseConcepts(courseId ?? ""),
+    queryFn: () => ipc.concepts.list(courseId!),
+    enabled: Boolean(courseId),
+    staleTime: 60_000,
+  });
+  const linkTargetsRef = useRef({ videos: linkVideos, concepts: conceptsQuery.data ?? [] });
+  linkTargetsRef.current = { videos: linkVideos, concepts: conceptsQuery.data ?? [] };
+  const [missingLink, setMissingLink] = useState<string | null>(null);
+  const linkMenu = useSuggestionMenu<NoteLinkItem>((query) =>
+    noteLinkCandidates(
+      query,
+      linkTargetsRef.current.videos,
+      linkTargetsRef.current.concepts,
+      activeVideoIdRef.current,
+      (index) => t("notes.links.lecture", { index }),
+      t("notes.links.concept"),
+    ),
+  );
+  // `/` 命令菜单：截图、时间戳要用到下面定义的函数，到打字时才建（那时都已就绪）。
+  const slashMenu = useSuggestionMenu<SlashCommand>((query) => slashMatches(query, slashCommands()));
+  const [mathDraft, setMathDraft] = useState<MathDraft | null>(null);
+  // 查找 / 替换栏：Ctrl/⌘+F（替换 Ctrl+H、⌘⌥F）或格式条「更多」打开；再按一次换成选中的字。
+  const [findOpen, setFindOpen] = useState<{ query: string; replace: boolean; nonce: number } | null>(null);
+  // Markdown 源码模式：源码框里改的字停一会儿再转回编辑器（编辑器藏着不卸载），照常自动保存。
+  const [source, setSource] = useState<string | null>(null);
+  const sourceRef = useRef<{ text: string; base: JSONContent; target: string; dirty: boolean; timer: number | null }>({
+    text: "",
+    base: { type: "doc" },
+    target: videoId,
+    dirty: false,
+    timer: null,
+  });
+  // 换了一讲：查找栏、源码模式都收起（源码里没转回去的字在下面的 layout effect 里先存给原来那讲）。
+  const [modeFor, setModeFor] = useState(videoId);
+  if (modeFor !== videoId) {
+    setModeFor(videoId);
+    setFindOpen(null);
+    setSource(null);
+  }
+  const openFindRef = useRef<(replace: boolean) => void>(() => {});
+  openFindRef.current = (replace) => {
+    const current = editorRef.current;
+    const { from, to } = current?.state.selection ?? { from: 0, to: 0 };
+    const selected = current && to > from ? current.state.doc.textBetween(from, to, " ") : "";
+    setFindOpen((open) => ({
+      query: selected && !selected.includes("\n") && selected.length <= 100 ? selected : (open?.query ?? ""),
+      replace: replace || Boolean(open?.replace),
+      nonce: (open?.nonce ?? 0) + 1,
+    }));
+  };
   const notePaper = useNotePaper((state) => state.paper);
   const noteFont = useNotePaper((state) => state.font);
   useEffect(() => {
@@ -298,13 +380,145 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     }).finally(() => setCropDraft(null));
   }
 
+  /** 在光标处写一笔时间戳（按「记一笔」模板）。 */
+  function insertStampHere(editor: Editor) {
+    const target = activeVideoIdRef.current;
+    const ms = usePlayer.getState().currentMs;
+    editor.chain().focus().insertContent(templateContent("stamp", target, ms)).run();
+  }
+
+  /** 打开公式编辑：新插（光标处）或改选中的 / 双击的那个公式。 */
+  function openMathEditor(editor: Editor, existing?: { pos: number; latex: string; display: boolean }) {
+    const at = existing?.pos ?? editor.state.selection.from;
+    let rect: DOMRect | null = null;
+    try {
+      const coords = editor.view.coordsAtPos(at);
+      rect = new DOMRect(coords.left, coords.top, 0, coords.bottom - coords.top);
+    } catch {
+      rect = null;
+    }
+    setMathDraft({
+      latex: existing?.latex ?? "",
+      display: existing?.display ?? false,
+      pos: existing?.pos ?? null,
+      rect,
+    });
+  }
+
+  function applyMath(latex: string, display: boolean) {
+    const draft = mathDraft;
+    const current = editorRef.current;
+    setMathDraft(null);
+    if (!draft || !current || current.isDestroyed) return;
+    if (draft.pos != null) {
+      const node = current.state.doc.nodeAt(draft.pos);
+      if (node?.type.name === "math") {
+        current
+          .chain()
+          .focus()
+          .command(({ tr }) => {
+            tr.setNodeMarkup(draft.pos!, undefined, { ...node.attrs, latex, display });
+            return true;
+          })
+          .run();
+        return;
+      }
+    }
+    current.chain().focus().insertContent({ type: "math", attrs: { latex, display } }).run();
+  }
+
+  /** `/` 菜单里的命令。名字和格式条用同一套说法。 */
+  function slashCommands(): SlashCommand[] {
+    const command = (
+      id: SlashCommand["id"],
+      label: string,
+      run: SlashCommand["run"],
+      shortcut?: string,
+    ): SlashCommand => ({ id, label, keywords: SLASH_KEYWORDS[id], shortcut, run });
+    const chain = (editor: Editor) => editor.chain().focus();
+    return [
+      command("h1", t("notesToolbar.heading1"), (e) => chain(e).setHeading({ level: 1 }).run(), "#"),
+      command("h2", t("notesToolbar.heading2"), (e) => chain(e).setHeading({ level: 2 }).run(), "##"),
+      command("h3", t("notesToolbar.heading3"), (e) => chain(e).setHeading({ level: 3 }).run(), "###"),
+      command("bullet", t("notesToolbar.bulletList"), (e) => chain(e).toggleBulletList().run(), "-"),
+      command("ordered", t("notesToolbar.orderedList"), (e) => chain(e).toggleOrderedList().run(), "1."),
+      command("task", t("notesToolbar.taskList"), (e) => chain(e).toggleTaskList().run(), "[ ]"),
+      command("quote", t("notesToolbar.blockquote"), (e) => chain(e).toggleBlockquote().run(), ">"),
+      command("code", t("notesToolbar.codeBlock"), (e) => chain(e).toggleCodeBlock().run(), "```"),
+      command("math", t("notes.slash.math"), (e) => openMathEditor(e), "$…$"),
+      command(
+        "table",
+        t("notesToolbar.tableInsert"),
+        (e) => chain(e).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+      ),
+      command("divider", t("notesToolbar.divider"), (e) => chain(e).setHorizontalRule().run(), "---"),
+      command("stamp", t("notes.slash.stamp"), (e) => insertStampHere(e)),
+      command("frame", t("notes.slash.frame"), () => captureFrame()),
+      command("region", t("notes.slash.region"), () => captureRegion()),
+      command("link", t("notes.slash.link"), (e) => chain(e).insertContent("[[").run(), "[["),
+    ];
+  }
+
+  function enterSource() {
+    const current = editorRef.current;
+    if (!current || current.isDestroyed) return;
+    const base = current.getJSON();
+    const text = docToSource(base);
+    sourceRef.current = { text, base, target: activeVideoIdRef.current, dirty: false, timer: null };
+    // 朗读念的是排版里的句子，切到源码就停。
+    if (reading.speaking) reading.stop();
+    setFindOpen(null);
+    setSource(text);
+  }
+
+  /** 把源码框里的字转回编辑器（只在真改过、而且还是同一讲时）。 */
+  function applySource() {
+    const pending = sourceRef.current;
+    if (pending.timer != null) window.clearTimeout(pending.timer);
+    pending.timer = null;
+    const current = editorRef.current;
+    if (!pending.dirty || !current || current.isDestroyed || activeVideoIdRef.current !== pending.target) return;
+    pending.dirty = false;
+    current.commands.setContent(sourceToDoc(pending.text, pending.base));
+  }
+
+  function changeSource(text: string) {
+    const pending = sourceRef.current;
+    pending.text = text;
+    pending.dirty = true;
+    if (pending.timer != null) window.clearTimeout(pending.timer);
+    pending.timer = window.setTimeout(applySource, 500);
+    setSource(text);
+  }
+
+  function exitSource() {
+    applySource();
+    setSource(null);
+    window.requestAnimationFrame(() => editorRef.current?.commands.focus());
+  }
+
+  const toggleSourceRef = useRef<() => void>(() => {});
+  toggleSourceRef.current = () => (source === null ? enterSource() : exitSource());
+
   function debounceSave(json: string) {
     const targetVideoId = activeVideoIdRef.current;
     notesCoordinator.scheduleSave(targetVideoId, json);
   }
 
   const editor = useEditor({
-    extensions: notesExtensions(),
+    extensions: [
+      ...notesExtensions(),
+      NoteLinkSuggestion.configure({ handlers: linkMenu.handlersRef }),
+      SlashCommands.configure({ handlers: slashMenu.handlersRef }),
+      FindReplace.configure({ onOpen: (replace) => openFindRef.current(replace) }),
+      SourceModeShortcut.configure({ onToggle: () => toggleSourceRef.current() }),
+      RemoteImages.configure({
+        getVideoId: () => activeVideoIdRef.current,
+        onResult: ({ failed }) => {
+          if (failed) setImageError(new Error(t("notes.remoteImagesFailed", { count: failed })));
+        },
+      }),
+    ],
     content: { type: "doc", content: [{ type: "paragraph" }] },
     editorProps: {
       attributes: {
@@ -324,10 +538,36 @@ export function NotesPanel({ videoId }: { videoId: string }) {
         // 纯文本的 Markdown（.md 文件、代码编辑器、AI 对话里复制来的）转成格式；
         // 带 HTML 的（网页、文档）交给编辑器默认处理。
         if (!data.getData("text/html") && looksLikeMarkdown(text)) {
-          editorRef.current?.chain().focus().insertContent(markdownPasteContent(text)).run();
+          editorRef.current
+            ?.chain()
+            .focus()
+            .setMeta(LOCALIZE_IMAGES_META, true)
+            .insertContent(markdownPasteContent(text))
+            .run();
           return true;
         }
         return false;
+      },
+      // 双击公式、或选中公式后回车：打开公式编辑改它。
+      handleDoubleClickOn: (_view, _pos, node, nodePos) => {
+        if (node.type.name !== "math" || !editorRef.current) return false;
+        openMathEditor(editorRef.current, {
+          pos: nodePos,
+          latex: String(node.attrs.latex ?? ""),
+          display: Boolean(node.attrs.display),
+        });
+        return true;
+      },
+      handleKeyDown: (view, event) => {
+        if (event.key !== "Enter" || !editorRef.current) return false;
+        const selection = view.state.selection;
+        if (!(selection instanceof NodeSelection) || selection.node.type.name !== "math") return false;
+        openMathEditor(editorRef.current, {
+          pos: selection.from,
+          latex: String(selection.node.attrs.latex ?? ""),
+          display: Boolean(selection.node.attrs.display),
+        });
+        return true;
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false;
@@ -425,6 +665,19 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     setHasLocalEdits(false);
   }, [videoId]);
 
+  // 源码模式里还没转回编辑器的字：切视频 / 卸载前直接交给协调器存给原来那讲
+  // （layout 的清理先于下面那个刷盘的清理跑，编辑器这时也还没换成下一讲）。
+  useLayoutEffect(() => {
+    return () => {
+      const pending = sourceRef.current;
+      if (pending.timer != null) window.clearTimeout(pending.timer);
+      pending.timer = null;
+      if (!pending.dirty || pending.target !== videoId) return;
+      pending.dirty = false;
+      notesCoordinator.scheduleSave(videoId, JSON.stringify(sourceToDoc(pending.text, pending.base)));
+    };
+  }, [videoId]);
+
   // 每次 onUpdate 都已经同步进入协调器草稿；切视频/卸载只需取消去抖并立刻刷盘。
   useEffect(() => {
     return () => {
@@ -437,6 +690,51 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   useEffect(() => {
     if (rootRef.current) return installTimestampClick(rootRef.current);
   }, []);
+
+  // 点笔记里的 [[链接]]：打开那一讲，或在知识点页上打开那个知识点。从 Markdown 转来的没有 id，按名字找。
+  const openNoteLinkRef = useRef<(kind: string, id: string, label: string) => void>(() => {});
+  openNoteLinkRef.current = (kind, id, label) => {
+    const name = label.trim().toLowerCase();
+    const { videos, concepts } = linkTargetsRef.current;
+    const video =
+      kind !== "concept"
+        ? videos.find((one) => (id ? one.id === id : one.title.trim().toLowerCase() === name))
+        : undefined;
+    if (video) {
+      if (video.id !== videoId) shell?.openVideo(video.id);
+      return;
+    }
+    const concept =
+      kind !== "video"
+        ? concepts.find((one) =>
+            id
+              ? one.id === id
+              : [one.name, ...(one.aliases ?? [])].some((alias) => alias.trim().toLowerCase() === name),
+          )
+        : undefined;
+    if (concept && courseId) {
+      shell?.openConcept(courseId, concept.id, concept.name);
+      return;
+    }
+    setMissingLink(label);
+  };
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const handler = (event: MouseEvent) => {
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-note-link]");
+      if (!target) return;
+      event.preventDefault();
+      openNoteLinkRef.current(target.dataset.noteLink ?? "", target.dataset.id ?? "", target.textContent ?? "");
+    };
+    root.addEventListener("click", handler);
+    return () => root.removeEventListener("click", handler);
+  }, []);
+  useEffect(() => {
+    if (!missingLink) return;
+    const timer = window.setTimeout(() => setMissingLink(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [missingLink]);
 
   // 「记一笔」：笔记装载完成后插入当前时间戳。用户在这篇笔记里放过光标就插在光标处，
   // 否则接在末尾（见 insertNoteStamp）；插完把落点滚进视野——以前固定滚到底，
@@ -675,13 +973,24 @@ export function NotesPanel({ videoId }: { videoId: string }) {
             className="ca-notes-bar relative flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] py-1 pl-2 pr-3"
             style={dockStyle}
           >
-            {editor ? (
+            {editor && source !== null ? (
+              <div className="ca-notes-source-bar flex min-w-0 flex-1 items-center gap-2">
+                <span className="min-w-0 truncate text-[length:var(--fs-sm)] text-[var(--text-muted)]">{t("notes.source.heading")}</span>
+                <Button type="button" variant="ghost" size="sm" onClick={exitSource} title={t("notes.source.backHint")}>
+                  {t("notes.source.back")}
+                </Button>
+              </div>
+            ) : editor ? (
               <NotesToolbar
                 editor={editor}
                 imageBusy={imageBusy}
                 onInsertImages={(files) => insertImages(files)}
                 onCaptureFrame={captureFrame}
                 onCaptureRegion={captureRegion}
+                moreActions={[
+                  { icon: Search, label: t("notes.find.open"), onSelect: () => openFindRef.current(false) },
+                  { icon: FileCode2, label: t("notes.source.open"), onSelect: enterSource },
+                ]}
               />
             ) : (
               <span className="flex-1" />
@@ -758,6 +1067,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
               }
             />
           </div>
+          {findOpen && editor && (
+            <FindBar
+              key={videoId}
+              editor={editor}
+              initialQuery={findOpen.query}
+              withReplace={findOpen.replace}
+              nonce={findOpen.nonce}
+              onClose={() => setFindOpen(null)}
+            />
+          )}
         </>
       )}
       {generate.isError && (
@@ -890,15 +1209,22 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 </div>
               </div>
             )}
+            {missingLink && (
+              <p role="status" className="ca-callout mx-3 mb-2">
+                <span className="min-w-0 flex-1">{t("notes.links.missing", { label: missingLink })}</span>
+              </p>
+            )}
             {obsidian.enabled && <ObsidianSyncNotice videoId={videoId} editor={editor} ready={loadedFor === videoId} />}
             <OnlineNotesMergeNotice
               video={selectedVideo?.id === videoId ? selectedVideo : undefined}
               ready={loadedFor === videoId}
             />
             {/* 纸张（横线、方格……）画在这层上：它随内容一起变高，格子跟着滚动。 */}
-            <NoteTabs editor={editor} scrollRef={scrollerRef} />
+            {source === null && <NoteTabs editor={editor} scrollRef={scrollerRef} />}
+            {source !== null && <MarkdownSourceView value={source} onChange={changeSource} onExit={exitSource} />}
             <div
               ref={sheetRef}
+              hidden={source !== null}
               className="ca-paper-sheet"
               data-paper={notePaper}
               data-font={noteFont}
@@ -907,9 +1233,65 @@ export function NotesPanel({ videoId }: { videoId: string }) {
               <EditorContent editor={editor} />
               <PencilMargin videoId={videoId} editor={editor} sheetRef={sheetRef} />
             </div>
+            {source === null && (
+              <LectureBacklinks
+                courseId={courseId}
+                videoId={videoId}
+                onOpen={(link) =>
+                  link.ms != null ? shell?.openVideoAt(link.video_id, link.ms) : shell?.openVideo(link.video_id)
+                }
+              />
+            )}
           </>
         )}
       </div>
+      {linkMenu.state && (
+        <SuggestionPicker
+          rect={linkMenu.state.rect}
+          items={linkMenu.state.items.map((item) => ({
+            key: `${item.kind}:${item.id}`,
+            icon: item.kind === "video" ? <FileText className="h-4 w-4" aria-hidden /> : <Lightbulb className="h-4 w-4" aria-hidden />,
+            label: item.label,
+            hint: item.hint,
+          }))}
+          activeIndex={linkMenu.index}
+          onHover={linkMenu.hover}
+          onChoose={linkMenu.choose}
+          label={t("notes.links.pickerLabel")}
+          empty={
+            linkMenu.state.query
+              ? t("notes.links.noMatch", { query: linkMenu.state.query })
+              : t("notes.links.nothingYet")
+          }
+        />
+      )}
+      {slashMenu.state && (
+        <SuggestionPicker
+          variant="commands"
+          rect={slashMenu.state.rect}
+          items={slashMenu.state.items.map((command) => ({
+            key: command.id,
+            icon: <SlashIcon id={command.id} />,
+            label: command.label,
+            shortcut: command.shortcut,
+          }))}
+          activeIndex={slashMenu.index}
+          onHover={slashMenu.hover}
+          onChoose={slashMenu.choose}
+          label={t("notes.slash.label")}
+        />
+      )}
+      {mathDraft && (
+        <MathEditor
+          key={`${mathDraft.pos ?? "new"}`}
+          draft={mathDraft}
+          onSubmit={applyMath}
+          onCancel={() => {
+            setMathDraft(null);
+            editorRef.current?.commands.focus();
+          }}
+        />
+      )}
       <NoteHistoryDialog
         videoId={videoId}
         open={historyOpen}

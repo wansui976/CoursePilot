@@ -627,6 +627,8 @@
     "clearSearch": "清空搜索",
     "topicNav": "主题导航",
     "explanationLabel": "讲解",
+    "aliases": "也叫：{{names}}",
+    "aliasSeparator": "、",
     "reviewSectionLabel": "复习卡",
     "searchResults": "命中 {{matched}}/{{total}} 个知识点 · {{groups}} 个主题",
     "noSearchResults": "没有匹配「{{query}}」的知识点。",
@@ -668,7 +670,29 @@
       "recall": "现在平均还记得 {{percent}}%",
       "lastReviewed": "上次复习 {{when}}",
       "mistakes": "错题",
-      "openMistakes": "{{count}} 道还没赢回来"
+      "openMistakes": "{{count}} 道还没赢回来",
+      "quiz": "练习",
+      "guessedRight": "猜对 {{count}} 题",
+      "sureWrong": "有把握却答错 {{count}} 题"
+    },
+    "route": {
+      "label": "学习先后",
+      "needs": "先要懂",
+      "unlocks": "学完能接着学",
+      "needsLine": "先要懂：{{names}}",
+      "weakMistakes": "先补「{{name}}」：还有 {{count}} 道错题没赢回来。",
+      "weakRecall": "先补「{{name}}」：它的复习卡现在平均只记得 {{percent}}%。",
+      "viewLabel": "知识点排法",
+      "byTopic": "按主题",
+      "byOrder": "按先后",
+      "listLabel": "按学习先后排的知识点",
+      "orderHint": "排在前面的是后面要用到的",
+      "notRanked": "还没排过这些知识点谁先谁后。",
+      "rank": "排学习先后",
+      "ranking": "正在排…",
+      "ranked": "排好了，找到 {{count}} 条先后关系。",
+      "noEdges": "这些知识点之间看不出谁要先学。",
+      "learnNext": "按学习先后，下一个学「{{name}}」"
     }
   },
   "courseChat": {
@@ -771,6 +795,14 @@
     "readScreenCorrect": "AI 纠正认错的字 {{percent}}%",
     "readScreenStop": "停止",
     "readScreenDone": "已从画面读出 {{count}} 句字幕",
+    "subtitleMenuTitleMobile": "导入字幕文件，或按意思重新断句",
+    "resegment": "按意思重新断句",
+    "resegmentConfirmTitle": "按意思重新断句？",
+    "resegmentConfirm": "请大模型按意思重新分行：断在半句话中间的接起来，一行太长的在停顿处拆开。字一个不改，只改每行从哪儿到哪儿，原来的分行留有备份。已有的译文要重新翻译；摘要、笔记等之后可以重新生成。",
+    "resegmentStart": "开始断句",
+    "resegmentRunning": "正在按意思重新断句…",
+    "resegmentDone": "重新断好了：{{before}} 行 → {{after}} 行",
+    "resegmentUnchanged": "分行已经是按意思断的，没有改动",
     "vttExport": "VTT 字幕",
     "scrollArea": "文稿内容滚动区",
     "editSubtitle": "编辑文稿",
@@ -893,6 +925,7 @@
     "imageMissing": "这张图片还没同步到这台设备",
     "imageBroken": "图片无法显示",
     "imageTooLarge": "图片太大，压缩后仍超过上限，换一张小一些的试试",
+    "remoteImagesFailed": "有 {{count}} 张网上的图没能存到本机，还连着原网址",
     "readAloud": {
       "start": "朗读这篇笔记",
       "stop": "停止朗读",
@@ -928,7 +961,58 @@
       }
     },
     "wordCount": "{{formatted}} 字",
-    "readingTime": "大约 {{count}} 分钟读完"
+    "readingTime": "大约 {{count}} 分钟读完",
+    "links": {
+      "noMatch": "这门课里没有叫「{{query}}」的讲或知识点",
+      "nothingYet": "这门课还没有别的讲或知识点可以链",
+      "pickerLabel": "链到哪一讲或哪个知识点",
+      "lecture": "第 {{index}} 讲",
+      "concept": "知识点",
+      "mentions": "提到 {{count}} 次",
+      "lectureBacklinks": "提到这一讲的笔记",
+      "conceptBacklinks": "笔记里提到它",
+      "missing": "找不到「{{label}}」了：那一讲或知识点可能改了名，或者已经删掉。"
+    },
+    "math": {
+      "label": "公式",
+      "source": "LaTeX 源码",
+      "placeholder": "例如 \\frac{a}{b}、x^2 + y^2 = r^2",
+      "empty": "打上 LaTeX，这里跟着画出来",
+      "invalid": "这样写画不出来，再看看括号和命令",
+      "display": "单独一行",
+      "insert": "插入",
+      "update": "更新"
+    },
+    "slash": {
+      "label": "插入",
+      "stamp": "时间戳",
+      "frame": "截图",
+      "region": "框选截图",
+      "math": "公式",
+      "link": "链到另一讲或知识点"
+    },
+    "find": {
+      "label": "查找和替换",
+      "open": "查找和替换",
+      "query": "查找",
+      "replacement": "替换为",
+      "toggleReplace": "显示 / 收起替换",
+      "caseSensitive": "区分大小写",
+      "previous": "上一处（Shift+回车）",
+      "next": "下一处（回车）",
+      "close": "关闭（Esc）",
+      "none": "没找到",
+      "replace": "替换",
+      "replaceAll": "全部替换",
+      "replaced": "换了 {{count}} 处"
+    },
+    "source": {
+      "open": "Markdown 源码",
+      "label": "笔记的 Markdown 源码",
+      "heading": "源码",
+      "back": "回到排版",
+      "backHint": "回到排版（Ctrl/⌘+/）"
+    }
   },
   "quiz": {
     "correct": "正确",
@@ -941,6 +1025,16 @@
     "addingToReview": "加入中…",
     "addToReview": "加入每日复习",
     "showAnswer": "显示答案",
+    "confidence": {
+      "label": "把握",
+      "hint": "答之前标一下有几成把握：猜对的也会收进错题本",
+      "sure": "有把握",
+      "unsure": "不太确定",
+      "guess": "猜的"
+    },
+    "filed": "收进了错题本",
+    "filedGuess": "猜对的也收进了错题本，过几天再考你一次",
+    "filedSure": "有把握却没答对，收进了错题本",
     "answerLabel": "答案",
     "jumpTo": "回看 {{time}}",
     "progress": "第 {{current}}/{{total}} 题",
@@ -954,13 +1048,15 @@
       "apply": "理解应用",
       "correct": "找错改错",
       "contrast": "易混辨析",
+      "reason": "考理解",
       "imported": "自己导入的"
     },
     "styleHints": {
       "recall": "考课上讲的定义、结论和步骤",
       "apply": "课上没出现过的新情境，用学过的原理判断",
       "correct": "给一句带错的话，找出错处并改正",
-      "contrast": "把容易混淆的概念放在一起分辨"
+      "contrast": "把容易混淆的概念放在一起分辨",
+      "reason": "比较、反事实、诊断、预测、找证据缺口：理解了原理才答得出"
     },
     "types": {
       "single": "单选",
@@ -969,6 +1065,13 @@
       "correct": "找错改错",
       "short": "简答",
       "fill": "填空"
+    },
+    "skills": {
+      "compare": "比较",
+      "counterfactual": "反事实",
+      "diagnose": "诊断",
+      "predict": "预测",
+      "gap": "找缺口"
     },
     "legacySet": "最初的一套",
     "setPicker": "选择题目套",
@@ -1018,7 +1121,18 @@
     "importQuiz": "导入题目…",
     "importCards": "导入复习卡…",
     "importQuizShort": "导入题目",
-    "importCardsShort": "导入复习卡"
+    "importCardsShort": "导入复习卡",
+    "photo": {
+      "take": "拍解答",
+      "attach": "附照片",
+      "hint": "写在纸上的推导、计算拍下来交，由能看图的大模型认字判分",
+      "notePlaceholder": "可以补一句说明（可不填）",
+      "alt": "你交的解答照片",
+      "view": "看大图",
+      "remove": "去掉照片",
+      "read": "从照片认出的",
+      "unreadableFile": "这张图打不开，换一张试试。"
+    }
   },
   "summary": {
     "expandTitle": "展开整体摘要",
@@ -1102,6 +1216,7 @@
       "study": "学习",
       "shortcuts": "快捷键",
       "storage": "存储",
+      "network": "网络",
       "sync": "多设备同步",
       "asr": "语音识别",
       "llm": "大模型",
@@ -1303,6 +1418,52 @@
       "cleanupConfirm": "清理不再被任何视频引用的缓存文件？超过 10 分钟的才会删除，正在导入的不会受影响。",
       "cleanupDone": "已清理 {{size}}（{{count}} 项）。",
       "usageError": "读取存储占用失败：{{error}}"
+    },
+    "network": {
+      "group": "代理",
+      "groupHint": "大模型、视频下载、B 站和其他导入来源、网盘同步、模型下载都按这里走。只存在这台设备上，不跟着多设备同步。",
+      "mode": "代理",
+      "modes": {
+        "system": "跟随系统",
+        "direct": "不用代理",
+        "custom": "自定义"
+      },
+      "modeHints": {
+        "system": "用系统设置里的代理（Clash 这类软件「设为系统代理」时就是它），也认 HTTP_PROXY 等环境变量；本机和局域网地址直连。",
+        "direct": "一律直连，系统设置里的代理也不用。",
+        "custom": "用下面填的代理；本机和局域网地址直连。"
+      },
+      "url": "代理地址",
+      "urlHint": "支持 http、https、socks5、socks5h（由代理解析域名）。Clash、v2rayN 这类软件里的端口填在这里，比如 http://127.0.0.1:7890。要登录的写成 http://用户名@地址:端口，密码填在下面一格。",
+      "password": "代理密码",
+      "passwordSaved": "已存在钥匙串里，不改就留空",
+      "passwordEmpty": "没有就不填",
+      "domestic": "国内站点直连",
+      "domesticHint": "这些地址（连子域名）不走代理：{{list}}",
+      "bypass": "另外不走代理的地址",
+      "bypassHint": "域名（连子域名）、IP 或网段，用逗号或换行隔开。",
+      "bypassPlaceholder": "例如 corp.lan, 203.0.113.0/24",
+      "save": "保存",
+      "saved": "已保存，马上生效",
+      "test": "试一下",
+      "testing": "正在试…",
+      "results": "试连结果",
+      "targets": {
+        "overseas": "境外网站",
+        "bilibili": "B 站"
+      },
+      "route": {
+        "direct": "直连",
+        "proxy": "经代理"
+      },
+      "ms": "{{ms}} ms",
+      "failure": {
+        "timeout": "超时",
+        "proxy": "代理连不上",
+        "connect": "连不上",
+        "tls": "证书不对",
+        "other": "出错了"
+      }
     },
     "asr": {
       "engineTitle": "识别引擎",
@@ -1592,7 +1753,8 @@
         "quizRecall": "出题 · 记忆巩固",
         "quizApply": "出题 · 理解应用",
         "quizCorrect": "出题 · 找错改错",
-        "quizContrast": "出题 · 易混辨析"
+        "quizContrast": "出题 · 易混辨析",
+        "quizReason": "出题 · 考理解"
       },
       "groupTitle": "各项生成任务"
     },
@@ -1693,6 +1855,8 @@
     },
     "noteStamp": {
       "title": "记笔记",
+      "spacing": "中英文之间加空格",
+      "spacingHint": "AI 写的笔记、导出的 Markdown 里，汉字和英文、数字之间补一个空格（「用GPU算」写成「用 GPU 算」）；代码、公式、链接不动，你在编辑器里写的字不改。",
       "stamp": "「记一笔」写成",
       "frame": "截图下面写",
       "preview": "效果",
@@ -2542,6 +2706,13 @@
     "studiedToday": "今天已学习",
     "notStudiedToday": "今天尚未学习",
     "weakTopics": "薄弱主题",
+    "calibration": {
+      "title": "把握和实际",
+      "rate": "答对 {{correct}}/{{answered}} · {{percent}}%",
+      "partial": "，另有 {{count}} 题对一部分",
+      "sureMissed": "标了有把握却没答对 {{count}} 次",
+      "guessedRight": "猜对 {{count}} 次，都当错题再考"
+    },
     "weakDetail": "{{course}} · 差评率 {{rate}}%（{{fails}}/{{reviews}}）",
     "reviewButton": "复习",
     "month1": "1月",
@@ -2904,7 +3075,8 @@
     "fontSmaller": "字号小一点",
     "fontLarger": "字号大一点",
     "fontReset": "跟随设置里的字号",
-    "fontAuto": "跟随"
+    "fontAuto": "跟随",
+    "noteLink": "链到另一讲或知识点"
   },
   "library": {
     "shelfLabel": "书架上的课程",
@@ -3279,6 +3451,7 @@
       "highlights": "精华版",
       "digest": "讲稿提要",
       "correction": "字幕纠错",
+      "resegment": "按意思断句",
       "quiz_grade": "批改答案",
       "note_snippet": "笔记片段",
       "translate": "翻译字幕",
@@ -3526,6 +3699,42 @@
     "delete": "删除",
     "save": "保存"
   },
+  "calendarExport": {
+    "entry": "导出到日历",
+    "title": "导出到日历",
+    "description": "导出一个 .ics 日历文件，用系统日历（或 Google 日历、Outlook）打开就加进去了。都是全天事件，不占忙碌时间。",
+    "exams": "考试日和考前安排",
+    "examsHint_one": "{{count}} 场考试：考试那天（前一天早上提醒）、每天看几讲、考前复习的那几天",
+    "examsHint_other": "{{count}} 场考试：考试那天（前一天早上提醒）、每天看几讲、考前复习的那几天",
+    "examsNone": "还没设考试",
+    "cards": "每天要复习几张卡",
+    "cardsHint": "接下来 {{days}} 天，每天一条，按课程分开写",
+    "cardsNone": "接下来 {{days}} 天没有要复习的卡",
+    "count_one": "会加进 {{count}} 条",
+    "count_other": "会加进 {{count}} 条",
+    "snapshot": "这是导出那一刻的安排：复习之后卡数会变，再导出一次、导进同一个日历就更新成新的。",
+    "export": "导出",
+    "exporting": "正在导出…",
+    "done": "已导出 {{file}}。双击它（或在日历里选「导入」）就加进日历了。",
+    "ok": "好",
+    "fileName": "CoursePilot 学习日程",
+    "filterName": "日历文件",
+    "calendarName": "CoursePilot 学习日程",
+    "event": {
+      "exam": "{{name}} · {{course}}",
+      "examDescription": "CoursePilot 考试倒数里设的考试。",
+      "learn_one": "每天看 {{count}} 讲 · {{course}}",
+      "learn_other": "每天看 {{count}} 讲 · {{course}}",
+      "learnDescription": "{{name}}前还有 {{count}} 讲没看完，平均摊到这几天。",
+      "review": "考前复习 · {{course}}",
+      "reviewDescription": "{{name}}前留出来只复习的日子：做错题、过复习卡，不看新的。",
+      "cards_one": "复习 {{count}} 张卡",
+      "cards_other": "复习 {{count}} 张卡",
+      "cardsByCourse": "{{course}} {{count}} 张",
+      "noCourse": "没归到课程的卡",
+      "cardsNote": "按 {{month}} 月 {{day}} 日导出时的排期；复习之后会变，再导出一次就更新。"
+    }
+  },
   "chaoxingImport": {
     "title": "从超星 / 学习通导入",
     "checking": "正在看登录状态…",
@@ -3709,5 +3918,82 @@
     "cancel": "取消",
     "save": "保存",
     "saving": "保存中…"
+  },
+  "mockExam": {
+    "entry": "模拟考",
+    "title": "模拟考",
+    "titleFor": "模拟考 · {{name}}",
+    "setupTitle": "抽一套卷子",
+    "setupHint": "从这门课各讲的练习里按知识点抽题（单选、多选、判断、填空），错题多、记得不牢的知识点先抽到。限时作答，交卷前不判对错；答错的题收进错题本，成绩只存在这台设备上。",
+    "sizeLabel": "题数",
+    "sizeOption": "{{count}} 题",
+    "start": "开始考试",
+    "drawing": "正在抽题…",
+    "noQuestions": "这门课还没有能进卷子的题。先在各讲的「练习」里出题，单选、多选、判断、填空都算。",
+    "leave": "退出模拟考",
+    "leaveTitle": "退出模拟考",
+    "leaveConfirm": "现在退出，这次的作答和成绩都不记。",
+    "giveUp": "退出",
+    "keepGoing": "接着答",
+    "submit": "交卷",
+    "submitting": "正在交卷…",
+    "submitTitle": "交卷",
+    "submitConfirm": "还有 {{count}} 题没答，没答的不得分。确定交卷？",
+    "remaining": "还剩 {{time}}",
+    "questionNav": "题号",
+    "questionNumber": "第 {{number}} 题",
+    "section": {
+      "single": "单选题",
+      "multi": "多选题",
+      "judge": "判断题",
+      "fill": "填空题"
+    },
+    "progress": "第 {{number}} 题，共 {{total}} 题",
+    "previous": "上一题",
+    "next": "下一题",
+    "unanswered_zero": "都答完了",
+    "unanswered": "还有 {{count}} 题没答",
+    "judgeLabel": "判断",
+    "singleLabel": "选一个",
+    "multiLabel": "选出所有对的",
+    "multiHint": "多选：选出所有对的选项。",
+    "blank": "第 {{number}} 空",
+    "points": "分",
+    "tally": "答对 {{correct}} · 对一部分 {{partial}} · 答错 {{wrong}} · 没答 {{blank}}",
+    "used": "用时",
+    "higher": "比上次高 {{count}} 分",
+    "lower": "比上次低 {{count}} 分",
+    "same": "和上次一样",
+    "filed": "答错和只对一部分的 {{count}} 道收进了错题本。",
+    "lostMost": "丢分最多的知识点：{{names}}",
+    "lostItem": "{{name}}（{{count}} 道）",
+    "done": "完成",
+    "again": "再考一套",
+    "reviewTitle": "逐题对照",
+    "outcome": {
+      "correct": "答对",
+      "partial": "对一部分",
+      "wrong": "答错",
+      "blank": "没答"
+    },
+    "yourAnswer": "你的答案",
+    "rightAnswer": "正确答案",
+    "explanation": "解析",
+    "timeSpent": "用时",
+    "jumpTo": "回看原片 {{time}}",
+    "historyTitle": "历次成绩",
+    "historyCorrect": "答对 {{correct}}/{{total}}"
+  },
+  "diagram": {
+    "kind": {
+      "flow": "流程图",
+      "timeline": "时间线",
+      "tree": "层级图",
+      "compare": "对比表",
+      "sequence": "来回图"
+    },
+    "drawing": "正在画示意图…",
+    "invalid": "这段示意图的格式不对，按原文显示。",
+    "editHint": "点图改源码"
   }
 }

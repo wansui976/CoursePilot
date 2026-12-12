@@ -21,7 +21,7 @@ const CORRECTION_BATCH_SIZE: usize = 40;
 const DEFAULT_CORRECTION_CONCURRENCY: usize = 8;
 
 /// 读取 AI 纠错并发数设置，限制在 1..=2500（实际有效值还受批数量上限约束）。
-async fn correction_concurrency(db: &Db) -> usize {
+pub(crate) async fn correction_concurrency(db: &Db) -> usize {
     crate::commands::settings::get_setting(db, "asr_correction_concurrency")
         .await
         .ok()

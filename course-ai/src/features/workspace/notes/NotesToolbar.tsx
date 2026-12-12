@@ -2,6 +2,7 @@ import { type Editor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  Brackets,
   Bold,
   Camera,
   Crop,
@@ -119,6 +120,7 @@ export function NotesToolbar({
   onCaptureFrame,
   onCaptureRegion,
   imageBusy,
+  moreActions = [],
 }: {
   editor: Editor;
   onInsertImages: (files: File[]) => void;
@@ -126,6 +128,8 @@ export function NotesToolbar({
   /** 框选截图：截下画面后先拖出要的那一块。不传就没有这个按钮。 */
   onCaptureRegion?: () => void;
   imageBusy: boolean;
+  /** 「更多」菜单里另加的几项（查找替换、Markdown 源码），排在格式项后面。 */
+  moreActions?: { icon: LucideIcon; label: string; active?: boolean; onSelect: () => void }[];
 }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -190,6 +194,8 @@ export function NotesToolbar({
     { icon: Quote, label: t("notesToolbar.blockquote"), active: state.blockquote, command: (c) => c.toggleBlockquote() },
     { icon: SquareCode, label: t("notesToolbar.codeBlock"), active: state.codeBlock, command: (c) => c.toggleCodeBlock() },
     { icon: Minus, label: t("notesToolbar.divider"), command: (c) => c.setHorizontalRule() },
+    // 笔记互链：插入「[[」，候选随之弹出（和直接打两个方括号一样）。
+    { icon: Brackets, label: t("notesToolbar.noteLink"), disabled: state.codeBlock, command: (c) => c.insertContent("[[") },
     {
       icon: TableIcon,
       label: t("notesToolbar.tableInsert"),
@@ -302,6 +308,21 @@ export function NotesToolbar({
                     run(command);
                   }}
                   className={cn("flex items-center gap-2", active && "text-[var(--accent-text)]")}
+                >
+                  <Icon className="h-3.5 w-3.5 flex-none" />
+                  <span className="flex-1">{label}</span>
+                  {active && <Check aria-hidden="true" className="h-3.5 w-3.5 flex-none" />}
+                </MenuItem>
+              ))}
+              {moreActions.length > 0 && <MenuSeparator />}
+              {moreActions.map(({ icon: Icon, label, active, onSelect }) => (
+                <MenuItem
+                  key={label}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onSelect();
+                  }}
+                  className="flex items-center gap-2"
                 >
                   <Icon className="h-3.5 w-3.5 flex-none" />
                   <span className="flex-1">{label}</span>
@@ -557,7 +578,7 @@ function NoteSizeStepper() {
           disabled={atMin}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(stepNoteSize(size, -1))}
-          className={`ca-hit-expand ${step}`}
+          className={step}
         >
           A−
         </button>
@@ -568,7 +589,7 @@ function NoteSizeStepper() {
           title={t("notesToolbar.fontReset")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(null)}
-          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+          className="h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
         >
           {size == null ? t("notesToolbar.fontAuto") : size}
         </button>
@@ -580,7 +601,7 @@ function NoteSizeStepper() {
           disabled={atMax}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(stepNoteSize(size, 1))}
-          className={`ca-hit-expand ${step}`}
+          className={step}
         >
           A+
         </button>

@@ -22,6 +22,8 @@ pub enum QuizStyle {
     Correct,
     /// 易混辨析：围绕容易混淆的概念出题。
     Contrast,
+    /// 考理解：比较、反事实、诊断、预测、找证据缺口，每题标一种推理（借鉴 LogiNote）。
+    Reason,
 }
 
 impl QuizStyle {
@@ -31,6 +33,7 @@ impl QuizStyle {
             "apply" => Some(Self::Apply),
             "correct" => Some(Self::Correct),
             "contrast" => Some(Self::Contrast),
+            "reason" => Some(Self::Reason),
             _ => None,
         }
     }
@@ -41,6 +44,7 @@ impl QuizStyle {
             Self::Apply => "apply",
             Self::Correct => "correct",
             Self::Contrast => "contrast",
+            Self::Reason => "reason",
         }
     }
 }
@@ -214,20 +218,38 @@ pub struct QuizGrade {
     pub verdict: String,
     pub feedback: String,
     pub missed: Vec<String>,
+    /// 交的是照片时，模型从照片里认出的解答（让人看出它读错了没有）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
 }
 
-pub fn parse_grade(content: &str) -> AppResult<QuizGrade> {
+/// 照片里认出的字最多留这么长：再长就不是一道题的解答了。
+const READ_MAX_CHARS: usize = 1500;
+
+/// 解析判分结果。`photo` 时多认一个 `unreadable`（照片看不清、拍的不是这道题）：
+/// 那不算答错，报错让人重拍，不进错题本。
+pub fn parse_grade(content: &str, photo: bool) -> AppResult<QuizGrade> {
     let value: Value = parse_lenient_json(content)?;
-    let verdict = match value.get("verdict").and_then(Value::as_str).map(str::trim) {
-        Some(v @ ("correct" | "partial" | "wrong")) => v.to_string(),
-        _ => return Err(AppError::Other(format!("判分结果格式不对：{content}"))),
-    };
     let feedback = value
         .get("feedback")
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim()
         .to_string();
+    let verdict = match value.get("verdict").and_then(Value::as_str).map(str::trim) {
+        Some(v @ ("correct" | "partial" | "wrong")) => v.to_string(),
+        Some("unreadable") if photo => {
+            let why = if feedback.is_empty() {
+                String::new()
+            } else {
+                format!("：{}", feedback.trim_end_matches(['。', '.']))
+            };
+            return Err(AppError::Other(format!(
+                "照片里认不出这道题的解答{why}。只拍这一道、拍正、光线亮一点再试。"
+            )));
+        }
+        _ => return Err(AppError::Other(format!("判分结果格式不对：{content}"))),
+    };
     let missed = value
         .get("missed")
         .and_then(Value::as_array)
@@ -242,11 +264,61 @@ pub fn parse_grade(content: &str) -> AppResult<QuizGrade> {
                 .collect()
         })
         .unwrap_or_default();
+    let read = photo
+        .then(|| value.get("read").and_then(Value::as_str))
+        .flatten()
+        .map(|text| text.trim().replace("\\n", "\n"))
+        .filter(|text| !text.is_empty())
+        .map(|text| text.chars().take(READ_MAX_CHARS).collect());
     Ok(QuizGrade {
         verdict,
         feedback,
         missed,
+        read,
     })
+}
+
+/// 交上来的照片只收 data URL 形式的位图，太大的不收（前端已经压到长边 2048）。
+const PHOTO_MAX_BYTES: usize = 12 * 1024 * 1024;
+
+fn check_photo(photo: &str) -> AppResult<()> {
+    let ok = ["png", "jpeg", "webp", "gif"]
+        .iter()
+        .any(|kind| photo.starts_with(&format!("data:image/{kind};base64,")));
+    if !ok {
+        return Err(AppError::Other("照片格式不对，换一张试试".into()));
+    }
+    if photo.len() > PHOTO_MAX_BYTES {
+        return Err(AppError::Other("照片太大了，换一张小一点的".into()));
+    }
+    Ok(())
+}
+
+/// 看照片判分用哪个模型（按出题、助手、笔记的顺序传进来的模型名）。
+#[derive(Debug, PartialEq, Eq)]
+pub enum PhotoGrader {
+    /// 模型目录说它能看图。
+    Sees(usize),
+    /// 目录里查不到（自建、本地、刚出的模型）：照样试一次，不行再说。
+    Untested(usize),
+    /// 目录里明说都看不了图。
+    Blind,
+}
+
+pub fn pick_photo_grader(models: &[&str]) -> PhotoGrader {
+    if let Some(i) = models
+        .iter()
+        .position(|model| crate::pipeline::slide_formula::model_sees_images(model))
+    {
+        return PhotoGrader::Sees(i);
+    }
+    match models
+        .iter()
+        .position(|model| crate::llm::catalog::lookup(model).is_none())
+    {
+        Some(i) => PhotoGrader::Untested(i),
+        None => PhotoGrader::Blind,
+    }
 }
 
 /// 依据附近的讲稿：前后各两分钟，最多 60 行。
@@ -278,10 +350,15 @@ pub async fn grade_answer(
     video_id: &str,
     question: &Value,
     answer: &str,
+    photo: Option<&str>,
 ) -> AppResult<QuizGrade> {
     let answer: String = answer.trim().chars().take(2000).collect();
-    if answer.chars().count() < 2 {
-        return Err(AppError::Other("先写点答案再提交吧".into()));
+    match photo {
+        Some(photo) => check_photo(photo)?,
+        None if answer.chars().count() < 2 => {
+            return Err(AppError::Other("先写点答案再提交吧".into()));
+        }
+        None => {}
     }
     let text = |key: &str| {
         question
@@ -310,16 +387,19 @@ pub async fn grade_answer(
         excerpt_around(db, video_id, question.get("ref_ms").and_then(Value::as_i64)).await?;
     let req = crate::llm::prompts::quiz_grade_request(
         model,
-        &kind,
-        &text("stem"),
-        &text("answer"),
-        &key_points,
-        &text("explanation"),
-        &excerpt,
-        &answer,
+        &crate::llm::prompts::QuizGradeInput {
+            kind: &kind,
+            question: &text("stem"),
+            reference: &text("answer"),
+            key_points: &key_points,
+            explanation: &text("explanation"),
+            excerpt: &excerpt,
+            answer: &answer,
+            photo,
+        },
     );
     let content = provider.complete(&req).await?.content;
-    parse_grade(&content)
+    parse_grade(&content, photo.is_some())
 }
 
 #[cfg(test)]
@@ -438,11 +518,150 @@ mod tests {
     fn a_grade_must_have_a_known_verdict() {
         let grade = parse_grade(
             r#"{"verdict":"partial","feedback":"错处找对了，改法不完整","missed":["应改为……",""]}"#,
+            false,
         )
         .unwrap();
         assert_eq!(grade.verdict, "partial");
         assert_eq!(grade.missed, vec!["应改为……".to_string()]);
-        assert!(parse_grade(r#"{"verdict":"maybe"}"#).is_err());
+        assert_eq!(grade.read, None);
+        assert!(parse_grade(r#"{"verdict":"maybe"}"#, false).is_err());
+        // 打字作答时不认 unreadable。
+        assert!(parse_grade(r#"{"verdict":"unreadable"}"#, false).is_err());
+    }
+
+    #[test]
+    fn a_photo_grade_keeps_what_was_read_and_refuses_unreadable_photos() {
+        let grade = parse_grade(
+            r#"{"verdict":"wrong","feedback":"第二步求导漏了链式法则。","missed":["链式法则"],"read":"f'(x)=2x\\ng'(x)=cos x"}"#,
+            true,
+        )
+        .unwrap();
+        assert_eq!(grade.verdict, "wrong");
+        assert_eq!(grade.read.as_deref(), Some("f'(x)=2x\ng'(x)=cos x"));
+        // 打字作答时就算模型带了 read 也不要。
+        let typed = parse_grade(
+            r#"{"verdict":"correct","feedback":"","missed":[],"read":"x"}"#,
+            false,
+        )
+        .unwrap();
+        assert_eq!(typed.read, None);
+
+        let error = parse_grade(
+            r#"{"verdict":"unreadable","feedback":"照片太暗，右半边看不清。"}"#,
+            true,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("照片太暗，右半边看不清"), "{error}");
+        assert!(error.contains("再试"), "{error}");
+    }
+
+    #[test]
+    fn a_photo_goes_out_with_the_grading_request() {
+        use crate::llm::prompts::{quiz_grade_request, QuizGradeInput};
+        let points = vec!["链式法则".to_string()];
+        let input = |answer, photo| QuizGradeInput {
+            kind: "short",
+            question: "求 sin(x^2) 的导数",
+            reference: "2x cos(x^2)",
+            key_points: &points,
+            explanation: "",
+            excerpt: "",
+            answer,
+            photo,
+        };
+        let typed = quiz_grade_request("m", &input("2x cos(x^2)", None));
+        assert!(typed.messages[0].images.is_empty());
+        assert!(typed.messages[0]
+            .content
+            .contains("学生的回答：2x cos(x^2)"));
+        assert!(!typed.messages[0].content.contains("unreadable"));
+
+        let photo = "data:image/jpeg;base64,/9j/4AAQ";
+        let shot = quiz_grade_request("m", &input("第二步用了链式法则", Some(photo)));
+        assert_eq!(shot.messages[0].images, vec![photo.to_string()]);
+        let text = &shot.messages[0].content;
+        assert!(text.contains("拍了照片"), "{text}");
+        assert!(text.contains("另外补了一句：第二步用了链式法则"), "{text}");
+        assert!(
+            text.contains("unreadable") && text.contains("\"read\""),
+            "{text}"
+        );
+        // 只交照片、没补说明时不写「补了一句」。
+        let bare = quiz_grade_request("m", &input("", Some(photo)));
+        assert!(!bare.messages[0].content.contains("补了一句"));
+    }
+
+    #[tokio::test]
+    async fn a_photo_alone_is_enough_to_be_graded() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let provider = Provider::Mock {
+            canned: r#"{"verdict":"correct","feedback":"推导完整。","missed":[],"read":"y' = 2x cos(x^2)"}"#
+                .into(),
+        };
+        let question =
+            serde_json::json!({"type": "short", "stem": "求导", "answer": "2x cos(x^2)"});
+        // 没拍照又没写字：照旧拦下。
+        assert!(
+            grade_answer(&db, &provider, "m", "v1", &question, " ", None)
+                .await
+                .is_err()
+        );
+        // 拍的不是位图 data URL：拦下。
+        assert!(grade_answer(
+            &db,
+            &provider,
+            "m",
+            "v1",
+            &question,
+            "",
+            Some("file:///a.png")
+        )
+        .await
+        .is_err());
+        let grade = grade_answer(
+            &db,
+            &provider,
+            "m",
+            "v1",
+            &question,
+            "",
+            Some("data:image/png;base64,iVBOR"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(grade.verdict, "correct");
+        assert_eq!(grade.read.as_deref(), Some("y' = 2x cos(x^2)"));
+    }
+
+    #[test]
+    fn only_bitmap_data_urls_are_accepted_as_photos() {
+        assert!(check_photo("data:image/jpeg;base64,/9j/4AAQ").is_ok());
+        assert!(check_photo("data:image/png;base64,iVBOR").is_ok());
+        assert!(check_photo("data:image/svg+xml;base64,PHN2Zz4=").is_err());
+        assert!(check_photo("https://example.com/a.png").is_err());
+        let huge = format!("data:image/png;base64,{}", "A".repeat(PHOTO_MAX_BYTES));
+        assert!(check_photo(&huge).is_err());
+    }
+
+    #[test]
+    fn photo_grading_uses_the_first_model_that_sees_images() {
+        // 出题用的看不了图，助手用的能看：用助手那个。
+        assert_eq!(
+            pick_photo_grader(&["deepseek-chat", "gpt-4o"]),
+            PhotoGrader::Sees(1)
+        );
+        // 都不在目录里能看图，但有一个目录里查不到：试那个。
+        assert_eq!(
+            pick_photo_grader(&["deepseek-chat", "my-local-vl"]),
+            PhotoGrader::Untested(1)
+        );
+        // 目录里明说都看不了图。
+        assert_eq!(pick_photo_grader(&["deepseek-chat"]), PhotoGrader::Blind);
+        assert_eq!(pick_photo_grader(&[]), PhotoGrader::Blind);
     }
 
     #[test]
@@ -452,6 +671,7 @@ mod tests {
             QuizStyle::Apply,
             QuizStyle::Correct,
             QuizStyle::Contrast,
+            QuizStyle::Reason,
         ] {
             assert_eq!(QuizStyle::parse(style.id()), Some(style));
         }
@@ -515,12 +735,20 @@ mod tests {
             .iter()
             .find(|q| q["type"] == "correct")
             .expect("a correction question");
-        let grade = grade_answer(&db, &provider, &model, &video, fix, "这句话说得太绝对了")
-            .await
-            .unwrap();
+        let grade = grade_answer(
+            &db,
+            &provider,
+            &model,
+            &video,
+            fix,
+            "这句话说得太绝对了",
+            None,
+        )
+        .await
+        .unwrap();
         eprintln!("\n判分（敷衍的回答）：{grade:?}");
         let good = fix["answer"].as_str().unwrap_or("");
-        let grade = grade_answer(&db, &provider, &model, &video, fix, good)
+        let grade = grade_answer(&db, &provider, &model, &video, fix, good, None)
             .await
             .unwrap();
         eprintln!("判分（照参考答案写）：{grade:?}");

@@ -25,6 +25,7 @@ import type {
   AiPromptTemplate,
   BoardDiscussion,
   BoardNote,
+  NoteBacklink,
   NoteVersion,
   SavedNoteImage,
   SlidesProgress,
@@ -34,6 +35,7 @@ import type {
   SlidesOcrOutcome,
   LectureEstimate,
   HardSubProgress,
+  ResegmentOutcome,
   SlideFormulaStatus,
   SlideDeckStatus,
   TranslateOutcome,
@@ -108,6 +110,12 @@ export const transcripts = {
   },
   cancelHardSubtitles: (videoId: string): Promise<void> =>
     invoke("cmd_cancel_hard_subtitles", { videoId }),
+  /**
+   * 按意思重新断句：大模型只说每行在哪儿断，字一个不改；原来的分行留一份快照。
+   * 已有译文会因为原文对不上而重翻。
+   */
+  resegment: (videoId: string): Promise<ResegmentOutcome> =>
+    invoke("cmd_resegment_transcript", { videoId }),
 };
 
 export const translation = {
@@ -194,8 +202,9 @@ export const ai = {
     invoke("cmd_generate_ai", options ? { videoId, task, options } : { videoId, task }),
   deleteQuizSet: (videoId: string, setId: string): Promise<void> =>
     invoke("cmd_delete_quiz_set", { videoId, setId }),
-  gradeQuizAnswer: (videoId: string, question: QuizQuestion, answer: string): Promise<QuizGrade> =>
-    invoke("cmd_grade_quiz_answer", { videoId, question, answer }),
+  /** 改错 / 简答题判分；`photo` 是拍的手写解答（data URL），交了照片时 `answer` 可以为空。 */
+  gradeQuizAnswer: (videoId: string, question: QuizQuestion, answer: string, photo?: string): Promise<QuizGrade> =>
+    invoke("cmd_grade_quiz_answer", photo ? { videoId, question, answer, photo } : { videoId, question, answer }),
   /** 这个视频所在课程的出题要求（同课程共用）。 */
   getQuizCourseRules: (videoId: string): Promise<string> =>
     invoke("cmd_get_quiz_course_rules", { videoId }),
@@ -205,6 +214,9 @@ export const ai = {
     invoke("cmd_get_chapters", { videoId }),
   getNotes: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_notes", { videoId }),
+  /** 这门课里哪些笔记用 [[ ]] 链到了这一讲 / 这个知识点。 */
+  noteBacklinks: (courseId: string, kind: "video" | "concept", targetId: string): Promise<NoteBacklink[]> =>
+    invoke("cmd_note_backlinks", { courseId, kind, targetId }),
   getSummary: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_summary", { videoId }),
   saveNotes: (videoId: string, contentJson: string): Promise<void> =>
@@ -232,6 +244,8 @@ export const ai = {
     image: { mime: string; dataBase64: string; width?: number; height?: number },
   ): Promise<SavedNoteImage> =>
     invoke("cmd_save_note_image", { videoId, ...image }),
+  /** 下载从网页粘进笔记的图（原始字节；只收公网 http(s) 地址，前端再压缩存库）。 */
+  fetchRemoteImage: (url: string): Promise<ArrayBuffer> => invoke("cmd_fetch_remote_image", { url }),
   // 原始二进制（后端 ipc::Response），不是 JSON 数字数组。
   readNoteImage: (id: string): Promise<ArrayBuffer> => invoke("cmd_read_note_image", { id }),
   getQuiz: (videoId: string): Promise<string | null> =>
@@ -427,6 +441,9 @@ export const exporting = {
    */
   ankiDeck: (scope: "course" | "video", id: string, dest?: string): Promise<string> =>
     invoke("cmd_export_anki_deck", { scope, id, dest: dest ?? null }),
+  /** 日历文件（.ics）：`dest` 是桌面端存储对话框选的路径；不给时（手机）写进应用目录再交给系统分享。 */
+  calendar: (content: string, fileName: string, dest?: string): Promise<string> =>
+    invoke("cmd_save_calendar_file", { content, fileName, dest: dest ?? null }),
   mindmap: (videoId: string): Promise<string> =>
     invoke("cmd_export_mindmap", { videoId }),
   /** 讲义 HTML：每页课件配讲解要点。`open` 时桌面端导出后直接用浏览器打开（自动弹打印框）。 */

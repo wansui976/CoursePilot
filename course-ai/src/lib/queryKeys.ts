@@ -72,6 +72,9 @@ export const qk = {
   // —— 课程知识点 ——
   courseKnowledge: (courseId: string) => ["course-knowledge", courseId] as const,
   courseConcepts: (courseId: string) => ["course-concepts", courseId] as const,
+  /** 笔记反链：哪些笔记链到了这一讲 / 这个知识点。 */
+  noteBacklinks: (courseId: string, kind: "video" | "concept", targetId: string) =>
+    ["note-backlinks", courseId, kind, targetId] as const,
   reviewBook: (courseId: string) => ["review-book", courseId] as const,
   /** 复习播客稿：按章节正文的生成时刻区分，章节重写后自然换一份。 */
   reviewPodcast: (courseId: string, chapterIdx: number, chapterAt: number | null) =>
@@ -87,6 +90,8 @@ export const qk = {
     cardBox: () => ["srs-card-box"] as const,
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
+    quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
+    mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,

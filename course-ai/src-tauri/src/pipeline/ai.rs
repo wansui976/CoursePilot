@@ -474,6 +474,10 @@ impl QuizKind {
     }
 }
 
+/// 「考理解」出题风格的五种推理（借鉴 LogiNote）：比较、反事实、诊断、预测、找证据缺口。
+/// 题上的 `skill` 只认这几个，模型写别的就当没写。
+pub const QUIZ_SKILLS: [&str; 5] = ["compare", "counterfactual", "diagnose", "predict", "gap"];
+
 /// 一道校验过的题。落库的就是这个结构序列化后的样子，前端拿到的字段形状因此有保证。
 #[derive(Debug, Clone, Serialize)]
 pub struct QuizQuestion {
@@ -496,9 +500,12 @@ pub struct QuizQuestion {
     /// 属于哪一套题（「再出一套」时追加在后面，按它分组）。旧题库里没有这几个字段。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
-    /// 这套题的出题风格（recall / apply / correct / contrast）。
+    /// 这套题的出题风格（recall / apply / correct / contrast / reason）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    /// 「考理解」的题考哪种推理（见 [`QUIZ_SKILLS`]）；别的风格没有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
     /// 这套题的生成时间（毫秒）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_at: Option<i64>,
@@ -710,6 +717,11 @@ pub(crate) fn validate_question(
         key_points,
         set_id: None,
         style: None,
+        skill: raw
+            .get("skill")
+            .and_then(serde_json::Value::as_str)
+            .map(|skill| skill.trim().to_ascii_lowercase())
+            .filter(|skill| QUIZ_SKILLS.contains(&skill.as_str())),
         set_at: None,
     })
 }
@@ -1632,6 +1644,8 @@ pub async fn generate_notes_with(
         crate::llm::prompts::notes_request_with(model, transcript, custom.as_deref(), instruction);
     report(progress, AT_REQUEST, "正在请求模型整理笔记");
     let md = complete_markdown(provider, &req, "笔记").await?;
+    // 模型常把「5个」「用GPU」挤在一起：中英文之间补空格（设置里可关）。
+    let md = crate::text_spacing::space_if_enabled(db, md).await?;
     report(progress, AT_STORE, "写入笔记");
     let now = chrono::Utc::now().timestamp_millis();
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md
@@ -2630,6 +2644,19 @@ mod tests {
                                    {"type":"judge","stem":"b","answer":false},
                                    {"type":"judge","stem":"c","answer":true},{},{},{},{}]"#;
         assert!(validate_quiz_for_generation(too_many_dropped, None).is_err());
+    }
+
+    #[test]
+    fn reasoning_skill_is_kept_only_when_known() {
+        let raw = r#"[{"type":"judge","stem":"a","answer":true,"skill":" Predict "},
+                      {"type":"judge","stem":"b","answer":false,"skill":"guess"},
+                      {"type":"judge","stem":"c","answer":true}]"#;
+        let questions = validate_quiz(raw).unwrap();
+        let skills: Vec<_> = questions.iter().map(|q| q.skill.as_deref()).collect();
+        assert_eq!(skills, vec![Some("predict"), None, None]);
+        // 没有 skill 的题落库时不多出这个字段：老题库读回来照旧。
+        let json = serde_json::to_value(&questions[2]).unwrap();
+        assert!(json.get("skill").is_none());
     }
 
     #[test]

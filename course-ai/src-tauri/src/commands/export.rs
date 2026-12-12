@@ -134,6 +134,8 @@ pub async fn cmd_export_notes(
             .await?
             .flatten();
     let md = notes_markdown_for_export(content_markdown, stored)?;
+    // 导出的文件在别的编辑器里看，没有 CSS 自动间距：中英文之间补上真空格（设置里可关）。
+    let md = crate::text_spacing::space_if_enabled(&state.db, md).await?;
     let md = crate::commands::note_images::inline_note_images(&state.db, &md).await?;
     // 时间戳写成 coursepilot:// 链接：放进 Obsidian、Typora 里一点就跳回这一讲的那一秒。
     let md = crate::deep_link::linkify_timestamps(&md, &video_id);

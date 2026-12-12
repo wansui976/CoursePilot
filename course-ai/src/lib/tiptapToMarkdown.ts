@@ -83,6 +83,11 @@ function atomContent(node: JSONContent): string {
     return node.attrs?.display ? `$$${latex}$$` : `$${latex}$`;
   }
   if (node.type === "image" && typeof node.attrs?.src === "string") return serializeImage(node);
+  // 笔记互链：Obsidian 式双链，名字里的方括号换成全角，免得提前收尾。
+  if (node.type === "noteLink") {
+    const label = String(node.attrs?.label ?? "").replace(/\[/g, "［").replace(/\]/g, "］").trim();
+    return label ? `[[${label}]]` : "";
+  }
   return serializeInline(node.content ?? []);
 }
 

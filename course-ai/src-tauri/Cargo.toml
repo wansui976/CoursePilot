@@ -27,7 +27,13 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1.1.9"
 futures-util = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "multipart"] }
+# socks：自定义代理可以填 socks5。
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "multipart", "socks"] }
+# 「跟随系统」的代理：读环境变量和系统设置（macOS 网络设置、Windows Internet 选项），
+# 本机和局域网地址先放过再问它（见 net_proxy.rs）。reqwest 本来就依赖这三个。
+hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
+http = "1"
+ipnet = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 本地字幕文件常是 GBK/GB18030（中文 Windows 下做的字幕），也有带 BOM 的 UTF-16。

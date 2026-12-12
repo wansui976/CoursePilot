@@ -56,7 +56,16 @@ const ASSISTANT_SYSTEM: &str = "你是这个课程学习应用里的助手，帮
    不能删除、移动或改名笔记；用户要求这些时直接说明做不到。\
 12. 用户让你记住什么，或者说了以后每次提问都用得上的事（学习目标、考试时间、基础和薄弱处、喜欢的讲法），\
    用 remember 提一张确认卡；用户说别记了就用 forget_memory。上下文里「关于这位用户」那段是用户确认过的记忆，\
-   用来调整讲法和侧重，不要逐条复述，也不要据此编造用户没说过的事。";
+   用来调整讲法和侧重，不要逐条复述，也不要据此编造用户没说过的事。\
+13. 讲流程、先后顺序、层级分类、几样东西的对比或几方之间的来回时，可以附一张示意图（一次回答最多一张，\
+   简单的事别画），写成一个 diagram 块，内容是 JSON，界面会画成图：\n\
+```diagram\n{\"kind\":\"flow\",\"title\":\"可省\",\"nodes\":[{\"id\":\"a\",\"label\":\"第一步\"},{\"id\":\"b\",\"label\":\"第二步\"}],\
+\"edges\":[{\"from\":\"a\",\"to\":\"b\",\"label\":\"可省\"}]}\n```\n\
+   kind 只能是：flow（nodes 2-12 个，edges 用 id 连）、timeline（items:[{when,label,note}]，2-12 条，when 和 note 可省）、\
+   tree（root:{label,children:[…]}，最多 4 层、30 个）、compare（columns 是比的 2-4 样东西，\
+   rows:[{label:比的方面,cells:[每样一格]}]）、sequence（actors 2-5 个，steps:[{from,to,label}]）。\
+   label 不超过 20 字，不写公式；时间线讲的是课上的先后时，when 写成 [12:34]，界面会变成可点的跳转。\
+   图只帮着看清结构，要点照样在块外讲清楚。";
 
 /// 引导（苏格拉底）模式追加的规矩。
 ///
@@ -1128,6 +1137,7 @@ mod tests {
         let plain = system_prompt(false);
         assert!(plain.contains("```followups"));
         assert!(plain.contains("```scratch"), "多步推导写进草稿纸块");
+        assert!(plain.contains("```diagram"), "流程、层级、对比可以画示意图");
         assert!(system_prompt(true).contains("引导模式下不附 followups"));
     }
 
