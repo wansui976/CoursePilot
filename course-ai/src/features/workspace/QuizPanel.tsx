@@ -39,6 +39,8 @@ import { GenerateEmptyAction } from "./PanelActions";
 import { useAiGeneration } from "@/lib/useAiGeneration";
 import { QuizSetDialog } from "./QuizSetDialog";
 import { ManualImportDialog, type ManualImportKind } from "./ManualImportDialog";
+import { PhotoAnswerButton, PhotoAnswerPreview } from "./PhotoAnswer";
+import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
 
 /** 答题前能标的三档把握。 */
 const CONFIDENCES: QuizConfidence[] = ["sure", "unsure", "guess"];
@@ -69,6 +71,8 @@ type AnswerState = {
   /** 判断题选的是「正确」还是「错误」。 */
   judged?: boolean;
   text?: string;
+  /** 改错 / 简答题拍的手写解答（data URL，只在这次打开时留着）。 */
+  photo?: string;
   /** 填空题每个空填的字。 */
   blanks?: string[];
   fillResults?: boolean[];
@@ -178,8 +182,8 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   }
 
   const grade = useMutation({
-    mutationFn: ({ question, text }: { key: string; question: QuizQuestion; text: string }) =>
-      ipc.ai.gradeQuizAnswer(videoId, question, text),
+    mutationFn: ({ question, text, photo }: { key: string; question: QuizQuestion; text: string; photo?: string }) =>
+      photo ? ipc.ai.gradeQuizAnswer(videoId, question, text, photo) : ipc.ai.gradeQuizAnswer(videoId, question, text),
     onSuccess: (result, { key, question }) =>
       answer(key, question, { grade: result, outcome: result.verdict }),
   });
@@ -258,7 +262,6 @@ export function QuizPanel({ videoId }: { videoId: string }) {
           <>
             {addToReview.isError && <ErrorNote error={addToReview.error} onRetry={() => addToReview.mutate()} />}
             {removeSet.isError && <ErrorNote error={removeSet.error} />}
-            {grade.isError && <ErrorNote error={grade.error} />}
 
             {/* 套别 + 操作：套名是个菜单（切换、删除），右边加入复习、再出一套。 */}
             <header className="space-y-2.5">
@@ -425,8 +428,10 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   question={q}
                   state={answers[key] ?? {}}
                   grading={grade.isPending && grade.variables?.key === key}
+                  // 判分出错（照片看不清、模型看不了图）写在这道题底下，不在面板顶上。
+                  gradeError={grade.isError && grade.variables?.key === key ? grade.error : null}
                   onChange={(patch) => answer(key, q, patch)}
-                  onGrade={(text) => grade.mutate({ key, question: q, text })}
+                  onGrade={(text, photo) => grade.mutate({ key, question: q, text, photo })}
                   onSeek={requestSeek}
                 />
               );
@@ -527,6 +532,7 @@ function QuestionCard({
   question: q,
   state,
   grading,
+  gradeError,
   onChange,
   onGrade,
   onSeek,
@@ -535,14 +541,22 @@ function QuestionCard({
   question: QuizQuestion;
   state: AnswerState;
   grading: boolean;
+  gradeError: unknown;
   onChange: (patch: AnswerState) => void;
-  onGrade: (text: string) => void;
+  onGrade: (text: string, photo?: string) => void;
   onSeek: (ms: number) => void;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<number[]>([]);
   /** 填空题提交后正在问计算引擎（一般几毫秒）。 */
   const [checking, setChecking] = useState(false);
+  /** 选的图读不出来。 */
+  const [photoError, setPhotoError] = useState<unknown>(null);
+  const takePhoto = (photo: string) => {
+    setPhotoError(null);
+    onChange({ photo });
+  };
+  const acceptPhoto = (file: File) => void prepareAssistantImage(file).then(takePhoto, setPhotoError);
   // 刚作答的片刻：对错图标弹出、选错的行晃一下。过后摘掉，否则页签切走再切回来
   // （display:none → 显示会重播 CSS 动画）每道做过的题都要再晃一遍。
   const [fresh, setFresh] = useState(false);
@@ -778,16 +792,43 @@ function QuestionCard({
         </ol>
       )}
 
-      {written && (
+      {written && !(answered && state.photo && !state.text?.trim()) && (
         <textarea
           aria-label={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
           className="mt-3 min-h-[72px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] disabled:text-[var(--text-normal)]"
-          placeholder={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
+          placeholder={
+            state.photo
+              ? t("quiz.photo.notePlaceholder")
+              : t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")
+          }
           value={state.text ?? ""}
           disabled={answered || grading}
           onChange={(event) => onChange({ text: event.target.value })}
+          // 电脑上截了图、拍完传过来的照片：直接粘贴或拖进答题框。
+          onPaste={(event) => {
+            const file = imageFilesFromClipboard(event.clipboardData)[0];
+            if (!file) return;
+            event.preventDefault();
+            acceptPhoto(file);
+          }}
+          onDragOver={(event) => {
+            if (Array.from(event.dataTransfer.items ?? []).some((item) => item.kind === "file")) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            const file = Array.from(event.dataTransfer.files ?? []).find((one) => one.type.startsWith("image/"));
+            if (!file) return;
+            event.preventDefault();
+            acceptPhoto(file);
+          }}
         />
       )}
+      {written && state.photo && (
+        <PhotoAnswerPreview
+          src={state.photo}
+          onRemove={answered || grading ? undefined : () => onChange({ photo: undefined })}
+        />
+      )}
+      {photoError != null && <ErrorNote className="mt-2" error={t("quiz.photo.unreadableFile")} />}
 
       {!answered && (
         <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -810,22 +851,33 @@ function QuestionCard({
             </Button>
           )}
           {written && (
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              className="ca-touch-44"
-              disabled={grading || (state.text ?? "").trim().length < 2}
-              onClick={() => onGrade(state.text ?? "")}
-            >
-              {grading ? t("quiz.grading") : t("quiz.submitGrade")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <PhotoAnswerButton disabled={grading} onPhoto={takePhoto} onError={setPhotoError} />
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="ca-touch-44"
+                disabled={grading || (!state.photo && (state.text ?? "").trim().length < 2)}
+                onClick={() => onGrade(state.text ?? "", state.photo)}
+              >
+                {grading ? t("quiz.grading") : t("quiz.submitGrade")}
+              </Button>
+            </div>
           )}
         </div>
       )}
+      {gradeError != null && <ErrorNote className="mt-2" error={gradeError} />}
 
       {answered && (
         <div className="mt-3 space-y-2.5 border-t border-[var(--border-faint)] pt-3">
+          {state.grade?.read && (
+            <Labeled label={t("quiz.photo.read")} action={null}>
+              <span className="whitespace-pre-line">
+                <MathText text={state.grade.read} />
+              </span>
+            </Labeled>
+          )}
           {state.grade && (
             <div role="status" className="space-y-1">
               {state.grade.feedback && (

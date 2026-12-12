@@ -27,6 +27,11 @@ const { mockIpc, confirmDialog } = vi.hoisted(() => ({
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmDialog }));
+// jsdom 解不了图：照片直接给一个 data URL。
+vi.mock("@/lib/assistantImages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: async () => "data:image/jpeg;base64,PHOTO",
+}));
 // 公式输入框：jsdom 跑不动 MathLive，换一个同样接口的自定义元素（LaTeX 进、ASCII 出）。
 vi.mock("@/lib/mathlive", () => ({
   loadMathlive: async () => {
@@ -338,6 +343,66 @@ describe("QuizPanel", () => {
     expect(screen.getByText("说出过大会震荡")).toBeInTheDocument();
     expect(screen.getByText("参考答案")).toBeInTheDocument();
     expect(screen.getByText(/部分正确 1 题/)).toBeInTheDocument();
+  });
+
+  it("grades a photographed answer and shows what was read from it", async () => {
+    const question = { type: "short", stem: "求 sin(x^2) 的导数", answer: "2x cos(x^2)", ref_ms: 60000 };
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([question]));
+    mockIpc.ai.gradeQuizAnswer.mockResolvedValue({
+      verdict: "correct",
+      feedback: "推导完整。",
+      missed: [],
+      read: "y' = 2x cos(x^2)",
+    });
+    renderQuizPanel();
+
+    const submit = await screen.findByRole("button", { name: "提交批改" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("button", { name: "附照片" })).toBeEnabled();
+    fireEvent.change(screen.getByTestId("quiz-photo-input"), {
+      target: { files: [new File(["x"], "work.jpg", { type: "image/jpeg" })] },
+    });
+    expect(await screen.findByRole("img", { name: "你交的解答照片" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "写下你的回答" })).toHaveAttribute("placeholder", "可以补一句说明（可不填）");
+    // 只交照片、不写字也能交。
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(mockIpc.ai.gradeQuizAnswer).toHaveBeenCalledWith(
+        "video-1",
+        expect.objectContaining({ type: "short", stem: "求 sin(x^2) 的导数" }),
+        "",
+        "data:image/jpeg;base64,PHOTO",
+      ),
+    );
+    expect(await screen.findByText("从照片认出的")).toBeInTheDocument();
+    expect(screen.getByText("y' = 2x cos(x^2)")).toBeInTheDocument();
+    // 交了之后照片留着看，不能再去掉；没写字的空答题框收起。
+    expect(screen.getByRole("img", { name: "你交的解答照片" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "去掉照片" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "写下你的回答" })).not.toBeInTheDocument();
+  });
+
+  it("says under the question when a photo can't be read, and lets the photo be removed", async () => {
+    const question = { type: "short", stem: "求 sin(x^2) 的导数", answer: "2x cos(x^2)" };
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([question]));
+    mockIpc.ai.gradeQuizAnswer.mockRejectedValue("照片里认不出这道题的解答：太暗了。只拍这一道、拍正、光线亮一点再试。");
+    renderQuizPanel();
+
+    fireEvent.change(await screen.findByTestId("quiz-photo-input"), {
+      target: { files: [new File(["x"], "work.jpg", { type: "image/jpeg" })] },
+    });
+    await screen.findByRole("img", { name: "你交的解答照片" });
+    fireEvent.click(screen.getByRole("button", { name: "提交批改" }));
+
+    const card = screen.getByText("求 sin(x^2) 的导数").closest("article") ?? document.body;
+    expect(await within(card as HTMLElement).findByText(/照片里认不出这道题的解答/)).toBeInTheDocument();
+    // 没判出对错：不记作答，可以去掉照片重来。
+    expect(mockIpc.srs.recordQuizAnswer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "去掉照片" }));
+    expect(screen.queryByRole("img", { name: "你交的解答照片" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "提交批改" })).toBeDisabled();
   });
 
   it("shows the newest set by default and switches between sets", async () => {

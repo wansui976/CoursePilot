@@ -2176,6 +2176,70 @@ export const scenes = [
     },
   },
   {
+    // 拍手写解答交卷：简答题附一张纸上写的解答照片，交给能看图的模型判，写出从照片认出的字。
+    name: "quiz-photo",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-quiz", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      const question = page.locator("article").filter({ hasText: "之」字形" });
+      await question.waitFor({ timeout: 5000 });
+      // 一张拍歪了一点的作业纸：几行手写、一个椭圆和之字形箭头。
+      const dataUrl = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1200;
+        canvas.height = 860;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#d9d4c7";
+        ctx.fillRect(0, 0, 1200, 860);
+        ctx.translate(600, 430);
+        ctx.rotate(-0.025);
+        ctx.translate(-600, -430);
+        ctx.fillStyle = "#f7f4ec";
+        ctx.fillRect(40, 30, 1120, 800);
+        ctx.strokeStyle = "rgba(90, 120, 170, 0.25)";
+        ctx.lineWidth = 2;
+        for (let y = 110; y < 820; y += 70) {
+          ctx.beginPath();
+          ctx.moveTo(40, y);
+          ctx.lineTo(1160, y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#1f2a44";
+        ctx.font = "44px 'LXGW WenKai', 'Kaiti SC', 'STKaiti', serif";
+        ["特征尺度差很大 → 等高线是细长的椭圆", "梯度 ⊥ 等高线，不指向最低点", "所以一步步走成「之」字形"].forEach((line, i) =>
+          ctx.fillText(line, 90 + i * 6, 96 + i * 70),
+        );
+        ctx.strokeStyle = "#1f2a44";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(600, 560, 400, 120, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(600, 560, 220, 60, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        [[250, 520], [330, 610], [420, 515], [500, 600], [570, 540], [600, 560]].forEach(([x, y], i) =>
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
+        );
+        ctx.stroke();
+        return canvas.toDataURL("image/jpeg", 0.9);
+      });
+      const photo = question.getByTestId("quiz-photo-input");
+      await question.getByRole("button", { name: /拍解答|附照片/ }).scrollIntoViewIfNeeded();
+      await photo.setInputFiles({ name: "解答.jpg", mimeType: "image/jpeg", buffer: Buffer.from(dataUrl.split(",")[1], "base64") });
+      await question.getByRole("img", { name: "你交的解答照片" }).waitFor();
+      await question.getByRole("button", { name: "提交批改" }).scrollIntoViewIfNeeded();
+      await shot();
+      await question.getByRole("button", { name: "提交批改" }).click();
+      await question.getByText("从照片认出的").waitFor({ timeout: 3000 });
+      await question.getByText("从照片认出的").scrollIntoViewIfNeeded();
+      await shot("graded");
+    },
+  },
+  {
     // 朗读笔记：念到哪句标到哪句（假语音引擎从不念完，停在那一句）；念的时候点哪句从哪句念。
     name: "notes-read-aloud",
     devices: ALL,

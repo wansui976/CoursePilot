@@ -374,6 +374,8 @@ export interface QuizGrade {
   verdict: "correct" | "partial" | "wrong";
   feedback: string;
   missed: string[];
+  /** 交的是照片时，模型从照片里认出的解答。 */
+  read?: string;
 }
 
 export interface Slide {

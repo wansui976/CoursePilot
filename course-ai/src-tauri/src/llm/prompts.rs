@@ -354,36 +354,75 @@ pub fn quiz_request(
     )
 }
 
-/// 给改错 / 简答题判分。`excerpt` 是题目依据附近的讲稿（可为空）。
-pub fn quiz_grade_request(
-    model: &str,
-    kind: &str,
-    question: &str,
-    reference: &str,
-    key_points: &[String],
-    explanation: &str,
-    excerpt: &str,
-    answer: &str,
-) -> ChatRequest {
-    let task = if kind == "correct" {
+/// 一道改错 / 简答题的判分材料。
+pub struct QuizGradeInput<'a> {
+    /// correct / short
+    pub kind: &'a str,
+    pub question: &'a str,
+    pub reference: &'a str,
+    pub key_points: &'a [String],
+    pub explanation: &'a str,
+    /// 题目依据附近的讲稿（可为空）。
+    pub excerpt: &'a str,
+    /// 打的字。交了照片时是补充的一句说明，可为空。
+    pub answer: &'a str,
+    /// 拍的手写解答（data URL）。
+    pub photo: Option<&'a str>,
+}
+
+/// 给改错 / 简答题判分。交了照片时先认字再判，认不出来回 `unreadable`。
+pub fn quiz_grade_request(model: &str, input: &QuizGradeInput) -> ChatRequest {
+    let task = if input.kind == "correct" {
         "这是一道找错改错题：学生要指出题干里那处错误，并给出正确说法。没指出真正的错处就是 wrong；\
          指出了错处但改得不对或不完整是 partial。"
     } else {
         "这是一道简答题：按判分要点看学生答到了几条。全答到是 correct，答到一部分是 partial，没答到或说错是 wrong。"
     };
-    let points = if key_points.is_empty() {
+    let points = if input.key_points.is_empty() {
         "（无，按参考答案判）".to_string()
     } else {
-        key_points
+        input
+            .key_points
             .iter()
             .map(|p| format!("- {p}"))
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let excerpt = if excerpt.trim().is_empty() {
+    let excerpt = if input.excerpt.trim().is_empty() {
         String::new()
     } else {
-        format!("\n\n课程原文（判分以此为准）：\n{excerpt}")
+        format!("\n\n课程原文（判分以此为准）：\n{}", input.excerpt)
+    };
+    let material = format!(
+        "{task}\n\n题目：{}\n参考答案：{}\n判分要点：\n{points}\n解析：{}{excerpt}",
+        input.question, input.reference, input.explanation
+    );
+    let message = match input.photo {
+        None => ChatMessage::user(format!(
+            "{material}\n\n学生的回答：{}\n\n\
+             输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\",\"feedback\":\"一两句：对在哪、错在哪\",\"missed\":[\"没答到或答错的要点\"]}}。\
+             feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。",
+            input.answer
+        )),
+        Some(photo) => {
+            let note = if input.answer.trim().is_empty() {
+                String::new()
+            } else {
+                format!("，另外补了一句：{}", input.answer.trim())
+            };
+            ChatMessage::user_with_images(
+                format!(
+                    "{material}\n\n学生的解答写在纸上，拍了照片（见图）{note}。\
+                     先逐行认出写的内容（划掉的不算作答），认不出的字别猜；再按认出来的判分，\
+                     字迹、版式、步骤的写法不扣分，只看意思和推导对不对。\
+                     图里不是这道题的解答，或者大半认不出来时，verdict 写 \"unreadable\"，feedback 说清哪里看不清。\n\n\
+                     输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\"|\"unreadable\",\"feedback\":\"一两句：对在哪、错在哪\",\
+                     \"missed\":[\"没答到或答错的要点\"],\"read\":\"从照片认出的解答，照抄，公式写成 $…$，分行用 \\n\"}}。\
+                     feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。"
+                ),
+                vec![photo.to_string()],
+            )
+        }
     };
     ChatRequest {
         model: model.to_string(),
@@ -391,11 +430,7 @@ pub fn quiz_grade_request(
             "你是阅卷老师。只依据题目、参考答案和课程原文判分；意思对就算对，不抠字眼和措辞。只输出 JSON，不要代码围栏。".into(),
         ),
         cacheable_context: None,
-        messages: vec![ChatMessage::user(format!(
-            "{task}\n\n题目：{question}\n参考答案：{reference}\n判分要点：\n{points}\n解析：{explanation}{excerpt}\n\n学生的回答：{answer}\n\n\
-             输出 {{\"verdict\":\"correct\"|\"partial\"|\"wrong\",\"feedback\":\"一两句：对在哪、错在哪\",\"missed\":[\"没答到或答错的要点\"]}}。\
-             feedback 直接对学生说，不要复述题目；答对了 missed 给空数组。"
-        ))],
+        messages: vec![message],
         temperature: 0.0,
         tools: Vec::new(),
         label: "quiz_grade",

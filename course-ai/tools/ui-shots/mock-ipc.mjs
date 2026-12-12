@@ -1100,7 +1100,15 @@ export function installMockIpc({ theme, safeArea }) {
           ])
         : null,
     cmd_get_quiz_course_rules: () => "多出需要计算的题；题干用中文",
-    cmd_grade_quiz_answer: () => ({ verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] }),
+    cmd_grade_quiz_answer: (args) =>
+      args?.photo
+        ? {
+            verdict: "partial",
+            feedback: "细长的椭圆等高线和「梯度不指向最低点」都说到了；还差一句为什么会来回折返。",
+            missed: ["梯度偏向陡的方向，每步越过谷底再折回来"],
+            read: "特征尺度差很大 → 等高线是细长的椭圆\n梯度 ⊥ 等高线，不指向最低点\n所以一步步走成「之」字形",
+          }
+        : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
     cmd_get_mindmap: () => mindmap,
     cmd_save_mindmap: () => null,
     // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。

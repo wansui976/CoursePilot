@@ -200,8 +200,9 @@ export const ai = {
     invoke("cmd_generate_ai", options ? { videoId, task, options } : { videoId, task }),
   deleteQuizSet: (videoId: string, setId: string): Promise<void> =>
     invoke("cmd_delete_quiz_set", { videoId, setId }),
-  gradeQuizAnswer: (videoId: string, question: QuizQuestion, answer: string): Promise<QuizGrade> =>
-    invoke("cmd_grade_quiz_answer", { videoId, question, answer }),
+  /** 改错 / 简答题判分；`photo` 是拍的手写解答（data URL），交了照片时 `answer` 可以为空。 */
+  gradeQuizAnswer: (videoId: string, question: QuizQuestion, answer: string, photo?: string): Promise<QuizGrade> =>
+    invoke("cmd_grade_quiz_answer", photo ? { videoId, question, answer, photo } : { videoId, question, answer }),
   /** 这个视频所在课程的出题要求（同课程共用）。 */
   getQuizCourseRules: (videoId: string): Promise<string> =>
     invoke("cmd_get_quiz_course_rules", { videoId }),

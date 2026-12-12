@@ -1109,7 +1109,18 @@
     "importQuiz": "导入题目…",
     "importCards": "导入复习卡…",
     "importQuizShort": "导入题目",
-    "importCardsShort": "导入复习卡"
+    "importCardsShort": "导入复习卡",
+    "photo": {
+      "take": "拍解答",
+      "attach": "附照片",
+      "hint": "写在纸上的推导、计算拍下来交，由能看图的大模型认字判分",
+      "notePlaceholder": "可以补一句说明（可不填）",
+      "alt": "你交的解答照片",
+      "view": "看大图",
+      "remove": "去掉照片",
+      "read": "从照片认出的",
+      "unreadableFile": "这张图打不开，换一张试试。"
+    }
   },
   "summary": {
     "expandTitle": "展开整体摘要",

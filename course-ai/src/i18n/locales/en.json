@@ -1128,7 +1128,18 @@
     "importQuiz": "Import questions…",
     "importCards": "Import review cards…",
     "importQuizShort": "Import questions",
-    "importCardsShort": "Import cards"
+    "importCardsShort": "Import cards",
+    "photo": {
+      "take": "Photo",
+      "attach": "Add photo",
+      "hint": "Photograph working written on paper; a model that can read images transcribes and grades it",
+      "notePlaceholder": "Add a note (optional)",
+      "alt": "Your photographed answer",
+      "view": "View full size",
+      "remove": "Remove photo",
+      "read": "Read from your photo",
+      "unreadableFile": "This image can't be opened. Try another one."
+    }
   },
   "summary": {
     "expandTitle": "Expand summary",
