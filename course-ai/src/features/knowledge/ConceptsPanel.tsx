@@ -13,6 +13,7 @@ import {
 } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { qk } from "@/lib/queryKeys";
+import { ConceptBacklinks } from "@/features/workspace/notes/NoteBacklinks";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -187,6 +188,8 @@ export type ConceptNavigationState = {
   search: string;
   expandedConceptId: string | null;
   scrollTop: number;
+  /** 从别处点进来看某个知识点（笔记里的 [[知识点]]）：不恢复滚动位置，滚到展开的那个。 */
+  focus?: boolean;
 };
 
 function sourceStats(concept: CourseConcept, t: TFunction) {
@@ -559,6 +562,10 @@ export function ConceptsPanel({
   useEffect(() => {
     if (!initialNavigationState || isLoading || restoredScrollRef.current) return;
     restoredScrollRef.current = true;
+    if (initialNavigationState.focus && initialNavigationState.expandedConceptId) {
+      setScrollTarget(initialNavigationState.expandedConceptId);
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       if (mainScrollRef.current) {
         mainScrollRef.current.scrollTop = initialNavigationState.scrollTop;
@@ -1023,6 +1030,20 @@ export function ConceptsPanel({
                 query={query}
                 onJump={(videoId, startMs) =>
                   jumpToOccurrence(concept, videoId, startMs)
+                }
+              />
+              <ConceptBacklinks
+                courseId={courseId}
+                conceptId={concept.id}
+                // 跳到那段笔记里的时间戳；那段没有就跳到这个知识点在那一讲第一次出现的地方。
+                onOpen={(link) =>
+                  jumpToOccurrence(
+                    concept,
+                    link.video_id,
+                    link.ms ??
+                      concept.occurrences.find((occurrence) => occurrence.video_id === link.video_id)?.start_ms ??
+                      0,
+                  )
                 }
               />
               <ConceptEvidence mastery={masteryById.get(concept.id)} />

@@ -2,6 +2,7 @@ import { type Editor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  Brackets,
   Bold,
   Camera,
   Crop,
@@ -185,6 +186,8 @@ export function NotesToolbar({
     { icon: Quote, label: t("notesToolbar.blockquote"), active: state.blockquote, command: (c) => c.toggleBlockquote() },
     { icon: SquareCode, label: t("notesToolbar.codeBlock"), active: state.codeBlock, command: (c) => c.toggleCodeBlock() },
     { icon: Minus, label: t("notesToolbar.divider"), command: (c) => c.setHorizontalRule() },
+    // 笔记互链：插入「[[」，候选随之弹出（和直接打两个方括号一样）。
+    { icon: Brackets, label: t("notesToolbar.noteLink"), disabled: state.codeBlock, command: (c) => c.insertContent("[[") },
     {
       icon: TableIcon,
       label: t("notesToolbar.tableInsert"),

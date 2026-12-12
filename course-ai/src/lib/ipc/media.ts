@@ -25,6 +25,7 @@ import type {
   AiPromptTemplate,
   BoardDiscussion,
   BoardNote,
+  NoteBacklink,
   NoteVersion,
   SavedNoteImage,
   SlidesProgress,
@@ -210,6 +211,9 @@ export const ai = {
     invoke("cmd_get_chapters", { videoId }),
   getNotes: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_notes", { videoId }),
+  /** 这门课里哪些笔记用 [[ ]] 链到了这一讲 / 这个知识点。 */
+  noteBacklinks: (courseId: string, kind: "video" | "concept", targetId: string): Promise<NoteBacklink[]> =>
+    invoke("cmd_note_backlinks", { courseId, kind, targetId }),
   getSummary: (videoId: string): Promise<string | null> =>
     invoke("cmd_get_summary", { videoId }),
   saveNotes: (videoId: string, contentJson: string): Promise<void> =>

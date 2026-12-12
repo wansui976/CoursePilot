@@ -7,13 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotesPanel } from "./NotesPanel";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { useTimestampPrefs } from "@/stores/timestampPrefs";
+import { ShellContext, type Shell } from "@/app/shell";
 
-const { mockIpc, editorCapture, confirmMock } = vi.hoisted(() => ({
+const { mockIpc, editorCapture, confirmMock, editorLinks } = vi.hoisted(() => ({
   confirmMock: vi.fn(),
+  /** 替身正文里摆的 [[链接]]（真节点画出来就是这样一个 span）。 */
+  editorLinks: [] as { kind: string; id: string; label: string }[],
   mockIpc: {
+    concepts: {
+      list: vi.fn(async () => [] as unknown[]),
+    },
     ai: {
       getNotes: vi.fn(),
       noteAnnotations: vi.fn(async () => []),
+      noteBacklinks: vi.fn(async () => [] as unknown[]),
       noteVersions: vi.fn(),
       generate: vi.fn(),
       saveNotes: vi.fn(),
@@ -108,7 +115,16 @@ vi.mock("./notes/loadDocument", () => ({
   ) => editor.commands.setContent(content, { emitUpdate: false }),
 }));
 vi.mock("@tiptap/react", () => ({
-  EditorContent: () => <div>笔记正文</div>,
+  EditorContent: () => (
+    <>
+      <div>笔记正文</div>
+      {editorLinks.map((link) => (
+        <span key={link.label} data-note-link={link.kind} data-id={link.id} className="ca-note-link">
+          {link.label}
+        </span>
+      ))}
+    </>
+  ),
   useEditor: (opts: {
     onUpdate?: (p: { editor: unknown }) => void;
     editorProps?: typeof editorCapture.editorProps;
@@ -803,5 +819,73 @@ describe("NotesPanel", () => {
       expect(bar.previousElementSibling).toBeNull();
     });
   });
-});
+  describe("笔记互链", () => {
+    const videos = [
+      { id: "video-1", course_id: "course-1", title: "绪论" },
+      { id: "video-2", course_id: "course-1", title: "梯度下降" },
+    ];
+    function renderWithShell(shell: Partial<Shell>) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const value = { courseVideos: videos, selectedVideo: videos[0], ...shell } as unknown as Shell;
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <ShellContext.Provider value={value}>
+            <NotesPanel videoId="video-1" />
+          </ShellContext.Provider>
+        </QueryClientProvider>,
+      );
+    }
 
+    beforeEach(() => {
+      editorLinks.length = 0;
+      mockIpc.concepts.list.mockReset().mockResolvedValue([
+        { id: "concept-1", name: "反向传播", aliases: ["BP"] },
+      ]);
+      mockIpc.ai.noteBacklinks.mockReset().mockResolvedValue([]);
+    });
+
+    it("点链到另一讲的链接打开那一讲", async () => {
+      editorLinks.push({ kind: "video", id: "video-2", label: "梯度下降" });
+      const openVideo = vi.fn();
+      renderWithShell({ openVideo });
+      fireEvent.click(await screen.findByText("梯度下降"));
+      expect(openVideo).toHaveBeenCalledWith("video-2");
+    });
+
+    it("从 Markdown 转来、没有 id 的链接按名字（含别名）找知识点", async () => {
+      editorLinks.push({ kind: "", id: "", label: "BP" });
+      const openConcept = vi.fn();
+      renderWithShell({ openConcept, openVideo: vi.fn() });
+      await waitFor(() => expect(mockIpc.concepts.list).toHaveBeenCalledWith("course-1"));
+      // 知识点列表到了以后再点。
+      await act(async () => {
+        await Promise.resolve();
+      });
+      fireEvent.click(screen.getByText("BP"));
+      expect(openConcept).toHaveBeenCalledWith("course-1", "concept-1", "反向传播");
+    });
+
+    it("找不到的链接原地说一句，不跳走", async () => {
+      editorLinks.push({ kind: "", id: "", label: "早就删掉的一讲" });
+      const openVideo = vi.fn();
+      renderWithShell({ openVideo, openConcept: vi.fn() });
+      fireEvent.click(await screen.findByText("早就删掉的一讲"));
+      expect(await screen.findByText(/找不到「早就删掉的一讲」了/)).toBeInTheDocument();
+      expect(openVideo).not.toHaveBeenCalled();
+    });
+
+    it("笔记下面列出提到这一讲的笔记，点了跳到那一段的时间", async () => {
+      mockIpc.ai.noteBacklinks.mockResolvedValue([
+        { video_id: "video-2", video_title: "梯度下降", snippet: "回顾绪论里的记号", mentions: 2, ms: 95000 },
+      ]);
+      const openVideoAt = vi.fn();
+      renderWithShell({ openVideoAt, openVideo: vi.fn() });
+      const section = await screen.findByRole("region", { name: "提到这一讲的笔记" });
+      expect(mockIpc.ai.noteBacklinks).toHaveBeenCalledWith("course-1", "video", "video-1");
+      expect(section).toHaveTextContent("提到 2 次");
+      expect(section).toHaveTextContent("01:35");
+      fireEvent.click(screen.getByRole("button", { name: /梯度下降/ }));
+      expect(openVideoAt).toHaveBeenCalledWith("video-2", 95000);
+    });
+  });
+});

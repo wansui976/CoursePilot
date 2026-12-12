@@ -82,6 +82,7 @@ use crate::commands::note_annotations::{
 };
 use crate::commands::note_history::cmd_list_note_versions;
 use crate::commands::note_images::{cmd_read_note_image, cmd_save_note_image};
+use crate::commands::note_links::cmd_note_backlinks;
 use crate::commands::notify::cmd_notify;
 use crate::commands::obsidian::{
     cmd_get_obsidian_config, cmd_obsidian_apply_edit, cmd_obsidian_status, cmd_obsidian_undo_edit,
@@ -710,6 +711,7 @@ pub fn run() {
             cmd_draw_mock_exam,
             cmd_submit_mock_exam,
             cmd_mock_exam_history,
+            cmd_note_backlinks,
             cmd_review_mistake,
             cmd_concept_mastery,
             cmd_course_covers,

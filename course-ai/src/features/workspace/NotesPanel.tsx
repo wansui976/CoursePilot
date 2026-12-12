@@ -40,6 +40,14 @@ import { useReadAloud } from "./notes/useReadAloud";
 import { speechLang, useVoices } from "@/lib/speech";
 import { notesExtensions } from "./notes/extensions";
 import {
+  NoteLinkSuggestion,
+  noteLinkCandidates,
+  type NoteLinkPickerHandlers,
+  type NoteLinkPickerState,
+} from "./notes/noteLinkSuggestion";
+import { NoteLinkPicker } from "./notes/NoteLinkPicker";
+import { LectureBacklinks } from "./notes/NoteBacklinks";
+import {
   captureFrameBlocks,
   captureFrameImage,
   frameBlocks,
@@ -119,8 +127,63 @@ function docTextLength(editor: { state?: { doc: { textContent: string } } }): nu
 const RESTORE_PIN_MS = 2500;
 
 export function NotesPanel({ videoId }: { videoId: string }) {
-  const selectedVideo = useOptionalShell()?.selectedVideo;
+  const shell = useOptionalShell();
+  const selectedVideo = shell?.selectedVideo;
   const { t } = useTranslation();
+  // 笔记互链（[[ ]]）的候选：这门课的各讲和知识点。
+  const linkVideos = shell?.courseVideos ?? [];
+  const courseId =
+    linkVideos.find((video) => video.id === videoId)?.course_id ??
+    (selectedVideo?.id === videoId ? selectedVideo.course_id : null);
+  const conceptsQuery = useQuery({
+    queryKey: qk.courseConcepts(courseId ?? ""),
+    queryFn: () => ipc.concepts.list(courseId!),
+    enabled: Boolean(courseId),
+    staleTime: 60_000,
+  });
+  const linkTargetsRef = useRef({ videos: linkVideos, concepts: conceptsQuery.data ?? [] });
+  linkTargetsRef.current = { videos: linkVideos, concepts: conceptsQuery.data ?? [] };
+  const [linkPicker, setLinkPicker] = useState<NoteLinkPickerState | null>(null);
+  const [linkPickerIndex, setLinkPickerIndex] = useState(0);
+  const linkPickerRef = useRef<{ state: NoteLinkPickerState | null; index: number }>({ state: null, index: 0 });
+  const [missingLink, setMissingLink] = useState<string | null>(null);
+  const pickerHandlersRef = useRef<NoteLinkPickerHandlers | null>(null);
+  pickerHandlersRef.current = {
+    items: (query) =>
+      noteLinkCandidates(
+        query,
+        linkTargetsRef.current.videos,
+        linkTargetsRef.current.concepts,
+        activeVideoIdRef.current,
+        (index) => t("notes.links.lecture", { index }),
+        t("notes.links.concept"),
+      ),
+    onState: (state) => {
+      const previous = linkPickerRef.current;
+      const index = state && previous.state && previous.state.query === state.query ? previous.index : 0;
+      linkPickerRef.current = { state, index: state ? Math.min(index, Math.max(0, state.items.length - 1)) : 0 };
+      setLinkPicker(state);
+      setLinkPickerIndex(linkPickerRef.current.index);
+    },
+    onKeyDown: (event) => {
+      const { state, index } = linkPickerRef.current;
+      if (!state || state.items.length === 0) return false;
+      // 输入法还在拼字时，回车、方向键是给输入法的（上屏、选字），不是选候选。
+      if (event.isComposing || event.keyCode === 229) return false;
+      const move = (next: number) => {
+        linkPickerRef.current = { state, index: next };
+        setLinkPickerIndex(next);
+        return true;
+      };
+      if (event.key === "ArrowDown") return move((index + 1) % state.items.length);
+      if (event.key === "ArrowUp") return move((index - 1 + state.items.length) % state.items.length);
+      if (event.key === "Enter" || event.key === "Tab") {
+        state.choose(state.items[index]);
+        return true;
+      }
+      return false;
+    },
+  };
   const notePaper = useNotePaper((state) => state.paper);
   const noteFont = useNotePaper((state) => state.font);
   useEffect(() => {
@@ -303,7 +366,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   }
 
   const editor = useEditor({
-    extensions: notesExtensions(),
+    extensions: [...notesExtensions(), NoteLinkSuggestion.configure({ handlers: pickerHandlersRef })],
     content: { type: "doc", content: [{ type: "paragraph" }] },
     editorProps: {
       attributes: {
@@ -436,6 +499,51 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   useEffect(() => {
     if (rootRef.current) return installTimestampClick(rootRef.current);
   }, []);
+
+  // 点笔记里的 [[链接]]：打开那一讲，或在知识点页上打开那个知识点。从 Markdown 转来的没有 id，按名字找。
+  const openNoteLinkRef = useRef<(kind: string, id: string, label: string) => void>(() => {});
+  openNoteLinkRef.current = (kind, id, label) => {
+    const name = label.trim().toLowerCase();
+    const { videos, concepts } = linkTargetsRef.current;
+    const video =
+      kind !== "concept"
+        ? videos.find((one) => (id ? one.id === id : one.title.trim().toLowerCase() === name))
+        : undefined;
+    if (video) {
+      if (video.id !== videoId) shell?.openVideo(video.id);
+      return;
+    }
+    const concept =
+      kind !== "video"
+        ? concepts.find((one) =>
+            id
+              ? one.id === id
+              : [one.name, ...(one.aliases ?? [])].some((alias) => alias.trim().toLowerCase() === name),
+          )
+        : undefined;
+    if (concept && courseId) {
+      shell?.openConcept(courseId, concept.id, concept.name);
+      return;
+    }
+    setMissingLink(label);
+  };
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const handler = (event: MouseEvent) => {
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-note-link]");
+      if (!target) return;
+      event.preventDefault();
+      openNoteLinkRef.current(target.dataset.noteLink ?? "", target.dataset.id ?? "", target.textContent ?? "");
+    };
+    root.addEventListener("click", handler);
+    return () => root.removeEventListener("click", handler);
+  }, []);
+  useEffect(() => {
+    if (!missingLink) return;
+    const timer = window.setTimeout(() => setMissingLink(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [missingLink]);
 
   // 「记一笔」：笔记装载完成后插入当前时间戳。用户在这篇笔记里放过光标就插在光标处，
   // 否则接在末尾（见 insertNoteStamp）；插完把落点滚进视野——以前固定滚到底，
@@ -881,6 +989,11 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 </div>
               </div>
             )}
+            {missingLink && (
+              <p role="status" className="ca-callout mx-3 mb-2">
+                <span className="min-w-0 flex-1">{t("notes.links.missing", { label: missingLink })}</span>
+              </p>
+            )}
             {obsidian.enabled && <ObsidianSyncNotice videoId={videoId} editor={editor} ready={loadedFor === videoId} />}
             <OnlineNotesMergeNotice
               video={selectedVideo?.id === videoId ? selectedVideo : undefined}
@@ -898,9 +1011,22 @@ export function NotesPanel({ videoId }: { videoId: string }) {
               <EditorContent editor={editor} />
               <PencilMargin videoId={videoId} editor={editor} sheetRef={sheetRef} />
             </div>
+            <LectureBacklinks
+              courseId={courseId}
+              videoId={videoId}
+              onOpen={(link) =>
+                link.ms != null ? shell?.openVideoAt(link.video_id, link.ms) : shell?.openVideo(link.video_id)
+              }
+            />
           </>
         )}
       </div>
+      {linkPicker && (
+        <NoteLinkPicker state={linkPicker} activeIndex={linkPickerIndex} onHover={(index) => {
+          linkPickerRef.current = { ...linkPickerRef.current, index };
+          setLinkPickerIndex(index);
+        }} />
+      )}
       <NoteHistoryDialog
         videoId={videoId}
         open={historyOpen}

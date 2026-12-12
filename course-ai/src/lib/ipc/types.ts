@@ -178,6 +178,18 @@ export interface ContinueRow {
 }
 
 /** 概念的一处出现（带视频标题，供点击跳转）。 */
+/** 一篇链到某一讲 / 某个知识点的笔记（反链）。 */
+export interface NoteBacklink {
+  video_id: string;
+  video_title: string;
+  /** 第一处提到它的那一段。 */
+  snippet: string;
+  /** 这篇笔记里链了它几次。 */
+  mentions: number;
+  /** 那一段里第一个时间戳（毫秒）。 */
+  ms: number | null;
+}
+
 export interface ConceptOccurrence {
   video_id: string;
   video_title: string;

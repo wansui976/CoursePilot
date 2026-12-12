@@ -934,7 +934,18 @@
       }
     },
     "wordCount": "{{formatted}} 字",
-    "readingTime": "大约 {{count}} 分钟读完"
+    "readingTime": "大约 {{count}} 分钟读完",
+    "links": {
+      "noMatch": "这门课里没有叫「{{query}}」的讲或知识点",
+      "nothingYet": "这门课还没有别的讲或知识点可以链",
+      "pickerLabel": "链到哪一讲或哪个知识点",
+      "lecture": "第 {{index}} 讲",
+      "concept": "知识点",
+      "mentions": "提到 {{count}} 次",
+      "lectureBacklinks": "提到这一讲的笔记",
+      "conceptBacklinks": "笔记里提到它",
+      "missing": "找不到「{{label}}」了：那一讲或知识点可能改了名，或者已经删掉。"
+    }
   },
   "quiz": {
     "correct": "正确",
@@ -2918,7 +2929,8 @@
     "fontSmaller": "字号小一点",
     "fontLarger": "字号大一点",
     "fontReset": "跟随设置里的字号",
-    "fontAuto": "跟随"
+    "fontAuto": "跟随",
+    "noteLink": "链到另一讲或知识点"
   },
   "library": {
     "shelfLabel": "书架上的课程",

@@ -1130,6 +1130,45 @@ export const scenes = [
     },
   },
   {
+    // 笔记互链：笔记下面「提到这一讲的笔记」；打 [[ 弹出候选；点 [[知识点]] 到知识点页，展开处「笔记里提到它」。
+    name: "note-links",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-note-links", "1");
+        localStorage.setItem("assistant_open", "0");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const backlinks = page.locator(".ca-note-backlinks");
+      await backlinks.waitFor({ timeout: 5000 });
+      // 笔记装好后 2.5 秒内钉住恢复的滚动位置（不是用户滚的会被拉回），等它放手再滚。
+      await page.waitForTimeout(2700);
+      await backlinks.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("backlinks");
+      const para = page.locator(".tiptap-notes p", { hasText: "正则化怎么调学习率" });
+      await para.scrollIntoViewIfNeeded();
+      // 点在段首（右边可能压着助手浮球），再挪到全文末尾（就是这一段的末尾）。
+      await para.click({ position: { x: 8, y: 8 } });
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type("还有 [[正则");
+      await page.locator(".ca-note-link-option").first().waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await shot("picker");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(200);
+      await shot("inserted");
+      await page.locator(".tiptap-notes .ca-note-link", { hasText: "学习率衰减" }).click();
+      const section = page.locator(".ca-concept-backlinks");
+      await section.waitFor({ timeout: 5000 });
+      await section.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot("concept");
+    },
+  },
+  {
     // 助手技能：空状态露出技能、「/」菜单、挂在输入框上的技能、按技能回答；设置里的技能列表。
     name: "assistant-skills",
     devices: ALL,

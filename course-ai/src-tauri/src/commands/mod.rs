@@ -23,6 +23,7 @@ pub mod mock_exam;
 pub mod note_annotations;
 pub mod note_history;
 pub mod note_images;
+pub mod note_links;
 pub mod notify;
 pub mod obsidian;
 pub mod online_study;

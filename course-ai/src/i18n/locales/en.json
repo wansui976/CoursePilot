@@ -950,7 +950,19 @@
     "wordCount_one": "{{formatted}} word",
     "wordCount_other": "{{formatted}} words",
     "readingTime_one": "About {{count}} minute to read",
-    "readingTime_other": "About {{count}} minutes to read"
+    "readingTime_other": "About {{count}} minutes to read",
+    "links": {
+      "noMatch": "No lecture or concept called “{{query}}” in this course",
+      "nothingYet": "This course has no other lectures or concepts to link to yet",
+      "pickerLabel": "Link to a lecture or concept",
+      "lecture": "Lecture {{index}}",
+      "concept": "Concept",
+      "mentions_one": "Mentioned {{count}} time",
+      "mentions_other": "Mentioned {{count}} times",
+      "lectureBacklinks": "Notes that mention this lecture",
+      "conceptBacklinks": "Mentioned in notes",
+      "missing": "Can't find “{{label}}”: the lecture or concept may have been renamed or deleted."
+    }
   },
   "quiz": {
     "correct": "Correct",
@@ -2951,7 +2963,8 @@
     "fontSmaller": "Smaller text",
     "fontLarger": "Larger text",
     "fontReset": "Follow the text size in Settings",
-    "fontAuto": "Auto"
+    "fontAuto": "Auto",
+    "noteLink": "Link to a lecture or concept"
   },
   "library": {
     "shelfLabel": "Courses on the shelf",

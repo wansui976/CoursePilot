@@ -365,6 +365,25 @@ export function Home() {
     usePlayer.getState().requestOpenAt(videoId, startMs);
   }
 
+  // 笔记里的 [[知识点]]：打开课程知识页，展开那个知识点并滚过去。
+  function openConcept(courseId: string, conceptId: string, conceptName: string) {
+    runAfterWorkspaceTransient(() => {
+      usePlayer.getState().clearPendingSeek();
+      setKnowledgeReturn({
+        courseId,
+        navigationState: {
+          conceptId,
+          conceptName,
+          search: "",
+          expandedConceptId: conceptId,
+          scrollTop: 0,
+          focus: true,
+        },
+      });
+      go({ view: "concepts", courseId, videoId: null });
+    });
+  }
+
   const performReturnToKnowledge = useCallback(() => {
     if (!knowledgeReturn) return;
     usePlayer.getState().clearPendingSeek();
@@ -726,6 +745,7 @@ export function Home() {
     resumeStudy,
     reviewJump,
     conceptJump,
+    openConcept,
     closeConcepts: () => {
       go({ view: "library" });
       setKnowledgeReturn(null);

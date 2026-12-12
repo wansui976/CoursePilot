@@ -266,6 +266,16 @@ fn inline(node: &Value) -> String {
                     format!("\\({latex}\\)")
                 });
             }
+            // 笔记互链写回 Obsidian 式的 [[名字]]，模型看得出这是在说另一讲 / 另一个知识点。
+            Some("noteLink") => {
+                let label = child
+                    .pointer("/attrs/label")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                if !label.trim().is_empty() {
+                    out.push_str(&format!("[[{}]]", label.trim()));
+                }
+            }
             Some("hardBreak") => out.push('\n'),
             _ => out.push_str(&inline(child)),
         }
@@ -1937,5 +1947,14 @@ mod tests {
             .contains("交叉验证"));
         assert_eq!(after.chapters[1].sources["N004"].video_id, "v3");
         assert!(!after.outline_stale);
+    }
+
+    #[test]
+    fn note_links_read_as_wiki_links_for_the_model() {
+        let doc = serde_json::json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+            {"type": "text", "text": "推导见 "},
+            {"type": "noteLink", "attrs": {"kind": "video", "id": "v3", "label": "03 梯度下降"}}
+        ]}]});
+        assert_eq!(tiptap_markdown(&doc), "推导见 [[03 梯度下降]]");
     }
 }

@@ -769,6 +769,19 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     // —— 铅笔批注：设 __shot-pencil 时笔记页边有三条 ——
     cmd_note_annotations: () => (localStorage.getItem("__shot-pencil") === "1" ? pencilNotes : []),
+    // __shot-note-links：别的讲的笔记用 [[ ]] 链到这一讲 / 这个知识点。
+    cmd_note_backlinks: ({ kind }) =>
+      localStorage.getItem("__shot-note-links") !== "1"
+        ? []
+        : kind === "video"
+          ? [
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉.mp4 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
+              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉.mp4）。", mentions: 1, ms: null },
+            ]
+          : [
+              { video_id: "v3", video_title: "03 梯度下降的直觉.mp4", snippet: "学习率太大会在谷底两侧来回震荡，后期改用 学习率衰减 让步子越走越小。", mentions: 1, ms: 405_000 },
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…带正则的损失照样用 梯度下降 求，每一步多减一项 λw…", mentions: 3, ms: 1_385_000 },
+            ],
     cmd_annotate_notes: () => pencilNotes,
     cmd_erase_note_annotation: () => null,
     // —— 黑板封面：AI 判断的学科 / 关键术语 / 新学科的图 ——
@@ -1000,6 +1013,8 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_notes: () =>
       localStorage.getItem("__shot-long-notes") === "1"
         ? longNotes
+        : localStorage.getItem("__shot-note-links") === "1"
+          ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
         : localStorage.getItem("__shot-note-diagram") === "1"
           ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
           : notes,

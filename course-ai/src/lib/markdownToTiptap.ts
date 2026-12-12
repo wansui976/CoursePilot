@@ -149,7 +149,7 @@ function inlinePlain(text: string): Node[] {
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (value: string) => {
-    if (value) nodes.push(...timestamps(value));
+    if (value) nodes.push(...wikiLinks(value));
   };
   while ((m = re.exec(text)) !== null) {
     pushText(text.slice(last, m.index));
@@ -164,6 +164,27 @@ function inlinePlain(text: string): Node[] {
     last = m.index + m[0].length;
   }
   pushText(text.slice(last));
+  return nodes;
+}
+
+/**
+ * Obsidian 式双链 `[[名字]]`（发到 Obsidian 再拉回来、粘贴进来的）：变成笔记互链节点。
+ * 这时不知道指向哪一讲 / 哪个知识点，id 留空，点的时候按名字找。`[[名字|别名]]` 取前半。
+ */
+function wikiLinks(text: string): Node[] {
+  const nodes: Node[] = [];
+  const re = /\[\[([^[\]\n|]{1,80})(?:\|[^[\]\n]*)?\]\]/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    const label = match[1].trim();
+    // [[02:15]] 是写重了的时间戳，不是链接。
+    if (!label || /^\d{1,2}(?::\d{2}){1,2}$/.test(label)) continue;
+    if (match.index > last) nodes.push(...timestamps(text.slice(last, match.index)));
+    nodes.push({ type: "noteLink", attrs: { kind: "", id: null, label } });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) nodes.push(...timestamps(text.slice(last)));
   return nodes;
 }
 

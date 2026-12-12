@@ -236,6 +236,7 @@ fn collect_text(node: &Value, out: &mut String) {
         "text" => out.push_str(node.get("text").and_then(Value::as_str).unwrap_or("")),
         "timestamp" => out.push_str(attr("label").unwrap_or("")),
         "math" => out.push_str(attr("latex").unwrap_or("")),
+        "noteLink" => out.push_str(attr("label").unwrap_or("")),
         "image" => out.push_str(attr("src").unwrap_or("")),
         _ => {}
     }
@@ -544,7 +545,7 @@ enum Atom {
 fn is_inline(node: &Value) -> bool {
     matches!(
         node_type(node),
-        "text" | "timestamp" | "math" | "hardBreak" | "mention"
+        "text" | "timestamp" | "math" | "noteLink" | "hardBreak" | "mention"
     )
 }
 
@@ -879,6 +880,26 @@ mod tests {
                 {"type": "text", "text": "走一小步。"},
                 {"type": "timestamp", "attrs": {"ms": 135000, "label": "02:15"}}
             ])
+        );
+    }
+
+    #[test]
+    fn a_note_link_is_one_character_in_a_paragraph_merge() {
+        let link = json!({"type": "noteLink", "attrs": {"kind": "video", "id": "v3", "label": "03 梯度下降"}});
+        let para = |before: &str, after: &str| {
+            doc(vec![json!({"type": "paragraph", "content": [
+                {"type": "text", "text": before}, link.clone(), {"type": "text", "text": after}
+            ]})])
+        };
+        let merged = both_ways(
+            &Base::Doc(para("见", "。")),
+            &para("详见", "。"),
+            &para("见", "的后半段。"),
+        );
+        assert_eq!(merged.clashes, 0);
+        assert_eq!(
+            merged.doc["content"][0]["content"],
+            json!([{"type": "text", "text": "详见"}, link, {"type": "text", "text": "的后半段。"}])
         );
     }
 
