@@ -732,9 +732,9 @@ export async function build(cv, A) {
   const L6 = 99.2;
   const bugs = [['78% 重下', 100.6], ['译文覆盖', 101.8], ['斜杠判错', 103.0]];
   bugs.forEach(([, th]) => { cue(th - 0.35, 'jump'); cue(th, 'stomp'); });
-  cue(105.4, 'card'); cue(107.6, 'jump');
+  cue(104.7, 'card_in'); cue(105.6, 'tick'); [0,1,2,3,4,5].forEach((i) => cue(106.5 + i * 0.08, 'blip')); cue(107.4, 'jump'); cue(107.8, 'land'); cue(108.0, 'item');
   function level6(t) {
-    const camX = Math.round((t - L6) * 30);
+    const camX = Math.round((Math.min(t, 104.2) - L6) * 30);
     drawParallax(camX, 'day');
     drawGround(camX);
     const cx = PT ? W * 0.3 : W * 0.28;
@@ -753,21 +753,89 @@ export async function build(cv, A) {
       rect(g, bx - 9 + step, L.ground - 2, 3, 2, P.ink); rect(g, bx + 6 - step, L.ground - 2, 3, 2, P.ink);
       text(g, name, bx, L.ground - 30, { size: 8, color: P.white, outline: P.ink, align: 'center' });
     });
-    // 书架（课程库的书架样式）
-    if (t > 104.6) {
-      const k = easeOut(prog(t, 104.6, 105.4));
-      const sx = Math.round(lerp(W + 10, PT ? W * 0.5 : W * 0.6, k)), sy = L.ground;
-      rect(g, sx - 60, sy - 70, 120, 70, P.woodD); rect(g, sx - 56, sy - 66, 112, 62, '#3a2414');
-      const books = [[P.red, '机器学习'], [P.navy, '线代'], [P.grass, '操作系统'], [P.orange, '宏观经济'], ['#7c5cbf', '日语'], [P.teal, '数据结构']];
-      books.forEach(([col], i) => { rect(g, sx - 52 + i * 18, sy - 60, 14, 54, col); rect(g, sx - 52 + i * 18, sy - 52, 14, 2, P.gold); });
-      text(g, '书架样式', sx, sy - 86, { color: P.white, outline: P.ink, align: 'center' });
-    }
-    let y = L.ground, pose = 'run';
+    let y = L.ground, pose = t < 104.2 ? 'run' : 'idle';
     for (const [, th] of bugs) if (t > th - 0.35 && t < th + 0.3) { const k = prog(t, th - 0.35, th + 0.3); y -= Math.sin(Math.PI * k) * 40; pose = 'jump'; }
-    let x = cx;
-    if (t > 106.6) { const sx = PT ? W * 0.5 : W * 0.6; x = lerp(cx, sx, prog(t, 106.6, 107.4)); if (t > 107.4) { pose = 'jump'; const k = prog(t, 107.4, 107.9); y = L.ground - Math.sin(Math.PI * Math.min(k, 0.5)) * 110 + (k > 0.5 ? (k - 0.5) * 2 * 40 : 0); if (k >= 1) { y = L.ground - 70; pose = 'idle'; } } }
-    if (t > 104.0 && t < 106.6) pose = 'idle';
+    const sh = drawShelf(t);
+    // 课程库打开时先退到面板外面
+    let x = PT ? cx : lerp(cx, 34, easeInOut(prog(t, 104.2, 104.6)));
+    if (!PT && t > 104.2 && t < 104.6) pose = 'run';
+    if (sh && t > 107.4) {
+      // 跳上书架顶，站在第一本书上面
+      const k = prog(t, 107.4, 107.8);
+      x = lerp(PT ? cx : 34, sh.topX, easeInOut(k));
+      y = lerp(L.ground, sh.topY, k) - Math.sin(Math.PI * k) * 40;
+      pose = k < 1 ? 'jump' : t > 108.0 && t < 109.0 ? 'wave' : 'idle';
+    }
     cl(t, { x, y, pose });
+  }
+
+  // 课程库：先是网格，切到「书架」后卡片变成书立在架上（照 0.5.0 的书架样式）
+  const COURSES = [['机器学习导论', 9, P.red], ['线性代数的本质', 6, P.grass], ['操作系统', 12, P.orange], ['宏观经济学', 12, '#7c5cbf'], ['日语N3语法', 44, '#fb7299'], ['数据结构与算法', 40, P.navy]];
+  function drawShelf(t) {
+    if (t < 104.6) return null;
+    const LP = PT ? { x: 12, y: 54, w: W - 24, h: 262 } : { x: 64, y: 30, w: 352, h: 170 };
+    const k0 = easeOut(prog(t, 104.6, 104.95));
+    const ph = Math.round(LP.h * k0);
+    panel(g, LP.x, LP.y + Math.round((LP.h - ph) / 2), LP.w, ph, { fill: P.ink, border: P.white, inner: P.slate });
+    if (k0 < 1) return null;
+    text(g, '课程库', LP.x + 10, LP.y + 8, { color: P.white });
+    // 网格 | 书架 切换
+    const shelfOn = t > 105.6;
+    const tw = 34, tx = LP.x + LP.w - tw * 2 - 10, ty = LP.y + 7;
+    rect(g, tx - 1, ty - 1, tw * 2 + 2, 16, P.grey);
+    rect(g, tx, ty, tw, 14, shelfOn ? P.ink : P.gold); rect(g, tx + tw, ty, tw, 14, shelfOn ? P.gold : P.ink);
+    text(g, '网格', tx + tw / 2, ty + 3, { size: 8, color: shelfOn ? P.grey : P.ink, align: 'center' });
+    text(g, '书架', tx + tw * 1.5, ty + 3, { size: 8, color: shelfOn ? P.ink : P.grey, align: 'center' });
+    if (t > 105.6 && t < 105.9) rect(g, tx + tw - 2, ty - 3, 4, 20, P.white);
+    // 书架的木板和背板
+    const bw = PT ? 30 : 30, gap = PT ? 7 : 16, bh = PT ? 172 : 124;
+    const rowW = COURSES.length * bw + (COURSES.length - 1) * gap;
+    const bx0 = Math.round(LP.x + (LP.w - rowW) / 2), base = LP.y + LP.h - 16;
+    const wood = prog(t, 105.8, 106.2);
+    if (wood > 0) {
+      rect(g, LP.x + 8, base - bh - 10, Math.round((LP.w - 16) * wood), bh + 10, '#3a2414');
+      rect(g, LP.x + 6, base, Math.round((LP.w - 12) * wood), 6, P.wood);
+      rect(g, LP.x + 6, base + 6, Math.round((LP.w - 12) * wood), 2, P.woodD);
+    }
+    // 卡片 → 书
+    const cols = 3, cw = Math.floor((LP.w - 20 - 2 * 8) / cols), chh = PT ? 90 : 56;
+    let first = null;
+    COURSES.forEach(([name, n, col], i) => {
+      const r0 = { x: LP.x + 10 + (i % cols) * (cw + 8), y: LP.y + 30 + Math.floor(i / cols) * (chh + 10), w: cw, h: chh };
+      const r1 = { x: bx0 + i * (bw + gap), y: base - bh, w: bw, h: bh };
+      const m = easeInOut(prog(t, 105.8 + i * 0.08, 106.5 + i * 0.08));
+      const land = t > 106.5 + i * 0.08 ? Math.round(Math.sin(Math.PI * prog(t, 106.5 + i * 0.08, 106.75 + i * 0.08)) * -5) : 0;
+      // 被拿出来的那本往上抽出一截
+      const pull = i === 0 ? Math.round(easeOut(prog(t, 107.9, 108.2)) * 22) : 0;
+      const x = Math.round(lerp(r0.x, r1.x, m)), y = Math.round(lerp(r0.y, r1.y, m)) + land - pull;
+      const w = Math.round(lerp(r0.w, r1.w, m)), h = Math.round(lerp(r0.h, r1.h, m));
+      if (m < 0.5) {
+        // 网格里的卡片：上半是黑板封面，写着讲数
+        rect(g, x, y, w, h, P.white);
+        rect(g, x + 2, y + 2, w - 4, Math.round(h * 0.62), P.board);
+        text(g, String(n), x + 8, y + 6, { color: col, scale: 2 });
+        text(g, '讲', x + 8 + textW(String(n)) * 2 + 4, y + 14, { size: 8, color: P.chalk });
+        text(g, name, x + 4, y + Math.round(h * 0.62) + 5, { size: 8, color: P.ink });
+      } else {
+        // 书脊：竖写书名，底下是讲数
+        rect(g, x, y, w, h, col);
+        rect(g, x, y + 6, w, 2, P.gold); rect(g, x, y + h - 22, w, 2, P.gold);
+        rect(g, x + w - 3, y, 3, h, 'rgba(0,0,0,0.25)');
+        const chars = [...name];
+        const step = PT ? 13 : 12;
+        chars.forEach((c, j) => { if (12 + j * step < h - 28) text(g, c, x + Math.round(w / 2) - 1, y + 11 + j * step, { color: P.white, align: 'center' }); });
+        text(g, `${n}讲`, x + Math.round(w / 2), y + h - 17, { size: 8, color: P.white, align: 'center' });
+      }
+      if (i === 0) first = { x, y, w };
+    });
+    // 抽出来的那本：闪一下，旁边出「继续学习」
+    if (t > 108.0 && first) {
+      for (let j = 0; j < 3; j++) if (Math.floor(t * 6 + j) % 2) star(g, first.x - 4 + j * 14, first.y - 6 + (j % 2) * 8, P.gold);
+      const lx = first.x + first.w + 6, ly = first.y + 4;
+      panel(g, lx, ly, 70, 18, { fill: P.grass, border: P.white, inner: P.grass });
+      text(g, '继续学习 ▶', lx + 35, ly + 3, { size: 8, color: P.white, align: 'center' });
+    }
+    return first ? { topX: first.x + first.w / 2, topY: first.y + 22 } : null;
   }
 
   // =============== 通关画面 ===============
@@ -848,7 +916,7 @@ export async function build(cv, A) {
   }
 
   const allText = narr.map((l) => l.sub).join('') + quiz.map((q) => q[0]).join('') + lines2.map((l) => l[1]).join('') + cards2.map((c) => c[2] + c[3]).join('') +
-    'CoursePilotClawd的学习大冒险PRESS STARTWORLD考试模式倒计时天收进复习卡卡片盒导出Anki牌组良好震荡大小+100v0.5.0×✓✗▼0123456789离期末还有公式表术语表三轮复习复习书附录BOSS CLEAR!∫x²dx草稿纸划掉留着计算引擎Obsidian库笔记图片课件页🔗coursepilot://学习率过大会在谷底两侧来回震荡03:40→12:48▶本机AI🔒只读默认关学习通小鹅通B站收藏夹课程书架BV链接B站在线学习只存链接梯度指向上坡学习率别太大本地视频.srt直接当文稿跳过识别技能树画中画A-B复读定时关LV UP!章记摘04:1012:30⌘K搜所有课程…跳到12:30第3讲梯度下降↵78%重下译文覆盖斜杠判错+500机器学习线代操作系统宏观经济日语数据结构书架样式STAGE CLEAR!打败新道具×20+v0.5.0·免费·开源存档中…存档完成github.com/wansui976/CoursePilotPRESS START TO CONTINUE';
+    '课程库网格书架继续学习▶机器学习导论线性代数的本质操作系统宏观经济学日语N3语法数据结构与算法讲CoursePilotClawd的学习大冒险PRESS STARTWORLD考试模式倒计时天收进复习卡卡片盒导出Anki牌组良好震荡大小+100v0.5.0×✓✗▼0123456789离期末还有公式表术语表三轮复习复习书附录BOSS CLEAR!∫x²dx草稿纸划掉留着计算引擎Obsidian库笔记图片课件页🔗coursepilot://学习率过大会在谷底两侧来回震荡03:40→12:48▶本机AI🔒只读默认关学习通小鹅通B站收藏夹课程书架BV链接B站在线学习只存链接梯度指向上坡学习率别太大本地视频.srt直接当文稿跳过识别技能树画中画A-B复读定时关LV UP!章记摘04:1012:30⌘K搜所有课程…跳到12:30第3讲梯度下降↵78%重下译文覆盖斜杠判错+500机器学习线代操作系统宏观经济日语数据结构书架样式STAGE CLEAR!打败新道具×20+v0.5.0·免费·开源存档中…存档完成github.com/wansui976/CoursePilotPRESS START TO CONTINUE';
   await Promise.all([document.fonts.load(`12px ${FONT12}`, allText), document.fonts.load(`8px ${FONT8}`, allText)]);
   await document.fonts.ready;
   return { duration: A.until || 120, seek, events, narration: narr };
