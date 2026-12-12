@@ -34,8 +34,8 @@ const buttonVariants = cva(
       size: {
         default: "h-8 px-3",
         // 小号按钮跟字阶的 sm 档（13px）：12px 与旁边 15px 的输入框并排时显得发虚。
-        sm: "h-7 rounded-md px-2.5 text-[13px]",
-        lg: "h-10 rounded-md px-[18px] text-[15px]",
+        sm: "h-7 rounded-md px-2.5 text-[length:var(--fs-sm)]",
+        lg: "h-10 rounded-md px-[18px] text-[length:var(--fs-md)]",
         icon: "h-8 w-8",
       },
     },

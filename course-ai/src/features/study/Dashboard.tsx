@@ -556,7 +556,7 @@ export function Dashboard({
         }
       />
       {(writeDaily.isSuccess || writeDaily.isError) && (
-        <p role="status" className="mx-7 mt-3 flex-none text-[13px] text-[var(--text-muted)]">
+        <p role="status" className="mx-7 mt-3 flex-none text-[length:var(--fs-sm)] text-[var(--text-muted)]">
           {writeDaily.isError
             ? t("dashboard.writeDailyFailed", { error: String(writeDaily.error) })
             : writeDaily.data!.written
@@ -641,7 +641,7 @@ export function Dashboard({
               className="group flex w-full items-center gap-4 border-b border-[var(--border-faint)] py-4 text-left first:border-t"
             >
               <span className="min-w-0 flex-1">
-                <span className="block font-[family-name:var(--font-display)] text-[20px] font-medium leading-7 text-[var(--text-strong)]">
+                <span className="block font-[family-name:var(--font-display)] text-[length:var(--fs-xl)] font-medium leading-7 text-[var(--text-strong)]">
                   {t("dashboard.reviewDue", { count: dueCount })}
                 </span>
                 {reviewOutputLine && (

@@ -12,7 +12,7 @@
 
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -33,7 +33,7 @@
   --tw-ring-color: var(--focus-ring) !important;
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 /* 表单控件统一聚焦态：柔和主色描边 + 细 ring,替代各处不一致的 focus 写法;

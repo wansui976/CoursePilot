@@ -74,8 +74,8 @@
   --ease-spring: cubic-bezier(0.3, 1.35, 0.5, 1);
   --dur-spring: 0.42s;
   /* 字阶（scoped，勿放 @theme 以免覆盖 Tailwind 全局 text-*）。
-     映射参考：--fs-2xs≈text-[11px]＝text-xs，--fs-xs≈text-xs，--fs-sm≈text-sm，
-     --fs-md≈text-[15px]，--fs-lg≈text-[17px]，--fs-xl≈text-[20px]，--fs-2xl≈text-[28px]。 */
+     映射参考：--fs-2xs≈text-[length:var(--fs-2xs)]＝text-xs，--fs-xs≈text-xs，--fs-sm≈text-sm，
+     --fs-md≈text-[length:var(--fs-md)]，--fs-lg≈text-[length:var(--fs-lg)]，--fs-xl≈text-[length:var(--fs-xl)]，--fs-2xl≈text-[length:var(--fs-2xl)]。 */
   --fs-2xs: 11px;
   --fs-xs: 12px;
   --fs-sm: 13px;

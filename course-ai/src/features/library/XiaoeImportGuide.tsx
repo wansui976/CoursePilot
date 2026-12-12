@@ -18,14 +18,14 @@ export function XiaoeImportGuide({ pageLink }: { pageLink: boolean }) {
       open={pageLink || undefined}
       className="group rounded-[var(--r-md)] border border-[var(--border-faint)] bg-[var(--surface-card)]"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[13px] text-[var(--text-normal)] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[length:var(--fs-sm)] text-[var(--text-normal)] [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
           className="h-3.5 w-3.5 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
         />
         {t("xiaoeGuide.title")}
       </summary>
-      <div className="border-t border-[var(--border-faint)] px-3 pb-3 pt-2.5 text-[13px] leading-relaxed text-[var(--text-normal)]">
+      <div className="border-t border-[var(--border-faint)] px-3 pb-3 pt-2.5 text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-normal)]">
         {pageLink && (
           <p role="status" className="mb-2.5 text-[var(--text-strong)]">
             {t("xiaoeGuide.pageLink")}
@@ -36,7 +36,7 @@ export function XiaoeImportGuide({ pageLink }: { pageLink: boolean }) {
             <li key={step} className="flex gap-2.5">
               <span
                 aria-hidden="true"
-                className="mt-px grid h-5 w-5 flex-none place-items-center rounded-full bg-[var(--surface-card-active)] font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-muted)]"
+                className="mt-px grid h-5 w-5 flex-none place-items-center rounded-full bg-[var(--surface-card-active)] font-[family-name:var(--font-mono)] text-[length:var(--fs-2xs)] text-[var(--text-muted)]"
               >
                 {index + 1}
               </span>

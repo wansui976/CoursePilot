@@ -434,7 +434,7 @@ function ResultsStep({
                 ) : (
                   <VideoCover videoId={hit.video_id} className="absolute inset-0 h-full w-full" />
                 )}
-                <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">
+                <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[length:var(--fs-2xs)] text-white">
                   {formatMs(hit.start_ms)}
                 </span>
               </span>
