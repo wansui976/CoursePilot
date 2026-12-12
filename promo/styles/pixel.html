@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>风格 D · 像素游戏</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #f { background: #000; }
+  canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+</style></head><body>
+<div id="f"><canvas id="c" width="480" height="270"></canvas></div>
+<script type="module">
+  await document.fonts.load('700 12px "Noto Sans SC"', '记忆值考试倒计时天填空题答对了复习卡会算数学题的助手来了第关');
+  await document.fonts.load('900 12px "Noto Sans SC"', 'CoursePilot');
+  const cv = document.getElementById('c');
+  const g = cv.getContext('2d');
+  const P = { sky0: '#1d2b53', sky1: '#29366f', sky2: '#3b5dc9', sky3: '#41a6f6', grass: '#38b764', grass2: '#257179', dirt: '#5d275d', dirt2: '#b13e53', board: '#1a1c2c', wood: '#8b5a2b', white: '#f4f4f4', chalk: '#e8ecdf', gold: '#ffcd75', red: '#ef7d57', clawd: '#d97757', ink: '#1a1c2c', grey: '#94b0c2', green: '#a7f070' };
+  // 天空：抖动渐变
+  const bands = [P.sky0, P.sky1, P.sky2, P.sky3];
+  for (let y = 0; y < 200; y++) {
+    const b = Math.min(3, Math.floor(y / 50)); const f = (y % 50) / 50;
+    for (let x = 0; x < 480; x++) {
+      const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]][y % 4][x % 4] / 16;
+      g.fillStyle = f > bayer && b < 3 ? bands[b + 1] : bands[b];
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  // 远山和云
+  g.fillStyle = '#5a6988';
+  for (let x = 0; x < 480; x++) { const h = 40 + Math.round(18 * Math.sin(x / 37) + 10 * Math.sin(x / 13)); g.fillRect(x, 200 - h, 1, h); }
+  g.fillStyle = P.white;
+  [[60, 40], [300, 26], [400, 60]].forEach(([cx, cy]) => { g.fillRect(cx, cy, 34, 6); g.fillRect(cx + 6, cy - 4, 20, 4); g.fillRect(cx - 4, cy + 2, 42, 4); });
+  // 地面：草 + 砖
+  for (let x = 0; x < 480; x += 16) {
+    g.fillStyle = P.grass; g.fillRect(x, 200, 16, 6); g.fillStyle = P.grass2; g.fillRect(x, 206, 16, 2);
+    for (let y = 208; y < 270; y += 8) { g.fillStyle = (x / 16 + y / 8) % 2 ? P.dirt : '#73275d'; g.fillRect(x, y, 16, 8); g.fillStyle = P.dirt2; g.fillRect(x, y, 16, 1); g.fillRect(x + ((y / 8) % 2 ? 8 : 0), y, 1, 8); }
+  }
+  // 像素字：先画再把半透明的边阈值掉
+  function text(s, x, y, size, color, weight = 700) {
+    const o = document.createElement('canvas'); o.width = 480; o.height = 270;
+    const k = o.getContext('2d'); k.font = `${weight} ${size}px "Noto Sans SC"`; k.textBaseline = 'top'; k.fillStyle = color; k.fillText(s, x, y);
+    const d = k.getImageData(0, 0, 480, 270); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 80 ? 255 : 0; k.putImageData(d, 0, 0);
+    g.drawImage(o, 0, 0);
+  }
+  function box(x, y, w, h, fill, border) { g.fillStyle = border; g.fillRect(x, y, w, h); g.fillStyle = fill; g.fillRect(x + 2, y + 2, w - 4, h - 4); }
+  // 关卡里的小黑板：填空题
+  g.fillStyle = P.wood; g.fillRect(250, 120, 4, 80); g.fillRect(380, 120, 4, 80);
+  box(236, 88, 162, 64, P.board, P.wood);
+  text('第 4 题 填空', 246, 92, 12, P.grey);
+  text('学习率太大会来回', 246, 108, 14, P.chalk);
+  box(246, 127, 50, 20, P.board, P.green); text('震荡', 253, 129, 15, P.green, 900); text('✓', 302, 129, 15, P.green, 900);
+  // 问号方块（顶出复习卡）
+  box(150, 120, 20, 20, P.gold, '#a0522d'); text('?', 156, 122, 14, '#a0522d', 900);
+  box(146, 96, 28, 18, P.white, P.ink); text('卡+1', 148, 99, 10, P.ink);
+  // 金币一样的星星
+  g.fillStyle = P.gold; [[200, 110], [214, 98], [228, 90]].forEach(([x, y]) => { g.fillRect(x, y, 4, 4); g.fillRect(x - 1, y + 1, 6, 2); });
+  // Clawd：照终端方块字一格一格画（格宽 1、高 2）
+  const rows = [' ▐▛███▜▌', '▝▜█████▛▘', '  ▘▘ ▝▝'];
+  const Q = { ' ': 0, '█': 15, '▐': 5, '▌': 10, '▛': 14, '▜': 13, '▝': 4, '▘': 8 };
+  const cx0 = 140, cy0 = 150, s = 2; // 在跳起的半空
+  rows.forEach((row, r) => [...row].forEach((ch, c) => { const m = Q[ch] || 0; [[8, 0, 0], [4, 1, 0], [2, 0, 1], [1, 1, 1]].forEach(([bit, dx, dy]) => { if (m & bit) { g.fillStyle = P.clawd; g.fillRect(cx0 + (2 * c + dx) * s, cy0 + (2 * r + dy) * 2 * s, s, 2 * s); } }); }));
+  g.fillStyle = P.ink; g.fillRect(cx0 + 5 * s, cy0 + 1 * 2 * s, s, 2 * s); g.fillRect(cx0 + 12 * s, cy0 + 1 * 2 * s, s, 2 * s);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx0 + 4, 198, 28, 2);
+  // HUD
+  box(6, 6, 468, 26, P.ink, P.white);
+  text('CoursePilot', 14, 11, 12, P.gold, 900);
+  text('LV 0.5.0', 104, 11, 12, P.white);
+  text('记忆值', 176, 11, 12, P.white);
+  for (let i = 0; i < 10; i++) { g.fillStyle = i < 7 ? P.green : '#333c57'; g.fillRect(216 + i * 7, 14, 5, 10); }
+  text('考试倒计时 12 天', 300, 11, 12, P.red);
+  // 对话框
+  box(16, 214, 448, 48, P.ink, P.white);
+  box(24, 222, 32, 32, '#333c57', P.grey);
+  rows.forEach((row, r) => [...row].forEach((ch, c) => { const m = Q[ch] || 0; [[8, 0, 0], [4, 1, 0], [2, 0, 1], [1, 1, 1]].forEach(([bit, dx, dy]) => { if (m & bit) { g.fillStyle = P.clawd; g.fillRect(31 + (2 * c + dx), 232 + (2 * r + dy) * 2, 1, 2); } }); }));
+  text('Clawd：答对了！复习卡 +1', 64, 220, 14, P.white);
+  text('下一关 ▶ 会算数学题的助手', 64, 239, 14, P.gold);
+  text('▼', 448, 248, 10, P.white);
+  window.__ready = true;
+</script>
+</body></html>

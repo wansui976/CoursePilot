@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>风格 B · 发布会</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #f { background: radial-gradient(ellipse 70% 55% at 50% 108%, rgba(29,107,82,.55), transparent 70%), radial-gradient(ellipse 40% 30% at 50% 40%, rgba(111,208,168,.10), transparent 70%), #050706; color: #f2f5f3; }
+  .eyebrow { font-family: var(--sans); font-size: 30px; font-weight: 500; color: #8a948f; letter-spacing: .02em; }
+  .h { font-family: "Noto Sans SC", sans-serif; font-weight: 900; font-size: 132px; letter-spacing: -.03em; line-height: 1.05;
+       background: linear-gradient(180deg, #ffffff 30%, #9aa8a1 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .glass { border-radius: 28px; background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 40px 120px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12); backdrop-filter: blur(20px); }
+  .m { font-family: var(--serif); font-style: italic; font-size: 46px; color: #e9eeeb; line-height: 1.55; white-space: nowrap; }
+  .m .n { font-style: normal; font-family: var(--mono); font-size: 24px; color: #6b7570; margin-right: 26px; vertical-align: 6px; }
+  .m s { color: #8b5751; text-decoration-color: #ff8a7f; text-decoration-thickness: 3px; }
+  .ans { display: inline-block; border: 2px solid var(--green-l); border-radius: 10px; padding: 0 .35em; color: #fff; }
+  .chip { font-family: var(--sans); font-size: 24px; font-weight: 600; color: var(--green-l); background: rgba(111,208,168,.12); border: 1px solid rgba(111,208,168,.35); border-radius: 999px; padding: .3em .9em; }
+  .foot { font-family: var(--sans); font-size: 30px; color: #7f8a85; letter-spacing: .14em; }
+  .grid { background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 34px 34px; }
+</style></head><body>
+<div id="f">
+  <div class="a eyebrow" style="left:0; right:0; top:96px; text-align:center">CoursePilot 0.5.0 · AI 助手</div>
+  <div class="a h" style="left:0; right:0; top:150px; text-align:center">数学题，它真的会算。</div>
+
+  <div class="a glass" style="left:390px; top:380px; width:1140px; height:470px; overflow:hidden;">
+    <div class="a grid" style="inset:0; opacity:.9"></div>
+    <div class="a m" style="left:70px; top:48px;"><span class="n">1</span>L(w) = (w − 3)², &nbsp;L′(w) = 2(w − 3)</div>
+    <div class="a m" style="left:70px; top:122px;"><span class="n">2</span>w₁ = w₀ − η·L′(w₀) = 0 − 1.2·(−6)</div>
+    <div class="a m" style="left:70px; top:196px;"><span class="n">3</span><s>w₁ = −7.2</s></div>
+    <div class="a m" style="left:70px; top:270px;"><span class="n">4</span>w₁ = 7.2 , &nbsp; |w₁ − 3| = 4.2 &gt; 3</div>
+    <div class="a m" style="left:70px; top:356px;"><span class="n">∴</span><span class="ans">η = 1.2 时越走越远，发散</span></div>
+    <div class="a chip" style="right:44px; top:44px;">✓ 计算引擎已验算</div>
+    <div class="a" style="right:48px; top:206px; font-family:var(--sans); font-size:22px; color:#ff8a7f">写错的一步划掉留着</div>
+  </div>
+  <!-- 倒影 -->
+  <div class="a" style="left:390px; top:868px; width:1140px; height:140px; border-radius:28px; background:linear-gradient(rgba(255,255,255,.06), transparent); opacity:.6; transform: scaleY(-1); filter: blur(2px);"></div>
+
+  <div class="a foot" style="left:0; right:0; top:960px; text-align:center">矩阵 · 极限 · 积分 · 解方程</div>
+</div>
+<script type="module">await document.fonts.ready; window.__ready = true;</script>
+</body></html>

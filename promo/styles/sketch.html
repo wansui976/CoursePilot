@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>风格 C · 方格草稿本</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #f { background-color: #fbfaf5;
+       background-image: linear-gradient(rgba(70,110,150,.16) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(70,110,150,.16) 1.5px, transparent 1.5px),
+                         linear-gradient(rgba(70,110,150,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(70,110,150,.07) 1px, transparent 1px);
+       background-size: 160px 160px, 160px 160px, 32px 32px, 32px 32px; background-position: -8px -8px; }
+  .margin { position: absolute; left: 150px; top: 0; bottom: 0; width: 3px; background: rgba(214,80,70,.45); }
+  .note { font-family: "Noto Serif SC", serif; color: #2b2f2c; background: #fff3b8; box-shadow: 0 10px 24px rgba(0,0,0,.12); padding: 30px 34px; }
+  .tape { position: absolute; width: 150px; height: 40px; background: rgba(170,205,190,.7); }
+  .polaroid { background: #fff; padding: 16px 16px 60px; box-shadow: 0 18px 40px rgba(0,0,0,.18); }
+  .polaroid img { display: block; width: 100%; }
+  .cap { font-family: var(--serif); font-style: italic; font-size: 30px; color: #3c4a63; }
+  .tag { font-family: var(--sans); font-weight: 600; font-size: 26px; color: #fff; background: #2b3a55; border-radius: 6px; padding: .2em .6em; }
+</style></head><body>
+<div id="f">
+  <div class="margin"></div>
+  <div class="a polaroid" style="left:1130px; top:120px; width:660px; transform: rotate(3deg);">
+    <img src="shots/math-scratch.webp" style="height:400px; object-fit:cover; object-position: 92% 20%;">
+    <div class="cap" style="position:absolute; left:24px; bottom:14px">助手的方格草稿纸 · 0.5.0</div>
+  </div>
+  <div class="tape" style="left:1390px; top:96px; transform: rotate(-4deg);"></div>
+  <div class="a note" style="left:1210px; top:690px; width:420px; transform: rotate(-3.5deg);">
+    <div style="font-size:28px; color:#6b5a1a">考试倒计时</div>
+    <div style="font-size:120px; font-weight:900; line-height:1.05">12 <span style="font-size:40px">天</span></div>
+    <div style="font-size:26px; color:#6b5a1a">期末 · 机器学习导论</div>
+  </div>
+  <div class="a tag" style="left:200px; top:968px;">矩阵 · 极限 · 积分 · 解方程，计算引擎验算</div>
+  <canvas id="ink" class="a" style="left:0; top:0; width:1920px; height:1080px"></canvas>
+  <svg id="cl" class="a" style="left:0; top:0; overflow:visible" width="1920" height="1080"></svg>
+</div>
+<script type="module">
+  import { loadHanzi, loadLineFont, ChalkWriter } from '../lib/chalk.js';
+  import { Clawd } from '../lib/clawd.js';
+  await loadHanzi('草稿纸上一步一步算');
+  const hand = await loadLineFont('EMSAllure');
+  const plain = await loadLineFont('EMSReadability');
+  const cv = document.getElementById('ink');
+  cv.width = 3840; cv.height = 2160;
+  const x = cv.getContext('2d'); x.scale(2, 2);
+  const ink = '#24365a';
+  const w = new ChalkWriter({ color: ink, seed: 3 });
+  w.addHan('草稿纸上', { x: 200, y: 96, size: 112, gap: 1.02, t0: 0, speed: 9e4 });
+  w.addHan('一步一步算', { x: 200, y: 232, size: 112, gap: 1.02, t0: 0, speed: 9e4 });
+  for (const s of w.strokes) s.opacity = 0.95;
+  const L = (txt, y, sz = 64, xx = 220) => w.addLine(txt, plain, { x: xx, y, size: sz, t0: 0, width: 4.2, speed: 9e4 });
+  L('L(w) = (w - 3)', 470); L('2', 448, 40, 640);
+  L("L'(w) = 2(w - 3)", 560);
+  const bad = L('w1 = -7.2', 650);
+  L('w1 = 0 - 1.2 x (-6) = 7.2', 740);
+  L('|w1 - 3| = 4.2 > 3', 830);
+  // 划掉写错的一步（留着不擦）
+  w.addStroke([{ x: 210, y: 632 }, { x: 560, y: 622 }], { t0: 0, dur: 0.1, width: 5, color: '#c0362c' });
+  w.addStroke([{ x: 214, y: 646 }, { x: 556, y: 636 }], { t0: 0, dur: 0.1, width: 4, color: '#c0362c' });
+  w.addLine('sign!', hand, { x: 600, y: 650, size: 70, t0: 0, width: 4, speed: 9e4, color: '#c0362c' });
+  w.strokes.slice(-6).forEach((s) => (s.color = '#c0362c'));
+  // 圈出结论
+  w.addLoop({ cx: 520, cy: 812, rx: 330, ry: 52, t0: 0, dur: 0.1, width: 4.5, turns: 1.1 });
+  w.addLine('diverges', hand, { x: 900, y: 836, size: 92, t0: 0, width: 4.5, speed: 9e4 });
+  w.addStroke([{ x: 856, y: 812 }, { x: 890, y: 812 }], { t0: 0, dur: 0.1, width: 4.5 });
+  w.draw(x, 1000);
+  const c = new Clawd(document.getElementById('cl'), { unit: 9 });
+  c.update({ x: 1430, y: 694, scale: 1.2, tilt: -3.5, look: -0.8, wave: 1, waveFlip: true, shadow: 0 });
+  await document.fonts.ready;
+  window.__ready = true;
+</script>
+</body></html>

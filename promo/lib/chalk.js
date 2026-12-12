@@ -8,7 +8,7 @@ export async function loadHanzi(chars) {
   const need = [...new Set(chars)].filter((c) => /\p{Script=Han}/u.test(c) && !hanziCache.has(c));
   await Promise.all(
     need.map(async (c) => {
-      const r = await fetch(`node_modules/hanzi-writer-data/${encodeURIComponent(c)}.json`);
+      const r = await fetch(new URL(`../node_modules/hanzi-writer-data/${encodeURIComponent(c)}.json`, import.meta.url));
       if (!r.ok) throw new Error(`缺笔画数据：${c}`);
       hanziCache.set(c, await r.json());
     }),
@@ -18,7 +18,7 @@ export async function loadHanzi(chars) {
 const fontCache = new Map();
 export async function loadLineFont(name) {
   if (fontCache.has(name)) return fontCache.get(name);
-  const txt = await (await fetch(`node_modules/hersheytext/svg_fonts/${name}.svg`)).text();
+  const txt = await (await fetch(new URL(`../node_modules/hersheytext/svg_fonts/${name}.svg`, import.meta.url))).text();
   const doc = new DOMParser().parseFromString(txt, 'image/svg+xml');
   const font = doc.querySelector('font');
   const face = doc.querySelector('font-face');

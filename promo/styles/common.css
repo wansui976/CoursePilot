@@ -1,0 +1,20 @@
+@import url("../node_modules/@fontsource/noto-serif-sc/500.css");
+@import url("../node_modules/@fontsource/noto-serif-sc/700.css");
+@import url("../node_modules/@fontsource/noto-serif-sc/900.css");
+@import url("../node_modules/@fontsource/noto-sans-sc/400.css");
+@import url("../node_modules/@fontsource/noto-sans-sc/500.css");
+@import url("../node_modules/@fontsource/noto-sans-sc/700.css");
+@import url("../node_modules/@fontsource/noto-sans-sc/900.css");
+@import url("../node_modules/@fontsource-variable/newsreader/index.css");
+@import url("../node_modules/@fontsource-variable/newsreader/wght-italic.css");
+@import url("../node_modules/@fontsource-variable/instrument-sans/index.css");
+@import url("../node_modules/@fontsource-variable/jetbrains-mono/index.css");
+html, body { margin: 0; padding: 0; }
+#f { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+.a { position: absolute; }
+:root {
+  --serif: "Newsreader Variable", "Noto Serif SC", serif;
+  --sans: "Instrument Sans Variable", "Noto Sans SC", sans-serif;
+  --mono: "JetBrains Mono Variable", "Noto Sans SC", monospace;
+  --green: #1d6b52; --green-l: #6fd0a8; --clawd: #d97757;
+}

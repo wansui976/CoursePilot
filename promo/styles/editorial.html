@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>风格 A · 杂志排版</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #f { background: #f3efe6; color: #16191a; }
+  #f::before { content: ""; position: absolute; inset: 0; opacity: .5; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .num { font-family: var(--serif); font-weight: 300; font-size: 1100px; line-height: .8; letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 2.5px rgba(22,25,26,.55); }
+  .num i { font-style: italic; font-weight: 500; }
+  .kicker { font-family: var(--mono); font-size: 22px; letter-spacing: .18em; text-transform: uppercase; }
+  .rule { height: 2px; background: #16191a; }
+  .hair { height: 1px; background: rgba(22,25,26,.35); }
+  h1 { margin: 0; font-family: "Noto Serif SC", serif; font-weight: 900; font-size: 150px; line-height: 1.04; letter-spacing: -.02em; }
+  .dek { font-family: "Noto Serif SC", serif; font-weight: 500; font-size: 34px; line-height: 1.65; color: #3a3f3c; }
+  .spec { font-family: "Noto Serif SC", serif; font-weight: 500; font-size: 50px; line-height: 1.5; }
+  .blank { display: inline-block; min-width: 3.2em; border-bottom: 5px solid var(--green); color: var(--green); text-align: center; font-weight: 700; padding: 0 .15em; }
+  .ok { font-family: var(--sans); font-size: 24px; color: var(--green); font-weight: 600; letter-spacing: .04em; }
+  .cap { font-family: var(--sans); font-size: 22px; color: #5b615d; letter-spacing: .04em; }
+  .drop { float: left; font-family: var(--serif); font-size: 128px; line-height: .82; margin: 10px 14px 0 0; font-weight: 600; }
+</style></head><body>
+<div id="f">
+  <div class="a num" style="right:-210px; top:150px;">0.<i>5</i></div>
+  <div class="a kicker" style="left:120px; top:84px;">CoursePilot · Issue 0.5.0 · Dec 2026</div>
+  <div class="a kicker" style="right:120px; top:84px; text-align:right">Feature — 01</div>
+  <div class="a rule" style="left:120px; right:120px; top:132px;"></div>
+
+  <h1 class="a" style="left:120px; top:200px;">练得，<br>像考试一样。</h1>
+  <div class="a hair" style="left:120px; width:900px; top:540px;"></div>
+  <div class="a dek" style="left:120px; width:880px; top:576px;"><span class="drop">填</span>空题一空一个输入框，逐空判对错。复习书写完各章，自动附上三轮复习安排、公式速查、术语表；设好考试日，课桌上挂一块倒计时小黑板。</div>
+
+  <div class="a" style="left:1110px; top:610px; width:690px; padding:40px 44px; background:#fbf9f4; border:1px solid rgba(22,25,26,.18); box-shadow: 0 1px 0 rgba(0,0,0,.04);">
+    <div class="cap" style="margin-bottom:18px">第 4 题 · 填空</div>
+    <div class="spec">学习率过大，参数会在谷底两侧来回 <span class="blank">震荡</span> 。</div>
+    <div class="ok" style="margin-top:22px">✓ 第 1 空 · 对　　依据 07:10</div>
+  </div>
+
+  <div class="a rule" style="left:120px; right:120px; top:968px;"></div>
+  <div class="a cap" style="left:120px; top:990px;">填空题 · 复习书附录 · 卡片盒复习 · 考试倒计时 · 导出 Anki</div>
+  <div class="a cap" style="right:200px; top:990px;">— 01 —</div>
+  <svg class="a" id="clawd" style="right:110px; top:976px; overflow:visible" width="60" height="60"></svg>
+</div>
+<script type="module">
+  import { Clawd } from '../lib/clawd.js';
+  const c = new Clawd(document.getElementById('clawd'), { unit: 3.2 });
+  c.update({ x: 30, y: 50, shadow: 0, look: -0.5 });
+  await document.fonts.ready;
+  window.__ready = true;
+</script>
+</body></html>
