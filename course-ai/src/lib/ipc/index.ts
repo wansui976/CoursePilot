@@ -25,7 +25,7 @@ import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
 import { courses, folders, videos, trash, subscriptions, onlineStudy } from "./library";
 export type { OnlineNote, OnlineVideo, OnlineNoteHit } from "./library";
-import { srs, stats, concepts, feynman, reviewBook } from "./study";
+import { srs, stats, concepts, feynman, reviewBook, mockExam } from "./study";
 export { feynmanTopicKey } from "./study";
 import { assistant } from "./assistant";
 export type { AssistantMemory, AssistantMemoryList, AssistantSkill, AssistantSkillRef } from "./assistant";
@@ -51,6 +51,7 @@ export const ipc = {
   subscriptions,
   onlineStudy,
   srs,
+  mockExam,
   feynman,
   stats,
   concepts,

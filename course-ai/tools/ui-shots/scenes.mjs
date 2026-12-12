@@ -1199,6 +1199,34 @@ export const scenes = [
     },
   },
   {
+    // 模拟考：选题数（下面是历次成绩）→ 答卷（不判对错）→ 交卷后的分数和逐题对照。
+    name: "mock-exam",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("button", { name: "模拟考" }).first().click();
+      await page.getByText("历次成绩").waitFor();
+      await shot();
+      await page.getByRole("button", { name: "开始考试" }).click();
+      await page.getByRole("button", { name: /学习率过大/ }).click();
+      await shot("sheet");
+      await page.getByRole("button", { name: "第 3 题" }).click();
+      await page.getByRole("button", { name: /把学习率调小/ }).click();
+      await page.getByRole("button", { name: /使用学习率衰减/ }).click();
+      await page.getByRole("button", { name: "第 5 题" }).click();
+      await page.getByRole("button", { name: "正确" }).click();
+      await page.getByRole("button", { name: "交卷" }).click();
+      await page.getByRole("alertdialog").waitFor();
+      await shot("confirm");
+      await page.getByRole("alertdialog").getByRole("button", { name: "交卷" }).click();
+      await page.getByText("逐题对照").waitFor();
+      await shot("result");
+      await page.getByText("逐题对照").scrollIntoViewIfNeeded();
+      await shot("review");
+    },
+  },
+  {
     // 知识点收集册：点亮 / 褪色 / 待点亮 / 剪影四种卡面，下面是这门课的错题本。
     name: "collection",
     devices: ALL,

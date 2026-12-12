@@ -20,6 +20,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  ClipboardCheck,
   FileText,
   MessageCircle,
   Mic,
@@ -55,6 +56,7 @@ import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { VideoCover } from "@/features/library/VideoCover";
+import { MockExam } from "@/features/study/MockExam";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
 const NO_SEEK = () => {};
@@ -502,6 +504,7 @@ export function ConceptsPanel({
   // 正在按概念复习的目标（打开全屏 ReviewSession）。
   const [reviewing, setReviewing] = useState<{ conceptId: string; name: string } | null>(null);
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
+  const [mockExamOpen, setMockExamOpen] = useState(false);
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
@@ -1125,6 +1128,18 @@ export function ConceptsPanel({
               <MessageCircle className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t("concepts.aiChat")}</span>
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMockExamOpen(true)}
+              aria-label={t("mockExam.entry")}
+              title={t("mockExam.entry")}
+              className="ca-touch-44 gap-1.5"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("mockExam.entry")}</span>
+            </Button>
             {obsidianWritable && (
               <Button
                 type="button"
@@ -1697,6 +1712,15 @@ export function ConceptsPanel({
               );
             }
           }}
+        />
+      )}
+
+      {mockExamOpen && (
+        <MockExam
+          courseId={courseId}
+          courseName={courseName}
+          onClose={() => setMockExamOpen(false)}
+          onJump={(videoId, startMs) => onJump(videoId, startMs)}
         />
       )}
 

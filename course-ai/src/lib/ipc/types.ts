@@ -821,6 +821,58 @@ export interface ConceptMastery {
   sure_wrong: number;
 }
 
+/** 模拟考卷子上的一道题：题目原样（前端清洗后渲染），带出处和归到的知识点。 */
+export interface MockExamQuestion {
+  video_id: string;
+  video_title: string;
+  concept_id: string | null;
+  concept_name: string | null;
+  question: unknown;
+  /** 建议用时。 */
+  time_ms: number;
+}
+
+export interface MockExamPaper {
+  course_id: string;
+  /** 这门课一共有几道能进卷子的题。 */
+  available: number;
+  questions: MockExamQuestion[];
+  time_limit_ms: number;
+}
+
+/** 交卷时一道题的结果；blank 是没答。 */
+export interface MockExamAnswer {
+  video_id: string;
+  stem: string;
+  type: string;
+  outcome: "correct" | "partial" | "wrong" | "blank";
+  elapsed_ms: number;
+  concept_id: string | null;
+}
+
+export interface MockExamSummary {
+  id: string;
+  name: string | null;
+  started_at: number;
+  finished_at: number;
+  time_limit_ms: number;
+  total: number;
+  correct: number;
+  partial: number;
+  wrong: number;
+  blank: number;
+  /** 百分制：答对算一题，对一部分算半题。 */
+  score: number;
+}
+
+export interface MockExamResult {
+  summary: MockExamSummary;
+  /** 这次收进错题本的题数。 */
+  filed: number;
+  /** 上一次的分数；第一次考是 null。 */
+  previous_score: number | null;
+}
+
 /** 答练习题之前标的把握。 */
 export type QuizConfidence = "sure" | "unsure" | "guess";
 

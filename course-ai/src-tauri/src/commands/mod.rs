@@ -19,6 +19,7 @@ pub mod folders;
 pub mod lan_share;
 pub mod math;
 pub mod mcp;
+pub mod mock_exam;
 pub mod note_annotations;
 pub mod note_history;
 pub mod note_images;

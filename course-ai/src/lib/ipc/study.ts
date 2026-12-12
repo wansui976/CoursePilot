@@ -31,6 +31,10 @@ import type {
   QuizConfidence,
   QuizAnswerRecorded,
   CalibrationRow,
+  MockExamPaper,
+  MockExamAnswer,
+  MockExamResult,
+  MockExamSummary,
   QuizImportPreview,
   CardImportPreview,
   ManualImportResult,
@@ -113,6 +117,23 @@ export const srs = {
   // 每档把握下答对了几成；不传课程就是全部。
   quizCalibration: (courseId: string | null): Promise<CalibrationRow[]> =>
     invoke("cmd_quiz_calibration", { courseId }),
+};
+
+/** 模拟考：抽卷、交卷、历次成绩。 */
+export const mockExam = {
+  // size 只能是 10 / 20 / 30；题不够时全收。
+  draw: (courseId: string, size: number): Promise<MockExamPaper> =>
+    invoke("cmd_draw_mock_exam", { courseId, size }),
+  submit: (
+    courseId: string,
+    name: string | null,
+    startedAt: number,
+    timeLimitMs: number,
+    answers: MockExamAnswer[],
+  ): Promise<MockExamResult> =>
+    invoke("cmd_submit_mock_exam", { courseId, name, startedAt, timeLimitMs, answers }),
+  history: (courseId: string): Promise<MockExamSummary[]> =>
+    invoke("cmd_mock_exam_history", { courseId }),
 };
 
 export const stats = {

@@ -1,0 +1,195 @@
+import "@testing-library/jest-dom/vitest";
+import "@/i18n";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MockExam } from "./MockExam";
+
+const { draw, submit, history, fillEquivalent } = vi.hoisted(() => ({
+  draw: vi.fn(),
+  submit: vi.fn(),
+  history: vi.fn(),
+  fillEquivalent: vi.fn(),
+}));
+vi.mock("@/lib/ipc", () => ({
+  ipc: {
+    mockExam: { draw, submit, history },
+    ai: { fillEquivalent },
+  },
+}));
+
+const meta = (question: unknown, extra: Record<string, unknown> = {}) => ({
+  video_id: "v1",
+  video_title: "第一讲",
+  concept_id: "k1",
+  concept_name: "梯度下降",
+  question,
+  time_ms: 60_000,
+  ...extra,
+});
+
+const paper = {
+  course_id: "c1",
+  available: 3,
+  time_limit_ms: 210_000,
+  questions: [
+    meta({ type: "single", stem: "学习率太大会怎样？", options: ["震荡", "收敛更快"], answer: "震荡", ref_ms: 30_000 }),
+    meta({ type: "judge", stem: "梯度指向函数值下降最快的方向。", answer: false, ref_ms: 40_000 }),
+    meta(
+      { type: "fill", stem: "抛一枚均匀硬币，正面朝上的概率是 ____", answer: "0.5 / 50%", ref_ms: 50_000 },
+      { concept_id: "k2", concept_name: "概率", time_ms: 90_000 },
+    ),
+  ],
+};
+
+function renderExam(props: Partial<Parameters<typeof MockExam>[0]> = {}) {
+  const onClose = vi.fn();
+  const onJump = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MockExam courseId="c1" courseName="机器学习" onClose={onClose} onJump={onJump} {...props} />
+    </QueryClientProvider>,
+  );
+  return { onClose, onJump };
+}
+
+describe("MockExam", () => {
+  beforeEach(() => {
+    draw.mockReset().mockResolvedValue(paper);
+    history.mockReset().mockResolvedValue([]);
+    fillEquivalent.mockReset().mockResolvedValue([]);
+    submit.mockReset().mockImplementation(async (_course, _name, startedAt, limit, answers) => ({
+      summary: {
+        id: "m1",
+        name: null,
+        started_at: startedAt,
+        finished_at: startedAt + 60_000,
+        time_limit_ms: limit,
+        total: answers.length,
+        correct: 1,
+        partial: 0,
+        wrong: 1,
+        blank: 1,
+        score: 33,
+      },
+      filed: 1,
+      previous_score: 50,
+    }));
+  });
+
+  it("hides right and wrong until hand-in, then scores and reviews every question", async () => {
+    const { onClose, onJump } = renderExam({ examName: "期中考试" });
+
+    // 选题数后开始：按 20 题抽。
+    fireEvent.click(screen.getByRole("button", { name: "20 题" }));
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
+    expect(draw).toHaveBeenCalledWith("c1", 20);
+    expect(screen.getByText(/单选题/)).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent("03:30");
+
+    // 选了也不判对错：选中只是按下去，没有「答对」字样。
+    const option = screen.getByRole("button", { name: /震荡/ });
+    fireEvent.click(option);
+    expect(option).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("答对")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "第 1 题" })).toHaveAttribute("data-answered", "true");
+
+    // 判断题答错（答案是「错误」），填空题空着。
+    fireEvent.click(screen.getByRole("button", { name: "下一题" }));
+    expect(screen.getByText(/判断题/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "正确" }));
+    expect(screen.getByText("还有 1 题没答")).toBeInTheDocument();
+
+    // 还有没答的题：交卷先问一句。
+    fireEvent.click(screen.getByRole("button", { name: "交卷" }));
+    const ask = screen.getByRole("alertdialog", { name: "交卷" });
+    expect(within(ask).getByText("还有 1 题没答，没答的不得分。确定交卷？")).toBeInTheDocument();
+    fireEvent.click(within(ask).getByRole("button", { name: "交卷" }));
+
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    const [course, name, , limit, answers] = submit.mock.calls[0];
+    expect(course).toBe("c1");
+    expect(name).toBe("期中考试");
+    expect(limit).toBe(210_000);
+    expect(answers.map((a: { outcome: string }) => a.outcome)).toEqual(["correct", "wrong", "blank"]);
+    expect(answers[2]).toMatchObject({ video_id: "v1", type: "fill", concept_id: "k2" });
+    // 空着的填空不问计算引擎。
+    expect(fillEquivalent).not.toHaveBeenCalled();
+
+    expect(await screen.findByText("33")).toBeInTheDocument();
+    expect(screen.getByText("答对 1 · 对一部分 0 · 答错 1 · 没答 1")).toBeInTheDocument();
+    expect(screen.getByText(/比上次低 17 分/)).toBeInTheDocument();
+    expect(screen.getByText("答错和只对一部分的 1 道收进了错题本。")).toBeInTheDocument();
+    expect(screen.getByText("丢分最多的知识点：梯度下降（1 道）")).toBeInTheDocument();
+    // 答错的题写出正确答案；点出处时间跳回原片。
+    expect(screen.getAllByText("正确答案").length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "回看原片 00:40" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onJump).toHaveBeenCalledWith("v1", 40_000);
+  });
+
+  it("grades fill-in blanks with the same rules as practice, asking the math engine when needed", async () => {
+    draw.mockResolvedValue({ ...paper, questions: [paper.questions[2]] });
+    fillEquivalent.mockResolvedValue([true]);
+    renderExam();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    fireEvent.change(await screen.findByLabelText("第 1 空"), { target: { value: "1/2" } });
+    fireEvent.click(screen.getByRole("button", { name: "交卷" }));
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    // 「1/2」和「0.5」字面对不上，两边都像数：问计算引擎。
+    expect(fillEquivalent).toHaveBeenCalledWith(["1/2"], [["0.5", "50%"]]);
+    expect(submit.mock.calls[0][4][0].outcome).toBe("correct");
+  });
+
+  it("asks before leaving mid-exam and records nothing when you leave", async () => {
+    const { onClose } = renderExam();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    await screen.findByText("学习率太大会怎样？");
+    fireEvent.click(screen.getByRole("button", { name: "退出模拟考" }));
+    const ask = screen.getByRole("alertdialog", { name: "退出模拟考" });
+    fireEvent.click(within(ask).getByRole("button", { name: "接着答" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "退出模拟考" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "退出" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("hands in by itself when time runs out", async () => {
+    draw.mockResolvedValue({ ...paper, time_limit_ms: 1_000 });
+    renderExam();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    await screen.findByText("学习率太大会怎样？");
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1), { timeout: 3_000 });
+    expect(submit.mock.calls[0][4].every((a: { outcome: string }) => a.outcome === "blank")).toBe(true);
+  });
+
+  it("says how to get questions when the course has none, and lists past scores", async () => {
+    draw.mockResolvedValue({ ...paper, available: 0, questions: [] });
+    history.mockResolvedValue([
+      {
+        id: "m0",
+        name: "期中考试",
+        started_at: 0,
+        finished_at: 600_000,
+        time_limit_ms: 900_000,
+        total: 10,
+        correct: 8,
+        partial: 1,
+        wrong: 1,
+        blank: 0,
+        score: 85,
+      },
+    ]);
+    renderExam();
+    expect(await screen.findByText("历次成绩")).toBeInTheDocument();
+    expect(screen.getByText("85")).toBeInTheDocument();
+    expect(screen.getByText(/答对 8\/10/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    expect(await screen.findByText(/这门课还没有能进卷子的题/)).toBeInTheDocument();
+  });
+});

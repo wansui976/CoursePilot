@@ -575,6 +575,46 @@ export function installMockIpc({ theme, safeArea }) {
       mistake: outcome !== "correct" || confidence === "guess",
     }),
     // 学习面板「把握和实际」。
+    // 模拟考：一套六题的卷子（单选、多选、判断、填空），两次历史成绩。
+    cmd_draw_mock_exam: () => {
+      const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
+        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null,
+        question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
+      });
+      const gd = ["k1", "梯度下降"];
+      const decay = ["k2", "学习率衰减"];
+      const reg = ["k4", "正则化"];
+      return {
+        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000,
+        questions: [
+          q({ type: "single", stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因是：", options: ["数据量太少", "学习率过大，在谷底两侧来回越过", "模型太简单", "迭代轮数不够"], answer: "学习率过大，在谷底两侧来回越过", explanation: "07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430_000 }, gd),
+          q({ type: "single", stem: "L2 正则化会让权重怎样变化？", options: ["倾向于变小", "倾向于变大", "变成稀疏的 0", "不受影响"], answer: "倾向于变小", explanation: "15:00 L2 正则让权重倾向于变小。", ref_ms: 900_000 }, reg, "05 过拟合、正则化与偏差方差.mp4", "v5"),
+          q({ type: "multi", stem: "下面哪些做法能缓解训练时的震荡？", options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"], answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"], explanation: "08:20 学习率与批量的讨论。", ref_ms: 500_000 }, decay),
+          q({ type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, ref_ms: 180_000 }, gd),
+          q({ type: "judge", stem: "学习率衰减是在训练前期逐步减小步长。", answer: false, explanation: "08:00 是训练后期逐步减小。", ref_ms: 480_000 }, decay),
+          q({ type: "fill", stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。", answer: "η / eta / α | 学习率 / 步长", explanation: "03:00 更新公式。", ref_ms: 180_000 }, gd),
+        ],
+      };
+    },
+    cmd_submit_mock_exam: ({ startedAt, timeLimitMs, answers }) => {
+      const count = (outcome) => answers.filter((a) => a.outcome === outcome).length;
+      const total = answers.length;
+      const correct = count("correct");
+      const partial = count("partial");
+      return {
+        summary: {
+          id: "m-new", name: null, started_at: startedAt, finished_at: startedAt + 4 * 60_000 + 12_000,
+          time_limit_ms: timeLimitMs, total, correct, partial, wrong: count("wrong"), blank: count("blank"),
+          score: Math.round(((correct + partial * 0.5) / total) * 100),
+        },
+        filed: count("wrong") + count("partial"),
+        previous_score: 70,
+      };
+    },
+    cmd_mock_exam_history: () => [
+      { id: "m2", name: "期中考试", started_at: now - 2 * DAY - 14 * 60_000, finished_at: now - 2 * DAY, time_limit_ms: 15 * 60_000, total: 10, correct: 7, partial: 0, wrong: 2, blank: 1, score: 70 },
+      { id: "m1", name: null, started_at: now - 6 * DAY - 22 * 60_000, finished_at: now - 6 * DAY, time_limit_ms: 25 * 60_000, total: 20, correct: 11, partial: 2, wrong: 6, blank: 1, score: 60 },
+    ],
     cmd_quiz_calibration: () => [
       { confidence: "sure", answered: 24, correct: 19, partial: 2 },
       { confidence: "unsure", answered: 11, correct: 6, partial: 1 },

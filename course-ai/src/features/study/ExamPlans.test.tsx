@@ -18,6 +18,7 @@ const { mockIpc, store } = vi.hoisted(() => {
         }),
       },
       videos: { list: vi.fn() },
+      mockExam: { history: vi.fn(async () => []), draw: vi.fn(), submit: vi.fn() },
     },
   };
 });
@@ -75,6 +76,21 @@ describe("ExamPlans", () => {
     expect(within(row).getByText("还剩 7 讲 · 考前留 2 天复习")).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "开始" }));
     expect(onResume).toHaveBeenCalledWith("c1", "v3", 0);
+  });
+
+  it("opens a mock exam for that exam from its countdown row", async () => {
+    store.set(
+      "exam_plans",
+      JSON.stringify([
+        { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
+        { id: "e0", courseId: "c2", name: "上学期期末", date: "2026-11-01" },
+      ]),
+    );
+    renderPlans();
+    const row = (await screen.findByText("期中考试")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
+    expect(await screen.findByRole("dialog", { name: "模拟考 · 期中考试" })).toBeInTheDocument();
+    expect(screen.getByText("机器学习导论")).toBeInTheDocument();
   });
 
   it("adds an exam and stores it in settings", async () => {

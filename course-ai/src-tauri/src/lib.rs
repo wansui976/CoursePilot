@@ -76,6 +76,7 @@ use crate::commands::lan_share::{
 };
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
+use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -706,6 +707,9 @@ pub fn run() {
             cmd_mistake_cards,
             cmd_record_quiz_answer,
             cmd_quiz_calibration,
+            cmd_draw_mock_exam,
+            cmd_submit_mock_exam,
+            cmd_mock_exam_history,
             cmd_review_mistake,
             cmd_concept_mastery,
             cmd_course_covers,

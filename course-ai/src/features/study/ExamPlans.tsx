@@ -19,6 +19,7 @@ import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
+import { MockExam } from "./MockExam";
 
 /**
  * 学习面板上的「考试倒数」：每门设了考试日的课一行——还有几天、今天该看哪几讲、
@@ -38,6 +39,8 @@ export function ExamPlans({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<ExamPlanEntry | "new" | null>(null);
+  // 正在为哪场考试做模拟考。
+  const [mockFor, setMockFor] = useState<ExamPlanEntry | null>(null);
 
   const plansQuery = useQuery({
     queryKey: EXAM_PLANS_QUERY,
@@ -145,6 +148,16 @@ export function ExamPlans({
                     {t("exams.start")}
                   </button>
                 )}
+                {daily.phase !== "past" && (
+                  // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
+                  <button
+                    type="button"
+                    onClick={() => setMockFor(plan)}
+                    className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                  >
+                    {t("mockExam.entry")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setEditing(plan)}
@@ -158,6 +171,16 @@ export function ExamPlans({
             );
           })}
         </ul>
+      )}
+
+      {mockFor && (
+        <MockExam
+          courseId={mockFor.courseId}
+          courseName={courseName(mockFor.courseId)}
+          examName={mockFor.name}
+          onClose={() => setMockFor(null)}
+          onJump={(videoId, startMs) => onResume(mockFor.courseId, videoId, startMs / 1000)}
+        />
       )}
 
       {editing && (

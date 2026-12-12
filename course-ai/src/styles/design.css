@@ -2768,6 +2768,78 @@ button.ca-time:hover {
   }
 }
 
+/* ===================== 模拟考 ===================== */
+/* 题号一排：答过的中性深一档底，当前这道一圈墨色细框；不提示对错，也不用主题色。 */
+.ca-exam-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ca-exam-nav > button {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  transition: background-color 120ms, color 120ms;
+}
+.ca-exam-nav > button:hover {
+  color: var(--text-strong);
+}
+.ca-exam-nav > button[data-answered] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+.ca-exam-nav > button[aria-current="step"] {
+  border-color: var(--text-strong);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+  color: var(--text-strong);
+}
+
+/* 选项和对错按钮：选中是中性深底 + 墨色细框，和练习面板作答前一样。 */
+.ca-exam-option {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  border-radius: var(--r-sm);
+  padding: 9px 12px;
+  background: var(--surface-card-hover);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-normal);
+  transition: background-color 120ms, box-shadow 120ms;
+}
+.ca-exam-option:hover {
+  background: var(--surface-card-active);
+}
+.ca-exam-option[aria-pressed="true"] {
+  background: var(--surface-card-active);
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+  color: var(--text-strong);
+}
+.ca-exam-letter {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.ca-exam-option[aria-pressed="true"] .ca-exam-letter {
+  border-color: var(--text-strong);
+  background: var(--text-strong);
+  color: var(--surface-card);
+}
+
 /* ===================== 手机上的助手浮球：往下读时收起 ===================== */
 /* 浮球固定在右下角，正文、按钮滚过去总有一截被它压着。往下滚时沉到底栏后面，
    往回滚或滚到顶再浮上来（useTuckOnScroll）。只动 transform / opacity。 */
