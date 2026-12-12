@@ -17,7 +17,8 @@ type Cache<T> = {
  * 父组件一重渲染（`items`、`render` 或 `placeholder` 换了）就全部按新的来，和直接 map 一样新。
  *
  * 给了 `placeholder`，还没挂上的项先占一个空格：滚动条一开始就是全长，
- * 也才能先挂锚点（`anchor`）那一段——前面的格子撑着，它落在自己该在的位置上。
+ * 也才能先挂锚点（`anchor`）那一段——前面的格子撑着，它落在自己该在的位置上；
+ * 没有锚点时首屏那一批也晚一步、走 transition 挂上（见 `useProgressiveCount` 的 `deferFirst`）。
  * `render` / `placeholder` 返回的元素要自带 key。
  */
 export function ProgressiveItems<T>({
@@ -43,6 +44,7 @@ export function ProgressiveItems<T>({
     step,
     resetKey,
     placeholder ? anchor : -1,
+    Boolean(placeholder),
   );
   const cache = useRef<Cache<T> | null>(null);
   if (

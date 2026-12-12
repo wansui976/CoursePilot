@@ -129,9 +129,7 @@ export function installMockIpc({ theme, safeArea }) {
 
   // —— 封面：每集画一张「课件首页」风格的渐变图（JPEG 字节，与后端返回一致）——
   const palette = [["#1e3a8a", "#3b82f6"], ["#312e81", "#8b5cf6"], ["#134e4a", "#14b8a6"], ["#7c2d12", "#f97316"], ["#1f2937", "#64748b"], ["#831843", "#ec4899"], ["#14532d", "#22c55e"], ["#0c4a6e", "#0ea5e9"], ["#422006", "#eab308"]];
-  async function cover(videoId) {
-    const i = Math.max(0, Number(String(videoId).replace(/\D/g, "")) - 1) % titles.length;
-    const [a, b] = palette[i % palette.length];
+  async function drawCover({ a, b, title, sub }) {
     const canvas = new OffscreenCanvas(640, 360);
     const g = canvas.getContext("2d");
     const grad = g.createLinearGradient(0, 0, 640, 360);
@@ -147,12 +145,56 @@ export function installMockIpc({ theme, safeArea }) {
     }
     g.fillStyle = "rgba(255,255,255,0.92)";
     g.font = "600 34px -apple-system, 'PingFang SC', sans-serif";
-    g.fillText(titles[i].replace(/^\d+ /, ""), 40, 200);
+    g.fillText(title, 40, 200);
     g.fillStyle = "rgba(255,255,255,0.6)";
     g.font = "20px -apple-system, 'PingFang SC', sans-serif";
-    g.fillText(`第 ${i + 1} 讲 · 机器学习导论`, 40, 240);
+    g.fillText(sub, 40, 240);
     const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-    return new Uint8Array(await blob.arrayBuffer());
+    return blob.arrayBuffer();
+  }
+  // 封面在 Worker 里画：真应用里截帧在后端，前端主线程只收字节。在页面主线程上画，每张 canvas
+  // 要好几毫秒，而且就落在「打开课程」那次点击的任务里（离散事件的副作用同步跑），量出来的长任务
+  // 有一截是替身自己的。Worker 起不来（没有 OffscreenCanvas 之类）就退回主线程画。
+  let coverWorker;
+  let coverJobId = 0;
+  const coverJobs = new Map();
+  function startCoverWorker() {
+    if (coverWorker !== undefined) return coverWorker;
+    try {
+      const source = `const drawCover = ${drawCover.toString()};
+        onmessage = async ({ data }) => {
+          const buffer = await drawCover(data.job);
+          postMessage({ id: data.id, buffer }, [buffer]);
+        };`;
+      coverWorker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+      coverWorker.onmessage = ({ data }) => {
+        coverJobs.get(data.id)?.(data.buffer);
+        coverJobs.delete(data.id);
+      };
+    } catch {
+      coverWorker = null;
+    }
+    return coverWorker;
+  }
+  const coverCache = new Map();
+  function cover(videoId) {
+    const i = Math.max(0, Number(String(videoId).replace(/\D/g, "")) - 1) % titles.length;
+    let pending = coverCache.get(i);
+    if (!pending) {
+      const [a, b] = palette[i % palette.length];
+      const job = { a, b, title: titles[i].replace(/^\d+ /, ""), sub: `第 ${i + 1} 讲 · 机器学习导论` };
+      const worker = startCoverWorker();
+      pending = worker
+        ? new Promise((resolve) => {
+            const id = ++coverJobId;
+            coverJobs.set(id, resolve);
+            worker.postMessage({ id, job });
+          })
+        : drawCover(job);
+      coverCache.set(i, pending);
+    }
+    // 每次给一份新的字节：调用方拿去建 Blob，不和缓存共用同一块内存。
+    return pending.then((buffer) => new Uint8Array(buffer.slice(0)));
   }
 
   // —— 工作台资料 ——

@@ -92,8 +92,9 @@ export function SortableVideoItem({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
+      // ca-cell：网格 / 列表里「菜单开着就别裁、压到上面」那几条规则认它（library.css）。
       // 拖动中的原位残影压暗提层，落点空隙由其余项的 transform 让出。
-      className={isDragging ? "relative z-10 opacity-60" : undefined}
+      className={isDragging ? "ca-cell relative z-10 opacity-60" : "ca-cell"}
       {...listeners}
     >
       {children}

@@ -146,13 +146,15 @@
 /* 几百讲的课：屏幕外的卡片不排版、不绘制（进入视口附近才画），打开课程页不再卡半秒。
    auto 让浏览器记住画过一次的真实高度；没画过的先按 220px 占位（各宽度下卡高 165–262px）。
    content-visibility 自带绘制裁剪：悬停的阴影、焦点框、卡内展开的「⋯」菜单都会被裁掉，
-   所以正在交互的那张卡改回 visible。 */
-.ca-grid > *,
-.ca-list > :not(.ca-list-head) {
+   所以正在交互的那张卡改回 visible。
+   还没挂上的空格（.ca-slot）是空的，不用它：每个 auto 都要单独跟踪进没进视口、各起一层包含，
+   几百个空格在打开课程那一帧白花 3ms 上下。 */
+.ca-grid > :not(.ca-slot),
+.ca-list > :not(.ca-list-head, .ca-slot) {
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }
-.ca-list > :not(.ca-list-head) {
+.ca-list > :not(.ca-list-head, .ca-slot) {
   contain-intrinsic-size: auto 64px;
 }
 /* 还没挂上的卡片 / 列表行先占一个空格（ui/ProgressiveItems 的 placeholder）：滚动条一开始就是全长，
@@ -163,8 +165,14 @@
 .ca-list > .ca-slot {
   min-height: 64px;
 }
-.ca-grid > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])),
-.ca-list > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])) {
+/* 正在交互的那一项：悬停、焦点在里面，或者「⋯」菜单 / 改名框开着（焦点可能已经不在里面）。
+   :has 那条最右边必须带类名（.ca-cell 是 SortableVideoItem 的包裹层，菜单和改名框只在它里面）：
+   写成裸的 `> :has(…)`，浏览器每次重算样式都要对整页每个元素先跑一遍 :has、往下搜整棵子树，
+   打开课程那一帧光这两条就要 2ms 上下（styles/listSelectors.test.ts 会查）。 */
+.ca-grid > :not(.ca-slot):is(:hover, :focus-within),
+.ca-list > :not(.ca-list-head, .ca-slot):is(:hover, :focus-within),
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]) {
   content-visibility: visible;
 }
 
@@ -1029,8 +1037,8 @@
 /* 打开了「⋯」菜单或改名框的那一项要压过后面的卡片：卡片悬停上浮和拖拽包裹层的
    transform 都会各自建层叠上下文，菜单的 z-index 出不了自己那张卡，否则会被
    下一行的卡片盖住（最后的「删除」首当其冲）。 */
-.ca-grid > :has([data-video-menu][aria-expanded="true"], [role="dialog"]),
-.ca-list > :has([data-video-menu][aria-expanded="true"], [role="dialog"]) {
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]) {
   position: relative;
   z-index: 30;
 }

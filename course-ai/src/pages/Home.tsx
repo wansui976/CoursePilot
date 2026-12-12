@@ -43,6 +43,7 @@ import { useMiniPlayer, type MiniPlayerSession } from "@/stores/miniPlayer";
 import { setupWizardSeen } from "@/lib/setupWizard";
 import { accentVars, useTheme } from "@/stores/theme";
 import { transitionToLibrary, transitionToVideo } from "@/lib/viewTransition";
+import { observeMainWidth } from "@/lib/mainWidth";
 import { studyTargetFor, type TaskMeta } from "@/lib/backgroundTasks";
 import { openKnowledgeSection } from "@/lib/knowledgeSection";
 import { useStudyNav } from "@/stores/studyNav";
@@ -141,6 +142,8 @@ export function Home() {
   const downloadCount = useDownloads(selectDownloadCount);
   const setVideo = usePlayer((s) => s.setVideo);
   const appRef = useRef<HTMLDivElement>(null);
+  // 主区宽度记在 lib/mainWidth：课程页估首屏放几张卡时直接取，不为量它触发排版。
+  const mainRef = useCallback((element: HTMLElement | null) => (element ? observeMainWidth(element) : undefined), []);
   const settingsExitRequestRef = useRef<
     ((continuation: () => void) => void) | null
   >(null);
@@ -798,7 +801,7 @@ export function Home() {
               onOpenVideo={openVideo}
             />
       )}
-      <main className="ca-main">
+      <main ref={mainRef} className="ca-main">
         {/* key=视图类型(而非视频 id):切换顶层视图时重挂以重播入场动画;在工作台内
             切换视频时 key 不变,播放器与面板状态保留、不被打断。 */}
         <div key={mainViewKey} className="ca-view">
