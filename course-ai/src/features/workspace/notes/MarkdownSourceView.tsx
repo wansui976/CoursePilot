@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
  * 笔记的 Markdown 源码（借鉴 Vditor / MarkText 的源码模式）：等宽字、跟着内容长高，
  * 由外面的笔记滚动区来滚。Ctrl/⌘+/ 回到排版。
  */
-export function MarkdownSource({
+export function MarkdownSourceView({
   value,
   onChange,
   onExit,

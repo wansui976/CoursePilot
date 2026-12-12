@@ -62,7 +62,7 @@ import { SlashIcon } from "./notes/SlashIcon";
 import { FindReplace } from "./notes/findReplace";
 import { FindBar } from "./notes/FindBar";
 import { SourceModeShortcut, docToSource, sourceToDoc } from "./notes/markdownSource";
-import { MarkdownSource } from "./notes/MarkdownSource";
+import { MarkdownSourceView } from "./notes/MarkdownSourceView";
 import { LectureBacklinks } from "./notes/NoteBacklinks";
 import {
   captureFrameBlocks,
@@ -1221,7 +1221,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
             />
             {/* 纸张（横线、方格……）画在这层上：它随内容一起变高，格子跟着滚动。 */}
             {source === null && <NoteTabs editor={editor} scrollRef={scrollerRef} />}
-            {source !== null && <MarkdownSource value={source} onChange={changeSource} onExit={exitSource} />}
+            {source !== null && <MarkdownSourceView value={source} onChange={changeSource} onExit={exitSource} />}
             <div
               ref={sheetRef}
               hidden={source !== null}
