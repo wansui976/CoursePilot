@@ -22,6 +22,8 @@ pub enum QuizStyle {
     Correct,
     /// 易混辨析：围绕容易混淆的概念出题。
     Contrast,
+    /// 考理解：比较、反事实、诊断、预测、找证据缺口，每题标一种推理（借鉴 LogiNote）。
+    Reason,
 }
 
 impl QuizStyle {
@@ -31,6 +33,7 @@ impl QuizStyle {
             "apply" => Some(Self::Apply),
             "correct" => Some(Self::Correct),
             "contrast" => Some(Self::Contrast),
+            "reason" => Some(Self::Reason),
             _ => None,
         }
     }
@@ -41,6 +44,7 @@ impl QuizStyle {
             Self::Apply => "apply",
             Self::Correct => "correct",
             Self::Contrast => "contrast",
+            Self::Reason => "reason",
         }
     }
 }
@@ -452,6 +456,7 @@ mod tests {
             QuizStyle::Apply,
             QuizStyle::Correct,
             QuizStyle::Contrast,
+            QuizStyle::Reason,
         ] {
             assert_eq!(QuizStyle::parse(style.id()), Some(style));
         }

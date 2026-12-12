@@ -1034,13 +1034,13 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_capture_frame: ({ videoId, atMs }) => ({ id: 1, video_id: videoId, image_path: `/shots/${atMs}.jpg`, at_ms: atMs, created_at: now }),
     cmd_read_slide_image: ({ videoId }) => cover(videoId),
     cmd_capture_frame_image: ({ videoId }) => cover(videoId),
-    // __shot-quiz：两套题（最初的一套 + 理解应用），覆盖单选、多选、判断、填空、改错、简答。
+    // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
             { type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, explanation: "讲稿：沿着负梯度的方向走一小步。", ref_ms: 180000 },
             {
-              type: "single", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "single", set_id: "s2", style: "reason", skill: "diagnose", set_at: now - 3_600_000,
               stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因和处理是：",
               options: ["数据量太少，应该先多收集数据", "学习率过大，在谷底两侧来回越过，应调小学习率", "模型太简单，应该加深网络", "迭代轮数不够，应该多训练几轮"],
               answer: "学习率过大，在谷底两侧来回越过，应调小学习率",
@@ -1048,7 +1048,7 @@ export function installMockIpc({ theme, safeArea }) {
               explanation: "依据：07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430000,
             },
             {
-              type: "multi", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "multi", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "下面哪些做法能缓解上题的震荡？",
               options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"],
               answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"],
@@ -1056,26 +1056,26 @@ export function installMockIpc({ theme, safeArea }) {
               explanation: "依据：08:20 学习率与批量的讨论。", ref_ms: 500000,
             },
             {
-              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "fill", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "参数更新公式是 θ ← θ − ____ · ∇L，其中这个系数叫作 ____。",
               answer: "η / eta / α | 学习率 / 步长",
               explanation: "依据：03:00 更新公式。", ref_ms: 180000,
             },
             {
-              type: "fill", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "fill", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "学习率 η = 0.1、梯度为 4 时，参数这一步变化多少？____",
               answer: "0.4 / 2/5",
               explanation: "依据：03:00 步长 = 学习率 × 梯度。", ref_ms: 180000,
             },
             {
-              type: "correct", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "correct", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "学习率越大，梯度下降收敛得越快。",
               answer: "学习率过大反而会震荡甚至发散；学习率太小才是收敛慢。",
               key_points: ["指出「越大越快」是错的", "说出过大会震荡或发散"],
               explanation: "依据：07:10。", ref_ms: 430000,
             },
             {
-              type: "short", set_id: "s2", style: "apply", set_at: now - 3_600_000,
+              type: "short", set_id: "s2", style: "reason", set_at: now - 3_600_000,
               stem: "为什么特征尺度差别很大时，梯度下降会走「之」字形？",
               answer: "各方向曲率差别大，等高线呈细长椭圆，梯度方向偏向陡的一侧，来回折返。",
               key_points: ["等高线细长", "梯度方向不指向最低点"], ref_ms: 610000,

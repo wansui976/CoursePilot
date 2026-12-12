@@ -43,6 +43,7 @@ pub const EDITABLE_PROMPTS: &[&str] = &[
     "quiz_apply",
     "quiz_correct",
     "quiz_contrast",
+    "quiz_reason",
 ];
 
 /// 从设置表的 JSON 里取某个任务的自定义提示词。空串与损坏的值都当没改。
@@ -171,6 +172,7 @@ pub fn default_prompt(id: &str) -> Option<String> {
         "quiz_apply" => Some(quiz_prompt("apply")),
         "quiz_correct" => Some(quiz_prompt("correct")),
         "quiz_contrast" => Some(quiz_prompt("contrast")),
+        "quiz_reason" => Some(quiz_prompt("reason")),
         _ => None,
     }
 }
@@ -306,6 +308,16 @@ fn quiz_style_rules(style: &str) -> &'static str {
         "contrast" => "风格：易混辨析。出 5-7 道题，题型用 single / multi / judge / fill。\
                        fill 用于辨析术语、条件或方法的关键差异；每道题围绕课上一组容易混淆的概念、条件或方法，问在具体情形下该用哪个、两者差在哪；\
                        干扰项就是它的「近亲」。",
+        "reason" => "风格：考理解。出 5-7 道题，题型用 single / multi / judge，可以有 1-2 道 short；不出 fill。\
+                     每道题只考一种推理，写在 skill 字段里（照抄英文词）：\
+                     compare（比较：两种概念或方法放进同一个具体情形，差在哪、哪个更合适、为什么）、\
+                     counterfactual（反事实：去掉或改掉课上讲的某个条件、假设或步骤，结果会怎么变）、\
+                     diagnose（诊断：给一个出了问题的结果或现象，最可能是哪一步、哪个条件出了错）、\
+                     predict（预测：给一个课上没讲过的新情形，按课上的原理会发生什么）、\
+                     gap（找证据缺口：给一段结论和推理，还缺哪个条件或证据才成立，或哪一步推不出来）。\
+                     五种尽量都覆盖，同一种不超过两题；讲稿撑不起的那种就跳过，不要硬凑。\
+                     题干只给情形，不点明该用哪条原理；判断依据必须是课上讲过的原理，靠背老师原话答不出来。\
+                     ref_ms 指向讲这条原理的那一行，explanation 写清从哪条原理、怎么推到答案。",
         // recall：记忆巩固
         _ => "风格：记忆巩固。出 5-8 道题，题型用 single / multi / judge / fill，覆盖不同章节，\
               fill 用于考查关键术语、公式和结论；考定义、结论、条件和步骤的准确理解；题干尽量给具体情境，问该怎么判断或怎么处理。",
@@ -840,5 +852,21 @@ mod tests {
         let custom = notes_request_with("m", "t", Some("只列要点"), Some("用英文"));
         let custom_user = &custom.messages[0].content;
         assert!(custom_user.starts_with("只列要点") && custom_user.ends_with("用英文"));
+    }
+
+    #[test]
+    fn reason_style_asks_for_one_tagged_reasoning_skill_per_question() {
+        let req = quiz_request("m", "t", "reason", "", None);
+        let user = &req.messages[0].content;
+        for skill in crate::pipeline::ai::QUIZ_SKILLS {
+            assert!(user.contains(skill), "提示词里要列出 {skill}");
+        }
+        assert!(user.contains("不出 fill"));
+        assert!(default_prompt("quiz_reason").is_some());
+        assert!(EDITABLE_PROMPTS.contains(&"quiz_reason"));
+        // 别的风格不要求 skill：老提示词一个字都不变。
+        assert!(!quiz_request("m", "t", "apply", "", None).messages[0]
+            .content
+            .contains("skill"));
     }
 }

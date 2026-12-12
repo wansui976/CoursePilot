@@ -1055,13 +1055,15 @@
       "apply": "Apply",
       "correct": "Find the error",
       "contrast": "Tell apart",
+      "reason": "Reasoning",
       "imported": "Imported"
     },
     "styleHints": {
       "recall": "Definitions, conclusions and steps from the lecture",
       "apply": "New situations not shown in class, judged with what you learned",
       "correct": "A statement with one mistake: find it and fix it",
-      "contrast": "Concepts that are easy to mix up, side by side"
+      "contrast": "Concepts that are easy to mix up, side by side",
+      "reason": "Compare, what-if, diagnose, predict, spot missing evidence: only understanding gets you there"
     },
     "types": {
       "single": "Single",
@@ -1070,6 +1072,13 @@
       "correct": "Fix the error",
       "short": "Short answer",
       "fill": "Fill in"
+    },
+    "skills": {
+      "compare": "Compare",
+      "counterfactual": "What if",
+      "diagnose": "Diagnose",
+      "predict": "Predict",
+      "gap": "Missing evidence"
     },
     "legacySet": "First set",
     "setPicker": "Choose a question set",
@@ -1693,7 +1702,8 @@
         "quizRecall": "Quiz · Recall",
         "quizApply": "Quiz · Application",
         "quizCorrect": "Quiz · Error correction",
-        "quizContrast": "Quiz · Contrast"
+        "quizContrast": "Quiz · Contrast",
+        "quizReason": "Quiz · Reasoning"
       },
       "groupTitle": "Generation tasks"
     },

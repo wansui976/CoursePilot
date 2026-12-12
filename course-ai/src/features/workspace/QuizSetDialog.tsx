@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { Brain, Check, Lightbulb, ListPlus, PenLine, Scale, type LucideIcon } from "lucide-react";
+import { Brain, Check, Lightbulb, ListPlus, Microscope, PenLine, Scale, type LucideIcon } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
@@ -14,6 +14,7 @@ const STYLE_ICONS: Record<QuizStyle, LucideIcon> = {
   apply: Lightbulb,
   correct: PenLine,
   contrast: Scale,
+  reason: Microscope,
 };
 
 /**
@@ -82,7 +83,7 @@ export function QuizSetDialog({
             return (
               <label
                 key={value}
-                className={`ca-touch-44 relative flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)] ${
+                className={`ca-touch-44 relative flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors [&:last-child:nth-child(odd)]:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)] ${
                   on
                     ? "border-[var(--accent)] bg-[var(--accent-weak)]"
                     : "border-[var(--border-subtle)] hover:bg-[var(--surface-card-hover)]"

@@ -630,6 +630,7 @@ function QuestionCard({
       <div className="ca-t-2xs flex items-center justify-between gap-2 text-[var(--text-faint)]">
         <span>
           {t("quiz.questionNumber", { n: index + 1 })} · {t(`quiz.types.${q.type}`)}
+          {q.skill && ` · ${t(`quiz.skills.${q.skill}`)}`}
         </span>
         {state.outcome ? (
           <span className="flex flex-none items-center gap-2">

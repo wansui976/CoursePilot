@@ -356,6 +356,20 @@ describe("QuizPanel", () => {
     expect(await screen.findByText("最早的旧题")).toBeInTheDocument();
   });
 
+  it("labels which kind of reasoning a 「考理解」 question tests", async () => {
+    mockIpc.ai.getQuiz.mockResolvedValue(
+      JSON.stringify([
+        { type: "judge", stem: "去掉归一化会更快收敛", answer: false, set_id: "s3", style: "reason", skill: "counterfactual", set_at: 2 },
+        { type: "judge", stem: "没标推理的题", answer: true, set_id: "s3", style: "reason", set_at: 2 },
+      ]),
+    );
+    renderQuizPanel();
+
+    expect(await screen.findByText("第 1 题 · 判断 · 反事实")).toBeInTheDocument();
+    expect(screen.getByText("第 2 题 · 判断")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "选择题目套" })).toHaveTextContent("考理解");
+  });
+
   it("deletes the shown set after confirming", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([{ type: "judge", stem: "题", answer: true, set_id: "s1", style: "recall", set_at: 1 }]),

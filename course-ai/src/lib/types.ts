@@ -342,8 +342,10 @@ export interface Chapter {
 
 export type AiTask = "chapters" | "notes" | "quiz" | "mindmap";
 
-/** 出题风格：记忆巩固 / 理解应用 / 找错改错 / 易混辨析。 */
-export type QuizStyle = "recall" | "apply" | "correct" | "contrast";
+/** 出题风格：记忆巩固 / 理解应用 / 找错改错 / 易混辨析 / 考理解。 */
+export type QuizStyle = "recall" | "apply" | "correct" | "contrast" | "reason";
+/** 「考理解」每题考的推理：比较、反事实、诊断、预测、找证据缺口（后端 `QUIZ_SKILLS`）。 */
+export type QuizSkill = "compare" | "counterfactual" | "diagnose" | "predict" | "gap";
 /** 题库里一套题的来源：AI 按哪种风格出的，或者是用户自己导入的。 */
 export type QuizSetStyle = QuizStyle | "imported";
 
@@ -362,6 +364,8 @@ export interface QuizQuestion {
   /** 属于哪一套题（旧题库里没有）。 */
   set_id?: string;
   style?: QuizSetStyle;
+  /** 「考理解」的题考哪种推理；别的风格没有。 */
+  skill?: QuizSkill;
   set_at?: number;
 }
 

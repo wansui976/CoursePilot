@@ -3,7 +3,7 @@
  */
 import { ipc } from "@/lib/ipc";
 import { looksMathematical } from "@/lib/mathAnswer";
-import { QUIZ_STYLES } from "@/lib/quizStyles";
+import { QUIZ_SKILLS, QUIZ_STYLES } from "@/lib/quizStyles";
 import type { QuizQuestion } from "@/lib/types";
 
 const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
@@ -80,6 +80,7 @@ export function sanitizeQuestion(raw: unknown): QuizQuestion | null {
     key_points: stringList(item.key_points),
     set_id: typeof item.set_id === "string" ? item.set_id : undefined,
     style: item.style === "imported" ? "imported" : QUIZ_STYLES.find((one) => one === item.style),
+    skill: QUIZ_SKILLS.find((one) => one === item.skill),
     set_at: typeof item.set_at === "number" ? item.set_at : undefined,
   };
 }

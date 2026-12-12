@@ -1036,13 +1036,15 @@
       "apply": "理解应用",
       "correct": "找错改错",
       "contrast": "易混辨析",
+      "reason": "考理解",
       "imported": "自己导入的"
     },
     "styleHints": {
       "recall": "考课上讲的定义、结论和步骤",
       "apply": "课上没出现过的新情境，用学过的原理判断",
       "correct": "给一句带错的话，找出错处并改正",
-      "contrast": "把容易混淆的概念放在一起分辨"
+      "contrast": "把容易混淆的概念放在一起分辨",
+      "reason": "比较、反事实、诊断、预测、找证据缺口：理解了原理才答得出"
     },
     "types": {
       "single": "单选",
@@ -1051,6 +1053,13 @@
       "correct": "找错改错",
       "short": "简答",
       "fill": "填空"
+    },
+    "skills": {
+      "compare": "比较",
+      "counterfactual": "反事实",
+      "diagnose": "诊断",
+      "predict": "预测",
+      "gap": "找缺口"
     },
     "legacySet": "最初的一套",
     "setPicker": "选择题目套",
@@ -1674,7 +1683,8 @@
         "quizRecall": "出题 · 记忆巩固",
         "quizApply": "出题 · 理解应用",
         "quizCorrect": "出题 · 找错改错",
-        "quizContrast": "出题 · 易混辨析"
+        "quizContrast": "出题 · 易混辨析",
+        "quizReason": "出题 · 考理解"
       },
       "groupTitle": "各项生成任务"
     },

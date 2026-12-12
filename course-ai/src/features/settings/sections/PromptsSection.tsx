@@ -18,6 +18,7 @@ const ITEM_LABELS: Record<string, string> = {
   quiz_apply: "settings.prompts.items.quizApply",
   quiz_correct: "settings.prompts.items.quizCorrect",
   quiz_contrast: "settings.prompts.items.quizContrast",
+  quiz_reason: "settings.prompts.items.quizReason",
 };
 
 /** 这些任务的产物是 JSON，提示词里必须保留输出格式，否则无法解析。 */
@@ -28,6 +29,7 @@ const JSON_PROMPTS = new Set([
   "quiz_apply",
   "quiz_correct",
   "quiz_contrast",
+  "quiz_reason",
 ]);
 
 function parseOverrides(raw: string | null): Record<string, string> {
