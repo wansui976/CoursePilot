@@ -100,7 +100,7 @@ export function MistakeDeck({
             onClick={() => exportMistakes.mutate()}
             disabled={exportMistakes.isPending}
             title={t("mistakes.exportObsidianTitle")}
-            className="ca-hit-expand ml-auto rounded-[var(--r-xs)] px-1.5 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
+            className="ca-hit-expand relative ml-auto rounded-[var(--r-xs)] px-1.5 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50"
           >
             {exportMistakes.isPending ? t("mistakes.exportingObsidian") : t("mistakes.exportObsidian")}
           </button>

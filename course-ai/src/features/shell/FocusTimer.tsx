@@ -186,7 +186,7 @@ function MinutesRow({
             aria-checked={value === minutes}
             tabIndex={-1}
             onClick={() => onChange(minutes)}
-            className={`ca-hit-expand min-h-7 flex-1 rounded-[var(--r-xs)] font-[family-name:var(--font-mono)] text-[12px] transition-colors ${
+            className={`min-h-7 flex-1 rounded-[var(--r-xs)] font-[family-name:var(--font-mono)] text-[12px] transition-colors ${
               value === minutes
                 ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"

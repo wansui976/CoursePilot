@@ -592,7 +592,7 @@ function ObsidianUndoButton({
             setError(displayActionError(e));
           }
         }}
-        className="ca-hit-expand ml-2 rounded-[var(--r-xs)] px-1 text-[var(--text-muted)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-strong)] disabled:opacity-50"
+        className="ca-hit-expand relative ml-2 rounded-[var(--r-xs)] px-1 text-[var(--text-muted)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-strong)] disabled:opacity-50"
       >
         {state === "running" ? t("assistantActions.obsidianUndoing") : t("assistantActions.obsidianUndo")}
       </button>
@@ -634,7 +634,7 @@ function ObsidianChanges({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="ca-hit-expand inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+        className="ca-hit-expand relative inline-flex items-center gap-1 rounded-[var(--r-xs)] text-[12px] text-[var(--text-muted)] hover:text-[var(--text-strong)]"
       >
         <ChevronRight
           aria-hidden="true"

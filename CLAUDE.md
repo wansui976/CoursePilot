@@ -104,7 +104,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 手机 / 平板竖屏首页（`CourseSidebar`）上面是「继续学习」，课程行首是小黑板封面（写课程名首字）+ 视频数；窄于 520 时继续卡去掉右侧胶囊，只留封面上的播放钮。矮屏整屏一起滚。
 - 收集册手机上固定两张一排；摘要区有高度帽，底部 18px 淡出表示还能滚。
 - 笔记格式条和右侧操作在笔记面板窄于 520（容器查询 `notes`）时拆成两行：上行格式条，下行保存状态 + 操作；操作里的导出菜单向下弹。
-- 触屏上的点按区至少 28px：看上去要小的按钮（设置里的 ⓘ、引导气泡的关闭、进度条上的点）用 `::after` 向外扩（`.ca-hit-expand`），不放大外观。
+- 触屏上的点按区至少 28px：看上去要小的按钮（设置里的 ⓘ、引导气泡的关闭、进度条上的点）用 `::after` 向外扩（`.ca-hit-expand`），不放大外观元素自己要定位（`relative` 或本来就 absolute），否则伪元素按外层定位、盖住整块（菜单弹层里点哪项都点到最后一个钮）；挨着排的一排小钮不用它，靠自身 28px。弹层自己算位置时左右让开安全区（`lib/safeInsets` 的 `clampLeft`）。
 - 不要在 `:root` 定义 `--tab-h`：笔记索引标签在用这个名字（底栏用 `--bottom-tab-h`）。
 - Android：横屏手机（触屏、矮于 500）和 iPhone 横屏一样走叠放外壳、按 medium 档排（视频与学习面板左右并排），不进桌面侧栏；UA 不带 Mobile 的 Android 算平板（`isTablet`）。`<html data-os="android">` 时标题和正文的中文衬线改用通用 `serif`（Android WebView 不按名字认系统字体）。
 - 数据线导入（`CableImportDialog`，只有手机 / 平板）：iOS 是 App「文稿」（Finder / Apple 设备文件共享）；Android 是 App 媒体目录里的「导入」文件夹（`Android/media/<包名>/导入`，USB 文件传输能看到、不需要存储权限）。对话框开着每 3 秒重看一次文件夹；几秒内刚改过的标「正在拷贝」不能勾；加进课程失败时把已挪走的文件放回原文件夹（`return_cable_file`）。新增 mobile-files 命令要同时写进 `build.rs` 的命令表，否则 ACL 会拒掉。

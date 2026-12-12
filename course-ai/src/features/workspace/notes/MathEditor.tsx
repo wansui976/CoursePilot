@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import katex from "katex";
 import { Button } from "@/ui/button";
+import { clampLeft } from "@/lib/safeInsets";
 
 const GAP = 6;
 const MARGIN = 8;
@@ -45,10 +46,10 @@ export function MathEditor({
     const width = box.offsetWidth;
     const height = box.offsetHeight;
     if (!rect) {
-      setPosition({ left: Math.max(MARGIN, (window.innerWidth - width) / 2), top: viewTop + viewHeight / 3 });
+      setPosition({ left: clampLeft((window.innerWidth - width) / 2, width, MARGIN), top: viewTop + viewHeight / 3 });
       return;
     }
-    const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - width - MARGIN));
+    const left = clampLeft(rect.left, width, MARGIN);
     const below = rect.bottom + GAP;
     const fitsBelow = below + height <= viewTop + viewHeight - MARGIN;
     setPosition({ left, top: fitsBelow ? below : Math.max(viewTop + MARGIN, rect.top - GAP - height) });

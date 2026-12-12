@@ -1182,9 +1182,16 @@ export const scenes = [
       await item.waitFor({ timeout: 5000 });
       // 笔记装好后 2.5 秒内钉住恢复的滚动位置，等它放手。
       await page.waitForTimeout(2700);
-      await item.scrollIntoViewIfNeeded();
-      const box = await item.boundingBox();
-      await item.click({ position: { x: box.width - 6, y: box.height / 2 } });
+      // 光标真落进这一行再往下走（偶尔点下去时排版还在动，光标落到别处）。
+      const caretInItem = () =>
+        page.evaluate(() => (getSelection()?.anchorNode?.textContent ?? "").includes("太小：收敛很慢"));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await item.scrollIntoViewIfNeeded();
+        const box = await item.boundingBox();
+        await item.click({ position: { x: box.width - 6, y: box.height / 2 } });
+        await page.waitForTimeout(300);
+        if (await caretInItem()) break;
+      }
       await page.keyboard.press("Enter");
       await page.keyboard.type("/");
       await page.locator(".ca-suggest-option").first().waitFor({ timeout: 4000 });

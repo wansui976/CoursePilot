@@ -13,7 +13,7 @@ import {
 } from "./findReplace";
 
 const iconButton =
-  "ca-hit-expand flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40 aria-pressed:bg-[var(--surface-card-active)] aria-pressed:text-[var(--text-strong)]";
+  "flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40 aria-pressed:bg-[var(--surface-card-active)] aria-pressed:text-[var(--text-strong)]";
 const textButton =
   "flex h-7 flex-none items-center rounded-md px-2 text-[13px] text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40";
 

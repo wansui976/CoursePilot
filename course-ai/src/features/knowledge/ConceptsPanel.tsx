@@ -1221,7 +1221,7 @@ export function ConceptsPanel({
             type="button"
             aria-label={t("common.close")}
             onClick={() => exportToObsidian.reset()}
-            className="ca-hit-expand grid h-6 w-6 flex-none place-items-center rounded-[var(--r-xs)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
+            className="ca-hit-expand relative grid h-6 w-6 flex-none place-items-center rounded-[var(--r-xs)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>

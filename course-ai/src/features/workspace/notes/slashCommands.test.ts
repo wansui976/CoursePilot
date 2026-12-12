@@ -128,36 +128,40 @@ describe("打 $…$ 变成公式", () => {
     editor = null;
   });
 
-  async function typeIn(text: string, start = "") {
+  function typeIn(text: string, start = "") {
     editor = new Editor({
       element: document.createElement("div"),
       extensions: notesExtensions(),
       content: { type: "doc", content: [{ type: "paragraph", content: start ? [{ type: "text", text: start }] : [] }] },
     });
     editor.commands.focus("end");
-    // 逐字打：输入规则只看刚打的那个字前面的文字。
-    // 模拟输入时规则在下一拍才跑，每个字之后等一拍。
+    // 逐字打，走真打字的那条路（handleTextInput，没规则接手才插进去）：输入规则只看刚打的
+    // 那个字前面的文字。不用 insertContent 的 applyInputRules：那条模拟路径每个带输入规则的
+    // 扩展各排一个定时器，公式规则把文档缩短后，其余定时器拿着旧位置会越界。
+    const view = editor.view;
     for (const char of text) {
-      editor.commands.insertContent(char, { applyInputRules: true });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      const { from, to } = view.state.selection;
+      const insert = () => view.state.tr.insertText(char, from, to);
+      const handled = view.someProp("handleTextInput", (handle) => handle(view, from, to, char, insert));
+      if (!handled) view.dispatch(insert());
     }
     return (editor.getJSON().content?.[0]?.content ?? []) as JSONContent[];
   }
 
-  it("turns $x^2$ into an inline formula when the closing $ is typed", async () => {
-    const inline = await typeIn("面积 $\\pi r^2$ 平方");
+  it("turns $x^2$ into an inline formula when the closing $ is typed", () => {
+    const inline = typeIn("面积 $\\pi r^2$ 平方");
     expect(inline.map((node) => node.type)).toEqual(["text", "math", "text"]);
     expect(inline[1].attrs).toEqual({ latex: "\\pi r^2", display: false });
   });
 
-  it("turns a line of $$…$$ into a display formula", async () => {
-    const inline = await typeIn("$$E = mc^2$$");
+  it("turns a line of $$…$$ into a display formula", () => {
+    const inline = typeIn("$$E = mc^2$$");
     expect(inline).toEqual([{ type: "math", attrs: { latex: "E = mc^2", display: true } }]);
   });
 
-  it("leaves prices, escaped dollars and US$ alone", async () => {
+  it("leaves prices, escaped dollars and US$ alone", () => {
     for (const text of ["$5 和 $10", "\\$5\\$", "US$5US$"]) {
-      expect((await typeIn(text)).map((node) => node.type)).toEqual(["text"]);
+      expect(typeIn(text).map((node) => node.type)).toEqual(["text"]);
       editor?.destroy();
     }
     editor = null;

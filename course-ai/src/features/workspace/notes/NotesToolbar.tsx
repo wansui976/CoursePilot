@@ -468,7 +468,7 @@ function NoteSizeStepper() {
           disabled={atMin}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(stepNoteSize(size, -1))}
-          className={`ca-hit-expand ${step}`}
+          className={step}
         >
           A−
         </button>
@@ -479,7 +479,7 @@ function NoteSizeStepper() {
           title={t("notesToolbar.fontReset")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(null)}
-          className="ca-hit-expand h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+          className="h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[12px] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
         >
           {size == null ? t("notesToolbar.fontAuto") : size}
         </button>
@@ -491,7 +491,7 @@ function NoteSizeStepper() {
           disabled={atMax}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(stepNoteSize(size, 1))}
-          className={`ca-hit-expand ${step}`}
+          className={step}
         >
           A+
         </button>

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { clampLeft } from "@/lib/safeInsets";
 
 const GAP = 6;
 const MARGIN = 8;
@@ -49,7 +50,7 @@ export function SuggestionPicker({
     const viewHeight = viewport?.height ?? window.innerHeight;
     const width = box.offsetWidth;
     const height = box.offsetHeight;
-    const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - width - MARGIN));
+    const left = clampLeft(rect.left, width, MARGIN);
     const below = rect.bottom + GAP;
     const fitsBelow = below + height <= viewTop + viewHeight - MARGIN;
     const top = fitsBelow ? below : Math.max(viewTop + MARGIN, rect.top - GAP - height);
