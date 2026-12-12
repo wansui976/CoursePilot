@@ -91,7 +91,7 @@ fn fingerprint(profile: &LlmProfile) -> String {
 }
 
 fn client() -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::net_proxy::client_builder()
         .timeout(FETCH_TIMEOUT)
         .connect_timeout(Duration::from_secs(10))
         .build()

@@ -28,6 +28,9 @@ import type {
   CloudSyncProbeStatus,
   CloudSyncProbeStopResult,
   UrlImportEvent,
+  ProxyProbe,
+  ProxySettings,
+  ProxyView,
   SemanticBackend,
   SemanticStatus,
   SemanticTest,
@@ -296,6 +299,17 @@ export const clientStore = {
   /** 值为 null 表示删除该键；整批一个事务。 */
   put: (entries: [string, string | null][]): Promise<void> =>
     invoke("cmd_client_store_put", { entries }),
+};
+
+/** 设置 → 网络：代理。存了马上生效。 */
+export const network = {
+  get: (): Promise<ProxyView> => invoke("cmd_network_proxy_get"),
+  /** password：不传 = 不动已存的，空串 = 删掉。 */
+  save: (settings: ProxySettings, password?: string): Promise<ProxyView> =>
+    invoke("cmd_network_proxy_save", { settings, password: password ?? null }),
+  /** 用表单里（还没存）的设置试连境外网站、B 站和配过的大模型。 */
+  test: (settings: ProxySettings, password?: string): Promise<ProxyProbe[]> =>
+    invoke("cmd_network_proxy_test", { settings, password: password ?? null }),
 };
 
 /** 设置 → 语义检索（按意思找）。 */

@@ -113,7 +113,7 @@ struct Release {
 pub async fn cmd_check_update(app: tauri::AppHandle) -> AppResult<UpdateCheck> {
     let current = app.package_info().version.to_string();
     let failed = |error: reqwest::Error| AppError::Other(format!("check update: {error}"));
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .timeout(Duration::from_secs(15))
         .user_agent(format!("CoursePilot/{current}"))
         .build()

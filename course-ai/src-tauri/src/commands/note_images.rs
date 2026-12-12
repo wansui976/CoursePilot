@@ -209,7 +209,7 @@ pub async fn cmd_fetch_remote_image(url: String) -> AppResult<tauri::ipc::Respon
             attempt.follow()
         }
     });
-    let client = reqwest::Client::builder()
+    let client = crate::net_proxy::client_builder()
         .timeout(std::time::Duration::from_secs(20))
         .redirect(redirect)
         .user_agent("Mozilla/5.0 (CoursePilot)")

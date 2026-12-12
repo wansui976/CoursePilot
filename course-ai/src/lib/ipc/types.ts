@@ -994,3 +994,38 @@ export interface ManualImportResult {
   skipped: number;
   problems: ImportProblem[];
 }
+
+/** 设置 → 网络：代理。跟随系统 / 不用代理 / 自定义。 */
+export type ProxyMode = "system" | "direct" | "custom";
+
+export type ProxySettings = {
+  mode: ProxyMode;
+  /** 自定义代理地址（不带密码），如 http://127.0.0.1:7890。 */
+  url: string;
+  /** 自定义代理时国内站点直连。 */
+  domesticDirect: boolean;
+  /** 另外不走代理的地址，逗号或换行隔开。 */
+  bypass: string;
+};
+
+export type ProxyView = {
+  settings: ProxySettings;
+  /** 钥匙串里存着代理密码（不回读）。 */
+  hasPassword: boolean;
+  /** 「国内站点直连」包括的域名。 */
+  domestic: string[];
+};
+
+export type ProxyProbe = {
+  target: "overseas" | "bilibili" | "llm";
+  /** 大模型配置的名字（其它目标为空）。 */
+  name: string;
+  host: string;
+  /** 按设置直连，不走代理。 */
+  direct: boolean;
+  ok: boolean;
+  ms: number | null;
+  status: number | null;
+  failure: "timeout" | "proxy" | "connect" | "tls" | "other" | null;
+  detail: string | null;
+};

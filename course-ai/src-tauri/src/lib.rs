@@ -15,6 +15,7 @@ pub mod math;
 pub mod mcp_server;
 pub mod media_server;
 pub mod mobile_files;
+pub mod net_proxy;
 pub mod obsidian;
 #[cfg(test)]
 mod perf_bench;
@@ -78,6 +79,9 @@ use crate::commands::lan_share::{
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
+use crate::commands::network::{
+    cmd_network_proxy_get, cmd_network_proxy_save, cmd_network_proxy_test,
+};
 use crate::commands::note_annotations::{
     cmd_annotate_notes, cmd_erase_note_annotation, cmd_note_annotations,
 };
@@ -305,6 +309,10 @@ pub fn run() {
                     )),
                 };
                 crate::usage_log::attach_db(db.clone());
+                // 代理要在任何联网请求之前装上（同步、下载队列、模型目录都在后面起）。
+                if let Err(error) = crate::net_proxy::load(&db).await {
+                    tracing::warn!(%error, "读代理设置失败，按跟随系统处理");
+                }
                 if let Err(error) = crate::usage_log::prune(&db).await {
                     tracing::warn!(%error, "清理一年前的大模型用量记录失败");
                 }
@@ -734,6 +742,9 @@ pub fn run() {
             cmd_board_discussion,
             cmd_erase_note_annotation,
             cmd_weather_now,
+            cmd_network_proxy_get,
+            cmd_network_proxy_save,
+            cmd_network_proxy_test,
             cmd_weather_find_place,
             cmd_due_by_course,
             cmd_add_card,

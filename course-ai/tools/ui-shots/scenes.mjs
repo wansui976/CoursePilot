@@ -1510,6 +1510,24 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 网络：自定义代理（地址、存过的密码、国内站点直连、另外直连的地址），再点「试一下」看四行结果。
+    name: "settings-network",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "网络" }).first().click();
+      await page.getByRole("textbox", { name: "代理地址" }).waitFor();
+      await shot();
+      const test = page.getByRole("button", { name: "试一下" });
+      await test.scrollIntoViewIfNeeded();
+      await test.click();
+      const results = page.getByRole("list", { name: "试连结果" });
+      await results.waitFor();
+      await results.scrollIntoViewIfNeeded();
+      await shot("tested");
+    },
+  },
+  {
     // 助手记忆：设置 → 大模型 → 助手记忆，两条记忆（助手提议的、自己写的），再改其中一条。
     name: "settings-memory",
     devices: ALL,

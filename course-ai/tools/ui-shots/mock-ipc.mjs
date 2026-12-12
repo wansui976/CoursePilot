@@ -828,6 +828,23 @@ export function installMockIpc({ theme, safeArea }) {
       uploadMedia: true,
       media: { uploading: { videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
     }),
+    // 设置 → 网络：自定义代理（带用户名、存过密码），试连三处：境外走代理、B 站直连、一处代理连不上。
+    cmd_network_proxy_get: () => ({
+      settings: { mode: "custom", url: "http://me@127.0.0.1:7890", domesticDirect: true, bypass: "corp.lan" },
+      hasPassword: true,
+      domestic: ["bilibili.com", "bilivideo.com", "hdslb.com", "chaoxing.com", "deepseek.com", "aliyuncs.com"],
+    }),
+    cmd_network_proxy_save: (args) => ({
+      settings: args?.settings,
+      hasPassword: true,
+      domestic: ["bilibili.com", "bilivideo.com", "hdslb.com", "chaoxing.com", "deepseek.com", "aliyuncs.com"],
+    }),
+    cmd_network_proxy_test: () => [
+      { target: "overseas", name: "", host: "www.gstatic.com", direct: false, ok: true, ms: 231, status: 204, failure: null, detail: null },
+      { target: "bilibili", name: "", host: "api.bilibili.com", direct: true, ok: true, ms: 48, status: 200, failure: null, detail: null },
+      { target: "llm", name: "DeepSeek", host: "api.deepseek.com", direct: true, ok: true, ms: 62, status: 404, failure: null, detail: null },
+      { target: "llm", name: "Claude", host: "api.anthropic.com", direct: false, ok: false, ms: null, status: null, failure: "proxy", detail: "error sending request: proxy refused the connection" },
+    ],
     cmd_semantic_status: () => ({
       backend: "local",
       localSupported: true,

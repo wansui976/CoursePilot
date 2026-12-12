@@ -46,7 +46,14 @@ fn reject_secret_key(key: &str) -> AppResult<()> {
 ///
 /// `obsidian_config` 同理：里面的 MCP 地址一变，`secret_obsidian_token` 就会被发到
 /// 另一台主机，所以只能走 `cmd_save_obsidian_config`。
-const WRITE_PROTECTED_KEYS: &[&str] = &["llm_profiles", "llm_task_routing", "obsidian_config"];
+///
+/// `network_proxy` 也是：代理决定请求（连同 Key）先经过谁，只能走 `cmd_network_proxy_save`。
+const WRITE_PROTECTED_KEYS: &[&str] = &[
+    "llm_profiles",
+    "llm_task_routing",
+    "obsidian_config",
+    crate::net_proxy::SETTING,
+];
 
 fn reject_protected_write(key: &str) -> AppResult<()> {
     reject_secret_key(key)?;
@@ -175,6 +182,7 @@ mod tests {
         // base_url，等于给了注入脚本一条把 Key 发出去的等价路径。
         assert!(reject_protected_write("llm_profiles").is_err());
         assert!(reject_protected_write("llm_task_routing").is_err());
+        assert!(reject_protected_write("network_proxy").is_err());
         // 其他设置照常可写；读取路由仍允许（设置页与助手都要读）。
         assert!(reject_protected_write("asr_backend").is_ok());
         assert!(reject_secret_key("llm_task_routing").is_ok());

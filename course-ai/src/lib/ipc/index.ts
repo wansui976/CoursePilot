@@ -20,6 +20,7 @@ import {
   mcp,
   webdavImport,
   weather,
+  network,
 } from "./system";
 import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
@@ -37,6 +38,7 @@ export * from "./types";
 export const ipc = {
   app,
   weather,
+  network,
   sync,
   clientStore,
   semantic,

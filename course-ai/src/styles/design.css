@@ -4830,3 +4830,47 @@ button.ca-podcast-who:focus-visible {
   font-family: var(--font-mono);
   font-size: 12px;
 }
+
+/* 设置 → 网络：「试一下」的结果，每个地址一行。主机名等宽淡色；通了写耗时（界面字体 + 等宽数字），
+   不通写原因（悬停看原始报错）。走没走代理是一个中性小签。 */
+.ca-proxy-probes {
+  border-top: 1px solid var(--border-faint);
+}
+.ca-proxy-probes > li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-faint);
+  font-family: var(--font-app);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ca-proxy-host {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.ca-proxy-route {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ca-proxy-ok,
+.ca-proxy-fail {
+  flex: none;
+  min-width: 5.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ca-proxy-ok {
+  color: var(--status-ok);
+}
+.ca-proxy-fail {
+  color: var(--status-err);
+  cursor: help;
+}

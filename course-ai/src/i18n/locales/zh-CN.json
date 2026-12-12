@@ -1193,6 +1193,7 @@
       "study": "学习",
       "shortcuts": "快捷键",
       "storage": "存储",
+      "network": "网络",
       "sync": "多设备同步",
       "asr": "语音识别",
       "llm": "大模型",
@@ -1394,6 +1395,52 @@
       "cleanupConfirm": "清理不再被任何视频引用的缓存文件？超过 10 分钟的才会删除，正在导入的不会受影响。",
       "cleanupDone": "已清理 {{size}}（{{count}} 项）。",
       "usageError": "读取存储占用失败：{{error}}"
+    },
+    "network": {
+      "group": "代理",
+      "groupHint": "大模型、视频下载、B 站和其他导入来源、网盘同步、模型下载都按这里走。只存在这台设备上，不跟着多设备同步。",
+      "mode": "代理",
+      "modes": {
+        "system": "跟随系统",
+        "direct": "不用代理",
+        "custom": "自定义"
+      },
+      "modeHints": {
+        "system": "用系统设置里的代理（Clash 这类软件「设为系统代理」时就是它），也认 HTTP_PROXY 等环境变量；本机和局域网地址直连。",
+        "direct": "一律直连，系统设置里的代理也不用。",
+        "custom": "用下面填的代理；本机和局域网地址直连。"
+      },
+      "url": "代理地址",
+      "urlHint": "支持 http、https、socks5、socks5h（由代理解析域名）。Clash、v2rayN 这类软件里的端口填在这里，比如 http://127.0.0.1:7890。要登录的写成 http://用户名@地址:端口，密码填在下面一格。",
+      "password": "代理密码",
+      "passwordSaved": "已存在钥匙串里，不改就留空",
+      "passwordEmpty": "没有就不填",
+      "domestic": "国内站点直连",
+      "domesticHint": "这些地址（连子域名）不走代理：{{list}}",
+      "bypass": "另外不走代理的地址",
+      "bypassHint": "域名（连子域名）、IP 或网段，用逗号或换行隔开。",
+      "bypassPlaceholder": "例如 corp.lan, 203.0.113.0/24",
+      "save": "保存",
+      "saved": "已保存，马上生效",
+      "test": "试一下",
+      "testing": "正在试…",
+      "results": "试连结果",
+      "targets": {
+        "overseas": "境外网站",
+        "bilibili": "B 站"
+      },
+      "route": {
+        "direct": "直连",
+        "proxy": "经代理"
+      },
+      "ms": "{{ms}} ms",
+      "failure": {
+        "timeout": "超时",
+        "proxy": "代理连不上",
+        "connect": "连不上",
+        "tls": "证书不对",
+        "other": "出错了"
+      }
     },
     "asr": {
       "engineTitle": "识别引擎",

@@ -152,7 +152,7 @@ pub fn parse_geocode(body: &str) -> AppResult<Vec<Place>> {
 }
 
 fn client() -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::net_proxy::client_builder()
         .timeout(Duration::from_secs(10))
         .user_agent("CoursePilot")
         .build()

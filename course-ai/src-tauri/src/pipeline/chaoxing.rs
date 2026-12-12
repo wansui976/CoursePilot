@@ -116,7 +116,7 @@ fn cookie_value<'a>(cookies: &'a str, name: &str) -> Option<&'a str> {
 // 请求
 
 fn client() -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::net_proxy::client_builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(30))
         .build()
@@ -908,7 +908,7 @@ pub async fn download(
     let started_at = downloaded;
     let mut last_report = Instant::now() - Duration::from_secs(1);
     let mut fruitless = 0u32;
-    let http = reqwest::Client::builder()
+    let http = crate::net_proxy::client_builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(20))
         .build()

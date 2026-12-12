@@ -396,7 +396,7 @@ pub(crate) const DOWNLOAD_STALL_TIMEOUT: std::time::Duration = std::time::Durati
 /// 模型下载用的客户端：连接 15 秒连不上算失败；连上以后 `stall` 内一个字节都没收到也算失败。
 /// 不设总超时——几百 MB 的模型在慢网络上下半小时是正常的。
 pub(crate) fn download_client(stall: std::time::Duration) -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::net_proxy::client_builder()
         .user_agent(DOWNLOAD_USER_AGENT)
         .connect_timeout(std::time::Duration::from_secs(15))
         .read_timeout(stall)

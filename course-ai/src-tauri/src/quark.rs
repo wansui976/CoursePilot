@@ -103,7 +103,7 @@ impl Client {
         if cookie.is_empty() {
             return Err(AppError::Config("要先填夸克网盘的 Cookie".into()));
         }
-        let http = reqwest::Client::builder()
+        let http = crate::net_proxy::client_builder()
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(60))
             .build()

@@ -893,8 +893,10 @@ pub fn pinned_client(cert_sha256: &str) -> AppResult<reqwest::Client> {
             provider,
         }))
         .with_no_client_auth();
+    // 只连同一网络里的设备：一律直连，不经设置里的代理（系统代理未必放过局域网地址）。
     reqwest::Client::builder()
         .use_preconfigured_tls(config)
+        .no_proxy()
         .connect_timeout(PROBE_TIMEOUT)
         .build()
         .map_err(|error| AppError::Other(error.to_string()))

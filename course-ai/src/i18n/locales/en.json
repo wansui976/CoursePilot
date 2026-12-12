@@ -1212,6 +1212,7 @@
       "study": "Study",
       "shortcuts": "Shortcuts",
       "storage": "Storage",
+      "network": "Network",
       "sync": "Sync",
       "asr": "Speech Recognition",
       "llm": "LLM",
@@ -1413,6 +1414,52 @@
       "cleanupConfirm": "Remove cache files that no video references anymore? Only files older than 10 minutes are removed; imports in progress are not affected.",
       "cleanupDone": "Cleaned up {{size}} ({{count}} items).",
       "usageError": "Failed to read storage usage: {{error}}"
+    },
+    "network": {
+      "group": "Proxy",
+      "groupHint": "AI models, video downloads, Bilibili and other import sources, cloud sync and model downloads all follow this setting. It stays on this device and is not synced.",
+      "mode": "Proxy",
+      "modes": {
+        "system": "System",
+        "direct": "None",
+        "custom": "Custom"
+      },
+      "modeHints": {
+        "system": "Uses the proxy in system settings (what Clash and similar apps set with \"system proxy\") and HTTP_PROXY-style environment variables. Local and LAN addresses connect directly.",
+        "direct": "Always connect directly, ignoring any system proxy.",
+        "custom": "Uses the proxy below. Local and LAN addresses connect directly."
+      },
+      "url": "Proxy address",
+      "urlHint": "http, https, socks5 or socks5h (the proxy resolves host names). Put the port from Clash, v2rayN and similar apps here, e.g. http://127.0.0.1:7890. If the proxy needs a login, write http://user@host:port and enter the password below.",
+      "password": "Proxy password",
+      "passwordSaved": "Saved in the keychain. Leave empty to keep it",
+      "passwordEmpty": "Leave empty if there is none",
+      "domestic": "Connect directly to sites in China",
+      "domesticHint": "These addresses (and their subdomains) skip the proxy: {{list}}",
+      "bypass": "Other addresses that skip the proxy",
+      "bypassHint": "Domains (including subdomains), IPs or networks, separated by commas or new lines.",
+      "bypassPlaceholder": "e.g. corp.lan, 203.0.113.0/24",
+      "save": "Save",
+      "saved": "Saved and in effect",
+      "test": "Test",
+      "testing": "Testing…",
+      "results": "Test results",
+      "targets": {
+        "overseas": "Sites outside China",
+        "bilibili": "Bilibili"
+      },
+      "route": {
+        "direct": "Direct",
+        "proxy": "Via proxy"
+      },
+      "ms": "{{ms}} ms",
+      "failure": {
+        "timeout": "Timed out",
+        "proxy": "Proxy unreachable",
+        "connect": "Can't connect",
+        "tls": "Certificate problem",
+        "other": "Failed"
+      }
     },
     "asr": {
       "engineTitle": "Recognition Engine",

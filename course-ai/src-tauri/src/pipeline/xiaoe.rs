@@ -583,7 +583,7 @@ fn build_client(url: &str, headers: Option<&RequestHeaders>) -> AppResult<Client
                 .map_err(|_| AppError::Pipeline("Referer 里有不合法的字符。".into()))?,
         );
     }
-    Client::builder()
+    crate::net_proxy::client_builder()
         .default_headers(map)
         .timeout(REQUEST_TIMEOUT)
         .connect_timeout(Duration::from_secs(15))

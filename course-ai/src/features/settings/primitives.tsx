@@ -285,3 +285,39 @@ export function SavedBadge({ text, isError = false }: { text: string; isError?: 
     </span>
   );
 }
+
+/** 几档互斥选项的分段按钮（阅读字号、界面密度、代理方式）。 */
+export function Segmented<K extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-md border border-[var(--border-subtle)] p-0.5">
+      {options.map((option) => {
+        const selected = value === option.key;
+        return (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(option.key)}
+            className={`ca-touch-44 rounded-[5px] px-3 py-1 text-xs transition-colors ${
+              selected
+                ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -342,7 +342,7 @@ async fn http_get_bytes(
     cookies: Option<&str>,
 ) -> AppResult<(reqwest::StatusCode, Vec<u8>)> {
     crate::pipeline::request_pacing::pace_url(url).await;
-    let client = reqwest::Client::new();
+    let client = crate::net_proxy::client();
     let mut req = client
         .get(url)
         .header("User-Agent", BROWSER_USER_AGENT)
