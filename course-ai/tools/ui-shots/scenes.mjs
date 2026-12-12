@@ -1082,6 +1082,54 @@ export const scenes = [
     },
   },
   {
+    // 示意图块：助手回答里五种图各一张（流程带回线、对比、时间线、层级、几方来回）；笔记里存进来的那张，再点进去露出源码。
+    name: "assistant-diagram",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
+        if (await sidebarShell(page)) {
+          await page.getByRole("button", { name: "切换 AI 助手" }).click();
+        } else {
+          await page.getByRole("button", { name: "打开 AI 助手" }).click();
+        }
+      }
+      const asks = [
+        ["流程", "flow", "画一下训练的流程"],
+        ["对比", "compare", "对比一下三种梯度下降"],
+        ["顺序", "timeline", "这一讲按什么顺序讲的"],
+        ["分类", "tree", "优化方法怎么分类"],
+        ["来回", "sequence", "数据、模型、优化器怎么来回"],
+      ];
+      for (const [, kind, question] of asks) {
+        await page.getByLabel("对 AI 助手说").fill(question);
+        await page.getByLabel("发送").click();
+        const figure = page.locator(`.ca-diagram[data-kind="${kind}"]`).last();
+        await figure.waitFor({ timeout: 4000 });
+        await page.waitForTimeout(300);
+        await figure.scrollIntoViewIfNeeded();
+        await shot(kind);
+      }
+      // 助手开着会被记住，手机上重新载入后抽屉挡住课程按钮：载入前把「开着」的记录清掉。
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-note-diagram", "1");
+        localStorage.setItem("assistant_open", "0");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const note = page.locator(".ca-note-diagram").first();
+      await note.waitFor({ timeout: 5000 });
+      await note.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await shot("note");
+      await note.locator(".ca-note-diagram-preview").click();
+      await page.waitForTimeout(300);
+      await note.scrollIntoViewIfNeeded();
+      await shot("note-editing");
+    },
+  },
+  {
     // 助手技能：空状态露出技能、「/」菜单、挂在输入框上的技能、按技能回答；设置里的技能列表。
     name: "assistant-skills",
     devices: ALL,

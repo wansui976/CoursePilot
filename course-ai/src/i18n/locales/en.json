@@ -3835,5 +3835,17 @@
     "jumpTo": "Watch the source at {{time}}",
     "historyTitle": "Past scores",
     "historyCorrect": "{{correct}}/{{total}} right"
+  },
+  "diagram": {
+    "kind": {
+      "flow": "Flowchart",
+      "timeline": "Timeline",
+      "tree": "Hierarchy",
+      "compare": "Comparison",
+      "sequence": "Exchange diagram"
+    },
+    "drawing": "Drawing a diagram…",
+    "invalid": "This diagram isn't in a shape we can draw, so here's the source.",
+    "editHint": "Click the diagram to edit its source"
   }
 }

@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { ScratchPaper } from "@/ui/ScratchPaper";
+import { DiagramFence } from "@/ui/DiagramFence";
 import { CodeBlock } from "@/ui/CodeBlock";
 import { MathText } from "@/ui/MathText";
 import i18n from "@/i18n";
@@ -170,7 +171,7 @@ type Block =
   | { kind: "ul"; items: string[] }
   | { kind: "ol"; items: string[] }
   | { kind: "quote"; text: string }
-  | { kind: "code"; lang: string; text: string }
+  | { kind: "code"; lang: string; text: string; open?: boolean }
   | { kind: "table"; header: string[]; rows: string[][] };
 
 type HeadingElement = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
@@ -258,7 +259,7 @@ function parseBlocks(md: string): Block[] {
     }
   }
   flushPara();
-  if (code) blocks.push({ kind: "code", lang: code.lang, text: code.lines.join("\n") });
+  if (code) blocks.push({ kind: "code", lang: code.lang, text: code.lines.join("\n"), open: true });
   return blocks;
 }
 
@@ -303,6 +304,18 @@ export function renderMarkdown(
       return (
         <Fragment key={key}>
           <ScratchPaper body={block.text} renderLine={(text, k) => inlineRich(text, onSeek, `${key}-${k}`)} />
+          {tail}
+        </Fragment>
+      );
+    }
+    if (block.kind === "code" && block.lang === "diagram") {
+      return (
+        <Fragment key={key}>
+          <DiagramFence
+            body={block.text}
+            open={block.open}
+            renderText={(text, k) => inlineRich(text, onSeek, `${key}-${k}`)}
+          />
           {tail}
         </Fragment>
       );

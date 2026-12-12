@@ -137,6 +137,20 @@
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+/* 示意图块：平时只见图，光标进来（或画不出来）才露出 JSON 源码。点图把光标放进源码。 */
+.tiptap-notes .ca-note-diagram:not([data-editing]):not([data-invalid]) > pre {
+  display: none;
+}
+.tiptap-notes .ca-note-diagram-preview {
+  font-size: 1rem;
+}
+.tiptap[contenteditable="true"] .ca-note-diagram-preview {
+  cursor: text;
+}
+.tiptap-notes .ca-note-diagram[data-editing] > pre {
+  margin-top: -4px;
+}
+
 .tiptap-notes hr {
   margin: 1.4em 0;
   border: 0;

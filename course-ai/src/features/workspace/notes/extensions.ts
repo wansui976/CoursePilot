@@ -8,6 +8,7 @@ import { TableCell } from "@tiptap/extension-table-cell";
 import { TimestampNode } from "./timestampNode";
 import { MathNode } from "./mathNode";
 import { NoteImage } from "./noteImage";
+import { NoteCodeBlock } from "./diagramCodeBlock";
 
 /**
  * 笔记编辑器与历史预览共用的一套节点：两边一致，预览才能和编辑器里看到的一样。
@@ -18,6 +19,8 @@ import { NoteImage } from "./noteImage";
 export function notesExtensions(): Extensions {
   return [
     StarterKit.configure({
+      // 代码块换成认得示意图的那个（NoteCodeBlock）。
+      codeBlock: false,
       // 拖放落点：强调色细线，不用默认的黑线。
       dropcursor: { color: "var(--accent)", width: 2 },
       link: {
@@ -28,6 +31,7 @@ export function notesExtensions(): Extensions {
         HTMLAttributes: { target: null, rel: "noopener noreferrer nofollow" },
       },
     }),
+    NoteCodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
     TimestampNode,

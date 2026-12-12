@@ -3789,5 +3789,17 @@
     "jumpTo": "回看原片 {{time}}",
     "historyTitle": "历次成绩",
     "historyCorrect": "答对 {{correct}}/{{total}}"
+  },
+  "diagram": {
+    "kind": {
+      "flow": "流程图",
+      "timeline": "时间线",
+      "tree": "层级图",
+      "compare": "对比表",
+      "sequence": "来回图"
+    },
+    "drawing": "正在画示意图…",
+    "invalid": "这段示意图的格式不对，按原文显示。",
+    "editHint": "点图改源码"
   }
 }

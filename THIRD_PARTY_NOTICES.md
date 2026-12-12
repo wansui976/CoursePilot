@@ -77,3 +77,4 @@ These open-source projects shaped how some features work. Course AI took only th
 | [LogiNote](https://github.com/GlimmerElve/LogiNote-Chinese-version-) | MIT | A right answer you guessed does not count as mastered: send it back for review | `commands/quiz_answers.rs` |
 | [unyra](https://github.com/maplexrain/unyra) | MIT | An exam window: a timed paper with no feedback until you hand it in | `commands/mock_exam.rs`, `study/MockExam.tsx` |
 | [Study-Mate](https://github.com/Miaotofu01/Study-Mate) | MIT | Lay out a learning route before teaching: an order to learn things in | `pipeline/concept_route.rs`, `knowledge/ConceptsPanel.tsx` |
+| [archify](https://github.com/tt-a1i/archify) | Apache-2.0 | Have the model describe a diagram as structured data that is validated and then drawn in code, instead of asking it for raw SVG | `lib/diagram.ts`, `ui/DiagramBlock.tsx` |

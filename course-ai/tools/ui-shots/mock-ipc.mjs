@@ -453,7 +453,18 @@ export function installMockIpc({ theme, safeArea }) {
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
       const wantsSteps = query.includes("推导");
-      const answer = skill
+      // 示意图：问「流程 / 对比 / 顺序 / 分类 / 来回」各画一种。
+      const diagramAnswers = {
+        流程: "一轮训练就是前向、反向、更新三步，没收敛就回到前向再来一遍 [02:15]。\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```\n\n学习率决定每次更新迈多大一步 [06:30]。",
+        对比: "三种只差在每一步用多少样本算梯度 [12:00]。\n\n```diagram\n{\"kind\": \"compare\", \"title\": \"三种梯度下降\", \"columns\": [\"批量\", \"随机\", \"小批量\"], \"rows\": [{\"label\": \"每步用的样本\", \"cells\": [\"全部\", \"一个\", \"几十到几百个\"]}, {\"label\": \"每步的开销\", \"cells\": [\"大\", \"很小\", \"适中\"]}, {\"label\": \"损失曲线\", \"cells\": [\"平滑\", \"抖得厉害\", \"略有抖动\"]}]}\n```\n\n实践里几乎都用小批量。",
+        顺序: "这一讲按这个顺序展开：\n\n```diagram\n{\"kind\": \"timeline\", \"title\": \"这一讲的顺序\", \"items\": [{\"when\": \"02:15\", \"label\": \"核心思想\", \"note\": \"沿负梯度方向一步步走\"}, {\"when\": \"06:30\", \"label\": \"学习率太大\", \"note\": \"在谷底两侧来回震荡\"}, {\"when\": \"09:45\", \"label\": \"学习率衰减\"}, {\"when\": \"12:00\", \"label\": \"三种变体\"}]}\n```",
+        分类: "课上提到的优化方法可以这样归类：\n\n```diagram\n{\"kind\": \"tree\", \"title\": \"优化方法\", \"root\": {\"label\": \"优化方法\", \"children\": [{\"label\": \"一阶方法\", \"children\": [{\"label\": \"梯度下降\", \"children\": [{\"label\": \"批量\"}, {\"label\": \"随机\"}, {\"label\": \"小批量\"}]}, {\"label\": \"动量法\"}]}, {\"label\": \"自适应学习率\", \"children\": [{\"label\": \"AdaGrad\"}, {\"label\": \"Adam\"}]}]}}\n```",
+        来回: "一次更新里三方是这样来回的：\n\n```diagram\n{\"kind\": \"sequence\", \"title\": \"一次参数更新\", \"actors\": [\"数据\", \"模型\", \"优化器\"], \"steps\": [{\"from\": \"数据\", \"to\": \"模型\", \"label\": \"送进一批样本\"}, {\"from\": \"模型\", \"to\": \"模型\", \"label\": \"算损失\"}, {\"from\": \"模型\", \"to\": \"优化器\", \"label\": \"交出梯度\"}, {\"from\": \"优化器\", \"to\": \"模型\", \"label\": \"按学习率改参数\"}]}\n```",
+      };
+      const diagramKey = Object.keys(diagramAnswers).find((key) => query.includes(key));
+      const answer = diagramKey
+        ? diagramAnswers[diagramKey]
+        : skill
         ? "先打个比方：你蒙着眼下山，只能用脚探一探哪边更陡，然后朝那边迈一小步——这就是**梯度下降**。[03:00]\n\n准确地说：每一步把参数往负梯度方向挪一点，挪多远由学习率决定。\n\n最容易误解的一点：梯度指向的是**上坡**最陡的方向，所以要取负号往下走。"
         : guided
         ? query.includes("远")
@@ -985,7 +996,13 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_chapters: () => chapters,
     cmd_get_summary: () => summary,
     // __shot-long-notes：把笔记重复十遍，看分页记号。
-    cmd_get_notes: () => (localStorage.getItem("__shot-long-notes") === "1" ? longNotes : notes),
+    // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
+    cmd_get_notes: () =>
+      localStorage.getItem("__shot-long-notes") === "1"
+        ? longNotes
+        : localStorage.getItem("__shot-note-diagram") === "1"
+          ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
+          : notes,
     cmd_list_note_versions: () => [
       { id: "h:3", source: "history", edited_at: now - 25 * 60_000, captured_at: now - 20 * 60_000, content: notes.replace("> 一句话", "> 草稿：一句话") },
       { id: "h:2", source: "history", edited_at: now - 3 * 3_600_000, captured_at: now - 2 * 3_600_000, content: "# 梯度下降笔记\n\n## 核心思想\n\n沿负梯度方向迭代更新参数。[00:15]" },

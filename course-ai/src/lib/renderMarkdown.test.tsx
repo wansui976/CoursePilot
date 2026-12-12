@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "@/i18n";
 import { renderInlineMarkdown, renderMarkdown } from "./renderMarkdown";
 
@@ -23,6 +23,62 @@ describe("renderMarkdown", () => {
     expect(container.querySelector("h1")).toBeNull();
     expect(screen.queryByRole("button", { name: /12:34/ })).toBeNull();
     expect(screen.getByText("之后")).toBeInTheDocument();
+  });
+
+  it("draws a ```diagram block, holds a placeholder while it streams, and falls back to the source when invalid", () => {
+    const body = JSON.stringify({
+      kind: "flow",
+      title: "梯度下降",
+      nodes: [
+        { id: "a", label: "算梯度" },
+        { id: "b", label: "更新参数" },
+      ],
+      edges: [{ from: "a", to: "b", label: "乘学习率" }],
+    });
+    const { container, unmount } = renderMd(`步骤如下：\n\n\`\`\`diagram\n${body}\n\`\`\`\n\n就这样。`);
+    const figure = screen.getByRole("figure", { name: "梯度下降" });
+    expect(figure).toHaveAttribute("data-kind", "flow");
+    expect(screen.getByRole("img")).toHaveAccessibleName("算梯度 → 更新参数（乘学习率）");
+    expect(container.querySelector("pre")).toBeNull();
+    expect(screen.getByText("就这样。")).toBeInTheDocument();
+    unmount();
+
+    renderMd('```diagram\n{"kind":"flow","nodes":[{"id":"a"');
+    expect(screen.getByRole("status")).toHaveTextContent("正在画示意图…");
+    expect(document.querySelector("pre")).toBeNull();
+    screen.getByRole("status").remove();
+
+    const broken = renderMd('```diagram\n{"kind":"pie"}\n```');
+    expect(broken.container.querySelector("pre > code")?.textContent).toBe('{"kind":"pie"}');
+    expect(screen.getByText("这段示意图的格式不对，按原文显示。")).toBeInTheDocument();
+  });
+
+  it("lays out timelines, trees and comparisons as lists and tables", () => {
+    const onSeek = vi.fn();
+    const fence = (value: object) => `\`\`\`diagram\n${JSON.stringify(value)}\n\`\`\``;
+    renderMd(
+      [
+        fence({ kind: "timeline", items: [{ when: "[02:15]", label: "MP 神经元" }, { when: "1958", label: "感知机", note: "能学的**线性**分类器" }] }),
+        fence({ kind: "tree", root: { label: "机器学习", children: [{ label: "监督学习" }, { label: "无监督学习" }] } }),
+        fence({ kind: "compare", columns: ["BGD", "SGD"], rows: [{ label: "每步样本", cells: ["全部", "一个"] }] }),
+      ].join("\n\n"),
+      onSeek,
+    );
+    const timeline = screen.getByRole("figure", { name: "时间线" });
+    expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(timeline).getByText("线性").tagName).toBe("STRONG");
+    // 课上的时间点在时间线里照样是可点的跳转。
+    fireEvent.click(within(timeline).getByRole("button", { name: /02:15/ }));
+    expect(onSeek).toHaveBeenCalledWith(135_000);
+    const tree = screen.getByRole("figure", { name: "层级图" });
+    expect(within(tree).getAllByRole("listitem").map((item) => item.firstChild?.textContent)).toEqual([
+      "机器学习",
+      "监督学习",
+      "无监督学习",
+    ]);
+    const table = within(screen.getByRole("figure", { name: "对比表" })).getByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "SGD" })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: "每步样本" })).toBeInTheDocument();
   });
 
   it("shows an unclosed fence as code while it is still streaming", () => {

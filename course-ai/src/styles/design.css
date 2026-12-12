@@ -3473,6 +3473,292 @@ button[data-tour="assistant"][data-tucked] {
   }
 }
 
+/* ===================== 示意图块 ===================== */
+
+/* 助手回答、笔记里的 ```diagram：发丝线卡片、中性墨色，不用主题色和荧光黄，也不加板书质感。
+   流程、几方来回是 SVG 元素（颜色走类名，SVG 属性里写 var() 不生效）；时间线、层级、对比是 HTML。 */
+.ca-diagram {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+  font-family: var(--font-reading);
+  font-size: calc(14px * var(--reading-scale, 1));
+  line-height: 1.55;
+  color: var(--text-normal);
+}
+
+.ca-diagram-title {
+  margin-bottom: 10px;
+  font-family: var(--font-display);
+  font-size: calc(14px * var(--reading-scale, 1));
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-pending {
+  font-family: var(--font-app);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ca-diagram-invalid {
+  margin: -6px 0 12px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ca-diagram-scroll {
+  overflow-x: auto;
+}
+
+.ca-diagram-svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font-reading);
+}
+
+.ca-diagram-node {
+  fill: var(--surface-rail);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.ca-diagram-node-text {
+  fill: var(--text-strong);
+  font-size: 13px;
+}
+
+.ca-diagram-edge {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.25;
+}
+
+.ca-diagram-edge[data-back] {
+  stroke-dasharray: 4 3;
+}
+
+.ca-diagram-arrowhead {
+  fill: var(--text-faint);
+}
+
+.ca-diagram-edge-label-bg {
+  fill: var(--surface-card);
+}
+
+.ca-diagram-edge-label {
+  fill: var(--text-muted);
+  font-family: var(--font-app);
+  font-size: 11px;
+}
+
+.ca-diagram-lifeline {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 4;
+}
+
+.ca-diagram-step-text {
+  fill: var(--text-normal);
+  font-size: 12px;
+}
+
+/* 时间线：竖线串起空心圆点，左边一列写时间（有才排）。 */
+.ca-diagram-timeline {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-diagram-timeline[data-when] {
+  grid-template-columns: max-content 14px minmax(0, 1fr);
+}
+
+.ca-diagram-timeline-item {
+  display: contents;
+}
+
+.ca-diagram-when {
+  max-width: 7em;
+  padding-bottom: 12px;
+  font-family: var(--font-app);
+  font-size: 12px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+
+.ca-diagram-dot {
+  position: relative;
+}
+
+.ca-diagram-dot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6.5px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.ca-diagram-timeline-item:first-child .ca-diagram-dot::before {
+  top: 11px;
+}
+
+.ca-diagram-timeline-item:last-child .ca-diagram-dot::before {
+  bottom: auto;
+  height: 11px;
+}
+
+.ca-diagram-timeline-item:only-child .ca-diagram-dot::before {
+  display: none;
+}
+
+.ca-diagram-dot::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 3px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+  background: var(--surface-card);
+}
+
+.ca-diagram-timeline-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.ca-diagram-timeline-item:last-child .ca-diagram-timeline-body,
+.ca-diagram-timeline-item:last-child .ca-diagram-when {
+  padding-bottom: 0;
+}
+
+.ca-diagram-timeline-label {
+  line-height: 22px;
+  color: var(--text-strong);
+}
+
+.ca-diagram-timeline-note {
+  font-size: 0.93em;
+  color: var(--text-muted);
+}
+
+/* 层级：缩进的大纲，发丝线连到每个子项。 */
+.ca-diagram-tree,
+.ca-diagram-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-diagram-tree ul {
+  padding-left: 8px;
+}
+
+.ca-diagram-tree li {
+  position: relative;
+}
+
+.ca-diagram-tree ul > li {
+  padding-left: 16px;
+}
+
+.ca-diagram-tree ul > li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid var(--border-strong);
+}
+
+.ca-diagram-tree ul > li:last-child::before {
+  bottom: auto;
+  height: 12px;
+}
+
+.ca-diagram-tree ul > li::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 11px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.ca-diagram-tree-label {
+  display: inline-block;
+  line-height: 24px;
+}
+
+.ca-diagram-tree > li > .ca-diagram-tree-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-tree > li > ul > li > .ca-diagram-tree-label {
+  color: var(--text-strong);
+}
+
+/* 对比：左列是比的方面，上面一行是比的几样。 */
+.ca-diagram-compare {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-diagram-compare th,
+.ca-diagram-compare td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ca-diagram-compare thead th {
+  border-bottom-color: var(--border-subtle);
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-compare thead td {
+  border-bottom-color: var(--border-subtle);
+}
+
+.ca-diagram-compare tbody th {
+  min-width: 4em;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.ca-diagram-compare tbody td {
+  min-width: 6em;
+}
+
+.ca-diagram-compare tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ca-diagram-compare :is(th, td):first-child {
+  padding-left: 0;
+}
+
 /* ===================== 复习：批改 ===================== */
 
 /* 评完分先批改再甩走：「困难 / 良好 / 容易」在卡片右上角盖一个章，往下一砸、微斜；

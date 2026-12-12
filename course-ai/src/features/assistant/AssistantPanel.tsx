@@ -919,7 +919,7 @@ export function AssistantPanel({
       return;
     }
     try {
-      await notesCoordinator.appendAnswer(videoId, visibleAnswer(turn));
+      await notesCoordinator.appendAnswer(videoId, visibleAnswer(turn, { keepDiagrams: true }));
       void queryClient.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
       setSavedToNotesTurnId(turn.id);
       if (saveToNotesTimerRef.current != null) window.clearTimeout(saveToNotesTimerRef.current);
