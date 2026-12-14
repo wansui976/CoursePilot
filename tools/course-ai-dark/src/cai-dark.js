@@ -111,11 +111,15 @@
    * appearance        在应用的「设置 → 外观」里注入「视频暗色」分组（模式选择的唯一入口）。
    * ============================================================ */
   var CONFIG = {
-    version: "1.2.2",
+    version: "1.3.0",
 
     filterId: "cai-paper-dark-v4",
     selector: "video, video[data-theme-heavy], .ca-mini-player video",
     filterHeavyContainers: false,
+    // v1.3.0：paper 模式优先用 WebGL 单 pass 覆盖层（SVG 滤镜的 29 个原语在
+    // WebView2/Chromium 上每帧要多 pass 合成，GPU 占用 ~15%、频率顶满 2580MHz）。
+    // 建不了 WebGL / 跨域污染 / 带原生 controls 的视频退回 SVG 滤镜。
+    paperWebgl: true,
 
     modes: ["paper", "invert", "off"],
     defaultMode: "paper",
@@ -319,6 +323,9 @@
   };
 
   var entries = new Map();
+  var overlays = new Map();       // ⑤b WebGL 覆盖层：video → controller
+  var overlayBlocked = new Set(); // 覆盖层不可用（无 WebGL / 跨域污染 / 带 controls）⇒ 留 SVG 滤镜
+  var overlaySupport = null;      // 懒探测：null 未试 / true 可用 / false 不可用
   var svgRoot = null;
   var toastEl = null;
   var toastHideTimer = 0;
@@ -693,6 +700,477 @@
   }
 
   /* ============================================================
+   * ⑤b WebGL 单 pass 覆盖层（v1.3.0）
+   * ------------------------------------------------------------
+   * 原来的 29 原语 SVG 滤镜在 WebView2（Chromium）上每帧要走多次全屏离屏
+   * pass：真机实测 video 挂 paper 滤镜时 GPU 进程占用 ~15%（基线 3.5%）、
+   * 频率顶满 2580MHz。改成一张盖在 video 上的 canvas，一次 fragment shader
+   * 算出同样的结果，只有 1 个 pass。
+   *
+   * 数学逐条照 FILTER 生成的那 29 个原语翻译：
+   *   luma / chroma / highlight / neutral → paperPixels
+   *   blur(paperPixels, σ=.034/.060) → smoothstep(.40,.51) → paper
+   *   midtones / color → photoPixels → blur(σ=.014/.025) → smoothstep(.50,.68) → photo
+   *   photoDetail = photo*(1-paperPixels)；protectedPhoto = .32photo + .68photoDetail
+   *   normalChange = paper*(1-protectedPhoto)
+   *   edgePaper = smoothstep(blur(paperPixels), .055,.24)；lightEdges = edgePaper*paperPixels
+   *   change = lightEdges + normalChange*(1-lightEdges)
+   *   tone(c) = clamp(.76c - 1.54*luma(c) + ink)；out = mix(src, tone, change)
+   * 高斯模糊用 3 点 Gauss-Hermite 可分离核（节点 0 与 ±1.5811σ，权重 .6/.2）
+   * 展成 3×3；边界按 coverage 归一化，对齐 SVG 的未预乘 RGB 归一化。
+   *
+   * 退路：建不了 WebGL、texImage2D 抛异常（跨域污染）、context lost、
+   * 视频带原生 controls（覆盖层会盖住控制条）⇒ 加进 overlayBlocked，
+   * 照旧走 SVG 滤镜（applyEffect）。
+   * ============================================================ */
+  var OVERLAY_VERTEX = [
+    "attribute vec2 aPos;",
+    "varying vec2 vUv;",
+    "void main() {",
+    "  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);",
+    "  gl_Position = vec4(aPos, 0.0, 1.0);",
+    "}"
+  ].join("\n");
+
+  var OVERLAY_FRAGMENT = [
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH",
+    "precision highp float;",
+    "#else",
+    "precision mediump float;",
+    "#endif",
+    "varying vec2 vUv;",
+    "uniform sampler2D uTex;",
+    "const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);",
+    "const vec3 INK = vec3(0.89, 0.91, 0.935);",
+    "float lumaOf(vec3 c) { return dot(c, LUMA); }",
+    "float chromaOf(vec3 c) { return 0.5 * (abs(c.r - c.g) + abs(c.g - c.b) + abs(c.b - c.r)); }",
+    "float paperPixel(vec3 c) {",
+    "  float l = lumaOf(c);",
+    "  float hl = smoothstep(0.83, 0.96, l);",
+    "  float ch = chromaOf(c);",
+    "  return hl * (1.0 - smoothstep(0.045, 0.17, ch));",
+    "}",
+    "float photoPixel(vec3 c) {",
+    "  float l = lumaOf(c);",
+    "  float ch = chromaOf(c);",
+    "  float mid = smoothstep(0.10, 0.25, l) * (1.0 - smoothstep(0.76, 0.90, l));",
+    "  float col = smoothstep(0.075, 0.22, ch);",
+    "  return col + mid - col * mid;",
+    "}",
+    "bool inFrame(vec2 p) { return p.x >= 0.0 && p.x <= 1.0 && p.y >= 0.0 && p.y <= 1.0; }",
+    "float samplePaper(vec2 p) {",
+    "  if (!inFrame(p)) return 0.0;",
+    "  return paperPixel(texture2D(uTex, vec2(clamp(p.x, 0.0, 1.0), clamp(p.y, 0.0, 1.0))).rgb);",
+    "}",
+    "float samplePhoto(vec2 p) {",
+    "  if (!inFrame(p)) return 0.0;",
+    "  return photoPixel(texture2D(uTex, vec2(clamp(p.x, 0.0, 1.0), clamp(p.y, 0.0, 1.0))).rgb);",
+    "}",
+    "float covAt(vec2 p) { return inFrame(p) ? 1.0 : 0.0; }",
+    "float blurPaper(vec2 uv) {",
+    "  vec2 dx = vec2(0.0538, 0.0);",
+    "  vec2 dy = vec2(0.0, 0.0949);",
+    "  float s = 0.36 * samplePaper(uv)",
+    "    + 0.12 * (samplePaper(uv + dx) + samplePaper(uv - dx) + samplePaper(uv + dy) + samplePaper(uv - dy))",
+    "    + 0.04 * (samplePaper(uv + dx + dy) + samplePaper(uv + dx - dy) + samplePaper(uv - dx + dy) + samplePaper(uv - dx - dy));",
+    "  float c = 0.36 * covAt(uv)",
+    "    + 0.12 * (covAt(uv + dx) + covAt(uv - dx) + covAt(uv + dy) + covAt(uv - dy))",
+    "    + 0.04 * (covAt(uv + dx + dy) + covAt(uv + dx - dy) + covAt(uv - dx + dy) + covAt(uv - dx - dy));",
+    "  return s / max(c, 0.0001);",
+    "}",
+    "float blurPhoto(vec2 uv) {",
+    "  vec2 dx = vec2(0.0221, 0.0);",
+    "  vec2 dy = vec2(0.0, 0.0395);",
+    "  float s = 0.36 * samplePhoto(uv)",
+    "    + 0.12 * (samplePhoto(uv + dx) + samplePhoto(uv - dx) + samplePhoto(uv + dy) + samplePhoto(uv - dy))",
+    "    + 0.04 * (samplePhoto(uv + dx + dy) + samplePhoto(uv + dx - dy) + samplePhoto(uv - dx + dy) + samplePhoto(uv - dx - dy));",
+    "  float c = 0.36 * covAt(uv)",
+    "    + 0.12 * (covAt(uv + dx) + covAt(uv - dx) + covAt(uv + dy) + covAt(uv - dy))",
+    "    + 0.04 * (covAt(uv + dx + dy) + covAt(uv + dx - dy) + covAt(uv - dx + dy) + covAt(uv - dx - dy));",
+    "  return s / max(c, 0.0001);",
+    "}",
+    "void main() {",
+    "  vec3 src = texture2D(uTex, vec2(clamp(vUv.x, 0.0, 1.0), clamp(vUv.y, 0.0, 1.0))).rgb;",
+    "  float l = lumaOf(src);",
+    "  float pp = paperPixel(src);",
+    "  float paperDensity = blurPaper(vUv);",
+    "  float paperMask = smoothstep(0.40, 0.51, paperDensity);",
+    "  float photo = smoothstep(0.50, 0.68, blurPhoto(vUv));",
+    "  float photoDetail = photo * (1.0 - pp);",
+    "  float protectedPhoto = 0.32 * photo + 0.68 * photoDetail;",
+    "  float normalChange = paperMask * (1.0 - protectedPhoto);",
+    "  float edgePaper = smoothstep(0.055, 0.24, paperDensity);",
+    "  float lightEdges = edgePaper * pp;",
+    "  float change = lightEdges + normalChange * (1.0 - lightEdges);",
+    "  vec3 dark = clamp(0.76 * src + (-1.54) * l + INK, 0.0, 1.0);",
+    "  gl_FragColor = vec4(mix(src, dark, change), 1.0);",
+    "}"
+  ].join("\n");
+
+  var OVERLAY_CONTEXT_ATTRIBUTES = {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: false,
+    preserveDrawingBuffer: false,
+    powerPreference: "low-power"
+  };
+
+  function isVideoNode(element) {
+    return !!element && String(element.tagName || "").toLowerCase() === "video";
+  }
+
+  function overlayWebglSupported() {
+    if (overlaySupport !== null) return overlaySupport;
+    overlaySupport = false;
+    try {
+      if (typeof document.createElement !== "function") return overlaySupport;
+      var probe = document.createElement("canvas");
+      if (!probe || typeof probe.getContext !== "function") return overlaySupport;
+      var gl = probe.getContext("webgl", OVERLAY_CONTEXT_ATTRIBUTES);
+      if (!gl) return overlaySupport;
+      overlaySupport = true;
+      releaseOverlayGl(gl);
+    } catch (error) {
+      overlaySupport = false;
+    }
+    return overlaySupport;
+  }
+
+  function releaseOverlayGl(gl) {
+    if (!gl) return;
+    try {
+      var lose = gl.getExtension && gl.getExtension("WEBGL_lose_context");
+      if (lose && lose.loseContext) lose.loseContext();
+    } catch (error) { /* noop */ }
+  }
+
+  function compileOverlayShader(gl, type, source) {
+    var shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      try { gl.deleteShader(shader); } catch (error) { /* noop */ }
+      return null;
+    }
+    return shader;
+  }
+
+  function ensureOverlayPlacement(overlay) {
+    var video = overlay.video;
+    var canvas = overlay.canvas;
+    if (!video || !canvas) return false;
+    var parent = video.parentNode;
+    if (!parent || typeof parent.insertBefore !== "function") return false;
+    var next = video.nextSibling;
+    while (next && next.nodeType !== 1) next = next.nextSibling;
+    if (canvas.parentNode === parent && next === canvas) return true;
+    try {
+      parent.insertBefore(canvas, video.nextSibling);
+    } catch (error) {
+      return false;
+    }
+    return true;
+  }
+
+  function destroyOverlay(video) {
+    var overlay = overlays.get(video);
+    if (!overlay) return;
+    overlays.delete(video);
+    overlay.alive = false;
+    var i;
+    for (i = 0; i < overlay.listeners.length; i += 1) {
+      var listener = overlay.listeners[i];
+      try { listener[0].removeEventListener(listener[1], listener[2], false); } catch (error) { /* noop */ }
+    }
+    overlay.listeners.length = 0;
+    try {
+      if (typeof video.cancelVideoFrameCallback === "function" && overlay.frameId) {
+        video.cancelVideoFrameCallback(overlay.frameId);
+      }
+    } catch (error) { /* noop */ }
+    overlay.frameId = 0;
+    if (overlay.rafId && typeof window.cancelAnimationFrame === "function") {
+      try { window.cancelAnimationFrame(overlay.rafId); } catch (error) { /* noop */ }
+    }
+    overlay.rafId = 0;
+    try {
+      if (overlay.canvas && overlay.canvas.parentNode) overlay.canvas.parentNode.removeChild(overlay.canvas);
+    } catch (error) { /* noop */ }
+    var gl = overlay.gl;
+    if (gl) {
+      try {
+        if (!gl.isContextLost || !gl.isContextLost()) {
+          if (overlay.buffer) gl.deleteBuffer(overlay.buffer);
+          if (overlay.texture) gl.deleteTexture(overlay.texture);
+          if (overlay.program) gl.deleteProgram(overlay.program);
+        }
+      } catch (error) { /* noop */ }
+      releaseOverlayGl(gl);
+    }
+    overlay.gl = null;
+  }
+
+  function destroyAllOverlays() {
+    var videos = [];
+    overlays.forEach(function (_overlay, video) { videos.push(video); });
+    for (var i = 0; i < videos.length; i += 1) destroyOverlay(videos[i]);
+  }
+
+  function failOverlay(video, reason) {
+    if (overlays.has(video)) destroyOverlay(video);
+    if (video && video.nodeType === 1) overlayBlocked.add(video);
+    if (reason) log("WebGL 覆盖层回退到 SVG 滤镜", reason);
+    scheduleSync();
+  }
+
+  function drawOverlay(overlay) {
+    var gl = overlay.gl;
+    var video = overlay.video;
+    if (!overlay.alive || !gl) return "dead";
+    if (gl.isContextLost && gl.isContextLost()) return "lost";
+    var width = video.videoWidth | 0;
+    var height = video.videoHeight | 0;
+    if (!width || !height) return "wait";
+    var canvas = overlay.canvas;
+    var bufferWidth = width;
+    try {
+      var rect = video.getBoundingClientRect ? video.getBoundingClientRect() : null;
+      if (rect && rect.width > 1) {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var target = Math.round(rect.width * dpr);
+        if (target > 32 && target < bufferWidth) bufferWidth = target;
+      }
+    } catch (error) { /* noop */ }
+    var bufferHeight = Math.max(2, Math.round(bufferWidth * height / width));
+    if (overlay.sizeDirty || canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
+      overlay.sizeDirty = false;
+      if (canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
+        canvas.width = bufferWidth;
+        canvas.height = bufferHeight;
+      }
+      gl.viewport(0, 0, bufferWidth, bufferHeight);
+    }
+
+    // 画布压在 video 上面，应用自己给 video 写的 brightness()（手势调亮度）要搬到画布上
+    var baseFilter = "";
+    try {
+      if (video.style) baseFilter = video.style.getPropertyValue("filter") || "";
+    } catch (error) { baseFilter = ""; }
+    if (baseFilter !== overlay.lastBaseFilter) {
+      overlay.lastBaseFilter = baseFilter;
+      try { canvas.style.filter = baseFilter; } catch (error) { /* noop */ }
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, overlay.texture);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    } catch (error) {
+      return "tainted";
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!overlay.shown) {
+      overlay.shown = true;
+      try { canvas.style.visibility = "visible"; } catch (error) { /* noop */ }
+    }
+    return "ok";
+  }
+
+  function scheduleOverlayFrame(overlay) {
+    var video = overlay.video;
+    if (!overlay.alive) return;
+    if (typeof video.requestVideoFrameCallback === "function") {
+      if (overlay.frameId) return;
+      try {
+        overlay.frameId = video.requestVideoFrameCallback(function () {
+          overlay.frameId = 0;
+          if (!overlay.alive) return;
+          var result = drawOverlay(overlay);
+          if (result === "tainted" || result === "lost" || result === "dead") {
+            failOverlay(overlay.video, result);
+            return;
+          }
+          scheduleOverlayFrame(overlay);
+        });
+      } catch (error) {
+        overlay.frameId = 0;
+      }
+    } else if (typeof window.requestAnimationFrame === "function") {
+      if (overlay.rafId) return;
+      overlay.rafId = window.requestAnimationFrame(function () {
+        overlay.rafId = 0;
+        if (!overlay.alive) return;
+        var result = drawOverlay(overlay);
+        if (result === "tainted" || result === "lost" || result === "dead") {
+          failOverlay(overlay.video, result);
+          return;
+        }
+        scheduleOverlayFrame(overlay);
+      });
+    }
+  }
+
+  function startOverlay(video) {
+    if (!CONFIG.paperWebgl || !overlayWebglSupported()) return null;
+    if (!isVideoNode(video)) return null;
+    if (video.hasAttribute && video.hasAttribute("controls")) return null;
+    var parent = video.parentNode;
+    if (!parent || typeof parent.insertBefore !== "function") return null;
+    var parentPosition = "";
+    try {
+      parentPosition = window.getComputedStyle ? String(window.getComputedStyle(parent).position || "") : "";
+    } catch (error) { parentPosition = ""; }
+    if (parentPosition === "static") return null;
+
+    var canvas = document.createElement("canvas");
+    canvas.setAttribute("data-cai-dark", "overlay");
+    var css = canvas.style;
+    css.position = "absolute";
+    css.left = "0";
+    css.top = "0";
+    css.width = "100%";
+    css.height = "100%";
+    css.display = "block";
+    css.pointerEvents = "none";
+    css.visibility = "hidden";
+    try {
+      var videoStyle = window.getComputedStyle ? window.getComputedStyle(video) : null;
+      if (videoStyle) {
+        if (videoStyle.objectFit) css.objectFit = videoStyle.objectFit;
+        if (videoStyle.objectPosition) css.objectPosition = videoStyle.objectPosition;
+      }
+    } catch (error) { /* noop */ }
+
+    var gl = null;
+    try {
+      gl = canvas.getContext("webgl", OVERLAY_CONTEXT_ATTRIBUTES);
+    } catch (error) {
+      gl = null;
+    }
+    if (!gl) return null;
+
+    var program = null;
+    var buffer = null;
+    var texture = null;
+    try {
+      var vertexShader = compileOverlayShader(gl, gl.VERTEX_SHADER, OVERLAY_VERTEX);
+      var fragmentShader = compileOverlayShader(gl, gl.FRAGMENT_SHADER, OVERLAY_FRAGMENT);
+      if (!vertexShader || !fragmentShader) {
+        releaseOverlayGl(gl);
+        return null;
+      }
+      program = gl.createProgram();
+      if (!program) {
+        releaseOverlayGl(gl);
+        return null;
+      }
+      gl.attachShader(program, vertexShader);
+      gl.attachShader(program, fragmentShader);
+      gl.linkProgram(program);
+      try {
+        gl.deleteShader(vertexShader);
+        gl.deleteShader(fragmentShader);
+      } catch (error) { /* noop */ }
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        try { gl.deleteProgram(program); } catch (error) { /* noop */ }
+        releaseOverlayGl(gl);
+        return null;
+      }
+
+      buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      var position = gl.getAttribLocation(program, "aPos");
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      gl.useProgram(program);
+      gl.uniform1i(gl.getUniformLocation(program, "uTex"), 0);
+      gl.activeTexture(gl.TEXTURE0);
+      texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+    } catch (error) {
+      try {
+        if (buffer) gl.deleteBuffer(buffer);
+        if (texture) gl.deleteTexture(texture);
+        if (program) gl.deleteProgram(program);
+      } catch (inner) { /* noop */ }
+      releaseOverlayGl(gl);
+      return null;
+    }
+
+    var overlay = {
+      video: video,
+      canvas: canvas,
+      gl: gl,
+      program: program,
+      buffer: buffer,
+      texture: texture,
+      listeners: [],
+      frameId: 0,
+      rafId: 0,
+      shown: false,
+      alive: true,
+      sizeDirty: true,
+      lastBaseFilter: null
+    };
+
+    overlays.set(video, overlay);
+    if (!ensureOverlayPlacement(overlay)) {
+      overlays.delete(video);
+      try {
+        gl.deleteBuffer(buffer);
+        gl.deleteTexture(texture);
+        gl.deleteProgram(program);
+      } catch (error) { /* noop */ }
+      releaseOverlayGl(gl);
+      return null;
+    }
+
+    var first = drawOverlay(overlay);
+    if (first === "tainted" || first === "lost" || first === "dead") {
+      destroyOverlay(video);
+      overlayBlocked.add(video);
+      log("WebGL 覆盖层首次绘制失败", first);
+      return null;
+    }
+
+    var refresh = function () {
+      if (!overlay.alive) return;
+      var result = drawOverlay(overlay);
+      if (result === "tainted" || result === "lost" || result === "dead") failOverlay(video, result);
+    };
+    var eventNames = ["loadeddata", "seeked", "play", "pause", "resize"];
+    for (var i = 0; i < eventNames.length; i += 1) {
+      try {
+        video.addEventListener(eventNames[i], refresh, false);
+        overlay.listeners.push([video, eventNames[i], refresh]);
+      } catch (error) { /* noop */ }
+    }
+    var onLost = function (event) {
+      try { if (event && event.preventDefault) event.preventDefault(); } catch (error) { /* noop */ }
+      if (overlays.get(video) === overlay) failOverlay(video, "context-lost");
+    };
+    try {
+      canvas.addEventListener("webglcontextlost", onLost, false);
+      overlay.listeners.push([canvas, "webglcontextlost", onLost]);
+    } catch (error) { /* noop */ }
+
+    scheduleOverlayFrame(overlay);
+    log("WebGL 覆盖层已挂载", video);
+    return overlay;
+  }
+
+  /* ============================================================
    * ⑥ 调度层 —— video-dark.js 原样移植 + course-ai 适配
    * ------------------------------------------------------------
    * 相对插件的适配：
@@ -839,9 +1317,36 @@
       entries.delete(element);
     });
 
+    // ⑤b 覆盖层：先清掉不再符合条件的（换模式 / 元素离开选择器 / 已被移除），
+    // 仍在用的检查一下位置（应用重排 DOM 后 canvas 可能不再紧跟 video）
+    overlays.forEach(function (overlay, video) {
+      if (state.mode !== "paper" || !targetSet.has(video) || !video.isConnected) {
+        destroyOverlay(video);
+      } else {
+        ensureOverlayPlacement(overlay);
+      }
+    });
+
     for (var i = 0; i < targets.length; i += 1) {
       var element = targets[i];
-      if (state.mode !== "off" && !entries.has(element)) applyEffect(element);
+      var overlayOn = overlays.has(element);
+      var wantsOverlay = state.mode === "paper" && !overlayOn && isVideoNode(element) && !overlayBlocked.has(element);
+      if (wantsOverlay && entries.has(element)) {
+        // 先摘掉之前挂的 CSS 滤镜（比如从 SVG 回退切到覆盖层），否则两层叠在一起
+        restoreFilter(element, entries.get(element));
+        entries.delete(element);
+      }
+      if (wantsOverlay) {
+        var started = null;
+        try {
+          started = startOverlay(element);
+        } catch (error) {
+          started = null;
+          log("WebGL 覆盖层创建异常", error);
+        }
+        overlayOn = !!started;
+      }
+      if (state.mode !== "off" && !entries.has(element) && !overlayOn) applyEffect(element);
       if (!entries.has(element) || !CONFIG.watchAttributeOverrides) continue;
       try {
         styleObserver.observe(element, { attributes: true, attributeFilter: ["style"] });
@@ -860,6 +1365,7 @@
     if (state.disposed || !api.installed) return;
     if (state.mode === "off") return;
     viewportSyncCount += 1;
+    overlays.forEach(function (overlay) { overlay.sizeDirty = true; });
     scheduleSync();
   }
 
@@ -1646,7 +2152,10 @@
   function countVideos() {
     var count = 0;
     entries.forEach(function (_entry, element) {
-      if (element && String(element.tagName || "").toLowerCase() === "video") count += 1;
+      if (isVideoNode(element)) count += 1;
+    });
+    overlays.forEach(function (_overlay, video) {
+      if (isVideoNode(video)) count += 1;
     });
     return count;
   }
@@ -1667,11 +2176,12 @@
       mode: state.mode,
       modes: CONFIG.modes.slice(),
       videos: countVideos(),
-      targets: entries.size,
+      targets: entries.size + overlays.size,
+      overlays: overlays.size,
       filterId: FILTER.id,
       filterMounted: filterPresent(),
       svgRoot: !!(svgRoot && svgRoot.isConnected),
-      engine: state.mode === "invert" ? "invert" : (state.mode === "off" ? "none" : "paper-v4"),
+      engine: state.mode === "invert" ? "invert" : (state.mode === "off" ? "none" : (overlays.size > 0 ? "paper-gl" : "paper-v4")),
       // —— 主题（v1.2.0：以下全部只读，脚本不抢主题）——
       theme: root ? root.getAttribute("data-theme") : null,   // <html data-theme> 的原值
       appTheme: currentTheme(),                               // 当前实际主题（dark | light）
@@ -1775,6 +2285,8 @@
       restored += 1;
     });
     entries.clear();
+    destroyAllOverlays();
+    overlayBlocked.clear();
     unmountFilter();
     if (toastEl) {
       try {

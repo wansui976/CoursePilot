@@ -460,7 +460,7 @@ Step '5. 写安装清单'
 $manifest = [ordered]@{
     schemaVersion    = 1
     product          = 'cai-dark'
-    version          = '1.2.2'
+    version          = '1.3.0'
     installedAtUtc   = (Get-Date).ToUniversalTime().ToString('o')
     deployRoot       = $DeployRoot
     devRoot          = $DevRoot

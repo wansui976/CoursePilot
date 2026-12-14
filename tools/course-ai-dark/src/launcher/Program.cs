@@ -44,7 +44,7 @@ namespace CaiDark.Launcher
     internal static class Program
     {
         const string AppTitle = "course-ai 暗色启动器";
-        const string Version = "1.2.2";
+        const string Version = "1.3.0";
 
         static int Main(string[] rawArgs)
         {
