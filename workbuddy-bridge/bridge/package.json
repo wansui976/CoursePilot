@@ -1,0 +1,18 @@
+{
+  "name": "workbuddy-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency local OpenAI-compatible bridge to WorkBuddy CN (127.0.0.1:8797)",
+  "type": "module",
+  "main": "src/index.mjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "smoke": "node test/smoke.mjs",
+    "check": "node --check src/index.mjs && node --check src/config.mjs && node --check src/upstream.mjs && node --check src/openai.mjs && node --check src/anthropic.mjs && node --check src/auth.mjs && node --check src/log.mjs && node --check src/redact.mjs && node --check src/credits/index.mjs && node --check src/credits/estimate.mjs && node --check src/credits/meter.mjs && node --check src/credits/checkin.mjs && node --check src/credits/ledger.mjs && node --check src/credits/courseai.mjs && node --check test/smoke.mjs && node --check test/credits.mjs && node --check test/credits-standalone.mjs && node --check test/checkin.mjs && node --check test/refresh.mjs && node --check test/security.mjs && node --check test/hud.mjs && node --check test/sigint-harness.mjs",
+    "test": "node test/refresh.mjs && node test/credits.mjs && node test/credits-standalone.mjs && node test/checkin.mjs && node test/security.mjs && node test/hud.mjs && node test/smoke.mjs"
+  },
+  "dependencies": {}
+}

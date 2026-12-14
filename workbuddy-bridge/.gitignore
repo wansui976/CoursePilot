@@ -1,0 +1,11 @@
+# Re-include the vendored runtime dependency and the docs that the repo-root
+# .gitignore matches by name (docs/ and node_modules/ are ignored globally).
+!docs/
+!bridge/vendor/qrcode/node_modules/
+
+# Local-only state must never be committed.
+installer/.state/
+runtime/
+*.log
+*.pid
+*.jsonl

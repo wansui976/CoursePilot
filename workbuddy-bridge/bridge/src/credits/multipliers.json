@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "source": "credit_slopes.json@2026-12-10",
+  "unit": "credits per 1000 tokens",
+  "estimated": true,
+  "note": "系数由两点法反解（A 压输出、B 压输入），credit 按 0.01 量化，存在量化误差；倍率列不可当单价用（r 跨度 0.772~2.454）。",
+  "cachedDiscount": 0.25,
+  "aliases": {
+    "hy4": "hy4std",
+    "hy4-flash": "hy4flash",
+    "hy4-flash-free": "hy4flash-free",
+    "hunyuan": "hunyuan-chat",
+    "deepseek-flash": "deepseek-v4.1-flash"
+  },
+  "models": {
+    "auto": {
+      "inPer1k": 0,
+      "outPer1k": 0,
+      "multiplier": null,
+      "notes": "upstream-bills-zero"
+    },
+    "hy4std": {
+      "inPer1k": 0.1746,
+      "outPer1k": 0.3554,
+      "multiplier": 0.29,
+      "notes": "two-point-fit"
+    },
+    "hy4flash": {
+      "inPer1k": 0.0164,
+      "outPer1k": 0.0732,
+      "multiplier": 0.03,
+      "notes": "two-point-fit"
+    },
+    "hy4flash-free": {
+      "inPer1k": 0,
+      "outPer1k": 0,
+      "multiplier": 0,
+      "notes": "upstream-bills-zero"
+    },
+    "default": {
+      "inPer1k": 0,
+      "outPer1k": 0,
+      "multiplier": 2.2,
+      "notes": "upstream-bills-zero"
+    },
+    "glm-5.4": {
+      "inPer1k": 0.1979,
+      "outPer1k": 0.6822,
+      "multiplier": 0.69,
+      "notes": "two-point-fit"
+    },
+    "glm-5.3": {
+      "inPer1k": 0.1979,
+      "outPer1k": 0.6822,
+      "multiplier": 0.69,
+      "notes": "two-point-fit"
+    },
+    "glm-5.3-flash": {
+      "inPer1k": 0.0198,
+      "outPer1k": 0.0732,
+      "multiplier": 0.08,
+      "notes": "two-point-fit"
+    },
+    "glm-5.2": {
+      "inPer1k": 0.1983,
+      "outPer1k": 0.6851,
+      "multiplier": 0.79,
+      "notes": "two-point-fit"
+    },
+    "kimi-k3.1-pro": {
+      "inPer1k": 0.0425,
+      "outPer1k": 2.1383,
+      "multiplier": 0.97,
+      "notes": "two-point-fit"
+    },
+    "kimi-k3-1": {
+      "inPer1k": 0.5977,
+      "outPer1k": 2.9856,
+      "multiplier": 1.62,
+      "notes": "two-point-fit"
+    },
+    "kimi-k2.8-preview": {
+      "inPer1k": 0.193,
+      "outPer1k": 0.7969,
+      "multiplier": 0.77,
+      "notes": "two-point-fit"
+    },
+    "kimi-k2.5": {
+      "inPer1k": 0.1417,
+      "outPer1k": 0.739,
+      "multiplier": 0.45,
+      "notes": "two-point-fit"
+    },
+    "deepseek-v4-pro": {
+      "inPer1k": 0.0163,
+      "outPer1k": 0.9738,
+      "multiplier": 0.51,
+      "notes": "two-point-fit"
+    },
+    "deepseek-v4-flash": {
+      "inPer1k": 0.1062,
+      "outPer1k": 0.3173,
+      "multiplier": 0.17,
+      "notes": "two-point-fit"
+    },
+    "deepseek-v4.1-flash": {
+      "inPer1k": 0.0696,
+      "outPer1k": 0.27,
+      "multiplier": 0.11,
+      "notes": "two-point-fit"
+    },
+    "deepseek-v3-2-volc": {
+      "inPer1k": 0.0165,
+      "outPer1k": 0.2238,
+      "multiplier": 0.29,
+      "notes": "two-point-fit"
+    },
+    "step-5": {
+      "inPer1k": 0.1117,
+      "outPer1k": 0.4649,
+      "multiplier": 0.33,
+      "notes": "two-point-fit"
+    },
+    "minimax-m4": {
+      "inPer1k": 0.0116,
+      "outPer1k": 0.7186,
+      "multiplier": 0.35,
+      "notes": "two-point-fit"
+    },
+    "minimax-m3.1-flash": {
+      "inPer1k": 0.0341,
+      "outPer1k": 0.1297,
+      "multiplier": 0.08,
+      "notes": "two-point-fit"
+    },
+    "mimo-v2.6-pro": {
+      "inPer1k": 0.1058,
+      "outPer1k": 0.2163,
+      "multiplier": 0.13,
+      "notes": "two-point-fit"
+    },
+    "space-bunny": {
+      "inPer1k": 0.0189,
+      "outPer1k": 0.0667,
+      "multiplier": 0.08,
+      "notes": "two-point-fit"
+    },
+    "hunyuan-chat": {
+      "inPer1k": 0.0033,
+      "outPer1k": 0.0149,
+      "multiplier": null,
+      "notes": "two-point-fit"
+    }
+  }
+}

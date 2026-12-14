@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>WorkBuddy 积分面板</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --fg:#e8ecf3; --dim:#8b93a3; --faint:#646c7c;
+    --accent:#4c9aff; --ok:#2fbf71; --warn:#e8b23a; --bad:#e5544b;
+    --ring:44px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f5f7fa; --panel:#fff; --panel2:#eef1f6; --line:#dde2ea; --fg:#1a1f28; --dim:#5b6472; --faint:#8a93a2; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:14px/1.55 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:16px; padding-bottom:calc(16px + env(safe-area-inset-bottom));
+    max-width:1080px; margin:0 auto; -webkit-text-size-adjust:100%;
+  }
+  h1{font-size:16px;font-weight:600;margin:0 0 2px}
+  .sub{color:var(--dim);font-size:12px;margin:0 0 14px}
+  .grid{display:grid;gap:12px;grid-template-columns:1fr}
+  @media (min-width:760px){ .grid.two{grid-template-columns:1.1fr .9fr} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:600}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .big{font-size:40px;line-height:1.1;font-weight:650;letter-spacing:-.02em}
+  .big small{font-size:14px;font-weight:500;color:var(--dim);margin-left:6px;letter-spacing:0}
+  .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .muted{color:var(--dim);font-size:12px}
+  .faint{color:var(--faint);font-size:12px}
+  .bar{height:8px;border-radius:999px;background:var(--panel2);overflow:hidden;margin:12px 0 8px}
+  .bar > i{display:block;height:100%;width:0;border-radius:999px;background:var(--ok);transition:width .45s ease,background .3s}
+  .bar.warn > i{background:var(--warn)} .bar.bad > i{background:var(--bad)}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:2px 8px;border-radius:999px;
+        border:1px solid var(--line);color:var(--dim);background:var(--panel2);white-space:nowrap}
+  .pill.est{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+  .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+  .pill.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+  .pill.blue{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--faint);font-weight:500;font-size:11px}
+  tbody tr:last-child td{border-bottom:none}
+  .scroller{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  button{
+    font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;
+    background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+  }
+  button:hover{border-color:var(--accent)}
+  button:disabled{opacity:.5;cursor:default}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .spark{display:flex;align-items:flex-end;gap:3px;height:42px;margin-top:8px}
+  .spark i{flex:1;min-width:4px;background:color-mix(in srgb,var(--accent) 55%,transparent);border-radius:2px 2px 0 0}
+  .spark i.zero{background:var(--panel2)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px;margin-top:6px}
+  .kv dt{color:var(--dim)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .notice{
+    border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel));
+    padding:9px 12px;border-radius:6px;font-size:12.5px;color:var(--fg);margin:10px 0 0
+  }
+  .notice.bad{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--faint)}
+  .legend b{color:var(--dim);font-weight:500}
+  .week{display:flex;gap:6px;margin-top:10px}
+  .week i{flex:1;height:26px;border-radius:5px;background:var(--panel2);display:grid;place-items:center;
+    font-style:normal;font-size:11px;color:var(--faint);border:1px solid var(--line)}
+  .week i.on{background:color-mix(in srgb,var(--accent) 26%,transparent);color:var(--fg);
+    border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px;
+    box-shadow:0 8px 28px rgba(0,0,0,.35);transition:opacity .2s,transform .2s;max-width:88vw;z-index:9}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  .hidden{display:none}
+  .login-box{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .login-qr{width:180px;height:180px;flex:none;display:grid;place-items:center;
+    background:#fff;border-radius:10px;padding:8px;border:1px solid var(--line)}
+  .login-qr svg,.login-qr img{width:100%;height:100%;display:block}
+  .login-info{flex:1;min-width:220px}
+  .login-info p{margin:0 0 10px;font-size:13px;color:var(--dim);line-height:1.6}
+  .login-info a{color:var(--accent);word-break:break-all}
+  .login-status{font-size:12.5px;color:var(--dim);margin-top:10px}
+  .login-status.ok{color:var(--ok)} .login-status.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+  <div>
+    <h1>WorkBuddy 积分面板</h1>
+    <p class="sub">本地桥 127.0.0.1:8797 · 每 10 秒自动刷新</p>
+  </div>
+  <div class="actions" style="margin:0">
+    <button id="btnRefresh">刷新</button>
+    <button id="btnCheckin" title="Buddy加油站每日签到">签到</button>
+  </div>
+</header>
+
+<!-- WorkBuddy 登录 / 账号 -->
+<section class="card" id="cardAuth" style="margin-bottom:14px">
+  <h2>WorkBuddy 账号 <span class="pill" id="pillAuth">—</span></h2>
+  <div id="authLoggedIn" class="login-info hidden">
+    <div class="kv">
+      <dt>当前账号</dt><dd id="authUid">—</dd>
+      <dt>凭据</dt><dd id="authExpiry">—</dd>
+      <dt>凭据库</dt><dd id="authVault" class="faint">—</dd>
+    </div>
+    <div class="actions" style="margin-top:12px"><button id="btnAuthRefresh">刷新状态</button><button id="btnAuthRelogin">换账号 / 重新登录</button></div>
+  </div>
+  <div id="authLoggedOut" class="login-box hidden">
+    <div class="login-qr" id="authQr"><span class="muted">加载中…</span></div>
+    <div class="login-info">
+      <p>用手机 WorkBuddy 或浏览器打开登录链接扫码。登录成功后本面板会自动接入，凭据只保存在本机的 <code>~/.workbuddy-bridge/vault</code>。</p>
+      <p><a id="authUrl" href="#" target="_blank" rel="noopener">打开登录页 ↗</a></p>
+      <div class="login-status" id="authPollStatus">等待扫码…</div>
+      <div class="actions" style="margin-top:10px"><button id="btnAuthStart">重新生成二维码</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ⓪ Buddy加油站每日签到 -->
+<section class="card" id="cardCheckin" style="margin-bottom:14px">
+  <h2>Buddy加油站 · 每日签到 <span class="pill" id="pillCheckin">—</span></h2>
+  <div class="row">
+    <div>
+      <span class="muted">今日可得</span>
+      <span class="num" id="checkinToday">—</span>
+      <span class="muted">· 连签 <b id="checkinStreak">—</b> 天</span>
+    </div>
+    <span class="num muted" id="checkinWindow">—</span>
+  </div>
+  <div class="week" id="checkinWeek"></div>
+  <div id="checkinNotice" class="notice hidden"></div>
+</section>
+
+<div class="grid two">
+  <!-- ① WorkBuddy 剩余积分（权威） -->
+  <section class="card" id="cardBalance">
+    <h2>① WorkBuddy 剩余积分 <span class="pill blue" id="pillSource">权威</span></h2>
+    <div class="row">
+      <div class="big num"><span id="remain">—</span><small>credits</small></div>
+      <div class="muted num" id="usedPct">—</div>
+    </div>
+    <div class="bar" id="barWrap"><i id="barFill"></i></div>
+    <div class="row muted num">
+      <span id="usedText">已用 —</span>
+      <span id="totalText">总量 —</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="muted">周期到期</span>
+      <span class="num" id="cycleEnd">—</span>
+    </div>
+    <div class="row">
+      <span class="muted">距到期</span>
+      <span class="num" id="cycleLeft">—</span>
+    </div>
+    <div class="legend">
+      <span><b id="pkgCount">0</b> 个套餐（生效 <b id="pkgActive">0</b>）</span>
+      <span>数据时间 <b id="fetchedAt">—</b></span>
+    </div>
+    <div id="balanceNotice" class="notice hidden"></div>
+    <div id="pkgList"></div>
+  </section>
+
+  <!-- ② 本次会话已消耗（桥记账，估算） -->
+  <section class="card">
+    <h2>② 本桥已消耗 <span class="pill est">估算 estimated</span></h2>
+    <div class="row">
+      <div class="big num" style="font-size:32px"><span id="sessionCredits">0</span><small>credits</small></div>
+      <span class="pill" id="pillAccuracy">—</span>
+    </div>
+    <div class="kv">
+      <dt>本次会话请求</dt><dd class="num" id="sessionReq">0</dd>
+      <dt>prompt / completion</dt><dd class="num" id="sessionTokens">0 / 0</dd>
+      <dt>其中缓存命中 cached</dt><dd class="num" id="sessionCached">0</dd>
+      <dt>今日累计</dt><dd class="num" id="todayCredits">0</dd>
+      <dt>今日请求</dt><dd class="num" id="todayReq">0</dd>
+      <dt>历史总记账</dt><dd class="num" id="ledgerTotal">0</dd>
+    </div>
+    <div class="legend">
+      <span>系数版本 <b id="slopesVersion">—</b></span>
+      <span>偏差比 <b id="bias">—</b></span>
+      <span>MAE <b id="mae">—</b></span>
+    </div>
+    <div id="driftNotice" class="notice hidden"></div>
+    <div class="spark" id="spark7"></div>
+    <div class="faint" style="margin-top:4px">近 7 天估算消耗（credits）</div>
+  </section>
+</div>
+
+<!-- ③ CoursePilot 本月 AI 花费（$） -->
+<section class="card" style="margin-top:12px">
+  <h2>③ CoursePilot 本月 AI 花费 <span class="pill ok">美元 $</span> <span class="pill">只读 courseai.db</span></h2>
+  <div class="grid two" style="margin-top:2px">
+    <div>
+      <div class="row">
+        <div class="big num" style="font-size:30px">$<span id="cpMonth">—</span></div>
+        <div class="muted num" id="cpBudget">未设预算</div>
+      </div>
+      <div class="bar" id="cpBarWrap" style="display:none"><i id="cpBarFill"></i></div>
+      <div class="kv">
+        <dt>本月调用次数</dt><dd class="num" id="cpCalls">—</dd>
+        <dt>今日花费</dt><dd class="num" id="cpToday">—</dd>
+        <dt>累计花费</dt><dd class="num" id="cpAll">—</dd>
+      </div>
+      <div class="legend"><span>数据库 <b id="cpPath">—</b></span></div>
+      <div id="cpNotice" class="notice hidden"></div>
+    </div>
+    <div class="scroller">
+      <table id="cpLabels">
+        <thead><tr><th>任务 label</th><th>次数</th><th>prompt</th><th>cached</th><th>花费 $</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 最近请求明细 -->
+<section class="card" style="margin-top:12px">
+  <h2>最近 20 次调用（桥本地记账，不落明文）</h2>
+  <div class="scroller">
+    <table id="recent">
+      <thead><tr><th>时间</th><th>模型</th><th>prompt</th><th>cached</th><th>completion</th><th>credits</th><th>来源</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<p class="faint" style="margin:14px 0 0;line-height:1.7">
+  <b>口径说明：</b>① 是 WorkBuddy 计费接口返回的权威余额（credits）；② 是本桥按 models 系数估算的消耗（credits，标 estimated）；
+  ③ 是 CoursePilot 自己记录的 llm_usage.cost_usd（美元）。①② 单位相同但 ② 是估算，③ 是另一套货币，三者不可相加。
+</p>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { timer: null, inFlight: false, lastOk: 0, checkinInFlight: false, checkin: null,
+    auth: { pollTimer: null, loginId: '', inFlight: false } };
+
+  function num(n, digits) {
+    if (n === null || n === undefined || n === '' || isNaN(Number(n))) return '—';
+    var v = Number(n);
+    var d = digits === undefined ? 2 : digits;
+    return v.toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function int(n) { return num(n, 0); }
+  function money(n) {
+    if (n === null || n === undefined || isNaN(Number(n))) return '—';
+    var v = Number(n);
+    if (v === 0) return '0.000000';
+    if (v < 0.01) return v.toFixed(6);
+    return v.toFixed(4);
+  }
+  function clock(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    var p = function (x) { return String(x).padStart(2, '0'); };
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function shortTime(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    var p = function (x) { return String(x).padStart(2, '0'); };
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+  function notice(el, text, bad) {
+    if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.textContent = text;
+    el.classList.remove('hidden');
+    el.classList.toggle('bad', Boolean(bad));
+  }
+  function ago(ms) {
+    if (!ms || ms < 0) return '';
+    if (ms < 1000) return '刚刚';
+    if (ms < 60000) return Math.round(ms / 1000) + ' 秒前';
+    if (ms < 3600000) return Math.round(ms / 60000) + ' 分钟前';
+    return Math.round(ms / 3600000) + ' 小时前';
+  }
+
+  /* ---------------- ⓪ 签到（Buddy加油站） ---------------- */
+  var WEEK = ['一', '二', '三', '四', '五', '六', '日'];
+  function renderCheckin(c) {
+    var pill = $('pillCheckin');
+    var btn = $('btnCheckin');
+    if (!c || c.ok !== true) {
+      pill.textContent = '不可用';
+      pill.className = 'pill bad';
+      $('checkinToday').textContent = '—';
+      $('checkinStreak').textContent = '—';
+      $('checkinWindow').textContent = '';
+      $('checkinWeek').innerHTML = '';
+      btn.disabled = true;
+      btn.textContent = '签到';
+      var err = c && c.error ? (c.error.message || c.error.type) : '上游无响应';
+      notice($('checkinNotice'), '签到状态读取失败：' + err, true);
+      return;
+    }
+
+    pill.textContent = c.todayCheckedIn ? '今日已签' : '可签到';
+    pill.className = 'pill ' + (c.todayCheckedIn ? 'ok' : 'blue');
+    $('checkinToday').textContent = c.todayCredit > 0 ? int(c.todayCredit) + ' credits' : int(c.dailyCredit) + ' credits';
+    $('checkinStreak').textContent = int(c.streakDays);
+    $('checkinWindow').textContent = c.window && c.window.end ? '活动至 ' + c.window.end.slice(0, 10) : '';
+    btn.disabled = Boolean(c.todayCheckedIn) || c.active === false;
+    btn.textContent = c.todayCheckedIn ? '今日已签' : (c.claimButtonText || '签到');
+
+    var wp = c.weekProgress || [];
+    $('checkinWeek').innerHTML = WEEK.map(function (label, i) {
+      var on = wp[i] === true;
+      return '<i class="' + (on ? 'on' : '') + '" title="周' + label + (on ? ' 已签' : ' 未签') + '">' + label + '</i>';
+    }).join('');
+
+    var parts = [];
+    if (c.active === false) parts.push('签到活动当前未开启（' + (c.themeName || 'Buddy加油站') + '）。');
+    if (c.todayCheckedIn) parts.push('今天已领取 ' + int(c.todayCredit || c.dailyCredit) + ' credits，连签 ' + int(c.streakDays) + ' 天；明天再来。');
+    if (c.isStreakDay) parts.push('今天是连签奖励日，额外 +' + int(c.streakBonusCredit) + ' credits。');
+    if (c.stale) parts.push('显示的是缓存状态' + (c.ageMs ? '（' + ago(c.ageMs) + '）' : '') + '。');
+    notice($('checkinNotice'), parts.join(' '), false);
+  }
+
+  /* ---------------- ① 余额 ---------------- */
+  function renderBalance(d) {
+    var remain = d.remain, total = d.total, used = d.used;
+    $('remain').textContent = remain === null ? '—' : num(remain, 2);
+    $('totalText').textContent = '总量 ' + (total === null ? '—' : num(total, 2));
+    $('usedText').textContent = '已用 ' + (used === null ? '—' : num(used, 2));
+
+    var ratio = (total && total > 0 && remain !== null) ? Math.max(0, Math.min(1, remain / total)) : 0;
+    $('barFill').style.width = (ratio * 100).toFixed(2) + '%';
+    var wrap = $('barWrap');
+    wrap.className = 'bar' + (remain !== null && total > 0 && ratio <= 0.1 ? ' bad' : (ratio <= 0.3 ? ' warn' : ''));
+    $('usedPct').textContent = total > 0 ? '剩余 ' + (ratio * 100).toFixed(1) + '%' : '—';
+
+    $('cycleEnd').textContent = d.cycleEnd ? clock(d.cycleEnd) : '—';
+    if (d.cycleEnd) {
+      var left = new Date(d.cycleEnd).getTime() - Date.now();
+      $('cycleLeft').textContent = left > 0 ? Math.floor(left / 86400000) + ' 天 ' + Math.floor(left % 86400000 / 3600000) + ' 小时' : '已过期';
+    } else { $('cycleLeft').textContent = '—'; }
+
+    $('pkgCount').textContent = int(d.packageCount || (d.packages || []).length);
+    $('pkgActive').textContent = int(d.activePackageCount || 0);
+    $('fetchedAt').textContent = clock(d.fetchedAt) + (d.stale ? '（已过期）' : '') + (d.cacheAgeMs ? ' · ' + ago(d.cacheAgeMs) : '');
+
+    var pill = $('pillSource');
+    if (d.source === 'meter' && !d.degraded) { pill.textContent = d.stale ? '缓存陈旧' : '权威'; pill.className = 'pill ' + (d.stale ? 'bad' : 'ok'); }
+    else { pill.textContent = '不可用'; pill.className = 'pill bad'; }
+
+    var parts = [];
+    if (d.degraded) parts.push('上游积分接口暂时不可达（' + (d.error || 'unknown') + '），当前显示的是最后一次成功获取的余额。');
+    if (d.inconsistentTotal) parts.push('上游各套餐 precise 值之和与总量不一致，剩余已按 总量−已用 校正。');
+    if (d.budget && d.budget.enabled && d.budget.triggered) parts.push('预算护栏已触发：剩余低于下限 ' + num(d.budget.minRemain, 0) + '，聊天请求会被拦截。');
+    notice($('balanceNotice'), parts.join(' '), d.degraded);
+
+    var pkgs = d.packages || [];
+    var host = $('pkgList');
+    if (pkgs.length === 0) { host.innerHTML = '<div class="faint" style="margin-top:10px">没有可展示的套餐。</div>'; return; }
+    var rows = pkgs.slice(0, 6).map(function (p) {
+      var r = p.size > 0 ? Math.max(0, Math.min(1, p.remain / p.size)) : 0;
+      var cls = p.active ? '' : ' style="opacity:.5"';
+      return '<div' + cls + ' style="margin-top:10px">' +
+        '<div class="row"><span class="muted" style="overflow:hidden;text-overflow:ellipsis;max-width:62%">' + esc(p.name) + (p.active ? '' : '（未生效）') + '</span>' +
+        '<span class="num muted">' + num(p.remain, 2) + ' / ' + num(p.size, 2) + '</span></div>' +
+        '<div class="bar" style="height:5px;margin:5px 0 0"><i style="width:' + (r * 100).toFixed(1) + '%"></i></div>' +
+        '<div class="faint num" style="margin-top:3px">到期 ' + (p.cycleEnd ? clock(p.cycleEnd) : '—') + '</div>' +
+        '</div>';
+    }).join('');
+    var more = pkgs.length > 6 ? '<div class="faint" style="margin-top:8px">另有 ' + (pkgs.length - 6) + ' 个套餐未展开</div>' : '';
+    host.innerHTML = rows + more;
+  }
+
+  /* ---------------- ② 会话估算 ---------------- */
+  function renderSession(d) {
+    var s = d.session || {};
+    $('sessionCredits').textContent = num(s.credits, 3);
+    $('sessionReq').textContent = int(s.requests);
+    $('sessionTokens').textContent = int(s.promptTokens) + ' / ' + int(s.completionTokens);
+    $('sessionCached').textContent = int(s.cachedTokens) + (s.promptTokens > 0 ? '（' + ((s.cachedTokens / s.promptTokens) * 100).toFixed(0) + '% of prompt）' : '');
+    var t = d.today || {};
+    $('todayCredits').textContent = num(t.credits, 3);
+    $('todayReq').textContent = int(t.requests);
+    $('ledgerTotal').textContent = num((d.ledger || {}).credits, 3);
+
+    var a = d.accuracy || {};
+    var pill = $('pillAccuracy');
+    var label = a.model === 'upstream-usage' ? '上游权威' : (a.model === 'session-delta-calibrated' ? '差值校准' : '斜率估算');
+    pill.textContent = label;
+    pill.className = 'pill ' + (a.estimated ? 'est' : 'ok');
+    pill.title = 'model=' + (a.model || '') + (a.estimated ? '（估算，非上游账单）' : '（上游 usage.credit）');
+
+    $('slopesVersion').textContent = a.slopesVersion || '—';
+    $('bias').textContent = a.biasRatio === null || a.biasRatio === undefined ? '未校准' : Number(a.biasRatio).toFixed(3);
+    $('mae').textContent = a.maeCredits === null || a.maeCredits === undefined ? '—' : Number(a.maeCredits).toFixed(3);
+
+    notice($('driftNotice'),
+      a.driftWarning ? '估算偏差较大（偏差比 ' + Number(a.biasRatio).toFixed(2) + '，超过 ±20%）。数字仅供参考，余额以 ① 为准。' : '',
+      a.driftWarning);
+
+    var days = d.days || [];
+    var max = days.reduce(function (m, x) { return Math.max(m, x.credits || 0); }, 0);
+    $('spark7').innerHTML = days.map(function (x) {
+      var h = max > 0 ? Math.max(2, Math.round(((x.credits || 0) / max) * 42)) : 2;
+      var cls = (x.credits || 0) > 0 ? '' : ' class="zero"';
+      return '<i' + cls + ' style="height:' + h + 'px" title="' + esc(x.day) + '：' + num(x.credits, 3) + ' credits / ' + int(x.requests) + ' 次"></i>';
+    }).join('');
+
+    var rows = (d.ledger || {}).recent || [];
+    var tb = $('recent').querySelector('tbody');
+    if (rows.length === 0) {
+      tb.innerHTML = '<tr><td colspan="7" class="faint" style="text-align:center;padding:14px">还没有请求记录。通过本桥发一次对话后这里会出现一行。</td></tr>';
+    } else {
+      tb.innerHTML = rows.map(function (r) {
+        return '<tr>' +
+          '<td class="num">' + shortTime(new Date(r.ts).toISOString()) + '</td>' +
+          '<td style="max-width:170px;overflow:hidden;text-overflow:ellipsis">' + esc(r.model || '—') + '</td>' +
+          '<td class="num">' + int(r.prompt_tokens) + '</td>' +
+          '<td class="num">' + int(r.cached_tokens) + '</td>' +
+          '<td class="num">' + int(r.completion_tokens) + '</td>' +
+          '<td class="num">' + (r.credits_est === null || r.credits_est === undefined ? '—' : num(r.credits_est, 4)) + '</td>' +
+          '<td>' + (r.estimated ? '<span class="pill est">估算</span>' : '<span class="pill ok">上游</span>') + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+  }
+
+  /* ---------------- ③ CoursePilot $ ---------------- */
+  function renderCoursepilot(cp) {
+    if (!cp || !cp.available) {
+      $('cpMonth').textContent = '—';
+      $('cpCalls').textContent = '—';
+      $('cpToday').textContent = '—';
+      $('cpAll').textContent = '—';
+      $('cpBudget').textContent = '未设预算';
+      $('cpBarWrap').style.display = 'none';
+      $('cpLabels').querySelector('tbody').innerHTML = '';
+      $('cpPath').textContent = (cp && cp.dbPath) || '—';
+      var reason = cp && cp.reason === 'node_sqlite_unavailable' ? '当前 Node 不支持 node:sqlite，无法读取 courseai.db。'
+        : cp && cp.reason === 'db_missing' ? '没有找到 courseai.db（CoursePilot 可能未运行过）。'
+        : cp && cp.reason === 'table_missing' ? 'courseai.db 里没有 llm_usage 表。'
+        : '读取 courseai.db 失败：' + ((cp && (cp.error || cp.reason)) || 'unknown');
+      notice($('cpNotice'), reason, true);
+      return;
+    }
+    var m = cp.month || {};
+    $('cpMonth').textContent = money(m.cost);
+    $('cpCalls').textContent = int(m.calls);
+    $('cpToday').textContent = '$' + money((cp.today || {}).cost);
+    $('cpAll').textContent = '$' + money((cp.allTime || {}).cost);
+    $('cpPath').textContent = cp.dbPath || '—';
+
+    if (m.budget && m.budget > 0) {
+      $('cpBudget').textContent = '预算 $' + num(m.budget, 2) + ' · 已用 ' + ((m.budgetUsedRatio || 0) * 100).toFixed(0) + '%';
+      $('cpBarWrap').style.display = 'block';
+      var r = Math.max(0, Math.min(1, m.budgetUsedRatio || 0));
+      $('cpBarFill').style.width = (r * 100).toFixed(1) + '%';
+      $('cpBarWrap').className = 'bar' + (r >= 0.9 ? ' bad' : (r >= 0.75 ? ' warn' : ''));
+    } else {
+      $('cpBudget').textContent = '未设预算（settings.ai_monthly_budget_usd 为空）';
+      $('cpBarWrap').style.display = 'none';
+    }
+    notice($('cpNotice'), '', false);
+
+    var labels = cp.byLabel || [];
+    var tb = $('cpLabels').querySelector('tbody');
+    tb.innerHTML = labels.length === 0
+      ? '<tr><td colspan="5" class="faint" style="text-align:center;padding:12px">本月没有记录</td></tr>'
+      : labels.map(function (x) {
+          var pct = x.prompt_tokens > 0 ? ((x.cached_tokens / x.prompt_tokens) * 100).toFixed(0) : '0';
+          return '<tr>' +
+            '<td>' + esc(x.label || '—') + '</td>' +
+            '<td class="num">' + int(x.calls) + '</td>' +
+            '<td class="num">' + int(x.prompt_tokens) + '</td>' +
+            '<td class="num">' + int(x.cached_tokens) + ' <span class="faint">(' + pct + '%)</span></td>' +
+            '<td class="num">' + money(x.cost) + '</td>' +
+            '</tr>';
+        }).join('');
+  }
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  /* ---------------- 账号登录 ---------------- */
+  function stopPolling() {
+    if (state.auth.pollTimer) { clearInterval(state.auth.pollTimer); state.auth.pollTimer = null; }
+  }
+  function renderAuth(d) {
+    var loggedIn = Boolean(d && d.loggedIn);
+    $('pillAuth').textContent = loggedIn ? '已登录' : '未登录';
+    $('pillAuth').className = 'pill ' + (loggedIn ? 'ok' : 'bad');
+    $('authLoggedIn').classList.toggle('hidden', !loggedIn);
+    $('authLoggedOut').classList.toggle('hidden', loggedIn);
+    if (loggedIn) {
+      var a = d.account || {};
+      $('authUid').textContent = a.maskedUid || a.uid || '—';
+      $('authExpiry').textContent = a.expiresInSec == null ? '有效' : (a.expiresInSec > 0 ? '有效期 ' + int(a.expiresInSec) + ' 秒' : '已过期');
+      $('authVault').textContent = d.vaultRoot || '—';
+      stopPolling();
+    }
+  }
+  function loadAuth() {
+    fetch('/api/auth/status', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderAuth(d); if (!d.loggedIn && !state.auth.loginId) startAuth(); })
+      .catch(function () { $('pillAuth').textContent = '—'; });
+  }
+  function startAuth() {
+    if (state.auth.inFlight) return;
+    state.auth.inFlight = true;
+    stopPolling();
+    $('authQr').innerHTML = '<span class="muted">生成中…</span>';
+    $('authPollStatus').textContent = '正在申请登录会话…';
+    fetch('/api/auth/start', { method: 'POST', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (res) {
+        var j = res.body || {};
+        if (!res.ok || !j.loginId) throw new Error((j.error && j.error.message) || 'HTTP ' + res.status);
+        state.auth.loginId = j.loginId;
+        $('authQr').innerHTML = '<img src="/api/auth/qr?loginId=' + encodeURIComponent(j.loginId) + '" alt="登录二维码">';
+        $('authUrl').href = j.verificationUri || '#';
+        $('authUrl').textContent = (j.verificationUri || '打开登录页') + ' ↗';
+        $('authPollStatus').textContent = '等待扫码…（' + (j.expiresIn || 600) + ' 秒内有效）';
+        state.auth.pollTimer = setInterval(pollAuth, 2000);
+      })
+      .catch(function (err) {
+        $('authQr').innerHTML = '<span class="muted">二维码加载失败</span>';
+        $('authPollStatus').textContent = err.message;
+      })
+      .finally(function () { state.auth.inFlight = false; });
+  }
+  function pollAuth() {
+    var id = state.auth.loginId;
+    if (!id || state.auth.inFlight) return;
+    state.auth.inFlight = true;
+    fetch('/api/auth/poll?loginId=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) { stopPolling(); $('authPollStatus').textContent = j.error; return; }
+        if (j.done && j.ok) {
+          stopPolling();
+          state.auth.loginId = '';
+          $('authPollStatus').textContent = '登录成功';
+          toast('WorkBuddy 登录成功');
+          renderAuth({ loggedIn: true, account: { maskedUid: (j.account && j.account.uid) || '' } });
+          load(true);
+        } else if (j.done) {
+          stopPolling();
+          $('authPollStatus').textContent = '会话已结束，请重新生成二维码';
+        }
+      })
+      .catch(function () {})
+      .finally(function () { state.auth.inFlight = false; });
+  }
+
+  /* ---------------- 拉取 ---------------- */
+  function load(force) {
+    if (state.inFlight) return;
+    state.inFlight = true;
+    var url = '/api/credits' + (force ? '?refresh=1' : '');
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        state.lastOk = Date.now();
+        renderBalance(d);
+        renderSession(d);
+        renderCoursepilot(d.coursepilot);
+        if (!state.checkinInFlight) loadCheckin();
+      })
+      .catch(function (err) {
+        $('pillSource').textContent = '断连';
+        $('pillSource').className = 'pill bad';
+        notice($('balanceNotice'), '桥不可达：' + err.message + '（检查 127.0.0.1:8797 是否在运行）', true);
+      })
+      .finally(function () { state.inFlight = false; });
+  }
+
+  function loadCheckin(force) {
+    state.checkinInFlight = true;
+    fetch('/api/checkin' + (force ? '?refresh=1' : ''), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) { state.checkin = c; renderCheckin(c); })
+      .catch(function (err) {
+        renderCheckin({ ok: false, error: { message: err.message, type: 'network' } });
+      })
+      .finally(function () { state.checkinInFlight = false; });
+  }
+
+  /* ---------------- 动作 ---------------- */
+  $('btnAuthStart').addEventListener('click', function () { startAuth(); });
+  $('btnAuthRefresh').addEventListener('click', function () { loadAuth(); });
+  $('btnAuthRelogin').addEventListener('click', function () {
+    state.auth.loginId = '';
+    renderAuth({ loggedIn: false });
+    startAuth();
+  });
+  $('btnRefresh').addEventListener('click', function () {
+    var b = this;
+    b.disabled = true;
+    b.textContent = '刷新中…';
+    load(true);
+    setTimeout(function () { b.disabled = false; b.textContent = '刷新'; toast('已刷新'); }, 900);
+  });
+
+  $('btnCheckin').addEventListener('click', function () {
+    var b = this;
+    b.disabled = true;
+    var prev = b.textContent;
+    b.textContent = '领取中…';
+    fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (res) {
+        var j = res.body || {};
+        if (j.alreadyCheckedIn) {
+          toast('今天已签到，明天再来');
+        } else if (j.claimed || j.ok) {
+          toast('签到成功' + (j.credit ? ' +' + int(j.credit) + ' credits' : ''));
+        } else {
+          toast('签到未成功：' + ((j.error && j.error.message) || j.message || ('HTTP ' + res.status)));
+        }
+        if (j.status) renderCheckin(j.status);
+        else loadCheckin(true);
+        load(true);
+      })
+      .catch(function () { toast('签到请求失败'); b.textContent = prev; })
+      .finally(function () { if (b.textContent === '领取中…') b.textContent = prev; });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) load(false);
+  });
+
+  // Render hooks for the headless test (test/hud.mjs). Harmless in a browser: it is just a
+  // reference to two pure functions, and it lets the test prove what the user actually sees
+  // without shipping a DOM library or a headless Chrome dependency.
+  window.__hudTestHooks = {
+    renderAuth: function (d) { renderAuth(d); },
+    render: function (d) {
+      renderBalance(d);
+      renderSession(d);
+      renderCoursepilot(d && d.coursepilot);
+    },
+    renderCheckin: function (c) { renderCheckin(c); },
+  };
+
+  loadAuth();
+  load(true);
+  state.timer = setInterval(function () {
+    if (!document.hidden) load(false);
+  }, 10000);
+})();
+</script>
+</body>
+</html>
