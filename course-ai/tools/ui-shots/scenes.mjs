@@ -1564,6 +1564,30 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：WorkBuddy 积分（非官方）。风险说明在登录前面，登录后写积分和签到；
+    // 「用量与花费」的余额里按积分写、不配货币。
+    name: "settings-workbuddy",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-workbuddy", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const risk = page.getByText("非官方接入，有风险");
+      await risk.waitFor();
+      await risk.scrollIntoViewIfNeeded();
+      await shot();
+      const balance = page.getByText("WorkBuddy 积分", { exact: true });
+      if (await balance.count()) {
+        await balance.first().scrollIntoViewIfNeeded();
+        await shot("balance");
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-workbuddy"));
+    },
+  },
+  {
     // 设置 → 学习 → 复习排期：训练过的记忆参数（误差变化、恢复默认）。
     name: "settings-review",
     devices: ALL,

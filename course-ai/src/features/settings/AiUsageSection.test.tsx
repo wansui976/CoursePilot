@@ -112,6 +112,26 @@ describe("AiUsageSection", () => {
     expect(screen.getByText("SiliconFlow 余额 · 自己的")).toBeInTheDocument();
   });
 
+  it("writes WorkBuddy as credits, not money, and says when they run out", async () => {
+    const credits = (total: string, isAvailable: boolean) => ({
+      vendor: "workbuddy",
+      profileName: "WorkBuddy 积分",
+      isAvailable,
+      balances: [{ currency: "credits", total, granted: null, toppedUp: null }],
+      error: null,
+    });
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("1707.34", true)]);
+    const { unmount } = render(<AiUsageSection />);
+    expect(await screen.findByText("WorkBuddy 积分")).toBeInTheDocument();
+    // 和账号卡同一种写法：千分位、最多两位小数。
+    expect(screen.getByText("1,707.34 积分")).toBeInTheDocument();
+    unmount();
+
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("0.00", false)]);
+    render(<AiUsageSection />);
+    expect(await screen.findByText("积分用完了，调用会失败")).toBeInTheDocument();
+  });
+
   it("shows a failed lookup on its own row without hiding the others or the spend", async () => {
     mockIpc.aiUsage.providerBalances.mockResolvedValue([
       {

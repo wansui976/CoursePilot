@@ -47,3 +47,8 @@ export function formatPricePerMillion(usd: number | null | undefined, language: 
 export function formatTokens(value: number, language: string): string {
   return new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
+
+/** 积分（WorkBuddy）：最多两位小数，按界面语言加千分位。设置里的账号卡和余额那一行同一种写法。 */
+export function formatCredits(value: number, language: string): string {
+  return value.toLocaleString(language, { maximumFractionDigits: 2 });
+}

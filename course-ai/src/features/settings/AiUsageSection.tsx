@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ipc, type AiUsageRow, type AiUsageSummary, type BalanceVendor, type ProviderBalance } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { FIELD, Group, Row, Select, StackRow } from "@/features/settings/primitives";
-import { currencyFor, formatCost, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
+import { currencyFor, formatCost, formatCredits, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
 
 // 预算按美元存（后端拿它和按美元记的花费比）；中文界面里按人民币填、显示。
 const BUDGET_KEY = "ai_monthly_budget_usd";
@@ -19,6 +19,7 @@ const VENDOR_NAME: Record<BalanceVendor, string> = {
   moonshot: "Kimi",
   siliconflow: "SiliconFlow",
   openrouter: "OpenRouter",
+  workbuddy: "WorkBuddy",
 };
 
 /**
@@ -178,6 +179,12 @@ export function AiUsageSection() {
       </Row>
       {balances.map((balance) => {
         const vendor = VENDOR_NAME[balance.vendor];
+        // WorkBuddy 给的是积分不是钱，标题、说明、「用完了」都另写。
+        const credits = balance.vendor === "workbuddy";
+        const amount = (currency: string, value: string) =>
+          currency === "credits" && Number.isFinite(Number(value))
+            ? t("aiUsage.creditsAmount", { amount: formatCredits(Number(value), i18n.language) })
+            : balanceMoney(currency, value);
         // 同一家配了几个账号：标题后面写是哪个模型配置的，好分辨。
         const several = balances.filter((other) => other.vendor === balance.vendor).length > 1;
         return (
@@ -185,20 +192,22 @@ export function AiUsageSection() {
             key={`${balance.vendor}:${balance.profileName}`}
             label={
               several
-                ? t("aiUsage.balanceOf", { vendor, profile: balance.profileName })
-                : t("aiUsage.balance", { vendor })
+                ? t(credits ? "aiUsage.creditsOf" : "aiUsage.balanceOf", { vendor, profile: balance.profileName })
+                : t(credits ? "aiUsage.credits" : "aiUsage.balance", { vendor })
             }
-            hint={t("aiUsage.balanceHint", { vendor })}
+            hint={credits ? t("aiUsage.creditsHint") : t("aiUsage.balanceHint", { vendor })}
             layout="inline"
             status={
               balance.error ? (
                 <span className="text-[var(--status-err)]">{balance.error}</span>
               ) : !balance.isAvailable ? (
-                <span className="text-[var(--status-err)]">{t("aiUsage.balanceUnavailable")}</span>
+                <span className="text-[var(--status-err)]">
+                  {t(credits ? "aiUsage.creditsUsedUp" : "aiUsage.balanceUnavailable")}
+                </span>
               ) : (
                 balance.balances
                   .filter((info) => Number(info.granted) > 0)
-                  .map((info) => t("aiUsage.balanceGranted", { amount: balanceMoney(info.currency, info.granted ?? "0") }))
+                  .map((info) => t("aiUsage.balanceGranted", { amount: amount(info.currency, info.granted ?? "0") }))
                   .join(" · ") || undefined
               )
             }
@@ -206,7 +215,7 @@ export function AiUsageSection() {
             {!balance.error && (
               <span className="text-sm font-semibold tabular-nums text-[var(--text-strong)]">
                 {balance.balances.length > 0
-                  ? balance.balances.map((info) => balanceMoney(info.currency, info.total)).join(" · ")
+                  ? balance.balances.map((info) => amount(info.currency, info.total)).join(" · ")
                   : "—"}
               </span>
             )}

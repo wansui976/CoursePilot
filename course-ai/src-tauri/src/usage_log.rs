@@ -93,6 +93,8 @@ pub enum Billing {
     DeepSeek,
     /// 其余：按模型目录里的参考价。
     Catalog,
+    /// 扣的是服务自己的积分（WorkBuddy），不按美元记。
+    Credits,
 }
 
 /// DeepSeek 官方**高峰**价（USD / 百万 token）：(未命中缓存的输入, 命中缓存的输入, 输出)。
@@ -138,7 +140,7 @@ pub fn estimate_cost_usd(
     let fresh = usage.prompt_tokens.max(0) - cached;
     let completion = usage.completion_tokens.max(0);
     match billing {
-        Billing::Local => Some(0.0),
+        Billing::Local | Billing::Credits => Some(0.0),
         Billing::DeepSeek => {
             let (input, cache, output) = deepseek_peak_price(model);
             let factor = if deepseek_is_peak(at) { 1.0 } else { 0.5 };
@@ -436,6 +438,8 @@ pub enum BalanceVendor {
     Moonshot,
     Siliconflow,
     Openrouter,
+    /// WorkBuddy 积分（登录拿到的令牌查，不走下面的官方余额表）。
+    Workbuddy,
 }
 
 /// 一家服务商的一个官方入口：配置的主机认得出来，就把 Key 发到这里写死的余额地址，
@@ -527,6 +531,7 @@ fn vendor_label(vendor: BalanceVendor) -> &'static str {
         BalanceVendor::Moonshot => "Kimi",
         BalanceVendor::Siliconflow => "硅基流动",
         BalanceVendor::Openrouter => "OpenRouter",
+        BalanceVendor::Workbuddy => "WorkBuddy",
     }
 }
 
@@ -629,6 +634,8 @@ fn parse_balance(
             };
             (remaining > 0.0, vec![info])
         }
+        // 不在官方余额表里（它用登录令牌查，见 `workbuddy_balance`），走不到这里。
+        BalanceVendor::Workbuddy => return Err(unknown_reply(vendor)),
     };
     Ok(ProviderBalance {
         vendor,
@@ -708,9 +715,6 @@ pub async fn cmd_provider_balances(
 ) -> AppResult<Vec<ProviderBalance>> {
     use crate::error::AppError;
     let targets = balance_targets(&state.db).await?;
-    if targets.is_empty() {
-        return Ok(Vec::new());
-    }
     let client = crate::net_proxy::client_builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -718,7 +722,54 @@ pub async fn cmd_provider_balances(
     let lookups = targets
         .into_iter()
         .map(|(endpoint, name, key)| fetch_balance(&client, endpoint, name, key));
-    Ok(futures_util::future::join_all(lookups).await)
+    let (mut balances, workbuddy) = tokio::join!(
+        futures_util::future::join_all(lookups),
+        workbuddy_balance(&state.db)
+    );
+    balances.extend(workbuddy?);
+    Ok(balances)
+}
+
+/// 配了 WorkBuddy 又登录了，就把剩余积分也列进来。没登录不占一行。
+async fn workbuddy_balance(db: &Db) -> AppResult<Option<ProviderBalance>> {
+    let profiles = crate::llm::profiles::parse_profiles(
+        crate::commands::settings::get_setting(db, "llm_profiles")
+            .await?
+            .as_deref(),
+    )?;
+    let Some(profile) = profiles
+        .iter()
+        .find(|profile| crate::llm::workbuddy::is_workbuddy_profile(profile))
+    else {
+        return Ok(None);
+    };
+    Ok(match crate::llm::workbuddy::credits(db).await {
+        Ok(None) => None,
+        Ok(Some(credits)) => Some(workbuddy_row(&profile.name, &credits)),
+        Err(error) => Some(ProviderBalance {
+            vendor: BalanceVendor::Workbuddy,
+            profile_name: profile.name.clone(),
+            is_available: false,
+            balances: Vec::new(),
+            error: Some(format!("查询 WorkBuddy 积分失败：{error}")),
+        }),
+    })
+}
+
+fn workbuddy_row(profile_name: &str, credits: &crate::llm::workbuddy::Credits) -> ProviderBalance {
+    ProviderBalance {
+        vendor: BalanceVendor::Workbuddy,
+        profile_name: profile_name.to_string(),
+        is_available: credits.remain > 0.0,
+        balances: vec![BalanceInfo {
+            // 不是钱：界面按「积分」写，不配货币符号。
+            currency: "credits".into(),
+            total: format!("{:.2}", credits.remain),
+            granted: None,
+            topped_up: None,
+        }],
+        error: None,
+    }
 }
 
 #[cfg(test)]
@@ -1022,6 +1073,49 @@ mod tests {
         );
         let spent = serde_json::json!({"data": {"total_credits": 5, "total_usage": 5}});
         assert!(!parse_balance(or, "x", &spent).unwrap().is_available);
+    }
+
+    #[tokio::test]
+    async fn workbuddy_credits_show_up_only_when_logged_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        assert_eq!(
+            workbuddy_balance(&db).await.unwrap(),
+            None,
+            "没配 WorkBuddy"
+        );
+        let profiles = serde_json::json!([
+            {"id": "wb", "name": "WorkBuddy 积分", "kind": "openai",
+             "base_url": "https://copilot.tencent.com/v2", "model": "glm-5.4", "key_required": false}
+        ]);
+        crate::commands::settings::set_setting(&db, "llm_profiles", &profiles.to_string())
+            .await
+            .unwrap();
+        assert!(
+            balance_targets(&db).await.unwrap().is_empty(),
+            "不在官方余额表里"
+        );
+        assert_eq!(
+            workbuddy_balance(&db).await.unwrap(),
+            None,
+            "没登录不占一行"
+        );
+
+        let row = workbuddy_row(
+            "WorkBuddy 积分",
+            &crate::llm::workbuddy::Credits {
+                remain: 380.5,
+                total: 500.0,
+                used: 119.5,
+                expires_at: None,
+            },
+        );
+        assert_eq!(row.vendor, BalanceVendor::Workbuddy);
+        assert!(row.is_available);
+        assert_eq!(row.balances[0].currency, "credits");
+        assert_eq!(row.balances[0].total, "380.50");
     }
 
     #[tokio::test]

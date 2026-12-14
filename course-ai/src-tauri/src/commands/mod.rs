@@ -55,3 +55,4 @@ pub mod videos;
 pub mod weather;
 pub mod webdav_import;
 pub mod whisper;
+pub mod workbuddy;

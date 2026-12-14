@@ -185,6 +185,10 @@ use crate::commands::whisper::{
     cmd_download_whisper_model, cmd_get_models_dir, cmd_list_whisper_models, cmd_paddle_ocr_status,
     cmd_set_models_dir,
 };
+use crate::commands::workbuddy::{
+    cmd_workbuddy_checkin, cmd_workbuddy_login_poll, cmd_workbuddy_login_start,
+    cmd_workbuddy_logout, cmd_workbuddy_overview,
+};
 use crate::db::Db;
 use crate::downloads::{
     cmd_cancel_all_downloads, cmd_cancel_download, cmd_enqueue_downloads, cmd_list_downloads,
@@ -752,6 +756,11 @@ pub fn run() {
             cmd_review_forecast,
             cmd_save_calendar_file,
             cmd_weather_find_place,
+            cmd_workbuddy_login_start,
+            cmd_workbuddy_login_poll,
+            cmd_workbuddy_overview,
+            cmd_workbuddy_checkin,
+            cmd_workbuddy_logout,
             cmd_due_by_course,
             cmd_add_card,
             cmd_preview_quiz_import,

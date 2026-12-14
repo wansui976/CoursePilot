@@ -951,6 +951,17 @@ export function installMockIpc({ theme, safeArea }) {
         balances: [{ currency: "CNY", total: "23.15", granted: "15.00", toppedUp: "8.15" }],
         error: null,
       },
+      ...(localStorage.getItem("__shot-workbuddy") === "1"
+        ? [
+            {
+              vendor: "workbuddy",
+              profileName: "WorkBuddy 积分（非官方）",
+              isAvailable: true,
+              balances: [{ currency: "credits", total: "1834.50", granted: null, toppedUp: null }],
+              error: null,
+            },
+          ]
+        : []),
     ],
     cmd_video_ai_usage: () => ({ key: "", name: null, calls: 31, promptTokens: 612_000, cachedTokens: 488_000, completionTokens: 41_000, costUsd: 0.093, unpricedCalls: 0 }),
     cmd_list_recent_processed_videos: () =>
@@ -1292,10 +1303,27 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_has_secret: () => false,
     cmd_has_api_key: () => false,
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
+    // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
     cmd_get_llm_profiles: () =>
       localStorage.getItem("__shot-setup") === "1"
         ? []
-        : [{ id: "p1", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "deepseek-flash" }],
+        : [
+            { id: "p1", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "deepseek-flash" },
+            ...(localStorage.getItem("__shot-workbuddy") === "1"
+              ? [{ id: "p2", name: "WorkBuddy 积分（非官方）", kind: "openai", base_url: "https://copilot.tencent.com/v2", model: "deepseek-v4.1-flash", key_required: false }]
+              : []),
+          ],
+    cmd_workbuddy_overview: () => ({
+      account: { nickname: "林同学", uidHint: "a3f19c2e", refreshExpiresAt: Math.floor(now / 1000) + 26 * 86_400 },
+      credits: { remain: 1834.5, total: 2500, used: 665.5, expiresAt: "2027-01-31T23:59:59+08:00" },
+      creditsError: null,
+      checkin: { active: true, checkedInToday: false, streakDays: 4, dailyCredit: 50, endsAt: null },
+      checkinError: null,
+    }),
+    cmd_workbuddy_login_start: () => ({ state: "shot", authUrl: "https://www.codebuddy.cn/login?state=shot" }),
+    cmd_workbuddy_login_poll: () => null,
+    cmd_workbuddy_checkin: () => ({ claimed: true, credit: 50, status: { active: true, checkedInToday: true, streakDays: 5, dailyCredit: 50, endsAt: null } }),
+    cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
     cmd_setup_lecture_estimate: ({ models }) => ({

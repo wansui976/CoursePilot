@@ -299,6 +299,8 @@ export interface ModelInfo {
   /** USD / 1M tokens 的参考价。 */
   input_price?: number | null;
   output_price?: number | null;
+  /** 按积分计费的服务（WorkBuddy）给的倍率，只用来比贵贱。 */
+  credit_multiplier?: number | null;
   capabilities: ModelCapabilities;
   /** provider / catalog / provider+catalog / unknown */
   source: string;

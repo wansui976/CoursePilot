@@ -599,7 +599,7 @@ export type AiUsageSummary = {
 };
 
 /** 能查余额的服务商（只认官方入口）。 */
-export type BalanceVendor = "deepseek" | "moonshot" | "siliconflow" | "openrouter";
+export type BalanceVendor = "deepseek" | "moonshot" | "siliconflow" | "openrouter" | "workbuddy";
 
 /** 一家服务商一个账号的余额（`cmd_provider_balances`）。金额照接口给的写成字符串，不换算。 */
 export type ProviderBalance = {
@@ -612,6 +612,51 @@ export type ProviderBalance = {
   balances: { currency: string; total: string; granted: string | null; toppedUp: string | null }[];
   /** 这一家没查成的原因；一家查失败不挡别家。 */
   error: string | null;
+};
+
+/** WorkBuddy 登录：在浏览器里打开的确认页，和拿来等结果的 state。 */
+export type WorkBuddyLoginStart = { state: string; url: string };
+
+/** 登录的 WorkBuddy 账号（不带令牌）。 */
+export type WorkBuddyAccount = {
+  nickname: string | null;
+  /** uid 前 8 位，好认出是哪个号。 */
+  uidHint: string;
+  /** 登录多久后要重新登录（Unix 秒）；0 = 不知道。 */
+  refreshExpiresAt: number;
+};
+
+/** 剩余积分（只算还在生效的包）。 */
+export type WorkBuddyCredits = {
+  remain: number;
+  total: number;
+  used: number;
+  /** 还有余额的包里最早到期那天（北京时间 ISO）。 */
+  expiresAt: string | null;
+};
+
+/** 每日签到活动今天的状态。 */
+export type WorkBuddyCheckin = {
+  active: boolean;
+  checkedInToday: boolean;
+  streakDays: number;
+  dailyCredit: number;
+  endsAt: string | null;
+};
+
+export type WorkBuddyCheckinResult = {
+  claimed: boolean;
+  credit: number;
+  status: WorkBuddyCheckin | null;
+};
+
+/** 设置页 WorkBuddy 那张卡：账号、积分、签到，各自失败各写各的；没登录时都是 null。 */
+export type WorkBuddyOverview = {
+  account: WorkBuddyAccount | null;
+  credits: WorkBuddyCredits | null;
+  creditsError: string | null;
+  checkin: WorkBuddyCheckin | null;
+  checkinError: string | null;
 };
 
 /** 设置 → 语义检索：一个本地嵌入模型。 */
