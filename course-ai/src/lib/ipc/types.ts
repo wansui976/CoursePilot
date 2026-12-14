@@ -598,13 +598,20 @@ export type AiUsageSummary = {
   budgetUsd: number | null;
 };
 
-/** DeepSeek 账户余额（`GET /user/balance`）。金额是官方给的字符串，如 "110.00"。 */
-export type DeepSeekBalance = {
-  /** 查的是哪个模型配置的 Key。 */
+/** 能查余额的服务商（只认官方入口）。 */
+export type BalanceVendor = "deepseek" | "moonshot" | "siliconflow" | "openrouter";
+
+/** 一家服务商一个账号的余额（`cmd_provider_balances`）。金额照接口给的写成字符串，不换算。 */
+export type ProviderBalance = {
+  vendor: BalanceVendor;
+  /** 查的是哪个模型配置的 Key（同一家配了几个账号时好分辨）。 */
   profileName: string;
   /** 余额够不够继续调用。 */
   isAvailable: boolean;
-  balances: { currency: string; total: string; granted: string; toppedUp: string }[];
+  /** total 是现在还能用的；granted / toppedUp 是其中赠送 / 充值的部分（有的接口不分）。 */
+  balances: { currency: string; total: string; granted: string | null; toppedUp: string | null }[];
+  /** 这一家没查成的原因；一家查失败不挡别家。 */
+  error: string | null;
 };
 
 /** 设置 → 语义检索：一个本地嵌入模型。 */

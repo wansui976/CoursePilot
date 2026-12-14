@@ -9,6 +9,8 @@ import { useSilenceSkip } from "@/lib/useSilenceSkip";
 import { useSmartRate } from "@/lib/useSmartRate";
 import { ipc } from "@/lib/ipc";
 import { useVideoCrop } from "./useVideoCrop";
+import { mediaCrossOrigin, stageFilter, useVideoTone } from "./useVideoTone";
+import { useLookPrefs } from "@/stores/lookPrefs";
 import {
   posKey,
   syncPlaybackProgress,
@@ -39,7 +41,7 @@ import {
   usesApplePlaybackEngine,
   type GestureHint,
 } from "./playerPrefs";
-import { applyVolume, canBoost, isBoosted, readCourseVolume, writeCourseVolume } from "./volume";
+import { applyVolume, isBoosted, readCourseVolume, writeCourseVolume } from "./volume";
 import { setPip, usePictureInPicture } from "./pictureInPicture";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 import { usePlayerKeyboard } from "./usePlayerKeyboard";
@@ -297,6 +299,12 @@ export function VideoPlayer({
     markMetadata,
     markPlayable,
   } = useVideoCrop(videoId, regionRef);
+  // 黑板主题下的「视频画面」：白底课件把明暗反过来（设置 → 外观，lib/videoTone）。
+  // 「自动」要把画面画进 canvas 取样，得按 CORS 加载；加载方式变了就重挂元素。
+  const videoTone = useLookPrefs((s) => s.videoTone);
+  const mediaCors = mediaCrossOrigin(src, videoTone);
+  const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
+  const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly });
   // 沉浸式单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
   const tapRef = useRef<TapState>({ t: 0 });
   const setCurrentMs = usePlayer((s) => s.setCurrentMs);
@@ -388,7 +396,7 @@ export function VideoPlayer({
   useLayoutEffect(() => {
     // 转码完成 / 换视频会重挂 <video>，属性要重新补上。
     ref.current?.setAttribute("webkit-playsinline", "true");
-  }, [src, mediaEpoch]);
+  }, [mediaKey]);
 
   // 跟踪控制栏高度，供字幕避让（控制栏内容/换行时高度会变）。
   useEffect(() => {
@@ -413,7 +421,7 @@ export function VideoPlayer({
   useEffect(() => {
     if (!ref.current) return;
     applyVolume(ref.current, volume, muted);
-  }, [muted, volume, src, mediaEpoch]);
+  }, [muted, volume, mediaKey]);
 
   const isIosImmersive = immersive && isIOS();
 
@@ -441,7 +449,7 @@ export function VideoPlayer({
   const toggleFullscreen = () => void setVideoFullscreen(!fullscreen);
 
   // 画中画：视频弹成系统小窗，切去别的窗口 / App 也能接着看。纯音频没有画面，不出。
-  const pip = usePictureInPicture(ref, `${src}#${mediaEpoch}`);
+  const pip = usePictureInPicture(ref, mediaKey);
   const pipAvailable = pip.supported && !audioOnly;
   const [pipError, setPipError] = useState(false);
   useEffect(() => {
@@ -782,18 +790,25 @@ export function VideoPlayer({
           <video
             // 转码完成 / 换视频时整块重挂：同一个元素在失败状态上只改 src，WKWebView
             // 有时不会重新走加载流程（见 mediaEpoch 的注释）。
-            key={`${src}#${mediaEpoch}`}
+            key={mediaKey}
             ref={ref}
-            // 本地媒体服务带 CORS 头：以 CORS 方式加载，音量调过 100% 时才能接进 Web Audio 放大。
-            crossOrigin={canBoost(src) ? "anonymous" : undefined}
+            // 本地媒体服务带 CORS 头：以 CORS 方式加载，音量调过 100% 时才能接进 Web Audio 放大，
+            // 「视频画面：自动」才能取样（见 useVideoTone）。
+            crossOrigin={mediaCors}
             aria-label={t("videoPlayer.player")}
             data-theme-heavy=""
             src={src}
             poster={mobile ? (coverUrl ?? TRANSPARENT_POSTER) : undefined}
             playsInline
             disablePictureInPicture
+            // 套了变暗滤镜时元素自己不铺底：滤镜连底色一起反，黑底会变成两条亮边；
+            // 后面的舞台本来就是这个底色。
             className={`h-full w-full object-contain ${
-              fullscreen ? "bg-black" : audioOnly ? "bg-[var(--surface-stage)]" : "bg-[var(--surface-stage)]"
+              toneFilter
+                ? "bg-transparent"
+                : fullscreen
+                  ? "bg-black"
+                  : "bg-[var(--surface-stage)]"
             } ${isIosImmersive ? "pointer-events-none" : ""}`}
             // 提升到独立 GPU 合成层：暂停后让这一帧留在自己的层上，减少回退到
             // 「栅格化再缩放」的软化；backface-visibility 进一步固定层、避免半像素抖动。
@@ -803,7 +818,7 @@ export function VideoPlayer({
               willChange: "transform",
               backfaceVisibility: "hidden",
               // A no-op filter still creates extra compositing work for video frames.
-              filter: brightness < 1 ? `brightness(${brightness})` : undefined,
+              filter: stageFilter(toneFilter, brightness),
             }}
             // 一开始跳转就把时间改成目标位置，不等跳转完成：没缓冲到的位置要先拉一段数据，
             // Android 上常要一两秒，这期间进度条会弹回原处、时间还是旧的，此时点「标记起点」

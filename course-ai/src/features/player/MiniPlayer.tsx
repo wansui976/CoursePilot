@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { AudioLines, Pause, Play, X } from "lucide-react";
 import { writePlaybackPosition } from "@/lib/playback";
 import { useWatchLogger } from "@/lib/useWatchLogger";
+import { useLookPrefs } from "@/stores/lookPrefs";
 import { useMiniPlayer, type MiniPlayerSession } from "@/stores/miniPlayer";
-import { canBoost } from "./volume";
+import { mediaCrossOrigin, stageFilter, useVideoTone } from "./useVideoTone";
 
 /** 每隔多久把进度写回断点（秒）：小窗里放着放着关了 App，下次也能从这里接着看。 */
 const SAVE_EVERY_S = 5;
@@ -60,6 +61,13 @@ function MiniPlayerView({
   const [progress, setProgress] = useState(0);
   // 纯音频（播客、录音）没有画面：小窗里画个音频图标，不留一块黑。
   const [audioOnly, setAudioOnly] = useState(false);
+  // 和视频页同一套「视频画面」：黑板主题下白底课件变暗（lib/videoTone）。
+  const videoTone = useLookPrefs((s) => s.videoTone);
+  const mediaCors = mediaCrossOrigin(session.src, videoTone);
+  const toneFilter = useVideoTone(ref, {
+    mountKey: `${session.src}#${mediaCors ?? ""}`,
+    disabled: audioOnly,
+  });
   const lastSavedRef = useRef(session.ms / 1000);
   const update = useMiniPlayer((s) => s.update);
   // 在小窗里听的也是在学：和视频页一样记进学习时长（热力图、周报）。
@@ -129,7 +137,8 @@ function MiniPlayerView({
           playsInline
           disablePictureInPicture
           // 和视频页同一套加载方式（本地媒体服务按 CORS 加载），刚放过的那段能直接从缓存里接上。
-          crossOrigin={canBoost(session.src) ? "anonymous" : undefined}
+          crossOrigin={mediaCors}
+          style={{ filter: stageFilter(toneFilter) }}
           tabIndex={-1}
           onLoadedMetadata={(event) => {
             const video = event.currentTarget;

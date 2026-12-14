@@ -197,7 +197,7 @@ use crate::pipeline::{
     cmd_recorrect_transcript, ProcessingTasks,
 };
 use crate::usage_log::{
-    cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_deepseek_balance, cmd_llm_usage,
+    cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_llm_usage, cmd_provider_balances,
     cmd_video_ai_usage,
 };
 use tauri::Manager;
@@ -512,7 +512,7 @@ pub fn run() {
             cmd_llm_usage,
             cmd_ai_usage_summary,
             cmd_video_ai_usage,
-            cmd_deepseek_balance,
+            cmd_provider_balances,
             cmd_clear_llm_usage,
             cmd_list_whisper_models,
             cmd_download_whisper_model,

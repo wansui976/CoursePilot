@@ -809,7 +809,8 @@ export function installMockIpc({ theme, safeArea }) {
       return { ...base, kind: kinds[courseId] ?? "generic" };
     },
     cmd_set_course_cover_kind: ({ courseId, kind }) => ({ course_id: courseId, kind, terms: [], art: null, source: "user", updated_at: now }),
-    cmd_media_url: ({ videoId }) => mediaUrl(videoId),
+    // 场景可以换成一段真画面（window.__mockMediaUrl，见 workbench-video-tone）。
+    cmd_media_url: ({ videoId }) => window.__mockMediaUrl ?? mediaUrl(videoId),
     // —— 多设备同步 / 局域网直连播放 / 从网盘导入 ——
     cmd_remote_sync_status: () => ({
       enabled: true,
@@ -935,11 +936,22 @@ export function installMockIpc({ theme, safeArea }) {
         budgetUsd: 5,
       };
     },
-    cmd_deepseek_balance: () => ({
-      profileName: "DeepSeek",
-      isAvailable: true,
-      balances: [{ currency: "CNY", total: "86.40", granted: "10.00", toppedUp: "76.40" }],
-    }),
+    cmd_provider_balances: () => [
+      {
+        vendor: "deepseek",
+        profileName: "DeepSeek",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "86.40", granted: "10.00", toppedUp: "76.40" }],
+        error: null,
+      },
+      {
+        vendor: "moonshot",
+        profileName: "Moonshot Kimi",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "23.15", granted: "15.00", toppedUp: "8.15" }],
+        error: null,
+      },
+    ],
     cmd_video_ai_usage: () => ({ key: "", name: null, calls: 31, promptTokens: 612_000, cachedTokens: 488_000, completionTokens: 41_000, costUsd: 0.093, unpricedCalls: 0 }),
     cmd_list_recent_processed_videos: () =>
       [videos[2], videos[1], videos[0]].map((video, i) => ({
