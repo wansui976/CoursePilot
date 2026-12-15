@@ -80,6 +80,14 @@ impl LlmProfile {
         if crate::llm::workbuddy::is_workbuddy_profile(self) {
             return false;
         }
+        // Qoder 也不填 Key：用设置页填的 PAT（见 `qoder.rs`）。
+        if crate::llm::qoder::is_qoder_profile(self) {
+            return false;
+        }
+        // Trae 也不填 Key：用导入的登录态（见 `trae.rs`）。
+        if crate::llm::trae::is_trae_profile(self) {
+            return false;
+        }
         self.key_required.unwrap_or(true)
     }
 
@@ -277,6 +285,17 @@ mod tests {
         // 存回去写的是新值。
         let again = serde_json::to_string(&back).unwrap();
         assert!(again.contains("\"kind\":\"anthropic\""));
+    }
+
+    #[test]
+    fn account_channels_never_require_a_key() {
+        for base_url in ["https://qoder.com.cn", "https://www.trae.cn"] {
+            let mut p = profile("a");
+            p.base_url = base_url.into();
+            assert!(!p.requires_key(), "{base_url}");
+            p.key_required = Some(true);
+            assert!(!p.requires_key(), "{base_url}");
+        }
     }
 
     #[test]

@@ -35,6 +35,28 @@ export function isWorkBuddy(profile: { kind: ProviderKind; base_url: string }): 
   }
 }
 
+/** 这份配置是不是 Qoder：和后端 `qoder::is_qoder` 同一个判断，只认两个站点主机。 */
+export function isQoder(profile: { kind: ProviderKind; base_url: string }): boolean {
+  if (profile.kind !== "openai") return false;
+  try {
+    const host = new URL(profile.base_url.trim()).hostname.toLowerCase();
+    return ["qoder.com", "www.qoder.com", "qoder.com.cn", "www.qoder.com.cn"].includes(host);
+  } catch {
+    return false;
+  }
+}
+
+/** 这份配置是不是 Trae：和后端 `trae::is_trae` 同一个判断。 */
+export function isTrae(profile: { kind: ProviderKind; base_url: string }): boolean {
+  if (profile.kind !== "openai") return false;
+  try {
+    const host = new URL(profile.base_url.trim()).hostname.toLowerCase();
+    return ["trae.cn", "www.trae.cn", "trae.com.cn", "www.trae.com.cn", "trae.ai", "www.trae.ai"].includes(host);
+  } catch {
+    return false;
+  }
+}
+
 export const LLM_PRESETS: LlmPreset[] = [
   {
     key: "openai",
@@ -157,6 +179,23 @@ export const LLM_PRESETS: LlmPreset[] = [
     kind: "openai",
     base_url: WORKBUDDY_BASE_URL,
     model: "deepseek-v4.1-flash",
+    keyRequired: false,
+  },
+  // Qoder / Trae 同样没有公开 API，用登录态换额度；具体协议与风险见后端 `llm/qoder.rs`、`llm/trae.rs`。
+  {
+    key: "qoder",
+    name: "Qoder 积分（非官方）",
+    kind: "openai",
+    base_url: "https://qoder.com.cn",
+    model: "auto",
+    keyRequired: false,
+  },
+  {
+    key: "trae",
+    name: "Trae 积分（非官方）",
+    kind: "openai",
+    base_url: "https://www.trae.cn",
+    model: "glm-5.2",
     keyRequired: false,
   },
   {

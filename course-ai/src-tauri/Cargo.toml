@@ -43,6 +43,10 @@ symplex = "=0.60.1"
 # 复习排期（FSRS-6）和按复习记录训练参数；见 commands/srs_model.rs。
 fsrs = "7.0.0"
 sha2 = "0.10"
+# Qoder 的 cosy 请求签名：MD5 摘要 + RSA 加密临时密钥（见 llm/qoder.rs）。
+md-5 = "0.10"
+rsa = "0.9"
+rand = "0.8"
 # 导入 PPT 和 Word 教材（.pptx / .docx 都是 zip 包着的 XML）：见 pipeline/pptx.rs、pipeline/document.rs。
 # PDF 的文字在前端用 pdf.js 取（中文字体编码认得全）。
 # 两个都已经随别的依赖在构建里了；zip 只开 deflate 解压（.pptx 不用别的压缩法）。

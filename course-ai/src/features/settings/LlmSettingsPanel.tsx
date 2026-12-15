@@ -6,10 +6,12 @@ import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
-import { isWorkBuddy, LLM_PRESETS, presetFor } from "@/lib/llmPresets";
+import { isQoder, isTrae, isWorkBuddy, LLM_PRESETS, presetFor } from "@/lib/llmPresets";
 import { formatPricePerMillion } from "@/lib/aiUsageFormat";
 import type { LlmProfile, ModelInfo, ModelList, ProviderKind } from "@/lib/types";
 import { WorkBuddyAccount } from "./WorkBuddyAccount";
+import { QoderAccount } from "./QoderAccount";
+import { TraeAccount } from "./TraeAccount";
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -85,6 +87,8 @@ function requiresKey(profile: LlmProfile): boolean {
   if (profile.kind === "ollama") return false;
   // WorkBuddy 不填 Key：在配置卡上登录（和后端 `requires_key` 一致）。
   if (isWorkBuddy(profile)) return false;
+  // Qoder / Trae 同样在配置卡上登录，不填 Key。
+  if (isQoder(profile) || isTrae(profile)) return false;
   return profile.key_required ?? true;
 }
 
@@ -650,6 +654,9 @@ export function LlmSettingsPanel({
           const models = state?.models ?? [];
           const needsKey = requiresKey(p);
           const workbuddy = isWorkBuddy(p);
+          const qoder = isQoder(p);
+          const trae = isTrae(p);
+          const accountChannel = workbuddy || qoder || trae;
           return (
           <div
             key={p.id}
@@ -695,10 +702,17 @@ export function LlmSettingsPanel({
               />
             </div>
 
-            {/* WorkBuddy 的地址和协议是定死的（后端按主机认出它、请求地址写死），
+            {/* WorkBuddy / Qoder / Trae 的地址和协议是定死的（后端按主机认出它、请求地址写死），
                 这里换成登录和风险说明那张卡。 */}
             {workbuddy ? (
               <WorkBuddyAccount />
+            ) : qoder ? (
+              <QoderAccount
+                baseUrl={p.base_url}
+                onBaseUrlChange={(url) => update(p.id, { base_url: url })}
+              />
+            ) : trae ? (
+              <TraeAccount />
             ) : (
               <>
                 <label className="block">
@@ -919,7 +933,7 @@ export function LlmSettingsPanel({
                     }
                   />
                 </label>
-                {!workbuddy && (
+                {!accountChannel && (
                   <label className="block sm:col-span-2">
                     <span className="mb-1 block text-xs text-[var(--text-muted)]">
                       {t("llmSettings.modelsPath")}
@@ -936,7 +950,7 @@ export function LlmSettingsPanel({
                     />
                   </label>
                 )}
-                {p.kind !== "ollama" && !workbuddy && (
+                {p.kind !== "ollama" && !accountChannel && (
                   <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-normal)] sm:col-span-2">
                     <span>{t("llmSettings.noKeyRequired")}</span>
                     <Switch

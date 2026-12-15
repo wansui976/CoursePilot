@@ -659,6 +659,31 @@ export type WorkBuddyOverview = {
   checkinError: string | null;
 };
 
+/** 登录的 Qoder 账号（不带 PAT）。 */
+export type QoderAccount = {
+  name: string | null;
+  /** uid 前 8 位，好认出是哪个号。 */
+  uidHint: string;
+  /** cn / global */
+  region: string;
+  userType: string;
+};
+
+/** 导入的 Trae 账号（不带令牌）。 */
+export type TraeAccount = {
+  name: string | null;
+  /** uid 前 8 位。 */
+  uidHint: string;
+  /** cn / solo / intl / solo-intl */
+  variant: string;
+  /** 访问令牌到期（Unix 秒）；0 = 不知道。 */
+  expiresAt: number;
+  /** 有刷新令牌，过期前会自动续期。 */
+  canRefresh: boolean;
+  /** 凭据来自本机桌面客户端。 */
+  desktop: boolean;
+};
+
 /** 设置 → 语义检索：一个本地嵌入模型。 */
 export type SemanticLocalModel = {
   id: string;

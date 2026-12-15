@@ -1,0 +1,1789 @@
+//! Trae 积分通道（非官方）。
+//!
+//! **非官方接口。** Trae 没有公开的对话 API：下面的地址、请求头与应答形状来自社区项目
+//! work2api 对官方客户端的实测记录，随时可能变。请求按官方客户端的样子发，可能违反服务
+//! 条款、账号可能被限制——设置页在登录之前把风险写在配置卡上，用不用由用户定。
+//!
+//! 接法：Base URL 主机是 `trae.cn` / `trae.com.cn` / `trae.ai` 的 OpenAI 兼容配置就是 Trae
+//! （和 WorkBuddy 一样按主机认，不加新的协议种类）。它没有 API Key：设置页可以自动读取
+//! 本机 Trae CN / Trae SOLO 的登录态，也可以粘一份凭据 JSON；令牌存钥匙串（`trae_session`），
+//! 不同步。
+//!
+//! 两条主路（work2api 的 `internal/trae`）：
+//! - 模型目录：`POST /api/ide/v1/batch_get_detail_param`，拿到的 `config_name` 就是模型 id；
+//! - 对话：`POST /api/agent/v3/llm_utils_chat`，SSE 事件是命名的（`event: output`），
+//!   正文在 `response`、思考在 `reasoning_content`、工具调用是 OpenAI 形状。
+//!
+//! 本机登录态来自桌面客户端 `storage.json` 里 `iCubeAuthInfo://icube.cloudide` 的值：
+//! 自定义容器（6 字节版本 + 32 字节随机数 + AES-CBC 密文，前 64 字节是 SHA-512 校验）。
+//! 这种方式拿到的是访问令牌、通常没有刷新令牌，过期后需要重新导入。
+
+use crate::db::Db;
+use crate::error::{AppError, AppResult};
+use crate::llm::models::{ModelCapabilities, ModelInfo};
+use crate::llm::{
+    ChatRequest, ChatResponse, StreamOutcome, StreamPiece, ToolCallAccumulator, ToolCallDelta,
+    Usage,
+};
+use base64::Engine as _;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::Sha512;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+/// 预设里填的地址。只用来认出这份配置，真正的请求地址写死在 [`AGENT_HOST`]。
+pub const PRESET_BASE_URL: &str = "https://www.trae.cn";
+const AGENT_HOST: &str = "https://trae-api-cn.mchost.guru";
+const UG_HOST: &str = "https://api.trae.cn";
+const OAUTH_HOST: &str = "https://api.trae.com.cn";
+const CLIENT_ID_CN: &str = "ono9krqynydwx5";
+const CLIENT_ID_SOLO: &str = "en1oxy7wnw8j9n";
+const APP_ID: &str = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8";
+const IDE_VERSION: &str = "0.1.61";
+const IDE_VERSION_CODE: &str = "20260820";
+const DESKTOP_VERSION: &str = "3.4.30";
+const DESKTOP_VERSION_CODE: &str = "20261201";
+const DEVICE_BRAND: &str = "83DG";
+const OS_VERSION: &str = "Windows 11 Pro";
+const FUNCTION: &str = "solo_work_lite";
+const SESSION_SECRET: &str = "trae_session";
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+/// 离过期不到五分钟就续期。
+const REFRESH_SKEW_SECS: i64 = 300;
+const MODEL_FUNCTIONS: [&str; 7] = [
+    "chat_v3",
+    "solo_work_lite",
+    "solo_agent",
+    "solo_agent_lite",
+    "solo_coder",
+    "builder_v3",
+    "builder",
+];
+
+/// 这份配置是不是 Trae：只认几个官方站点主机（大小写不计）。
+pub fn is_trae(base_url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(base_url.trim()) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    ["trae.cn", "trae.com.cn", "trae.ai"]
+        .iter()
+        .any(|domain| host == *domain || host == format!("www.{domain}"))
+}
+
+pub fn is_trae_profile(profile: &crate::llm::profiles::LlmProfile) -> bool {
+    profile.kind == crate::llm::profiles::ProviderKind::Openai && is_trae(&profile.base_url)
+}
+
+/// 存在钥匙串里的登录状态。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Session {
+    pub access_token: String,
+    #[serde(default)]
+    pub refresh_token: String,
+    /// 访问令牌到期（Unix 秒）；0 = 不知道。
+    #[serde(default)]
+    pub expires_at: i64,
+    #[serde(default)]
+    pub machine_id: String,
+    #[serde(default)]
+    pub device_id: String,
+    #[serde(default)]
+    pub uid: String,
+    #[serde(default)]
+    pub nickname: String,
+    /// cn / solo / intl / solo-intl。
+    #[serde(default)]
+    pub variant: String,
+    #[serde(default)]
+    pub domain: String,
+    #[serde(default)]
+    pub api_host: String,
+    /// 企业控制台账号（默认走个人网关）。
+    #[serde(default)]
+    pub enterprise_console: bool,
+    #[serde(default)]
+    pub console_chat: Option<bool>,
+    /// 凭据来自本机桌面客户端：对话时带上桌面版的版本头。
+    #[serde(default)]
+    pub desktop: bool,
+}
+
+impl Session {
+    fn view(&self) -> AccountView {
+        AccountView {
+            name: (!self.nickname.trim().is_empty()).then(|| self.nickname.clone()),
+            uid_hint: self.uid.chars().take(8).collect(),
+            variant: if self.variant.is_empty() {
+                "cn".into()
+            } else {
+                self.variant.clone()
+            },
+            expires_at: self.expires_at,
+            can_refresh: !self.refresh_token.trim().is_empty(),
+            desktop: self.desktop,
+        }
+    }
+
+    fn needs_refresh(&self, now: i64) -> bool {
+        if self.refresh_token.trim().is_empty() {
+            return false;
+        }
+        self.expires_at == 0 || self.expires_at - now <= REFRESH_SKEW_SECS
+    }
+
+    fn is_expired(&self, now: i64) -> bool {
+        self.expires_at > 0 && self.expires_at <= now
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountView {
+    pub name: Option<String>,
+    pub uid_hint: String,
+    pub variant: String,
+    pub expires_at: i64,
+    pub can_refresh: bool,
+    pub desktop: bool,
+}
+
+fn client(timeout: Duration) -> AppResult<reqwest::Client> {
+    crate::net_proxy::client_builder()
+        .timeout(timeout)
+        .connect_timeout(crate::llm::factory::LLM_CONNECT_TIMEOUT)
+        .build()
+        .map_err(|error| AppError::Other(format!("无法创建网络客户端：{error}")))
+}
+
+async fn load_session(db: &Db) -> AppResult<Option<Session>> {
+    let Some(raw) = crate::llm::keychain::get_secret(db, SESSION_SECRET).await? else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_str::<Session>(&raw)
+        .ok()
+        .filter(|session| !session.access_token.trim().is_empty()))
+}
+
+async fn save_session(db: &Db, session: &Session) -> AppResult<()> {
+    crate::llm::keychain::set_secret(db, SESSION_SECRET, &serde_json::to_string(session)?).await
+}
+
+pub async fn logout(db: &Db) -> AppResult<()> {
+    crate::llm::keychain::delete_named_secret(db, SESSION_SECRET).await
+}
+
+pub async fn overview(db: &Db) -> AppResult<Option<AccountView>> {
+    Ok(load_session(db).await?.map(|session| session.view()))
+}
+
+/// 给 `api_key_for` 用：返回发给对话接口的那份会话快照（JSON）；没登录是 None。
+///
+/// 这里顺手续期：快过期时用刷新令牌换一次新的，换不到就继续用旧的（旧的还能用）。
+pub async fn access_token(db: &Db) -> AppResult<Option<String>> {
+    let Some(mut session) = load_session(db).await? else {
+        return Ok(None);
+    };
+    let now = Utc::now().timestamp();
+    if session.needs_refresh(now) {
+        match refresh(&session).await {
+            Ok(fresh) => {
+                session.access_token = fresh.access_token;
+                if let Some(token) = fresh.refresh_token.filter(|token| !token.is_empty()) {
+                    session.refresh_token = token;
+                }
+                session.expires_at = fresh.expires_at;
+                save_session(db, &session).await?;
+            }
+            Err(error) => {
+                if session.is_expired(now) {
+                    return Err(AppError::account(format!(
+                        "Trae 登录已过期，续期也失败了：请到「设置 → 大模型」重新导入 Trae 登录态。（{error}）"
+                    )));
+                }
+                tracing::warn!(%error, "Trae 令牌续期失败，先用旧的");
+            }
+        }
+    }
+    Ok(Some(serde_json::to_string(&session)?))
+}
+
+/// 登录页展示用的账号（导入后调一次）。
+pub async fn import_json(db: &Db, credential: &str) -> AppResult<AccountView> {
+    let session = parse_credential(credential)?;
+    save_session(db, &session).await?;
+    Ok(session.view())
+}
+
+/// 自动读取本机 Trae CN / Trae SOLO 的登录态；优先 CN。找不到时返回 `None`。
+pub async fn import_local(db: &Db) -> AppResult<Option<AccountView>> {
+    let Some(root) = local_root() else {
+        return Ok(None);
+    };
+    let mut problems = Vec::new();
+    for (dir, variant) in [("Trae CN", "cn"), ("Trae SOLO", "solo")] {
+        let path = root.join(dir).join("User/globalStorage/storage.json");
+        if !path.is_file() {
+            continue;
+        }
+        match import_local_file(&path, variant) {
+            Ok(session) => {
+                save_session(db, &session).await?;
+                return Ok(Some(session.view()));
+            }
+            Err(error) => problems.push(error),
+        }
+    }
+    if problems.is_empty() {
+        Ok(None)
+    } else {
+        Err(AppError::Other(format!(
+            "在本机找到了 Trae 的存储文件，但没能读出登录态：{}。可以在官方客户端里登录一次后重试，或直接粘贴凭据 JSON。",
+            problems.join("；")
+        )))
+    }
+}
+
+fn local_root() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join("Library/Application Support"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Some(PathBuf::from(std::env::var_os("APPDATA").or_else(
+            || {
+                std::env::var_os("USERPROFILE").map(|home| {
+                    PathBuf::from(home)
+                        .join("AppData")
+                        .join("Roaming")
+                        .into_os_string()
+                })
+            },
+        )?))
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join(".config"))
+    }
+}
+
+fn import_local_file(path: &std::path::Path, variant: &str) -> Result<Session, String> {
+    let raw =
+        std::fs::read(path).map_err(|error| format!("读取 {} 失败：{error}", path.display()))?;
+    if raw.len() > 8 * 1024 * 1024 {
+        return Err("存储文件超过 8 MB".into());
+    }
+    let storage: Value =
+        serde_json::from_slice(&raw).map_err(|error| format!("存储文件不是 JSON：{error}"))?;
+    let value = storage
+        .get("iCubeAuthInfo://icube.cloudide")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "没有找到 iCubeAuthInfo://icube.cloudide".to_string())?;
+    let data = decode_desktop(value)?;
+    let mut session = session_from_value(&data).map_err(|error| error.to_string())?;
+    // 桌面凭据里也有 refreshToken，但续期会轮换它：用了会让官方客户端那边的刷新令牌作废。
+    // 和 work2api 的本机导入一样，只借用当前访问令牌，过期后让用户重新导入。
+    session.refresh_token.clear();
+    // 文件夹名决定产品线；桌面凭据里并不总带 variant。
+    session.variant = variant.to_string();
+    session.domain = "trae.cn".into();
+    session.desktop = true;
+    Ok(session)
+}
+
+/// 桌面客户端存储的自定义容器：6 字节版本 + 32 字节随机数 + 64 字节摘要 + AES-CBC 密文。
+fn decode_desktop(value: &str) -> Result<Value, String> {
+    let trimmed = value.trim();
+    if trimmed.starts_with('{') {
+        return serde_json::from_str(trimmed).map_err(|error| format!("凭据不是 JSON：{error}"));
+    }
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(trimmed)
+        .map_err(|_| "桌面凭据不是有效的 base64".to_string())?;
+    if raw.len() < 38 + 64 || (raw.len() - 38) % 16 != 0 {
+        return Err("不支持的桌面凭据格式".into());
+    }
+    let salt_hex = if raw[..6] == [0x74, 0x63, 5, 16, 0, 0] {
+        "4DD4C2E6B83162090E52B3C7A6733BA41CB2462B829AB58A196B39DB57177524F49BAF7F08E8D68D26A72E37C1A95A2F1F05A51892AEF2949732B62A38AADD58"
+    } else if raw[..6] == [0x12, 0x39, 0x20, 0x20, 2, 3] {
+        "490CC21292B05D0CC06CCBE91FB92E21B5A7C538811DC85E27A96E28104E1CF69C7166EFAB232807390DA78A8B91E49C44B49A43FEB941A1E46F2656E613E47B"
+    } else {
+        return Err("不支持的桌面凭据版本".into());
+    };
+    let salt = hex_decode(salt_hex)?;
+    use sha2::Digest as _;
+    let random_hash = Sha512::digest(&raw[6..38]);
+    let mut key_input = random_hash.to_vec();
+    key_input.extend_from_slice(&salt);
+    let key_hash = Sha512::digest(&key_input);
+
+    use aes::cipher::generic_array::GenericArray;
+    use aes::cipher::{BlockDecryptMut, KeyIvInit};
+    let mut decryptor =
+        cbc::Decryptor::<aes::Aes128>::new_from_slices(&key_hash[..16], &key_hash[16..32])
+            .map_err(|error| format!("凭据解密初始化失败：{error}"))?;
+    let mut decoded = raw[38..].to_vec();
+    for chunk in decoded.chunks_mut(16) {
+        decryptor.decrypt_block_mut(GenericArray::from_mut_slice(chunk));
+    }
+    // 密文是 PKCS#7 补齐的：摘要只算补位之前的内容。实测本机 Trae CN 的凭据
+    // 末尾带 4 个 0x04；不先去掉会把完整性校验判成失败。
+    let pad = decoded.last().copied().unwrap_or(0) as usize;
+    if pad == 0
+        || pad > 16
+        || pad > decoded.len()
+        || !decoded[decoded.len() - pad..]
+            .iter()
+            .all(|byte| *byte as usize == pad)
+    {
+        return Err("桌面凭据补位不合法".into());
+    }
+    decoded.truncate(decoded.len() - pad);
+    if decoded.len() < 64 {
+        return Err("桌面凭据内容过短".into());
+    }
+    let digest = Sha512::digest(&decoded[64..]);
+    if !constant_time_eq(&decoded[..64], &digest) {
+        return Err("桌面凭据完整性验证失败".into());
+    }
+    serde_json::from_slice(&decoded[64..]).map_err(|error| format!("凭据内容不是 JSON：{error}"))
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (left, right) in a.iter().zip(b) {
+        diff |= left ^ right;
+    }
+    diff == 0
+}
+
+fn hex_decode(text: &str) -> Result<Vec<u8>, String> {
+    if text.len() % 2 != 0 {
+        return Err("盐值长度不对".into());
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|index| {
+            u8::from_str_radix(&text[index..index + 2], 16)
+                .map_err(|_| "盐值不是十六进制".to_string())
+        })
+        .collect()
+}
+
+fn parse_credential(text: &str) -> AppResult<Session> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(AppError::Config("把 Trae 的凭据 JSON 粘进来".into()));
+    }
+    if !text.starts_with('{') {
+        // 允许只粘一个令牌：路径最短，虽然拿不到刷新令牌和机器信息。
+        return Ok(Session {
+            access_token: text.to_string(),
+            expires_at: jwt_exp(text).unwrap_or(0),
+            variant: "cn".into(),
+            domain: "trae.cn".into(),
+            api_host: OAUTH_HOST.into(),
+            desktop: false,
+            ..Session::default()
+        });
+    }
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| AppError::Config(format!("凭据不是有效的 JSON：{error}")))?;
+    session_from_value(&value)
+}
+
+/// 把一份凭据 JSON（扁平、`{auth,account}` 嵌套、或桌面客户端导出的那一种）转成会话。
+fn session_from_value(value: &Value) -> AppResult<Session> {
+    let node = value.get("auth").unwrap_or(value);
+    let account = value.get("account");
+    let access_token = text_at(node, &["accessToken", "access_token", "token", "Token"])
+        .or_else(|| text_at(value, &["accessToken", "access_token", "token", "Token"]))
+        .ok_or_else(|| AppError::Config("凭据里没有 accessToken".into()))?
+        .to_string();
+    let host = text_at(node, &["apiHost", "host"])
+        .or_else(|| text_at(value, &["apiHost", "host"]))
+        .unwrap_or(OAUTH_HOST);
+    let api_host = if host.starts_with("http") {
+        host.to_string()
+    } else {
+        OAUTH_HOST.to_string()
+    };
+    let enterprise_console = node
+        .get("enterpriseConsole")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || host.contains("console.enterprise.trae.cn");
+    let expires_at = timestamp_at(node, &["expiresAt", "expiredAt", "tokenExpireAt"])
+        .or_else(|| jwt_exp(&access_token))
+        .unwrap_or(0);
+    let uid = account
+        .and_then(|account| text_at(account, &["uid", "userId", "id"]))
+        .or_else(|| text_at(node, &["uid", "userId"]))
+        .unwrap_or_default()
+        .to_string();
+    let nickname = account
+        .and_then(|account| text_at(account, &["username", "nickname", "name", "email"]))
+        .or_else(|| text_at(node, &["nickname", "username"]))
+        .unwrap_or_default()
+        .to_string();
+    Ok(Session {
+        access_token,
+        refresh_token: text_at(node, &["refreshToken", "refresh_token"])
+            .unwrap_or_default()
+            .to_string(),
+        expires_at,
+        machine_id: text_at(node, &["machineId", "machine_id"])
+            .unwrap_or_default()
+            .to_string(),
+        device_id: text_at(node, &["deviceId", "device_id"])
+            .unwrap_or_default()
+            .to_string(),
+        uid,
+        nickname,
+        variant: text_at(node, &["variant"]).unwrap_or("cn").to_string(),
+        domain: text_at(node, &["domain"]).unwrap_or("trae.cn").to_string(),
+        api_host,
+        enterprise_console,
+        console_chat: node.get("consoleChat").and_then(Value::as_bool),
+        desktop: false,
+    })
+}
+
+fn text_at<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|key| value.get(*key).and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+}
+
+fn timestamp_at(value: &Value, keys: &[&str]) -> Option<i64> {
+    keys.iter()
+        .find_map(|key| value.get(*key).and_then(parse_timestamp))
+}
+
+fn parse_timestamp(value: &Value) -> Option<i64> {
+    let seconds = match value {
+        Value::Number(number) => number.as_i64().map(normalize_timestamp),
+        Value::String(text) => text
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .map(normalize_timestamp)
+            .or_else(|| {
+                chrono::DateTime::parse_from_rfc3339(text.trim())
+                    .ok()
+                    .map(|time| time.timestamp())
+            }),
+        _ => None,
+    }?;
+    (seconds > 0).then_some(seconds)
+}
+
+fn normalize_timestamp(value: i64) -> i64 {
+    if value > 1_000_000_000_000 {
+        value / 1000
+    } else {
+        value
+    }
+}
+
+fn jwt_exp(token: &str) -> Option<i64> {
+    let mut parts = token.split('.');
+    let _header = parts.next()?;
+    let payload = parts.next()?;
+    let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| base64::engine::general_purpose::STANDARD.decode(payload))
+        .ok()?;
+    let claims: Value = serde_json::from_slice(&raw).ok()?;
+    claims
+        .get("exp")
+        .and_then(Value::as_i64)
+        .map(normalize_timestamp)
+}
+
+// ---------- 令牌续期 ----------
+
+struct Refreshed {
+    access_token: String,
+    refresh_token: Option<String>,
+    expires_at: i64,
+}
+
+async fn refresh(session: &Session) -> AppResult<Refreshed> {
+    if session.refresh_token.trim().is_empty() {
+        return Err(AppError::Other("没有 refreshToken".into()));
+    }
+    let base = if session.api_host.trim().is_empty() {
+        OAUTH_HOST
+    } else {
+        session.api_host.trim().trim_end_matches('/')
+    };
+    let client_id = if session.variant.to_ascii_lowercase().starts_with("solo") {
+        CLIENT_ID_SOLO
+    } else {
+        CLIENT_ID_CN
+    };
+    let body = json!({
+        "ClientID": client_id,
+        "RefreshToken": session.refresh_token,
+        "ClientSecret": "-",
+        "UserID": "",
+    });
+    let response = client(REQUEST_TIMEOUT)?
+        .post(format!("{base}/cloudide/api/v3/trae/oauth/ExchangeToken"))
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::USER_AGENT, format!("Trae/{IDE_VERSION}"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| {
+            AppError::Other(format!(
+                "Trae 续期请求失败：{}",
+                crate::error::error_chain(&error)
+            ))
+        })?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(http_error(status.as_u16(), &text));
+    }
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|_| AppError::Other(format!("Trae 续期返回的不是 JSON：{}", snippet(&text))))?;
+    let result = value.get("Result").unwrap_or(&value);
+    let access_token = result
+        .get("Token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.trim().is_empty())
+        .ok_or_else(|| AppError::Other("Trae 续期没有返回新令牌".into()))?
+        .to_string();
+    let expires_at = result
+        .get("TokenExpireAt")
+        .and_then(Value::as_i64)
+        .map(normalize_timestamp)
+        .filter(|value| *value > 0)
+        .or_else(|| {
+            result
+                .get("TokenExpireDuration")
+                .and_then(Value::as_i64)
+                .filter(|seconds| *seconds > 0)
+                .map(|seconds| Utc::now().timestamp() + seconds)
+        })
+        // 上游没给有效期时按半小时算：不设置会让每个请求都去续期一次。
+        .unwrap_or_else(|| Utc::now().timestamp() + 1800);
+    Ok(Refreshed {
+        access_token,
+        refresh_token: result
+            .get("RefreshToken")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        expires_at,
+    })
+}
+
+// ---------- 模型目录 ----------
+
+#[derive(Debug, Clone, Default)]
+struct ModelMeta {
+    function: String,
+    native_model: String,
+    desktop: bool,
+    max_tokens: u64,
+}
+
+static MODEL_META: OnceLock<Mutex<HashMap<String, ModelMeta>>> = OnceLock::new();
+
+fn model_meta(model: &str) -> Option<ModelMeta> {
+    MODEL_META
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|meta| meta.get(model).cloned())
+}
+
+fn remember_model(model: &str, meta: ModelMeta) {
+    if let Ok(mut map) = MODEL_META.get_or_init(|| Mutex::new(HashMap::new())).lock() {
+        map.insert(model.to_string(), meta);
+    }
+}
+
+pub async fn list_models(
+    db: &Db,
+    _profile: &crate::llm::profiles::LlmProfile,
+) -> AppResult<Vec<ModelInfo>> {
+    let mut session = load_session(db).await?.ok_or_else(not_logged_in)?;
+    let now = Utc::now().timestamp();
+    if session.needs_refresh(now) {
+        if let Ok(fresh) = refresh(&session).await {
+            session.access_token = fresh.access_token;
+            if let Some(token) = fresh.refresh_token {
+                session.refresh_token = token;
+            }
+            session.expires_at = fresh.expires_at;
+            save_session(db, &session).await?;
+        }
+    }
+    let groups = fetch_model_groups(&session).await?;
+    // 国内账号的目录里会混着套餐不含的模型；先查一次当前套餐，把明确不适用的过滤掉。
+    // 查不到（网络/接口变动）就不过滤，让用户自己选。
+    let plan = if session.variant.to_ascii_lowercase().contains("intl") {
+        None
+    } else {
+        fetch_plan(&session).await
+    };
+    let models = parse_groups(&groups, plan);
+    if models.is_empty() {
+        return Err(AppError::Other(
+            "Trae 没有返回可用模型：确认账号已登录、套餐包含对话模型".into(),
+        ));
+    }
+    Ok(models)
+}
+
+async fn fetch_model_groups(session: &Session) -> AppResult<Vec<Value>> {
+    let body = json!({
+        "functions": MODEL_FUNCTIONS,
+        "agent_type": "",
+        "current_config_info": {"config_name": "", "is_custom_model": false},
+        "mode_type": 0,
+        "access_type": 0,
+        "ab_force_vids": "",
+        "ab_autotest_advanced_mode": 0,
+        "show_custom_model": true,
+    });
+    // 官方客户端会分别按桌面版和普通版拉一次目录，两份合并后去重；请求头也跟着版本走。
+    let mut groups = Vec::new();
+    for desktop in [false, true] {
+        let Ok(raw) = model_request(
+            session,
+            "/api/ide/v1/batch_get_detail_param",
+            &body,
+            desktop,
+        )
+        .await
+        else {
+            continue;
+        };
+        let list = raw
+            .get("function_configs")
+            .and_then(Value::as_array)
+            .or_else(|| {
+                raw.get("data")
+                    .and_then(|data| data.get("function_configs"))
+                    .and_then(Value::as_array)
+            });
+        if let Some(list) = list {
+            groups.extend(list.iter().cloned().map(|mut group| {
+                group["desktop"] = json!(desktop);
+                group
+            }));
+        }
+    }
+    if !groups.is_empty() {
+        return Ok(groups);
+    }
+    let body = json!({
+        "function": FUNCTION,
+        "config_names": null,
+        "need_prompt": false,
+        "current_config_info": null,
+        "poly_prompt": true,
+        "mode_type": null,
+        "agent_type": null,
+    });
+    let raw = model_request(session, "/api/ide/v1/get_detail_param", &body, false).await?;
+    let list = raw
+        .get("config_info_list")
+        .cloned()
+        .or_else(|| {
+            raw.get("data")
+                .and_then(|data| data.get("config_info_list"))
+                .cloned()
+        })
+        .unwrap_or(Value::Null);
+    if !list.is_array() {
+        return Err(AppError::Other(
+            "Trae 模型目录没有返回配置列表：账号可能没有可用的对话模型".into(),
+        ));
+    }
+    Ok(vec![json!({
+        "function": FUNCTION,
+        "config_info_list": list,
+        "desktop": false,
+    })])
+}
+
+async fn model_request(
+    session: &Session,
+    path: &str,
+    body: &Value,
+    desktop: bool,
+) -> AppResult<Value> {
+    let mut request = client(REQUEST_TIMEOUT)?
+        .post(format!("{AGENT_HOST}{path}"))
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header(reqwest::header::ACCEPT, "application/json")
+        .json(body);
+    for (key, value) in solo_headers(&session.access_token, session, desktop, false) {
+        request = request.header(key, value);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| transport_error("Trae 模型目录", &error))?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(http_error(status.as_u16(), &text));
+    }
+    serde_json::from_str(&text)
+        .map_err(|_| AppError::Other(format!("Trae 模型目录返回的不是 JSON：{}", snippet(&text))))
+}
+
+/// 当前账号的套餐编号（国内站）。查不到返回 None：调用方不按套餐过滤模型。
+async fn fetch_plan(session: &Session) -> Option<i64> {
+    let mut request = client(REQUEST_TIMEOUT)
+        .ok()?
+        .post(format!("{UG_HOST}/trae/api/v2/pay/ide_user_ent_usage"));
+    for (key, value) in ug_headers(&session.access_token, session) {
+        request = request.header(key, value);
+    }
+    let response = request.body("{}").send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let value: Value = response.json().await.ok()?;
+    if business_code(&value) != 0 {
+        return None;
+    }
+    let packs = value
+        .get("user_entitlement_pack_list")
+        .or_else(|| value.pointer("/data/user_entitlement_pack_list"))
+        .and_then(Value::as_array)?;
+    // product_type → 目录里的 plan 编号；顺序照 work2api，先命中先算。
+    for (product, plan) in [(100, 100), (6, 3), (4, 2), (1, 1), (8, 5)] {
+        let matched = packs.iter().any(|pack| {
+            pack.pointer("/entitlement_base_info/product_type")
+                .and_then(Value::as_i64)
+                == Some(product)
+                && !pack_excluded(pack)
+        });
+        if matched {
+            return Some(plan);
+        }
+    }
+    Some(0)
+}
+
+fn pack_excluded(pack: &Value) -> bool {
+    let base = pack.get("entitlement_base_info");
+    base.and_then(|base| base.get("product_type"))
+        .and_then(Value::as_i64)
+        == Some(3)
+        || pack.get("is_hide").and_then(Value::as_bool) == Some(true)
+        || base
+            .and_then(|base| base.get("is_hide"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        || pack.get("status").and_then(Value::as_i64) == Some(3)
+        || base
+            .and_then(|base| base.get("status"))
+            .and_then(Value::as_i64)
+            == Some(3)
+}
+
+/// 模型条目里 `display_contact_config.access.data.identity_list` 说的适用套餐编号。
+fn plan_ids(config: &Value) -> Vec<i64> {
+    let Some(raw) = config.get("display_contact_config") else {
+        return Vec::new();
+    };
+    let value = match raw {
+        Value::String(text) => serde_json::from_str::<Value>(text).ok(),
+        other => Some(other.clone()),
+    };
+    let Some(list) = value
+        .as_ref()
+        .and_then(|value| value.pointer("/access/data/identity_list"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|item| {
+            item.as_i64()
+                .or_else(|| {
+                    item.as_f64()
+                        .filter(|number| number.fract() == 0.0)
+                        .map(|number| number as i64)
+                })
+                .or_else(|| {
+                    item.as_str()
+                        .and_then(|text| text.trim().parse::<f64>().ok())
+                        .filter(|number| number.fract() == 0.0)
+                        .map(|number| number as i64)
+                })
+        })
+        .collect()
+}
+
+fn parse_groups(groups: &[Value], plan: Option<i64>) -> Vec<ModelInfo> {
+    let mut out: Vec<ModelInfo> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for group in groups {
+        let function = group
+            .get("function")
+            .and_then(Value::as_str)
+            .unwrap_or(FUNCTION);
+        let desktop = group
+            .get("desktop")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let Some(configs) = group.get("config_info_list").and_then(Value::as_array) else {
+            continue;
+        };
+        for config in configs {
+            if let Some(plan) = plan {
+                let ids = plan_ids(config);
+                if !ids.is_empty() && !ids.contains(&plan) {
+                    continue;
+                }
+            }
+            let Some(model) = parse_config(config, function, desktop) else {
+                continue;
+            };
+            if let Some(index) = seen.get(&model.0.id).copied() {
+                // 同一模型在多个 function 下出现时，优先保留带 function 的那条。
+                let existing = &out[index];
+                if existing.display_name.is_none() && model.0.display_name.is_some() {
+                    out[index] = model.0;
+                }
+                continue;
+            }
+            remember_model(&model.0.id, model.1);
+            seen.insert(model.0.id.clone(), out.len());
+            out.push(model.0);
+        }
+    }
+    out
+}
+
+fn parse_config(config: &Value, function: &str, desktop: bool) -> Option<(ModelInfo, ModelMeta)> {
+    let id = config
+        .get("config_name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())?;
+    if config.get("config_switch").and_then(Value::as_bool) == Some(false) {
+        return None;
+    }
+    if config.get("is_invisible_to_user").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let usage = config.get("usage").and_then(Value::as_str).unwrap_or("");
+    if !usage.is_empty() && usage != "chat_completion" {
+        return None;
+    }
+    let display = config.get("display_config").cloned().unwrap_or(Value::Null);
+    if display.get("invisible").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let source = config
+        .get("config_source")
+        .map(|value| match value {
+            Value::String(text) => text.trim().to_string(),
+            other => other.to_string(),
+        })
+        .unwrap_or_default();
+    if source == "2" || source == "3" {
+        return None;
+    }
+    if config.get("is_custom_model").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let name = display
+        .get("display_name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| config.get("display_name").and_then(Value::as_str))
+        .filter(|name| !name.trim().is_empty())?;
+    let context_window = config
+        .pointer("/context_window_tokens/dev")
+        .and_then(Value::as_u64)
+        .filter(|tokens| *tokens > 0)
+        .or_else(|| {
+            config
+                .pointer("/context_window_tokens/max")
+                .and_then(Value::as_u64)
+        })
+        .and_then(|tokens| u32::try_from(tokens).ok());
+    let mut max_tokens = 0u64;
+    let mut native_model = String::new();
+    if let Some(details) = config.get("model_detail_list").and_then(Value::as_array) {
+        for detail in details {
+            if let Some(tokens) = detail.get("max_tokens").and_then(Value::as_u64) {
+                if tokens > 0 && (max_tokens == 0 || tokens < max_tokens) {
+                    max_tokens = tokens;
+                }
+            }
+            if let Some(model) = detail.get("model_name").and_then(Value::as_str) {
+                if model.ends_with("__dev") {
+                    native_model = model.to_string();
+                }
+            }
+        }
+    }
+    let reasoning = config
+        .pointer("/reasoning_effort_config/support_thinking")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || display
+            .get("capability")
+            .and_then(Value::as_str)
+            .map(|capability| capability == "reasoning_model")
+            .unwrap_or(false);
+    let vision = config
+        .get("multimodal")
+        .and_then(Value::as_bool)
+        .or_else(|| display.get("multimodal").and_then(Value::as_bool))
+        .unwrap_or(false);
+    Some((
+        ModelInfo {
+            id: id.to_string(),
+            display_name: Some(name.to_string()),
+            context_window,
+            max_output_tokens: (max_tokens > 0)
+                .then(|| u32::try_from(max_tokens).ok())
+                .flatten(),
+            input_price: None,
+            output_price: None,
+            credit_multiplier: None,
+            capabilities: ModelCapabilities {
+                vision,
+                tools: true,
+                json: true,
+                reasoning,
+            },
+            source: "provider".into(),
+        },
+        ModelMeta {
+            function: function.to_string(),
+            native_model,
+            desktop,
+            max_tokens,
+        },
+    ))
+}
+
+// ---------- 对话 ----------
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn complete_stream(
+    session_json: &str,
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    cancel: &AtomicBool,
+    on_piece: &mut (dyn FnMut(StreamPiece) + Send),
+    max_tokens: Option<u32>,
+) -> AppResult<StreamOutcome> {
+    stream(session_json, client, req, cancel, on_piece, max_tokens)
+        .await
+        .map(|(outcome, _)| outcome)
+}
+
+pub(crate) async fn complete(
+    session_json: &str,
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    max_tokens: Option<u32>,
+) -> AppResult<ChatResponse> {
+    let never = AtomicBool::new(false);
+    let (outcome, truncated) =
+        stream(session_json, client, req, &never, &mut |_| {}, max_tokens).await?;
+    Ok(ChatResponse {
+        content: outcome.content,
+        tool_calls: outcome.tool_calls,
+        usage: outcome.usage,
+        truncated,
+    })
+}
+
+async fn stream(
+    session_json: &str,
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    cancel: &AtomicBool,
+    on_piece: &mut (dyn FnMut(StreamPiece) + Send),
+    max_tokens: Option<u32>,
+) -> AppResult<(StreamOutcome, bool)> {
+    let session: Session = serde_json::from_str(session_json)
+        .map_err(|_| AppError::account("Trae 登录态损坏：请在设置里重新导入".into()))?;
+    if session.enterprise_console && session.console_chat.unwrap_or(true) {
+        return Err(AppError::account(
+            "这个 Trae 凭据属于企业控制台账号：当前只支持个人账号（Trae CN / SOLO），请在企业控制台单独配置"
+                .into(),
+        ));
+    }
+    let meta = model_meta(&req.model).unwrap_or_else(|| ModelMeta {
+        function: FUNCTION.to_string(),
+        desktop: session.desktop,
+        ..Default::default()
+    });
+    let body = chat_body(req, &meta, max_tokens);
+    let mut request = client.post(format!("{AGENT_HOST}/api/agent/v3/llm_utils_chat"));
+    for (key, value) in solo_headers(&session.access_token, &session, meta.desktop, true) {
+        request = request.header(key, value);
+    }
+    let response = request.json(&body).send().await.map_err(|error| {
+        if cancel.load(Ordering::SeqCst) {
+            AppError::Other("已取消".into())
+        } else {
+            transport_error("Trae", &error)
+        }
+    })?;
+    if !response.status().is_success() {
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap_or_default();
+        return Err(http_error(status, &text));
+    }
+
+    let mut state = TraeStream::default();
+    let mut bytes = response.bytes_stream();
+    loop {
+        match crate::llm::openai::next_stream_item_or_cancel(&mut bytes, cancel).await {
+            crate::llm::openai::StreamWait::Item(chunk) => {
+                let chunk = chunk.map_err(crate::llm::openai::request_error)?;
+                if state.feed(&chunk, on_piece)? {
+                    let truncated = state.truncated;
+                    return Ok((state.finish(), truncated));
+                }
+                tokio::task::yield_now().await;
+            }
+            crate::llm::openai::StreamWait::End => {
+                state.flush(on_piece)?;
+                break;
+            }
+            crate::llm::openai::StreamWait::Canceled => {
+                let truncated = state.truncated;
+                return Ok((state.finish(), truncated));
+            }
+        }
+        if cancel.load(Ordering::SeqCst) {
+            let truncated = state.truncated;
+            return Ok((state.finish(), truncated));
+        }
+    }
+    if !state.finished {
+        if state.content.trim().is_empty() && !state.tools_seen {
+            return Err(AppError::Other(
+                "Trae 建流成功但没有返回内容：模型可能正在排队，稍后重试或换一个模型".into(),
+            ));
+        }
+        return Err(AppError::Other(
+            "Trae 流在结束标记之前就断了，这次回答不完整".into(),
+        ));
+    }
+    if state.content.trim().is_empty() && !state.tools_seen && !state.saw_piece {
+        return Err(AppError::Other(
+            "Trae 返回了空回复：稍后重试或换一个模型".into(),
+        ));
+    }
+    let truncated = state.truncated;
+    Ok((state.finish(), truncated))
+}
+
+/// 套餐/用量接口（UG）的请求头，官方 IDE 用的是 VSCode 那一套。
+fn ug_headers(token: &str, session: &Session) -> Vec<(String, String)> {
+    let request_id = uuid::Uuid::new_v4().to_string();
+    let trace = uuid::Uuid::new_v4().simple().to_string();
+    let compact: String = request_id.chars().filter(|ch| *ch != '-').collect();
+    let platform = if session.variant.to_ascii_lowercase().contains("solo") {
+        "TRAE SOLO CN"
+    } else {
+        "TRAE CN"
+    };
+    let mut headers = vec![
+        (
+            reqwest::header::CONTENT_TYPE.as_str().into(),
+            "application/json".into(),
+        ),
+        (reqwest::header::ACCEPT.as_str().into(), "*/*".into()),
+        (
+            reqwest::header::USER_AGENT.as_str().into(),
+            format!("VSCode 1.107.1 ({platform})"),
+        ),
+        ("X-User-Region".into(), "CN".into()),
+        ("Accept-Language".into(), "zh-CN".into()),
+        ("Package-Type".into(), "stable_cn".into()),
+        ("X-Lgw-Req-Sdk-Type".into(), "3".into()),
+        ("X-Market-Client-Id".into(), "VSCode 1.107.1".into()),
+        ("X-Device-Brand".into(), DEVICE_BRAND.into()),
+        ("X-Device-Type".into(), "windows".into()),
+        ("X-OS-Version".into(), OS_VERSION.into()),
+        ("App-Version".into(), IDE_VERSION.into()),
+        ("X-Request-Id".into(), request_id),
+        (
+            "X-TT-Trace-Id".into(),
+            format!("00-{trace}-{}-01", &compact[..16.min(compact.len())]),
+        ),
+        ("Sec-Fetch-Dest".into(), "empty".into()),
+        ("Sec-Fetch-Mode".into(), "no-cors".into()),
+        ("Sec-Fetch-Site".into(), "none".into()),
+        (
+            reqwest::header::AUTHORIZATION.as_str().into(),
+            format!("Cloud-IDE-JWT {token}"),
+        ),
+    ];
+    if !session.device_id.trim().is_empty() {
+        headers.push(("X-Device-Id".into(), session.device_id.clone()));
+    }
+    headers
+}
+
+fn solo_headers(
+    token: &str,
+    session: &Session,
+    desktop: bool,
+    stream: bool,
+) -> Vec<(String, String)> {
+    let mut headers = vec![
+        (
+            reqwest::header::CONTENT_TYPE.as_str().into(),
+            "application/json".into(),
+        ),
+        (
+            reqwest::header::ACCEPT.as_str().into(),
+            if stream {
+                "text/event-stream"
+            } else {
+                "application/json"
+            }
+            .into(),
+        ),
+        (
+            reqwest::header::USER_AGENT.as_str().into(),
+            format!("Trae/{IDE_VERSION}"),
+        ),
+        (
+            reqwest::header::AUTHORIZATION.as_str().into(),
+            format!("Cloud-IDE-JWT {token}"),
+        ),
+        ("X-Cloudide-Token".into(), token.into()),
+        ("X-Ide-Token".into(), token.into()),
+        ("X-App-Id".into(), APP_ID.into()),
+        ("X-App-Version".into(), "default".into()),
+        ("X-Ide-Version".into(), IDE_VERSION.into()),
+        ("X-Ide-Version-Code".into(), IDE_VERSION_CODE.into()),
+        ("X-App-Version-Code".into(), IDE_VERSION_CODE.into()),
+        ("X-Ide-Version-Type".into(), "stable".into()),
+        ("X-Device-Type".into(), "windows".into()),
+        ("X-OS-Version".into(), OS_VERSION.into()),
+        ("X-Device-Brand".into(), DEVICE_BRAND.into()),
+        ("Request-Traffic-Type".into(), "prod".into()),
+    ];
+    if !session.uid.trim().is_empty() {
+        headers.push(("X-Uid".into(), session.uid.clone()));
+    }
+    if !session.machine_id.trim().is_empty() {
+        headers.push(("X-Machine-Id".into(), session.machine_id.clone()));
+    }
+    if !session.device_id.trim().is_empty() {
+        headers.push(("X-Device-Id".into(), session.device_id.clone()));
+    }
+    if desktop {
+        for prefix in ["X-App", "X-Ide"] {
+            headers.push((format!("{prefix}-Version"), DESKTOP_VERSION.into()));
+            headers.push((
+                format!("{prefix}-Version-Code"),
+                DESKTOP_VERSION_CODE.into(),
+            ));
+        }
+    }
+    headers
+}
+
+fn chat_body(req: &ChatRequest, meta: &ModelMeta, max_tokens: Option<u32>) -> Value {
+    let mut messages: Vec<Value> = Vec::new();
+    if let Some(system) = system_prompt(req) {
+        messages.push(json!({
+            "role": "system",
+            "content": [{"type": "text", "text": system}],
+        }));
+    }
+    messages.extend(req.messages.iter().map(|message| {
+        let mut value = json!({"role": message.role, "content": ""});
+        if !message.images.is_empty() && message.role == "user" {
+            let mut parts = Vec::new();
+            if !message.content.is_empty() {
+                parts.push(json!({"type": "text", "text": message.content}));
+            }
+            for image in &message.images {
+                parts.push(json!({"type": "image_url", "image_url": {"url": image}}));
+            }
+            value["content"] = Value::Array(parts);
+        } else {
+            value["content"] = json!([{"type": "text", "text": message.content}]);
+        }
+        if !message.tool_calls.is_empty() {
+            value["tool_calls"] = json!(message
+                .tool_calls
+                .iter()
+                .map(|call| json!({
+                    "id": call.id,
+                    "type": "function",
+                    "function_call": {"name": call.name, "arguments": call.arguments},
+                }))
+                .collect::<Vec<_>>());
+        }
+        if let Some(id) = &message.tool_call_id {
+            value["tool_call_id"] = json!(id);
+        }
+        value
+    }));
+
+    let function = if meta.function.is_empty() {
+        FUNCTION
+    } else {
+        &meta.function
+    };
+    let limit = max_tokens
+        .map(u64::from)
+        .filter(|value| *value > 0)
+        .or((meta.max_tokens > 0).then_some(meta.max_tokens));
+    let mut body = json!({
+        "messages": messages,
+        "function": function,
+        "stream": true,
+        "config_name": req.model,
+        "model": req.model,
+    });
+    if let Some(limit) = limit {
+        body["max_tokens"] = json!(limit);
+    }
+    if !meta.native_model.is_empty() {
+        body["model_name"] = json!(meta.native_model);
+    }
+    if req.temperature > 0.0 {
+        body["temperature"] = json!(crate::llm::round_temperature(req.temperature));
+    }
+    if !req.tools.is_empty() {
+        body["tools"] = Value::Array(
+            req.tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            // Trae 要求 parameters 是序列化后的字符串，不是对象。
+                            "parameters": serde_json::to_string(&tool.parameters).unwrap_or_else(|_| "{}".into()),
+                        },
+                    })
+                })
+                .collect(),
+        );
+    }
+    body
+}
+
+#[derive(Default)]
+struct TraeStream {
+    buf: Vec<u8>,
+    event: String,
+    data: Vec<String>,
+    content: String,
+    tools: ToolCallAccumulator,
+    tools_seen: bool,
+    saw_piece: bool,
+    usage: Option<Usage>,
+    finished: bool,
+    truncated: bool,
+}
+
+impl TraeStream {
+    /// 吃进一段字节；返回 true 表示上游明确结束（或取消由外层处理）。
+    fn feed(
+        &mut self,
+        bytes: &[u8],
+        on_piece: &mut (dyn FnMut(StreamPiece) + Send),
+    ) -> AppResult<bool> {
+        self.buf.extend_from_slice(bytes);
+        while let Some(line) = crate::llm::take_sse_line(&mut self.buf) {
+            let line = line.trim_end();
+            if line.is_empty() {
+                if !self.data.is_empty() {
+                    let event = std::mem::take(&mut self.event);
+                    let data = std::mem::take(&mut self.data).join("\n");
+                    if self.dispatch(&event, &data, on_piece)? {
+                        return Ok(true);
+                    }
+                } else {
+                    self.event.clear();
+                }
+                continue;
+            }
+            if let Some(name) = line.strip_prefix("event:") {
+                self.event = name.trim().to_string();
+            } else if let Some(data) = line.strip_prefix("data:") {
+                self.data.push(data.trim().to_string());
+            } else if self.data.is_empty() && line.trim_start().starts_with('{') {
+                // 有些错误是裸 JSON，不带 event/data 信封。
+                let value: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+                let code = value
+                    .get("code")
+                    .or_else(|| value.get("biz_code"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                if code == 4245 || code == 4011 {
+                    return Err(stream_error(code, "", &value));
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn flush(&mut self, on_piece: &mut (dyn FnMut(StreamPiece) + Send)) -> AppResult<()> {
+        if !self.data.is_empty() {
+            let event = std::mem::take(&mut self.event);
+            let data = std::mem::take(&mut self.data).join("\n");
+            self.dispatch(&event, &data, on_piece)?;
+        }
+        Ok(())
+    }
+
+    fn dispatch(
+        &mut self,
+        event: &str,
+        data: &str,
+        on_piece: &mut (dyn FnMut(StreamPiece) + Send),
+    ) -> AppResult<bool> {
+        if data.trim().is_empty() {
+            return Ok(false);
+        }
+        // 心跳/控制事件可能是任意 JSON 字符串，不参与解析。
+        if event == "progress_notice" {
+            serde_json::from_str::<Value>(data)
+                .map_err(|_| AppError::Other("Trae 返回了无法解析的心跳".into()))?;
+            return Ok(false);
+        }
+        let value: Value = serde_json::from_str(data).map_err(|_| {
+            AppError::Other(format!("Trae 返回了无法解析的数据：{}", snippet(data)))
+        })?;
+        if event.is_empty() && matches!(business_code(&value), 4245 | 4011) {
+            return Err(stream_error(business_code(&value), "error", &value));
+        }
+        match event {
+            "output" => {
+                if let Some(content) = value.get("response").and_then(Value::as_str) {
+                    if !content.is_empty() {
+                        self.saw_piece = true;
+                        on_piece(StreamPiece::Content(content));
+                        self.content.push_str(content);
+                    }
+                }
+                if let Some(reasoning) = value.get("reasoning_content").and_then(Value::as_str) {
+                    if !reasoning.is_empty() {
+                        self.saw_piece = true;
+                        on_piece(StreamPiece::Reasoning(reasoning));
+                    }
+                }
+                if let Some(calls) = value.get("tool_calls") {
+                    let calls = match calls {
+                        Value::Array(items) => items.clone(),
+                        Value::Object(_) => vec![calls.clone()],
+                        _ => Vec::new(),
+                    };
+                    self.tools_seen = self.tools_seen || !calls.is_empty();
+                    self.saw_piece = self.saw_piece || !calls.is_empty();
+                    push_tool_deltas(&mut self.tools, &calls);
+                }
+            }
+            "token_usage" | "extra_info" | "metadata" => {
+                let usage_source = value.get("usage").cloned().unwrap_or_else(|| value.clone());
+                let wrapped = json!({"usage": usage_source});
+                if let Some(usage) = crate::llm::openai::parse_usage(&wrapped) {
+                    self.usage = Some(usage);
+                }
+            }
+            "done" => {
+                if let Some(reason) = value.get("finish_reason").and_then(Value::as_str) {
+                    self.truncated = reason == "length";
+                }
+                self.finished = true;
+                return Ok(true);
+            }
+            "error" => {
+                let code = business_code(&value);
+                return Err(stream_error(code, event, &value));
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    fn finish(self) -> StreamOutcome {
+        StreamOutcome {
+            content: self.content,
+            tool_calls: self.tools.finish(),
+            usage: self.usage,
+        }
+    }
+}
+
+fn system_prompt(req: &ChatRequest) -> Option<String> {
+    match (
+        req.cacheable_context.as_deref().map(str::trim),
+        req.system.as_deref().map(str::trim),
+    ) {
+        (Some(context), Some(system)) if !context.is_empty() && !system.is_empty() => {
+            Some(format!("{context}\n\n{system}"))
+        }
+        (Some(context), _) if !context.is_empty() => Some(context.to_string()),
+        (_, Some(system)) if !system.is_empty() => Some(system.to_string()),
+        _ => None,
+    }
+}
+
+fn push_tool_deltas(acc: &mut ToolCallAccumulator, calls: &[Value]) {
+    for (position, call) in calls.iter().enumerate() {
+        let index = call
+            .get("index")
+            .and_then(Value::as_u64)
+            .map(|value| value as usize)
+            .unwrap_or(position);
+        let function = call
+            .get("function")
+            .or_else(|| call.get("function_call"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let id = call
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let name = function
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let arguments = match function.get("arguments") {
+            Some(Value::String(value)) => value.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(value) => value.to_string(),
+        };
+        acc.push(ToolCallDelta {
+            index,
+            id,
+            name,
+            arguments,
+        });
+    }
+}
+
+// ---------- 错误 ----------
+
+fn business_code(value: &Value) -> i64 {
+    value
+        .get("code")
+        .or_else(|| value.get("biz_code"))
+        .and_then(|code| {
+            code.as_i64()
+                .or_else(|| code.as_str().and_then(|text| text.trim().parse().ok()))
+        })
+        .unwrap_or(0)
+}
+
+/// 1005 带 `extra.plan` 表示「这个模型不在你的套餐里」，不是账号额度用完。
+fn has_plan(value: &Value) -> bool {
+    let Some(extra) = value.get("extra") else {
+        return false;
+    };
+    let parsed = match extra {
+        Value::String(text) => serde_json::from_str::<Value>(text).ok(),
+        other => Some(other.clone()),
+    };
+    parsed
+        .and_then(|extra| extra.get("plan").cloned())
+        .is_some_and(|plan| !plan.is_null())
+}
+
+fn http_error(status: u16, body: &str) -> AppError {
+    let value = serde_json::from_str::<Value>(body)
+        .ok()
+        .unwrap_or(Value::Null);
+    let code = business_code(&value);
+    let message = value
+        .get("message")
+        .or_else(|| value.get("msg"))
+        .and_then(Value::as_str)
+        .unwrap_or(body);
+    let detail = format!("Trae {status}: {}", snippet(body));
+    let lower = body.to_ascii_lowercase();
+    if status == 401 || code == 401 || code == 1001 {
+        return AppError::account(format!(
+            "Trae 登录已失效：请到「设置 → 大模型」重新导入 Trae 登录态。（{detail}）"
+        ));
+    }
+    if code == 4245 {
+        return AppError::account(format!(
+            "Trae 企业席位路由失败（4245）：这个凭据可能来自企业控制台，当前只支持个人账号。（{detail}）"
+        ));
+    }
+    if status == 429 || code == 4011 || code == 9074 {
+        return AppError::Other(format!(
+            "Trae 现在太忙了（{message}），稍后再试或换一个模型。（{detail}）"
+        ));
+    }
+    if code == 1005 {
+        if has_plan(&value) {
+            return AppError::Permanent(format!(
+                "Trae 上这个模型不在当前套餐里：换一个模型试试（设置 → 大模型 → 获取模型）。（{detail}）"
+            ));
+        }
+        return AppError::account(format!(
+            "Trae 这个账号的套餐额度不够：{message}（{detail}）"
+        ));
+    }
+    if code == 4008 || status == 402 {
+        return AppError::account(format!(
+            "Trae 这个账号的套餐额度不够：{message}（{detail}）"
+        ));
+    }
+    if code == 4026 {
+        return AppError::Permanent(format!(
+            "这次发给 Trae 的内容超过了它的上下文窗口：缩短输入后再试。（{detail}）"
+        ));
+    }
+    if code == 4001 {
+        return AppError::Permanent(format!(
+            "Trae 上这个模型现在不可用，换一个试试（设置 → 大模型 → 获取模型）。（{detail}）"
+        ));
+    }
+    if status == 413
+        || [
+            "context length",
+            "input too large",
+            "prompt too long",
+            "输入过长",
+            "上下文长度",
+        ]
+        .iter()
+        .any(|marker| lower.contains(marker))
+    {
+        return AppError::Permanent(format!(
+            "这次发给 Trae 的内容太长了：缩短输入后再试。（{detail}）"
+        ));
+    }
+    if (500..600).contains(&status) {
+        return AppError::Other(format!(
+            "Trae 上游瞬时故障（HTTP {status}），稍后重试。（{detail}）"
+        ));
+    }
+    AppError::Other(format!("Trae 请求失败：{message}（{detail}）"))
+}
+
+fn stream_error(code: i64, event: &str, value: &Value) -> AppError {
+    let message = value
+        .get("message")
+        .or_else(|| value.get("msg"))
+        .and_then(Value::as_str)
+        .unwrap_or("上游返回未知错误");
+    let detail = format!("Trae {event} code={code}: {}", snippet(&value.to_string()));
+    if code == 401 || code == 1001 {
+        return AppError::account(format!(
+            "Trae 登录已失效：请到「设置 → 大模型」重新导入登录态。（{detail}）"
+        ));
+    }
+    if code == 429 || code == 4011 || code == 9074 {
+        return AppError::Other(format!(
+            "Trae 现在太忙了（{message}），稍后再试。（{detail}）"
+        ));
+    }
+    if code == 1005 {
+        if has_plan(value) {
+            return AppError::Permanent(format!(
+                "Trae 上这个模型不在当前套餐里：换一个模型试试。（{detail}）"
+            ));
+        }
+        return AppError::account(format!(
+            "Trae 这个账号的套餐额度不够：{message}（{detail}）"
+        ));
+    }
+    if code == 4008 {
+        return AppError::account(format!(
+            "Trae 这个账号的套餐额度不够：{message}（{detail}）"
+        ));
+    }
+    if code == 4026 {
+        return AppError::Permanent(format!(
+            "这次发给 Trae 的内容超过了它的上下文窗口：缩短输入后再试。（{detail}）"
+        ));
+    }
+    if code == 4001 {
+        return AppError::Permanent(format!(
+            "Trae 上这个模型现在不可用，换一个试试。（{detail}）"
+        ));
+    }
+    AppError::Other(format!("Trae 返回错误：{message}（{detail}）"))
+}
+
+fn transport_error(what: &str, error: &reqwest::Error) -> AppError {
+    AppError::Other(format!(
+        "连不上 {what}：{}",
+        crate::error::error_chain(error)
+    ))
+}
+
+fn not_logged_in() -> AppError {
+    AppError::account(
+        "还没有导入 Trae 登录态：请到「设置 → 大模型」检测本机登录，或粘贴凭据 JSON".into(),
+    )
+}
+
+fn snippet(text: &str) -> String {
+    let text = text.trim();
+    let mut chars = text.chars();
+    let short: String = chars.by_ref().take(300).collect();
+    if chars.next().is_some() {
+        format!("{short}…")
+    } else {
+        short
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_trae_hosts() {
+        assert!(is_trae("https://www.trae.cn"));
+        assert!(is_trae("https://trae.com.cn"));
+        assert!(is_trae("https://trae.ai"));
+        assert!(!is_trae("https://example.com"));
+    }
+
+    #[test]
+    fn parses_desktop_style_credential() {
+        // 本机 Trae CN 的 storage 解密后就是这一形状：token / refreshToken / ISO 到期 / host / userId。
+        let value = json!({
+            "token": "tok",
+            "refreshToken": "ref",
+            "expiredAt": "2026-12-23T06:00:00.433Z",
+            "host": "https://api.trae.cn",
+            "userId": "u1",
+            "account": {"username": "N"},
+        });
+        let session = session_from_value(&value).unwrap();
+        assert_eq!(session.access_token, "tok");
+        assert_eq!(session.refresh_token, "ref");
+        assert!(session.expires_at > 0);
+        assert_eq!(session.uid, "u1");
+        assert_eq!(session.nickname, "N");
+        assert_eq!(session.api_host, "https://api.trae.cn");
+        assert!(!session.enterprise_console);
+    }
+
+    #[test]
+    fn plan_filter_skips_models_outside_the_account_plan() {
+        let config = json!({
+            "config_name": "glm-5.2",
+            "display_config": {"display_name": "GLM-5.2"},
+            "display_contact_config": "{\"access\":{\"data\":{\"identity_list\":[5]}}}",
+        });
+        let group = json!({"function": FUNCTION, "config_info_list": [config]});
+        assert_eq!(parse_groups(std::slice::from_ref(&group), Some(3)).len(), 0);
+        assert_eq!(parse_groups(std::slice::from_ref(&group), Some(5)).len(), 1);
+        assert_eq!(parse_groups(std::slice::from_ref(&group), None).len(), 1);
+    }
+
+    #[test]
+    fn plan_tagged_1005_is_a_model_plan_error_not_an_empty_wallet() {
+        let value = json!({"code": 1005, "extra": "{\"plan\":5}", "message": ""});
+        assert!(has_plan(&value));
+        assert!(!has_plan(&json!({"code": 1005, "extra": null})));
+    }
+
+    #[test]
+    fn parses_flat_and_nested_credentials() {
+        let flat = r#"{"accessToken":"tok","refreshToken":"ref","uid":"u1","variant":"solo"}"#;
+        let session = parse_credential(flat).unwrap();
+        assert_eq!(session.access_token, "tok");
+        assert_eq!(session.refresh_token, "ref");
+        assert_eq!(session.variant, "solo");
+
+        let nested = r#"{"auth":{"accessToken":"tok2"},"account":{"uid":"u2","nickname":"N"}}"#;
+        let session = parse_credential(nested).unwrap();
+        assert_eq!(session.uid, "u2");
+        assert_eq!(session.nickname, "N");
+    }
+
+    #[test]
+    fn rejects_credentials_without_a_token() {
+        assert!(parse_credential(r#"{"refreshToken":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn parses_named_sse_events() {
+        let frames = concat!(
+            "event: output\n",
+            "data: {\"response\":\"你好\",\"reasoning_content\":\"想\"}\n\n",
+            "event: token_usage\n",
+            "data: {\"prompt_tokens\":12,\"completion_tokens\":3}\n\n",
+            "event: done\n",
+            "data: {\"finish_reason\":\"stop\"}\n\n",
+        );
+        let mut state = TraeStream::default();
+        let mut content = String::new();
+        let mut reasoning = String::new();
+        let ended = state
+            .feed(frames.as_bytes(), &mut |piece| match piece {
+                StreamPiece::Content(text) => content.push_str(text),
+                StreamPiece::Reasoning(text) => reasoning.push_str(text),
+            })
+            .unwrap();
+        assert!(ended);
+        let outcome = state.finish();
+        assert_eq!(content, "你好");
+        assert_eq!(reasoning, "想");
+        assert_eq!(outcome.content, "你好");
+        assert_eq!(outcome.usage.map(|usage| usage.completion_tokens), Some(3));
+    }
+
+    #[test]
+    fn parses_trae_model_config() {
+        let config = json!({
+            "config_name": "glm-5.2",
+            "display_config": {"display_name": "GLM-5.2"},
+            "context_window_tokens": {"dev": 128000, "max": 200000},
+            "model_detail_list": [
+                {"model_name": "glm-5.2__dev", "max_tokens": 8192}
+            ],
+            "multimodal": true,
+            "reasoning_effort_config": {"support_thinking": true}
+        });
+        let (model, meta) = parse_config(&config, "solo_work_lite", true).unwrap();
+        assert_eq!(model.id, "glm-5.2");
+        assert_eq!(model.display_name.as_deref(), Some("GLM-5.2"));
+        assert_eq!(model.context_window, Some(128000));
+        assert_eq!(model.max_output_tokens, Some(8192));
+        assert!(model.capabilities.vision);
+        assert!(model.capabilities.reasoning);
+        assert_eq!(meta.native_model, "glm-5.2__dev");
+        assert!(meta.desktop);
+    }
+}

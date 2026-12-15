@@ -171,6 +171,16 @@ pub async fn list(
         let models = crate::llm::workbuddy::list_models(db).await?;
         return finish_listing(db, &cache_key, print, models, None).await;
     }
+    // Qoder 同样走它自己的模型目录（模型 key 是内部名，不能在 /models 里找）。
+    if crate::llm::qoder::is_qoder_profile(profile) {
+        let models = crate::llm::qoder::list_models(db, profile).await?;
+        return finish_listing(db, &cache_key, print, models, None).await;
+    }
+    // Trae 的模型 id 是客户端配置名（config_name），同样走自己的目录。
+    if crate::llm::trae::is_trae_profile(profile) {
+        let models = crate::llm::trae::list_models(db, profile).await?;
+        return finish_listing(db, &cache_key, print, models, None).await;
+    }
 
     // Key 只在协议真的需要时从钥匙串读。不再「先读出来再判断」：
     // 对 Ollama 这类免 Key 协议，读出来既没必要，也让「草稿 id 撞上已存配置」

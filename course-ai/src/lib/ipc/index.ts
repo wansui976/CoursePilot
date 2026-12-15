@@ -22,6 +22,8 @@ import {
   weather,
   network,
   workbuddy,
+  qoder,
+  trae,
 } from "./system";
 import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
@@ -71,6 +73,8 @@ export const ipc = {
   ocrModel,
   aiUsage,
   workbuddy,
+  qoder,
+  trae,
   pipeline,
   transcripts,
   ai,
