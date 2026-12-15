@@ -9,6 +9,7 @@ pub mod ollama;
 pub mod openai;
 pub mod profiles;
 pub mod prompts;
+pub mod workbuddy;
 
 use crate::error::AppResult;
 use serde::{Deserialize, Serialize};
@@ -177,6 +178,10 @@ pub async fn api_key_for(
     db: &crate::db::Db,
     profile: &profiles::LlmProfile,
 ) -> AppResult<Option<String>> {
+    // WorkBuddy 没有 Key：用登录拿到的令牌（快过期时这里顺手续期）。没登录就是「没配好」。
+    if workbuddy::is_workbuddy_profile(profile) {
+        return workbuddy::access_token(db).await;
+    }
     // 不需要 Key 的协议（Ollama / 显式关掉 Key）就不该再碰钥匙串。
     // 否则用户把「需要 Key」关掉之后，旧 Key 仍会被悄悄拼进请求发出去。
     if !profile.requires_key() {
@@ -538,6 +543,14 @@ pub enum Provider {
         client: reqwest::Client,
         max_tokens: Option<u32>,
     },
+    /// WorkBuddy 积分（非官方接口，见 [`workbuddy`]）。对话一律流式，非流式调用也是流式拼起来的。
+    WorkBuddy {
+        /// 对话地址：生产写死官方主机，不取配置里的 base_url（测试换成本机假服务）。
+        chat_url: String,
+        access_token: String,
+        client: reqwest::Client,
+        max_tokens: Option<u32>,
+    },
     /// 测试 / 离线用：返回预置内容。
     Mock { canned: String },
     /// 测试用：按剧本逐次返回，可以模拟「先要求调工具、再作答」。
@@ -591,6 +604,8 @@ impl Provider {
         use crate::usage_log::Billing;
         match self {
             Provider::Ollama { .. } => Billing::Local,
+            // 扣的是 WorkBuddy 积分，不是美元：按目录价算会把同名的 DeepSeek 价算进花费里。
+            Provider::WorkBuddy { .. } => Billing::Credits,
             Provider::OpenAi { base_url, .. } | Provider::Anthropic { base_url, .. }
                 if is_deepseek_official(base_url) =>
             {
@@ -645,6 +660,12 @@ impl Provider {
                 )
                 .await?
             }
+            Provider::WorkBuddy {
+                chat_url,
+                access_token,
+                client,
+                max_tokens,
+            } => workbuddy::complete(chat_url, access_token, client, req, *max_tokens).await?,
             Provider::Mock { canned } => ChatResponse {
                 content: canned.clone(),
                 ..ChatResponse::default()
@@ -821,6 +842,23 @@ impl Provider {
                 )
                 .await?
             }
+            Provider::WorkBuddy {
+                chat_url,
+                access_token,
+                client,
+                max_tokens,
+            } => {
+                workbuddy::complete_stream(
+                    chat_url,
+                    access_token,
+                    client,
+                    req,
+                    cancel,
+                    on_piece,
+                    *max_tokens,
+                )
+                .await?
+            }
             Provider::Scripted { .. } | Provider::Flaky { .. } => {
                 // Flaky 与 Scripted 流式行为一致：失败发生在正文吐出之前，
                 // 成功时把整条应答一次性发出——重点在「调用会不会失败」，不在逐字。
@@ -921,11 +959,12 @@ impl Provider {
                 )
                 .await
             }
-            Provider::Anthropic { .. } | Provider::Gemini { .. } | Provider::Ollama { .. } => {
-                Err(crate::error::AppError::Other(
-                    "这个协议暂不支持文本嵌入；检索仍会使用关键词回退".into(),
-                ))
-            }
+            Provider::Anthropic { .. }
+            | Provider::Gemini { .. }
+            | Provider::Ollama { .. }
+            | Provider::WorkBuddy { .. } => Err(crate::error::AppError::Other(
+                "这个协议暂不支持文本嵌入；检索仍会使用关键词回退".into(),
+            )),
             Provider::Mock { .. } | Provider::Scripted { .. } | Provider::Flaky { .. } => {
                 Ok(inputs.iter().map(|s| mock_embed(s)).collect())
             }

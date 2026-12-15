@@ -339,6 +339,18 @@
 
   /* 设置里的「ⓘ」、引导气泡的关闭、进度条上的弹幕高峰点：看上去还是小的，
      点按区域用伪元素向外扩，手指点得准（四周都有留白，扩出去不碰邻键）。 */
+  /* 侧栏文件夹树的展开箭头（18×24 的槽，紧挨着课程名）：只往外扩到 28×32，
+     多扩会吃掉课程名开头、点课程名变成了展开。 */
+  button.ca-nav-disclosure {
+    position: relative;
+  }
+
+  button.ca-nav-disclosure::after {
+    content: "";
+    position: absolute;
+    inset: -4px -5px;
+  }
+
   /* .ca-hit-expand 用在本身已绝对定位的元素上，不能在这里改成 relative。 */
   .ca-hint-button,
   .ca-tour-close {

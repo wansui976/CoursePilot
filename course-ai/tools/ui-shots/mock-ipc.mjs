@@ -163,9 +163,7 @@ export function installMockIpc({ theme, safeArea }) {
 
   // —— 封面：每集画一张「课件首页」风格的渐变图（JPEG 字节，与后端返回一致）——
   const palette = [["#1e3a8a", "#3b82f6"], ["#312e81", "#8b5cf6"], ["#134e4a", "#14b8a6"], ["#7c2d12", "#f97316"], ["#1f2937", "#64748b"], ["#831843", "#ec4899"], ["#14532d", "#22c55e"], ["#0c4a6e", "#0ea5e9"], ["#422006", "#eab308"]];
-  async function cover(videoId) {
-    const i = Math.max(0, Number(String(videoId).replace(/\D/g, "")) - 1) % titles.length;
-    const [a, b] = palette[i % palette.length];
+  async function drawCover({ a, b, title, sub }) {
     const canvas = new OffscreenCanvas(640, 360);
     const g = canvas.getContext("2d");
     const grad = g.createLinearGradient(0, 0, 640, 360);
@@ -181,12 +179,56 @@ export function installMockIpc({ theme, safeArea }) {
     }
     g.fillStyle = "rgba(255,255,255,0.92)";
     g.font = "600 34px -apple-system, 'PingFang SC', sans-serif";
-    g.fillText(titles[i].replace(/^\d+ /, ""), 40, 200);
+    g.fillText(title, 40, 200);
     g.fillStyle = "rgba(255,255,255,0.6)";
     g.font = "20px -apple-system, 'PingFang SC', sans-serif";
-    g.fillText(`第 ${i + 1} 讲 · 机器学习导论`, 40, 240);
+    g.fillText(sub, 40, 240);
     const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-    return new Uint8Array(await blob.arrayBuffer());
+    return blob.arrayBuffer();
+  }
+  // 封面在 Worker 里画：真应用里截帧在后端，前端主线程只收字节。在页面主线程上画，每张 canvas
+  // 要好几毫秒，而且就落在「打开课程」那次点击的任务里（离散事件的副作用同步跑），量出来的长任务
+  // 有一截是替身自己的。Worker 起不来（没有 OffscreenCanvas 之类）就退回主线程画。
+  let coverWorker;
+  let coverJobId = 0;
+  const coverJobs = new Map();
+  function startCoverWorker() {
+    if (coverWorker !== undefined) return coverWorker;
+    try {
+      const source = `const drawCover = ${drawCover.toString()};
+        onmessage = async ({ data }) => {
+          const buffer = await drawCover(data.job);
+          postMessage({ id: data.id, buffer }, [buffer]);
+        };`;
+      coverWorker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+      coverWorker.onmessage = ({ data }) => {
+        coverJobs.get(data.id)?.(data.buffer);
+        coverJobs.delete(data.id);
+      };
+    } catch {
+      coverWorker = null;
+    }
+    return coverWorker;
+  }
+  const coverCache = new Map();
+  function cover(videoId) {
+    const i = Math.max(0, Number(String(videoId).replace(/\D/g, "")) - 1) % titles.length;
+    let pending = coverCache.get(i);
+    if (!pending) {
+      const [a, b] = palette[i % palette.length];
+      const job = { a, b, title: titles[i].replace(/^\d+ /, ""), sub: `第 ${i + 1} 讲 · 机器学习导论` };
+      const worker = startCoverWorker();
+      pending = worker
+        ? new Promise((resolve) => {
+            const id = ++coverJobId;
+            coverJobs.set(id, resolve);
+            worker.postMessage({ id, job });
+          })
+        : drawCover(job);
+      coverCache.set(i, pending);
+    }
+    // 每次给一份新的字节：调用方拿去建 Blob，不和缓存共用同一块内存。
+    return pending.then((buffer) => new Uint8Array(buffer.slice(0)));
   }
 
   // —— 工作台资料 ——
@@ -328,7 +370,9 @@ export function installMockIpc({ theme, safeArea }) {
   const mediaUrls = new Map();
   function silentWav(seconds) {
     const rate = 3000;
-    const samples = Math.round(seconds * rate);
+    // 大课靠后几讲长达十几小时：按全长生成要几百 MB、打开一下就卡几百毫秒，量的是 mock 自己。
+    // 截到 30 分钟；进度条和播放步骤都在这之内。
+    const samples = Math.round(Math.min(seconds, 30 * 60) * rate);
     const bytes = new Uint8Array(44 + samples);
     const view = new DataView(bytes.buffer);
     const ascii = (offset, text) => [...text].forEach((ch, k) => view.setUint8(offset + k, ch.charCodeAt(0)));
@@ -809,7 +853,8 @@ export function installMockIpc({ theme, safeArea }) {
       return { ...base, kind: kinds[courseId] ?? "generic" };
     },
     cmd_set_course_cover_kind: ({ courseId, kind }) => ({ course_id: courseId, kind, terms: [], art: null, source: "user", updated_at: now }),
-    cmd_media_url: ({ videoId }) => mediaUrl(videoId),
+    // 场景可以换成一段真画面（window.__mockMediaUrl，见 workbench-video-tone）。
+    cmd_media_url: ({ videoId }) => window.__mockMediaUrl ?? mediaUrl(videoId),
     // —— 多设备同步 / 局域网直连播放 / 从网盘导入 ——
     cmd_remote_sync_status: () => ({
       enabled: true,
@@ -935,11 +980,33 @@ export function installMockIpc({ theme, safeArea }) {
         budgetUsd: 5,
       };
     },
-    cmd_deepseek_balance: () => ({
-      profileName: "DeepSeek",
-      isAvailable: true,
-      balances: [{ currency: "CNY", total: "86.40", granted: "10.00", toppedUp: "76.40" }],
-    }),
+    cmd_provider_balances: () => [
+      {
+        vendor: "deepseek",
+        profileName: "DeepSeek",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "86.40", granted: "10.00", toppedUp: "76.40" }],
+        error: null,
+      },
+      {
+        vendor: "moonshot",
+        profileName: "Moonshot Kimi",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "23.15", granted: "15.00", toppedUp: "8.15" }],
+        error: null,
+      },
+      ...(localStorage.getItem("__shot-workbuddy") === "1"
+        ? [
+            {
+              vendor: "workbuddy",
+              profileName: "WorkBuddy 积分（非官方）",
+              isAvailable: true,
+              balances: [{ currency: "credits", total: "1834.50", granted: null, toppedUp: null }],
+              error: null,
+            },
+          ]
+        : []),
+    ],
     cmd_video_ai_usage: () => ({ key: "", name: null, calls: 31, promptTokens: 612_000, cachedTokens: 488_000, completionTokens: 41_000, costUsd: 0.093, unpricedCalls: 0 }),
     cmd_list_recent_processed_videos: () =>
       [videos[2], videos[1], videos[0]].map((video, i) => ({
@@ -1280,10 +1347,27 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_has_secret: () => false,
     cmd_has_api_key: () => false,
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
+    // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
     cmd_get_llm_profiles: () =>
       localStorage.getItem("__shot-setup") === "1"
         ? []
-        : [{ id: "p1", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "deepseek-flash" }],
+        : [
+            { id: "p1", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "deepseek-flash" },
+            ...(localStorage.getItem("__shot-workbuddy") === "1"
+              ? [{ id: "p2", name: "WorkBuddy 积分（非官方）", kind: "openai", base_url: "https://copilot.tencent.com/v2", model: "deepseek-v4.1-flash", key_required: false }]
+              : []),
+          ],
+    cmd_workbuddy_overview: () => ({
+      account: { nickname: "林同学", uidHint: "a3f19c2e", refreshExpiresAt: Math.floor(now / 1000) + 26 * 86_400 },
+      credits: { remain: 1834.5, total: 2500, used: 665.5, expiresAt: "2027-01-31T23:59:59+08:00" },
+      creditsError: null,
+      checkin: { active: true, checkedInToday: false, streakDays: 4, dailyCredit: 50, endsAt: null },
+      checkinError: null,
+    }),
+    cmd_workbuddy_login_start: () => ({ state: "shot", authUrl: "https://www.codebuddy.cn/login?state=shot" }),
+    cmd_workbuddy_login_poll: () => null,
+    cmd_workbuddy_checkin: () => ({ claimed: true, credit: 50, status: { active: true, checkedInToday: true, streakDays: 5, dailyCredit: 50, endsAt: null } }),
+    cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
     cmd_setup_lecture_estimate: ({ models }) => ({

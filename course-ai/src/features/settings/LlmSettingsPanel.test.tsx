@@ -18,12 +18,20 @@ const { mockIpc } = vi.hoisted(() => ({
       detectOllama: vi.fn(),
     },
     settings: { get: vi.fn() },
+    workbuddy: {
+      overview: vi.fn(),
+      loginStart: vi.fn(),
+      loginPoll: vi.fn(),
+      checkin: vi.fn(),
+      logout: vi.fn(),
+    },
   },
 }));
 const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 
 const profile = {
   id: "p1",
@@ -229,6 +237,40 @@ describe("LlmSettingsPanel", () => {
     expect(protocols[protocols.length - 1]).toHaveValue("anthropic");
     const baseUrls = screen.getAllByLabelText("Base URL");
     expect(baseUrls[baseUrls.length - 1]).toHaveValue("https://api.anthropic.com");
+  });
+
+  it("adds WorkBuddy without a key or address and puts the risk in front of the sign-in", async () => {
+    mockIpc.workbuddy.overview.mockResolvedValue({
+      account: null,
+      credits: null,
+      creditsError: null,
+      checkin: null,
+      checkinError: null,
+    });
+    render(<LlmSettingsPanel />);
+    await screen.findByLabelText("配置名称");
+
+    fireEvent.change(screen.getByLabelText("预设"), { target: { value: "workbuddy" } });
+    fireEvent.click(screen.getByRole("button", { name: "新增" }));
+
+    expect(await screen.findByText("非官方接入，有风险")).toBeInTheDocument();
+    const names = screen.getAllByLabelText("配置名称");
+    expect(names[names.length - 1]).toHaveValue("WorkBuddy 积分（非官方）");
+    // 地址、协议、Key 都不让填：只剩原来那份配置的。
+    expect(screen.getAllByLabelText("Base URL")).toHaveLength(1);
+    expect(screen.getAllByLabelText("协议")).toHaveLength(1);
+    expect(screen.queryAllByLabelText("API Key")).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "登录 WorkBuddy" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    const saved = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0]);
+    expect(saved[1]).toMatchObject({
+      kind: "openai",
+      base_url: "https://copilot.tencent.com/v2",
+      model: "deepseek-v4.1-flash",
+      key_required: false,
+    });
   });
 
   it("exposes a discard action that restores the persisted draft", async () => {

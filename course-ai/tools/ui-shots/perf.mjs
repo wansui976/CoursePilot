@@ -104,12 +104,45 @@ try {
         await page.getByRole("button", { name: /^机器学习导论/ }).first().waitFor();
       }),
     );
+    // 课程页的卡片分批挂（ui/ProgressiveItems）：先量首屏出来，再量其余补齐（这段时间主线程不该卡）。
     rows.push(
-      await measure(page, "打开 400 讲的课程", async () => {
+      await measure(page, "打开 400 讲的课程（首屏）", async () => {
         await page.getByRole("button", { name: /^机器学习导论/ }).first().click();
-        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length >= 400, null, { polling: "raf" });
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length > 0, null, { polling: "raf" });
       }),
     );
+    rows.push(
+      await measure(page, "……其余卡片补齐到 400 张", async () => {
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length >= 400, null, { polling: "raf" });
+      }),
+    );
+    // 滚轮一格一格地滚：滚动时每帧的活（排版、合成分层）摊不成长任务，只会一帧帧地慢，
+    // 所以另记超过 20ms 的帧。每张卡上挂两层看不见的磨砂时，这里一半的帧都超过 20ms，长任务却是 0。
+    let slowFrames = 0;
+    const wheelRow = await measure(page, "滚轮滚课程页（120 格）", async () => {
+      await page.mouse.move(720, 500);
+      await page.evaluate(() => {
+        window.__frameGaps = [];
+        window.__recordFrames = true;
+        let last = performance.now();
+        const tick = (now) => {
+          window.__frameGaps.push(now - last);
+          last = now;
+          if (window.__recordFrames) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      for (let i = 0; i < 120; i++) {
+        await page.mouse.wheel(0, 60);
+        await page.waitForTimeout(16);
+      }
+      await page.waitForTimeout(300);
+      slowFrames = await page.evaluate(() => {
+        window.__recordFrames = false;
+        return window.__frameGaps.filter((gap) => gap > 20).length;
+      });
+    });
+    rows.push({ ...wheelRow, slowFrames });
     rows.push(
       await measure(page, "课程页滚到底（封面陆续加载）", async () => {
         for (let i = 0; i < 12; i++) {
@@ -148,9 +181,37 @@ try {
         const back = page.getByRole("button", { name: /^返回/ }).first();
         if (await back.isVisible().catch(() => false)) await back.click();
         else await page.keyboard.press("Escape");
-        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > *").length >= 400, null, { polling: "raf" });
+        await page.waitForFunction(() => document.querySelectorAll(".ca-grid > :not(.ca-slot)").length >= 400, null, { polling: "raf" });
       }),
     );
+    // 从靠后的一讲回来：那张卡要先挂上、滚进视野（封面缩回到它），不能一次补齐几百张卡卡住。
+    rows.push(
+      await measure(page, "打开第 300 讲", async () => {
+        await page.evaluate(() =>
+          [...document.querySelectorAll("button")]
+            .find((b) => b.getAttribute("aria-label") === "打开视频：300 第 300 讲 专题复习")
+            ?.click(),
+        );
+        await page.waitForFunction(() => document.querySelector("[data-video-player]"), null, { polling: "raf" });
+      }),
+    );
+    rows.push(
+      await measure(page, "从第 300 讲回到课程页（卡片露出来）", async () => {
+        const back = page.getByRole("button", { name: /^返回/ }).first();
+        if (await back.isVisible().catch(() => false)) await back.click();
+        else await page.keyboard.press("Escape");
+        await page.waitForFunction(() => document.querySelector('.ca-grid [data-vt-video="v300"]'), null, { polling: "raf" });
+      }),
+    );
+    const inView = await page.evaluate(() => {
+      const card = document.querySelector('.ca-grid [data-vt-video="v300"]');
+      const scroller = card?.closest(".ca-scroll");
+      if (!card || !scroller) return false;
+      const box = card.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    });
+    if (!inView) console.log("第 300 讲的卡片回来后不在视野里");
     for (const row of rows) {
       if (!results.has(row.label)) results.set(row.label, []);
       results.get(row.label).push(row);
@@ -172,6 +233,6 @@ for (const [label, rows] of results) {
       median(rows.map((r) => r.count)),
     ).padStart(2)} 个 / 共 ${String(Math.round(median(rows.map((r) => r.total)))).padStart(5)} ms / 最长 ${String(
       Math.round(median(rows.map((r) => r.max))),
-    ).padStart(4)} ms`,
+    ).padStart(4)} ms${rows[0].slowFrames != null ? `   慢帧（>20ms）${median(rows.map((r) => r.slowFrames))} 帧` : ""}`,
   );
 }

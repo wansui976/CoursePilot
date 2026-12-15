@@ -8,7 +8,7 @@ import { VideoAiUsage } from "@/features/workspace/VideoAiUsage";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
-    aiUsage: { summary: vi.fn(), video: vi.fn(), deepseekBalance: vi.fn() },
+    aiUsage: { summary: vi.fn(), video: vi.fn(), providerBalances: vi.fn() },
     settings: { get: vi.fn(), set: vi.fn() },
   },
 }));
@@ -31,7 +31,7 @@ describe("AiUsageSection", () => {
     await i18n.changeLanguage("zh-CN");
     mockIpc.settings.get.mockReset().mockResolvedValue("5");
     mockIpc.settings.set.mockReset().mockResolvedValue(undefined);
-    mockIpc.aiUsage.deepseekBalance.mockReset().mockResolvedValue(null);
+    mockIpc.aiUsage.providerBalances.mockReset().mockResolvedValue([]);
     mockIpc.aiUsage.summary.mockReset().mockResolvedValue({
       sinceMs: 0,
       total: row("", null, 0.42, { unpricedCalls: 2 }),
@@ -56,37 +56,110 @@ describe("AiUsageSection", () => {
     expect(screen.getByText("2 次调用查不到价格，未计入")).toBeInTheDocument();
   });
 
-  it("hides the DeepSeek balance row when no official DeepSeek profile is set up", async () => {
+  it("hides the balance rows when no official provider profile is set up", async () => {
     render(<AiUsageSection />);
     await screen.findByText("¥2.80 / 预算 ¥33.30");
-    expect(mockIpc.aiUsage.deepseekBalance).toHaveBeenCalled();
-    expect(screen.queryByText("DeepSeek 余额")).not.toBeInTheDocument();
+    expect(mockIpc.aiUsage.providerBalances).toHaveBeenCalled();
+    expect(screen.queryByText(/余额/)).not.toBeInTheDocument();
   });
 
-  it("shows the DeepSeek balance with its granted part, and warns when it has run out", async () => {
-    mockIpc.aiUsage.deepseekBalance.mockResolvedValue({
-      profileName: "DeepSeek",
-      isAvailable: true,
-      balances: [{ currency: "CNY", total: "110.00", granted: "10.00", toppedUp: "100.00" }],
-    });
-    const { unmount } = render(<AiUsageSection />);
-    expect(await screen.findByText("¥110.00")).toBeInTheDocument();
+  it("shows each provider's balance with its granted part, and warns when one has run out", async () => {
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([
+      {
+        vendor: "deepseek",
+        profileName: "DeepSeek",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "110.00", granted: "10.00", toppedUp: "100.00" }],
+        error: null,
+      },
+      {
+        vendor: "openrouter",
+        profileName: "OpenRouter",
+        isAvailable: true,
+        balances: [{ currency: "USD", total: "6.75", granted: null, toppedUp: null }],
+        error: null,
+      },
+      {
+        vendor: "moonshot",
+        profileName: "Kimi",
+        isAvailable: false,
+        balances: [{ currency: "CNY", total: "-0.50", granted: "0.00", toppedUp: "-0.50" }],
+        error: null,
+      },
+    ]);
+    render(<AiUsageSection />);
+    expect(await screen.findByText("DeepSeek 余额")).toBeInTheDocument();
+    expect(screen.getByText("¥110.00")).toBeInTheDocument();
     expect(screen.getByText("含赠送 ¥10.00")).toBeInTheDocument();
+    // 接口给美元就写美元，不换算。
+    expect(screen.getByText("OpenRouter 余额")).toBeInTheDocument();
+    expect(screen.getByText("$6.75")).toBeInTheDocument();
+    expect(screen.getByText("Kimi 余额")).toBeInTheDocument();
+    expect(screen.getByText("余额不足，调用会失败，请先充值")).toBeInTheDocument();
+  });
+
+  it("names the profile when one provider has several accounts", async () => {
+    const account = (profileName: string, total: string) => ({
+      vendor: "siliconflow",
+      profileName,
+      isAvailable: true,
+      balances: [{ currency: "CNY", total, granted: null, toppedUp: null }],
+      error: null,
+    });
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([account("实验室", "20.00"), account("自己的", "3.00")]);
+    render(<AiUsageSection />);
+    expect(await screen.findByText("SiliconFlow 余额 · 实验室")).toBeInTheDocument();
+    expect(screen.getByText("SiliconFlow 余额 · 自己的")).toBeInTheDocument();
+  });
+
+  it("writes WorkBuddy as credits, not money, and says when they run out", async () => {
+    const credits = (total: string, isAvailable: boolean) => ({
+      vendor: "workbuddy",
+      profileName: "WorkBuddy 积分",
+      isAvailable,
+      balances: [{ currency: "credits", total, granted: null, toppedUp: null }],
+      error: null,
+    });
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("1707.34", true)]);
+    const { unmount } = render(<AiUsageSection />);
+    expect(await screen.findByText("WorkBuddy 积分")).toBeInTheDocument();
+    // 和账号卡同一种写法：千分位、最多两位小数。
+    expect(screen.getByText("1,707.34 积分")).toBeInTheDocument();
     unmount();
 
-    mockIpc.aiUsage.deepseekBalance.mockResolvedValue({
-      profileName: "DeepSeek",
-      isAvailable: false,
-      balances: [{ currency: "CNY", total: "0.00", granted: "0.00", toppedUp: "0.00" }],
-    });
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("0.00", false)]);
     render(<AiUsageSection />);
-    expect(await screen.findByText("余额不足，调用会失败，请先充值")).toBeInTheDocument();
+    expect(await screen.findByText("积分用完了，调用会失败")).toBeInTheDocument();
   });
 
-  it("shows a failed balance lookup in its own row without hiding the spend", async () => {
-    mockIpc.aiUsage.deepseekBalance.mockRejectedValue("查询 DeepSeek 余额失败（HTTP 401）");
+  it("shows a failed lookup on its own row without hiding the others or the spend", async () => {
+    mockIpc.aiUsage.providerBalances.mockResolvedValue([
+      {
+        vendor: "deepseek",
+        profileName: "DeepSeek",
+        isAvailable: false,
+        balances: [],
+        error: "查询 DeepSeek 余额失败（HTTP 401）",
+      },
+      {
+        vendor: "siliconflow",
+        profileName: "硅基流动",
+        isAvailable: true,
+        balances: [{ currency: "CNY", total: "88.88", granted: "0.88", toppedUp: "88.00" }],
+        error: null,
+      },
+    ]);
     render(<AiUsageSection />);
     expect(await screen.findByText("查询 DeepSeek 余额失败（HTTP 401）")).toBeInTheDocument();
+    expect(screen.getByText("¥88.88")).toBeInTheDocument();
+    expect(screen.getByText("¥2.80 / 预算 ¥33.30")).toBeInTheDocument();
+  });
+
+  it("shows a failed balance command in one row without hiding the spend", async () => {
+    mockIpc.aiUsage.providerBalances.mockRejectedValue("读不了模型配置");
+    render(<AiUsageSection />);
+    expect(await screen.findByText("读不了模型配置")).toBeInTheDocument();
+    expect(screen.getByText("账户余额")).toBeInTheDocument();
     expect(screen.getByText("¥2.80 / 预算 ¥33.30")).toBeInTheDocument();
   });
 

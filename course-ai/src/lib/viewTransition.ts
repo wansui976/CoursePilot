@@ -74,6 +74,37 @@ function waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
 
 let running: { cleanup: () => void } | null = null;
 
+const settleWaiters = new Set<() => void>();
+
+/**
+ * 等这里发起的过渡播完再做 `callback`；没有过渡在播就马上做（同步调用）。返回取消函数。
+ *
+ * 给「回到课程库后接着补卡片」这类后台活用：过渡期间共享元素的宽高动画在主线程上逐帧算，
+ * 这时提交一批卡片，整个网格重排一次 25ms 上下，收缩动画就一顿一顿的。
+ * 连续导航时前一个过渡被接管，会接着等新的那个。
+ */
+export function afterViewTransition(callback: () => void): () => void {
+  if (!running) {
+    callback();
+    return () => {};
+  }
+  const waiter = () => callback();
+  settleWaiters.add(waiter);
+  return () => {
+    settleWaiters.delete(waiter);
+  };
+}
+
+function releaseSettleWaiters() {
+  // 推到微任务里再看：run() 接管时先收掉旧过渡、紧接着同步挂上新的，等的人该接着等。
+  queueMicrotask(() => {
+    if (running) return;
+    const waiters = [...settleWaiters];
+    settleWaiters.clear();
+    for (const waiter of waiters) waiter();
+  });
+}
+
 function run(direction: Direction, from: HTMLElement | null, update: () => Promise<HTMLElement | null>) {
   running?.cleanup();
   const root = document.documentElement;
@@ -97,6 +128,7 @@ function run(direction: Direction, from: HTMLElement | null, update: () => Promi
       delete root.dataset.vtNav;
       window.clearTimeout(fallback);
       running = null;
+      releaseSettleWaiters();
     },
   };
   running = state;

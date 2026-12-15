@@ -37,6 +37,24 @@ const initialization = i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+/**
+ * i18next 每调一次 t() 都按当前语言重新推一遍回退链，推的时候每次都拿 Intl.getCanonicalLocales
+ * 规范化语言代码、从不缓存：课程页几百张卡、每张好几个 t()，一次渲染光这一步就几毫秒。
+ * 规范化只看代码本身（相关选项初始化后不再变），记下来，t() 快一倍。
+ */
+function memoizeLanguageCodes() {
+  const utils = i18n.services.languageUtils as { formatLanguageCode?: (code: unknown) => unknown } | undefined;
+  const format = utils?.formatLanguageCode;
+  if (!utils || typeof format !== "function") return;
+  const cache = new Map<string, unknown>();
+  utils.formatLanguageCode = (code: unknown) => {
+    if (typeof code !== "string") return format.call(utils, code);
+    if (!cache.has(code)) cache.set(code, format.call(utils, code));
+    return cache.get(code);
+  };
+}
+memoizeLanguageCodes();
+
 i18n.on("languageChanged", syncDocumentMetadata);
 void initialization.then(() => syncDocumentMetadata(i18n.language));
 

@@ -21,6 +21,7 @@ import {
   webdavImport,
   weather,
   network,
+  workbuddy,
 } from "./system";
 import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
@@ -65,6 +66,7 @@ export const ipc = {
   whisper,
   ocrModel,
   aiUsage,
+  workbuddy,
   pipeline,
   transcripts,
   ai,

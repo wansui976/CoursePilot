@@ -46,10 +46,11 @@ pub fn to_local_markdown(section: &str, video_id: &str, attachment_dir: &str) ->
         .to_string()
 }
 
-/// 我们接在末尾的「## 课件」一小节：从最后一个 `## 课件` 到结尾全是嵌图、跳回链接和空行才去掉。
+/// 我们接在末尾的「课件」一小节：从最后一个「课件」标题到结尾全是嵌图、跳回链接和空行才去掉。
+/// 标题级别不固定——发送时正文标题会统一降一级（`## 课件` → `### 课件`），这里都认。
 fn strip_slides(section: &str) -> String {
     let lines: Vec<&str> = section.lines().collect();
-    let Some(start) = lines.iter().rposition(|l| l.trim() == "## 课件") else {
+    let Some(start) = lines.iter().rposition(|line| is_slides_heading(line)) else {
         return section.to_string();
     };
     let ours = lines[start + 1..].iter().all(|l| {
@@ -63,6 +64,13 @@ fn strip_slides(section: &str) -> String {
     } else {
         section.to_string()
     }
+}
+
+/// 二级及更深的「课件」标题（发送后被降级成 `###`，用户自己也可能写成别的级别）。
+fn is_slides_heading(line: &str) -> bool {
+    let trimmed = line.trim();
+    let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+    (2..=6).contains(&hashes) && trimmed[hashes..].trim() == "课件"
 }
 
 /// `[label](coursepilot://open?video=…&t=…)` → `[label]`（label 是钟点时）。
@@ -138,6 +146,13 @@ mod tests {
             to_local_markdown(section, "v1", ""),
             "# 课件\n我自己写的总结"
         );
+    }
+
+    #[test]
+    fn a_demoted_courseware_heading_is_still_stripped() {
+        // 发送时正文标题统一降一级，我们接上的「## 课件」在 Obsidian 里是「### 课件」。
+        let section = "## 学习率\n内容\n\n### 课件\n\n![[a/slide-001.jpg]]\n[第 1 页 · 00:00](coursepilot://open?video=v1&t=0)\n";
+        assert_eq!(to_local_markdown(section, "v1", ""), "# 学习率\n内容");
     }
 
     #[test]

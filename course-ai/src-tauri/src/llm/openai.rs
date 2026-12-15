@@ -131,7 +131,7 @@ fn quota_message(message: &str) -> bool {
         || message.contains("额度已耗尽")
 }
 
-fn request_error(error: reqwest::Error) -> AppError {
+pub(crate) fn request_error(error: reqwest::Error) -> AppError {
     // 连接阶段的超时要单独认出来。它和「等生成等了十分钟」是两码事：
     // 连接超时只等了 20 秒，压根没连上服务端，也就谈不上「服务端可能仍在生成」——
     // 照那句话提示，用户会白等，而正确的做法恰恰是立刻重试或去查网络。
@@ -835,19 +835,42 @@ where
 /// 碎片累加器，而「一段段字节喂进来、切行、分派、拼装」这层接线是靠真实请求才走得到的。
 /// 现在可以直接喂字节。
 #[derive(Default)]
-struct StreamState {
+pub(crate) struct StreamState {
     acc: String,
     tools: crate::llm::ToolCallAccumulator,
     /// 字节缓冲，不是字符串缓冲：中文字符会被切在 chunk 中间，见 [`take_sse_line`]。
     buf: Vec<u8>,
     finished: bool,
-    canceled: bool,
+    pub(crate) canceled: bool,
     usage: Option<crate::llm::Usage>,
+    /// 结束那一片的 `finish_reason` 是 `length`：输出撞上上限被截掉了。
+    /// 流式的调用方（助手）用不上它；拿流式拼出非流式应答时（WorkBuddy）要靠它判断截断。
+    truncated: bool,
+}
+
+/// 这一行是不是「撞上输出上限」的结束片。先按字面筛一下，绝大多数行不用再解析一遍 JSON。
+fn finished_by_length(line: &str) -> bool {
+    if !line.contains("length") {
+        return false;
+    }
+    let Some(data) = line.strip_prefix("data:").map(str::trim) else {
+        return false;
+    };
+    serde_json::from_str::<Value>(data)
+        .ok()
+        .and_then(|v| {
+            v.get("choices")?
+                .get(0)?
+                .get("finish_reason")?
+                .as_str()
+                .map(|reason| reason == "length")
+        })
+        .unwrap_or(false)
 }
 
 impl StreamState {
     /// 吃进一段字节。返回 true 表示该停下了（被取消）。
-    fn feed(
+    pub(crate) fn feed(
         &mut self,
         bytes: &[u8],
         cancel: &AtomicBool,
@@ -859,6 +882,9 @@ impl StreamState {
             if cancel.load(Ordering::SeqCst) {
                 self.canceled = true;
                 return Ok(true);
+            }
+            if finished_by_length(line.trim_end()) {
+                self.truncated = true;
             }
             match parse_openai_sse_line(line.trim_end()) {
                 // 推理模型的「思考」内容：流式给前端展示，但不计入最终答案。
@@ -884,17 +910,25 @@ impl StreamState {
     }
 
     fn finish(self) -> AppResult<StreamOutcome> {
+        self.finish_full().map(|(outcome, _)| outcome)
+    }
+
+    /// 同 [`finish`](Self::finish)，另外交出「是不是撞上输出上限被截掉了」。
+    pub(crate) fn finish_full(self) -> AppResult<(StreamOutcome, bool)> {
         // 用户主动停止时，已经吐出来的那部分就是他要的，照常返回。
         if !self.finished && !self.canceled {
             return Err(AppError::Other(
                 "OpenAI 流在结束标记之前就断了，这次回答不完整".into(),
             ));
         }
-        Ok(StreamOutcome {
-            content: self.acc,
-            tool_calls: self.tools.finish(),
-            usage: self.usage,
-        })
+        Ok((
+            StreamOutcome {
+                content: self.acc,
+                tool_calls: self.tools.finish(),
+                usage: self.usage,
+            },
+            self.truncated,
+        ))
     }
 }
 

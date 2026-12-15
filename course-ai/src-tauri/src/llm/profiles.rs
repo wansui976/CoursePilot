@@ -76,6 +76,10 @@ impl LlmProfile {
         if self.kind == ProviderKind::Ollama {
             return false;
         }
+        // WorkBuddy 不填 Key，用登录拿到的令牌（见 `workbuddy.rs`）。
+        if crate::llm::workbuddy::is_workbuddy_profile(self) {
+            return false;
+        }
         self.key_required.unwrap_or(true)
     }
 

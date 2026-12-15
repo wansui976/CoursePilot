@@ -56,9 +56,14 @@ export function writeCourseVolume(courseId: string | null | undefined, value: nu
   }
 }
 
-/** 本地媒体服务的地址：带 CORS 头，可以用 crossOrigin="anonymous" 加载、接进 Web Audio。 */
+/** 本地媒体服务的地址：带 CORS 头，可以用 crossOrigin="anonymous" 加载（接进 Web Audio、画进 canvas 取样）。 */
+export function isLocalMediaUrl(src: string): boolean {
+  return /^http:\/\/127\.0\.0\.1:\d+\//.test(src);
+}
+
+/** 能不能把这个源接进 Web Audio 放大（见文件头）。 */
 export function canBoost(src: string): boolean {
-  return boostSupported() && /^http:\/\/127\.0\.0\.1:\d+\//.test(src);
+  return boostSupported() && isLocalMediaUrl(src);
 }
 
 type Boost = { context: AudioContext; gain: GainNode };

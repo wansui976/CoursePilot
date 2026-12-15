@@ -93,6 +93,8 @@ pub enum Billing {
     DeepSeek,
     /// 其余：按模型目录里的参考价。
     Catalog,
+    /// 扣的是服务自己的积分（WorkBuddy），不按美元记。
+    Credits,
 }
 
 /// DeepSeek 官方**高峰**价（USD / 百万 token）：(未命中缓存的输入, 命中缓存的输入, 输出)。
@@ -138,7 +140,7 @@ pub fn estimate_cost_usd(
     let fresh = usage.prompt_tokens.max(0) - cached;
     let completion = usage.completion_tokens.max(0);
     match billing {
-        Billing::Local => Some(0.0),
+        Billing::Local | Billing::Credits => Some(0.0),
         Billing::DeepSeek => {
             let (input, cache, output) = deepseek_peak_price(model);
             let factor = if deepseek_is_peak(at) { 1.0 } else { 0.5 };
@@ -425,109 +427,349 @@ pub async fn cmd_video_ai_usage(
     video_usage(&state.db, &video_id).await
 }
 
-// ---------------------------------------------------------------- DeepSeek 账户余额
+// ---------------------------------------------------------------- 服务商账户余额
 
-/// 只发往这个固定地址，不拿配置里的 base_url 拼：Key 不会因为配置写错被发到别处。
-const DEEPSEEK_BALANCE_URL: &str = "https://api.deepseek.com/user/balance";
+/// 能查余额的服务商。思路来自一份社区 PR 的「积分面板」：用模型的人最想知道的是
+/// 「还剩多少」，这几家都有官方的余额接口，填了 Key 就能问。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BalanceVendor {
+    Deepseek,
+    Moonshot,
+    Siliconflow,
+    Openrouter,
+    /// WorkBuddy 积分（登录拿到的令牌查，不走下面的官方余额表）。
+    Workbuddy,
+}
+
+/// 一家服务商的一个官方入口：配置的主机认得出来，就把 Key 发到这里写死的余额地址，
+/// 不拿配置里的 base_url 拼——Key 不会因为配置写错被发到别处。
+struct BalanceEndpoint {
+    vendor: BalanceVendor,
+    host: &'static str,
+    url: &'static str,
+    /// 接口回复里不写币种的几家，按入口定（国内站人民币、国际站美元）。
+    currency: &'static str,
+}
+
+const BALANCE_ENDPOINTS: &[BalanceEndpoint] = &[
+    BalanceEndpoint {
+        vendor: BalanceVendor::Deepseek,
+        host: "api.deepseek.com",
+        url: "https://api.deepseek.com/user/balance",
+        currency: "CNY",
+    },
+    BalanceEndpoint {
+        vendor: BalanceVendor::Moonshot,
+        host: "api.moonshot.cn",
+        url: "https://api.moonshot.cn/v1/users/me/balance",
+        currency: "CNY",
+    },
+    BalanceEndpoint {
+        vendor: BalanceVendor::Moonshot,
+        host: "api.moonshot.ai",
+        url: "https://api.moonshot.ai/v1/users/me/balance",
+        currency: "USD",
+    },
+    BalanceEndpoint {
+        vendor: BalanceVendor::Siliconflow,
+        host: "api.siliconflow.cn",
+        url: "https://api.siliconflow.cn/v1/user/info",
+        currency: "CNY",
+    },
+    BalanceEndpoint {
+        vendor: BalanceVendor::Siliconflow,
+        host: "api.siliconflow.com",
+        url: "https://api.siliconflow.com/v1/user/info",
+        currency: "USD",
+    },
+    BalanceEndpoint {
+        vendor: BalanceVendor::Openrouter,
+        host: "openrouter.ai",
+        url: "https://openrouter.ai/api/v1/credits",
+        currency: "USD",
+    },
+];
+
+/// 配置的 base_url 指向哪家的官方入口。只认这几个主机：经别家网关转的、自建的都不算。
+fn balance_endpoint(base_url: &str) -> Option<&'static BalanceEndpoint> {
+    let url = reqwest::Url::parse(base_url.trim()).ok()?;
+    let host = url.host_str()?;
+    BALANCE_ENDPOINTS
+        .iter()
+        .find(|endpoint| host.eq_ignore_ascii_case(endpoint.host))
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BalanceInfo {
     pub currency: String,
+    /// 现在还能用的（OpenRouter 是买过的减去用掉的）。
     pub total: String,
-    pub granted: String,
-    pub topped_up: String,
+    /// 其中赠送的部分（DeepSeek、Kimi 的代金券、硅基流动的赠送余额）。
+    pub granted: Option<String>,
+    /// 其中自己充值的部分。
+    pub topped_up: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeepSeekBalance {
-    /// 查的是哪个模型配置的 Key（同时配了几个 DeepSeek 账号时好分辨）。
+pub struct ProviderBalance {
+    pub vendor: BalanceVendor,
+    /// 查的是哪个模型配置的 Key（同一家配了几个账号时好分辨）。
     pub profile_name: String,
     /// 余额够不够继续调用。
     pub is_available: bool,
     pub balances: Vec<BalanceInfo>,
+    /// 这一家没查成的原因；一家查失败不挡别家。
+    pub error: Option<String>,
 }
 
-/// 解析 `GET /user/balance` 的回复。金额官方给的就是字符串（"110.00"），原样保留。
-fn parse_deepseek_balance(
+fn vendor_label(vendor: BalanceVendor) -> &'static str {
+    match vendor {
+        BalanceVendor::Deepseek => "DeepSeek",
+        BalanceVendor::Moonshot => "Kimi",
+        BalanceVendor::Siliconflow => "硅基流动",
+        BalanceVendor::Openrouter => "OpenRouter",
+        BalanceVendor::Workbuddy => "WorkBuddy",
+    }
+}
+
+fn unknown_reply(vendor: BalanceVendor) -> crate::error::AppError {
+    crate::error::AppError::Other(format!("{} 余额接口返回的格式不认识", vendor_label(vendor)))
+}
+
+/// 金额有的给字符串（"110.00"），有的给数；都按字符串留着，字符串原样不动。
+fn amount(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Number(number) => {
+            let value = number.as_f64()?;
+            Some(format!("{:.2}", value))
+        }
+        _ => None,
+    }
+}
+
+fn positive(text: &Option<String>) -> bool {
+    text.as_deref()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .is_some_and(|value| value > 0.0)
+}
+
+/// 按各家的回复格式解析成同一个样子。
+fn parse_balance(
+    endpoint: &BalanceEndpoint,
     profile_name: &str,
     body: &serde_json::Value,
-) -> AppResult<DeepSeekBalance> {
-    let infos = body["balance_infos"]
-        .as_array()
-        .ok_or_else(|| crate::error::AppError::Other("DeepSeek 余额接口返回的格式不认识".into()))?;
-    let text = |info: &serde_json::Value, key: &str| info[key].as_str().unwrap_or("0").to_string();
-    Ok(DeepSeekBalance {
+) -> AppResult<ProviderBalance> {
+    let vendor = endpoint.vendor;
+    let currency = endpoint.currency.to_string();
+    let (is_available, balances) = match vendor {
+        // {"is_available": true, "balance_infos": [{"currency", "total_balance", "granted_balance", "topped_up_balance"}]}
+        BalanceVendor::Deepseek => {
+            let infos = body["balance_infos"]
+                .as_array()
+                .ok_or_else(|| unknown_reply(vendor))?;
+            let balances = infos
+                .iter()
+                .map(|info| BalanceInfo {
+                    currency: info["currency"].as_str().unwrap_or("CNY").to_string(),
+                    total: amount(&info["total_balance"]).unwrap_or_else(|| "0".into()),
+                    granted: amount(&info["granted_balance"]),
+                    topped_up: amount(&info["topped_up_balance"]),
+                })
+                .collect();
+            (body["is_available"].as_bool().unwrap_or(false), balances)
+        }
+        // {"code": 0, "data": {"available_balance", "voucher_balance", "cash_balance"}, "status": true}
+        BalanceVendor::Moonshot => {
+            let data = body["data"]
+                .as_object()
+                .ok_or_else(|| unknown_reply(vendor))?;
+            let total = amount(
+                data.get("available_balance")
+                    .unwrap_or(&serde_json::Value::Null),
+            )
+            .ok_or_else(|| unknown_reply(vendor))?;
+            let info = BalanceInfo {
+                currency,
+                granted: data.get("voucher_balance").and_then(amount),
+                topped_up: data.get("cash_balance").and_then(amount),
+                total: total.clone(),
+            };
+            (positive(&Some(total)), vec![info])
+        }
+        // {"code": 20000, "data": {"balance", "chargeBalance", "totalBalance", "status"}}
+        BalanceVendor::Siliconflow => {
+            let data = body["data"]
+                .as_object()
+                .ok_or_else(|| unknown_reply(vendor))?;
+            let total = amount(data.get("totalBalance").unwrap_or(&serde_json::Value::Null))
+                .ok_or_else(|| unknown_reply(vendor))?;
+            let normal = data
+                .get("status")
+                .and_then(|status| status.as_str())
+                .is_none_or(|status| status.eq_ignore_ascii_case("normal"));
+            let info = BalanceInfo {
+                currency,
+                granted: data.get("balance").and_then(amount),
+                topped_up: data.get("chargeBalance").and_then(amount),
+                total: total.clone(),
+            };
+            (normal && positive(&Some(total)), vec![info])
+        }
+        // {"data": {"total_credits": 10.0, "total_usage": 3.2}}：剩下的 = 买过的 − 用掉的。
+        BalanceVendor::Openrouter => {
+            let credits = body["data"]["total_credits"]
+                .as_f64()
+                .ok_or_else(|| unknown_reply(vendor))?;
+            let usage = body["data"]["total_usage"].as_f64().unwrap_or(0.0);
+            let remaining = credits - usage;
+            let info = BalanceInfo {
+                currency,
+                total: format!("{remaining:.2}"),
+                granted: None,
+                topped_up: None,
+            };
+            (remaining > 0.0, vec![info])
+        }
+        // 不在官方余额表里（它用登录令牌查，见 `workbuddy_balance`），走不到这里。
+        BalanceVendor::Workbuddy => return Err(unknown_reply(vendor)),
+    };
+    Ok(ProviderBalance {
+        vendor,
         profile_name: profile_name.to_string(),
-        is_available: body["is_available"].as_bool().unwrap_or(false),
-        balances: infos
-            .iter()
-            .map(|info| BalanceInfo {
-                currency: info["currency"].as_str().unwrap_or("CNY").to_string(),
-                total: text(info, "total_balance"),
-                granted: text(info, "granted_balance"),
-                topped_up: text(info, "topped_up_balance"),
-            })
-            .collect(),
+        is_available,
+        balances,
+        error: None,
     })
 }
 
-/// 第一个直连 DeepSeek 官方、填了 Key 的模型配置；没有就是 None（界面上不显示余额这一行）。
-async fn deepseek_profile(db: &Db) -> AppResult<Option<(String, String)>> {
+/// 要查的那几家：每个直连官方入口、填了 Key 的模型配置一条；同一个入口同一个 Key 只查一次。
+async fn balance_targets(db: &Db) -> AppResult<Vec<(&'static BalanceEndpoint, String, String)>> {
     use crate::llm::profiles::{parse_profiles, ProviderKind};
     let profiles = parse_profiles(
         crate::commands::settings::get_setting(db, "llm_profiles")
             .await?
             .as_deref(),
     )?;
+    let mut targets: Vec<(&'static BalanceEndpoint, String, String)> = Vec::new();
     for profile in profiles {
-        if !matches!(profile.kind, ProviderKind::Openai | ProviderKind::Anthropic)
-            || !crate::llm::is_deepseek_official(&profile.base_url)
+        if !matches!(profile.kind, ProviderKind::Openai | ProviderKind::Anthropic) {
+            continue;
+        }
+        let Some(endpoint) = balance_endpoint(&profile.base_url) else {
+            continue;
+        };
+        let Some(key) = crate::llm::api_key_for(db, &profile)
+            .await?
+            .filter(|key| !key.is_empty())
+        else {
+            continue;
+        };
+        if targets
+            .iter()
+            .any(|(seen, _, seen_key)| std::ptr::eq(*seen, endpoint) && *seen_key == key)
         {
             continue;
         }
-        if let Some(key) = crate::llm::api_key_for(db, &profile)
-            .await?
-            .filter(|key| !key.is_empty())
-        {
-            return Ok(Some((profile.name, key)));
-        }
+        targets.push((endpoint, profile.name, key));
     }
-    Ok(None)
+    Ok(targets)
 }
 
-/// 查 DeepSeek 账户余额。没配 DeepSeek 官方的模型就返回 None。
-#[tauri::command]
-pub async fn cmd_deepseek_balance(
-    state: tauri::State<'_, crate::commands::courses::AppState>,
-) -> AppResult<Option<DeepSeekBalance>> {
-    use crate::error::AppError;
-    let Some((profile_name, key)) = deepseek_profile(&state.db).await? else {
-        return Ok(None);
+async fn fetch_balance(
+    client: &reqwest::Client,
+    endpoint: &'static BalanceEndpoint,
+    profile_name: String,
+    key: String,
+) -> ProviderBalance {
+    let label = vendor_label(endpoint.vendor);
+    let failed = |error: String| ProviderBalance {
+        vendor: endpoint.vendor,
+        profile_name: profile_name.clone(),
+        is_available: false,
+        balances: Vec::new(),
+        error: Some(error),
     };
+    let response = match client.get(endpoint.url).bearer_auth(&key).send().await {
+        Ok(response) => response,
+        Err(error) => return failed(format!("查询 {label} 余额失败：{error}")),
+    };
+    let status = response.status();
+    if !status.is_success() {
+        return failed(format!("查询 {label} 余额失败（HTTP {}）", status.as_u16()));
+    }
+    let body: serde_json::Value = match response.json().await {
+        Ok(body) => body,
+        Err(error) => return failed(format!("{label} 余额接口返回的格式不认识：{error}")),
+    };
+    parse_balance(endpoint, &profile_name, &body).unwrap_or_else(|error| failed(error.to_string()))
+}
+
+/// 查模型配置里各家官方账号的余额（DeepSeek、Kimi、硅基流动、OpenRouter）。一家都没配就是空列表。
+#[tauri::command]
+pub async fn cmd_provider_balances(
+    state: tauri::State<'_, crate::commands::courses::AppState>,
+) -> AppResult<Vec<ProviderBalance>> {
+    use crate::error::AppError;
+    let targets = balance_targets(&state.db).await?;
     let client = crate::net_proxy::client_builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| AppError::Other(e.to_string()))?;
-    let response = client
-        .get(DEEPSEEK_BALANCE_URL)
-        .bearer_auth(key)
-        .send()
-        .await
-        .map_err(|e| AppError::Other(format!("查询 DeepSeek 余额失败：{e}")))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::Other(format!(
-            "查询 DeepSeek 余额失败（HTTP {}）",
-            status.as_u16()
-        )));
+    let lookups = targets
+        .into_iter()
+        .map(|(endpoint, name, key)| fetch_balance(&client, endpoint, name, key));
+    let (mut balances, workbuddy) = tokio::join!(
+        futures_util::future::join_all(lookups),
+        workbuddy_balance(&state.db)
+    );
+    balances.extend(workbuddy?);
+    Ok(balances)
+}
+
+/// 配了 WorkBuddy 又登录了，就把剩余积分也列进来。没登录不占一行。
+async fn workbuddy_balance(db: &Db) -> AppResult<Option<ProviderBalance>> {
+    let profiles = crate::llm::profiles::parse_profiles(
+        crate::commands::settings::get_setting(db, "llm_profiles")
+            .await?
+            .as_deref(),
+    )?;
+    let Some(profile) = profiles
+        .iter()
+        .find(|profile| crate::llm::workbuddy::is_workbuddy_profile(profile))
+    else {
+        return Ok(None);
+    };
+    Ok(match crate::llm::workbuddy::credits(db).await {
+        Ok(None) => None,
+        Ok(Some(credits)) => Some(workbuddy_row(&profile.name, &credits)),
+        Err(error) => Some(ProviderBalance {
+            vendor: BalanceVendor::Workbuddy,
+            profile_name: profile.name.clone(),
+            is_available: false,
+            balances: Vec::new(),
+            error: Some(format!("查询 WorkBuddy 积分失败：{error}")),
+        }),
+    })
+}
+
+fn workbuddy_row(profile_name: &str, credits: &crate::llm::workbuddy::Credits) -> ProviderBalance {
+    ProviderBalance {
+        vendor: BalanceVendor::Workbuddy,
+        profile_name: profile_name.to_string(),
+        is_available: credits.remain > 0.0,
+        balances: vec![BalanceInfo {
+            // 不是钱：界面按「积分」写，不配货币符号。
+            currency: "credits".into(),
+            total: format!("{:.2}", credits.remain),
+            granted: None,
+            topped_up: None,
+        }],
+        error: None,
     }
-    let body: serde_json::Value = response
-        .json()
-        .await
-        .map_err(|e| AppError::Other(format!("DeepSeek 余额接口返回的格式不认识：{e}")))?;
-    parse_deepseek_balance(&profile_name, &body).map(Some)
 }
 
 #[cfg(test)]
@@ -700,61 +942,231 @@ mod tests {
         assert!((cached - 0.003).abs() < 1e-9, "{cached}");
     }
 
+    fn endpoint(base_url: &str) -> &'static BalanceEndpoint {
+        balance_endpoint(base_url).expect(base_url)
+    }
+
     #[test]
-    fn parses_the_official_balance_reply() {
+    fn recognizes_only_official_hosts() {
+        let vendor = |url: &str| balance_endpoint(url).map(|endpoint| endpoint.vendor);
+        assert_eq!(
+            vendor("https://api.deepseek.com"),
+            Some(BalanceVendor::Deepseek)
+        );
+        assert_eq!(
+            vendor("https://api.deepseek.com/anthropic"),
+            Some(BalanceVendor::Deepseek)
+        );
+        assert_eq!(
+            vendor(" https://API.Moonshot.cn/v1 "),
+            Some(BalanceVendor::Moonshot)
+        );
+        assert_eq!(
+            vendor("https://api.siliconflow.cn/v1"),
+            Some(BalanceVendor::Siliconflow)
+        );
+        assert_eq!(
+            vendor("https://openrouter.ai/api/v1"),
+            Some(BalanceVendor::Openrouter)
+        );
+        // 主机名里只是带着这几个字的、自建网关、写错的地址，一律不认：Key 不往外发。
+        assert_eq!(vendor("https://api.deepseek.com.evil.example/v1"), None);
+        assert_eq!(vendor("https://my-gateway.example/deepseek/v1"), None);
+        assert_eq!(vendor("http://127.0.0.1:8797"), None);
+        assert_eq!(vendor("not a url"), None);
+        // 余额地址是写死的官方地址，和配置里的路径无关。
+        assert_eq!(
+            endpoint("https://api.moonshot.ai/v1/chat/completions").url,
+            "https://api.moonshot.ai/v1/users/me/balance"
+        );
+    }
+
+    #[test]
+    fn parses_the_deepseek_reply() {
         let body = serde_json::json!({
             "is_available": true,
             "balance_infos": [
                 {"currency": "CNY", "total_balance": "110.00", "granted_balance": "10.00", "topped_up_balance": "100.00"}
             ]
         });
-        let parsed = parse_deepseek_balance("DeepSeek", &body).unwrap();
+        let ds = endpoint("https://api.deepseek.com");
+        let parsed = parse_balance(ds, "DeepSeek", &body).unwrap();
         assert!(parsed.is_available);
+        assert_eq!(parsed.vendor, BalanceVendor::Deepseek);
         assert_eq!(parsed.profile_name, "DeepSeek");
         assert_eq!(
             parsed.balances,
             vec![BalanceInfo {
                 currency: "CNY".into(),
                 total: "110.00".into(),
-                granted: "10.00".into(),
-                topped_up: "100.00".into(),
+                granted: Some("10.00".into()),
+                topped_up: Some("100.00".into()),
             }]
         );
-        assert!(parse_deepseek_balance("x", &serde_json::json!({"error": "bad"})).is_err());
+        assert!(parse_balance(ds, "x", &serde_json::json!({"error": "bad"})).is_err());
+    }
+
+    #[test]
+    fn parses_the_kimi_reply() {
+        let body = serde_json::json!({
+            "code": 0,
+            "data": {"available_balance": 49.58894, "voucher_balance": 46.58893, "cash_balance": 3.00001},
+            "scode": "0x0",
+            "status": true
+        });
+        let parsed = parse_balance(endpoint("https://api.moonshot.cn/v1"), "Kimi", &body).unwrap();
+        assert!(parsed.is_available);
+        assert_eq!(
+            parsed.balances,
+            vec![BalanceInfo {
+                currency: "CNY".into(),
+                total: "49.59".into(),
+                granted: Some("46.59".into()),
+                topped_up: Some("3.00".into()),
+            }]
+        );
+        let empty = serde_json::json!({"code": 0, "data": {"available_balance": -0.5}});
+        let parsed = parse_balance(endpoint("https://api.moonshot.ai/v1"), "Kimi", &empty).unwrap();
+        assert!(!parsed.is_available, "欠费时调用会失败");
+        assert_eq!(parsed.balances[0].currency, "USD", "国际站是美元");
+    }
+
+    #[test]
+    fn parses_the_siliconflow_reply() {
+        let body = serde_json::json!({
+            "code": 20000,
+            "message": "OK",
+            "status": true,
+            "data": {"id": "u", "balance": "0.88", "chargeBalance": "88.00", "totalBalance": "88.88", "status": "normal"}
+        });
+        let sf = endpoint("https://api.siliconflow.cn/v1");
+        let parsed = parse_balance(sf, "硅基流动", &body).unwrap();
+        assert!(parsed.is_available);
+        assert_eq!(
+            parsed.balances,
+            vec![BalanceInfo {
+                currency: "CNY".into(),
+                total: "88.88".into(),
+                granted: Some("0.88".into()),
+                topped_up: Some("88.00".into()),
+            }]
+        );
+        let frozen = serde_json::json!({"data": {"totalBalance": "5.00", "status": "frozen"}});
+        assert!(!parse_balance(sf, "x", &frozen).unwrap().is_available);
+        assert!(parse_balance(sf, "x", &serde_json::json!({"data": {}})).is_err());
+    }
+
+    #[test]
+    fn parses_the_openrouter_reply() {
+        let body = serde_json::json!({"data": {"total_credits": 10.0, "total_usage": 3.25}});
+        let or = endpoint("https://openrouter.ai/api/v1");
+        let parsed = parse_balance(or, "OpenRouter", &body).unwrap();
+        assert!(parsed.is_available);
+        assert_eq!(
+            parsed.balances,
+            vec![BalanceInfo {
+                currency: "USD".into(),
+                total: "6.75".into(),
+                granted: None,
+                topped_up: None,
+            }]
+        );
+        let spent = serde_json::json!({"data": {"total_credits": 5, "total_usage": 5}});
+        assert!(!parse_balance(or, "x", &spent).unwrap().is_available);
     }
 
     #[tokio::test]
-    async fn balance_only_uses_a_key_from_an_official_deepseek_profile() {
+    async fn workbuddy_credits_show_up_only_when_logged_in() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::connect_and_migrate(&dir.path().join("t.db"))
             .await
             .unwrap();
-        assert!(deepseek_profile(&db).await.unwrap().is_none(), "没配模型");
-
+        assert_eq!(
+            workbuddy_balance(&db).await.unwrap(),
+            None,
+            "没配 WorkBuddy"
+        );
         let profiles = serde_json::json!([
-            {"id": "sf", "name": "硅基流动", "kind": "openai", "base_url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V3"},
-            {"id": "ds-nokey", "name": "DeepSeek 备用", "kind": "openai", "base_url": "https://api.deepseek.com", "model": "deepseek-flash"},
-            {"id": "ds", "name": "DeepSeek", "kind": "anthropic", "base_url": "https://api.deepseek.com/anthropic", "model": "deepseek-flash"}
+            {"id": "wb", "name": "WorkBuddy 积分", "kind": "openai",
+             "base_url": "https://copilot.tencent.com/v2", "model": "glm-5.4", "key_required": false}
         ]);
         crate::commands::settings::set_setting(&db, "llm_profiles", &profiles.to_string())
             .await
             .unwrap();
-        crate::llm::keychain::set_api_key(&db, "sf", "sk-siliconflow")
-            .await
-            .unwrap();
         assert!(
-            deepseek_profile(&db).await.unwrap().is_none(),
-            "别家网关的 Key 不能拿去查 DeepSeek"
+            balance_targets(&db).await.unwrap().is_empty(),
+            "不在官方余额表里"
+        );
+        assert_eq!(
+            workbuddy_balance(&db).await.unwrap(),
+            None,
+            "没登录不占一行"
         );
 
-        crate::llm::keychain::set_api_key(&db, "ds", "sk-deepseek")
+        let row = workbuddy_row(
+            "WorkBuddy 积分",
+            &crate::llm::workbuddy::Credits {
+                remain: 380.5,
+                total: 500.0,
+                used: 119.5,
+                expires_at: None,
+            },
+        );
+        assert_eq!(row.vendor, BalanceVendor::Workbuddy);
+        assert!(row.is_available);
+        assert_eq!(row.balances[0].currency, "credits");
+        assert_eq!(row.balances[0].total, "380.50");
+    }
+
+    #[tokio::test]
+    async fn balance_targets_use_keys_from_official_profiles_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
             .await
             .unwrap();
-        let (name, key) = deepseek_profile(&db).await.unwrap().unwrap();
+        assert!(balance_targets(&db).await.unwrap().is_empty(), "没配模型");
+
+        let profiles = serde_json::json!([
+            {"id": "gw", "name": "自建网关", "kind": "openai", "base_url": "https://gw.example/v1", "model": "deepseek-chat"},
+            {"id": "sf", "name": "硅基流动", "kind": "openai", "base_url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V3"},
+            {"id": "ds-nokey", "name": "DeepSeek 备用", "kind": "openai", "base_url": "https://api.deepseek.com", "model": "deepseek-flash"},
+            {"id": "ds", "name": "DeepSeek", "kind": "anthropic", "base_url": "https://api.deepseek.com/anthropic", "model": "deepseek-flash"},
+            {"id": "ds2", "name": "DeepSeek 同一个 Key", "kind": "openai", "base_url": "https://api.deepseek.com/v1", "model": "deepseek-pro"}
+        ]);
+        crate::commands::settings::set_setting(&db, "llm_profiles", &profiles.to_string())
+            .await
+            .unwrap();
+        for (id, key) in [
+            ("gw", "sk-gateway"),
+            ("sf", "sk-siliconflow"),
+            ("ds", "sk-deepseek"),
+            ("ds2", "sk-deepseek"),
+        ] {
+            crate::llm::keychain::set_api_key(&db, id, key)
+                .await
+                .unwrap();
+        }
+        let targets: Vec<_> = balance_targets(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(endpoint, name, key)| (endpoint.vendor, name, key))
+            .collect();
         assert_eq!(
-            (name.as_str(), key.as_str()),
-            ("DeepSeek", "sk-deepseek"),
-            "跳过没填 Key 的那个"
+            targets,
+            vec![
+                (
+                    BalanceVendor::Siliconflow,
+                    "硅基流动".to_string(),
+                    "sk-siliconflow".to_string()
+                ),
+                (
+                    BalanceVendor::Deepseek,
+                    "DeepSeek".to_string(),
+                    "sk-deepseek".to_string()
+                ),
+            ],
+            "网关的 Key 不拿去查、没填 Key 的跳过、同一个 Key 只查一次"
         );
     }
 

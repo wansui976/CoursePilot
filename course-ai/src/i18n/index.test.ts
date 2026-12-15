@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n, { changeLanguage } from "./index";
 
 describe("i18n document metadata", () => {
@@ -23,5 +23,24 @@ describe("i18n document metadata", () => {
 
     expect(document.documentElement.lang).toBe("en");
     expect(document.title).toContain("CoursePilot");
+  });
+});
+
+describe("t() 的语言代码规范化", () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await changeLanguage("zh-CN");
+  });
+
+  it("同一个语言代码只规范化一次（i18next 自己每次 t() 都重算），换语言照常生效", async () => {
+    await changeLanguage("zh-CN");
+    i18n.t("app.title");
+    const canonical = vi.spyOn(Intl, "getCanonicalLocales");
+    for (let i = 0; i < 50; i++) expect(i18n.t("app.title")).toBe("CoursePilot · 学习工作台");
+    expect(canonical).not.toHaveBeenCalled();
+
+    await changeLanguage("en");
+    expect(i18n.t("app.title")).toBe("CoursePilot · Learning workspace");
+    expect(i18n.t("app.title", { lng: "zh-CN" })).toBe("CoursePilot · 学习工作台");
   });
 });

@@ -21,7 +21,11 @@ import type {
   PaddleOcrStatus,
   AiUsageRow,
   AiUsageSummary,
-  DeepSeekBalance,
+  ProviderBalance,
+  WorkBuddyAccount,
+  WorkBuddyCheckinResult,
+  WorkBuddyLoginStart,
+  WorkBuddyOverview,
   CloudSyncProbeAccountChangeResult,
   CloudSyncStatus,
   CloudSyncProbeArmResult,
@@ -80,6 +84,9 @@ export const app = {
   networkInfo: (): Promise<{ metered: boolean }> => invoke("plugin:mobile-files|network_info"),
   // 问一次 GitHub 上的最新版本（只取版本号和发布页地址）。
   checkUpdate: (): Promise<UpdateCheck> => invoke("cmd_check_update"),
+  // 后端连不上 GitHub 时 WebView 替它问到的最新版本，交给后端和正在运行的版本比。
+  checkUpdateFromRelease: (tagName: string, htmlUrl: string): Promise<UpdateCheck> =>
+    invoke("cmd_check_update_from_release", { tagName, htmlUrl }),
   /** 应用内自动更新：有签过名、能直接装的新版本时返回它（只有桌面；手机恒为 null）。 */
   updaterCheck: (): Promise<{ version: string; current: string } | null> => invoke("cmd_updater_check"),
   /** 下载、校验、安装并重启。进度见 `updater:progress` 事件。 */
@@ -128,8 +135,19 @@ export const secrets = {
 export const aiUsage = {
   summary: (days = 30): Promise<AiUsageSummary> => invoke("cmd_ai_usage_summary", { days }),
   video: (videoId: string): Promise<AiUsageRow> => invoke("cmd_video_ai_usage", { videoId }),
-  /** 没配 DeepSeek 官方的模型时是 null。 */
-  deepseekBalance: (): Promise<DeepSeekBalance | null> => invoke("cmd_deepseek_balance"),
+  /** 模型配置里各家官方账号的余额（DeepSeek、Kimi、硅基流动、OpenRouter），登录了的 WorkBuddy 积分；一家都没配是空列表。 */
+  providerBalances: (): Promise<ProviderBalance[]> => invoke("cmd_provider_balances"),
+};
+
+/** WorkBuddy 积分（非官方接口）：登录、积分、签到、退出。令牌存钥匙串，前端拿不到。 */
+export const workbuddy = {
+  loginStart: (): Promise<WorkBuddyLoginStart> => invoke("cmd_workbuddy_login_start"),
+  /** 浏览器里确认了就返回账号，还没有是 null。 */
+  loginPoll: (loginState: string): Promise<WorkBuddyAccount | null> =>
+    invoke("cmd_workbuddy_login_poll", { loginState }),
+  overview: (): Promise<WorkBuddyOverview> => invoke("cmd_workbuddy_overview"),
+  checkin: (): Promise<WorkBuddyCheckinResult> => invoke("cmd_workbuddy_checkin"),
+  logout: (): Promise<void> => invoke("cmd_workbuddy_logout"),
 };
 
 // 发一条系统桌面通知（学习提醒）。触发时机与去重由前端决定。

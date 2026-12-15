@@ -19,6 +19,15 @@ pub fn build_provider(profile: &LlmProfile, api_key: String) -> Provider {
         .tcp_nodelay(true)
         .build()
         .unwrap_or_default();
+    if crate::llm::workbuddy::is_workbuddy_profile(profile) {
+        // 地址写死官方主机：令牌只发往那里，不跟着配置里的 base_url 走。
+        return Provider::WorkBuddy {
+            chat_url: crate::llm::workbuddy::Endpoints::official().chat_url(),
+            access_token: api_key,
+            client,
+            max_tokens: profile.max_output_tokens,
+        };
+    }
     match profile.kind {
         ProviderKind::Openai => Provider::OpenAi {
             base_url: profile.base_url.clone(),
@@ -101,6 +110,30 @@ mod tests {
             build_provider(&profile(ProviderKind::AzureOpenai), "sk-x".into()),
             Provider::Azure { .. }
         ));
+    }
+
+    /// WorkBuddy 按主机认出来，令牌只发往写死的官方地址：配置里的路径怎么写都不跟。
+    #[test]
+    fn workbuddy_is_recognised_by_host_and_ignores_the_configured_path() {
+        let mut p = profile(ProviderKind::Openai);
+        p.base_url = "https://copilot.tencent.com/whatever".into();
+        p.max_output_tokens = Some(1024);
+        let Provider::WorkBuddy {
+            chat_url,
+            access_token,
+            max_tokens,
+            ..
+        } = build_provider(&p, "token".into())
+        else {
+            panic!("expected workbuddy");
+        };
+        assert_eq!(chat_url, "https://copilot.tencent.com/v2/chat/completions");
+        assert_eq!(access_token, "token");
+        assert_eq!(max_tokens, Some(1024));
+        assert_eq!(
+            build_provider(&p, "token".into()).billing(),
+            crate::usage_log::Billing::Credits
+        );
     }
 
     #[test]

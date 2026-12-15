@@ -6,9 +6,10 @@ import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
-import { LLM_PRESETS, presetFor } from "@/lib/llmPresets";
+import { isWorkBuddy, LLM_PRESETS, presetFor } from "@/lib/llmPresets";
 import { formatPricePerMillion } from "@/lib/aiUsageFormat";
 import type { LlmProfile, ModelInfo, ModelList, ProviderKind } from "@/lib/types";
+import { WorkBuddyAccount } from "./WorkBuddyAccount";
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -89,6 +90,8 @@ function draftSignature(draft: LlmDraft): string {
 function requiresKey(profile: LlmProfile): boolean {
   // Ollama 的 Provider 没有鉴权通道，key_required 对它只能是摆设。
   if (profile.kind === "ollama") return false;
+  // WorkBuddy 不填 Key：在配置卡上登录（和后端 `requires_key` 一致）。
+  if (isWorkBuddy(profile)) return false;
   return profile.key_required ?? true;
 }
 
@@ -562,6 +565,9 @@ export function LlmSettingsPanel({
             {formatTokens(info.context_window) && (
               <span>{t("llmSettings.meta.context", { value: formatTokens(info.context_window) })}</span>
             )}
+            {info.credit_multiplier != null && (
+              <span>{t("llmSettings.meta.creditMultiplier", { value: info.credit_multiplier })}</span>
+            )}
             {(info.input_price != null || info.output_price != null) && (
               <span>
                 {t("llmSettings.meta.price", {
@@ -677,6 +683,7 @@ export function LlmSettingsPanel({
           const state = modelState[p.id];
           const models = state?.models ?? [];
           const needsKey = requiresKey(p);
+          const workbuddy = isWorkBuddy(p);
           return (
           <div
             key={p.id}
@@ -722,48 +729,56 @@ export function LlmSettingsPanel({
               />
             </div>
 
-            <label className="block">
-              <span className="mb-1 block text-xs text-[var(--text-muted)]">
-                {t("llmSettings.protocol")}
-              </span>
-              <Select
-                aria-label={t("llmSettings.protocol")}
-                value={p.kind}
-                onChange={(e) => update(p.id, { kind: e.target.value as ProviderKind })}
-              >
-                {PROTOCOLS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {t(`llmSettings.protocols.${kind}`)}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            {/* WorkBuddy 的地址和协议是定死的（后端按主机认出它、请求地址写死），
+                这里换成登录和风险说明那张卡。 */}
+            {workbuddy ? (
+              <WorkBuddyAccount />
+            ) : (
+              <>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                    {t("llmSettings.protocol")}
+                  </span>
+                  <Select
+                    aria-label={t("llmSettings.protocol")}
+                    value={p.kind}
+                    onChange={(e) => update(p.id, { kind: e.target.value as ProviderKind })}
+                  >
+                    {PROTOCOLS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {t(`llmSettings.protocols.${kind}`)}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
 
-            <div>
-              <label
-                htmlFor={`llm-base-url-${p.id}`}
-                className="mb-1 block text-xs text-[var(--text-muted)]"
-              >
-                {t("llmSettings.baseUrl")}
-              </label>
-              <input
-                id={`llm-base-url-${p.id}`}
-                aria-label={t("llmSettings.baseUrl")}
-                className={FIELD}
-                value={p.base_url}
-                placeholder="Base URL"
-                onChange={(e) => update(p.id, { base_url: e.target.value })}
-              />
-            </div>
-            {p.kind === "azure_openai" && (
-              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                {t("llmSettings.baseUrlHintAzure")}
-              </p>
-            )}
-            {!needsKey && (
-              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                {t("llmSettings.baseUrlHintOllama")}
-              </p>
+                <div>
+                  <label
+                    htmlFor={`llm-base-url-${p.id}`}
+                    className="mb-1 block text-xs text-[var(--text-muted)]"
+                  >
+                    {t("llmSettings.baseUrl")}
+                  </label>
+                  <input
+                    id={`llm-base-url-${p.id}`}
+                    aria-label={t("llmSettings.baseUrl")}
+                    className={FIELD}
+                    value={p.base_url}
+                    placeholder="Base URL"
+                    onChange={(e) => update(p.id, { base_url: e.target.value })}
+                  />
+                </div>
+                {p.kind === "azure_openai" && (
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    {t("llmSettings.baseUrlHintAzure")}
+                  </p>
+                )}
+                {!needsKey && (
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    {t("llmSettings.baseUrlHintOllama")}
+                  </p>
+                )}
+              </>
             )}
 
             <div>
@@ -787,7 +802,9 @@ export function LlmSettingsPanel({
                   <datalist id={`llm-models-${p.id}`}>
                     {models.map((model) => (
                       <option key={model.id} value={model.id}>
-                        {formatTokens(model.context_window) ?? model.id}
+                        {model.credit_multiplier != null
+                          ? t("llmSettings.meta.creditMultiplier", { value: model.credit_multiplier })
+                          : (formatTokens(model.context_window) ?? model.id)}
                       </option>
                     ))}
                   </datalist>
@@ -936,22 +953,24 @@ export function LlmSettingsPanel({
                     }
                   />
                 </label>
-                <label className="block sm:col-span-2">
-                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
-                    {t("llmSettings.modelsPath")}
-                  </span>
-                  <span className="mb-1 block text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)]">
-                    {t("llmSettings.modelsPathHint")}
-                  </span>
-                  <input
-                    aria-label={t("llmSettings.modelsPath")}
-                    className={FIELD}
-                    value={p.models_path ?? ""}
-                    placeholder="models"
-                    onChange={(e) => update(p.id, { models_path: e.target.value || null })}
-                  />
-                </label>
-                {p.kind !== "ollama" && (
+                {!workbuddy && (
+                  <label className="block sm:col-span-2">
+                    <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                      {t("llmSettings.modelsPath")}
+                    </span>
+                    <span className="mb-1 block text-[length:var(--fs-2xs)] leading-relaxed text-[var(--text-faint)]">
+                      {t("llmSettings.modelsPathHint")}
+                    </span>
+                    <input
+                      aria-label={t("llmSettings.modelsPath")}
+                      className={FIELD}
+                      value={p.models_path ?? ""}
+                      placeholder="models"
+                      onChange={(e) => update(p.id, { models_path: e.target.value || null })}
+                    />
+                  </label>
+                )}
+                {p.kind !== "ollama" && !workbuddy && (
                   <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-normal)] sm:col-span-2">
                     <span>{t("llmSettings.noKeyRequired")}</span>
                     <Switch

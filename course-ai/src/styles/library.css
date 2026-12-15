@@ -146,17 +146,33 @@
 /* 几百讲的课：屏幕外的卡片不排版、不绘制（进入视口附近才画），打开课程页不再卡半秒。
    auto 让浏览器记住画过一次的真实高度；没画过的先按 220px 占位（各宽度下卡高 165–262px）。
    content-visibility 自带绘制裁剪：悬停的阴影、焦点框、卡内展开的「⋯」菜单都会被裁掉，
-   所以正在交互的那张卡改回 visible。 */
-.ca-grid > *,
-.ca-list > :not(.ca-list-head) {
+   所以正在交互的那张卡改回 visible。
+   还没挂上的空格（.ca-slot）是空的，不用它：每个 auto 都要单独跟踪进没进视口、各起一层包含，
+   几百个空格在打开课程那一帧白花 3ms 上下。 */
+.ca-grid > :not(.ca-slot),
+.ca-list > :not(.ca-list-head, .ca-slot) {
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }
-.ca-list > :not(.ca-list-head) {
+.ca-list > :not(.ca-list-head, .ca-slot) {
   contain-intrinsic-size: auto 64px;
 }
-.ca-grid > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])),
-.ca-list > :is(:hover, :focus-within, :has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"])) {
+/* 还没挂上的卡片 / 列表行先占一个空格（ui/ProgressiveItems 的 placeholder）：滚动条一开始就是全长，
+   从视频回来时那张卡也落在自己的位置上。高度跟屏外卡片的估计值一样，换成真卡片时前后不跳。 */
+.ca-grid > .ca-slot {
+  min-height: 220px;
+}
+.ca-list > .ca-slot {
+  min-height: 64px;
+}
+/* 正在交互的那一项：悬停、焦点在里面，或者「⋯」菜单 / 改名框开着（焦点可能已经不在里面）。
+   :has 那条最右边必须带类名（.ca-cell 是 SortableVideoItem 的包裹层，菜单和改名框只在它里面）：
+   写成裸的 `> :has(…)`，浏览器每次重算样式都要对整页每个元素先跑一遍 :has、往下搜整棵子树，
+   打开课程那一帧光这两条就要 2ms 上下（styles/listSelectors.test.ts 会查）。 */
+.ca-grid > :not(.ca-slot):is(:hover, :focus-within),
+.ca-list > :not(.ca-list-head, .ca-slot):is(:hover, :focus-within),
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]) {
   content-visibility: visible;
 }
 
@@ -257,6 +273,12 @@
 @media (hover: hover) {
   .ca-card:hover .ca-card-play {
     opacity: 1;
+  }
+  /* 磨砂只在露出来的那一张上加。藏着（opacity 0）的磨砂照样要单独合成一层：几百讲的课
+     每张卡挂两个，滚动时光合成分层就占掉每帧 15ms 左右。 */
+  .ca-card:hover .ca-card-play-disc {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
 
@@ -685,6 +707,23 @@
   .ca-card-more[aria-expanded="true"] {
     opacity: 1;
   }
+  /* 藏着的时候不磨砂，露出来才加（理由见 .ca-card-play-disc）；磨砂跟着透明度一起淡入淡出。
+     触屏上一直露着，照旧磨砂。 */
+  .ca-card .ca-card-more {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      background var(--dur-fast),
+      -webkit-backdrop-filter var(--dur-fast),
+      backdrop-filter var(--dur-fast);
+  }
+  .ca-card:hover .ca-card-more,
+  .ca-card:focus-within .ca-card-more,
+  .ca-card .ca-card-more[aria-expanded="true"] {
+    -webkit-backdrop-filter: blur(10px) saturate(1.4);
+    backdrop-filter: blur(10px) saturate(1.4);
+  }
 }
 
 /* ===== 课程库首页（有课程、未选中时）===== */
@@ -994,8 +1033,8 @@
 /* 打开了「⋯」菜单或改名框的那一项要压过后面的卡片：卡片悬停上浮和拖拽包裹层的
    transform 都会各自建层叠上下文，菜单的 z-index 出不了自己那张卡，否则会被
    下一行的卡片盖住（最后的「删除」首当其冲）。 */
-.ca-grid > :has([data-video-menu][aria-expanded="true"], [role="dialog"]),
-.ca-list > :has([data-video-menu][aria-expanded="true"], [role="dialog"]) {
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]) {
   position: relative;
   z-index: 30;
 }

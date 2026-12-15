@@ -1079,6 +1079,17 @@ fn context_budget_chars(model: &str) -> usize {
     }
 }
 
+/// 服务自己有上下文上限、又和目录里同名模型对不上时，再压一道。目前只有 WorkBuddy：
+/// 同样叫 deepseek-v4.1-flash，目录里是 100 万 token，它实际 10 万就报「prompt is too long」。
+fn capped_by_provider(provider: &Provider, budget: usize) -> usize {
+    match provider {
+        Provider::WorkBuddy { .. } => budget
+            .min(crate::llm::workbuddy::CONTEXT_LIMIT_TOKENS as usize * 3 / 5)
+            .max(MIN_CONTEXT_BUDGET_CHARS),
+        _ => budget,
+    }
+}
+
 /// 提要缓存的键：讲稿指纹 + 模型 + 预算。只算讲稿会让大窗口模型生成的长提要被
 /// 小窗口模型复用，压缩后的讲稿仍可能超上下文。
 fn digest_cache_key(fingerprint: &str, model: &str, budget: usize) -> String {
@@ -1182,7 +1193,7 @@ pub async fn budgeted_context(
 ) -> AppResult<LectureInput> {
     let full = lecture_context(db, video_id).await?;
     let fingerprint = context_fingerprint(&full);
-    let budget = context_budget_chars(model);
+    let budget = capped_by_provider(provider, context_budget_chars(model));
     // 提要与模型/预算绑定：大窗口模型生成的长提要不能被小窗口模型复用，
     // 否则「压缩过」的讲稿仍然可能超上下文。指纹本身仍只算原始讲稿，供产物过期判断。
     let digest_key = digest_cache_key(&fingerprint.0, model, budget);
@@ -1941,6 +1952,29 @@ mod tests {
         );
         // 4096 token 的老模型：不能被 4K 的下限反向撑爆。
         assert_eq!(context_budget_chars("llama2"), 2_457);
+    }
+
+    #[test]
+    fn workbuddy_budget_is_capped_below_its_real_context() {
+        let workbuddy = Provider::WorkBuddy {
+            chat_url: String::new(),
+            access_token: String::new(),
+            client: reqwest::Client::new(),
+            max_tokens: None,
+        };
+        // 目录里的大窗口模型给到 40 万字；WorkBuddy 实际 10 万 token 就报错。
+        assert_eq!(
+            capped_by_provider(&workbuddy, MAX_CONTEXT_BUDGET_CHARS),
+            60_000
+        );
+        assert_eq!(capped_by_provider(&workbuddy, 2_457), 2_457, "小窗口照旧");
+        let other = Provider::Mock {
+            canned: String::new(),
+        };
+        assert_eq!(
+            capped_by_provider(&other, MAX_CONTEXT_BUDGET_CHARS),
+            MAX_CONTEXT_BUDGET_CHARS
+        );
     }
 
     #[test]

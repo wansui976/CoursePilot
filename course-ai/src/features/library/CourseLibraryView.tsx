@@ -28,7 +28,11 @@ import {
   Undo2,
   Wand2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
+import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
+import { revealInScroller } from "@/lib/revealInScroller";
+import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { useCreateCourse } from "@/features/library/CourseList";
 import { ImportVideoButton } from "@/features/library/ImportVideoDialog";
@@ -97,6 +101,33 @@ const statusTone: Record<Video["processed_status"], BadgeTone> = {
   failed: "danger",
 };
 
+/** 首屏之后每批补挂几张卡片：一批的提交 + 排版压在一帧左右。 */
+const PROGRESSIVE_STEP = 48;
+
+/** 估首屏用的网格尺寸（library.css 的 .ca-grid）；卡片正文最矮约 70px（标题一行 + 信息行）。 */
+const GRID_COMFORTABLE: GridGeometry = { minColumnWidth: 240, gap: 20, bodyHeight: 70, minColumns: 2 };
+const GRID_COMPACT: GridGeometry = { minColumnWidth: 176, gap: 12, bodyHeight: 70, minColumns: 2 };
+/** 网格顶在视口里最高到哪：页头最矮约 103px（窄了工具条折行更高）+ 网格上沿 16px。 */
+const GRID_TOP_MIN_PX = 112;
+/** 有「继续学习」时网格再往下让：卡 78px + 下沿留白，各尺寸实测 95～113px。 */
+const RESUME_BANNER_MIN_PX = 92;
+
+/** 「继续学习」要回到的那一讲：这门课最近打开、看了但没看完的。 */
+function findResumeTarget(courseId: string, videos: readonly VideoListItem[]) {
+  const lastId = readLastVideoId(courseId);
+  if (!lastId) return null;
+  const video = videos.find((item) => item.id === lastId);
+  if (!video) return null;
+  const progress = readPlaybackProgress(lastId);
+  if (progress.ratio <= 0 || progress.ratio >= WATCHED_RATIO) return null;
+  return { video, progress };
+}
+
+/** 还没挂上的卡片先占的空格（高度见 library.css 的 .ca-slot）。 */
+function renderSlot(video: VideoListItem) {
+  return <div key={video.id} className="ca-slot" aria-hidden="true" />;
+}
+
 function sameOrder(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
@@ -155,6 +186,7 @@ export function CourseLibraryView({
   onSelectCourse,
   onResume,
   onTransientCloseChange,
+  revealVideoId = null,
 }: {
   courseId: string | null;
   /** 课程里当前打开的文件夹；null = 根目录。由路由持有：打开视频再返回、系统返回都能回到原层。 */
@@ -172,6 +204,8 @@ export function CourseLibraryView({
   onSelectCourse: (courseId: string) => void;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
   onTransientCloseChange?: (close: (() => HTMLElement | null) | null) => void;
+  /** 刚从这个视频回来：先挂它前后的卡片，把它滚进视野（封面缩回的就是这张）。只在打开课程页时读一次。 */
+  revealVideoId?: string | null;
 }) {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
@@ -327,6 +361,46 @@ export function CourseLibraryView({
       )
     : levelVideos;
   const visibleFolders = normalizedQuery ? [] : levelFolders;
+  // 「继续学习」hero：搜索过滤时（用户在找别的）、进了文件夹时不显示。
+  const resume =
+    selectedCourseId && !normalizedQuery && !currentFolderId
+      ? findResumeTarget(selectedCourseId, videos)
+      : null;
+  // 几百讲的课：先挂首屏的卡片，其余分批补上（ProgressiveItems），打开 / 回到课程页不再一次卡住。
+  // 网格按主区宽和卡片比例算（firstScreenGridCount），有「继续学习」时网格顶再往下让一截；
+  // 列表一行约 56px 按 48 算，宁可多挂几行。
+  const firstScreen =
+    view === "list"
+      ? firstScreenCount(Number.POSITIVE_INFINITY, 48)
+      : firstScreenGridCount(
+          gridDensity === "compact" ? GRID_COMPACT : GRID_COMFORTABLE,
+          GRID_TOP_MIN_PX + (resume ? RESUME_BANNER_MIN_PX : 0),
+        );
+  // 从视频回来：要露出来的那张卡在这一层里的位置（只认打开课程页时那一个，换文件夹就不再管它）。
+  const [revealOnMount] = useState(revealVideoId);
+  const revealAnchor = revealOnMount ? visibleVideos.findIndex((video) => video.id === revealOnMount) : -1;
+  const libraryScrollRef = useRef<HTMLDivElement>(null);
+  // 进课程、换文件夹、切网格 / 列表时前几张卡片错峰入场。网格和列表在同一个位置上都是 div，
+  // React 会复用同一个元素只换类名，所以视图也要算进 key，否则切过去不重播。
+  const enterRef = useStaggerEntrance<HTMLDivElement>(`${selectedCourseId ?? ""}:${currentFolderId ?? ""}:${view}`);
+  const revealedRef = useRef(false);
+  const releaseRevealRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    // 视频列表到了之后只试一次：这张卡不在这一层、正在搜索（网格换成了搜索结果）就算了。
+    if (revealedRef.current || !revealOnMount || videosPending) return;
+    revealedRef.current = true;
+    const scroller = libraryScrollRef.current;
+    const card = scroller
+      ? Array.from(scroller.querySelectorAll<HTMLElement>("[data-vt-video]")).find(
+          (element) => element.dataset.vtVideo === revealOnMount,
+        )
+      : undefined;
+    // 在提交里同步滚：封面缩回的过渡拍新画面时它已经在位。
+    if (scroller && card) releaseRevealRef.current = revealInScroller(scroller, card);
+  });
+  useEffect(() => () => releaseRevealRef.current?.(), []);
+  // 卡片上的讲次兜底要「在整门课里第几个」：先建好表，免得每张卡片各扫一遍整门课。
+  const videoIndex = useMemo(() => new Map(videos.map((video, index) => [video.id, index])), [videos]);
 
   // 搜索走后端：标题 + 笔记，设置里打开「也搜文稿」时再加文稿。范围是当前这一层及其下所有子文件夹。
   // 停顿 200ms 再发，打字时不每个字都查一次；上一次的结果先留着，不闪空。
@@ -1016,7 +1090,7 @@ export function CourseLibraryView({
               title={video.title}
               course={selectedCourse}
               showCaption={false}
-              index={videos.findIndex((v) => v.id === video.id)}
+              index={videoIndex.get(video.id)}
               className="absolute inset-0 h-full w-full"
             />
             {/* 悬停快捷播放：整卡本就是一个可点按钮，这里只做视觉 affordance（装饰，不嵌套真按钮）。
@@ -1026,7 +1100,7 @@ export function CourseLibraryView({
                 aria-hidden="true"
                 className="ca-card-play pointer-events-none absolute inset-0 z-10 grid place-items-center"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25 backdrop-blur-sm">
+                <span className="ca-card-play-disc flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25">
                   <Play className="h-6 w-6 fill-current" />
                 </span>
               </span>
@@ -1154,7 +1228,7 @@ export function CourseLibraryView({
               title={video.title}
               course={selectedCourse}
               showCaption={false}
-              index={videos.findIndex((v) => v.id === video.id)}
+              index={videoIndex.get(video.id)}
               className="absolute inset-0 h-full w-full"
             />
               {progress.ratio >= WATCHED_RATIO && (
@@ -1223,15 +1297,11 @@ export function CourseLibraryView({
   }
 
   // 「继续学习」hero 卡：该课程最近打开、且看了但没看完的视频，一键回到工作台
-  // （播放器自带断点续播）。搜索过滤时不显示（那会儿用户在找别的）。
+  // （播放器自带断点续播）。显示条件见上面的 resume。
   function renderContinueBanner() {
-    if (!selectedCourseId || normalizedQuery || currentFolderId) return null;
-    const lastId = readLastVideoId(selectedCourseId);
-    if (!lastId) return null;
-    const lastVideo = videos.find((video) => video.id === lastId);
-    if (!lastVideo) return null;
-    const progress = readPlaybackProgress(lastId);
-    if (progress.ratio <= 0 || progress.ratio >= WATCHED_RATIO) return null;
+    if (!resume) return null;
+    const { video: lastVideo, progress } = resume;
+    const lastId = lastVideo.id;
     const positionMs = Math.round(progress.positionSec * 1000);
     const percent = Math.round(progress.ratio * 100);
     return (
@@ -1612,7 +1682,7 @@ export function CourseLibraryView({
             </div>
           )}
         </header>
-        <div className="ca-scroll">
+        <div className="ca-scroll" ref={libraryScrollRef}>
           {recorrectError && (
             <ErrorNote
               error={recorrectError}
@@ -1710,7 +1780,7 @@ export function CourseLibraryView({
               <EmptyState title={t("folders.empty")} description={t("folders.emptyHint")} />
             </div>
           ) : view === "list" ? (
-            <div className="ca-list" data-selecting={selecting || undefined}>
+            <div ref={enterRef} className="ca-list" data-selecting={selecting || undefined}>
               <div className="ca-list-head">
                 <span>{t("home.colName")}</span>
                 <span className="h-progress">{t("home.colProgress")}</span>
@@ -1718,14 +1788,23 @@ export function CourseLibraryView({
               </div>
               {visibleFolders.map(renderFolder)}
               {courseDownloads.map(renderDownloadListRow)}
-              {visibleVideos.map((video) => (
-                <SortableVideoItem key={video.id} id={videoKey(video.id)}>
-                  {renderVideoListRow(video)}
-                </SortableVideoItem>
-              ))}
+              <ProgressiveItems
+                items={visibleVideos}
+                initial={firstScreen}
+                step={PROGRESSIVE_STEP}
+                resetKey={currentFolderId ?? ""}
+                anchor={revealAnchor}
+                placeholder={renderSlot}
+                render={(video) => (
+                  <SortableVideoItem key={video.id} id={videoKey(video.id)}>
+                    {renderVideoListRow(video)}
+                  </SortableVideoItem>
+                )}
+              />
             </div>
           ) : (
             <div
+              ref={enterRef}
               className="ca-grid"
               data-density={gridDensity}
               data-selecting={selecting || undefined}
@@ -1733,11 +1812,19 @@ export function CourseLibraryView({
             >
               {visibleFolders.map(renderFolder)}
               {courseDownloads.map(renderDownloadGridCard)}
-              {visibleVideos.map((video) => (
-                <SortableVideoItem key={video.id} id={videoKey(video.id)}>
-                  {renderVideoGridCard(video)}
-                </SortableVideoItem>
-              ))}
+              <ProgressiveItems
+                items={visibleVideos}
+                initial={firstScreen}
+                step={PROGRESSIVE_STEP}
+                resetKey={currentFolderId ?? ""}
+                anchor={revealAnchor}
+                placeholder={renderSlot}
+                render={(video) => (
+                  <SortableVideoItem key={video.id} id={videoKey(video.id)}>
+                    {renderVideoGridCard(video)}
+                  </SortableVideoItem>
+                )}
+              />
             </div>
           )}
           {(moveItems.isError || reorderLevel.isError || folderEdit.isError || createFolder.isError) &&

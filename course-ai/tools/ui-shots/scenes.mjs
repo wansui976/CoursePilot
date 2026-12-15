@@ -3,7 +3,8 @@
  * `devices` 缺省表示只在桌面拍；手机/平板的导航是底部 Tab，入口与桌面 rail 不同。
  */
 
-import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const COURSE = /^机器学习导论/;
@@ -58,6 +59,51 @@ async function dumpShareImages(page, out, prefix) {
 }
 
 const ALL = ["desktop", "phone", "tablet"];
+
+/**
+ * 「视频画面」场景用的一段片子（ffmpeg 现场生成，放在输出目录）：前 2 秒白底课件
+ * （黑色标题和正文行、红色框线、蓝色色块），后 2 秒是拍人的镜头那种满画面彩色（testsrc2）。
+ * 没装 ffmpeg 返回 null。WebM/VP8：Playwright 自带的 Chromium 不解 H.264。
+ */
+function toneDemoVideo(out) {
+  const file = resolve(out, "video-tone-demo.webm");
+  if (existsSync(file)) return file;
+  const lines = [520, 460, 540, 380].map(
+    (width, k) => `drawbox=x=96:y=${150 + k * 46}:w=${width}:h=16:color=0x2b2b2b:t=fill`,
+  );
+  const slide = [
+    "color=c=0xfbfbf8:s=960x540:r=10:d=2",
+    "drawbox=x=72:y=64:w=360:h=44:color=0x1a1a1a:t=fill",
+    ...lines,
+    "drawbox=x=600:y=330:w=280:h=150:color=0xc0362c:t=6",
+    "drawbox=x=96:y=360:w=200:h=110:color=0x0b6bcb:t=fill",
+  ].join(",");
+  try {
+    execFileSync("ffmpeg", [
+      "-y", "-loglevel", "error",
+      "-f", "lavfi", "-i", slide,
+      "-f", "lavfi", "-i", "testsrc2=s=960x540:r=10:d=2",
+      "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]",
+      "-map", "[v]", "-c:v", "libvpx", "-b:v", "600k", "-auto-alt-ref", "0",
+      file,
+    ]);
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+/** 把播放器停到第 `seconds` 秒，等那一帧画出来。 */
+async function seekStage(page, seconds) {
+  await page.evaluate(async (s) => {
+    const video = document.querySelector("[data-video-player] video");
+    if (!video) throw new Error("没有 <video>");
+    if (video.readyState < 2) await new Promise((r) => video.addEventListener("loadeddata", r, { once: true }));
+    video.pause();
+    video.currentTime = s;
+    await new Promise((r) => video.addEventListener("seeked", r, { once: true }));
+  }, seconds);
+}
 
 /** 找到页面上内容最长的那个滚动区，往下逐屏截（最多 5 屏）：整页截图截不到内层滚动区。 */
 async function scrollShots(page, shot) {
@@ -1458,6 +1504,47 @@ export const scenes = [
     },
   },
   {
+    // 黑板主题下「视频画面：自动」（设置 → 外观，lib/videoTone）：白底课件那段明暗反过来、
+    // 颜色不变，拍人的那段原样；设成「原样」再拍一张白底课件对照。浅色主题下两张都是原画面。
+    name: "workbench-video-tone",
+    devices: ["desktop"],
+    run: async ({ page, shot, out }) => {
+      const file = toneDemoVideo(out);
+      if (!file) throw new Error("这个场景要 ffmpeg 现场生成一段视频");
+      const body = readFileSync(file);
+      // 和本地媒体服务一样是 127.0.0.1 的地址、带 CORS 头：「自动」按 CORS 加载再取样。
+      const url = "http://127.0.0.1:47999/m/video-tone-demo";
+      // 要支持 Range：不然 <video> 当它不能跳转，停在第 0 秒。
+      await page.route(`${url}*`, (route) => {
+        const headers = { "content-type": "video/webm", "access-control-allow-origin": "*", "accept-ranges": "bytes" };
+        const match = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "");
+        if (!match) return route.fulfill({ status: 200, body, headers });
+        const start = Number(match[1]);
+        const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
+        return route.fulfill({
+          status: 206,
+          body: body.subarray(start, end + 1),
+          headers: { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` },
+        });
+      });
+      await page.addInitScript((u) => {
+        window.__mockMediaUrl = u;
+      }, url);
+      await page.evaluate(() => localStorage.setItem("course-ai-video-tone", "auto"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await seekStage(page, 1);
+      await shot("slide");
+      await seekStage(page, 3);
+      await shot("camera");
+      await page.evaluate(() => localStorage.setItem("course-ai-video-tone", "original"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await seekStage(page, 1);
+      await shot("original");
+    },
+  },
+  {
     name: "settings",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1474,6 +1561,30 @@ export const scenes = [
         await category.click();
         await shot(suffix);
       }
+    },
+  },
+  {
+    // 设置 → 大模型：WorkBuddy 积分（非官方）。风险说明在登录前面，登录后写积分和签到；
+    // 「用量与花费」的余额里按积分写、不配货币。
+    name: "settings-workbuddy",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-workbuddy", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const risk = page.getByText("非官方接入，有风险");
+      await risk.waitFor();
+      await risk.scrollIntoViewIfNeeded();
+      await shot();
+      const balance = page.getByText("WorkBuddy 积分", { exact: true });
+      if (await balance.count()) {
+        await balance.first().scrollIntoViewIfNeeded();
+        await shot("balance");
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-workbuddy"));
     },
   },
   {

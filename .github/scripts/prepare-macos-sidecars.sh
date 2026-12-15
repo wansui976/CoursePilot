@@ -15,7 +15,8 @@ mkdir -p "$binary_dir"
 # ffmpeg：固定版本的静态构建（eugeneware/ffmpeg-static，npm 包 ffmpeg-static 背后的项目），
 # 按架构取原生二进制，并校验 SHA-256。只依赖 macOS 系统框架，可直接打进安装包。
 # 原先的 evermeet.cx「最新版」地址已下线（HTTP 410），而且只有 Intel 版。
-# 升级时改 FFMPEG_RELEASE，并用 Release 页面公布的 .gz 摘要更新下面两个哈希。
+# 升级时改 FFMPEG_RELEASE，并用 Release 页面公布的 .gz 摘要更新下面两个哈希；
+# Windows 用同一个版本（prepare-windows-sidecars.ps1 的 $ffmpegRelease），一起改。
 FFMPEG_RELEASE="b6.1.1"
 case "$target" in
   aarch64-apple-darwin)

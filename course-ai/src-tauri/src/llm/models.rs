@@ -41,6 +41,9 @@ pub struct ModelInfo {
     pub input_price: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_price: Option<f64>,
+    /// 按积分计费的服务（WorkBuddy）给的倍率，只用来比贵贱。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_multiplier: Option<f64>,
     #[serde(default)]
     pub capabilities: ModelCapabilities,
     /// 元数据从哪来：`provider`（接口自带）/ `catalog`（内置目录）/ `provider+catalog`。
@@ -163,6 +166,12 @@ pub async fn list(
         }
     }
 
+    // WorkBuddy 不按 OpenAI 的 /models 列，也不配目录里的美元价（扣的是积分）：走它自己的目录。
+    if crate::llm::workbuddy::is_workbuddy_profile(profile) {
+        let models = crate::llm::workbuddy::list_models(db).await?;
+        return finish_listing(db, &cache_key, print, models, None).await;
+    }
+
     // Key 只在协议真的需要时从钥匙串读。不再「先读出来再判断」：
     // 对 Ollama 这类免 Key 协议，读出来既没必要，也让「草稿 id 撞上已存配置」
     // 多了一条把 Key 取出来的路径。
@@ -182,12 +191,23 @@ pub async fn list(
     }
 
     let (provided, note) = fetch(profile, key.as_deref()).await?;
-    let fetched_at = chrono::Utc::now().timestamp_millis();
     let models = enrich_all(profile, provided);
+    finish_listing(db, &cache_key, print, models, note).await
+}
+
+/// 列到的模型写进缓存（空的不写，免得把上次的好结果盖掉），包成应答。
+async fn finish_listing(
+    db: &Db,
+    cache_key: &str,
+    print: String,
+    models: Vec<ModelInfo>,
+    note: Option<String>,
+) -> AppResult<ModelList> {
+    let fetched_at = chrono::Utc::now().timestamp_millis();
     if !models.is_empty() {
         write_cache(
             db,
-            &cache_key,
+            cache_key,
             &CachedModels {
                 fingerprint: print,
                 fetched_at,
@@ -780,6 +800,7 @@ pub(crate) fn enrich(profile: &LlmProfile, provided: Provided) -> ModelInfo {
             .or(entry.and_then(|e| e.max_output)),
         input_price: provided.input.or(entry.and_then(|e| e.input)),
         output_price: provided.output.or(entry.and_then(|e| e.output)),
+        credit_multiplier: None,
         capabilities,
         source: match (from_provider, models_in_catalog) {
             (true, true) => "provider+catalog",

@@ -14,6 +14,7 @@ import {
 import { DENSITIES, useDensity } from "@/stores/density";
 import { useHomeLayout, type CourseLibraryStyle, type HomeLayout } from "@/stores/homeLayout";
 import { useLookPrefs, type ProgressStyle, type ReviewStyle } from "@/stores/lookPrefs";
+import type { VideoTone } from "@/lib/videoTone";
 import { useStudyLayout, type StudyPanelSide } from "@/stores/studyLayout";
 import { NOTE_PAPERS, useNotePaper, type NoteFont, type NoteTabStyle } from "@/stores/notePaper";
 import { WeatherPlaceRow } from "./WeatherPlaceRow";
@@ -91,6 +92,8 @@ export function AppearanceSection() {
   const setProgressStyle = useLookPrefs((s) => s.setProgressStyle);
   const reviewStyle = useLookPrefs((s) => s.reviewStyle);
   const setReviewStyle = useLookPrefs((s) => s.setReviewStyle);
+  const videoTone = useLookPrefs((s) => s.videoTone);
+  const setVideoTone = useLookPrefs((s) => s.setVideoTone);
   const setCourseStyle = useHomeLayout((s) => s.setCourseStyle);
   const studyPanelSide = useStudyLayout((s) => s.side);
   const setStudyPanelSide = useStudyLayout((s) => s.setSide);
@@ -373,6 +376,18 @@ export function AppearanceSection() {
             ]}
             value={progressStyle}
             onChange={setProgressStyle}
+          />
+        </Row>
+        <Row label={t("settings.appearance.videoTone")} hint={t("settings.appearance.videoToneHint")} layout="inline">
+          <Segmented
+            label={t("settings.appearance.videoTone")}
+            options={[
+              { key: "original" as VideoTone, label: t("settings.appearance.videoToneOriginal") },
+              { key: "auto" as VideoTone, label: t("settings.appearance.videoToneAuto") },
+              { key: "dark" as VideoTone, label: t("settings.appearance.videoToneDark") },
+            ]}
+            value={videoTone}
+            onChange={setVideoTone}
           />
         </Row>
         <Row label={t("settings.appearance.reviewStyle")} hint={t("settings.appearance.reviewStyleHint")} layout="inline">

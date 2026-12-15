@@ -37,7 +37,8 @@ use crate::commands::ai::{
 };
 use crate::commands::anki_export::cmd_export_anki_deck;
 use crate::commands::app::{
-    cmd_check_update, cmd_exit_app, cmd_updater_check, cmd_updater_install,
+    cmd_check_update, cmd_check_update_from_release, cmd_exit_app, cmd_updater_check,
+    cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
 use crate::commands::assistant_skills::{
@@ -185,6 +186,10 @@ use crate::commands::whisper::{
     cmd_download_whisper_model, cmd_get_models_dir, cmd_list_whisper_models, cmd_paddle_ocr_status,
     cmd_set_models_dir,
 };
+use crate::commands::workbuddy::{
+    cmd_workbuddy_checkin, cmd_workbuddy_login_poll, cmd_workbuddy_login_start,
+    cmd_workbuddy_logout, cmd_workbuddy_overview,
+};
 use crate::db::Db;
 use crate::downloads::{
     cmd_cancel_all_downloads, cmd_cancel_download, cmd_enqueue_downloads, cmd_list_downloads,
@@ -197,7 +202,7 @@ use crate::pipeline::{
     cmd_recorrect_transcript, ProcessingTasks,
 };
 use crate::usage_log::{
-    cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_deepseek_balance, cmd_llm_usage,
+    cmd_ai_usage_summary, cmd_clear_llm_usage, cmd_llm_usage, cmd_provider_balances,
     cmd_video_ai_usage,
 };
 use tauri::Manager;
@@ -447,6 +452,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cmd_exit_app,
             cmd_check_update,
+            cmd_check_update_from_release,
             cmd_updater_check,
             cmd_updater_install,
             cmd_create_course,
@@ -512,7 +518,7 @@ pub fn run() {
             cmd_llm_usage,
             cmd_ai_usage_summary,
             cmd_video_ai_usage,
-            cmd_deepseek_balance,
+            cmd_provider_balances,
             cmd_clear_llm_usage,
             cmd_list_whisper_models,
             cmd_download_whisper_model,
@@ -752,6 +758,11 @@ pub fn run() {
             cmd_review_forecast,
             cmd_save_calendar_file,
             cmd_weather_find_place,
+            cmd_workbuddy_login_start,
+            cmd_workbuddy_login_poll,
+            cmd_workbuddy_overview,
+            cmd_workbuddy_checkin,
+            cmd_workbuddy_logout,
             cmd_due_by_course,
             cmd_add_card,
             cmd_preview_quiz_import,

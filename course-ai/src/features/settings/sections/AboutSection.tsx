@@ -8,6 +8,7 @@ import type { UpdateCheck } from "@/lib/ipc/types";
 import {
   checkForUpdate,
   readAutoCheck,
+  RELEASES_URL,
   useRunningVersion,
   writeAutoCheck,
 } from "@/lib/updateCheck";
@@ -40,25 +41,36 @@ export function AboutSection() {
     }
   }
 
+  const link = (label: string, url: string) => (
+    <button
+      type="button"
+      className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+      onClick={() => void openUrl(url)}
+    >
+      {label}
+    </button>
+  );
+
   let status: ReactNode = null;
   if (check.kind === "done" && check.result.newer) {
-    const url = check.result.url;
     status = (
       <>
         {t("settings.about.available", { version: check.result.latest })}{" "}
-        <button
-          type="button"
-          className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
-          onClick={() => void openUrl(url)}
-        >
-          {t("settings.about.view")}
-        </button>
+        {link(t("settings.about.view"), check.result.url)}
       </>
     );
   } else if (check.kind === "done") {
     status = t("settings.about.upToDate");
   } else if (check.kind === "failed") {
-    status = t("settings.about.failed", { error: humanizeError(check.error, i18n.language) });
+    // 查不到就给发布页，让用户用浏览器自己去看；原始报错留在悬停提示里，方便反馈。
+    status = (
+      <>
+        <span title={check.error instanceof Error ? check.error.message : String(check.error)}>
+          {t("settings.about.failed", { error: humanizeError(check.error, i18n.language) })}
+        </span>{" "}
+        {link(t("settings.about.releases"), RELEASES_URL)}
+      </>
+    );
   }
 
   return (
