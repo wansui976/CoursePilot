@@ -249,6 +249,11 @@ fn models_skip_image_and_video_and_cap_the_context() {
     assert!(models.iter().all(|m| m.input_price.is_none()), "不配美元价");
 }
 
+/// 测试里的「现在」：2026-12-10 00:00 UTC。
+fn now() -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp(1_796_860_800, 0).unwrap()
+}
+
 #[test]
 fn credits_sum_active_packages_and_report_the_earliest_expiry() {
     let meter = json!({"code": 0, "data": {"Response": {"Data": {"Accounts": [
@@ -262,7 +267,7 @@ fn credits_sum_active_packages_and_report_the_earliest_expiry() {
          "CycleEndTime": "2026-12-01 00:00:00"}
     ], "TotalCount": 4}}}});
     assert_eq!(
-        parse_credits(&meter),
+        parse_credits(&meter, now()),
         Some(Credits {
             remain: 1707.34,
             total: 2800.0,
@@ -271,7 +276,51 @@ fn credits_sum_active_packages_and_report_the_earliest_expiry() {
             expires_at: Some("2026-12-20T09:26:28+08:00".into()),
         })
     );
-    assert_eq!(parse_credits(&json!({"code": 0, "data": {}})), None);
+    assert_eq!(parse_credits(&json!({"code": 0, "data": {}}), now()), None);
+}
+
+#[test]
+fn expired_packages_are_skipped_and_cycle_quota_wins() {
+    let deadline_ms = 1_797_000_000_000_i64; // 2026-12-11 14:40 UTC
+    let meter = json!({"code": 0, "data": {"Accounts": [
+        // 过期了：扣费截止在「现在」之前，哪怕周期结束还在后面。
+        {"Status": 0, "CapacityRemain": 500, "CapacitySize": 500,
+         "DeductionEndTime": 1_796_000_000_000_i64, "CycleEndTime": "2027-01-01 00:00:00"},
+        {"Status": 0, "CapacityRemain": 80, "CapacitySize": 100, "ExpiredTime": "2026-12-09 23:59:59"},
+        // 每月重置的包：算这一周期的，到期写周期结束那天。
+        {"Status": 0, "CapacityRemainPrecise": "9000", "CapacitySizePrecise": "10000",
+         "CycleCapacitySizePrecise": "1000", "CycleCapacityRemainPrecise": "250.5",
+         "DeductionEndTime": "2027-06-01 00:00:00", "CycleEndTime": "2027-01-01 00:00:00"},
+        // 毫秒时间戳的扣费截止。
+        {"Status": "0", "CapacityRemain": 20, "CapacitySize": 20, "DeductionEndTime": deadline_ms}
+    ], "TotalCount": 4}});
+    assert_eq!(
+        parse_credits(&meter, now()),
+        Some(Credits {
+            remain: 270.5,
+            total: 1020.0,
+            used: 749.5,
+            expires_at: Some("2026-12-11T22:40:00+08:00".into()),
+        })
+    );
+}
+
+#[test]
+fn the_page_query_asks_for_packages_that_have_not_ended() {
+    let body = credit_page_body(3, now());
+    assert_eq!(body["PageNumber"], json!(3));
+    assert_eq!(body["PageSize"], json!(100));
+    assert_eq!(body["ProductCode"], json!("p_tcaca"));
+    assert_eq!(body["Status"], json!([0, 1, 2, 3]));
+    // 北京时间。
+    assert_eq!(
+        body["PackageEndTimeRangeBegin"],
+        json!("2026-12-10 08:00:00")
+    );
+    assert!(body["PackageEndTimeRangeEnd"]
+        .as_str()
+        .unwrap()
+        .starts_with("2036-12-"));
 }
 
 #[test]
@@ -294,14 +343,21 @@ fn checkin_status_reads_the_activity_payload() {
 #[test]
 fn errors_say_what_to_do() {
     use reqwest::StatusCode;
-    let expired = http_error(StatusCode::UNAUTHORIZED, "<html>401</html>", "glm-5.4");
+    let error = |status: StatusCode, body: &str| http_error(status, body, "glm-5.4", None);
+    let expired = error(StatusCode::UNAUTHORIZED, "<html>401</html>");
     assert!(matches!(expired, AppError::Account { .. }));
     assert!(expired.to_string().contains("重新登录 WorkBuddy"));
+    for gone in [
+        r#"{"code":12153,"msg":"session gone"}"#,
+        r#"{"error":{"message":"Offline user session not found"}}"#,
+    ] {
+        let gone = error(StatusCode::BAD_REQUEST, gone);
+        assert!(gone.to_string().contains("重新登录 WorkBuddy"), "{gone}");
+    }
 
-    let too_long = http_error(
+    let too_long = error(
         StatusCode::BAD_REQUEST,
         r#"{"code":11115,"msg":"prompt is too long: 100001 tokens > 100000 maximum"}"#,
-        "glm-5.4",
     );
     assert!(matches!(too_long, AppError::Permanent(_)));
     assert!(too_long.to_string().contains("10 万"));
@@ -310,23 +366,104 @@ fn errors_say_what_to_do() {
         StatusCode::BAD_REQUEST,
         r#"{"code":11102,"msg":"model not found","displayMsg":{"zh":"模型不存在"}}"#,
         "glm-4.6",
+        None,
     );
     assert!(no_model.to_string().contains("「glm-4.6」"));
     assert!(no_model.to_string().contains("模型不存在"));
-
-    let policy = http_error(
+    let offline = error(
         StatusCode::BAD_REQUEST,
-        r#"{"code":11140,"displayMsg":{"zh":"内容不合规"}}"#,
-        "glm-5.4",
+        r#"{"code":500,"msg":"model glm-5.4 is offline since 2026-12-01"}"#,
     );
-    assert!(policy.to_string().contains("内容策略"));
-
-    let broke = http_error(
+    assert!(matches!(offline, AppError::Permanent(_)));
+    assert!(offline.to_string().contains("下线"), "{offline}");
+    let image = error(
         StatusCode::BAD_REQUEST,
-        r#"{"code":12000,"msg":"积分不足，请充值"}"#,
-        "glm-5.4",
+        r#"{"code":11135,"msg":"bad image"}"#,
     );
-    assert!(matches!(broke, AppError::Account { .. }));
+    assert!(image.to_string().contains("这张图"));
+
+    // 11140 是账号层面的拒绝，不是说内容有问题。
+    let not_open = error(
+        StatusCode::BAD_REQUEST,
+        r#"{"code":11140,"displayMsg":{"zh":"暂无权限"}}"#,
+    );
+    assert!(matches!(not_open, AppError::Account { .. }));
+    assert!(not_open.to_string().contains("官方客户端"));
+    assert!(!not_open.to_string().contains("内容"));
+    let risk = error(
+        StatusCode::BAD_REQUEST,
+        r#"{"code":11128,"msg":"rejected"}"#,
+    );
+    assert!(matches!(risk, AppError::Permanent(_)));
+    assert!(risk.to_string().contains("风控"));
+
+    for broke in [
+        (
+            StatusCode::BAD_REQUEST,
+            r#"{"code":12000,"msg":"积分不足，请充值"}"#,
+        ),
+        (
+            StatusCode::PAYMENT_REQUIRED,
+            r#"{"code":1,"msg":"payment required"}"#,
+        ),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            r#"{"code":14018,"msg":"quota"}"#,
+        ),
+    ] {
+        let broke = error(broke.0, broke.1);
+        assert!(matches!(broke, AppError::Account { .. }), "{broke}");
+        assert!(broke.to_string().contains("积分不够"), "{broke}");
+    }
+}
+
+#[test]
+fn rate_limits_retry_soon_or_say_how_long_to_wait() {
+    use reqwest::StatusCode;
+    let busy = r#"{"code":6004,"msg":"rate limited"}"#;
+    let soon = http_error(StatusCode::TOO_MANY_REQUESTS, busy, "glm-5.4", Some(20));
+    assert!(
+        matches!(soon, AppError::Other(_)),
+        "几十秒内的限流交给退避重试"
+    );
+    assert!(soon.to_string().contains("「glm-5.4」现在太忙"), "{soon}");
+    let later = http_error(
+        StatusCode::TOO_MANY_REQUESTS,
+        "slow down",
+        "glm-5.4",
+        Some(600),
+    );
+    assert!(matches!(later, AppError::Permanent(_)));
+    assert!(later.to_string().contains("约 10 分钟后再试"), "{later}");
+
+    let mut headers = reqwest::header::HeaderMap::new();
+    assert_eq!(retry_after_secs(&headers, 1_000), None);
+    headers.insert("retry-after", "120".parse().unwrap());
+    assert_eq!(retry_after_secs(&headers, 1_000), Some(120));
+    headers.insert("retry-after-ms", "1500".parse().unwrap());
+    assert_eq!(
+        retry_after_secs(&headers, 1_000),
+        Some(2),
+        "毫秒的更准，先用"
+    );
+    let mut reset = reqwest::header::HeaderMap::new();
+    reset.insert("x-ratelimit-reset", "1090".parse().unwrap());
+    assert_eq!(retry_after_secs(&reset, 1_000), Some(90));
+    reset.insert("x-ratelimit-reset", "1090000".parse().unwrap());
+    assert_eq!(
+        retry_after_secs(&reset, 1_000),
+        None,
+        "比 1e11 小的当秒，离现在太远的不信"
+    );
+    reset.insert("x-ratelimit-reset", "1000000030000".parse().unwrap());
+    assert_eq!(
+        retry_after_secs(&reset, 1_000_000_000),
+        Some(30),
+        "毫秒时刻"
+    );
+    let mut silly = reqwest::header::HeaderMap::new();
+    silly.insert("retry-after", "86400".parse().unwrap());
+    assert_eq!(retry_after_secs(&silly, 1_000), None, "一天以后的不信");
 }
 
 #[test]
@@ -671,25 +808,146 @@ async fn checkin_does_not_claim_twice() {
     assert!(!result.claimed);
 }
 
+fn meter_page(rows: Vec<Value>, total: usize) -> String {
+    json!({"code": 0, "data": {"Response": {"Data": {"Accounts": rows, "TotalCount": total}}}})
+        .to_string()
+}
+
+fn package(remain: f64) -> Value {
+    json!({"Status": 0, "CapacitySize": remain, "CapacityUsed": 0, "CapacityRemain": remain,
+           "CycleEndTime": "2026-12-30 12:00:00"})
+}
+
 #[tokio::test]
-async fn credits_come_from_the_meter() {
-    let (base, seen) = serve(vec![(
-        "POST",
-        "/v2/billing/meter/get-user-resource",
-        200,
-        "application/json",
-        json!({"code": 0, "data": {"Response": {"Data": {"Accounts": [
-            {"Status": 0, "CapacitySize": 500, "CapacityUsed": 120, "CapacityRemain": 380,
-             "CycleEndTime": "2026-12-30 12:00:00"}
-        ]}}}})
-        .to_string(),
-    )])
+async fn credits_come_from_the_meter_page_by_page() {
+    let first: Vec<Value> = (0..100).map(|_| package(1.0)).collect();
+    let (base, seen) = serve(vec![
+        (
+            "POST",
+            METER_PATH,
+            200,
+            "application/json",
+            meter_page(first, 101),
+        ),
+        (
+            "POST",
+            METER_PATH,
+            200,
+            "application/json",
+            meter_page(vec![package(380.0)], 101),
+        ),
+    ])
     .await;
-    let credits = fetch_credits(&endpoints(&base), &plain_client(), &session("t"))
+    let credits = fetch_credits_at(&endpoints(&base), &plain_client(), &session("t"), now())
+        .await
+        .unwrap();
+    assert_eq!(credits.remain, 480.0);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    let pages: Vec<Value> = seen
+        .iter()
+        .map(|request| serde_json::from_str::<Value>(&request.body).unwrap()["PageNumber"].clone())
+        .collect();
+    assert_eq!(pages, vec![json!(1), json!(2)]);
+    assert_eq!(seen[0].headers["authorization"], "Bearer t");
+}
+
+#[tokio::test]
+async fn credits_fall_back_to_the_plain_query() {
+    let (base, seen) = serve(vec![
+        (
+            "POST",
+            METER_PATH,
+            400,
+            "application/json",
+            r#"{"code":11101,"msg":"bad"}"#.into(),
+        ),
+        (
+            "POST",
+            METER_PATH,
+            200,
+            "application/json",
+            meter_page(vec![package(380.0)], 1),
+        ),
+    ])
+    .await;
+    let credits = fetch_credits_at(&endpoints(&base), &plain_client(), &session("t"), now())
         .await
         .unwrap();
     assert_eq!(credits.remain, 380.0);
-    let request = seen.lock().unwrap()[0].clone();
-    assert_eq!(request.body, "{}", "GET 是 404，只能 POST 空对象");
-    assert_eq!(request.headers["authorization"], "Bearer t");
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen[1].body, "{}", "老查法：POST 空对象");
+}
+
+#[tokio::test]
+async fn a_later_page_failing_is_an_error_not_a_smaller_balance() {
+    let first: Vec<Value> = (0..100).map(|_| package(1.0)).collect();
+    let (base, _) = serve(vec![
+        (
+            "POST",
+            METER_PATH,
+            200,
+            "application/json",
+            meter_page(first, 150),
+        ),
+        (
+            "POST",
+            METER_PATH,
+            502,
+            "text/html",
+            "<html>bad gateway</html>".into(),
+        ),
+    ])
+    .await;
+    let error = fetch_credits_at(&endpoints(&base), &plain_client(), &session("t"), now())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("502"), "{error}");
+}
+
+#[tokio::test]
+async fn leaked_tool_tags_never_reach_the_answer() {
+    let piece = |text: &str| {
+        format!(
+            "data: {}",
+            json!({"id": "c", "choices": [{"index": 0, "delta": {"content": text}}]})
+        )
+    };
+    let sse = [
+        piece("先查一下。\n<｜DSML｜func"),
+        piece("tion_calls>\n</｜DSML｜function_calls>\n"),
+        piece("好了。"),
+        r#"data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#.into(),
+        "data: [DONE]".into(),
+        String::new(),
+    ]
+    .join("\n\n");
+    let (base, _) = serve(vec![(
+        "POST",
+        "/v2/chat/completions",
+        200,
+        "text/event-stream",
+        sse,
+    )])
+    .await;
+    let req = ChatRequest::text("deepseek-v4.1-flash", None, vec![ChatMessage::user("讲讲")]);
+    let mut shown = String::new();
+    let never = AtomicBool::new(false);
+    let outcome = complete_stream(
+        &endpoints(&base).chat_url(),
+        "t",
+        &plain_client(),
+        &req,
+        &never,
+        &mut |piece| {
+            if let StreamPiece::Content(text) = piece {
+                shown.push_str(text);
+            }
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.content, "先查一下。\n好了。");
+    assert_eq!(shown, outcome.content);
 }

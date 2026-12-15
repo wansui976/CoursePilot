@@ -27,7 +27,6 @@ use reqwest::header::CONTENT_TYPE;
 use reqwest::RequestBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -524,20 +523,10 @@ fn issuer_host(claims: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 一段对话一个会话号：用第一条用户消息算（之后每轮都会把它原样带上，号就不变），
-/// 每次请求再配三个新号——官方客户端就是这样发的。
+/// 一段对话一个会话号（[`ChatRequest::conversation_id`]），每次请求再配三个新号——
+/// 官方客户端就是这样发的。
 fn conversation_id(req: &ChatRequest) -> uuid::Uuid {
-    let seed = req
-        .messages
-        .iter()
-        .find(|m| m.role == "user")
-        .map(|m| m.content.as_str())
-        .unwrap_or_default();
-    let seed: String = seed.chars().take(4096).collect();
-    let digest = Sha256::digest(format!("user:{seed}").as_bytes());
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    uuid::Builder::from_random_bytes(bytes).into_uuid()
+    req.conversation_id()
 }
 
 // ---------- 对话 ----------
@@ -605,11 +594,23 @@ async fn stream(
         .map_err(openai::request_error)?;
     if !resp.status().is_success() {
         let status = resp.status();
+        let wait = retry_after_secs(resp.headers(), now_secs());
         let text = resp.text().await.unwrap_or_default();
-        return Err(http_error(status, &text, &req.model));
+        return Err(http_error(status, &text, &req.model, wait));
     }
     let mut state = StreamState::default();
     let mut bytes = resp.bytes_stream();
+    // 漏进正文的工具调用标签行（见 [`dsml`]）：边收边滤，最后整段再滤一遍。
+    let mut filter = dsml::DsmlFilter::default();
+    let mut filtered = |piece: StreamPiece| match piece {
+        StreamPiece::Content(text) => {
+            let shown = filter.push(text);
+            if !shown.is_empty() {
+                on_piece(StreamPiece::Content(&shown));
+            }
+        }
+        other => on_piece(other),
+    };
     loop {
         match openai::next_stream_item_or_cancel(&mut bytes, cancel).await {
             StreamWait::Item(chunk) => {
@@ -618,7 +619,7 @@ async fn stream(
                     break;
                 }
                 let chunk = chunk.map_err(openai::request_error)?;
-                if state.feed(&chunk, cancel, on_piece)? {
+                if state.feed(&chunk, cancel, &mut filtered)? {
                     break;
                 }
                 tokio::task::yield_now().await;
@@ -630,10 +631,16 @@ async fn stream(
             }
         }
     }
-    state.finish_full().map_err(|error| match error {
+    let tail = filter.finish();
+    if !tail.is_empty() {
+        on_piece(StreamPiece::Content(&tail));
+    }
+    let (mut outcome, truncated) = state.finish_full().map_err(|error| match error {
         AppError::Other(message) => AppError::Other(message.replace("OpenAI", "WorkBuddy")),
         other => other,
-    })
+    })?;
+    outcome.content = dsml::strip(&outcome.content);
+    Ok((outcome, truncated))
 }
 
 pub(crate) async fn complete_stream(
@@ -670,44 +677,132 @@ pub(crate) async fn complete(
 }
 
 /// WorkBuddy 的错误说人话。业务错误是 `{code, msg, displayMsg: {zh}}`；网关的 401 是一页 HTML。
-pub(crate) fn http_error(status: reqwest::StatusCode, body: &str, model: &str) -> AppError {
+/// `retry_after` 是应答头里说的「多少秒后再来」（[`retry_after_secs`]），只有限流时用得上。
+pub(crate) fn http_error(
+    status: reqwest::StatusCode,
+    body: &str,
+    model: &str,
+    retry_after: Option<u64>,
+) -> AppError {
     let parsed: Option<Value> = serde_json::from_str(body).ok();
-    let code = parsed
-        .as_ref()
-        .and_then(|v| v.get("code"))
-        .and_then(Value::as_i64);
+    let code = parsed.as_ref().and_then(|v| {
+        [v.get("code"), v.pointer("/error/code")]
+            .into_iter()
+            .flatten()
+            .find_map(|c| {
+                c.as_i64()
+                    .or_else(|| c.as_str().and_then(|s| s.trim().parse().ok()))
+            })
+    });
     let shown = parsed
         .as_ref()
         .and_then(|v| {
             v.pointer("/displayMsg/zh")
                 .or_else(|| v.get("msg"))
                 .or_else(|| v.get("message"))
+                .or_else(|| v.pointer("/error/message"))
         })
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| snippet(body));
     let detail = format!("WorkBuddy {status}: {}", snippet(body));
+    let lower = body.to_ascii_lowercase();
+    let model_name = if model.is_empty() {
+        "这个模型".to_string()
+    } else {
+        format!("模型「{model}」")
+    };
+    let pick_another = "换一个试试（设置 → 大模型 → 获取模型）";
+    let credits_out = (shown.contains("积分")
+        && (shown.contains("不足") || shown.contains("用完")))
+        || status.as_u16() == 402
+        || code == Some(14018);
     match (status.as_u16(), code) {
-        (401, _) => AppError::account(format!(
+        (401, _) | (_, Some(12153)) => AppError::account(format!(
             "WorkBuddy 登录已失效：请到「设置 → 大模型」重新登录 WorkBuddy。（{detail}）"
+        )),
+        _ if lower.contains("offline user session not found") => AppError::account(format!(
+            "WorkBuddy 登录已失效：请到「设置 → 大模型」重新登录 WorkBuddy。（{detail}）"
+        )),
+        _ if credits_out => {
+            AppError::account(format!("WorkBuddy 积分不够了：{shown}（{detail}）"))
+        }
+        (_, Some(11140 | 14017)) => AppError::account(format!(
+            "WorkBuddy 账号现在用不了这项服务：{shown}。可以先在 WorkBuddy 官方客户端里登录一次、确认账号已开通，再回来重试。（{detail}）"
+        )),
+        _ if lower.contains("trial not activated") => AppError::account(format!(
+            "WorkBuddy 账号还没开通试用：先在 WorkBuddy 官方客户端里开通，再回来重试。（{detail}）"
         )),
         (403, _) => AppError::account(format!(
             "WorkBuddy 拒绝了这次请求，账号可能被限制了：{shown}（{detail}）"
         )),
-        (_, Some(11140)) => AppError::Permanent(format!(
-            "WorkBuddy 按它的内容策略拒绝了这次请求：{shown}（{detail}）"
+        (_, Some(11128)) => AppError::Permanent(format!(
+            "WorkBuddy 的风控拦下了这次请求：{shown}。过一阵再试，或先换一个模型服务。（{detail}）"
         )),
         (_, Some(11115)) => AppError::Permanent(format!(
             "这次发给 WorkBuddy 的内容太长了，它实际只收 10 万 token 左右：{shown}（{detail}）"
         )),
-        (_, Some(11102 | 11103 | 11150)) => AppError::Permanent(format!(
-            "WorkBuddy 上用不了模型「{model}」，换一个试试（设置 → 大模型 → 获取模型）：{shown}（{detail}）"
+        (_, Some(11135)) => AppError::Permanent(format!(
+            "WorkBuddy 收不了这张图，换一张或不带图再问：{shown}（{detail}）"
         )),
-        _ if shown.contains("积分") && (shown.contains("不足") || shown.contains("用完")) => {
-            AppError::account(format!("WorkBuddy 积分不够了：{shown}（{detail}）"))
+        (_, Some(11102 | 11103 | 11150)) => AppError::Permanent(format!(
+            "WorkBuddy 上用不了{model_name}，{pick_another}：{shown}（{detail}）"
+        )),
+        (_, Some(11166)) => AppError::Permanent(format!(
+            "WorkBuddy 已经下线了{model_name}，{pick_another}：{shown}（{detail}）"
+        )),
+        _ if lower.contains("is offline since") => AppError::Permanent(format!(
+            "WorkBuddy 已经下线了{model_name}，{pick_another}：{shown}（{detail}）"
+        )),
+        (400, Some(11133)) => AppError::Permanent(format!(
+            "WorkBuddy 上{model_name}现在不可用，{pick_another}：{shown}（{detail}）"
+        )),
+        (_, Some(11101)) => AppError::Permanent(format!(
+            "WorkBuddy 说这次请求的参数不对：{shown}（{detail}）"
+        )),
+        (429, _) => {
+            let who = if code == Some(6004) {
+                format!("WorkBuddy 上{model_name}现在太忙了")
+            } else {
+                "WorkBuddy 限流了".to_string()
+            };
+            match retry_after {
+                // 要等一分钟以上：退避重试那几秒撞不过去，直接说要等多久。
+                Some(secs) if secs > 60 => AppError::Permanent(format!(
+                    "{who}，约 {} 分钟后再试。（{detail}）",
+                    secs.div_ceil(60)
+                )),
+                _ => AppError::Other(format!("{who}，稍后再试。（{detail}）")),
+            }
         }
         _ => openai::http_error("WorkBuddy", status, body),
     }
+}
+
+/// 应答头里「多少秒后再来」：`retry-after-ms`、`Retry-After`（秒）、
+/// `x-ratelimit-reset`（时刻；比 1e11 大的是毫秒）。不在 (0, 2 小时] 里的不信。
+pub(crate) fn retry_after_secs(headers: &reqwest::header::HeaderMap, now: i64) -> Option<u64> {
+    let number = |name: &str| {
+        headers
+            .get(name)?
+            .to_str()
+            .ok()?
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+    };
+    let secs = number("retry-after-ms")
+        .map(|ms| ms / 1000.0)
+        .or_else(|| number("retry-after"))
+        .or_else(|| {
+            number("x-ratelimit-reset").map(|at| {
+                let at = if at > 1e11 { at / 1000.0 } else { at };
+                at - now as f64
+            })
+        })?
+        .ceil();
+    (secs > 0.0 && secs <= 7200.0).then_some(secs as u64)
 }
 
 // ---------- 模型目录 ----------
@@ -737,7 +832,7 @@ pub(crate) async fn fetch_models(
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(http_error(status, &text, ""));
+        return Err(http_error(status, &text, "", None));
     }
     let value: Value = serde_json::from_str(&text)
         .map_err(|_| AppError::Other(format!("WorkBuddy 模型目录不是 JSON：{}", snippet(&text))))?;
@@ -817,40 +912,117 @@ pub struct Credits {
     pub expires_at: Option<String>,
 }
 
+const METER_PATH: &str = "/v2/billing/meter/get-user-resource";
+/// 积分包按页查，一页 100 个。签到每天发一个包，日子久了一页装不下。
+const CREDIT_PAGE_SIZE: usize = 100;
+/// 最多翻这么多页（两千个包），防着接口不报总数又一直给满页。
+const CREDIT_MAX_PAGES: u64 = 20;
+
 pub(crate) async fn fetch_credits(
     endpoints: &Endpoints,
     client: &reqwest::Client,
     session: &Session,
 ) -> AppResult<Credits> {
-    let (status, value, text) = post_billing(
-        endpoints,
-        client,
-        session,
-        "/v2/billing/meter/get-user-resource",
-    )
-    .await?;
+    fetch_credits_at(endpoints, client, session, chrono::Utc::now()).await
+}
+
+/// 先按页查（只要还没到期的包）；第一页就不认这种查法时退回老的空对象查法。
+/// 第二页起出错不退：那样只拿到前几页的数，报出来的余额是偏少的。
+pub(crate) async fn fetch_credits_at(
+    endpoints: &Endpoints,
+    client: &reqwest::Client,
+    session: &Session,
+    now: chrono::DateTime<chrono::Utc>,
+) -> AppResult<Credits> {
+    let mut accounts: Vec<Value> = Vec::new();
+    let mut page = 1;
+    loop {
+        let body = credit_page_body(page, now);
+        let (status, value, text) =
+            post_billing(endpoints, client, session, METER_PATH, &body).await?;
+        let rows = value
+            .as_ref()
+            .filter(|_| status.is_success())
+            .and_then(credit_rows)
+            .map(|(rows, total)| (rows.clone(), total));
+        let Some((rows, total)) = rows else {
+            if page == 1 {
+                return fetch_credits_plain(endpoints, client, session, now).await;
+            }
+            return Err(if status.is_success() {
+                AppError::Other(format!(
+                    "WorkBuddy 积分第 {page} 页应答看不懂，没法算出全部余额：{}",
+                    snippet(&text)
+                ))
+            } else {
+                http_error(status, &text, "", None)
+            });
+        };
+        if page == 1 && rows.is_empty() {
+            // 一个包都没有：可能真没有，也可能这种查法的条件对不上。老查法再问一次。
+            return fetch_credits_plain(endpoints, client, session, now).await;
+        }
+        let got = rows.len();
+        accounts.extend(rows);
+        let done = got < CREDIT_PAGE_SIZE
+            || total.is_some_and(|total| accounts.len() as u64 >= total)
+            || page >= CREDIT_MAX_PAGES;
+        if done {
+            return Ok(sum_credits(&accounts, now));
+        }
+        page += 1;
+    }
+}
+
+/// 老查法：POST 一个空对象（GET 同一路径是 404）。
+async fn fetch_credits_plain(
+    endpoints: &Endpoints,
+    client: &reqwest::Client,
+    session: &Session,
+    now: chrono::DateTime<chrono::Utc>,
+) -> AppResult<Credits> {
+    let (status, value, text) =
+        post_billing(endpoints, client, session, METER_PATH, &json!({})).await?;
     if !status.is_success() {
-        return Err(http_error(status, &text, ""));
+        return Err(http_error(status, &text, "", None));
     }
     value
         .as_ref()
-        .and_then(parse_credits)
+        .and_then(|value| parse_credits(value, now))
         .ok_or_else(|| AppError::Other(format!("WorkBuddy 积分应答看不懂：{}", snippet(&text))))
 }
 
-/// 账单接口一律 POST 一个空对象（GET 同一路径是 404）。
+/// 第 `page` 页的查询条件：到期时间在现在到十年后之间的包，各种状态都要（算的时候再挑）。
+/// 时间按北京时间写。
+pub(crate) fn credit_page_body(page: u64, now: chrono::DateTime<chrono::Utc>) -> Value {
+    let begin = now.with_timezone(&shanghai());
+    let end = begin + chrono::Duration::days(3653);
+    let stamp =
+        |at: chrono::DateTime<chrono::FixedOffset>| at.format("%Y-%m-%d %H:%M:%S").to_string();
+    json!({
+        "PageNumber": page,
+        "PageSize": CREDIT_PAGE_SIZE,
+        "ProductCode": "p_tcaca",
+        "Status": [0, 1, 2, 3],
+        "PackageEndTimeRangeBegin": stamp(begin),
+        "PackageEndTimeRangeEnd": stamp(end),
+    })
+}
+
+/// 账单接口一律 POST JSON。
 async fn post_billing(
     endpoints: &Endpoints,
     client: &reqwest::Client,
     session: &Session,
     path: &str,
+    body: &Value,
 ) -> AppResult<(reqwest::StatusCode, Option<Value>, String)> {
     let resp = official(
         client.post(format!("{}{path}", endpoints.bill)),
         session.identity(),
     )
     .header(CONTENT_TYPE, "application/json")
-    .body("{}")
+    .body(body.to_string())
     .send()
     .await
     .map_err(openai::request_error)?;
@@ -859,51 +1031,129 @@ async fn post_billing(
     Ok((status, serde_json::from_str(&text).ok(), text))
 }
 
-pub(crate) fn parse_credits(value: &Value) -> Option<Credits> {
-    let accounts = value
-        .pointer("/data/Response/Data/Accounts")
-        .and_then(Value::as_array)?;
-    let precise = |account: &Value, exact: &str, rough: &str| {
-        account
-            .get(exact)
-            .and_then(|v| {
-                v.as_str()
-                    .and_then(|s| s.trim().parse().ok())
-                    .or(v.as_f64())
-            })
-            .or_else(|| account.get(rough).and_then(Value::as_f64))
-            .unwrap_or(0.0)
-    };
+/// 应答里的积分包和总数。包在 `data.Response.Data.Accounts`，有的版本直接在 `data.Accounts`。
+fn credit_rows(value: &Value) -> Option<(&Vec<Value>, Option<u64>)> {
+    let data = value
+        .pointer("/data/Response/Data")
+        .filter(|data| data.get("Accounts").is_some())
+        .or_else(|| value.get("data"))?;
+    let rows = data.get("Accounts").and_then(Value::as_array)?;
+    let total = first_i64(data, &["TotalCount"]).and_then(|n| u64::try_from(n).ok());
+    Some((rows, total))
+}
+
+pub(crate) fn parse_credits(value: &Value, now: chrono::DateTime<chrono::Utc>) -> Option<Credits> {
+    credit_rows(value).map(|(rows, _)| sum_credits(rows, now))
+}
+
+/// 只算生效（Status 0）、还没到期的包；失效、过期的包剩多少都用不了。
+/// 按周期发放的包（每月重置）算这一周期的额度，到期日写周期结束那天。
+fn sum_credits(accounts: &[Value], now: chrono::DateTime<chrono::Utc>) -> Credits {
     let (mut total, mut used, mut remain) = (0.0, 0.0, 0.0);
-    let mut expires_at: Option<String> = None;
+    let mut earliest: Option<chrono::DateTime<chrono::FixedOffset>> = None;
     for account in accounts {
-        // 只算生效的包（Status 0）；失效的包剩多少都用不了。
-        if account.get("Status").and_then(Value::as_i64).unwrap_or(0) != 0 {
+        if first_i64(account, &["Status"]).unwrap_or(0) != 0 {
             continue;
         }
-        let left = precise(account, "CapacityRemainPrecise", "CapacityRemain");
-        total += precise(account, "CapacitySizePrecise", "CapacitySize");
-        used += precise(account, "CapacityUsedPrecise", "CapacityUsed");
-        remain += left;
-        if left > 0.0 {
-            if let Some(end) = account
-                .get("CycleEndTime")
-                .and_then(Value::as_str)
-                .and_then(shanghai_iso)
-            {
-                if expires_at.as_ref().is_none_or(|earliest| end < *earliest) {
-                    expires_at = Some(end);
+        let ends = package_end(account);
+        if ends.is_some_and(|end| end <= now) {
+            continue;
+        }
+        let share = capacity(account);
+        total += share.size;
+        used += share.used;
+        remain += share.remain;
+        if share.remain > 0.0 {
+            let shown = if share.cycle {
+                time_field(account, "CycleEndTime").or(ends)
+            } else {
+                ends
+            };
+            if let Some(end) = shown {
+                if earliest.is_none_or(|first| end < first) {
+                    earliest = Some(end);
                 }
             }
         }
     }
     let round = |n: f64| (n * 100.0).round() / 100.0;
-    Some(Credits {
+    Credits {
         remain: round(remain),
         total: round(total),
         used: round(used),
-        expires_at,
-    })
+        expires_at: earliest.map(|end| {
+            end.with_timezone(&shanghai())
+                .format("%Y-%m-%dT%H:%M:%S+08:00")
+                .to_string()
+        }),
+    }
+}
+
+struct Capacity {
+    remain: f64,
+    size: f64,
+    used: f64,
+    /// 用的是这一周期的额度。
+    cycle: bool,
+}
+
+/// 带 `Precise` 的是字符串写的精确值，优先用。有周期额度（`CycleCapacity*`）就用它。
+fn capacity(account: &Value) -> Capacity {
+    let number = |exact: &str, rough: &str| first_f64(account, &[exact, rough]);
+    let cycle_size = number("CycleCapacitySizePrecise", "CycleCapacitySize").unwrap_or(0.0);
+    let cycle_remain = number("CycleCapacityRemainPrecise", "CycleCapacityRemain");
+    let cycle_used = number("CycleCapacityUsedPrecise", "CycleCapacityUsed");
+    let (remain, size, used, cycle) =
+        if cycle_size > 0.0 || cycle_remain.unwrap_or(0.0) > 0.0 || cycle_used.unwrap_or(0.0) > 0.0
+        {
+            (cycle_remain, cycle_size, cycle_used, true)
+        } else {
+            (
+                number("CapacityRemainPrecise", "CapacityRemain"),
+                number("CapacitySizePrecise", "CapacitySize").unwrap_or(0.0),
+                number("CapacityUsedPrecise", "CapacityUsed"),
+                false,
+            )
+        };
+    let remain = remain.unwrap_or(0.0);
+    let used = used.unwrap_or((size - remain).max(0.0));
+    let size = if size > 0.0 { size } else { remain + used };
+    Capacity {
+        remain,
+        size,
+        used,
+        cycle,
+    }
+}
+
+/// 包什么时候用不了：扣费截止、过期、周期结束，按这个顺序取第一个有的。
+fn package_end(account: &Value) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    ["DeductionEndTime", "ExpiredTime", "CycleEndTime"]
+        .iter()
+        .find_map(|key| time_field(account, key))
+}
+
+/// 时间字段：数字是时间戳（大于 1e11 的是毫秒），字符串是北京时间「2026-12-12 09:26:28」。
+fn time_field(account: &Value, key: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    let value = account.get(key)?;
+    let stamp = value
+        .as_f64()
+        .or_else(|| value.as_str().and_then(|s| s.trim().parse::<f64>().ok()));
+    if let Some(stamp) = stamp {
+        if stamp <= 0.0 {
+            return None;
+        }
+        let millis = if stamp > 1e11 { stamp } else { stamp * 1000.0 };
+        return chrono::DateTime::from_timestamp_millis(millis as i64)
+            .map(|at| at.with_timezone(&shanghai()));
+    }
+    let naive =
+        chrono::NaiveDateTime::parse_from_str(value.as_str()?.trim(), "%Y-%m-%d %H:%M:%S").ok()?;
+    naive.and_local_timezone(shanghai()).single()
+}
+
+fn shanghai() -> chrono::FixedOffset {
+    chrono::FixedOffset::east_opt(8 * 3600).expect("UTC+8 是合法时区")
 }
 
 /// 「2026-12-12 09:26:28」是北京时间，写成带 +08:00 的 ISO。
@@ -957,10 +1207,11 @@ pub(crate) async fn fetch_checkin(
         client,
         session,
         "/v2/billing/meter/checkin-activity-status",
+        &json!({}),
     )
     .await?;
     if !status.is_success() {
-        return Err(http_error(status, &text, ""));
+        return Err(http_error(status, &text, "", None));
     }
     let value = value.unwrap_or(Value::Null);
     if value.get("code").and_then(Value::as_i64).unwrap_or(0) != 0 {
@@ -1008,6 +1259,7 @@ pub(crate) async fn claim_checkin(
         client,
         session,
         "/v2/billing/meter/daily-checkin",
+        &json!({}),
     )
     .await?;
     let value = value.unwrap_or(Value::Null);
@@ -1129,6 +1381,8 @@ fn first_f64(value: &Value, keys: &[&str]) -> Option<f64> {
             .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
     })
 }
+
+mod dsml;
 
 #[cfg(test)]
 mod tests;

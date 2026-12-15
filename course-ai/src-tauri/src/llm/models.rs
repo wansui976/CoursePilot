@@ -455,15 +455,75 @@ async fn fetch_openai(
         profile.base_url.trim()
     };
     let base = crate::llm::openai::normalize_openai_base_url(input);
+    let opencode = crate::llm::openai::is_opencode(&base);
     let url = resolve_endpoint(&base, path_override(profile).as_deref(), || {
-        join(&base, "models")
+        if opencode {
+            opencode_models_url(&base)
+        } else {
+            join(&base, "models")
+        }
     });
     let mut request = http.get(url);
     if let Some(key) = key {
         request = request.bearer_auth(key);
     }
     let value = get_json(request, "OpenAI 兼容").await?;
-    Ok(parse_openai_models(&value))
+    Ok(if opencode {
+        parse_opencode_models(&value)
+    } else {
+        parse_openai_models(&value)
+    })
+}
+
+/// OpenCode 的对话在 `…/inference/openai/v1`，模型列表却在 `…/inference/v1/models`
+/// （Go 是 `…/inference/go/v1/models`）。
+fn opencode_models_url(base: &str) -> String {
+    let base = base.trim_end_matches('/');
+    let root = base
+        .strip_suffix("/openai/v1")
+        .or_else(|| base.strip_suffix("/v1"))
+        .unwrap_or(base);
+    format!("{root}/v1/models")
+}
+
+/// OpenCode 的列表是 OpenAI 的形状再加 models.dev 的字段：`type`（只留 `chat`）、
+/// `limit.context` / `limit.output`、`cost.text.{input,output}.price`（美元 / 百万 token，0 是免费）。
+/// 免费模型只能在 OpenCode 自己的客户端里用，从别的应用调会被拒，不列出来。
+pub(crate) fn parse_opencode_models(value: &serde_json::Value) -> Vec<Provided> {
+    let items = value
+        .get("data")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut provided = parse_openai_models(value);
+    provided.retain_mut(|model| {
+        let Some(item) = items
+            .iter()
+            .find(|item| item.get("id").and_then(serde_json::Value::as_str) == Some(&model.id))
+        else {
+            return false;
+        };
+        if item
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|kind| kind != "chat")
+        {
+            return false;
+        }
+        let input = item["cost"]["text"]["input"]["price"].as_f64();
+        let output = item["cost"]["text"]["output"]["price"].as_f64();
+        if model.id.ends_with("-free") || (input == Some(0.0) && output == Some(0.0)) {
+            return false;
+        }
+        model.context = model.context.or_else(|| u32_of(&item["limit"]["context"]));
+        model.max_output = model
+            .max_output
+            .or_else(|| u32_of(&item["limit"]["output"]));
+        model.input = model.input.or(input);
+        model.output = model.output.or(output);
+        true
+    });
+    provided
 }
 
 async fn fetch_anthropic(
@@ -900,6 +960,39 @@ mod tests {
         assert!((models[1].input.unwrap() - 1.0).abs() < 0.001);
         let caps = models[1].capabilities.unwrap();
         assert!(caps.tools && caps.vision && caps.json && !caps.reasoning);
+    }
+
+    #[test]
+    fn opencode_lists_only_paid_chat_models_from_its_own_address() {
+        assert_eq!(
+            opencode_models_url("https://opencode.ai/inference/openai/v1"),
+            "https://opencode.ai/inference/v1/models"
+        );
+        assert_eq!(
+            opencode_models_url("https://opencode.ai/inference/go/openai/v1"),
+            "https://opencode.ai/inference/go/v1/models"
+        );
+        let list = serde_json::json!({"object": "list", "data": [
+            {"id": "glm-5.3-flash", "object": "model", "name": "GLM 5.3 Flash", "type": "chat",
+             "limit": {"context": 200000, "output": 32000},
+             "cost": {"text": {"input": {"price": 0.15}, "output": {"price": 0.5}}}},
+            {"id": "big-pickle", "type": "chat",
+             "cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}}},
+            {"id": "deepseek-v4.1-flash-free", "type": "chat"},
+            {"id": "text-embedding-3-small", "type": "embedding"},
+            {"id": "jev-1.14", "type": "decision"},
+            // models.dev 暂时拿不到时只有 OpenAI 的字段：照样列。
+            {"id": "kimi-k2.6", "object": "model"}
+        ]});
+        let models = parse_opencode_models(&list);
+        let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["glm-5.3-flash", "kimi-k2.6"]);
+        assert_eq!(models[0].display_name.as_deref(), Some("GLM 5.3 Flash"));
+        assert_eq!(
+            (models[0].context, models[0].max_output),
+            (Some(200000), Some(32000))
+        );
+        assert_eq!((models[0].input, models[0].output), (Some(0.15), Some(0.5)));
     }
 
     #[test]
