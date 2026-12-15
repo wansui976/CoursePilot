@@ -29,7 +29,7 @@ use base64::Engine as _;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::Sha512;
+use sha2::{Sha256, Sha512};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -154,6 +154,44 @@ impl Session {
         }
         self.expires_at = fresh.expires_at;
     }
+
+    /// Trae CN 现在只认 15 位纯数字的 `X-Device-Id` 和 64 位 hex 的 `X-Machine-Id`。
+    /// 旧插件/旧登录态里的 16 位或 32 位 hex 会被上游当成非法设备形态，对话直接回 4011
+    /// （模型目录、签到却正常，很容易误判成限流）。这里按 uid 稳定派生一对当前形态，
+    /// 不用随机值：同一账号每次启动都得到同一台「设备」。
+    fn normalize_device_ids(&mut self) {
+        let device_ok = self.device_id.len() == 15
+            && self.device_id.chars().all(|ch| ch.is_ascii_digit())
+            && !self.device_id.starts_with('0');
+        let machine_ok =
+            self.machine_id.len() == 64 && self.machine_id.chars().all(|ch| ch.is_ascii_hexdigit());
+        if device_ok && machine_ok {
+            return;
+        }
+        let seed = if self.uid.trim().is_empty() {
+            format!("token:{}", self.access_token)
+        } else {
+            self.uid.trim().to_string()
+        };
+        self.device_id = derived_device_id(&seed);
+        self.machine_id = derived_machine_id(&seed);
+    }
+}
+
+fn derived_device_id(seed: &str) -> String {
+    use sha2::Digest as _;
+    let digest = Sha256::digest(format!("trae-device:{seed}").as_bytes());
+    let mut bytes = [0u8; 8];
+    bytes.copy_from_slice(&digest[..8]);
+    // 15 位、不以 0 开头；同一 uid 永远得到同一个值。
+    let value = 100_000_000_000_000u64 + u64::from_be_bytes(bytes) % 900_000_000_000_000u64;
+    value.to_string()
+}
+
+fn derived_machine_id(seed: &str) -> String {
+    use sha2::Digest as _;
+    let digest = Sha256::digest(format!("trae-machine:{seed}").as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,9 +217,15 @@ async fn load_session(db: &Db) -> AppResult<Option<Session>> {
     let Some(raw) = crate::llm::keychain::get_secret(db, SESSION_SECRET).await? else {
         return Ok(None);
     };
-    Ok(serde_json::from_str::<Session>(&raw)
-        .ok()
-        .filter(|session| !session.access_token.trim().is_empty()))
+    let Ok(mut session) = serde_json::from_str::<Session>(&raw) else {
+        return Ok(None);
+    };
+    if session.access_token.trim().is_empty() {
+        return Ok(None);
+    }
+    // 老版本存下来的 16 位 / 32 hex 设备形态在对话时会被上游回 4011，读出来就换成当前形态。
+    session.normalize_device_ids();
+    Ok(Some(session))
 }
 
 async fn save_session(db: &Db, session: &Session) -> AppResult<()> {
@@ -434,7 +478,7 @@ fn parse_credential(text: &str) -> AppResult<Session> {
     }
     if !text.starts_with('{') {
         // 允许只粘一个令牌：路径最短，虽然拿不到刷新令牌和机器信息。
-        return Ok(Session {
+        let mut session = Session {
             access_token: text.to_string(),
             expires_at: jwt_exp(text).unwrap_or(0),
             variant: "cn".into(),
@@ -442,7 +486,9 @@ fn parse_credential(text: &str) -> AppResult<Session> {
             api_host: OAUTH_HOST.into(),
             desktop: false,
             ..Session::default()
-        });
+        };
+        session.normalize_device_ids();
+        return Ok(session);
     }
     let value: Value = serde_json::from_str(text)
         .map_err(|error| AppError::Config(format!("凭据不是有效的 JSON：{error}")))?;
@@ -483,7 +529,7 @@ fn session_from_value(value: &Value) -> AppResult<Session> {
         .or_else(|| text_at(node, &["nickname", "username"]))
         .unwrap_or_default()
         .to_string();
-    Ok(Session {
+    let mut session = Session {
         access_token,
         refresh_token: text_at(node, &["refreshToken", "refresh_token"])
             .unwrap_or_default()
@@ -503,7 +549,9 @@ fn session_from_value(value: &Value) -> AppResult<Session> {
         enterprise_console,
         console_chat: node.get("consoleChat").and_then(Value::as_bool),
         desktop: false,
-    })
+    };
+    session.normalize_device_ids();
+    Ok(session)
 }
 
 fn text_at<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
@@ -1638,10 +1686,10 @@ fn http_error(status: u16, body: &str) -> AppError {
         ));
     }
     if code == 4011 || code == 9074 {
-        // 4011 是账号级短时限流（work2api 文档也建议至少等 30 分钟），换模型没用；
-        // 不把上游的 “rate limit” 原文带出去，前端会把它折叠成一句看不出原因的通用提示。
+        // 官方文档把 4011 写作「AI 问答今日用量已达上限」；社区实测旧设备标识形态也会被
+        // 直接拒成 4011（模型目录、签到却正常）。两种情况都不值得在本次任务里重试。
         return AppError::Permanent(
-            "Trae 账号被上游暂时限流了（4011）：这是账号级的短时限制，通常要等 30 分钟左右，期间换模型也没用。可以先用 WorkBuddy 或其他模型，过一阵再试。".into(),
+            "Trae 拒绝了这次对话（4011）：常见原因是登录态里的设备标识还是旧格式，或账号今日 AI 问答次数已用完。请先到「设置 → 大模型」重新导入 Trae 登录态；仍不行就明天再试。".into(),
         );
     }
     if status == 429 {
@@ -1709,7 +1757,7 @@ fn stream_error(code: i64, event: &str, value: &Value) -> AppError {
     }
     if code == 4011 || code == 9074 {
         return AppError::Permanent(
-            "Trae 账号被上游暂时限流了（4011）：这是账号级的短时限制，通常要等 30 分钟左右，期间换模型也没用。可以先用 WorkBuddy 或其他模型，过一阵再试。".into(),
+            "Trae 拒绝了这次对话（4011）：常见原因是登录态里的设备标识还是旧格式，或账号今日 AI 问答次数已用完。请先到「设置 → 大模型」重新导入 Trae 登录态；仍不行就明天再试。".into(),
         );
     }
     if code == 429 {
@@ -1829,10 +1877,42 @@ mod tests {
         assert!(matches!(error, AppError::Permanent(_)));
         let text = error.to_string();
         assert!(text.contains("4011"));
-        assert!(text.contains("30 分钟"));
+        assert!(text.contains("设备标识"));
         // 前端会把同时含 rate / limit 的错误折叠成通用提示，这里不能再带这两个词。
         assert!(!text.to_lowercase().contains("rate"));
         assert!(!text.to_lowercase().contains("limit"));
+    }
+
+    #[test]
+    fn derives_current_trae_device_shape() {
+        let id = derived_device_id("u1");
+        assert_eq!(id.len(), 15);
+        assert!(id.chars().all(|ch| ch.is_ascii_digit()));
+        assert!(!id.starts_with('0'));
+        assert_eq!(id, derived_device_id("u1"));
+        assert_ne!(id, derived_device_id("u2"));
+        let machine = derived_machine_id("u1");
+        assert_eq!(machine.len(), 64);
+        assert!(machine.chars().all(|ch| ch.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn normalizes_old_device_shapes() {
+        let mut session = Session {
+            access_token: "tok".into(),
+            uid: "u1".into(),
+            device_id: "a".repeat(32),
+            machine_id: "b".repeat(32),
+            ..Session::default()
+        };
+        session.normalize_device_ids();
+        assert_eq!(session.device_id.len(), 15);
+        assert_eq!(session.machine_id.len(), 64);
+
+        let (device, machine) = (session.device_id.clone(), session.machine_id.clone());
+        session.normalize_device_ids();
+        assert_eq!(session.device_id, device);
+        assert_eq!(session.machine_id, machine);
     }
 
     #[test]
