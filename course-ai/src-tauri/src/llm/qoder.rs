@@ -721,6 +721,11 @@ fn model_key(item: &Value) -> Option<&str> {
     (enable && !key.is_empty()).then_some(key)
 }
 
+/// 目录不给输出上限：推理模型按 32K、其余按 16K 报。
+const REASONING_MAX_TOKENS: u32 = 32768;
+/// 对话时没配输出上限就按小的那档发：请求里不知道是不是推理模型，发大了非推理模型会被拒。
+const DEFAULT_MAX_TOKENS: u32 = 16384;
+
 fn model_info(item: &Value) -> Option<ModelInfo> {
     let key = model_key(item)?;
     let display = item
@@ -759,7 +764,11 @@ fn model_info(item: &Value) -> Option<ModelInfo> {
         id: key.to_string(),
         display_name: Some(display.to_string()),
         context_window,
-        max_output_tokens: Some(if reasoning { 32768 } else { 16384 }),
+        max_output_tokens: Some(if reasoning {
+            REASONING_MAX_TOKENS
+        } else {
+            DEFAULT_MAX_TOKENS
+        }),
         input_price: None,
         output_price: None,
         credit_multiplier: item.get("price_factor").and_then(Value::as_f64),
@@ -858,8 +867,12 @@ async fn stream(
             crate::llm::openai::StreamWait::Item(chunk) => {
                 let chunk = chunk.map_err(crate::llm::openai::request_error)?;
                 if state.feed(&chunk, cancel, on_piece)? {
-                    let truncated = state.truncated;
-                    return Ok((state.finish(), truncated));
+                    if cancel.load(Ordering::SeqCst) {
+                        let truncated = state.truncated;
+                        return Ok((state.finish(), truncated));
+                    }
+                    // 读到结束标记：照下面的检查走（空回复照样报出来）。
+                    break;
                 }
                 tokio::task::yield_now().await;
             }
@@ -922,8 +935,9 @@ impl StreamState {
                 continue;
             }
             if data == "[DONE]" {
+                // 结束标记之后网关可能还挂着连接（keep-alive、代理缓冲），不能等它关。
                 self.finished = true;
-                continue;
+                return Ok(true);
             }
             let Ok(wrapper) = serde_json::from_str::<Value>(data) else {
                 continue;
@@ -1043,7 +1057,13 @@ fn chat_body(req: &ChatRequest, identity: &Identity, max_tokens: Option<u32>) ->
         .map(|message| message.content.clone())
         .unwrap_or_default();
     let business_name: String = prompt.chars().take(30).collect();
-    let max_tokens = max_tokens.unwrap_or(32768);
+    let max_tokens = max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
+    // 带图的请求只会发给目录里标了能看图的模型（选模型时按能力挑）；告诉网关这是看图请求，
+    // 不然图会被丢掉。
+    let is_vl = req
+        .messages
+        .iter()
+        .any(|message| !message.images.is_empty());
     let mut body = json!({
         "request_id": uuid::Uuid::new_v4().to_string(),
         "request_set_id": uuid::Uuid::new_v4().to_string(),
@@ -1079,7 +1099,7 @@ fn chat_body(req: &ChatRequest, identity: &Identity, max_tokens: Option<u32>) ->
             "display_name": "Auto",
             "model": "",
             "format": "openai",
-            "is_vl": false,
+            "is_vl": is_vl,
             "is_reasoning": false,
             "api_key": "",
             "url": "",
@@ -1502,18 +1522,52 @@ mod tests {
         let mut state = StreamState::default();
         let cancel = AtomicBool::new(false);
         let mut content = String::new();
-        state
+        let ended = state
             .feed(frames.as_bytes(), &cancel, &mut |piece| {
                 if let StreamPiece::Content(text) = piece {
                     content.push_str(text);
                 }
             })
             .unwrap();
+        // 读到 [DONE] 就收：不等网关关连接。
+        assert!(ended);
         assert!(state.finished);
         let outcome = state.finish();
         assert_eq!(content, "你好");
         assert_eq!(outcome.content, "你好");
         assert_eq!(outcome.usage.map(|usage| usage.prompt_tokens), Some(12));
+    }
+
+    #[test]
+    fn chat_body_flags_image_requests_and_stays_under_the_output_limit() {
+        let identity = Identity {
+            name: String::new(),
+            uid: "u1".into(),
+            user_type: "personal_standard".into(),
+            security_oauth_token: String::new(),
+            refresh_token: String::new(),
+        };
+        let text = ChatRequest::text("m1", None, vec![crate::llm::ChatMessage::user("你好")]);
+        let body = chat_body(&text, &identity, None);
+        assert_eq!(body["model_config"]["is_vl"], json!(false));
+        assert_eq!(body["parameters"]["max_tokens"], json!(DEFAULT_MAX_TOKENS));
+        assert_eq!(
+            chat_body(&text, &identity, Some(4096))["parameters"]["max_tokens"],
+            json!(4096)
+        );
+
+        let photo = ChatRequest::text(
+            "m1",
+            None,
+            vec![crate::llm::ChatMessage::user_with_images(
+                "看图",
+                vec!["data:image/png;base64,AAAA".into()],
+            )],
+        );
+        assert_eq!(
+            chat_body(&photo, &identity, None)["model_config"]["is_vl"],
+            json!(true)
+        );
     }
 
     #[test]

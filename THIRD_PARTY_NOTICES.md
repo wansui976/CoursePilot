@@ -96,6 +96,46 @@ The upstream license text is included in:
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/quick-xml/LICENSE-MIT.md
 
+## md-5 0.10.6
+
+- Project: md-5, the MD5 hash function from RustCrypto
+- Source: https://github.com/RustCrypto/hashes
+- Crate: https://crates.io/crates/md-5/0.10.6
+- License: MIT OR Apache-2.0
+- Usage: the MD5 signature on requests to the unofficial Qoder credits channel (`llm/qoder.rs`). Not used for anything security-sensitive.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/md-5/LICENSE-MIT
+- course-ai/src-tauri/licenses/md-5/LICENSE-APACHE
+
+## rsa 0.9.10
+
+- Project: RSA, a pure Rust RSA implementation from RustCrypto
+- Source: https://github.com/RustCrypto/RSA
+- Crate: https://crates.io/crates/rsa/0.9.10
+- License: MIT OR Apache-2.0
+- Usage: encrypting the per-request temporary key (PKCS#1 v1.5) for the unofficial Qoder credits channel (`llm/qoder.rs`).
+- Local changes: none; Course AI calls the published crate
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/rsa/LICENSE-MIT
+- course-ai/src-tauri/licenses/rsa/LICENSE-APACHE
+
+## rand 0.8.6
+
+- Project: Rand, random number generators for Rust
+- Source: https://github.com/rust-random/rand
+- Crate: https://crates.io/crates/rand/0.8.6
+- License: MIT OR Apache-2.0
+- Usage: the operating-system random source (`OsRng`) for RSA encryption padding in the unofficial Qoder credits channel (`llm/qoder.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/rand/LICENSE-MIT
+- course-ai/src-tauri/licenses/rand/LICENSE-APACHE
+- course-ai/src-tauri/licenses/rand/COPYRIGHT
+
 ## Projects whose ideas were borrowed (no code copied)
 
 These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.
