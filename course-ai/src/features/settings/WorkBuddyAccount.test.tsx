@@ -44,7 +44,7 @@ describe("WorkBuddyAccount", () => {
     mockIpc.workbuddy.loginPoll.mockResolvedValueOnce(null).mockResolvedValue(signedIn.account);
     render(<WorkBuddyAccount />);
 
-    expect(screen.getByRole("note")).toHaveTextContent("可能违反 WorkBuddy 的服务条款");
+    expect(await screen.findByRole("note")).toHaveTextContent("可能违反 WorkBuddy 的服务条款");
     const login = await screen.findByRole("button", { name: "登录 WorkBuddy" });
     expect(login).toBeDisabled();
     fireEvent.click(screen.getByLabelText("我了解上面的风险，自己承担"));
@@ -61,9 +61,11 @@ describe("WorkBuddyAccount", () => {
     });
     expect(mockIpc.workbuddy.loginPoll).toHaveBeenCalledTimes(2);
     expect(mockIpc.workbuddy.loginPoll).toHaveBeenCalledWith("st");
-    expect(await screen.findByText("已登录 小明")).toBeInTheDocument();
+    expect(await screen.findByText("小明")).toBeInTheDocument();
     expect(screen.getByText("剩余 1,707.34 积分")).toBeInTheDocument();
     expect(screen.getByText(/最早一包 .*20.* 到期/)).toBeInTheDocument();
+    // 登录了就不再每次展开都写一大段风险。
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
   it("stops waiting when cancelled", async () => {
@@ -103,7 +105,7 @@ describe("WorkBuddyAccount", () => {
     mockIpc.workbuddy.logout.mockResolvedValue(undefined);
     render(<WorkBuddyAccount />);
 
-    expect(await screen.findByText("每日签到：今天能领 100 积分")).toBeInTheDocument();
+    expect(await screen.findByText("今天能领 100 积分")).toBeInTheDocument();
     expect(mockIpc.workbuddy.checkin).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "签到" }));
     expect(await screen.findByText("领到 100 积分")).toBeInTheDocument();
@@ -123,7 +125,7 @@ describe("WorkBuddyAccount", () => {
       checkin: null,
     });
     render(<WorkBuddyAccount />);
-    expect(await screen.findByText("已登录 小明")).toBeInTheDocument();
+    expect(await screen.findByText("小明")).toBeInTheDocument();
     expect(screen.getByText("积分查不到：WorkBuddy 403")).toBeInTheDocument();
   });
 });

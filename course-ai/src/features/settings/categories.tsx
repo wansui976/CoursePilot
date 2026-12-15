@@ -9,6 +9,7 @@ export type SettingsCategory =
   | "sync"
   | "asr"
   | "llm"
+  | "assistant"
   | "prompts"
   | "semantic"
   | "obsidian"
@@ -27,6 +28,7 @@ export const CATEGORY_META: Record<
   sync: { i18nKey: "settings.categories.sync" },
   asr: { i18nKey: "settings.categories.asr" },
   llm: { i18nKey: "settings.categories.llm" },
+  assistant: { i18nKey: "settings.categories.assistant" },
   prompts: { i18nKey: "settings.categories.prompts" },
   semantic: { i18nKey: "settings.categories.semantic" },
   obsidian: { i18nKey: "settings.categories.obsidian" },
@@ -44,11 +46,24 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "sync",
   "asr",
   "llm",
+  "assistant",
   "prompts",
   "semantic",
   "obsidian",
   "courseware",
   "about",
+];
+
+/**
+ * 侧栏分组：同一类挨在一起、上面一行淡色小字。最后一组（关于）不写标题。
+ * 顺序和 SETTINGS_CATEGORIES 一致。
+ */
+export const SETTINGS_SECTIONS: { labelKey: string | null; categories: SettingsCategory[] }[] = [
+  { labelKey: "settings.sections.general", categories: ["appearance", "study", "shortcuts"] },
+  { labelKey: "settings.sections.data", categories: ["storage", "network", "sync"] },
+  { labelKey: "settings.sections.ai", categories: ["asr", "llm", "assistant", "prompts", "semantic"] },
+  { labelKey: "settings.sections.library", categories: ["obsidian", "courseware"] },
+  { labelKey: null, categories: ["about"] },
 ];
 
 export function isSettingsCategory(value: unknown): value is SettingsCategory {

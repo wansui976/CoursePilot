@@ -77,7 +77,7 @@ export function AutoGenerateSection() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => void toggle(stage, !on)}
-                className={`ca-touch-44 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                className={`ca-touch-44 inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors ${
                   on
                     ? "border-[var(--border-strong)] bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
                     : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-strong)]"

@@ -45,22 +45,29 @@ describe("AiUsageSection", () => {
 
   it("shows this month against the budget, broken down by task, course and model", async () => {
     render(<AiUsageSection />);
-    expect(await screen.findByText("¥2.80 / 预算 ¥33.30")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "本月花费" })).toHaveAttribute("aria-valuenow", "8");
-    // 用途显示成中文名，不是内部的 label。
-    expect(screen.getByText("笔记")).toBeInTheDocument();
+    expect(await screen.findByText("¥2.80")).toBeInTheDocument();
+    expect(screen.getByText("/ ¥33.30")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "本月" })).toHaveAttribute("aria-valuenow", "8");
+    // 用途显示成中文名，不是内部的 label；token 明细在悬停提示里。
+    const notes = await screen.findByText("笔记");
+    expect(notes.closest("li")).toHaveAttribute("title", expect.stringContaining("缓存命中 75%"));
     expect(screen.getByText("字幕纠错")).toBeInTheDocument();
+    // 一次只显示一张表：切到「课程」「模型」。
+    expect(screen.queryByText("机器学习导论")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "课程" }));
     expect(screen.getByText("机器学习导论")).toBeInTheDocument();
     expect(screen.getByText("其他（助手、未归属）")).toBeInTheDocument();
-    expect(screen.getAllByText(/缓存命中 75%/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("笔记")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "模型" }));
+    expect(screen.getByText("deepseek-flash")).toBeInTheDocument();
     expect(screen.getByText("2 次调用查不到价格，未计入")).toBeInTheDocument();
   });
 
   it("hides the balance rows when no official provider profile is set up", async () => {
     render(<AiUsageSection />);
-    await screen.findByText("¥2.80 / 预算 ¥33.30");
+    await screen.findByText("¥2.80");
     expect(mockIpc.aiUsage.providerBalances).toHaveBeenCalled();
-    expect(screen.queryByText(/余额/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("账户余额")).not.toBeInTheDocument();
   });
 
   it("shows each provider's balance with its granted part, and warns when one has run out", async () => {
@@ -88,14 +95,14 @@ describe("AiUsageSection", () => {
       },
     ]);
     render(<AiUsageSection />);
-    expect(await screen.findByText("DeepSeek 余额")).toBeInTheDocument();
-    expect(screen.getByText("¥110.00")).toBeInTheDocument();
-    expect(screen.getByText("含赠送 ¥10.00")).toBeInTheDocument();
+    expect(await screen.findByText("DeepSeek")).toBeInTheDocument();
+    // 赠送的部分在悬停提示里。
+    expect(screen.getByText("¥110.00")).toHaveAttribute("title", "含赠送 ¥10.00");
     // 接口给美元就写美元，不换算。
-    expect(screen.getByText("OpenRouter 余额")).toBeInTheDocument();
+    expect(screen.getByText("OpenRouter")).toBeInTheDocument();
     expect(screen.getByText("$6.75")).toBeInTheDocument();
-    expect(screen.getByText("Kimi 余额")).toBeInTheDocument();
-    expect(screen.getByText("余额不足，调用会失败，请先充值")).toBeInTheDocument();
+    expect(screen.getByText("Kimi")).toBeInTheDocument();
+    expect(screen.getByText("余额不足")).toBeInTheDocument();
   });
 
   it("names the profile when one provider has several accounts", async () => {
@@ -108,8 +115,8 @@ describe("AiUsageSection", () => {
     });
     mockIpc.aiUsage.providerBalances.mockResolvedValue([account("实验室", "20.00"), account("自己的", "3.00")]);
     render(<AiUsageSection />);
-    expect(await screen.findByText("SiliconFlow 余额 · 实验室")).toBeInTheDocument();
-    expect(screen.getByText("SiliconFlow 余额 · 自己的")).toBeInTheDocument();
+    expect(await screen.findByText("SiliconFlow · 实验室")).toBeInTheDocument();
+    expect(screen.getByText("SiliconFlow · 自己的")).toBeInTheDocument();
   });
 
   it("writes WorkBuddy as credits, not money, and says when they run out", async () => {
@@ -122,14 +129,14 @@ describe("AiUsageSection", () => {
     });
     mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("1707.34", true)]);
     const { unmount } = render(<AiUsageSection />);
-    expect(await screen.findByText("WorkBuddy 积分")).toBeInTheDocument();
+    expect(await screen.findByText("WorkBuddy")).toBeInTheDocument();
     // 和账号卡同一种写法：千分位、最多两位小数。
     expect(screen.getByText("1,707.34 积分")).toBeInTheDocument();
     unmount();
 
     mockIpc.aiUsage.providerBalances.mockResolvedValue([credits("0.00", false)]);
     render(<AiUsageSection />);
-    expect(await screen.findByText("积分用完了，调用会失败")).toBeInTheDocument();
+    expect(await screen.findByText("积分用完了")).toBeInTheDocument();
   });
 
   it("shows a failed lookup on its own row without hiding the others or the spend", async () => {
@@ -152,7 +159,7 @@ describe("AiUsageSection", () => {
     render(<AiUsageSection />);
     expect(await screen.findByText("查询 DeepSeek 余额失败（HTTP 401）")).toBeInTheDocument();
     expect(screen.getByText("¥88.88")).toBeInTheDocument();
-    expect(screen.getByText("¥2.80 / 预算 ¥33.30")).toBeInTheDocument();
+    expect(screen.getByText("¥2.80")).toBeInTheDocument();
   });
 
   it("shows a failed balance command in one row without hiding the spend", async () => {
@@ -160,13 +167,13 @@ describe("AiUsageSection", () => {
     render(<AiUsageSection />);
     expect(await screen.findByText("读不了模型配置")).toBeInTheDocument();
     expect(screen.getByText("账户余额")).toBeInTheDocument();
-    expect(screen.getByText("¥2.80 / 预算 ¥33.30")).toBeInTheDocument();
+    expect(screen.getByText("¥2.80")).toBeInTheDocument();
   });
 
   it("saves the budget, and clearing it means no limit", async () => {
     render(<AiUsageSection />);
     // 中文界面按人民币填：存进去的还是美元（后端拿它和按美元记的花费比）。
-    const input = await screen.findByLabelText("每月预算（元）");
+    const input = await screen.findByLabelText("月预算（元）");
     await waitFor(() => expect(input).toHaveValue(33.3));
     fireEvent.change(input, { target: { value: "66.6" } });
     fireEvent.blur(input);
@@ -180,7 +187,8 @@ describe("AiUsageSection", () => {
     await i18n.changeLanguage("en");
     try {
       render(<AiUsageSection />);
-      expect(await screen.findByText("$0.42 of $5.00 budget")).toBeInTheDocument();
+      expect(await screen.findByText("$0.42")).toBeInTheDocument();
+      expect(screen.getByText("of $5.00")).toBeInTheDocument();
       const input = screen.getByLabelText("Monthly budget (USD)");
       await waitFor(() => expect(input).toHaveValue(5));
       fireEvent.change(input, { target: { value: "12.5" } });

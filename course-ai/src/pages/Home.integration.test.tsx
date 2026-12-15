@@ -911,9 +911,10 @@ describe("Home selected-video integration", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "设置" }));
     fireEvent.click(await screen.findByRole("button", { name: "大模型" }));
-    const profileName = await screen.findByLabelText("配置名称");
+    fireEvent.click(await screen.findByRole("button", { name: /^默认配置/ }));
+    const profileName = await screen.findByLabelText("名称");
     fireEvent.change(profileName, { target: { value: "尚未保存的配置" } });
-    expect(await screen.findByText("未保存")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "保存" })).toBeEnabled();
 
     await waitFor(() => expect(mockBackButtonPress.onBackButtonPress).toHaveBeenCalled());
     const handler = mockBackButtonPress.onBackButtonPress.mock.calls[
@@ -927,7 +928,7 @@ describe("Home selected-video integration", () => {
     expect(
       await screen.findByRole("dialog", { name: "有未保存的 LLM 修改" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("配置名称")).toHaveValue("尚未保存的配置");
+    expect(screen.getByLabelText("名称")).toHaveValue("尚未保存的配置");
 
     fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
 
@@ -936,7 +937,7 @@ describe("Home selected-video integration", () => {
         screen.queryByRole("dialog", { name: "有未保存的 LLM 修改" }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByLabelText("配置名称")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "设置分类" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "主导航" });
     expect(within(nav).getByRole("button", { name: "设置" })).toHaveAttribute(
@@ -972,7 +973,8 @@ describe("Home selected-video integration", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "设置" }));
     fireEvent.click(await screen.findByRole("button", { name: "大模型" }));
-    fireEvent.change(await screen.findByLabelText("配置名称"), {
+    fireEvent.click(await screen.findByRole("button", { name: /^默认配置/ }));
+    fireEvent.change(await screen.findByLabelText("名称"), {
       target: { value: "底栏切换前未保存" },
     });
 

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ipc, type AiUsageRow, type AiUsageSummary, type BalanceVendor, type ProviderBalance } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { FIELD, Group, Row, Select, StackRow } from "@/features/settings/primitives";
+import { FIELD, Group, HintButton, Segmented } from "@/features/settings/primitives";
+import { GhostSelect } from "@/ui/select";
 import { currencyFor, formatCost, formatCredits, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
 
 // 预算按美元存（后端拿它和按美元记的花费比）；中文界面里按人民币填、显示。
@@ -23,12 +24,14 @@ const VENDOR_NAME: Record<BalanceVendor, string> = {
 };
 
 /**
- * 设置 → 大模型 下面的「用量与花费」：本月花了多少、每月预算，按用途 / 课程 / 模型拆开看。
+ * 设置 → 大模型 下面的「用量」：上面一个本月花费的大数（有预算时带进度条）和各家余额，
+ * 下面一张按用途 / 课程 / 模型切换的表（token 明细在悬停提示里）。
  * 花费是后端按参考价估算的（命中缓存的输入按缓存价），不是账单。
  */
 export function AiUsageSection() {
   const { t, i18n } = useTranslation();
   const [days, setDays] = useState(30);
+  const [breakdown, setBreakdown] = useState<"label" | "course" | "model">("label");
   // 设置页的其他分组都直接调 IPC、不走查询缓存（设置面板不在 QueryClientProvider 下也能用），这里一样。
   const [data, setData] = useState<AiUsageSummary | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -107,59 +110,71 @@ export function AiUsageSection() {
     await load();
   }
 
-  const tokens = (row: AiUsageRow) =>
-    t("aiUsage.tokens", {
+  const tokens = (row: AiUsageRow) => {
+    const base = t("aiUsage.tokens", {
       input: formatTokens(row.promptTokens, i18n.language),
       output: formatTokens(row.completionTokens, i18n.language),
     });
+    return row.promptTokens > 0 && row.cachedTokens > 0
+      ? `${base} · ${t("aiUsage.cachedShare", { percent: Math.round((row.cachedTokens / row.promptTokens) * 100) })}`
+      : base;
+  };
   const labelName = (key: string) => t(`aiUsage.labels.${key}`, { defaultValue: key });
 
-  const list = (title: string, rows: AiUsageRow[], name: (row: AiUsageRow) => string) =>
-    rows.length > 0 && (
-      <StackRow label={title}>
-        <ul className="flex flex-col divide-y divide-[var(--border-faint)]">
-          {rows.slice(0, 8).map((row) => (
-            <li key={row.key} className="flex items-baseline gap-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1 truncate text-[var(--text-strong)]">{name(row)}</span>
-              <span className="hidden flex-none text-xs tabular-nums text-[var(--text-muted)] sm:inline">
-                {tokens(row)}
-                {row.promptTokens > 0 && row.cachedTokens > 0 && (
-                  <>
-                    {" · "}
-                    {t("aiUsage.cachedShare", {
-                      percent: Math.round((row.cachedTokens / row.promptTokens) * 100),
-                    })}
-                  </>
-                )}
-              </span>
-              <span className="w-20 flex-none text-right tabular-nums text-[var(--text-strong)]">
-                {money(row.costUsd)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </StackRow>
-    );
-
   const budgetValue = data?.budgetUsd ?? null;
-  const ratio = budgetValue ? Math.min(1, (data?.monthCostUsd ?? 0) / budgetValue) : 0;
+  const monthCost = data?.monthCostUsd ?? 0;
+  const ratio = budgetValue ? Math.min(1, monthCost / budgetValue) : 0;
+  const rows: AiUsageRow[] = data
+    ? breakdown === "course"
+      ? data.byCourse
+      : breakdown === "model"
+        ? data.byModel
+        : data.byLabel
+    : [];
+  const shownRows = rows.slice(0, 8);
+  const maxCost = Math.max(0, ...shownRows.map((row) => row.costUsd));
+  const rowName = (row: AiUsageRow) =>
+    breakdown === "course"
+      ? (row.name ?? t("aiUsage.noCourse"))
+      : breakdown === "model"
+        ? row.key
+        : labelName(row.key);
+
   return (
-    <Group header={t("aiUsage.title")} hint={t("aiUsage.footnote", { rate: USD_TO_CNY })}>
+    <Group
+      header={t("aiUsage.title")}
+      hint={t("aiUsage.footnote", { rate: USD_TO_CNY })}
+      aside={
+        <GhostSelect
+          aria-label={t("aiUsage.range")}
+          value={String(days)}
+          onChange={(value) => setDays(Number(value))}
+          options={[
+            { value: "30", label: t("aiUsage.days30") },
+            { value: "90", label: t("aiUsage.days90") },
+            { value: "365", label: t("aiUsage.days365") },
+          ]}
+        />
+      }
+    >
       {error != null && (
         <div className="px-4 py-3">
           <ErrorNote error={error} onRetry={() => void refetch()} />
         </div>
       )}
-      <Row label={t("aiUsage.month")} layout="inline">
-        <div className="flex min-w-[10rem] flex-col items-end gap-1">
-          <span className="text-sm font-semibold tabular-nums text-[var(--text-strong)]">
-            {budgetValue
-              ? t("aiUsage.monthOf", {
-                  spent: money(data?.monthCostUsd ?? 0),
-                  budget: money(budgetValue),
-                })
-              : money(data?.monthCostUsd ?? 0)}
-          </span>
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-4 px-4 py-4">
+        <div className="min-w-[12rem] flex-1">
+          <p className="ca-t-xs text-[var(--text-muted)]">{t("aiUsage.month")}</p>
+          <p className="mt-1 flex items-baseline gap-1.5">
+            <span className="font-[family-name:var(--font-display)] text-[28px] leading-none tabular-nums text-[var(--text-strong)]">
+              {money(monthCost)}
+            </span>
+            {budgetValue != null && (
+              <span className="text-sm tabular-nums text-[var(--text-muted)]">
+                {t("aiUsage.ofBudget", { budget: money(budgetValue) })}
+              </span>
+            )}
+          </p>
           {budgetValue != null && (
             <div
               role="progressbar"
@@ -167,114 +182,129 @@ export function AiUsageSection() {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(ratio * 100)}
-              className="h-1 w-40 overflow-hidden rounded-full bg-[var(--surface-card-active)]"
+              className="mt-3 h-1 w-full max-w-[240px] overflow-hidden rounded-full bg-[var(--surface-card-active)]"
             >
               <div
-                className={ratio >= 1 ? "h-full bg-[var(--status-err)]" : "ca-fill-grad h-full"}
+                className={`h-full rounded-full ${ratio >= 1 ? "bg-[var(--status-err)]" : "bg-[var(--text-strong)]"}`}
                 style={{ width: `${ratio * 100}%` }}
               />
             </div>
           )}
         </div>
-      </Row>
-      {balances.map((balance) => {
-        const vendor = VENDOR_NAME[balance.vendor];
-        // WorkBuddy 给的是积分不是钱，标题、说明、「用完了」都另写。
-        const credits = balance.vendor === "workbuddy";
-        const amount = (currency: string, value: string) =>
-          currency === "credits" && Number.isFinite(Number(value))
-            ? t("aiUsage.creditsAmount", { amount: formatCredits(Number(value), i18n.language) })
-            : balanceMoney(currency, value);
-        // 同一家配了几个账号：标题后面写是哪个模型配置的，好分辨。
-        const several = balances.filter((other) => other.vendor === balance.vendor).length > 1;
-        return (
-          <Row
-            key={`${balance.vendor}:${balance.profileName}`}
-            label={
-              several
-                ? t(credits ? "aiUsage.creditsOf" : "aiUsage.balanceOf", { vendor, profile: balance.profileName })
-                : t(credits ? "aiUsage.credits" : "aiUsage.balance", { vendor })
-            }
-            hint={credits ? t("aiUsage.creditsHint") : t("aiUsage.balanceHint", { vendor })}
-            layout="inline"
-            status={
-              balance.error ? (
-                <span className="text-[var(--status-err)]">{balance.error}</span>
-              ) : !balance.isAvailable ? (
-                <span className="text-[var(--status-err)]">
-                  {t(credits ? "aiUsage.creditsUsedUp" : "aiUsage.balanceUnavailable")}
-                </span>
-              ) : (
-                balance.balances
-                  .filter((info) => Number(info.granted) > 0)
-                  .map((info) => t("aiUsage.balanceGranted", { amount: amount(info.currency, info.granted ?? "0") }))
-                  .join(" · ") || undefined
-              )
-            }
+        {(balances.length > 0 || balanceError) && (
+          <dl
+            aria-label={t("aiUsage.balanceGroup")}
+            className="grid grid-cols-[auto_auto] items-baseline gap-x-5 gap-y-1.5 text-sm"
           >
-            {!balance.error && (
-              <span className="text-sm font-semibold tabular-nums text-[var(--text-strong)]">
-                {balance.balances.length > 0
-                  ? balance.balances.map((info) => amount(info.currency, info.total)).join(" · ")
-                  : "—"}
-              </span>
+            {balances.map((balance) => {
+              const vendor = VENDOR_NAME[balance.vendor];
+              // WorkBuddy 给的是积分不是钱，「用完了」另写。
+              const credits = balance.vendor === "workbuddy";
+              const amount = (currency: string, value: string) =>
+                currency === "credits" && Number.isFinite(Number(value))
+                  ? t("aiUsage.creditsAmount", { amount: formatCredits(Number(value), i18n.language) })
+                  : balanceMoney(currency, value);
+              // 同一家配了几个账号：后面写是哪个模型配置的，好分辨。
+              const several = balances.filter((other) => other.vendor === balance.vendor).length > 1;
+              const granted = balance.balances
+                .filter((info) => Number(info.granted) > 0)
+                .map((info) => t("aiUsage.balanceGranted", { amount: amount(info.currency, info.granted ?? "0") }))
+                .join(" · ");
+              return (
+                <Fragment key={`${balance.vendor}:${balance.profileName}`}>
+                  <dt className="text-[var(--text-muted)]">
+                    {several ? t("aiUsage.vendorOf", { vendor, profile: balance.profileName }) : vendor}
+                  </dt>
+                  <dd
+                    title={granted || undefined}
+                    className={`text-right tabular-nums ${
+                      balance.error || !balance.isAvailable ? "text-[var(--status-err)]" : "text-[var(--text-strong)]"
+                    }`}
+                  >
+                    {balance.error
+                      ? balance.error
+                      : !balance.isAvailable
+                        ? t(credits ? "aiUsage.creditsUsedUp" : "aiUsage.balanceUnavailable")
+                        : balance.balances.length > 0
+                          ? balance.balances.map((info) => amount(info.currency, info.total)).join(" · ")
+                          : "—"}
+                  </dd>
+                </Fragment>
+              );
+            })}
+            {balanceError && (
+              <>
+                <dt className="text-[var(--text-muted)]">{t("aiUsage.balanceGroup")}</dt>
+                <dd className="text-right text-[var(--status-err)]">{balanceError}</dd>
+              </>
             )}
-          </Row>
-        );
-      })}
-      {balanceError && (
-        <Row
-          label={t("aiUsage.balanceGroup")}
-          layout="inline"
-          status={<span className="text-[var(--status-err)]">{balanceError}</span>}
-        >
-          {null}
-        </Row>
-      )}
-      <Row label={t("aiUsage.budget")} hint={t("aiUsage.budgetHint")} htmlFor="ai-monthly-budget" layout="inline">
-        <input
-          id="ai-monthly-budget"
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={0.5}
-          className={`${FIELD} w-28 text-right`}
-          value={budget}
-          placeholder={t("aiUsage.budgetPlaceholder")}
-          onChange={(event) => setBudget(event.target.value)}
-          onBlur={() => void saveBudget()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-        />
-      </Row>
-      <Row label={t("aiUsage.range")} htmlFor="ai-usage-range">
-        <Select id="ai-usage-range" value={String(days)} onChange={(event) => setDays(Number(event.target.value))}>
-          <option value="30">{t("aiUsage.days30")}</option>
-          <option value="90">{t("aiUsage.days90")}</option>
-          <option value="365">{t("aiUsage.days365")}</option>
-        </Select>
-      </Row>
-      {data && data.total.calls === 0 ? (
-        <StackRow>
-          <p className="text-sm text-[var(--text-muted)]">{t("aiUsage.empty")}</p>
-        </StackRow>
-      ) : (
-        data && (
-          <>
-            {list(t("aiUsage.byLabel"), data.byLabel, (row) => labelName(row.key))}
-            {list(t("aiUsage.byCourse"), data.byCourse, (row) => row.name ?? t("aiUsage.noCourse"))}
-            {list(t("aiUsage.byModel"), data.byModel, (row) => row.key)}
-            {data.total.unpricedCalls > 0 && (
-              <StackRow>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {t("aiUsage.unpriced", { count: data.total.unpricedCalls })}
-                </p>
-              </StackRow>
-            )}
-          </>
-        )
-      )}
+          </dl>
+        )}
+      </div>
+      <div className="px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Segmented
+            label={t("aiUsage.breakdown")}
+            value={breakdown}
+            onChange={setBreakdown}
+            options={[
+              { key: "label", label: t("aiUsage.byLabel") },
+              { key: "course", label: t("aiUsage.byCourse") },
+              { key: "model", label: t("aiUsage.byModel") },
+            ]}
+          />
+          <div className="ml-auto flex items-center gap-1.5">
+            <label htmlFor="ai-monthly-budget" className="whitespace-nowrap text-xs text-[var(--text-muted)]">
+              {t("aiUsage.budget")}
+            </label>
+            <HintButton label={t("aiUsage.budget")} hint={t("aiUsage.budgetHint")} />
+            <input
+              id="ai-monthly-budget"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.5}
+              className={`${FIELD.replace("w-full", "w-24")} h-8 py-1 text-right tabular-nums`}
+              value={budget}
+              placeholder={t("aiUsage.budgetPlaceholder")}
+              onChange={(event) => setBudget(event.target.value)}
+              onBlur={() => void saveBudget()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </div>
+        </div>
+        {data && data.total.calls === 0 ? (
+          <p className="pt-3 text-sm text-[var(--text-muted)]">{t("aiUsage.empty")}</p>
+        ) : (
+          shownRows.length > 0 && (
+            <ul className="mt-2 flex flex-col">
+              {shownRows.map((row) => (
+                <li
+                  key={row.key}
+                  title={tokens(row)}
+                  className="grid grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_5rem] items-center gap-3 py-1.5 text-sm"
+                >
+                  <span className="min-w-0 truncate text-[var(--text-strong)]">{rowName(row)}</span>
+                  <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-[var(--surface-card-active)]">
+                    <span
+                      className="block h-full rounded-full bg-[var(--text-faint)]"
+                      style={{ width: `${maxCost > 0 ? (row.costUsd / maxCost) * 100 : 0}%` }}
+                    />
+                  </span>
+                  <span className="text-right tabular-nums text-[var(--text-strong)]">{money(row.costUsd)}</span>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+        {data && data.total.unpricedCalls > 0 && (
+          <p className="pt-2 text-xs text-[var(--text-muted)]">
+            {t("aiUsage.unpriced", { count: data.total.unpricedCalls })}
+          </p>
+        )}
+      </div>
     </Group>
   );
 }

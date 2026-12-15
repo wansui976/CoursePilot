@@ -538,6 +538,17 @@
   color: var(--status-ok);
 }
 
+/* 模型列表里只给出问题的才挂：缺 Key（用不了）、非官方（有风险）。 */
+.ca-row-tag[data-tone="warn"] {
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+}
+
+.ca-row-tag[data-tone="err"] {
+  background: var(--status-err-bg);
+  color: var(--status-err);
+}
+
 
 /* 应用内迷你播放器：离开视频页时正在放的视频在这里接着放。
    桌面是右下角一张小卡片（只给浮层用的阴影：它浮在内容上面）；
