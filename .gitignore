@@ -110,6 +110,8 @@ zcode_export.py
 # -----------------------------------------------------------------------------
 # Remotion 宣传片（128 MB：渲染产物 69 MB + TTS 音频 57 MB），本地私有
 promo-video/
+# 宣传片的 HTML / 脚本版（渲染脚本、配音、配乐），本地私有
+promo/
 # pnpm 界面截图输出
 course-ai/ui-shots/
 ui-shots-baseline/
