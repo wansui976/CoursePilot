@@ -147,9 +147,14 @@ pub async fn cmd_send_notes_to_obsidian(
             crate::commands::note_images::inline_note_images(&state.db, &markdown).await?;
         crate::deep_link::linkify_timestamps(&markdown, &video_id)
     } else {
-        let (markdown, images, pages) =
-            write_lecture_attachments(&state.db, &vault, &config.attachment_dir, &video_id, &markdown)
-                .await?;
+        let (markdown, images, pages) = write_lecture_attachments(
+            &state.db,
+            &vault,
+            &config.attachment_dir,
+            &video_id,
+            &markdown,
+        )
+        .await?;
         attachments = images;
         slide_pages = pages;
         markdown

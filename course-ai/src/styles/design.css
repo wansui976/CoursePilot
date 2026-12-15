@@ -4791,8 +4791,9 @@ button.ca-podcast-who:focus-visible {
   --keyboard-padding-bottom: max(8px, var(--safe-bottom, 0px));
 }
 
-/* 朗读笔记时正在念的那句：主题色淡底，和文稿里正在播放的那句同一写法（CSS 自定义高亮，逐行画）。 */
-::highlight(ca-read-aloud) {
+/* 朗读笔记时正在念的那句：主题色淡底，和文稿里正在播放的那句同一写法（CSS 自定义高亮，逐行画）。
+   挂在纸张下面（念的句子都在编辑器里）：裸的 ::highlight 会让 <html> 一重算就连带整页。 */
+.ca-paper-sheet ::highlight(ca-read-aloud) {
   background-color: var(--accent-weak);
 }
 
