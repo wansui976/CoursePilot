@@ -40,6 +40,24 @@ The upstream license text is included in:
 The upstream license text is included in the published package as `node_modules/mathlive/LICENSE.txt` and is reproduced in:
 - course-ai/src-tauri/licenses/mathlive/LICENSE.txt
 
+## pdf.js (pdfjs-dist) 6.5.438
+
+- Project: PDF.js, a PDF reader in JavaScript
+- Source: https://github.com/mozilla/pdf.js
+- Package: https://www.npmjs.com/package/pdfjs-dist/v/6.5.438
+- License: Apache-2.0. The data files and decoders shipped with it carry their own licenses: CMaps (Adobe, BSD-3-Clause), standard fonts (Foxit, BSD-3-Clause; Liberation Sans, GPL-2.0 with the font embedding exception, shipped unmodified as separate font files), JBIG2 decoder (PDFium, BSD-3-Clause), OpenJPEG decoder (BSD-2-Clause), qcms (MIT)
+- Usage: Course AI textbook import reads the text and outline of a PDF and draws its pages in the reader (`src/lib/pdfText.ts`, `src/lib/pdfDocument.ts`, `features/workspace/DocumentStage.tsx`). Loaded only when a PDF is opened. The build copies `cmaps`, `standard_fonts`, `wasm` and `iccs` into `dist/pdfjs/` (the QuickJS files for PDF scripts are left out).
+- Local changes: none; Course AI imports the published package
+
+The upstream license texts are included in the published package and are reproduced in:
+- course-ai/src-tauri/licenses/pdfjs-dist/LICENSE
+- course-ai/src-tauri/licenses/pdfjs-dist/cmaps-LICENSE
+- course-ai/src-tauri/licenses/pdfjs-dist/standard_fonts-LICENSE_FOXIT
+- course-ai/src-tauri/licenses/pdfjs-dist/standard_fonts-LICENSE_LIBERATION
+- course-ai/src-tauri/licenses/pdfjs-dist/wasm-LICENSE_JBIG2, wasm-LICENSE_PDFJS_JBIG2
+- course-ai/src-tauri/licenses/pdfjs-dist/wasm-LICENSE_OPENJPEG, wasm-LICENSE_PDFJS_OPENJPEG
+- course-ai/src-tauri/licenses/pdfjs-dist/wasm-LICENSE_QCMS, wasm-LICENSE_PDFJS_QCMS
+
 ## ring 0.17.14
 
 - Project: ring, safe and fast cryptography for Rust

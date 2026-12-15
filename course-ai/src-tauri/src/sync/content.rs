@@ -9,6 +9,7 @@
 //! 「过期」标记靠的生成指纹（ai_artifact_sources）随内容一起带过去，两边判断一致。
 //!
 //! 助手技能（AssistantSkill，用户自己定义的「名字 + 指令」）也走这里：同样是整条替换。
+//! 考试日（ExamPlan，一门课的一场考试：名字 + 日期）也一样。
 //!
 //! 视频封面（Cover）也走这里：它是从视频文件截出来的一帧，没有文件的设备自己截不出来。
 //! 封面不在表里，而是数据目录里的 cover.jpg——所以不靠触发器入队，截出新封面时由
@@ -77,6 +78,10 @@ pub const ASSISTANT_SKILL: &str = "AssistantSkill";
 /// 助手的长期记忆（关于用户的一句话），按条整条后写胜（见 `commands/assistant_memory.rs`）。
 pub const ASSISTANT_MEMORY: &str = "AssistantMemory";
 
+/// 用户设的考试日（课程 + 名字 + 日期），按考试一条，整条后写胜。
+/// 不等课程到了再落：课程没同步过来时界面上只是不显示这场考试。
+pub const EXAM_PLAN: &str = "ExamPlan";
+
 /// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
 /// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
 pub const SRS_PARAMS: &str = "SrsParams";
@@ -109,6 +114,7 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == ONLINE_STUDY
         || record_type == SRS_PARAMS
         || record_type == TRANSLATION_GLOSSARY
+        || record_type == EXAM_PLAN
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -136,6 +142,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
         "translation_glossaries",
         "course_id || ':' || lang",
     ),
+    (EXAM_PLAN, "exam_plans", "id"),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -458,6 +465,18 @@ pub async fn payload(
             };
             payload
         }
+        EXAM_PLAN => {
+            let row: Option<(String, String, String, i64)> = sqlx::query_as(
+                "SELECT course_id, name, exam_date, created_at FROM exam_plans WHERE id=?",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let Some((course_id, name, date, created_at)) = row else {
+                return Ok(None);
+            };
+            json!({"examID": id, "courseID": course_id, "name": name, "date": date, "createdAt": created_at})
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<ConceptRow> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source,aliases FROM concepts WHERE course_id=? ORDER BY id",
@@ -628,6 +647,8 @@ pub async fn save(
         COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
         // 技能不挂在任何东西下面，随到随落。
         ASSISTANT_SKILL | ASSISTANT_MEMORY => true,
+        // 考试日也随到随落：课程没同步过来时界面上只是先不显示。
+        EXAM_PLAN => true,
         // 参数也不挂在任何东西下面。
         SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
@@ -801,6 +822,26 @@ pub async fn save(
             .bind(id)
             .bind(&content)
             .bind(origin)
+            .bind(created_at)
+            .bind(envelope.updated_at)
+            .execute(&mut **tx)
+            .await?;
+        }
+        EXAM_PLAN => {
+            let Some((course_id, name, date, created_at)) =
+                crate::commands::exam_plans::validate_synced(payload)
+            else {
+                return Ok(ContentOutcome::Skipped);
+            };
+            sqlx::query(
+                "INSERT INTO exam_plans(id,course_id,name,exam_date,created_at,updated_at) VALUES (?,?,?,?,?,?)
+                 ON CONFLICT(id) DO UPDATE SET course_id=excluded.course_id, name=excluded.name,
+                   exam_date=excluded.exam_date, created_at=excluded.created_at, updated_at=excluded.updated_at",
+            )
+            .bind(id)
+            .bind(&course_id)
+            .bind(&name)
+            .bind(&date)
             .bind(created_at)
             .bind(envelope.updated_at)
             .execute(&mut **tx)
@@ -1149,6 +1190,12 @@ pub async fn delete(
         }
         ASSISTANT_MEMORY => {
             sqlx::query("DELETE FROM assistant_memories WHERE id=?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+        EXAM_PLAN => {
+            sqlx::query("DELETE FROM exam_plans WHERE id=?")
                 .bind(id)
                 .execute(&mut **tx)
                 .await?;

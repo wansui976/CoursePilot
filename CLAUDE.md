@@ -112,6 +112,19 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 每张卡都有、平时藏着（opacity 0）的东西不加 `backdrop-filter`：藏着也要单独合成一层，几百张卡滚起来每帧光分层就 15ms。卡片的播放圆钮（`.ca-card-play-disc`）和「⋯」（`.ca-card-more`）只在悬停 / 聚焦 / 菜单打开时磨砂；触屏上「⋯」一直露着，照旧磨砂。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
+## 文字教材（PDF / Word）
+
+- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收。
+- 页码映射成虚拟时间：第 N 页从 `DOC_BASE_MS`（1e12）+ (N−1)·60 秒开始，一页一分钟（前后端各一份常量，`page_of_ms` / `pageOfMs`）。所以按时间开窗、合并的地方对教材自然变成「附近一两页」。时间格式化遇到这段一律写 `p.12`（`formatMs`），笔记 / 摘要 / 问答里的 `[p.12]` 是可点的跳转（只认带点的 `p.`，B 站的 `[P2]` 不算），点了翻到那一页、不画 ▶。
+- 讲次记号写在 `source_uri`：`document:pdf:12-40:书名.pdf`，`source_type` 照旧 `local`（表有 CHECK 约束，老版本收到新类型会整条同步失败）。抽音轨、课件、识别这几步标成不需要 / 已完成，再处理只跑 AI 步骤。
+- 给模型的上下文行首写 `[p.页码]`（同页相邻段落并一行、标题单独一行），任务说明按 `llm/prompts.rs` 的 `for_document` 把「视频 / [mm:ss] / ref_ms」换成「教材 / [p.页码] / ref_page」，末尾再补一句提醒（兜住用户自己改过的提示词）；不碰教材正文，共享前缀照样逐字节稳定。章节先按书里的小标题分，分不出再请模型按页分。
+- 阅读器 `workspace/DocumentStage` 占舞台：有原 PDF 时默认「原书」（pdf.js 画 canvas，离开视区就放掉），可切「文字」（按页排的衬线原文，标题用 `--font-display`）；Word、或这台设备上没有原文件时只有文字版。纸色用 `--book-page` / `--book-page-ink`，黑板主题压暗一点。下沿页码栏：上一页 / `p.12 3 / 29` / 下一页，←/→ 翻页。读到哪页就把播放器位置报成那页的虚拟时间（文稿跟随、记一笔、问 AI 都照视频那套走）；进度按「这一讲第几页」存相对位置（`resumePositionMs` 换回页码），继续学习、课程列表写页码范围不写时长。叠放时阅读区给大半屏但先保住下面面板约 380px，手机横屏撑满左栏；手机左上角的返回键在纸上换成纸色小圆底、阅读区顶上让开它。
+- 公式和插图：Word 的公式（OMML）在后端直接转成 LaTeX（`pipeline/omml.rs`，行内 `$…$`、独立成行 `$$…$$`），`<w:object>` 里的老公式对象（WMF 预览图）不收；Word 嵌的图（DrawingML / VML，两边都不到 1.5 厘米的小图标不算）在文稿里写成一块「【图】替代文字」，导入时从压缩包取出来压成 JPEG 存进这一讲 `data_dir/doc_images/figure-页-序号.jpg`。PDF 在前端逐页判断（`pdfText` 的 `formulaScore`：上下标、∫∑√ 大符号、数学斜体字母、私用区字记重分，正文里的希腊字母只记一点；`pdfDocument` 的 `pageGraphics` 读绘图指令：图占页面 4% 以上或 40 条路径以上算有图），导入对话框里一项「公式和插图页让 AI 看图重写（N 页）」默认勾上，勾了就推迟处理（`deferProcessing`），把新建那几讲的这些页画成 1400px 宽的 JPEG 存进 `doc_images/page-页.jpg`，再 `cmd_process_document_imports` 开始处理。
+- 看图这一步借流水线的 `slides_ocr`（`documents::IMAGE_STAGE`；有图时 `mark_document_stages` 把它重新排上，没图标「不需要」），在 AI 步骤之前跑（`pipeline/document_images.rs`）：模型挑笔记、助手两档里模型目录标了能看图的；整页图连同取出的文字一起给，照页面重写（标题只认原文里有的、漏了补回、回答比原文少太多或长得离谱就不用），Word 的图写一两句说明（问句丢掉）。第一张就失败（多半模型看不了图）就停，这一步记「跳过」，文稿留原文字，后面照跑。回答存在图旁边（`.md`），第一次看图前把原文存成 `doc_images/original.json`，文稿每次从它重拼，所以可以放心重跑。图、回答、原文都只在本机。
+- 阅读器文字版和文稿里 `$…$` 用 KaTeX 画（文稿里的独立公式不画 AI 板书那种小黑板），「【图】说明」画成发丝线框 + 一个「图」字小签；给模型的教材前缀也说明了这两种写法。
+- pdf.js 的 cmaps / standard_fonts / wasm / iccs 由 `vite.config.ts` 的 `pdfjsAssetsPlugin` 开发时挂在 `/pdfjs/`、打包时拷进产物；交给 worker 的 ArrayBuffer 会被转走，要复用先 `.slice(0)`。
+- 截图场景 `textbook`（原书 / 文字 / 笔记 / 文稿）和 `textbook-import`：PDF 由 Chromium 现场印（不进仓库），mock 里 `__shot-textbook` 打开教材讲次。
+
 ## 移动端与不同屏幕比例
 
 - 底栏高度用 `--bottom-tab-h`（竖屏 56；横屏手机矮于 500 时 44，图标和字并排、四个 Tab 收在中间）。凡是要让开底栏的（内容底边距、助手浮球、后台任务胶囊、助手抽屉）一律写 `var(--bottom-tab-h)`，不写死 56。
@@ -137,6 +150,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 复习排期是 FSRS-6（fsrs-rs，`commands/srs_model.rs`）：本地打分、事件重放（`sync::apply::fold_events`）、评分按钮的间隔预览都走 `srs::step_review` 配同一个 `SrsModel`；天数按整 24 小时算（不看本地日历，跨时区也收敛）。设置 → 学习 → 复习排期可按自己的复习记录训练参数（`commands/srs_params.rs`，不比现在准就不换），参数存 `srs_params`、作为 `SrsParams` 记录整条后写胜同步；参数一变（训练、恢复默认、收到对端的）所有卡按事件重放重算（`refold_all_cards`）。0.5.0 的 FSRS-4.5 排期在升级后首次启动换算一次（`migrate_from_fsrs45`：重放不出来的先钉基线）。
 - 网盘同步可开端到端加密（`sync/crypt.rs`、`sync/e2ee.rs`，设置 → 多设备同步 → 端到端加密）：随机 256 位主密钥，用同步密码经 PBKDF2-SHA256 60 万轮包成 `sync-v1/e2ee.json`（唯一不加密的文件），主密钥存本机钥匙串；加密在 `WebDav` 的 put / get 里透明做（ChaCha20-Poly1305，`CPSE` 头当 AAD），读到明文照收（老数据）。底稿分片名用 HMAC，不泄露内容。每轮推之前核对（`e2ee::gate`，一小时一次、换了密钥或出错后马上）：网盘开了而本机没密钥就整轮不同步、一个文件都不写；本机有密钥而网盘上的密钥文件没了就用本机副本放回去（不会悄悄降级）。开启后每台设备下一轮强制压缩一次，把自己文件夹里的旧明文重写成密文，写完在加密的 `device.json` 里标 `sealed`；读的一方记进 `sync_remote_cursors.sealed`，之后那台设备文件夹里的明文批次、底稿一概不收，开了加密时也只信加密的 `lan.json`；加密视频的分块混进明文就停止下载（指纹只看头尾）。开了不能关；改密码只换包装、别的设备不用重输；开启前传上去的视频不重新加密。
 - 笔记两台设备都改过（借鉴 Loro，`sync/note_merge.rs`）：不再整篇后写胜，以「上次一致」那份为底三方合并。底的原文和指纹一起存在 `sync_apply_basis.content`（迁移 0069，只有笔记存，只存本机）。按块比（段落、标题、列表每一项……，列表合完按项拼回去），只有一边改了用那边；两边都改了同一块再逐层往里合、段落里逐字合（字带格式，时间戳 / 公式是一个字）；真撞上（同一处改成不同的字、一边删一边改）两个版本都留、较早的在前。只在收到较晚那份的设备上合：合好的时间戳 = 两边较晚的 + 1，自己排进出件（apply 事务关着触发器），合并前本机那份进笔记历史；另一台照旧跳过，收到合好的那份时发现已包含自己的改动就直接换上、不再外发。底是 AI 的 Markdown 时按去掉记号的字认块，看不出纯格式改动、不逐字合。没有底（老数据）或不是编辑器文档照旧后写胜 + 冲突表。
+- 考试日（`exam_plans` 表，`commands/exam_plans.rs`）一场考试一条 `ExamPlan` 同步记录，整条后写胜（同 `AssistantSkill`），不等课程到了再落（课程不在时界面上先不显示）。原来在设置表 `exam_plans` 键里只在本机，迁移 0074 搬进表里并删掉那个键。前端走 `ipc.examPlans`、`queries.examPlans()`。
 - 字幕译文按「视频 + 语言」各一条同步记录（`Translation`，record_id = `视频id:语言`），各自后写胜：两台设备把同一个视频翻成不同语言互不覆盖。0.4.3 发过的旧格式（id 只有视频、一条装全部语言）照样能收：按语言逐个和本机戳比，只换掉本机更旧的语言，它没有的语言不动（`merge_legacy_translations`）。旧版本收到新格式会因为找不到视频先暂存，升级后再应用。
 
 ## 网络

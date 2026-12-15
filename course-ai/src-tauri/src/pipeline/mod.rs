@@ -16,6 +16,8 @@ pub mod concept_route;
 pub mod concepts;
 pub mod crop_detect;
 pub mod deepseek_ocr;
+pub mod document;
+pub mod document_images;
 pub mod download;
 pub mod explain;
 pub mod feynman;
@@ -30,6 +32,7 @@ pub mod math_verifier;
 pub mod media_kind;
 pub mod model_store;
 pub mod ocr;
+pub mod omml;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod paddle_ocr;
 pub mod playable;
@@ -737,6 +740,14 @@ async fn run_all(
         .bind(&video_id)
         .execute(&db.pool)
         .await?;
+
+    // 文字教材：没有画面也没有声音，文字导入时就写好了，直接做 AI 那几步。
+    if document::DocumentRef::parse(video.source_uri.as_deref()).is_some() {
+        let _ = slides_done.send(());
+        let result = run_document(&app, &db, &video_id, &jobs_list).await;
+        drop(slot);
+        return result;
+    }
 
     // 黑边探测排最前：课件提取要按裁完的几何降采样采样帧，必须在它之前收口。
     // 平时导入后的后台任务已写好缓存，这一步通常只是标 done 跳过。
@@ -2046,6 +2057,202 @@ async fn run_ai_followups(
             }
         }
     }
+}
+
+/// 教材讲次：标好不需要的几步、识别算完成，再接着做 AI 那几步（和自带字幕的视频一样）。
+async fn run_document(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    jobs_list: &[jobs::Job],
+) -> AppResult<()> {
+    let marked = crate::commands::documents::mark_document_stages(db, video_id).await;
+    let refreshed = match &marked {
+        Ok(updated) => updated.clone(),
+        Err(_) => jobs::list_for_video(db, video_id).await?,
+    };
+    for job in refreshed.iter().filter(|job| {
+        !matches!(
+            job.stage.as_str(),
+            "chapters" | "summary" | "notes" | "quiz" | "mindmap"
+        )
+    }) {
+        emit_update(
+            app,
+            JobEvent {
+                video_id: video_id.to_string(),
+                job_id: job.id.clone(),
+                stage: job.stage.clone(),
+                status: job.status.clone(),
+                progress: job.progress,
+                message: job.message.clone(),
+            },
+        );
+    }
+    if let Err(error) = marked {
+        mark_failed(db, video_id).await?;
+        return Err(error);
+    }
+    // 公式、插图先看图（后面的章节、笔记、出题都要读它重写过的文字）。
+    run_document_images(app, db, video_id, &refreshed).await;
+    sqlx::query("UPDATE videos SET processed_status='done' WHERE id=?")
+        .bind(video_id)
+        .execute(&db.pool)
+        .await?;
+    run_ai_followups(app, db, video_id, jobs_list).await;
+    Ok(())
+}
+
+/// 教材的「看图」：导入时存下的整页图（PDF 里排了公式、插图的页）和 Word 里的插图，
+/// 交给能看图的模型重写那一页、写图的说明。尽力而为：没配模型、模型看不了图、请求失败，
+/// 都只是这一步跳过，文稿保留导入时取出的文字，后面的 AI 步骤照跑。
+async fn run_document_images(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    jobs_list: &[jobs::Job],
+) {
+    use crate::commands::documents::IMAGE_STAGE;
+    let Some(job) = jobs_list.iter().find(|job| job.stage == IMAGE_STAGE) else {
+        return;
+    };
+    if job.status != "pending" {
+        return;
+    }
+    let skip = |msg: String| async move {
+        let _ = jobs::cancel(db, &job.id, &msg).await;
+        emit_stage(
+            app,
+            video_id,
+            &job.id,
+            IMAGE_STAGE,
+            "canceled",
+            0.0,
+            Some(&msg),
+        );
+    };
+    let lecture: Option<(String, String)> =
+        sqlx::query_as("SELECT title, data_dir FROM videos WHERE id=?")
+            .bind(video_id)
+            .fetch_optional(&db.pool)
+            .await
+            .ok()
+            .flatten();
+    let Some((title, data_dir)) = lecture else {
+        return;
+    };
+    let provider = match document_images_provider(db).await {
+        Ok(Some(found)) => found,
+        Ok(None) => {
+            skip(DOCUMENT_IMAGES_NO_LLM.to_string()).await;
+            return;
+        }
+        Err(message) => {
+            skip(message).await;
+            return;
+        }
+    };
+    if let Some(msg) = crate::usage_log::over_budget_message(db).await {
+        skip(msg).await;
+        return;
+    }
+    let _ = jobs::start(db, &job.id).await;
+    emit_stage(
+        app,
+        video_id,
+        &job.id,
+        IMAGE_STAGE,
+        "running",
+        0.02,
+        Some(DOCUMENT_IMAGES_RUNNING),
+    );
+    let on_progress = |done: usize, total: usize| {
+        emit_stage(
+            app,
+            video_id,
+            &job.id,
+            IMAGE_STAGE,
+            "running",
+            slides_ocr_progress(done, total),
+            None,
+        );
+    };
+    let outcome = document_images::read_lecture_images(
+        db,
+        video_id,
+        std::path::Path::new(&data_dir),
+        &title,
+        &provider.provider,
+        &provider.model,
+        on_progress,
+    )
+    .await;
+    match outcome {
+        Ok(outcome) if outcome.read == 0 && outcome.failed > 0 => {
+            let reason = outcome.stopped.unwrap_or_else(|| "模型的回答不能用".into());
+            skip(format!("看图没成功，公式和插图先用取出的文字：{reason}")).await;
+        }
+        Ok(outcome) => {
+            let mut msg = match (outcome.pages, outcome.figures) {
+                (0, 0) => "没有要看的图".to_string(),
+                (pages, 0) => format!("看图重写了 {pages} 页"),
+                (0, figures) => format!("看图写了 {figures} 张图的说明"),
+                (pages, figures) => format!("看图重写了 {pages} 页，写了 {figures} 张图的说明"),
+            };
+            let skipped = outcome.total - outcome.read;
+            if skipped > 0 {
+                msg.push_str(&format!("（{skipped} 张没看成，保留原文字）"));
+            }
+            let _ = jobs::update_progress(db, &job.id, 1.0, Some(&msg)).await;
+            let _ = jobs::finish(db, &job.id).await;
+            emit_stage(app, video_id, &job.id, IMAGE_STAGE, "done", 1.0, Some(&msg));
+        }
+        Err(error) => {
+            skip(format!("看图没成功，公式和插图先用取出的文字：{error}")).await;
+        }
+    }
+}
+
+const DOCUMENT_IMAGES_RUNNING: &str = "看图整理公式和插图";
+const DOCUMENT_IMAGES_NO_LLM: &str = "未配置大模型，公式和插图先用取出的文字";
+
+/// 看图用哪个模型：笔记、助手两档里模型目录标了能看图的优先；都不知道就用笔记那档试一试；
+/// 两档都明确看不了图就不试。
+async fn document_images_provider(
+    db: &crate::db::Db,
+) -> Result<Option<crate::commands::ai::ResolvedProvider>, String> {
+    use crate::llm::profiles::AiTask;
+    let mut candidates = Vec::new();
+    for task in [AiTask::Notes, AiTask::Assistant] {
+        match crate::commands::ai::resolved_provider_for_db(db, task).await {
+            Ok(Some(resolved)) => candidates.push(resolved),
+            Ok(None) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let vision = |model: &str| crate::llm::catalog::lookup(model).map(|entry| entry.vision);
+    let rank = |resolved: &crate::commands::ai::ResolvedProvider| match vision(&resolved.model) {
+        Some(true) => 0,
+        None => 1,
+        Some(false) => 2,
+    };
+    let best = candidates
+        .iter()
+        .enumerate()
+        .min_by_key(|(index, resolved)| (rank(resolved), *index))
+        .map(|(index, _)| index)
+        .unwrap_or(0);
+    let chosen = candidates.swap_remove(best);
+    if rank(&chosen) == 2 {
+        return Err(format!(
+            "设的模型（{}）看不了图，公式和插图先用取出的文字；在设置 → 大模型给笔记换个能看图的模型后重新处理",
+            chosen.model
+        ));
+    }
+    Ok(Some(chosen))
 }
 
 fn emit_stage(

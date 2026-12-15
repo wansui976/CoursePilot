@@ -1,21 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ipc } from "@/lib/ipc";
-import { EXAM_PLANS_KEY, EXAM_PLANS_QUERY, daysBetween, localDateOf, parseExamPlans } from "@/lib/examPlan";
+import { queries } from "@/lib/queries";
+import { daysBetween, localDateOf } from "@/lib/examPlan";
 
 /**
  * 课桌右栏的一块小黑板：粉笔写「距期中考试 · 23 天」。考试日和学习面板的「考试倒数」是同一份
- * （设置表里的 exam_plans），这里只挑最近一场还没考的。数字每天换（按天做 key，换的时候重写一遍），
+ * （库里的 exam_plans，多设备同步），这里只挑最近一场还没考的。数字每天换（按天做 key，换的时候重写一遍），
  * 底下留一道擦过的粉笔印。考试当天写「今天期中考试」，都考完了或没设就不摆。
  */
 export function ExamCountdown({ now }: { now: Date }) {
   const { t } = useTranslation();
-  const { data: plans = [] } = useQuery({
-    queryKey: EXAM_PLANS_QUERY,
-    queryFn: async () => parseExamPlans(await ipc.settings.get(EXAM_PLANS_KEY)),
-  });
+  const { data: plans = [] } = useQuery(queries.examPlans());
   const today = localDateOf(now);
-  // parseExamPlans 已按日期排好：第一场没过去的就是最近的。
+  // 后端已按日期排好：第一场没过去的就是最近的。
   const next = plans.find((plan) => daysBetween(today, plan.date) >= 0);
   if (!next) return null;
   const days = daysBetween(today, next.date);

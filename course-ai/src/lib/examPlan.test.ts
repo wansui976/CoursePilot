@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, parseExamPlans, planExam, reviewDaysFor } from "./examPlan";
+import { daysBetween, planExam, reviewDaysFor } from "./examPlan";
 
 describe("考试倒数", () => {
   it("按日历算天数，跨月跨年都对", () => {
@@ -35,17 +35,5 @@ describe("考试倒数", () => {
     expect(planExam("2026-12-11", "2026-11-29", 0).phase).toBe("review");
     expect(planExam("2026-11-29", "2026-11-29", 4).phase).toBe("today");
     expect(planExam("2026-11-20", "2026-11-29", 4).phase).toBe("past");
-  });
-
-  it("设置里的坏数据丢掉，其余按日期排", () => {
-    const raw = JSON.stringify([
-      { id: "b", courseId: "c2", name: "期末", date: "2027-01-10" },
-      { id: "x", courseId: "c1", name: "坏日期", date: "下周" },
-      "not an object",
-      { id: "a", courseId: "c1", name: "期中", date: "2026-12-05" },
-    ]);
-    expect(parseExamPlans(raw).map((e) => e.id)).toEqual(["a", "b"]);
-    expect(parseExamPlans("{")).toEqual([]);
-    expect(parseExamPlans(null)).toEqual([]);
   });
 });

@@ -265,6 +265,55 @@ export function installMockIpc({ theme, safeArea }) {
   ].join("\n\n");
   const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，==直到损失不再明显下降==。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：<mark data-color=\"blue\">收敛很慢</mark>\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
 
+  // —— 文字教材（__shot-textbook）：课程末尾多一讲 PDF 教材「第一章 随机事件」（p.1–p.4）。
+  // 原文件由场景用 page.route 供给 /__shot/textbook.pdf；__shot-textbook-nofile 时本机没有原文件（只看文字）。
+  const textbookOn = () => {
+    try {
+      return localStorage.getItem("__shot-textbook") === "1";
+    } catch {
+      return false;
+    }
+  };
+  const DOC_BASE = 1_000_000_000_000;
+  const docMs = (page, offset = 0) => DOC_BASE + (page - 1) * 60_000 + offset;
+  const textbookVideo = () => {
+    const noFile = localStorage.getItem("__shot-textbook-nofile") === "1";
+    return {
+      id: "b1", course_id: "c1", title: "第一章 随机事件", source_type: "local",
+      source_uri: "document:pdf:1-4:概率论讲义.pdf", file_path: noFile ? "" : "/books/概率论讲义.pdf",
+      duration_ms: null, width: null, height: null, order_index: 9, data_dir: "", processed_status: "done",
+      created_at: now, has_transcript: true, folder_id: null,
+    };
+  };
+  const textbookParagraphs = [
+    [1, "## 第一章 随机事件"],
+    [1, "概率论研究的是随机现象的统计规律。我们先从随机试验说起：在相同条件下可以重复进行、每次结果事先不能确定、但所有可能结果事先已知的试验，叫做随机试验。"],
+    [1, "## 1.1 样本空间"],
+    [1, "随机试验所有可能结果组成的集合称为样本空间，记作 Ω。样本空间中的元素称为样本点。例如掷一枚硬币，样本空间就是 {正面, 反面}。"],
+    [2, "样本空间可以是有限集，也可以是无限集。记录某地一天的最高气温，样本空间是一个区间；记录一部电话一天接到的呼叫次数，样本空间是全体非负整数。"],
+    [2, "## 1.2 随机事件"],
+    [2, "样本空间的子集称为随机事件，简称事件。在一次试验中，当且仅当事件包含的某个样本点出现时，称这个事件发生。"],
+    [3, "事件之间有包含、相等、和、积、差、互斥与对立等关系，它们和集合的运算一一对应。把事件看成集合，用文氏图来想，常常一目了然。"],
+    // 看过图的页：图写成「【图】说明」，公式写成 LaTeX。
+    [3, "【图】矩形 Ω 里画着两个相交的圆 A、B，阴影是两圆重叠的部分，表示积事件 $A\\cap B$。"],
+    [3, "## 1.3 频率与概率"],
+    [3, "在相同条件下重复 $n$ 次试验，事件 $A$ 发生的次数 $n_A$ 与 $n$ 之比 $f_n(A)=\\frac{n_A}{n}$ 称为事件 $A$ 发生的频率。当 $n$ 增大时，频率会稳定在某个常数附近。"],
+    [4, "概率的公理化定义：对每个事件 A 赋予一个实数 P(A)，满足非负性、规范性和可列可加性，就称 P(A) 为事件 A 的概率。"],
+    [4, "$$P\\Big(\\bigcup_{i=1}^{\\infty}A_i\\Big)=\\sum_{i=1}^{\\infty}P(A_i)$$"],
+  ];
+  // 同一页里的段落按先后排开（每段占页内一小格）。
+  const textbookTranscript = textbookParagraphs.map(([page, text], k) => {
+    const offset = textbookParagraphs.slice(0, k).filter(([p]) => p === page).length * 12_000;
+    return { id: 10_000 + k, video_id: "b1", segment_idx: k, start_ms: docMs(page, offset), end_ms: docMs(page, offset + 11_000), text };
+  });
+  const textbookSummary = "## 本讲要点\n\n随机现象有统计规律：先把**所有可能结果**收成样本空间，事件就是它的子集。[p.1]\n\n- **样本空间**：可以有限，也可以无限 [p.2]\n- **事件的运算**：和集合的运算一一对应，画文氏图 [p.3]\n- **概率**：频率稳定在的那个数；公理化定义要求非负、规范、可列可加 [p.4]";
+  const textbookChapters = [
+    { id: 101, video_id: "b1", title: "样本空间", summary: "随机试验所有可能结果组成的集合。", start_ms: docMs(1), end_ms: docMs(2, 30_000), order_index: 0 },
+    { id: 102, video_id: "b1", title: "随机事件", summary: "样本空间的子集，以及事件之间的关系。", start_ms: docMs(2, 30_000), end_ms: docMs(3, 30_000), order_index: 1 },
+    { id: 103, video_id: "b1", title: "频率与概率", summary: "频率的稳定性与概率的公理化定义。", start_ms: docMs(3, 30_000), end_ms: docMs(5), order_index: 2 },
+  ];
+  const textbookNotes = "# 第一章 随机事件\n\n## 样本空间\n\n随机试验所有可能结果组成的集合，记作 **Ω**。[p.1]\n\n- 有限：掷硬币 {正面, 反面}\n- 无限：一天的最高气温、呼叫次数 [p.2]\n\n## 事件的关系\n\n事件就是 Ω 的子集，事件的运算就是集合的运算，画文氏图最快。[p.3]\n\n## 概率\n\n频率随 n 增大而稳定；公理化定义要求**非负、规范、可列可加**。[p.3–p.4]";
+
   // —— 课程知识 ——
   const occ = (vid, title, min, excerpt) => ({ video_id: vid, video_title: title, start_ms: min * 60_000, end_ms: min * 60_000 + 40_000, excerpt });
   // 复习资料：整门课笔记按知识逻辑重排的分章内容（出处 [N017 12:30] 渲染成可点的标签）。
@@ -794,6 +843,7 @@ export function installMockIpc({ theme, safeArea }) {
       if (localStorage.getItem("__shot-online-merge") === "1") {
         list[2] = { ...list[2], source_type: "bilibili", source_uri: "https://www.bilibili.com/video/BV1Et411j72N" };
       }
+      if (textbookOn()) list.push(textbookVideo());
       if (localStorage.getItem("__shot-shuffled") !== "1") return list;
       return [7, 2, 0, 5, 1, 8, 3, 6, 4].map((i, order_index) => ({ ...list[i], order_index }));
     },
@@ -1067,7 +1117,7 @@ export function installMockIpc({ theme, safeArea }) {
             }),
           )
         : [],
-    cmd_list_transcripts: () => transcript,
+    cmd_list_transcripts: ({ videoId } = {}) => (videoId === "b1" ? textbookTranscript : transcript),
     // 从画面读字幕：报一次「认字」进度后一直读着（截进度条用）。
     cmd_extract_hard_subtitles: ({ videoId }) => {
       setTimeout(() => window.__emit(`hardsub:${videoId}`, { phase: "read", done: 128, total: 412 }), 50);
@@ -1090,12 +1140,24 @@ export function installMockIpc({ theme, safeArea }) {
     }),
     cmd_save_glossary: ({ lang, terms }) => ({ courseId: "c1", lang, terms }),
     cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
-    cmd_get_chapters: () => chapters,
-    cmd_get_summary: () => summary,
+    cmd_get_chapters: ({ videoId } = {}) => (videoId === "b1" ? textbookChapters : chapters),
+    cmd_document_file: async () => {
+      const response = await fetch("/__shot/textbook.pdf");
+      if (!response.ok) throw "这台设备上没有这份教材的原文件";
+      return response.arrayBuffer();
+    },
+    cmd_read_document_file: async () => {
+      const response = await fetch("/__shot/textbook.pdf");
+      if (!response.ok) throw "找不到文件";
+      return response.arrayBuffer();
+    },
+    cmd_get_summary: ({ videoId } = {}) => (videoId === "b1" ? textbookSummary : summary),
     // __shot-long-notes：把笔记重复十遍，看分页记号。
     // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
-    cmd_get_notes: () =>
-      localStorage.getItem("__shot-long-notes") === "1"
+    cmd_get_notes: ({ videoId } = {}) =>
+      videoId === "b1"
+        ? textbookNotes
+        : localStorage.getItem("__shot-long-notes") === "1"
         ? longNotes
         : localStorage.getItem("__shot-note-links") === "1"
           ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
@@ -1328,15 +1390,17 @@ export function installMockIpc({ theme, safeArea }) {
       } catch {
         // 存储不可用：走下面的默认值
       }
-      // 学习面板的考试倒数：机器学习导论 12 天后期中考试。
-      if (key === "exam_plans") {
-        const day = new Date(now + 12 * DAY);
-        const pad = (n) => String(n).padStart(2, "0");
-        const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-        return JSON.stringify([{ id: "e1", courseId: "c1", name: "期中考试", date }]);
-      }
       return null;
     },
+    // 学习面板的考试倒数、课桌小黑板：机器学习导论 12 天后期中考试。
+    cmd_exam_plans: () => {
+      const day = new Date(now + 12 * DAY);
+      const pad = (n) => String(n).padStart(2, "0");
+      const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+      return [{ id: "e1", courseId: "c1", name: "期中考试", date }];
+    },
+    cmd_save_exam_plan: ({ id, courseId, name, date }) => ({ id: id ?? "e2", courseId, name, date }),
+    cmd_delete_exam_plan: () => null,
     // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
     cmd_mcp_status: () => mcpStatus(),
     cmd_mcp_set_enabled: ({ enabled }) => {
@@ -1481,6 +1545,12 @@ export function installMockIpc({ theme, safeArea }) {
       }
       if (cmd === "plugin:dialog|open") return localStorage.getItem("__shot-folder");
       if (cmd === "plugin:dialog|save") return localStorage.getItem("__shot-save");
+      // 手机上选文件会拷进 App 自己的目录：拍图时原样交回选的那个路径。
+      if (cmd === "plugin:mobile-files|pick_and_persist_file") {
+        const path = localStorage.getItem("__shot-folder");
+        return path ? { path, durationMs: null } : null;
+      }
+      if (cmd === "plugin:mobile-files|persist_picked_file") return args?.sourceUri ?? null;
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {
         const android = /Android/i.test(navigator.userAgent);

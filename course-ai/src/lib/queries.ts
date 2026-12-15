@@ -18,6 +18,10 @@ export const queries = {
       enabled: !!courseId,
     }),
 
+  /** 考试日：学习面板的「考试倒数」和课桌的小黑板共用一份（后端已按日期排好）。 */
+  examPlans: () =>
+    queryOptions({ queryKey: qk.examPlans(), queryFn: () => ipc.examPlans.list() }),
+
   videos: (courseId: string | null) =>
     queryOptions({
       queryKey: qk.videos.list(courseId),
