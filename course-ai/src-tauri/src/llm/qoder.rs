@@ -227,6 +227,9 @@ pub async fn login(db: &Db, token: &str, region: &str) -> AppResult<AccountView>
             "请先填写 Qoder 的个人访问令牌（PAT）".into(),
         ));
     }
+    if is_rotating_refresh_token(token) {
+        return Err(AppError::Config(DRT_REFUSED.into()));
+    }
     let region = Region::parse(region);
     let identity = identity_for(token, region).await?;
     let session = Session {
@@ -240,8 +243,22 @@ pub async fn login(db: &Db, token: &str, region: &str) -> AppResult<AccountView>
     Ok(session.view())
 }
 
+/// 客户端的刷新令牌（`drt-`）每换一次就轮换成新的，旧的跟着作废；我们只存用户填的那一个，
+/// 换过一次就再也用不了。所以不收它，只收控制台创建的、不会轮换的 PAT。
+const DRT_REFUSED: &str = "这是 Qoder 客户端的刷新令牌（drt-），用一次就会换新的、这里存不住。请填 Qoder 控制台创建的个人访问令牌（PAT）。";
+
+fn is_rotating_refresh_token(token: &str) -> bool {
+    token.trim().starts_with("drt-")
+}
+
 /// 对话 / 列模型前，用 PAT 换当前身份。PAT 在 Qoder 控制台里不会轮换，每次换一次即可。
 async fn identity_for(pat: &str, region: Region) -> AppResult<Identity> {
+    if is_rotating_refresh_token(pat) {
+        // 老版本可能已经存下了 drt-：它多半已经作废，直接让用户换成 PAT。
+        return Err(AppError::account(format!(
+            "{DRT_REFUSED}到「设置 → 大模型」退出后重新登录。"
+        )));
+    }
     if pat.starts_with("dt-") {
         return userinfo(pat, region).await;
     }
@@ -263,8 +280,8 @@ async fn exchange_job_token(pat: &str, region: Region) -> AppResult<Identity> {
         "payload": json!({
             "personalToken": pat,
             "securityOauthToken": "",
-            "refreshToken": if pat.starts_with("drt-") { pat } else { "" },
-            "needRefresh": pat.starts_with("drt-"),
+            "refreshToken": "",
+            "needRefresh": false,
             "authInfo": {},
         })
         .to_string(),
@@ -1421,6 +1438,19 @@ fn snippet(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn rotating_refresh_tokens_are_refused_before_any_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        // 不发请求就拒：交换一次它就轮换，存下的那个立刻作废。
+        let error = login(&db, " drt-abc ", "cn").await.unwrap_err();
+        assert!(error.to_string().contains("PAT"), "{error}");
+        assert!(load_session(&db).await.unwrap().is_none());
+        assert!(identity_for("drt-abc", Region::parse("cn")).await.is_err());
+    }
 
     #[test]
     fn recognizes_both_qoder_regions() {
