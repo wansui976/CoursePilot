@@ -600,7 +600,6 @@ async fn refresh(session: &Session) -> AppResult<Refreshed> {
 
 #[derive(Debug, Clone, Default)]
 struct ModelMeta {
-    function: String,
     native_model: String,
     desktop: bool,
     max_tokens: u64,
@@ -845,10 +844,6 @@ fn parse_groups(groups: &[Value], plan: Option<i64>) -> Vec<ModelInfo> {
     let mut out: Vec<ModelInfo> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
     for group in groups {
-        let function = group
-            .get("function")
-            .and_then(Value::as_str)
-            .unwrap_or(FUNCTION);
         let desktop = group
             .get("desktop")
             .and_then(Value::as_bool)
@@ -863,26 +858,30 @@ fn parse_groups(groups: &[Value], plan: Option<i64>) -> Vec<ModelInfo> {
                     continue;
                 }
             }
-            let Some(model) = parse_config(config, function, desktop) else {
+            let Some(model) = parse_config(config, desktop) else {
                 continue;
             };
-            if let Some(index) = seen.get(&model.0.id).copied() {
-                // 同一模型在多个 function 下出现时，优先保留带 function 的那条。
+            let model_id = model.0.id.clone();
+            if let Some(index) = seen.get(&model_id).copied() {
                 let existing = &out[index];
                 if existing.display_name.is_none() && model.0.display_name.is_some() {
                     out[index] = model.0;
                 }
+                // 桌面版和普通版会给出同一模型的两份配置：本机导入的桌面登录态优先桌面版。
+                if model.1.desktop && !model_meta(&model_id).is_some_and(|meta| meta.desktop) {
+                    remember_model(&model_id, model.1);
+                }
                 continue;
             }
-            remember_model(&model.0.id, model.1);
-            seen.insert(model.0.id.clone(), out.len());
+            remember_model(&model_id, model.1);
+            seen.insert(model_id, out.len());
             out.push(model.0);
         }
     }
     out
 }
 
-fn parse_config(config: &Value, function: &str, desktop: bool) -> Option<(ModelInfo, ModelMeta)> {
+fn parse_config(config: &Value, desktop: bool) -> Option<(ModelInfo, ModelMeta)> {
     let id = config
         .get("config_name")
         .and_then(Value::as_str)
@@ -980,7 +979,6 @@ fn parse_config(config: &Value, function: &str, desktop: bool) -> Option<(ModelI
             source: "provider".into(),
         },
         ModelMeta {
-            function: function.to_string(),
             native_model,
             desktop,
             max_tokens,
@@ -1038,13 +1036,15 @@ async fn stream(
         ));
     }
     let meta = model_meta(&req.model).unwrap_or_else(|| ModelMeta {
-        function: FUNCTION.to_string(),
         desktop: session.desktop,
         ..Default::default()
     });
+    // llm_utils_chat 只认 solo_work_lite：模型目录里的 chat_v3 / solo_agent 等是客户端
+    // 其他入口的分组，照抄过去会被路由到不同的限流队列（实测直接回 4011）。
     let body = chat_body(req, &meta, max_tokens);
     let mut request = client.post(format!("{AGENT_HOST}/api/agent/v3/llm_utils_chat"));
-    for (key, value) in solo_headers(&session.access_token, &session, meta.desktop, true) {
+    let desktop = meta.desktop || session.desktop;
+    for (key, value) in solo_headers(&session.access_token, &session, desktop, true) {
         request = request.header(key, value);
     }
     let response = request.json(&body).send().await.map_err(|error| {
@@ -1254,18 +1254,13 @@ fn chat_body(req: &ChatRequest, meta: &ModelMeta, max_tokens: Option<u32>) -> Va
         value
     }));
 
-    let function = if meta.function.is_empty() {
-        FUNCTION
-    } else {
-        &meta.function
-    };
     let limit = max_tokens
         .map(u64::from)
         .filter(|value| *value > 0)
         .or((meta.max_tokens > 0).then_some(meta.max_tokens));
     let mut body = json!({
         "messages": messages,
-        "function": function,
+        "function": FUNCTION,
         "stream": true,
         "config_name": req.model,
         "model": req.model,
@@ -1543,10 +1538,15 @@ fn http_error(status: u16, body: &str) -> AppError {
             "Trae 企业席位路由失败（4245）：这个凭据可能来自企业控制台，当前只支持个人账号。（{detail}）"
         ));
     }
-    if status == 429 || code == 4011 || code == 9074 {
-        return AppError::Other(format!(
-            "Trae 现在太忙了（{message}），稍后再试或换一个模型。（{detail}）"
-        ));
+    if code == 4011 || code == 9074 {
+        // 4011 是账号级短时限流（work2api 文档也建议至少等 30 分钟），换模型没用；
+        // 不把上游的 “rate limit” 原文带出去，前端会把它折叠成一句看不出原因的通用提示。
+        return AppError::Permanent(
+            "Trae 账号被上游暂时限流了（4011）：这是账号级的短时限制，通常要等 30 分钟左右，期间换模型也没用。可以先用 WorkBuddy 或其他模型，过一阵再试。".into(),
+        );
+    }
+    if status == 429 {
+        return AppError::Other("Trae 请求太频繁了（429），稍等一会儿再试。".into());
     }
     if code == 1005 {
         if has_plan(&value) {
@@ -1608,10 +1608,13 @@ fn stream_error(code: i64, event: &str, value: &Value) -> AppError {
             "Trae 登录已失效：请到「设置 → 大模型」重新导入登录态。（{detail}）"
         ));
     }
-    if code == 429 || code == 4011 || code == 9074 {
-        return AppError::Other(format!(
-            "Trae 现在太忙了（{message}），稍后再试。（{detail}）"
-        ));
+    if code == 4011 || code == 9074 {
+        return AppError::Permanent(
+            "Trae 账号被上游暂时限流了（4011）：这是账号级的短时限制，通常要等 30 分钟左右，期间换模型也没用。可以先用 WorkBuddy 或其他模型，过一阵再试。".into(),
+        );
+    }
+    if code == 429 {
+        return AppError::Other("Trae 请求太频繁了（429），稍等一会儿再试。".into());
     }
     if code == 1005 {
         if has_plan(value) {
@@ -1719,6 +1722,21 @@ mod tests {
     }
 
     #[test]
+    fn rate_limit_4011_is_explained_without_the_generic_wording() {
+        let error = http_error(
+            200,
+            r#"{"code":4011,"extra":null,"message":"We're sorry, your requests have exceeded the rate limit."}"#,
+        );
+        assert!(matches!(error, AppError::Permanent(_)));
+        let text = error.to_string();
+        assert!(text.contains("4011"));
+        assert!(text.contains("30 分钟"));
+        // 前端会把同时含 rate / limit 的错误折叠成通用提示，这里不能再带这两个词。
+        assert!(!text.to_lowercase().contains("rate"));
+        assert!(!text.to_lowercase().contains("limit"));
+    }
+
+    #[test]
     fn parses_flat_and_nested_credentials() {
         let flat = r#"{"accessToken":"tok","refreshToken":"ref","uid":"u1","variant":"solo"}"#;
         let session = parse_credential(flat).unwrap();
@@ -1776,7 +1794,7 @@ mod tests {
             "multimodal": true,
             "reasoning_effort_config": {"support_thinking": true}
         });
-        let (model, meta) = parse_config(&config, "solo_work_lite", true).unwrap();
+        let (model, meta) = parse_config(&config, true).unwrap();
         assert_eq!(model.id, "glm-5.2");
         assert_eq!(model.display_name.as_deref(), Some("GLM-5.2"));
         assert_eq!(model.context_window, Some(128000));
