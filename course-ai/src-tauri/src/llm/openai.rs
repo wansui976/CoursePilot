@@ -187,6 +187,10 @@ pub fn normalize_openai_base_url(base_url: &str) -> String {
     }
     match reqwest::Url::parse(trimmed) {
         Ok(url) if url.path() == "/" => format!("{trimmed}/v1"),
+        // OpenCode 文档给的是总入口（`/inference`、`/inference/go`），OpenAI 格式在下面的 `/openai/v1`。
+        Ok(url) if is_opencode(trimmed) && matches!(url.path(), "/inference" | "/inference/go") => {
+            format!("{trimmed}/openai/v1")
+        }
         _ => trimmed.to_string(),
     }
 }
@@ -394,6 +398,31 @@ impl<'a> Auth<'a> {
     }
 }
 
+/// 这个地址是不是 OpenCode 的推理接口（`https://opencode.ai/inference/...`）。
+pub(crate) fn is_opencode(url: &str) -> bool {
+    reqwest::Url::parse(url.trim()).is_ok_and(|url| {
+        url.host_str()
+            .is_some_and(|host| host.eq_ignore_ascii_case("opencode.ai"))
+            && url.path().starts_with("/inference")
+    })
+}
+
+/// OpenCode 要每段对话带一个固定的会话号：它按这个把同一段对话路由到一处、复用提示缓存。
+fn with_session(
+    request: reqwest::RequestBuilder,
+    url: &str,
+    req: &ChatRequest,
+) -> reqwest::RequestBuilder {
+    if is_opencode(url) {
+        request.header(
+            "x-opencode-session",
+            format!("ses_{}", req.conversation_id().simple()),
+        )
+    } else {
+        request
+    }
+}
+
 pub async fn complete(
     base_url: &str,
     api_key: &str,
@@ -450,8 +479,7 @@ pub(crate) async fn complete_at(
     label: &str,
     thinking_off: bool,
 ) -> AppResult<ChatResponse> {
-    let resp = auth
-        .apply(client.post(url))
+    let resp = with_session(auth.apply(client.post(url)), url, req)
         .json(&build_complete_body(req, max_tokens, thinking_off))
         .send()
         .await
@@ -752,8 +780,7 @@ pub(crate) async fn complete_stream_at(
     if thinking_off {
         body["thinking"] = json!({"type": "disabled"});
     }
-    let resp = auth
-        .apply(client.post(url))
+    let resp = with_session(auth.apply(client.post(url)), url, req)
         .header(CONTENT_TYPE, "application/json")
         // 显式声明接收 SSE：部分 OpenAI 兼容服务/反向代理只有在收到该头时才真正流式，
         // 否则会把整个响应缓冲后一次返回（表现为「答案一次性蹦出、不逐字」）。
@@ -1669,6 +1696,48 @@ mod tests {
             normalize_openai_base_url("https://x.example/v1/chat/completions?x=1"),
             "https://x.example/v1/chat/completions?x=1"
         );
+    }
+
+    #[test]
+    fn opencode_root_addresses_point_at_its_openai_api() {
+        for (pasted, base) in [
+            (
+                "https://opencode.ai/inference",
+                "https://opencode.ai/inference/openai/v1",
+            ),
+            (
+                "https://opencode.ai/inference/go/",
+                "https://opencode.ai/inference/go/openai/v1",
+            ),
+            (
+                "https://opencode.ai/inference/openai/v1/chat/completions",
+                "https://opencode.ai/inference/openai/v1",
+            ),
+        ] {
+            assert_eq!(normalize_openai_base_url(pasted), base, "{pasted}");
+        }
+        assert!(is_opencode(
+            "https://opencode.ai/inference/openai/v1/chat/completions"
+        ));
+        assert!(!is_opencode("https://opencode.ai/docs"));
+        assert!(!is_opencode("https://opencode.ai.example.com/inference"));
+    }
+
+    #[test]
+    fn only_opencode_gets_a_session_header() {
+        let req = ChatRequest::text("glm-5.3-flash", None, vec![ChatMessage::user("讲讲")]);
+        let client = reqwest::Client::new();
+        let header = |url: &str| {
+            with_session(client.post(url), url, &req)
+                .build()
+                .unwrap()
+                .headers()
+                .get("x-opencode-session")
+                .map(|value| value.to_str().unwrap().to_string())
+        };
+        let session = header("https://opencode.ai/inference/openai/v1/chat/completions").unwrap();
+        assert_eq!(session, format!("ses_{}", req.conversation_id().simple()));
+        assert_eq!(header("https://api.openai.com/v1/chat/completions"), None);
     }
 
     #[test]

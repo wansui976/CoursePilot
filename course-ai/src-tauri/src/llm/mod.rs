@@ -137,6 +137,23 @@ pub struct ChatRequest {
 }
 
 impl ChatRequest {
+    /// 一段对话一个号：用第一条用户消息算（之后每轮都会把它原样带上，号就不变）。
+    /// WorkBuddy、OpenCode 按它把同一段对话路由到一处、复用提示缓存。
+    pub(crate) fn conversation_id(&self) -> uuid::Uuid {
+        use sha2::Digest as _;
+        let seed = self
+            .messages
+            .iter()
+            .find(|m| m.role == "user")
+            .map(|m| m.content.as_str())
+            .unwrap_or_default();
+        let seed: String = seed.chars().take(4096).collect();
+        let digest = sha2::Sha256::digest(format!("user:{seed}").as_bytes());
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        uuid::Builder::from_random_bytes(bytes).into_uuid()
+    }
+
     /// 纯文本请求（不带工具）。现有任务都走这里。
     pub fn text(model: &str, system: Option<String>, messages: Vec<ChatMessage>) -> Self {
         Self {

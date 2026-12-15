@@ -87,6 +87,16 @@ export const LLM_PRESETS: LlmPreset[] = [
     base_url: "https://openrouter.ai/api/v1",
     model: "openai/gpt-5.4-mini",
   },
+  // OpenCode 按量付费（控制台的 API Key）。每个文本模型都能走 OpenAI 的 chat/completions，
+  // 它自己转换；免费模型只能在 OpenCode 里用，列模型时不列。OpenCode Go 订阅是给编程助手的，
+  // 官方要求「典型的编程助手流量」，这里不做预设。
+  {
+    key: "opencode",
+    name: "OpenCode",
+    kind: "openai",
+    base_url: "https://opencode.ai/inference/openai/v1",
+    model: "glm-5.3-flash",
+  },
   {
     key: "moonshot",
     name: "Moonshot Kimi",
