@@ -335,7 +335,9 @@ export function AssistantTurn({
             <span className="truncate">{turn.skill.name}</span>
           </span>
         )}
-        <div className="group/q flex max-w-full items-end justify-end gap-1">
+        {/* w-full 不能省：外层是 items-end（宽度收缩到内容），气泡的 max-w-[85%] 再相对它算，
+            ca-prose 的 overflow-wrap:anywhere 会把「你好」压成一个字一行。 */}
+        <div className="group/q flex w-full items-end justify-end gap-1">
           {/* 改最后一问再发一次（成熟的对话应用都有）：问法不对时不用整句重打。
               和重新回答一样只给最后一轮。桌面端悬停才出现，触屏一直显示。 */}
           {isLast && onEdit && !turn.pending && !editing && (
