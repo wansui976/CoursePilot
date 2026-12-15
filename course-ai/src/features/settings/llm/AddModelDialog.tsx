@@ -24,7 +24,16 @@ const ORDER = [
   "ollama",
   "custom",
   "workbuddy",
+  "qoder",
+  "trae",
 ];
+
+/** 非官方的积分通道：格子上只写名字，旁边一个警示图标。 */
+const UNOFFICIAL = new Map([
+  ["workbuddy", "WorkBuddy"],
+  ["qoder", "Qoder"],
+  ["trae", "Trae"],
+]);
 
 function rank(preset: LlmPreset): number {
   const index = ORDER.indexOf(preset.key);
@@ -128,7 +137,7 @@ export function AddModelDialog({
               }}
             >
               <span className="min-w-0">{presetLabel(preset, t)}</span>
-              {preset.key === "workbuddy" && (
+              {UNOFFICIAL.has(preset.key) && (
                 <TriangleAlert
                   aria-label={t("llmSettings.unofficial")}
                   className="h-3.5 w-3.5 flex-none text-[var(--status-warn)]"
@@ -145,9 +154,8 @@ export function AddModelDialog({
   );
 }
 
-/** 格子上的名字：自定义按界面语言写；WorkBuddy 的「非官方」由旁边的警示图标表示。 */
+/** 格子上的名字：自定义按界面语言写；积分通道的「非官方」由旁边的警示图标表示。 */
 function presetLabel(preset: LlmPreset, t: (key: string) => string): string {
   if (preset.custom) return t("llmSettings.customPreset");
-  if (preset.key === "workbuddy") return "WorkBuddy";
-  return preset.name;
+  return UNOFFICIAL.get(preset.key) ?? preset.name;
 }

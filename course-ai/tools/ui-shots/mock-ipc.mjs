@@ -1412,6 +1412,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_has_api_key: () => false,
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
+    // __shot-qoder：再配 Qoder（还没登录）和 Trae（从本机客户端导入过）两份非官方积分通道。
     cmd_get_llm_profiles: () =>
       localStorage.getItem("__shot-setup") === "1"
         ? []
@@ -1420,7 +1421,24 @@ export function installMockIpc({ theme, safeArea }) {
             ...(localStorage.getItem("__shot-workbuddy") === "1"
               ? [{ id: "p2", name: "WorkBuddy 积分（非官方）", kind: "openai", base_url: "https://copilot.tencent.com/v2", model: "deepseek-v4.1-flash", key_required: false }]
               : []),
+            ...(localStorage.getItem("__shot-qoder") === "1"
+              ? [
+                  { id: "p3", name: "Qoder 积分（非官方）", kind: "openai", base_url: "https://qoder.com.cn", model: "auto", key_required: false },
+                  { id: "p4", name: "Trae 积分（非官方）", kind: "openai", base_url: "https://www.trae.cn", model: "glm-5.2", key_required: false },
+                ]
+              : []),
           ],
+    cmd_qoder_overview: () => null,
+    cmd_qoder_logout: () => null,
+    cmd_trae_overview: () => ({
+      name: "林同学",
+      uidHint: "7be20d41",
+      variant: "cn",
+      expiresAt: Math.floor(now / 1000) + 5 * 86_400,
+      canRefresh: false,
+      desktop: true,
+    }),
+    cmd_trae_logout: () => null,
     cmd_workbuddy_overview: () => ({
       account: { nickname: "林同学", uidHint: "a3f19c2e", refreshExpiresAt: Math.floor(now / 1000) + 26 * 86_400 },
       credits: { remain: 1834.5, total: 2500, used: 665.5, expiresAt: "2027-01-31T23:59:59+08:00" },

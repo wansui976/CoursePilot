@@ -28,6 +28,23 @@ pub fn build_provider(profile: &LlmProfile, api_key: String) -> Provider {
             max_tokens: profile.max_output_tokens,
         };
     }
+    if crate::llm::qoder::is_qoder_profile(profile) {
+        // 地区决定真实主机；令牌只发往 qoder.com / qoder.com.cn，不跟配置里的路径走。
+        return Provider::Qoder {
+            pat: api_key,
+            region: crate::llm::qoder::Region::region_for(&profile.base_url),
+            client,
+            max_tokens: profile.max_output_tokens,
+        };
+    }
+    if crate::llm::trae::is_trae_profile(profile) {
+        // 会话快照里带着令牌和机器头；请求地址写死 agent 主机。
+        return Provider::Trae {
+            session_json: api_key,
+            client,
+            max_tokens: profile.max_output_tokens,
+        };
+    }
     match profile.kind {
         ProviderKind::Openai => Provider::OpenAi {
             base_url: profile.base_url.clone(),
@@ -132,6 +149,40 @@ mod tests {
         assert_eq!(max_tokens, Some(1024));
         assert_eq!(
             build_provider(&p, "token".into()).billing(),
+            crate::usage_log::Billing::Credits
+        );
+    }
+
+    #[test]
+    fn qoder_and_trae_are_recognised_by_host_and_use_credits() {
+        let mut qoder = profile(ProviderKind::Openai);
+        qoder.base_url = "https://qoder.com.cn/whatever".into();
+        qoder.max_output_tokens = Some(1024);
+        let Provider::Qoder {
+            pat,
+            region,
+            max_tokens,
+            ..
+        } = build_provider(&qoder, "pt-x".into())
+        else {
+            panic!("expected qoder");
+        };
+        assert_eq!(pat, "pt-x");
+        assert_eq!(region, crate::llm::qoder::Region::Cn);
+        assert_eq!(max_tokens, Some(1024));
+        assert_eq!(
+            build_provider(&qoder, "pt-x".into()).billing(),
+            crate::usage_log::Billing::Credits
+        );
+
+        let mut trae = profile(ProviderKind::Openai);
+        trae.base_url = "https://www.trae.cn".into();
+        let Provider::Trae { session_json, .. } = build_provider(&trae, "{}".into()) else {
+            panic!("expected trae");
+        };
+        assert_eq!(session_json, "{}");
+        assert_eq!(
+            build_provider(&trae, "{}".into()).billing(),
             crate::usage_log::Billing::Credits
         );
     }

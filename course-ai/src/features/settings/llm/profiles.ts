@@ -1,4 +1,4 @@
-import { isWorkBuddy } from "@/lib/llmPresets";
+import { isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 
 /**
@@ -21,10 +21,15 @@ export function newProfileId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/** 和后端 `requires_key` 一致：Ollama 没有鉴权通道，WorkBuddy 在配置里登录。 */
+/** 非官方的积分通道（WorkBuddy / Qoder / Trae）：地址、协议定死，在配置里登录，不填 Key。 */
+export function isAccountChannel(profile: Pick<LlmProfile, "kind" | "base_url">): boolean {
+  return isWorkBuddy(profile) || isQoder(profile) || isTrae(profile);
+}
+
+/** 和后端 `requires_key` 一致：Ollama 没有鉴权通道，积分通道在配置里登录。 */
 export function requiresKey(profile: LlmProfile): boolean {
   if (profile.kind === "ollama") return false;
-  if (isWorkBuddy(profile)) return false;
+  if (isAccountChannel(profile)) return false;
   return profile.key_required ?? true;
 }
 

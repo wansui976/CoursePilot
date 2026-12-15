@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { LoaderCircle, TriangleAlert } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { formatCredits } from "@/lib/aiUsageFormat";
 import { ipc } from "@/lib/ipc";
 import type { WorkBuddyOverview } from "@/lib/ipc";
 import { EditorRow } from "./llm/EditorRow";
+import { RiskNote } from "./llm/RiskNote";
 
 /** 浏览器里确认登录时隔多久问一次后端。 */
 const POLL_MS = 2000;
@@ -210,49 +211,35 @@ export function WorkBuddyAccount() {
           )}
         </>
       ) : (
-        overview && (
-          <div className="space-y-3 px-4 py-3 sm:pl-11">
-            {/* 风险只在登录前写：登录了就是已经知道了，不再每次展开都占一大块。 */}
-            <div
-              role="note"
-              className="flex gap-2 rounded-md bg-[var(--status-warn-bg)] px-3 py-2.5 text-xs leading-relaxed text-[var(--text-normal)]"
-            >
-              <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-[var(--status-warn)]" />
-              <p className="min-w-0">
-                <span className="font-medium text-[var(--status-warn)]">{t("workbuddy.riskTitle")}</span>
-                {" "}
-                {t("workbuddy.risk")}
-              </p>
+        overview &&
+        (phase.kind === "waiting" ? (
+          <div className="space-y-1.5 px-4 py-3 text-sm sm:pl-11">
+            <p role="status" className="flex items-center gap-1.5 text-[var(--text-normal)]">
+              <LoaderCircle className="h-3.5 w-3.5 flex-none animate-spin text-[var(--text-muted)]" />
+              {t("workbuddy.waiting")}
+            </p>
+            <p className="break-all font-[family-name:var(--font-mono)] text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
+              {phase.url}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void copyLink(phase.url)}>
+                {phase.copied ? t("workbuddy.linkCopied") : t("workbuddy.copyLink")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={cancelLogin}>
+                {t("workbuddy.cancel")}
+              </Button>
             </div>
-            {phase.kind === "waiting" ? (
-              <div className="space-y-1.5 text-sm">
-                <p role="status" className="flex items-center gap-1.5 text-[var(--text-normal)]">
-                  <LoaderCircle className="h-3.5 w-3.5 flex-none animate-spin text-[var(--text-muted)]" />
-                  {t("workbuddy.waiting")}
-                </p>
-                <p className="break-all font-[family-name:var(--font-mono)] text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
-                  {phase.url}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => void copyLink(phase.url)}>
-                    {phase.copied ? t("workbuddy.linkCopied") : t("workbuddy.copyLink")}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={cancelLogin}>
-                    {t("workbuddy.cancel")}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex min-h-[28px] cursor-pointer items-center gap-2 text-sm text-[var(--text-normal)]">
-                  <input
-                    type="checkbox"
-                    checked={acknowledged}
-                    onChange={(event) => setAcknowledged(event.target.checked)}
-                    className="h-3.5 w-3.5 flex-none accent-[var(--text-strong)]"
-                  />
-                  {t("workbuddy.acknowledge")}
-                </label>
+          </div>
+        ) : (
+          <>
+            {/* 风险只在登录前写：登录了就是已经知道了，不再每次展开都占一大块。 */}
+            <RiskNote
+              title={t("workbuddy.riskTitle")}
+              body={t("workbuddy.risk")}
+              acknowledge={t("workbuddy.acknowledge")}
+              acknowledged={acknowledged}
+              onAcknowledgedChange={setAcknowledged}
+              action={
                 <Button
                   size="sm"
                   variant="outline"
@@ -263,15 +250,15 @@ export function WorkBuddyAccount() {
                   {phase.kind === "starting" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
                   {t("workbuddy.login")}
                 </Button>
-              </div>
-            )}
+              }
+            />
             {phase.kind === "error" && (
-              <p role="alert" className="text-sm text-[var(--status-err)]">
+              <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
                 {t("workbuddy.loginFailed", { error: phase.message })}
               </p>
             )}
-          </div>
-        )
+          </>
+        ))
       )}
     </>
   );

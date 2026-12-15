@@ -5,12 +5,14 @@ import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { FIELD } from "@/features/settings/primitives";
-import { isWorkBuddy } from "@/lib/llmPresets";
+import { isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile, ProviderKind } from "@/lib/types";
+import { QoderAccount } from "../QoderAccount";
+import { TraeAccount } from "../TraeAccount";
 import { WorkBuddyAccount } from "../WorkBuddyAccount";
 import { EditorRow } from "./EditorRow";
 import { ModelPicker, type ModelState } from "./ModelPicker";
-import { isDeepSeekOfficial, requiresKey } from "./profiles";
+import { isAccountChannel, isDeepSeekOfficial, requiresKey } from "./profiles";
 
 const PROTOCOLS: ProviderKind[] = ["openai", "anthropic", "gemini", "ollama", "azure_openai"];
 
@@ -65,7 +67,8 @@ export function ProfileEditor({
   const { t } = useTranslation();
   const [showKey, setShowKey] = useState(false);
   const needsKey = requiresKey(draft);
-  const workbuddy = isWorkBuddy(draft);
+  // 积分通道的地址和协议是定死的（后端按主机认出它、请求地址写死），不给改。
+  const accountChannel = isAccountChannel(draft);
   const field = (name: string) => `llm-${name}-${draft.id}`;
 
   return (
@@ -79,8 +82,12 @@ export function ProfileEditor({
         />
       </EditorRow>
 
-      {/* WorkBuddy 的地址和协议是定死的，不填 Key：这里换成风险说明和登录。 */}
-      {workbuddy && <WorkBuddyAccount />}
+      {/* 积分通道不填 Key：这里换成风险说明和登录。 */}
+      {isWorkBuddy(draft) && <WorkBuddyAccount />}
+      {isQoder(draft) && (
+        <QoderAccount baseUrl={draft.base_url} onBaseUrlChange={(url) => onChange({ base_url: url })} />
+      )}
+      {isTrae(draft) && <TraeAccount />}
 
       {needsKey && (
         <EditorRow label={t("llmSettings.apiKey")} htmlFor={field("key")} wide>
@@ -144,7 +151,7 @@ export function ProfileEditor({
         </button>
         {connectionOpen && (
           <div className="divide-y divide-[var(--border-faint)] border-t border-[var(--border-faint)]">
-            {!workbuddy && (
+            {!accountChannel && (
               <>
                 <EditorRow label={t("llmSettings.protocol")} htmlFor={field("kind")} wide>
                   <Select
@@ -225,7 +232,7 @@ export function ProfileEditor({
                 }
               />
             </EditorRow>
-            {!workbuddy && (
+            {!accountChannel && (
               <EditorRow
                 label={t("llmSettings.modelsPath")}
                 hint={t("llmSettings.modelsPathHint")}
@@ -242,7 +249,7 @@ export function ProfileEditor({
                 />
               </EditorRow>
             )}
-            {draft.kind !== "ollama" && !workbuddy && (
+            {draft.kind !== "ollama" && !accountChannel && (
               <EditorRow label={t("llmSettings.noKeyRequired")}>
                 <Switch
                   aria-label={t("llmSettings.noKeyRequired")}

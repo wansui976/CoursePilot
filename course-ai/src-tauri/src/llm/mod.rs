@@ -9,6 +9,8 @@ pub mod ollama;
 pub mod openai;
 pub mod profiles;
 pub mod prompts;
+pub mod qoder;
+pub mod trae;
 pub mod workbuddy;
 
 use crate::error::AppResult;
@@ -198,6 +200,14 @@ pub async fn api_key_for(
     // WorkBuddy 没有 Key：用登录拿到的令牌（快过期时这里顺手续期）。没登录就是「没配好」。
     if workbuddy::is_workbuddy_profile(profile) {
         return workbuddy::access_token(db).await;
+    }
+    // Qoder 也没有 Key：用设置页填的 PAT；每次请求后端再拿它换 job token。
+    if qoder::is_qoder_profile(profile) {
+        return qoder::access_token(db).await;
+    }
+    // Trae 同样没有 Key：用导入的登录态（快过期时这里顺手换一次）。
+    if trae::is_trae_profile(profile) {
+        return trae::access_token(db).await;
     }
     // 不需要 Key 的协议（Ollama / 显式关掉 Key）就不该再碰钥匙串。
     // 否则用户把「需要 Key」关掉之后，旧 Key 仍会被悄悄拼进请求发出去。
@@ -568,6 +578,19 @@ pub enum Provider {
         client: reqwest::Client,
         max_tokens: Option<u32>,
     },
+    /// Qoder 积分（非官方接口，见 [`qoder`]）。每次请求先把 PAT 换成 job token，再按 COSY 签名发。
+    Qoder {
+        pat: String,
+        region: qoder::Region,
+        client: reqwest::Client,
+        max_tokens: Option<u32>,
+    },
+    /// Trae 积分（非官方接口，见 [`trae`]）。会话快照（令牌、机器码）以 JSON 字符串传进来。
+    Trae {
+        session_json: String,
+        client: reqwest::Client,
+        max_tokens: Option<u32>,
+    },
     /// 测试 / 离线用：返回预置内容。
     Mock { canned: String },
     /// 测试用：按剧本逐次返回，可以模拟「先要求调工具、再作答」。
@@ -623,6 +646,10 @@ impl Provider {
             Provider::Ollama { .. } => Billing::Local,
             // 扣的是 WorkBuddy 积分，不是美元：按目录价算会把同名的 DeepSeek 价算进花费里。
             Provider::WorkBuddy { .. } => Billing::Credits,
+            // Qoder 也走账号自带的积分/额度，同样不按目录美元价记花费。
+            Provider::Qoder { .. } => Billing::Credits,
+            // Trae 同理。
+            Provider::Trae { .. } => Billing::Credits,
             Provider::OpenAi { base_url, .. } | Provider::Anthropic { base_url, .. }
                 if is_deepseek_official(base_url) =>
             {
@@ -683,6 +710,17 @@ impl Provider {
                 client,
                 max_tokens,
             } => workbuddy::complete(chat_url, access_token, client, req, *max_tokens).await?,
+            Provider::Qoder {
+                pat,
+                region,
+                client,
+                max_tokens,
+            } => qoder::complete(pat, *region, client, req, *max_tokens).await?,
+            Provider::Trae {
+                session_json,
+                client,
+                max_tokens,
+            } => trae::complete(session_json, client, req, *max_tokens).await?,
             Provider::Mock { canned } => ChatResponse {
                 content: canned.clone(),
                 ..ChatResponse::default()
@@ -876,6 +914,23 @@ impl Provider {
                 )
                 .await?
             }
+            Provider::Qoder {
+                pat,
+                region,
+                client,
+                max_tokens,
+            } => {
+                qoder::complete_stream(pat, *region, client, req, cancel, on_piece, *max_tokens)
+                    .await?
+            }
+            Provider::Trae {
+                session_json,
+                client,
+                max_tokens,
+            } => {
+                trae::complete_stream(session_json, client, req, cancel, on_piece, *max_tokens)
+                    .await?
+            }
             Provider::Scripted { .. } | Provider::Flaky { .. } => {
                 // Flaky 与 Scripted 流式行为一致：失败发生在正文吐出之前，
                 // 成功时把整条应答一次性发出——重点在「调用会不会失败」，不在逐字。
@@ -979,6 +1034,8 @@ impl Provider {
             Provider::Anthropic { .. }
             | Provider::Gemini { .. }
             | Provider::Ollama { .. }
+            | Provider::Qoder { .. }
+            | Provider::Trae { .. }
             | Provider::WorkBuddy { .. } => Err(crate::error::AppError::Other(
                 "这个协议暂不支持文本嵌入；检索仍会使用关键词回退".into(),
             )),

@@ -106,6 +106,7 @@ use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
     cmd_online_study_save, cmd_online_study_search,
 };
+use crate::commands::qoder::{cmd_qoder_login, cmd_qoder_logout, cmd_qoder_overview};
 use crate::commands::quiz_answers::{cmd_quiz_calibration, cmd_record_quiz_answer};
 use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
@@ -164,6 +165,9 @@ use crate::commands::tools::{
     cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_list_bilibili_favorites, cmd_ocr_image,
     cmd_ocr_region, cmd_probe_bilibili, cmd_probe_bilibili_favorite, cmd_probe_playlist,
     cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
+};
+use crate::commands::trae::{
+    cmd_trae_import_json, cmd_trae_import_local, cmd_trae_logout, cmd_trae_overview,
 };
 use crate::commands::transcode::{cmd_start_transcode, cmd_transcode_status};
 use crate::commands::transcripts::{
@@ -778,6 +782,13 @@ pub fn run() {
             cmd_workbuddy_overview,
             cmd_workbuddy_checkin,
             cmd_workbuddy_logout,
+            cmd_qoder_login,
+            cmd_qoder_overview,
+            cmd_qoder_logout,
+            cmd_trae_import_local,
+            cmd_trae_import_json,
+            cmd_trae_overview,
+            cmd_trae_logout,
             cmd_due_by_course,
             cmd_add_card,
             cmd_preview_quiz_import,

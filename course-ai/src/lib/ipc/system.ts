@@ -26,6 +26,8 @@ import type {
   WorkBuddyCheckinResult,
   WorkBuddyLoginStart,
   WorkBuddyOverview,
+  QoderAccount,
+  TraeAccount,
   CloudSyncProbeAccountChangeResult,
   CloudSyncStatus,
   CloudSyncProbeArmResult,
@@ -148,6 +150,23 @@ export const workbuddy = {
   overview: (): Promise<WorkBuddyOverview> => invoke("cmd_workbuddy_overview"),
   checkin: (): Promise<WorkBuddyCheckinResult> => invoke("cmd_workbuddy_checkin"),
   logout: (): Promise<void> => invoke("cmd_workbuddy_logout"),
+};
+
+/** Qoder 积分（非官方接口）：用 PAT 登录、退出。PAT 存钥匙串，前端拿不到。 */
+export const qoder = {
+  login: (token: string, region: "cn" | "global"): Promise<QoderAccount> =>
+    invoke("cmd_qoder_login", { token, region }),
+  overview: (): Promise<QoderAccount | null> => invoke("cmd_qoder_overview"),
+  logout: (): Promise<void> => invoke("cmd_qoder_logout"),
+};
+
+/** Trae 积分（非官方接口）：检测本机登录、导入凭据、退出。令牌存钥匙串。 */
+export const trae = {
+  importLocal: (): Promise<TraeAccount | null> => invoke("cmd_trae_import_local"),
+  importJson: (credential: string): Promise<TraeAccount> =>
+    invoke("cmd_trae_import_json", { credential }),
+  overview: (): Promise<TraeAccount | null> => invoke("cmd_trae_overview"),
+  logout: (): Promise<void> => invoke("cmd_trae_logout"),
 };
 
 // 发一条系统桌面通知（学习提醒）。触发时机与去重由前端决定。

@@ -4,13 +4,14 @@ import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight, Cpu, Plus } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ipc } from "@/lib/ipc";
-import { isWorkBuddy, presetFor } from "@/lib/llmPresets";
+import { presetFor } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 import { Group, HintButton } from "./primitives";
 import { AddModelDialog } from "./llm/AddModelDialog";
 import type { ModelState } from "./llm/ModelPicker";
 import { ProfileEditor, type EditorFeedback } from "./llm/ProfileEditor";
 import {
+  isAccountChannel,
   newProfileId,
   requiresKey,
   ROUTING_TASKS,
@@ -475,7 +476,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                   <span className="min-w-0 truncate font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
                     {shown.model}
                   </span>
-                  {isWorkBuddy(shown) && (
+                  {isAccountChannel(shown) && (
                     <span className="ca-row-tag ml-0 flex-none" data-tone="warn">
                       {t("llmSettings.unofficial")}
                     </span>

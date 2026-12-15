@@ -1713,6 +1713,30 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：Qoder 还没登录（风险说明、勾了才给登录、地区和 PAT 两行），Trae 导入过（账号、登录态两行）。
+    name: "settings-qoder-trae",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-qoder", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      await page.locator("button[aria-expanded]", { hasText: "Qoder 积分（非官方）" }).click();
+      const pat = page.getByLabel("PAT", { exact: true });
+      await pat.waitFor();
+      await pat.scrollIntoViewIfNeeded();
+      await shot("qoder");
+      await page.locator("button[aria-expanded]", { hasText: "Trae 积分（非官方）" }).click();
+      const logout = page.getByRole("button", { name: "退出" });
+      await logout.waitFor();
+      await logout.scrollIntoViewIfNeeded();
+      await shot("trae");
+      await page.evaluate(() => localStorage.removeItem("__shot-qoder"));
+    },
+  },
+  {
     // 设置 → 大模型：一份一行的列表，点开在原地编辑（连接设置收着），「添加模型」是一格格的服务商。
     name: "settings-llm",
     devices: ALL,
