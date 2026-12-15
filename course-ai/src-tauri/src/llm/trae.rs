@@ -33,8 +33,8 @@ use sha2::{Sha256, Sha512};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 /// 预设里填的地址。只用来认出这份配置，真正的请求地址写死在 [`AGENT_HOST`]。
 pub const PRESET_BASE_URL: &str = "https://www.trae.cn";
@@ -55,6 +55,8 @@ const SESSION_SECRET: &str = "trae_session";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// 离过期不到五分钟就续期。
 const REFRESH_SKEW_SECS: i64 = 300;
+/// 续期失败后这么久之内不再试（每个请求都去撞一次只会更快被限流）。
+const REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
 const MODEL_FUNCTIONS: [&str; 7] = [
     "chat_v3",
     "solo_work_lite",
@@ -144,6 +146,15 @@ impl Session {
         self.expires_at > 0 && self.expires_at <= now
     }
 
+    /// 换上续期拿到的令牌。上游不轮换刷新令牌时会回一个空的：那就留着原来的。
+    fn apply(&mut self, fresh: Refreshed) {
+        self.access_token = fresh.access_token;
+        if let Some(token) = fresh.refresh_token.filter(|token| !token.trim().is_empty()) {
+            self.refresh_token = token;
+        }
+        self.expires_at = fresh.expires_at;
+    }
+
     /// Trae CN 现在只认 15 位纯数字的 `X-Device-Id` 和 64 位 hex 的 `X-Machine-Id`。
     /// 旧插件/旧登录态里的 16 位或 32 位 hex 会被上游当成非法设备形态，对话直接回 4011
     /// （模型目录、签到却正常，很容易误判成限流）。这里按 uid 稳定派生一对当前形态，
@@ -222,48 +233,80 @@ async fn save_session(db: &Db, session: &Session) -> AppResult<()> {
 }
 
 pub async fn logout(db: &Db) -> AppResult<()> {
+    let mut last_failure = REFRESH_STATE.lock().await;
+    *last_failure = None;
+    forget_models();
     crate::llm::keychain::delete_named_secret(db, SESSION_SECRET).await
+}
+
+/// 换了账号：存新的登录态，清掉旧账号续期失败的记录和模型目录。
+/// 和续期抢同一把锁：续期拿着导入前读出的旧会话，晚一步存回去会把刚导入的覆盖掉。
+async fn replace_session(db: &Db, session: &Session) -> AppResult<()> {
+    let mut last_failure = REFRESH_STATE.lock().await;
+    *last_failure = None;
+    forget_models();
+    save_session(db, session).await
 }
 
 pub async fn overview(db: &Db) -> AppResult<Option<AccountView>> {
     Ok(load_session(db).await?.map(|session| session.view()))
 }
 
+/// 上次续期失败的时刻和原因；锁同时把续期串起来：续期会轮换刷新令牌，
+/// 两个并发续期拿同一个刷新令牌去换，后到的那个会失败，或者把更旧的令牌存回去。
+static REFRESH_STATE: LazyLock<tokio::sync::Mutex<Option<(Instant, String)>>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(None));
+
 /// 给 `api_key_for` 用：返回发给对话接口的那份会话快照（JSON）；没登录是 None。
-///
-/// 这里顺手续期：快过期时用刷新令牌换一次新的，换不到就继续用旧的（旧的还能用）。
 pub async fn access_token(db: &Db) -> AppResult<Option<String>> {
+    match current_session(db).await? {
+        Some(session) => Ok(Some(serde_json::to_string(&session)?)),
+        None => Ok(None),
+    }
+}
+
+/// 读出登录态，快过期时顺手续期（一次只续一个，失败后一分钟内不再试）。
+/// 续不上而旧令牌还没过期就照用旧的；已经过期就报错让用户重新导入。
+async fn current_session(db: &Db) -> AppResult<Option<Session>> {
+    let mut last_failure = REFRESH_STATE.lock().await;
     let Some(mut session) = load_session(db).await? else {
         return Ok(None);
     };
     let now = Utc::now().timestamp();
-    if session.needs_refresh(now) {
-        match refresh(&session).await {
+    if !session.needs_refresh(now) {
+        return Ok(Some(session));
+    }
+    let failure = match last_failure.as_ref() {
+        Some((at, error)) if at.elapsed() < REFRESH_COOLDOWN => Some(error.clone()),
+        _ => match refresh(&session).await {
             Ok(fresh) => {
-                session.access_token = fresh.access_token;
-                if let Some(token) = fresh.refresh_token.filter(|token| !token.is_empty()) {
-                    session.refresh_token = token;
-                }
-                session.expires_at = fresh.expires_at;
+                session.apply(fresh);
                 save_session(db, &session).await?;
+                *last_failure = None;
+                None
             }
             Err(error) => {
-                if session.is_expired(now) {
-                    return Err(AppError::account(format!(
-                        "Trae 登录已过期，续期也失败了：请到「设置 → 大模型」重新导入 Trae 登录态。（{error}）"
-                    )));
-                }
+                let error = error.to_string();
                 tracing::warn!(%error, "Trae 令牌续期失败，先用旧的");
+                *last_failure = Some((Instant::now(), error.clone()));
+                Some(error)
             }
+        },
+    };
+    if let Some(error) = failure {
+        if session.is_expired(now) {
+            return Err(AppError::account(format!(
+                "Trae 登录已过期，续期也失败了：请到「设置 → 大模型」重新导入 Trae 登录态。（{error}）"
+            )));
         }
     }
-    Ok(Some(serde_json::to_string(&session)?))
+    Ok(Some(session))
 }
 
 /// 登录页展示用的账号（导入后调一次）。
 pub async fn import_json(db: &Db, credential: &str) -> AppResult<AccountView> {
     let session = parse_credential(credential)?;
-    save_session(db, &session).await?;
+    replace_session(db, &session).await?;
     Ok(session.view())
 }
 
@@ -280,7 +323,7 @@ pub async fn import_local(db: &Db) -> AppResult<Option<AccountView>> {
         }
         match import_local_file(&path, variant) {
             Ok(session) => {
-                save_session(db, &session).await?;
+                replace_session(db, &session).await?;
                 return Ok(Some(session.view()));
             }
             Err(error) => problems.push(error),
@@ -646,46 +689,119 @@ async fn refresh(session: &Session) -> AppResult<Refreshed> {
 
 // ---------- 模型目录 ----------
 
+/// 对话要用、模型列表里又没有的几项：原生模型名和输出上限。
 #[derive(Debug, Clone, Default)]
 struct ModelMeta {
     native_model: String,
-    desktop: bool,
     max_tokens: u64,
 }
 
-static MODEL_META: OnceLock<Mutex<HashMap<String, ModelMeta>>> = OnceLock::new();
-
-fn model_meta(model: &str) -> Option<ModelMeta> {
-    MODEL_META
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .ok()
-        .and_then(|meta| meta.get(model).cloned())
+/// 目录里每个模型的 [`ModelMeta`]，按「模型 + 桌面版 / 普通版」分开记：两种登录态各用各的。
+///
+/// 只在内存里。模型列表在磁盘上有缓存，重启后不一定会再拉目录，所以对话时缺了就补拉一次
+/// （[`meta_for`]）。
+#[derive(Default)]
+struct MetaCache {
+    models: HashMap<(String, bool), ModelMeta>,
+    /// 上次拉目录（成功或失败）的时刻：目录里本来就没有这个模型时，一阵子之内不再为它重拉。
+    fetched_at: Option<Instant>,
 }
 
-fn remember_model(model: &str, meta: ModelMeta) {
-    if let Ok(mut map) = MODEL_META.get_or_init(|| Mutex::new(HashMap::new())).lock() {
-        map.insert(model.to_string(), meta);
+static MODEL_META: LazyLock<Mutex<MetaCache>> = LazyLock::new(Default::default);
+/// 对话时补拉目录一次只拉一份：同时开始的几个请求等着用同一份结果。
+static CATALOG_FETCH: LazyLock<tokio::sync::Mutex<()>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(()));
+const CATALOG_RETRY: Duration = Duration::from_secs(600);
+
+/// 先找和登录态同一种（桌面版 / 普通版）的配置，没有再用另一种的。
+fn model_meta(model: &str, desktop: bool) -> Option<ModelMeta> {
+    let cache = MODEL_META.lock().ok()?;
+    cache
+        .models
+        .get(&(model.to_string(), desktop))
+        .or_else(|| cache.models.get(&(model.to_string(), !desktop)))
+        .cloned()
+}
+
+fn remember_catalog(models: HashMap<(String, bool), ModelMeta>) {
+    if let Ok(mut cache) = MODEL_META.lock() {
+        cache.models.extend(models);
+        cache.fetched_at = Some(Instant::now());
     }
+}
+
+/// 换了账号或退出：目录按账号的套餐来，旧的不能再用。
+fn forget_models() {
+    if let Ok(mut cache) = MODEL_META.lock() {
+        *cache = MetaCache::default();
+    }
+}
+
+/// 对话要用的模型信息。内存里没有（刚启动、模型列表走的磁盘缓存）就补拉一次目录；
+/// 拉不到也不挡对话：缺的几项不带，照样发。
+async fn meta_for(session: &Session, model: &str) -> ModelMeta {
+    let fallback = ModelMeta::default;
+    if let Some(meta) = model_meta(model, session.desktop) {
+        return meta;
+    }
+    let _fetching = CATALOG_FETCH.lock().await;
+    // 等锁的时候，别的请求可能已经拉好了。
+    if let Some(meta) = model_meta(model, session.desktop) {
+        return meta;
+    }
+    let recently = MODEL_META
+        .lock()
+        .ok()
+        .and_then(|cache| cache.fetched_at)
+        .is_some_and(|at| at.elapsed() < CATALOG_RETRY);
+    if recently {
+        return fallback();
+    }
+    match fetch_model_groups(session).await {
+        Ok(groups) => remember_catalog(catalog_meta(&groups)),
+        Err(error) => {
+            tracing::warn!(%error, "补拉 Trae 模型目录失败，这次不带原生模型名");
+            remember_catalog(HashMap::new());
+        }
+    }
+    model_meta(model, session.desktop).unwrap_or_else(fallback)
+}
+
+/// 目录里所有模型的 [`ModelMeta`]（不按套餐过滤：用户手填的模型名也要能查到）。
+/// 同一模型在几个分组里都有时，优先对话实际走的 [`FUNCTION`] 那组。
+fn catalog_meta(groups: &[Value]) -> HashMap<(String, bool), ModelMeta> {
+    let mut out: HashMap<(String, bool), ModelMeta> = HashMap::new();
+    for group in groups {
+        let desktop = group
+            .get("desktop")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let preferred = group.get("function").and_then(Value::as_str) == Some(FUNCTION);
+        let Some(configs) = group.get("config_info_list").and_then(Value::as_array) else {
+            continue;
+        };
+        for config in configs {
+            let Some((model, meta)) = parse_config(config) else {
+                continue;
+            };
+            let key = (model.id, desktop);
+            if preferred {
+                out.insert(key, meta);
+            } else {
+                out.entry(key).or_insert(meta);
+            }
+        }
+    }
+    out
 }
 
 pub async fn list_models(
     db: &Db,
     _profile: &crate::llm::profiles::LlmProfile,
 ) -> AppResult<Vec<ModelInfo>> {
-    let mut session = load_session(db).await?.ok_or_else(not_logged_in)?;
-    let now = Utc::now().timestamp();
-    if session.needs_refresh(now) {
-        if let Ok(fresh) = refresh(&session).await {
-            session.access_token = fresh.access_token;
-            if let Some(token) = fresh.refresh_token {
-                session.refresh_token = token;
-            }
-            session.expires_at = fresh.expires_at;
-            save_session(db, &session).await?;
-        }
-    }
+    let session = current_session(db).await?.ok_or_else(not_logged_in)?;
     let groups = fetch_model_groups(&session).await?;
+    remember_catalog(catalog_meta(&groups));
     // 国内账号的目录里会混着套餐不含的模型；先查一次当前套餐，把明确不适用的过滤掉。
     // 查不到（网络/接口变动）就不过滤，让用户自己选。
     let plan = if session.variant.to_ascii_lowercase().contains("intl") {
@@ -892,10 +1008,6 @@ fn parse_groups(groups: &[Value], plan: Option<i64>) -> Vec<ModelInfo> {
     let mut out: Vec<ModelInfo> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
     for group in groups {
-        let desktop = group
-            .get("desktop")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
         let Some(configs) = group.get("config_info_list").and_then(Value::as_array) else {
             continue;
         };
@@ -906,30 +1018,23 @@ fn parse_groups(groups: &[Value], plan: Option<i64>) -> Vec<ModelInfo> {
                     continue;
                 }
             }
-            let Some(model) = parse_config(config, desktop) else {
+            let Some((model, _)) = parse_config(config) else {
                 continue;
             };
-            let model_id = model.0.id.clone();
-            if let Some(index) = seen.get(&model_id).copied() {
-                let existing = &out[index];
-                if existing.display_name.is_none() && model.0.display_name.is_some() {
-                    out[index] = model.0;
-                }
-                // 桌面版和普通版会给出同一模型的两份配置：本机导入的桌面登录态优先桌面版。
-                if model.1.desktop && !model_meta(&model_id).is_some_and(|meta| meta.desktop) {
-                    remember_model(&model_id, model.1);
+            if let Some(index) = seen.get(&model.id).copied() {
+                if out[index].display_name.is_none() && model.display_name.is_some() {
+                    out[index] = model;
                 }
                 continue;
             }
-            remember_model(&model_id, model.1);
-            seen.insert(model_id, out.len());
-            out.push(model.0);
+            seen.insert(model.id.clone(), out.len());
+            out.push(model);
         }
     }
     out
 }
 
-fn parse_config(config: &Value, desktop: bool) -> Option<(ModelInfo, ModelMeta)> {
+fn parse_config(config: &Value) -> Option<(ModelInfo, ModelMeta)> {
     let id = config
         .get("config_name")
         .and_then(Value::as_str)
@@ -1028,7 +1133,6 @@ fn parse_config(config: &Value, desktop: bool) -> Option<(ModelInfo, ModelMeta)>
         },
         ModelMeta {
             native_model,
-            desktop,
             max_tokens,
         },
     ))
@@ -1083,16 +1187,13 @@ async fn stream(
                 .into(),
         ));
     }
-    let meta = model_meta(&req.model).unwrap_or_else(|| ModelMeta {
-        desktop: session.desktop,
-        ..Default::default()
-    });
+    let meta = meta_for(&session, &req.model).await;
     // llm_utils_chat 只认 solo_work_lite：模型目录里的 chat_v3 / solo_agent 等是客户端
     // 其他入口的分组，照抄过去会被路由到不同的限流队列（实测直接回 4011）。
     let body = chat_body(req, &meta, max_tokens);
     let mut request = client.post(format!("{AGENT_HOST}/api/agent/v3/llm_utils_chat"));
-    let desktop = meta.desktop || session.desktop;
-    for (key, value) in solo_headers(&session.access_token, &session, desktop, true) {
+    // 版本头跟着令牌的来历走：本机桌面客户端导入的才报桌面版，粘贴的凭据照普通版发。
+    for (key, value) in solo_headers(&session.access_token, &session, session.desktop, true) {
         request = request.header(key, value);
     }
     let response = request.json(&body).send().await.map_err(|error| {
@@ -1207,6 +1308,13 @@ fn solo_headers(
     desktop: bool,
     stream: bool,
 ) -> Vec<(String, String)> {
+    // 桌面版换掉这四个版本头，不是再追加一份：reqwest 的 header() 是追加，
+    // 同名的两个值一起发出去，服务端多半只认第一个。
+    let (app_version, ide_version, version_code) = if desktop {
+        (DESKTOP_VERSION, DESKTOP_VERSION, DESKTOP_VERSION_CODE)
+    } else {
+        ("default", IDE_VERSION, IDE_VERSION_CODE)
+    };
     let mut headers = vec![
         (
             reqwest::header::CONTENT_TYPE.as_str().into(),
@@ -1232,10 +1340,10 @@ fn solo_headers(
         ("X-Cloudide-Token".into(), token.into()),
         ("X-Ide-Token".into(), token.into()),
         ("X-App-Id".into(), APP_ID.into()),
-        ("X-App-Version".into(), "default".into()),
-        ("X-Ide-Version".into(), IDE_VERSION.into()),
-        ("X-Ide-Version-Code".into(), IDE_VERSION_CODE.into()),
-        ("X-App-Version-Code".into(), IDE_VERSION_CODE.into()),
+        ("X-App-Version".into(), app_version.into()),
+        ("X-Ide-Version".into(), ide_version.into()),
+        ("X-Ide-Version-Code".into(), version_code.into()),
+        ("X-App-Version-Code".into(), version_code.into()),
         ("X-Ide-Version-Type".into(), "stable".into()),
         ("X-Device-Type".into(), "windows".into()),
         ("X-OS-Version".into(), OS_VERSION.into()),
@@ -1250,15 +1358,6 @@ fn solo_headers(
     }
     if !session.device_id.trim().is_empty() {
         headers.push(("X-Device-Id".into(), session.device_id.clone()));
-    }
-    if desktop {
-        for prefix in ["X-App", "X-Ide"] {
-            headers.push((format!("{prefix}-Version"), DESKTOP_VERSION.into()));
-            headers.push((
-                format!("{prefix}-Version-Code"),
-                DESKTOP_VERSION_CODE.into(),
-            ));
-        }
     }
     headers
 }
@@ -1863,6 +1962,192 @@ mod tests {
     }
 
     #[test]
+    fn desktop_sessions_replace_the_version_headers_instead_of_doubling_them() {
+        let session = Session::default();
+        for (desktop, ide, code) in [
+            (false, IDE_VERSION, IDE_VERSION_CODE),
+            (true, DESKTOP_VERSION, DESKTOP_VERSION_CODE),
+        ] {
+            let headers = solo_headers("tok", &session, desktop, true);
+            let get = |name: &str| {
+                let values: Vec<_> = headers
+                    .iter()
+                    .filter(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone())
+                    .collect();
+                assert_eq!(values.len(), 1, "{name} 只发一个（desktop={desktop}）");
+                values[0].clone()
+            };
+            assert_eq!(get("X-Ide-Version"), ide);
+            assert_eq!(get("X-Ide-Version-Code"), code);
+            assert_eq!(get("X-App-Version-Code"), code);
+            get("X-App-Version");
+        }
+    }
+
+    #[test]
+    fn catalog_meta_keeps_desktop_and_plain_configs_apart() {
+        let config = |native: &str| {
+            json!({
+                "config_name": "glm-5.2",
+                "display_config": {"display_name": "GLM-5.2"},
+                "model_detail_list": [{"model_name": native, "max_tokens": 8192}],
+            })
+        };
+        let groups = vec![
+            json!({"function": "chat_v3", "desktop": false, "config_info_list": [config("chat__dev")]}),
+            json!({"function": FUNCTION, "desktop": false, "config_info_list": [config("lite__dev")]}),
+            json!({"function": "chat_v3", "desktop": true, "config_info_list": [config("desk__dev")]}),
+        ];
+        let meta = catalog_meta(&groups);
+        // 对话走 solo_work_lite：同一模型在几个分组里都有时用那一组的。
+        assert_eq!(
+            meta[&("glm-5.2".to_string(), false)].native_model,
+            "lite__dev"
+        );
+        // 桌面版那份单独记，不盖掉普通版的。
+        assert_eq!(
+            meta[&("glm-5.2".to_string(), true)].native_model,
+            "desk__dev"
+        );
+        assert_eq!(meta[&("glm-5.2".to_string(), true)].max_tokens, 8192);
+    }
+
+    #[test]
+    fn an_empty_rotated_refresh_token_keeps_the_old_one() {
+        let mut session = Session {
+            access_token: "at-1".into(),
+            refresh_token: "rt-1".into(),
+            ..Session::default()
+        };
+        session.apply(Refreshed {
+            access_token: "at-2".into(),
+            refresh_token: Some(String::new()),
+            expires_at: 42,
+        });
+        assert_eq!(session.access_token, "at-2");
+        assert_eq!(session.refresh_token, "rt-1");
+        assert_eq!(session.expires_at, 42);
+        session.apply(Refreshed {
+            access_token: "at-3".into(),
+            refresh_token: Some("rt-2".into()),
+            expires_at: 43,
+        });
+        assert_eq!(session.refresh_token, "rt-2");
+    }
+
+    /// 假的 ExchangeToken：每次应答前停 150 毫秒，让并发的请求真的叠在一起；记下被调了几次。
+    async fn exchange_server(
+        status: u16,
+        body: &'static str,
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let counter = counter.clone();
+                tokio::spawn(async move {
+                    let mut raw = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    loop {
+                        let n = socket.read(&mut buf).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        raw.extend_from_slice(&buf[..n]);
+                        let text = String::from_utf8_lossy(&raw).to_string();
+                        if let Some((head, rest)) = text.split_once("\r\n\r\n") {
+                            let length = head
+                                .lines()
+                                .filter_map(|line| line.split_once(':'))
+                                .find(|(key, _)| key.eq_ignore_ascii_case("content-length"))
+                                .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                                .unwrap_or(0);
+                            if rest.len() >= length {
+                                break;
+                            }
+                        }
+                    }
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    let response = format!(
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(response.as_bytes()).await;
+                });
+            }
+        });
+        (format!("http://{addr}"), hits)
+    }
+
+    #[tokio::test]
+    async fn renewals_run_one_at_a_time_and_back_off_after_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let now = Utc::now().timestamp();
+
+        // 续期接口拒绝、旧令牌也过期了：报错让用户重新导入；一分钟内不再去撞。
+        let (bad, bad_hits) = exchange_server(401, r#"{"code":401}"#).await;
+        replace_session(
+            &db,
+            &Session {
+                access_token: "at-1".into(),
+                refresh_token: "rt-1".into(),
+                expires_at: now - 10,
+                api_host: bad,
+                ..Session::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(current_session(&db).await.is_err());
+        assert!(current_session(&db).await.is_err());
+        assert_eq!(bad_hits.load(Ordering::SeqCst), 1, "失败后冷却，不再请求");
+
+        // 换了登录态就不再冷却。快过期时三个请求同时来：只续一次，都拿到新令牌，
+        // 存下的是轮换后的刷新令牌。
+        let (good, good_hits) = exchange_server(
+            200,
+            r#"{"Result":{"Token":"at-2","RefreshToken":"rt-2","TokenExpireDuration":3600}}"#,
+        )
+        .await;
+        replace_session(
+            &db,
+            &Session {
+                access_token: "at-1".into(),
+                refresh_token: "rt-1".into(),
+                expires_at: now + 60,
+                api_host: good,
+                ..Session::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (a, b, c) = tokio::join!(
+            current_session(&db),
+            current_session(&db),
+            current_session(&db)
+        );
+        for session in [a, b, c] {
+            assert_eq!(session.unwrap().unwrap().access_token, "at-2");
+        }
+        assert_eq!(good_hits.load(Ordering::SeqCst), 1, "并发的请求只续一次");
+        let stored = load_session(&db).await.unwrap().unwrap();
+        assert_eq!(stored.refresh_token, "rt-2");
+
+        logout(&db).await.unwrap();
+        assert!(load_session(&db).await.unwrap().is_none());
+    }
+
+    #[test]
     fn parses_trae_model_config() {
         let config = json!({
             "config_name": "glm-5.2",
@@ -1874,7 +2159,7 @@ mod tests {
             "multimodal": true,
             "reasoning_effort_config": {"support_thinking": true}
         });
-        let (model, meta) = parse_config(&config, true).unwrap();
+        let (model, meta) = parse_config(&config).unwrap();
         assert_eq!(model.id, "glm-5.2");
         assert_eq!(model.display_name.as_deref(), Some("GLM-5.2"));
         assert_eq!(model.context_window, Some(128000));
@@ -1882,6 +2167,5 @@ mod tests {
         assert!(model.capabilities.vision);
         assert!(model.capabilities.reasoning);
         assert_eq!(meta.native_model, "glm-5.2__dev");
-        assert!(meta.desktop);
     }
 }
