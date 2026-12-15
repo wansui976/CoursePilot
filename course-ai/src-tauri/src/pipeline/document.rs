@@ -61,7 +61,11 @@ pub fn page_label(ms: i64) -> Option<String> {
 
 /// 认模型写的页码引用：`p.12`、`[p.12]`、`P12`、`第12页`。认出来给那一页的起点。
 pub fn parse_page_ref(text: &str) -> Option<i64> {
-    let text = text.trim().trim_start_matches('[').trim_end_matches(']').trim();
+    let text = text
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim();
     let digits = if let Some(rest) = text.strip_prefix(['p', 'P']) {
         rest.trim_start_matches('.').trim()
     } else {
@@ -95,12 +99,7 @@ impl DocumentKind {
     }
 
     pub fn from_path(path: &std::path::Path) -> Option<DocumentKind> {
-        match path
-            .extension()?
-            .to_str()?
-            .to_ascii_lowercase()
-            .as_str()
-        {
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "pdf" => Some(DocumentKind::Pdf),
             "docx" => Some(DocumentKind::Docx),
             _ => None,
@@ -357,7 +356,11 @@ impl DocumentDraft {
                     })
                 })
                 .collect();
-            chars += page.blocks.iter().map(|b| b.text.chars().count()).sum::<usize>();
+            chars += page
+                .blocks
+                .iter()
+                .map(|b| b.text.chars().count())
+                .sum::<usize>();
         }
         if chars > MAX_CHARS {
             return Err(AppError::Other(format!(
@@ -367,7 +370,9 @@ impl DocumentDraft {
         }
         if chars == 0 {
             return Err(AppError::Other(match self.kind {
-                DocumentKind::Pdf => "这份 PDF 里没有读到文字：多半是扫描件（每页是一张图），暂时认不出字".into(),
+                DocumentKind::Pdf => {
+                    "这份 PDF 里没有读到文字：多半是扫描件（每页是一张图），暂时认不出字".into()
+                }
                 DocumentKind::Docx => "这份 Word 文档里没有读到文字".into(),
             }));
         }
@@ -409,9 +414,7 @@ pub fn validate_sections(
         return Err(AppError::Other("没有选要导入的章节".into()));
     }
     if sections.len() > MAX_SECTIONS {
-        return Err(AppError::Other(format!(
-            "一次最多拆成 {MAX_SECTIONS} 讲"
-        )));
+        return Err(AppError::Other(format!("一次最多拆成 {MAX_SECTIONS} 讲")));
     }
     let (first, last) = (draft.first_page(), draft.last_page());
     let mut out = Vec::with_capacity(sections.len());
@@ -428,7 +431,10 @@ pub fn validate_sections(
         if !draft.has_text_in(section.first_page, section.last_page) {
             continue;
         }
-        let title: String = normalize_block_text(&section.title).chars().take(120).collect();
+        let title: String = normalize_block_text(&section.title)
+            .chars()
+            .take(120)
+            .collect();
         let title = if title.is_empty() {
             format!("p.{}–p.{}", section.first_page, section.last_page)
         } else {
@@ -531,13 +537,12 @@ pub fn heading_chapters(
             heading_of(text).map(|(level, title)| (index, level, title))
         })
         .collect();
-    let Some(level) = (1..=6u8).find(|level| {
-        headings.iter().filter(|(_, l, _)| l == level).count() >= 2
-    }) else {
+    let Some(level) =
+        (1..=6u8).find(|level| headings.iter().filter(|(_, l, _)| l == level).count() >= 2)
+    else {
         return Vec::new();
     };
-    let chosen: Vec<&(usize, u8, &str)> =
-        headings.iter().filter(|(_, l, _)| *l == level).collect();
+    let chosen: Vec<&(usize, u8, &str)> = headings.iter().filter(|(_, l, _)| *l == level).collect();
     let lecture_start = segments.first().map(|(start, _, _)| *start).unwrap_or(0);
     let mut chapters: Vec<crate::pipeline::ai::ChapterDraft> = Vec::with_capacity(chosen.len());
     for (position, (index, _, title)) in chosen.iter().enumerate() {
@@ -606,12 +611,14 @@ pub fn parse_page_chapters(
     Ok(starts
         .into_iter()
         .enumerate()
-        .map(|(index, (start_ms, chapter))| crate::pipeline::ai::ChapterDraft {
-            title: chapter.title,
-            summary: chapter.summary,
-            start_ms,
-            end_ms: next_starts.get(index).copied().unwrap_or(end_ms),
-        })
+        .map(
+            |(index, (start_ms, chapter))| crate::pipeline::ai::ChapterDraft {
+                title: chapter.title,
+                summary: chapter.summary,
+                start_ms,
+                end_ms: next_starts.get(index).copied().unwrap_or(end_ms),
+            },
+        )
         .collect())
 }
 
@@ -619,14 +626,18 @@ pub fn parse_page_chapters(
 /// 页码不在这一讲里、或者照视频的格式填了个毫秒数的，只去掉出处，题目留着。
 /// 整体解析不了就原样交回，让后面的校验去报错、重问。
 pub fn quiz_refs_to_ms(content: &str, reference: &DocumentRef) -> String {
-    let Ok(mut value) = crate::pipeline::ai::parse_lenient_json::<serde_json::Value>(content) else {
+    let Ok(mut value) = crate::pipeline::ai::parse_lenient_json::<serde_json::Value>(content)
+    else {
         return content.to_string();
     };
     let in_range = |page: u64| {
         page >= u64::from(reference.first_page) && page <= u64::from(reference.last_page)
     };
     if let Some(items) = value.as_array_mut() {
-        for item in items.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+        for item in items
+            .iter_mut()
+            .filter_map(serde_json::Value::as_object_mut)
+        {
             let page = item
                 .remove("ref_page")
                 .and_then(|page| page.as_u64().or_else(|| page.as_str()?.trim().parse().ok()));
@@ -660,7 +671,9 @@ fn first_sentence(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     for c in text.chars() {
         out.push(c);
-        if matches!(c, '。' | '！' | '？' | '；' | '.' | '!' | '?' | ';') && out.chars().count() >= 6 {
+        if matches!(c, '。' | '！' | '？' | '；' | '.' | '!' | '?' | ';')
+            && out.chars().count() >= 6
+        {
             break;
         }
         if out.chars().count() >= max_chars {
@@ -702,11 +715,15 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> AppResult<DocumentDraft
             .take()
             .and_then(|id| relations.get(&id).cloned());
     }
-    let title = [core_title, parsed.title_text.clone(), fallback_title.to_string()]
-        .into_iter()
-        .map(|title| normalize_block_text(&title))
-        .find(|title| !title.is_empty())
-        .unwrap_or_else(|| "教材".into());
+    let title = [
+        core_title,
+        parsed.title_text.clone(),
+        fallback_title.to_string(),
+    ]
+    .into_iter()
+    .map(|title| normalize_block_text(&title))
+    .find(|title| !title.is_empty())
+    .unwrap_or_else(|| "教材".into());
     let (pages, estimated) = paginate_docx(parsed.paragraphs, parsed.rendered_breaks);
     let outline = pages
         .iter()
@@ -1068,7 +1085,9 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
             Ok(Event::Eof) => break,
             Ok(event) => event,
             Err(error) => {
-                return Err(AppError::Other(format!("文档内容读不懂（XML 损坏）：{error}")));
+                return Err(AppError::Other(format!(
+                    "文档内容读不懂（XML 损坏）：{error}"
+                )));
             }
         };
         match event {
@@ -1109,7 +1128,9 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                     b"extent" if figure_depth > 0 => {
                         if let Some(open) = figure.as_mut().filter(|open| open.width == 0) {
                             let read = |key: &[u8]| {
-                                attr_value(e, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)
+                                attr_value(e, key)
+                                    .and_then(|v| v.parse::<i64>().ok())
+                                    .unwrap_or(0)
                             };
                             open.width = read(b"cx");
                             open.height = read(b"cy");
@@ -1124,7 +1145,9 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                         }
                     }
                     b"shape" if figure_depth > 0 => {
-                        if let (Some(open), Some(style)) = (figure.as_mut(), attr_value(e, b"style")) {
+                        if let (Some(open), Some(style)) =
+                            (figure.as_mut(), attr_value(e, b"style"))
+                        {
                             if open.width == 0 {
                                 open.width = vml_length_emu(&style, "width");
                                 open.height = vml_length_emu(&style, "height");
@@ -1133,7 +1156,8 @@ fn parse_document_xml(xml: &str, styles: &Styles) -> AppResult<ParsedDocx> {
                     }
                     b"blip" | b"imagedata" if figure_depth > 0 => {
                         if let Some(open) = figure.as_mut().filter(|open| open.relation.is_none()) {
-                            open.relation = attr_value(e, b"embed").or_else(|| attr_value(e, b"id"));
+                            open.relation =
+                                attr_value(e, b"embed").or_else(|| attr_value(e, b"id"));
                             if open.alt.trim().is_empty() {
                                 open.alt = attr_value(e, b"title").unwrap_or_default();
                             }
@@ -1521,11 +1545,23 @@ pub(crate) mod tests {
 
     #[test]
     fn line_joining_respects_cjk_and_hyphenation() {
-        assert_eq!(normalize_block_text("函数的极限\n是微积分的基础"), "函数的极限是微积分的基础");
-        assert_eq!(normalize_block_text("The limit of a\nfunction is"), "The limit of a function is");
-        assert_eq!(normalize_block_text("differen-\ntiable map"), "differentiable map");
+        assert_eq!(
+            normalize_block_text("函数的极限\n是微积分的基础"),
+            "函数的极限是微积分的基础"
+        );
+        assert_eq!(
+            normalize_block_text("The limit of a\nfunction is"),
+            "The limit of a function is"
+        );
+        assert_eq!(
+            normalize_block_text("differen-\ntiable map"),
+            "differentiable map"
+        );
         assert_eq!(normalize_block_text("  a \t b  \n\n c "), "a b c");
-        assert_eq!(normalize_block_text("设 f(x)\n在 x0 处连续"), "设 f(x)在 x0 处连续");
+        assert_eq!(
+            normalize_block_text("设 f(x)\n在 x0 处连续"),
+            "设 f(x)在 x0 处连续"
+        );
     }
 
     /// 一张 DrawingML 图（inline）：关系 id、替代文字、显示尺寸（EMU）。
@@ -1549,7 +1585,12 @@ pub(crate) mod tests {
             drawing("rId6", "", 200_000, 200_000),
             drawing("rId7", "外链图", 3_000_000, 2_000_000),
         );
-        let bytes = docx_with_files(&body, None, None, &[("word/_rels/document.xml.rels", RELS.as_bytes())]);
+        let bytes = docx_with_files(
+            &body,
+            None,
+            None,
+            &[("word/_rels/document.xml.rels", RELS.as_bytes())],
+        );
         let draft = parse_docx(&bytes, "讲义").unwrap();
         let blocks: Vec<(&str, Option<&str>)> = draft.pages[0]
             .blocks
@@ -1581,7 +1622,11 @@ pub(crate) mod tests {
 <w:p><m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>k=0</m:t></m:r></m:sub><m:sup><m:r><m:t>∞</m:t></m:r></m:sup><m:e><m:r><m:t>P</m:t></m:r><m:d><m:e><m:r><m:t>X=k</m:t></m:r></m:e></m:d></m:e></m:nary><m:r><m:t>=1</m:t></m:r></m:oMath></m:oMathPara></w:p>
 "#;
         let draft = parse_docx(&docx(body, None, None), "讲义").unwrap();
-        let texts: Vec<&str> = draft.pages[0].blocks.iter().map(|b| b.text.as_str()).collect();
+        let texts: Vec<&str> = draft.pages[0]
+            .blocks
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect();
         assert_eq!(
             texts,
             vec![
@@ -1608,7 +1653,10 @@ pub(crate) mod tests {
         .concat();
         let draft = parse_docx(&docx(&body, Some(CN_STYLES), None), "文件名").unwrap();
         assert_eq!(draft.kind, DocumentKind::Docx);
-        assert_eq!(draft.title, "高等数学讲义", "没有文档属性标题时用 Title 样式那一段");
+        assert_eq!(
+            draft.title, "高等数学讲义",
+            "没有文档属性标题时用 Title 样式那一段"
+        );
         assert!(draft.estimated_pages);
         let blocks: Vec<(Option<u8>, &str)> = draft.pages[0]
             .blocks
@@ -1633,9 +1681,21 @@ pub(crate) mod tests {
         assert_eq!(
             draft.outline,
             vec![
-                OutlineEntry { title: "第一章 函数与极限".into(), level: 1, page: 1 },
-                OutlineEntry { title: "第一节 映射与函数".into(), level: 2, page: 1 },
-                OutlineEntry { title: "第二章 导数".into(), level: 1, page: 1 },
+                OutlineEntry {
+                    title: "第一章 函数与极限".into(),
+                    level: 1,
+                    page: 1
+                },
+                OutlineEntry {
+                    title: "第一节 映射与函数".into(),
+                    level: 2,
+                    page: 1
+                },
+                OutlineEntry {
+                    title: "第二章 导数".into(),
+                    level: 1,
+                    page: 1
+                },
             ]
         );
     }
@@ -1700,9 +1760,13 @@ pub(crate) mod tests {
 
     #[test]
     fn not_a_docx_and_empty_documents_say_so() {
-        let error = parse_docx(b"\xD0\xCF\x11\xE0 old doc", "f").unwrap_err().to_string();
+        let error = parse_docx(b"\xD0\xCF\x11\xE0 old doc", "f")
+            .unwrap_err()
+            .to_string();
         assert!(error.contains(".docx"), "{error}");
-        let error = parse_docx(&docx("<w:p/>", None, None), "f").unwrap_err().to_string();
+        let error = parse_docx(&docx("<w:p/>", None, None), "f")
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("没有读到文字"), "{error}");
     }
 
@@ -1711,29 +1775,60 @@ pub(crate) mod tests {
             kind: DocumentKind::Pdf,
             title: "书".into(),
             pages: vec![
-                DraftPage { number: 1, blocks: vec![] },
+                DraftPage {
+                    number: 1,
+                    blocks: vec![],
+                },
                 DraftPage {
                     number: 2,
                     blocks: vec![
-                        DraftBlock { text: "第一章 极限".into(), heading: Some(1), figure: None },
-                        DraftBlock { text: "数列的极限。定义如下".into(), heading: None, figure: None },
+                        DraftBlock {
+                            text: "第一章 极限".into(),
+                            heading: Some(1),
+                            figure: None,
+                        },
+                        DraftBlock {
+                            text: "数列的极限。定义如下".into(),
+                            heading: None,
+                            figure: None,
+                        },
                     ],
                 },
                 DraftPage {
                     number: 3,
-                    blocks: vec![DraftBlock { text: "收敛数列有界。".into(), heading: None, figure: None }],
+                    blocks: vec![DraftBlock {
+                        text: "收敛数列有界。".into(),
+                        heading: None,
+                        figure: None,
+                    }],
                 },
                 DraftPage {
                     number: 4,
                     blocks: vec![
-                        DraftBlock { text: "第二章 导数".into(), heading: Some(1), figure: None },
-                        DraftBlock { text: "导数刻画变化率。".into(), heading: None, figure: None },
+                        DraftBlock {
+                            text: "第二章 导数".into(),
+                            heading: Some(1),
+                            figure: None,
+                        },
+                        DraftBlock {
+                            text: "导数刻画变化率。".into(),
+                            heading: None,
+                            figure: None,
+                        },
                     ],
                 },
             ],
             outline: vec![
-                OutlineEntry { title: "第一章 极限".into(), level: 1, page: 2 },
-                OutlineEntry { title: "第九章 不存在".into(), level: 1, page: 40 },
+                OutlineEntry {
+                    title: "第一章 极限".into(),
+                    level: 1,
+                    page: 2,
+                },
+                OutlineEntry {
+                    title: "第九章 不存在".into(),
+                    level: 1,
+                    page: 40,
+                },
             ],
             estimated_pages: false,
         }
@@ -1760,22 +1855,46 @@ pub(crate) mod tests {
         let plans = validate_sections(
             &draft,
             &[
-                SectionPlan { title: "封面".into(), first_page: 1, last_page: 1 },
-                SectionPlan { title: "  第一章 极限 ".into(), first_page: 2, last_page: 3 },
-                SectionPlan { title: "".into(), first_page: 4, last_page: 4 },
+                SectionPlan {
+                    title: "封面".into(),
+                    first_page: 1,
+                    last_page: 1,
+                },
+                SectionPlan {
+                    title: "  第一章 极限 ".into(),
+                    first_page: 2,
+                    last_page: 3,
+                },
+                SectionPlan {
+                    title: "".into(),
+                    first_page: 4,
+                    last_page: 4,
+                },
             ],
         )
         .unwrap();
         assert_eq!(
             plans,
             vec![
-                SectionPlan { title: "第一章 极限".into(), first_page: 2, last_page: 3 },
-                SectionPlan { title: "p.4–p.4".into(), first_page: 4, last_page: 4 },
+                SectionPlan {
+                    title: "第一章 极限".into(),
+                    first_page: 2,
+                    last_page: 3
+                },
+                SectionPlan {
+                    title: "p.4–p.4".into(),
+                    first_page: 4,
+                    last_page: 4
+                },
             ]
         );
         assert!(validate_sections(
             &draft,
-            &[SectionPlan { title: "x".into(), first_page: 3, last_page: 9 }]
+            &[SectionPlan {
+                title: "x".into(),
+                first_page: 3,
+                last_page: 9
+            }]
         )
         .is_err());
     }
@@ -1824,7 +1943,13 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(
             refs,
-            vec![Some(page_start_ms(12)), Some(page_start_ms(13)), None, None, None]
+            vec![
+                Some(page_start_ms(12)),
+                Some(page_start_ms(13)),
+                None,
+                None,
+                None
+            ]
         );
         assert_eq!(quiz_refs_to_ms("不是 JSON", &reference(1, 2)), "不是 JSON");
     }
@@ -1867,7 +1992,11 @@ pub(crate) mod tests {
     #[test]
     fn chapters_come_from_the_coarsest_repeated_heading_level() {
         let seg = |page: u32, offset: i64, text: &str| {
-            (page_start_ms(page) + offset, page_start_ms(page) + offset + 1, text.to_string())
+            (
+                page_start_ms(page) + offset,
+                page_start_ms(page) + offset + 1,
+                text.to_string(),
+            )
         };
         let segments = vec![
             seg(5, 0, "# 第三章 积分"),
@@ -1887,7 +2016,12 @@ pub(crate) mod tests {
         assert_eq!(
             summary,
             vec![
-                ("第一节 不定积分", "原函数的概念很重要。", page_start_ms(5), page_start_ms(7)),
+                (
+                    "第一节 不定积分",
+                    "原函数的概念很重要。",
+                    page_start_ms(5),
+                    page_start_ms(7)
+                ),
                 ("第二节 定积分", "黎曼和的极限。", page_start_ms(7), end),
             ],
             "只有一个一级标题（这一讲本身）时按二级分；第一章从这一讲开头算"

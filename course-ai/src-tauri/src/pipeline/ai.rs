@@ -1333,7 +1333,10 @@ pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResu
     let ask_budget = artifact_budget.min(ASK_PREFIX_MAX_CHARS);
     let is_document = is_document_context(&full);
     if full.chars().count() <= ask_budget {
-        return Ok(Some(crate::llm::prompts::cacheable_context_for(&full, is_document)));
+        return Ok(Some(crate::llm::prompts::cacheable_context_for(
+            &full,
+            is_document,
+        )));
     }
     // 提要按「讲稿指纹 + 模型 + 产物预算」缓存：换了模型、或字幕改过，都取不到，退回检索。
     let fingerprint = context_fingerprint(&full);
@@ -1498,7 +1501,8 @@ pub async fn generate_chapters(
             .await?
             .ok_or_else(|| AppError::NotFound(format!("no transcript for {video_id}")))?;
         complete_parsed(provider, &req, |content| {
-            let parsed = crate::pipeline::document::parse_page_chapters(content, &reference, end_ms)?;
+            let parsed =
+                crate::pipeline::document::parse_page_chapters(content, &reference, end_ms)?;
             validate_chapter_drafts(&parsed, Some(end_ms))
         })
         .await?
@@ -1522,7 +1526,10 @@ pub async fn generate_chapters(
 
 /// 教材讲次按自己的小标题存章节；不是教材、或小标题不够分时返回 None（调用方再问模型）。
 pub async fn store_document_heading_chapters(db: &Db, video_id: &str) -> AppResult<Option<usize>> {
-    if crate::pipeline::document::document_of(db, video_id).await?.is_none() {
+    if crate::pipeline::document::document_of(db, video_id)
+        .await?
+        .is_none()
+    {
         return Ok(None);
     }
     let Some(end_ms) = crate::pipeline::document::document_end_ms(db, video_id).await? else {
@@ -1639,7 +1646,11 @@ pub async fn generate_mindmap(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "mindmap").await?;
-    let req = input.adapt(crate::llm::prompts::mindmap_request(model, transcript, custom.as_deref()));
+    let req = input.adapt(crate::llm::prompts::mindmap_request(
+        model,
+        transcript,
+        custom.as_deref(),
+    ));
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
     let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
@@ -1669,7 +1680,11 @@ pub async fn generate_summary(
     let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
     let transcript = &input.context;
     let custom = load_prompt_override(db, "summary").await?;
-    let req = input.adapt(crate::llm::prompts::summary_request(model, transcript, custom.as_deref()));
+    let req = input.adapt(crate::llm::prompts::summary_request(
+        model,
+        transcript,
+        custom.as_deref(),
+    ));
     report(progress, AT_REQUEST, "正在请求模型写摘要");
     let md = complete_markdown(provider, &req, "摘要").await?;
     report(progress, AT_STORE, "写入摘要");

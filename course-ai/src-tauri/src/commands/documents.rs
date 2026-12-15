@@ -7,9 +7,7 @@ use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
-use crate::pipeline::document::{
-    self, DocumentDraft, DocumentKind, DocumentRef, SectionPlan,
-};
+use crate::pipeline::document::{self, DocumentDraft, DocumentKind, DocumentRef, SectionPlan};
 use crate::pipeline::document_images;
 use base64::Engine as _;
 use chrono::Utc;
@@ -46,7 +44,10 @@ async fn read_limited(path: &Path) -> AppResult<Vec<u8>> {
         .await
         .map_err(|_| AppError::NotFound(format!("找不到文件：{}", path.display())))?;
     if !meta.is_file() {
-        return Err(AppError::NotFound(format!("找不到文件：{}", path.display())));
+        return Err(AppError::NotFound(format!(
+            "找不到文件：{}",
+            path.display()
+        )));
     }
     if meta.len() > MAX_DOCUMENT_BYTES {
         return Err(AppError::Other(format!(
@@ -120,13 +121,12 @@ pub async fn cmd_save_document_cover(
     if bytes.len() > MAX_COVER_BYTES || !bytes.starts_with(&[0xFF, 0xD8]) {
         return Err(AppError::Other("封面图不是 JPEG，或者太大".into()));
     }
-    let data_dir: String = sqlx::query_scalar(
-        "SELECT data_dir FROM videos WHERE id=? AND deleted_at IS NULL",
-    )
-    .bind(&video_id)
-    .fetch_optional(&state.db.pool)
-    .await?
-    .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let data_dir: String =
+        sqlx::query_scalar("SELECT data_dir FROM videos WHERE id=? AND deleted_at IS NULL")
+            .bind(&video_id)
+            .fetch_optional(&state.db.pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
     let dir = PathBuf::from(&data_dir);
     tokio::fs::create_dir_all(&dir).await?;
     tokio::fs::write(dir.join("cover.jpg"), &bytes).await?;
@@ -151,7 +151,8 @@ pub async fn cmd_import_document(
     let data_root = crate::commands::videos::DataRoots::load(&app, &state.db)
         .await?
         .for_video(&path);
-    let imported = import_document(&state.db, &course_id, &path, draft, &sections, data_root).await?;
+    let imported =
+        import_document(&state.db, &course_id, &path, draft, &sections, data_root).await?;
     let fresh: Vec<String> = imported
         .iter()
         .filter(|item| item.created)
@@ -164,7 +165,8 @@ pub async fn cmd_import_document(
     }
     // 和导入视频同一个开关：「导入后立刻处理」开着就马上排进流水线（受同时处理数限制）。
     // 前端还要先存公式、插图页的图时（defer_processing）由它存完再调 cmd_process_document_imports。
-    if !defer_processing.unwrap_or(false) && crate::downloads::auto_process_imports(&state.db).await {
+    if !defer_processing.unwrap_or(false) && crate::downloads::auto_process_imports(&state.db).await
+    {
         crate::downloads::spawn_batch_processing(app.clone(), fresh);
     }
     Ok(imported.into_iter().map(|item| item.video).collect())
@@ -241,12 +243,17 @@ pub async fn import_document(
     data_root: Option<PathBuf>,
 ) -> AppResult<Vec<ImportedLecture>> {
     if !path.is_file() {
-        return Err(AppError::NotFound(format!("找不到文件：{}", path.display())));
+        return Err(AppError::NotFound(format!(
+            "找不到文件：{}",
+            path.display()
+        )));
     }
     let kind = DocumentKind::from_path(path)
         .ok_or_else(|| AppError::Other("只能导入 PDF 或 .docx 文件".into()))?;
     if kind != draft.kind {
-        return Err(AppError::Other("文件类型和解析结果对不上，请重新选择文件".into()));
+        return Err(AppError::Other(
+            "文件类型和解析结果对不上，请重新选择文件".into(),
+        ));
     }
     let draft = draft.sanitized()?;
     let plans = document::validate_sections(&draft, sections)?;
@@ -403,7 +410,8 @@ pub async fn mark_document_stages(db: &Db, video_id: &str) -> AppResult<Vec<jobs
         .ok_or_else(|| AppError::Other("这一讲不是教材".into()))?;
     let jobs_list = jobs::ensure_jobs(db, video_id).await?;
     // 存了公式、插图的图：「看图」占 slides_ocr 那一步，没做完的重新排上；没有图就不需要。
-    let has_images = !document_images::list_images(&lecture_data_dir(db, video_id).await?).is_empty();
+    let has_images =
+        !document_images::list_images(&lecture_data_dir(db, video_id).await?).is_empty();
     for job in &jobs_list {
         if job.stage == IMAGE_STAGE && has_images {
             if !matches!(job.status.as_str(), "done" | "pending") {
@@ -464,13 +472,27 @@ mod tests {
             title: "高等数学".into(),
             pages: vec![
                 page(1, &[(None, "高等数学 第七版")]),
-                page(2, &[(Some(1), "第一章 函数与极限"), (None, "映射是集合之间的对应。")]),
+                page(
+                    2,
+                    &[
+                        (Some(1), "第一章 函数与极限"),
+                        (None, "映射是集合之间的对应。"),
+                    ],
+                ),
                 page(3, &[(None, "数列极限的 ε-N 定义。")]),
                 page(4, &[(Some(1), "第二章 导数"), (None, "导数是变化率。")]),
             ],
             outline: vec![
-                OutlineEntry { title: "第一章 函数与极限".into(), level: 1, page: 2 },
-                OutlineEntry { title: "第二章 导数".into(), level: 1, page: 4 },
+                OutlineEntry {
+                    title: "第一章 函数与极限".into(),
+                    level: 1,
+                    page: 2,
+                },
+                OutlineEntry {
+                    title: "第二章 导数".into(),
+                    level: 1,
+                    page: 4,
+                },
             ],
             estimated_pages: false,
         }
@@ -478,7 +500,9 @@ mod tests {
 
     async fn setup() -> (Db, String, PathBuf, tempfile::TempDir) {
         let dir = tempdir().unwrap();
-        let db = Db::connect_and_migrate(&dir.path().join("t.db")).await.unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
         let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
             .await
             .unwrap();
@@ -489,8 +513,16 @@ mod tests {
 
     fn sections() -> Vec<SectionPlan> {
         vec![
-            SectionPlan { title: "第一章 函数与极限".into(), first_page: 2, last_page: 3 },
-            SectionPlan { title: "第二章 导数".into(), first_page: 4, last_page: 4 },
+            SectionPlan {
+                title: "第一章 函数与极限".into(),
+                first_page: 2,
+                last_page: 3,
+            },
+            SectionPlan {
+                title: "第二章 导数".into(),
+                first_page: 4,
+                last_page: 4,
+            },
         ]
     }
 
@@ -525,7 +557,14 @@ mod tests {
         .await
         .unwrap();
         let texts: Vec<&str> = rows.iter().map(|(_, text)| text.as_str()).collect();
-        assert_eq!(texts, vec!["# 第一章 函数与极限", "映射是集合之间的对应。", "数列极限的 ε-N 定义。"]);
+        assert_eq!(
+            texts,
+            vec![
+                "# 第一章 函数与极限",
+                "映射是集合之间的对应。",
+                "数列极限的 ε-N 定义。"
+            ]
+        );
         assert_eq!(document::page_of_ms(rows[2].0), Some(3));
         assert_eq!(
             document::document_end_ms(&db, &first.id).await.unwrap(),
@@ -545,7 +584,10 @@ mod tests {
         assert_eq!(again.len(), 1);
         assert!(!again[0].created);
         assert_eq!(again[0].video.id, first[0].video.id);
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos").fetch_one(&db.pool).await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         assert_eq!(count, 2);
     }
 
@@ -554,11 +596,24 @@ mod tests {
         let (db, course_id, pdf, dir) = setup().await;
         let docx = dir.path().join("讲义.docx");
         std::fs::write(&docx, b"PK").unwrap();
-        assert!(import_document(&db, &course_id, &docx, draft(), &sections(), None).await.is_err());
+        assert!(
+            import_document(&db, &course_id, &docx, draft(), &sections(), None)
+                .await
+                .is_err()
+        );
         let mut bad = sections();
-        bad.push(SectionPlan { title: "越界".into(), first_page: 4, last_page: 9 });
-        assert!(import_document(&db, &course_id, &pdf, draft(), &bad, None).await.is_err());
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos").fetch_one(&db.pool).await.unwrap();
+        bad.push(SectionPlan {
+            title: "越界".into(),
+            first_page: 4,
+            last_page: 9,
+        });
+        assert!(import_document(&db, &course_id, &pdf, draft(), &bad, None)
+            .await
+            .is_err());
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         assert_eq!(count, 0, "校验不过就一讲也不建");
     }
 
@@ -568,7 +623,9 @@ mod tests {
         let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
-        let jobs_list = mark_document_stages(&db, &imported[0].video.id).await.unwrap();
+        let jobs_list = mark_document_stages(&db, &imported[0].video.id)
+            .await
+            .unwrap();
         let status = |stage: &str| {
             jobs_list
                 .iter()
@@ -582,14 +639,20 @@ mod tests {
         assert_eq!(status("asr"), "done");
         assert_eq!(status("notes"), "pending");
         let asr = jobs_list.iter().find(|job| job.stage == "asr").unwrap();
-        assert!(asr.message.as_deref().unwrap().contains("PDF 教材第 2–3 页"));
+        assert!(asr
+            .message
+            .as_deref()
+            .unwrap()
+            .contains("PDF 教材第 2–3 页"));
 
         sqlx::query("DELETE FROM transcripts WHERE video_id=?")
             .bind(&imported[1].video.id)
             .execute(&db.pool)
             .await
             .unwrap();
-        assert!(mark_document_stages(&db, &imported[1].video.id).await.is_err());
+        assert!(mark_document_stages(&db, &imported[1].video.id)
+            .await
+            .is_err());
     }
 
     #[tokio::test]
@@ -607,16 +670,28 @@ mod tests {
                 .unwrap()
         };
         // 导入时还没存图：「不需要」。
-        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "canceled");
+        assert_eq!(
+            stage(&mark_document_stages(&db, &video.id).await.unwrap()),
+            "canceled"
+        );
         // 前端存了第 2 页的整页图之后再处理：重新排上。
         document_images::write_page_image(Path::new(&video.data_dir), 2, &[0xFF, 0xD8, 0xFF])
             .unwrap();
-        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "pending");
+        assert_eq!(
+            stage(&mark_document_stages(&db, &video.id).await.unwrap()),
+            "pending"
+        );
         // 看完了就别再动它。
         let jobs_list = jobs::list_for_video(&db, &video.id).await.unwrap();
-        let job = jobs_list.iter().find(|job| job.stage == IMAGE_STAGE).unwrap();
+        let job = jobs_list
+            .iter()
+            .find(|job| job.stage == IMAGE_STAGE)
+            .unwrap();
         jobs::finish(&db, &job.id).await.unwrap();
-        assert_eq!(stage(&mark_document_stages(&db, &video.id).await.unwrap()), "done");
+        assert_eq!(
+            stage(&mark_document_stages(&db, &video.id).await.unwrap()),
+            "done"
+        );
     }
 
     #[tokio::test]
@@ -629,12 +704,13 @@ mod tests {
         let data_dir = Path::new(&video.data_dir);
         document_images::write_page_image(data_dir, 3, &[0xFF, 0xD8, 0xFF]).unwrap();
         let texts = |db: Db, id: String| async move {
-            let rows: Vec<String> =
-                sqlx::query_scalar("SELECT text FROM transcripts WHERE video_id=? ORDER BY segment_idx")
-                    .bind(&id)
-                    .fetch_all(&db.pool)
-                    .await
-                    .unwrap();
+            let rows: Vec<String> = sqlx::query_scalar(
+                "SELECT text FROM transcripts WHERE video_id=? ORDER BY segment_idx",
+            )
+            .bind(&id)
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
             rows
         };
 
@@ -645,7 +721,13 @@ mod tests {
             calls: Default::default(),
         };
         let outcome = document_images::read_lecture_images(
-            &db, &video.id, data_dir, "第一章", &failing, "m", |_, _| {},
+            &db,
+            &video.id,
+            data_dir,
+            "第一章",
+            &failing,
+            "m",
+            |_, _| {},
         )
         .await
         .unwrap();
@@ -653,14 +735,24 @@ mod tests {
         assert!(outcome.stopped.is_some());
         assert_eq!(
             texts(db.clone(), video.id.clone()).await,
-            vec!["# 第一章 函数与极限", "映射是集合之间的对应。", "数列极限的 ε-N 定义。"]
+            vec![
+                "# 第一章 函数与极限",
+                "映射是集合之间的对应。",
+                "数列极限的 ε-N 定义。"
+            ]
         );
 
         let reader = crate::llm::Provider::Mock {
             canned: "数列极限的 $\\varepsilon$-$N$ 定义：\n$$\\lim_{n\\to\\infty}x_n=a$$\n【图】数轴上的点列逐渐靠近 $a$。".into(),
         };
         let outcome = document_images::read_lecture_images(
-            &db, &video.id, data_dir, "第一章", &reader, "m", |_, _| {},
+            &db,
+            &video.id,
+            data_dir,
+            "第一章",
+            &reader,
+            "m",
+            |_, _| {},
         )
         .await
         .unwrap();
@@ -676,7 +768,13 @@ mod tests {
 
         // 再跑一遍：用存下的结果，不再请求（Failing 会报错），文稿不变。
         let outcome = document_images::read_lecture_images(
-            &db, &video.id, data_dir, "第一章", &failing, "m", |_, _| {},
+            &db,
+            &video.id,
+            data_dir,
+            "第一章",
+            &failing,
+            "m",
+            |_, _| {},
         )
         .await
         .unwrap();
@@ -687,7 +785,9 @@ mod tests {
     #[tokio::test]
     async fn word_figures_are_extracted_into_each_lecture() {
         let dir = tempdir().unwrap();
-        let db = Db::connect_and_migrate(&dir.path().join("t.db")).await.unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
         let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
             .await
             .unwrap();
@@ -705,15 +805,26 @@ mod tests {
             &body,
             None,
             None,
-            &[("word/_rels/document.xml.rels", RELS.as_bytes()), ("word/media/image1.png", &png)],
+            &[
+                ("word/_rels/document.xml.rels", RELS.as_bytes()),
+                ("word/media/image1.png", &png),
+            ],
         );
         let path = dir.path().join("讲义.docx");
         std::fs::write(&path, &bytes).unwrap();
         let parsed = document::parse_docx(&bytes, "讲义").unwrap();
         assert_eq!(parsed.pages.len(), 2);
         let plans = vec![
-            SectionPlan { title: "一".into(), first_page: 1, last_page: 1 },
-            SectionPlan { title: "二".into(), first_page: 2, last_page: 2 },
+            SectionPlan {
+                title: "一".into(),
+                first_page: 1,
+                last_page: 1,
+            },
+            SectionPlan {
+                title: "二".into(),
+                first_page: 2,
+                last_page: 2,
+            },
         ];
         let imported = import_document(&db, &course.id, &path, parsed, &plans, None)
             .await
@@ -724,7 +835,9 @@ mod tests {
                 document_images::list_images(dir),
                 vec![document_images::ImageKey::Figure(page, 1)]
             );
-            assert!(document_images::ImageKey::Figure(page, 1).image_path(dir).is_file());
+            assert!(document_images::ImageKey::Figure(page, 1)
+                .image_path(dir)
+                .is_file());
         }
     }
 }

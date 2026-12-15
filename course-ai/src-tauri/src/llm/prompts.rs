@@ -23,7 +23,8 @@ pub fn lecture_cacheable_context(transcript: &str) -> String {
     format!("{VIDEO_CONTEXT_HEADER}{transcript}")
 }
 
-const VIDEO_CONTEXT_HEADER: &str = "以下是课程视频的完整内容（每行格式 [mm:ss] 文本）。标了 (板书) 的行是课件页上\
+const VIDEO_CONTEXT_HEADER: &str =
+    "以下是课程视频的完整内容（每行格式 [mm:ss] 文本）。标了 (板书) 的行是课件页上\
      认出来的文字，其余是老师讲的话。定义、公式、术语的写法以板书为准，\
      理解、举例与推导以讲稿为准；板书文字可能有识别错漏，明显不通就以讲稿为准：\n";
 
@@ -55,7 +56,10 @@ const DOCUMENT_WORDING: &[(&str, &str)] = &[
         "ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）",
         "ref_page（依据所在那一行行首 [p.页码] 里的页码，整数，照抄，不要编造）",
     ),
-    ("ref_ms 指向讲这条原理的那一行", "ref_page 指向讲这条原理的那一页"),
+    (
+        "ref_ms 指向讲这条原理的那一行",
+        "ref_page 指向讲这条原理的那一页",
+    ),
     ("ref_ms", "ref_page"),
     ("[mm:ss]", "[p.页码]"),
     ("课程视频", "教材"),
@@ -71,7 +75,8 @@ const DOCUMENT_WORDING: &[(&str, &str)] = &[
 ];
 
 /// 附在教材任务说明末尾：设置里自己改过的提示词可能还写着「视频」「[mm:ss]」，靠这句兜住。
-const DOCUMENT_NOTE: &str = "\n\n（注意：上面的材料是一份文字教材，不是视频。凡是要求写 [mm:ss] 时间的地方，\
+const DOCUMENT_NOTE: &str =
+    "\n\n（注意：上面的材料是一份文字教材，不是视频。凡是要求写 [mm:ss] 时间的地方，\
      一律改写成和行首一样的 [p.页码]；JSON 里要填 ref_ms 的，改填 ref_page（页码整数）。）";
 
 fn document_wording(text: &str) -> String {
@@ -761,7 +766,8 @@ mod tests {
             assert!(context.ends_with(transcript));
             let user = &adapted.messages.last().unwrap().content;
             let instructions = user.split("（注意：").next().unwrap();
-            for leftover in ["[mm:ss]", "视频", "讲稿", "字幕", "老师", "ref_ms", "毫秒"] {
+            for leftover in ["[mm:ss]", "视频", "讲稿", "字幕", "老师", "ref_ms", "毫秒"]
+            {
                 assert!(
                     !instructions.contains(leftover),
                     "{} 的任务说明里还有「{leftover}」：{instructions}",
@@ -777,12 +783,19 @@ mod tests {
     fn document_quiz_asks_for_the_source_page() {
         let adapted = for_document(quiz_request("m", "[p.1] 正文\n", "recall", "", None));
         let user = &adapted.messages[0].content;
-        assert!(user.contains("ref_page（依据所在那一行行首 [p.页码] 里的页码"), "{user}");
+        assert!(
+            user.contains("ref_page（依据所在那一行行首 [p.页码] 里的页码"),
+            "{user}"
+        );
     }
 
     #[test]
     fn custom_prompts_get_the_document_note() {
-        let adapted = for_document(notes_request("m", "[p.1] 正文\n", Some("每条后面写 [mm:ss]")));
+        let adapted = for_document(notes_request(
+            "m",
+            "[p.1] 正文\n",
+            Some("每条后面写 [mm:ss]"),
+        ));
         let user = &adapted.messages[0].content;
         assert!(user.starts_with("每条后面写 [p.页码]"));
         assert!(user.contains("一律改写成和行首一样的 [p.页码]"));
@@ -795,7 +808,10 @@ mod tests {
             request.cacheable_context.as_deref(),
             Some(cacheable_context_for("[00:05] 讲稿\n", false).as_str())
         );
-        assert!(request.cacheable_context.unwrap().starts_with("以下是课程视频的完整内容"));
+        assert!(request
+            .cacheable_context
+            .unwrap()
+            .starts_with("以下是课程视频的完整内容"));
     }
 
     #[test]

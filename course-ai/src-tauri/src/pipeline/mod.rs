@@ -18,7 +18,6 @@ pub mod crop_detect;
 pub mod deepseek_ocr;
 pub mod document;
 pub mod document_images;
-pub mod omml;
 pub mod download;
 pub mod explain;
 pub mod feynman;
@@ -33,6 +32,7 @@ pub mod math_verifier;
 pub mod media_kind;
 pub mod model_store;
 pub mod ocr;
+pub mod omml;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod paddle_ocr;
 pub mod playable;
@@ -2072,7 +2072,10 @@ async fn run_document(
         Err(_) => jobs::list_for_video(db, video_id).await?,
     };
     for job in refreshed.iter().filter(|job| {
-        !matches!(job.stage.as_str(), "chapters" | "summary" | "notes" | "quiz" | "mindmap")
+        !matches!(
+            job.stage.as_str(),
+            "chapters" | "summary" | "notes" | "quiz" | "mindmap"
+        )
     }) {
         emit_update(
             app,
@@ -2118,7 +2121,15 @@ async fn run_document_images(
     }
     let skip = |msg: String| async move {
         let _ = jobs::cancel(db, &job.id, &msg).await;
-        emit_stage(app, video_id, &job.id, IMAGE_STAGE, "canceled", 0.0, Some(&msg));
+        emit_stage(
+            app,
+            video_id,
+            &job.id,
+            IMAGE_STAGE,
+            "canceled",
+            0.0,
+            Some(&msg),
+        );
     };
     let lecture: Option<(String, String)> =
         sqlx::query_as("SELECT title, data_dir FROM videos WHERE id=?")
