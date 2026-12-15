@@ -1,0 +1,290 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { Button } from "@/ui/button";
+import { Select } from "@/ui/select";
+import { Switch } from "@/ui/switch";
+import { FIELD } from "@/features/settings/primitives";
+import { isWorkBuddy } from "@/lib/llmPresets";
+import type { LlmProfile, ProviderKind } from "@/lib/types";
+import { WorkBuddyAccount } from "../WorkBuddyAccount";
+import { EditorRow } from "./EditorRow";
+import { ModelPicker, type ModelState } from "./ModelPicker";
+import { isDeepSeekOfficial, requiresKey } from "./profiles";
+
+const PROTOCOLS: ProviderKind[] = ["openai", "anthropic", "gemini", "ollama", "azure_openai"];
+
+export interface EditorFeedback {
+  text: string;
+  error: boolean;
+}
+
+/**
+ * 列表里展开的那份配置：名称、Key、模型、深度思考四行，地址和协议这类选了预设就不用碰的
+ * 收进「连接设置」。底下是删除 / 测试 / 保存，就在改的地方旁边。
+ */
+export function ProfileEditor({
+  id,
+  draft,
+  isNew,
+  apiKey,
+  hasKey,
+  modelState,
+  connectionOpen,
+  saving,
+  testing,
+  dirty,
+  feedback,
+  onConnectionOpenChange,
+  onChange,
+  onKeyChange,
+  onLoadModels,
+  onTest,
+  onSave,
+  onDelete,
+}: {
+  id: string;
+  draft: LlmProfile;
+  isNew: boolean;
+  apiKey: string;
+  hasKey: boolean;
+  modelState: ModelState | undefined;
+  connectionOpen: boolean;
+  saving: boolean;
+  testing: boolean;
+  dirty: boolean;
+  feedback: EditorFeedback | null;
+  onConnectionOpenChange: (open: boolean) => void;
+  onChange: (patch: Partial<LlmProfile>) => void;
+  onKeyChange: (key: string) => void;
+  onLoadModels: (refresh: boolean) => void;
+  onTest: () => void;
+  onSave: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  const [showKey, setShowKey] = useState(false);
+  const needsKey = requiresKey(draft);
+  const workbuddy = isWorkBuddy(draft);
+  const field = (name: string) => `llm-${name}-${draft.id}`;
+
+  return (
+    <div id={id} className="divide-y divide-[var(--border-faint)]">
+      <EditorRow label={t("llmSettings.name")} htmlFor={field("name")} wide>
+        <input
+          id={field("name")}
+          className={FIELD}
+          value={draft.name}
+          onChange={(event) => onChange({ name: event.target.value })}
+        />
+      </EditorRow>
+
+      {/* WorkBuddy 的地址和协议是定死的，不填 Key：这里换成风险说明和登录。 */}
+      {workbuddy && <WorkBuddyAccount />}
+
+      {needsKey && (
+        <EditorRow label={t("llmSettings.apiKey")} htmlFor={field("key")} wide>
+          <div className="relative">
+            <input
+              id={field("key")}
+              type={showKey ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              className={`${FIELD} pr-10`}
+              value={apiKey}
+              placeholder={hasKey ? "••••••••" : undefined}
+              onChange={(event) => onKeyChange(event.target.value)}
+            />
+            <button
+              type="button"
+              aria-label={showKey ? t("llmSettings.hideKey") : t("llmSettings.showKey")}
+              onClick={() => setShowKey((shown) => !shown)}
+              className="ca-touch-44 absolute right-1 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+            >
+              {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </EditorRow>
+      )}
+
+      <EditorRow label={t("llmSettings.model")} htmlFor={field("model")} wide>
+        <ModelPicker
+          id={field("model")}
+          label={t("llmSettings.model")}
+          value={draft.model}
+          onChange={(model) => onChange({ model })}
+          state={modelState}
+          onLoad={onLoadModels}
+        />
+      </EditorRow>
+
+      {/* 只有 DeepSeek 官方认关思考的参数，别家发过去会整个请求报错，后端也只对它发。 */}
+      {draft.kind === "openai" && isDeepSeekOfficial(draft.base_url) && (
+        <EditorRow label={t("llmSettings.thinking")} hint={t("llmSettings.thinkingHint")}>
+          <Switch
+            aria-label={t("llmSettings.thinking")}
+            checked={Boolean(draft.thinking)}
+            onCheckedChange={(next) => onChange({ thinking: next ? true : null })}
+          />
+        </EditorRow>
+      )}
+
+      <div>
+        <button
+          type="button"
+          aria-expanded={connectionOpen}
+          onClick={() => onConnectionOpenChange(!connectionOpen)}
+          className="flex min-h-[44px] w-full items-center gap-1.5 px-4 text-left text-sm text-[var(--text-muted)] transition hover:text-[var(--text-strong)] sm:pl-11"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className={`-ml-0.5 h-3.5 w-3.5 flex-none transition-transform ${connectionOpen ? "rotate-90" : ""}`}
+          />
+          {t("llmSettings.connection")}
+        </button>
+        {connectionOpen && (
+          <div className="divide-y divide-[var(--border-faint)] border-t border-[var(--border-faint)]">
+            {!workbuddy && (
+              <>
+                <EditorRow label={t("llmSettings.protocol")} htmlFor={field("kind")} wide>
+                  <Select
+                    id={field("kind")}
+                    value={draft.kind}
+                    onChange={(event) => onChange({ kind: event.target.value as ProviderKind })}
+                  >
+                    {PROTOCOLS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {t(`llmSettings.protocols.${kind}`)}
+                      </option>
+                    ))}
+                  </Select>
+                </EditorRow>
+                <EditorRow
+                  label={t("llmSettings.baseUrl")}
+                  htmlFor={field("url")}
+                  hint={
+                    draft.kind === "azure_openai"
+                      ? t("llmSettings.baseUrlHintAzure")
+                      : draft.kind === "ollama"
+                        ? t("llmSettings.baseUrlHintOllama")
+                        : t("llmSettings.baseUrlHint")
+                  }
+                  wide
+                >
+                  <input
+                    id={field("url")}
+                    className={FIELD}
+                    spellCheck={false}
+                    value={draft.base_url}
+                    onChange={(event) => onChange({ base_url: event.target.value })}
+                  />
+                </EditorRow>
+              </>
+            )}
+            {draft.kind === "azure_openai" && (
+              <>
+                <EditorRow label={t("llmSettings.apiVersion")} htmlFor={field("version")} wide>
+                  <input
+                    id={field("version")}
+                    className={FIELD}
+                    value={draft.api_version ?? ""}
+                    placeholder="2024-10-21"
+                    onChange={(event) => onChange({ api_version: event.target.value || null })}
+                  />
+                </EditorRow>
+                <EditorRow label={t("llmSettings.deployment")} htmlFor={field("deployment")} wide>
+                  <input
+                    id={field("deployment")}
+                    className={FIELD}
+                    value={draft.deployment ?? ""}
+                    placeholder={draft.model}
+                    onChange={(event) => onChange({ deployment: event.target.value || null })}
+                  />
+                </EditorRow>
+              </>
+            )}
+            <EditorRow
+              label={t("llmSettings.maxOutput")}
+              hint={t("llmSettings.maxOutputHint")}
+              htmlFor={field("max")}
+            >
+              <input
+                id={field("max")}
+                type="number"
+                min={1}
+                inputMode="numeric"
+                className={`${FIELD.replace("w-full", "w-28")} text-right tabular-nums`}
+                value={draft.max_output_tokens ?? ""}
+                placeholder={t("llmSettings.maxOutputPlaceholder")}
+                onChange={(event) =>
+                  onChange({
+                    max_output_tokens: event.target.value
+                      ? Math.max(1, Math.floor(Number(event.target.value)))
+                      : null,
+                  })
+                }
+              />
+            </EditorRow>
+            {!workbuddy && (
+              <EditorRow
+                label={t("llmSettings.modelsPath")}
+                hint={t("llmSettings.modelsPathHint")}
+                htmlFor={field("models-path")}
+                wide
+              >
+                <input
+                  id={field("models-path")}
+                  className={FIELD}
+                  spellCheck={false}
+                  value={draft.models_path ?? ""}
+                  placeholder="models"
+                  onChange={(event) => onChange({ models_path: event.target.value || null })}
+                />
+              </EditorRow>
+            )}
+            {draft.kind !== "ollama" && !workbuddy && (
+              <EditorRow label={t("llmSettings.noKeyRequired")}>
+                <Switch
+                  aria-label={t("llmSettings.noKeyRequired")}
+                  checked={!needsKey}
+                  onCheckedChange={(next) => onChange({ key_required: next ? false : true })}
+                />
+              </EditorRow>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 sm:pl-9">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-[var(--text-muted)] hover:text-[var(--status-err)]"
+          disabled={saving}
+          onClick={onDelete}
+        >
+          {isNew ? t("llmSettings.cancel") : t("llmSettings.delete")}
+        </Button>
+        {feedback && (
+          <span
+            role={feedback.error ? "alert" : "status"}
+            className={`min-w-0 flex-1 basis-40 break-words text-xs leading-relaxed ${
+              feedback.error ? "text-[var(--status-err)]" : "text-[var(--status-ok)]"
+            }`}
+          >
+            {feedback.text}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="ghost" disabled={testing || saving} onClick={onTest}>
+            {testing && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+            {t("llmSettings.test")}
+          </Button>
+          <Button size="sm" variant="primary" disabled={saving || (!dirty && !isNew)} onClick={onSave}>
+            {saving ? t("llmSettings.saving") : t("llmSettings.save")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -17,27 +17,35 @@ export { Select } from "@/ui/select";
 export function Group({
   header,
   hint,
+  aside,
   footnote,
   children,
 }: {
   header?: string;
   hint?: ReactNode;
+  /** 标题那行最右边的小控件（比如「30 天」这种范围选择）。 */
+  aside?: ReactNode;
   footnote?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="mb-7">
+    <div className="mb-8">
       {header && (
-        <div className="mb-2 flex items-center gap-1 px-4">
-          <h3 className="ca-t-sm font-semibold text-[var(--text-muted)]">{header}</h3>
+        // 衬线小节标题后一道发丝线拉到边：和课程知识页、学习面板同一种写法。
+        <div className="mb-2.5 flex min-h-[28px] items-center gap-2 px-1">
+          <h3 className="font-[family-name:var(--font-display)] ca-t-md font-semibold text-[var(--text-strong)]">
+            {header}
+          </h3>
           {hint && <HintButton label={header} hint={hint} />}
+          <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-[var(--border-subtle)]" />
+          {aside}
         </div>
       )}
-      <div className="divide-y divide-[var(--border-faint)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+      <div className="divide-y divide-[var(--border-faint)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
         {children}
       </div>
       {footnote && (
-        <p className="mt-2 px-4 text-xs leading-relaxed text-[var(--text-muted)]">{footnote}</p>
+        <p className="mt-2 px-1 text-xs leading-relaxed text-[var(--text-muted)]">{footnote}</p>
       )}
     </div>
   );

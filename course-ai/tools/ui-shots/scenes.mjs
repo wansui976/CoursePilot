@@ -362,12 +362,15 @@ export const scenes = [
     },
   },
   {
-    // 设置 → 大模型 → 接入其他 AI 工具（MCP）：打开开关，看两段可复制的配置。
+    // 设置 → AI 助手 → 接入其他 AI 工具（MCP）：打开开关，看两段可复制的配置。
     name: "settings-mcp",
     devices: ["desktop"],
     run: async ({ page, shot }) => {
       await nav(page, "设置", "设置");
-      await page.getByRole("button", { name: /大模型/ }).first().click();
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "AI 助手", exact: true })
+        .click();
       const toggle = page.getByRole("switch", { name: "允许本机的 AI 工具读取课程资料" });
       await toggle.scrollIntoViewIfNeeded();
       await toggle.click();
@@ -1466,7 +1469,10 @@ export const scenes = [
       // 先收起助手，别挡住设置页。
       await page.getByRole("button", { name: "切换 AI 助手" }).click();
       await nav(page, "设置", "设置");
-      await page.getByRole("button", { name: "大模型" }).first().click();
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "AI 助手", exact: true })
+        .click();
       await page.getByRole("heading", { name: "助手技能" }).scrollIntoViewIfNeeded();
       await page.getByRole("button", { name: "修改技能「费曼」" }).click();
       await shot("settings");
@@ -1665,7 +1671,12 @@ export const scenes = [
       // 设置页按自身宽度决定形态：宽时左侧分类导航常驻；窄时是「分类列表 → 下钻」，
       // 看完一个分类要先返回列表才点得到下一个。手机竖屏只拍列表。
       if (!(await sidebarShell(page))) return;
-      for (const [label, suffix] of [["语音识别", "asr"], ["大模型", "llm"], ["存储", "storage"]]) {
+      for (const [label, suffix] of [
+        ["语音识别", "asr"],
+        ["大模型", "llm"],
+        ["AI 助手", "assistant"],
+        ["存储", "storage"],
+      ]) {
         const category = page.getByRole("button", { name: label }).first();
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
@@ -1676,8 +1687,8 @@ export const scenes = [
     },
   },
   {
-    // 设置 → 大模型：WorkBuddy 积分（非官方）。风险说明在登录前面，登录后写积分和签到；
-    // 「用量与花费」的余额里按积分写、不配货币。
+    // 设置 → 大模型：WorkBuddy 积分（非官方）。列表那一行挂「非官方」小签；展开后已登录时是账号、
+    // 积分、签到三行（风险说明只在登录前写）；「用量」的余额里按积分写、不配货币。
     name: "settings-workbuddy",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1687,16 +1698,46 @@ export const scenes = [
         .getByRole("navigation", { name: "设置分类" })
         .getByRole("button", { name: "大模型", exact: true })
         .click();
-      const risk = page.getByText("非官方接入，有风险");
-      await risk.waitFor();
-      await risk.scrollIntoViewIfNeeded();
+      const row = page.locator("button[aria-expanded]", { hasText: "WorkBuddy 积分（非官方）" });
+      await row.click();
+      const logout = page.getByRole("button", { name: "退出登录" });
+      await logout.waitFor();
+      await logout.scrollIntoViewIfNeeded();
       await shot();
-      const balance = page.getByText("WorkBuddy 积分", { exact: true });
+      const balance = page.getByText("WorkBuddy", { exact: true });
       if (await balance.count()) {
         await balance.first().scrollIntoViewIfNeeded();
         await shot("balance");
       }
       await page.evaluate(() => localStorage.removeItem("__shot-workbuddy"));
+    },
+  },
+  {
+    // 设置 → 大模型：一份一行的列表，点开在原地编辑（连接设置收着），「添加模型」是一格格的服务商。
+    name: "settings-llm",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const row = page.getByRole("button", { name: /deepseek-flash/ });
+      await row.waitFor();
+      await shot();
+      await row.click();
+      await page.getByRole("button", { name: "连接设置" }).waitFor();
+      await shot("edit");
+      await page.getByRole("button", { name: "连接设置" }).click();
+      await page.getByRole("textbox", { name: "Base URL" }).scrollIntoViewIfNeeded();
+      await shot("connection");
+      await row.click();
+      await page.getByRole("button", { name: "添加模型" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(300);
+      await shot("add");
+      await page.getByRole("dialog").getByLabel("搜索").fill("https://llm.example.com/v1");
+      await shot("add-url");
     },
   },
   {
@@ -1788,12 +1829,15 @@ export const scenes = [
     },
   },
   {
-    // 助手记忆：设置 → 大模型 → 助手记忆，两条记忆（助手提议的、自己写的），再改其中一条。
+    // 助手记忆：设置 → AI 助手 → 助手记忆，两条记忆（助手提议的、自己写的），再改其中一条。
     name: "settings-memory",
     devices: ALL,
     run: async ({ page, shot }) => {
       await nav(page, "设置", "设置");
-      await page.getByRole("button", { name: "大模型" }).first().click();
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "AI 助手", exact: true })
+        .click();
       const heading = page.getByRole("heading", { name: "助手记忆" });
       await heading.waitFor();
       await heading.scrollIntoViewIfNeeded();

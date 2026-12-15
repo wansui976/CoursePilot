@@ -9,9 +9,8 @@ import { McpGroup } from "./McpGroup";
 import { AiUsageSection } from "./AiUsageSection";
 import { AutoGenerateSection } from "./AutoGenerateSection";
 import { useContainerWidth } from "@/lib/useContainerWidth";
-import { CATEGORY_META, SETTINGS_CATEGORIES, type SettingsCategory } from "./categories";
+import { CATEGORY_META, SETTINGS_CATEGORIES, SETTINGS_SECTIONS, type SettingsCategory } from "./categories";
 import { isMobile } from "@/lib/platform";
-import { Group, StackRow } from "./primitives";
 import { useSettingsForm } from "./useSettingsForm";
 import { AboutSection } from "./sections/AboutSection";
 import { SemanticSection } from "./sections/SemanticSection";
@@ -82,6 +81,14 @@ export function SettingsPanel({
   const categories = useMemo(
     () => SETTINGS_CATEGORIES.filter((key) => key !== "obsidian" || !isMobile()),
     [],
+  );
+  const sections = useMemo(
+    () =>
+      SETTINGS_SECTIONS.map((section) => ({
+        ...section,
+        categories: section.categories.filter((key) => categories.includes(key)),
+      })).filter((section) => section.categories.length > 0),
+    [categories],
   );
   const activeCategory =
     routeCategory && categories.includes(routeCategory) ? routeCategory : categories[0];
@@ -178,24 +185,35 @@ export function SettingsPanel({
             aria-label={t("settings.category")}
             className="flex w-52 flex-none flex-col gap-0.5 overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--surface-sidebar)] p-3"
           >
-            {categories.map((key) => {
-              const meta = CATEGORY_META[key];
-              const active = key === activeCategory;
-              return (
-                <button
-                  key={key}
-                  onClick={() => requestSettingsExit({ kind: "category", category: key })}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex w-full items-center rounded-md px-2.5 py-1.5 text-left ca-t-sm transition ${
-                    active
-                      ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
-                      : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]"
-                  }`}
-                >
-                  {t(meta.i18nKey)}
-                </button>
-              );
-            })}
+            {sections.map((section, index) => (
+              <div key={section.labelKey ?? index} className={index > 0 ? "mt-3" : undefined}>
+                {section.labelKey ? (
+                  <p className="px-2.5 pb-1 ca-t-xs text-[var(--text-faint)]">{t(section.labelKey)}</p>
+                ) : (
+                  index > 0 && <div aria-hidden="true" className="mx-2.5 mb-2 border-t border-[var(--border-faint)]" />
+                )}
+                <div className="flex flex-col gap-0.5">
+                  {section.categories.map((key) => {
+                    const meta = CATEGORY_META[key];
+                    const active = key === activeCategory;
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => requestSettingsExit({ kind: "category", category: key })}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex w-full items-center rounded-md px-2.5 py-1.5 text-left ca-t-sm transition ${
+                          active
+                            ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
+                            : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]"
+                        }`}
+                      >
+                        {t(meta.i18nKey)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
         )}
 
@@ -204,22 +222,29 @@ export function SettingsPanel({
             aria-label={t("settings.category")}
             className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
           >
-            <div className="mx-auto max-w-2xl divide-y divide-[var(--border-faint)] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-              {categories.map((key) => {
-                const meta = CATEGORY_META[key];
-                return (
-                  <button
-                    key={key}
-                    onClick={() => requestSettingsExit({ kind: "category", category: key })}
-                    className="flex min-h-[52px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)] active:bg-[var(--surface-card-active)]"
-                  >
-                    <span className="flex-1 ca-t-md text-[var(--text-strong)]">
-                      {t(meta.i18nKey)}
-                    </span>
-                    <ChevronRight className="h-4 w-4 flex-none text-[var(--text-faint)]" />
-                  </button>
-                );
-              })}
+            <div className="mx-auto max-w-2xl space-y-5">
+              {sections.map((section, index) => (
+                <section key={section.labelKey ?? index} aria-label={section.labelKey ? t(section.labelKey) : undefined}>
+                  {section.labelKey && (
+                    <h3 className="mb-1.5 px-1 ca-t-xs text-[var(--text-faint)]">{t(section.labelKey)}</h3>
+                  )}
+                  <div className="divide-y divide-[var(--border-faint)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+                    {section.categories.map((key) => {
+                      const meta = CATEGORY_META[key];
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => requestSettingsExit({ kind: "category", category: key })}
+                          className="flex min-h-[52px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[var(--surface-card-hover)] active:bg-[var(--surface-card-active)]"
+                        >
+                          <span className="flex-1 ca-t-md text-[var(--text-strong)]">{t(meta.i18nKey)}</span>
+                          <ChevronRight className="h-4 w-4 flex-none text-[var(--text-faint)]" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           </nav>
         ) : (
@@ -256,21 +281,20 @@ export function SettingsPanel({
               {activeCategory === "network" && <NetworkSection />}
               {activeCategory === "asr" && <AsrSection form={form} />}
               {activeCategory === "llm" && (
-                <Group header={t("settings.llm.profilesGroup")}>
-                  <StackRow>
-                    <LlmSettingsPanel
-                      onDirtyChange={setLlmDirty}
-                      onRegisterActions={registerLlmActions}
-                    />
-                  </StackRow>
-                </Group>
+                <>
+                  <LlmSettingsPanel onDirtyChange={setLlmDirty} onRegisterActions={registerLlmActions} />
+                  <AutoGenerateSection />
+                  <AiUsageSection />
+                </>
               )}
-              {activeCategory === "llm" && <AutoGenerateSection />}
-              {activeCategory === "llm" && <SkillsSection />}
-              {activeCategory === "llm" && <MemorySection />}
-              {activeCategory === "llm" && <AiUsageSection />}
+              {activeCategory === "assistant" && (
+                <>
+                  <SkillsSection />
+                  <MemorySection />
+                  <McpGroup />
+                </>
+              )}
               {activeCategory === "prompts" && <PromptsSection />}
-              {activeCategory === "llm" && <McpGroup />}
               {activeCategory === "sync" && <RemoteSyncSection />}
               {activeCategory === "semantic" && <SemanticSection />}
               {activeCategory === "obsidian" && <ObsidianSection />}

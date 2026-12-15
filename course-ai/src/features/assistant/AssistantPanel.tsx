@@ -1032,7 +1032,7 @@ export function AssistantPanel({
   }
 
   function manageSkills() {
-    appShell?.openSettingsCategory("llm");
+    appShell?.openSettingsCategory("assistant");
   }
 
   /** 开关引导模式。只影响之后的提问；已经答完的轮次照原样显示。 */

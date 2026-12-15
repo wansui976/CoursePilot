@@ -1,11 +1,8 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import {
-  LlmSettingsPanel,
-  type LlmSettingsActions,
-} from "./LlmSettingsPanel";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
@@ -41,20 +38,47 @@ const profile = {
   model: "gpt-4o-mini",
 };
 
+const deepseek = {
+  id: "p2",
+  name: "DeepSeek",
+  kind: "openai" as const,
+  base_url: "https://api.deepseek.com",
+  model: "deepseek-flash",
+};
+
+/** 列表里那一行（不是旁边的「设为默认」单选点）。 */
+async function findRow(name: string) {
+  await screen.findAllByRole("button", { name: new RegExp(name) });
+  const row = screen
+    .getAllByRole("button", { name: new RegExp(name) })
+    .find((button) => button.hasAttribute("aria-expanded") && button.textContent?.includes(name));
+  if (!row) throw new Error(`no row for ${name}`);
+  return row;
+}
+
+async function expand(name: string) {
+  fireEvent.click(await findRow(name));
+  return screen.findByLabelText("名称");
+}
+
+async function addFromDialog(tile: RegExp | string) {
+  fireEvent.click(await screen.findByRole("button", { name: "添加模型" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: tile }));
+  return screen.findByLabelText("名称");
+}
+
+function openConnection() {
+  fireEvent.click(screen.getByRole("button", { name: "连接设置" }));
+}
+
 describe("LlmSettingsPanel", () => {
   beforeEach(() => {
-    mockIpc.ai.getProfiles.mockReset();
-    mockIpc.ai.saveProfiles.mockReset();
-    mockIpc.ai.setApiKey.mockReset();
-    mockIpc.ai.hasApiKey.mockReset();
-    mockIpc.ai.listModels.mockReset();
-    mockIpc.settings.get.mockReset();
-    confirmMock.mockReset();
-    mockIpc.ai.getProfiles.mockResolvedValue([profile]);
-    mockIpc.ai.saveProfiles.mockResolvedValue(undefined);
-    mockIpc.ai.setApiKey.mockResolvedValue(undefined);
-    mockIpc.ai.hasApiKey.mockResolvedValue(false);
-    mockIpc.ai.listModels.mockResolvedValue({
+    mockIpc.ai.getProfiles.mockReset().mockResolvedValue([profile]);
+    mockIpc.ai.saveProfiles.mockReset().mockResolvedValue(undefined);
+    mockIpc.ai.setApiKey.mockReset().mockResolvedValue(undefined);
+    mockIpc.ai.hasApiKey.mockReset().mockResolvedValue(false);
+    mockIpc.ai.listModels.mockReset().mockResolvedValue({
       models: [
         {
           id: "gpt-4o-mini",
@@ -70,41 +94,79 @@ describe("LlmSettingsPanel", () => {
       fetched_at: Date.now(),
       source: "live",
     });
-    mockIpc.settings.get.mockResolvedValue(null);
+    mockIpc.settings.get.mockReset().mockResolvedValue(null);
     mockIpc.ai.detectOllama.mockReset().mockResolvedValue(null);
+    mockIpc.workbuddy.overview.mockReset().mockResolvedValue({
+      account: null,
+      credits: null,
+      creditsError: null,
+      checkin: null,
+      checkinError: null,
+    });
+    confirmMock.mockReset();
   });
 
-  it("detects a running local Ollama and adds it in one click, picking a chat model", async () => {
+  it("lists each profile on one line and marks only problems", async () => {
+    mockIpc.ai.getProfiles.mockResolvedValue([
+      profile,
+      { id: "o1", name: "我的 Ollama", kind: "ollama", base_url: "http://127.0.0.1:11434", model: "qwen2.5:7b" },
+    ]);
+    render(<LlmSettingsPanel />);
+
+    const row = await findRow("默认配置");
+    expect(row).toHaveTextContent("gpt-4o-mini");
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    // 没存 Key 的才挂小签；本地模型不需要 Key。
+    await waitFor(() => expect(row).toHaveTextContent("缺 Key"));
+    expect(await findRow("我的 Ollama")).not.toHaveTextContent("缺 Key");
+    // 默认模型是第一份；单选点用中性墨色表示，不写字。
+    expect(screen.getByRole("button", { name: "设为默认：默认配置" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "设为默认：我的 Ollama" })).toHaveAttribute("aria-pressed", "false");
+    // 收着的时候没有表单。
+    expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
+  });
+
+  it("expands one profile into labeled fields", async () => {
+    render(<LlmSettingsPanel />);
+    expect(await expand("默认配置")).toHaveValue(profile.name);
+    expect(screen.getByLabelText("API Key")).toBeInTheDocument();
+    expect(screen.getByLabelText("模型")).toHaveValue(profile.model);
+    // 地址这类收在「连接设置」里。
+    expect(screen.queryByLabelText("Base URL")).not.toBeInTheDocument();
+    openConnection();
+    expect(screen.getByLabelText("Base URL")).toHaveValue(profile.base_url);
+    expect(screen.getByLabelText("协议")).toHaveValue("openai");
+  });
+
+  it("offers a running local Ollama in the list and adds it with a chat model", async () => {
     mockIpc.ai.detectOllama.mockResolvedValue(["nomic-embed-text:latest", "qwen2.5:7b"]);
     render(<LlmSettingsPanel />);
 
-    const banner = await screen.findByText(/检测到本机正在运行的 Ollama，已装 2 个模型/);
-    expect(banner).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "添加本机 Ollama" }));
+    fireEvent.click(await screen.findByRole("button", { name: "添加本机 Ollama" }));
 
-    const names = screen.getAllByLabelText("配置名称");
-    expect(names[names.length - 1]).toHaveValue("Ollama（本机）");
-    const models = screen.getAllByLabelText("模型名");
+    expect(await screen.findByLabelText("名称")).toHaveValue("Ollama（本机）");
     // 嵌入模型不能聊天：跳过 nomic-embed-text，默认选 qwen2.5:7b。
-    expect(models[models.length - 1]).toHaveValue("qwen2.5:7b");
-    const urls = screen.getAllByLabelText("Base URL");
-    expect(urls[urls.length - 1]).toHaveValue("http://127.0.0.1:11434");
-    // 加上之后提示就收起，不再重复劝。
-    expect(screen.queryByText(/检测到本机正在运行的 Ollama/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("模型")).toHaveValue("qwen2.5:7b");
+    expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+    openConnection();
+    expect(screen.getByLabelText("Base URL")).toHaveValue("http://127.0.0.1:11434");
+    // 加上之后那一行就收起，不再重复劝。
+    expect(screen.queryByRole("button", { name: "添加本机 Ollama" })).not.toBeInTheDocument();
   });
 
   it("says how to pull a model when Ollama is running but empty", async () => {
     mockIpc.ai.detectOllama.mockResolvedValue([]);
     render(<LlmSettingsPanel />);
-    expect(await screen.findByText(/还没有下载模型/)).toBeInTheDocument();
+    expect(await screen.findByText("本机 Ollama")).toBeInTheDocument();
+    expect(screen.getByText("还没有模型")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "添加本机 Ollama" })).not.toBeInTheDocument();
   });
 
   it("does not mention Ollama when it is not running or already configured", async () => {
     render(<LlmSettingsPanel />);
-    await screen.findByLabelText("配置名称");
+    await findRow("默认配置");
     await waitFor(() => expect(mockIpc.ai.detectOllama).toHaveBeenCalled());
-    expect(screen.queryByText(/检测到本机/)).not.toBeInTheDocument();
+    expect(screen.queryByText("本机 Ollama")).not.toBeInTheDocument();
 
     mockIpc.ai.detectOllama.mockResolvedValue(["qwen2.5:7b"]);
     mockIpc.ai.getProfiles.mockResolvedValue([
@@ -112,155 +174,166 @@ describe("LlmSettingsPanel", () => {
     ]);
     cleanup();
     render(<LlmSettingsPanel />);
-    await screen.findByDisplayValue("我的 Ollama");
+    await findRow("我的 Ollama");
     await waitFor(() => expect(mockIpc.ai.detectOllama).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText(/检测到本机正在运行的 Ollama/)).not.toBeInTheDocument();
+    expect(screen.queryByText("本机 Ollama")).not.toBeInTheDocument();
   });
 
-  it("labels every profile input for accessibility", async () => {
-    render(<LlmSettingsPanel />);
-
-    // placeholder 不是 label：四个输入框都要有可访问名称。
-    expect(await screen.findByLabelText("配置名称")).toHaveValue(profile.name);
-    expect(screen.getByLabelText("Base URL")).toHaveValue(profile.base_url);
-    expect(screen.getByLabelText("模型名")).toHaveValue(profile.model);
-    expect(screen.getByLabelText("API Key")).toBeInTheDocument();
-  });
-
-  it("asks for confirmation before deleting a profile", async () => {
+  it("asks before deleting and saves right away", async () => {
     confirmMock.mockResolvedValue(false);
     render(<LlmSettingsPanel />);
+    await expand("默认配置");
 
-    fireEvent.click(await screen.findByRole("button", { name: "删除" }));
-
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
     await waitFor(() =>
       expect(confirmMock).toHaveBeenCalledWith(
         expect.stringContaining("默认配置"),
         expect.objectContaining({ kind: "warning" }),
       ),
     );
-    // 取消 → 配置保留。
-    expect(screen.getByLabelText("配置名称")).toBeInTheDocument();
+    // 取消 → 配置保留，也没存。
+    expect(screen.getByLabelText("名称")).toBeInTheDocument();
+    expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
 
     confirmMock.mockResolvedValue(true);
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
-    await waitFor(() =>
-      expect(screen.queryByLabelText("配置名称")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
+    expect(JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0])).toEqual([]);
+    expect(await screen.findByText("还没有模型")).toBeInTheDocument();
   });
 
-  it("shows a failure badge when saving profiles fails", async () => {
+  it("shows why saving failed next to the save button", async () => {
     mockIpc.ai.saveProfiles.mockRejectedValue(new Error("disk full"));
     render(<LlmSettingsPanel />);
+    fireEvent.change(await expand("默认配置"), { target: { value: "改个名" } });
 
-    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(await screen.findByText(/保存失败/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败：Error: disk full");
+    // 没存上就不收起，改的字还在。
+    expect(screen.getByLabelText("名称")).toHaveValue("改个名");
   });
 
   it("shows a load error instead of a misleading empty state", async () => {
     mockIpc.ai.getProfiles.mockRejectedValue(new Error("database unavailable"));
-
     render(<LlmSettingsPanel />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "LLM 配置加载失败：Error: database unavailable",
-    );
-    expect(screen.queryByText(/还没有配置/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("读不了模型配置：Error: database unavailable");
+    expect(screen.queryByText("还没有模型")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "添加模型" })).not.toBeInTheDocument();
   });
 
   it("reports routing read failures but tolerates malformed routing JSON", async () => {
     mockIpc.settings.get.mockRejectedValueOnce(new Error("db locked"));
     const { unmount } = render(<LlmSettingsPanel />);
-
     expect(await screen.findByRole("alert")).toHaveTextContent("db locked");
     unmount();
 
     mockIpc.settings.get.mockResolvedValueOnce("not-json");
     render(<LlmSettingsPanel />);
-    expect(await screen.findByLabelText("配置名称")).toHaveValue(profile.name);
+    await findRow("默认配置");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("tracks unsaved edits and keeps the saved feedback visible", async () => {
+  it("tracks unsaved edits and collapses once saved", async () => {
     const onDirtyChange = vi.fn();
     render(<LlmSettingsPanel onDirtyChange={onDirtyChange} />);
-    const name = await screen.findByLabelText("配置名称");
+    const name = await expand("默认配置");
+    // 没改就不能存。
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
 
     fireEvent.change(name, { target: { value: "修改后的配置" } });
-
-    expect(await screen.findByText("未保存")).toBeInTheDocument();
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
-    expect(await screen.findByText("已保存")).toBeInTheDocument();
+    expect(JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0])[0].name).toBe("修改后的配置");
+    await waitFor(() => expect(screen.queryByLabelText("名称")).not.toBeInTheDocument());
+    expect(await findRow("修改后的配置")).toBeInTheDocument();
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
   });
 
-  it("fetches models and shows context, price and capabilities", async () => {
+  it("loads the model list when it is opened, with context and price", async () => {
     render(<LlmSettingsPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: "获取模型" }));
+    await expand("默认配置");
+    fireEvent.click(screen.getByRole("button", { name: "模型列表" }));
 
     await waitFor(() =>
-      expect(mockIpc.ai.listModels).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "p1", model: "gpt-4o-mini" }),
-        null,
-        false,
-      ),
+      expect(mockIpc.ai.listModels).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), null, false),
     );
-    expect(await screen.findByText("上下文 128K")).toBeInTheDocument();
-    expect(screen.getByText(/输入 ¥1\.00 \/ 输出 ¥4\.00/)).toBeInTheDocument();
-    expect(screen.getByText("工具")).toBeInTheDocument();
-    expect(screen.getByText("视觉")).toBeInTheDocument();
-    expect(screen.getByText("元数据来自内置目录")).toBeInTheDocument();
+    const option = await screen.findByRole("option", { name: /gpt-4o-mini/ });
+    expect(option).toHaveTextContent("128K");
+    expect(option).toHaveTextContent(/¥1\.00 \/ ¥4\.00/);
 
-    // 再点一下绕过缓存。
-    fireEvent.click(screen.getByRole("button", { name: "刷新模型" }));
-    await waitFor(() =>
-      expect(mockIpc.ai.listModels).toHaveBeenLastCalledWith(expect.anything(), null, true),
-    );
+    // 「刷新」绕过缓存。
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    await waitFor(() => expect(mockIpc.ai.listModels).toHaveBeenLastCalledWith(expect.anything(), null, true));
+
+    fireEvent.click(await screen.findByRole("option", { name: /gpt-4o-mini/ }));
+    expect(screen.getByLabelText("模型")).toHaveValue("gpt-4o-mini");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("adds a profile from the selected preset", async () => {
+  it("tests the connection with the typed key", async () => {
     render(<LlmSettingsPanel />);
-    await screen.findByLabelText("配置名称");
+    await expand("默认配置");
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-try" } });
 
-    fireEvent.change(screen.getByLabelText("预设"), { target: { value: "anthropic" } });
-    fireEvent.click(screen.getByRole("button", { name: "新增" }));
+    fireEvent.click(screen.getByRole("button", { name: "测试" }));
 
-    await waitFor(() => expect(screen.getAllByLabelText("配置名称")).toHaveLength(2));
-    const names = screen.getAllByLabelText("配置名称");
-    expect(names[names.length - 1]).toHaveValue("Anthropic");
-    const protocols = screen.getAllByLabelText("协议");
-    expect(protocols[protocols.length - 1]).toHaveValue("anthropic");
-    const baseUrls = screen.getAllByLabelText("Base URL");
-    expect(baseUrls[baseUrls.length - 1]).toHaveValue("https://api.anthropic.com");
+    expect(await screen.findByRole("status")).toHaveTextContent("连接正常 · 1 个模型");
+    expect(mockIpc.ai.listModels).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), "sk-try", true);
+    // 测试不算改动，也不存。
+    expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
+  });
+
+  it("adds a profile from a provider tile", async () => {
+    render(<LlmSettingsPanel />);
+    await findRow("默认配置");
+
+    expect(await addFromDialog("Anthropic")).toHaveValue("Anthropic");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    openConnection();
+    expect(screen.getByLabelText("协议")).toHaveValue("anthropic");
+    expect(screen.getByLabelText("Base URL")).toHaveValue("https://api.anthropic.com");
+
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-ant" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
+    const [list, routing, keys] = mockIpc.ai.saveProfiles.mock.calls[0];
+    const saved = JSON.parse(list);
+    expect(saved).toHaveLength(2);
+    expect(saved[1]).toMatchObject({ name: "Anthropic", kind: "anthropic" });
+    // 加一份新的不换掉原来的默认模型。
+    expect(JSON.parse(routing).notes).toBe("p1");
+    expect(keys).toEqual({ [saved[1].id]: "sk-ant" });
+  });
+
+  it("adds a custom endpoint from a pasted URL", async () => {
+    render(<LlmSettingsPanel />);
+    await findRow("默认配置");
+    fireEvent.click(screen.getByRole("button", { name: "添加模型" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("搜索"), { target: { value: "https://llm.example.com/v1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "自定义：llm.example.com" }));
+
+    expect(await screen.findByLabelText("名称")).toHaveValue("llm.example.com");
+    // 自定义的一进来就把连接设置摊开。
+    expect(screen.getByLabelText("Base URL")).toHaveValue("https://llm.example.com/v1");
   });
 
   it("adds WorkBuddy without a key or address and puts the risk in front of the sign-in", async () => {
-    mockIpc.workbuddy.overview.mockResolvedValue({
-      account: null,
-      credits: null,
-      creditsError: null,
-      checkin: null,
-      checkinError: null,
-    });
     render(<LlmSettingsPanel />);
-    await screen.findByLabelText("配置名称");
+    await findRow("默认配置");
 
-    fireEvent.change(screen.getByLabelText("预设"), { target: { value: "workbuddy" } });
-    fireEvent.click(screen.getByRole("button", { name: "新增" }));
-
-    expect(await screen.findByText("非官方接入，有风险")).toBeInTheDocument();
-    const names = screen.getAllByLabelText("配置名称");
-    expect(names[names.length - 1]).toHaveValue("WorkBuddy 积分（非官方）");
-    // 地址、协议、Key 都不让填：只剩原来那份配置的。
-    expect(screen.getAllByLabelText("Base URL")).toHaveLength(1);
-    expect(screen.getAllByLabelText("协议")).toHaveLength(1);
-    expect(screen.queryAllByLabelText("API Key")).toHaveLength(1);
+    expect(await addFromDialog(/WorkBuddy/)).toHaveValue("WorkBuddy 积分（非官方）");
+    expect(await screen.findByRole("note")).toHaveTextContent("非官方接入，有风险");
+    expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "登录 WorkBuddy" })).toBeDisabled();
+    openConnection();
+    expect(screen.queryByLabelText("Base URL")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("协议")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
@@ -271,9 +344,10 @@ describe("LlmSettingsPanel", () => {
       model: "deepseek-v4.1-flash",
       key_required: false,
     });
+    expect(await findRow("WorkBuddy")).toHaveTextContent("非官方");
   });
 
-  it("exposes a discard action that restores the persisted draft", async () => {
+  it("exposes a discard action that drops the draft", async () => {
     let actions: LlmSettingsActions | null = null;
     const onDirtyChange = vi.fn();
     render(
@@ -284,72 +358,89 @@ describe("LlmSettingsPanel", () => {
         }}
       />,
     );
-    const name = await screen.findByLabelText("配置名称");
-    fireEvent.change(name, { target: { value: "不保存的修改" } });
+    fireEvent.change(await expand("默认配置"), { target: { value: "不保存的修改" } });
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
 
     act(() => actions?.discard());
 
-    expect(name).toHaveValue(profile.name);
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(await expand("默认配置")).toHaveValue(profile.name);
+  });
+
+  it("asks before switching away from unsaved edits", async () => {
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, deepseek]);
+    confirmMock.mockResolvedValue(false);
+    render(<LlmSettingsPanel />);
+    fireEvent.change(await expand("默认配置"), { target: { value: "改了一半" } });
+
+    fireEvent.click(await findRow("DeepSeek"));
+    await waitFor(() =>
+      expect(confirmMock).toHaveBeenCalledWith("放弃未保存的修改？", expect.objectContaining({ kind: "warning" })),
+    );
+    expect(screen.getByLabelText("名称")).toHaveValue("改了一半");
+
+    confirmMock.mockResolvedValue(true);
+    fireEvent.click(await findRow("DeepSeek"));
+    await waitFor(() => expect(screen.getByLabelText("名称")).toHaveValue("DeepSeek"));
   });
 
   it("does not let a failed load overwrite the saved config", async () => {
+    let actions: LlmSettingsActions | null = null;
     mockIpc.ai.getProfiles.mockRejectedValueOnce(new Error("db locked"));
-    render(<LlmSettingsPanel />);
+    render(
+      <LlmSettingsPanel
+        onRegisterActions={(next) => {
+          actions = next;
+        }}
+      />,
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent("db locked");
-    const save = screen.getByRole("button", { name: "保存" });
-    expect(save).toBeDisabled();
-    fireEvent.click(save);
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await actions?.save();
+    });
+    expect(ok).toBe(false);
     expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
 
-    // 重试成功后恢复编辑，错误条消失。
+    // 重试成功后恢复，错误条消失。
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    expect(await screen.findByLabelText("配置名称")).toHaveValue(profile.name);
+    await findRow("默认配置");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("drops a legacy digest route so digest always follows the default model", async () => {
-    mockIpc.ai.getProfiles.mockResolvedValue([
-      profile,
-      {
-        id: "p2",
-        name: "便宜配置",
-        kind: "openai" as const,
-        base_url: "https://api.deepseek.com",
-        model: "deepseek-chat",
-      },
-    ]);
+  it("switches the default from the list and drops a legacy digest route", async () => {
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, { ...deepseek, name: "便宜配置" }]);
     // 旧版本允许把 digest 单独挂在另一份配置上：保存后这个键必须消失。
-    mockIpc.settings.get.mockResolvedValue(
-      JSON.stringify({ notes: "p1", digest: "p2" }),
-    );
+    mockIpc.settings.get.mockResolvedValue(JSON.stringify({ notes: "p1", digest: "p2" }));
     render(<LlmSettingsPanel />);
 
-    await screen.findByDisplayValue(profile.name);
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    const cheap = await screen.findByRole("button", { name: "设为默认：便宜配置" });
+    expect(cheap).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(cheap);
+
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
     const routing = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][1]);
-    expect(routing.notes).toBe("p1");
+    expect(routing.notes).toBe("p2");
+    expect(routing.assistant).toBe("p2");
     expect(routing.digest).toBeUndefined();
+    await waitFor(() => expect(cheap).toHaveAttribute("aria-pressed", "true"));
   });
 
   it("offers deep thinking only for the official DeepSeek API, off by default, and saves it", async () => {
-    mockIpc.ai.getProfiles.mockResolvedValue([
-      profile,
-      { id: "p2", name: "DeepSeek", kind: "openai" as const, base_url: "https://api.deepseek.com", model: "deepseek-flash" },
-    ]);
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, deepseek]);
     render(<LlmSettingsPanel />);
-    await screen.findByDisplayValue("DeepSeek");
 
-    // 只有 DeepSeek 那一个配置有这个开关，而且默认关。
-    const toggles = screen.getAllByRole("switch", { name: "深度思考" });
-    expect(toggles).toHaveLength(1);
-    expect(toggles[0]).toHaveAttribute("aria-checked", "false");
+    await expand("默认配置");
+    expect(screen.queryByRole("switch", { name: "深度思考" })).not.toBeInTheDocument();
 
-    fireEvent.click(toggles[0]);
-    expect(toggles[0]).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(await findRow("DeepSeek"));
+    const toggle = await screen.findByRole("switch", { name: "深度思考" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
     const saved = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0]);
@@ -357,11 +448,11 @@ describe("LlmSettingsPanel", () => {
     expect(saved.find((p: { id: string }) => p.id === "p1").thinking).toBeUndefined();
   });
 
-  it("sends typed keys in the same save call as the profiles", async () => {
+  it("sends a typed key in the same save call as the profiles", async () => {
     render(<LlmSettingsPanel />);
+    await expand("默认配置");
 
-    const keyInput = await screen.findByLabelText("API Key");
-    fireEvent.change(keyInput, { target: { value: "sk-draft" } });
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-draft" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
@@ -370,54 +461,47 @@ describe("LlmSettingsPanel", () => {
 
   it("blocks saving a profile with an empty model name", async () => {
     render(<LlmSettingsPanel />);
-    await screen.findByLabelText("配置名称");
-
-    fireEvent.click(screen.getByRole("button", { name: "新增" }));
-    await waitFor(() => expect(screen.getAllByLabelText("配置名称")).toHaveLength(2));
+    await findRow("默认配置");
+    await addFromDialog("自定义");
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(await screen.findByText(/模型名不能为空/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("模型不能为空");
     expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
   });
 
   it("asks for the key again when an endpoint with a stored key is changed", async () => {
     mockIpc.ai.hasApiKey.mockResolvedValue(true);
     render(<LlmSettingsPanel />);
-    await screen.findByText("已配置");
+    await expand("默认配置");
+    await waitFor(() => expect(screen.getByLabelText("API Key")).toHaveAttribute("placeholder", "••••••••"));
 
-    fireEvent.change(screen.getByLabelText("Base URL"), {
-      target: { value: "https://attacker.example/v1" },
-    });
+    openConnection();
+    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "https://attacker.example/v1" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(await screen.findByText(/重新填写 API Key/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("改了地址，要重新填 Key");
     expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
 
     // 输入新 Key 后允许保存，Key 与配置一起提交。
-    fireEvent.change(screen.getByLabelText("API Key"), {
-      target: { value: "sk-new" },
-    });
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-new" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
     expect(mockIpc.ai.saveProfiles.mock.calls[0][2]).toEqual({ p1: "sk-new" });
   });
 
-  it("does not keep a key for a profile deleted before saving", async () => {
-    confirmMock.mockResolvedValue(true);
+  it("does not keep a key for a new profile cancelled before saving", async () => {
     render(<LlmSettingsPanel />);
-    await screen.findByLabelText("配置名称");
+    await findRow("默认配置");
+    await addFromDialog("自定义");
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-orphan" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "新增" }));
-    await waitFor(() => expect(screen.getAllByLabelText("配置名称")).toHaveLength(2));
-    const keyInputs = screen.getAllByLabelText("API Key");
-    fireEvent.change(keyInputs[keyInputs.length - 1], {
-      target: { value: "sk-orphan" },
-    });
-    const deletes = screen.getAllByRole("button", { name: "删除" });
-    fireEvent.click(deletes[deletes.length - 1]);
-    await waitFor(() => expect(screen.getAllByLabelText("配置名称")).toHaveLength(1));
+    // 新的还没存：「取消」直接丢掉，不问。
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByLabelText("名称")).not.toBeInTheDocument());
+    expect(confirmMock).not.toHaveBeenCalled();
 
+    fireEvent.change(await expand("默认配置"), { target: { value: "改个名" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
     expect(mockIpc.ai.saveProfiles.mock.calls[0][2]).toEqual({});
