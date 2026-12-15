@@ -25,7 +25,7 @@ import { markSetupWizardSeen } from "@/lib/setupWizard";
 /** 本机识别推荐的模型：中文课准、快、体积最小。 */
 const LOCAL_MODEL = "sensevoice";
 
-/** 所有任务都路由到同一个配置（和设置里「当前默认模型」一致）。 */
+/** 所有任务都路由到同一个配置（和设置里「当前默认模型」一致）；讲稿提要没有独立路由。 */
 const ROUTING_TASKS = [
   "notes",
   "chapters",
@@ -34,7 +34,6 @@ const ROUTING_TASKS = [
   "mindmap",
   "rag",
   "correction",
-  "digest",
   "assistant",
 ] as const;
 

@@ -21,6 +21,7 @@ const FIELD =
 const PROTOCOLS: ProviderKind[] = ["openai", "anthropic", "gemini", "ollama", "azure_openai"];
 
 // 当前默认模型用 routing 实现：把所有任务都路由到选中的 profile。
+// 讲稿提要不在列表里：它没有独立路由，后端固定让它跟随默认模型。
 const ROUTING_TASKS = [
   "notes",
   "chapters",
@@ -31,20 +32,14 @@ const ROUTING_TASKS = [
   // 字幕纠错。原来它不走路由，而是「拿列表里第一个有 Key 的」，
   // 于是这里选的模型对它不生效——字幕可能被发去另一家、算在另一个账上。
   "correction",
-  "digest",
   // 全局助手。它要判断意图、调工具，挂便宜模型会经常听不懂，所以跟着默认模型走。
   "assistant",
 ] as const;
-
-// 「当前默认模型」会把所有任务重写成同一个 profile。digest（长视频的分块提要）是例外：
-// 它只是压缩，值得单独挂一个便宜模型，而那份手工配置不该在改任何模型设置时被静默盖掉。
-const TASKS_KEEPING_MANUAL_ROUTING = ["digest"] as const;
 
 interface LlmDraft {
   profiles: LlmProfile[];
   keys: Record<string, string>;
   activeId: string | null;
-  manualRouting: Record<string, string>;
 }
 
 /** 一个 profile 的模型列表 / 拉取状态。获取模型不算「未保存修改」。 */
@@ -71,7 +66,6 @@ function makeDraft(
   profiles: LlmProfile[],
   keys: Record<string, string>,
   activeId: string | null,
-  manualRouting: Record<string, string>,
 ): LlmDraft {
   return {
     profiles: profiles.map((profile) => ({ ...profile })),
@@ -79,7 +73,6 @@ function makeDraft(
       Object.entries(keys).filter(([, value]) => value !== ""),
     ),
     activeId,
-    manualRouting: { ...manualRouting },
   };
 }
 
@@ -153,8 +146,6 @@ export function LlmSettingsPanel({
   const [hasKey, setHasKey] = useState<Record<string, boolean>>({});
   const [showKey, setShowKey] = useState<Record<string, boolean>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
-  // 手工配过的任务路由（目前只有 digest）。保存时要原样带回去，不能被「当前默认模型」冲掉。
-  const [manualRouting, setManualRouting] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState("");
   // 加载完成前 profiles 还是空的。没有这个闸门，用户在这一小段时间（或加载失败后）
   // 点保存，就会用空列表覆盖掉磁盘上的全部配置与 Key。
@@ -169,8 +160,8 @@ export function LlmSettingsPanel({
   const [localOllama, setLocalOllama] = useState<string[] | null>(null);
   const savedDraftRef = useRef<LlmDraft | null>(null);
   const currentDraft = useMemo(
-    () => makeDraft(profiles, keys, activeId, manualRouting),
-    [activeId, keys, manualRouting, profiles],
+    () => makeDraft(profiles, keys, activeId),
+    [activeId, keys, profiles],
   );
   const dirty =
     savedDraftRef.current !== null &&
@@ -210,22 +201,13 @@ export function LlmSettingsPanel({
         // 当前默认模型：从已存 routing 推断（任一任务指向的 profile），否则第一个。
         let active: string | null = ps[0]?.id ?? null;
         const routingRaw = await ipc.settings.get("llm_task_routing");
-        const manual: Record<string, string> = {};
         if (routingRaw) {
           try {
             const routing = JSON.parse(routingRaw) as Record<string, string | null>;
-            // 「当前默认模型」取任一任务指向的 profile；digest 可能被单独指到别处，
-            // 所以推断默认模型时把它排除，否则会把便宜模型当成默认模型显示。
-            const hit = ROUTING_TASKS.filter(
-              (task) => !TASKS_KEEPING_MANUAL_ROUTING.includes(task as "digest"),
-            )
-              .map((task) => routing[task])
-              .find((value) => value && ps.some((p) => p.id === value));
+            const hit = ROUTING_TASKS.map((task) => routing[task]).find(
+              (value) => value && ps.some((p) => p.id === value),
+            );
             if (hit) active = hit;
-            for (const task of TASKS_KEEPING_MANUAL_ROUTING) {
-              const value = routing[task];
-              if (value && ps.some((p) => p.id === value)) manual[task] = value;
-            }
           } catch {
             // routing JSON 损坏时忽略，用第一个；IPC 读取错误则交给外层显示。
           }
@@ -236,8 +218,7 @@ export function LlmSettingsPanel({
         // 此时保存是安全的；标志位晚一点补上只影响输入框显示「已配置」。
         setProfiles(ps);
         setActiveId(active);
-        setManualRouting(manual);
-        savedDraftRef.current = makeDraft(ps, {}, active, manual);
+        savedDraftRef.current = makeDraft(ps, {}, active);
         setLoading(false);
 
         const flags: Record<string, boolean> = {};
@@ -251,7 +232,6 @@ export function LlmSettingsPanel({
         if (cancelled) return;
         setProfiles([]);
         setActiveId(null);
-        setManualRouting({});
         savedDraftRef.current = null;
         setLoading(false);
         setLoadError(t("llmSettings.loadError", { error: String(error) }));
@@ -421,7 +401,6 @@ export function LlmSettingsPanel({
     setProfiles(saved.profiles.map((profile) => ({ ...profile })));
     setKeys({ ...saved.keys });
     setActiveId(saved.activeId);
-    setManualRouting({ ...saved.manualRouting });
     clearSaveFeedback();
   }
 
@@ -468,7 +447,7 @@ export function LlmSettingsPanel({
     // 加载中/加载失败时 profiles 不是磁盘上的真实状态，保存只会把它覆盖掉。
     if (loading || loadError || !savedDraftRef.current) return false;
 
-    const draftToSave = makeDraft(profiles, keys, activeId, manualRouting);
+    const draftToSave = makeDraft(profiles, keys, activeId);
     const problem = validationError(draftToSave);
     if (problem) {
       setSavedMsg(problem);
@@ -485,14 +464,6 @@ export function LlmSettingsPanel({
     const routing: Record<string, string> = {};
     if (active) {
       for (const task of ROUTING_TASKS) routing[task] = active;
-    }
-    // 手工 digest 路由必须在 `if (active)` 外面恢复：删掉当前默认配置后 active 为 null，
-    // 但它不该跟着被清掉。
-    for (const task of TASKS_KEEPING_MANUAL_ROUTING) {
-      const manual = draftToSave.manualRouting[task];
-      if (manual && draftToSave.profiles.some((p) => p.id === manual)) {
-        routing[task] = manual;
-      }
     }
     // 只保存仍属于现存配置的 Key：删掉刚填过 Key 的新配置后，草稿里可能还留着它。
     const keysToSave = Object.fromEntries(
@@ -523,12 +494,7 @@ export function LlmSettingsPanel({
         }
         return next;
       });
-      savedDraftRef.current = makeDraft(
-        draftToSave.profiles,
-        {},
-        active,
-        draftToSave.manualRouting,
-      );
+      savedDraftRef.current = makeDraft(draftToSave.profiles, {}, active);
       setSavedMsg(t("llmSettings.saved"));
       setSavedIsError(false);
       return true;

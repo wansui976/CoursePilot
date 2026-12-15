@@ -106,11 +106,30 @@ pub struct TaskRouting {
     /// 字幕 AI 纠错。原来这一步不走路由，而是「拿配置列表里第一个有 Key 的」，
     /// 于是用户选好的模型被绕开——可能发去了非预期的服务商，也算在别人账上。
     pub correction: Option<String>,
-    /// 长视频的分块提要。这一步只是压缩，不需要强模型，单独路由出来好让用户挂个便宜的。
-    pub digest: Option<String>,
     /// 全局助手。它要判断意图、调工具，得是个像样的模型，所以跟着「当前默认模型」走
     /// （设置面板会把它和其余任务一起写成选中的那个）。
     pub assistant: Option<String>,
+}
+
+impl TaskRouting {
+    /// 默认模型：路由里其余任务指向的那份配置。
+    ///
+    /// 讲稿提要没有自己的路由项——它只是生成五个产物的前置压缩步骤，必须和其余任务
+    /// 用同一份配置。旧版本存下来的 `digest` 字段在反序列化时被忽略。
+    fn default_profile(&self) -> Option<&String> {
+        [
+            &self.notes,
+            &self.chapters,
+            &self.summary,
+            &self.quiz,
+            &self.mindmap,
+            &self.rag,
+            &self.correction,
+            &self.assistant,
+        ]
+        .into_iter()
+        .find_map(Option::as_ref)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -123,7 +142,7 @@ pub enum AiTask {
     Rag,
     /// 字幕 AI 纠错。
     Correction,
-    /// 长视频的分块提要（只压缩，不需要强模型）。
+    /// 长视频的分块提要。只是压缩，但必须和默认模型一致，不允许单独挂配置。
     Digest,
     /// 全局助手的工具调用循环。
     Assistant,
@@ -150,15 +169,16 @@ pub fn resolve_profile<'a>(
     task: AiTask,
 ) -> Option<&'a LlmProfile> {
     let wanted = match task {
-        AiTask::Notes => &routing.notes,
-        AiTask::Chapters => &routing.chapters,
-        AiTask::Summary => &routing.summary,
-        AiTask::Quiz => &routing.quiz,
-        AiTask::Mindmap => &routing.mindmap,
-        AiTask::Rag => &routing.rag,
-        AiTask::Correction => &routing.correction,
-        AiTask::Digest => &routing.digest,
-        AiTask::Assistant => &routing.assistant,
+        AiTask::Notes => routing.notes.as_ref(),
+        AiTask::Chapters => routing.chapters.as_ref(),
+        AiTask::Summary => routing.summary.as_ref(),
+        AiTask::Quiz => routing.quiz.as_ref(),
+        AiTask::Mindmap => routing.mindmap.as_ref(),
+        AiTask::Rag => routing.rag.as_ref(),
+        AiTask::Correction => routing.correction.as_ref(),
+        // 提要和默认模型共用一份配置：它没有独立的路由项。
+        AiTask::Digest => routing.default_profile(),
+        AiTask::Assistant => routing.assistant.as_ref(),
     };
     if let Some(id) = wanted {
         if let Some(p) = profiles.iter().find(|p| &p.id == id) {
@@ -209,6 +229,16 @@ mod tests {
         let routing = TaskRouting::default();
         let ps = vec![profile("a"), profile("b")];
         let p = resolve_profile(&ps, &routing, AiTask::Notes).unwrap();
+        assert_eq!(p.id, "a");
+    }
+
+    #[test]
+    fn digest_follows_the_default_profile_even_with_a_legacy_digest_route() {
+        // 旧版本允许把讲稿提要单独挂到另一份配置上；这个字段现在反序列化即忽略，
+        // 提要和其余任务用同一份，不会悄悄留在旧账号上。
+        let routing = parse_routing(Some(r#"{"notes":"a","digest":"b"}"#)).unwrap();
+        let ps = vec![profile("a"), profile("b")];
+        let p = resolve_profile(&ps, &routing, AiTask::Digest).unwrap();
         assert_eq!(p.id, "a");
     }
 

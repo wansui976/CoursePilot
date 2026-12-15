@@ -310,7 +310,7 @@ describe("LlmSettingsPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("keeps manual digest routing when the active profile is removed", async () => {
+  it("drops a legacy digest route so digest always follows the default model", async () => {
     mockIpc.ai.getProfiles.mockResolvedValue([
       profile,
       {
@@ -321,24 +321,18 @@ describe("LlmSettingsPanel", () => {
         model: "deepseek-chat",
       },
     ]);
+    // 旧版本允许把 digest 单独挂在另一份配置上：保存后这个键必须消失。
     mockIpc.settings.get.mockResolvedValue(
       JSON.stringify({ notes: "p1", digest: "p2" }),
     );
-    confirmMock.mockResolvedValue(true);
     render(<LlmSettingsPanel />);
 
     await screen.findByDisplayValue(profile.name);
-    fireEvent.click(screen.getAllByRole("button", { name: "删除" })[0]);
-    await waitFor(() =>
-      expect(screen.queryByDisplayValue(profile.name)).not.toBeInTheDocument(),
-    );
-
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalledOnce());
     const routing = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][1]);
-    // 默认跟着剩下的第一个走，但手工配的 digest 不能被一起冲掉。
-    expect(routing.notes).toBe("p2");
-    expect(routing.digest).toBe("p2");
+    expect(routing.notes).toBe("p1");
+    expect(routing.digest).toBeUndefined();
   });
 
   it("offers deep thinking only for the official DeepSeek API, off by default, and saves it", async () => {
