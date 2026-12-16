@@ -76,9 +76,38 @@ pub fn is_trae(base_url: &str) -> bool {
         return false;
     };
     let host = host.to_ascii_lowercase();
-    ["trae.cn", "trae.com.cn", "trae.ai"]
+    TRAE_DOMAINS
         .iter()
         .any(|domain| host == *domain || host == format!("www.{domain}"))
+}
+
+/// Trae 自己的几个域名：认预设、挑续期地址都按它。
+const TRAE_DOMAINS: [&str; 3] = ["trae.cn", "trae.com.cn", "trae.ai"];
+
+/// 续期发往哪里。凭据里的 `apiHost` 是用户粘进来的，刷新令牌又是长期有效的：
+/// 只认 Trae 自己域名（含子域，如企业控制台）的 https 地址，只取到主机为止；
+/// 别的一律换回 [`OAUTH_HOST`]，不把令牌发给不认识的主机，也不走明文。
+fn oauth_base(session: &Session) -> String {
+    reqwest::Url::parse(session.api_host.trim())
+        .ok()
+        .filter(is_trae_oauth_url)
+        .map(|url| url.origin().ascii_serialization())
+        .unwrap_or_else(|| OAUTH_HOST.to_string())
+}
+
+fn is_trae_oauth_url(url: &reqwest::Url) -> bool {
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    // 单测里的假续期接口开在本机。
+    #[cfg(test)]
+    if url.scheme() == "http" && host == "127.0.0.1" {
+        return true;
+    }
+    url.scheme() == "https"
+        && TRAE_DOMAINS
+            .iter()
+            .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
 }
 
 pub fn is_trae_profile(profile: &crate::llm::profiles::LlmProfile) -> bool {
@@ -619,11 +648,7 @@ async fn refresh(session: &Session) -> AppResult<Refreshed> {
     if session.refresh_token.trim().is_empty() {
         return Err(AppError::Other("没有 refreshToken".into()));
     }
-    let base = if session.api_host.trim().is_empty() {
-        OAUTH_HOST
-    } else {
-        session.api_host.trim().trim_end_matches('/')
-    };
+    let base = oauth_base(session);
     let client_id = if session.variant.to_ascii_lowercase().starts_with("solo") {
         CLIENT_ID_SOLO
     } else {
@@ -1516,15 +1541,29 @@ impl TraeStream {
         if data.trim().is_empty() {
             return Ok(false);
         }
-        // 心跳/控制事件可能是任意 JSON 字符串，不参与解析。
-        if event == "progress_notice" {
-            serde_json::from_str::<Value>(data)
-                .map_err(|_| AppError::Other("Trae 返回了无法解析的心跳".into()))?;
+        // 心跳（progress_notice）、控制事件和以后新加的事件可能带任意文本，一概不解析：
+        // 不能因为一条心跳把已经写了一半的回答整个丢掉。
+        if !matches!(
+            event,
+            "" | "output" | "token_usage" | "extra_info" | "metadata" | "done" | "error"
+        ) {
             return Ok(false);
         }
-        let value: Value = serde_json::from_str(data).map_err(|_| {
-            AppError::Other(format!("Trae 返回了无法解析的数据：{}", snippet(data)))
-        })?;
+        let Ok(value) = serde_json::from_str::<Value>(data) else {
+            return match event {
+                "output" => Err(AppError::Other(format!(
+                    "Trae 返回了无法解析的数据：{}",
+                    snippet(data)
+                ))),
+                "error" => Err(stream_error(0, event, &Value::String(data.to_string()))),
+                "done" => {
+                    self.finished = true;
+                    Ok(true)
+                }
+                // 无名事件、用量：看不懂就跳过，不挡回答。
+                _ => Ok(false),
+            };
+        };
         if event.is_empty() && matches!(business_code(&value), 4245 | 4011) {
             return Err(stream_error(business_code(&value), "error", &value));
         }
@@ -1962,6 +2001,41 @@ mod tests {
     }
 
     #[test]
+    fn heartbeats_and_unknown_events_do_not_abort_the_answer() {
+        let frames = concat!(
+            "event: output\n",
+            "data: {\"response\":\"一半\"}\n\n",
+            "event: progress_notice\n",
+            "data: ping\n\n",
+            "event: keepalive\n",
+            "data: still here\n\n",
+            "event: token_usage\n",
+            "data: n/a\n\n",
+            "event: output\n",
+            "data: {\"response\":\"回答\"}\n\n",
+            "event: done\n",
+            "data: [DONE]\n\n",
+        );
+        let mut state = TraeStream::default();
+        let mut content = String::new();
+        let ended = state
+            .feed(frames.as_bytes(), &mut |piece| {
+                if let StreamPiece::Content(text) = piece {
+                    content.push_str(text);
+                }
+            })
+            .unwrap();
+        assert!(ended);
+        assert_eq!(content, "一半回答");
+
+        // 看不懂的正文还是要报出来，不能悄悄丢字。
+        let mut state = TraeStream::default();
+        assert!(state
+            .feed(b"event: output\ndata: <html>\n\n", &mut |_| {})
+            .is_err());
+    }
+
+    #[test]
     fn desktop_sessions_replace_the_version_headers_instead_of_doubling_them() {
         let session = Session::default();
         for (desktop, ide, code) in [
@@ -2011,6 +2085,37 @@ mod tests {
             "desk__dev"
         );
         assert_eq!(meta[&("glm-5.2".to_string(), true)].max_tokens, 8192);
+    }
+
+    #[test]
+    fn refresh_tokens_only_go_to_trae_https_hosts() {
+        let base = |host: &str| {
+            oauth_base(&Session {
+                api_host: host.into(),
+                ..Session::default()
+            })
+        };
+        assert_eq!(base("https://api.trae.cn"), "https://api.trae.cn");
+        assert_eq!(base("https://api.trae.com.cn/"), "https://api.trae.com.cn");
+        assert_eq!(
+            base("https://console.enterprise.trae.cn/some/path?x=1"),
+            "https://console.enterprise.trae.cn"
+        );
+        assert_eq!(
+            base("https://api-sg-central.trae.ai"),
+            "https://api-sg-central.trae.ai"
+        );
+        // 明文、别人的主机、长得像的主机、空的：都换回官方地址。
+        for other in [
+            "http://api.trae.cn",
+            "https://some-proxy.example",
+            "https://trae.cn.evil.example",
+            "https://eviltrae.cn",
+            "https://user:pw@evil.example/@api.trae.cn",
+            "",
+        ] {
+            assert_eq!(base(other), OAUTH_HOST, "{other}");
+        }
     }
 
     #[test]
