@@ -25,6 +25,10 @@ fn main() {
                         "system_bar_insets",
                         "move_task_to_back",
                         "network_info",
+                        // 后台播放：报播放状态，通知栏的播放暂停经插件事件回来（要 register_listener）。
+                        "set_background_playback",
+                        "register_listener",
+                        "remove_listener",
                         // 数据线导入：不在这里列出就生成不了权限，前端调用会被 ACL 拒掉。
                         "list_cable_files",
                         "take_cable_file",

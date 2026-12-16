@@ -4,6 +4,8 @@ import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
 import { readReminderEnabled, writeReminderEnabled } from "@/lib/studyReminder";
 import { loadMiniPlayerEnabled, persistMiniPlayerEnabled } from "@/features/player/playerPrefs";
+import { useBackgroundPlaybackEnabled } from "@/features/player/useBackgroundPlayback";
+import { backgroundPlaybackSupported, persistBackgroundPlayback } from "@/lib/backgroundPlayback";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { ReviewScheduleGroup } from "@/features/settings/sections/ReviewScheduleGroup";
@@ -31,6 +33,7 @@ export function StudySection() {
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
   const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
+  const backgroundPlaybackOn = useBackgroundPlaybackEnabled();
   const [style, setStyle] = useState<QuizStyle>("recall");
   const [prompt, setPrompt] = useState("");
   const [savedPrompt, setSavedPrompt] = useState("");
@@ -107,6 +110,21 @@ export function StudySection() {
             }}
           />
         </Row>
+        {backgroundPlaybackSupported() && (
+          <Row
+            label={t("settings.playback.background")}
+            hint={t("settings.playback.backgroundHint")}
+            htmlFor="background-playback"
+            layout="inline"
+          >
+            <Switch
+              id="background-playback"
+              aria-label={t("settings.playback.background")}
+              checked={backgroundPlaybackOn}
+              onCheckedChange={persistBackgroundPlayback}
+            />
+          </Row>
+        )}
       </Group>
       <NoteStampGroup />
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>

@@ -140,6 +140,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 不要在 `:root` 定义 `--tab-h`：笔记索引标签在用这个名字（底栏用 `--bottom-tab-h`）。
 - Android：横屏手机（触屏、矮于 500）和 iPhone 横屏一样走叠放外壳、按 medium 档排（视频与学习面板左右并排），不进桌面侧栏；UA 不带 Mobile 的 Android 算平板（`isTablet`）。`<html data-os="android">` 时标题和正文的中文衬线改用通用 `serif`（Android WebView 不按名字认系统字体）。
 - 数据线导入（`CableImportDialog`，只有手机 / 平板）：iOS 是 App「文稿」（Finder / Apple 设备文件共享）；Android 是 App 媒体目录里的「导入」文件夹（`Android/media/<包名>/导入`，USB 文件传输能看到、不需要存储权限）。对话框开着每 3 秒重看一次文件夹；几秒内刚改过的标「正在拷贝」不能勾；加进课程失败时把已挪走的文件放回原文件夹（`return_cable_file`）。新增 mobile-files 命令要同时写进 `build.rs` 的命令表，否则 ACL 会拒掉。
+- 后台播放（设置 → 学习 → 播放，只有手机，默认关，`lib/backgroundPlayback`、`player/useBackgroundPlayback`）：切到别的 App、熄屏时视频接着放。视频页的播放器和小窗报「在不在放、标题」（同一时刻只认一个，在放的那个接过来；卸掉后晚 0.4 秒才报没在放，交接时服务不闪）。Android 上 wry 在 Activity 暂停时调 `webView.onPause()`、退到后台时窗口不可见，两处都会让 Chromium 停掉视频：开着、又在放时 `MainActivity` 在暂停后马上把 WebView 恢复，WebView 外包一层 `PlaybackFrame` 把「窗口不可见」换成「看得见」（`BackgroundPlayback.kt`），再起一个 mediaPlayback 前台服务（`BackgroundPlaybackService`：MediaSession + 媒体通知，标题、播放暂停，耳机按键也走它；放着时拿 CPU 唤醒锁）。前台服务只在前台开始放时起（Android 12 起不许从后台起）；在前台暂停就收掉，在后台暂停先留着（通知栏能接着放）、10 分钟没再放才收；通知上的按钮经插件事件 `backgroundPlayback` 回到报状态的那个播放器（要 `register_listener`）。iPhone / iPad 本来就声明了后台播放，开着时只是不在切走时主动暂停。
 - 改了界面就用 `pnpm shots --device ratios --audit` 拍一遍（SE、SE 横屏、折叠屏外屏 344、Pro Max、折叠屏展开、iPhone/iPad 横屏）。审计会报整页横向溢出、伸出屏幕的元素和触屏上小于 28px 的点按目标。
 
 ## Obsidian

@@ -1687,6 +1687,24 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 学习 → 播放：手机上多一行「后台播放」（默认关；电脑上不出）。
+    name: "settings-playback",
+    devices: ["phone", "tablet"],
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      // 底栏也有个「学习」：只点设置分类列表里、和「外观」同一组的那个。
+      await page
+        .locator("section")
+        .filter({ has: page.getByRole("button", { name: "外观" }) })
+        .getByRole("button", { name: "学习" })
+        .first()
+        .click();
+      const row = page.getByRole("switch", { name: "后台播放" });
+      await row.scrollIntoViewIfNeeded();
+      await shot();
+    },
+  },
+  {
     // 设置 → 大模型：WorkBuddy 积分（非官方）。列表那一行挂「非官方」小签；展开后已登录时是账号、
     // 积分、签到三行（风险说明只在登录前写）；「用量」的余额里按积分写、不配货币。
     name: "settings-workbuddy",

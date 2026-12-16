@@ -5,6 +5,7 @@ import { writePlaybackPosition } from "@/lib/playback";
 import { useWatchLogger } from "@/lib/useWatchLogger";
 import { useLookPrefs } from "@/stores/lookPrefs";
 import { useMiniPlayer, type MiniPlayerSession } from "@/stores/miniPlayer";
+import { useBackgroundPlayback } from "./useBackgroundPlayback";
 import { mediaCrossOrigin, stageFilter, useVideoTone } from "./useVideoTone";
 
 /** 每隔多久把进度写回断点（秒）：小窗里放着放着关了 App，下次也能从这里接着看。 */
@@ -115,6 +116,8 @@ function MiniPlayerView({
 
   const bar = layout === "bar";
   const title = session.title || t("miniPlayer.untitled");
+  // 小窗里放着也照样能后台播放（设置 → 学习 → 播放）。
+  useBackgroundPlayback(ref, title, playing);
 
   return (
     <div

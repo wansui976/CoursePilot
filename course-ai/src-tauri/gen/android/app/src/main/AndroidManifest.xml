@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 后台播放：切到别的 App、熄屏时视频接着放，通知栏 / 锁屏上有播放暂停。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 设置 → 外观 → 窗外的天气「用当前位置」：WebView 的 navigator.geolocation 要这两项，
@@ -46,6 +48,11 @@
           android:name="dev.courseai.mobilefiles.KeepAliveService"
           android:exported="false"
           android:foregroundServiceType="dataSync|mediaProcessing" />
+
+        <service
+          android:name="dev.courseai.mobilefiles.BackgroundPlaybackService"
+          android:exported="false"
+          android:foregroundServiceType="mediaPlayback" />
 
         <provider
           android:name="androidx.core.content.FileProvider"
