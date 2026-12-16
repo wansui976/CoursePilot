@@ -1891,7 +1891,9 @@
     "playback": {
       "title": "播放",
       "miniPlayer": "离开视频页时小窗接着放",
-      "miniPlayerHint": "正在放的视频切到设置、学习面板或课程库时，在角落接着放；点小窗回到视频，从放到的地方接着看。"
+      "miniPlayerHint": "正在放的视频切到设置、学习面板或课程库时，在角落接着放；点小窗回到视频，从放到的地方接着看。",
+      "background": "后台播放",
+      "backgroundHint": "切到别的 App 或熄屏时接着放。"
     },
     "skills": {
       "title": "助手技能",

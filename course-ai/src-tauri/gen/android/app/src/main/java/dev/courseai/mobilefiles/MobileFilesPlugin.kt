@@ -80,6 +80,13 @@ class KeepAliveArgs {
 }
 
 @InvokeArg
+class BackgroundPlaybackArgs {
+  var active: Boolean = false
+  var playing: Boolean = false
+  var title: String = ""
+}
+
+@InvokeArg
 class ShareFileArgs {
   lateinit var sourcePath: String
   lateinit var mime: String
@@ -110,6 +117,13 @@ private val CABLE_EXTENSIONS = setOf(
 class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "course-ai-mobile-files")
+  }
+
+  init {
+    // 通知栏 / 锁屏 / 耳机按键的播放暂停 → 前端的 backgroundPlayback 事件。
+    BackgroundPlayback.onAction = { action ->
+      trigger("backgroundPlayback", JSObject().apply { put("action", action) })
+    }
   }
 
   @Command
@@ -316,6 +330,19 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
         activity,
         args.active,
         KeepAliveService.State(args.title, args.detail, args.progress),
+      )
+      invoke.resolve()
+    }
+  }
+
+  // 后台播放：前端报开没开、在不在放、标题，起停服务和放行 WebView 见 BackgroundPlayback。
+  @Command
+  fun setBackgroundPlayback(invoke: Invoke) {
+    val args = invoke.parseArgs(BackgroundPlaybackArgs::class.java)
+    activity.runOnUiThread {
+      BackgroundPlayback.update(
+        activity,
+        if (args.active) BackgroundPlayback.State(args.title, args.playing) else null,
       )
       invoke.resolve()
     }

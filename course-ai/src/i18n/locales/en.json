@@ -1910,7 +1910,9 @@
     "playback": {
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
-      "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is."
+      "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is.",
+      "background": "Background playback",
+      "backgroundHint": "Keep playing when you switch apps or lock the screen."
     },
     "skills": {
       "title": "Assistant skills",

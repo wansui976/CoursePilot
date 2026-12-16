@@ -43,6 +43,7 @@ import {
 } from "./playerPrefs";
 import { applyVolume, isBoosted, readCourseVolume, writeCourseVolume } from "./volume";
 import { setPip, usePictureInPicture } from "./pictureInPicture";
+import { useBackgroundPlayback, useBackgroundPlaybackEnabled } from "./useBackgroundPlayback";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 import { usePlayerKeyboard } from "./usePlayerKeyboard";
 import { useHighlights } from "./useHighlights";
@@ -511,20 +512,25 @@ export function VideoPlayer({
     [],
   );
 
+  // 后台播放（设置 → 学习 → 播放）：切到别的 App、熄屏时接着放。Android 要原生撑着
+  // WebView、起媒体通知，这里报在不在放（lib/backgroundPlayback）。
+  useBackgroundPlayback(ref, title, playing);
+  const backgroundPlayback = useBackgroundPlaybackEnabled();
+
   // iPhone / iPad 为了让画中画小窗在回到主屏后继续放，App 声明了后台播放；代价是切走时
   // 视频也不再被系统停掉。没进小窗的视频在切走时照旧暂停，免得揣着手机还在出声。
-  // 纯音频课（播客、录音）本来就是拿来「边走边听」的，留着接着放。
+  // 纯音频课（播客、录音）本来就是拿来「边走边听」的，留着接着放；开了「后台播放」也不停。
   useEffect(() => {
     if (!isIOS()) return;
     const onVisibility = () => {
       const video = ref.current;
       if (document.visibilityState !== "hidden" || !video || video.paused) return;
-      if (pip.active || audioOnly) return;
+      if (pip.active || audioOnly || backgroundPlayback) return;
       video.pause();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [pip.active, audioOnly]);
+  }, [pip.active, audioOnly, backgroundPlayback]);
 
   // 沉浸式（手机）控制栏：默认显示，播放 3 秒后自动隐藏；点视频切换显隐；暂停时常显。
   // 倍速 / 设置菜单开着时不收控制栏（窄屏的设置面板挂在 body 上，不在 controlsRef 里）。

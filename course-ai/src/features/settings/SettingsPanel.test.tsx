@@ -48,6 +48,8 @@ const mockUseContainerWidth = vi.hoisted(() => ({
 const mockPlatform = vi.hoisted(() => ({
   isMobile: vi.fn(() => false),
   isTablet: vi.fn(() => false),
+  isAndroid: vi.fn(() => false),
+  isIOS: vi.fn(() => false),
 }));
 const llmActionsMock = vi.hoisted(() => ({
   save: vi.fn(),
