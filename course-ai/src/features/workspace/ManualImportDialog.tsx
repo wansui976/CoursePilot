@@ -56,7 +56,7 @@ export function ManualImportDialog({
   }, [open]);
 
   const preview = useQuery({
-    queryKey: ["manual-import-preview", kind, videoId, debounced],
+    queryKey: qk.manualImportPreview(kind, videoId, debounced),
     queryFn: async () => {
       if (kind === "quiz") {
         const quiz = await ipc.srs.previewQuizImport(videoId, debounced);

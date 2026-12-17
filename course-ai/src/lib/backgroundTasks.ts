@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutationState, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Video } from "@/lib/types";
+import { qk } from "@/lib/queryKeys";
 
 /**
  * 后台任务：生成摘要 / 章节 / 题目 / 导图 / 讲义、提取课件、识别课件文字、分析知识点……
@@ -108,7 +109,7 @@ export function useBackgroundTasks(): BackgroundTask[] {
 
 /** 从已缓存的各课程视频列表里找标题：任务列表不为了一个标题再发请求。 */
 export function cachedVideo(queryClient: QueryClient, videoId: string): Video | undefined {
-  for (const [, data] of queryClient.getQueriesData<Video[]>({ queryKey: ["videos"] })) {
+  for (const [, data] of queryClient.getQueriesData<Video[]>({ queryKey: qk.videos.all() })) {
     const hit = Array.isArray(data) ? data.find((video) => video.id === videoId) : undefined;
     if (hit) return hit;
   }

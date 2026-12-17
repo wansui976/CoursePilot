@@ -9,6 +9,7 @@ import { ipc, type RemoteSyncDownloadEvent } from "@/lib/ipc";
 import { humanizeError } from "@/lib/errors";
 import type { Video } from "@/lib/types";
 import { formatFileSize } from "@/lib/fileSize";
+import { qk } from "@/lib/queryKeys";
 
 
 /** 看起来是网盘上的文件（WebDAV，或者夸克的 `quark://`）：只用来决定提示怎么说。 */
@@ -41,7 +42,7 @@ export function RemoteMediaStage({
   const [error, setError] = useState<unknown>(null);
 
   const size = useQuery({
-    queryKey: ["remote-media-size", video.id],
+    queryKey: qk.remoteMediaSize(video.id),
     queryFn: () => ipc.remoteSync.mediaSize(video.id),
     retry: false,
     staleTime: 30_000,
@@ -63,7 +64,7 @@ export function RemoteMediaStage({
     try {
       await ipc.remoteSync.downloadVideo(video.id);
       // 文件挂上了：刷新视频条目，工作台换成播放器。
-      await queryClient.invalidateQueries({ queryKey: ["videos"] });
+      await queryClient.invalidateQueries({ queryKey: qk.videos.all() });
       await queryClient.invalidateQueries();
     } catch (err) {
       setError(err);

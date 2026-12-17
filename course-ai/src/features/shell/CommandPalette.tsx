@@ -37,6 +37,7 @@ import { useStudyNav } from "@/stores/studyNav";
 import type { StudyTarget } from "@/lib/backgroundTasks";
 import type { ShellNav } from "./shellNav";
 import { SHORTCUT_HELP_EVENT } from "./ShortcutHelp";
+import { qk } from "@/lib/queryKeys";
 
 type Entry = PaletteEntry & {
   icon: LucideIcon;
@@ -99,14 +100,14 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
     return () => window.clearTimeout(timer);
   }, [query]);
   const { data: contentHits = [], isFetching: contentSearching } = useQuery({
-    queryKey: ["palette-content-search", contentQuery],
+    queryKey: qk.palette.contentSearch(contentQuery),
     queryFn: () => ipc.folders.searchAll(contentQuery),
     enabled: contentQuery.length >= 2,
     staleTime: 30_000,
   });
   // B 站在线学习里记的笔记：视频不在本机，点了在 B 站从那一秒打开。
   const { data: onlineHits = [], isFetching: onlineSearching } = useQuery({
-    queryKey: ["palette-online-search", contentQuery],
+    queryKey: qk.palette.onlineSearch(contentQuery),
     queryFn: () => ipc.onlineStudy.search(contentQuery),
     enabled: contentQuery.length >= 2,
     staleTime: 30_000,

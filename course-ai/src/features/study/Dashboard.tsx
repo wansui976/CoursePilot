@@ -341,7 +341,7 @@ export function Dashboard({
     queryFn: () => ipc.srs.dueByCourse(),
   });
   const masteryQuery = useQuery({
-    queryKey: ["feynman-mastery-summary"],
+    queryKey: qk.feynman.masterySummary(),
     queryFn: () => ipc.feynman.masterySummary(),
     staleTime: 60_000,
   });

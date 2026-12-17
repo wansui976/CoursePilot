@@ -65,6 +65,16 @@ export const qk = {
   danmaku: (videoId: string) => ["danmaku", videoId] as const,
   subscriptions: (courseId: string) => ["subscriptions", courseId] as const,
   translations: (videoId: string, lang: string) => ["translations", videoId, lang] as const,
+  /** 一个视频的全部译文（各语言）：按前缀整组失效用。 */
+  translationsOfVideo: (videoId: string) => ["translations", videoId] as const,
+  noteVersions: (videoId: string) => ["note-versions", videoId] as const,
+  remoteMediaSize: (videoId: string) => ["remote-media-size", videoId] as const,
+  /** 暂停即板书：按 30 秒一格缓存。 */
+  boardNote: (videoId: string, bucket: number) => ["board-note", videoId, bucket] as const,
+  boardDiscussion: (videoId: string, bucket: number) => ["board-discussion", videoId, bucket] as const,
+  quizCourseRules: (videoId: string) => ["quiz-course-rules", videoId] as const,
+  manualImportPreview: (kind: "quiz" | "cards", videoId: string, text: string) =>
+    ["manual-import-preview", kind, videoId, text] as const,
   /** 翻译术语表按课程 + 语言一份；这里按视频取，后端换成它所在的课程。 */
   glossary: (videoId: string, lang: string) => ["glossary", videoId, lang] as const,
   videoCover: (videoId: string) => ["video-cover", videoId] as const,
@@ -78,6 +88,8 @@ export const qk = {
   noteBacklinks: (courseId: string, kind: "video" | "concept", targetId: string) =>
     ["note-backlinks", courseId, kind, targetId] as const,
   reviewBook: (courseId: string) => ["review-book", courseId] as const,
+  /** 复习资料是不是还在后端生成（挂在 reviewBook 下面，跟着它一起失效）。 */
+  reviewBookRunning: (courseId: string) => ["review-book", courseId, "running"] as const,
   /** 复习播客稿：按章节正文的生成时刻区分，章节重写后自然换一份。 */
   reviewPodcast: (courseId: string, chapterIdx: number, chapterAt: number | null) =>
     ["review-podcast", courseId, chapterIdx, chapterAt] as const,
@@ -92,7 +104,11 @@ export const qk = {
     cardBox: () => ["srs-card-box"] as const,
     cardHistory: (cardId: string) => ["srs-card-history", cardId] as const,
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
+    /** 所有课程的错题：按前缀整组失效用。 */
+    mistakesAll: () => ["srs-mistakes"] as const,
     quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
+    quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
+    reviewForecast: (today: string) => ["review-forecast", today] as const,
     mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
@@ -108,6 +124,28 @@ export const qk = {
       ["srs-due-concept", courseId, conceptId, sessionId] as const,
   },
   weakConcepts: () => ["weak-concepts"] as const,
+
+  // —— 费曼复述 ——
+  feynman: {
+    attempts: (topicKey: string) => ["feynman-attempts", topicKey] as const,
+    mastered: {
+      all: () => ["feynman-mastered"] as const,
+      course: (courseId: string, conceptKeys: readonly string[]) =>
+        ["feynman-mastered", courseId, conceptKeys] as const,
+    },
+    masterySummary: () => ["feynman-mastery-summary"] as const,
+  },
+
+  // —— 导入 / 搜索 ——
+  webdav: {
+    sources: () => ["webdav-sources"] as const,
+    browseSource: (sourceId: string) => ["webdav-browse", sourceId] as const,
+    browse: (sourceId: string | null, path: string) => ["webdav-browse", sourceId, path] as const,
+  },
+  palette: {
+    contentSearch: (query: string) => ["palette-content-search", query] as const,
+    onlineSearch: (query: string) => ["palette-online-search", query] as const,
+  },
 
   // —— 学习统计 ——
   stats: {

@@ -8,6 +8,7 @@ import { formatMs } from "@/lib/time";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { speechLang, useSpeech, useVoices, type SpeechItem } from "@/lib/speech";
 import { usePlayer } from "@/stores/player";
+import { qk } from "@/lib/queryKeys";
 
 /** 停稳多久才露出「板书」按钮：拖进度条、点一下暂停马上又播的不算。 */
 const SETTLE_MS = 700;
@@ -60,14 +61,14 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
 
   const bucket = Math.floor(atMs / BUCKET_MS);
   const board = useQuery({
-    queryKey: ["board-note", videoId, bucket],
+    queryKey: qk.boardNote(videoId, bucket),
     queryFn: () => ipc.ai.boardNote(videoId, atMs),
     enabled: open,
     staleTime: Infinity,
     retry: false,
   });
   const discussion = useQuery({
-    queryKey: ["board-discussion", videoId, bucket],
+    queryKey: qk.boardDiscussion(videoId, bucket),
     queryFn: () => ipc.ai.boardDiscussion(videoId, atMs),
     enabled: open && view === "discussion",
     staleTime: Infinity,

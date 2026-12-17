@@ -163,7 +163,7 @@ export function ReviewBookPanel({
     useMutationState({ filters: { mutationKey: key, exact: true, status: "pending" } }).length > 0;
   // 应用重开过、这一端没有对应的 mutation：问后端是不是还在跑，在跑就轮询到它结束。
   const { data: runningInBackend } = useQuery({
-    queryKey: [...bookKey, "running"],
+    queryKey: qk.reviewBookRunning(courseId),
     queryFn: () => ipc.reviewBook.running(courseId),
     enabled: !pendingHere,
     refetchInterval: (query) => (query.state.data ? 3000 : false),

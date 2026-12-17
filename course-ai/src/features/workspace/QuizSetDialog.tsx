@@ -8,6 +8,7 @@ import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
 import type { QuizStyle } from "@/lib/types";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
+import { qk } from "@/lib/queryKeys";
 
 const STYLE_ICONS: Record<QuizStyle, LucideIcon> = {
   recall: Brain,
@@ -38,7 +39,7 @@ export function QuizSetDialog({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const saved = useQuery({
-    queryKey: ["quiz-course-rules", videoId],
+    queryKey: qk.quizCourseRules(videoId),
     queryFn: () => ipc.ai.getQuizCourseRules(videoId),
     enabled: open,
   });

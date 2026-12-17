@@ -810,7 +810,7 @@ export function TranscriptPanel({
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
-      void qc.invalidateQueries({ queryKey: ["translations", videoId] });
+      void qc.invalidateQueries({ queryKey: qk.translationsOfVideo(videoId) });
     },
   });
   const subtitleBusy = importSubtitle.isPending || readScreen.isPending || resegment.isPending;

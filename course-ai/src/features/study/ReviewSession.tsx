@@ -178,7 +178,7 @@ export function ReviewSession({
         queryClient.invalidateQueries({ queryKey: qk.srs.dueByCourse() }),
         queryClient.invalidateQueries({ queryKey: qk.srs.conceptDue.all() }),
         queryClient.invalidateQueries({ queryKey: qk.weakConcepts() }),
-        queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] }),
+        queryClient.invalidateQueries({ queryKey: qk.srs.mistakesAll() }),
         queryClient.invalidateQueries({ queryKey: qk.srs.cardBox() }),
         queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() }),
       ]);
