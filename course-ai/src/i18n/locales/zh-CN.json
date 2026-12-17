@@ -4125,5 +4125,10 @@
     "drawing": "正在画示意图…",
     "invalid": "这段示意图的格式不对，按原文显示。",
     "editHint": "点图改源码"
+  },
+  "errorBoundary": {
+    "title": "这块界面出错了",
+    "appTitle": "界面出错了",
+    "reload": "重新载入"
   }
 }

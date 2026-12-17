@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { pendingStudyRequest, useStudyNav, type StudyNavRequest } from "@/stores/studyNav";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { TextSkeleton } from "@/ui/skeleton";
 import { useNoteCapture } from "@/stores/noteCapture";
 import {
@@ -294,7 +295,12 @@ function VideoTabsPanel({
               forceMount={mounted ? true : undefined}
               className="ca-tab-content min-h-0 flex-1 overflow-hidden data-[state=inactive]:hidden"
             >
-              {mounted ? <Suspense fallback={<PanelFallback />}>{node}</Suspense> : null}
+              {mounted ? (
+                // 一个标签页出错只影响它自己，别的标签和播放器照常用。
+                <ErrorBoundary scope={`tab-${tab}`} resetKey={videoId}>
+                  <Suspense fallback={<PanelFallback />}>{node}</Suspense>
+                </ErrorBoundary>
+              ) : null}
             </TabsContent>
           );
         })}
@@ -316,9 +322,11 @@ function VideoTabsPanel({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<PanelFallback />}>
-            <NotesPanel videoId={videoId} />
-          </Suspense>
+          <ErrorBoundary scope="tab-notes-split" resetKey={videoId}>
+            <Suspense fallback={<PanelFallback />}>
+              <NotesPanel videoId={videoId} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </section>
     </div>

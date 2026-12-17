@@ -57,6 +57,7 @@ import { useAssistantUi } from "@/stores/assistant";
 import { useHomeRoute } from "@/app/homeRoute";
 import { ShellContext, type KnowledgeReturnState, type Shell } from "@/app/shell";
 import { MAIN_VIEW_COMPONENTS } from "@/app/mainViews";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { useAndroidBack, useTransientDismissal } from "@/features/shell/systemBack";
 import { useDeepLinks } from "@/lib/deepLinks";
 import { useDailyLogSync } from "@/lib/useObsidian";
@@ -813,7 +814,10 @@ export function Home() {
         {/* key=视图类型(而非视频 id):切换顶层视图时重挂以重播入场动画;在工作台内
             切换视频时 key 不变,播放器与面板状态保留、不被打断。 */}
         <div key={mainViewKey} className="ca-view">
-          <MainViewComponent />
+          {/* 主区出错只换掉主区：侧栏、底栏、助手照常能用；换个视频就自动再试。 */}
+          <ErrorBoundary scope="main-view" resetKey={selectedVideoId}>
+            <MainViewComponent />
+          </ErrorBoundary>
         </div>
       </main>
       {/* 手机没有侧栏：后台任务的入口浮在底栏上方。 */}
@@ -884,18 +888,21 @@ export function Home() {
           onSelect={selectCompactTab}
         />
       )}
-      <AssistantPanel
-        context={assistantContext}
-        onNavigate={assistantNavigate}
-        onActionApplied={assistantActionApplied}
-        compact={isPhoneDevice}
-        bottomNavigationVisible={showBottomTab}
-        // 桌面布局左侧工具栏里有助手按钮（⌘J 也能呼出），不再另外浮一个圆球；
-        // 只有窄屏（没有工具栏）才需要这个入口。
-        launcherVisible={
-          isPhoneDevice && !showSettings && !showRecycleBin && !showDashboard
-        }
-      />
+      {/* 助手面板浮在别的界面上：出错时先收起，不挡住其余界面；换个视频再试。 */}
+      <ErrorBoundary scope="assistant" resetKey={selectedVideoId} fallback={() => null}>
+        <AssistantPanel
+          context={assistantContext}
+          onNavigate={assistantNavigate}
+          onActionApplied={assistantActionApplied}
+          compact={isPhoneDevice}
+          bottomNavigationVisible={showBottomTab}
+          // 桌面布局左侧工具栏里有助手按钮（⌘J 也能呼出），不再另外浮一个圆球；
+          // 只有窄屏（没有工具栏）才需要这个入口。
+          launcherVisible={
+            isPhoneDevice && !showSettings && !showRecycleBin && !showDashboard
+          }
+        />
+      </ErrorBoundary>
       {/* 新手引导：课程库空着、课程里还没视频、课程页有了视频、第一次进工作台，各出现一次。 */}
       {/* 迷你播放器：离开视频页时正在放的视频在这里接着放；回到视频页由工作台接手。 */}
       {!isWorkbenchView && (
