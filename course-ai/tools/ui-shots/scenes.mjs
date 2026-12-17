@@ -93,6 +93,121 @@ function toneDemoVideo(out) {
   }
 }
 
+/** 等高线：同心椭圆，中心是最低点。 */
+const CONTOURS = [230, 172, 116, 62]
+  .map((rx) => `<ellipse cx="250" cy="190" rx="${rx}" ry="${Math.round(rx * 0.62)}" fill="none" stroke="#c4cfc8" stroke-width="2"/>`)
+  .join("") + `<circle cx="250" cy="190" r="6" fill="#22262a"/>`;
+const path = (points, color) =>
+  `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round"/>` +
+  points.split(" ").map((p) => `<circle cx="${p.split(",")[0]}" cy="${p.split(",")[1]}" r="5" fill="${color}"/>`).join("");
+
+/** 「梯度下降的直觉」这一讲的四页课件，章节时间和示例课程一致（00:00 / 03:00 / 07:00 / 11:00）。 */
+const LECTURE_SLIDES = [
+  {
+    title: "回顾：损失函数",
+    formula: "L(θ) = <span class='u'>1</span>⁄<span class='u'>n</span> ∑ ℓ( f(x<sub>i</sub>; θ), y<sub>i</sub> )",
+    points: ["损失越小，模型在训练数据上越准", "训练，就是在参数空间里找最低点"],
+    svg: `<path d="M40 60 Q250 560 460 60" fill="none" stroke="#22262a" stroke-width="3"/>${path("380,170", "#d9822b")}<line x1="300" y1="330" x2="460" y2="10" stroke="#1f6f55" stroke-width="2.5" stroke-dasharray="8 6"/>`,
+  },
+  {
+    title: "梯度：最陡的上坡方向",
+    formula: "∇L(θ) = ( ∂L⁄∂θ<sub>1</sub>, …, ∂L⁄∂θ<sub>d</sub> )",
+    points: ["梯度指向函数增长最快的方向", "沿负梯度走，下降最快", "梯度和等高线处处垂直"],
+    svg: `${CONTOURS}<line x1="392" y1="282" x2="318" y2="232" stroke="#d9822b" stroke-width="4"/><path d="M318 232 l18 2 l-9 13z" fill="#d9822b"/><circle cx="392" cy="282" r="6" fill="#d9822b"/>`,
+  },
+  {
+    title: "学习率：步子迈多大",
+    formula: "θ ← θ − η ∇L(θ)",
+    points: ["η 太小：走得稳，但很慢", "η 太大：来回震荡，甚至发散", "实践里常先大后小（学习率衰减）"],
+    svg: `${CONTOURS}${path("40,120 64,128 88,136 112,144 136,152", "#1f6f55")}${path("440,300 90,110 400,270 140,130 330,240 200,160", "#c0392b")}`,
+  },
+  {
+    title: "随机梯度下降与小批量",
+    formula: "θ ← θ − η ∇L<sub>B</sub>(θ)",
+    points: ["每一步只用一个小批量 B 估计梯度", "一步更便宜，路线带着噪声", "噪声有时还能帮着跳出浅坑"],
+    svg: `${CONTOURS}${path("36,86 92,76 120,128 176,118 196,162 236,150 244,184", "#d9822b")}`,
+  },
+];
+
+function slideHtml({ title, formula, points, svg }, index) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;height:720px;overflow:hidden;position:relative;background:#fbfaf6;color:#22262a;
+  font-family:"PingFang SC","Noto Sans CJK SC","WenQuanYi Zen Hei",sans-serif}
+.top{position:absolute;left:76px;top:40px;font-size:18px;color:#8a9096}
+.bar{position:absolute;left:76px;top:86px;width:56px;height:5px;border-radius:3px;background:#1f6f55}
+h1{position:absolute;left:76px;top:106px;font-size:46px;font-weight:700}
+.f{position:absolute;left:76px;top:200px;padding:12px 22px;border-radius:10px;background:#eaf1ec;
+  font:italic 34px "Times New Roman","DejaVu Serif",serif}
+.f sub{font-size:60%}.u{font-style:normal}
+ul{position:absolute;left:76px;top:300px;width:600px;list-style:none;font-size:27px;line-height:1.85}
+li::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#1f6f55;margin:0 18px 5px 0}
+svg{position:absolute;right:70px;top:150px}
+.page{position:absolute;right:76px;bottom:34px;font-size:16px;color:#a0a6ab}
+</style></head><body>
+<div class="top">机器学习导论 · 第 3 讲 · 梯度下降的直觉</div>
+<div class="bar"></div><h1>${title}</h1><div class="f">${formula}</div>
+<ul>${points.map((p) => `<li>${p}</li>`).join("")}</ul>
+<svg width="500" height="380" viewBox="0 0 500 380">${svg}</svg>
+<div class="page">${index} / ${LECTURE_SLIDES.length}</div>
+</body></html>`;
+}
+
+/**
+ * README 的图用的一段「课」：上面四页课件由 Chromium 现场画，按章节时间拼成和示例课第 3 讲
+ * 一样长（26:23）的 WebM，每秒一帧。放在输出目录，同一次拍摄里只生成一次；没装 ffmpeg 返回 null。
+ */
+async function lectureDemoVideo(page, out) {
+  const file = resolve(out, "lecture-demo.webm");
+  if (existsSync(file)) return file;
+  const tab = await page.context().newPage();
+  await tab.setViewportSize({ width: 1280, height: 720 });
+  const inputs = [];
+  const cuts = [0, 180, 420, 660, 1583];
+  for (const [k, slide] of LECTURE_SLIDES.entries()) {
+    const png = resolve(out, `lecture-slide-${k + 1}.png`);
+    await tab.setContent(slideHtml(slide, k + 1));
+    await tab.screenshot({ path: png });
+    inputs.push("-loop", "1", "-framerate", "1", "-t", String(cuts[k + 1] - cuts[k]), "-i", png);
+  }
+  await tab.close();
+  const joined = LECTURE_SLIDES.map((_, k) => `[${k}:v]scale=1920:1080,setsar=1[s${k}]`).join(";");
+  const concat = LECTURE_SLIDES.map((_, k) => `[s${k}]`).join("") + `concat=n=${LECTURE_SLIDES.length}:v=1,format=yuv420p[v]`;
+  try {
+    execFileSync("ffmpeg", [
+      "-y", "-loglevel", "error", ...inputs,
+      "-filter_complex", `${joined};${concat}`,
+      "-map", "[v]", "-r", "1", "-g", "10", "-c:v", "libvpx", "-b:v", "400k",
+      "-deadline", "realtime", "-cpu-used", "8", "-auto-alt-ref", "0",
+      file,
+    ]);
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+/** 把本地文件当作本机媒体服务的地址交给 <video>：带 CORS 头、支持 Range（不然 <video> 当它不能跳转，停在第 0 秒）。
+ *  载入前写进 `window.__mockMediaUrl`，mock 的 `cmd_media_url` 就交出这个地址；调用方之后要刷新页面。 */
+async function serveMedia(page, url, file) {
+  const body = readFileSync(file);
+  await page.route(`${url}*`, (route) => {
+    const headers = { "content-type": "video/webm", "access-control-allow-origin": "*", "accept-ranges": "bytes" };
+    const match = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "");
+    if (!match) return route.fulfill({ status: 200, body, headers });
+    const start = Number(match[1]);
+    const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
+    return route.fulfill({
+      status: 206,
+      body: body.subarray(start, end + 1),
+      headers: { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` },
+    });
+  });
+  await page.addInitScript((u) => {
+    window.__mockMediaUrl = u;
+  }, url);
+}
+
 /** 把播放器停到第 `seconds` 秒，等那一帧画出来。 */
 async function seekStage(page, seconds) {
   await page.evaluate(async (s) => {
@@ -751,6 +866,65 @@ export const scenes = [
         await shot("focus");
         await page.keyboard.press("Escape");
       }
+    },
+  },
+  {
+    // README 的图：播放器里放四页课件拼成的一段「课」（不是静音的占位），
+    // 拍工作台、暂停板书、笔记和助手画的流程图（手机上只拍工作台和笔记）。要 ffmpeg。
+    name: "readme",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot, out, kind }) => {
+      const file = await lectureDemoVideo(page, out);
+      if (!file) throw new Error("这个场景要 ffmpeg 现场生成一段视频");
+      await serveMedia(page, "http://127.0.0.1:47999/m/lecture-demo", file);
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      // 手机上画面矮，字幕会压住课件正文：拍之前按 C 关掉字幕。
+      if (kind !== "desktop") {
+        await page.locator(".ca-caption-line").first().waitFor();
+        await page.keyboard.press("c");
+        await page.locator(".ca-caption-line").first().waitFor({ state: "detached" });
+      }
+      await shot("workbench");
+      // 复习卡翻面：答案下面的「原片」是出处那一刻的课件画面。
+      const review = async () => {
+        await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+        await page.reload({ waitUntil: "networkidle" });
+        await nav(page, "学习面板", "学习");
+        await page.getByRole("button", { name: "开始复习" }).first().click();
+        await page.getByRole("button", { name: /显示答案/ }).first().click();
+        await page.waitForTimeout(1200);
+        await shot("review");
+      };
+      if (kind !== "desktop") {
+        await openNotes(page);
+        await page.locator(".ca-paper-sheet .tiptap-notes mark").first().waitFor();
+        await shot("notes");
+        await review();
+        return;
+      }
+      const board = page.getByRole("button", { name: "板书", exact: true });
+      await board.waitFor({ timeout: 5000 });
+      await board.click();
+      await page.locator(".ca-pause-board-lines").waitFor();
+      await page.waitForTimeout(1600);
+      await shot("board");
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".ca-paper-sheet .tiptap-notes mark").first().waitFor();
+      await shot("notes");
+      if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
+        await page.getByRole("button", { name: "切换 AI 助手" }).click();
+      }
+      await page.getByLabel("对 AI 助手说").fill("画一下训练的流程");
+      await page.getByLabel("发送").click();
+      const figure = page.locator('.ca-diagram[data-kind="flow"]').last();
+      await figure.waitFor({ timeout: 4000 });
+      await page.waitForTimeout(300);
+      await figure.scrollIntoViewIfNeeded();
+      await shot("assistant");
+      await review();
     },
   },
   {
@@ -1629,25 +1803,8 @@ export const scenes = [
     run: async ({ page, shot, out }) => {
       const file = toneDemoVideo(out);
       if (!file) throw new Error("这个场景要 ffmpeg 现场生成一段视频");
-      const body = readFileSync(file);
       // 和本地媒体服务一样是 127.0.0.1 的地址、带 CORS 头：「自动」按 CORS 加载再取样。
-      const url = "http://127.0.0.1:47999/m/video-tone-demo";
-      // 要支持 Range：不然 <video> 当它不能跳转，停在第 0 秒。
-      await page.route(`${url}*`, (route) => {
-        const headers = { "content-type": "video/webm", "access-control-allow-origin": "*", "accept-ranges": "bytes" };
-        const match = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? "");
-        if (!match) return route.fulfill({ status: 200, body, headers });
-        const start = Number(match[1]);
-        const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
-        return route.fulfill({
-          status: 206,
-          body: body.subarray(start, end + 1),
-          headers: { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` },
-        });
-      });
-      await page.addInitScript((u) => {
-        window.__mockMediaUrl = u;
-      }, url);
+      await serveMedia(page, "http://127.0.0.1:47999/m/video-tone-demo", file);
       await page.evaluate(() => localStorage.setItem("course-ai-video-tone", "auto"));
       await page.reload({ waitUntil: "networkidle" });
       await openVideo(page);
