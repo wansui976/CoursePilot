@@ -54,6 +54,26 @@ export function persistDanmakuEnabled(enabled: boolean) {
   }
 }
 
+const CAPTIONS_ENABLED_KEY = "course-ai-captions-enabled";
+
+// 字幕开关：全局偏好（跨视频、重开应用都记住），默认开。画面里自带硬字幕的课，
+// 关一次就不用每个视频再关（#59）。
+export function loadCaptionsEnabled() {
+  try {
+    return localStorage.getItem(CAPTIONS_ENABLED_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function persistCaptionsEnabled(enabled: boolean) {
+  try {
+    localStorage.setItem(CAPTIONS_ENABLED_KEY, enabled ? "1" : "0");
+  } catch {
+    // 存不进去就只在这次会话里生效。
+  }
+}
+
 export function usesApplePlaybackEngine() {
   return isIOS() || isMacWebKit();
 }

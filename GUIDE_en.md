@@ -65,7 +65,7 @@
 
 ### Player
 
-- **Floating player bar** — controls float over the video and collapse to a thin progress line; the progress bar is split at chapters and shows the time and chapter name on hover. Click the video to play/pause, double-click for full screen; controls and the cursor hide when the mouse rests.
+- **Floating player bar** — controls float over the video and collapse to a thin progress line; the progress bar is split at chapters and shows the time and chapter name on hover. Click the video to play/pause, double-click for full screen; controls and the cursor hide when the mouse rests. On phones and tablets, tap the video to show or hide the controls, double-tap the middle to play/pause (the left or right side skips 10 s), and use the full-screen button at the bottom right; on Android, full screen turns landscape videos sideways. The caption switch is remembered across videos.
 - **Playback settings** — smart speed, silence skipping, black-bar cropping, and caption mode (original / bilingual / translated), size, and background (translucent / dark / outline only) all live in the gear menu.
 - **Skip silence** — jumps over quiet gaps while the teacher writes on the board.
 - **Smart speed** — adapts playback speed to information density and never drops below the speed you picked.

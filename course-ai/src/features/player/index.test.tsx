@@ -8,7 +8,8 @@ import { usePlayer } from "@/stores/player";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 
 const setFullscreen = vi.hoisted(() => vi.fn());
-const platform = vi.hoisted(() => ({ mobile: true }));
+const platform = vi.hoisted(() => ({ mobile: true, ios: true, android: false }));
+const nativeInvoke = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -38,10 +39,15 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ setFullscreen }),
 }));
 
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: nativeInvoke,
+}));
+
 vi.mock("@/lib/platform", () => ({
-  isIOS: () => true,
+  isIOS: () => platform.ios,
   isMobile: () => platform.mobile,
-  isAndroid: () => false,
+  isAndroid: () => platform.android,
   isTablet: () => false,
   isDesktop: () => false,
 }));
@@ -71,6 +77,11 @@ function renderPlayer(
 
 beforeEach(async () => {
   platform.mobile = true;
+  platform.ios = true;
+  platform.android = false;
+  nativeInvoke.mockReset();
+  nativeInvoke.mockResolvedValue(undefined);
+  localStorage.removeItem("course-ai-captions-enabled");
   (ipc.videos.transcodeStatus as unknown as { mockResolvedValue: (v: unknown) => void })
     .mockResolvedValue({ state: "idle", percent: 0 });
   await i18n.changeLanguage("zh-CN");
@@ -1025,5 +1036,104 @@ describe("VideoPlayer 迷你播放器交接", () => {
     renderPlayer();
     expect(usePlayer.getState().pendingSeek).toBeNull();
     expect(useMiniPlayer.getState().session).toBeNull();
+  });
+});
+
+describe("VideoPlayer Android 触屏 (#59)", () => {
+  beforeEach(() => {
+    platform.ios = false;
+    platform.android = true;
+    setFullscreen.mockClear();
+    setFullscreen.mockResolvedValue(undefined);
+  });
+
+  const FULLSCREEN = "plugin:mobile-files|set_video_fullscreen";
+
+  it("单击画面只切控制栏，不暂停也不播放", async () => {
+    renderPlayer();
+    const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+    const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+    const controls = screen.getByLabelText("视频播放控制栏", { selector: "div" });
+    expect(controls).toHaveAttribute("aria-hidden", "false");
+
+    fireEvent.click(screen.getByLabelText("课程视频舞台"));
+
+    await waitFor(() => expect(controls).toHaveAttribute("aria-hidden", "true"));
+    expect(play).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("课程视频舞台"));
+    await waitFor(() => expect(controls).toHaveAttribute("aria-hidden", "false"));
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("双击画面中间播放 / 暂停，不进全屏", async () => {
+    renderPlayer();
+    const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+    const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+    const stage = screen.getByLabelText("课程视频舞台");
+
+    fireEvent.click(stage);
+    fireEvent.click(stage);
+
+    expect(play).toHaveBeenCalledTimes(1);
+    // 双击不再切全屏：全屏只走控制栏右下角的按钮。
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(setFullscreen).not.toHaveBeenCalled();
+    expect(nativeInvoke).not.toHaveBeenCalledWith(FULLSCREEN, expect.anything());
+  });
+
+  it("全屏按钮把横向视频转成横屏，退出时放开", async () => {
+    renderPlayer();
+    const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+    Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1920 });
+    Object.defineProperty(video, "videoHeight", { configurable: true, get: () => 1080 });
+
+    fireEvent.click(screen.getByRole("button", { name: "全屏", hidden: true }));
+    expect(nativeInvoke).toHaveBeenCalledWith(FULLSCREEN, { active: true, landscape: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "退出全屏", hidden: true }));
+    expect(nativeInvoke).toHaveBeenLastCalledWith(FULLSCREEN, { active: false, landscape: false });
+  });
+
+  it("竖拍的视频全屏不转横屏", () => {
+    renderPlayer();
+    const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+    Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 1080 });
+    Object.defineProperty(video, "videoHeight", { configurable: true, get: () => 1920 });
+
+    fireEvent.click(screen.getByRole("button", { name: "全屏", hidden: true }));
+    expect(nativeInvoke).toHaveBeenCalledWith(FULLSCREEN, { active: true, landscape: false });
+  });
+
+  it("全屏着离开视频页时把方向和系统栏还回去", async () => {
+    const { unmount } = renderPlayer();
+    fireEvent.click(screen.getByRole("button", { name: "全屏", hidden: true }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "退出全屏", hidden: true })).toBeInTheDocument(),
+    );
+    nativeInvoke.mockClear();
+
+    unmount();
+
+    expect(nativeInvoke).toHaveBeenCalledWith(FULLSCREEN, { active: false, landscape: false });
+  });
+});
+
+describe("VideoPlayer 字幕开关 (#59)", () => {
+  it("关掉字幕后换视频、重开都还是关着", () => {
+    const { unmount } = renderPlayer();
+    const captions = () => screen.getByRole("button", { name: "字幕", hidden: true });
+    expect(captions()).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(captions());
+    expect(captions()).toHaveAttribute("aria-pressed", "false");
+    expect(localStorage.getItem("course-ai-captions-enabled")).toBe("0");
+
+    unmount();
+    renderPlayer();
+    expect(captions()).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(captions());
+    expect(localStorage.getItem("course-ai-captions-enabled")).toBe("1");
   });
 });

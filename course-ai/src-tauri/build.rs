@@ -29,6 +29,8 @@ fn main() {
                         "set_background_playback",
                         "register_listener",
                         "remove_listener",
+                        // 视频全屏：横向视频转横屏、收起系统栏，退出时放开（#59）。
+                        "set_video_fullscreen",
                         // 数据线导入：不在这里列出就生成不了权限，前端调用会被 ACL 拒掉。
                         "list_cable_files",
                         "take_cable_file",

@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { VideoPlayer } from "@/features/player";
 import { ipc } from "@/lib/ipc";
-import { isIOS } from "@/lib/platform";
+import { isMobile } from "@/lib/platform";
 import { qk } from "@/lib/queryKeys";
 import type { Course, Video } from "@/lib/types";
 import { displayTitle } from "@/lib/videoTitle";
@@ -186,7 +186,7 @@ export function VideoWorkbench({
                     videoId={video.id}
                     title={displayTitle(video.title)}
                     courseId={video.course_id}
-                    immersive={isIOS()}
+                    immersive={isMobile()}
                     onFullscreenChange={onFullscreenChange}
                     onTranscoded={() => remoteStream.refetch()}
                     remote={{ kind: remoteStream.data.stream.kind, onReconnect: () => remoteStream.refetch() }}
@@ -215,7 +215,7 @@ export function VideoWorkbench({
                   videoId={video.id}
                   title={displayTitle(video.title)}
                   courseId={video.course_id}
-                  immersive={isIOS()}
+                  immersive={isMobile()}
                   onFullscreenChange={onFullscreenChange}
                   onTranscoded={() => refetchMediaSrc()}
                 />
