@@ -23,7 +23,13 @@
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- 不参与系统备份 / 换机迁移：Android 没有钥匙串，API Key、网盘密码、同步主密钥
+         都以明文存在应用私有目录的数据库里，系统备份会把它们整库带走（上传云端、
+         adb backup、换机传输）。备份请用应用里的「导出备份」，那份文件不带凭证。
+         allowBackup 管 Android 11 及以下和云备份，dataExtractionRules 管 12+ 的换机传输。 -->
     <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.course_ai"

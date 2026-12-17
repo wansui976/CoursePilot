@@ -1,5 +1,5 @@
 use crate::backup::{
-    create_database_backup, create_shareable_database_backup, stage_database_restore,
+    create_export_database_backup, create_shareable_database_backup, stage_database_restore,
     RestoreOutcome,
 };
 use crate::commands::courses::AppState;
@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use tauri::{Manager, State};
 use tauri_plugin_fs::FsExt as _;
 
-/// 导出一份完整 SQLite 数据库。
+/// 导出一份完整 SQLite 数据库（不含 API Key、网盘密码等本机凭证，见
+/// [`crate::backup::is_device_secret_setting`]）。
 ///
 /// 桌面端传入另存为路径；移动端不传路径，先写应用导出目录，再由前端调用系统分享。
 #[tauri::command]
@@ -40,7 +41,7 @@ pub async fn cmd_backup_database(
         }
     };
 
-    let path = create_database_backup(&state.db, &destination).await?;
+    let path = create_export_database_backup(&state.db, &destination).await?;
     Ok(path.to_string_lossy().into_owned())
 }
 

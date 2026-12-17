@@ -2,7 +2,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tokio::sync::Mutex;
@@ -17,6 +17,45 @@ const RESTORE_SNAPSHOT_LIMIT: usize = 3;
 const PENDING_RESTORE_DIR: &str = "backups/pending";
 const PENDING_RESTORE_FILE: &str = "restore.db";
 const PENDING_RESTORE_MANIFEST: &str = "restore.json";
+
+/// 只属于这台设备、不能跟着导出文件离开的设置键（前缀匹配）。
+///
+/// `llm_key_` / `secret_` 是密钥存储自己的键：Android 没有系统钥匙串，桌面端钥匙串
+/// 写不进时也会退回到这里，所以表里可能是明文。`webdav_import_password_` 是旧版本
+/// 直接存在设置表里的网盘来源密码。
+const DEVICE_SECRET_PREFIXES: &[&str] = &["llm_key_", "secret_", "webdav_import_password_"];
+
+/// 同上，按完整键名匹配：旧版本把这些凭证的明文直接存在同名设置里（新版本改存到
+/// `secret_*` 后会清空，但老库里可能还留着），以及 MCP 服务的访问令牌（一直是明文）。
+const DEVICE_SECRET_KEYS: &[&str] = &[
+    "dashscope_api_key",
+    "volcengine_asr_access_token",
+    "aliyun_ocr_access_key_secret",
+    "deepseek_ocr_api_key",
+    "lan_share_key",
+    "lan_share_token",
+    "obsidian_token",
+    "network_proxy_password",
+    "chaoxing_cookies",
+    "remote_sync_password",
+    "remote_sync_e2ee_key",
+    "trae_session",
+    "qoder_session",
+    "workbuddy_session",
+    "mcp_token",
+];
+
+/// 这个设置键装的是不是本机凭证（API Key、网盘 / 代理密码、Cookie、同步主密钥、令牌）。
+///
+/// 导出给用户的备份会被分享、上传到网盘或聊天软件，里面不能带这些；在本机恢复时
+/// 再从当前库里补回来（见 [`carry_over_device_secrets`]）。
+pub fn is_device_secret_setting(key: &str) -> bool {
+    crate::commands::settings::is_secret_key(key)
+        || DEVICE_SECRET_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+        || DEVICE_SECRET_KEYS.contains(&key)
+}
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -42,15 +81,37 @@ fn backup_mutex() -> &'static Mutex<()> {
     MUTEX.get_or_init(|| Mutex::new(()))
 }
 
+/// 备份留在哪儿：决定里面能不能带本机凭证。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackupKind {
+    /// 留在应用私有目录里的快照（启动快照、恢复前快照），回滚时要原样拿回凭证。
+    Local,
+    /// 交给用户导出 / 分享的文件，凭证一律去掉。
+    Export,
+}
+
 /// 用 SQLite 自身的 VACUUM INTO 生成事务一致的独立数据库文件。
 ///
 /// 先写同目录临时文件并校验，再替换最终路径；中途失败不会留下一个看似可用的半成品。
+/// 这是留在应用目录里的完整快照，**带着本机凭证**；给用户导出的备份用
+/// [`create_export_database_backup`]。
 pub async fn create_database_backup(db: &Db, destination: &Path) -> AppResult<PathBuf> {
     let _backup_guard = backup_mutex().lock().await;
-    create_database_backup_locked(db, destination).await
+    create_database_backup_locked(db, destination, BackupKind::Local).await
 }
 
-async fn create_database_backup_locked(db: &Db, destination: &Path) -> AppResult<PathBuf> {
+/// 生成给用户导出 / 分享的备份：内容同 [`create_database_backup`]，但去掉所有本机凭证
+/// （见 [`is_device_secret_setting`]），并重建文件，删掉的明文不会残留在空闲页里。
+pub async fn create_export_database_backup(db: &Db, destination: &Path) -> AppResult<PathBuf> {
+    let _backup_guard = backup_mutex().lock().await;
+    create_database_backup_locked(db, destination, BackupKind::Export).await
+}
+
+async fn create_database_backup_locked(
+    db: &Db,
+    destination: &Path,
+    kind: BackupKind,
+) -> AppResult<PathBuf> {
     let parent = destination_parent(destination);
     std::fs::create_dir_all(parent)?;
 
@@ -74,6 +135,9 @@ async fn create_database_backup_locked(db: &Db, destination: &Path) -> AppResult
             .execute(&db.pool)
             .await?;
 
+        if kind == BackupKind::Export {
+            strip_device_secrets(&temp).await?;
+        }
         verify_backup_file(&temp, None).await?;
         sync_file(&temp)?;
         replace_file(&temp, destination)?;
@@ -106,10 +170,11 @@ pub async fn create_startup_snapshot(db: &Db, app_data_dir: &Path) -> AppResult<
 }
 
 /// 移动端先在应用目录生成备份，随后由前端交给系统分享面板；内部临时导出限量保留。
+/// 这份文件会离开设备，所以和桌面端「另存为」一样不带凭证。
 pub async fn create_shareable_database_backup(db: &Db, app_data_dir: &Path) -> AppResult<PathBuf> {
     let dir = app_data_dir.join("exports").join("database-backups");
     let path = dir.join(timestamped_name(MANUAL_BACKUP_PREFIX));
-    let created = create_database_backup(db, &path).await?;
+    let created = create_export_database_backup(db, &path).await?;
     prune_matching_backups(&dir, MANUAL_BACKUP_PREFIX, INTERNAL_MANUAL_BACKUP_LIMIT)?;
     Ok(created)
 }
@@ -174,7 +239,7 @@ async fn stage_database_restore_locked(
         Uuid::new_v4()
     ));
     // 当前锁已经覆盖整个「快照 + 暂存 + manifest」事务，避免另一个备份在中间插入。
-    create_database_backup_locked(db, &snapshot_path).await?;
+    create_database_backup_locked(db, &snapshot_path, BackupKind::Local).await?;
 
     let temporary = pending_dir.join(format!(".{PENDING_RESTORE_FILE}.{}.tmp", Uuid::new_v4()));
     remove_sqlite_files(&temporary);
@@ -363,6 +428,13 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
             .await
             .map_err(|error| AppError::Other(format!("恢复前无法打开当前数据库：{error}")))?;
         let refreshed = create_database_backup(&live, &snapshot_path).await;
+        // 导出的备份不带凭证：在本机恢复时把当前已存的补进去，用户不用全部重填。
+        // 补不进只影响便利（恢复后重填一次），不影响恢复本身。
+        if refreshed.is_ok() {
+            if let Err(error) = carry_over_device_secrets(&live, &staged_path).await {
+                tracing::warn!("carry over device secrets into restored database failed: {error}");
+            }
+        }
         live.pool.close().await;
         refreshed.map_err(|error| {
             AppError::Other(format!("恢复前安全快照刷新失败，已取消恢复：{error}"))
@@ -385,6 +457,88 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
         tracing::warn!("remove completed restore manifest failed: {error}");
     }
     Ok(true)
+}
+
+/// 以读写方式打开一个独立的数据库文件（导出副本 / 待恢复文件）。
+///
+/// 固定用回滚日志：sqlx 默认会把文件切成 WAL，导出文件就多出 -wal / -shm 旁路文件。
+async fn open_standalone_database(path: &Path) -> AppResult<sqlx::SqlitePool> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(false)
+        .journal_mode(SqliteJournalMode::Delete);
+    Ok(SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?)
+}
+
+/// 从导出副本里删掉所有本机凭证。
+///
+/// 只 DELETE 不够：被删的行还躺在空闲页里，用十六进制编辑器就能翻出来。
+/// 打开 secure_delete 让删除时清零，再 VACUUM 重建一遍，文件里不留任何明文。
+async fn strip_device_secrets(path: &Path) -> AppResult<()> {
+    let pool = open_standalone_database(path).await?;
+    let result = async {
+        sqlx::query("PRAGMA secure_delete = ON")
+            .execute(&pool)
+            .await?;
+        let keys: Vec<String> = sqlx::query_scalar("SELECT key FROM settings")
+            .fetch_all(&pool)
+            .await?;
+        let mut tx = pool.begin().await?;
+        for key in keys.iter().filter(|key| is_device_secret_setting(key)) {
+            sqlx::query("DELETE FROM settings WHERE key = ?")
+                .bind(key)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        sqlx::query("VACUUM").execute(&pool).await?;
+        Ok::<(), AppError>(())
+    }
+    .await;
+    pool.close().await;
+    result
+}
+
+/// 把当前库里的本机凭证补进待恢复的数据库：只补备份里没有或为空的项，
+/// 备份里本来就带着的（升级前导出的旧备份）以备份为准。
+async fn carry_over_device_secrets(live: &Db, staged: &Path) -> AppResult<usize> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM settings")
+        .fetch_all(&live.pool)
+        .await?;
+    let secrets: Vec<(String, String)> = rows
+        .into_iter()
+        .filter(|(key, value)| is_device_secret_setting(key) && !value.trim().is_empty())
+        .collect();
+    if secrets.is_empty() {
+        return Ok(0);
+    }
+
+    let pool = open_standalone_database(staged).await?;
+    let result = async {
+        let mut tx = pool.begin().await?;
+        let mut carried = 0;
+        for (key, value) in &secrets {
+            let changed = sqlx::query(
+                "INSERT INTO settings(key, value) VALUES(?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                 WHERE TRIM(settings.value) = ''",
+            )
+            .bind(key)
+            .bind(value)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            carried += changed as usize;
+        }
+        tx.commit().await?;
+        Ok::<usize, AppError>(carried)
+    }
+    .await;
+    pool.close().await;
+    result
 }
 
 async fn read_user_version(path: &Path) -> AppResult<i64> {
@@ -1050,6 +1204,277 @@ mod tests {
             .join(PENDING_RESTORE_DIR)
             .join(PENDING_RESTORE_MANIFEST)
             .is_file());
+    }
+
+    /// 每一类本机凭证各放一条，值都是能在文件字节里搜出来的独特字符串。
+    const SEEDED_SECRETS: &[(&str, &str)] = &[
+        ("llm_key_profile-1", "sk-LEAKCHECK-llm-key"),
+        ("secret_remote_sync_password", "LEAKCHECK-webdav-password"),
+        ("secret_remote_sync_e2ee_key", "LEAKCHECK-e2ee-master-key"),
+        ("secret_chaoxing_cookies", "LEAKCHECK-chaoxing-cookie"),
+        (
+            "secret_webdav_import_password_src1",
+            "LEAKCHECK-netdisk-password",
+        ),
+        ("secret_lan_share_key", "LEAKCHECK-lan-private-key"),
+        ("secret_trae_session", "LEAKCHECK-trae-session"),
+        ("dashscope_api_key", "LEAKCHECK-legacy-dashscope"),
+        ("deepseek_ocr_api_key", "LEAKCHECK-legacy-deepseek"),
+        ("obsidian_token", "LEAKCHECK-legacy-obsidian"),
+        ("network_proxy_password", "LEAKCHECK-legacy-proxy"),
+        ("webdav_import_password_src2", "LEAKCHECK-legacy-netdisk"),
+        ("mcp_token", "LEAKCHECK-mcp-token-0123456789abcdef"),
+    ];
+
+    /// 模拟 Android（以及钥匙串写不进的桌面端）：凭证全以明文落在 settings 表里。
+    /// 前几条走真正的密钥存储接口（单元测试里系统钥匙串关闭，必然落表），确保测的是
+    /// 应用实际写出来的键名，而不只是这里手写的列表。
+    async fn database_with_device_secrets(path: &Path) -> Db {
+        let db = Db::connect_and_migrate(path).await.unwrap();
+        crate::llm::keychain::set_api_key(&db, "profile-1", "sk-LEAKCHECK-llm-key")
+            .await
+            .unwrap();
+        crate::llm::keychain::set_secret(
+            &db,
+            crate::sync::remote::SECRET_PASSWORD,
+            "LEAKCHECK-webdav-password",
+        )
+        .await
+        .unwrap();
+        crate::llm::keychain::set_secret(
+            &db,
+            crate::pipeline::chaoxing::SECRET_COOKIES,
+            "LEAKCHECK-chaoxing-cookie",
+        )
+        .await
+        .unwrap();
+        for (key, value) in SEEDED_SECRETS {
+            crate::commands::settings::set_setting(&db, key, value)
+                .await
+                .unwrap();
+        }
+        crate::commands::settings::set_setting(&db, "theme", "dark")
+            .await
+            .unwrap();
+        db
+    }
+
+    async fn secret_rows(path: &Path) -> Vec<String> {
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .read_only(true)
+            .create_if_missing(false);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let keys: Vec<String> = sqlx::query_scalar("SELECT key FROM settings")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        keys.into_iter()
+            .filter(|key| is_device_secret_setting(key))
+            .collect()
+    }
+
+    fn assert_no_secret_bytes(path: &Path) {
+        let bytes = std::fs::read(path).unwrap();
+        for (key, value) in SEEDED_SECRETS {
+            assert!(
+                !bytes
+                    .windows(value.len())
+                    .any(|window| window == value.as_bytes()),
+                "{key} 的值还留在导出文件 {} 的字节里",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn every_known_credential_key_counts_as_a_device_secret() {
+        for (key, _) in SEEDED_SECRETS {
+            assert!(is_device_secret_setting(key), "{key}");
+        }
+        for key in [
+            "llm_key_anything",
+            "secret_anything",
+            "volcengine_asr_access_token",
+            "aliyun_ocr_access_key_secret",
+            "lan_share_token",
+            "chaoxing_cookies",
+            "remote_sync_password",
+            "remote_sync_e2ee_key",
+            "qoder_session",
+            "workbuddy_session",
+        ] {
+            assert!(is_device_secret_setting(key), "{key}");
+        }
+        // 公开材料或普通配置留在备份里。
+        for key in [
+            "theme",
+            "llm_profiles",
+            "remote_sync_e2ee_key_file",
+            "remote_sync_e2ee_sealed",
+            "lan_share_cert",
+            "obsidian_config",
+        ] {
+            assert!(!is_device_secret_setting(key), "{key}");
+        }
+    }
+
+    #[tokio::test]
+    async fn exported_backup_contains_no_device_secrets() {
+        let dir = tempdir().unwrap();
+        let db = database_with_device_secrets(&dir.path().join("courseai.db")).await;
+
+        let destination = dir.path().join("exports").join("backup.db");
+        create_export_database_backup(&db, &destination)
+            .await
+            .unwrap();
+
+        assert_eq!(secret_rows(&destination).await, Vec::<String>::new());
+        // 被删的明文也不能留在空闲页里。
+        assert_no_secret_bytes(&destination);
+        assert_eq!(
+            read_setting(&destination, "theme").await,
+            Some("dark".into())
+        );
+        assert_eq!(integrity_status(&destination).await, "ok");
+        // 导出文件是单个文件，旁边没有 -wal / -shm。
+        for suffix in ["-wal", "-shm", "-journal"] {
+            assert!(!PathBuf::from(format!("{}{suffix}", destination.display())).exists());
+        }
+        // 当前设备上的凭证不受影响。
+        assert_eq!(
+            crate::llm::keychain::get_api_key(&db, "profile-1")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("sk-LEAKCHECK-llm-key")
+        );
+    }
+
+    #[tokio::test]
+    async fn shareable_mobile_backup_contains_no_device_secrets() {
+        let dir = tempdir().unwrap();
+        let db = database_with_device_secrets(&dir.path().join("courseai.db")).await;
+
+        let path = create_shareable_database_backup(&db, dir.path())
+            .await
+            .unwrap();
+
+        assert_eq!(secret_rows(&path).await, Vec::<String>::new());
+        assert_no_secret_bytes(&path);
+        assert_eq!(read_setting(&path, "theme").await, Some("dark".into()));
+    }
+
+    #[tokio::test]
+    async fn local_snapshots_keep_device_secrets_for_rollback() {
+        let dir = tempdir().unwrap();
+        let db = database_with_device_secrets(&dir.path().join("courseai.db")).await;
+
+        let snapshot = create_startup_snapshot(&db, dir.path()).await.unwrap();
+
+        assert_eq!(
+            read_setting(&snapshot, "llm_key_profile-1").await,
+            Some("sk-LEAKCHECK-llm-key".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn restoring_a_stripped_backup_on_this_device_keeps_its_secrets() {
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_device_secrets(&live_path).await;
+        sqlx::query("INSERT INTO settings(key,value) VALUES('restore-marker','backup')")
+            .execute(&live.pool)
+            .await
+            .unwrap();
+        let exported = dir.path().join("exported.db");
+        create_export_database_backup(&live, &exported)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE settings SET value='after-export' WHERE key='restore-marker'")
+            .execute(&live.pool)
+            .await
+            .unwrap();
+
+        stage_database_restore(&live, &exported, dir.path())
+            .await
+            .unwrap();
+        live.pool.close().await;
+        assert!(apply_pending_restore(dir.path(), &live_path).await.unwrap());
+
+        let restored = Db::connect_and_migrate(&live_path).await.unwrap();
+        assert_eq!(
+            crate::commands::settings::get_setting(&restored, "restore-marker")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("backup")
+        );
+        assert_eq!(
+            crate::llm::keychain::get_api_key(&restored, "profile-1")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("sk-LEAKCHECK-llm-key")
+        );
+        assert_eq!(
+            crate::llm::keychain::get_secret(&restored, crate::sync::remote::SECRET_PASSWORD)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("LEAKCHECK-webdav-password")
+        );
+        assert_eq!(
+            crate::commands::settings::get_setting(&restored, "mcp_token")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("LEAKCHECK-mcp-token-0123456789abcdef")
+        );
+    }
+
+    #[tokio::test]
+    async fn restoring_an_old_backup_keeps_the_secrets_it_carries() {
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_device_secrets(&live_path).await;
+        // 升级前导出的旧备份：凭证还在里面，其中一项和本机不同、一项是空的。
+        let old_path = dir.path().join("old-backup.db");
+        let old = Db::connect_and_migrate(&old_path).await.unwrap();
+        crate::commands::settings::set_setting(&old, "llm_key_profile-1", "sk-from-old-backup")
+            .await
+            .unwrap();
+        crate::commands::settings::set_setting(&old, "secret_remote_sync_password", "")
+            .await
+            .unwrap();
+        old.pool.close().await;
+
+        stage_database_restore(&live, &old_path, dir.path())
+            .await
+            .unwrap();
+        live.pool.close().await;
+        assert!(apply_pending_restore(dir.path(), &live_path).await.unwrap());
+
+        let restored = Db::connect_and_migrate(&live_path).await.unwrap();
+        assert_eq!(
+            crate::llm::keychain::get_api_key(&restored, "profile-1")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("sk-from-old-backup")
+        );
+        assert_eq!(
+            crate::llm::keychain::get_secret(&restored, crate::sync::remote::SECRET_PASSWORD)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("LEAKCHECK-webdav-password")
+        );
     }
 
     #[tokio::test]

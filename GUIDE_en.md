@@ -210,7 +210,7 @@ In **Settings → Slides / OCR**, choose "DeepSeek Vision (AI)" and fill in the 
 - **DashScope says "no speech detected"?** The endpoint and key are fine; the audio simply has no human speech (music-only, silent, or a broken track). Use built-in subtitles or local recognition for those.
 - **"Endpoint not found" (HTTP 404) when connecting a model?** The base URL normally ends at `/v1`. A full endpoint pasted in (`…/v1/chat/completions`, `…/models`) is cut back automatically, and so is Gemini's OpenAI-compatible `/v1beta/openai`; if it still fails, check the model name.
 - **"Request too large" (HTTP 413)?** The provider or a proxy in between caps the size of a single request. Send fewer images, or use a provider with a higher limit.
-- **AI stopped working after restoring a backup?** API keys live in the system keychain, not in backups, so re-enter them after restoring.
+- **AI stopped working after restoring a backup?** Exported backups never include credentials (API keys, cloud-drive passwords, Chaoxing login, the sync encryption key). Restoring on the same device keeps the ones already saved there; on a new device, re-enter them in Settings (multi-device sync will ask for the sync password again).
 
 ## Build from source
 
