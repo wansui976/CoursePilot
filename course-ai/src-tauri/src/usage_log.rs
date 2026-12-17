@@ -93,7 +93,7 @@ pub enum Billing {
     DeepSeek,
     /// 其余：按模型目录里的参考价。
     Catalog,
-    /// 扣的是服务自己的积分（WorkBuddy），不按美元记。
+    /// 扣的是服务自己的积分（WorkBuddy）或订阅套餐（ChatGPT），不按美元记。
     Credits,
 }
 

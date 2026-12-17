@@ -16,6 +16,7 @@ const ORDER = [
   "qianwen",
   "qianwen-token-plan",
   "openai",
+  "chatgpt",
   "anthropic",
   "gemini",
   "openrouter",

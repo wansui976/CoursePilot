@@ -51,6 +51,10 @@ use crate::commands::chaoxing::{
     cmd_chaoxing_course_videos, cmd_chaoxing_courses, cmd_chaoxing_login, cmd_chaoxing_logout,
     cmd_chaoxing_set_cookies, cmd_chaoxing_status,
 };
+use crate::commands::chatgpt::{
+    cmd_chatgpt_login_cancel, cmd_chatgpt_login_poll, cmd_chatgpt_login_start, cmd_chatgpt_logout,
+    cmd_chatgpt_overview, cmd_chatgpt_set_background,
+};
 use crate::commands::client_store::{cmd_client_store_load, cmd_client_store_put};
 use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_update_clip};
 use crate::commands::concepts::{
@@ -777,6 +781,12 @@ pub fn run() {
             cmd_review_forecast,
             cmd_save_calendar_file,
             cmd_weather_find_place,
+            cmd_chatgpt_login_start,
+            cmd_chatgpt_login_poll,
+            cmd_chatgpt_login_cancel,
+            cmd_chatgpt_overview,
+            cmd_chatgpt_set_background,
+            cmd_chatgpt_logout,
             cmd_workbuddy_login_start,
             cmd_workbuddy_login_poll,
             cmd_workbuddy_overview,

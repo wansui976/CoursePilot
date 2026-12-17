@@ -8,6 +8,7 @@ pub mod backup;
 pub mod board_note;
 pub mod calendar_export;
 pub mod chaoxing;
+pub mod chatgpt;
 pub mod client_store;
 pub mod clips;
 pub mod concepts;

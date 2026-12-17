@@ -76,6 +76,10 @@ impl LlmProfile {
         if self.kind == ProviderKind::Ollama {
             return false;
         }
+        // ChatGPT 套餐不填 Key：在浏览器里登录（见 `chatgpt.rs`）。
+        if crate::llm::chatgpt::is_chatgpt_profile(self) {
+            return false;
+        }
         // WorkBuddy 不填 Key，用登录拿到的令牌（见 `workbuddy.rs`）。
         if crate::llm::workbuddy::is_workbuddy_profile(self) {
             return false;

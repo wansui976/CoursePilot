@@ -22,6 +22,11 @@ import type {
   AiUsageRow,
   AiUsageSummary,
   ProviderBalance,
+  ChatGptAccount,
+  ChatGptLoginMode,
+  ChatGptLoginStart,
+  ChatGptLogoutResult,
+  ChatGptOverview,
   WorkBuddyAccount,
   WorkBuddyCheckinResult,
   WorkBuddyLoginStart,
@@ -139,6 +144,23 @@ export const aiUsage = {
   video: (videoId: string): Promise<AiUsageRow> => invoke("cmd_video_ai_usage", { videoId }),
   /** 模型配置里各家官方账号的余额（DeepSeek、Kimi、硅基流动、OpenRouter），登录了的 WorkBuddy 积分；一家都没配是空列表。 */
   providerBalances: (): Promise<ProviderBalance[]> => invoke("cmd_provider_balances"),
+};
+
+/**
+ * ChatGPT 套餐（OpenAI 官方的「使用 ChatGPT 登录」）：浏览器里登录、看账号、开关「后台任务也用套餐」、退出。
+ * 令牌存钥匙串，前端拿不到。
+ */
+export const chatgpt = {
+  loginStart: (mode: ChatGptLoginMode = "default"): Promise<ChatGptLoginStart> =>
+    invoke("cmd_chatgpt_login_start", { mode }),
+  /** 浏览器里登录完了就返回账号，还在等是 null；失败（取消授权、换了账号……）抛出原因。 */
+  loginPoll: (loginId: string): Promise<ChatGptAccount | null> =>
+    invoke("cmd_chatgpt_login_poll", { loginId }),
+  loginCancel: (loginId: string): Promise<void> => invoke("cmd_chatgpt_login_cancel", { loginId }),
+  overview: (): Promise<ChatGptOverview> => invoke("cmd_chatgpt_overview"),
+  setBackground: (allowed: boolean): Promise<void> =>
+    invoke("cmd_chatgpt_set_background", { allowed }),
+  logout: (): Promise<ChatGptLogoutResult> => invoke("cmd_chatgpt_logout"),
 };
 
 /** WorkBuddy 积分（非官方接口）：登录、积分、签到、退出。令牌存钥匙串，前端拿不到。 */

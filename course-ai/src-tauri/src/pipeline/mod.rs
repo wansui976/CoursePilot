@@ -761,7 +761,15 @@ async fn run_all(
         let jobs_list = jobs_list.clone();
         let slot = slot.clone();
         let task = tauri::async_runtime::spawn(async move {
-            run_slides_stage(&app, &db, &video_id, &jobs_list, &slides_cancel).await;
+            // 单独起的任务不继承外面的「后台」标记，这里再包一层（课件公式页会请模型看图）。
+            crate::llm::chatgpt::in_background(run_slides_stage(
+                &app,
+                &db,
+                &video_id,
+                &jobs_list,
+                &slides_cancel,
+            ))
+            .await;
             let _ = slides_done.send(());
             drop(slot);
         });
@@ -1955,7 +1963,11 @@ async fn run_ai_followups(
         let resolved = match crate::commands::ai::resolved_provider_for_db(db, task).await {
             Ok(Some(resolved)) => resolved,
             Ok(None) => {
-                let msg = "未配置大模型，已跳过自动生成（可在设置→大模型配置后手动生成）";
+                let msg = if crate::commands::ai::background_blocked(db, task).await {
+                    crate::llm::chatgpt::BACKGROUND_OFF_MESSAGE
+                } else {
+                    "未配置大模型，已跳过自动生成（可在设置→大模型配置后手动生成）"
+                };
                 let _ = jobs::cancel(db, &job.id, msg).await;
                 emit_stage(app, video_id, &job.id, stage, "canceled", 0.0, Some(msg));
                 continue;
@@ -2601,15 +2613,16 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
         let _ = start_rx.await;
         // 这次处理里的大模型调用（纠错、章节、摘要…）都记到这个视频上（设置里的「用量与花费」）。
         let scope = crate::usage_log::UsageScope::video(&task_video);
+        // 处理流水线是「没人点的活儿」：ChatGPT 套餐要用户另外同意过才在这里用。
         if let Err(error) = crate::usage_log::scoped(
             scope,
-            run_all(
+            crate::llm::chatgpt::in_background(run_all(
                 task_app.clone(),
                 task_video.clone(),
                 task_slides_cancel,
                 slides_done_tx,
                 task_slides_abort,
-            ),
+            )),
         )
         .await
         {

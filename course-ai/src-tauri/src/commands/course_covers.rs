@@ -423,10 +423,16 @@ pub async fn cmd_classify_course_cover(
             return Ok(existing);
         }
     }
-    let (provider, model) =
-        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Summary)
-            .await?
-            .ok_or_else(|| AppError::Other("还没有配置大模型".into()))?;
+    let resolve =
+        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Summary);
+    // 不强制的那次是课程库自己挨个请 AI 判断（没人点）：ChatGPT 套餐要用户另外同意过才用，
+    // 没同意就当没配模型，前端这次启动不再问。「让 AI 重新判断」是用户点的，照常用。
+    let resolved = if force {
+        resolve.await?
+    } else {
+        crate::llm::chatgpt::in_background(resolve).await?
+    };
+    let (provider, model) = resolved.ok_or_else(|| AppError::Other("还没有配置大模型".into()))?;
     let scope = crate::usage_log::UsageScope::course(&course_id);
     crate::usage_log::scoped(
         scope,

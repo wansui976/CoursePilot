@@ -166,6 +166,11 @@ pub async fn list(
         }
     }
 
+    // ChatGPT 套餐的目录是账号能用的模型（`models[].slug`），不是 API 的 /models，也没有美元价。
+    if crate::llm::chatgpt::is_chatgpt_profile(profile) {
+        let models = crate::llm::chatgpt::list_models(db).await?;
+        return finish_listing(db, &cache_key, print, models, None).await;
+    }
     // WorkBuddy 不按 OpenAI 的 /models 列，也不配目录里的美元价（扣的是积分）：走它自己的目录。
     if crate::llm::workbuddy::is_workbuddy_profile(profile) {
         let models = crate::llm::workbuddy::list_models(db).await?;

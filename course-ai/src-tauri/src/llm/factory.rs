@@ -19,6 +19,14 @@ pub fn build_provider(profile: &LlmProfile, api_key: String) -> Provider {
         .tcp_nodelay(true)
         .build()
         .unwrap_or_default();
+    if crate::llm::chatgpt::is_chatgpt_profile(profile) {
+        // 令牌只发往 api.openai.com：配置里的 base_url 只用来认出这份配置。
+        return Provider::ChatGpt {
+            url: crate::llm::chatgpt::Endpoints::official().responses_url(),
+            credential: crate::llm::chatgpt::Credential::decode(&api_key),
+            client,
+        };
+    }
     if crate::llm::workbuddy::is_workbuddy_profile(profile) {
         // 地址写死官方主机：令牌只发往那里，不跟着配置里的 base_url 走。
         return Provider::WorkBuddy {
@@ -151,6 +159,45 @@ mod tests {
             build_provider(&p, "token".into()).billing(),
             crate::usage_log::Billing::Credits
         );
+    }
+
+    /// ChatGPT 套餐按 chatgpt.com 认出来，请求只发往 api.openai.com 的 Responses 地址，
+    /// 不按美元记花费；凭据读不出来就当登录失效（不把乱码当令牌发出去）。
+    #[test]
+    fn chatgpt_is_recognised_by_host_and_posts_only_to_the_official_responses_url() {
+        let mut p = profile(ProviderKind::Openai);
+        p.base_url = "https://chatgpt.com/whatever".into();
+        let credential = crate::llm::chatgpt::Credential {
+            access_token: "at".into(),
+            status: crate::llm::chatgpt::CredentialStatus::Ready,
+        };
+        let Provider::ChatGpt {
+            url,
+            credential: built,
+            ..
+        } = build_provider(&p, credential.encode())
+        else {
+            panic!("expected chatgpt");
+        };
+        assert_eq!(url, "https://api.openai.com/v1/responses");
+        assert_eq!(built, credential);
+        assert_eq!(
+            build_provider(&p, credential.encode()).billing(),
+            crate::usage_log::Billing::Credits
+        );
+        let Provider::ChatGpt { credential, .. } = build_provider(&p, "sk-garbage".into()) else {
+            panic!("expected chatgpt");
+        };
+        assert_eq!(
+            credential.status,
+            crate::llm::chatgpt::CredentialStatus::Expired
+        );
+        // 普通 OpenAI 配置不受影响。
+        p.base_url = "https://api.openai.com/v1".into();
+        assert!(matches!(
+            build_provider(&p, "sk-x".into()),
+            Provider::OpenAi { .. }
+        ));
     }
 
     #[test]

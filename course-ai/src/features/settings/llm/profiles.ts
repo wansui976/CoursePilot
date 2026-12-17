@@ -1,4 +1,4 @@
-import { isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
+import { isChatGpt, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 
 /**
@@ -23,6 +23,11 @@ export function newProfileId(): string {
 
 /** 非官方的积分通道（WorkBuddy / Qoder / Trae）：地址、协议定死，在配置里登录，不填 Key。 */
 export function isAccountChannel(profile: Pick<LlmProfile, "kind" | "base_url">): boolean {
+  return isChatGpt(profile) || isUnofficialChannel(profile);
+}
+
+/** 没有公开接口、按客户端协议接的积分通道（列表上挂「非官方」小签）。ChatGPT 套餐是官方接法，不算。 */
+export function isUnofficialChannel(profile: Pick<LlmProfile, "kind" | "base_url">): boolean {
   return isWorkBuddy(profile) || isQoder(profile) || isTrae(profile);
 }
 

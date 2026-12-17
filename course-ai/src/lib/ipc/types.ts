@@ -614,6 +614,32 @@ export type ProviderBalance = {
   error: string | null;
 };
 
+/** ChatGPT 登录方式：沿用这台设备的注册 / 换个账号 / 重新问「允许用套餐」。 */
+export type ChatGptLoginMode = "default" | "new_account" | "consent";
+
+/** ChatGPT 登录：浏览器里打开的授权页，和拿来等结果的编号。 */
+export type ChatGptLoginStart = { id: string; url: string };
+
+/** 登录的 ChatGPT 账号（不带令牌）。 */
+export type ChatGptAccount = {
+  email: string | null;
+  /** ID 令牌里的套餐名（plus、pro…）。 */
+  planType: string | null;
+  /** 用户允许了 CoursePilot 用套餐额度。 */
+  planGranted: boolean;
+  /** 登录失效了：要重新登录。 */
+  expired: boolean;
+};
+
+export type ChatGptOverview = {
+  account: ChatGptAccount | null;
+  /** 导入后自动生成这类后台任务也用套餐（默认关）。 */
+  background: boolean;
+};
+
+/** 退出时 OpenAI 那边确认收回了授权没有。 */
+export type ChatGptLogoutResult = { revoked: boolean };
+
 /** WorkBuddy 登录：在浏览器里打开的确认页，和拿来等结果的 state。 */
 export type WorkBuddyLoginStart = { state: string; url: string };
 

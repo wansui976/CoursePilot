@@ -11,7 +11,7 @@ import { AddModelDialog } from "./llm/AddModelDialog";
 import type { ModelState } from "./llm/ModelPicker";
 import { ProfileEditor, type EditorFeedback } from "./llm/ProfileEditor";
 import {
-  isAccountChannel,
+  isUnofficialChannel,
   newProfileId,
   requiresKey,
   ROUTING_TASKS,
@@ -476,7 +476,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                   <span className="min-w-0 truncate font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
                     {shown.model}
                   </span>
-                  {isAccountChannel(shown) && (
+                  {isUnofficialChannel(shown) && (
                     <span className="ca-row-tag ml-0 flex-none" data-tone="warn">
                       {t("llmSettings.unofficial")}
                     </span>

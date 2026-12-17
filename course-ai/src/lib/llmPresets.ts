@@ -25,6 +25,20 @@ export interface LlmPreset {
 /** WorkBuddy 配置的 Base URL。只用来认出这份配置，请求地址在后端写死。 */
 export const WORKBUDDY_BASE_URL = "https://copilot.tencent.com/v2";
 
+/** ChatGPT 套餐配置的 Base URL。只用来认出这份配置，请求只发往 api.openai.com（后端写死）。 */
+export const CHATGPT_BASE_URL = "https://chatgpt.com";
+
+/** 这份配置是不是 ChatGPT 套餐：和后端 `chatgpt::is_chatgpt` 同一个判断，只认主机。 */
+export function isChatGpt(profile: { kind: ProviderKind; base_url: string }): boolean {
+  if (profile.kind !== "openai") return false;
+  try {
+    const host = new URL(profile.base_url.trim()).hostname.toLowerCase();
+    return host === "chatgpt.com" || host === "www.chatgpt.com";
+  } catch {
+    return false;
+  }
+}
+
 /** 这份配置是不是 WorkBuddy：和后端 `workbuddy::is_workbuddy` 同一个判断，只认主机。 */
 export function isWorkBuddy(profile: { kind: ProviderKind; base_url: string }): boolean {
   if (profile.kind !== "openai") return false;
@@ -170,6 +184,16 @@ export const LLM_PRESETS: LlmPreset[] = [
     kind: "openai",
     base_url: "https://api.siliconflow.cn/v1",
     model: "deepseek-ai/DeepSeek-V4.1-Flash",
+  },
+  // OpenAI 官方的「使用 ChatGPT 登录」：不填 Key，在配置卡上用浏览器登录，扣 ChatGPT 套餐额度
+  // （后端 `llm/chatgpt.rs`）。模型名照 OpenAI 接入说明里的例子，获取模型后可换。
+  {
+    key: "chatgpt",
+    name: "ChatGPT 套餐",
+    kind: "openai",
+    base_url: CHATGPT_BASE_URL,
+    model: "gpt-6.1-sol",
+    keyRequired: false,
   },
   // 非官方接口：WorkBuddy（腾讯 CodeBuddy 个人版）没有公开 API，用的是登录后的积分。
   // 后端按这个主机认出它（`llm/workbuddy.rs`），不填 Key，在配置卡上登录；卡上先写风险。
