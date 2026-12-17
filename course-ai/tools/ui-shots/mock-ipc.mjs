@@ -1178,7 +1178,10 @@ export function installMockIpc({ theme, safeArea }) {
       id === "frame1" ? cover("v3") : (noteImages.get(id) ?? Promise.reject(`not found: note image ${id}`)),
     // 截取画面：拿封面当作那一帧。
     cmd_capture_frame: ({ videoId, atMs }) => ({ id: 1, video_id: videoId, image_path: `/shots/${atMs}.jpg`, at_ms: atMs, created_at: now }),
-    cmd_read_slide_image: ({ videoId }) => cover(videoId),
+    cmd_read_slide_image: ({ videoId, imagePath }) =>
+      window.__mockLectureSlides && /^lecture-slide-\d+\.png$/.test(imagePath)
+        ? fetch(window.__mockLectureSlides.base + imagePath).then((r) => r.arrayBuffer())
+        : cover(videoId),
     cmd_capture_frame_image: ({ videoId }) => cover(videoId),
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
@@ -1285,7 +1288,19 @@ export function installMockIpc({ theme, safeArea }) {
       { id: "quiz_contrast", default_prompt: "风格：易混辨析。围绕容易混淆的概念、条件或方法出题。输出 JSON 数组。" },
     ],
     cmd_stale_ai_artifacts: () => [],
-    cmd_get_slides: () => [],
+    // `pnpm shots --lecture-video`：示例课换成那段课件视频时，课件面板也有这四页。
+    cmd_get_slides: ({ videoId }) =>
+      (window.__mockLectureSlides?.slides ?? []).map((slide, k) => ({
+        id: k + 1,
+        video_id: videoId,
+        image_path: slide.imagePath,
+        composed_path: null,
+        start_ms: slide.startMs,
+        end_ms: slide.endMs,
+        page_no: k, // 库里从 0 数，界面写 P1
+        ocr_text: slide.ocrText,
+        deck_page: null,
+      })),
     // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
     cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],

@@ -13,6 +13,7 @@
  *   pnpm shots --update-baseline            # 拍完把这批图存为基准（ui-shots-baseline/，已忽略）
  *   pnpm shots --compare [--threshold 0.5]  # 拍完与基准逐像素比对，变化超过 0.5% 的列出并出差异图
  *   pnpm shots --audit                      # 顺带做布局审计（如图标被挤成独占一行），问题列在最后
+ *   pnpm shots --lecture-video              # 示例课放一段现场生成的课件视频（要 ffmpeg），官网 / README 的图这样拍
  *
  * 端口 1420 已有 dev server 就复用，否则自己起一个、结束时关掉。
  * 有场景失败或页面抛错时以非零码退出；未处理的 IPC 命令会列出来，便于补假数据。
@@ -24,7 +25,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
 import { installMockIpc } from "./mock-ipc.mjs";
-import { scenes } from "./scenes.mjs";
+import { scenes, useLectureVideo } from "./scenes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const BASE = "http://localhost:1420/";
@@ -70,6 +71,8 @@ const DEVICES = {
   wide: { kind: "desktop", viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
   // 笔记本上开得比较小的窗口：课程页工具条换行、空状态的按钮靠下，浮层最容易出界。
   "desktop-small": { kind: "desktop", viewport: { width: 1000, height: 655 }, deviceScaleFactor: 2 },
+  // 13 寸笔记本（16:10）：官网的图按这个拍，缩到 980px 宽字还看得清，视频也不挤成一条。
+  laptop: { kind: "desktop", viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
   phone: { kind: "phone", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, ...touch },
   tablet: { kind: "tablet", viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, ...touch },
   // —— 按真实平台身份模拟（UA + 触屏 + 横竖屏），走到 iOS / Android / Windows 专属分支 ——
@@ -119,6 +122,10 @@ function parseArgs(argv) {
     }
     if (key === "--compare") {
       opts.compare = true;
+      continue;
+    }
+    if (key === "--lecture-video") {
+      opts.lectureVideo = true;
       continue;
     }
     const value = inline ?? argv[++i];
@@ -629,6 +636,7 @@ try {
           count++;
         };
         try {
+          if (opts.lectureVideo) await useLectureVideo(page, opts.out);
           await page.goto(BASE, { waitUntil: "networkidle" });
           await scene.run({ page, shot, device, kind: DEVICES[device].kind, theme, out: opts.out });
         } catch (error) {

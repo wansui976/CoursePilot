@@ -717,13 +717,14 @@
       .asset-grid--gallery {
         width: min(1120px, 100%);
       }
-      .asset-grid--gallery img {
+      .asset-grid--gallery .asset-card img {
         aspect-ratio: 4 / 3;
         object-fit: cover;
         object-position: top;
       }
       .asset-card img {
         width: 100%;
+        height: auto;
         aspect-ratio: 16 / 10;
         object-fit: cover;
         background: var(--parchment);
@@ -1495,7 +1496,7 @@
                 "name": "支持哪些视频来源？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理。"
+                  "text": "本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。"
                 }
               },
               {
@@ -1551,7 +1552,7 @@
         <div class="aurora" aria-hidden="true"></div>
         <div class="tile__inner" style="position: relative; z-index: 1;">
           <a class="new-pill" href="#whats-new" data-animate="hero" style="--motion-delay: 40ms" data-umami-event="hero-whats-new">
-            <span class="new-pill__tag">v0.5.0</span>填空题、助手真算数学题、接进 Obsidian、B 站在线学习
+            <span class="new-pill__tag">v0.6.0</span>模拟考、学习路线、PDF / Word 教材、笔记高亮和互链
           </a>
           <p class="eyebrow" data-animate="hero" style="--motion-delay: 80ms">CoursePilot</p>
           <h1 class="hero-display" data-animate="hero" style="--motion-delay: 160ms">把课程视频变成<br />真正记得住的东西。</h1>
@@ -1566,19 +1567,83 @@
           <p class="caption" data-animate="hero" style="--motion-delay: 380ms">macOS · Windows · iPhone · iPad · Android · 资料存在本地 · AI 功能使用你自己的 API Key</p>
 
           <div class="product-shot shot-frame" id="promo-hero" data-animate="scale" data-parallax>
-            <img src="./screenshots/workbench-overview.webp" width="1600" height="1005" fetchpriority="high" decoding="async" alt="CoursePilot 学习工作台：左侧播放课程视频，右侧是 AI 概览——整体摘要、带时间戳的核心要点和重点章节时间线" />
+            <img src="./screenshots/workbench-overview.webp" width="1600" height="1000" fetchpriority="high" decoding="async" alt="CoursePilot 学习工作台：左边放课，课件讲到随机梯度下降，下面是字幕和直尺进度条；右边是自动生成的本讲要点和重点章节" />
           </div>
           <p class="caption media-note" data-animate>本地优先 · 开源 MIT · 资料不上传 · 凭证存在系统钥匙串</p>
         </div>
       </section>
 
-      <!-- ============ v0.5.0 新功能 ============ -->
+      <!-- ============ v0.6.0 新功能 ============ -->
       <section class="tile tile--light" id="whats-new">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.5.0 新功能</p>
+          <p class="eyebrow" data-animate>v0.6.0 新功能</p>
+          <h2 class="display-lg" data-animate>学得更扎实，考得更像。</h2>
+          <div class="showcase" data-showcase data-animate>
+            <div class="showcase__tabs" role="tablist" aria-label="v0.6.0 新功能">
+              <button class="showcase__tab" type="button" role="tab" id="tab-mock-exam" aria-controls="panel-mock-exam" aria-selected="true">模拟考<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-learning-route" aria-controls="panel-learning-route" aria-selected="false" tabindex="-1">学习路线<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-textbook" aria-controls="panel-textbook" aria-selected="false" tabindex="-1">教材<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-assistant-diagram" aria-controls="panel-assistant-diagram" aria-selected="false" tabindex="-1">示意图<span class="showcase__bar"><i></i></span></button>
+            </div>
+            <div class="showcase__panels">
+              <figure class="showcase__panel is-active" id="panel-mock-exam" role="tabpanel" aria-labelledby="tab-mock-exam">
+                <figcaption class="showcase__copy">
+                  <h3>考试之前，先考自己一回。</h3>
+                  <p>从这门课的题库里按知识点轮流抽 10、20 或 30 题，薄弱的先抽；限时作答，交卷前不判对错，时间到自动交卷。成绩按百分制给，和上次比、标出丢分最多的知识点，逐题对照能点回原片。答题时还能标「有把握 / 不太确定 / 猜的」，猜对的也进错题本。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/mock-exam.webp" width="1600" height="1000" loading="lazy" alt="模拟考交卷后：17 分，比上次低 53 分，丢分最多的知识点是学习率衰减；下面逐题对照你的答案、正确答案、解析和出处时间" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-learning-route" role="tabpanel" aria-labelledby="tab-learning-route">
+                <figcaption class="showcase__copy">
+                  <h3>先学什么，帮你排好了。</h3>
+                  <p>分析课程时顺便排出「学 Y 之前要先懂 X」，知识点页切到「按先后」就是一张有序清单。展开一个知识点，能看到先要懂什么、学完能接着学什么，还有「掌握依据」：复述讲到几个要点、复习卡还记得多少、哪些错题没赢回来。换个叫法的同一个知识点会自动合并。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/learning-route.webp" width="1600" height="1000" loading="lazy" alt="课程知识页按先后排的知识点，第一个是梯度下降，上面写着下一步先复习它" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-textbook" role="tabpanel" aria-labelledby="tab-textbook">
+                <figcaption class="showcase__copy">
+                  <h3>教材，也当一门课学。</h3>
+                  <p>PDF 或 Word 按章、按小节或按页数拆成几讲，照视频的流程出章节、笔记、习题和复习卡，助手也能问；笔记里的 [p.12] 点了翻到那一页。扫描版能认字，Word 里的公式直接转成 LaTeX，公式和插图多的页可以交给能看图的模型重写。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/textbook.webp" width="1600" height="1000" loading="lazy" alt="教材阅读器：左边是 PDF 原书第一章，右边是带页码的本讲要点和重点章节" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-assistant-diagram" role="tabpanel" aria-labelledby="tab-assistant-diagram">
+                <figcaption class="showcase__copy">
+                  <h3>讲到流程，顺手画张图。</h3>
+                  <p>问到流程、先后、分类、对比时，助手附一张示意图：流程图、时间线、层级、对比表或时序图，存进笔记照样是图。问两个知识点什么关系，它顺着知识点图谱找出课上放在一起讲的那几段；它还能记住你的基础和目标，每条都要你点确认才写。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/assistant-diagram.webp" width="1600" height="1000" loading="lazy" alt="AI 助手画出一轮训练的流程图：初始化、前向、反向、更新参数，没收敛就回到前面" />
+                </div>
+              </figure>
+            </div>
+            <div class="showcase__more">
+              <span>复习卡回看原片</span>
+              <span>笔记高亮与互链</span>
+              <span>拍手写解答交卷</span>
+              <span>复习播客</span>
+              <span>导出到日历</span>
+              <span>网盘同步端到端加密</span>
+              <span>手机后台播放</span>
+              <span>从画面读字幕</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 动手学（v0.5.0 加入） ============ -->
+      <section class="tile tile--light" id="whats-new-050">
+        <div class="tile__inner">
+          <p class="eyebrow" data-animate>动手学</p>
           <h2 class="display-lg" data-animate>把课学进去。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.5.0 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="动手学">
               <button class="showcase__tab" type="button" role="tab" id="tab-fill-quiz" aria-controls="panel-fill-quiz" aria-selected="true">填空题<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-math-scratch" aria-controls="panel-math-scratch" aria-selected="false" tabindex="-1">草稿纸<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-pause-board" aria-controls="panel-pause-board" aria-selected="false" tabindex="-1">暂停板书<span class="showcase__bar"><i></i></span></button>
@@ -1606,7 +1671,7 @@
               <figure class="showcase__panel" id="panel-pause-board" role="tabpanel" aria-labelledby="tab-pause-board">
                 <figcaption class="showcase__copy">
                   <h3>停下来，黑板上就有要点。</h3>
-                  <p>视频停稳后点「板书」，AI 读停点前后的字幕，在一块小黑板上用粉笔写几行要点和公式。进度条默认换成直尺：章节是长刻度，记过笔记的地方有铅笔记号，摘录压着一道荧光笔。</p>
+                  <p>视频停稳后点「板书」，AI 读停点前后的字幕，在一块小黑板上用粉笔写几行要点和公式；还能让它念一遍，或听老师和两个同学就这一段讨论几句。进度条默认换成直尺：章节是长刻度，记过笔记的地方有铅笔记号，摘录压着一道荧光笔。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
                   <img src="./screenshots/pause-board.webp" width="1600" height="1000" loading="lazy" alt="视频暂停后画面里滑出一块小黑板，粉笔写着随机梯度下降的公式和要点；下面的直尺进度条带刻度、铅笔记号和荧光笔摘录" />
@@ -1634,13 +1699,13 @@
         </div>
       </section>
 
-      <!-- ============ v0.4.3 新功能 ============ -->
+      <!-- ============ 复习（v0.4.3 加入） ============ -->
       <section class="tile tile--light" id="whats-new-043">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.4.3 新功能</p>
+          <p class="eyebrow" data-animate>复习</p>
           <h2 class="display-lg" data-animate>看过的，记得住。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.4.3 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="复习">
               <button class="showcase__tab" type="button" role="tab" id="tab-review-cards" aria-controls="panel-review-cards" aria-selected="true">翻卡复习<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-collection" aria-controls="panel-collection" aria-selected="false" tabindex="-1">收集册<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-desk" aria-controls="panel-desk" aria-selected="false" tabindex="-1">课桌主页<span class="showcase__bar"><i></i></span></button>
@@ -1650,28 +1715,28 @@
               <figure class="showcase__panel is-active" id="panel-review-cards" role="tabpanel" aria-labelledby="tab-review-cards">
                 <figcaption class="showcase__copy">
                   <h3>一张能翻的纸卡。</h3>
-                  <p>点一下翻面，评完就甩到一边；手机上左滑忘了、右滑记得。答案下面能展开记忆曲线，看每次复习后记得多牢、下次什么时候该再看。答错的题收进错题本，可以只复习错题。</p>
+                  <p>点一下翻面，评完就甩到一边；手机上左滑忘了、右滑记得。有出处的卡，答案下面摆着那一句的原片，点了只放那一句；记忆曲线看每次复习后记得多牢。答错的题收进错题本，可以只复习错题。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/review-cards.webp" width="1600" height="1000" loading="lazy" alt="复习卡翻到答案面：题目是学习率过大时梯度下降会出现什么现象，下面是回看出处、记忆曲线和重来、困难、良好、容易四个评分键" />
+                  <img src="./screenshots/review-cards.webp" width="1600" height="1000" loading="lazy" alt="复习卡翻到答案面：学习率过大时梯度下降会出现什么现象；答案下面是出处那句的原片 00:30 – 00:44，再往下是重来、困难、良好、容易四个评分键" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-collection" role="tabpanel" aria-labelledby="tab-collection">
                 <figcaption class="showcase__copy">
                   <h3>每个知识点，一块小黑板。</h3>
-                  <p>课程知识页新增「收集册」：记得牢的知识点亮着，快忘了的慢慢褪色并标出「该复习了」，还没出过题的留着剪影。错题本叠成一小摞红边卡放在旁边。</p>
+                  <p>课程知识页新增「收集册」：记得牢的知识点亮着，快忘了的慢慢褪色并标出「该复习了」，还没出过题的留着剪影。错题本是一串穿在活页环上的抽认卡，点一下转到下一张。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/collection-book.webp" width="1600" height="1000" loading="lazy" alt="收集册：已点亮 1 / 4、正在褪色 1，按主题排的小黑板卡片，下面是红边的错题本" />
+                  <img src="./screenshots/collection-book.webp" width="1600" height="1000" loading="lazy" alt="收集册：已点亮 1 / 4、正在褪色 1，按主题排的小黑板卡片，学习率衰减标着该复习了，下面是穿在活页环上的错题本" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-desk" role="tabpanel" aria-labelledby="tab-desk">
                 <figcaption class="showcase__copy">
                   <h3>打开就是你的课桌。</h3>
-                  <p>主页可以换成一张课桌：窗外是当地的天色、季节和天气，中间摊开上次看的那一讲，右边是待复习的卡和错题本，下面是课程牌堆。课程封面换成黑板，AI 看课程名画上板书。</p>
+                  <p>主页可以换成一张课桌：摊开上次看的那一讲，下面压一页这一讲的目录，点哪章从哪章看；窗外是当地的天色、季节和天气，便利贴写着今天要做的，设了考试还摆一块倒计时小黑板。课程封面换成黑板，AI 看课程名画上板书。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/desk.webp" width="1600" height="1000" loading="lazy" alt="课桌主页：左上一扇夜里的窗和便利贴，中间摊开上次看的那一讲，右边待复习 12 张和错题本，下面是黑板封面的课程牌堆" />
+                  <img src="./screenshots/desk.webp" width="1600" height="1000" loading="lazy" alt="课桌主页：摊开上次停在 11:04 的那一讲，下面是这一讲的目录；再下面是一扇窗、写着今天要做的便利贴和「距期中考试 12 天」的小黑板" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-notes-tabs" role="tabpanel" aria-labelledby="tab-notes-tabs">
@@ -1694,13 +1759,13 @@
         </div>
       </section>
 
-      <!-- ============ v0.4.2 新功能 ============ -->
+      <!-- ============ 多设备（v0.4.2 加入） ============ -->
       <section class="tile tile--light" id="whats-new-042">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.4.2 新功能</p>
+          <p class="eyebrow" data-animate>多设备</p>
           <h2 class="display-lg" data-animate>换一台设备，接着学。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.4.2 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="多设备">
               <button class="showcase__tab" type="button" role="tab" id="tab-sync" aria-controls="panel-sync" aria-selected="true">多设备同步<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-drive" aria-controls="panel-drive" aria-selected="false" tabindex="-1">从网盘导入<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-drive-add" aria-controls="panel-drive-add" aria-selected="false" tabindex="-1">百度 / 夸克<span class="showcase__bar"><i></i></span></button>
@@ -1722,7 +1787,7 @@
                   <p>浏览网盘里的文件夹，勾选视频导成课程，按第 1、2、10 讲排好。下载到本机能识别字幕、断网也能看；选「在线看」就不占空间，打开时边下边播。手机上也能用。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/drive-import.webp" width="1600" height="1000" loading="lazy" alt="从网盘导入对话框：浏览到百度网盘下的 2027 申论系统班，按讲次排好的五个视频全部勾选，底部是下载到本机 / 在线看的切换" />
+                  <img src="./screenshots/drive-import.webp" width="1600" height="1000" loading="lazy" alt="从网盘导入对话框：浏览到百度网盘下的 2027 申论系统班，按讲次排好，已在课程里的第 01 讲之外四个视频都勾上了，底部是下载到本机 / 在线看的切换" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-drive-add" role="tabpanel" aria-labelledby="tab-drive-add">
@@ -1754,13 +1819,13 @@
         </div>
       </section>
 
-      <!-- ============ v0.4.0 新功能 ============ -->
+      <!-- ============ 练习（v0.4.0 加入） ============ -->
       <section class="tile tile--light" id="whats-new-040">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.4.0 新功能</p>
+          <p class="eyebrow" data-animate>练习</p>
           <h2 class="display-lg" data-animate>不只考记性，还要会用。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.4.0 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="练习">
               <button class="showcase__tab" type="button" role="tab" id="tab-quiz" aria-controls="panel-quiz" aria-selected="true">练习题<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-quiz-set" aria-controls="panel-quiz-set" aria-selected="false" tabindex="-1">再出一套<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-folders" aria-controls="panel-folders" aria-selected="false" tabindex="-1">课程文件夹<span class="showcase__bar"><i></i></span></button>
@@ -1773,16 +1838,16 @@
                   <p>错误选项是学这部分时真会犯的误解，不再一眼就能排除。单选、判断点了就判；找错改错、简答写完交给 AI 对照讲稿批改，告诉你答对了几成、漏了什么。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/quiz-answered.webp" width="1600" height="1000" loading="lazy" alt="理解应用风格的单选题：选错的一项标红打叉、正确项标绿打勾，每个选项下面一句为什么对或错，下方是解析和回看时间" />
+                  <img src="./screenshots/quiz-answered.webp" width="1600" height="1000" loading="lazy" alt="考理解风格的一道诊断题，标了「不太确定」：选错的一项标红打叉、正确项标绿打勾，每个选项下面一句为什么对或错，下方是解析、回看时间和「收进了错题本」" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-quiz-set" role="tabpanel" aria-labelledby="tab-quiz-set">
                 <figcaption class="showcase__copy">
                   <h3>出什么题，你说了算。</h3>
-                  <p>四种风格：记忆巩固、理解应用（课上没出现过的新情境）、找错改错、易混辨析。「再出一套」追加新题，旧题留着；所有课程通用的要求写在设置里，只对这门课的写在这里。</p>
+                  <p>五种风格：记忆巩固、理解应用（课上没出现过的新情境）、找错改错、易混辨析、考理解（每题只考一种推理）。「再出一套」追加新题，旧题留着；所有课程通用的要求写在设置里，只对这门课的写在这里。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/quiz-new-set.webp" width="1600" height="1000" loading="lazy" alt="出一套新题对话框：四种出题风格、本课程的出题要求和替换现有题目开关" />
+                  <img src="./screenshots/quiz-new-set.webp" width="1600" height="1000" loading="lazy" alt="出一套新题对话框：五种出题风格（选中理解应用）、本课程的出题要求和替换现有题目开关" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-folders" role="tabpanel" aria-labelledby="tab-folders">
@@ -1800,7 +1865,7 @@
                   <p>电脑上的 Qwen3-ASR 换成 llama.cpp：Mac 走 Metal，Windows 走 Vulkan，没有能用的显卡自动改用 CPU。模型可以放到别的盘、单独删除；处理排队，本地识别一次只跑一个。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/gpu-asr.webp" width="1600" height="1000" loading="lazy" alt="语音识别设置：同时处理的视频数、Qwen3-ASR、GPU 加速开关、热词，以及模型存放位置、更改位置和删除" />
+                  <img src="./screenshots/gpu-asr.webp" width="1600" height="1000" loading="lazy" alt="语音识别设置：识别后端选本地识别，同时处理 2 个视频，本地识别模型 Qwen3-ASR 0.6B，GPU 加速已打开" />
                 </div>
               </figure>
             </div>
@@ -1814,13 +1879,13 @@
         </div>
       </section>
 
-      <!-- ============ v0.3.9 新功能 ============ -->
+      <!-- ============ 本地识别（v0.3.9 加入） ============ -->
       <section class="tile tile--parchment" id="v039">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.3.9 新功能</p>
+          <p class="eyebrow" data-animate>本地识别</p>
           <h2 class="display-lg" data-animate>不联网，也能把课听写下来。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.3.9 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="本地识别">
               <button class="showcase__tab" type="button" role="tab" id="tab-local-asr" aria-controls="panel-local-asr" aria-selected="true">本地识别<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-mobile-asr" aria-controls="panel-mobile-asr" aria-selected="false" tabindex="-1">手机转写<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-keep-alive" aria-controls="panel-keep-alive" aria-selected="false" tabindex="-1">锁屏接着跑<span class="showcase__bar"><i></i></span></button>
@@ -1833,7 +1898,7 @@
                   <p>内置 SenseVoice 和 Qwen3-ASR。三段中文讲课实测，SenseVoice 错误率 3.6%、Qwen3-ASR 2.5%，原来的 Whisper base 是 13.4%；SenseVoice 十几秒转完 10 分钟。Qwen3-ASR 还能读热词，课里的术语认得更稳。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/local-asr.webp" width="1600" height="1000" loading="lazy" alt="设置里的本地识别：识别模型选 Qwen3-ASR，热词框里填着课程术语，下面的模型清单列出 SenseVoice、Qwen3-ASR 和 Whisper 各自的大小与是否已安装" />
+                  <img src="./screenshots/local-asr.webp" width="1600" height="1000" loading="lazy" alt="设置里的本地识别：识别模型选 Qwen3-ASR 0.6B，热词框里填着课程术语，下面的模型清单列出 SenseVoice 和 Qwen3-ASR 各自的大小，都已安装" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-mobile-asr" role="tabpanel" aria-labelledby="tab-mobile-asr">
@@ -1842,7 +1907,7 @@
                   <p>iPhone、iPad、Android 都能选「本地识别」，不联网、不用配 Key。iPad 上一节 28 分钟的课两分半转完。内存放不下 Qwen3-ASR 的设备会在清单上标出来，选了也会自动改用 SenseVoice。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/mobile-local-asr.webp" width="1600" height="1000" loading="lazy" alt="两台 iPhone：一台选了 Qwen3-ASR 并填好热词，另一台的模型清单在 Qwen3-ASR 旁标着「这台设备内存不够」" />
+                  <img src="./screenshots/mobile-local-asr.webp" width="1600" height="1000" loading="lazy" alt="两台手机：一台选了 Qwen3-ASR 并填好热词，另一台用 SenseVoice，模型清单在 Qwen3-ASR 旁标着「这台设备内存不够」" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-keep-alive" role="tabpanel" aria-labelledby="tab-keep-alive">
@@ -1851,7 +1916,7 @@
                   <p>处理视频、下载模型时，Android 通知栏里一条进度，熄屏照样跑；iPhone / iPad 处理期间不自动锁屏，iOS 26 起切到别的 App 也能接着跑。用流量下载大模型前，会先问你一句。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/keep-alive.webp" width="1600" height="1000" loading="lazy" alt="左边是手机处理队列里「本地识别中（SenseVoice，中文）」46%，右边是 Android 通知栏里「正在处理 03 梯度下降的直觉 · 语音识别 41%」的进度条" />
+                  <img src="./screenshots/keep-alive.webp" width="1600" height="1000" loading="lazy" alt="左边是手机处理队列里正在本地识别的「07 反向传播推导」，右边是 Android 通知栏里「正在处理 03 梯度下降的直觉 · 语音识别 41%」的进度条" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-bili-cache" role="tabpanel" aria-labelledby="tab-bili-cache">
@@ -1979,10 +2044,10 @@
           <p class="eyebrow" data-animate>课件</p>
           <h2 class="display-lg" data-animate>课件翻到哪，它就存到哪。</h2>
           <p class="lead" data-animate>
-            按画面变化比例判断换页，截取动画稳定后的那一帧，跳过纯色页和转场。每一页整批 OCR，板书上的公式和定义不会丢。导入时自动和语音识别并行提取，硬件解码采样，还会先裁掉视频自带的黑边。
+            按画面变化比例判断换页，截取动画稳定后的那一帧，跳过纯色页和转场。每一页整批 OCR，板书上的公式和定义不会丢。导入时自动和语音识别并行提取，硬件解码采样，还会先裁掉视频自带的黑边。手里有 PPT 原文件就直接导入，每页文字和讲者备注一起用上。
           </p>
           <div class="product-shot product-shot--wide shot-frame" id="promo-workbench" data-animate="scale" data-parallax>
-            <img src="./screenshots/slides.webp" width="1600" height="1005" loading="lazy" alt="CoursePilot 课件页：按换页自动截取的课件缩略图，带页码和时间戳，可整批 OCR" />
+            <img src="./screenshots/slides.webp" width="1600" height="1000" loading="lazy" alt="CoursePilot 课件页：左边视频讲到随机梯度下降，右边是按换页自动截下的四页课件，带页码和时间，上面有重认文字、讲义、导入 PPT" />
           </div>
           <div class="capability-band" data-animate>
             <div class="capability">
@@ -1991,7 +2056,7 @@
             </div>
             <div class="capability">
               <strong>OCR 可本地可云端。</strong>
-              <p>离线时用本地 tesseract；课件文字复杂时，换成阿里云 OCR 或 DeepSeek 视觉模型。整批识别，一页失败不影响其他页。</p>
+              <p>离线时用本地 tesseract；课件文字复杂时，换成阿里云 OCR 或 DeepSeek 视觉模型。带公式的页交给能看图的大模型重认成 LaTeX。整批识别，一页失败不影响其他页。</p>
             </div>
             <div class="capability">
               <strong>板书喂给 AI。</strong>
@@ -2010,9 +2075,9 @@
             单个视频的问答按相关性检索上下文，不用把整份字幕塞进去；课程级问答可以跨视频提问，两段式重排挑最相关的段落。在文稿里选中一段也能直接追问。问句搜不到东西时，会自动改写问题再试一次。
           </p>
           <div class="product-shot product-shot--wide shot-frame" data-animate="scale">
-            <img src="./screenshots/assistant.webp" width="1600" height="1005" loading="lazy" alt="对着当前视频提问：回答引用了课件第 5 页和 04:22、35:41 等时间点，旁边是这节课的 AI 概览" />
+            <img src="./screenshots/assistant.webp" width="1600" height="1000" loading="lazy" alt="对着当前视频问学习率太大会怎样：回答带着 03:00、07:10 两处可点的出处，底下是「接着问」的几个追问" />
           </div>
-          <p class="caption media-note" data-animate>真实对话截图：回答引用课件页码和 [mm:ss] 出处，点一下就跳到视频对应位置。</p>
+          <p class="caption media-note" data-animate>回答里的时间戳就是出处，点一下跳到视频那一刻；底下的「接着问」点了直接追问。</p>
         </div>
       </section>
 
@@ -2224,7 +2289,7 @@
               <path d="M8 11V8a4 4 0 018 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
             </svg>
             <h3>用你自己的 Key</h3>
-            <p>OpenAI 兼容、Anthropic、Gemini、Ollama、Azure 五种协议，11 个服务商预设；Key 存进系统钥匙串，用 Ollama 还能完全本地跑。</p>
+            <p>OpenAI 兼容、Anthropic、Gemini、Ollama、Azure 五种协议，十几个服务商预设；Key 存进系统钥匙串，用 Ollama 还能完全本地跑。</p>
           </div>
           <div class="ucard" data-animate style="--motion-delay: 300ms">
             <svg class="glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2264,7 +2329,7 @@
               <img src="./screenshots/notes-thumb.webp" width="800" height="600" alt="CoursePilot 图文笔记界面截图" loading="lazy" />
               <div>
                 <strong>图文笔记</strong>
-                <span>速查表、要点和可点击的时间戳。</span>
+                <span>要点、高亮和可点的时间戳。</span>
               </div>
             </a>
             <a class="asset-card" href="./screenshots/quiz.webp" data-animate style="--motion-delay: 210ms">
@@ -2289,10 +2354,10 @@
               </div>
             </a>
             <a class="asset-card" href="./screenshots/dark-mode.webp" data-animate style="--motion-delay: 210ms">
-              <img src="./screenshots/dark-mode-thumb.webp" width="800" height="600" alt="CoursePilot 夜间模式界面截图" loading="lazy" />
+              <img src="./screenshots/dark-mode-thumb.webp" width="800" height="600" alt="CoursePilot 黑板主题界面截图" loading="lazy" />
               <div>
-                <strong>夜间模式</strong>
-                <span>深色界面，晚上学习不刺眼。</span>
+                <strong>黑板主题</strong>
+                <span>深色界面叫黑板，晚上学习不刺眼。</span>
               </div>
             </a>
           </div>
@@ -2319,7 +2384,7 @@
             </details>
             <details>
               <summary>支持哪些视频来源？</summary>
-              <p>本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理。</p>
+              <p>本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。</p>
             </details>
             <details>
               <summary>需要独立显卡吗？手机上能用吗？</summary>
