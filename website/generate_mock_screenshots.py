@@ -11,7 +11,14 @@ PARCHMENT = "#f5f5f7"
 TILE = "#272729"
 INK = "#1d1d1f"
 PRIMARY = "#0066cc"
-FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
+# 第一个存在的中文字体：macOS 自带的冬青黑体，Linux 上的思源黑体 / 文泉驿。
+FONTS = [
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+]
+FONT = next((path for path in FONTS if Path(path).exists()), FONTS[0])
 
 
 def face(size: int) -> ImageFont.FreeTypeFont:
@@ -62,14 +69,14 @@ def render_og() -> None:
     draw.text((66, 520), "开源 · 本地优先 · macOS / Windows / iOS / Android", font=face(18), fill="#6e6e73")
 
     overview = contain(Image.open(SHOTS / "workbench-overview.webp"), (540, 340))
-    mindmap = contain(Image.open(SHOTS / "mindmap.webp"), (400, 252))
+    card = contain(Image.open(SHOTS / "review-cards.webp"), (400, 252))
     paste_with_shadow(canvas, overview, (610, 80), radius=14)
-    paste_with_shadow(canvas, mindmap, (740, 330), radius=14)
+    paste_with_shadow(canvas, card, (740, 330), radius=14)
     canvas.convert("RGB").save(ROOT / "og-image.png")
 
 
 def main() -> None:
-    required = ["workbench-overview.webp", "slides.webp", "mindmap.webp"]
+    required = ["workbench-overview.webp", "slides.webp", "review-cards.webp"]
     missing = [name for name in required if not (SHOTS / name).exists()]
     if missing:
         raise SystemExit(f"missing screenshots: {missing}")

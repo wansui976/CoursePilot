@@ -11,17 +11,31 @@ python3 -m http.server 8000   # 然后打开 http://localhost:8000
 
 ## 截图资产
 
-页面里的产品图都是真实 CoursePilot 界面截图，统一放在 `screenshots/`（官网自己的一份，和仓库 README 用的 `assets/screenshots/` 互不相干）：
+页面里的产品图都是真实 CoursePilot 界面截图，统一放在 `screenshots/`（官网自己的一份，和仓库 README 用的 `assets/screenshots/` 互不相干）。
 
-- `workbench-overview.webp`、`slides.webp`、`assistant.webp`：首屏、课件、提问三处大图。
-- `local-asr` / `mobile-local-asr` / `keep-alive` / `bilibili-cache`：「v0.3.9 新功能」轮播的四张图。界面来自截图工具（`course-ai/tools/ui-shots` 的 `local-asr*`、`bilibili-cache` 场景），`keep-alive` 右侧的 Android 通知栏是模拟器上的真实截图。
-- `fill-quiz` / `math-scratch` / `pause-board` / `bookshelf`：「v0.5.0 新功能」轮播的四张图。来自截图工具（`quiz` 的 graded、`assistant-scratch` 的 serif、`pause-board`、`home-shelf` 场景），桌面浅色拍完缩到 1600×1000 转 webp。
-- `review-cards` / `collection-book` / `desk` / `notes-tabs`：「v0.4.3 新功能」轮播的四张图。来自截图工具（`review` 的 answer 截取卡片一块、`collection`、`home-desk`、`notes-pages` 场景），桌面浅色拍完缩到 1600×1000 转 webp。
-- `multi-device-sync` / `drive-import` / `drive-add` / `review-book`：「v0.4.2 新功能」轮播的四张图。来自截图工具（`settings-sync` 的 bottom、`webdav-import` 的 folder / add、`review-book` 场景），桌面尺寸拍完缩到 1600×1000 转 webp。
-- `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr`：「v0.4.0 新功能」轮播的四张图；`batch-select`、`course-search`、`sidebar-folders` 暂未使用。都来自截图工具（`quiz`、`folders`、`selection`、`search`、`sidebar-tree`、`local-asr` 场景）。
-- `feynman` / `guided` / `find-explanation` / `highlights`：v0.3.8 的四张图，暂未使用（演示课程「机器学习导论」）。
-- `mindmap` / `notes` / `quiz` / `concepts` / `dashboard` / `dark-mode`：「界面一览」画廊。每张都有完整截图（点开看）和一张 4:3 的 `*-thumb.webp` 局部缩略图（卡片里显示）。
-- 其余（`library`、`transcript`、`settings`）暂未在主页使用。
+都用截图工具 `course-ai/tools/ui-shots` 拍：13 寸笔记本尺寸（`--device laptop`，1280×800 @2x，缩到 980px 宽字还看得清），示例课放一段现场生成的课件视频（`--lecture-video`，要 ffmpeg），拍完缩到 1600×1000、转 webp（质量 82）：
+
+```bash
+cd course-ai
+pnpm shots --device laptop --theme light --lecture-video --out /tmp/site-shots \
+  --scenes readme,slides,mindmap,assistant,quiz,assistant-scratch,home-shelf,home-desk,collection,notes-pages,concepts,mock-exam,textbook,review-book,settings-sync,webdav-import,folders,local-asr,bilibili-cache,dashboard
+```
+
+文件名是 `<设备>-<主题>-<场景>[-<小图>]`，下面括号里写的就是「场景-小图」：
+
+| 位置 | 图 | 截图 |
+| --- | --- | --- |
+| 首屏 / 课件 / 提问三张大图 | `workbench-overview` / `slides` / `assistant` | `readme-workbench`、`slides`、`assistant-answer` |
+| v0.6.0 新功能 | `mock-exam` / `learning-route` / `textbook` / `assistant-diagram` | `mock-exam-result`、`concepts-route`、`textbook`、`readme-assistant` |
+| 动手学（v0.5.0） | `fill-quiz` / `math-scratch` / `pause-board` / `bookshelf` | `quiz-fill`、`assistant-scratch-serif`、`readme-board`、`home-shelf` |
+| 复习（v0.4.3） | `review-cards` / `collection-book` / `desk` / `notes-tabs` | `readme-review`（截取卡片那一块）、`collection`、`home-desk`、`notes-pages` |
+| 多设备（v0.4.2） | `multi-device-sync` / `drive-import` / `drive-add` / `review-book` | `settings-sync-bottom`、`webdav-import-folder`、`webdav-import-add`、`review-book` |
+| 练习（v0.4.0） | `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr` | `quiz-answered`、`quiz-new-set`、`folders-root`、`local-asr` |
+| 本地识别（v0.3.9） | `local-asr` / `mobile-local-asr` / `keep-alive` / `bilibili-cache` | `local-asr-models`、手机上的 `local-asr-models` 和 `local-asr-lowmem` 并排、手机上的 `local-asr-queue`、`bilibili-cache` |
+| 界面一览 | `mindmap` / `notes` / `quiz` / `concepts` / `dashboard` / `dark-mode` | `mindmap`、`readme-notes`、`quiz`、`concepts`、`dashboard`、黑板主题的 `workbench` |
+
+- 手机的两张（`mobile-local-asr`、`keep-alive`）用 `--device phone` 拍，画上深色圆角边框摆在浅灰底上；`keep-alive` 右边的 Android 通知是模拟器上的真实截图，换图时从旧图里抠出那张通知卡片、重新加阴影。
+- 「界面一览」每张都有完整截图（点开看）和一张 4:3、800×600 的 `*-thumb.webp` 局部缩略图（卡片里显示）。
 
 由截图派生的三张 PNG：
 
@@ -35,7 +49,7 @@ python3 -m http.server 8000   # 然后打开 http://localhost:8000
 python3 website/generate_mock_screenshots.py
 ```
 
-`screenshot-studio.html` 仍保留为备用的静态模拟截图源。
+`og-image.png` 右边叠的是 `workbench-overview` 和 `review-cards`。`screenshot-studio.html` 仍保留为备用的静态模拟截图源。
 
 ## 动效
 

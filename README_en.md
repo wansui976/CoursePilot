@@ -28,6 +28,27 @@ macOS · Windows · iOS · Android
 > [!TIP]
 > **New in v0.6.0**: mock exams, a learning route through the knowledge points, PDF / Word textbooks, note highlights and links, diagrams from the assistant, end-to-end encrypted sync, and background playback on phones. [Full release notes →](.github/release-notes/v0.6.0.md)
 
+## What is CoursePilot?
+
+CoursePilot is an open-source app that helps you **learn** a course, not just get through the videos. It runs on computers and phones.
+
+It's for people teaching themselves from online lectures, students preparing for exams, and anyone with a pile of recorded classes they never got around to organizing.
+
+<table>
+  <tr>
+    <td align="center" width="20%"><b>① Import</b><br><sub>Local video, Bilibili, cloud drives, PDF / Word textbooks</sub></td>
+    <td align="center" width="20%"><b>② Recognize</b><br><sub>Speech becomes a transcript; each slide is captured and OCR'd</sub></td>
+    <td align="center" width="20%"><b>③ Organize</b><br><sub>Chapters, notes, mind maps, knowledge points, quizzes</sub></td>
+    <td align="center" width="20%"><b>④ Study</b><br><sub>Notes as you watch, answers with sources, chalk notes on pause</sub></td>
+    <td align="center" width="20%"><b>⑤ Remember</b><br><sub>Spaced repetition, a mistake deck, mock exams</sub></td>
+  </tr>
+</table>
+
+- **Bring your own model**: DeepSeek, Qwen, Kimi, GLM, OpenAI, Claude, Gemini, OpenRouter, or Ollama on your own machine. Add an API key and pay the provider directly.
+- **Recognition can stay offline**: speech recognition (SenseVoice / Qwen3-ASR) and slide OCR can run on your device, or use a cloud service instead.
+- **Your data stays with you**: courses, notes and review history live on your device; multi-device sync goes through your own cloud drive and can be end-to-end encrypted.
+- **Free and open source**: MIT-licensed, built with Tauri 2 (Rust + React), one codebase for macOS, Windows, iOS and Android.
+
 ## From watching to remembering
 
 <table>

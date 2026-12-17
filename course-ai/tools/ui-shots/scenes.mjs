@@ -157,20 +157,31 @@ svg{position:absolute;right:70px;top:150px}
  * README 的图用的一段「课」：上面四页课件由 Chromium 现场画，按章节时间拼成和示例课第 3 讲
  * 一样长（26:23）的 WebM，每秒一帧。放在输出目录，同一次拍摄里只生成一次；没装 ffmpeg 返回 null。
  */
-async function lectureDemoVideo(page, out) {
-  const file = resolve(out, "lecture-demo.webm");
-  if (existsSync(file)) return file;
+const LECTURE_CUTS = [0, 180, 420, 660, 1583];
+
+/** 四页课件各画成一张 1280×720 的 PNG（已有就不重画），返回路径。 */
+async function lectureSlidePngs(page, out) {
+  const files = LECTURE_SLIDES.map((_, k) => resolve(out, `lecture-slide-${k + 1}.png`));
+  if (files.every((f) => existsSync(f))) return files;
   const tab = await page.context().newPage();
   await tab.setViewportSize({ width: 1280, height: 720 });
-  const inputs = [];
-  const cuts = [0, 180, 420, 660, 1583];
   for (const [k, slide] of LECTURE_SLIDES.entries()) {
-    const png = resolve(out, `lecture-slide-${k + 1}.png`);
     await tab.setContent(slideHtml(slide, k + 1));
-    await tab.screenshot({ path: png });
-    inputs.push("-loop", "1", "-framerate", "1", "-t", String(cuts[k + 1] - cuts[k]), "-i", png);
+    await tab.screenshot({ path: files[k] });
   }
   await tab.close();
+  return files;
+}
+
+async function lectureDemoVideo(page, out) {
+  const file = resolve(out, "lecture-demo.webm");
+  const pngs = await lectureSlidePngs(page, out);
+  if (existsSync(file)) return file;
+  const inputs = [];
+  const cuts = LECTURE_CUTS;
+  for (const [k, png] of pngs.entries()) {
+    inputs.push("-loop", "1", "-framerate", "1", "-t", String(cuts[k + 1] - cuts[k]), "-i", png);
+  }
   const joined = LECTURE_SLIDES.map((_, k) => `[${k}:v]scale=1920:1080,setsar=1[s${k}]`).join(";");
   const concat = LECTURE_SLIDES.map((_, k) => `[s${k}]`).join("") + `concat=n=${LECTURE_SLIDES.length}:v=1,format=yuv420p[v]`;
   try {
@@ -206,6 +217,39 @@ async function serveMedia(page, url, file) {
   await page.addInitScript((u) => {
     window.__mockMediaUrl = u;
   }, url);
+}
+
+/** `pnpm shots --lecture-video`：每个场景载入前先把示例课换成上面那段课件视频（默认是一段无声音频，
+ *  画面区只有占位）。官网和 README 的图这样拍；没装 ffmpeg 时报错。 */
+export async function useLectureVideo(page, out) {
+  const file = await lectureDemoVideo(page, out);
+  if (!file) throw new Error("--lecture-video 要 ffmpeg 现场生成一段视频");
+  await serveMedia(page, "http://127.0.0.1:47999/m/lecture-demo", file);
+  // 课件面板也换成这四页：按章节时间切开，课件文字就是页面上的字。
+  const base = "http://127.0.0.1:47999/m/slides/";
+  const pngs = await lectureSlidePngs(page, out);
+  await page.route(`${base}*`, (route) => {
+    const k = Number(/lecture-slide-(\d+)/.exec(route.request().url())?.[1] ?? 0) - 1;
+    if (!pngs[k]) return route.fulfill({ status: 404 });
+    return route.fulfill({
+      status: 200,
+      body: readFileSync(pngs[k]),
+      headers: { "content-type": "image/png", "access-control-allow-origin": "*" },
+    });
+  });
+  const strip = (html) => html.replace(/<[^>]+>/g, "");
+  const slides = LECTURE_SLIDES.map((slide, k) => ({
+    imagePath: `lecture-slide-${k + 1}.png`,
+    startMs: LECTURE_CUTS[k] * 1000,
+    endMs: LECTURE_CUTS[k + 1] * 1000,
+    ocrText: [slide.title, strip(slide.formula), ...slide.points].join("\n"),
+  }));
+  await page.addInitScript(
+    ({ slides, base }) => {
+      window.__mockLectureSlides = { slides, base };
+    },
+    { slides, base },
+  );
 }
 
 /** 把播放器停到第 `seconds` 秒，等那一帧画出来。 */
@@ -874,9 +918,7 @@ export const scenes = [
     name: "readme",
     devices: ["desktop", "phone"],
     run: async ({ page, shot, out, kind }) => {
-      const file = await lectureDemoVideo(page, out);
-      if (!file) throw new Error("这个场景要 ffmpeg 现场生成一段视频");
-      await serveMedia(page, "http://127.0.0.1:47999/m/lecture-demo", file);
+      await useLectureVideo(page, out);
       await page.reload({ waitUntil: "networkidle" });
       await openVideo(page);
       // 手机上画面矮，字幕会压住课件正文：拍之前按 C 关掉字幕。
@@ -946,6 +988,19 @@ export const scenes = [
       await page.getByRole("tab", { name: /更多/ }).first().click();
       await page.getByRole("button", { name: "课件", exact: true }).first().click();
       await page.getByText(/已导入「第三讲/).waitFor();
+      await shot();
+    },
+  },
+  {
+    // 课件面板：按换页截下来的几页，带页码和时间。要 --lecture-video（不然示例课没有课件页）。
+    name: "slides",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "课件", exact: true }).first().click();
+      await page.locator('img[alt^="page "]').first().waitFor({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(800);
       await shot();
     },
   },
@@ -2549,6 +2604,8 @@ export const scenes = [
       await page.getByRole("note").waitFor();
       await shot("hint");
       await page.keyboard.press("Escape");
+      // Esc 后焦点还停在 ⓘ 上，会画一圈对焦框。
+      await page.evaluate(() => document.activeElement?.blur());
       await page.getByText("本地识别模型").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
       await shot("models");
     },
@@ -2819,6 +2876,19 @@ export const scenes = [
       await page.getByText("vault 文件夹", { exact: true }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
       await shot("obsidian-vault");
+    },
+  },
+  {
+    // 脑图：更多 → 脑图，画出来的样子（mindmap-edit 拍的是改源码）。
+    name: "mindmap",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("button", { name: /脑图/ }).first().click();
+      await page.locator("svg .markmap-node, svg g.markmap-node").first().waitFor({ timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(1200);
+      await shot();
     },
   },
   {

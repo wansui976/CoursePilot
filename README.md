@@ -28,6 +28,27 @@ macOS · Windows · iOS · Android
 > [!TIP]
 > **v0.6.0 新功能**：模拟考、知识点学习路线、导入 PDF / Word 教材、笔记高亮和互链、助手画示意图、网盘同步端到端加密、手机后台播放。[完整更新说明 →](.github/release-notes/v0.6.0.md)
 
+## 这是什么
+
+CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源应用，电脑和手机都能用。
+
+适合跟着网课自学的人、备考的学生，还有攒了一堆录屏课却一直没空整理的人。
+
+<table>
+  <tr>
+    <td align="center" width="20%"><b>① 导入</b><br><sub>本地视频、B 站、网盘、PDF / Word 教材</sub></td>
+    <td align="center" width="20%"><b>② 识别</b><br><sub>语音转成文稿，课件逐页截下来认字</sub></td>
+    <td align="center" width="20%"><b>③ 整理</b><br><sub>章节、笔记、脑图、知识点、练习题</sub></td>
+    <td align="center" width="20%"><b>④ 学</b><br><sub>边看边记，问答带出处，暂停出板书</sub></td>
+    <td align="center" width="20%"><b>⑤ 记</b><br><sub>间隔复习、错题本、模拟考</sub></td>
+  </tr>
+</table>
+
+- **用你自己的模型**：DeepSeek、通义千问、Kimi、智谱、OpenAI、Claude、Gemini、OpenRouter，或者本机的 Ollama，填上 API Key 就能用，费用直接付给服务商。
+- **识别可以不联网**：语音识别（SenseVoice / Qwen3-ASR）和课件 OCR 都能在本机跑，也可以换成云端服务。
+- **资料在你手里**：课程、笔记、复习记录都存在本机；多设备同步走你自己的网盘，可以端到端加密。
+- **开源免费**：MIT 协议，Tauri 2（Rust + React）写成，macOS、Windows、iOS、Android 一套代码。
+
 ## 一节课，从看到记住
 
 <table>
