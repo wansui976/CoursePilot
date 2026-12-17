@@ -11,21 +11,21 @@ python3 -m http.server 8000   # 然后打开 http://localhost:8000
 
 ## 截图资产
 
-页面里的产品图都是真实 CoursePilot 界面截图，统一放在 `screenshots/`：
+页面里的产品图都是真实 CoursePilot 界面截图，统一放在 `screenshots/`（官网自己的一份，和仓库 README 用的 `assets/screenshots/` 互不相干）：
 
 - `workbench-overview.webp`、`slides.webp`、`assistant.webp`：首屏、课件、提问三处大图。
-- `local-asr` / `mobile-local-asr` / `keep-alive` / `bilibili-cache`：「v0.3.9 新功能」轮播的四张图，与仓库 `assets/screenshots/` 同名文件一致。界面来自截图工具（`course-ai/tools/ui-shots` 的 `local-asr*`、`bilibili-cache` 场景），`keep-alive` 右侧的 Android 通知栏是模拟器上的真实截图。
-- `fill-quiz` / `math-scratch` / `pause-board` / `bookshelf`：「v0.5.0 新功能」轮播的四张图，与仓库 `assets/screenshots/` 同名文件一致。来自截图工具（`quiz` 的 graded、`assistant-scratch` 的 serif、`pause-board`、`home-shelf` 场景），桌面浅色拍完缩到 1600×1000 转 webp。仓库 README 另用 `command-palette`、`bilibili-online` 两张（同名场景）。
-- `review-cards` / `collection-book` / `desk` / `notes-tabs`：「v0.4.3 新功能」轮播的四张图，与仓库 `assets/screenshots/` 同名文件一致。来自截图工具（`review` 的 answer 截取卡片一块、`collection`、`home-desk`、`notes-pages` 场景），桌面浅色拍完缩到 1600×1000 转 webp。
-- `multi-device-sync` / `drive-import` / `drive-add` / `review-book`：「v0.4.2 新功能」轮播的四张图，与仓库 `assets/screenshots/` 同名文件一致。来自截图工具（`settings-sync` 的 bottom、`webdav-import` 的 folder / add、`review-book` 场景），桌面尺寸拍完缩到 1600×1000 转 webp。
-- `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr`：「v0.4.0 新功能」轮播的四张图；`batch-select`、`course-search`、`sidebar-folders` 只在仓库 README 里用。都来自截图工具（`quiz`、`folders`、`selection`、`search`、`sidebar-tree`、`local-asr` 场景）。
-- `feynman` / `guided` / `find-explanation` / `highlights`：v0.3.8 的四张图，现在只在「界面一览」之外的仓库 README 里保留（演示课程「机器学习导论」）。
+- `local-asr` / `mobile-local-asr` / `keep-alive` / `bilibili-cache`：「v0.3.9 新功能」轮播的四张图。界面来自截图工具（`course-ai/tools/ui-shots` 的 `local-asr*`、`bilibili-cache` 场景），`keep-alive` 右侧的 Android 通知栏是模拟器上的真实截图。
+- `fill-quiz` / `math-scratch` / `pause-board` / `bookshelf`：「v0.5.0 新功能」轮播的四张图。来自截图工具（`quiz` 的 graded、`assistant-scratch` 的 serif、`pause-board`、`home-shelf` 场景），桌面浅色拍完缩到 1600×1000 转 webp。
+- `review-cards` / `collection-book` / `desk` / `notes-tabs`：「v0.4.3 新功能」轮播的四张图。来自截图工具（`review` 的 answer 截取卡片一块、`collection`、`home-desk`、`notes-pages` 场景），桌面浅色拍完缩到 1600×1000 转 webp。
+- `multi-device-sync` / `drive-import` / `drive-add` / `review-book`：「v0.4.2 新功能」轮播的四张图。来自截图工具（`settings-sync` 的 bottom、`webdav-import` 的 folder / add、`review-book` 场景），桌面尺寸拍完缩到 1600×1000 转 webp。
+- `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr`：「v0.4.0 新功能」轮播的四张图；`batch-select`、`course-search`、`sidebar-folders` 暂未使用。都来自截图工具（`quiz`、`folders`、`selection`、`search`、`sidebar-tree`、`local-asr` 场景）。
+- `feynman` / `guided` / `find-explanation` / `highlights`：v0.3.8 的四张图，暂未使用（演示课程「机器学习导论」）。
 - `mindmap` / `notes` / `quiz` / `concepts` / `dashboard` / `dark-mode`：「界面一览」画廊。每张都有完整截图（点开看）和一张 4:3 的 `*-thumb.webp` 局部缩略图（卡片里显示）。
 - 其余（`library`、`transcript`、`settings`）暂未在主页使用。
 
 由截图派生的三张 PNG：
 
-- `promo-hero.png`：首屏产品介绍图，仓库 README 顶部也用它。
+- `promo-hero.png`：首屏产品介绍图。
 - `promo-workbench.png`：课件 / OCR 介绍图，可作应用商店说明图底稿。
 - `og-image.png`：Open Graph / 社交分享卡片，`og:image` 用绝对地址指向它。
 
