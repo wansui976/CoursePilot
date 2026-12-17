@@ -14,6 +14,8 @@ const { mockTools, mockSettings, mockDownloads } = vi.hoisted(() => ({
     bilibiliLoginState: vi.fn(),
     probeBilibili: vi.fn(),
     setBilibiliCookies: vi.fn(),
+    bilibiliQrStart: vi.fn(),
+    bilibiliQrPoll: vi.fn(),
   },
   mockSettings: { get: vi.fn() },
   mockDownloads: { enqueue: vi.fn() },
@@ -65,6 +67,9 @@ describe("BilibiliImportDialog", () => {
     mockTools.bilibiliLoginState.mockResolvedValue(true);
     mockTools.probeBilibili.mockReset();
     mockTools.setBilibiliCookies.mockReset();
+    // 扫码登录：默认二维码一直在生成中，不发轮询，不影响其他用例。
+    mockTools.bilibiliQrStart.mockReset().mockReturnValue(new Promise(() => {}));
+    mockTools.bilibiliQrPoll.mockReset();
     mockSettings.get.mockReset();
     mockDownloads.enqueue.mockReset();
     mockSettings.get.mockResolvedValue(null);
@@ -95,6 +100,38 @@ describe("BilibiliImportDialog", () => {
     expect(screen.getByText("选择 cookies.txt")).toBeInTheDocument();
     expect(mockTools.probeBilibili).not.toHaveBeenCalled();
   });
+
+  it("logs in by QR code and goes on to probe the video", async () => {
+    mockTools.hasBilibiliCookies.mockResolvedValue(false);
+    mockTools.bilibiliQrStart.mockReset().mockResolvedValue({
+      qrcodeKey: "k1",
+      svg: "<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+      expiresInSecs: 180,
+    });
+    mockTools.bilibiliQrPoll.mockResolvedValue("loggedIn");
+    mockTools.probeBilibili.mockResolvedValue({
+      title: "示例视频",
+      qualities: [1080],
+      tracks: [],
+    });
+    renderDialog();
+
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://b23.tv/abc" },
+    });
+    fireEvent.click(screen.getByText("下一步"));
+
+    // 二维码和 cookies.txt 兜底同时给出。
+    expect(await screen.findByAltText("B 站登录二维码")).toBeInTheDocument();
+    expect(screen.getByText("选择 cookies.txt")).toBeInTheDocument();
+    // 手机上确认后不用再点什么，直接接着探测。
+    await waitFor(
+      () => expect(mockTools.probeBilibili).toHaveBeenCalledWith("https://b23.tv/abc"),
+      { timeout: 4000 },
+    );
+    expect(mockTools.bilibiliQrPoll).toHaveBeenCalledWith("k1");
+    expect(await screen.findByText("示例视频")).toBeInTheDocument();
+  }, 10000);
 
   it("probes directly when cookies are already imported", async () => {
     mockTools.hasBilibiliCookies.mockResolvedValue(true);
@@ -137,6 +174,9 @@ describe("BilibiliImportDialog", () => {
     // 关键：不能把「登录态失效」说成「这个视频没有字幕」。
     expect(screen.queryByText(/未检测到自带字幕/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "选择 cookies.txt" })).toBeInTheDocument();
+    // 登录失效时也能直接回到扫码那一步。
+    fireEvent.click(screen.getByRole("button", { name: "扫码重新登录" }));
+    expect(await screen.findByText("用 B 站 App 扫码登录")).toBeInTheDocument();
   });
 
   it("exposes quality as a labeled radio group and labels the subtitle selector", async () => {

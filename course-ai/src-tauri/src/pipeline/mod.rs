@@ -10,6 +10,7 @@ pub mod audio;
 pub mod bilibili_cache;
 pub mod bilibili_extra;
 pub mod bilibili_favorites;
+pub mod bilibili_login;
 pub mod chaoxing;
 pub mod concept_graph;
 pub mod concept_route;

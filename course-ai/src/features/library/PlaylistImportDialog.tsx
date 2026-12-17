@@ -14,6 +14,7 @@ import { Modal } from "@/ui/dialog";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
+import { BilibiliQrLogin } from "./BilibiliQrLogin";
 
 type Step = "url" | "cookie" | "probing" | "confirm";
 
@@ -113,6 +114,12 @@ export function PlaylistImportDialog({
     } finally {
       setPreparing(false);
     }
+  };
+
+  // 扫码登录成功：后端已存好 cookies，直接接着枚举。
+  const afterQrLogin = () => {
+    setError(null);
+    void runProbe();
   };
 
   const pickCookie = async () => {
@@ -263,6 +270,10 @@ export function PlaylistImportDialog({
           ) : (
             <p>{t("playlistImport.cookieNeeded")}</p>
           )}
+          <BilibiliQrLogin onLoggedIn={afterQrLogin} />
+          <p className="text-xs font-medium text-[var(--text-muted)]">
+            {t("bilibiliQrLogin.orCookieFile")}
+          </p>
           <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
             <li>
               <Trans

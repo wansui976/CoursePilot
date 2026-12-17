@@ -28,6 +28,8 @@ import type {
   WorkBuddyOverview,
   QoderAccount,
   TraeAccount,
+  BilibiliQrState,
+  BilibiliQrTicket,
   CloudSyncProbeAccountChangeResult,
   CloudSyncStatus,
   CloudSyncProbeArmResult,
@@ -327,6 +329,12 @@ export const tools = {
     invoke("cmd_set_bilibili_cookies", { filePath }),
   hasBilibiliCookies: (): Promise<boolean> =>
     invoke("cmd_has_bilibili_cookies"),
+  /** 申请一张 B 站登录二维码。 */
+  bilibiliQrStart: (): Promise<BilibiliQrTicket> =>
+    invoke("cmd_bilibili_qr_start"),
+  /** 查一次扫码状态；返回 loggedIn 时后端已把登录凭证存成 cookies 文件。 */
+  bilibiliQrPoll: (qrcodeKey: string): Promise<BilibiliQrState> =>
+    invoke("cmd_bilibili_qr_poll", { qrcodeKey }),
 };
 
 /** 界面层长期数据（库里的 client_store 表）：按键存前端序列化好的文本。 */

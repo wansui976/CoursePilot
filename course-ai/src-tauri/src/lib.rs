@@ -45,6 +45,7 @@ use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
 use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::bilibili_login::{cmd_bilibili_qr_poll, cmd_bilibili_qr_start};
 use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
 use crate::commands::calendar_export::{cmd_review_forecast, cmd_save_calendar_file};
 use crate::commands::chaoxing::{
@@ -663,6 +664,8 @@ pub fn run() {
             cmd_cancel_bilibili_favorite_probe,
             cmd_bilibili_login_state,
             cmd_set_bilibili_cookies,
+            cmd_bilibili_qr_start,
+            cmd_bilibili_qr_poll,
             cmd_get_danmaku,
             cmd_get_comments,
             cmd_log_watch,

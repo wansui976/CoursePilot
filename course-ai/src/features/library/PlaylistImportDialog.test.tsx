@@ -16,6 +16,9 @@ const { mockIpc } = vi.hoisted(() => ({
       probePlaylist: vi.fn(),
       hasBilibiliCookies: vi.fn(),
       setBilibiliCookies: vi.fn(),
+      // 扫码登录：默认二维码一直在生成中，不发轮询，不影响其他用例。
+      bilibiliQrStart: vi.fn(() => new Promise(() => {})),
+      bilibiliQrPoll: vi.fn(),
     },
     settings: { get: vi.fn() },
     downloads: { enqueue: vi.fn() },
