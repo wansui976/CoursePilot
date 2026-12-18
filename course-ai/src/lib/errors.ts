@@ -156,6 +156,15 @@ export function humanizeError(error: unknown, language?: string): string {
 /** 报错能靠改设置解决时，指向哪个设置分类。 */
 export type ErrorFix = "llm" | "asr";
 
+/** ChatGPT 里看用量、调整给其他应用的额度的页面（和后端 `chatgpt::USAGE_URL` 一致）。 */
+export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
+
+/** ChatGPT 套餐额度用完的报错（后端写进了用量页地址）：界面上给「管理用量」。 */
+export function isChatGptUsageLimit(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return raw.includes(CHATGPT_USAGE_URL);
+}
+
 /**
  * 判断这条报错的「下一步」是不是去改设置，以及去哪一页。
  * 语音识别的密钥错误里也带着「API Key」，所以先认语音识别、再认大模型。
@@ -165,6 +174,11 @@ export function errorFixFor(error: unknown): ErrorFix | null {
   const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
   const s = raw.toLowerCase();
   if (!s.trim()) return null;
+  // ChatGPT 套餐：额度用完（可以换成用自己 Key 的模型）、登录失效、没允许用套餐，都在「大模型」那页处理。
+  // 放在限流判断前面：额度用完的应答是 429，但下一步正是去换模型。
+  if (s.includes("chatgpt") && (s.includes(CHATGPT_USAGE_URL) || s.includes("大模型") || s.includes("api key"))) {
+    return "llm";
+  }
   // 余额不足 / 配额 / 限流不是「去设置里填 Key」能解决的，别把人引到设置页。
   if (
     hasStatus(s, 402) ||

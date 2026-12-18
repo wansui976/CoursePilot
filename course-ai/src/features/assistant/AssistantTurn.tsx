@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Copy,
   CornerDownRight,
+  ExternalLink,
   LoaderCircle,
   PenLine,
   NotebookPen,
@@ -25,7 +26,8 @@ import { getAssistantInteractionState } from "@/lib/assistantSession";
 import type { AssistantAction, AssistantContext } from "@/lib/types";
 import type { AssistantSkill } from "@/lib/ipc";
 import { renderMarkdown } from "@/lib/renderMarkdown";
-import { errorFixFor } from "@/lib/errors";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { CHATGPT_USAGE_URL, errorFixFor, isChatGptUsageLimit } from "@/lib/errors";
 import { useOptionalShell } from "@/app/shell";
 import { queries } from "@/lib/queries";
 import { displayTitle } from "@/lib/videoTitle";
@@ -311,6 +313,8 @@ export function AssistantTurn({
   const nothingVisible = !shownAnswer.trim() && !socratic?.block;
   const shell = useOptionalShell();
   const failedFix = turn.failed && shell ? errorFixFor(turn.failed) : null;
+  // ChatGPT 套餐额度用完：除了去换模型，还可以去 ChatGPT 里看什么时候恢复、调上限。
+  const planLimit = Boolean(turn.failed) && isChatGptUsageLimit(turn.failed);
   // 正文里已经有同一时间点的可点时间戳时，下面不再重复挂「跳到」按钮。
   const renderedAnswer = turn.context?.video_id ? bracketBareTimestamps(shownAnswer) : shownAnswer;
   const inlineActions = useMemo(
@@ -550,6 +554,17 @@ export function AssistantTurn({
             >
               <Settings className="mr-1 h-3 w-3" aria-hidden="true" />
               {t(failedFix === "llm" ? "errors.fixLlm" : "errors.fixAsr")}
+            </Button>
+          )}
+          {planLimit && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void openUrl(CHATGPT_USAGE_URL).catch(() => {})}
+              className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
+            >
+              <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
+              {t("chatgpt.manageUsage")}
             </Button>
           )}
           {isLast && (

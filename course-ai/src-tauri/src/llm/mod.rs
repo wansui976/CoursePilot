@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod anthropic;
 pub mod catalog;
+pub mod chatgpt;
 pub mod factory;
 pub mod gemini;
 pub mod keychain;
@@ -197,6 +198,11 @@ pub async fn api_key_for(
     db: &crate::db::Db,
     profile: &profiles::LlmProfile,
 ) -> AppResult<Option<String>> {
+    // ChatGPT 套餐没有 Key：用浏览器里登录拿到的令牌（快过期时这里顺手续期），
+    // 连同「同意用套餐了没有」「登录还有没有效」一起编成一小段 JSON 交给 build_provider。
+    if chatgpt::is_chatgpt_profile(profile) {
+        return chatgpt::access_token(db).await;
+    }
     // WorkBuddy 没有 Key：用登录拿到的令牌（快过期时这里顺手续期）。没登录就是「没配好」。
     if workbuddy::is_workbuddy_profile(profile) {
         return workbuddy::access_token(db).await;
@@ -578,6 +584,13 @@ pub enum Provider {
         client: reqwest::Client,
         max_tokens: Option<u32>,
     },
+    /// ChatGPT 套餐（官方的 Sign in with ChatGPT，见 [`chatgpt`]）。只走 Responses API、恒为流式。
+    ChatGpt {
+        /// Responses 地址：生产写死 `api.openai.com`，不取配置里的 base_url（测试换成本机假服务）。
+        url: String,
+        credential: chatgpt::Credential,
+        client: reqwest::Client,
+    },
     /// Qoder 积分（非官方接口，见 [`qoder`]）。每次请求先把 PAT 换成 job token，再按 COSY 签名发。
     Qoder {
         pat: String,
@@ -650,6 +663,8 @@ impl Provider {
             Provider::Qoder { .. } => Billing::Credits,
             // Trae 同理。
             Provider::Trae { .. } => Billing::Credits,
+            // ChatGPT 套餐算在用户的订阅里，不按目录美元价记花费。
+            Provider::ChatGpt { .. } => Billing::Credits,
             Provider::OpenAi { base_url, .. } | Provider::Anthropic { base_url, .. }
                 if is_deepseek_official(base_url) =>
             {
@@ -710,6 +725,11 @@ impl Provider {
                 client,
                 max_tokens,
             } => workbuddy::complete(chat_url, access_token, client, req, *max_tokens).await?,
+            Provider::ChatGpt {
+                url,
+                credential,
+                client,
+            } => chatgpt::complete(url, credential, client, req).await?,
             Provider::Qoder {
                 pat,
                 region,
@@ -914,6 +934,11 @@ impl Provider {
                 )
                 .await?
             }
+            Provider::ChatGpt {
+                url,
+                credential,
+                client,
+            } => chatgpt::complete_stream(url, credential, client, req, cancel, on_piece).await?,
             Provider::Qoder {
                 pat,
                 region,
@@ -1036,6 +1061,7 @@ impl Provider {
             | Provider::Ollama { .. }
             | Provider::Qoder { .. }
             | Provider::Trae { .. }
+            | Provider::ChatGpt { .. }
             | Provider::WorkBuddy { .. } => Err(crate::error::AppError::Other(
                 "这个协议暂不支持文本嵌入；检索仍会使用关键词回退".into(),
             )),

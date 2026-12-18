@@ -1943,6 +1943,36 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：ChatGPT 套餐（官方的「使用 ChatGPT 登录」）没登录时一个登录按钮，登录后账号、后台任务开关、用量三行。
+    name: "settings-chatgpt",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-chatgpt", "1");
+        localStorage.setItem("__shot-chatgpt-out", "1");
+      });
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const row = page.locator("button[aria-expanded]", { hasText: "ChatGPT 套餐" });
+      await row.click();
+      const login = page.getByRole("button", { name: "使用 ChatGPT 登录" });
+      await login.waitFor();
+      await login.scrollIntoViewIfNeeded();
+      await shot("signed-out");
+      await page.evaluate(() => localStorage.removeItem("__shot-chatgpt-out"));
+      await row.click();
+      await row.click();
+      const usage = page.getByRole("button", { name: "管理用量" });
+      await usage.waitFor();
+      await usage.scrollIntoViewIfNeeded();
+      await shot();
+      await page.evaluate(() => localStorage.removeItem("__shot-chatgpt"));
+    },
+  },
+  {
     // 设置 → 大模型：Qoder 还没登录（风险说明、勾了才给登录、地区和 PAT 两行），Trae 导入过（账号、登录态两行）。
     name: "settings-qoder-trae",
     devices: ALL,

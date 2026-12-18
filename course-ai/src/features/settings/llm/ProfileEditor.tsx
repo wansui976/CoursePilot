@@ -5,8 +5,9 @@ import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { FIELD } from "@/features/settings/primitives";
-import { isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
+import { isChatGpt, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile, ProviderKind } from "@/lib/types";
+import { ChatGptAccount } from "../ChatGptAccount";
 import { QoderAccount } from "../QoderAccount";
 import { TraeAccount } from "../TraeAccount";
 import { WorkBuddyAccount } from "../WorkBuddyAccount";
@@ -82,7 +83,8 @@ export function ProfileEditor({
         />
       </EditorRow>
 
-      {/* 积分通道不填 Key：这里换成风险说明和登录。 */}
+      {/* 账号通道不填 Key：这里换成登录（积分通道先写风险说明）。 */}
+      {isChatGpt(draft) && <ChatGptAccount />}
       {isWorkBuddy(draft) && <WorkBuddyAccount />}
       {isQoder(draft) && (
         <QoderAccount baseUrl={draft.base_url} onBaseUrlChange={(url) => onChange({ base_url: url })} />

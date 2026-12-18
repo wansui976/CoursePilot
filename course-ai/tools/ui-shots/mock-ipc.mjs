@@ -1426,6 +1426,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_has_secret: () => false,
     cmd_has_api_key: () => false,
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
+    // __shot-chatgpt：再配一份 ChatGPT 套餐（官方的「使用 ChatGPT 登录」），已登录；__shot-chatgpt-out 时还没登录。
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
     // __shot-qoder：再配 Qoder（还没登录）和 Trae（从本机客户端导入过）两份非官方积分通道。
     cmd_get_llm_profiles: () =>
@@ -1433,6 +1434,9 @@ export function installMockIpc({ theme, safeArea }) {
         ? []
         : [
             { id: "p1", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "deepseek-flash" },
+            ...(localStorage.getItem("__shot-chatgpt") === "1"
+              ? [{ id: "p5", name: "ChatGPT 套餐", kind: "openai", base_url: "https://chatgpt.com", model: "gpt-6.1-sol", key_required: false }]
+              : []),
             ...(localStorage.getItem("__shot-workbuddy") === "1"
               ? [{ id: "p2", name: "WorkBuddy 积分（非官方）", kind: "openai", base_url: "https://copilot.tencent.com/v2", model: "deepseek-v4.1-flash", key_required: false }]
               : []),
@@ -1454,6 +1458,18 @@ export function installMockIpc({ theme, safeArea }) {
       desktop: true,
     }),
     cmd_trae_logout: () => null,
+    cmd_chatgpt_overview: () => ({
+      account:
+        localStorage.getItem("__shot-chatgpt-out") === "1"
+          ? null
+          : { email: "lin@example.com", planType: "plus", planGranted: true, expired: false },
+      background: false,
+    }),
+    cmd_chatgpt_login_start: () => ({ id: "shot", url: "https://auth.openai.com/api/accounts/authorize?state=shot" }),
+    cmd_chatgpt_login_poll: () => null,
+    cmd_chatgpt_login_cancel: () => null,
+    cmd_chatgpt_set_background: () => null,
+    cmd_chatgpt_logout: () => ({ revoked: true }),
     cmd_workbuddy_overview: () => ({
       account: { nickname: "林同学", uidHint: "a3f19c2e", refreshExpiresAt: Math.floor(now / 1000) + 26 * 86_400 },
       credits: { remain: 1834.5, total: 2500, used: 665.5, expiresAt: "2027-01-31T23:59:59+08:00" },

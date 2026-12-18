@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
-import { errorFixFor, humanizeError } from "./errors";
+import { errorFixFor, humanizeError, isChatGptUsageLimit } from "./errors";
 
 describe("humanizeError", () => {
   beforeEach(async () => {
@@ -130,6 +130,16 @@ describe("errorFixFor", () => {
   it("语音识别的密钥错误 → 语音识别设置（即使也带着 API Key）", () => {
     expect(errorFixFor("缺少阿里云百炼 API Key：请在设置 → 语音识别里填写并保存")).toBe("asr");
     expect(errorFixFor("invalid whisper model")).toBe("asr");
+  });
+
+  it("ChatGPT 套餐额度用完、登录失效 → 大模型设置（额度用完的 429 也给，下一步就是换模型）", () => {
+    const limit =
+      "ChatGPT 套餐给 CoursePilot 的额度用完了。可以到 ChatGPT 的用量设置（https://chatgpt.com/settings/usage）看看什么时候恢复、调整给 CoursePilot 的上限；也可以先换一个用自己 API Key 的模型。（ChatGPT 429 Too Many Requests: …）";
+    expect(errorFixFor(limit)).toBe("llm");
+    expect(isChatGptUsageLimit(limit)).toBe(true);
+    expect(errorFixFor("ChatGPT 登录已失效：请到「设置 → 大模型」重新登录 ChatGPT。（登录已过期）")).toBe("llm");
+    expect(isChatGptUsageLimit("HTTP 429 Too Many Requests")).toBe(false);
+    expect(errorFixFor("ChatGPT 套餐这会儿用不了，稍后再试。")).toBeNull();
   });
 
   it("网络、超时这类不是配置问题的不给", () => {

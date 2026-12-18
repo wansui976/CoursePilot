@@ -53,6 +53,8 @@ const WRITE_PROTECTED_KEYS: &[&str] = &[
     "llm_task_routing",
     "obsidian_config",
     crate::net_proxy::SETTING,
+    // 「后台任务也用 ChatGPT 套餐」要用户自己在设置页打开：助手的设置工具、通用接口都改不了它。
+    crate::llm::chatgpt::BACKGROUND_SETTING,
 ];
 
 fn reject_protected_write(key: &str) -> AppResult<()> {

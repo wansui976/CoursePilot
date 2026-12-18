@@ -622,6 +622,11 @@ pub async fn resolved_provider_for_db(
     let Some(profile) = resolve_profile(&profiles, &routing, task).cloned() else {
         return Ok(None);
     };
+    // 导入后的处理流水线这类没人点的活儿，碰上用户没同意后台使用的 ChatGPT 套餐：
+    // 当作没配，调用方照「没配模型」跳过（自动生成那一步说明原因，见 `background_blocked`）。
+    if !crate::llm::chatgpt::usable_here(db, &profile).await {
+        return Ok(None);
+    }
     let Some(key) = crate::llm::api_key_for(db, &profile).await? else {
         return Ok(None);
     };
@@ -630,6 +635,33 @@ pub async fn resolved_provider_for_db(
         model: profile.model,
         profile_id: profile.id,
     }))
+}
+
+/// 这个任务这会儿解析不出模型，是不是因为它路由到了没同意后台使用的 ChatGPT 套餐。
+/// 自动生成跳过时用它挑说明：「没配模型」和「没同意后台用套餐」要说不同的话。
+pub async fn background_blocked(db: &crate::db::Db, task: AiTask) -> bool {
+    let Ok(profiles) = parse_profiles(
+        get_setting(db, "llm_profiles")
+            .await
+            .ok()
+            .flatten()
+            .as_deref(),
+    ) else {
+        return false;
+    };
+    let Ok(routing) = parse_routing(
+        get_setting(db, "llm_task_routing")
+            .await
+            .ok()
+            .flatten()
+            .as_deref(),
+    ) else {
+        return false;
+    };
+    match resolve_profile(&profiles, &routing, task) {
+        Some(profile) => !crate::llm::chatgpt::usable_here(db, profile).await,
+        None => false,
+    }
 }
 
 /// 按 profile id 直接取 Provider，不看任务路由。助手页面里临时换模型走这里。
