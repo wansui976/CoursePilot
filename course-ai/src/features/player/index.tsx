@@ -33,9 +33,11 @@ import { MiniProgress, ProgressBar } from "./ProgressBar";
 import { PauseBoard } from "./PauseBoard";
 import {
   APPLE_MAX_PLAYBACK_RATE,
+  loadCaptionsEnabled,
   loadDanmakuEnabled,
   loadMiniPlayerEnabled,
   loadPlaybackRate,
+  persistCaptionsEnabled,
   persistDanmakuEnabled,
   persistPlaybackRate,
   usesApplePlaybackEngine,
@@ -49,6 +51,7 @@ import { usePlayerKeyboard } from "./usePlayerKeyboard";
 import { useHighlights } from "./useHighlights";
 import { usePlayerTools } from "./usePlayerTools";
 import { useIosGestures, type TapState } from "./useIosGestures";
+import { setNativeVideoFullscreen, wantsLandscapeFullscreen } from "./nativeFullscreen";
 import {
   AudioStage,
   DecodeFailureCard,
@@ -98,6 +101,10 @@ export function VideoPlayer({
   title?: string;
   /** 所属课程：每门课记住自己的音量。 */
   courseId?: string | null;
+  /** 手机 / 平板（iOS 和 Android）：单击切控制栏，不靠悬停。Android 双击左中右是快退 /
+   *  播放暂停 / 快进，全屏走右下角按钮；以前 Android 按桌面走（单击暂停、双击全屏、控制栏
+   *  靠悬停），触屏上点完控制栏收不起来（#59）。iOS 另有手势层（双击全屏、滑动调亮度音量、
+   *  横滑拖进度、长按倍速）。 */
   immersive?: boolean;
   onFullscreenChange?: (fullscreen: boolean) => void;
   /** 本机转码完成：外层重新取一次 mediaUrl（此刻 data_dir 里已经有 playable.mp4）。 */
@@ -273,7 +280,11 @@ export function VideoPlayer({
     if (volume > 0) writeCourseVolume(volumeCourseRef.current, volume);
   }, [volume]);
   const [muted, setMuted] = useState(false);
-  const [captionsOn, setCaptionsOn] = useState(true);
+  // 字幕开关跨视频记住（#59）：画面自带硬字幕的课关一次就够，不用每个视频再关。
+  const [captionsOn, setCaptionsOn] = useState(loadCaptionsEnabled);
+  useEffect(() => {
+    persistCaptionsEnabled(captionsOn);
+  }, [captionsOn]);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
     onFullscreenChange?.(fullscreen);
@@ -283,6 +294,17 @@ export function VideoPlayer({
       onFullscreenChange?.(false);
     },
     [onFullscreenChange],
+  );
+  // 全屏着离开视频页（返回、换页）：放开横屏、把系统栏还回来，别把整个应用留在横屏里。
+  const fullscreenRef = useRef(false);
+  useEffect(() => {
+    fullscreenRef.current = fullscreen;
+  }, [fullscreen]);
+  useEffect(
+    () => () => {
+      if (fullscreenRef.current) setNativeVideoFullscreen(false, false);
+    },
+    [],
   );
   // 控制栏可见性：桌面默认收起、悬停视频后展开；沉浸式（手机）进入时先显示一下、
   // 随后自动隐藏，之后点视频切换。
@@ -307,7 +329,7 @@ export function VideoPlayer({
   const mediaCors = mediaCrossOrigin(src, videoTone);
   const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
   const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly });
-  // 沉浸式单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
+  // 沉浸式（手机）单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
   const tapRef = useRef<TapState>({ t: 0 });
   const setCurrentMs = usePlayer((s) => s.setCurrentMs);
   const mobile = isMobile();
@@ -431,8 +453,13 @@ export function VideoPlayer({
 
   // 视频全屏：CSS 把播放器铺满视口（盖住应用其它 UI），同时让窗口铺满物理屏幕，
   // 视觉上就是纯视频全屏，而非「程序全屏」。WKWebView 不支持元素级全屏，所以走这套。
+  // Android：WebView 里的 CSS 铺满只是竖着放大（像短视频），窗口全屏在手机上也不转屏。
+  // 交给原生：横向的视频转成横屏，同时收起状态栏和导航栏；退出时放开方向、系统栏回来。
   const setVideoFullscreen = async (next: boolean) => {
     setFullscreen(next);
+    const video = ref.current;
+    const landscape = next && wantsLandscapeFullscreen(video?.videoWidth ?? 0, video?.videoHeight ?? 0);
+    setNativeVideoFullscreen(next, landscape);
     try {
       await getCurrentWindow().setFullscreen(next);
     } catch {
@@ -599,8 +626,10 @@ export function VideoPlayer({
         revealControls();
       } else if (video.paused) {
         void video.play();
+        flashPlayState("play");
       } else {
         video.pause();
+        flashPlayState("pause");
       }
       return;
     }

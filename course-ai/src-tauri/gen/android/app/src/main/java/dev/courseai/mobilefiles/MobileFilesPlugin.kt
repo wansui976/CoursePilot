@@ -3,6 +3,7 @@ package dev.courseai.mobilefiles
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.media.AudioFormat
 import android.media.MediaCodec
@@ -23,7 +24,9 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -84,6 +87,12 @@ class BackgroundPlaybackArgs {
   var active: Boolean = false
   var playing: Boolean = false
   var title: String = ""
+}
+
+@InvokeArg
+class VideoFullscreenArgs {
+  var active: Boolean = false
+  var landscape: Boolean = false
 }
 
 @InvokeArg
@@ -344,6 +353,30 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
         activity,
         if (args.active) BackgroundPlayback.State(args.title, args.playing) else null,
       )
+      invoke.resolve()
+    }
+  }
+
+  // 视频全屏（#59）：前端用 CSS 把播放器铺满，但手机竖着拿时只是竖着放大。横向的视频
+  // 转成横屏（跟着重力在两个横向之间翻，系统锁了自动旋转也转），收起状态栏和导航栏
+  // （从边缘一划临时露出）；退出时方向放回跟随系统（清单里就是 unspecified），系统栏放回来。
+  @Command
+  fun setVideoFullscreen(invoke: Invoke) {
+    val args = invoke.parseArgs(VideoFullscreenArgs::class.java)
+    activity.runOnUiThread {
+      activity.requestedOrientation =
+        if (args.active && args.landscape) {
+          ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+          ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+      val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+      if (args.active) {
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+      } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
+      }
       invoke.resolve()
     }
   }

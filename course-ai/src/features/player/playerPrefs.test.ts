@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadPlaybackRate, persistPlaybackRate } from "./playerPrefs";
+import {
+  loadCaptionsEnabled,
+  loadPlaybackRate,
+  persistCaptionsEnabled,
+  persistPlaybackRate,
+} from "./playerPrefs";
 
 beforeEach(() => localStorage.clear());
 
@@ -18,5 +23,15 @@ describe("per-course playback rate", () => {
   it("ignores unsupported stored values", () => {
     localStorage.setItem("course-ai-course-rate:a", "7");
     expect(loadPlaybackRate("a")).toBe(1);
+  });
+});
+
+describe("captions switch (#59)", () => {
+  it("is on by default and remembers being turned off", () => {
+    expect(loadCaptionsEnabled()).toBe(true);
+    persistCaptionsEnabled(false);
+    expect(loadCaptionsEnabled()).toBe(false);
+    persistCaptionsEnabled(true);
+    expect(loadCaptionsEnabled()).toBe(true);
   });
 });
