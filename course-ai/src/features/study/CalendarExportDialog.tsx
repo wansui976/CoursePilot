@@ -16,6 +16,7 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
+import { qk } from "@/lib/queryKeys";
 
 /**
  * 「考试倒数」的「导出到日历」：选要不要考试日和考前安排、要不要接下来两周每天的复习卡数，
@@ -39,7 +40,7 @@ export function CalendarExportDialog({
   const [savedFile, setSavedFile] = useState<string | null>(null);
 
   const forecastQuery = useQuery({
-    queryKey: ["review-forecast", today],
+    queryKey: qk.srs.reviewForecast(today),
     queryFn: () => ipc.srs.reviewForecast(localDayBoundaries(today, FORECAST_DAYS)),
   });
   const forecast = forecastQuery.data ?? null;

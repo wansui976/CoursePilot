@@ -157,7 +157,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
       confidence: QuizConfidence | null;
     }) => ipc.srs.recordQuizAnswer(videoId, question.stem, outcome, confidence),
     onSuccess: (result, { key, rawAt }) => {
-      void queryClient.invalidateQueries({ queryKey: ["srs-quiz-calibration"] });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.quizCalibrationAll() });
       if (!result.mistake) return;
       // 记下来的时候题库换过了（又出了一套）：下标对不上原来那道题，不往上标。
       setAnswersState((state) =>
@@ -165,7 +165,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
           ? state
           : { ...state, values: { ...state.values, [key]: { ...state.values[key], filed: true } } },
       );
-      void queryClient.invalidateQueries({ queryKey: ["srs-mistakes"] });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.mistakesAll() });
       void queryClient.invalidateQueries({ queryKey: qk.srs.countDue() });
       void queryClient.invalidateQueries({ queryKey: qk.srs.cardMarks(videoId) });
       void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });

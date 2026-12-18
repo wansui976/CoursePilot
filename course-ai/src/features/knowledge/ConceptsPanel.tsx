@@ -750,7 +750,7 @@ export function ConceptsPanel({
     [knowledge?.groups],
   );
   const { data: masteredKeys } = useQuery({
-    queryKey: ["feynman-mastered", courseId, conceptKeys],
+    queryKey: qk.feynman.mastered.course(courseId, conceptKeys),
     queryFn: () => ipc.feynman.mastered(conceptKeys),
     enabled: conceptKeys.length > 0,
   });

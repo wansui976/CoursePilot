@@ -6,11 +6,14 @@ import {
 } from "@tanstack/react-router";
 import { Home } from "@/pages/Home";
 import { VIEW_PATHS, validateHomeSearch } from "@/app/homeRoute";
+import { AppCrash } from "@/ui/ErrorBoundary";
 
 // Home 是外壳，按当前路径从 app/mainViews 选主区组件；子路由只登记路径、不带组件
 // （为什么不用 <Outlet /> 见 mainViews）。
 const rootRoute = createRootRoute({
   component: Home,
+  // 外壳本身出错时的兜底页（不用路由库自带的英文页）。各块自己的错误由 ui/ErrorBoundary 接住。
+  errorComponent: AppCrash,
   validateSearch: validateHomeSearch,
 });
 

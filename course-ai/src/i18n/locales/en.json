@@ -4168,5 +4168,10 @@
     "drawing": "Drawing a diagram…",
     "invalid": "This diagram isn't in a shape we can draw, so here's the source.",
     "editHint": "Click the diagram to edit its source"
+  },
+  "errorBoundary": {
+    "title": "This part of the screen ran into a problem",
+    "appTitle": "Something went wrong",
+    "reload": "Reload"
   }
 }

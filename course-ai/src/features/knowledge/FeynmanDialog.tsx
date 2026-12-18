@@ -69,7 +69,7 @@ export function FeynmanDialog({
   }, [topicKey, text]);
   const [attempt, setAttempt] = useState<FeynmanAttempt | null>(null);
   const history = useQuery({
-    queryKey: ["feynman-attempts", topicKey],
+    queryKey: qk.feynman.attempts(topicKey),
     queryFn: () => ipc.feynman.attempts(topicKey),
   });
   /** 进入这次复述之前的最近一次：「再讲一遍」后拿来对比补上了什么。 */
@@ -100,10 +100,10 @@ export function FeynmanDialog({
     onSuccess: (result) => {
       setAttempt(result);
       clearFeynmanDraft(topicKey);
-      void queryClient.invalidateQueries({ queryKey: ["feynman-attempts", topicKey] });
-      void queryClient.invalidateQueries({ queryKey: ["feynman-mastered"] });
+      void queryClient.invalidateQueries({ queryKey: qk.feynman.attempts(topicKey) });
+      void queryClient.invalidateQueries({ queryKey: qk.feynman.mastered.all() });
       // 仪表盘的汇总用的是另一个 key，不复用「mastered」的前缀。
-      void queryClient.invalidateQueries({ queryKey: ["feynman-mastery-summary"] });
+      void queryClient.invalidateQueries({ queryKey: qk.feynman.masterySummary() });
       // 知识点的「掌握依据」也写着最近一次复述。
       void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });
     },

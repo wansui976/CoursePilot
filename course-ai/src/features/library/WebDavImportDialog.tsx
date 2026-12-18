@@ -482,11 +482,11 @@ export function WebDavImportDialog({
   // 上一次点的那一行（在可勾选的视频里的位置）：Shift 连选从这里起。
   const anchor = useRef<number | null>(null);
 
-  const sources = useQuery({ queryKey: ["webdav-sources"], queryFn: () => ipc.webdavImport.sources() });
+  const sources = useQuery({ queryKey: qk.webdav.sources(), queryFn: () => ipc.webdavImport.sources() });
   const activeId = sourceId ?? sources.data?.[0]?.id ?? null;
   const active = sources.data?.find((source) => source.id === activeId) ?? null;
   const listing = useQuery({
-    queryKey: ["webdav-browse", activeId, path],
+    queryKey: qk.webdav.browse(activeId, path),
     queryFn: () => ipc.webdavImport.browse(activeId as string, path),
     enabled: activeId != null && editing == null,
     retry: false,
@@ -582,7 +582,7 @@ export function WebDavImportDialog({
       setEditing(null);
       setSourceId(null);
       setTrail([]);
-      await queryClient.invalidateQueries({ queryKey: ["webdav-sources"] });
+      await queryClient.invalidateQueries({ queryKey: qk.webdav.sources() });
     },
   });
 
@@ -655,8 +655,8 @@ export function WebDavImportDialog({
             deleteError={remove.error}
             onSaved={async (source) => {
               setEditing(null);
-              await queryClient.invalidateQueries({ queryKey: ["webdav-sources"] });
-              await queryClient.invalidateQueries({ queryKey: ["webdav-browse", source.id] });
+              await queryClient.invalidateQueries({ queryKey: qk.webdav.sources() });
+              await queryClient.invalidateQueries({ queryKey: qk.webdav.browseSource(source.id) });
               switchSource(source.id);
             }}
           />

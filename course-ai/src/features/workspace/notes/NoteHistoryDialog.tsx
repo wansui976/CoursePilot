@@ -12,6 +12,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { notesExtensions } from "./extensions";
 import { noteContentLength, noteContentToDoc } from "./noteVersionContent";
+import { qk } from "@/lib/queryKeys";
 
 function versionTime(version: NoteVersion): number {
   return version.edited_at ?? version.captured_at;
@@ -48,7 +49,7 @@ export function NoteHistoryDialog({
 }) {
   const { t, i18n } = useTranslation();
   const versions = useQuery({
-    queryKey: ["note-versions", videoId],
+    queryKey: qk.noteVersions(videoId),
     queryFn: () => ipc.ai.noteVersions(videoId),
     enabled: open,
     // 每次打开都重新读：留底在后台随保存产生。
