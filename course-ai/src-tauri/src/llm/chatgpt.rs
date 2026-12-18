@@ -78,6 +78,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// ID 令牌的时间检查放宽一分钟（本机时钟可能差一点）。
 const CLOCK_SKEW_SECS: i64 = 60;
 
+/// 换授权码时令牌接口回 `invalid_grant`（授权码过期、用过或对不上）时给用户看的话。
+const EXCHANGE_INVALID_GRANT: &str = "授权码没换成令牌（OpenAI 说它已失效：invalid_grant）。再登录一次就行，会沿用已经注册好的应用，不用重新注册";
+
 /// 续期令牌已经没用了：要重新登录。
 const TERMINAL_REFRESH_ERRORS: &[&str] = &[
     "invalid_grant",
@@ -652,14 +655,23 @@ impl Flow {
         params: &[(String, String)],
     ) -> Option<Result<(String, String), String>> {
         let mut seen: HashMap<&str, &str> = HashMap::new();
+        let mut repeated = false;
         for (key, value) in params {
             if seen.insert(key.as_str(), value.as_str()).is_some() {
-                // 同一个参数出现两次：不猜哪个是真的。
-                return (key != "state").then(|| Err("授权回调的参数重复了，请重新登录".into()));
+                if key == "state" {
+                    return None;
+                }
+                repeated = true;
             }
         }
+        // 先认 state 再看别的：登录那几分钟里任何网页都能让浏览器请求一次本机回调地址，
+        // state 对不上的一律不理，不能让它用一个重复参数把这次登录打断。
         if seen.get("state") != Some(&self.state.as_str()) {
             return None;
+        }
+        if repeated {
+            // 同一个参数出现两次：不猜哪个是真的。
+            return Some(Err("授权回调的参数重复了，请重新登录".into()));
         }
         if let Some(iss) = seen.get("iss") {
             if *iss != ISSUER {
@@ -718,7 +730,15 @@ impl Flow {
         ];
         let reply = post_token(endpoints, client, &form)
             .await
-            .map_err(|error| format!("换取令牌失败：{error}"))?;
+            .map_err(|error| match error {
+                // OpenAI 的接入说明（Sign in with ChatGPT · 换授权码那一步）：换令牌回 invalid_grant
+                // 就丢掉这个授权码，用这次拿到的应用编号重新授权。编号在换令牌之前已经存好
+                // （`finish_login`），所以让用户再登录一次就行，不会再注册一个新应用。
+                TokenError::Rejected { code, .. } if code == "invalid_grant" => {
+                    EXCHANGE_INVALID_GRANT.to_string()
+                }
+                other => format!("换取令牌失败：{other}"),
+            })?;
         let id_token = reply
             .id_token
             .as_deref()

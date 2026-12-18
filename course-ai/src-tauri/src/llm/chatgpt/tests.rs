@@ -325,6 +325,21 @@ fn callbacks_are_checked_before_anything_is_exchanged() {
         ("client_id", "x")
     ])
     .contains("重复"));
+    // state 不对、或者 state 本身重复的，带重复参数也不归这次登录管：别的网页让浏览器
+    // 请求一次本机回调地址，打断不了正在进行的登录。
+    assert_eq!(flow.read_callback(&pairs(&[("a", "1"), ("a", "2")])), None);
+    assert_eq!(
+        flow.read_callback(&pairs(&[("code", "c"), ("code", "d"), ("state", "other")])),
+        None
+    );
+    assert_eq!(
+        flow.read_callback(&pairs(&[
+            ("state", &state),
+            ("state", &state),
+            ("code", "c")
+        ])),
+        None
+    );
 
     // 沿用注册：回调可以不带 client_id，带了就必须是同一个。
     let reuse = Flow::new(&registration(Some("app_123")), LoginMode::Default, 1455);
@@ -582,6 +597,59 @@ async fn the_browser_sign_in_round_trip() {
     .await;
     let message = wait_for_login(&start.id).await.unwrap_err().to_string();
     assert!(message.contains("取消了授权"), "{message}");
+
+    // 第五轮：换个账号重新注册，浏览器回来了，换令牌却回 invalid_grant。照接入说明，
+    // 丢掉这个授权码，用这次拿到的应用编号再登录一次：编号已经存下，提示也说清楚。
+    let start = start_login_at(
+        &db,
+        endpoints(&base),
+        client.clone(),
+        LoginMode::NewAccount,
+        &[0],
+    )
+    .await
+    .unwrap();
+    let q = query(&start.url);
+    assert_eq!(q["client_id"], "dynamic_agent_client");
+    {
+        let mut table = routes.lock().unwrap();
+        table.retain(|r| r.1 != "/api/accounts/oauth/token");
+        table.push(route(
+            "POST",
+            "/api/accounts/oauth/token",
+            400,
+            "application/json",
+            r#"{"error":"invalid_grant"}"#,
+        ));
+    }
+    let (_, page) = visit(&format!(
+        "{}?code=c-5&state={}&client_id=app_retry&iss=https%3A%2F%2Fauth.openai.com",
+        q["redirect_uri"], q["state"]
+    ))
+    .await;
+    assert!(page.contains("再登录一次"), "{page}");
+    let message = wait_for_login(&start.id).await.unwrap_err().to_string();
+    assert!(message.contains("再登录一次"), "{message}");
+    assert!(!message.contains("换取令牌失败"), "{message}");
+    assert_eq!(
+        load_registration(&db).await.unwrap().client_id.as_deref(),
+        Some("app_retry")
+    );
+    // 原来的登录不受影响。
+    assert_eq!(load_session(&db).await.unwrap().unwrap().subject, "user-1");
+    let again = start_login_at(
+        &db,
+        endpoints(&base),
+        client.clone(),
+        LoginMode::Default,
+        &[0],
+    )
+    .await
+    .unwrap();
+    let q = query(&again.url);
+    assert_eq!(q["client_id"], "app_retry");
+    assert!(!q.contains_key("agent_name_hint"));
+    cancel_login(&again.id);
 
     // 重新开始会掐掉还在等的那轮，取消会关掉端口。
     let first = start_login_at(
