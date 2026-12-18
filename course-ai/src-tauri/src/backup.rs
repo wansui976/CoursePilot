@@ -140,7 +140,7 @@ async fn create_database_backup_locked(
         }
         verify_backup_file(&temp, None).await?;
         sync_file(&temp)?;
-        replace_file(&temp, destination)?;
+        replace_file(&temp, destination).await?;
         sync_parent_directory(destination_parent(destination))?;
         Ok(destination.to_owned())
     }
@@ -255,7 +255,7 @@ async fn stage_database_restore_locked(
             ));
         }
         sync_file(&temporary)?;
-        replace_file(&temporary, &staged_path)?;
+        replace_file(&temporary, &staged_path).await?;
         sync_parent_directory(&pending_dir)?;
 
         let manifest = PendingRestoreManifest {
@@ -275,7 +275,7 @@ async fn stage_database_restore_locked(
         let bytes = serde_json::to_vec_pretty(&manifest)?;
         std::fs::write(&manifest_temp, bytes)?;
         sync_file(&manifest_temp)?;
-        replace_file(&manifest_temp, &manifest_path)?;
+        replace_file(&manifest_temp, &manifest_path).await?;
         sync_parent_directory(&pending_dir)?;
         Ok::<(), AppError>(())
     }
@@ -445,6 +445,7 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
         return Err(AppError::Other("恢复目标与待恢复文件相同".into()));
     }
     replace_file(&staged_path, db_path)
+        .await
         .map_err(|error| AppError::Other(format!("替换数据库失败，原数据库未改变：{error}")))?;
     if let Err(error) = sync_parent_directory(destination_parent(db_path)) {
         tracing::warn!("sync restored database directory failed: {error}");
@@ -786,12 +787,59 @@ fn sync_parent_directory(_parent: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+async fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
     std::fs::rename(source, destination)
 }
 
+/// Windows 上文件被别的句柄短暂占着时（刚关掉的 SQLite 连接还没放手、杀毒软件或索引在扫
+/// 刚写出的文件），改名会报「另一个程序正在使用此文件」（os error 32）。这类错误等一会儿再试，
+/// 最多等这么久；还占着就照原样报错，原数据库不动。
 #[cfg(target_os = "windows")]
-fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+const HELD_FILE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
+
+#[cfg(target_os = "windows")]
+async fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    retry_while(HELD_FILE_PATIENCE, held_by_another_handle, || {
+        replace_file_once(source, destination)
+    })
+    .await
+}
+
+/// ERROR_ACCESS_DENIED（5，比如文件正等着被删）、ERROR_SHARING_VIOLATION（32）、
+/// ERROR_LOCK_VIOLATION（33）：文件正被别的句柄占着，一般过一会儿就放开。
+#[cfg(target_os = "windows")]
+fn held_by_another_handle(error: &std::io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// 跑 `attempt`，遇到 `transient` 认的错误就停一小会儿再试（20ms 起、每次翻倍、一次最多
+/// 200ms），直到成功、换成别的错误，或者过了 `patience`：那时返回最后一次的错误。
+#[cfg(any(target_os = "windows", test))]
+async fn retry_while<T>(
+    patience: std::time::Duration,
+    transient: impl Fn(&std::io::Error) -> bool,
+    mut attempt: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + patience;
+    let mut pause = Duration::from_millis(20);
+    loop {
+        match attempt() {
+            Err(error) if transient(&error) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(error);
+                }
+                tokio::time::sleep(pause.min(left)).await;
+                pause = (pause * 2).min(Duration::from_millis(200));
+            }
+            result => return result,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn replace_file_once(source: &Path, destination: &Path) -> std::io::Result<()> {
     if !destination.exists() {
         return std::fs::rename(source, destination);
     }
@@ -1041,6 +1089,85 @@ mod tests {
             Some("good".into())
         );
         assert_eq!(integrity_status(&destination).await, "ok");
+    }
+
+    #[tokio::test]
+    async fn a_briefly_held_file_is_retried_until_it_is_released() {
+        use std::io::{Error, ErrorKind};
+        use std::time::{Duration, Instant};
+        let held = |error: &Error| error.kind() == ErrorKind::WouldBlock;
+
+        // 被占着两次，第三次放开了：等着，拿到结果。
+        let mut attempts = 0;
+        let value = retry_while(Duration::from_secs(2), held, || {
+            attempts += 1;
+            if attempts < 3 {
+                Err(Error::from(ErrorKind::WouldBlock))
+            } else {
+                Ok(7)
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!((value, attempts), (7, 3));
+
+        // 别的错误不等，一次就报。
+        let mut attempts = 0;
+        let error = retry_while(Duration::from_secs(2), held, || {
+            attempts += 1;
+            Err::<(), _>(Error::from(ErrorKind::NotFound))
+        })
+        .await
+        .unwrap_err();
+        assert_eq!((error.kind(), attempts), (ErrorKind::NotFound, 1));
+
+        // 一直占着：等够了就把最后一次的错误交出去，不会一直等下去。
+        let started = Instant::now();
+        let mut attempts = 0;
+        let error = retry_while(Duration::from_millis(120), held, || {
+            attempts += 1;
+            Err::<(), _>(Error::from(ErrorKind::WouldBlock))
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::WouldBlock);
+        assert!(attempts >= 3, "{attempts}");
+        assert!(started.elapsed() >= Duration::from_millis(120));
+    }
+
+    /// 真在 Windows 上占住文件（share_mode 0：别人不能读写、删除、改名，和杀毒软件扫文件时
+    /// 一样），一会儿再放开：替换要等到放开再做完，而不是报 os error 32。
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn replacing_waits_for_a_file_another_handle_briefly_holds() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::time::Duration;
+        for held_side in ["source", "destination"] {
+            let dir = tempdir().unwrap();
+            let source = dir.path().join("staged.db");
+            let destination = dir.path().join("courseai.db");
+            std::fs::write(&source, b"new").unwrap();
+            std::fs::write(&destination, b"old").unwrap();
+            let held = if held_side == "source" {
+                &source
+            } else {
+                &destination
+            };
+            let holder = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(held)
+                .unwrap();
+            let release = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                drop(holder);
+            });
+
+            replace_file(&source, &destination).await.unwrap();
+            release.join().unwrap();
+            assert_eq!(std::fs::read(&destination).unwrap(), b"new", "{held_side}");
+            assert!(!source.exists(), "{held_side}");
+        }
     }
 
     #[tokio::test]

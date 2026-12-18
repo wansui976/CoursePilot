@@ -219,6 +219,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Gradle 的依赖和 wrapper 缓存起来：每次都去 Maven Central 现下，偶尔会被它 429 限流。
+          cache: gradle
+          cache-dependency-path: |
+            course-ai/src-tauri/gen/android/**/*.gradle*
+            course-ai/src-tauri/gen/android/**/gradle-wrapper.properties
       - name: Use preinstalled Android NDK
         # GitHub 的 Ubuntu 机器预装了 Android SDK 与 NDK，直接用；第三方 setup-android
         # 会重新跑 sdkmanager 装旧组件而失败。
