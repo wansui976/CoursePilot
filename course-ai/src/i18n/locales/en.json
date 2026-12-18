@@ -3507,7 +3507,7 @@
   "chatgpt": {
     "account": "Account",
     "login": "Continue with ChatGPT",
-    "signInHint": "OpenAI's official Sign in with ChatGPT: sign in and agree in your browser, and questions and generation with this profile use your ChatGPT plan (Plus, Pro, etc.) instead of an API key. Tokens are kept only in this device's keychain.",
+    "signInHint": "OpenAI's official Sign in with ChatGPT: sign in and agree in your browser, and questions and generation with this profile use your ChatGPT plan (Plus or Pro only) instead of an API key. Tokens are kept only in this device's keychain.",
     "waiting": "Finish signing in in your browser…",
     "copyLink": "Copy link",
     "linkCopied": "Copied",

@@ -78,6 +78,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// ID 令牌的时间检查放宽一分钟（本机时钟可能差一点）。
 const CLOCK_SKEW_SECS: i64 = 60;
 
+/// 回调带 `error=access_denied` 时给用户看的话（浏览器里那一页和设置里同一句）。
+const ACCESS_DENIED: &str = "没有拿到授权：在浏览器里取消了，或者这个 ChatGPT 账号（或选的工作空间）不能把套餐额度给其他应用用——OpenAI 只对 Plus、Pro 开放。可以换一个 Plus 或 Pro 账号再登录，或者先用自己 API Key 的模型";
+
 /// 换授权码时令牌接口回 `invalid_grant`（授权码过期、用过或对不上）时给用户看的话。
 const EXCHANGE_INVALID_GRANT: &str = "授权码没换成令牌（OpenAI 说它已失效：invalid_grant）。再登录一次就行，会沿用已经注册好的应用，不用重新注册";
 
@@ -680,7 +683,9 @@ impl Flow {
         }
         if let Some(error) = seen.get("error") {
             return Some(Err(if *error == "access_denied" {
-                "你在浏览器里取消了授权".into()
+                // 自己点了取消，和账号 / 工作空间不够格（同意页写「所需权限不可用」、「继续」是灰的，
+                // 只能点取消）回来都是 access_denied，分不出来，所以两样都说。
+                ACCESS_DENIED.into()
             } else {
                 format!("授权没有完成：{error}")
             }));
@@ -1666,7 +1671,7 @@ fn classify(
             "ChatGPT 套餐给 CoursePilot 的额度用完了。可以到 ChatGPT 的用量设置（{USAGE_URL}）看看什么时候恢复、调整给 CoursePilot 的上限；也可以先换一个用自己 API Key 的模型。CoursePilot 不会自动改用别的付费方式。（{detail}）"
         )),
         Some("subscription_sharing_user_not_eligible") => AppError::account(format!(
-            "这个 ChatGPT 账号现在不能把套餐额度给其他应用用（OpenAI 目前只对 Plus、Pro 等套餐开放）。可以换一个用自己 API Key 的模型。（{detail}）"
+            "这个 ChatGPT 账号（或选的工作空间）现在不能把套餐额度给其他应用用（OpenAI 只对 Plus、Pro 开放）。可以换一个用自己 API Key 的模型。（{detail}）"
         )),
         Some("subscription_sharing_invalid_user") => relogin_error(detail),
         Some("subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable") => {

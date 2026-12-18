@@ -3477,7 +3477,7 @@
   "chatgpt": {
     "account": "账号",
     "login": "使用 ChatGPT 登录",
-    "signInHint": "OpenAI 官方的「使用 ChatGPT 登录」：在浏览器里登录、同意后，这份配置的提问和生成都扣你的 ChatGPT 套餐额度（Plus、Pro 等），不用 API Key。令牌只存本机钥匙串。",
+    "signInHint": "OpenAI 官方的「使用 ChatGPT 登录」：在浏览器里登录、同意后，这份配置的提问和生成都扣你的 ChatGPT 套餐额度（只有 Plus、Pro 能用），不用 API Key。令牌只存本机钥匙串。",
     "waiting": "在浏览器里完成登录…",
     "copyLink": "复制链接",
     "linkCopied": "已复制",

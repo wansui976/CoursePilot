@@ -300,7 +300,11 @@ fn callbacks_are_checked_before_anything_is_exchanged() {
         Some(Err(message)) => message,
         other => panic!("{other:?}"),
     };
-    assert!(err(&[("state", &state), ("error", "access_denied")]).contains("取消了授权"));
+    let denied = err(&[("state", &state), ("error", "access_denied")]);
+    assert!(
+        denied.contains("取消") && denied.contains("Plus"),
+        "{denied}"
+    );
     assert!(err(&[("state", &state), ("error", "server_error")]).contains("server_error"));
     assert!(err(&[("state", &state), ("client_id", "app_new")]).contains("没有授权码"));
     // 新注册却没拿回 OpenAI 发的 client_id（或拿回的还是占位的那个）。
@@ -596,7 +600,10 @@ async fn the_browser_sign_in_round_trip() {
     ))
     .await;
     let message = wait_for_login(&start.id).await.unwrap_err().to_string();
-    assert!(message.contains("取消了授权"), "{message}");
+    assert!(
+        message.contains("取消") && message.contains("Plus"),
+        "{message}"
+    );
 
     // 第五轮：换个账号重新注册，浏览器回来了，换令牌却回 invalid_grant。照接入说明，
     // 丢掉这个授权码，用这次拿到的应用编号再登录一次：编号已经存下，提示也说清楚。
