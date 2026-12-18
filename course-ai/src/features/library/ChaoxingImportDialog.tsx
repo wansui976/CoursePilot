@@ -1,3 +1,4 @@
+import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -334,7 +335,7 @@ export function ChaoxingImportDialog({
               ))}
             </ul>
           )}
-          {error != null && <ErrorNote className="mb-3" error={error} />}
+          {error != null && <ImportErrorNote source="remote" retry={() => course && openCourse(course)} className="mb-3" error={error} />}
           <div className="flex flex-none justify-end">
             <Button size="sm" variant="outline" onClick={onClose}>
               {t("common.cancel")}
@@ -411,7 +412,7 @@ export function ChaoxingImportDialog({
               </div>
             </>
           )}
-          {error != null && <ErrorNote className="mb-3" error={error} />}
+          {error != null && <ImportErrorNote source="remote" retry={runImport} className="mb-3" error={error} />}
           <div className="flex flex-none flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("courses")}>
               {t("playlistImport.back")}

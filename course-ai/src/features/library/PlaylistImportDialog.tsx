@@ -1,3 +1,4 @@
+import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
@@ -5,7 +6,6 @@ import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import { clearImportProbeCache } from "@/lib/importProbeCache";
 import { ipc } from "@/lib/ipc";
@@ -246,7 +246,7 @@ export function PlaylistImportDialog({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
-          {error && <ErrorNote error={error} onRetry={() => void startUrl()} />}
+          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -286,7 +286,7 @@ export function PlaylistImportDialog({
             <li>{t("playlistImport.cookieStep1")}</li>
             <li>{t("playlistImport.cookieStep2")}</li>
           </ol>
-          {error && <ErrorNote error={error} onRetry={() => void pickCookie()} />}
+          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -406,7 +406,7 @@ export function PlaylistImportDialog({
                 {subscribeNote}
               </div>
             )}
-            {error && <ErrorNote error={error} />}
+            {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={runImport} />}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <Button size="sm" variant="outline" onClick={onClose}>
                 {t("playlistImport.cancel")}

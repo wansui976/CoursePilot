@@ -1,3 +1,6 @@
+import { ImportRepair } from "./ImportRepair";
+import type { RepairTask } from "./repairImport";
+import type { PickPersistedFileResult } from "@/lib/mobileFiles";
 import { importDefaults, ImportStageContext } from "./importStages";
 import type { ImportStages } from "@/lib/ipc/types";
 import {
@@ -104,7 +107,8 @@ export function ImportVideoButton({
   const [folderVideos, setFolderVideos] = useState<FolderVideo[] | null>(null);
   // 选好的教材文件（PDF / Word）：开着拆讲预览。
   const [documentPath, setDocumentPath] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<(RepairTask & { courseId: string }) | null>(null);
+  const resumeLocal = useRef<(() => Promise<PickPersistedFileResult>) | undefined>(undefined);
   // 移动端无 yt-dlp sidecar / 无法扫描任意文件夹，隐藏「下载网络视频」「导入整个文件夹」入口。
   const mobile = isMobile();
   // 数据线导入只在手机 / 平板上有：iOS 用 Finder / Apple 设备往 App「文稿」里拖，
@@ -182,18 +186,23 @@ export function ImportVideoButton({
     onSuccess: (videos) => {
       if (videos == null) return; // 用户取消了选目录
       if (videos.length === 0) {
-        setImportError(t("import.noVideosInFolder"));
+        setImportError({ courseId, source: "folder", error: t("import.noVideosInFolder"), retry: (): void => folder.mutate() });
         return;
       }
       setFolderVideos(videos);
     },
-    onError: (error) => setImportError(humanizeError(error)),
+    onError: (error) => setImportError({ courseId, source: "folder", error, retry: (): void => folder.mutate() }),
   });
 
   const local = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ resume, stages }: {
+      resume?: () => Promise<PickPersistedFileResult>;
+      stages?: ImportStages;
+    }) => {
       setImportError(null);
-      const persisted = await pickPersistedFile({
+      resumeLocal.current = resume;
+      const persisted = await (resume ? resume() : pickPersistedFile({
+        onPersistStart: (persist) => { resumeLocal.current = persist; },
         category: "videos",
         fallbackName: "video.mp4",
         filters: [
@@ -203,18 +212,27 @@ export function ImportVideoButton({
           },
         ],
         prompt: t("import.selectLocalVideo"),
-      });
+      }));
       if (!persisted) return null;
-      return selected
-        ? ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, selected)
+      // 复制完成后只重试入库。大视频不重新打开、不再占一份空间。
+      resumeLocal.current = async () => persisted;
+      return stages
+        ? ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, stages)
         : ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs);
     },
     onSuccess: () => {
+      resumeLocal.current = undefined;
       setImportError(null);
       invalidate();
     },
-    onError: (error) => {
-      setImportError(humanizeError(error));
+    onError: (error, { stages }) => {
+      const resume = resumeLocal.current;
+      resumeLocal.current = undefined;
+      setImportError({
+        courseId, source: "local", error,
+        retry: () => local.mutate({ resume, stages }),
+        repick: () => local.mutate({ stages }),
+      });
     },
   });
 
@@ -233,7 +251,7 @@ export function ImportVideoButton({
     onSuccess: (path) => {
       if (path) setDocumentPath(path);
     },
-    onError: (error) => setImportError(humanizeError(error)),
+    onError: (error) => setImportError({ courseId, source: "document", error, retry: (): void => pickDocument.mutate() }),
   });
 
   return (
@@ -244,11 +262,13 @@ export function ImportVideoButton({
         data-tour="import"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
+        disabled={local.isPending || folder.isPending || pickDocument.isPending}
         aria-controls={menuOpen ? menuId : undefined}
         onClick={() => {
           const rect = triggerRef.current?.getBoundingClientRect();
           if (rect) setAlignLeft(rect.left + rect.width / 2 < window.innerWidth / 2);
           if (!menuOpen) {
+            setImportError(null);
             setShowStages(false);
             setChosen(undefined);
             setDefaults(undefined);
@@ -316,7 +336,7 @@ export function ImportVideoButton({
               tabIndex={-1}
               onClick={() => {
                 setMenuOpen(false);
-                local.mutate();
+                local.mutate({ stages: selected });
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
@@ -638,15 +658,15 @@ export function ImportVideoButton({
           </Suspense>
         )}
       </ImportStageContext.Provider>
-      {importError && (
-        // 语义错误色（主题感知），不再用硬编码 tailwind 红。importError 已是人话，
-        // 这里直接展示、保留「导入失败：」前缀，不再过一遍 humanizeError（会吞掉前缀）。
+      {importError && importError.courseId === courseId && (
         <div
-          role="alert"
           className={`absolute ${alignLeft ? "left-0" : "right-0"} top-full z-20 mt-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] shadow-[var(--shadow-pop)]`}
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-none" />
-          <span className="min-w-0 break-words">{t("import.importFailed", { error: importError })}</span>
+          <div className="min-w-0 break-words">
+            <span role="alert">{t("import.importFailed", { error: humanizeError(importError.error) })}</span>
+            <ImportRepair {...importError} />
+          </div>
         </div>
       )}
     </div>

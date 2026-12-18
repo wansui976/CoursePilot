@@ -1,3 +1,4 @@
+import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -635,7 +636,7 @@ export function WebDavImportDialog({
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
       {sources.isPending && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin text-[var(--text-muted)]" />}
-      {sources.error && <ErrorNote error={sources.error} onRetry={() => void sources.refetch()} />}
+      {sources.error && <ImportErrorNote source="remote" retry={() => sources.refetch()} error={sources.error} onRetry={() => void sources.refetch()} />}
 
       {(noSources || editing) && (
         // 表单（尤其展开 OpenList 教程时）可能比对话框高：在这里滚动，保存按钮总够得着。
@@ -714,7 +715,7 @@ export function WebDavImportDialog({
               {listing.isPending && <ListingSkeleton />}
               {listing.error && (
                 <div className="space-y-2 p-3">
-                  <ErrorNote error={listing.error} onRetry={() => void listing.refetch()} />
+                  <ImportErrorNote source="remote" retry={() => listing.refetch()} error={listing.error} onRetry={() => void listing.refetch()} />
                   {active.isSync ? (
                     <p className="ca-t-xs px-1 text-[var(--text-muted)]">{t("webdavImport.syncSourceHint")}</p>
                   ) : (
@@ -845,7 +846,7 @@ export function WebDavImportDialog({
             <p className="ca-t-xs px-1 leading-relaxed text-[var(--text-faint)]">{t(`webdavImport.modeHints.${mode}`)}</p>
           </div>
 
-          {importing.error && <ErrorNote error={importing.error} />}
+          {importing.error && <ImportErrorNote source="remote" retry={() => importing.mutate()} error={importing.error} />}
           <div className="flex items-center gap-2 border-t border-[var(--border-faint)] pt-3">
             <p className="ca-t-xs min-w-0 flex-1 truncate text-[var(--text-muted)]">
               {chosen.length > 0

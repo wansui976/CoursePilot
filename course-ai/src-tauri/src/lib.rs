@@ -41,6 +41,7 @@ use crate::commands::app::{
     cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
+use crate::commands::assistant_repair::cmd_assistant_import_repair;
 use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
@@ -109,7 +110,7 @@ use crate::commands::obsidian::{
 };
 use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
-    cmd_online_study_save, cmd_online_study_search,
+    cmd_online_study_resolve_short, cmd_online_study_save, cmd_online_study_search,
 };
 use crate::commands::qoder::{cmd_qoder_login, cmd_qoder_logout, cmd_qoder_overview};
 use crate::commands::quiz_answers::{cmd_quiz_calibration, cmd_record_quiz_answer};
@@ -568,6 +569,7 @@ pub fn run() {
             cmd_add_clip,
             cmd_list_clips,
             cmd_online_study_list,
+            cmd_online_study_resolve_short,
             cmd_online_study_save,
             cmd_online_study_delete,
             cmd_online_study_add_links,
@@ -644,6 +646,7 @@ pub fn run() {
             cmd_rag_query,
             cmd_rag_query_stream,
             cmd_assistant_ask,
+            cmd_assistant_import_repair,
             cmd_cancel_assistant,
             cmd_math_execute,
             cmd_fill_equivalent,

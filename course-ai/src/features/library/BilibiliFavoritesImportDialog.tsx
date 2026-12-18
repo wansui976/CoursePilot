@@ -1,3 +1,4 @@
+import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { ipc, type DownloadRequest } from "@/lib/ipc";
@@ -74,7 +74,9 @@ export function BilibiliFavoritesImportDialog({
   const [probeProgress, setProbeProgress] = useState<BilibiliFavoriteProbeProgress | null>(null);
   const probeAbortRef = useRef<AbortController | null>(null);
 
+  const failedFolder = useRef<BilibiliFavoriteFolder | null>(null);
   const loadFolders = useCallback(async () => {
+    failedFolder.current = null;
     setError(null);
     setStep("loading");
     try {
@@ -156,6 +158,7 @@ export function BilibiliFavoritesImportDialog({
       if (controller.signal.aborted) {
         setError(null);
       } else {
+        failedFolder.current = nextFolder;
         setError(humanizeError(cause));
       }
       setStep("folders");
@@ -383,7 +386,7 @@ export function BilibiliFavoritesImportDialog({
             <li>{t("bilibiliFavorites.cookieStep1")}</li>
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
           </ol>}
-          {error && <ErrorNote error={error} onRetry={() => void pickCookie()} />}
+          {error && <ImportErrorNote source="bilibili" error={error} retry={loadFolders} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
@@ -398,7 +401,7 @@ export function BilibiliFavoritesImportDialog({
       {step === "folders" && (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.folderIntro")}</p>
-          {error && <ErrorNote error={error} onRetry={() => void loadFolders()} />}
+          {error && <ImportErrorNote source="bilibili" error={error} retry={() => failedFolder.current ? openFolder(failedFolder.current) : loadFolders()} onRetry={() => void loadFolders()} />}
           <div className="ca-thin-scroll min-h-0 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
             {folders.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
@@ -457,7 +460,7 @@ export function BilibiliFavoritesImportDialog({
               {info.skipped_count > 0 && ` · ${t("bilibiliFavorites.skippedCount", { count: info.skipped_count })}`}
             </p>
           </div>
-          {error && <ErrorNote error={error} />}
+          {error && <ImportErrorNote source="bilibili" error={error} retry={runImport} />}
           <input
             type="search"
             value={filterQuery}

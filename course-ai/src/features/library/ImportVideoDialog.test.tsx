@@ -46,6 +46,7 @@ const {
       remove: vi.fn(async (id: string) => {
         rows.delete(id);
       }),
+      resolveShort: vi.fn(),
       addLinks: vi.fn(),
       search: vi.fn(),
     };
@@ -148,6 +149,23 @@ describe("ImportVideoButton", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("repairs a Bilibili short link only after consent, keeping the part and timestamp", async () => {
+    online.resolveShort.mockResolvedValue("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=45");
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
+    fireEvent.change(await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号"), {
+      target: { value: "【导论】https://b23.tv/ABc123?token=private" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
+    expect(online.resolveShort).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "AI 自动修复" }));
+    await waitFor(() => expect(online.save).toHaveBeenCalledWith(expect.objectContaining({
+      title: "导论", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", startMs: 45000,
+    })));
+    expect(online.resolveShort).toHaveBeenCalledWith("ABc123");
+  });
+
   it("saves a Bilibili episode and opens timestamped notes online on mobile", async () => {
     const url = "https://www.bilibili.com/video/BV1xx411c7mD?p=2";
     renderButton();
@@ -160,7 +178,7 @@ describe("ImportVideoButton", () => {
 
     await openOnlineStudy();
     const input = await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号");
-    expect(screen.getByText("暂不支持 b23.tv 短链自动展开。请先在浏览器打开短链，再复制 B 站视频页地址；也可以直接粘贴 BV 号。")).toBeInTheDocument();
+    expect(screen.getByText("粘贴 BV 号或完整地址。分享短链可在保存失败后选择 AI 自动修复。")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "https://bilibili.com.invalid/video/BV1xx411c7mD" } });
     fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
     expect(screen.getByText(/请输入 B 站视频的完整地址/)).toBeInTheDocument();
@@ -399,6 +417,40 @@ describe("ImportVideoButton", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveFocus();
+  });
+
+  it("reuses a copied mobile file and the selected stages after consent", async () => {
+    pickPersistedFileMock.mockResolvedValue({ path: "/picked/big.mp4", durationMs: 9000 });
+    addLocalMock.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(undefined);
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
+    const ocr = screen.getByRole("menuitemcheckbox", { name: /识别课件文字/ });
+    await waitFor(() => expect(ocr).toBeEnabled());
+    fireEvent.click(ocr);
+    fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
+    const repair = await screen.findByRole("button", { name: "AI 自动修复" });
+    expect(addLocalMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(repair);
+    await waitFor(() => expect(addLocalMock).toHaveBeenCalledTimes(2));
+    expect(addLocalMock.mock.calls[1]).toEqual(addLocalMock.mock.calls[0]);
+    expect(addLocalMock.mock.calls[1][3].slidesOcr).toBe(false);
+    expect(pickPersistedFileMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("only retries the failed paths in a folder", async () => {
+    isMobileMock.mockReturnValue(false);
+    pickDirectoryPathMock.mockResolvedValue("/folder");
+    scanFolderMock.mockResolvedValue([{ path: "/folder/a.mp4", name: "a" }, { path: "/folder/b.mp4", name: "b" }]);
+    addLocalBatchMock.mockResolvedValueOnce({ videos: [], failed: [{ path: "/folder/b.mp4", error: "timeout" }] });
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /导入整个文件夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /导入.*2/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "AI 自动修复" }));
+    await waitFor(() => expect(addLocalBatchMock).toHaveBeenCalledTimes(2));
+    expect(addLocalBatchMock.mock.calls[1][1]).toEqual(["/folder/b.mp4"]);
   });
 
   it("surfaces an import failure as a themed alert", async () => {

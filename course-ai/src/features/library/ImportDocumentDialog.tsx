@@ -1,10 +1,10 @@
+import { ImportErrorNote } from "./ImportRepair";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
@@ -73,6 +73,7 @@ export function ImportDocumentDialog({
   );
   const [readImages, setReadImages] = useState(true);
   const kind = documentKindOfPath(path);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,7 +120,7 @@ export function ImportDocumentDialog({
       live = false;
       controller.abort();
     };
-  }, [kind, path, t]);
+  }, [kind, path, t, attempt]);
 
   const frontMatter = t("documentImport.frontMatter");
   const choices = useMemo(
@@ -322,7 +323,7 @@ export function ImportDocumentDialog({
 
       {phase.kind === "error" && (
         <div className="mt-3 space-y-3">
-          <ErrorNote error={phase.error} />
+          <ImportErrorNote source="document" retry={() => setAttempt((n) => n + 1)} error={phase.error} />
           <div className="flex justify-end">
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {t("common.close")}
@@ -446,7 +447,7 @@ export function ImportDocumentDialog({
 
           <p className="ca-t-xs mt-2 text-[var(--text-faint)]">{t("documentImport.pipelineHint")}</p>
 
-          {commit.isError && <ErrorNote className="mt-2" error={commit.error} />}
+          {commit.isError && <ImportErrorNote source="document" retry={() => commit.mutate()} className="mt-2" error={commit.error} />}
 
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" disabled={commit.isPending} onClick={onClose}>

@@ -109,6 +109,49 @@ pub fn canonical_url(value: &str) -> Option<(String, String, u32)> {
     Some((canonical, bv, part))
 }
 
+fn short_link(code: &str) -> Option<String> {
+    if !(1..=32).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(format!("https://b23.tv/{code}"))
+}
+
+/// 用户点修复后才解析。固定站点、不发送 Cookie、不跟随重定向，只接受规范的视频页。
+#[tauri::command]
+pub async fn cmd_online_study_resolve_short(code: String) -> Option<String> {
+    let url = short_link(&code)?;
+    let response = crate::net_proxy::client_builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .ok()?
+        .get(url)
+        .header(reqwest::header::USER_AGENT, "Mozilla/5.0")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)?
+        .to_str()
+        .ok()?;
+    let (mut canonical, _, part) = canonical_url(location)?;
+    if let Some((_, time)) = reqwest::Url::parse(location)
+        .ok()?
+        .query_pairs()
+        .find(|(k, _)| k == "t")
+    {
+        if (1..=6).contains(&time.len()) && time.bytes().all(|b| b.is_ascii_digit()) {
+            canonical.push_str(if part == 1 { "?t=" } else { "&t=" });
+            canonical.push_str(&time);
+        }
+    }
+    Some(canonical)
+}
+
 pub fn record_id(course_id: &str, bv: &str, part: u32) -> String {
     format!("{course_id}:{bv}:{part}")
 }
@@ -452,6 +495,14 @@ mod tests {
         OnlineNote {
             ms,
             text: text.into(),
+        }
+    }
+
+    #[test]
+    fn short_link_is_confined_to_one_b23_path() {
+        assert_eq!(short_link("aBc9").as_deref(), Some("https://b23.tv/aBc9"));
+        for bad in ["", "../", "a?key=1", "@elsewhere.org", "a/b"] {
+            assert!(short_link(bad).is_none());
         }
     }
 

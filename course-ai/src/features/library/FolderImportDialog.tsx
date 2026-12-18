@@ -1,3 +1,4 @@
+import { ImportRepair, ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 import { qk } from "@/lib/queryKeys";
 import { useMemo, useRef, useState, type RefObject } from "react";
@@ -5,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderInput } from "lucide-react";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
 import type { FolderVideo } from "@/lib/ipc";
 import { Modal } from "@/ui/dialog";
@@ -126,7 +126,8 @@ export function FolderImportDialog({
       </ul>
 
       {importBatch.isError && (
-        <ErrorNote className="mt-2" error={importBatch.error} />
+        <ImportErrorNote className="mt-2" source="folder" error={importBatch.error}
+          retry={() => importBatch.mutate(importBatch.variables)} />
       )}
       {failed.length > 0 && (
         <div
@@ -144,6 +145,8 @@ export function FolderImportDialog({
               </li>
             ))}
           </ul>
+          <ImportRepair source="folder" error={failed[0].error}
+            retry={() => importBatch.mutate(failed.map((file) => file.path))} />
         </div>
       )}
 

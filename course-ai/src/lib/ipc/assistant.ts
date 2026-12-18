@@ -67,6 +67,8 @@ export interface AssistantSkillRef {
 }
 
 export const assistant = {
+  repairImport: (source: string, signals: string[], actions: string[], profileId: string | null): Promise<string | null> =>
+    invoke("cmd_assistant_import_repair", { source, signals, actions, profileId }),
   /**
    * 问一句，流式。history 传上一轮返回的 history 即可续聊；requestId 用来精确停止这一轮。
    *

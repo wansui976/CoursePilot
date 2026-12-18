@@ -172,6 +172,8 @@ export interface OnlineNoteHit {
 
 /** B 站在线学习：不下载，只存链接和边看边记的笔记（进多设备同步）。 */
 export const onlineStudy = {
+  resolveShort: (code: string): Promise<string | null> =>
+    invoke("cmd_online_study_resolve_short", { code }),
   list: (courseId: string): Promise<OnlineVideo[]> =>
     invoke("cmd_online_study_list", { courseId }),
   save: (input: {
