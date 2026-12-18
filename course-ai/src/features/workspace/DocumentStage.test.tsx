@@ -52,6 +52,14 @@ describe("DocumentStage", () => {
     localStorage.clear();
     // jsdom 没有 scrollTo。
     Element.prototype.scrollTo = vi.fn();
+    // jsdom 也不排版：各页 offsetTop 都是 0，下一帧算「读到哪」会落在最后一页。按页的先后往下排，每页 1000px 高。
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.docPage === undefined || !this.parentElement) return 0;
+      return [...this.parentElement.querySelectorAll(":scope > [data-doc-page]")].indexOf(this) * 1000;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.docPage === undefined ? 0 : 1000;
+    });
     usePlayer.setState({ videoId: "d1", currentMs: 0, seekRequest: null, pendingSeek: null });
     mockIpc.transcripts.list.mockResolvedValue([
       segment(1, 3, "## 第一章 随机事件"),
@@ -68,6 +76,10 @@ describe("DocumentStage", () => {
     expect(pages.map((page) => page.getAttribute("aria-label"))).toEqual(["p.3", "p.4"]);
     expect(within(pages[0]).getByText("第一章 随机事件")).toHaveClass("ca-doc-h");
     expect(within(pages[1]).getByText("所有可能结果组成的集合叫样本空间。")).toHaveClass("ca-doc-p");
+    // 等落位那一帧算完「读到哪」再看页码栏（CI 慢时这一帧常常已经跑过）。
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    });
     expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
     // Word 没有原书页可看，不给「原书 / 文字」切换，也不去要原文件。
