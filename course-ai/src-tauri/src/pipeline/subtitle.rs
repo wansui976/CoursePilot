@@ -777,29 +777,65 @@ fn is_chinese_lang(lang: &str) -> bool {
         .any(|tag| lang.contains(tag))
 }
 
+/// 只在一次导入里复用目录快照。按文件名排好序后，从「视频名.」开始找，
+/// 既不必逐个视频重新读目录，又能处理「课.1.zh.srt」这类多点文件名。
+#[derive(Default)]
+pub(crate) struct SiblingSubtitles {
+    directories: std::collections::HashMap<PathBuf, std::collections::BTreeSet<String>>,
+}
+
+impl SiblingSubtitles {
+    pub(crate) fn find(&mut self, video: &Path) -> Option<(PathBuf, Option<String>)> {
+        let dir = video.parent()?;
+        let stem = video.file_stem()?.to_str()?;
+        let names = self.directories.entry(dir.to_owned()).or_insert_with(|| {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return Default::default();
+            };
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .filter(|name| {
+                    name.rsplit_once('.').is_some_and(|(_, ext)| {
+                        SUBTITLE_EXTENSIONS
+                            .iter()
+                            .any(|known| ext.eq_ignore_ascii_case(known))
+                    })
+                })
+                .collect()
+        });
+        let prefix = format!("{stem}.");
+        let candidates = names
+            .range(prefix.clone()..)
+            .take_while(|name| name.starts_with(&prefix));
+        best_subtitle(dir, stem, candidates)
+    }
+}
+
 /// 本地视频旁边同名的字幕文件：`课.mp4` 配 `课.srt`、`课.vtt`、`课.zh.srt`、`课.ai-zh.srt`。
 ///
 /// 有好几份时中文优先，其次不带语言标记的，再其次别的语言；同档按 SRT、VTT、ASS、SSA 的顺序，再按文件名。
 /// 返回字幕路径和文件名里的语言标记（没有就是 None）。
 pub fn find_sibling_subtitle(video: &Path) -> Option<(PathBuf, Option<String>)> {
-    let dir = video.parent()?;
-    let stem = video.file_stem()?.to_str()?;
+    SiblingSubtitles::default().find(video)
+}
+
+fn best_subtitle<'a>(
+    dir: &Path,
+    stem: &str,
+    names: impl Iterator<Item = &'a String>,
+) -> Option<(PathBuf, Option<String>)> {
     // 排序键：(语言档, 格式档, 文件名)，越小越好。
     type Rank = (u8, u8, String);
     let mut best: Option<(Rank, PathBuf, Option<String>)> = None;
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        let path = entry.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
-            continue;
-        };
-        let ext = ext.to_ascii_lowercase();
-        if !SUBTITLE_EXTENSIONS.contains(&ext.as_str()) || !path.is_file() {
+    for name in names {
+        let path = dir.join(name);
+        if !path.is_file() {
             continue;
         }
-        let base = &name[..name.len() - ext.len() - 1];
+        let Some((base, ext)) = name.rsplit_once('.') else {
+            continue;
+        };
         let lang = if base == stem {
             None
         } else {
@@ -818,7 +854,7 @@ pub fn find_sibling_subtitle(video: &Path) -> Option<(PathBuf, Option<String>)> 
         };
         let format_rank = SUBTITLE_EXTENSIONS
             .iter()
-            .position(|known| *known == ext)
+            .position(|known| ext.eq_ignore_ascii_case(known))
             .unwrap_or(SUBTITLE_EXTENSIONS.len()) as u8;
         let rank = (lang_rank, format_rank, name.to_string());
         if best.as_ref().is_none_or(|(current, _, _)| rank < *current) {

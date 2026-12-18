@@ -94,6 +94,7 @@
       "slidesExtracted": "Extracted {{count}} slide pages",
       "interruptedByRestart": "Processing was interrupted when the app restarted. Retry this task.",
       "canceled": "Canceled",
+      "importSkipped": "Skipped for this import",
       "autoGenerateOff": "Skipped: automatic generation is off in Settings",
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
@@ -2352,6 +2353,8 @@
     "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
+    "chooseStages": "Video steps 4–6",
+    "stagesHint": "Applies to this import only. Text recognition requires slide extraction.",
     "title": "Import",
     "uploadLocal": "Upload local video / audio",
     "uploadHint": "Select mp4 / mov / mp3 / m4a… from your computer",

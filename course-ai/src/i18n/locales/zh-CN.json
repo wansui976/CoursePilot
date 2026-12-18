@@ -94,6 +94,7 @@
       "slidesExtracted": "已提取 {{count}} 页课件",
       "interruptedByRestart": "应用已重启，处理被中断，请重试",
       "canceled": "已取消",
+      "importSkipped": "已按导入选择跳过",
       "autoGenerateOff": "已跳过：设置里关掉了自动生成",
       "localAsrDevice": "本地识别中（{{model}}，{{language}}，{{device}}）",
       "gpuDevice": "GPU：{{name}}",
@@ -2332,6 +2333,8 @@
     "memoryContext": "关于你 · 可在设置 → 大模型 → 助手记忆里改"
   },
   "import": {
+    "chooseStages": "视频处理步骤 4–6",
+    "stagesHint": "仅用于本次导入的视频。识别文字需要先提取课件。",
     "title": "导入",
     "uploadLocal": "上传本地视频 / 音频",
     "uploadHint": "从电脑选择 mp4 / mov / mp3 / m4a…",

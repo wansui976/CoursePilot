@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { ChevronRight } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
@@ -42,6 +43,7 @@ export function BilibiliImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
@@ -179,7 +181,7 @@ export function BilibiliImportDialog({
     mutationFn: async (request: ImportRequest) => {
       const headers = requestHeaders();
       const trimmedUserId = userId.trim();
-      const jobs = await ipc.downloads.enqueue(courseId, [
+      const jobs = await imports.enqueue(courseId, [
         {
           url: url.trim(),
           title: titleOverride.trim() || probe?.title,

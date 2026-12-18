@@ -33,6 +33,18 @@ function commandBody(source: string, commandName: string) {
 }
 
 describe("Android native plugin threading", () => {
+  it("keeps picked and cable imports off the ASR queue and bounds sampling batches", () => {
+    const source = readFileSync(pluginSourcePath, "utf8");
+    expect(commandBody(source, "persistPickedFile")).toContain("importExecutor");
+    expect(commandBody(source, "takeCableFile")).toContain("importExecutor");
+    const sample = commandBody(source, "exportLumaFrames");
+    expect(sample).toContain("sampleExecutor");
+    expect(sample).toContain("args.startMs");
+    expect(sample).toContain("frames.length() < 30");
+    expect(sample.indexOf("MediaMetadataRetriever()")).toBeLessThan(sample.indexOf("while ("));
+    expect(sample).toContain("retriever.release()");
+  });
+
   it("runs ASR audio export off the Android main thread", () => {
     const source = readFileSync(pluginSourcePath, "utf8");
     const body = commandBody(source, "exportAudioForAsr");

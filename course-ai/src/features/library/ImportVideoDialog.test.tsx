@@ -267,6 +267,44 @@ describe("ImportVideoButton", () => {
     expect(screen.queryByText("导入整个文件夹")).not.toBeInTheDocument();
   });
 
+  it("lets a mobile user opt out of slides, dependent OCR and chapters for one import", async () => {
+    pickPersistedFileMock.mockResolvedValue({ path: "/clip.mp4", durationMs: null });
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
+    const slides = screen.getByRole("menuitemcheckbox", { name: /4. 提取课件/ });
+    const ocr = screen.getByRole("menuitemcheckbox", { name: /5. 识别课件文字/ });
+    await waitFor(() => expect(slides).toBeEnabled());
+    fireEvent.click(slides);
+    expect(ocr).toBeDisabled();
+    expect(ocr).not.toBeChecked();
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /6. 生成章节/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
+    await waitFor(() => expect(addLocalMock).toHaveBeenCalledWith("course-1", "/clip.mp4", null, {
+      slides: false, slidesOcr: false, chapters: false,
+    }));
+    expect(setSettingMock).not.toHaveBeenCalled();
+  });
+
+  it("applies OCR choices to a whole folder without changing chapter defaults", async () => {
+    isMobileMock.mockReturnValue(false);
+    getSettingMock.mockImplementation(async (key: string) => key === "auto_ai_tasks" ? '{"chapters":false}' : null);
+    pickDirectoryPathMock.mockResolvedValue("/folder");
+    scanFolderMock.mockResolvedValue([{ path: "/folder/a.mp4", name: "a" }]);
+    renderButton();
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
+    const ocr = screen.getByRole("menuitemcheckbox", { name: /识别课件文字/ });
+    await waitFor(() => expect(ocr).toBeEnabled());
+    fireEvent.click(ocr);
+    fireEvent.click(screen.getByRole("menuitem", { name: /导入整个文件夹/ }));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: /导入.*1/ }));
+    await waitFor(() => expect(addLocalBatchMock).toHaveBeenCalledWith("course-1", ["/folder/a.mp4"], {
+      slides: true, slidesOcr: false, chapters: false,
+    }));
+  });
+
   it("passes the picked video's duration into addLocal", async () => {
     pickPersistedFileMock.mockResolvedValue({
       path: "/tmp/clip.mov",

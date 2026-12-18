@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { qk } from "@/lib/queryKeys";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import { FolderInput } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
-import { ipc, type FolderVideo } from "@/lib/ipc";
+import type { FolderVideo } from "@/lib/ipc";
 import { Modal } from "@/ui/dialog";
 
 /** 文件夹批量导入：勾选清单（默认全选）→ 批量导入所选视频。 */
@@ -24,6 +25,7 @@ export function FolderImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const imports = useImportActions();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
@@ -37,7 +39,7 @@ export function FolderImportDialog({
   const allSelected = selected.size === videos.length;
 
   const importBatch = useMutation({
-    mutationFn: (paths: string[]) => ipc.videos.addLocalBatch(courseId, paths),
+    mutationFn: (paths: string[]) => imports.addBatch(courseId, paths),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
       onImported?.();

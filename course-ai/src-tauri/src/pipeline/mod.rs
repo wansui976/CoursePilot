@@ -26,6 +26,7 @@ pub mod glossary;
 pub mod handout;
 pub mod hard_subtitle;
 pub mod highlights;
+pub mod import_stages;
 pub mod llama_asr;
 pub mod local_asr;
 pub mod manual_import;
@@ -1385,9 +1386,18 @@ async fn run_slides_stage(
         return;
     };
 
-    if !slides_auto_enabled(db).await {
+    let selected = import_stages::load(db, video_id).await;
+    let extract = match selected {
+        Some(stages) => stages.slides,
+        None => slides_auto_enabled(db).await,
+    };
+    if !extract {
         for job in [extract_job, ocr_job] {
-            let msg = "已在设置里关闭自动提取课件";
+            let msg = if selected.is_some() {
+                IMPORT_SKIP
+            } else {
+                "已在设置里关闭自动提取课件"
+            };
             let _ = jobs::cancel(db, &job.id, msg).await;
             emit_stage(
                 app,
@@ -1521,6 +1531,20 @@ async fn run_slides_stage(
             }
         }
     };
+
+    if selected.is_some_and(|stages| !stages.slides_ocr) {
+        let _ = jobs::cancel(db, &ocr_job.id, IMPORT_SKIP).await;
+        emit_stage(
+            app,
+            video_id,
+            &ocr_job.id,
+            "slides_ocr",
+            "canceled",
+            0.0,
+            Some(IMPORT_SKIP),
+        );
+        return;
+    }
 
     // 没有课件页的视频（纯讲授、口播）不必白跑一遍 OCR。
     if pages == 0 {
@@ -1889,6 +1913,7 @@ fn remember_failed_profile(
 /// 再撞上同一个 402——用户等来的是五条一模一样的报错，和五轮白花的时间。
 /// 导入后自动生成哪些 AI 产物（设置项，JSON：`{"quiz":false,"mindmap":false}`）。
 /// 只记关掉的；没写的、读不出来的都算开——老用户升级后行为不变。
+const IMPORT_SKIP: &str = "已按导入选择跳过";
 const AUTO_AI_TASKS_KEY: &str = "auto_ai_tasks";
 const AUTO_AI_OFF_MESSAGE: &str = "已跳过：设置里关掉了自动生成，需要时可在面板里手动生成";
 
@@ -1918,6 +1943,7 @@ async fn run_ai_followups(
     let mut halted_profiles = HashSet::new();
     let mut halted_dependency_profile = None;
     let disabled_stages = auto_ai_disabled_stages(db).await;
+    let selected = import_stages::load(db, video_id).await;
     for (stage, task) in [
         ("chapters", AiTask::Chapters),
         ("summary", AiTask::Summary),
@@ -1935,8 +1961,14 @@ async fn run_ai_followups(
         }
         // 用户在设置里关掉了这个产物：不发请求、不花钱。按「跳过」收尾（和没配模型、超预算一样），
         // 视频照常算处理完；以后打开开关再处理，或在面板里点生成都还能补上。
-        if disabled_stages.contains(stage) {
-            let _ = jobs::cancel(db, &job.id, AUTO_AI_OFF_MESSAGE).await;
+        let override_on = selected.filter(|_| stage == "chapters").map(|s| s.chapters);
+        if !override_on.unwrap_or_else(|| !disabled_stages.contains(stage)) {
+            let message = if override_on.is_some() {
+                IMPORT_SKIP
+            } else {
+                AUTO_AI_OFF_MESSAGE
+            };
+            let _ = jobs::cancel(db, &job.id, message).await;
             emit_stage(
                 app,
                 video_id,
@@ -1944,7 +1976,7 @@ async fn run_ai_followups(
                 stage,
                 "canceled",
                 0.0,
-                Some(AUTO_AI_OFF_MESSAGE),
+                Some(message),
             );
             continue;
         }

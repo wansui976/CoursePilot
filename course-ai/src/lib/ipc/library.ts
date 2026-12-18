@@ -17,6 +17,7 @@ import type {
 } from "../types";
 import type {
   BatchImport,
+  ImportStages,
   FolderVideo,
   Subscription,
 } from "./types";
@@ -91,13 +92,14 @@ export const videos = {
     courseId: string,
     filePath: string,
     durationMs?: number | null,
-  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs }),
+    importStages?: ImportStages,
+  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs, importStages }),
   // 枚举目录顶层的视频文件（自然序）。
   scanFolder: (dir: string): Promise<FolderVideo[]> =>
     invoke("cmd_scan_folder", { dir }),
   // 批量导入本地视频（幂等：已导入的文件跳过）。返回新增/既有的视频，以及没导进来的文件和原因。
-  addLocalBatch: (courseId: string, paths: string[]): Promise<BatchImport> =>
-    invoke("cmd_add_local_batch", { courseId, paths }),
+  addLocalBatch: (courseId: string, paths: string[], importStages?: ImportStages): Promise<BatchImport> =>
+    invoke("cmd_add_local_batch", { courseId, paths, importStages }),
   ensurePlayable: (videoId: string): Promise<string> =>
     invoke("cmd_ensure_playable", { videoId }),
   // 查询黑边探测结果：已测过返回 insets；没测过后台起任务并返回 detecting=true（轮询等结果）。

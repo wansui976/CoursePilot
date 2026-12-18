@@ -67,6 +67,7 @@ class ExportLumaFramesArgs {
   var sampleWidth: Long = 128
   var sampleHeight: Long = 72
   var intervalMs: Long = 1000
+  var startMs: Long = 0
 }
 
 @InvokeArg
@@ -128,6 +129,16 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     Thread(runnable, "course-ai-mobile-files")
   }
 
+  // 选文件不排在上一节课的语音导出、OCR 后面；拷贝之间仍串行，避免抢磁盘。
+  private val importExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "course-ai-import")
+  }
+
+  // 采样只用一个解码器，和音频导出、选文件拷贝分开排队。
+  private val sampleExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "course-ai-slide-sampler")
+  }
+
   init {
     // 通知栏 / 锁屏 / 耳机按键的播放暂停 → 前端的 backgroundPlayback 事件。
     BackgroundPlayback.onAction = { action ->
@@ -135,39 +146,37 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
+    importExecutor.shutdown()
+    sampleExecutor.shutdown()
+    ioExecutor.shutdown()
+    super.onDestroy(activity)
+  }
+
   @Command
   fun persistPickedFile(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(PersistPickedFileArgs::class.java)
       // 插件命令跑在 UI 线程上，拷一节上 G 的课会卡死界面、弹「应用无响应」，拷贝放到 IO 线程。
-      runOnIoThread(invoke, "Failed to persist picked file") {
+      runOnIoThread(invoke, "Failed to persist picked file", importExecutor) {
         val source = args.sourceUri
         val uri = Uri.parse(source)
         val folderName = sanitizeName(args.category, "picked")
-        val displayName = sanitizeName(displayName(uri) ?: uri.lastPathSegment ?: args.fallbackName, args.fallbackName)
+        val (name, size) = pickedInfo(uri)
+        val displayName = sanitizeName(name ?: uri.lastPathSegment ?: args.fallbackName, args.fallbackName)
         val dir = File(File(activity.dataDir, "picked"), folderName)
-        if (!dir.exists() && !dir.mkdirs()) {
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
           throw IllegalStateException("Failed to create picked file directory")
         }
 
-        val input = when (uri.scheme) {
-          "content", "file" -> activity.contentResolver.openInputStream(uri)
-          else -> File(source).inputStream()
-        } ?: throw IllegalArgumentException("Cannot open picked file")
-
-        input.use { inputStream ->
-          // 视频标题取自文件名，保留原名（以前加的时间戳前缀会原样出现在标题里）。
-          val outFile = createUniqueFile(dir, displayName)
-          try {
-            outFile.outputStream().use { outputStream ->
-              inputStream.copyTo(outputStream, 1024 * 1024)
-            }
-          } catch (error: Exception) {
-            outFile.delete()
-            throw error
-          }
-          JSObject().apply { put("path", outFile.absolutePath) }
-        }
+        val outFile = createUniqueFile(dir, displayName)
+        copyImport(outFile, size, open = {
+          when (uri.scheme) {
+            "content", "file" -> activity.contentResolver.openInputStream(uri)
+            else -> File(source).inputStream()
+          } ?: throw java.io.IOException("Cannot open picked file")
+        })
+        JSObject().apply { put("path", outFile.absolutePath) }
       }
     } catch (error: Exception) {
       invoke.reject(error.message ?: "Failed to persist picked file", error)
@@ -276,36 +285,31 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   fun exportLumaFrames(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(ExportLumaFramesArgs::class.java)
-      runOnIoThread(invoke, "Failed to export luma frames") {
+      runOnIoThread(invoke, "Failed to export luma frames", sampleExecutor) {
         val width = args.sampleWidth.coerceIn(16, 512).toInt()
         val height = args.sampleHeight.coerceIn(16, 512).toInt()
         val intervalMs = args.intervalMs.coerceAtLeast(250L)
-        val durationMs = readDurationMs(args.sourcePath).coerceAtLeast(0L)
-        val frames = JSONArray()
-        var atMs = 0L
-        var produced = false
-
-        while (atMs <= durationMs || !produced) {
-          val bitmap = readFrameBitmap(args.sourcePath, atMs)
-          val scaled = if (bitmap.width == width && bitmap.height == height) {
-            bitmap
-          } else {
-            Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val retriever = MediaMetadataRetriever()
+        try {
+          setRetrieverDataSource(retriever, args.sourcePath)
+          val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+          val sampler = SlideSampler(retriever, width, height)
+          val frames = JSONArray()
+          var atMs = args.startMs.coerceAtLeast(0L)
+          // 每次最多半分钟，分段之间可取消，也不会在内存里攒整节课的 JSON。
+          while (frames.length() < 30 && (atMs < durationMs || atMs == 0L)) {
+            frames.put(Base64.encodeToString(sampler.sample(atMs), Base64.NO_WRAP))
+            atMs += intervalMs
           }
-          val luma = bitmapToLuma(scaled)
-          frames.put(Base64.encodeToString(luma, Base64.NO_WRAP))
-          if (scaled !== bitmap) {
-            scaled.recycle()
+          JSObject().apply {
+            put("intervalMs", intervalMs)
+            put("durationMs", durationMs)
+            put("frames", frames)
           }
-          bitmap.recycle()
-          produced = true
-          atMs += intervalMs
+        } finally {
+          runCatching { retriever.release() }
         }
-
-        val result = JSObject()
-        result.put("intervalMs", intervalMs)
-        result.put("frames", frames)
-        result
       }
     } catch (error: Exception) {
       invoke.reject(error.message ?: "Failed to export luma frames", error)
@@ -440,7 +444,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   /** 列出「导入」文件夹里的视频 / 音频。scanned 是看到的全部文件数，用来区分「没拷进来」和「格式不对」。 */
   @Command
   fun listCableFiles(invoke: Invoke) {
-    runOnIoThread(invoke, "Failed to list cable files") {
+    runOnIoThread(invoke, "Failed to list cable files", importExecutor) {
       val root = cableDir()
       val files = JSONArray()
       var scanned = 0
@@ -483,7 +487,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   fun takeCableFile(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(TakeCableFileArgs::class.java)
-      runOnIoThread(invoke, "Failed to import cable file") {
+      runOnIoThread(invoke, "Failed to import cable file", importExecutor) {
         val root = cableDir().canonicalFile
         val source = File(args.sourcePath).canonicalFile
         if (!source.path.startsWith(root.path + File.separator)) {
@@ -503,13 +507,8 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         val dir = File(File(activity.dataDir, "picked"), sanitizeName(args.category, "picked"))
-        if (!dir.exists() && !dir.mkdirs()) {
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
           throw IllegalStateException("Failed to create picked file directory")
-        }
-        // 内部存储和「导入」文件夹多半在同一块闪存上，但不是同一个分区，改名挪不过去时要整份
-        // 拷贝：先确认放得下（多留 64 MB 余量），免得拷到一半把手机塞满。
-        if (dir.usableSpace < source.length() + 64L * 1024 * 1024) {
-          throw IllegalStateException("No space left on device")
         }
         val destination = createUniqueFile(dir, sanitizeName(source.name, "video"))
         moveFile(source, destination)
@@ -530,7 +529,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   fun returnCableFile(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(ReturnCableFileArgs::class.java)
-      runOnIoThread(invoke, "Failed to return cable file") {
+      runOnIoThread(invoke, "Failed to return cable file", importExecutor) {
         val picked = File(activity.dataDir, "picked").canonicalFile
         val source = File(args.path).canonicalFile
         if (!source.path.startsWith(picked.path + File.separator)) {
@@ -574,27 +573,18 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   /** 同分区直接改名；跨分区整份拷贝再删原件，拷坏了删掉半截的目标、原件不动。 */
   private fun moveFile(source: File, destination: File) {
     if (source.renameTo(destination)) return
-    try {
-      source.inputStream().use { input ->
-        destination.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
-      }
-    } catch (error: Exception) {
-      destination.delete()
-      throw error
-    }
-    if (destination.length() != source.length()) {
-      destination.delete()
-      throw IllegalStateException("Copy was incomplete")
-    }
+    // 同分区改名不占额外空间，只有跨区拷贝才检查容量。
+    copyImport(destination, source.length(), open = { source.inputStream() })
     source.delete()
   }
 
   private fun runOnIoThread(
     invoke: Invoke,
     errorMessage: String,
+    executor: java.util.concurrent.Executor = ioExecutor,
     block: () -> JSObject,
   ) {
-    ioExecutor.execute {
+    executor.execute {
       try {
         invoke.resolve(block())
       } catch (error: Exception) {
@@ -603,21 +593,24 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun displayName(uri: Uri): String? {
-    var cursor = activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+  private fun pickedInfo(uri: Uri): Pair<String?, Long?> {
+    // 部分文件提供器允许打开文件，但不支持查询列，不能因此中断导入。
     try {
-      if (cursor != null && cursor.moveToFirst()) {
-        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        if (index >= 0) {
-          return cursor.getString(index)
+      val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+      activity.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          val size = cursor.getColumnIndex(OpenableColumns.SIZE)
+          return Pair(
+            if (name >= 0) cursor.getString(name) else null,
+            if (size >= 0 && !cursor.isNull(size)) cursor.getLong(size).takeIf { it > 0 } else null,
+          )
         }
       }
-    } catch (_: Exception) {
-      return null
-    } finally {
-      cursor?.close()
+    } catch (_: RuntimeException) {
+      // 文件名用 URI 兜底，长度未知时只检查非空。
     }
-    return null
+    return Pair(null, null)
   }
 
   // 与 iOS 一致：重名时依次试「名字-1」「名字-2」……createNewFile 占位，两次导入同名文件也不会撞上。
@@ -691,20 +684,6 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (_: Exception) {
       }
     }
-  }
-
-  private fun bitmapToLuma(bitmap: Bitmap): ByteArray {
-    val pixels = IntArray(bitmap.width * bitmap.height)
-    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    val out = ByteArray(pixels.size)
-    for (index in pixels.indices) {
-      val color = pixels[index]
-      val r = (color shr 16) and 0xff
-      val g = (color shr 8) and 0xff
-      val b = color and 0xff
-      out[index] = (0.2126 * r + 0.7152 * g + 0.0722 * b).toInt().coerceIn(0, 255).toByte()
-    }
-    return out
   }
 
   private fun selectAudioTrack(extractor: MediaExtractor): Int {
@@ -805,6 +784,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
       var sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
       var channelCount = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
       var pcmBytes = 0L
+      var pcmBuffer = ByteArray(64 * 1024)
 
       while (!outputDone) {
         if (!inputDone) {
@@ -853,9 +833,9 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
                   ?: throw IllegalStateException("Decoder output buffer unavailable")
                 outputBuffer.position(info.offset)
                 outputBuffer.limit(info.offset + info.size)
-                val bytes = ByteArray(info.size)
-                outputBuffer.get(bytes)
-                out.write(bytes)
+                if (info.size > pcmBuffer.size) pcmBuffer = ByteArray(info.size)
+                outputBuffer.get(pcmBuffer, 0, info.size)
+                out.write(pcmBuffer, 0, info.size)
                 pcmBytes += info.size.toLong()
               }
               decoder.releaseOutputBuffer(outputIndex, false)

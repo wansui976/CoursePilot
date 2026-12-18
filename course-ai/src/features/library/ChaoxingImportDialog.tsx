@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -41,6 +42,7 @@ export function ChaoxingImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement
@@ -171,7 +173,7 @@ export function ChaoxingImportDialog({
     setBusy(true);
     setError(null);
     try {
-      const jobs = await ipc.downloads.enqueue(
+      const jobs = await imports.enqueue(
         courseId,
         picked.map((video) => ({ url: video.url, title: video.title })),
       );

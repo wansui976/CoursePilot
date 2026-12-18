@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
 import { useRef, useState, type RefObject } from "react";
@@ -36,6 +37,7 @@ export function PlaylistImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
@@ -183,7 +185,7 @@ export function PlaylistImportDialog({
         }
       }
       if (eps.length > 0 && !enqueuedRef.current) {
-        const jobs = await ipc.downloads.enqueue(
+        const jobs = await imports.enqueue(
           courseId,
           eps.map((ep) => ({
             url: ep.url,

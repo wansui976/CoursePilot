@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { qk } from "@/lib/queryKeys";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,6 @@ import { AlertCircle, Copy, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
-import { ipc } from "@/lib/ipc";
 import {
   isAndroid,
   listCableFiles,
@@ -55,6 +55,7 @@ export function CableImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const android = isAndroid();
   const restoreFocusRef = useRef<HTMLElement | null>(
@@ -155,7 +156,7 @@ export function CableImportDialog({
           try {
             taken = await takeCableFile(path, "videos");
             if (!taken) throw new Error("cable import is only available on iOS and Android");
-            await ipc.videos.addLocal(courseId, taken.path, taken.durationMs);
+            await imports.addLocal(courseId, taken.path, taken.durationMs);
           } catch (error) {
             // 文件已经挪进资料库、却没加进课程：放回原文件夹，不让它消失在 App 的私有目录里。
             let returned = false;

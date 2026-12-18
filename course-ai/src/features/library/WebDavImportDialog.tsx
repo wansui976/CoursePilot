@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -467,6 +468,7 @@ export function WebDavImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null,
@@ -602,7 +604,7 @@ export function WebDavImportDialog({
         await ipc.webdavImport.importStream(courseId, items);
       } else {
         // 下完要不要立刻处理，按设置「导入后立刻处理」。
-        const jobs = await ipc.downloads.enqueue(courseId, items);
+        const jobs = await imports.enqueue(courseId, items);
         useDownloads.getState().addMany(jobs);
       }
     },

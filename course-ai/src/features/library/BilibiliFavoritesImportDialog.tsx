@@ -1,3 +1,4 @@
+import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
 import { isMobile } from "@/lib/platform";
@@ -49,6 +50,7 @@ export function BilibiliFavoritesImportDialog({
   onOpenOnline?: () => void;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement
@@ -263,7 +265,7 @@ export function BilibiliFavoritesImportDialog({
       const flushBatch = async () => {
         if (requests.length === 0) return;
         const batch = requests;
-        const jobs = await ipc.downloads.enqueue(courseId, batch);
+        const jobs = await imports.enqueue(courseId, batch);
         useDownloads.getState().addMany(jobs);
         queued += jobs.length;
         requests = [];
