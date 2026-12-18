@@ -13,6 +13,7 @@ import type { RequestHeaders } from "@/lib/ipc/types";
 import { Modal } from "@/ui/dialog";
 import { isBilibiliUrl, isXiaoePageUrl, needsHlsCredentials } from "@/lib/sourceUrl";
 import { XiaoeImportGuide } from "./XiaoeImportGuide";
+import { BilibiliQrLogin } from "./BilibiliQrLogin";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 
@@ -142,6 +143,12 @@ export function BilibiliImportDialog({
     } finally {
       setPreparing(false);
     }
+  };
+
+  // 扫码登录成功：后端已存好 cookies，直接接着探测。
+  const afterQrLogin = () => {
+    setError(null);
+    void runProbe();
   };
 
   const startUrl = async () => {
@@ -326,6 +333,10 @@ export function BilibiliImportDialog({
           ) : (
             <p>{t("bilibiliImport.cookieNeeded")}</p>
           )}
+          <BilibiliQrLogin onLoggedIn={afterQrLogin} />
+          <p className="text-xs font-medium text-[var(--text-muted)]">
+            {t("bilibiliQrLogin.orCookieFile")}
+          </p>
           <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
             <li>
               {t("bilibiliImport.chromeExtension")}
@@ -370,17 +381,32 @@ export function BilibiliImportDialog({
               className="rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-bg)] p-2 text-xs leading-relaxed text-[var(--status-warn)]"
             >
               <p>{t("bilibiliImport.loginExpired")}</p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-2 ca-touch-44"
-                disabled={preparing}
-                onClick={pickCookie}
-              >
-                {preparing
-                  ? t("bilibiliImport.importing")
-                  : t("bilibiliImport.selectCookies")}
-              </Button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ca-touch-44"
+                  disabled={preparing}
+                  onClick={() => {
+                    setError(null);
+                    setCookieReason("expired");
+                    setStep("cookie");
+                  }}
+                >
+                  {t("bilibiliQrLogin.scanToRelogin")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ca-touch-44"
+                  disabled={preparing}
+                  onClick={pickCookie}
+                >
+                  {preparing
+                    ? t("bilibiliImport.importing")
+                    : t("bilibiliImport.selectCookies")}
+                </Button>
+              </div>
             </div>
           )}
 

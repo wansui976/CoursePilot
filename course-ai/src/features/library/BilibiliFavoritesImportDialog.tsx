@@ -16,6 +16,7 @@ import { formatMs } from "@/lib/time";
 import { Modal } from "@/ui/dialog";
 import { Virtuoso } from "react-virtuoso";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
+import { BilibiliQrLogin } from "./BilibiliQrLogin";
 
 type Step = "loading" | "folders" | "items" | "cookie" | "done";
 
@@ -366,6 +367,15 @@ export function BilibiliFavoritesImportDialog({
           ) : (
             <p>{t("bilibiliFavorites.cookieNeeded")}</p>
           )}
+          <BilibiliQrLogin
+            onLoggedIn={() => {
+              setError(null);
+              void loadFolders();
+            }}
+          />
+          <p className="text-xs font-medium text-[var(--text-muted)]">
+            {t("bilibiliQrLogin.orCookieFile")}
+          </p>
           {onlineOnly ? <p>{t("bilibiliFavorites.mobileCookieHint")}</p> : <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
             <li dangerouslySetInnerHTML={{ __html: t("bilibiliFavorites.chromeExtension") }} />
             <li>{t("bilibiliFavorites.cookieStep1")}</li>

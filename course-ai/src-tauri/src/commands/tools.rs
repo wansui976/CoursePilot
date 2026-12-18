@@ -586,7 +586,7 @@ async fn bilibili_cookie_header(db: &crate::db::Db) -> AppResult<String> {
     })
     .await
     .map_err(|error| AppError::Pipeline(format!("读取 B 站 cookies 失败：{error}")))?
-    .ok_or_else(|| AppError::Config("请先导入有效的 B 站 cookies.txt".into()))?;
+    .ok_or_else(|| AppError::Config("请先登录 B 站（扫码登录或导入 cookies.txt）".into()))?;
 
     // 收藏夹模块会在同一请求中校验 nav 登录态；这里仅负责安全地读取已保存的 Cookie。
     Ok(cookies)
@@ -721,34 +721,36 @@ pub async fn cmd_bilibili_login_state(state: State<'_, AppState>) -> AppResult<O
     Ok(crate::pipeline::bilibili_extra::login_state_from_setting(raw.as_deref()).await)
 }
 
-/// 是否已导入可用的 B站 cookies.txt：不仅设置里存了路径，且该文件仍存在且非空。
-/// 设置只保存文件路径，文件可能被删/移走，故必须落到磁盘校验，避免「过了下一步却 412」。
+/// 是否有可用的 B站 cookies（扫码登录或导入的 cookies.txt）：设置里存了路径、该文件仍存在
+/// 且非空，并且里面的 SESSDATA 没有过期。
+/// 设置只保存文件路径，文件可能被删/移走，故必须落到磁盘校验，避免「过了下一步却 412」；
+/// SESSDATA 过期时同样返回 false，界面直接引导重新扫码登录。
 #[tauri::command]
 pub async fn cmd_has_bilibili_cookies(state: State<'_, AppState>) -> AppResult<bool> {
     let path = match get_setting(&state.db, "bilibili_cookies").await? {
         Some(p) if !p.is_empty() => p,
         _ => return Ok(false),
     };
-    Ok(std::fs::metadata(&path)
-        .map(|m| m.is_file() && m.len() > 0)
-        .unwrap_or(false))
+    let now = chrono::Utc::now().timestamp();
+    tokio::task::spawn_blocking(move || {
+        crate::commands::bilibili_login::cookie_file_usable(std::path::Path::new(&path), now)
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("检查 B 站 cookies 失败：{error}")))
 }
 
 /// 把用户选的 cookies.txt 复制进 appdata（稳定路径），写入 bilibili_cookies 设置。
+/// 与扫码登录写同一个文件，后导入的覆盖先登录的。
 #[tauri::command]
 pub async fn cmd_set_bilibili_cookies(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     file_path: String,
 ) -> AppResult<()> {
-    use tauri::Manager;
-    let app_data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| crate::error::AppError::Config(format!("app_data_dir: {e}")))?;
-    let dest_dir = app_data.join("cookies");
-    tokio::fs::create_dir_all(&dest_dir).await?;
-    let dest = dest_dir.join("bilibili.txt");
+    let dest = crate::commands::bilibili_login::cookie_file_path(&app)?;
+    if let Some(dest_dir) = dest.parent() {
+        tokio::fs::create_dir_all(dest_dir).await?;
+    }
     tokio::fs::copy(&file_path, &dest).await?;
     crate::commands::settings::set_setting(&state.db, "bilibili_cookies", &dest.to_string_lossy())
         .await

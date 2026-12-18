@@ -1116,3 +1116,13 @@ export type ProxyProbe = {
   failure: "timeout" | "proxy" | "connect" | "tls" | "other" | null;
   detail: string | null;
 };
+
+/** 一张 B 站登录二维码。`svg` 是后端画好的二维码图片；登录凭证只留在后端。 */
+export type BilibiliQrTicket = {
+  qrcodeKey: string;
+  svg: string;
+  expiresInSecs: number;
+};
+
+/** 扫码状态：没扫 / 扫了等手机确认 / 二维码失效 / 已登录（凭证已存好）。 */
+export type BilibiliQrState = "waiting" | "scanned" | "expired" | "loggedIn";

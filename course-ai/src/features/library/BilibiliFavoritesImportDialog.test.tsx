@@ -16,6 +16,9 @@ const { mockIpc } = vi.hoisted(() => ({
       listBilibiliFavorites: vi.fn(),
       probeBilibiliFavorite: vi.fn(),
       setBilibiliCookies: vi.fn(),
+      // 扫码登录：默认二维码一直在生成中，不发轮询，不影响其他用例。
+      bilibiliQrStart: vi.fn(() => new Promise(() => {})),
+      bilibiliQrPoll: vi.fn(),
     },
     settings: { get: vi.fn(), set: vi.fn() },
     onlineStudy: { addLinks: vi.fn() },
@@ -267,7 +270,7 @@ describe("BilibiliFavoritesImportDialog", () => {
   it("shows the cookie import step when no Bilibili cookies are configured", async () => {
     mockIpc.tools.hasBilibiliCookies.mockResolvedValue(false);
     renderDialog();
-    expect(await screen.findByText("读取收藏夹需要 B 站登录态，请先导入 cookies.txt。")).toBeInTheDocument();
+    expect(await screen.findByText("读取收藏夹需要 B 站登录态，请先登录 B 站。")).toBeInTheDocument();
     expect(mockIpc.tools.listBilibiliFavorites).not.toHaveBeenCalled();
   });
 

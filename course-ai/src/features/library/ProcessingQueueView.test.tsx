@@ -30,6 +30,11 @@ const { mockIpc, calls, pickBilibiliCookies } = vi.hoisted(() => {
         recent: vi.fn(async (): Promise<unknown[]> => []),
       },
       courses: { list: vi.fn(async () => [{ id: "c1", name: "机器学习导论" }]) },
+      // 登录对话框里的扫码：默认二维码一直在生成中。
+      tools: {
+        bilibiliQrStart: vi.fn((): Promise<unknown> => new Promise(() => {})),
+        bilibiliQrPoll: vi.fn(async (): Promise<string> => "waiting"),
+      },
       settings: { get: vi.fn(async (): Promise<string | null> => null) },
     },
   };
@@ -174,11 +179,32 @@ describe("ProcessingQueueView", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("B 站登录凭证可能已失效");
     expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重新导入 cookies 并重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新登录 B 站并重试" }));
+    // 先打开登录对话框（扫码为主），这里走 cookies.txt 兜底。
+    fireEvent.click(await screen.findByRole("button", { name: "改用 cookies.txt" }));
 
     await waitFor(() => expect(mockIpc.downloads.retry).toHaveBeenCalledWith("d1"));
     expect(pickBilibiliCookies).toHaveBeenCalledTimes(1);
   });
+
+  it("retries the failed download once the QR login succeeds", async () => {
+    mockIpc.tools.bilibiliQrStart.mockResolvedValueOnce({
+      qrcodeKey: "k1",
+      svg: "<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+      expiresInSecs: 180,
+    });
+    mockIpc.tools.bilibiliQrPoll.mockResolvedValueOnce("loggedIn");
+    showFailed({ url: "https://b23.tv/abc", error: "HTTP Error 412" });
+
+    fireEvent.click(screen.getByRole("button", { name: "重新登录 B 站并重试" }));
+    expect(await screen.findByAltText("B 站登录二维码")).toBeInTheDocument();
+
+    await waitFor(() => expect(mockIpc.downloads.retry).toHaveBeenCalledWith("d1"), {
+      timeout: 4000,
+    });
+    expect(pickBilibiliCookies).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByAltText("B 站登录二维码")).not.toBeInTheDocument());
+  }, 10000);
 
   it("offers new cookies when Bilibili returns its sign-in wall instead of the video page", async () => {
     showFailed({
@@ -186,14 +212,15 @@ describe("ProcessingQueueView", () => {
       error: "yt-dlp failed: ERROR: [BiliBili] 1uv411q7Mv: Unable to extract initial state",
     });
 
-    expect(screen.getByRole("button", { name: "重新导入 cookies 并重试" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新登录 B 站并重试" })).toBeInTheDocument();
   });
 
   it("does not retry when the cookie file picker is dismissed", async () => {
     pickBilibiliCookies.mockResolvedValueOnce(false);
     showFailed({ url: "https://b23.tv/abc", error: "HTTP Error 412" });
 
-    fireEvent.click(screen.getByRole("button", { name: "重新导入 cookies 并重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新登录 B 站并重试" }));
+    fireEvent.click(await screen.findByRole("button", { name: "改用 cookies.txt" }));
 
     await waitFor(() => expect(pickBilibiliCookies).toHaveBeenCalled());
     expect(mockIpc.downloads.retry).not.toHaveBeenCalled();
