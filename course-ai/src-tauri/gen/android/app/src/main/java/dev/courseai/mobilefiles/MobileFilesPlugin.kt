@@ -204,6 +204,21 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  @Command
+  fun openBili(invoke: Invoke) {
+    val uri = Uri.parse(invoke.getArgs().optString("url"))
+    if (!dev.courseai.app.allowedPage(uri) || uri.path?.startsWith("/video/") != true) {
+      invoke.reject("Invalid Bilibili URL")
+      return
+    }
+    activity.runOnUiThread {
+      try {
+        activity.startActivity(Intent(activity, dev.courseai.app.BiliActivity::class.java).setData(uri))
+        invoke.resolve()
+      } catch (e: Exception) { invoke.reject("Cannot open video", e) }
+    }
+  }
+
   private val nativePlayer = NativePlayer(activity)
 
   @Command

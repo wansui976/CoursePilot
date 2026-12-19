@@ -28,6 +28,7 @@ fn main() {
                         // 后台播放：报播放状态，通知栏的播放暂停经插件事件回来（要 register_listener）。
                         "set_background_playback",
                         "play_native",
+                        "open_bili",
                         "has_widget",
                         "update_widget",
                         "take_launch",

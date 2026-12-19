@@ -1,3 +1,5 @@
+import { isAndroid } from "@/lib/platform";
+import { invoke } from "@tauri-apps/api/core";
 import { ImportRepair } from "./ImportRepair";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -189,14 +191,15 @@ export function BilibiliOnlineDialog({
     }
   }
 
-  function play(ms?: number) {
+  function play(ms?: number, external = false) {
     if (!video) return;
     const url = bilibiliVideoUrl(video.url);
     if (!url) return;
     const startMs = ms ?? video.start_ms;
     if (startMs != null) url.searchParams.set("t", String(Math.floor(startMs / 1000)));
     setError(undefined);
-    void openUrl(url.href).catch((failure: unknown) => setError(String(failure)));
+    const launch = isAndroid() && !external ? invoke("plugin:mobile-files|open_bili", { url: url.href }) : openUrl(url.href);
+    void launch.catch((failure: unknown) => setError(String(failure)));
   }
 
   return (
@@ -290,6 +293,7 @@ export function BilibiliOnlineDialog({
                     ? t("bilibiliOnline.playAt", { time: formatMs(video.start_ms) })
                     : t("bilibiliOnline.play")}
                 </Button>
+                {isAndroid() && <Button size="sm" variant="outline" onClick={() => play(undefined, true)}>外部打开</Button>}
                 {onDownload && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => onDownload(video.url)}>{t("bilibiliOnline.download")}</Button>}
               </div>
               <form onSubmit={saveNote} className="space-y-2">
