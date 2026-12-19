@@ -1254,6 +1254,9 @@ pub async fn cmd_media_url(
 ///
 /// 读的是**实际交给播放器的那份**：转过码以后原件还是 AV1，但播放器拿到的是
 /// `playable.mp4`。还按原件报 `av01`，会把用户重新引回已经解决过的方向。
+/// `cmd_video_codec` 用它表示「本机文件不在了」。编码四字码只有 4 个字符，不会撞上。
+pub const MISSING_VIDEO_FILE: &str = "missing";
+
 #[tauri::command]
 pub async fn cmd_video_codec(
     state: State<'_, AppState>,
@@ -1266,7 +1269,16 @@ pub async fn cmd_video_codec(
     );
     if !path.is_file() {
         // 本机没有文件、正在从局域网里的电脑边看边传：问那台电脑。
-        return Ok(crate::lan_share::phone_video_codec(&video_id).await);
+        if let Some(codec) = crate::lan_share::phone_video_codec(&video_id).await {
+            return Ok(Some(codec));
+        }
+        // 库里记着本机文件，文件却不在了（搬了文件夹、改了名、移动硬盘没接）：
+        // 媒体服务回 404，<video> 报的却是「格式不支持」。说清楚是找不到文件，
+        // 别让人去怀疑编码、重新下载。
+        if !file_path.is_empty() && !std::path::Path::new(&file_path).is_file() {
+            return Ok(Some(MISSING_VIDEO_FILE.to_string()));
+        }
+        return Ok(None);
     }
     Ok(crate::pipeline::playable::video_codec(&path)
         .map(|codec| String::from_utf8_lossy(&codec).to_string()))

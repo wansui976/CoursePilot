@@ -272,6 +272,34 @@ describe("VideoPlayer iOS gestures", () => {
     expect(alert).toHaveTextContent("av01");
   });
 
+  it("文件不在了时说找不到文件，不说编码不支持", async () => {
+    const codec = ipc.videos.codec as unknown as { mockResolvedValue: (v: string) => void };
+    const transcodeStatus = vi.mocked(ipc.videos.transcodeStatus);
+    codec.mockResolvedValue("missing");
+    try {
+      renderPlayer();
+      const before = transcodeStatus.mock.calls.length;
+      const video = document.querySelector("video")!;
+      Object.defineProperty(video, "error", {
+        configurable: true,
+        value: { code: 4, message: "" },
+      });
+
+      await act(async () => {
+        fireEvent.error(video);
+      });
+
+      const alert = await screen.findByRole("alert");
+      await waitFor(() => expect(alert).toHaveTextContent("找不到这个视频文件"));
+      expect(alert).toHaveTextContent("重新选择根目录");
+      expect(alert).not.toHaveTextContent("编码");
+      // 找不到文件不会有转码，不必轮询转码状态。
+      expect(transcodeStatus.mock.calls.length).toBe(before);
+    } finally {
+      codec.mockResolvedValue("av01");
+    }
+  });
+
   it("expands the uncropped video element to every stage edge", () => {
     renderPlayer(false);
 

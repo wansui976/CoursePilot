@@ -55,6 +55,7 @@ import { setNativeVideoFullscreen, wantsLandscapeFullscreen } from "./nativeFull
 import {
   AudioStage,
   DecodeFailureCard,
+  MISSING_VIDEO_FILE,
   StreamStalledCard,
   GestureHintOverlay,
   PipStage,
@@ -228,7 +229,8 @@ export function VideoPlayer({
   );
   useEffect(() => () => window.clearTimeout(stallTimerRef.current), [src, mediaEpoch]);
   useEffect(() => {
-    if (decodeFailure === null) return;
+    // 文件找不到不是编码问题，不会有转码。
+    if (decodeFailure === null || decodeFailure === MISSING_VIDEO_FILE) return;
     let cancelled = false;
     let timer = 0;
     const tick = async () => {
@@ -902,7 +904,8 @@ export function VideoPlayer({
             onError={(event) => {
               window.clearTimeout(stallTimerRef.current);
               // code 4 = MEDIA_ERR_SRC_NOT_SUPPORTED：这类失败九成是编码问题，
-              // 问一下后端这条片到底是什么编码，好让提示能落地。
+              // 问一下后端这条片到底是什么编码，好让提示能落地。文件不在了（媒体服务回 404）
+              // WebView 也报 code 4，后端会答 MISSING_VIDEO_FILE，卡片改说「找不到文件」。
               const code = event.currentTarget.error?.code;
               if (remote && code !== 1 /* MEDIA_ERR_ABORTED */) {
                 // 边看边传：先看转发有没有出过错（连不上电脑、对方回了错误码）。有的话是连接的问题，
@@ -918,7 +921,8 @@ export function VideoPlayer({
                     setDecodeFailure("");
                     void ipc.videos
                       .codec(videoId)
-                      .then((codec) => setDecodeFailure(codec ?? "unknown"))
+                      // 边看边传本来就没有本机文件，「文件不在」在这里不算数。
+                      .then((codec) => setDecodeFailure(codec && codec !== MISSING_VIDEO_FILE ? codec : "unknown"))
                       .catch(() => setDecodeFailure("unknown"));
                   });
                 return;
