@@ -1,3 +1,4 @@
+import { OfflineLesson } from "./OfflineLesson";
 import { OnlineAI } from "./OnlineAI";
 import { isAndroid } from "@/lib/platform";
 import { invoke } from "@tauri-apps/api/core";
@@ -328,6 +329,7 @@ export function BilibiliOnlineDialog({
                 已保存分 P {partIndex + 1} / {parts.length}
                 <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>下一讲</Button>
               </div>}
+              {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
               {isAndroid() && <OnlineAI key={video.id} draft={(result) => setNote(old => [old, result].filter(Boolean).join("\n"))} />}
               <form onSubmit={saveNote} className="space-y-2">
                 <label className="block text-sm">

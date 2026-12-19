@@ -583,6 +583,7 @@ pub fn run() {
             cmd_add_clip,
             cmd_list_clips,
             crate::commands::online_study::cmd_online_study_generate,
+            crate::commands::online_study::cmd_online_study_bind,
             cmd_online_study_list,
             cmd_online_study_resolve_short,
             cmd_online_study_save,

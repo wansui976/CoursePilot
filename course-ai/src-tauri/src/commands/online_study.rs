@@ -446,6 +446,34 @@ pub async fn cmd_online_study_list(
     list(&state.db, &course_id).await
 }
 
+/// Keep local ownership unchanged. Only bind an empty source in this course;
+/// on unlink, require the exact same lesson URL.
+#[tauri::command]
+pub async fn cmd_online_study_bind(
+    state: State<'_, AppState>,
+    entry_id: String,
+    video_id: String,
+    unlink: bool,
+) -> AppResult<()> {
+    let entry = get(&state.db, &entry_id).await?
+        .ok_or_else(|| AppError::Config("在线课程已移除".into()))?;
+    let (url, _, _) = canonical_url(&entry.url)
+        .ok_or_else(|| AppError::Config("无效的 B 站链接".into()))?;
+    let changed = sqlx::query(
+        "UPDATE videos SET source_uri=? WHERE id=? AND course_id=? AND deleted_at IS NULL
+         AND source_type='local' AND file_path<>'' AND COALESCE(source_uri,'')=?"
+    )
+    .bind((!unlink).then_some(url.as_str()))
+    .bind(video_id)
+    .bind(entry.course_id)
+    .bind(if unlink { url.as_str() } else { "" })
+    .execute(&state.db.pool).await?;
+    if changed.rows_affected() != 1 {
+        return Err(AppError::Config("视频来源已变化，请刷新后重试".into()));
+    }
+    Ok(())
+}
+
 /// Only manually submitted text is passed to the configured model. No agent tools.
 #[tauri::command]
 pub async fn cmd_online_study_generate(
