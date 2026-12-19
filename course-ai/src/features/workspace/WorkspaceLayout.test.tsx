@@ -86,6 +86,31 @@ describe("WorkspaceLayout", () => {
     }
   });
 
+  it("拖分隔线时被系统手势打断：按松手收尾、不收起面板，之后的手指移动不再改宽度", () => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    try {
+      writeVideoResumeState("a", { studyPanelWidth: 480 });
+      render(layout("a"));
+      const wb = screen.getByLabelText("学习工作台响应布局");
+
+      fireEvent.pointerDown(separator(), { clientX: 900 });
+      fireEvent.pointerMove(window, { clientX: 1150 });
+      expect(wb).toHaveAttribute("data-collapse-pending");
+      fireEvent.pointerCancel(window);
+
+      expect(wb).not.toHaveAttribute("data-panel-collapsed");
+      expect(wb).not.toHaveAttribute("data-collapse-pending");
+      const width = separator().getAttribute("aria-valuenow");
+      fireEvent.pointerMove(window, { clientX: 700 });
+      expect(separator()).toHaveAttribute("aria-valuenow", width);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it("专注阅读：面板占满、播放器只隐藏不卸载，收起的面板也会展开，Esc 退出", () => {
     writeVideoResumeState("a", { studyPanelCollapsed: true });
     render(layout("a"));
