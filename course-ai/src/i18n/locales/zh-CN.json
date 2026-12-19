@@ -2113,6 +2113,7 @@
     "removeImage": "移除附图 {{index}}",
     "imageLimit": "一次最多附 {{count}} 张图片",
     "imageUnsupported": "这个文件不是能识别的图片",
+    "imagePreparing": "图片还在处理，等它出现在输入框里再发送",
     "imageOnlyQuestion": "请看看这张图片",
     "modelLabel": "当前模型：{{model}}",
     "modelMenuLabel": "选择模型",

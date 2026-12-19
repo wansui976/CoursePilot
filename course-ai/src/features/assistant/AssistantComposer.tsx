@@ -37,6 +37,7 @@ export function AssistantComposer({
   busy,
   stopping,
   actionExecutionBusy,
+  preparingImages = 0,
   onSend,
   onStop,
   scopeLabel,
@@ -67,6 +68,8 @@ export function AssistantComposer({
   busy: boolean;
   stopping: boolean;
   actionExecutionBusy: boolean;
+  /** 还在压缩、没加进待发列表的图片张数。有就先别发，不然图会落到下一条消息上。 */
+  preparingImages?: number;
   onSend: () => void;
   onStop: () => void;
   scopeLabel: string;
@@ -154,7 +157,8 @@ export function AssistantComposer({
     onKeyDown(event);
   }
   const [previewing, setPreviewing] = useState<number | null>(null);
-  const canSend = (!!input.trim() || images.length > 0 || !!skill) && !actionExecutionBusy;
+  const canSend =
+    (!!input.trim() || images.length > 0 || !!skill) && !actionExecutionBusy && preparingImages === 0;
 
   // 剪贴板里有图片就收下图片；同时带的文字（如从网页复制的图文）照常粘进输入框。
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {

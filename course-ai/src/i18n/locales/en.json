@@ -2133,6 +2133,7 @@
     "removeImage": "Remove image {{index}}",
     "imageLimit": "You can attach up to {{count}} images",
     "imageUnsupported": "This file isn't a recognizable image",
+    "imagePreparing": "The image is still being prepared. Send once it shows in the input box.",
     "imageOnlyQuestion": "Please take a look at this image",
     "modelLabel": "Model: {{model}}",
     "modelMenuLabel": "Choose model",
