@@ -35,7 +35,7 @@ import { useStudyReminder } from "@/lib/useStudyReminder";
 import { isTablet } from "@/lib/platform";
 import { usePlayer } from "@/stores/player";
 import { selectDownloadCount, useDownloads } from "@/stores/downloads";
-import { AssistantPanel } from "@/features/assistant/AssistantPanel";
+import { AssistantPanelAtPlayback } from "@/features/assistant/AssistantPanelAtPlayback";
 import { AppTours } from "@/features/shell/AppTours";
 import { SetupWizard } from "@/features/shell/SetupWizard";
 import { MiniPlayer } from "@/features/player/MiniPlayer";
@@ -448,9 +448,9 @@ export function Home() {
   const pendingSeek = usePlayer((s) => s.pendingSeek);
   const findRequest = useFindExplanation((state) => state.request);
   const feynmanRequest = useFeynman((state) => state.request);
-  // 助手要知道「播到哪儿了」，「跳到刚才那句」这类话才落得下去。
-  const playerMs = usePlayer((s) => s.currentMs);
-  const assistantContext = buildAssistantContext(selectedCourseId, selectedVideo, playerMs);
+  // 助手要知道「播到哪儿了」，「跳到刚才那句」这类话才落得下去。播放进度由
+  // AssistantPanelAtPlayback 自己订阅：放在这里的话，整个首页会跟着进度每秒重渲染好几次。
+  const assistantContext = buildAssistantContext(selectedCourseId, selectedVideo, 0);
   useEffect(() => {
     if (pendingSeek && pendingSeek.videoId !== selectedVideoId) {
       openVideo(pendingSeek.videoId, { keepClipQueue: pendingSeek.keepClipQueue });
@@ -890,7 +890,7 @@ export function Home() {
       )}
       {/* 助手面板浮在别的界面上：出错时先收起，不挡住其余界面；换个视频再试。 */}
       <ErrorBoundary scope="assistant" resetKey={selectedVideoId} fallback={() => null}>
-        <AssistantPanel
+        <AssistantPanelAtPlayback
           context={assistantContext}
           onNavigate={assistantNavigate}
           onActionApplied={assistantActionApplied}
