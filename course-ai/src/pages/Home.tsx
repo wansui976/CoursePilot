@@ -1,3 +1,4 @@
+import { useAndroidLauncher } from "@/app/useAndroidLauncher";
 import { useQuery } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { useTranslation } from "react-i18next";
@@ -187,6 +188,7 @@ export function Home() {
     },
     [dismissVisibleTransient, runAfterSettingsExit, selectedVideoId],
   );
+  useAndroidLauncher((route) => runAfterWorkspaceTransient(() => go(route)));
   const widthBucket = useContainerWidth(appRef);
   // 外壳横屏时有让开挖孔的左右内边距：选外壳看整宽（bucket），工作台排版看扣掉内边距的宽度。
   const appPixelWidth = useContainerPixelWidth(appRef, { contentBox: true });

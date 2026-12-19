@@ -3,6 +3,8 @@ package dev.courseai.mobilefiles
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import dev.courseai.app.StudyWidget
+import dev.courseai.app.StudySnapshot
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.media.AudioFormat
@@ -165,6 +167,37 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject(error.message ?: "Cache unavailable")
       }
     }
+  }
+
+  private fun destination(intent: Intent?) = intent?.action
+    ?.takeIf { it.startsWith("dev.courseai.OPEN.") }?.substringAfterLast('.')
+    ?.takeIf { it in setOf("resume", "dashboard") }
+
+  private var launch = destination(activity.intent)
+
+  override fun onNewIntent(intent: Intent) {
+    launch = destination(intent) ?: return
+    trigger("launch", JSObject())
+  }
+
+  @Command
+  fun takeLaunch(invoke: Invoke) {
+    activity.runOnUiThread {
+      invoke.resolve(JSObject().apply { put("target", launch ?: "") })
+      launch = null
+    }
+  }
+
+  @Command
+  fun hasWidget(invoke: Invoke) {
+    invoke.resolve(JSObject().apply { put("installed", StudyWidget.ids(activity).isNotEmpty()) })
+  }
+
+  @Command
+  fun updateWidget(invoke: Invoke) {
+    val data = invoke.parseArgs(StudySnapshot::class.java)
+    StudyWidget.render(activity, StudyWidget.ids(activity), data)
+    invoke.resolve()
   }
 
   private val nativePlayer = NativePlayer(activity)
