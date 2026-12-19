@@ -2515,6 +2515,21 @@ pub fn is_processing(app: &AppHandle, video_id: &str) -> bool {
         .contains_key(video_id)
 }
 
+/// 等课件支线跑完。支线没起过、已经跑完、或者被「停止」摘走了句柄，都立刻返回。
+async fn wait_for_slides_branch(slides_abort: &SlidesAbort) {
+    loop {
+        let running = slides_abort
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|handle| !handle.is_finished());
+        if !running {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
 /// 停掉某视频正在跑的处理。**必须在有限时间内返回**：调用方（取消、删除、重新处理）
 /// 都拿着全局的 transition 锁，原来这里无限期地等课件支线收口——某一页 OCR 卡住时
 /// 支线永远不收口，锁永远不放，之后的取消、删除全部挂住，只能重启应用。
@@ -2669,6 +2684,7 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
     let (slides_done_tx, slides_done_rx) = tokio::sync::oneshot::channel::<()>();
     let slides_abort: SlidesAbort = Default::default();
     let task_slides_abort = slides_abort.clone();
+    let branch_slides_abort = slides_abort.clone();
     let handle = tauri::async_runtime::spawn(async move {
         let _ = start_rx.await;
         // 这次处理里的大模型调用（纠错、章节、摘要…）都记到这个视频上（设置里的「用量与花费」）。
@@ -2702,6 +2718,10 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
                 }
             }
         }
+        // 主流程提前失败（比如还没装本地识别模型）时，课件支线还在跑——这是有意的，
+        // 课件不靠语音识别。但这次处理得等它也收口才算结束：不然这里一摘掉登记，
+        // 「取消」就找不到它、停不下来，「重试」又会再起一条课件支线，同一个视频解码两遍。
+        wait_for_slides_branch(&branch_slides_abort).await;
         task_app
             .state::<ProcessingTasks>()
             .remove_if_current(&task_video, &task_run_id);
@@ -2875,6 +2895,31 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(processed, "failed");
+    }
+
+    #[tokio::test]
+    async fn waiting_for_the_slides_branch_lasts_until_it_finishes() {
+        let slides_abort: SlidesAbort = Default::default();
+        // 支线没起过：立刻返回。
+        wait_for_slides_branch(&slides_abort).await;
+
+        let (finish_tx, finish_rx) = tokio::sync::oneshot::channel::<()>();
+        let branch = tokio::spawn(async move {
+            let _ = finish_rx.await;
+        });
+        *slides_abort.lock().unwrap() = Some(branch.abort_handle());
+        let waiter = tokio::spawn({
+            let slides_abort = slides_abort.clone();
+            async move { wait_for_slides_branch(&slides_abort).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert!(!waiter.is_finished(), "支线还在跑，不能先收口");
+
+        let _ = finish_tx.send(());
+        tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
+            .await
+            .expect("支线跑完后应当很快收口")
+            .unwrap();
     }
 
     #[tokio::test]
