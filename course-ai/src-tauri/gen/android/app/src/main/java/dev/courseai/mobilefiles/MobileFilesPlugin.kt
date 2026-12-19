@@ -170,10 +170,15 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  private fun shared(intent: Intent?) = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
+    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4096) else null
+  private var incoming = shared(activity.intent)
   private var launch = launchTarget(activity.intent)
 
   override fun onNewIntent(intent: Intent) {
-    launch = launchTarget(intent) ?: return
+    incoming = shared(intent)
+    launch = launchTarget(intent)
+    if (launch == null && incoming == null) return
     nativePlayer.close()
     trigger("launch", JSObject())
   }
@@ -181,8 +186,9 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun takeLaunch(invoke: Invoke) {
     activity.runOnUiThread {
-      invoke.resolve(JSObject().apply { put("target", launch ?: "") })
+      invoke.resolve(JSObject().apply { put("target", launch ?: ""); put("text", incoming ?: "") })
       launch = null
+      incoming = null
     }
   }
 

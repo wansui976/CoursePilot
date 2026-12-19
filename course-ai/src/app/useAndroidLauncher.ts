@@ -28,7 +28,7 @@ async function updateWidget() {
   });
 }
 
-export function useAndroidLauncher(navigate: (route: Partial<HomeLocation>) => void) {
+export function useAndroidLauncher(navigate: (route: Partial<HomeLocation>) => void, share: (text: string) => void) {
   const latest = useRef(navigate);
   useEffect(() => { latest.current = navigate; }, [navigate]);
   useEffect(() => {
@@ -42,7 +42,8 @@ export function useAndroidLauncher(navigate: (route: Partial<HomeLocation>) => v
     };
     const consume = async () => {
       if (disposed) return;
-      const { target } = await invoke<{ target: string }>("plugin:mobile-files|take_launch");
+      const { target, text } = await invoke<{ target: string; text?: string }>("plugin:mobile-files|take_launch");
+      if (text && !disposed) share(text);
       if (target === "resume") {
         const [row] = await ipc.stats.continueLearning();
         if (!disposed) latest.current({
@@ -65,5 +66,5 @@ export function useAndroidLauncher(navigate: (route: Partial<HomeLocation>) => v
       document.removeEventListener("visibilitychange", refresh);
       void listener.then((handle) => handle?.unregister()).catch(() => {});
     };
-  }, []);
+  }, [share]);
 }

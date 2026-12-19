@@ -24,11 +24,13 @@ const inputClass = "w-full rounded-md border border-[var(--border-subtle)] bg-[v
 
 export function BilibiliOnlineDialog({
   courseId,
+  initialLink = "",
   onClose,
   onDownload,
   returnFocusRef,
 }: {
   courseId: string;
+  initialLink?: string;
   onClose: () => void;
   onDownload?: (url: string) => void;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -36,7 +38,7 @@ export function BilibiliOnlineDialog({
   const { t } = useTranslation();
   const client = useQueryClient();
   const queryKey = onlineStudyQuery(courseId);
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(initialLink);
   const [title, setTitle] = useState("");
   const [selected, setSelected] = useState<string>();
   const [clock, setClock] = useState("");
