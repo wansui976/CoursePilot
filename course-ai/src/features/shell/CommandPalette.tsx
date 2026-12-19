@@ -38,6 +38,7 @@ import type { StudyTarget } from "@/lib/backgroundTasks";
 import type { ShellNav } from "./shellNav";
 import { SHORTCUT_HELP_EVENT } from "./ShortcutHelp";
 import { qk } from "@/lib/queryKeys";
+import { isImeComposing } from "@/lib/ime";
 
 type Entry = PaletteEntry & {
   icon: LucideIcon;
@@ -287,7 +288,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
   }, [safeActive]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeComposing(event)) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActive((safeActive + 1) % Math.max(1, results.length));

@@ -274,6 +274,24 @@ describe("CourseList", () => {
     expect(mockIpc.courses.rename).not.toHaveBeenCalled();
   });
 
+  it("does not commit a rename on the Enter that confirms an IME composition", async () => {
+    renderList({ selectedCourseId: "c1" });
+    const trigger = (await screen.findAllByRole("button", { name: "课程操作" }))[0];
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "重命名" }));
+    const input = screen.getByRole("textbox", { name: "重命名课程" });
+    fireEvent.change(input, { target: { value: "线性daishu" } });
+
+    // WebKit：组字刚结束，isComposing 已是 false，但 keyCode 还是 229。
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(mockIpc.courses.rename).not.toHaveBeenCalled();
+    expect(input).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+    await waitFor(() => expect(mockIpc.courses.rename).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps the rename draft visible when persistence fails and allows retry", async () => {
     mockIpc.courses.rename
       .mockRejectedValueOnce(new Error("database locked"))

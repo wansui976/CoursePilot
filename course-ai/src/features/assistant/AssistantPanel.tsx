@@ -85,6 +85,7 @@ import type {
   AssistantContext,
   AssistantMessage,
 } from "@/lib/types";
+import { isImeComposing } from "@/lib/ime";
 
 /**
  * 常驻的全局助手面板。
@@ -1566,7 +1567,7 @@ export function AssistantPanel({
             if (recent.navigate(event)) return;
             // Enter 发送、Shift+Enter 换行。输入法组词时的 Enter 不能当发送，
             // 否则中文用户每选一次候选词就误发一条。
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (event.key === "Enter" && !event.shiftKey && !isImeComposing(event)) {
               event.preventDefault();
               void send();
             }

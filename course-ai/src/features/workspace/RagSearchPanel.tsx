@@ -15,6 +15,7 @@ import { usePlayer } from "@/stores/player";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import type { AskEvent, ChatMessage, Citation, RagAnswer, TranscriptSearch } from "@/lib/types";
 import { MathText } from "@/ui/MathText";
+import { isImeComposing } from "@/lib/ime";
 
 /**
  * 渲染回答：解析 Markdown（标题/列表/加粗）+ KaTeX 公式 + [mm:ss] 可点击跳转。
@@ -739,7 +740,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !isImeComposing(e)) {
                 e.preventDefault();
                 submit();
               }
@@ -855,7 +856,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
+              if (e.key === "Enter" && !isImeComposing(e)) submit();
             }}
           />
           <Button size="sm" variant="default" disabled={busy || !query.trim()} onClick={submit}>

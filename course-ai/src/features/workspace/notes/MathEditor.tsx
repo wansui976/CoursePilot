@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import katex from "katex";
 import { Button } from "@/ui/button";
 import { clampLeft } from "@/lib/safeInsets";
+import { isImeComposing } from "@/lib/ime";
 
 const GAP = 6;
 const MARGIN = 8;
@@ -89,7 +90,7 @@ export function MathEditor({
         value={latex}
         onChange={(event) => setLatex(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (isImeComposing(event)) return;
           if (event.key === "Escape") {
             event.preventDefault();
             onCancel();

@@ -13,6 +13,7 @@ import {
 } from "@/lib/stampTemplate";
 import { formatMs } from "@/lib/time";
 import { useNoteTemplates } from "@/stores/noteTemplates";
+import { isImeComposing } from "@/lib/ime";
 
 /** 设置 → 学习 → 记笔记：「记一笔」和截图说明的模板（借鉴 Obsidian Media Extended）。 */
 export function NoteStampGroup() {
@@ -137,7 +138,7 @@ function TemplateRow({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => onSave(draft)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") onSave(draft);
+            if (event.key === "Enter" && !isImeComposing(event)) onSave(draft);
           }}
         />
         {value !== fallback && (

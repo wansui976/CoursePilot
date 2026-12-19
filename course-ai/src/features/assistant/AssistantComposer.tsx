@@ -13,6 +13,7 @@ import { imageFilesFromClipboard, type AssistantImage } from "@/lib/assistantIma
 import { AssistantModelPicker } from "./AssistantModelPicker";
 import { matchSlashCommands, slashQuery, type SlashCommand } from "./slashCommands";
 import { ImageLightbox } from "./ImageLightbox";
+import { isImeComposing } from "@/lib/ime";
 
 /** 提问范围的用户选择。auto 跟随界面当前选中项，其余三档显式覆盖。 */
 export type ScopeChoice = "auto" | "video" | "course" | "all";
@@ -118,7 +119,7 @@ export function AssistantComposer({
   // 指令菜单开着时，上下键、回车、Tab 归菜单；Esc 先关菜单、再退出编辑；其余照常交给面板
   //（上下键召回历史问题、Enter 发送）。
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing) return onKeyDown(event);
+    if (isImeComposing(event)) return onKeyDown(event);
     if (slashOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();

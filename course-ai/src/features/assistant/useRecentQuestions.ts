@@ -3,6 +3,7 @@ import {
   appendRecentAssistantQuestion,
   readRecentAssistantQuestions,
 } from "@/lib/assistantConversations";
+import { isImeComposing } from "@/lib/ime";
 
 /**
  * 输入框里按 ↑ / ↓ 翻最近问过的问题（像终端历史）。
@@ -56,7 +57,7 @@ function createRecentQuestions({
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.nativeEvent.isComposing
+      isImeComposing(event)
     ) {
       return false;
     }

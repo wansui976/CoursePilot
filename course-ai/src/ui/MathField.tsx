@@ -3,6 +3,7 @@ import type { MathfieldElement } from "mathlive";
 import { tidyAsciiMath } from "@/lib/mathAnswer";
 import { loadMathlive } from "@/lib/mathlive";
 import { scrollParent } from "@/lib/scrollParent";
+import { isImeComposing } from "@/lib/ime";
 
 interface MathFieldProps {
   /** ASCII 写法（`sqrt(2)/2`），和普通输入框存的是同一种东西，判分照旧。 */
@@ -51,7 +52,7 @@ export function MathField({ value, onChange, onEnter, disabled = false, label, c
           handlers.current.onChange(ascii);
         });
         created.addEventListener("keydown", (event) => {
-          if (event.key !== "Enter" || event.isComposing) return;
+          if (event.key !== "Enter" || isImeComposing(event)) return;
           event.preventDefault();
           handlers.current.onEnter?.();
         });
@@ -119,7 +120,7 @@ export function MathField({ value, onChange, onEnter, disabled = false, label, c
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          if (event.key !== "Enter" || isImeComposing(event)) return;
           event.preventDefault();
           onEnter?.();
         }}
