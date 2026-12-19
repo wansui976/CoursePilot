@@ -840,7 +840,7 @@ export async function build(cv, A) {
 
   // =============== 通关画面 ===============
   const LE = 109.6;
-  cue(LE, 'fanfare'); cue(111.0, 'tick'); cue(111.6, 'tick'); cue(112.2, 'tick'); cue(114.6, 'save'); cue(116.0, 'coin');
+  cue(LE, 'fanfare'); cue(111.0, 'tick'); cue(111.6, 'tick'); cue(112.2, 'tick'); cue(114.6, 'save'); cue(117.2, 'coin');
   function ending(t) {
     drawParallax((t - LE) * 6, 'night');
     drawGround((t - LE) * 6);
@@ -873,8 +873,8 @@ export async function build(cv, A) {
       if (k < 1) { panel(g, sx, sy, 100, 18, { fill: P.ink, border: P.white, inner: P.slate }); rect(g, sx + 4, sy + 6, Math.round(92 * k), 6, P.lime); text(g, '存档中…', W / 2, sy - 14, { size: 8, color: P.white, align: 'center' }); }
       else text(g, '存档完成 ✓', W / 2, sy, { color: P.lime, outline: P.ink, align: 'center' });
     }
-    if (t > 116.0) text(g, 'github.com/wansui976/CoursePilot', W / 2, PT ? 330 : 206, { size: 8, color: P.ice, outline: P.ink, align: 'center' });
-    if (t > 116.6 && Math.floor(t * 2) % 2 === 0) text(g, 'PRESS START TO CONTINUE', W / 2, PT ? 352 : 220, { size: 8, color: P.white, outline: P.ink, align: 'center' });
+    if (t > 117.2) text(g, 'github.com/wansui976/CoursePilot', W / 2, PT ? 330 : 206, { size: 8, color: P.ice, outline: P.ink, align: 'center' });
+    if (t > 117.7 && Math.floor(t * 2) % 2 === 0) text(g, 'PRESS START TO CONTINUE', W / 2, PT ? 352 : 220, { size: 8, color: P.white, outline: P.ink, align: 'center' });
     drawClawd(g, PT ? W / 2 : W * 0.82, L.ground, { s: 3, pose: t > 113.6 && t < 116 ? (Math.floor(t * 3) % 2 ? 'wave' : 'idle') : 'idle', frame: Math.floor(t * 6), blink: t % 2.7 > 2.6 });
   }
 
