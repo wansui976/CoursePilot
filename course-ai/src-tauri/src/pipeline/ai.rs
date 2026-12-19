@@ -256,28 +256,144 @@ pub fn strip_code_fence(s: &str) -> &str {
 
 /// 模型把 LaTeX（\(、\sqrt 等）放进 JSON 字符串时，常常没按 JSON 规则把反斜杠
 /// 写成 \\，导致「invalid escape」。这里只把字符串内的「非法单反斜杠」补成 \\，
-/// 合法转义（\" \\ \/ \b \f \n \r \t \u）原样保留。仅在严格解析失败后兜底调用。
+/// 合法转义（\" \\ \/ \b \f \n \r \t \u）原样保留——除非它其实是 LaTeX 命令的开头
+/// （`\frac`、`\times`、`\nabla`、`\underline`…，见 [`is_unescaped_latex`]）。仅在严格解析失败后兜底调用。
 pub fn repair_json_backslashes(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
     let mut out = String::with_capacity(input.len() + 16);
-    let mut chars = input.chars().peekable();
     let mut in_string = false;
-    while let Some(c) = chars.next() {
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
         match c {
             '"' => {
                 in_string = !in_string;
                 out.push('"');
             }
-            '\\' if in_string => match chars.peek() {
-                Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' | 'u') => {
+            '\\' if in_string => match chars.get(i + 1) {
+                Some(_) if is_unescaped_latex(&chars, i) => out.push_str("\\\\"),
+                Some(&next @ ('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' | 'u')) => {
                     out.push('\\');
-                    out.push(chars.next().unwrap());
+                    out.push(next);
+                    i += 1;
                 }
                 _ => out.push_str("\\\\"),
             },
             _ => out.push(c),
         }
+        i += 1;
     }
     out
+}
+
+/// 以 n / r / t 开头、写进 JSON 又没转义时会被当成换行、回车、制表符的常见 LaTeX 命令。
+/// 只收后面紧跟着不是字母才算（`\nabla x`、`\times4`），所以「换行 + 普通英文单词」
+/// 不会误伤；太短、容易和正文撞上的（`\ne`、`\ni`）不收。
+const LATEX_COMMANDS_NRT: &[&str] = &[
+    "nabla",
+    "neq",
+    "nu",
+    "neg",
+    "notin",
+    "nleq",
+    "ngeq",
+    "nmid",
+    "nexists",
+    "newline",
+    "nonumber",
+    "nolimits",
+    "rho",
+    "right",
+    "rightarrow",
+    "rangle",
+    "rceil",
+    "rfloor",
+    "rbrace",
+    "rbrack",
+    "rvert",
+    "rVert",
+    "rm",
+    "theta",
+    "tau",
+    "times",
+    "text",
+    "textbf",
+    "textit",
+    "textrm",
+    "texttt",
+    "textsf",
+    "tan",
+    "tanh",
+    "to",
+    "top",
+    "tilde",
+    "triangle",
+    "therefore",
+    "tfrac",
+    "tbinom",
+];
+
+/// `chars[at]` 是字符串里的反斜杠：它后面那个「合法 JSON 转义」是不是其实是没转义的
+/// LaTeX 命令。不当成 LaTeX 的话，`\frac` 会被解析成换页符加「rac」，`\times` 成了
+/// 制表符加「imes」——严格解析还能成功，坏得悄无声息。
+/// - `\b` / `\f` 后面跟字母：退格符、换页符不会出现在正常文字里，一定是 `\beta`、`\frac` 这类。
+/// - `\n` / `\r` / `\t`：只认 [`LATEX_COMMANDS_NRT`] 里的整词。
+/// - `\u` 后面不是 4 位十六进制（`\underline`、`\uparrow`）：本来就不是合法转义。
+pub fn is_unescaped_latex(chars: &[char], at: usize) -> bool {
+    let Some(&kind) = chars.get(at + 1) else {
+        return false;
+    };
+    match kind {
+        'b' | 'f' => chars.get(at + 2).is_some_and(|c| c.is_ascii_alphabetic()),
+        'n' | 'r' | 't' => {
+            let word: String = chars[at + 1..]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            LATEX_COMMANDS_NRT.contains(&word.as_str())
+        }
+        'u' => !(2..6).all(|k| chars.get(at + k).is_some_and(|c| c.is_ascii_hexdigit())),
+        _ => false,
+    }
+}
+
+/// 严格解析之前先过一遍：字符串里看着是合法转义、其实是没转义的 LaTeX 命令的反斜杠补成 `\\`。
+/// 别的一概不动；没有要改的就原样返回。
+pub fn escape_latex_commands(input: &str) -> std::borrow::Cow<'_, str> {
+    let chars: Vec<char> = input.chars().collect();
+    let mut out: Option<String> = None;
+    let mut in_string = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' {
+            in_string = !in_string;
+        } else if c == '\\' && in_string {
+            if is_unescaped_latex(&chars, i) {
+                let buf = out.get_or_insert_with(|| chars[..i].iter().collect());
+                buf.push_str("\\\\");
+                i += 1;
+                continue;
+            }
+            // 别的转义成对跳过，`\\`、`\"` 后面那个字符不能再当成起点。
+            if let Some(buf) = out.as_mut() {
+                buf.push('\\');
+                if let Some(&next) = chars.get(i + 1) {
+                    buf.push(next);
+                }
+            }
+            i += 2;
+            continue;
+        }
+        if let Some(buf) = out.as_mut() {
+            buf.push(c);
+        }
+        i += 1;
+    }
+    match out {
+        Some(fixed) => std::borrow::Cow::Owned(fixed),
+        None => std::borrow::Cow::Borrowed(input),
+    }
 }
 
 /// 修模型写坏的数字（只动字符串外面的值）：前导零 `012000`、`+3000`、全角数字、
@@ -385,11 +501,11 @@ fn fix_number_token(token: &str, millis_key: bool) -> String {
 /// 还不行，就当 JSON 前后夹着说明文字（「以下是章节划分：[…] 希望有帮助」），从每个
 /// `{` / `[` 起试着读出**一个**完整的值、后面的文字不管。适用于章节/出题等结构化输出。
 pub fn parse_lenient_json<T: serde::de::DeserializeOwned>(content: &str) -> AppResult<T> {
-    let cleaned = strip_code_fence(content);
-    if let Ok(value) = serde_json::from_str(cleaned) {
+    let cleaned = escape_latex_commands(strip_code_fence(content));
+    if let Ok(value) = serde_json::from_str(&cleaned) {
         return Ok(value);
     }
-    let repaired = repair_json_numbers(&repair_json_backslashes(cleaned));
+    let repaired = repair_json_numbers(&repair_json_backslashes(&cleaned));
     let repaired_error = match serde_json::from_str(&repaired) {
         Ok(value) => return Ok(value),
         Err(err) => err,
@@ -2910,6 +3026,37 @@ mod tests {
                        {"type":"judge","stem":"三","answer":false}]"#;
         assert!(validate_quiz_for_generation(valid, Some(1_000)).is_ok());
     }
+    #[test]
+    fn latex_commands_that_look_like_json_escapes_survive() {
+        // 严格解析能过，但 \f、\t、\n、\r、\b 会被吃成控制字符。
+        let raw = r#"{"stem":"计算 \(\frac{1}{2}\times 4\)，\theta 与 \nabla f、\rho、\beta、\underline{x}","note":"第一行\n第二行\t缩进","esc":"已转义 \\frac 和 \u4e2d"}"#;
+        let value: serde_json::Value = parse_lenient_json(raw).unwrap();
+        assert_eq!(
+            value["stem"],
+            r"计算 \(\frac{1}{2}\times 4\)，\theta 与 \nabla f、\rho、\beta、\underline{x}"
+        );
+        // 真正的换行、制表符、已经转义好的反斜杠和 \u 转义不受影响。
+        assert_eq!(value["note"], "第一行\n第二行\t缩进");
+        assert_eq!(value["esc"], r"已转义 \frac 和 中");
+    }
+
+    #[test]
+    fn plain_newlines_before_words_are_not_mistaken_for_latex() {
+        // 换行 / 制表符后面紧跟普通单词：不是 LaTeX，不改。
+        let raw = r#"{"a":"one\ntwo\nto do\tfour\rest"}"#;
+        assert!(matches!(
+            escape_latex_commands(raw),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let value: serde_json::Value = parse_lenient_json(raw).unwrap();
+        assert_eq!(value["a"], "one\ntwo\nto do\tfour\rest");
+        // 已经转义好的反斜杠和引号成对跳过，不会把后面的字母当成命令开头。
+        assert!(matches!(
+            escape_latex_commands(r#"{"a":"\\frac \\times \"q\""}"#),
+            std::borrow::Cow::Borrowed(_)
+        ));
+    }
+
     #[test]
     fn quiz_and_chapters_tolerate_unescaped_latex_backslashes() {
         // 题干里含未转义的 LaTeX 反斜杠，严格 JSON 会失败，宽松解析应修复。
