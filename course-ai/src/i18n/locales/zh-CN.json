@@ -224,6 +224,16 @@
     "scrubbing": "进度调整",
     "fastForwarding": "{{rate}}x 快进中",
     "rewinding": "快退中",
+    "below": "字幕放在视频下方",
+    "aiEnglish": "AI 中译英",
+    "translateHint": "开启后由内置助手翻译本视频缺少的英文字幕，可能消耗模型额度。",
+    "translating": "正在翻译 {{progress}}",
+    "translated": "英文字幕已就绪",
+    "chineseEnglish": {
+      "original": "仅中文",
+      "bilingual": "中英双语",
+      "translation": "仅英文"
+    },
     "captionMode": {
       "original": "原文",
       "bilingual": "双语",

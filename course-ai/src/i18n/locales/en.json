@@ -224,6 +224,16 @@
     "scrubbing": "Adjusting playback position",
     "fastForwarding": "Fast-forwarding at {{rate}}x",
     "rewinding": "Rewinding",
+    "below": "Captions below video",
+    "aiEnglish": "AI Chinese to English",
+    "translateHint": "Translate missing English captions for this video with the assistant. Model usage may apply.",
+    "translating": "Translating {{progress}}",
+    "translated": "English captions ready",
+    "chineseEnglish": {
+      "original": "Chinese",
+      "bilingual": "Both",
+      "translation": "English"
+    },
     "captionMode": {
       "original": "Original",
       "bilingual": "Bilingual",

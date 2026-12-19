@@ -18,7 +18,10 @@ import {
   writePlaybackPosition,
 } from "@/lib/playback";
 import { isIOS, isMobile } from "@/lib/platform";
-import { findActiveSegmentIndex } from "@/lib/transcript";
+import { stripHeight } from "./captionFit";
+import { CaptionStrip } from "./CaptionStrip";
+import { useCaptionTranslation } from "./useCaptionTranslation";
+import { nextSegmentIndex } from "@/lib/transcript";
 import type { Chapter, DanmakuEntry, TranscriptSegment } from "@/lib/types";
 import { useVideoCoverUrl } from "@/lib/useVideoCoverUrl";
 import { useWatchLogger } from "@/lib/useWatchLogger";
@@ -28,7 +31,7 @@ import { CaptionOverlay } from "./CaptionOverlay";
 import { Controls } from "./Controls";
 import { ChapterFeynmanPrompt } from "./ChapterFeynmanPrompt";
 import { DanmakuOverlay } from "./DanmakuOverlay";
-import { useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
+import { CAPTION_SIZE_SCALE, defaultTranslationLang, useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
 import { MiniProgress, ProgressBar } from "./ProgressBar";
 import { PauseBoard } from "./PauseBoard";
 import {
@@ -338,8 +341,9 @@ export function VideoPlayer({
   const seekRequest = usePlayer((s) => s.seekRequest);
   // 不在这里订阅 currentMs（否则播放时整个播放器每秒重渲染 4 次）。
   // 进度由 Controls 自己订阅；字幕只在「跨段」时更新。
-  const [caption, setCaption] = useState<string | undefined>(undefined);
-  const [captionTranslation, setCaptionTranslation] = useState<string | undefined>(undefined);
+  const [activeSegment, setActiveSegment] = useState<TranscriptSegment>();
+  const below = useCaptionPrefs((s) => s.below);
+  const captionSize = useCaptionPrefs((s) => s.size);
   const [brightness, setBrightness] = useState(1);
   const [gestureHint, setGestureHint] = useState<GestureHint | null>(null);
   const gestureHintTimerRef = useRef<number | undefined>(undefined);
@@ -400,22 +404,46 @@ export function VideoPlayer({
     segmentsRef.current = sortedSegments;
   }, [sortedSegments]);
 
-  // 跟随播放进度更新字幕：订阅播放器 store，但只在字幕文本变化时才 setState，
-  // 避免每个 currentMs tick 都重渲染。
-  useEffect(() => {
-    const compute = (ms: number) => {
-      const index = findActiveSegmentIndex(sortedSegments, ms);
-      const text = index >= 0 ? sortedSegments[index].text : undefined;
-      setCaption((prev) => (prev === text ? prev : text));
-      const translated =
-        index >= 0 ? translationByIdx.get(sortedSegments[index].segment_idx) : undefined;
-      setCaptionTranslation((prev) => (prev === translated ? prev : translated));
+  const chinese = useMemo(
+    () => defaultTranslationLang(segments.slice(0, 30).map((s) => s.text)) === "en",
+    [segments],
+  );
+  const english = useCaptionTranslation(videoId, segments, captionsOn, () => setCaptionsOn(true));
+  const captionVisible = captionsOn && segments.length > 0;
+  const translated = activeSegment ? translationByIdx.get(activeSegment.segment_idx) : undefined;
+  const mode = translationByIdx.size || english.enabled ? captionMode : "original";
+  const captionHeight = captionVisible && below ? stripHeight(CAPTION_SIZE_SCALE[captionSize], mode === "bilingual") : undefined;
+  const caption = mode === "translation" ? translated ?? "" : activeSegment?.text ?? "";
+
+  // 按媒体时钟安排下一句或静音边界，避免 WebView 的低频 timeupdate 漏掉短句。
+  // 播放、变速、跳转和缓冲恢复都会重新校时，暂停或关闭字幕时不轮询。
+  useLayoutEffect(() => {
+    const media = ref.current;
+    if (!media || !captionVisible) {
+      setActiveSegment(undefined);
+      return;
+    }
+    let timer: number | undefined;
+    const sync = () => {
+      window.clearTimeout(timer);
+      const ms = media.readyState || media.currentTime ? media.currentTime * 1000 : usePlayer.getState().currentMs;
+      const next = nextSegmentIndex(sortedSegments, ms);
+      const prev = sortedSegments[next - 1];
+      const active = prev && ms < prev.end_ms ? prev : undefined;
+      setActiveSegment(active);
+      const boundary = Math.min(active?.end_ms ?? Infinity, sortedSegments[next]?.start_ms ?? Infinity);
+      if (!media.paused && !media.seeking && media.readyState >= 3 && Number.isFinite(boundary)) {
+        timer = window.setTimeout(sync, Math.max(12, (boundary - ms) / Math.max(0.1, media.playbackRate)));
+      }
     };
-    compute(usePlayer.getState().currentMs);
-    return usePlayer.subscribe((state, previousState) => {
-      if (state.currentMs !== previousState.currentMs) compute(state.currentMs);
-    });
-  }, [sortedSegments, translationByIdx]);
+    const events = ["playing", "pause", "seeking", "seeked", "ratechange", "timeupdate", "waiting", "loadedmetadata"];
+    events.forEach((name) => media.addEventListener(name, sync));
+    sync();
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => media.removeEventListener(name, sync));
+    };
+  }, [sortedSegments, captionVisible, mediaKey]);
 
   useLayoutEffect(() => {
     // 转码完成 / 换视频会重挂 <video>，属性要重新补上。
@@ -1079,11 +1107,11 @@ export function VideoPlayer({
             字幕还会随控制栏出没上下跳。 */}
         {/* 只按 captionsOn 挂载（不按 caption），换句时不卸载重挂——避免重挂时先以 0 高度
             算出最小字号、量到真实高度后再瞬间变大的跳变。空文本时组件内部返回 null。 */}
-        {captionsOn && (
+        {captionVisible && !below && (
           <CaptionOverlay
-            text={caption ?? ""}
-            translation={captionTranslation}
-            mode={captionMode}
+            text={caption}
+            translation={translated}
+            mode={mode}
             containerRef={regionRef}
             bottomInset={controlsHeight}
           />
@@ -1091,6 +1119,7 @@ export function VideoPlayer({
       </div>
       <div
         ref={controlsRef}
+        style={{ bottom: captionHeight }}
         className="absolute inset-x-0 bottom-0 z-10"
         onMouseEnter={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
@@ -1161,7 +1190,9 @@ export function VideoPlayer({
               pip={pip.active}
               danmakuAvailable={danmaku.length > 0}
               danmakuOn={danmakuOn}
-              translationAvailable={translationByIdx.size > 0}
+              translationAvailable={translationByIdx.size > 0 || english.enabled}
+              chineseEnglish={chinese && translationLang === "en"}
+              english={chinese ? english : undefined}
               chapters={chapters}
               hasSentences={segments.length > 0}
               loop={playbackTools.loop}
@@ -1218,6 +1249,9 @@ export function VideoPlayer({
           <MiniProgress />
         </div>
       </div>
+      {captionHeight && (
+        <CaptionStrip height={captionHeight} text={caption} translation={translated} bilingual={mode === "bilingual"} />
+      )}
     </div>
   );
 }

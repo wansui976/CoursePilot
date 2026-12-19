@@ -10,6 +10,11 @@ export function findActiveSegmentIndex(
   segments: readonly TimedSegment[],
   currentMs: number,
 ): number {
+  const high = nextSegmentIndex(segments, currentMs) - 1;
+  return high >= 0 && currentMs < segments[high].end_ms ? high : -1;
+}
+
+export function nextSegmentIndex(segments: readonly TimedSegment[], currentMs: number): number {
   let low = 0;
   let high = segments.length - 1;
 
@@ -22,7 +27,5 @@ export function findActiveSegmentIndex(
     }
   }
 
-  if (high < 0) return -1;
-  const candidate = segments[high];
-  return currentMs < candidate.end_ms ? high : -1;
+  return low;
 }
