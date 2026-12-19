@@ -1,5 +1,5 @@
 /** 单个视频的处理流水线与产物：任务、讲稿、AI 产物、课件、片段、导出、弹幕评论。 */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import type { HighlightSegment, QuizGrade, QuizQuestion, QuizStyle } from "../types";
 import type {

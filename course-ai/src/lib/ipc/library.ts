@@ -1,5 +1,5 @@
 /** 课程库：课程、视频与回收站。 */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type { CourseCover, CoverKind } from "../coverKind";
 import type { CropStatus } from "../blackBars";
 import type { SkipRange } from "../silenceSkip";

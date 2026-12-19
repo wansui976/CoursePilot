@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock }));
 
 import { ipc } from "./ipc";
+import { isAppError } from "./ipc/error";
 
 describe("ipc.assistant", () => {
   beforeEach(() => {
@@ -18,12 +19,13 @@ describe("ipc.assistant", () => {
   });
 
   it("rejects an immediate command failure once and removes the stream listener", async () => {
-    const error = new Error("assistant invoke failed");
-    invokeMock.mockRejectedValueOnce(error);
+    invokeMock.mockRejectedValueOnce({ kind: "config", message: "assistant invoke failed" });
 
-    await expect(
-      ipc.assistant.ask("问题", undefined, undefined, "request-1"),
-    ).rejects.toBe(error);
+    const error = await ipc.assistant
+      .ask("问题", undefined, undefined, "request-1")
+      .catch((reason: unknown) => reason);
+    expect(isAppError(error, "config")).toBe(true);
+    expect(String(error)).toBe("assistant invoke failed");
     await Promise.resolve();
 
     expect(unlistenMock).toHaveBeenCalledTimes(1);

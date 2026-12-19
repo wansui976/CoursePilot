@@ -23,7 +23,8 @@ enum AnalyzeEvent {
     /// 完成：入库知识点数。
     Done { count: usize },
     /// 失败或取消（后台任务里发生，命令已返回，只能靠事件通知前端）。
-    Error { message: String },
+    /// `kind` 同 `AppError::kind`：前端靠 `cancelled` 认出取消，不再匹配文案。
+    Error { kind: &'static str, message: String },
 }
 
 /// 概念抽取用的 provider + chat 模型：复用「摘要」任务(AiTask::Summary)的 Profile 路由，
@@ -92,6 +93,7 @@ pub async fn cmd_analyze_course_concepts(
                 let _ = app.emit(
                     &event_name,
                     AnalyzeEvent::Error {
+                        kind: error.kind(),
                         message: error.to_string(),
                     },
                 );

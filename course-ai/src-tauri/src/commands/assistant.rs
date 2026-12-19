@@ -912,7 +912,7 @@ pub async fn cmd_assistant_ask(
                 Err(error) => {
                     tracing::warn!(
                         request_id = %request_id,
-                        error_kind = assistant_error_kind(&error),
+                        error_kind = error.kind(),
                         elapsed_ms = started_at.elapsed().as_millis(),
                         "assistant run failed"
                     );
@@ -950,21 +950,6 @@ fn system_prompt(socratic: bool) -> String {
         format!("{ASSISTANT_SYSTEM}\n\n{catalog}{SOCRATIC_RULES}")
     } else {
         format!("{ASSISTANT_SYSTEM}\n\n{catalog}")
-    }
-}
-
-fn assistant_error_kind(error: &AppError) -> &'static str {
-    match error {
-        AppError::Database(_) => "database",
-        AppError::Migrate(_) => "migration",
-        AppError::Io(_) => "io",
-        AppError::Json(_) => "json",
-        AppError::Config(_) => "config",
-        AppError::NotFound(_) => "not_found",
-        AppError::Pipeline(_) => "pipeline",
-        AppError::Permanent(_) => "permanent",
-        AppError::Account { .. } => "account",
-        AppError::Other(_) => "other",
     }
 }
 
