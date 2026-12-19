@@ -3,6 +3,7 @@ import { CAPTION_SIZE_SCALE, useCaptionPrefs } from "@/stores/captionPrefs";
 import { CaptionText } from "./CaptionOverlay";
 import { fitCaptionFontSize, TRANSLATION_SCALE } from "./captionFit";
 
+/** 字幕放在画面下方时的那一条：和画面外的黑边同一种舞台底色，字号按条高自适应。 */
 export function CaptionStrip({ text, translation, bilingual, height }: {
   height: string;
   text: string;
@@ -35,16 +36,14 @@ export function CaptionStrip({ text, translation, bilingual, height }: {
     <div
       ref={box}
       data-caption-strip=""
-      className="flex w-full flex-none flex-col overflow-y-auto break-words px-3 text-center font-medium leading-snug text-white"
-      style={{
-        height,
-        background: background === "solid" ? "black" : background === "none" ? "var(--surface-stage)" : "#141414",
-      }}
+      data-bg={background}
+      className="ca-caption-strip flex w-full flex-none flex-col overflow-y-auto break-words px-3 text-center font-medium leading-snug"
+      style={{ height }}
     >
       <div className="my-auto">
         <div><CaptionText text={text} /></div>
         {bilingual && translation && (
-          <div data-caption-translation="" className="font-normal text-white/90" style={{ fontSize: `${TRANSLATION_SCALE}em` }}>
+          <div data-caption-translation="" className="ca-caption-strip-translation font-normal" style={{ fontSize: `${TRANSLATION_SCALE}em` }}>
             <CaptionText text={translation} />
           </div>
         )}

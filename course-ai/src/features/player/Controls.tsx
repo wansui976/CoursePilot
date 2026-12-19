@@ -797,15 +797,24 @@ export function Controls({
       </button>
       {english && (
         <>
+          {/* 说明（用助手的模型、会用额度）收进悬停提示，和「智能倍速」「去黑边」一样；
+              行里只在翻译时写进度，失败时下一行写原因。 */}
           <button type="button" role="menuitemcheckbox" aria-checked={english.enabled} tabIndex={-1}
+            title={t("videoPlayer.translateHint")}
             className={menuItemClass} onClick={english.toggle}>
             {t("videoPlayer.aiEnglish")}
+            {english.running && (
+              <span role="status" className="text-xs font-normal tabular-nums text-white/55">
+                {t("videoPlayer.translating", { progress: english.progress ?? "" }).trim()}
+              </span>
+            )}
             <SwitchMark on={english.enabled} />
           </button>
-          <p role="status" className="px-3 pb-1 text-xs leading-relaxed text-white/75">
-            {english.error || (english.running ? t("videoPlayer.translating", { progress: english.progress ?? "" })
-              : t(english.enabled ? "videoPlayer.translated" : "videoPlayer.translateHint"))}
-          </p>
+          {english.error && (
+            <p role="alert" className="px-3 pb-1 text-xs leading-relaxed text-[var(--stage-err)]">
+              {english.error}
+            </p>
+          )}
         </>
       )}
       {translationAvailable && (

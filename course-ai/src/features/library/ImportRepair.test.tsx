@@ -23,7 +23,7 @@ describe("导入助手", () => {
     const retry = vi.fn();
     render(<ImportRepair source="local" error="audio read failure" retry={retry} />);
     fireEvent.click(screen.getByRole("button", { name: "暂不" }));
-    expect(screen.queryByRole("button", { name: "AI 自动修复" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "AI 修复" })).toBeNull();
     expect(mocks.choose).not.toHaveBeenCalled();
     expect(retry).not.toHaveBeenCalled();
   });
@@ -33,7 +33,7 @@ describe("导入助手", () => {
     mocks.choose.mockResolvedValue("refresh");
     const error = "extract https://media.example/path?token=secret /private/Alice.mp4";
     render(<ImportRepair source="bilibili" error={error} retry={retry} />);
-    const button = screen.getByRole("button", { name: "AI 自动修复" });
+    const button = screen.getByRole("button", { name: "AI 修复" });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
@@ -48,7 +48,7 @@ describe("导入助手", () => {
     mocks.choose.mockReturnValue(new Promise<string>((done) => { resolve = done; }));
     const retry = vi.fn();
     const dialog = render(<ImportRepair source="local" error="copy failure" retry={retry} />);
-    fireEvent.click(screen.getByRole("button", { name: "AI 自动修复" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI 修复" }));
     dialog.unmount();
     await act(async () => resolve("retry"));
     expect(retry).not.toHaveBeenCalled();

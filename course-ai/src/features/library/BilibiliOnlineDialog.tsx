@@ -1,4 +1,4 @@
-import { ImportRepair, ImportErrorNote } from "./ImportRepair";
+import { ImportRepair } from "./ImportRepair";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -14,6 +14,11 @@ import { Select } from "@/ui/select";
 import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
+
+/** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
+function shortLinkCode(text: string) {
+  return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
+}
 
 const inputClass = "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]";
 
@@ -69,7 +74,7 @@ export function BilibiliOnlineDialog({
     setEditingIndex(null);
   }
 
-  const shortCode = link.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
+  // 分享文案里的 b23.tv 短链：保存时直接展开（后端只问 b23.tv、不跟随跳转、只收视频页），不用再点一次。
   const resolving = useMutation({
     mutationFn: (code: string) => ipc.onlineStudy.resolveShort(code),
     onSuccess: async (url) => {
@@ -89,6 +94,11 @@ export function BilibiliOnlineDialog({
     setFailedLink(undefined);
     setError(undefined);
     const share = bilibiliShare(input);
+    const shortCode = share ? undefined : shortLinkCode(input);
+    if (shortCode) {
+      if (!resolving.isPending) resolving.mutate(shortCode);
+      return;
+    }
     if (!share) {
       setError(t("bilibiliOnline.invalidLink"));
       setFailedLink(input);
@@ -198,7 +208,7 @@ export function BilibiliOnlineDialog({
       returnFocusTo={() => returnFocusRef.current}
     >
       {saved.isPending && <p role="status">{t("bilibiliOnline.loading")}</p>}
-      {saved.isError && <ImportErrorNote source="local" retry={() => saved.refetch()} error={saved.error} onRetry={() => void saved.refetch()} />}
+      {saved.isError && <ErrorNote error={saved.error} onRetry={() => void saved.refetch()} />}
       {saved.isSuccess && (
         <fieldset disabled={resolving.isPending} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div className="space-y-3">
@@ -339,9 +349,6 @@ export function BilibiliOnlineDialog({
         </fieldset>
       )}
       {(error || save.isError) && <ErrorNote className="mt-3" error={error ?? save.error} />}
-      {error && failedLink === link && shortCode && (
-        <ImportRepair source="bilibili" error={error} shortLink retry={() => resolving.mutate(shortCode)} />
-      )}
       {save.isError && !error && failedLink === link && (
         <ImportRepair source="local" error={save.error} retry={() => saveVideo()} />
       )}
