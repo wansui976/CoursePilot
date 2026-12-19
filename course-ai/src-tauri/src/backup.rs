@@ -17,6 +17,8 @@ const RESTORE_SNAPSHOT_LIMIT: usize = 3;
 const PENDING_RESTORE_DIR: &str = "backups/pending";
 const PENDING_RESTORE_FILE: &str = "restore.db";
 const PENDING_RESTORE_MANIFEST: &str = "restore.json";
+/// 上一次启动时应用恢复失败的原因。只要恢复任务还在，设置页就照实告诉用户，并让他取消。
+const PENDING_RESTORE_FAILURE: &str = "last-failure.txt";
 
 /// 只属于这台设备、不能跟着导出文件离开的设置键（前缀匹配）。
 ///
@@ -219,6 +221,8 @@ async fn stage_database_restore_locked(
         ));
     }
 
+    // 新的恢复任务：上一次失败的说明已经不相干了。
+    let _ = std::fs::remove_file(pending_dir.join(PENDING_RESTORE_FAILURE));
     let current_user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&db.pool)
         .await?;
@@ -484,7 +488,62 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
     if let Err(error) = std::fs::remove_file(&manifest_path) {
         tracing::warn!("remove completed restore manifest failed: {error}");
     }
+    let _ = std::fs::remove_file(pending_dir.join(PENDING_RESTORE_FAILURE));
     Ok(true)
+}
+
+/// 启动时应用恢复失败：把原因记下来。恢复任务原样保留（下次启动还会再试），
+/// 但用户打开设置页就能看到为什么没恢复成，并可以取消这次恢复。
+pub fn record_restore_failure(app_data_dir: &Path, error: &AppError) {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    if !pending_dir.join(PENDING_RESTORE_MANIFEST).is_file() {
+        return;
+    }
+    if let Err(write_error) =
+        std::fs::write(pending_dir.join(PENDING_RESTORE_FAILURE), error.to_string())
+    {
+        tracing::warn!("record restore failure failed: {write_error}");
+    }
+}
+
+/// 还在等待中的恢复任务。`last_error` 是上一次启动时没恢复成的原因；
+/// 还没重启过（刚安排好）时为 None。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingRestoreStatus {
+    pub last_error: Option<String>,
+}
+
+/// 有没有一份恢复任务在等重启。没有返回 None。
+pub fn pending_restore_status(app_data_dir: &Path) -> Option<PendingRestoreStatus> {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    if !pending_dir.join(PENDING_RESTORE_MANIFEST).is_file() {
+        return None;
+    }
+    let last_error = std::fs::read_to_string(pending_dir.join(PENDING_RESTORE_FAILURE))
+        .ok()
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    Some(PendingRestoreStatus { last_error })
+}
+
+/// 取消等待中的恢复任务：删掉任务记录、待恢复文件和失败说明，当前数据库不动。
+/// 恢复前的安全快照留着（在 backups/restore 里，按数量自动清理）。
+pub fn cancel_pending_restore(app_data_dir: &Path) -> AppResult<()> {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    // 先删任务记录：中途出错时，剩下的待恢复文件没有记录就不会被应用。
+    for name in [
+        PENDING_RESTORE_MANIFEST,
+        PENDING_RESTORE_FILE,
+        PENDING_RESTORE_FAILURE,
+    ] {
+        match std::fs::remove_file(pending_dir.join(name)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
 }
 
 /// 以读写方式打开一个独立的数据库文件（导出副本 / 待恢复文件）。
@@ -1511,6 +1570,58 @@ mod tests {
             .join(PENDING_RESTORE_DIR)
             .join(PENDING_RESTORE_MANIFEST)
             .is_file());
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_keeps_failing_is_reported_and_can_be_canceled() {
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_marker(&live_path, "current").await;
+        let source_path = dir.path().join("selected-backup.db");
+        let source = database_with_marker(&source_path, "restored").await;
+        source.pool.close().await;
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        assert_eq!(
+            pending_restore_status(dir.path()),
+            Some(PendingRestoreStatus { last_error: None })
+        );
+
+        std::fs::write(
+            dir.path()
+                .join(PENDING_RESTORE_DIR)
+                .join(PENDING_RESTORE_FILE),
+            b"not sqlite",
+        )
+        .unwrap();
+        live.pool.close().await;
+        let error = apply_pending_restore(dir.path(), &live_path)
+            .await
+            .unwrap_err();
+        record_restore_failure(dir.path(), &error);
+        let status = pending_restore_status(dir.path()).unwrap();
+        assert_eq!(status.last_error, Some(error.to_string()));
+
+        // 任务还在时不能再安排新的恢复；取消之后就可以了，当前数据库一直没动。
+        let live = Db::connect_and_migrate(&live_path).await.unwrap();
+        assert!(stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .is_err());
+        cancel_pending_restore(dir.path()).unwrap();
+        assert_eq!(pending_restore_status(dir.path()), None);
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        assert_eq!(
+            pending_restore_status(dir.path()),
+            Some(PendingRestoreStatus { last_error: None })
+        );
+        live.pool.close().await;
+        assert_eq!(
+            read_setting(&live_path, "restore-marker").await,
+            Some("current".into())
+        );
     }
 
     /// 每一类本机凭证各放一条，值都是能在文件字节里搜出来的独特字符串。

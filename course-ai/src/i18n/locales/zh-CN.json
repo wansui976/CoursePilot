@@ -459,7 +459,11 @@
       "failed": "恢复失败：{{error}}",
       "restarting": "备份已通过校验，正在重启 CoursePilot 完成恢复…",
       "restartRequired": "备份已通过校验，请完全退出并重新打开 CoursePilot 完成恢复。",
-      "ready": "备份已通过校验并安排恢复。"
+      "ready": "备份已通过校验并安排恢复。",
+      "lastFailed": "上次打开时没能恢复备份，当前用的还是原来的数据：{{error}}。不处理的话每次打开都会再试一次。",
+      "cancelPending": "取消这次恢复",
+      "pendingCanceled": "已取消这次恢复，当前数据没有变化。可以重新选一份备份。",
+      "cancelFailed": "取消恢复失败：{{error}}"
     }
   },
   "slides": {

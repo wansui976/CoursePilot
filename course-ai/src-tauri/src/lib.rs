@@ -45,7 +45,10 @@ use crate::commands::assistant_repair::cmd_assistant_import_repair;
 use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
-use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::backup::{
+    cmd_backup_database, cmd_cancel_pending_restore, cmd_pending_restore_status,
+    cmd_restore_database,
+};
 use crate::commands::bilibili_login::{cmd_bilibili_qr_poll, cmd_bilibili_qr_start};
 use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
 use crate::commands::calendar_export::{cmd_review_forecast, cmd_save_calendar_file};
@@ -325,7 +328,9 @@ pub fn run() {
                     Err(error) => {
                         // The restore implementation leaves the current database untouched on
                         // every pre-replacement failure, so startup can safely continue here.
-                        tracing::error!("apply pending database restore failed: {error}")
+                        tracing::error!("apply pending database restore failed: {error}");
+                        // 记下原因：设置页据此告诉用户没恢复成、为什么，并可以取消这次恢复。
+                        crate::backup::record_restore_failure(&data_dir, &error);
                     }
                 }
                 let database_existed = db_path.is_file();
@@ -650,6 +655,8 @@ pub fn run() {
             cmd_check_subscription,
             cmd_backup_database,
             cmd_restore_database,
+            cmd_pending_restore_status,
+            cmd_cancel_pending_restore,
             cmd_rag_query,
             cmd_rag_query_stream,
             cmd_assistant_ask,

@@ -1,6 +1,6 @@
 use crate::backup::{
-    create_export_database_backup, create_shareable_database_backup, stage_database_restore,
-    RestoreOutcome,
+    cancel_pending_restore, create_export_database_backup, create_shareable_database_backup,
+    pending_restore_status, stage_database_restore, PendingRestoreStatus, RestoreOutcome,
 };
 use crate::commands::courses::AppState;
 use crate::error::{AppError, AppResult};
@@ -92,4 +92,26 @@ pub async fn cmd_restore_database(
     }
 
     Ok(outcome)
+}
+
+/// 有没有一份恢复任务在等重启，以及上一次启动时为什么没恢复成。
+#[tauri::command]
+pub async fn cmd_pending_restore_status(
+    app: tauri::AppHandle,
+) -> AppResult<Option<PendingRestoreStatus>> {
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| AppError::Config(format!("app_data_dir: {error}")))?;
+    Ok(pending_restore_status(&app_data_dir))
+}
+
+/// 取消等待中的恢复任务（当前数据库不动）。恢复一直失败时，用户靠它脱身、重新选备份。
+#[tauri::command]
+pub async fn cmd_cancel_pending_restore(app: tauri::AppHandle) -> AppResult<()> {
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| AppError::Config(format!("app_data_dir: {error}")))?;
+    cancel_pending_restore(&app_data_dir)
 }

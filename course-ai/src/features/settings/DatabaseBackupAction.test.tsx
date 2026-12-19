@@ -10,11 +10,20 @@ const mocks = vi.hoisted(() => ({
   restore: vi.fn(),
   share: vi.fn(),
   pickPersisted: vi.fn(),
+  pendingStatus: vi.fn(),
+  cancelPending: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: mocks.save }));
 vi.mock("@/lib/ipc", () => ({
-  ipc: { backup: { create: mocks.create, restore: mocks.restore } },
+  ipc: {
+    backup: {
+      create: mocks.create,
+      restore: mocks.restore,
+      pendingStatus: mocks.pendingStatus,
+      cancelPending: mocks.cancelPending,
+    },
+  },
 }));
 vi.mock("@/lib/mobileFiles", () => ({
   shareFile: mocks.share,
@@ -30,6 +39,10 @@ describe("DatabaseBackupAction", () => {
     mocks.restore.mockReset();
     mocks.share.mockReset();
     mocks.pickPersisted.mockReset();
+    mocks.pendingStatus.mockReset();
+    mocks.cancelPending.mockReset();
+    mocks.pendingStatus.mockResolvedValue(null);
+    mocks.cancelPending.mockResolvedValue(undefined);
     mocks.save.mockResolvedValue("/Users/test/Documents/CoursePilot-backup.db");
     mocks.create.mockResolvedValue("/Users/test/Documents/CoursePilot-backup.db");
     mocks.restore.mockResolvedValue({
@@ -42,6 +55,27 @@ describe("DatabaseBackupAction", () => {
       path: "/Users/test/Documents/CoursePilot-backup.db",
       durationMs: null,
     });
+  });
+
+  it("says why the last restore failed and lets the user cancel it", async () => {
+    mocks.pendingStatus.mockResolvedValue({ lastError: "恢复任务缺少待恢复数据库文件" });
+    render(<DatabaseBackupAction />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("恢复任务缺少待恢复数据库文件");
+    fireEvent.click(screen.getByRole("button", { name: "取消这次恢复" }));
+
+    await waitFor(() => expect(mocks.cancelPending).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("status")).toHaveTextContent("已取消这次恢复");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing extra while a freshly scheduled restore waits for a restart", async () => {
+    mocks.pendingStatus.mockResolvedValue({ lastError: null });
+    render(<DatabaseBackupAction />);
+
+    await waitFor(() => expect(mocks.pendingStatus).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "取消这次恢复" })).not.toBeInTheDocument();
   });
 
   it("lets desktop users choose an external file and reports success", async () => {

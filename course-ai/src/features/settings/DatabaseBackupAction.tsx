@@ -1,5 +1,5 @@
 import { Modal } from "@/ui/dialog";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Download, RotateCcw, Share2 } from "lucide-react";
@@ -44,6 +44,40 @@ export function DatabaseBackupAction() {
   const [status, setStatus] = useState<
     { kind: "success" | "error"; text: string } | undefined
   >();
+
+  // 上一次启动时没恢复成的恢复任务：照实说原因，并让用户取消，不然它每次启动都重试、
+  // 也挡着再选一份备份（后端会说「已有一份恢复任务等待重启」）。
+  const [failedRestore, setFailedRestore] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve()
+      .then(() => ipc.backup.pendingStatus())
+      .then((pending) => {
+        if (alive) setFailedRestore(pending?.lastError ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function cancelFailedRestore() {
+    if (busy) return;
+    setBusy("restore");
+    try {
+      await ipc.backup.cancelPending();
+      setFailedRestore(null);
+      setStatus({ kind: "success", text: t("backup.restore.pendingCanceled") });
+    } catch (error) {
+      setStatus({
+        kind: "error",
+        text: t("backup.restore.cancelFailed", { error: humanizeError(error) }),
+      });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   function closeRestoreConfirmation() {
     setPendingRestore(undefined);
@@ -154,6 +188,22 @@ export function DatabaseBackupAction() {
           {busy === "restore" ? t("backup.restore.busy") : t("backup.restore.button")}
         </Button>
       </div>
+      {failedRestore && (
+        <div
+          role="alert"
+          className="flex w-full flex-col gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] sm:items-end"
+        >
+          <p>{t("backup.restore.lastFailed", { error: failedRestore })}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy !== null}
+            onClick={() => void cancelFailedRestore()}
+          >
+            {t("backup.restore.cancelPending")}
+          </Button>
+        </div>
+      )}
       <Modal
         open={pendingRestore != null}
         onOpenChange={(open) => {
