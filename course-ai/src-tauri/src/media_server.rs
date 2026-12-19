@@ -242,9 +242,38 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
         }
     };
     let total = file.metadata().await?.len();
+    if total == 0 {
+        // 空文件没有字节可给：以前按 [0,0] 算，头里写 Content-Length: 1 却一个字节都不发，
+        // 播放器一直等那一个字节。
+        let header = format!(
+            "HTTP/1.1 200 OK\r\n\
+             Content-Type: {ct}\r\n\
+             Content-Length: 0\r\n\
+             Cache-Control: no-store\r\n\
+             Access-Control-Allow-Origin: *\r\n\
+             Connection: close\r\n\r\n",
+            ct = content_type(path),
+        );
+        stream.write_all(header.as_bytes()).await?;
+        let _ = stream.flush().await;
+        return Ok(());
+    }
+    if range_start(range_header).is_some_and(|start| start >= total) {
+        // 起点超出文件末尾：按 HTTP 规定回 416，而不是悄悄改成最后一个字节。
+        let header = format!(
+            "HTTP/1.1 416 Range Not Satisfiable\r\n\
+             Content-Range: bytes */{total}\r\n\
+             Content-Length: 0\r\n\
+             Access-Control-Allow-Origin: *\r\n\
+             Connection: close\r\n\r\n"
+        );
+        stream.write_all(header.as_bytes()).await?;
+        let _ = stream.flush().await;
+        return Ok(());
+    }
     let (start, end) = parse_range(range_header, total);
     let len = end + 1 - start;
-    let partial = range_header.is_some();
+    let partial = range_header.is_some_and(|h| h.trim().starts_with("bytes="));
     let status = if partial {
         "206 Partial Content"
     } else {
@@ -419,11 +448,18 @@ async fn proxy<S: AsyncWrite + Unpin>(
 }
 
 fn strip_prefix_ci<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    if line.len() >= prefix.len() && line[..prefix.len()].eq_ignore_ascii_case(prefix) {
-        Some(&line[prefix.len()..])
-    } else {
-        None
-    }
+    // 用 get 而不是直接切：请求头里可以有任意字节（lossy 解码后是多字节字符），
+    // 正好跨在切点上时直接切会 panic，这条连接还没验过口令就崩了。
+    line.get(..prefix.len())
+        .filter(|head| head.eq_ignore_ascii_case(prefix))
+        .map(|_| &line[prefix.len()..])
+}
+
+/// `bytes=N-…` 里明确写出的起点；后缀形式、写错的都返回 None。
+fn range_start(header: Option<&str>) -> Option<u64> {
+    let spec = header?.trim().strip_prefix("bytes=")?;
+    let (start, _) = spec.split(',').next()?.split_once('-')?;
+    start.trim().parse().ok()
 }
 
 /// 解析 `bytes=start-end` / `bytes=start-` / `bytes=-suffix`，返回闭区间，钳到 [0,total-1]。
@@ -496,6 +532,59 @@ mod tests {
     #[test]
     fn suffix_range_returns_tail() {
         assert_eq!(parse_range(Some("bytes=-200"), 1000), (800, 999));
+    }
+
+    #[test]
+    fn header_prefixes_never_split_a_multibyte_character() {
+        // 「中」占三个字节（第 5–7 个），"range:" 的切点第 6 个字节正好在它中间。
+        assert_eq!(strip_prefix_ci("rang中: bytes=0-", "range:"), None);
+        assert_eq!(strip_prefix_ci("中文", "range:"), None);
+        assert_eq!(
+            strip_prefix_ci("Range: bytes=0-", "range:"),
+            Some(" bytes=0-")
+        );
+        assert_eq!(strip_prefix_ci("ho", "host:"), None);
+    }
+
+    #[test]
+    fn explicit_range_start_is_read_only_when_written() {
+        assert_eq!(range_start(Some("bytes=100-")), Some(100));
+        assert_eq!(range_start(Some("bytes=5-9,20-30")), Some(5));
+        assert_eq!(range_start(Some("bytes=-200")), None);
+        assert_eq!(range_start(Some("items=1-2")), None);
+        assert_eq!(range_start(None), None);
+    }
+
+    #[tokio::test]
+    async fn empty_files_and_ranges_past_the_end_get_honest_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty.mp4");
+        std::fs::write(&empty, b"").unwrap();
+        let mut out = Vec::new();
+        serve_file(&mut out, &empty, "GET", Some("bytes=0-"))
+            .await
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
+        assert!(text.contains("Content-Length: 0\r\n"), "{text}");
+
+        let small = dir.path().join("small.mp4");
+        std::fs::write(&small, b"0123456789").unwrap();
+        let mut out = Vec::new();
+        serve_file(&mut out, &small, "GET", Some("bytes=10-"))
+            .await
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("HTTP/1.1 416"), "{text}");
+        assert!(text.contains("Content-Range: bytes */10\r\n"), "{text}");
+
+        let mut out = Vec::new();
+        serve_file(&mut out, &small, "GET", Some("bytes=8-"))
+            .await
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("HTTP/1.1 206"), "{text}");
+        assert!(text.ends_with("\r\n\r\n89"), "{text}");
     }
 
     #[test]
