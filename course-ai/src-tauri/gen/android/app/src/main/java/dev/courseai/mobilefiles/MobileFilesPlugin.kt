@@ -71,6 +71,13 @@ class ExportLumaFramesArgs {
 }
 
 @InvokeArg
+class ExportLumaPlaneArgs {
+  lateinit var sourcePath: String
+  var atMs: Long = 0
+  var maxWidth: Long = 320
+}
+
+@InvokeArg
 class RecognizeImageTextArgs {
   lateinit var imagePath: String
 }
@@ -313,6 +320,34 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
       }
     } catch (error: Exception) {
       invoke.reject(error.message ?: "Failed to export luma frames", error)
+    }
+  }
+
+  // 黑边探测用：取一帧小亮度图。Android 没有 ffmpeg cropdetect，量黑边的算法在 Rust 里。
+  @Command
+  fun exportLumaPlane(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ExportLumaPlaneArgs::class.java)
+      runOnIoThread(invoke, "Failed to export luma plane") {
+        val retriever = MediaMetadataRetriever()
+        try {
+          setRetrieverDataSource(retriever, args.sourcePath)
+          val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+          val atMs = if (durationMs > 0L) args.atMs.coerceIn(0L, durationMs) else args.atMs.coerceAtLeast(0L)
+          val plane = readLumaPlane(retriever, atMs, args.maxWidth.coerceIn(64L, 640L).toInt())
+          JSObject().apply {
+            put("width", plane.width)
+            put("height", plane.height)
+            put("durationMs", durationMs)
+            put("luma", Base64.encodeToString(plane.luma, Base64.NO_WRAP))
+          }
+        } finally {
+          runCatching { retriever.release() }
+        }
+      }
+    } catch (error: Exception) {
+      invoke.reject(error.message ?: "Failed to export luma plane", error)
     }
   }
 

@@ -1145,6 +1145,14 @@ pub async fn cmd_ensure_crop(
             detecting: false,
         });
     }
+    // iOS 上没有 ffmpeg，也还没有原生探测：照实说「没在测」，不然前端每 2 秒问一次、
+    // 后端每次都起一个马上失败的任务，一直循环到离开视频。
+    if cfg!(target_os = "ios") {
+        return Ok(CropStatus {
+            insets: None,
+            detecting: false,
+        });
+    }
     // 没测过：后台起任务（内部按视频去重、可取消），先告诉前端「在测」。
     crate::pipeline::spawn_crop_detection(app, video_id);
     Ok(CropStatus {
