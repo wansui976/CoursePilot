@@ -121,12 +121,16 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
     el.addEventListener("pointerdown", pointerDown, { passive: true });
     el.addEventListener("keydown", mark);
     window.addEventListener("pointerup", pointerUp, { passive: true });
+    // 触屏上手指滑动列表时，浏览器接管滚动、只发 pointercancel 不发 pointerup：不一起收的话
+    // 「按住」一直为真，之后自动居中自己引起的滚动也被当成手滚，跟随播放就断断续续。
+    window.addEventListener("pointercancel", pointerUp, { passive: true });
     return () => {
       el.removeEventListener("wheel", mark);
       el.removeEventListener("touchmove", mark);
       el.removeEventListener("pointerdown", pointerDown);
       el.removeEventListener("keydown", mark);
       window.removeEventListener("pointerup", pointerUp);
+      window.removeEventListener("pointercancel", pointerUp);
     };
   }, [collapsed, hasChapters]);
 
