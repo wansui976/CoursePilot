@@ -99,6 +99,8 @@ export function ProcessingQueueView({
       // 排在第二位及以后才给「优先处理」：队首的不用再挪。
       canPrioritize: (queuedAt ?? 0) > 1,
       note: video.subtitle_missing ? t("home.queueSubtitleMissing") : null,
+      failure: active?.status === "failed"
+        ? { stage: active.stage, error: active.message } : undefined,
       failed: active?.status === "failed",
       canCancel: active?.status === "running" || active?.status === "pending",
       jobLoadError,
@@ -116,6 +118,7 @@ export function ProcessingQueueView({
         onCancelDownload={(id) => {
           void ipc.downloads.cancel(id).catch(() => {});
         }}
+        onRepairDownload={(id) => ipc.downloads.retry(id)}
         onRetryDownload={(id) => {
           void ipc.downloads.retry(id).catch(() => {});
         }}

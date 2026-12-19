@@ -1,3 +1,4 @@
+import { ImportRepair, ImportErrorNote } from "./ImportRepair";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -40,6 +41,7 @@ export function BilibiliOnlineDialog({
   /** 移除带笔记的视频要再点一次确认，免得一下把笔记全丢了。 */
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string>();
+  const [failedLink, setFailedLink] = useState<string>();
   const saved = useQuery({
     queryKey,
     queryFn: () => ipc.onlineStudy.list(courseId),
@@ -67,12 +69,29 @@ export function BilibiliOnlineDialog({
     setEditingIndex(null);
   }
 
-  async function saveVideo(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const shortCode = link.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
+  const resolving = useMutation({
+    mutationFn: (code: string) => ipc.onlineStudy.resolveShort(code),
+    onSuccess: async (url) => {
+      if (!url || !bilibiliShare(url)) {
+        setError(t("bilibiliOnline.invalidLink"));
+        return;
+      }
+      const resolved = (link.trim().match(/^【[^】\r\n]+】/)?.[0] ?? "") + url;
+      setLink(resolved);
+      await saveVideo(undefined, resolved);
+    },
+    onError: () => setError(t("bilibiliOnline.invalidLink")),
+  });
+
+  async function saveVideo(event?: FormEvent<HTMLFormElement>, input = link) {
+    event?.preventDefault();
+    setFailedLink(undefined);
     setError(undefined);
-    const share = bilibiliShare(link);
+    const share = bilibiliShare(input);
     if (!share) {
       setError(t("bilibiliOnline.invalidLink"));
+      setFailedLink(input);
       return;
     }
     const { url, startMs } = share;
@@ -91,6 +110,7 @@ export function BilibiliOnlineDialog({
         );
         if (stored) id = stored.id;
       } catch {
+        setFailedLink(input);
         return;
       }
     }
@@ -101,6 +121,7 @@ export function BilibiliOnlineDialog({
   }
 
   async function saveNote(event: FormEvent<HTMLFormElement>) {
+    setFailedLink(undefined);
     event.preventDefault();
     if (!video || !note.trim()) return;
     setError(undefined);
@@ -126,6 +147,7 @@ export function BilibiliOnlineDialog({
   }
 
   async function removeNote(index: number) {
+    setFailedLink(undefined);
     if (!video) return;
     setError(undefined);
     const notes = video.notes.filter((_, i) => i !== index);
@@ -138,6 +160,7 @@ export function BilibiliOnlineDialog({
   }
 
   async function removeVideo() {
+    setFailedLink(undefined);
     if (!video) return;
     if (video.notes.length > 0 && !confirmRemove) {
       setConfirmRemove(true);
@@ -167,7 +190,7 @@ export function BilibiliOnlineDialog({
   return (
     <Modal
       open
-      locked={save.isPending}
+      locked={save.isPending || resolving.isPending}
       size="xl"
       title={t("bilibiliOnline.title")}
       description={t("bilibiliOnline.hint")}
@@ -175,9 +198,9 @@ export function BilibiliOnlineDialog({
       returnFocusTo={() => returnFocusRef.current}
     >
       {saved.isPending && <p role="status">{t("bilibiliOnline.loading")}</p>}
-      {saved.isError && <ErrorNote error={saved.error} onRetry={() => void saved.refetch()} />}
+      {saved.isError && <ImportErrorNote source="local" retry={() => saved.refetch()} error={saved.error} onRetry={() => void saved.refetch()} />}
       {saved.isSuccess && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <fieldset disabled={resolving.isPending} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div className="space-y-3">
             <form onSubmit={saveVideo} className="space-y-2">
               <label className="block text-sm">
@@ -313,11 +336,17 @@ export function BilibiliOnlineDialog({
               </ul>
             </div>
           )}
-        </div>
+        </fieldset>
       )}
       {(error || save.isError) && <ErrorNote className="mt-3" error={error ?? save.error} />}
+      {error && failedLink === link && shortCode && (
+        <ImportRepair source="bilibili" error={error} shortLink retry={() => resolving.mutate(shortCode)} />
+      )}
+      {save.isError && !error && failedLink === link && (
+        <ImportRepair source="local" error={save.error} retry={() => saveVideo()} />
+      )}
       <div className="mt-4 flex justify-end">
-        <Button size="sm" variant="outline" disabled={save.isPending} onClick={onClose}>{t("bilibiliOnline.close")}</Button>
+        <Button size="sm" variant="outline" disabled={save.isPending || resolving.isPending} onClick={onClose}>{t("bilibiliOnline.close")}</Button>
       </div>
     </Modal>
   );

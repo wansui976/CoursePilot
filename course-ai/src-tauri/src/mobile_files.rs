@@ -78,6 +78,8 @@ struct ExportLumaFramesRequest {
     sample_width: i64,
     sample_height: i64,
     interval_ms: i64,
+    #[cfg(target_os = "android")]
+    start_ms: i64,
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -86,6 +88,8 @@ struct ExportLumaFramesRequest {
 pub struct MobileLumaFrames {
     pub interval_ms: i64,
     pub frames: Vec<String>,
+    #[serde(default)]
+    pub duration_ms: i64,
 }
 
 #[cfg(target_os = "android")]
@@ -168,6 +172,25 @@ struct ReturnCableFileResponse {
     path: String,
 }
 
+/// 原生操作可能持续几分钟。把等待放进阻塞线程池，取消任务时仍由该线程接收
+/// Tauri 的回调，避免丢弃接收端后原生回调向已关闭的通道发送结果。
+#[cfg(any(target_os = "android", target_os = "ios"))]
+async fn media_call<T: serde::de::DeserializeOwned + Send + 'static, R: Runtime>(
+    app: &AppHandle<R>,
+    command: &'static str,
+    payload: impl Serialize + Send + 'static,
+) -> Result<T, String> {
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        app.state::<MobileFiles<R>>()
+            .0
+            .run_mobile_plugin::<T>(command, payload)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// 原生截帧落地一张 JPEG，替代桌面端 ffmpeg（Android: MediaMetadataRetriever；
 /// iOS: AVAssetImageGenerator）。用初始化时存下的全局 AppHandle，因调用点
 /// （slides 流水线 capture_jpeg_at）没有 State/AppHandle。
@@ -180,18 +203,16 @@ pub async fn export_frame_jpeg(
     let app = APP_HANDLE
         .get()
         .ok_or_else(|| "mobile-files app handle not initialized".to_string())?;
-    let mobile_files = app.state::<MobileFiles<tauri::Wry>>();
-    let response = mobile_files
-        .0
-        .run_mobile_plugin::<ExportFrameJpegResponse>(
-            "exportFrameJpeg",
-            ExportFrameJpegRequest {
-                source_path,
-                at_ms,
-                out_path,
-            },
-        )
-        .map_err(|error| error.to_string())?;
+    let response = media_call::<ExportFrameJpegResponse, _>(
+        app,
+        "exportFrameJpeg",
+        ExportFrameJpegRequest {
+            source_path,
+            at_ms,
+            out_path,
+        },
+    )
+    .await?;
     Ok(response.path)
 }
 
@@ -202,23 +223,26 @@ pub async fn export_luma_frames(
     sample_width: i64,
     sample_height: i64,
     interval_ms: i64,
+    start_ms: i64,
 ) -> Result<MobileLumaFrames, String> {
     let app = APP_HANDLE
         .get()
         .ok_or_else(|| "mobile-files app handle not initialized".to_string())?;
-    let mobile_files = app.state::<MobileFiles<tauri::Wry>>();
-    mobile_files
-        .0
-        .run_mobile_plugin::<MobileLumaFrames>(
-            "exportLumaFrames",
-            ExportLumaFramesRequest {
-                source_path,
-                sample_width,
-                sample_height,
-                interval_ms,
-            },
-        )
-        .map_err(|error| error.to_string())
+    #[cfg(target_os = "ios")]
+    let _ = start_ms;
+    media_call::<MobileLumaFrames, _>(
+        app,
+        "exportLumaFrames",
+        ExportLumaFramesRequest {
+            source_path,
+            sample_width,
+            sample_height,
+            interval_ms,
+            #[cfg(target_os = "android")]
+            start_ms,
+        },
+    )
+    .await
 }
 
 /// Android bundled ML Kit：识别一张已经落地的课件图，全程不上传网络。
@@ -227,14 +251,12 @@ pub async fn recognize_image_text(image_path: String) -> Result<String, String> 
     let app = APP_HANDLE
         .get()
         .ok_or_else(|| "mobile-files app handle not initialized".to_string())?;
-    let mobile_files = app.state::<MobileFiles<tauri::Wry>>();
-    let response = mobile_files
-        .0
-        .run_mobile_plugin::<RecognizeImageTextResponse>(
-            "recognizeImageText",
-            RecognizeImageTextRequest { image_path },
-        )
-        .map_err(|error| error.to_string())?;
+    let response = media_call::<RecognizeImageTextResponse, _>(
+        app,
+        "recognizeImageText",
+        RecognizeImageTextRequest { image_path },
+    )
+    .await?;
     Ok(response.text)
 }
 
@@ -245,18 +267,16 @@ pub async fn export_audio_for_asr<R: Runtime>(
     out_dir: String,
     preferred_format: String,
 ) -> Result<MobileAudioExport, String> {
-    let mobile_files = app.state::<MobileFiles<R>>();
-    mobile_files
-        .0
-        .run_mobile_plugin::<MobileAudioExport>(
-            "exportAudioForAsr",
-            ExportAudioForAsrRequest {
-                source_path,
-                out_dir,
-                preferred_format,
-            },
-        )
-        .map_err(|error| error.to_string())
+    media_call::<MobileAudioExport, _>(
+        &app,
+        "exportAudioForAsr",
+        ExportAudioForAsrRequest {
+            source_path,
+            out_dir,
+            preferred_format,
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -345,18 +365,16 @@ async fn persist_picked_file<R: Runtime>(
 ) -> Result<String, String> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let mobile_files = app.state::<MobileFiles<R>>();
-        let response = mobile_files
-            .0
-            .run_mobile_plugin::<PersistPickedFileResponse>(
-                "persistPickedFile",
-                PersistPickedFileRequest {
-                    source_uri,
-                    category,
-                    fallback_name,
-                },
-            )
-            .map_err(|error| error.to_string())?;
+        let response = media_call::<PersistPickedFileResponse, _>(
+            &app,
+            "persistPickedFile",
+            PersistPickedFileRequest {
+                source_uri,
+                category,
+                fallback_name,
+            },
+        )
+        .await?;
         Ok(response.path)
     }
 
@@ -453,17 +471,15 @@ pub async fn take_cable_file<R: Runtime>(
 ) -> Result<Option<serde_json::Value>, String> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let mobile_files = app.state::<MobileFiles<R>>();
-        let response = mobile_files
-            .0
-            .run_mobile_plugin::<PickAndPersistFileResponse>(
-                "takeCableFile",
-                TakeCableFileRequest {
-                    source_path,
-                    category,
-                },
-            )
-            .map_err(|error| error.to_string())?;
+        let response = media_call::<PickAndPersistFileResponse, _>(
+            &app,
+            "takeCableFile",
+            TakeCableFileRequest {
+                source_path,
+                category,
+            },
+        )
+        .await?;
         Ok(response.path.map(|path| {
             serde_json::json!({
                 "path": path,

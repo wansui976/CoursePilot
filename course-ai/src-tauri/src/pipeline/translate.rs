@@ -342,13 +342,29 @@ pub struct TranslateOutcome {
     pub terms_added: usize,
 }
 
+// 播放时先交付当前句和紧邻的几句，再向后翻译，最后补齐前面。切分处不跨片拼接上下文。
+fn translation_batches<T>(todo: &[T], start: Option<usize>) -> impl Iterator<Item = &[T]> {
+    let (before, after) = todo.split_at(start.unwrap_or(0).min(todo.len()));
+    let first = if start.is_some() {
+        after.len().min(4)
+    } else {
+        0
+    };
+    after[..first]
+        .chunks(BATCH)
+        .chain(after[first..].chunks(BATCH))
+        .chain(before.chunks(BATCH))
+}
+
 /// 翻译整段讲稿。已有、且原文没变的译文跳过（断点续跑 / 只补改过的句子），但仍按术语表检查。
+#[allow(clippy::too_many_arguments)]
 pub async fn translate_video(
     db: &Db,
     provider: &Provider,
     model: &str,
     video_id: &str,
     lang: &str,
+    caption_start_ms: Option<i64>,
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(TranslatePhase, usize, usize) + Send),
 ) -> AppResult<TranslateOutcome> {
@@ -372,7 +388,9 @@ pub async fn translate_video(
     // 原文没变的现有译文。
     let mut current: HashMap<i64, String> = done
         .into_iter()
-        .filter(|(idx, source, _)| source_of.get(idx) == Some(&source.as_str()))
+        .filter(|(idx, source, text)| {
+            !text.trim().is_empty() && source_of.get(idx) == Some(&source.as_str())
+        })
         .map(|(idx, _, text)| (idx, text))
         .collect();
     let mut outcome = TranslateOutcome::default();
@@ -380,7 +398,8 @@ pub async fn translate_video(
     // 1. 术语表：这一讲还没挑过就挑一次。
     let course_id = glossary::course_of_video(db, video_id).await?;
     let mut terms = glossary::load(db, &course_id, lang).await?;
-    if !terms.extracted.iter().any(|v| v == video_id) {
+    // 播放器直接复用课程术语表，不为首屏字幕另发一轮全文术语提取请求。
+    if caption_start_ms.is_none() && !terms.extracted.iter().any(|v| v == video_id) {
         check_cancel(cancel)?;
         let lines: Vec<&str> = segments
             .iter()
@@ -419,7 +438,9 @@ pub async fn translate_video(
     let total = todo.len();
     let mut fresh: HashSet<i64> = HashSet::new();
     on_progress(TranslatePhase::Translate, 0, total);
-    for batch in todo.chunks(BATCH) {
+    let start =
+        caption_start_ms.map(|ms| todo.iter().position(|(_, s)| s.end_ms > ms).unwrap_or(0));
+    for batch in translation_batches(&todo, start) {
         check_cancel(cancel)?;
         let lines: Vec<&str> = batch.iter().map(|(_, s)| s.text.as_str()).collect();
         let mut batch_terms: Vec<&GlossaryTerm> = Vec::new();
@@ -478,6 +499,9 @@ pub async fn translate_video(
     let flagged: Vec<Flagged> = segments
         .iter()
         .filter_map(|s| {
+            if caption_start_ms.is_some() && !fresh.contains(&s.segment_idx) {
+                return None;
+            }
             let translation = current.get(&s.segment_idx)?;
             let problems = check_line(
                 lang,
@@ -559,6 +583,21 @@ mod tests {
             usage: None,
             truncated: false,
         }
+    }
+
+    #[test]
+    fn player_prioritizes_now_without_skipping_or_repeating_segments() {
+        let items: Vec<_> = (0..100).collect();
+        let batches: Vec<_> = translation_batches(&items, Some(51)).collect();
+        assert_eq!(batches[0], &[51, 52, 53, 54]);
+        assert_eq!(batches[1][0], 55);
+        let mut all: Vec<_> = batches.into_iter().flatten().copied().collect();
+        all.sort_unstable();
+        assert_eq!(all, items);
+        assert_eq!(
+            translation_batches(&items, None).next().unwrap().len(),
+            BATCH
+        );
     }
 
     #[test]
@@ -758,6 +797,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn player_starts_at_playhead_and_uses_cached_english_on_replay() {
+        let (db, vid) = seeded_with(&["早上好", "中午好", "晚上好"]).await;
+        let provider = Provider::Scripted {
+            steps: std::sync::Mutex::new(vec![reply("1. Noon\n2. Evening"), reply("1. Morning")]),
+        };
+        for count in [3, 0] {
+            let outcome = translate_video(
+                &db,
+                &provider,
+                "m",
+                &vid,
+                "en",
+                Some(1050),
+                &AtomicBool::new(false),
+                &mut |_, _, _| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome.translated, count);
+        }
+        let rows = current_translations(&db, &vid, "en").await.unwrap();
+        assert_eq!(rows[0].text, "Morning");
+        assert_eq!(rows[1].text, "Noon");
+        assert_eq!(rows[2].text, "Evening");
+    }
+
+    #[tokio::test]
     async fn translates_in_a_batch_and_falls_back_to_single_lines_on_mismatch() {
         let (db, vid) = seeded().await;
         // 先挑术语（没有）；第一次批量回答少了一行 → 逐句兜底三次。
@@ -777,6 +843,7 @@ mod tests {
             "m",
             &vid,
             "zh",
+            None,
             &AtomicBool::new(false),
             &mut |phase, d, t| seen.push((phase, d, t)),
         )
@@ -822,6 +889,7 @@ mod tests {
             "m",
             &vid,
             "zh",
+            None,
             &AtomicBool::new(false),
             &mut |_, _, _| {},
         )
@@ -857,6 +925,7 @@ mod tests {
             "m",
             &vid,
             "zh",
+            None,
             &AtomicBool::new(false),
             &mut |_, _, _| {},
         )
@@ -899,6 +968,7 @@ mod tests {
             "m",
             &vid,
             "zh",
+            None,
             &AtomicBool::new(false),
             &mut |_, _, _| {},
         )
@@ -930,6 +1000,7 @@ mod tests {
             "m",
             &vid,
             "zh",
+            None,
             &AtomicBool::new(false),
             &mut |_, _, _| {},
         )
@@ -951,6 +1022,7 @@ mod tests {
             "m",
             &vid,
             "xx",
+            None,
             &AtomicBool::new(false),
             &mut |_, _, _| {}
         )

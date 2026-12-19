@@ -1,3 +1,4 @@
+import { useCaptionPrefs } from "@/stores/captionPrefs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ const nativeInvoke = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
+    translation: { list: vi.fn().mockResolvedValue([]), run: vi.fn(), cancel: vi.fn().mockResolvedValue(undefined) },
     transcripts: { list: vi.fn().mockResolvedValue([]) },
     ai: { getChapters: vi.fn().mockResolvedValue([]) },
     danmaku: {
@@ -907,6 +909,7 @@ describe("VideoPlayer iOS gestures", () => {
     // 瞬间它会先盖住字幕、等 200ms 过渡才让开。字幕必须常年避开控制栏占位区。
     // 舞台高 400、控制栏高 64：默认字幕框底边 0.94*400=376 落入占位区
     // （400-64-8=328 以下），即使控制栏未显示也要上移 376-328=48px。
+    useCaptionPrefs.setState({ below: false });
     localStorage.removeItem("caption-box");
     const offsetDesc = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
@@ -945,6 +948,7 @@ describe("VideoPlayer iOS gestures", () => {
       const group = caption.closest(".group") as HTMLElement;
       expect(group.style.transform).toBe("translateY(-48px)");
     } finally {
+      useCaptionPrefs.setState({ below: true });
       Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetDesc);
       Object.defineProperty(Element.prototype, "clientHeight", clientDesc);
     }
@@ -1188,5 +1192,73 @@ describe("VideoPlayer 字幕开关 (#59)", () => {
 
     fireEvent.click(captions());
     expect(localStorage.getItem("course-ai-captions-enabled")).toBe("1");
+  });
+});
+
+describe("播放器下方的中英字幕", () => {
+  beforeEach(() => {
+    useCaptionPrefs.setState({ mode: "original", below: true, langChosen: false, lang: "en" });
+    usePlayer.setState({ currentMs: 200 });
+    vi.mocked(ipc.transcripts.list).mockResolvedValueOnce([
+      { id: 1, video_id: "video-1", segment_idx: 7, start_ms: 0, end_ms: 500, text: "第一句" },
+      { id: 2, video_id: "video-1", segment_idx: 9, start_ms: 1000, end_ms: 1600, text: "第二句" },
+    ]);
+    vi.mocked(ipc.translation.run).mockReset();
+    vi.mocked(ipc.translation.list).mockResolvedValue([]);
+  });
+
+  it("跟随媒体跳转，空隙不串句，开关立即生效", async () => {
+    const { container } = renderPlayer(false);
+    const strip = (await screen.findByText("第一句")).closest<HTMLElement>("[data-caption-strip]");
+    expect(strip).not.toBeNull();
+    expect(screen.getByLabelText("课程视频舞台")).not.toContainElement(strip);
+    const video = container.querySelector("video")!;
+    video.currentTime = 0.5;
+    fireEvent.seeking(video);
+    expect(strip).toHaveTextContent(/^$/);
+    video.currentTime = 1.1;
+    fireEvent.seeked(video);
+    expect(strip).toHaveTextContent("第二句");
+    const cc = screen.getByRole("button", { name: "字幕", hidden: true });
+    fireEvent.click(cc);
+    expect(container.querySelector("[data-caption-strip]")).toBeNull();
+    fireEvent.click(cc);
+    expect(screen.getByText("第二句")).toBeInTheDocument();
+    expect(ipc.translation.run).not.toHaveBeenCalled();
+  });
+
+  it("优先用缓存，在仅中文、中英双语和仅英文之间切换", async () => {
+    vi.mocked(ipc.translation.list).mockResolvedValue([
+      { segment_idx: 9, text: "Second" }, { segment_idx: 7, text: "First" },
+    ]);
+    renderPlayer(false);
+    const strip = (await screen.findByText("第一句")).closest<HTMLElement>("[data-caption-strip]");
+    fireEvent.click(screen.getByRole("button", { name: "播放设置", hidden: true }));
+    fireEvent.click(await screen.findByText("AI 中译英"));
+    await waitFor(() => expect(strip).toHaveTextContent("First"));
+    expect(strip).toHaveTextContent("第一句");
+    fireEvent.click(screen.getByText("仅英文"));
+    expect(strip).not.toHaveTextContent("第一句");
+    expect(strip).toHaveTextContent("First");
+    fireEvent.click(screen.getByText("仅中文"));
+    expect(strip).toHaveTextContent("第一句");
+    expect(strip).not.toHaveTextContent("First");
+    expect(ipc.translation.run).not.toHaveBeenCalled();
+  });
+
+  it("用户开启后才向助手提交当前位置，关闭会中止未完成的翻译", async () => {
+    vi.mocked(ipc.translation.run).mockImplementation(() => new Promise(() => {}));
+    renderPlayer(false);
+    await screen.findByText("第一句");
+    fireEvent.click(screen.getByRole("button", { name: "播放设置", hidden: true }));
+    const toggle = await screen.findByText("AI 中译英");
+    expect(ipc.translation.run).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(ipc.translation.run).toHaveBeenCalledOnce());
+    const [id, lang, request, , opts] = vi.mocked(ipc.translation.run).mock.calls[0];
+    expect([id, lang, opts?.captionStartMs]).toEqual(["video-1", "en", 200]);
+    fireEvent.click(toggle);
+    expect(ipc.translation.cancel).toHaveBeenCalledWith(request);
+    expect(opts?.signal.aborted).toBe(true);
   });
 });

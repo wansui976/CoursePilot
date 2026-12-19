@@ -1,3 +1,5 @@
+import { ImportErrorNote } from "./ImportRepair";
+import { useImportActions } from "./importStages";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -41,6 +43,7 @@ export function ChaoxingImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement
@@ -171,7 +174,7 @@ export function ChaoxingImportDialog({
     setBusy(true);
     setError(null);
     try {
-      const jobs = await ipc.downloads.enqueue(
+      const jobs = await imports.enqueue(
         courseId,
         picked.map((video) => ({ url: video.url, title: video.title })),
       );
@@ -332,7 +335,7 @@ export function ChaoxingImportDialog({
               ))}
             </ul>
           )}
-          {error != null && <ErrorNote className="mb-3" error={error} />}
+          {error != null && <ImportErrorNote source="remote" retry={() => course && openCourse(course)} className="mb-3" error={error} />}
           <div className="flex flex-none justify-end">
             <Button size="sm" variant="outline" onClick={onClose}>
               {t("common.cancel")}
@@ -409,7 +412,7 @@ export function ChaoxingImportDialog({
               </div>
             </>
           )}
-          {error != null && <ErrorNote className="mb-3" error={error} />}
+          {error != null && <ImportErrorNote source="remote" retry={runImport} className="mb-3" error={error} />}
           <div className="flex flex-none flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("courses")}>
               {t("playlistImport.back")}

@@ -1,4 +1,23 @@
 {
+  "importRepair": {
+    "shortLink": "Let the assistant contact b23.tv to expand and save the video link? No model tokens are used.",
+    "ask": "Let the built-in AI assistant repair this import? It checks locally first and may send error categories to your model.",
+    "start": "Repair with AI",
+    "skip": "Not now",
+    "working": "Checking and repairing…",
+    "retry": "Retry requested. Check the import progress.",
+    "refresh": "Refreshed link information and requested a retry.",
+    "repick": "Please select the original file and grant access.",
+    "login": "Complete verification in the sign-in screen.",
+    "storage": "Free up storage before retrying.",
+    "usage": " The app uses about {{mb}} MB.",
+    "network": "Check your network connection and proxy settings.",
+    "asr": "Check speech recognition settings first.",
+    "llm": "Check your model configuration and quota.",
+    "manual": "No safe automatic fix found. Review the error above before retrying.",
+    "settings": "Open settings",
+    "unavailable": "Wait for copying to finish or put missing files back in the import folder."
+  },
   "app": {
     "title": "CoursePilot · Learning workspace"
   },
@@ -94,6 +113,7 @@
       "slidesExtracted": "Extracted {{count}} slide pages",
       "interruptedByRestart": "Processing was interrupted when the app restarted. Retry this task.",
       "canceled": "Canceled",
+      "importSkipped": "Skipped for this import",
       "autoGenerateOff": "Skipped: automatic generation is off in Settings",
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
@@ -204,6 +224,16 @@
     "scrubbing": "Adjusting playback position",
     "fastForwarding": "Fast-forwarding at {{rate}}x",
     "rewinding": "Rewinding",
+    "below": "Captions below video",
+    "aiEnglish": "AI Chinese to English",
+    "translateHint": "Translate missing English captions for this video with the assistant. Model usage may apply.",
+    "translating": "Translating {{progress}}",
+    "translated": "English captions ready",
+    "chineseEnglish": {
+      "original": "Chinese",
+      "bilingual": "Both",
+      "translation": "English"
+    },
     "captionMode": {
       "original": "Original",
       "bilingual": "Bilingual",
@@ -2355,6 +2385,8 @@
     "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
+    "chooseStages": "Video steps 4–6",
+    "stagesHint": "Applies to this import only. Text recognition requires slide extraction.",
     "title": "Import",
     "uploadLocal": "Upload local video / audio",
     "uploadHint": "Select mp4 / mov / mp3 / m4a… from your computer",
@@ -2559,7 +2591,7 @@
     "hint": "Watch on Bilibili, then come back to take timestamped notes. They sync with multi-device sync, and once the video is downloaded and processed you can merge them into that lecture's notes.",
     "menuHint": "Watch on Bilibili and save episode links and timestamped notes",
     "link": "Bilibili share text, video URL, or BV ID",
-    "linkHint": "b23.tv short links are not expanded automatically yet. Open the link in a browser and paste the resulting video page URL, or paste the BV ID.",
+    "linkHint": "Paste a BV ID or full address. For a short link, choose Repair with AI after saving fails.",
     "name": "Video name (optional)",
     "saveVideo": "Save video link",
     "saved": "Saved videos",

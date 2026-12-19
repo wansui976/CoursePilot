@@ -18,7 +18,7 @@ function hasMath(text: string): boolean {
 }
 
 /** 渲染字幕文本：含 LaTeX 公式时用 KaTeX，否则纯文本。加载前先去掉定界符兜底。 */
-function CaptionText({ text }: { text: string }) {
+export function CaptionText({ text }: { text: string }) {
   if (!hasMath(text)) return <>{text}</>;
   return (
     <Suspense fallback={<>{text.replace(/\\[()[\]]/g, "")}</>}>

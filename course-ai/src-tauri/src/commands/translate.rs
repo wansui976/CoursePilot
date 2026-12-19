@@ -27,13 +27,31 @@ pub async fn cmd_translate_transcript(
     video_id: String,
     lang: String,
     request_id: String,
+    caption_start_ms: Option<i64>,
+    profile_id: Option<String>,
 ) -> AppResult<TranslateOutcome> {
-    let (provider, model) = crate::commands::ai::provider_for_db(&state.db, AiTask::Rag)
+    // 播放器与讲稿面板共享译文和进度落库，不得为同一语言重复发起计费。
+    let _guard = state
+        .register_task_if_free(&format!("translate:{video_id}:{lang}"))
+        .ok_or_else(|| AppError::Other("这段视频已经在翻译，请稍后再试".into()))?;
+    let registration = state.register_task(&request_id);
+    let (provider, model) = match (caption_start_ms, profile_id.as_deref()) {
+        (Some(_), Some(id)) if !id.is_empty() => {
+            crate::commands::ai::provider_for_profile(&state.db, id).await?
+        }
+        _ => crate::commands::ai::provider_for_db(
+            &state.db,
+            if caption_start_ms.is_some() {
+                AiTask::Assistant
+            } else {
+                AiTask::Rag
+            },
+        )
         .await?
         .ok_or_else(|| {
             AppError::Config("尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into())
-        })?;
-    let registration = state.register_task(&request_id);
+        })?,
+    };
     let cancel = registration.cancel_token();
     let event = format!("translate:{request_id}");
     let mut on_progress = |phase: TranslatePhase, done: usize, total: usize| {
@@ -47,6 +65,7 @@ pub async fn cmd_translate_transcript(
             &model,
             &video_id,
             &lang,
+            caption_start_ms,
             &cancel,
             &mut on_progress,
         ),

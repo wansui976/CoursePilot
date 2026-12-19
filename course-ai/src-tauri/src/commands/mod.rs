@@ -3,6 +3,7 @@ pub mod anki_export;
 pub mod app;
 pub mod assistant;
 pub mod assistant_memory;
+pub mod assistant_repair;
 pub mod assistant_skills;
 pub mod backup;
 pub mod bilibili_login;

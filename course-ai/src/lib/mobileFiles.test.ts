@@ -35,6 +35,22 @@ describe("persistPickedFile", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reuses the original Android URI for an approved copy retry", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Android" });
+    openMock.mockReset().mockResolvedValue("content://provider/77");
+    invokeMock.mockRejectedValueOnce(new Error("Copy was incomplete")).mockResolvedValueOnce("/picked/movie.mp4");
+    const { pickPersistedFile } = await import("./mobileFiles");
+    const onPersistStart = vi.fn();
+    await expect(pickPersistedFile({
+      category: "videos", fallbackName: "movie.mp4", filters: [], onPersistStart,
+    })).rejects.toThrow("incomplete");
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    const resume = onPersistStart.mock.calls[0][0];
+    await expect(resume()).resolves.toEqual({ path: "/picked/movie.mp4", durationMs: null });
+    expect(openMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock.mock.calls[1]).toEqual(invokeMock.mock.calls[0]);
+  });
+
   it("uses the Android mobile plugin for content URIs", async () => {
     vi.stubGlobal("navigator", { userAgent: "Android" });
     invokeMock.mockResolvedValue(

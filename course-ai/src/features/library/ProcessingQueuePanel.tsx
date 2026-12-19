@@ -1,3 +1,5 @@
+import { ImportRepair } from "./ImportRepair";
+import { isBilibiliUrl } from "@/lib/sourceUrl";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpToLine, CheckCircle2, ChevronRight, KeyRound, Loader2, RotateCcw, Trash2, X } from "lucide-react";
@@ -15,6 +17,7 @@ export type QueueItem = {
   video: Video;
   percent: number;
   message: string | null;
+  failure?: { stage: string; error: string | null };
   /** 下载时没拿到字幕：说明这一条在用语音识别生成文稿。 */
   note?: string | null;
   /** 走到第几步（「第 3 步，共 10 步」）；失败或还没有阶段时为空。 */
@@ -61,6 +64,7 @@ export function ProcessingQueuePanel({
   recent = [],
   onCancelDownload,
   onRetryDownload,
+  onRepairDownload,
   onReimportCookies,
   onRemoveDownload,
   loading,
@@ -84,6 +88,7 @@ export function ProcessingQueuePanel({
   recent?: RecentQueueItem[];
   onCancelDownload: (id: string) => void;
   onRetryDownload: (id: string) => void;
+  onRepairDownload?: (id: string) => Promise<void>;
   onReimportCookies: (id: string) => void;
   onRemoveDownload: (id: string) => void;
   loading: boolean;
@@ -223,6 +228,15 @@ export function ProcessingQueuePanel({
                             ) : null
                           }
                         />
+                        {failed && (
+                          <ImportRepair
+                            key={item.failure?.stage}
+                            source="processing"
+                            stage={item.failure?.stage}
+                            error={item.failure?.error ?? message}
+                            retry={() => onRetryProcessing(video)}
+                          />
+                        )}
                         {item.jobLoadError != null && (
                           <div className="border-t border-[var(--border-faint)] px-4 py-2">
                             <ErrorNote error={item.jobLoadError} onRetry={() => onRetryJobs(video.id)} />
@@ -290,6 +304,15 @@ export function ProcessingQueuePanel({
                             ) : null
                           }
                         />
+                        {failed && (
+                          <ImportRepair
+                            key={job.attempt}
+                            source={isBilibiliUrl(job.url) ? "bilibili" : "remote"}
+                            error={job.error ?? message}
+                            retry={() => (onRepairDownload ?? onRetryDownload)(job.id)}
+                            login={isBilibiliUrl(job.url) ? () => onReimportCookies(job.id) : undefined}
+                          />
+                        )}
                       </li>
                     );
                   })}
