@@ -346,6 +346,40 @@ describe("AssistantPanel", () => {
     expect(screen.getByAltText("附图 1")).toBeInTheDocument();
   });
 
+  it("截图还在处理时不发出去，处理好了再连图一起发", async () => {
+    const { prepareAssistantImage } = await import("@/lib/assistantImages");
+    let finish!: (value: string) => void;
+    vi.mocked(prepareAssistantImage).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderPanel();
+    pasteImage();
+    fireEvent.change(screen.getByLabelText("对 AI 助手说"), { target: { value: "这道题怎么做" } });
+    expect(screen.getByLabelText("发送")).toBeDisabled();
+    fireEvent.keyDown(screen.getByLabelText("对 AI 助手说"), { key: "Enter" });
+    expect(mockIpc.assistant.ask).not.toHaveBeenCalled();
+    expect(await screen.findByText(/图片还在处理/)).toBeInTheDocument();
+
+    await act(async () => {
+      finish("data:image/png;base64,BB==");
+    });
+    expect(await screen.findByLabelText("移除附图 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("发送"));
+    await waitFor(() =>
+      expect(mockIpc.assistant.ask).toHaveBeenCalledWith(
+        "这道题怎么做",
+        expect.anything(),
+        [],
+        expect.any(String),
+        expect.any(Function),
+        { images: ["data:image/png;base64,BB=="], profileId: null },
+      ),
+    );
+  });
+
   it("只贴图不打字也能发，用一句默认的问法", async () => {
     renderPanel();
     pasteImage("image/jpeg");

@@ -154,6 +154,7 @@ export function AssistantPanel({
   }
   // 正在压缩、还没进列表的张数。连着粘贴几次时它们都还没落进 state，不算上就会超限。
   const preparingImagesRef = useRef(0);
+  const [preparingImages, setPreparingImages] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionExecutionCount, setActionExecutionCount] = useState(0);
   const [stopping, setStopping] = useState(false);
@@ -625,6 +626,7 @@ export function AssistantPanel({
     }
     const accepted = files.slice(0, Math.max(room, 0));
     preparingImagesRef.current += accepted.length;
+    setPreparingImages(preparingImagesRef.current);
     for (const file of accepted) {
       try {
         const dataUrl = await prepareAssistantImage(file);
@@ -641,6 +643,7 @@ export function AssistantPanel({
         );
       } finally {
         preparingImagesRef.current -= 1;
+        if (mountedRef.current) setPreparingImages(preparingImagesRef.current);
       }
     }
   }
@@ -657,6 +660,11 @@ export function AssistantPanel({
     skillOverride?: AssistantSkillRef | null,
   ) {
     const fromInput = suggestedQuestion === undefined;
+    // 刚粘贴的大截图还在压缩：这时发出去，问题不带图，图随后挂到输入框里、跟着下一条走。
+    if (fromInput && !imagesOverride && preparingImagesRef.current > 0) {
+      setError(t("assistant.imagePreparing"));
+      return;
+    }
     const pendingImages = fromInput ? attachmentsRef.current : [];
     const images = imagesOverride ?? pendingImages.map((image) => image.dataUrl);
     // 技能：从输入框发的用挂着的那个；重答沿用那一轮的；点建议、追问不带。
@@ -1575,6 +1583,7 @@ export function AssistantPanel({
           busy={busy}
           stopping={stopping}
           actionExecutionBusy={actionExecutionBusy}
+          preparingImages={preparingImages}
           onSend={() => void send()}
           onStop={stop}
           scopeLabel={scopeLabel}
