@@ -167,7 +167,7 @@ describe("ProcessingQueueView", () => {
   it("AI 修复先查登录态，用户重新登录后只重试失败的 B 站任务", async () => {
     showFailed({ url: "https://b23.tv/abc", error: "HTTP Error 412" });
     expect(mockIpc.tools.bilibiliLoginState).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "AI 自动修复" }));
+    fireEvent.click(screen.getByRole("button", { name: "AI 修复" }));
     const login = await screen.findByRole("button", { name: "改用 cookies.txt" });
     expect(mockIpc.tools.bilibiliLoginState).toHaveBeenCalledTimes(1);
     expect(mockIpc.downloads.retry).not.toHaveBeenCalled();

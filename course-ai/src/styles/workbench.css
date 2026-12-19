@@ -234,6 +234,22 @@
     0 0 6px rgb(0 0 0 / 0.5);
 }
 
+/* 画面下方的字幕条：底色跟着「字幕背景」走——半透明是比舞台略亮一档，实底和无底都是舞台色
+   （条在画面外，和黑边连成一片）。只用舞台 token，不写裸色值。 */
+.ca-caption-strip {
+  color: var(--on-stage);
+  background: color-mix(in srgb, var(--on-stage) 6%, var(--surface-stage));
+}
+
+.ca-caption-strip[data-bg="solid"],
+.ca-caption-strip[data-bg="none"] {
+  background: var(--surface-stage);
+}
+
+.ca-caption-strip-translation {
+  color: color-mix(in srgb, var(--on-stage) 90%, transparent);
+}
+
 /* 分隔线：平时就是一条 1px 发丝线（与其它分隔线同款），不画抓手、不画灰色粗条。
    拖动热区是透明的伪元素，向两侧各伸 4px，只改光标、不遮内容；悬停 / 拖动时线变强调色。
    参考 VS Code / Linear / Xcode 的分栏。 */

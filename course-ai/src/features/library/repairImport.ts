@@ -15,7 +15,6 @@ export interface RepairTask {
   repick?: Tool;
   login?: Tool;
   stage?: string;
-  shortLink?: boolean;
 }
 
 // 只传命中的固定词，不传匹配片段。原始错误可能含路径、签名 URL、用户输入和请求头。
@@ -30,7 +29,6 @@ const features: Record<string, RegExp> = {
 };
 
 async function plan(task: RepairTask): Promise<RepairAction> {
-  if (task.shortLink) return "retry";
   const { source, error, stage, login, repick } = task;
   const text = (error instanceof Error ? error.message : String(error)).toLowerCase();
   const remote = source === "bilibili" || source === "remote";

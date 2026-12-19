@@ -1,8 +1,7 @@
 {
   "importRepair": {
-    "shortLink": "让助手访问 b23.tv 展开短链并保存视频链接吗？不消耗模型额度。",
-    "ask": "让内置 AI 助手自动修复这次导入吗？优先在本机处理，必要时向模型发送错误类型。",
-    "start": "AI 自动修复",
+    "ask": "让 AI 试着修复？必要时只把错误类别发给模型。",
+    "start": "AI 修复",
     "skip": "暂不",
     "working": "正在检查并修复…",
     "retry": "已发起重试，请查看导入进度。",
@@ -226,9 +225,8 @@
     "rewinding": "快退中",
     "below": "字幕放在视频下方",
     "aiEnglish": "AI 中译英",
-    "translateHint": "开启后由内置助手翻译本视频缺少的英文字幕，可能消耗模型额度。",
-    "translating": "正在翻译 {{progress}}",
-    "translated": "英文字幕已就绪",
+    "translateHint": "用助手的模型补翻缺少的英文字幕，会用模型额度。",
+    "translating": "翻译中 {{progress}}",
     "chineseEnglish": {
       "original": "仅中文",
       "bilingual": "中英双语",
@@ -2365,8 +2363,8 @@
     "memoryContext": "关于你 · 可在设置 → 大模型 → 助手记忆里改"
   },
   "import": {
-    "chooseStages": "视频处理步骤 4–6",
-    "stagesHint": "仅用于本次导入的视频。识别文字需要先提取课件。",
+    "chooseStages": "选择处理步骤",
+    "stagesHint": "只对这次导入的视频有效。",
     "title": "导入",
     "uploadLocal": "上传本地视频 / 音频",
     "uploadHint": "从电脑选择 mp4 / mov / mp3 / m4a…",
@@ -2571,7 +2569,7 @@
     "hint": "在 B 站看，回来记带时间的笔记。开了多设备同步时，笔记会跟着同步；视频下载处理好以后，可以并进那一讲的笔记。",
     "menuHint": "播放 B 站原片，保留分 P 链接和时间戳笔记",
     "link": "B 站分享文案、视频长链接或 BV 号",
-    "linkHint": "粘贴 BV 号或完整地址。分享短链可在保存失败后选择 AI 自动修复。",
+    "linkHint": "分享文案里的 b23.tv 短链会自动展开。",
     "name": "视频名称（选填）",
     "saveVideo": "保存视频链接",
     "saved": "已保存的视频",

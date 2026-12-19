@@ -6,7 +6,8 @@ import { humanizeError } from "@/lib/errors";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { repairImport, type RepairTask } from "./repairImport";
 
-const button = "ca-touch-44 inline-flex items-center gap-1 rounded-md px-2 font-medium text-primary hover:bg-[var(--surface-card-hover)]";
+// 中性墨色：主题色留给主操作，这里只是报错旁的一个补救办法。
+const button = "ca-touch-44 inline-flex items-center gap-1 rounded-md px-2 font-medium text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-60";
 
 // 每次同意只处理当前失败项一次。切换任务、关闭弹窗或手动重试后，丢弃迟到的模型回复。
 export function ImportRepair(task: RepairTask) {
@@ -43,7 +44,7 @@ export function ImportRepair(task: RepairTask) {
   return (
     <div className="my-1 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-[var(--text-normal)]">
       <span role="status" className="break-words">
-        {pending ? t("importRepair.working") : failure || (action ? t(`importRepair.${action}`) : t(task.shortLink ? "importRepair.shortLink" : "importRepair.ask"))}
+        {pending ? t("importRepair.working") : failure || (action ? t(`importRepair.${action}`) : t("importRepair.ask"))}
         {result?.bytes != null && t("importRepair.usage", { mb: Math.ceil(result.bytes / 1048576) })}
       </span>
       {settings && shell ? (
@@ -52,7 +53,7 @@ export function ImportRepair(task: RepairTask) {
         </button>
       ) : (
         <button type="button" className={button} disabled={pending} onClick={() => void run()}>
-          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />}
           {t("importRepair.start")}
         </button>
       )}

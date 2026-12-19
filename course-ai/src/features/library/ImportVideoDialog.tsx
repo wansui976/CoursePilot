@@ -300,13 +300,13 @@ export function ImportVideoButton({
               onClick={() => setShowStages((shown) => !shown)}
               className="ca-touch-44 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-[var(--surface-card-hover)]"
             >
-              <SlidersHorizontal className="h-4 w-4 text-[var(--accent-text)]" />
+              <SlidersHorizontal className="h-4 w-4 flex-none text-[var(--text-muted)]" />
               {t("import.chooseStages")}
               <ChevronDown className={`ml-auto h-4 w-4 ${showStages ? "rotate-180" : ""}`} />
             </button>
             {showStages && (
               <div role="group" aria-label={t("import.chooseStages")} className="rounded-lg bg-[var(--surface-card-hover)] px-2 py-1">
-                {(["slides", "slidesOcr", "chapters"] as const).map((key, i) => {
+                {(["slides", "slidesOcr", "chapters"] as const).map((key) => {
                   const needsSlides = key === "slidesOcr" && !stages?.slides;
                   const checked = !needsSlides && !!stages?.[key];
                   return (
@@ -320,10 +320,10 @@ export function ImportVideoButton({
                       onClick={() => stages && setChosen({ ...stages, [key]: !checked })}
                       className="ca-touch-44 flex min-h-11 w-full items-center gap-2 rounded-md px-1 text-left text-sm disabled:opacity-50"
                     >
-                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-primary bg-primary text-primary-foreground" : "border-[var(--border-strong)]"}`}>
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-strong)]"}`}>
                         {checked && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
                       </span>
-                      {i + 4}. {t(`pipelineProgress.stages.${key}`)}
+                      {t(`pipelineProgress.stages.${key}`)}
                     </button>
                   );
                 })}
@@ -360,7 +360,7 @@ export function ImportVideoButton({
               }}
               className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
             >
-              <BookOpen className="mt-0.5 h-4 w-4 flex-none text-primary" />
+              <BookOpen className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-[var(--text-strong)]">
                   {t("import.importDocument")}

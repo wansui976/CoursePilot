@@ -1,8 +1,7 @@
 {
   "importRepair": {
-    "shortLink": "Let the assistant contact b23.tv to expand and save the video link? No model tokens are used.",
-    "ask": "Let the built-in AI assistant repair this import? It checks locally first and may send error categories to your model.",
-    "start": "Repair with AI",
+    "ask": "Let AI try to fix it? At most the error category goes to your model.",
+    "start": "Fix with AI",
     "skip": "Not now",
     "working": "Checking and repairing…",
     "retry": "Retry requested. Check the import progress.",
@@ -226,9 +225,8 @@
     "rewinding": "Rewinding",
     "below": "Captions below video",
     "aiEnglish": "AI Chinese to English",
-    "translateHint": "Translate missing English captions for this video with the assistant. Model usage may apply.",
+    "translateHint": "The assistant's model translates missing English captions; uses model quota.",
     "translating": "Translating {{progress}}",
-    "translated": "English captions ready",
     "chineseEnglish": {
       "original": "Chinese",
       "bilingual": "Both",
@@ -2385,8 +2383,8 @@
     "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
-    "chooseStages": "Video steps 4–6",
-    "stagesHint": "Applies to this import only. Text recognition requires slide extraction.",
+    "chooseStages": "Choose processing steps",
+    "stagesHint": "Applies to this import only.",
     "title": "Import",
     "uploadLocal": "Upload local video / audio",
     "uploadHint": "Select mp4 / mov / mp3 / m4a… from your computer",
@@ -2591,7 +2589,7 @@
     "hint": "Watch on Bilibili, then come back to take timestamped notes. They sync with multi-device sync, and once the video is downloaded and processed you can merge them into that lecture's notes.",
     "menuHint": "Watch on Bilibili and save episode links and timestamped notes",
     "link": "Bilibili share text, video URL, or BV ID",
-    "linkHint": "Paste a BV ID or full address. For a short link, choose Repair with AI after saving fails.",
+    "linkHint": "b23.tv short links in share text are expanded automatically.",
     "name": "Video name (optional)",
     "saveVideo": "Save video link",
     "saved": "Saved videos",

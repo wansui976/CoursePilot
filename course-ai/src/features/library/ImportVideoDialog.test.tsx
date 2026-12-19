@@ -149,7 +149,7 @@ describe("ImportVideoButton", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("repairs a Bilibili short link only after consent, keeping the part and timestamp", async () => {
+  it("expands a Bilibili short link on save, keeping the part and timestamp", async () => {
     online.resolveShort.mockResolvedValue("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=45");
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
@@ -158,8 +158,7 @@ describe("ImportVideoButton", () => {
       target: { value: "【导论】https://b23.tv/ABc123?token=private" },
     });
     fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
-    expect(online.resolveShort).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "AI 自动修复" }));
+    expect(screen.queryByRole("button", { name: "AI 修复" })).toBeNull();
     await waitFor(() => expect(online.save).toHaveBeenCalledWith(expect.objectContaining({
       title: "导论", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", startMs: 45000,
     })));
@@ -178,7 +177,7 @@ describe("ImportVideoButton", () => {
 
     await openOnlineStudy();
     const input = await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号");
-    expect(screen.getByText("粘贴 BV 号或完整地址。分享短链可在保存失败后选择 AI 自动修复。")).toBeInTheDocument();
+    expect(screen.getByText("分享文案里的 b23.tv 短链会自动展开。")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "https://bilibili.com.invalid/video/BV1xx411c7mD" } });
     fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
     expect(screen.getByText(/请输入 B 站视频的完整地址/)).toBeInTheDocument();
@@ -289,14 +288,14 @@ describe("ImportVideoButton", () => {
     pickPersistedFileMock.mockResolvedValue({ path: "/clip.mp4", durationMs: null });
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
-    const slides = screen.getByRole("menuitemcheckbox", { name: /4. 提取课件/ });
-    const ocr = screen.getByRole("menuitemcheckbox", { name: /5. 识别课件文字/ });
+    fireEvent.click(screen.getByRole("menuitem", { name: /选择处理步骤/ }));
+    const slides = screen.getByRole("menuitemcheckbox", { name: /提取课件/ });
+    const ocr = screen.getByRole("menuitemcheckbox", { name: /识别课件文字/ });
     await waitFor(() => expect(slides).toBeEnabled());
     fireEvent.click(slides);
     expect(ocr).toBeDisabled();
     expect(ocr).not.toBeChecked();
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /6. 生成章节/ }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /生成章节/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
     await waitFor(() => expect(addLocalMock).toHaveBeenCalledWith("course-1", "/clip.mp4", null, {
       slides: false, slidesOcr: false, chapters: false,
@@ -311,7 +310,7 @@ describe("ImportVideoButton", () => {
     scanFolderMock.mockResolvedValue([{ path: "/folder/a.mp4", name: "a" }]);
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /选择处理步骤/ }));
     const ocr = screen.getByRole("menuitemcheckbox", { name: /识别课件文字/ });
     await waitFor(() => expect(ocr).toBeEnabled());
     fireEvent.click(ocr);
@@ -424,12 +423,12 @@ describe("ImportVideoButton", () => {
     addLocalMock.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(undefined);
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /视频处理步骤/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /选择处理步骤/ }));
     const ocr = screen.getByRole("menuitemcheckbox", { name: /识别课件文字/ });
     await waitFor(() => expect(ocr).toBeEnabled());
     fireEvent.click(ocr);
     fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
-    const repair = await screen.findByRole("button", { name: "AI 自动修复" });
+    const repair = await screen.findByRole("button", { name: "AI 修复" });
     expect(addLocalMock).toHaveBeenCalledTimes(1);
     fireEvent.click(repair);
     await waitFor(() => expect(addLocalMock).toHaveBeenCalledTimes(2));
@@ -448,7 +447,7 @@ describe("ImportVideoButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /导入整个文件夹/ }));
     fireEvent.click(await screen.findByRole("button", { name: /导入.*2/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "AI 自动修复" }));
+    fireEvent.click(await screen.findByRole("button", { name: "AI 修复" }));
     await waitFor(() => expect(addLocalBatchMock).toHaveBeenCalledTimes(2));
     expect(addLocalBatchMock.mock.calls[1][1]).toEqual(["/folder/b.mp4"]);
   });
