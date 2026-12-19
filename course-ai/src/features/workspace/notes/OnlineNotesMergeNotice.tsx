@@ -1,3 +1,4 @@
+import { isAndroid } from "@/lib/platform";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -27,11 +28,36 @@ export function OnlineNotesMergeNotice({ video, ready }: { video: Video | undefi
     staleTime: 30_000,
   });
   useEffect(() => {
+    setBusy(false);
     setDismissed(false);
     setError(null);
   }, [video?.id]);
 
   const entry = key ? data?.find((item) => item.notes.length > 0 && bilibiliVideoKey(item.url) === key) : undefined;
+  const target = video?.id;
+  const marker = target && entry ? "bili.copied." + target + "." + entry.id : "";
+  useEffect(() => {
+    setBusy(false);
+    if (!isAndroid() || !ready || !target || !entry || !marker) return;
+    try {
+      if (localStorage.getItem(marker) === String(entry.updated_at)) {
+        setDismissed(true);
+        return;
+      }
+      if (localStorage.getItem("bili.copyOnline") !== "1" || localStorage.getItem(marker)) return;
+      localStorage.setItem(marker, "pending");
+    } catch { return; }
+    setBusy(true);
+    let active = true;
+    void notesCoordinator.appendAnswer(target, onlineNotesMarkdown(t("notes.onlineMergeHeading"), entry))
+      .then(() => {
+        localStorage.setItem(marker, String(entry.updated_at));
+        if (active) setDismissed(true);
+      })
+      .catch((cause) => { if (active) setError(String(cause)); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [ready, target, entry, marker, t]);
   if (!video || !entry || dismissed) return null;
 
   async function merge() {

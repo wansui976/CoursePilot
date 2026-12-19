@@ -99,6 +99,11 @@ export function StudySection() {
       </Group>
       {isAndroid() && <OnlineAI />}
       {isAndroid() && <BiliAccount />}
+      {isAndroid() && <label className="block p-3 text-sm">
+        <input type="checkbox" defaultChecked={localStorage.getItem("bili.copyOnline") === "1"}
+          onChange={e => localStorage.setItem("bili.copyOnline", e.target.checked ? "1" : "0")} />
+        打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件
+      </label>}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row
