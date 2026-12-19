@@ -217,6 +217,16 @@ export function WorkspaceLayout({
     resizeAbortRef.current = controller;
     window.addEventListener("pointermove", onMove, { signal: controller.signal });
     window.addEventListener("pointerup", onUp, { signal: controller.signal });
+    // 触屏上拖到一半被系统手势（下拉通知栏、返回手势）打断时只有 pointercancel、没有 pointerup：
+    // 不收尾的话分隔条会一直跟着之后的手指走。按松手收尾，但不算「拖过阈值要收起」。
+    window.addEventListener(
+      "pointercancel",
+      () => {
+        collapseOnRelease = false;
+        onUp();
+      },
+      { signal: controller.signal },
+    );
   }
 
   function commitWidth(nextWidth: number, container: HTMLElement | null) {
@@ -311,6 +321,8 @@ export function WorkspaceLayout({
     resizeAbortRef.current = controller;
     window.addEventListener("pointermove", onMove, { signal: controller.signal });
     window.addEventListener("pointerup", onUp, { signal: controller.signal });
+    // 叠放布局多在手机、平板上：拖画面高度被系统手势打断时同样按松手收尾。
+    window.addEventListener("pointercancel", onUp, { signal: controller.signal });
   }
 
   function resizeStageFromKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
