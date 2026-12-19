@@ -6,7 +6,7 @@ import type { ObsidianSendResult } from "@/lib/ipc/obsidian";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type ExportItem } from "./ExportMenu";
 import {
@@ -823,7 +823,12 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   // 朗读：按笔记的语言找系统声音，没有就不放这个按钮。
   const readVoices = useVoices(speechLang((localDraft ?? notesContent ?? "").slice(0, 4000)));
   const reading = useReadAloud(editor);
+  // 批注、生成笔记都要等模型好一会儿，期间可以切去别的讲；面板不重挂。mutationKey 带上视频，
+  // 切走以后这次请求的回调（写批注缓存、生成中的提示、后台任务列表）还按原来那一讲走，
+  // 不会把上一讲的批注写到这一讲的页边。「进行中」从 mutation 缓存里按视频查。
+  const annotateKey = ["notes", "annotate", videoId] as const;
   const annotate = useMutation({
+    mutationKey: annotateKey,
     mutationFn: () => {
       if (!editor || editor.isDestroyed) return Promise.reject(new Error(t("notes.editorUnavailable")));
       return ipc.ai.annotateNotes(videoId, tiptapToMarkdown(editor.getJSON()));
@@ -831,7 +836,13 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     onSuccess: (list: NoteAnnotation[]) => qc.setQueryData(qk.noteAnnotations(videoId), list),
   });
 
+  const annotating =
+    useMutationState({ filters: { mutationKey: annotateKey, exact: true, status: "pending" } })
+      .length > 0;
+
+  const generateKey = ["notes", "generate", videoId] as const;
   const generate = useMutation({
+    mutationKey: generateKey,
     meta: taskMeta("notes", { videoId }),
     mutationFn: async (instruction: string) => {
       // 生成前先把协调器中的实时草稿刷盘；后端还会用内容快照 CAS 防止请求期间的新编辑。
@@ -844,6 +855,9 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       qc.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
     },
   });
+  const generating =
+    useMutationState({ filters: { mutationKey: generateKey, exact: true, status: "pending" } })
+      .length > 0;
 
   // 空笔记里铺一份模板骨架：一次普通编辑（能 ⌘Z 撤回、照常自动保存），光标落在第一条。
   function applyTemplate(template: NoteTemplate) {
@@ -1037,11 +1051,11 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                     type="button"
                     aria-label={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
                     title={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
-                    disabled={annotate.isPending || !editor}
+                    disabled={annotating || !editor}
                     onClick={() => annotate.mutate()}
                     className={inlineActionButtonClass}
                   >
-                    {annotate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
+                    {annotating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
                   </button>
                   {readVoices.length > 0 && (
                     <button
@@ -1060,7 +1074,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 </>
               }
               onRegenerate={() => setRegenerateOpen(true)}
-              regenerating={generate.isPending}
+              regenerating={generating}
               hasContent={Boolean(localDraft ?? notesContent) || hasLocalEdits}
               exportItems={
                 (notesQuery.isPending || notesQuery.isError) && !localDraft ? [] : exportItems
@@ -1183,10 +1197,10 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                     variant="primary"
                     size="sm"
                     onClick={() => startGenerate("")}
-                    disabled={generate.isPending}
+                    disabled={generating}
                     className="ca-touch-44 mt-2 gap-1.5"
                   >
-                    {generate.isPending ? t("notes.generating") : t("notes.generateNotes")}
+                    {generating ? t("notes.generating") : t("notes.generateNotes")}
                   </Button>
                   <div
                     role="group"

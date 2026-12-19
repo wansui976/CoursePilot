@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -144,30 +144,34 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   }
 
   // 每次判完记一笔：答错、对一部分、猜对的题收进错题本；标过把握的进学习面板的「把握和实际」。
+  // 视频跟着这次作答走（放在参数里），不从闭包里取：面板换讲不重挂，请求回来时闭包里的
+  // videoId 可能已经是下一讲了，错题会记到别的讲名下。
   const record = useMutation({
     mutationFn: ({
+      videoId: answeredVideo,
       question,
       outcome,
       confidence,
     }: {
+      videoId: string;
       key: string;
       rawAt: string | null | undefined;
       question: QuizQuestion;
       outcome: "correct" | "partial" | "wrong";
       confidence: QuizConfidence | null;
-    }) => ipc.srs.recordQuizAnswer(videoId, question.stem, outcome, confidence),
-    onSuccess: (result, { key, rawAt }) => {
+    }) => ipc.srs.recordQuizAnswer(answeredVideo, question.stem, outcome, confidence),
+    onSuccess: (result, { videoId: answeredVideo, key, rawAt }) => {
       void queryClient.invalidateQueries({ queryKey: qk.srs.quizCalibrationAll() });
       if (!result.mistake) return;
       // 记下来的时候题库换过了（又出了一套）：下标对不上原来那道题，不往上标。
       setAnswersState((state) =>
-        state.videoId !== videoId || state.raw !== rawAt
+        state.videoId !== answeredVideo || state.raw !== rawAt
           ? state
           : { ...state, values: { ...state.values, [key]: { ...state.values[key], filed: true } } },
       );
       void queryClient.invalidateQueries({ queryKey: qk.srs.mistakesAll() });
       void queryClient.invalidateQueries({ queryKey: qk.srs.countDue() });
-      void queryClient.invalidateQueries({ queryKey: qk.srs.cardMarks(videoId) });
+      void queryClient.invalidateQueries({ queryKey: qk.srs.cardMarks(answeredVideo) });
       void queryClient.invalidateQueries({ queryKey: qk.srs.conceptMastery.all() });
     },
   });
@@ -178,14 +182,47 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     update(key, patch);
     const outcome = patch.outcome;
     if (!outcome || outcome === "skip" || before?.outcome) return;
-    record.mutate({ key, rawAt: raw, question, outcome, confidence: before?.confidence ?? null });
+    record.mutate({ videoId, key, rawAt: raw, question, outcome, confidence: before?.confidence ?? null });
   }
 
+  // AI 判分要等模型，期间可以切去别的讲。mutationKey 带上视频，切走后这次判分的回调还按
+  // 原来那一讲走；回来时人已经在别的讲上了，就只把这一笔记进错题本，不去动当前讲的作答状态。
+  const liveVideo = useRef(videoId);
+  useEffect(() => {
+    liveVideo.current = videoId;
+  }, [videoId]);
   const grade = useMutation({
-    mutationFn: ({ question, text, photo }: { key: string; question: QuizQuestion; text: string; photo?: string }) =>
-      photo ? ipc.ai.gradeQuizAnswer(videoId, question, text, photo) : ipc.ai.gradeQuizAnswer(videoId, question, text),
-    onSuccess: (result, { key, question }) =>
-      answer(key, question, { grade: result, outcome: result.verdict }),
+    mutationKey: ["quiz", "grade", videoId],
+    mutationFn: ({
+      videoId: gradedVideo,
+      question,
+      text,
+      photo,
+    }: {
+      videoId: string;
+      key: string;
+      rawAt: string | null | undefined;
+      question: QuizQuestion;
+      text: string;
+      photo?: string;
+    }) =>
+      photo
+        ? ipc.ai.gradeQuizAnswer(gradedVideo, question, text, photo)
+        : ipc.ai.gradeQuizAnswer(gradedVideo, question, text),
+    onSuccess: (result, { videoId: gradedVideo, key, rawAt, question }) => {
+      if (liveVideo.current === gradedVideo) {
+        answer(key, question, { grade: result, outcome: result.verdict });
+        return;
+      }
+      record.mutate({
+        videoId: gradedVideo,
+        key,
+        rawAt,
+        question,
+        outcome: result.verdict,
+        confidence: null,
+      });
+    },
   });
 
   const removeSet = useMutation({
@@ -431,7 +468,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   // 判分出错（照片看不清、模型看不了图）写在这道题底下，不在面板顶上。
                   gradeError={grade.isError && grade.variables?.key === key ? grade.error : null}
                   onChange={(patch) => answer(key, q, patch)}
-                  onGrade={(text, photo) => grade.mutate({ key, question: q, text, photo })}
+                  onGrade={(text, photo) => grade.mutate({ videoId, key, rawAt: raw, question: q, text, photo })}
                   onSeek={requestSeek}
                 />
               );

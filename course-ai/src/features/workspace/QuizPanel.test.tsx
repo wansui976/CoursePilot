@@ -652,6 +652,48 @@ describe("QuizPanel", () => {
     expect(await screen.findByText(/模型没配好/)).toBeInTheDocument();
   });
 
+  it("records an AI-graded answer under the video it was asked on, even after switching", async () => {
+    const question = { type: "short", stem: "求 sin(x^2) 的导数", answer: "2x cos(x^2)", ref_ms: 60000 };
+    mockIpc.ai.getQuiz.mockResolvedValue(JSON.stringify([question]));
+    let finishGrade!: (value: unknown) => void;
+    mockIpc.ai.gradeQuizAnswer.mockReturnValue(
+      new Promise((resolve) => {
+        finishGrade = resolve;
+      }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const ui = (videoId: string) => (
+      <QueryClientProvider client={queryClient}>
+        <QuizPanel videoId={videoId} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ui("video-1"));
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "写下你的回答" }), {
+      target: { value: "2x cos(x^2)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "提交批改" }));
+    await waitFor(() => expect(mockIpc.ai.gradeQuizAnswer).toHaveBeenCalledTimes(1));
+
+    // 判分还没回来就切到了下一讲。
+    rerender(ui("video-2"));
+    await act(async () => {
+      finishGrade({ verdict: "wrong", feedback: "", missed: [] });
+    });
+
+    await waitFor(() =>
+      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "求 sin(x^2) 的导数", "wrong", null),
+    );
+    expect(mockIpc.srs.recordQuizAnswer).not.toHaveBeenCalledWith(
+      "video-2",
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   it("hides answers revealed for the previous video when videoId changes", async () => {
     mockIpc.ai.getQuiz.mockResolvedValue(
       JSON.stringify([{ type: "judge", stem: "地球是圆的", answer: true }]),

@@ -4,7 +4,7 @@ import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { GhostSelect } from "@/ui/select";
 import { notesCoordinator } from "@/lib/notesCoordinator";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookA,
   Check,
@@ -781,25 +781,44 @@ export function TranscriptPanel({
       showNotice(t("transcript.importSubtitleDone", { count }));
     },
   });
-  const [screenProgress, setScreenProgress] = useState<HardSubProgress | null>(null);
+  // 进度、「按了停止」都记着是哪一讲的：面板换讲不重挂，别把上一讲的进度显示到这一讲上。
+  const [screenProgressOf, setScreenProgressOf] = useState<{
+    videoId: string;
+    progress: HardSubProgress;
+  } | null>(null);
+  const screenProgress = screenProgressOf?.videoId === videoId ? screenProgressOf.progress : null;
   // 按了停止：后端以「已停止」结束，不当成出错。
-  const [screenStopped, setScreenStopped] = useState(false);
+  const [screenStoppedFor, setScreenStoppedFor] = useState<string | null>(null);
+  const screenStopped = screenStoppedFor === videoId;
+  // 从画面读字幕要跑好几分钟，读的时候可以切去别的讲。mutationKey 带上视频：切走后这次读取
+  // 的回调还按原来那一讲走，这一讲的面板也不会显示别的讲的进度、按停止停到别的讲上。
+  // 「在读」从 mutation 缓存里按视频查，切回来还看得到。
+  const hardSubKey = ["transcript", "read-hard-subtitles", videoId] as const;
   const readScreen = useMutation({
+    mutationKey: hardSubKey,
     mutationFn: () => {
-      setScreenStopped(false);
-      setScreenProgress(null);
-      return ipc.transcripts.readHardSubtitles(videoId, setScreenProgress);
+      const id = videoId;
+      setScreenStoppedFor(null);
+      setScreenProgressOf(null);
+      return ipc.transcripts.readHardSubtitles(id, (progress) =>
+        setScreenProgressOf({ videoId: id, progress }),
+      );
     },
     onSuccess: (count) => showNotice(t("transcript.readScreenDone", { count })),
     onSettled: () => {
-      setScreenProgress(null);
+      setScreenProgressOf((current) => (current?.videoId === videoId ? null : current));
       void qc.invalidateQueries({ queryKey: qk.transcripts(videoId) });
       void qc.invalidateQueries({ queryKey: qk.videos.all() });
       void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) });
     },
   });
+  const readingScreen =
+    useMutationState({ filters: { mutationKey: hardSubKey, exact: true, status: "pending" } })
+      .length > 0;
   // 按意思重新断句：大模型只说在哪儿断，字不改。断在半句话中间的接起来、太长的拆开。
+  const resegmentKey = ["transcript", "resegment", videoId] as const;
   const resegment = useMutation({
+    mutationKey: resegmentKey,
     mutationFn: () => ipc.transcripts.resegment(videoId),
     onSuccess: (outcome) => {
       if (outcome.kind === "applied") {
@@ -813,7 +832,10 @@ export function TranscriptPanel({
       void qc.invalidateQueries({ queryKey: qk.translationsOfVideo(videoId) });
     },
   });
-  const subtitleBusy = importSubtitle.isPending || readScreen.isPending || resegment.isPending;
+  const resegmenting =
+    useMutationState({ filters: { mutationKey: resegmentKey, exact: true, status: "pending" } })
+      .length > 0;
+  const subtitleBusy = importSubtitle.isPending || readingScreen || resegmenting;
   const pickSubtitle = () => {
     importSubtitle.reset();
     subtitleInputRef.current?.click();
@@ -826,7 +848,7 @@ export function TranscriptPanel({
     else readScreen.mutate();
   };
   const stopReadScreen = () => {
-    setScreenStopped(true);
+    setScreenStoppedFor(videoId);
     void ipc.transcripts.cancelHardSubtitles(videoId);
   };
   const screenStatus = (() => {
@@ -961,7 +983,7 @@ export function TranscriptPanel({
       onRetry={() => resegment.mutate()}
     />
   ) : null;
-  const screenStrip = readScreen.isPending ? (
+  const screenStrip = readingScreen ? (
     <div
       role="status"
       className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
@@ -976,7 +998,7 @@ export function TranscriptPanel({
         {t("transcript.readScreenStop")}
       </Button>
     </div>
-  ) : resegment.isPending ? (
+  ) : resegmenting ? (
     <div
       role="status"
       className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]"
