@@ -132,6 +132,11 @@ private val CABLE_EXTENSIONS = setOf(
 
 @TauriPlugin
 class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
+  private val nativePlayer = NativePlayer(activity)
+
+  @Command
+  fun playNative(invoke: Invoke) = nativePlayer.open(invoke)
+
   private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "course-ai-mobile-files")
   }
@@ -154,6 +159,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
+    nativePlayer.close()
     importExecutor.shutdown()
     sampleExecutor.shutdown()
     ioExecutor.shutdown()
