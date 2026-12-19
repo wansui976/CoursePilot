@@ -585,6 +585,35 @@ describe("TranscriptPanel", () => {
     );
   });
 
+  it("触屏滑过文稿（只有 pointercancel、没有 pointerup）后，跟随播放照常居中", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    renderTranscriptPanel("touch-scroll");
+    await screen.findByText("00:01");
+
+    const scroller = screen.getByLabelText("文稿内容滚动区");
+    const row = scroller.querySelector<HTMLElement>('[data-row="20"]');
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(row, "clientHeight", { configurable: true, value: 30 });
+    scroller.scrollTop = 120;
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 500 } as DOMRect);
+    vi.spyOn(row as HTMLElement, "getBoundingClientRect").mockReturnValue({
+      top: 300,
+      bottom: 330,
+    } as DOMRect);
+    const scrollTo = vi.fn();
+    Object.defineProperty(scroller, "scrollTo", { configurable: true, value: scrollTo });
+
+    // 手指按下、浏览器接管滚动：只有 pointercancel。之后的滚动（比如自动居中自己引起的）不算手滚。
+    fireEvent.pointerDown(scroller);
+    fireEvent.pointerCancel(window);
+    fireEvent.scroll(scroller);
+
+    act(() => usePlayer.getState().setCurrentMs(21_500));
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({ top: 135, behavior: "smooth" }),
+    );
+  });
+
   it("远距离跟随先直接定位，块画出来后按真实位置纠偏", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     renderTranscriptPanel("far-jump");
