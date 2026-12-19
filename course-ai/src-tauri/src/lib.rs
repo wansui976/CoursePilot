@@ -582,6 +582,7 @@ pub fn run() {
             cmd_cancel_hard_subtitles,
             cmd_add_clip,
             cmd_list_clips,
+            crate::commands::online_study::cmd_online_study_generate,
             cmd_online_study_list,
             cmd_online_study_resolve_short,
             cmd_online_study_save,

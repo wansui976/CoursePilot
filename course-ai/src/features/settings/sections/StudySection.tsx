@@ -1,3 +1,4 @@
+import { OnlineAI } from "@/features/library/OnlineAI";
 import { isAndroid } from "@/lib/platform";
 import { engineKey, readEngine } from "@/features/player/androidEngine";
 import { useEffect, useState } from "react";
@@ -95,6 +96,7 @@ export function StudySection() {
           />
         </Row>
       </Group>
+      {isAndroid() && <OnlineAI />}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row
