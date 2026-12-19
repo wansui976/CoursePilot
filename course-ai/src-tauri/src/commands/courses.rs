@@ -329,10 +329,57 @@ pub struct VideoKey {
     pub id: String,
     pub title: String,
     pub basename_lower: String,
+    /// 原路径的各级目录名（小写，从文件往上数，不含文件名本身）。
+    /// 同名文件不止一份时，靠它挑出目录结构对得上的那份。
+    pub parent_dirs_lower: Vec<String>,
+}
+
+impl VideoKey {
+    pub fn from_path(id: String, title: String, file_path: &str) -> Self {
+        let path = Path::new(file_path);
+        Self {
+            id,
+            title,
+            basename_lower: path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_lowercase())
+                .unwrap_or_default(),
+            parent_dirs_lower: path
+                .parent()
+                .map(dir_names_lower_from_leaf)
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// 路径里的普通目录名，小写，从最里层往外排。
+fn dir_names_lower_from_leaf(dir: &Path) -> Vec<String> {
+    dir.components()
+        .rev()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(name) => name.to_str().map(str::to_lowercase),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 候选文件和原路径从文件往上有几级目录名一样。
+fn shared_parent_depth(video: &VideoKey, candidate: &Path) -> usize {
+    let Some(parent) = candidate.parent() else {
+        return 0;
+    };
+    dir_names_lower_from_leaf(parent)
+        .iter()
+        .zip(&video.parent_dirs_lower)
+        .take_while(|(a, b)| a == b)
+        .count()
 }
 
 /// 按文件名（大小写不敏感）把视频对应到扫描出的文件：
-/// 唯一命中 → Relinked(新绝对路径)；命中多份 → Ambiguous；没命中 → Missing。
+/// 唯一命中 → Relinked(新绝对路径)；没命中 → Missing。
+/// 同名文件不止一份（`第1章/01.mp4`、`第2章/01.mp4` 很常见）时，挑上层目录名和原路径
+/// 对得最多的那份；最多的不止一份，或者连一级目录都对不上 → Ambiguous。
 pub fn match_videos_to_files(
     videos: &[VideoKey],
     scanned: &[PathBuf],
@@ -351,12 +398,37 @@ pub fn match_videos_to_files(
         .map(|v| {
             let outcome = match by_name.get(&v.basename_lower) {
                 Some(paths) if paths.len() == 1 => MatchOutcome::Relinked(paths[0].clone()),
-                Some(_) => MatchOutcome::Ambiguous,
+                Some(paths) => {
+                    let scored: Vec<(usize, &PathBuf)> = paths
+                        .iter()
+                        .map(|p| (shared_parent_depth(v, p), p))
+                        .collect();
+                    let best = scored.iter().map(|(d, _)| *d).max().unwrap_or(0);
+                    let mut winners = scored.iter().filter(|(d, _)| *d == best);
+                    match (best, winners.next(), winners.next()) {
+                        (1.., Some((_, p)), None) => MatchOutcome::Relinked((*p).clone()),
+                        _ => MatchOutcome::Ambiguous,
+                    }
+                }
                 None => MatchOutcome::Missing,
             };
             (v.id.clone(), outcome)
         })
         .collect()
+}
+
+/// 视频搬了家：原来放在 `old_base` 下面、现在原处已经没有了的路径，换到 `new_base` 下面。
+/// 原处还在（复制而不是搬走）、不在 `old_base` 下面、或者两处一样时返回 None，原样不动。
+fn rebase_moved_path(path: &str, old_base: &Path, new_base: &Path) -> Option<String> {
+    if path.is_empty() || old_base == new_base {
+        return None;
+    }
+    let old = Path::new(path);
+    if old.exists() {
+        return None;
+    }
+    let rest = old.strip_prefix(old_base).ok()?;
+    Some(new_base.join(rest).to_string_lossy().to_string())
 }
 
 /// 递归收集 root 下所有普通文件的绝对路径。root 不是可读目录 → 报错；
@@ -380,7 +452,15 @@ fn scan_files_recursive(root: &Path) -> AppResult<Vec<PathBuf>> {
                 continue;
             };
             if file_type.is_dir() {
-                stack.push(path);
+                // 视频旁边的 `.courseai`（数据目录）和下载中转目录里也有同名文件，跳过，
+                // 不然会和真正的视频撞名，算成「有多份」。
+                let is_app_dir = entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with(".courseai"));
+                if !is_app_dir {
+                    stack.push(path);
+                }
             } else if file_type.is_file() {
                 out.push(path);
             }
@@ -410,16 +490,18 @@ pub async fn relink_course_root(
 
     let keys: Vec<VideoKey> = videos
         .iter()
-        .map(|(id, title, fp)| VideoKey {
-            id: id.clone(),
-            title: title.clone(),
-            basename_lower: Path::new(fp)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(|s| s.to_lowercase())
-                .unwrap_or_default(),
-        })
+        .map(|(id, title, fp)| VideoKey::from_path(id.clone(), title.clone(), fp))
         .collect();
+    let old_file_of: HashMap<&str, &str> = videos
+        .iter()
+        .map(|(id, _, fp)| (id.as_str(), fp.as_str()))
+        .collect();
+    let (old_root, old_cover): (String, Option<String>) = sqlx::query_as(
+        "SELECT root_path, cover_image FROM courses WHERE id=? AND deleted_at IS NULL",
+    )
+    .bind(course_id)
+    .fetch_one(&db.pool)
+    .await?;
 
     let outcomes = match_videos_to_files(&keys, &scanned);
     let title_of: HashMap<&str, &str> = videos
@@ -454,6 +536,17 @@ pub async fn relink_course_root(
                     .bind(id)
                     .execute(&mut *tx)
                     .await?;
+                // 数据目录、字幕、课件图、截图默认放在视频旁边的 `.courseai` 里，
+                // 跟着视频一起搬走了；库里存的是绝对路径，得一起改，不然转好的可播放版本、
+                // 课件图都找不到，后面处理还会写回旧位置。
+                if let (Some(old_dir), Some(new_dir)) = (
+                    old_file_of
+                        .get(id.as_str())
+                        .and_then(|fp| Path::new(fp).parent()),
+                    path.parent(),
+                ) {
+                    rebase_video_paths(&mut tx, id, old_dir, new_dir).await?;
+                }
                 relinked += 1;
             }
             MatchOutcome::Ambiguous => {
@@ -464,6 +557,15 @@ pub async fn relink_course_root(
             }
         }
     }
+    if let Some(cover) = old_cover.as_deref().and_then(|c| {
+        rebase_moved_path(c, Path::new(&old_root), &root).filter(|p| Path::new(p).is_file())
+    }) {
+        sqlx::query("UPDATE courses SET cover_image=? WHERE id=?")
+            .bind(cover)
+            .bind(course_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
 
     Ok(RelinkResult {
@@ -472,6 +574,40 @@ pub async fn relink_course_root(
         ambiguous,
         missing,
     })
+}
+
+/// 把这一讲存的其它绝对路径（数据目录、字幕、课件图、截图）从 old_dir 换到 new_dir 下。
+/// 只改原处已经不在的，见 [`rebase_moved_path`]。
+async fn rebase_video_paths(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    video_id: &str,
+    old_dir: &Path,
+    new_dir: &Path,
+) -> AppResult<()> {
+    for (table, column, key) in [
+        ("videos", "data_dir", "id"),
+        ("videos", "subtitle_path", "id"),
+        ("slides", "image_path", "video_id"),
+        ("slides", "composed_path", "video_id"),
+        ("screenshots", "image_path", "video_id"),
+    ] {
+        let rows: Vec<(i64, String)> = sqlx::query_as(&format!(
+            "SELECT rowid, {column} FROM {table} WHERE {key}=? AND {column} IS NOT NULL"
+        ))
+        .bind(video_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        for (rowid, value) in rows {
+            if let Some(rebased) = rebase_moved_path(&value, old_dir, new_dir) {
+                sqlx::query(&format!("UPDATE {table} SET {column}=? WHERE rowid=?"))
+                    .bind(rebased)
+                    .bind(rowid)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -847,21 +983,25 @@ mod tests {
                 id: "u".into(),
                 title: "u".into(),
                 basename_lower: "a.mp4".into(),
+                parent_dirs_lower: vec![],
             },
             VideoKey {
                 id: "m".into(),
                 title: "m".into(),
                 basename_lower: "b.mp4".into(),
+                parent_dirs_lower: vec![],
             },
             VideoKey {
                 id: "d".into(),
                 title: "d".into(),
                 basename_lower: "c.mp4".into(),
+                parent_dirs_lower: vec![],
             },
             VideoKey {
                 id: "ci".into(),
                 title: "ci".into(),
                 basename_lower: "e.mp4".into(),
+                parent_dirs_lower: vec![],
             },
         ];
         let scanned = vec![
@@ -940,5 +1080,123 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(root, tmp.path().to_string_lossy());
+    }
+
+    #[test]
+    fn matcher_picks_same_named_files_by_their_folders() {
+        let videos = vec![
+            VideoKey::from_path("c1".into(), "c1".into(), "/old/课/第1章/01.mp4"),
+            VideoKey::from_path("c2".into(), "c2".into(), "/old/课/第2章/01.mp4"),
+            VideoKey::from_path("x".into(), "x".into(), "/old/别处/02.mp4"),
+        ];
+        let scanned = vec![
+            PathBuf::from("/new/课/第1章/01.mp4"),
+            PathBuf::from("/new/课/第2章/01.mp4"),
+            PathBuf::from("/new/a/02.mp4"),
+            PathBuf::from("/new/b/02.mp4"),
+        ];
+        let out = match_videos_to_files(&videos, &scanned);
+        let get = |id: &str| out.iter().find(|(i, _)| i == id).unwrap().1.clone();
+        assert_eq!(
+            get("c1"),
+            MatchOutcome::Relinked(PathBuf::from("/new/课/第1章/01.mp4"))
+        );
+        assert_eq!(
+            get("c2"),
+            MatchOutcome::Relinked(PathBuf::from("/new/课/第2章/01.mp4"))
+        );
+        // 目录名一级都对不上：猜不出是哪份。
+        assert_eq!(get("x"), MatchOutcome::Ambiguous);
+    }
+
+    #[test]
+    fn scanner_skips_app_data_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("a.mp4"), b"x").unwrap();
+        for dir in [".courseai/v1", ".courseai-import/job"] {
+            let d = tmp.path().join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("a.mp4"), b"x").unwrap();
+        }
+
+        let files = scan_files_recursive(tmp.path()).unwrap();
+
+        assert_eq!(files, vec![tmp.path().join("a.mp4")]);
+    }
+
+    #[test]
+    fn rebases_only_paths_that_moved_away() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = tmp.path().join("old");
+        let new = tmp.path().join("new");
+        let gone = old.join(".courseai/v1").to_string_lossy().to_string();
+        assert_eq!(
+            rebase_moved_path(&gone, &old, &new),
+            Some(new.join(".courseai/v1").to_string_lossy().to_string())
+        );
+        // 原处还在（是复制不是搬走）就不动。
+        std::fs::create_dir_all(old.join(".courseai/v1")).unwrap();
+        assert_eq!(rebase_moved_path(&gone, &old, &new), None);
+        // 不在旧目录下面的（比如另选了存储位置）不动。
+        assert_eq!(rebase_moved_path("/elsewhere/v1", &old, &new), None);
+        assert_eq!(rebase_moved_path("", &old, &new), None);
+    }
+
+    #[tokio::test]
+    async fn relink_moves_data_dir_and_slides_along_with_the_video() {
+        let db = fresh_db().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let old_root = tmp.path().join("旧位置");
+        let new_root = tmp.path().join("新位置");
+        let course = create_course(&db, "c".into(), old_root.to_string_lossy().to_string())
+            .await
+            .unwrap();
+        let old_dir = old_root.join("第1章");
+        let p = |path: PathBuf| path.to_string_lossy().to_string();
+        sqlx::query(
+            "INSERT INTO videos (id,course_id,title,source_type,file_path,data_dir,subtitle_path,created_at)
+             VALUES ('v1',?,'第一讲','local',?,?,?,0)",
+        )
+        .bind(&course.id)
+        .bind(p(old_dir.join("01.mp4")))
+        .bind(p(old_dir.join(".courseai/v1")))
+        .bind(p(old_dir.join("01.srt")))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO slides(video_id,image_path,composed_path,start_ms,page_no) VALUES ('v1',?,NULL,0,1)",
+        )
+        .bind(p(old_dir.join(".courseai/v1/slides/0001.jpg")))
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+        // 整个文件夹搬到了新位置（旧位置已经没有了）。
+        let new_dir = new_root.join("第1章");
+        std::fs::create_dir_all(new_dir.join(".courseai/v1/slides")).unwrap();
+        std::fs::write(new_dir.join("01.mp4"), b"x").unwrap();
+        std::fs::write(new_dir.join(".courseai/v1/slides/0001.jpg"), b"x").unwrap();
+
+        let res = relink_course_root(&db, &course.id, p(new_root.clone()))
+            .await
+            .unwrap();
+        assert_eq!(res.relinked, 1);
+
+        let (file, data_dir, subtitle): (String, String, String) =
+            sqlx::query_as("SELECT file_path, data_dir, subtitle_path FROM videos WHERE id='v1'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(file, p(new_dir.join("01.mp4")));
+        assert_eq!(data_dir, p(new_dir.join(".courseai/v1")));
+        assert_eq!(subtitle, p(new_dir.join("01.srt")));
+        let (slide, composed): (String, Option<String>) =
+            sqlx::query_as("SELECT image_path, composed_path FROM slides WHERE video_id='v1'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(slide, p(new_dir.join(".courseai/v1/slides/0001.jpg")));
+        assert_eq!(composed, None);
     }
 }
