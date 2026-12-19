@@ -1378,6 +1378,26 @@ pub async fn cmd_video_codec(
         .map(|codec| String::from_utf8_lossy(&codec).to_string()))
 }
 
+/// 本机能不能直接播：库里记的文件（或转过码的 playable.mp4）还在不在。
+///
+/// 工作台用它决定要不要去网盘、局域网里另找：文件被搬走或删了，但网盘在线看导入的
+/// 来源还在、或者局域网里另一台电脑开着直连播放时，照样能看，不必先修好本机的路径。
+#[tauri::command]
+pub async fn cmd_video_file_present(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<bool> {
+    let (file_path, data_dir) = live_video_paths(&state.db, &video_id).await?;
+    if file_path.is_empty() {
+        return Ok(false);
+    }
+    Ok(crate::pipeline::playable::cached_playable(
+        std::path::Path::new(&file_path),
+        std::path::Path::new(&data_dir),
+    )
+    .is_file())
+}
+
 /// 视频封面（首帧）字节，前端转 blob 显示。首次调用时用 ffmpeg 截首帧并缓存。
 /// 返回 ipc::Response（原始二进制）：Vec<u8> 会被序列化成 JSON 数字数组，
 /// 几十 KB 的 JPEG 膨胀成数倍大的 JSON 再解析，库一大首页明显变慢。

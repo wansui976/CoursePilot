@@ -48,6 +48,8 @@ export const qk = {
     video: (videoId: string | undefined) => ["media-url", videoId] as const,
     /** 本机没有文件时的播放地址：网盘「在线看」导入的从网盘拉，否则从局域网里的电脑转发。 */
     lan: (videoId: string | undefined) => ["media-url", "lan", videoId] as const,
+    /** 本机记着的文件还在不在（不在时改找网盘、局域网）。 */
+    present: (videoId: string | undefined) => ["media-url", "present", videoId] as const,
   },
 
   // —— 单个视频的资料 ——
