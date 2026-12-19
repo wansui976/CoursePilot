@@ -98,8 +98,14 @@ pub fn html_text(text: &str) -> String {
 }
 
 /// 挖空答案里 `::` 会被 Anki 当成提示分隔符，`}}` 会提前结束挖空。
+///
+/// 不能只拦成对的 `}}`：答案以 `}` 结尾时（`\frac{1}{2}`），它和挖空自己的 `}}` 连成
+/// `}}}`，Anki 在第一个 `}}` 处就收尾，挖掉的只剩 `\frac{1}{2`，卡片正面多出一个 `}`。
+/// 所以答案里的 `}` 一律写成实体，显示和公式渲染不受影响。
 fn cloze_answer_html(answer: &str) -> String {
-    html_text(answer).replace("::", ":&#58;")
+    html_text(answer)
+        .replace("::", ":&#58;")
+        .replace('}', "&#125;")
 }
 
 /// Anki 字段之间用 0x1f 分隔。
@@ -596,7 +602,15 @@ mod tests {
 
     #[test]
     fn cloze_answer_cannot_break_out() {
-        assert_eq!(cloze_answer_html("a::b}}"), "a:&#58;b}&#125;");
+        assert_eq!(cloze_answer_html("a::b}}"), "a:&#58;b&#125;&#125;");
+        // 以 } 结尾的公式：和挖空的 }} 连在一起也不会提前收尾。
+        let answer = cloze_answer_html(r"\(\frac{1}{2}\)");
+        assert!(!answer.contains('}'), "{answer}");
+        assert_eq!(
+            format!("{{{{c1::{answer}}}}}").matches("}}").count(),
+            1,
+            "只剩挖空自己的结尾"
+        );
     }
 
     #[test]
