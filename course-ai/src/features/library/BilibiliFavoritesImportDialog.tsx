@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
 import { isMobile } from "@/lib/platform";
 import { persistPickedFile } from "@/lib/mobileFiles";
-import { favoriteOnlineLinks, favoritePageCount, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
+import { bilibiliVideoKey, favoriteOnlineLinks, favoritePageCount, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -171,6 +171,16 @@ export function BilibiliFavoritesImportDialog({
   const cancelFavoriteProbe = () => {
     probeAbortRef.current?.abort();
   };
+
+  async function selectNewParts() {
+    if (!info) return;
+    try {
+      const existing = new Set((await ipc.onlineStudy.list(courseId)).map(row => bilibiliVideoKey(row.url)));
+      const fresh = info.items.filter(item => favoriteOnlineLinks([item]).some(link => !existing.has(bilibiliVideoKey(link.url))));
+      setSelected(new Set(fresh.map(item => item.bvid)));
+      setError(null);
+    } catch (cause) { setError(humanizeError(cause)); }
+  }
 
   const selectedItems = info?.items.filter((item) => selected.has(item.bvid)) ?? [];
   const selectedPages = selectedItems.reduce(
@@ -469,6 +479,7 @@ export function BilibiliFavoritesImportDialog({
             aria-label={t("bilibiliFavorites.searchPlaceholder")}
             className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
           />
+          {onlineOnly && <Button size="sm" variant="outline" disabled={enqueueing} onClick={() => void selectNewParts()}>仅选择含新增分 P 的视频（自动跳过已保存项）</Button>}
           <div className="mb-2 flex flex-none items-center justify-between gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
