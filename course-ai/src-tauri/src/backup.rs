@@ -434,6 +434,9 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
             if let Err(error) = carry_over_device_secrets(&live, &staged_path).await {
                 tracing::warn!("carry over device secrets into restored database failed: {error}");
             }
+            if let Err(error) = carry_over_sync_identity(&live, &staged_path).await {
+                tracing::warn!("carry over sync identity into restored database failed: {error}");
+            }
         }
         live.pool.close().await;
         refreshed.map_err(|error| {
@@ -536,6 +539,53 @@ async fn carry_over_device_secrets(live: &Db, staged: &Path) -> AppResult<usize>
         }
         tx.commit().await?;
         Ok::<usize, AppError>(carried)
+    }
+    .await;
+    pool.close().await;
+    result
+}
+
+/// 同步身份（device_id）属于这台设备，不属于数据：恢复时保留本机的。
+///
+/// 整库替换会把备份里那台设备的 device_id 一起带过来。拿 A 电脑导出的备份在 B 上恢复，
+/// 两台就共用一个身份：拉取时各自跳过「自己」的文件夹，于是谁也收不到谁的改动；
+/// 两台往同一个 `devices/<id>/batches/` 里写，序号还会撞上、互相覆盖批次。
+/// 逻辑时钟取两边较大的，保证本机之后的改动版本号不倒退。
+async fn carry_over_sync_identity(live: &Db, staged: &Path) -> AppResult<bool> {
+    let identity: Option<(String, i64)> =
+        sqlx::query_as("SELECT device_id, logical_clock FROM sync_device_state WHERE singleton=1")
+            .fetch_optional(&live.pool)
+            .await?;
+    let Some((device_id, logical_clock)) = identity else {
+        return Ok(false);
+    };
+
+    let pool = open_standalone_database(staged).await?;
+    let result = async {
+        let has_table: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sync_device_state'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        if has_table == 0 {
+            // 很老的备份，还没有同步表：迁移会建表，启动时按本机生成新身份。
+            return Ok(false);
+        }
+        let changed = sqlx::query(
+            "INSERT INTO sync_device_state(singleton,device_id,logical_clock,enabled,bootstrap_complete)
+             VALUES (1,?,?,0,0)
+             ON CONFLICT(singleton) DO UPDATE SET
+               device_id=excluded.device_id,
+               logical_clock=MAX(sync_device_state.logical_clock, excluded.logical_clock)
+             WHERE sync_device_state.device_id<>excluded.device_id
+                OR sync_device_state.logical_clock<excluded.logical_clock",
+        )
+        .bind(&device_id)
+        .bind(logical_clock)
+        .execute(&pool)
+        .await?
+        .rows_affected();
+        Ok::<bool, AppError>(changed > 0)
     }
     .await;
     pool.close().await;
@@ -1224,6 +1274,56 @@ mod tests {
             .join(PENDING_RESTORE_DIR)
             .join(PENDING_RESTORE_MANIFEST)
             .exists());
+    }
+
+    #[tokio::test]
+    async fn restoring_another_devices_backup_keeps_this_devices_sync_identity() {
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_marker(&live_path, "current").await;
+        let mine = crate::sync::identity::ensure_sync_identity(&live)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE sync_device_state SET logical_clock=5 WHERE singleton=1")
+            .execute(&live.pool)
+            .await
+            .unwrap();
+
+        // 另一台电脑导出的备份：带着那台的同步身份。
+        let source_path = dir.path().join("other-device.db");
+        let source = database_with_marker(&source_path, "restored").await;
+        let theirs = crate::sync::identity::ensure_sync_identity(&source)
+            .await
+            .unwrap();
+        assert_ne!(mine.device_id, theirs.device_id);
+        sqlx::query("UPDATE sync_device_state SET logical_clock=9 WHERE singleton=1")
+            .execute(&source.pool)
+            .await
+            .unwrap();
+        source.pool.close().await;
+
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        live.pool.close().await;
+        assert!(apply_pending_restore(dir.path(), &live_path).await.unwrap());
+
+        let restored = Db::connect_and_migrate(&live_path).await.unwrap();
+        assert_eq!(
+            read_setting(&live_path, "restore-marker").await,
+            Some("restored".into())
+        );
+        let (device_id, clock): (String, i64) = sqlx::query_as(
+            "SELECT device_id, logical_clock FROM sync_device_state WHERE singleton=1",
+        )
+        .fetch_one(&restored.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            device_id, mine.device_id,
+            "同步身份跟着设备走，不跟着备份走"
+        );
+        assert_eq!(clock, 9, "逻辑时钟不倒退");
     }
 
     #[tokio::test]
