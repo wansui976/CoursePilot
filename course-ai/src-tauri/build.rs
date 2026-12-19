@@ -28,6 +28,9 @@ fn main() {
                         // 后台播放：报播放状态，通知栏的播放暂停经插件事件回来（要 register_listener）。
                         "set_background_playback",
                         "play_native",
+                        "cache_report",
+                        "clean_cache",
+                        "clear_web_cache",
                         "register_listener",
                         "remove_listener",
                         // 视频全屏：横向视频转横屏、收起系统栏，退出时放开（#59）。

@@ -132,6 +132,41 @@ private val CABLE_EXTENSIONS = setOf(
 
 @TauriPlugin
 class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
+  private var browser: android.webkit.WebView? = null
+
+  override fun load(webView: android.webkit.WebView) {
+    super.load(webView)
+    browser = webView
+  }
+
+  @Command
+  fun clearWebCache(invoke: Invoke) {
+    activity.runOnUiThread {
+      val view = browser
+      if (view == null) invoke.reject("WebView unavailable")
+      else {
+        view.clearCache(true)
+        invoke.resolve()
+      }
+    }
+  }
+
+  @Command
+  fun cacheReport(invoke: Invoke) = inspectCache(invoke, false)
+
+  @Command
+  fun cleanCache(invoke: Invoke) = inspectCache(invoke, true)
+
+  private fun inspectCache(invoke: Invoke, clean: Boolean) {
+    ioExecutor.execute {
+      try {
+        invoke.resolve(cacheReport(activity.cacheDir, clean))
+      } catch (error: Exception) {
+        invoke.reject(error.message ?: "Cache unavailable")
+      }
+    }
+  }
+
   private val nativePlayer = NativePlayer(activity)
 
   @Command
@@ -159,6 +194,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
+    browser = null
     nativePlayer.close()
     importExecutor.shutdown()
     sampleExecutor.shutdown()

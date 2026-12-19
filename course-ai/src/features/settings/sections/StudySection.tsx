@@ -35,6 +35,7 @@ export function StudySection() {
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
   const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
+  const [engine, setEngine] = useState(() => isAndroid() ? readEngine() : "web");
   const backgroundPlaybackOn = useBackgroundPlaybackEnabled();
   const [style, setStyle] = useState<QuizStyle>("recall");
   const [prompt, setPrompt] = useState("");
@@ -115,8 +116,8 @@ export function StudySection() {
         {isAndroid() && (
           <Row label="Android 播放内核" htmlFor="android-engine"
             hint="原生播放器全屏打开，返回后同步进度。学习字幕、弹幕和后台播放请用网页。B 站在线页面始终使用网页。">
-            <Select id="android-engine" defaultValue={readEngine()}
-              onChange={(event) => localStorage.setItem(engineKey, event.target.value)}>
+            <Select id="android-engine" value={engine}
+              onChange={(event) => { setEngine(event.target.value); localStorage.setItem(engineKey, event.target.value); }}>
               <option value="web">网页（默认）</option>
               <option value="auto">自动（B 站用网页）</option>
               <option value="force">强制 ExoPlayer（含 B 站媒体）</option>
