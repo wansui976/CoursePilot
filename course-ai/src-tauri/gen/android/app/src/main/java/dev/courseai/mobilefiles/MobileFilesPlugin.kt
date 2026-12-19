@@ -219,6 +219,18 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // Internal Rust caller only. Do not grant this command to the web frontend.
+  @Command
+  fun biliVault(invoke: Invoke) {
+    val args = invoke.getArgs()
+    ioExecutor.execute {
+      try {
+        val result = BiliVault.transform(args.getString("value"), args.getBoolean("decrypt"))
+        invoke.resolve(JSObject().apply { put("value", result) })
+      } catch (_: Exception) { invoke.reject("Bilibili credential unavailable") }
+    }
+  }
+
   private val nativePlayer = NativePlayer(activity)
 
   @Command

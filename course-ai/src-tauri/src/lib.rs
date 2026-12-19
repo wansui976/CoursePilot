@@ -688,6 +688,7 @@ pub fn run() {
             cmd_cancel_bilibili_favorite_probe,
             cmd_bilibili_login_state,
             cmd_set_bilibili_cookies,
+            crate::commands::bilibili_login::cmd_bili_logout,
             cmd_bilibili_qr_start,
             cmd_bilibili_qr_poll,
             cmd_get_danmaku,

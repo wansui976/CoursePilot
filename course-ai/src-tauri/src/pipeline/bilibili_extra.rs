@@ -51,7 +51,7 @@ pub fn cookie_header_from_setting(raw: Option<&str>) -> Option<String> {
     if value.contains('=') && !value.contains('/') {
         return Some(value.to_string());
     }
-    let content = std::fs::read_to_string(value).ok()?;
+    let content = crate::commands::bilibili_login::read_session(std::path::Path::new(value)).ok()?;
     parse_netscape_cookies(&content)
 }
 

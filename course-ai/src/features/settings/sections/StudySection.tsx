@@ -1,3 +1,4 @@
+import { BiliAccount } from "@/features/library/BiliAccount";
 import { OnlineAI } from "@/features/library/OnlineAI";
 import { isAndroid } from "@/lib/platform";
 import { engineKey, readEngine } from "@/features/player/androidEngine";
@@ -97,6 +98,7 @@ export function StudySection() {
         </Row>
       </Group>
       {isAndroid() && <OnlineAI />}
+      {isAndroid() && <BiliAccount />}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row

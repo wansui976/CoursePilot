@@ -618,3 +618,14 @@ mod tests {
         );
     }
 }
+
+#[cfg(target_os = "android")]
+pub(crate) fn bili_vault(value: &str, decrypt: bool) -> std::io::Result<String> {
+    let unavailable = || std::io::Error::other("B 站凭证不可用，请重新登录");
+    let app = APP_HANDLE.get().ok_or_else(unavailable)?;
+    let result = app.state::<MobileFiles<tauri::Wry>>().0
+        .run_mobile_plugin::<serde_json::Value>(
+            "biliVault", serde_json::json!({"value":value,"decrypt":decrypt}),
+        ).map_err(|_| unavailable())?;
+    result["value"].as_str().map(str::to_owned).ok_or_else(unavailable)
+}
