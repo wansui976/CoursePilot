@@ -125,7 +125,7 @@ async fn create_database_backup_locked(
     }
 
     verify_pool_integrity(&db.pool, "PRAGMA quick_check", "当前数据库").await?;
-    verify_pool_schema(&db.pool, None, "当前数据库").await?;
+    verify_pool_schema(&db.pool, None, "当前数据库", NewerMigrations::Allow).await?;
 
     let temp = temporary_backup_path(destination)?;
     remove_sqlite_files(&temp);
@@ -138,7 +138,7 @@ async fn create_database_backup_locked(
         if kind == BackupKind::Export {
             strip_device_secrets(&temp).await?;
         }
-        verify_backup_file(&temp, None).await?;
+        verify_backup_file(&temp, None, NewerMigrations::Allow).await?;
         sync_file(&temp)?;
         replace_file(&temp, destination).await?;
         sync_parent_directory(destination_parent(destination))?;
@@ -222,7 +222,13 @@ async fn stage_database_restore_locked(
     let current_user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&db.pool)
         .await?;
-    let source_info = inspect_database_file(source, Some(current_user_version), "恢复文件").await?;
+    let source_info = inspect_database_file(
+        source,
+        Some(current_user_version),
+        "恢复文件",
+        NewerMigrations::Reject,
+    )
+    .await?;
 
     let snapshot_dir = app_data_dir.join("backups").join("restore");
     std::fs::create_dir_all(&snapshot_dir)?;
@@ -245,8 +251,13 @@ async fn stage_database_restore_locked(
     remove_sqlite_files(&temporary);
     let stage_result = async {
         export_database_file(source, &temporary).await?;
-        let copied =
-            inspect_database_file(&temporary, Some(current_user_version), "待恢复文件").await?;
+        let copied = inspect_database_file(
+            &temporary,
+            Some(current_user_version),
+            "待恢复文件",
+            NewerMigrations::Reject,
+        )
+        .await?;
         if copied.schema_version != source_info.schema_version
             || copied.sqlite_user_version != source_info.sqlite_user_version
         {
@@ -330,6 +341,7 @@ async fn inspect_database_file(
     path: &Path,
     expected_user_version: Option<i64>,
     label: &str,
+    newer: NewerMigrations,
 ) -> AppResult<DatabaseInfo> {
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -351,7 +363,7 @@ async fn inspect_database_file(
                 violations.len()
             )));
         }
-        verify_pool_schema(&pool, expected_user_version, label).await?;
+        verify_pool_schema(&pool, expected_user_version, label, newer).await?;
         let schema_version = sqlx::query_scalar::<_, i64>(
             "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
         )
@@ -410,8 +422,20 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
     if !snapshot_path.is_file() {
         return Err(AppError::Other("恢复前安全快照缺失，已取消恢复".into()));
     }
-    inspect_database_file(&snapshot_path, current_user_version, "恢复前安全快照").await?;
-    let staged = inspect_database_file(&staged_path, current_user_version, "待恢复文件").await?;
+    inspect_database_file(
+        &snapshot_path,
+        current_user_version,
+        "恢复前安全快照",
+        NewerMigrations::Allow,
+    )
+    .await?;
+    let staged = inspect_database_file(
+        &staged_path,
+        current_user_version,
+        "待恢复文件",
+        NewerMigrations::Reject,
+    )
+    .await?;
     if staged.schema_version != manifest.schema_version
         || staged.sqlite_user_version != manifest.sqlite_user_version
     {
@@ -661,7 +685,11 @@ fn temporary_backup_path(destination: &Path) -> AppResult<PathBuf> {
     Ok(destination_parent(destination).join(format!(".{file_name}.{}.tmp", Uuid::new_v4())))
 }
 
-async fn verify_backup_file(path: &Path, expected_user_version: Option<i64>) -> AppResult<()> {
+async fn verify_backup_file(
+    path: &Path,
+    expected_user_version: Option<i64>,
+    newer: NewerMigrations,
+) -> AppResult<()> {
     let options = SqliteConnectOptions::new()
         .filename(path)
         .read_only(true)
@@ -677,7 +705,7 @@ async fn verify_backup_file(path: &Path, expected_user_version: Option<i64>) -> 
                 .fetch_all(&pool)
                 .await?;
             if violations.is_empty() {
-                verify_pool_schema(&pool, expected_user_version, "备份文件").await
+                verify_pool_schema(&pool, expected_user_version, "备份文件", newer).await
             } else {
                 Err(AppError::Other(format!(
                     "备份文件外键检查失败：发现 {} 条无效关联",
@@ -711,10 +739,22 @@ async fn verify_pool_integrity(
 /// SQLite 的 `user_version` 由应用保留给数据库格式；SQLx 的迁移表则负责
 /// 精确判断这份文件是否来自当前应用版本。允许旧迁移版本（启动时会补跑迁移），
 /// 拒绝未来版本、失败迁移以及缺少核心表的普通 SQLite 文件。
+/// 库里有比这个版本更新的迁移（被更新的版本开过，用户又退回了这个版本）时怎么办。
+///
+/// 应用自己照常打开这种库（`db.rs` 里 `set_ignore_missing`）。本机的库、给本机库做的
+/// 备份和恢复前安全快照也得照常放行，不然退回旧版后每天的自动备份、手动导出、
+/// 恢复前的安全快照全都失败，连恢复都做不了。要恢复进来的外来文件仍然从严。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewerMigrations {
+    Allow,
+    Reject,
+}
+
 async fn verify_pool_schema(
     pool: &sqlx::SqlitePool,
     expected_user_version: Option<i64>,
     label: &str,
+    newer: NewerMigrations,
 ) -> AppResult<()> {
     let user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(pool)
@@ -768,6 +808,9 @@ async fn verify_pool_schema(
         .max()
         .unwrap_or(0);
     for (version, checksum) in &applied_migrations {
+        if newer == NewerMigrations::Allow && *version > current_version {
+            continue;
+        }
         let Some(migration) = MIGRATOR
             .iter()
             .find(|migration| migration.version == *version)
@@ -783,7 +826,7 @@ async fn verify_pool_schema(
         }
     }
     let applied_version = applied_versions.iter().copied().max().unwrap_or(0);
-    if applied_version > current_version {
+    if applied_version > current_version && newer == NewerMigrations::Reject {
         return Err(AppError::Other(format!(
             "{label}版本过新：v{applied_version}，当前支持到 v{current_version}"
         )));
@@ -1324,6 +1367,43 @@ mod tests {
             "同步身份跟着设备走，不跟着备份走"
         );
         assert_eq!(clock, 9, "逻辑时钟不倒退");
+    }
+
+    #[tokio::test]
+    async fn backups_and_restore_keep_working_after_downgrading_the_app() {
+        // 用户装过更新的版本（库里多了这个版本不认识的迁移），又退回了这个版本。
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_marker(&live_path, "current").await;
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations(version,description,success,checksum,execution_time) \
+             VALUES(999,'from a newer app',1,X'00',0)",
+        )
+        .execute(&live.pool)
+        .await
+        .unwrap();
+
+        // 每天的自动备份 / 导出照常。
+        create_database_backup(&live, &dir.path().join("daily.db"))
+            .await
+            .unwrap();
+        create_export_database_backup(&live, &dir.path().join("export.db"))
+            .await
+            .unwrap();
+
+        // 恢复一份正常的旧备份：恢复前给本机库拍的安全快照不能拦住它。
+        let source_path = dir.path().join("older-backup.db");
+        let source = database_with_marker(&source_path, "restored").await;
+        source.pool.close().await;
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        live.pool.close().await;
+        assert!(apply_pending_restore(dir.path(), &live_path).await.unwrap());
+        assert_eq!(
+            read_setting(&live_path, "restore-marker").await,
+            Some("restored".into())
+        );
     }
 
     #[tokio::test]
