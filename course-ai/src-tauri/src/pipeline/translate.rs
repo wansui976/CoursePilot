@@ -259,14 +259,33 @@ async fn translate_one(
     language: &str,
     line: &str,
     terms: &[GlossaryTerm],
+    cancel: &AtomicBool,
 ) -> AppResult<String> {
     let line_terms = terms_in(line, terms);
-    let resp = provider
-        .complete(&batch_request(model, language, &[line], &line_terms, &[]))
-        .await?;
-    Ok(parse_numbered(&resp.content, 1)
+    let content = complete_unless_canceled(
+        provider,
+        &batch_request(model, language, &[line], &line_terms, &[]),
+        cancel,
+    )
+    .await?;
+    Ok(parse_numbered(&content, 1)
         .and_then(|mut v| v.pop())
-        .unwrap_or_else(|| resp.content.trim().to_string()))
+        .unwrap_or_else(|| content.trim().to_string()))
+}
+
+/// 请求模型，等的时候按了停止就立刻放弃这次请求、按「已取消」收场。
+///
+/// 一批 40 句的翻译要等几十秒：以前只在批与批之间看停止，按了停止，这一批照样等完、
+/// 照样计费，还会写进库里。
+async fn complete_unless_canceled(
+    provider: &Provider,
+    req: &crate::llm::ChatRequest,
+    cancel: &AtomicBool,
+) -> AppResult<String> {
+    match crate::llm::complete_or_cancel(provider, req, cancel).await? {
+        Some(content) => Ok(content),
+        None => Err(AppError::Other("已取消".into())),
+    }
 }
 
 async fn store(
@@ -425,22 +444,21 @@ pub async fn translate_video(
             .into_iter()
             .rev()
             .collect();
-        let resp = provider
-            .complete(&batch_request(
-                model,
-                language,
-                &lines,
-                &batch_terms,
-                &context,
-            ))
-            .await?;
-        let texts = match parse_numbered(&resp.content, lines.len()) {
+        let content = complete_unless_canceled(
+            provider,
+            &batch_request(model, language, &lines, &batch_terms, &context),
+            cancel,
+        )
+        .await?;
+        let texts = match parse_numbered(&content, lines.len()) {
             Some(texts) => texts,
             None => {
                 let mut texts = Vec::with_capacity(lines.len());
                 for line in &lines {
                     check_cancel(cancel)?;
-                    texts.push(translate_one(provider, model, language, line, &terms).await?);
+                    texts.push(
+                        translate_one(provider, model, language, line, &terms, cancel).await?,
+                    );
                 }
                 texts
             }
@@ -481,11 +499,14 @@ pub async fn translate_video(
     for batch in flagged.chunks(POLISH_BATCH) {
         check_cancel(cancel)?;
         on_progress(TranslatePhase::Polish, checked, total);
-        let resp = provider
-            .complete(&polish_request(model, lang, language, batch))
-            .await?;
+        let content = complete_unless_canceled(
+            provider,
+            &polish_request(model, lang, language, batch),
+            cancel,
+        )
+        .await?;
         // 编号对不齐就不改这一批：第一遍的译文照留。
-        if let Some(texts) = parse_numbered(&resp.content, batch.len()) {
+        if let Some(texts) = parse_numbered(&content, batch.len()) {
             let rows: Vec<(&TranscriptSegment, String)> = batch
                 .iter()
                 .zip(texts)
