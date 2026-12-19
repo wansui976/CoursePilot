@@ -95,6 +95,27 @@ pub struct MobileLumaFrames {
 #[cfg(target_os = "android")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ExportLumaPlaneRequest {
+    source_path: String,
+    at_ms: i64,
+    max_width: i64,
+}
+
+/// 一帧按原比例缩小后的亮度图（每像素一字节，按行存放，base64）。
+#[cfg(target_os = "android")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileLumaPlane {
+    pub width: i64,
+    pub height: i64,
+    pub luma: String,
+    #[serde(default)]
+    pub duration_ms: i64,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct RecognizeImageTextRequest {
     image_path: String,
 }
@@ -240,6 +261,28 @@ pub async fn export_luma_frames(
             interval_ms,
             #[cfg(target_os = "android")]
             start_ms,
+        },
+    )
+    .await
+}
+
+/// Android：取一帧按原比例缩到 `max_width` 宽的亮度图，供黑边探测在 Rust 里量（Android 没有 ffmpeg）。
+#[cfg(target_os = "android")]
+pub async fn export_luma_plane(
+    source_path: String,
+    at_ms: i64,
+    max_width: i64,
+) -> Result<MobileLumaPlane, String> {
+    let app = APP_HANDLE
+        .get()
+        .ok_or_else(|| "mobile-files app handle not initialized".to_string())?;
+    media_call::<MobileLumaPlane, _>(
+        app,
+        "exportLumaPlane",
+        ExportLumaPlaneRequest {
+            source_path,
+            at_ms,
+            max_width,
         },
     )
     .await
