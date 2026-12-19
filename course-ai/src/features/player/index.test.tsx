@@ -790,6 +790,31 @@ describe("VideoPlayer iOS gestures", () => {
     expect(setCurrentTime).toHaveBeenCalledWith(105);
   });
 
+  it("leaves the video alone while a dialog is open over it", () => {
+    renderPlayer();
+    const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+    const setCurrentTime = vi.fn();
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      get: () => 100,
+      set: setCurrentTime,
+    });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.appendChild(dialog);
+    try {
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      fireEvent.keyUp(window, { key: "ArrowRight" });
+      expect(setCurrentTime).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyUp(window, { key: "ArrowRight" });
+    expect(setCurrentTime).toHaveBeenCalledWith(105);
+  });
+
   it("fast-forwards at 2x while the right arrow is held and restores on release", async () => {
     vi.useFakeTimers();
     try {
