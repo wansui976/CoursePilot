@@ -32,7 +32,7 @@ import {
   writeLastVideoId,
 } from "@/lib/playback";
 import { useStudyReminder } from "@/lib/useStudyReminder";
-import { isTablet } from "@/lib/platform";
+import { isAndroid, isTablet } from "@/lib/platform";
 import { usePlayer } from "@/stores/player";
 import { selectDownloadCount, useDownloads } from "@/stores/downloads";
 import { AssistantPanelAtPlayback } from "@/features/assistant/AssistantPanelAtPlayback";
@@ -780,6 +780,7 @@ export function Home() {
       ref={appRef}
       data-theme={theme}
       data-bucket={bucket}
+      data-android={isAndroid() ? "" : undefined}
       data-device={tabletWide ? "tablet" : "phone-or-desktop"}
       data-shell={isPhoneDevice ? "stacked" : "sidebar"}
       data-view={isWorkbenchView || (!isPhoneDevice && inVideoSession) ? "workbench" : "library"}

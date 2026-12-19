@@ -491,3 +491,53 @@
     inset: -4px;
   }
 }
+
+/* Android multi-window and foldables: size cards by the remaining pane, not device width. */
+.ca-app[data-android] .ca-course-grid,
+.ca-app[data-android][data-device="tablet"] .ca-grid:not([data-density="compact"]),
+.ca-app[data-android][data-bucket="medium"] .ca-grid:not([data-density="compact"]) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: clamp(12px, 1.6vw, 20px);
+}
+
+.ca-app[data-android][data-bucket="compact"] .ca-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 12px;
+}
+
+.ca-app[data-android][data-bucket="compact"] :is(.ca-topbar, .ca-scroll, .ca-wb-head) {
+  padding-inline: 12px;
+}
+
+.ca-app[data-android] :is(.ca-panel-col, .ca-player-col, .tb-actions, .tb-titles) {
+  min-width: 0;
+}
+
+.ca-app[data-android] :is(.ca-scroll, .ca-doc-scroll) {
+  overscroll-behavior-y: contain;
+}
+
+@media (orientation: portrait) {
+  /* Keep room for notes below video on tablets. Respect manual resize and PDF mode. */
+  .ca-app[data-android] .ca-wb[data-layout="stacked"]:not([data-stage-capped])
+    > .ca-player-col .ca-stage:not(:has(> .ca-doc-stage)) {
+    width: 100%;
+    max-height: 42dvh;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .ca-app[data-android] .ca-wb-head {
+    padding: 4px 12px 0;
+  }
+
+  .ca-app[data-android] .wb-title {
+    font-size: var(--fs-md);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .ca-app[data-android][data-bucket="medium"] .ca-wb:not([data-panel-collapsed]) .ca-panel-col {
+    flex-basis: clamp(min(252px, 44%), var(--study-panel-width, 42%), 50%);
+  }
+}
