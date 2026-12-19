@@ -23,9 +23,9 @@ async fn with_cookies<T>(
     run: impl std::future::Future<Output = AppResult<T>>,
 ) -> AppResult<T> {
     match run.await {
-        Err(AppError::Config(message)) if message == chaoxing::LOGIN_EXPIRED => {
+        Err(AppError::LoginExpired(message)) => {
             let _ = delete_named_secret(&state.db, SECRET_COOKIES).await;
-            Err(AppError::Config(message))
+            Err(AppError::LoginExpired(message))
         }
         other => other,
     }
@@ -70,7 +70,7 @@ pub async fn cmd_chaoxing_set_cookies(
     let courses = chaoxing::list_courses(&cookies)
         .await
         .map_err(|error| match error {
-            AppError::Config(message) if message == chaoxing::LOGIN_EXPIRED => {
+            AppError::LoginExpired(_) => {
                 AppError::Config("这串 Cookie 登不进超星：可能复制得不全，或者已经过期".into())
             }
             other => other,

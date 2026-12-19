@@ -332,7 +332,9 @@ async fn import_chaoxing_video(
         crate::llm::keychain::get_secret(&state.db, crate::pipeline::chaoxing::SECRET_COOKIES)
             .await?
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| AppError::Config(crate::pipeline::chaoxing::LOGIN_EXPIRED.into()))?;
+            .ok_or_else(|| {
+                AppError::LoginExpired(crate::pipeline::chaoxing::LOGIN_EXPIRED.into())
+            })?;
     let root_path: String =
         sqlx::query_scalar("SELECT root_path FROM courses WHERE id=? AND deleted_at IS NULL")
             .bind(course_id)
