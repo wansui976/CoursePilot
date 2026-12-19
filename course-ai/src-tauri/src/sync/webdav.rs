@@ -460,7 +460,11 @@ pub(crate) fn parse_propfind(xml: &str, own_path: &str) -> Vec<Entry> {
         let Some(href) = first_text(response, "href") else {
             continue;
         };
-        let href = href.trim();
+        // href 是 XML 文本：`&` 写成 `&amp;`。OpenList（Go 的 EscapedPath 不编码 `&`）、
+        // Apache mod_dav 都会这样。不先还原的话「Q&A.mp4」读成「Q&amp;A.mp4」，下载 404；
+        // 名字带 `&` 的文件夹还会把自己列成自己的子文件夹。
+        let href = xml_unescape(href.trim());
+        let href = href.as_ref();
         // href 可能是完整网址，也可能只是路径。
         let path = reqwest::Url::parse(href)
             .map(|url| url.path().to_string())
@@ -487,6 +491,55 @@ pub(crate) fn parse_propfind(xml: &str, own_path: &str) -> Vec<Entry> {
         entries.push(Entry { name, is_dir, size });
     }
     entries
+}
+
+/// 还原 XML 文本里的实体：五个预定义实体和数字字符引用。认不出的原样留着。
+fn xml_unescape(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains('&') {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        let decoded = after.find(';').and_then(|semi| {
+            let entity = &after[..semi];
+            let ch = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => {
+                    let code = if let Some(hex) = entity
+                        .strip_prefix("#x")
+                        .or_else(|| entity.strip_prefix("#X"))
+                    {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else if let Some(dec) = entity.strip_prefix('#') {
+                        dec.parse().ok()
+                    } else {
+                        None
+                    };
+                    code.and_then(char::from_u32)
+                }
+            };
+            ch.map(|ch| (ch, semi))
+        });
+        match decoded {
+            Some((ch, semi)) => {
+                out.push(ch);
+                rest = &after[semi + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
 }
 
 /// 按本地名切出所有 `<x:name ...>…</x:name>` 元素的内部文本。
@@ -638,6 +691,34 @@ mod tests {
             entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
             ["01.mp4"]
         );
+    }
+
+    #[test]
+    fn hrefs_with_xml_entities_are_decoded() {
+        // OpenList / mod_dav：路径里的 & 不做百分号编码，XML 里写成 &amp;。
+        let xml = r#"<D:multistatus xmlns:D="DAV:">
+<D:response><D:href>/dav/Q&amp;A%20课/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop></D:propstat></D:response>
+<D:response><D:href>/dav/Q&amp;A%20课/Q&amp;A&#32;&#x31;.mp4</D:href><D:propstat><D:prop><D:getcontentlength>3</D:getcontentlength></D:prop></D:propstat></D:response>
+</D:multistatus>"#;
+        let entries = parse_propfind(xml, "/dav/Q&A%20课/");
+        assert_eq!(
+            entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["Q&A 1.mp4"]
+        );
+    }
+
+    #[test]
+    fn xml_unescape_keeps_what_it_does_not_recognise() {
+        assert_eq!(xml_unescape("a&amp;b&lt;&gt;&quot;&apos;"), "a&b<>\"'");
+        assert_eq!(xml_unescape("&#x4E2D;&#25991;"), "中文");
+        assert_eq!(
+            xml_unescape("a & b &nbsp; &#xZZ; &"),
+            "a & b &nbsp; &#xZZ; &"
+        );
+        assert!(matches!(
+            xml_unescape("plain"),
+            std::borrow::Cow::Borrowed("plain")
+        ));
     }
 
     #[test]
