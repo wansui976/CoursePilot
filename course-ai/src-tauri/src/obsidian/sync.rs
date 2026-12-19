@@ -33,8 +33,14 @@ pub fn to_local_markdown(section: &str, video_id: &str, attachment_dir: &str) ->
             if in_fence {
                 return line.to_string();
             }
-            let line = if trimmed.starts_with("##") {
-                trimmed[1..].to_string()
+            // 发送时只把真正的标题（2–6 个 # 后面跟空格）降了一级，拉回来也只升这些：
+            // `##tag`、`###` 这种不是标题的照原样，行首缩进也留着。
+            let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+            let is_heading =
+                (2..=6).contains(&hashes) && trimmed[hashes..].starts_with([' ', '\t']);
+            let line = if is_heading {
+                let indent = &line[..line.len() - trimmed.len()];
+                format!("{indent}{}", &trimmed[1..])
             } else {
                 line.to_string()
             };
@@ -153,6 +159,16 @@ mod tests {
         // 发送时正文标题统一降一级，我们接上的「## 课件」在 Obsidian 里是「### 课件」。
         let section = "## 学习率\n内容\n\n### 课件\n\n![[a/slide-001.jpg]]\n[第 1 页 · 00:00](coursepilot://open?video=v1&t=0)\n";
         assert_eq!(to_local_markdown(section, "v1", ""), "# 学习率\n内容");
+    }
+
+    #[test]
+    fn only_real_headings_are_promoted_back() {
+        // ##tag 不是标题（# 后面没空格），发送时没降级，拉回来也不能少一个 #。
+        let section = "## 学习率\n##tag 和 ###问题\n  ### 缩进的标题\n####### 七个不是标题";
+        assert_eq!(
+            to_local_markdown(section, "v1", ""),
+            "# 学习率\n##tag 和 ###问题\n  ## 缩进的标题\n####### 七个不是标题"
+        );
     }
 
     #[test]
