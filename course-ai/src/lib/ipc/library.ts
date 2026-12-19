@@ -114,6 +114,9 @@ export const videos = {
   // 视频轨的编码四字码（avc1 / hvc1 / av01 …）。只在播放失败后问一次，用来解释原因。
   codec: (videoId: string): Promise<string | null> =>
     invoke("cmd_video_codec", { videoId }),
+  // 本机记着的文件（或转过码的那份）还在不在。不在时工作台去网盘、局域网里另找。
+  filePresent: (videoId: string): Promise<boolean> =>
+    invoke("cmd_video_file_present", { videoId }),
   // 端上转码进度（只 iOS 有）：idle / running / done / failed。
   transcodeStatus: (videoId: string): Promise<{ state: string; percent: number }> =>
     invoke("cmd_transcode_status", { videoId }),

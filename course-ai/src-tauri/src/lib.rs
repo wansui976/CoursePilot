@@ -199,6 +199,7 @@ use crate::commands::videos::{
     cmd_dismiss_subtitle_missing, cmd_ensure_crop, cmd_ensure_playable, cmd_list_trash,
     cmd_list_videos, cmd_media_url, cmd_purge_trash, cmd_purge_video, cmd_restore_video,
     cmd_scan_folder, cmd_update_video_title, cmd_video_codec, cmd_video_cover,
+    cmd_video_file_present,
 };
 use crate::commands::weather::{cmd_weather_find_place, cmd_weather_now};
 use crate::commands::webdav_import::{
@@ -521,6 +522,7 @@ pub fn run() {
             cmd_cancel_crop_detect,
             cmd_media_url,
             cmd_video_codec,
+            cmd_video_file_present,
             cmd_transcode_status,
             cmd_start_transcode,
             cmd_video_cover,
