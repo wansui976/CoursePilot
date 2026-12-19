@@ -313,13 +313,17 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     try {
       val args = invoke.parseArgs(ExportFrameJpegArgs::class.java)
       runOnIoThread(invoke, "Failed to capture frame") {
-        val bitmap = readFrameBitmap(args.sourcePath, args.atMs)
         val outFile = File(args.outPath)
         outFile.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("Failed to create cover directory") }
-        FileOutputStream(outFile).use { stream ->
-          bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+        val cover = outFile.name == "cover.part.jpg" || outFile.name == "cover.jpg"
+        val bitmap = readFrameBitmap(args.sourcePath, args.atMs, cover)
+        try {
+          FileOutputStream(outFile).use { stream ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, if (cover) 82 else 90, stream))
+          }
+        } finally {
+          bitmap.recycle()
         }
-        bitmap.recycle()
 
         val result = JSObject()
         result.put("path", outFile.absolutePath)
@@ -746,15 +750,28 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun readFrameBitmap(source: String, atMs: Long): Bitmap {
+  private fun readFrameBitmap(source: String, atMs: Long, cover: Boolean): Bitmap {
     val retriever = MediaMetadataRetriever()
     try {
       setRetrieverDataSource(retriever, source)
       val atUs = (if (atMs < 0) 0 else atMs) * 1000L
-      return retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+      // Bound peak memory on 4K video. Screenshots and OCR still use full resolution.
+      if (cover && android.os.Build.VERSION.SDK_INT >= 27) {
+        val scaled = runCatching {
+          retriever.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960)
+        }.getOrNull()
+        if (scaled != null) return scaled
+      }
+      val frame = retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         ?: retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
         ?: retriever.getFrameAtTime(-1)
         ?: throw IllegalStateException("No decodable frame at ${atMs}ms")
+      val edge = maxOf(frame.width, frame.height)
+      if (!cover || edge <= 960) return frame
+      val small = Bitmap.createScaledBitmap(frame, maxOf(1, frame.width * 960 / edge),
+        maxOf(1, frame.height * 960 / edge), true)
+      if (small !== frame) frame.recycle()
+      return small
     } finally {
       try {
         retriever.release()
