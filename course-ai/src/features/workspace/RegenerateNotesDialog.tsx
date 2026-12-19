@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { readRecentNoteInstructions } from "./regenerateNotesInstructions";
+import { isImeComposing } from "@/lib/ime";
 
 /** 和后端 `NOTES_INSTRUCTION_MAX_CHARS` 一致：一两句口头要求，不是第二份提示词。 */
 export const NOTES_INSTRUCTION_MAX_CHARS = 300;
@@ -82,7 +83,7 @@ export function RegenerateNotesDialog({
             onChange={(event) => setInstruction(event.target.value)}
             onKeyDown={(event) => {
               // ⌘/Ctrl + Enter 直接生成；单独 Enter 照常换行（输入法上屏也用 Enter）。
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !isImeComposing(event)) {
                 event.preventDefault();
                 submit();
               }

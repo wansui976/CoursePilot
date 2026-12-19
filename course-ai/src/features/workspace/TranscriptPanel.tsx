@@ -46,6 +46,7 @@ import type { HardSubProgress, TranslateOutcome, TranslateProgress } from "@/lib
 import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 import { figureNote, isDocumentMs } from "@/lib/documents";
+import { isImeComposing } from "@/lib/ime";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
 const FOLLOW_PAUSE_MS = 4000;
@@ -1237,7 +1238,7 @@ export function TranscriptPanel({
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") jumpToMatch(matchIndex + 1);
+                if (event.key === "Enter" && !isImeComposing(event)) jumpToMatch(matchIndex + 1);
               }}
               placeholder={t("transcript.searchPlaceholder")}
               className="min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2.5 py-1 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"

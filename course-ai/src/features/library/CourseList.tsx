@@ -50,6 +50,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { isIOS, isMobile, pickDirectoryPath, shareFile } from "@/lib/mobileFiles";
 import { humanizeError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { isImeComposing } from "@/lib/ime";
 
 /** 课程「…」菜单里可聚焦的条目：普通项和颜色格。 */
 // 单个选择器而不是逗号列表：保证按文档顺序返回（方向键依赖这个顺序）。
@@ -549,7 +550,7 @@ export function CourseList({
                     onBlur={commitRename}
                     disabled={rename.isPending}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") commitRename();
+                      if (e.key === "Enter" && !isImeComposing(e)) commitRename();
                       if (e.key === "Escape") {
                         e.preventDefault();
                         e.stopPropagation();

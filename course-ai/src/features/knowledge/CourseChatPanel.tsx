@@ -17,6 +17,7 @@ import { formatMs } from "@/lib/time";
 import { Timestamp } from "@/ui/marks";
 import { displayTitle } from "@/lib/videoTitle";
 import type { AskEvent, ChatMessage, Citation } from "@/lib/types";
+import { isImeComposing } from "@/lib/ime";
 
 // 答案里的 [mm:ss] 不跳转：课程问答横跨多个视频，没有「当前视频」可 seek，
 // 该跳哪儿由下方「来源」列表说清楚（每条自带视频）。
@@ -555,7 +556,7 @@ export function CourseChatPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !isImeComposing(e)) {
                 e.preventDefault();
                 submit();
               }

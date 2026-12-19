@@ -11,6 +11,7 @@ import {
   searchTransaction,
   stepTransaction,
 } from "./findReplace";
+import { isImeComposing } from "@/lib/ime";
 
 const iconButton =
   "flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-40 aria-pressed:bg-[var(--surface-card-active)] aria-pressed:text-[var(--text-strong)]";
@@ -95,7 +96,7 @@ export function FindBar({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>, enter: () => void) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeComposing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close();

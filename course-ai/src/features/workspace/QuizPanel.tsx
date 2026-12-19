@@ -41,6 +41,7 @@ import { QuizSetDialog } from "./QuizSetDialog";
 import { ManualImportDialog, type ManualImportKind } from "./ManualImportDialog";
 import { PhotoAnswerButton, PhotoAnswerPreview } from "./PhotoAnswer";
 import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
+import { isImeComposing } from "@/lib/ime";
 
 /** 答题前能标的三档把握。 */
 const CONFIDENCES: QuizConfidence[] = ["sure", "unsure", "guess"];
@@ -763,7 +764,7 @@ function QuestionCard({
                     disabled={answered}
                     onChange={(event) => setBlank(k, event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                      if (event.key !== "Enter" || isImeComposing(event)) return;
                       event.preventDefault();
                       advanceFrom(k, event.currentTarget);
                     }}

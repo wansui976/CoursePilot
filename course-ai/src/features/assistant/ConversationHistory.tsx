@@ -10,6 +10,7 @@ import type {
 } from "@/lib/assistantConversations";
 import { queries } from "@/lib/queries";
 import { displayTitle } from "@/lib/videoTitle";
+import { isImeComposing } from "@/lib/ime";
 
 /**
  * 会话历史列表：切换、重命名、删除。
@@ -204,7 +205,7 @@ export function ConversationHistory({
                       value={renameDraft}
                       onChange={(event) => onRenameDraftChange(event.target.value)}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                        if (event.key === "Enter" && !isImeComposing(event)) {
                           event.preventDefault();
                           event.stopPropagation();
                           onSubmitRename(conversation.id);

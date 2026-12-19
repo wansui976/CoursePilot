@@ -87,6 +87,7 @@ import {
   videoCountIn,
   videoKey,
 } from "./folderTree";
+import { isImeComposing } from "@/lib/ime";
 
 const statusLabelKey = {
   pending: "home.statusPending",
@@ -922,7 +923,7 @@ export function CourseLibraryView({
             setRenamingVideo({ id: video.id, title: event.target.value })
           }
           onKeyDown={(event) => {
-            if (event.key === "Enter") void saveRenamedVideo();
+            if (event.key === "Enter" && !isImeComposing(event)) void saveRenamedVideo();
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();

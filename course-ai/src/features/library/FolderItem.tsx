@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { ColorSwatches } from "./ColorSwatches";
 import { VideoCover } from "./VideoCover";
 import { colorStyle } from "./colorStyle";
+import { isImeComposing } from "@/lib/ime";
 
 export type FolderActions = {
   /** 点卡片：平时是打开；选择模式下（或按着 ⌘/Ctrl/Shift）由调用方改成勾选。 */
@@ -257,7 +258,7 @@ function FolderRenameField({
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => finish(draft.trim() || null)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") finish(draft.trim() || null);
+          if (event.key === "Enter" && !isImeComposing(event)) finish(draft.trim() || null);
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
