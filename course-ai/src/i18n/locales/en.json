@@ -463,7 +463,11 @@
       "failed": "Restore failed: {{error}}",
       "restarting": "Backup validated. Restarting CoursePilot to finish restoring…",
       "restartRequired": "Backup validated. Fully close and reopen CoursePilot to finish restoring.",
-      "ready": "Backup validated and scheduled for restore."
+      "ready": "Backup validated and scheduled for restore.",
+      "lastFailed": "The backup couldn't be restored last time CoursePilot opened, so you're still on your previous data: {{error}}. It will try again every time CoursePilot opens.",
+      "cancelPending": "Cancel this restore",
+      "pendingCanceled": "Restore canceled. Your current data hasn't changed, and you can pick another backup.",
+      "cancelFailed": "Couldn't cancel the restore: {{error}}"
     }
   },
   "slides": {

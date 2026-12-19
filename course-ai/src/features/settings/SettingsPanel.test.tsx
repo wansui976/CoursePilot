@@ -7,6 +7,7 @@ const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
     backup: {
       create: vi.fn(),
+      pendingStatus: vi.fn(async () => null),
     },
     settings: {
       get: vi.fn(),
