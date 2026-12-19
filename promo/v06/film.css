@@ -1,0 +1,56 @@
+html, body { margin: 0; padding: 0; background: #000; }
+body { overflow: hidden; }
+:root {
+  --bg: #040605;
+  --g: #6fd0a8;      /* 深色主题的主题色文字 */
+  --g2: #1d6b52;     /* 黑板绿 */
+  --ink: #edf1ee;
+  --muted: #8f9a94;
+  --sans: "Instrument Sans Variable", "Noto Sans SC", sans-serif;
+  --cjk: "Noto Sans SC", sans-serif;
+  --serif: "Newsreader Variable", "Noto Serif SC", serif;
+  --mono: "JetBrains Mono Variable", monospace;
+}
+#stage { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--cjk); }
+.abs { position: absolute; left: 0; top: 0; }
+.fill { position: absolute; inset: 0; }
+.persp { position: absolute; inset: 0; perspective: 2400px; perspective-origin: 50% 45%; transform-style: preserve-3d; }
+
+/* 窗口：真实截图放在一块深色玻璃里 */
+.win { position: absolute; border-radius: 18px; overflow: hidden; background: #0d110f;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 40px 120px rgba(0,0,0,0.65), 0 0 80px rgba(111,208,168,0.06);
+  transform-origin: 50% 50%; will-change: transform; }
+.win .content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.win img { display: block; width: 100%; height: 100%; }
+.win .glare { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 30%, transparent 45%); }
+.ring { position: absolute; border-radius: 10px; border: 3px solid var(--g);
+  box-shadow: 0 0 0 4px rgba(111,208,168,0.18), 0 0 40px rgba(111,208,168,0.45); }
+
+.phone { position: absolute; border-radius: 54px; background: #0b0d0c; padding: 12px;
+  box-shadow: 0 0 0 2px #2a302d, 0 0 0 3px #111, 0 50px 120px rgba(0,0,0,0.7); }
+.phone .scr { position: relative; width: 100%; height: 100%; border-radius: 42px; overflow: hidden; }
+.phone .scr img { width: 100%; height: 100%; display: block; }
+.phone .island { position: absolute; left: 50%; top: 26px; width: 110px; height: 32px; margin-left: -55px; border-radius: 20px; background: #000; }
+
+/* 文字 */
+.eyebrow { position: absolute; font-family: var(--sans); font-weight: 600; letter-spacing: 0.24em; color: var(--g); text-transform: uppercase; white-space: nowrap; }
+.headline { position: absolute; font-family: var(--cjk); font-weight: 900; letter-spacing: -0.02em; line-height: 1.12; white-space: nowrap; }
+.headline .ch { display: inline-block; background: linear-gradient(180deg, #ffffff 25%, #a9b7b0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; will-change: transform, opacity; }
+.headline .ch.g { background: linear-gradient(180deg, #a8f0cf 10%, #4fb68a 100%); -webkit-background-clip: text; background-clip: text; }
+.sub { position: absolute; font-family: var(--cjk); font-weight: 500; color: var(--muted); white-space: nowrap; }
+.chip { position: absolute; font-family: var(--cjk); font-weight: 600; color: #dff7ec; white-space: nowrap;
+  background: rgba(20,32,27,0.72); border: 1px solid rgba(111,208,168,0.45); border-radius: 999px; padding: 0.35em 0.95em;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.4); backdrop-filter: blur(6px); }
+.glass { position: absolute; border-radius: 22px; background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.025));
+  border: 1px solid rgba(255,255,255,0.13); box-shadow: 0 30px 90px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12); }
+.tile { position: absolute; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,0.085), rgba(255,255,255,0.02));
+  border: 1px solid rgba(255,255,255,0.12); overflow: hidden; }
+.tile .t { position: absolute; font-family: var(--cjk); font-weight: 800; color: #f2f6f3; white-space: nowrap; }
+.tile .d { position: absolute; font-family: var(--cjk); font-weight: 500; color: var(--muted); white-space: nowrap; }
+.tile .shot { position: absolute; background-repeat: no-repeat; border-radius: 10px; }
+
+.subs { position: absolute; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+.subs span { font-family: var(--cjk); font-weight: 600; color: #fff; text-align: center; white-space: pre-line; line-height: 1.42;
+  text-shadow: 0 2px 14px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.9); padding: 0.2em 0.7em; border-radius: 12px; background: rgba(0,0,0,0.28); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }

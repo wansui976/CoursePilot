@@ -43,8 +43,9 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const pageFile = args.page || "index.html";
-const base = `http://127.0.0.1:${server.address().port}/promo/${pageFile}?aspect=${aspect}${subs ? "&subs=1" : ""}`;
-const [W, H] = aspect === '9x16' ? [1080, 1920] : [1920, 1080];
+const zoom = +(args.zoom || 1);
+const [W, H] = (aspect === '9x16' ? [1080, 1920] : [1920, 1080]).map((v) => v * zoom);
+const base = `http://127.0.0.1:${server.address().port}/promo/${pageFile}?aspect=${aspect}${subs ? "&subs=1" : ""}${zoom !== 1 ? "&zoom=" + zoom : ""}`;
 
 const browser = await playwright.chromium.launch({ args: ['--disable-gpu-vsync', '--font-render-hinting=none', '--force-color-profile=srgb'] });
 
