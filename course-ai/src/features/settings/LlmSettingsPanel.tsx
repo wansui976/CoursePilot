@@ -195,15 +195,17 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     return null;
   }
 
-  async function save(): Promise<boolean> {
+  /** `loginKey`：在浏览器里登录拿回的 Key（OpenRouter），填进这份配置一起存。 */
+  async function save(loginKey?: string): Promise<boolean> {
     if (loading || loadError) return false;
     if (!editing) return true;
-    const problem = validationError(editing);
+    const edit = loginKey ? { ...editing, key: loginKey } : editing;
+    const problem = validationError(edit);
     if (problem) {
       setFeedback({ text: problem, error: true });
       return false;
     }
-    const { draft, key, isNew } = editing;
+    const { draft, key, isNew } = edit;
     const list = isNew ? [...profiles, draft] : profiles.map((p) => (p.id === draft.id ? draft : p));
     const active = effectiveActive ?? draft.id;
     setSaving(true);
@@ -225,7 +227,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     setFeedback(null);
   }
 
-  saveRef.current = save;
+  saveRef.current = () => save();
   discardRef.current = discard;
 
   /** 换到别的配置、收起之前：有没保存的改动先问一句。 */
@@ -511,6 +513,18 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                   onKeyChange={(key) => {
                     setFeedback(null);
                     setEditing((current) => (current ? { ...current, key } : current));
+                  }}
+                  onKeyFromLogin={async (key) => {
+                    setFeedback(null);
+                    setEditing((current) => (current ? { ...current, key } : current));
+                    await save(key);
+                  }}
+                  onCredentialChange={() => {
+                    const id = editing.id;
+                    void ipc.ai
+                      .hasApiKey(id)
+                      .then((has) => setHasKey((flags) => (flags[id] === has ? flags : { ...flags, [id]: has })))
+                      .catch(() => {});
                   }}
                   onLoadModels={(refresh) =>
                     void fetchModels(editing.draft, editing.key, refresh).catch(() => {})

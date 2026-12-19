@@ -1424,11 +1424,13 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_mcp_reset_token: () => mcpStatus(),
     cmd_has_secret: () => false,
-    cmd_has_api_key: () => false,
+    // 登录了 Hugging Face 就不算缺 Key（和后端 `cmd_has_api_key` 一样）。
+    cmd_has_api_key: ({ profileId }) => profileId === "p6" && localStorage.getItem("__shot-hf") === "1",
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
     // __shot-chatgpt：再配一份 ChatGPT 套餐（官方的「使用 ChatGPT 登录」），已登录；__shot-chatgpt-out 时还没登录。
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
     // __shot-qoder：再配 Qoder（还没登录）和 Trae（从本机客户端导入过）两份非官方积分通道。
+    // __shot-hf：再配 Hugging Face（登录了 PRO 账号）和 OpenRouter（还没 Key，可以在浏览器里授权拿）。
     cmd_get_llm_profiles: () =>
       localStorage.getItem("__shot-setup") === "1"
         ? []
@@ -1444,6 +1446,12 @@ export function installMockIpc({ theme, safeArea }) {
               ? [
                   { id: "p3", name: "Qoder 积分（非官方）", kind: "openai", base_url: "https://qoder.com.cn", model: "auto", key_required: false },
                   { id: "p4", name: "Trae 积分（非官方）", kind: "openai", base_url: "https://www.trae.cn", model: "glm-5.2", key_required: false },
+                ]
+              : []),
+            ...(localStorage.getItem("__shot-hf") === "1"
+              ? [
+                  { id: "p6", name: "Hugging Face", kind: "openai", base_url: "https://router.huggingface.co/v1", model: "deepseek-ai/DeepSeek-V4.1-Flash" },
+                  { id: "p7", name: "OpenRouter", kind: "openai", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-5.4-mini" },
                 ]
               : []),
           ],
@@ -1470,6 +1478,17 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_chatgpt_login_cancel: () => null,
     cmd_chatgpt_set_background: () => null,
     cmd_chatgpt_logout: () => ({ revoked: true }),
+    cmd_huggingface_account: () =>
+      localStorage.getItem("__shot-hf") === "1"
+        ? { username: "lin-student", name: "林同学", isPro: true, canPay: true, inferenceGranted: true, expired: false }
+        : null,
+    cmd_huggingface_login_start: () => ({ id: "shot", url: "https://huggingface.co/oauth/authorize?state=shot" }),
+    cmd_huggingface_login_poll: () => null,
+    cmd_huggingface_login_cancel: () => null,
+    cmd_huggingface_logout: () => null,
+    cmd_openrouter_login_start: () => ({ id: "shot", url: "https://openrouter.ai/auth?code_challenge=shot" }),
+    cmd_openrouter_login_poll: () => null,
+    cmd_openrouter_login_cancel: () => null,
     cmd_workbuddy_overview: () => ({
       account: { nickname: "林同学", uidHint: "a3f19c2e", refreshExpiresAt: Math.floor(now / 1000) + 26 * 86_400 },
       credits: { remain: 1834.5, total: 2500, used: 665.5, expiresAt: "2027-01-31T23:59:59+08:00" },

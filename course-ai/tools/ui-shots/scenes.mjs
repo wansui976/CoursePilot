@@ -1973,6 +1973,31 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：Hugging Face 登录了（账号 + PRO、用量两行，不再填 Access Token），
+    // OpenRouter 在 Key 上面一行「用 OpenRouter 登录」。
+    name: "settings-hf-openrouter",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-hf", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      await page.locator("button[aria-expanded]", { hasText: "Hugging Face" }).click();
+      const usage = page.getByRole("button", { name: "账单与额度" });
+      await usage.waitFor();
+      await usage.scrollIntoViewIfNeeded();
+      await shot("huggingface");
+      await page.locator("button[aria-expanded]", { hasText: "OpenRouter" }).click();
+      const login = page.getByRole("button", { name: "用 OpenRouter 登录" });
+      await login.waitFor();
+      await login.scrollIntoViewIfNeeded();
+      await shot("openrouter");
+      await page.evaluate(() => localStorage.removeItem("__shot-hf"));
+    },
+  },
+  {
     // 设置 → 大模型：Qoder 还没登录（风险说明、勾了才给登录、地区和 PAT 两行），Trae 导入过（账号、登录态两行）。
     name: "settings-qoder-trae",
     devices: ALL,

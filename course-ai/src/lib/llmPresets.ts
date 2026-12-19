@@ -39,6 +39,35 @@ export function isChatGpt(profile: { kind: ProviderKind; base_url: string }): bo
   }
 }
 
+/** 主机是 `host`（只认 https）：和后端按主机认配置同一个判断。 */
+function httpsHost(profile: { kind: ProviderKind; base_url: string }, host: string): boolean {
+  if (profile.kind !== "openai") return false;
+  try {
+    const url = new URL(profile.base_url.trim());
+    return url.protocol === "https:" && url.hostname.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
+/** Hugging Face 推理服务的地址（OpenAI 兼容）。 */
+export const HUGGINGFACE_BASE_URL = "https://router.huggingface.co/v1";
+/** Hugging Face 的账单页：用量、余额、充值都在这里。 */
+export const HUGGINGFACE_BILLING_URL = "https://huggingface.co/settings/billing";
+
+/**
+ * 这份配置是不是 Hugging Face 推理服务：和后端 `huggingface::is_huggingface` 同一个判断。
+ * 是的话可以在配置上用 Hugging Face 账号登录（登录了就不用填 Access Token）。
+ */
+export function isHuggingFace(profile: { kind: ProviderKind; base_url: string }): boolean {
+  return httpsHost(profile, "router.huggingface.co");
+}
+
+/** 这份配置是不是直连 OpenRouter：是的话可以在浏览器里授权拿 Key（后端 `openrouter.rs`）。 */
+export function isOpenRouter(profile: { kind: ProviderKind; base_url: string }): boolean {
+  return httpsHost(profile, "openrouter.ai");
+}
+
 /** 这份配置是不是 WorkBuddy：和后端 `workbuddy::is_workbuddy` 同一个判断，只认主机。 */
 export function isWorkBuddy(profile: { kind: ProviderKind; base_url: string }): boolean {
   if (profile.kind !== "openai") return false;
@@ -122,6 +151,15 @@ export const LLM_PRESETS: LlmPreset[] = [
     kind: "openai",
     base_url: "https://openrouter.ai/api/v1",
     model: "openai/gpt-5.4-mini",
+  },
+  // Hugging Face 推理服务（Inference Providers）：可以在配置上用 Hugging Face 账号登录
+  // （官方的 Sign in with HF，后端 `llm/huggingface.rs`），也可以照旧填 Access Token。
+  {
+    key: "huggingface",
+    name: "Hugging Face",
+    kind: "openai",
+    base_url: HUGGINGFACE_BASE_URL,
+    model: "deepseek-ai/DeepSeek-V4.1-Flash",
   },
   // OpenCode 按量付费（控制台的 API Key）。每个文本模型都能走 OpenAI 的 chat/completions，
   // 它自己转换；免费模型只能在 OpenCode 里用，列模型时不列。OpenCode Go 订阅是给编程助手的，

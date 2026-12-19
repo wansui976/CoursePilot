@@ -251,14 +251,17 @@ pub async fn cmd_set_api_key(
 
 #[tauri::command]
 pub async fn cmd_has_api_key(state: State<'_, AppState>, profile_id: String) -> AppResult<bool> {
-    // Ollama 这类不需要 Key 的协议，界面上就该显示「已配置」。
+    // Ollama 这类不需要 Key 的协议，界面上就该显示「已配置」；登录了 Hugging Face 的那份也是。
     if let Ok(profiles) = parse_profiles(get_setting(&state.db, "llm_profiles").await?.as_deref()) {
-        if profiles
-            .iter()
-            .find(|profile| profile.id == profile_id)
-            .is_some_and(|profile| !profile.requires_key())
-        {
-            return Ok(true);
+        if let Some(profile) = profiles.iter().find(|profile| profile.id == profile_id) {
+            if !profile.requires_key() {
+                return Ok(true);
+            }
+            if crate::llm::huggingface::is_huggingface_profile(profile)
+                && crate::llm::huggingface::signed_in(&state.db).await
+            {
+                return Ok(true);
+            }
         }
     }
     keychain::has_api_key(&state.db, &profile_id).await

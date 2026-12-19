@@ -179,6 +179,8 @@ export function errorFixFor(error: unknown): ErrorFix | null {
   if (s.includes("chatgpt") && (s.includes(CHATGPT_USAGE_URL) || s.includes("大模型") || s.includes("api key"))) {
     return "llm";
   }
+  // Hugging Face 登录过期：回到那份配置重新登录。
+  if (s.includes("hugging face") && s.includes("重新登录")) return "llm";
   // 余额不足 / 配额 / 限流不是「去设置里填 Key」能解决的，别把人引到设置页。
   if (
     hasStatus(s, 402) ||

@@ -27,6 +27,9 @@ import type {
   ChatGptLoginStart,
   ChatGptLogoutResult,
   ChatGptOverview,
+  BrowserLoginStart,
+  HuggingFaceAccount,
+  OpenRouterLoginKey,
   WorkBuddyAccount,
   WorkBuddyCheckinResult,
   WorkBuddyLoginStart,
@@ -163,6 +166,31 @@ export const chatgpt = {
   setBackground: (allowed: boolean): Promise<void> =>
     invoke("cmd_chatgpt_set_background", { allowed }),
   logout: (): Promise<ChatGptLogoutResult> => invoke("cmd_chatgpt_logout"),
+};
+
+/**
+ * Hugging Face（官方的「Sign in with HF」）：浏览器里登录、看账号、退出。登录了就用账号的推理额度，
+ * 不用粘贴 Access Token。令牌存钥匙串，前端拿不到。
+ */
+export const huggingface = {
+  loginStart: (): Promise<BrowserLoginStart> => invoke("cmd_huggingface_login_start"),
+  /** 浏览器里登录完了就返回账号，还在等是 null；失败抛出原因。 */
+  loginPoll: (loginId: string): Promise<HuggingFaceAccount | null> =>
+    invoke("cmd_huggingface_login_poll", { loginId }),
+  loginCancel: (loginId: string): Promise<void> =>
+    invoke("cmd_huggingface_login_cancel", { loginId }),
+  account: (): Promise<HuggingFaceAccount | null> => invoke("cmd_huggingface_account"),
+  logout: (): Promise<void> => invoke("cmd_huggingface_logout"),
+};
+
+/** OpenRouter（官方的 OAuth PKCE）：在浏览器里授权，拿回一把 Key 填进配置。 */
+export const openrouter = {
+  loginStart: (): Promise<BrowserLoginStart> => invoke("cmd_openrouter_login_start"),
+  /** 授权完了就返回 Key，还在等是 null；失败抛出原因。 */
+  loginPoll: (loginId: string): Promise<OpenRouterLoginKey | null> =>
+    invoke("cmd_openrouter_login_poll", { loginId }),
+  loginCancel: (loginId: string): Promise<void> =>
+    invoke("cmd_openrouter_login_cancel", { loginId }),
 };
 
 /** WorkBuddy 积分（非官方接口）：登录、积分、签到、退出。令牌存钥匙串，前端拿不到。 */

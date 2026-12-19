@@ -187,13 +187,31 @@ pub async fn list(
         return finish_listing(db, &cache_key, print, models, None).await;
     }
 
+    let explicit = api_key
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty());
+    // Hugging Face 登录了：用登录的令牌列模型。列模型路径可以写完整网址，带着登录令牌时不认它，
+    // 只问 router.huggingface.co 自己的 /models。
+    let signed_in_hf =
+        if explicit.is_none() && crate::llm::huggingface::is_huggingface_profile(profile) {
+            crate::llm::huggingface::access_token(db).await?
+        } else {
+            None
+        };
+    let owned;
+    let profile = if signed_in_hf.is_some() {
+        owned = LlmProfile {
+            models_path: None,
+            ..profile.clone()
+        };
+        &owned
+    } else {
+        profile
+    };
     // Key 只在协议真的需要时从钥匙串读。不再「先读出来再判断」：
     // 对 Ollama 这类免 Key 协议，读出来既没必要，也让「草稿 id 撞上已存配置」
     // 多了一条把 Key 取出来的路径。
-    let key = match api_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
+    let key = match explicit.or(signed_in_hf) {
         Some(key) => Some(key),
         None if profile.requires_key() => keychain::get_api_key(db, &profile.id).await?,
         None => None,

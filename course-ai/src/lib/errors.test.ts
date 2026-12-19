@@ -140,6 +140,9 @@ describe("errorFixFor", () => {
     expect(errorFixFor("ChatGPT 登录已失效：请到「设置 → 大模型」重新登录 ChatGPT。（登录已过期）")).toBe("llm");
     expect(isChatGptUsageLimit("HTTP 429 Too Many Requests")).toBe(false);
     expect(errorFixFor("ChatGPT 套餐这会儿用不了，稍后再试。")).toBeNull();
+    expect(
+      errorFixFor("Hugging Face 登录已过期：请到「设置 → 大模型」里 Hugging Face 那份配置重新登录。"),
+    ).toBe("llm");
   });
 
   it("网络、超时这类不是配置问题的不给", () => {

@@ -1,6 +1,6 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
 
@@ -21,6 +21,18 @@ const { mockIpc } = vi.hoisted(() => ({
       loginPoll: vi.fn(),
       checkin: vi.fn(),
       logout: vi.fn(),
+    },
+    huggingface: {
+      account: vi.fn(),
+      loginStart: vi.fn(),
+      loginPoll: vi.fn(),
+      loginCancel: vi.fn(),
+      logout: vi.fn(),
+    },
+    openrouter: {
+      loginStart: vi.fn(),
+      loginPoll: vi.fn(),
+      loginCancel: vi.fn(),
     },
   },
 }));
@@ -103,7 +115,23 @@ describe("LlmSettingsPanel", () => {
       checkin: null,
       checkinError: null,
     });
+    mockIpc.huggingface.account.mockReset().mockResolvedValue(null);
+    for (const fn of [
+      mockIpc.huggingface.loginStart,
+      mockIpc.huggingface.loginPoll,
+      mockIpc.huggingface.logout,
+      mockIpc.openrouter.loginStart,
+      mockIpc.openrouter.loginPoll,
+    ]) {
+      fn.mockReset();
+    }
+    mockIpc.huggingface.loginCancel.mockReset().mockResolvedValue(undefined);
+    mockIpc.openrouter.loginCancel.mockReset().mockResolvedValue(undefined);
     confirmMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("lists each profile on one line and marks only problems", async () => {
@@ -507,5 +535,80 @@ describe("LlmSettingsPanel", () => {
     expect(mockIpc.ai.saveProfiles.mock.calls[0][2]).toEqual({});
     const savedProfiles = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0]);
     expect(savedProfiles.map((saved: { id: string }) => saved.id)).toEqual(["p1"]);
+  });
+
+  it("signs in with OpenRouter in the browser and saves the key it hands back", async () => {
+    const openrouter = {
+      id: "or1",
+      name: "OpenRouter",
+      kind: "openai" as const,
+      base_url: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-5.4-mini",
+    };
+    mockIpc.ai.getProfiles.mockResolvedValue([openrouter]);
+    mockIpc.openrouter.loginStart.mockResolvedValue({ id: "L1", url: "https://openrouter.ai/auth?x=1" });
+    mockIpc.openrouter.loginPoll.mockResolvedValueOnce(null).mockResolvedValue({ key: "sk-or-v1-new" });
+    render(<LlmSettingsPanel />);
+    await expand("OpenRouter");
+    // 登录拿回的就是一把 Key：Key 那一行照旧在。
+    expect(screen.getByLabelText("API Key")).toBeInTheDocument();
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole("button", { name: "用 OpenRouter 登录" }));
+    expect(await screen.findByText("在浏览器里完成登录…")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    expect(mockIpc.ai.saveProfiles.mock.calls[0][2]).toEqual({ or1: "sk-or-v1-new" });
+    await waitFor(() => expect(screen.queryByLabelText("名称")).not.toBeInTheDocument());
+    expect(await findRow("OpenRouter")).not.toHaveTextContent("缺 Key");
+  });
+
+  it("hides the Hugging Face access token once the account is signed in", async () => {
+    const hf = {
+      id: "hf1",
+      name: "Hugging Face",
+      kind: "openai" as const,
+      base_url: "https://router.huggingface.co/v1",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+    };
+    mockIpc.ai.getProfiles.mockResolvedValue([hf]);
+    mockIpc.huggingface.loginStart.mockResolvedValue({ id: "H1", url: "https://huggingface.co/oauth/authorize?x" });
+    mockIpc.huggingface.loginPoll.mockResolvedValue({
+      username: "student",
+      name: null,
+      isPro: true,
+      canPay: true,
+      inferenceGranted: true,
+      expired: false,
+    });
+    render(<LlmSettingsPanel />);
+    await expand("Hugging Face");
+    // 没登录：登录按钮，下面照旧能填 Access Token。
+    const login = await screen.findByRole("button", { name: "使用 Hugging Face 登录" });
+    expect(screen.getByLabelText("API Key")).toBeInTheDocument();
+
+    mockIpc.huggingface.account.mockResolvedValue({
+      username: "student",
+      name: null,
+      isPro: true,
+      canPay: true,
+      inferenceGranted: true,
+      expired: false,
+    });
+    mockIpc.ai.hasApiKey.mockResolvedValue(true);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(login);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(await screen.findByText("student")).toBeInTheDocument();
+    expect(screen.getByText("PRO")).toBeInTheDocument();
+    expect(screen.getByText(/已连接。之后用这份配置提问、生成都记在你的 Hugging Face 账号上/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument());
+    // 登录了就不算缺 Key。
+    await waitFor(() => expect(mockIpc.ai.hasApiKey).toHaveBeenCalledWith("hf1"));
+    expect(await findRow("Hugging Face")).not.toHaveTextContent("缺 Key");
   });
 });
