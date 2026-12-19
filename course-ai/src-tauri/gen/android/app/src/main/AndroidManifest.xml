@@ -65,7 +65,7 @@
           android:exported="false"
           android:foregroundServiceType="mediaPlayback" />
 
-        <activity android:name=".BiliActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".BiliActivity" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <receiver android:name=".StudyWidget" android:exported="false" android:label="@string/study_widget_label">
           <intent-filter>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

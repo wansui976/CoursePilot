@@ -15,6 +15,7 @@ internal fun allowedPage(uri: Uri) = uri.scheme == "https" &&
 
 /** No Tauri bridge, file access or arbitrary deep links in this activity. */
 class BiliActivity : Activity() {
+  private lateinit var bar: LinearLayout
   private var page: WebView? = null
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
@@ -24,7 +25,7 @@ class BiliActivity : Activity() {
       orientation = LinearLayout.VERTICAL
       fitsSystemWindows = true
     }
-    val bar = LinearLayout(this)
+    bar = LinearLayout(this)
     root.addView(bar)
     val web = WebView(this)
     page = web
@@ -43,6 +44,15 @@ class BiliActivity : Activity() {
       bar.addView(Button(this).apply { text = label; setOnClickListener { run() } }, LinearLayout.LayoutParams(0, -2, 1f))
     }
     action("返回笔记") { finish() }
+    if (android.os.Build.VERSION.SDK_INT >= 26 &&
+      packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+      action("小窗") {
+        val entered = runCatching {
+          enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+        }.getOrDefault(false)
+        if (!entered) android.widget.Toast.makeText(this, "请检查系统画中画权限", android.widget.Toast.LENGTH_SHORT).show()
+      }
+    }
     action("刷新") { web.reload() }
     action("外部打开") {
       runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
@@ -52,8 +62,13 @@ class BiliActivity : Activity() {
     web.loadUrl(uri.toString())
   }
 
-  override fun onPause() { page?.onPause(); super.onPause() }
-  override fun onResume() { super.onResume(); page?.onResume() }
+  override fun onPictureInPictureModeChanged(active: Boolean, config: android.content.res.Configuration) {
+    super.onPictureInPictureModeChanged(active, config)
+    bar.visibility = if (active) android.view.View.GONE else android.view.View.VISIBLE
+    if (active) page?.onResume()
+  }
+  override fun onStop() { page?.onPause(); super.onStop() }
+  override fun onStart() { super.onStart(); page?.onResume() }
   override fun onDestroy() {
     page?.let { (it.parent as? LinearLayout)?.removeView(it); it.destroy() }
     page = null
