@@ -3,7 +3,11 @@ import type { Video } from "@/lib/types";
 
 export const engineKey = "coursepilot.android.engine";
 export function readEngine() {
-  return localStorage.getItem(engineKey) ?? "web";
+  try {
+    return localStorage.getItem(engineKey) ?? "web";
+  } catch {
+    return "web";
+  }
 }
 
 type Source = Pick<Video, "source_type" | "source_uri" | "bilibili_cid" | "file_path">;

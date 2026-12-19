@@ -131,17 +131,19 @@ export function VideoPlayer({
   const [listen, setListen] = useState(false);
   const nativeBusy = useRef(false);
   const [failedNative, setFailedNative] = useState("");
+  const fallbackVideo = useRef<HTMLVideoElement | null>(null);
   function openNative(video: HTMLVideoElement) {
     video.pause();
     if (nativeBusy.current) return;
     nativeBusy.current = true;
     const fallback = () => {
       if (ref.current !== video) return;
+      fallbackVideo.current = video;
       setFailedNative(src);
       void video.play().catch(() => {});
     };
     void invoke<{ position: number; watched: number; failed: boolean; listen: boolean }>("plugin:mobile-files|play_native", {
-      title, listen, background: backgroundPlayback,
+      title, listen, background: backgroundPlayback, volume: video.muted ? 0 : video.volume,
       url: src, position: Math.round(video.currentTime * 1000), speed: video.playbackRate,
     }).then(({ position, watched, failed, listen: nativeListen }) => {
       if (ref.current === video) setListen(nativeListen);
@@ -1062,7 +1064,7 @@ export function VideoPlayer({
             // 缓冲够起播了才放黑边探测进场：那一趟解码不该和首帧抢磁盘。
             onCanPlay={markPlayable}
             onPlay={(event) => {
-              if (isAndroid() && failedNative !== src && preferNative(readEngine(), source)) {
+              if (isAndroid() && fallbackVideo.current !== event.currentTarget && preferNative(readEngine(), source)) {
                 openNative(event.currentTarget);
                 return;
               }

@@ -174,6 +174,7 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onNewIntent(intent: Intent) {
     launch = launchTarget(intent) ?: return
+    nativePlayer.close()
     trigger("launch", JSObject())
   }
 

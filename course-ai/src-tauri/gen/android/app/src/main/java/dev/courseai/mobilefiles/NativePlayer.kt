@@ -9,6 +9,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.AudioAttributes
@@ -27,6 +29,7 @@ class NativeArgs {
   var url = ""
   var position = 0L
   var speed = 1.0
+  var volume = 1.0
   var title = ""
   var listen = false
   var background = false
@@ -102,6 +105,11 @@ class NativePlayer(private val activity: Activity) {
           })
         }
         val content = FrameLayout(activity)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { root, insets ->
+          val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+          root.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+          insets
+        }
         content.addView(view, MATCH_PARENT, MATCH_PARENT)
         content.addView(Button(activity).apply {
           text = "返回课程"
@@ -138,6 +146,7 @@ class NativePlayer(private val activity: Activity) {
         player.setAudioAttributes(AudioAttributes.DEFAULT, true)
         player.setHandleAudioBecomingNoisy(true)
         player.setMediaItem(MediaItem.fromUri(uri), args.position.coerceAtLeast(0))
+        player.volume = args.volume.toFloat().coerceIn(0f, 1f)
         player.setPlaybackSpeed(args.speed.toFloat().coerceIn(0.25f, 4f))
         setListening(listen)
         player.prepare()
