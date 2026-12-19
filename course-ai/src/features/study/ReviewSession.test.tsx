@@ -290,6 +290,22 @@ describe("ReviewSession", () => {
     expect(screen.getByText("回答正确")).toBeInTheDocument();
   });
 
+  it("leaves Cmd/Ctrl letter shortcuts alone instead of picking an option", async () => {
+    renderSession();
+    await screen.findByText("问题一");
+    const copy = fireEvent.keyDown(window, { key: "c", metaKey: true });
+    const selectAll = fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    // 没被拦下：系统的复制、全选照常。
+    expect(copy).toBe(true);
+    expect(selectAll).toBe(true);
+    for (const letter of ["A", "C"]) {
+      expect(screen.getByRole("button", { name: new RegExp(`选项 ${letter}`) })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    }
+  });
+
   it("keeps the submit label readable and shows explicit incorrect feedback", async () => {
     renderSession();
     await screen.findByText("问题一");

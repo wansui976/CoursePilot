@@ -102,6 +102,10 @@ export function usePlayerKeyboard(
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const video = videoRef.current;
       if (!video) return;
+      // 播放器上面盖着一个对话框（重新生成笔记、笔记历史…）：空格、方向键是给对话框里的按钮的，
+      // 不该暂停、拖动后面的视频。播放器自己在对话框里（比如手机上的全屏层）照常。
+      const modal = document.querySelector('[aria-modal="true"]');
+      if (modal && !modal.contains(video)) return;
       const bindings = useShortcuts.getState().bindings;
       const action =
         actionForKey(bindings, event.key) ?? (normalizeKey(event.key) === " " ? "playPause" : null);

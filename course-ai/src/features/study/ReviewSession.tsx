@@ -269,7 +269,9 @@ export function ReviewSession({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!card) return;
-      if (!revealed && choiceData && e.key.length === 1) {
+      // ⌘C / Ctrl+C 是复制，不是选 C。
+      const plainKey = !e.metaKey && !e.ctrlKey && !e.altKey;
+      if (!revealed && choiceData && plainKey && e.key.length === 1) {
         const optionIndex = e.key.toLowerCase().charCodeAt(0) - 97;
         if (optionIndex >= 0 && optionIndex < choiceData.options.length) {
           e.preventDefault();
