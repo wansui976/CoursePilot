@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaptionOverlay } from "./CaptionOverlay";
 
@@ -185,6 +185,30 @@ describe("CaptionOverlay", () => {
 
     expect(numericStyle(box, "left")).toBeCloseTo(0.16);
     expect(numericStyle(box, "top")).toBeCloseTo(0.85);
+  });
+
+  it("stops following the pointer when the system cancels the drag", () => {
+    const { move, box } = renderCaption();
+    const before = numericStyle(box, "left");
+
+    fireEvent.pointerDown(move, { clientX: 100, clientY: 100 });
+    // 触屏上系统手势把触点收走：只来 pointercancel，不来 pointerup。
+    fireEvent.pointerCancel(window);
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 140 });
+
+    expect(numericStyle(box, "left")).toBeCloseTo(before);
+  });
+
+  it("drops its window listeners when unmounted mid-drag", () => {
+    const { move } = renderCaption();
+    const removed = vi.spyOn(window, "removeEventListener");
+    fireEvent.pointerDown(move, { clientX: 100, clientY: 100 });
+
+    cleanup();
+
+    const types = removed.mock.calls.map(([type]) => type);
+    expect(types).toEqual(expect.arrayContaining(["pointermove", "pointerup", "pointercancel"]));
+    removed.mockRestore();
   });
 
   describe("translation modes", () => {

@@ -133,21 +133,32 @@ export function CaptionOverlay({
     }
   }, [box]);
 
+  // 拖动中挂在 window 上的监听：松手、系统收走触点（pointercancel）或字幕层卸载时都要摘掉。
+  // 以前只认 pointerup：触屏上被系统手势打断时收不到它，「拖动中」一直亮着，
+  // 之后手指在屏幕上随便一划，字幕框都跟着跑。
+  const endDragRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDragRef.current?.(), []);
+
   function withDrag(handler: (ev: PointerEvent, rect: DOMRect) => void) {
     return (event: React.PointerEvent) => {
       event.preventDefault();
       event.stopPropagation();
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
+      endDragRef.current?.();
       setDragging(true);
       const move = (ev: PointerEvent) => handler(ev, rect);
-      const up = () => {
-        setDragging(false);
+      const end = () => {
         window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        if (endDragRef.current === end) endDragRef.current = null;
+        setDragging(false);
       };
+      endDragRef.current = end;
       window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
     };
   }
 
