@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { preferNative, readEngine } from "./androidEngine";
 import { useQuery } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -17,7 +19,7 @@ import {
   writePlaybackDuration,
   writePlaybackPosition,
 } from "@/lib/playback";
-import { isIOS, isMobile } from "@/lib/platform";
+import { isAndroid, isIOS, isMobile } from "@/lib/platform";
 import { stripHeight } from "./captionFit";
 import { CaptionStrip } from "./CaptionStrip";
 import { useCaptionTranslation } from "./useCaptionTranslation";
@@ -90,6 +92,7 @@ const EMPTY_DANMAKU: DanmakuEntry[] = [];
 const EMPTY_CHAPTERS: Chapter[] = [];
 
 export function VideoPlayer({
+  source,
   src,
   videoId,
   courseId = null,
@@ -99,6 +102,7 @@ export function VideoPlayer({
   remote,
   title = "",
 }: {
+  source?: import("@/lib/types").Video;
   src: string;
   videoId: string;
   /** 视频标题：离开视频页时交给迷你播放器显示。 */
@@ -123,6 +127,29 @@ export function VideoPlayer({
   const ref = useRef<HTMLVideoElement>(null);
   // 控制栏实测高度：字幕据此在控制栏显示时上移，浮在其上方（控制栏悬浮遮住舞台底部）。
   const [controlsHeight, setControlsHeight] = useState(0);
+  const nativeBusy = useRef(false);
+  const [failedNative, setFailedNative] = useState("");
+  function openNative(video: HTMLVideoElement) {
+    video.pause();
+    if (nativeBusy.current) return;
+    nativeBusy.current = true;
+    const fallback = () => {
+      if (ref.current !== video) return;
+      setFailedNative(src);
+      void video.play().catch(() => {});
+    };
+    void invoke<{ position: number; watched: number; failed: boolean }>("plugin:mobile-files|play_native", {
+      url: src, position: Math.round(video.currentTime * 1000), speed: video.playbackRate,
+    }).then(({ position, watched, failed }) => {
+      if (watched >= 1000) void ipc.stats.logWatch(videoId, watched).catch(() => {});
+      if (position > 0) {
+        writePlaybackPosition(videoId, position / 1000);
+        syncPlaybackProgress(videoId);
+        if (ref.current === video) video.currentTime = position / 1000;
+      }
+      if (failed) fallback();
+    }).catch(fallback).finally(() => { nativeBusy.current = false; });
+  }
   const lastSavedRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   // 纯音频源（播客、本地音频导入）：没有画面，舞台换成音频卡片而不是一整块空白。
@@ -1026,6 +1053,10 @@ export function VideoPlayer({
             // 缓冲够起播了才放黑边探测进场：那一趟解码不该和首帧抢磁盘。
             onCanPlay={markPlayable}
             onPlay={(event) => {
+              if (isAndroid() && failedNative !== src && preferNative(readEngine(), source)) {
+                openNative(event.currentTarget);
+                return;
+              }
               setPlaying(true);
               scheduleHideControls();
               watchRemoteLoad(event.currentTarget);
@@ -1149,6 +1180,10 @@ export function VideoPlayer({
             playbackControlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
+          {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">原生播放失败，已切回网页</div>}
+          {isAndroid() && decodeFailure && preferNative(readEngine(), source) && (
+            <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>用 ExoPlayer 打开</button>
+          )}
           <ProgressBar
             videoId={videoId}
             skipRanges={silenceSkip.ranges}

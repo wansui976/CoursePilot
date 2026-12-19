@@ -196,6 +196,7 @@ export function VideoWorkbench({
               ) : !hasLocalFile ? (
                 remoteStream.data?.stream ? (
                   <VideoPlayer
+                    source={video}
                     src={remoteStream.data.stream.src}
                     videoId={video.id}
                     title={displayTitle(video.title)}
@@ -215,6 +216,7 @@ export function VideoWorkbench({
                 )
               ) : missingFileStream ? (
                 <VideoPlayer
+                  source={video}
                   src={missingFileStream.src}
                   videoId={video.id}
                   title={displayTitle(video.title)}
@@ -240,6 +242,7 @@ export function VideoWorkbench({
                 // onTranscoded 把 refetch 的 Promise 交回去：播放器等它完成（媒体服务的
                 // 注册表已指向 playable.mp4）再重挂 <video>，免得抢在更新前又请求到原件。
                 <VideoPlayer
+                  source={video}
                   src={mediaSrc}
                   videoId={video.id}
                   title={displayTitle(video.title)}
