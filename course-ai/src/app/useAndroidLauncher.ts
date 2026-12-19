@@ -49,6 +49,8 @@ export function useAndroidLauncher(navigate: (route: Partial<HomeLocation>) => v
           view: "library", courseId: row?.course_id ?? null, videoId: row?.video_id ?? null, folderId: null,
         });
       } else if (!disposed && target === "dashboard") latest.current({ view: "dashboard" });
+      else if (!disposed && target === "queue") latest.current({ view: "queue" });
+      else if (!disposed && target === "storage") latest.current({ view: "settings", settingsCategory: "storage" });
     };
     const read = () => { void consume().catch(() => {}); };
     // Subscribe before draining the cold-start intent to avoid losing a second tap.

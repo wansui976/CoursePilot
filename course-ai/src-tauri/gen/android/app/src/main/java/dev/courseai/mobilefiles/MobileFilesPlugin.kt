@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
 import dev.courseai.app.StudyWidget
+import dev.courseai.app.launchTarget
 import dev.courseai.app.StudySnapshot
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -169,14 +170,10 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun destination(intent: Intent?) = intent?.action
-    ?.takeIf { it.startsWith("dev.courseai.OPEN.") }?.substringAfterLast('.')
-    ?.takeIf { it in setOf("resume", "dashboard") }
-
-  private var launch = destination(activity.intent)
+  private var launch = launchTarget(activity.intent)
 
   override fun onNewIntent(intent: Intent) {
-    launch = destination(intent) ?: return
+    launch = launchTarget(intent) ?: return
     trigger("launch", JSObject())
   }
 
