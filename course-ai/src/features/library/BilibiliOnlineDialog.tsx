@@ -57,6 +57,32 @@ export function BilibiliOnlineDialog({
   });
   const videos = saved.data ?? [];
   const video = videos.find((item) => item.id === selected) ?? videos[0];
+  const parts = videos.filter((item) => video && new URL(item.url).pathname === new URL(video.url).pathname)
+    .sort((a, b) => Number(new URL(a.url).searchParams.get("p") ?? 1) - Number(new URL(b.url).searchParams.get("p") ?? 1));
+  const partIndex = parts.findIndex((item) => item.id === video?.id);
+  function movePart(delta: number) {
+    const next = parts[partIndex + delta];
+    if (!next) return;
+    setSelected(next.id);
+    resetNote();
+    setConfirmRemove(false);
+    setError(undefined);
+  }
+
+  async function markTime() {
+    const label = clock.trim();
+    const ms = parseTimestamp(label);
+    if (!/^\d{1,3}:\d{2}(?::\d{2})?$/.test(label) || (!ms && !/^0+:00(?::00)?$/.test(label))) {
+      setError(t("bilibiliOnline.invalidTime"));
+      return;
+    }
+    setError(undefined);
+    setSelected(video.id);
+    await save.mutateAsync(() => ipc.onlineStudy.save({
+      courseId, url: video.url, title: video.title, startMs: ms, notes: video.notes,
+    })).catch(() => {});
+  }
+
   /** 每次改动都是整条写一个视频（或删掉它），写完重读列表。 */
   const save = useMutation({
     onMutate: () => client.cancelQueries({ queryKey }),
@@ -296,11 +322,17 @@ export function BilibiliOnlineDialog({
                 {isAndroid() && <Button size="sm" variant="outline" onClick={() => play(undefined, true)}>外部打开</Button>}
                 {onDownload && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => onDownload(video.url)}>{t("bilibiliOnline.download")}</Button>}
               </div>
+              {parts.length > 1 && <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Button size="sm" disabled={save.isPending || !!note || partIndex <= 0} onClick={() => movePart(-1)}>上一讲</Button>
+                已保存分 P {partIndex + 1} / {parts.length}
+                <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>下一讲</Button>
+              </div>}
               <form onSubmit={saveNote} className="space-y-2">
                 <label className="block text-sm">
                   {t("bilibiliOnline.time")}
                   <input className={inputClass} placeholder="07:10" value={clock} onChange={(event) => setClock(event.target.value)} />
                 </label>
+                <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>将上方时间设为本讲续播点</Button>
                 <label className="block text-sm">
                   {t("bilibiliOnline.note")}
                   <textarea ref={noteInput} className={inputClass} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
