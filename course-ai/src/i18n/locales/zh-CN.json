@@ -3497,12 +3497,6 @@
     "account": "账号",
     "login": "使用 ChatGPT 登录",
     "signInHint": "OpenAI 官方的「使用 ChatGPT 登录」：在浏览器里登录、同意后，这份配置的提问和生成都扣你的 ChatGPT 套餐额度（只有 Plus、Pro 能用），不用 API Key。令牌只存本机钥匙串。",
-    "waiting": "在浏览器里完成登录…",
-    "copyLink": "复制链接",
-    "linkCopied": "已复制",
-    "cancel": "取消",
-    "loginTimeout": "等太久了，浏览器里一直没有完成登录，再登录一次",
-    "loginFailed": "登录没成功：{{error}}",
     "switchAccount": "换个账号登录",
     "unnamed": "ChatGPT 账号",
     "logout": "退出登录",
@@ -3517,6 +3511,31 @@
     "usageHint": "用了多少、什么时候恢复、给 CoursePilot 的上限，都在 ChatGPT 的设置里看和改。额度用完时 CoursePilot 不会自动改用别的付费方式。",
     "manageUsage": "管理用量",
     "revokeUnconfirmed": "本机已经退出。OpenAI 那边没确认收回授权，可以到 ChatGPT 设置里移除 CoursePilot 的访问。"
+  },
+  "browserLogin": {
+    "waiting": "在浏览器里完成登录…",
+    "copyLink": "复制链接",
+    "linkCopied": "已复制",
+    "cancel": "取消",
+    "timeout": "等太久了，浏览器里一直没有完成登录，再登录一次",
+    "failed": "登录没成功：{{error}}"
+  },
+  "huggingface": {
+    "account": "账号",
+    "login": "使用 Hugging Face 登录",
+    "signInHint": "Hugging Face 官方的「Sign in with HF」：在浏览器里登录、同意后，这份配置的提问和生成都记在你的 Hugging Face 账号上（PRO 每月含一笔额度，其余按量从账户余额扣），不用粘贴 Access Token。令牌只存本机钥匙串。不登录也可以在下面填 Access Token。",
+    "logout": "退出登录",
+    "expired": "登录已失效",
+    "relogin": "重新登录",
+    "firstUse": "已连接。之后用这份配置提问、生成都记在你的 Hugging Face 账号上。",
+    "usage": "用量",
+    "usageHint": "用了多少、还剩多少、充值和用量上限，都在 Hugging Face 的账单页里看和改。",
+    "manageUsage": "账单与额度"
+  },
+  "openrouter": {
+    "account": "账号",
+    "login": "用 OpenRouter 登录",
+    "signInHint": "OpenRouter 官方的授权登录：在浏览器里登录、授权后，OpenRouter 给你的账号发一把 Key，自动填进这份配置并保存，用量记在你的 OpenRouter 余额上。Key 只存本机钥匙串，可以在 OpenRouter 的 Keys 页里删掉。"
   },
   "workbuddy": {
     "riskTitle": "非官方接入，有风险",

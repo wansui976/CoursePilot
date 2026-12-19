@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHATGPT_BASE_URL, isChatGpt, presetFor } from "./llmPresets";
+import { CHATGPT_BASE_URL, isChatGpt, isHuggingFace, isOpenRouter, presetFor } from "./llmPresets";
 import { isAccountChannel, isUnofficialChannel, requiresKey } from "@/features/settings/llm/profiles";
 import type { LlmProfile } from "./types";
 
@@ -24,5 +24,25 @@ describe("ChatGPT plan profile", () => {
     expect(requiresKey(chatgpt)).toBe(false);
     expect(isUnofficialChannel(chatgpt)).toBe(false);
     expect(isUnofficialChannel(profile("https://copilot.tencent.com/v2"))).toBe(true);
+  });
+});
+
+describe("official sign-in on key-based profiles", () => {
+  it("recognises Hugging Face and OpenRouter by https host only, like the backend", () => {
+    expect(isHuggingFace(profile(presetFor("huggingface").base_url))).toBe(true);
+    expect(isHuggingFace(profile("HTTPS://Router.HuggingFace.co/v1/"))).toBe(true);
+    expect(isHuggingFace(profile("http://router.huggingface.co/v1"))).toBe(false);
+    expect(isHuggingFace(profile("https://router.huggingface.co.evil.example/v1"))).toBe(false);
+    expect(isHuggingFace(profile("https://router.huggingface.co/v1", "anthropic"))).toBe(false);
+    expect(isOpenRouter(profile(presetFor("openrouter").base_url))).toBe(true);
+    expect(isOpenRouter(profile("http://openrouter.ai/api/v1"))).toBe(false);
+    expect(isOpenRouter(profile("https://api.openrouter.ai.example/v1"))).toBe(false);
+  });
+
+  it("still takes a key: signing in is optional, not an account channel", () => {
+    const hf = profile(presetFor("huggingface").base_url);
+    expect(isAccountChannel(hf)).toBe(false);
+    expect(requiresKey(hf)).toBe(true);
+    expect(isAccountChannel(profile(presetFor("openrouter").base_url))).toBe(false);
   });
 });

@@ -27,6 +27,7 @@
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::llm::loopback::{self, Callbacks, Logins, Page};
 use crate::llm::models::{ModelCapabilities, ModelInfo};
 use crate::llm::openai::{self, StreamWait};
 use crate::llm::{
@@ -34,16 +35,13 @@ use crate::llm::{
     Usage,
 };
 use base64::Engine as _;
-use rand::RngCore as _;
 use reqwest::header::CONTENT_TYPE;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::Digest as _;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// 配置的 Base URL 落在这个主机上就按 ChatGPT 套餐处理（只用来认出这份配置）。
 pub const MARKER_HOST: &str = "chatgpt.com";
@@ -162,12 +160,6 @@ fn client() -> AppResult<reqwest::Client> {
 
 fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
-}
-
-fn random_token(bytes: usize) -> String {
-    let mut buf = vec![0u8; bytes];
-    rand::rngs::OsRng.fill_bytes(&mut buf);
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(buf)
 }
 
 fn snippet(body: &str) -> String {
@@ -605,9 +597,9 @@ impl Flow {
     pub(crate) fn new(reg: &Registration, mode: LoginMode, port: u16) -> Self {
         let reuse = mode != LoginMode::NewAccount;
         Self {
-            state: random_token(32),
-            nonce: random_token(32),
-            verifier: random_token(64),
+            state: loopback::random_token(32),
+            nonce: loopback::random_token(32),
+            verifier: loopback::random_token(64),
             redirect_uri: format!("http://127.0.0.1:{port}/auth/callback"),
             client_id: reg.client_id.clone().filter(|_| reuse),
             subject: reg.subject.clone().filter(|_| reuse),
@@ -617,8 +609,7 @@ impl Flow {
     }
 
     fn challenge(&self) -> String {
-        let digest = sha2::Sha256::digest(self.verifier.as_bytes());
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+        loopback::pkce_challenge(&self.verifier)
     }
 
     /// 浏览器里打开的授权页。不带 ID 令牌（链接会显示在设置页上、能复制）。
@@ -808,25 +799,11 @@ impl AccountView {
     }
 }
 
-struct PendingLogin {
-    outcome: Option<Result<AccountView, String>>,
-    abort: Option<tokio::task::AbortHandle>,
-}
-
 /// 进行中的登录。同一时刻只留一轮：重新开始会掐掉旧的（它占着回调端口）。
-static LOGINS: LazyLock<std::sync::Mutex<HashMap<String, PendingLogin>>> =
-    LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+static LOGINS: LazyLock<Logins<AccountView>> = LazyLock::new(Logins::new);
 
-fn logins() -> std::sync::MutexGuard<'static, HashMap<String, PendingLogin>> {
-    LOGINS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn settle(id: &str, outcome: Result<AccountView, String>) {
-    if let Some(entry) = logins().get_mut(id) {
-        entry.outcome = Some(outcome);
-        entry.abort = None;
-    }
-}
+/// 回调地址的路径（OpenAI 只让端口变）。
+const CALLBACK_PATH: &str = "/auth/callback";
 
 pub async fn start_login(db: &Db, mode: LoginMode) -> AppResult<LoginStart> {
     start_login_at(db, Endpoints::official(), client()?, mode, CALLBACK_PORTS).await
@@ -840,104 +817,41 @@ pub(crate) async fn start_login_at(
     ports: &[u16],
 ) -> AppResult<LoginStart> {
     // 旧的那轮还在等就掐掉，把端口让出来。
-    for (_, entry) in logins().drain() {
-        if let Some(abort) = entry.abort {
-            abort.abort();
-        }
-    }
+    LOGINS.abort_all();
     let reg = load_registration(db).await?;
-    let mut bound = None;
-    for port in ports {
-        if let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", *port)).await {
-            bound = Some(listener);
-            break;
-        }
-    }
-    let listener = bound.ok_or_else(|| {
-        AppError::Other("本机开不了接收登录回调的端口（127.0.0.1），请稍后再试".into())
-    })?;
-    let port = listener.local_addr()?.port();
-    let flow = Flow::new(&reg, mode, port);
+    let listeners = loopback::bind(ports, false).await?;
+    let flow = Flow::new(&reg, mode, listeners.port);
     let url = flow.authorize_url(&endpoints);
-    let id = uuid::Uuid::new_v4().to_string();
-    logins().insert(
-        id.clone(),
-        PendingLogin {
-            outcome: None,
-            abort: None,
-        },
-    );
-    let task_id = id.clone();
+    let callbacks = Callbacks::listen(listeners, CALLBACK_PATH);
     let db = db.clone();
-    let task = tokio::spawn(async move {
-        let outcome = match tokio::time::timeout(
-            LOGIN_TIMEOUT,
-            serve_callback(listener, Arc::new(flow), &db, &endpoints, &client, reg),
-        )
-        .await
-        {
-            Ok(outcome) => outcome,
-            Err(_) => Err("等太久了，浏览器里一直没有完成登录，请重新登录".into()),
-        };
-        settle(&task_id, outcome);
-    });
-    if let Some(entry) = logins().get_mut(&id) {
-        if entry.outcome.is_none() {
-            entry.abort = Some(task.abort_handle());
-        }
-    }
+    let id = LOGINS.spawn(
+        LOGIN_TIMEOUT,
+        "等太久了，浏览器里一直没有完成登录，请重新登录",
+        async move { serve_callback(callbacks, flow, &db, &endpoints, &client, reg).await },
+    );
     Ok(LoginStart { id, url })
 }
 
 /// 浏览器里登录完了没有：完了返回账号；还在等是 None（前端隔两秒再问）；失败报原因。
 pub fn poll_login(id: &str) -> AppResult<Option<AccountView>> {
-    let mut pending = logins();
-    let Some(entry) = pending.get(id) else {
-        return Err(AppError::Other("这次登录已经结束了，请重新登录".into()));
-    };
-    if entry.outcome.is_none() {
-        return Ok(None);
-    }
-    match pending.remove(id).and_then(|entry| entry.outcome) {
-        Some(Ok(view)) => Ok(Some(view)),
-        Some(Err(message)) => Err(AppError::Other(message)),
-        None => Ok(None),
-    }
+    LOGINS.poll(id)
 }
 
 /// 不等了：关掉回调端口。
 pub fn cancel_login(id: &str) {
-    if let Some(entry) = logins().remove(id) {
-        if let Some(abort) = entry.abort {
-            abort.abort();
-        }
-    }
+    LOGINS.cancel(id);
 }
 
-/// 在回调端口上等浏览器回来。每个连接单独处理：浏览器会预连接、会顺手要 favicon，
-/// 一个连上了不说话的连接不能挡住真正的回调。
+/// 在回调端口上等浏览器回来：state 对不上的不归这一轮管，接着等。
 async fn serve_callback(
-    listener: tokio::net::TcpListener,
-    flow: Arc<Flow>,
+    mut callbacks: Callbacks,
+    flow: Flow,
     db: &Db,
     endpoints: &Endpoints,
     client: &reqwest::Client,
     reg: Registration,
 ) -> Result<AccountView, String> {
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<Callback>(4);
-    let accept = tokio::spawn(async move {
-        loop {
-            match listener.accept().await {
-                Ok((socket, _)) => {
-                    tokio::spawn(handle_connection(socket, tx.clone()));
-                }
-                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
-            }
-        }
-    });
-    // 这一轮结束（成功、失败、被取消）就关掉端口。
-    let _accept = AbortOnDrop(accept.abort_handle());
-    while let Some((params, reply)) = rx.recv().await {
+    while let Some((params, reply)) = callbacks.next().await {
         let outcome = match flow.read_callback(&params) {
             None => {
                 let _ = reply.send(Page::stale());
@@ -949,23 +863,16 @@ async fn serve_callback(
             }
         };
         let _ = reply.send(match &outcome {
-            Ok(view) if view.plan_granted => Page::done(),
-            Ok(_) => Page::no_plan(),
-            Err(message) => Page::failed(message),
+            Ok(view) if view.plan_granted => Page::done("已连接 ChatGPT", loopback::BACK_TO_APP),
+            Ok(_) => Page::done(
+                "登录了，但没有允许用套餐",
+                "回到 CoursePilot，在 ChatGPT 那份配置里点「重新授权」，勾上允许使用你的 ChatGPT 套餐。",
+            ),
+            Err(message) => Page::failed("没有连上 ChatGPT", message),
         });
         return outcome;
     }
     Err("接收登录回调的端口意外关了，请重新登录".into())
-}
-
-type Callback = (Vec<(String, String)>, tokio::sync::oneshot::Sender<Page>);
-
-struct AbortOnDrop(tokio::task::AbortHandle);
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
 }
 
 async fn finish_login(
@@ -998,137 +905,6 @@ async fn finish_login(
         .await
         .map_err(|error| error.to_string())?;
     Ok(AccountView::of(&session, now))
-}
-
-/// 回调连接：读请求行，是 `/auth/callback` 就把参数交给登录那边、等它给出页面；别的路径 404。
-async fn handle_connection(
-    mut socket: tokio::net::TcpStream,
-    tx: tokio::sync::mpsc::Sender<Callback>,
-) {
-    let mut raw = Vec::new();
-    let mut buf = [0u8; 2048];
-    let read = tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            let n = socket.read(&mut buf).await.unwrap_or(0);
-            if n == 0 {
-                return false;
-            }
-            raw.extend_from_slice(&buf[..n]);
-            if raw.windows(4).any(|w| w == b"\r\n\r\n") {
-                return true;
-            }
-            if raw.len() > 16 * 1024 {
-                return false;
-            }
-        }
-    })
-    .await;
-    if !matches!(read, Ok(true)) {
-        return;
-    }
-    let head = String::from_utf8_lossy(&raw);
-    let mut start = head.lines().next().unwrap_or_default().split(' ');
-    let method = start.next().unwrap_or_default();
-    let target = start.next().unwrap_or_default();
-    let page = match callback_params(method, target) {
-        Some(params) => {
-            let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if tx.send((params, reply_tx)).await.is_err() {
-                Page::stale()
-            } else {
-                reply_rx.await.unwrap_or_else(|_| Page::stale())
-            }
-        }
-        None => Page::not_found(),
-    };
-    let _ = socket.write_all(page.render().as_bytes()).await;
-    let _ = socket.shutdown().await;
-}
-
-/// `GET /auth/callback?…` 的查询参数（保留重复的，交给 [`Flow::read_callback`] 判断）。
-pub(crate) fn callback_params(method: &str, target: &str) -> Option<Vec<(String, String)>> {
-    if method != "GET" {
-        return None;
-    }
-    let url = reqwest::Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
-    if url.path() != "/auth/callback" {
-        return None;
-    }
-    Some(
-        url.query_pairs()
-            .map(|(k, v)| (k.into_owned(), v.into_owned()))
-            .collect(),
-    )
-}
-
-/// 浏览器里那一页。
-struct Page {
-    status: &'static str,
-    title: String,
-    body: String,
-}
-
-impl Page {
-    fn done() -> Self {
-        Self {
-            status: "200 OK",
-            title: "已连接 ChatGPT".into(),
-            body: "可以关掉这个页面，回到 CoursePilot。<br>You can close this tab and return to CoursePilot.".into(),
-        }
-    }
-
-    fn no_plan() -> Self {
-        Self {
-            status: "200 OK",
-            title: "登录了，但没有允许用套餐".into(),
-            body: "回到 CoursePilot，在 ChatGPT 那份配置里点「重新授权」，勾上允许使用你的 ChatGPT 套餐。".into(),
-        }
-    }
-
-    fn failed(message: &str) -> Self {
-        Self {
-            status: "200 OK",
-            title: "没有连上 ChatGPT".into(),
-            body: html_escape(message),
-        }
-    }
-
-    fn stale() -> Self {
-        Self {
-            status: "400 Bad Request",
-            title: "这个登录链接已经用过或过期了".into(),
-            body: "回到 CoursePilot 重新点「使用 ChatGPT 登录」。".into(),
-        }
-    }
-
-    fn not_found() -> Self {
-        Self {
-            status: "404 Not Found",
-            title: "CoursePilot".into(),
-            body: String::new(),
-        }
-    }
-
-    fn render(&self) -> String {
-        let html = format!(
-            "<!doctype html><html lang=\"zh\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>CoursePilot</title><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.6;color:#222\"><h2 style=\"font-weight:600\">{}</h2><p>{}</p></body></html>",
-            html_escape(&self.title),
-            self.body
-        );
-        format!(
-            "HTTP/1.1 {}\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            self.status,
-            html.len(),
-            html
-        )
-    }
-}
-
-fn html_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 // ---------- 设置页 ----------
@@ -1203,7 +979,7 @@ async fn revoke(endpoints: &Endpoints, client: &reqwest::Client, session: &Sessi
     let Some(url) = discovery
         .get("revocation_endpoint")
         .and_then(Value::as_str)
-        .filter(|url| same_origin(url, &endpoints.auth))
+        .filter(|url| loopback::same_origin(url, &endpoints.auth))
     else {
         return false;
     };
@@ -1225,13 +1001,6 @@ async fn revoke(endpoints: &Endpoints, client: &reqwest::Client, session: &Sessi
         }
     }
     false
-}
-
-fn same_origin(url: &str, base: &str) -> bool {
-    match (reqwest::Url::parse(url), reqwest::Url::parse(base)) {
-        (Ok(a), Ok(b)) => a.origin() == b.origin(),
-        _ => false,
-    }
 }
 
 // ---------- 后台任务 ----------

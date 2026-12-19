@@ -20,6 +20,7 @@ const ORDER = [
   "anthropic",
   "gemini",
   "openrouter",
+  "huggingface",
   "opencode",
   "azure",
   "ollama",

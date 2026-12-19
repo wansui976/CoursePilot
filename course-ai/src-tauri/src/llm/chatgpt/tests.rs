@@ -1,126 +1,13 @@
 use super::*;
 use crate::llm::profiles::{LlmProfile, ProviderKind};
+use crate::llm::test_server::{form, plain_client, query, route, serve, temp_db, Routes};
 use crate::llm::{ChatMessage, ToolCall, ToolSpec};
-use std::sync::Mutex;
-
-/// 假服务收到的一次请求。
-#[derive(Debug, Clone)]
-struct Seen {
-    method: String,
-    path: String,
-    headers: HashMap<String, String>,
-    body: String,
-}
-
-/// 一条假路由：方法 + 路径（不含查询串）→ 状态码、Content-Type、应答体（`{base}` 换成假服务地址）。
-/// 同一路径给了几条时按顺序一次用一条，最后一条一直用。
-type Route = (&'static str, String, u16, &'static str, String);
-type Routes = Arc<Mutex<Vec<Route>>>;
-
-fn route(
-    method: &'static str,
-    path: &str,
-    status: u16,
-    ctype: &'static str,
-    body: impl Into<String>,
-) -> Route {
-    (method, path.to_string(), status, ctype, body.into())
-}
-
-async fn serve(routes: Vec<Route>) -> (String, Arc<Mutex<Vec<Seen>>>, Routes) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let seen = Arc::new(Mutex::new(Vec::<Seen>::new()));
-    let routes: Routes = Arc::new(Mutex::new(routes));
-    let (log, table, origin) = (seen.clone(), routes.clone(), base.clone());
-    tokio::spawn(async move {
-        while let Ok((mut socket, _)) = listener.accept().await {
-            let (log, table, origin) = (log.clone(), table.clone(), origin.clone());
-            tokio::spawn(async move {
-                let mut raw = Vec::new();
-                let mut buf = [0u8; 4096];
-                let header_end = loop {
-                    let n = socket.read(&mut buf).await.unwrap_or(0);
-                    if n == 0 {
-                        return;
-                    }
-                    raw.extend_from_slice(&buf[..n]);
-                    if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-                        break at + 4;
-                    }
-                };
-                let head = String::from_utf8_lossy(&raw[..header_end]).to_string();
-                let mut lines = head.split("\r\n");
-                let mut start = lines.next().unwrap_or_default().split(' ');
-                let method = start.next().unwrap_or_default().to_string();
-                let path = start.next().unwrap_or_default().to_string();
-                let headers: HashMap<String, String> = lines
-                    .filter_map(|line| line.split_once(':'))
-                    .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
-                    .collect();
-                let length: usize = headers
-                    .get("content-length")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-                while raw.len() < header_end + length {
-                    let n = socket.read(&mut buf).await.unwrap_or(0);
-                    if n == 0 {
-                        break;
-                    }
-                    raw.extend_from_slice(&buf[..n]);
-                }
-                let body = String::from_utf8_lossy(&raw[header_end..]).to_string();
-                let bare = path.split('?').next().unwrap_or_default().to_string();
-                let reply = {
-                    let mut routes = table.lock().unwrap();
-                    let matching: Vec<usize> = routes
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, r)| r.0 == method && r.1 == bare)
-                        .map(|(i, _)| i)
-                        .collect();
-                    match matching.as_slice() {
-                        [] => (404, "text/plain", "no route".to_string()),
-                        [only] => {
-                            let r = &routes[*only];
-                            (r.2, r.3, r.4.clone())
-                        }
-                        [first, ..] => {
-                            let r = routes.remove(*first);
-                            (r.2, r.3, r.4)
-                        }
-                    }
-                };
-                log.lock().unwrap().push(Seen {
-                    method,
-                    path,
-                    headers,
-                    body,
-                });
-                let text = reply.2.replace("{base}", &origin);
-                let response = format!(
-                    "HTTP/1.1 {} X\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    reply.0,
-                    reply.1,
-                    text.len(),
-                    text
-                );
-                let _ = socket.write_all(response.as_bytes()).await;
-            });
-        }
-    });
-    (base, seen, routes)
-}
 
 fn endpoints(base: &str) -> Endpoints {
     Endpoints {
         auth: base.to_string(),
         api: base.to_string(),
     }
-}
-
-fn plain_client() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().build().unwrap()
 }
 
 /// 一个形状对的 JWT（签名不校验）。
@@ -131,14 +18,6 @@ fn jwt(claims: Value) -> String {
         b64.encode(br#"{"alg":"RS256"}"#),
         b64.encode(claims.to_string())
     )
-}
-
-async fn temp_db() -> (Db, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
-    let db = Db::connect_and_migrate(&dir.path().join("t.db"))
-        .await
-        .unwrap();
-    (db, dir)
 }
 
 fn session(expires_at: i64) -> Session {
@@ -153,22 +32,6 @@ fn session(expires_at: i64) -> Session {
         plan_type: Some("plus".into()),
         refresh_dead: false,
     }
-}
-
-fn form(body: &str) -> HashMap<String, String> {
-    reqwest::Url::parse(&format!("http://x/?{body}"))
-        .unwrap()
-        .query_pairs()
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect()
-}
-
-fn query(url: &str) -> HashMap<String, String> {
-    reqwest::Url::parse(url)
-        .unwrap()
-        .query_pairs()
-        .map(|(k, v)| (k.into_owned(), v.into_owned()))
-        .collect()
 }
 
 fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -241,8 +104,9 @@ fn first_sign_in_registers_the_app_and_asks_for_the_plan_scope() {
         assert!(scopes.contains(&wanted), "{wanted}");
     }
     // S256：verifier 的 SHA-256，URL 安全 base64 不补齐。
-    let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(sha2::Sha256::digest(flow.verifier.as_bytes()));
+    let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+        <sha2::Sha256 as sha2::Digest>::digest(flow.verifier.as_bytes()),
+    );
     assert_eq!(q["code_challenge"], expected);
     assert!(!q.contains_key("prompt"));
     assert!(!q.contains_key("id_token_hint"));
@@ -382,17 +246,6 @@ fn id_tokens_must_be_for_this_login() {
     ))
     .contains("没有账号"));
     assert!(reject("not-a-jwt".into()).contains("读不出来"));
-}
-
-#[test]
-fn only_get_requests_to_the_callback_path_carry_parameters() {
-    assert_eq!(
-        callback_params("GET", "/auth/callback?code=a%2Bb&state=s&state=t"),
-        Some(pairs(&[("code", "a+b"), ("state", "s"), ("state", "t")]))
-    );
-    assert_eq!(callback_params("GET", "/favicon.ico"), None);
-    assert_eq!(callback_params("POST", "/auth/callback?code=a"), None);
-    assert!(Page::failed("<script>").render().contains("&lt;script&gt;"));
 }
 
 /// 等后台那轮登录给出结论（浏览器拿到页面时它可能还差一步才记下结果）。

@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { FIELD } from "@/features/settings/primitives";
-import { isChatGpt, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
+import { isChatGpt, isHuggingFace, isOpenRouter, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile, ProviderKind } from "@/lib/types";
 import { ChatGptAccount } from "../ChatGptAccount";
+import { HuggingFaceAccount } from "../HuggingFaceAccount";
+import { OpenRouterLogin } from "../OpenRouterLogin";
 import { QoderAccount } from "../QoderAccount";
 import { TraeAccount } from "../TraeAccount";
 import { WorkBuddyAccount } from "../WorkBuddyAccount";
@@ -41,6 +43,8 @@ export function ProfileEditor({
   onConnectionOpenChange,
   onChange,
   onKeyChange,
+  onKeyFromLogin,
+  onCredentialChange,
   onLoadModels,
   onTest,
   onSave,
@@ -60,6 +64,10 @@ export function ProfileEditor({
   onConnectionOpenChange: (open: boolean) => void;
   onChange: (patch: Partial<LlmProfile>) => void;
   onKeyChange: (key: string) => void;
+  /** 在浏览器里登录拿到的 Key（OpenRouter）：填进这份配置并保存。 */
+  onKeyFromLogin?: (key: string) => void | Promise<void>;
+  /** 登录、退出了账号（Hugging Face）：这份配置算不算配好了 Key 要重查。 */
+  onCredentialChange?: () => void;
   onLoadModels: (refresh: boolean) => void;
   onTest: () => void;
   onSave: () => void;
@@ -67,7 +75,20 @@ export function ProfileEditor({
 }) {
   const { t } = useTranslation();
   const [showKey, setShowKey] = useState(false);
+  // Hugging Face 登录了就用账号，Key 那一行收起来。
+  const [hfSignedIn, setHfSignedIn] = useState(false);
+  const huggingFace = isHuggingFace(draft);
   const needsKey = requiresKey(draft);
+  const showKeyField = needsKey && !(huggingFace && hfSignedIn);
+  // 上层每次渲染都给一个新函数：放进 ref，免得账号那几行跟着重报一遍。
+  const credentialChanged = useRef(onCredentialChange);
+  useEffect(() => {
+    credentialChanged.current = onCredentialChange;
+  }, [onCredentialChange]);
+  const onHfSignedIn = useCallback((signedIn: boolean) => {
+    setHfSignedIn(signedIn);
+    credentialChanged.current?.();
+  }, []);
   // 积分通道的地址和协议是定死的（后端按主机认出它、请求地址写死），不给改。
   const accountChannel = isAccountChannel(draft);
   const field = (name: string) => `llm-${name}-${draft.id}`;
@@ -90,8 +111,11 @@ export function ProfileEditor({
         <QoderAccount baseUrl={draft.base_url} onBaseUrlChange={(url) => onChange({ base_url: url })} />
       )}
       {isTrae(draft) && <TraeAccount />}
+      {/* 官方登录、也能填 Key 的：登录在 Key 上面（OpenRouter 登录拿回的就是一把 Key）。 */}
+      {huggingFace && <HuggingFaceAccount onSignedInChange={onHfSignedIn} />}
+      {needsKey && isOpenRouter(draft) && onKeyFromLogin && <OpenRouterLogin onKey={onKeyFromLogin} />}
 
-      {needsKey && (
+      {showKeyField && (
         <EditorRow label={t("llmSettings.apiKey")} htmlFor={field("key")} wide>
           <div className="relative">
             <input

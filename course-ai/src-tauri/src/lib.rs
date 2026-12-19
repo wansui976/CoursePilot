@@ -84,6 +84,10 @@ use crate::commands::folders::{
     cmd_create_folder, cmd_delete_folder, cmd_list_folders, cmd_move_items, cmd_rename_folder,
     cmd_reorder_container, cmd_set_folder_color,
 };
+use crate::commands::huggingface::{
+    cmd_huggingface_account, cmd_huggingface_login_cancel, cmd_huggingface_login_poll,
+    cmd_huggingface_login_start, cmd_huggingface_logout,
+};
 use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
@@ -110,6 +114,9 @@ use crate::commands::obsidian::{
 use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
     cmd_online_study_save, cmd_online_study_search,
+};
+use crate::commands::openrouter::{
+    cmd_openrouter_login_cancel, cmd_openrouter_login_poll, cmd_openrouter_login_start,
 };
 use crate::commands::qoder::{cmd_qoder_login, cmd_qoder_logout, cmd_qoder_overview};
 use crate::commands::quiz_answers::{cmd_quiz_calibration, cmd_record_quiz_answer};
@@ -790,6 +797,14 @@ pub fn run() {
             cmd_chatgpt_overview,
             cmd_chatgpt_set_background,
             cmd_chatgpt_logout,
+            cmd_huggingface_login_start,
+            cmd_huggingface_login_poll,
+            cmd_huggingface_login_cancel,
+            cmd_huggingface_account,
+            cmd_huggingface_logout,
+            cmd_openrouter_login_start,
+            cmd_openrouter_login_poll,
+            cmd_openrouter_login_cancel,
             cmd_workbuddy_login_start,
             cmd_workbuddy_login_poll,
             cmd_workbuddy_overview,

@@ -3527,12 +3527,6 @@
     "account": "Account",
     "login": "Continue with ChatGPT",
     "signInHint": "OpenAI's official Sign in with ChatGPT: sign in and agree in your browser, and questions and generation with this profile use your ChatGPT plan (Plus or Pro only) instead of an API key. Tokens are kept only in this device's keychain.",
-    "waiting": "Finish signing in in your browser…",
-    "copyLink": "Copy link",
-    "linkCopied": "Copied",
-    "cancel": "Cancel",
-    "loginTimeout": "Timed out waiting for the browser. Sign in again.",
-    "loginFailed": "Sign-in failed: {{error}}",
     "switchAccount": "Use another account",
     "unnamed": "ChatGPT account",
     "logout": "Sign out",
@@ -3547,6 +3541,31 @@
     "usageHint": "See how much you've used, when it resets and CoursePilot's limit in your ChatGPT settings. When the limit is reached, CoursePilot never switches to another paid option on its own.",
     "manageUsage": "Manage usage",
     "revokeUnconfirmed": "Signed out on this device. OpenAI didn't confirm the access was revoked; you can remove CoursePilot in your ChatGPT settings."
+  },
+  "browserLogin": {
+    "waiting": "Finish signing in in your browser…",
+    "copyLink": "Copy link",
+    "linkCopied": "Copied",
+    "cancel": "Cancel",
+    "timeout": "Timed out waiting for the browser. Sign in again.",
+    "failed": "Sign-in failed: {{error}}"
+  },
+  "huggingface": {
+    "account": "Account",
+    "login": "Sign in with Hugging Face",
+    "signInHint": "Hugging Face's official Sign in with HF: sign in and agree in your browser, and questions and generation with this profile are billed to your Hugging Face account (PRO includes monthly credits; the rest comes from your balance) instead of a pasted access token. Tokens are kept only in this device's keychain. You can still enter an access token below instead.",
+    "logout": "Sign out",
+    "expired": "Your sign-in has expired",
+    "relogin": "Sign in again",
+    "firstUse": "Connected. Questions and generation with this profile are now billed to your Hugging Face account.",
+    "usage": "Usage",
+    "usageHint": "See your usage, remaining credits, top-ups and spending limits on Hugging Face's billing page.",
+    "manageUsage": "Billing"
+  },
+  "openrouter": {
+    "account": "Account",
+    "login": "Sign in with OpenRouter",
+    "signInHint": "OpenRouter's official sign-in: sign in and authorize in your browser, and OpenRouter issues a key for your account that's filled in and saved for this profile. Usage comes out of your OpenRouter balance. The key is kept only in this device's keychain and can be deleted on OpenRouter's Keys page."
   },
   "workbuddy": {
     "riskTitle": "Unofficial, use at your own risk.",

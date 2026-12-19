@@ -640,6 +640,26 @@ export type ChatGptOverview = {
 /** 退出时 OpenAI 那边确认收回了授权没有。 */
 export type ChatGptLogoutResult = { revoked: boolean };
 
+/** 在浏览器里登录（Hugging Face、OpenRouter）：打开的授权页，和拿来等结果的编号。 */
+export type BrowserLoginStart = { id: string; url: string };
+
+/** 登录的 Hugging Face 账号（不带令牌）。 */
+export type HuggingFaceAccount = {
+  username: string;
+  name: string | null;
+  /** PRO 账号每月有一笔推理额度。 */
+  isPro: boolean;
+  /** 账号能付款（绑了卡或有余额）。 */
+  canPay: boolean;
+  /** 授权里有「调用推理服务」。 */
+  inferenceGranted: boolean;
+  /** 登录失效了：要重新登录。 */
+  expired: boolean;
+};
+
+/** OpenRouter 登录拿到的 Key：前端填进这份配置再保存。 */
+export type OpenRouterLoginKey = { key: string };
+
 /** WorkBuddy 登录：在浏览器里打开的确认页，和拿来等结果的 state。 */
 export type WorkBuddyLoginStart = { state: string; url: string };
 

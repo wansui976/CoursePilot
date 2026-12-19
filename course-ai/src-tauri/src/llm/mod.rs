@@ -4,15 +4,21 @@ pub mod catalog;
 pub mod chatgpt;
 pub mod factory;
 pub mod gemini;
+pub mod huggingface;
 pub mod keychain;
+pub(crate) mod loopback;
 pub mod models;
 pub mod ollama;
 pub mod openai;
+pub mod openrouter;
 pub mod profiles;
 pub mod prompts;
 pub mod qoder;
 pub mod trae;
 pub mod workbuddy;
+
+#[cfg(test)]
+pub(crate) mod test_server;
 
 use crate::error::AppResult;
 use serde::{Deserialize, Serialize};
@@ -214,6 +220,13 @@ pub async fn api_key_for(
     // Trae 同样没有 Key：用导入的登录态（快过期时这里顺手换一次）。
     if trae::is_trae_profile(profile) {
         return trae::access_token(db).await;
+    }
+    // Hugging Face 登录了就用登录的令牌（快过期时这里顺手续期）；没登录才用配置里填的 Access Token。
+    // 令牌只会发往 router.huggingface.co：`is_huggingface_profile` 只认这个主机。
+    if huggingface::is_huggingface_profile(profile) {
+        if let Some(token) = huggingface::access_token(db).await? {
+            return Ok(Some(token));
+        }
     }
     // 不需要 Key 的协议（Ollama / 显式关掉 Key）就不该再碰钥匙串。
     // 否则用户把「需要 Key」关掉之后，旧 Key 仍会被悄悄拼进请求发出去。
