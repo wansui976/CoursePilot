@@ -1,3 +1,4 @@
+import { suspendPicture } from "./listenMode";
 import { invoke } from "@tauri-apps/api/core";
 import { preferNative, readEngine } from "./androidEngine";
 import { useQuery } from "@tanstack/react-query";
@@ -127,6 +128,7 @@ export function VideoPlayer({
   const ref = useRef<HTMLVideoElement>(null);
   // 控制栏实测高度：字幕据此在控制栏显示时上移，浮在其上方（控制栏悬浮遮住舞台底部）。
   const [controlsHeight, setControlsHeight] = useState(0);
+  const [listen, setListen] = useState(false);
   const nativeBusy = useRef(false);
   const [failedNative, setFailedNative] = useState("");
   function openNative(video: HTMLVideoElement) {
@@ -138,9 +140,11 @@ export function VideoPlayer({
       setFailedNative(src);
       void video.play().catch(() => {});
     };
-    void invoke<{ position: number; watched: number; failed: boolean }>("plugin:mobile-files|play_native", {
+    void invoke<{ position: number; watched: number; failed: boolean; listen: boolean }>("plugin:mobile-files|play_native", {
+      title, listen, background: backgroundPlayback,
       url: src, position: Math.round(video.currentTime * 1000), speed: video.playbackRate,
-    }).then(({ position, watched, failed }) => {
+    }).then(({ position, watched, failed, listen: nativeListen }) => {
+      if (ref.current === video) setListen(nativeListen);
       if (watched >= 1000) void ipc.stats.logWatch(videoId, watched).catch(() => {});
       if (position > 0) {
         writePlaybackPosition(videoId, position / 1000);
@@ -360,7 +364,7 @@ export function VideoPlayer({
   const videoTone = useLookPrefs((s) => s.videoTone);
   const mediaCors = mediaCrossOrigin(src, videoTone);
   const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
-  const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly });
+  const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
   // 沉浸式（手机）单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
   const tapRef = useRef<TapState>({ t: 0 });
   const setCurrentMs = usePlayer((s) => s.setCurrentMs);
@@ -598,7 +602,11 @@ export function VideoPlayer({
 
   // 后台播放（设置 → 学习 → 播放）：切到别的 App、熄屏时接着放。Android 要原生撑着
   // WebView、起媒体通知，这里报在不在放（lib/backgroundPlayback）。
-  useBackgroundPlayback(ref, title, playing);
+  useBackgroundPlayback(ref, title, playing, listen);
+  useEffect(() => {
+    if (!listen || !ref.current) return;
+    return suspendPicture(ref.current);
+  }, [listen, mediaKey]);
   const backgroundPlayback = useBackgroundPlaybackEnabled();
 
   // iPhone / iPad 为了让画中画小窗在回到主屏后继续放，App 声明了后台播放；代价是切走时
@@ -913,6 +921,7 @@ export function VideoPlayer({
               willChange: "transform",
               backfaceVisibility: "hidden",
               // A no-op filter still creates extra compositing work for video frames.
+              visibility: listen ? "hidden" : undefined,
               filter: stageFilter(toneFilter, brightness),
             }}
             // 一开始跳转就把时间改成目标位置，不等跳转完成：没缓冲到的位置要先拉一段数据，
@@ -1082,11 +1091,11 @@ export function VideoPlayer({
               setMuted(event.currentTarget.muted);
             }}
           />
-          {audioOnly && <AudioStage playing={playing} />}
+          {(audioOnly || listen) && <AudioStage playing={playing} />}
           <PauseBoard videoId={videoId} playing={playing} />
           {pip.active && <PipStage onReturn={togglePip} />}
           {pipError && <StageNotice align="center">{t("videoPlayer.pipFailed")}</StageNotice>}
-          {danmakuOn && danmaku.length > 0 && (
+          {!listen && danmakuOn && danmaku.length > 0 && (
             <DanmakuOverlay entries={danmaku} videoRef={ref} />
           )}
           {isIosImmersive && (
@@ -1152,6 +1161,13 @@ export function VideoPlayer({
           />
         )}
       </div>
+      {isAndroid() && playbackControlsVisible && (
+        <button type="button" aria-pressed={listen}
+          className="absolute right-2 top-2 z-20 min-h-11 rounded-full bg-black/70 px-4 text-sm text-white"
+          onClick={() => setListen(!listen)}>
+          {listen ? "恢复画面" : "纯听课"}
+        </button>
+      )}
       <div
         ref={controlsRef}
         style={{ bottom: captionHeight }}

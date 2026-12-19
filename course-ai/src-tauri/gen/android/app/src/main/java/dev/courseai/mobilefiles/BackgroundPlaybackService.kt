@@ -19,8 +19,8 @@ import android.util.Log
 
 /**
  * 后台播放期间的 mediaPlayback 前台服务：通知栏 / 锁屏上一条媒体通知（标题、播放暂停），
- * 耳机线控和蓝牙按键也走这里的 MediaSession。按钮只是把「播放」「暂停」交给前端，
- * 真正放的还是 WebView 里的 `<video>`；什么时候起停由 [BackgroundPlayback] 定。
+ * 耳机线控和蓝牙按键也走这里的 MediaSession。按钮交给当前网页或原生播放器，
+ * 什么时候起停由 [BackgroundPlayback] 定。
  */
 class BackgroundPlaybackService : Service() {
   private var session: MediaSession? = null

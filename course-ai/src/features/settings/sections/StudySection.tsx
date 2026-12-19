@@ -115,7 +115,7 @@ export function StudySection() {
         </Row>
         {isAndroid() && (
           <Row label="Android 播放内核" htmlFor="android-engine"
-            hint="原生播放器全屏打开，返回后同步进度。学习字幕、弹幕和后台播放请用网页。B 站在线页面始终使用网页。">
+            hint="原生播放器全屏打开，返回后同步进度。学习字幕、弹幕请用网页。纯听课时自动允许后台播放。B 站在线页面始终使用网页。">
             <Select id="android-engine" value={engine}
               onChange={(event) => { setEngine(event.target.value); localStorage.setItem(engineKey, event.target.value); }}>
               <option value="web">网页（默认）</option>
