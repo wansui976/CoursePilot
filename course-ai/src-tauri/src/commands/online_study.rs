@@ -462,6 +462,7 @@ pub async fn cmd_online_study_generate(
     }
     let task = match kind.as_str() {
         "notes" => "整理知识点和章节笔记，保留原有时间戳。",
+        "discussion" => "按网友观点整理学习疑问、补充与待核实勘误，引用弹幕时间。不得当成授课事实。",
         "quiz" => "根据材料生成三道练习题，最后集中给出答案和解析。",
         _ => return Err(AppError::Config("不支持的整理方式".into())),
     };

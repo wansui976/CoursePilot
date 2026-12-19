@@ -1,3 +1,5 @@
+import { isAndroid } from "@/lib/platform";
+import { OnlineAI } from "@/features/library/OnlineAI";
 import { useMemo, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import { useQuery } from "@tanstack/react-query";
@@ -224,6 +226,8 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
       aria-label={t("commentsPanel.title")}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {isAndroid() && <details><summary className="py-3">弹幕与评论 AI 整理</summary>
+          <OnlineAI key={videoId} videoId={videoId} /></details>}
         {isPending ? (
           <div className="space-y-4">
             <TextSkeleton lines={3} />
