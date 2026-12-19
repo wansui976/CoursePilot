@@ -229,6 +229,8 @@
     "decodeFailedTitle": "This video cannot play on this device",
     "decodeFailedCodec": "The video track is {{codec}}, which this device's WebView cannot decode. This is common for downloads from Bilibili: they play on a Mac but not on older iPads/iPhones. Use an H.264 version; with LAN streaming on, the computer on the same Wi‑Fi can also transcode a copy.",
     "decodeFailedGeneric": "The video codec is unsupported, or the file is damaged. Try downloading it again, or open it on the Mac to check.",
+    "fileMissingTitle": "The video file cannot be found",
+    "fileMissingBody": "It may have been moved, renamed or deleted, or it is on an external drive that is not connected. If the whole course folder moved, choose \"Relink root folder\" in the course menu.",
     "transcoding": "Transcoding… {{percent}}%",
     "transcodeFailed": "Transcoding failed. You can try again.",
     "transcodeRetry": "Retry transcoding",

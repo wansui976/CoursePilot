@@ -122,6 +122,9 @@ export function GestureHintOverlay({ hint }: { hint: GestureHint }) {
 export type TranscodeStatus = { state: string; percent: number };
 
 /** 解码失败：说清原因（哪种编码），本机能转码时显示进度与重试。 */
+/** `ipc.videos.codec` 的特殊返回值：库里记着本机文件，文件却不在了（不是编码问题）。 */
+export const MISSING_VIDEO_FILE = "missing";
+
 export function DecodeFailureCard({
   codec,
   transcode,
@@ -139,6 +142,17 @@ export function DecodeFailureCard({
   // 转码完成 → 换源；换过还是打不开就落到 stuck，给一个能点的出口，
   // 不能只留一句「正在打开」把人晾在那儿。
   const reopenable = transcode?.state === "stuck";
+  if (codec === MISSING_VIDEO_FILE) {
+    return (
+      <div
+        role="alert"
+        className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
+      >
+        <p className="text-sm font-semibold">{t("videoPlayer.fileMissingTitle")}</p>
+        <p className="text-xs leading-relaxed text-white/70">{t("videoPlayer.fileMissingBody")}</p>
+      </div>
+    );
+  }
   return (
     <div
       role="alert"
