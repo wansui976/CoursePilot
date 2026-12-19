@@ -1282,7 +1282,7 @@
       "progressStyleRuler": "直尺",
       "progressStylePlain": "素色",
       "videoTone": "视频画面",
-      "videoToneHint": "黑板主题下，白底的课件、讲义太刺眼时，把画面的明暗反过来、颜色不变。自动：画面大半是白底才变暗，拍人的镜头不动。只改显示，截图仍是原画面。",
+      "videoToneHint": "黑板主题下，白底的课件、讲义太刺眼时，把画面的明暗反过来、颜色不变。自动：画面大半是白底才变暗，拍人的镜头不动。只改显示，截图仍是原画面。若另外装了第三方暗色工具，这里和它只留一个：两边同时处理同一个视频会明显掉帧。",
       "videoToneOriginal": "原样",
       "videoToneAuto": "自动",
       "videoToneDark": "变暗",

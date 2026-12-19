@@ -1301,7 +1301,7 @@
       "progressStyleRuler": "Ruler",
       "progressStylePlain": "Plain",
       "videoTone": "Video picture",
-      "videoToneHint": "In Chalkboard, when white slides and handouts glare, flip the picture's light and dark while keeping its colors. Auto: only when most of the frame is white, so camera shots stay as they are. Display only; screenshots keep the original picture.",
+      "videoToneHint": "In Chalkboard, when white slides and handouts glare, flip the picture's light and dark while keeping its colors. Auto: only when most of the frame is white, so camera shots stay as they are. Display only; screenshots keep the original picture. If you also use a third-party dark-mode tool, keep only one of the two: processing the same video twice causes heavy frame drops.",
       "videoToneOriginal": "Original",
       "videoToneAuto": "Auto",
       "videoToneDark": "Dark",
