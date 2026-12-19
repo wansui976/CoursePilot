@@ -13,6 +13,7 @@ vi.mock("./AssistantPanel", () => ({
 }));
 
 const noop = () => {};
+const lastRender = () => panelRenders[panelRenders.length - 1];
 
 function renderPanel(context: AssistantContext) {
   return render(
@@ -36,7 +37,7 @@ describe("AssistantPanelAtPlayback", () => {
   it("把播放进度按整秒交给助手，同一秒里的进度更新不重渲染面板", () => {
     renderPanel({ course_id: "c1", video_id: "v1", position_ms: 0 });
     act(() => usePlayer.getState().setCurrentMs(12_100));
-    expect(panelRenders.at(-1)?.position_ms).toBe(12_000);
+    expect(lastRender()?.position_ms).toBe(12_000);
     const rendersAfterFirstSecond = panelRenders.length;
 
     act(() => usePlayer.getState().setCurrentMs(12_350));
@@ -45,7 +46,7 @@ describe("AssistantPanelAtPlayback", () => {
     expect(panelRenders.length).toBe(rendersAfterFirstSecond);
 
     act(() => usePlayer.getState().setCurrentMs(13_100));
-    expect(panelRenders.at(-1)?.position_ms).toBe(13_000);
+    expect(lastRender()?.position_ms).toBe(13_000);
   });
 
   it("没有打开视频时不带播放进度，也不跟着进度重渲染", () => {
@@ -53,6 +54,6 @@ describe("AssistantPanelAtPlayback", () => {
     const renders = panelRenders.length;
     act(() => usePlayer.getState().setCurrentMs(5_000));
     expect(panelRenders.length).toBe(renders);
-    expect(panelRenders.at(-1)?.position_ms).toBeNull();
+    expect(lastRender()?.position_ms).toBeNull();
   });
 });
