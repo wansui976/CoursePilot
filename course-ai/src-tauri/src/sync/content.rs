@@ -692,10 +692,17 @@ pub async fn save(
             else {
                 return Ok(ContentOutcome::Skipped);
             };
-            std::fs::create_dir_all(&data_dir)?;
+            // 写不进（数据目录在没接上的移动硬盘上、没有写权限）：封面只是个缩略图，
+            // 跳过就好。报错的话这条信封会一直留在进件目录里重试。
             let temporary = cover.with_extension("jpg.sync-tmp");
-            std::fs::write(&temporary, &bytes)?;
-            std::fs::rename(&temporary, &cover)?;
+            let written = std::fs::create_dir_all(&data_dir)
+                .and_then(|()| std::fs::write(&temporary, &bytes))
+                .and_then(|()| std::fs::rename(&temporary, &cover));
+            if let Err(error) = written {
+                tracing::warn!(video_id = %id, %error, "同步来的封面写不进数据目录，跳过");
+                let _ = std::fs::remove_file(&temporary);
+                return Ok(ContentOutcome::Skipped);
+            }
         }
         "Transcript" => {
             sqlx::query("DELETE FROM transcripts WHERE video_id=?")

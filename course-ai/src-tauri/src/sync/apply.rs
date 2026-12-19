@@ -38,6 +38,8 @@ pub struct ApplyReport {
     pub conflicts: usize,
     /// 两台设备都改过、自动合在一起的笔记篇数。
     pub merged: usize,
+    /// 应用时出错（读写失败等）、留在进件目录下次再试的信封数。
+    pub failed: usize,
 }
 
 enum Outcome {
@@ -87,7 +89,24 @@ pub async fn apply_incoming(
         let mut progressed = false;
         let mut still_parked = Vec::new();
         for (path, envelope) in batch {
-            match apply_one(db, &own_device, &envelope, video_data_root, &mut report).await? {
+            let outcome =
+                match apply_one(db, &own_device, &envelope, video_data_root, &mut report).await {
+                    Ok(outcome) => outcome,
+                    // 一条应用不了（事务已整体回滚）：文件留在进件目录，下次再试，
+                    // 别让它拦住后面所有的信封。以前这里直接返回错误，之后每一轮都卡在
+                    // 同一条上，别的设备的改动一条也进不来。
+                    Err(error) => {
+                        tracing::warn!(
+                            record_type = %envelope.record_type,
+                            record_id = %envelope.record_id,
+                            %error,
+                            "同步信封应用失败，留到下次再试"
+                        );
+                        report.failed += 1;
+                        continue;
+                    }
+                };
+            match outcome {
                 Outcome::Parked => still_parked.push((path, envelope)),
                 outcome => {
                     progressed = true;
@@ -1828,6 +1847,43 @@ mod tests {
             .fetch_one(&db.pool)
             .await
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_cover_that_cannot_be_written_does_not_block_incoming_sync() {
+        use base64::Engine as _;
+        let (db, dir, incoming) = device().await;
+        let (_course, video) = seed_video(&db, dir.path()).await;
+        // 数据目录在一个普通文件「下面」：建不出来，相当于移动硬盘没接上。
+        let blocker = dir.path().join("blocker");
+        fs::write(&blocker, b"x").unwrap();
+        sqlx::query("UPDATE videos SET data_dir=? WHERE id=?")
+            .bind(blocker.join("data").to_string_lossy().to_string())
+            .bind(&video)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let jpeg = base64::engine::general_purpose::STANDARD.encode(b"jpeg-bytes");
+        write_envelope(
+            &incoming,
+            "cover",
+            &envelope(
+                crate::sync::content::COVER,
+                &video,
+                SyncOperation::Save,
+                i64::MAX / 2,
+                json!({"videoID": video, "jpeg": jpeg}),
+            ),
+        );
+
+        let report = apply_incoming(&db, &incoming, None).await.unwrap();
+
+        assert_eq!(report.skipped, 1, "{report:?}");
+        assert_eq!(report.failed, 0, "{report:?}");
+        assert!(
+            !incoming.join("cover.json").exists(),
+            "跳过的信封不该一直留着重试"
+        );
     }
 
     #[tokio::test]
