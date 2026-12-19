@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConceptsPanel, type ConceptNavigationState } from "./ConceptsPanel";
+import { AppError } from "@/lib/ipc/error";
 
 const {
   get,
@@ -621,6 +622,42 @@ describe("ConceptsPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(cancelAnalyze).toHaveBeenCalledWith(capturedRequestId));
+  });
+
+  it("treats a cancelled analysis as cancelled by its kind, not its wording", async () => {
+    get.mockReset().mockResolvedValue({
+      overview: null,
+      groups: [],
+      generated_at: null,
+      covered_videos: 0,
+      total_videos: 3,
+      stale: false,
+    });
+    analyze.mockReset().mockRejectedValue(new AppError("cancelled", "Analysis cancelled"));
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "分析本课程" }));
+
+    expect(await screen.findByText("已取消分析。")).toBeInTheDocument();
+    expect(screen.queryByText("Analysis cancelled")).not.toBeInTheDocument();
+  });
+
+  it("still shows a real failure whose text happens to mention 已取消", async () => {
+    get.mockReset().mockResolvedValue({
+      overview: null,
+      groups: [],
+      generated_at: null,
+      covered_videos: 0,
+      total_videos: 3,
+      stale: false,
+    });
+    analyze.mockReset().mockRejectedValue(new AppError("other", "上游订单已取消，请求失败"));
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "分析本课程" }));
+
+    expect(await screen.findByText(/上游订单已取消/)).toBeInTheDocument();
+    expect(screen.queryByText("已取消分析。")).not.toBeInTheDocument();
   });
 
   it("restores a running analysis across remounts and keeps its result", async () => {

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@/lib/ipc/invoke";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
 

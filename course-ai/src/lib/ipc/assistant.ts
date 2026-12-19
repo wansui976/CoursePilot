@@ -1,5 +1,5 @@
 /** AI 助手对话与动作执行。 */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AssistantContext,

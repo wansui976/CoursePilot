@@ -7,6 +7,7 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Modal } from "@/ui/dialog";
 import { ipc, type ChaoxingCourse, type ChaoxingVideo } from "@/lib/ipc";
+import { isAppError } from "@/lib/ipc/error";
 import { qk } from "@/lib/queryKeys";
 import { useDownloads } from "@/stores/downloads";
 
@@ -146,8 +147,8 @@ export function ChaoxingImportDialog({
     } catch (err) {
       if (requestRef.current !== requestId) return;
       setError(err);
-      // 后端的失效提示是固定的一句（`chaoxing::LOGIN_EXPIRED`），Cookie 已经被它清掉了。
-      const expired = String(err).includes("超星登录已失效");
+      // 登录失效时后端已经清掉了存的 Cookie，回到登录那一步。
+      const expired = isAppError(err, "login_expired");
       setStep(expired ? "login" : "courses");
     }
   }
