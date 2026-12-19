@@ -214,6 +214,13 @@ pub async fn download(
             "网盘上还没有这个视频：在有文件的设备上打开「上传视频文件」，传完再来下载".into(),
         )
     })?;
+    // 扩展名来自网盘上的清单：带 `/`、`..` 的会把文件写到别处。
+    if !crate::sync::is_safe_path_component(&manifest.ext) || manifest.ext.len() > 16 {
+        return Err(AppError::Other(format!(
+            "网盘上这个视频的清单不对（扩展名「{}」），没有下载",
+            manifest.ext
+        )));
+    }
     tokio::fs::create_dir_all(target_dir).await?;
     let target = target_dir.join(format!("{file_stem}.{}", manifest.ext));
     let partial = target_dir.join(format!("{file_stem}.{}.part", manifest.ext));

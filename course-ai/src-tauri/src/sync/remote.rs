@@ -1068,6 +1068,9 @@ pub async fn download_video(
                 "有这个视频文件的设备还没把它传到网盘（在那台设备上打开「上传视频文件」）".into(),
             )
         })?;
+    if !crate::sync::is_safe_path_component(video_id) {
+        return Err(AppError::Other(format!("视频 id 不合法：{video_id}")));
+    }
     let dav = config.client()?;
     let target_dir = video_root.join(video_id);
     let path = crate::sync::media::download(
