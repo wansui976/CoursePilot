@@ -2379,6 +2379,57 @@ async fn mark_failed(db: &crate::db::Db, video_id: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// 流水线出错退出后，把这个视频还标着「进行中」的步骤标成失败、视频标成处理失败，
+/// 并通知界面。
+async fn fail_unfinished_jobs(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    message: &str,
+) -> AppResult<()> {
+    for (job_id, stage) in mark_unfinished_jobs_failed(db, video_id, message).await? {
+        emit_update(
+            app,
+            JobEvent {
+                video_id: video_id.to_string(),
+                job_id,
+                stage,
+                status: "failed".into(),
+                progress: 0.0,
+                message: Some(message.to_string()),
+            },
+        );
+    }
+    Ok(())
+}
+
+/// 见 [`fail_unfinished_jobs`]，只改库，返回改了的步骤（id, stage）。
+/// 课件支线（crop / slides / slides_ocr）是单独的任务，主线出错时它可能还在跑，不动它。
+async fn mark_unfinished_jobs_failed(
+    db: &crate::db::Db,
+    video_id: &str,
+    message: &str,
+) -> AppResult<Vec<(String, String)>> {
+    let stuck: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, stage FROM processing_jobs
+         WHERE video_id=? AND status='running'
+           AND stage NOT IN ('crop','slides','slides_ocr')",
+    )
+    .bind(video_id)
+    .fetch_all(&db.pool)
+    .await?;
+    for (job_id, _) in &stuck {
+        jobs::fail(db, job_id, message).await?;
+    }
+    sqlx::query(
+        "UPDATE videos SET processed_status='failed' WHERE id=? AND processed_status='processing'",
+    )
+    .bind(video_id)
+    .execute(&db.pool)
+    .await?;
+    Ok(stuck)
+}
+
 pub async fn recover_interrupted_processing(db: &crate::db::Db) -> AppResult<()> {
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.begin_write().await?;
@@ -2433,6 +2484,14 @@ impl ProcessingTasks {
 
     fn insert(&self, video_id: String, task: ProcessingTask) {
         self.tasks.lock().unwrap().insert(video_id, task);
+    }
+
+    fn is_current(&self, video_id: &str, run_id: &str) -> bool {
+        self.tasks
+            .lock()
+            .unwrap()
+            .get(video_id)
+            .is_some_and(|task| task.run_id == run_id)
     }
 
     fn remove_if_current(&self, video_id: &str, run_id: &str) {
@@ -2628,6 +2687,20 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
         .await
         {
             tracing::error!("pipeline failed: {error:?}");
+            // 有些步骤在出错前没来得及把自己标成失败（中途的 `?` 直接返回）：不收拾的话
+            // 这一步一直显示「进行中」、视频一直「处理中」，直到下次重启。
+            // 只收拾这次运行自己留下的：期间已经换了一次新的运行，就别去动它的步骤。
+            if task_app
+                .state::<ProcessingTasks>()
+                .is_current(&task_video, &task_run_id)
+            {
+                let db = task_app.state::<AppState>().db.clone();
+                if let Err(cleanup) =
+                    fail_unfinished_jobs(&task_app, &db, &task_video, &error.to_string()).await
+                {
+                    tracing::warn!(%cleanup, "收拾卡住的处理步骤失败");
+                }
+            }
         }
         task_app
             .state::<ProcessingTasks>()
@@ -2746,6 +2819,62 @@ mod tests {
         assert!(!routed.contains("profile-a"));
         assert!(routed.contains("profile-b"));
         assert_eq!(routed_dependency.as_deref(), Some("profile-b"));
+    }
+
+    #[tokio::test]
+    async fn failed_run_does_not_leave_steps_running() {
+        let dir = tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
+            .await
+            .unwrap();
+        let vpath = dir.path().join("v.mp4");
+        std::fs::write(&vpath, b"x").unwrap();
+        let video = add_local_video(&db, &course.id, vpath, None).await.unwrap();
+        let job_list = jobs::ensure_jobs(&db, &video.id).await.unwrap();
+        let job = |stage: &str| {
+            job_list
+                .iter()
+                .find(|j| j.stage == stage)
+                .unwrap()
+                .id
+                .clone()
+        };
+        jobs::start(&db, &job("asr")).await.unwrap();
+        jobs::start(&db, &job("slides")).await.unwrap();
+        sqlx::query("UPDATE videos SET processed_status='processing' WHERE id=?")
+            .bind(&video.id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+        let changed = mark_unfinished_jobs_failed(&db, &video.id, "识别失败")
+            .await
+            .unwrap();
+
+        assert_eq!(changed, vec![(job("asr"), "asr".to_string())]);
+        let status = |id: String| {
+            let db = db.clone();
+            async move {
+                sqlx::query_scalar::<_, String>("SELECT status FROM processing_jobs WHERE id=?")
+                    .bind(id)
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(status(job("asr")).await, "failed");
+        // 课件支线是单独的任务，可能还在跑：不替它做主。
+        assert_eq!(status(job("slides")).await, "running");
+        let processed: String =
+            sqlx::query_scalar("SELECT processed_status FROM videos WHERE id=?")
+                .bind(&video.id)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(processed, "failed");
     }
 
     #[tokio::test]

@@ -48,7 +48,7 @@ pub struct StoredSegment {
 fn require_segments(segs: &[StoredSegment]) -> AppResult<()> {
     if segs.is_empty() {
         return Err(AppError::Pipeline(
-            "refusing to replace transcript with no segments".into(),
+            "没有识别出任何文字（视频里可能没有人声），原有文稿保持不变".into(),
         ));
     }
     Ok(())

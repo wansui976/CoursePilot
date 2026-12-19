@@ -893,22 +893,38 @@ pub async fn ingest_subtitle(
             let rest = |at: f64, message: &str| {
                 crate::pipeline::ai::report(progress, 0.3 + at * 0.7, message)
             };
-            transcript_correction::autocorrect_transcript(
+            let corrected = transcript_correction::autocorrect_transcript(
                 db,
                 &provider,
                 &model,
                 video_id,
                 Some(&rest),
             )
-            .await?;
+            .await;
+            keep_subtitle_if_correction_failed(video_id, corrected, progress);
         } else {
-            transcript_correction::autocorrect_transcript(
+            let corrected = transcript_correction::autocorrect_transcript(
                 db, &provider, &model, video_id, progress,
             )
-            .await?;
+            .await;
+            keep_subtitle_if_correction_failed(video_id, corrected, progress);
         }
     }
     Ok(count)
+}
+
+/// 字幕已经落库，AI 纠错只是锦上添花：没成（余额不足、断网、模型名不对）就用原字幕，
+/// 和语音识别那条路一样。以前这里直接报错，`subtitle_path` 又没清，每次重试都重新导入、
+/// 再失败一遍，这一讲一直处理不完，只能去关掉纠错。
+fn keep_subtitle_if_correction_failed(
+    video_id: &str,
+    corrected: AppResult<()>,
+    progress: crate::pipeline::ai::Progress<'_>,
+) {
+    if let Err(error) = corrected {
+        tracing::warn!(%video_id, %error, "字幕 AI 纠错没成，先用原字幕");
+        crate::pipeline::ai::report(progress, 1.0, "AI 纠错没成功，先用原字幕");
+    }
 }
 
 /// 用户手动给视频导入一份字幕文件：替换现有文稿（原样留一份快照），不做 AI 纠错。
@@ -1515,6 +1531,47 @@ Dialogue: Marked=0,0:01:02.5,0:01:04.25,Default,NTP,0000,0000,0000,!Effect,讲�
 
         let seen = seen.lock().unwrap().clone();
         assert_eq!(seen.last().map(|(at, _)| *at), Some(1.0), "实际 {seen:?}");
+    }
+
+    #[tokio::test]
+    async fn subtitle_is_kept_when_ai_correction_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = crate::commands::courses::create_course(
+            &db,
+            "c".into(),
+            dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        let vpath = dir.path().join("v.mp4");
+        std::fs::write(&vpath, b"x").unwrap();
+        let video = crate::commands::videos::add_local_video(&db, &course.id, vpath, None)
+            .await
+            .unwrap();
+        let correct = Some((
+            Provider::Failing {
+                permanent: true,
+                message: "余额不足".into(),
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            },
+            "m".to_string(),
+        ));
+        let srt = "1\n00:00:00,000 --> 00:00:01,000\n第一句";
+
+        let count = ingest_subtitle(&db, &video.id, srt, correct, true, None)
+            .await
+            .unwrap();
+
+        assert_eq!(count, 1);
+        let text: String = sqlx::query_scalar("SELECT text FROM transcripts WHERE video_id=?")
+            .bind(&video.id)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(text, "第一句");
     }
 
     #[tokio::test]
