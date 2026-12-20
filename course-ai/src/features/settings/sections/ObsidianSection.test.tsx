@@ -41,6 +41,11 @@ function config(overrides: Partial<ObsidianConfigView> = {}): ObsidianConfigView
     tls_skip_verify: false,
     allow_custom_host: false,
     note_path_template: "CoursePilot/{course}/{title}.md",
+    use_in_answers: false,
+    daily_log_enabled: false,
+    daily_note_template: "{date}.md",
+    vault_dir: "",
+    attachment_dir: "附件/CoursePilot",
     has_token: false,
     ...overrides,
   };

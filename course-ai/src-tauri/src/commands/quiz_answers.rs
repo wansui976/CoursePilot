@@ -29,14 +29,28 @@ const OUTCOMES: [&str; 3] = ["correct", "partial", "wrong"];
 const SAME_SESSION_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct QuizAnswerRecorded {
     /// 这道题收进了错题本。
     pub mistake: bool,
 }
 
+/// 作答时自报的把握（只用来生成前端类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum QuizConfidence {
+    Sure,
+    Unsure,
+    Guess,
+}
+
 /// 一档把握下答过几题、答对几题、对一部分几题。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CalibrationRow {
+    #[cfg_attr(test, ts(as = "QuizConfidence"))]
     pub confidence: String,
     pub answered: i64,
     pub correct: i64,

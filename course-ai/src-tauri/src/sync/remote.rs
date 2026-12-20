@@ -183,6 +183,7 @@ struct DeviceInfo {
 /// 网盘上看到的另一台设备。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RemoteDevice {
     pub device_id: String,
     pub name: Option<String>,
@@ -192,6 +193,7 @@ pub struct RemoteDevice {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RunReport {
     pub pushed: usize,
     pub pulled: usize,
@@ -1095,6 +1097,7 @@ pub async fn download_video(
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RunState {
     pub running: bool,
     pub last_success_at: Option<i64>,
@@ -1105,6 +1108,7 @@ pub struct RunState {
 /// 视频上传的进度（设置页显示）。
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MediaState {
     pub uploading: Option<MediaProgress>,
     pub last_error: Option<String>,
@@ -1112,6 +1116,7 @@ pub struct MediaState {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MediaProgress {
     pub video_id: String,
     pub title: String,

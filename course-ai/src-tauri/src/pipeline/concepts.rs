@@ -18,6 +18,7 @@ use crate::pipeline::search_terms::{query_terms, TermWeights};
 
 /// 课程知识分析进度：已处理视频数 / 总数 / 当前视频标题。逐视频推给前端渲染进度条。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AnalyzeProgress {
     pub done: usize,
     pub total: usize,
@@ -231,6 +232,7 @@ fn explanation_signature(context_text: &str) -> String {
 
 /// 概念的一处出现。摘录只从本地字幕回填，不接受模型自由生成。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptOccurrence {
     pub video_id: String,
     pub video_title: String,
@@ -241,11 +243,13 @@ pub struct ConceptOccurrence {
 
 /// 课程里的一个概念及其全部出现位置。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseConcept {
     pub id: String,
     pub name: String,
     /// 这个知识点的其他说法（同义词、缩写、中英文名），知识页写「也叫」。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub aliases: Vec<String>,
     pub summary: Option<String>,
     /// 展开知识点时展示的一段 AI 解释（依据其字幕片段，分析时预生成）。
@@ -255,6 +259,7 @@ pub struct CourseConcept {
 
 /// 课程知识页的一组主题。旧概念数据没有快照时会落到单一「知识点」组。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseKnowledgeGroup {
     pub title: String,
     pub summary: Option<String>,
@@ -263,6 +268,7 @@ pub struct CourseKnowledgeGroup {
 
 /// 首页课程知识页的完整载荷。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseKnowledge {
     pub overview: Option<String>,
     pub groups: Vec<CourseKnowledgeGroup>,

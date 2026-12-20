@@ -616,6 +616,7 @@ pub async fn cmd_probe_bilibili_favorite(
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 enum BilibiliFavoriteProbeEvent {
     Progress {
         page: u32,

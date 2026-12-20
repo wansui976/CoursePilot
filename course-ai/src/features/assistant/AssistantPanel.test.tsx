@@ -3351,7 +3351,7 @@ describe("确认卡", () => {
       reply({
         actions: [
           { kind: "propose_delete", video_id: "v2", title: "第五讲" },
-          { kind: "open_video", video_id: "v3", title: "第六讲" },
+          { kind: "open_video", video_id: "v3", title: "第六讲", at_ms: null },
         ],
       }),
     );

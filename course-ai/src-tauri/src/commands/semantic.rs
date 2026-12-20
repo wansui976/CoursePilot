@@ -14,6 +14,7 @@ use tauri::{Emitter, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LocalModelInfo {
     pub id: String,
     pub name: String,
@@ -24,10 +25,23 @@ pub struct LocalModelInfo {
     pub size_on_disk: u64,
 }
 
+/// 语义检索用哪种向量：关掉 / 本机模型 / 云端（只用来生成前端类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum SemanticBackend {
+    Off,
+    Local,
+    Cloud,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SemanticStatus {
     /// off / local / cloud（设置里存的值，不代表一定能用）。
+    #[cfg_attr(test, ts(as = "SemanticBackend"))]
     pub backend: String,
     pub local_supported: bool,
     pub local_model: Option<String>,
@@ -209,6 +223,7 @@ pub async fn cmd_semantic_delete_model(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SemanticTest {
     pub dimensions: usize,
     pub millis: u64,
@@ -272,6 +287,7 @@ pub async fn cmd_semantic_save_rerank(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RerankTest {
     pub millis: u64,
     /// 测试的三句里，排在第一的是不是那句真相关的。

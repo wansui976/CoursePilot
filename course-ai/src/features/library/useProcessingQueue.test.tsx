@@ -34,6 +34,16 @@ const video: Video = {
   data_dir: "/tmp/v1",
   processed_status: "failed",
   created_at: 1,
+  subtitle_path: null,
+  subtitle_lang: null,
+  subtitle_autocorrect: null,
+  subtitle_missing: null,
+  bilibili_cid: null,
+  crop_top: null,
+  crop_right: null,
+  crop_bottom: null,
+  crop_left: null,
+  folder_id: null,
 };
 
 let client: QueryClient;

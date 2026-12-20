@@ -32,6 +32,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// 用户从浏览器复制来的请求头。字段都可能为空。
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+// 只由前端传进来：缺省的字段前端可以不传。
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields = nullable))]
 pub struct RequestHeaders {
     #[serde(default)]
     pub cookie: Option<String>,

@@ -12,10 +12,12 @@ use std::path::Path;
 use tauri::{Manager, State};
 
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct NoteVersion {
     /// `h:<id>` 本机留底；`b:<文件名>` 每日启动快照。
     pub id: String,
     /// "history" | "backup"
+    #[cfg_attr(test, ts(type = "\"history\" | \"backup\""))]
     pub source: &'static str,
     /// 这份内容最后被写入的时间（毫秒）；未知时为 None。
     pub edited_at: Option<i64>,

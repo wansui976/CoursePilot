@@ -82,6 +82,10 @@ function mistakeToDueCard(card: MistakeCard): DueCard {
     front: card.front,
     back: card.back,
     source_ms: card.source_ms,
+    // 错题本接口不带选择题的题型和选项，这里只能按普通卡复习（和以前一样）。
+    question_type: null,
+    options: null,
+    correct_options: null,
     preview_ms: [],
   };
 }

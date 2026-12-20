@@ -59,6 +59,7 @@ pub(crate) fn write_private_file(dest: &Path, content: &str) -> std::io::Result<
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BilibiliQrTicket {
     /// 轮询用的标识（不是凭证，泄露也只能拿来查这张二维码的状态）。
     pub qrcode_key: String,
@@ -81,6 +82,7 @@ pub async fn cmd_bilibili_qr_start() -> AppResult<BilibiliQrTicket> {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum BilibiliQrState {
     Waiting,
     Scanned,

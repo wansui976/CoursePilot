@@ -1,0 +1,5 @@
+# ts-rs 生成前端类型（见 Cargo.toml 的 ts-rs）：输出到前端的 src/lib/ipc/bindings/，
+# i64 / u64 按 number 生成——serde_json 本来就把它们写成普通数字，不是 BigInt。
+[env]
+TS_RS_EXPORT_DIR = { value = "../src/lib/ipc/bindings", relative = true }
+TS_RS_LARGE_INT = "number"

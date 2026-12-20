@@ -574,6 +574,7 @@ pub async fn cmd_save_mindmap(
 
 /// 设置页要展示的 AI 任务提示词：id 与内置默认文案。用户改过的存在设置里，覆盖默认。
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AiPromptTemplate {
     pub id: String,
     pub default_prompt: String,

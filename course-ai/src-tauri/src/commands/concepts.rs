@@ -13,6 +13,7 @@ use tauri::{Emitter, State};
 /// progress/done/error。命令立即返回、活儿丢后台跑，事件才能实时到达（见 rag 流式说明）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 enum AnalyzeEvent {
     /// 进度：已处理视频数 / 总数 / 当前视频标题。
     Progress {

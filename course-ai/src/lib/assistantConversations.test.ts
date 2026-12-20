@@ -341,7 +341,7 @@ describe("assistantConversations", () => {
               id: "awaiting",
               question: "打开第一讲",
               answer: "请确认",
-              actions: [{ kind: "open_video", video_id: "video-1", title: "第一讲" }],
+              actions: [{ kind: "open_video", video_id: "video-1", title: "第一讲", at_ms: null }],
               tools: [],
               canceled: false,
               actionResults: [],

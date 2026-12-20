@@ -34,6 +34,7 @@ pub struct ToolSpec {
 
 /// 模型要求调用某个工具。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ToolCall {
     /// 服务端给的调用 id。回结果时必须原样带回去，否则模型对不上是哪一次调用。
     pub id: String,
@@ -47,14 +48,17 @@ pub struct ToolCall {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ChatMessage {
     /// "user" | "assistant" | "tool"
     pub role: String,
     pub content: String,
     /// 仅 assistant 轮次：这一轮模型没有作答，而是要求调用这些工具。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<ToolCall>>", optional))]
     pub tool_calls: Vec<ToolCall>,
     /// 仅 tool 轮次：这条结果回应的是哪一次调用。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
     /// 仅 user 轮次：随这句话一起发的图片，`data:image/...;base64,...` 形式的 data URL。
@@ -63,6 +67,7 @@ pub struct ChatMessage {
     /// 一张截图的 base64 就有几百 KB，跟着历史来回传、存进本地会话，既占存储，
     /// 又让之后每一轮都为同一张图重复付费。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub images: Vec<String>,
 }
 
@@ -539,6 +544,7 @@ pub struct ChatResponse {
 /// `reasoning_tokens` 单独拿出来，是因为推理模型的思考过程**按输出计费**，而我们
 /// 只读正式回答、把它整个丢掉——那部分钱花得有没有道理，得先看得见才谈得上。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Usage {
     pub prompt_tokens: i64,
     /// 输入里命中前缀缓存的部分。

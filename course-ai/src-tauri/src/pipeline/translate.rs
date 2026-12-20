@@ -333,6 +333,7 @@ pub enum TranslatePhase {
 
 #[derive(serde::Serialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TranslateOutcome {
     /// 本次新翻的句数。
     pub translated: usize,
@@ -549,6 +550,7 @@ pub async fn translate_video(
 }
 
 #[derive(serde::Serialize, sqlx::FromRow, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TranslationRow {
     pub segment_idx: i64,
     pub text: String,

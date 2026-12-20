@@ -29,6 +29,7 @@ const MAX_QUERY_CHARS: usize = 600;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum MatchedBy {
     /// 画面对上了课件页。
     Picture,
@@ -37,6 +38,7 @@ pub enum MatchedBy {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ExplanationHit {
     pub video_id: String,
     pub video_title: String,
@@ -52,6 +54,7 @@ pub struct ExplanationHit {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptHit {
     pub concept_id: String,
     pub name: String,
@@ -60,6 +63,7 @@ pub struct ConceptHit {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ExplanationResult {
     pub hits: Vec<ExplanationHit>,
     pub concepts: Vec<ConceptHit>,

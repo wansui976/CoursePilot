@@ -26,10 +26,15 @@ pub const STAGES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Job {
     pub id: String,
     pub video_id: String,
     pub stage: String,
+    #[cfg_attr(
+        test,
+        ts(type = "\"pending\" | \"running\" | \"done\" | \"failed\" | \"canceled\"")
+    )]
     pub status: String,
     pub progress: f64,
     pub message: Option<String>,

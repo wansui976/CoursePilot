@@ -50,6 +50,7 @@ pub async fn cmd_list_whisper_models(
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ModelsDir {
     pub path: String,
     pub is_default: bool,
@@ -139,6 +140,7 @@ pub async fn cmd_delete_asr_model(
 /// 课件 OCR 用的 PaddleOCR 模型（只在桌面上有）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PaddleOcrStatus {
     /// 这个平台能不能用（手机上用系统 OCR，没有这一项）。
     pub available: bool,

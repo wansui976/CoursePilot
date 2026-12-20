@@ -769,6 +769,7 @@ pub async fn search_or_skip(
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct IndexProgress {
     pub running: bool,
     /// 队列里还剩几个视频（含正在建的）。

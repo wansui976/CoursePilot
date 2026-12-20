@@ -6,6 +6,7 @@ use sqlx::FromRow;
 use tauri::State;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TranscriptSegment {
     pub id: i64,
     pub video_id: String,

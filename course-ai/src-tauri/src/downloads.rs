@@ -30,8 +30,38 @@ pub const EVENT_BATCH_DONE: &str = "download:batch-done";
 /// 批量下完后排着的视频轮到、起了流水线：前端据此刷新处理队列（这时 batch-done 早就发过了）。
 pub const EVENT_PROCESSING_STARTED: &str = "download:processing-started";
 
+/// 下载任务 `status` 的取值（只用来生成前端类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum DownloadStatus {
+    Queued,
+    Downloading,
+    Merging,
+    /// 已下完，正在挪进课程目录、写库；这一段不能取消。
+    Importing,
+    Done,
+    Failed,
+    Canceled,
+}
+
+/// 下载任务 `subtitle` 的取值（只用来生成前端类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum DownloadSubtitleState {
+    Fetching,
+    Waiting,
+    Skipped,
+    RateLimited,
+    Failed,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DownloadJob {
     pub id: String,
     pub batch_id: String,
@@ -41,6 +71,7 @@ pub struct DownloadJob {
     /// queued | downloading | merging | importing | done | failed | canceled
     ///
     /// importing：文件已下完，正在挪进课程目录、写库。这一段不能取消。
+    #[cfg_attr(test, ts(as = "DownloadStatus"))]
     pub status: String,
     pub downloaded: u64,
     pub total: Option<u64>,
@@ -54,6 +85,7 @@ pub struct DownloadJob {
     /// 字幕这一步（视频下完后单独下）：fetching 正在下 | waiting 被限流、等着重试 |
     /// skipped 这一集没有该语言的字幕 | rateLimited 一直被限流、放弃了 |
     /// failed 别的原因没下成。后三种都改用语音识别。
+    #[cfg_attr(test, ts(as = "Option<DownloadSubtitleState>"))]
     pub subtitle: Option<String>,
     /// waiting 时还要等几秒。
     pub subtitle_wait: Option<u64>,
@@ -65,9 +97,12 @@ pub struct DownloadJob {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+// 只由前端传进来：缺省的字段前端可以不传。
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields = nullable))]
 pub struct DownloadRequest {
     pub url: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<String>", optional))]
     pub title: String,
     pub max_height: Option<u32>,
     pub sub_lang: Option<String>,
