@@ -47,6 +47,7 @@ const MIN_HISTORY_MS: i64 = 30 * 60_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LectureTokens {
     pub prompt_tokens: i64,
     pub cached_tokens: i64,
@@ -67,6 +68,7 @@ pub struct EstimateModel {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LectureEstimate {
     /// 一小时课的 token。
     pub tokens: LectureTokens,

@@ -21,6 +21,7 @@ pub const MISTAKE_STREAK_TO_CLEAR: i64 = 3;
 
 /// 进度条上的一个标记：一张有出处时间的卡。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CardMark {
     pub card_id: String,
     pub source_ms: i64,
@@ -30,6 +31,7 @@ pub struct CardMark {
 
 /// 一次复习：时间与评分（1=重来 2=困难 3=良好 4=容易），以及复习后的稳定度（天）。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewPoint {
     pub ts: i64,
     pub rating: i64,
@@ -39,6 +41,7 @@ pub struct ReviewPoint {
 /// 记忆曲线需要的全部数据。界面按 R(t) = (1 + factor·t/S)^decay 画曲线，
 /// 与后端排期用的是同一条遗忘曲线。
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CardHistory {
     pub card_id: String,
     pub front: String,
@@ -51,6 +54,7 @@ pub struct CardHistory {
 
 /// 错题本里的一张卡。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MistakeCard {
     pub card_id: String,
     pub video_id: Option<String>,
@@ -231,6 +235,7 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
 /// 复习过的卡现在平均还记得多少、最近一次复习、还没赢回来的错题、最近一次费曼复述。
 /// 借鉴 DeepTutor：「学会了」要有看得见的依据，而不是一个说不清哪来的百分比。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptMastery {
     pub concept_id: String,
     pub cards: i64,
@@ -250,6 +255,7 @@ pub struct ConceptMastery {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FeynmanEvidence {
     pub covered: usize,
     pub total: usize,

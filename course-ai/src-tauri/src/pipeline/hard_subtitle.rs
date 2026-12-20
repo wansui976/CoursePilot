@@ -60,6 +60,7 @@ const SCAN_WIDTH_MAX: f64 = 1920.0;
 /// 进度：找位置（截了几帧）→ 扫描（读了几帧）→ 认字（认了几句）→ AI 纠错。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "phase", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum HardSubProgress {
     Locate {
         done: usize,

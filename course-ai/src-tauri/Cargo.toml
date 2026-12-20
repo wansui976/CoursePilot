@@ -129,6 +129,9 @@ objc2-vision = { version = "0.3.2", default-features = false, features = [
 
 [dev-dependencies]
 tempfile = "3"
+# 前端 `src/lib/ipc/bindings/` 下的类型由它从 Rust 结构体生成：`cargo test --lib export_bindings`。
+# 只在测试里派生，正式构建不带它。
+ts-rs = { version = "12", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
 
 # 助手的截图比对要在开发版里解几百张课件图：解码库不开优化时慢十几倍（一次比对十几秒）。
 # 只给这几个解码相关的依赖开优化，不影响本项目自身的编译速度。

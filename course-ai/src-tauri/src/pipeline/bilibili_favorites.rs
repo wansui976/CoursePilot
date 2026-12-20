@@ -36,6 +36,7 @@ pub struct FavoriteFolder {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FavoriteMedia {
     pub bvid: String,
     pub url: String,
@@ -48,6 +49,7 @@ pub struct FavoriteMedia {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FavoriteInfo {
     pub folder_id: String,
     pub title: String,

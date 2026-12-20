@@ -19,12 +19,14 @@ use tauri::State;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Folder {
     pub id: String,
     pub course_id: String,
     /// 上级文件夹；None = 课程根目录。已归一化：不会指向不存在的文件夹，也不会成环。
     pub parent_id: Option<String>,
     pub name: String,
+    #[cfg_attr(test, ts(as = "Option<crate::commands::courses::CourseColor>"))]
     pub color: Option<String>,
     pub order_index: i64,
     pub created_at: i64,
@@ -33,6 +35,7 @@ pub struct Folder {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ItemKind {
     Folder,
     Video,
@@ -40,6 +43,7 @@ pub enum ItemKind {
 
 /// 树上的一项：文件夹或视频。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ItemRef {
     pub kind: ItemKind,
     pub id: String,

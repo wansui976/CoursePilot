@@ -19,6 +19,7 @@ const MAX_EXPLANATION_CHARS: usize = 6_000;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum FeynmanTopic {
     /// 课程知识点。
     Concept { concept_id: String },
@@ -32,6 +33,7 @@ pub enum FeynmanTopic {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CoveredPoint {
     pub point: String,
     /// 用户原话里讲到这一点的那句（界面据此在用户的文字里标绿）。
@@ -40,6 +42,7 @@ pub struct CoveredPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MissedPoint {
     pub point: String,
     pub video_id: Option<String>,
@@ -47,6 +50,7 @@ pub struct MissedPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct WrongPoint {
     /// 用户讲错的原话。
     pub quote: String,
@@ -56,6 +60,7 @@ pub struct WrongPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FeynmanResult {
     pub covered: Vec<CoveredPoint>,
     pub missed: Vec<MissedPoint>,
@@ -65,6 +70,7 @@ pub struct FeynmanResult {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FeynmanAttempt {
     pub id: String,
     pub topic_key: String,

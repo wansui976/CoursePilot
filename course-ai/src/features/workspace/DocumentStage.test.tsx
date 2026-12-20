@@ -31,6 +31,16 @@ const video: Video = {
   data_dir: "/data/d1",
   processed_status: "done",
   created_at: 0,
+  subtitle_path: null,
+  subtitle_lang: null,
+  subtitle_autocorrect: null,
+  subtitle_missing: null,
+  bilibili_cid: null,
+  crop_top: null,
+  crop_right: null,
+  crop_bottom: null,
+  crop_left: null,
+  folder_id: null,
 };
 
 function segment(id: number, page: number, text: string, offset = 0): TranscriptSegment {

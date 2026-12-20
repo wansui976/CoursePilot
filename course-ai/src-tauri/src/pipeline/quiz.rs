@@ -13,6 +13,7 @@ use crate::pipeline::ai::{parse_lenient_json, QuizQuestion};
 
 /// 出题风格。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename_all = "lowercase"))]
 pub enum QuizStyle {
     /// 记忆巩固：考课上讲的定义、结论、步骤。
     Recall,
@@ -213,12 +214,15 @@ pub fn orphaned_stems(existing: &str, set_id: &str) -> AppResult<Vec<String>> {
 
 /// 改错 / 简答题的判分结果。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct QuizGrade {
     /// correct / partial / wrong
+    #[cfg_attr(test, ts(type = "\"correct\" | \"partial\" | \"wrong\""))]
     pub verdict: String,
     pub feedback: String,
     pub missed: Vec<String>,
     /// 交的是照片时，模型从照片里认出的解答（让人看出它读错了没有）。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read: Option<String>,
 }

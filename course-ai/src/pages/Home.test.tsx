@@ -110,6 +110,7 @@ const course: Course = {
   video_count: 1,
   sort_order: null,
   color: null,
+  folder_count: 0,
 };
 
 const otherCourse: Course = {
@@ -122,6 +123,7 @@ const otherCourse: Course = {
   video_count: 1,
   sort_order: null,
   color: null,
+  folder_count: 0,
 };
 
 const video: Video = {
@@ -138,6 +140,16 @@ const video: Video = {
   data_dir: "/tmp/data",
   processed_status: "pending",
   created_at: 1,
+  subtitle_path: null,
+  subtitle_lang: null,
+  subtitle_autocorrect: null,
+  subtitle_missing: null,
+  bilibili_cid: null,
+  crop_top: null,
+  crop_right: null,
+  crop_bottom: null,
+  crop_left: null,
+  folder_id: null,
 };
 
 // Home 是根路由组件：先让路由器完成首轮匹配，渲染才是同步可断言的。

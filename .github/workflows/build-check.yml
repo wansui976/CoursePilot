@@ -165,6 +165,17 @@ jobs:
           find target -type d \( -path '*/build/sherpa-onnx-sys-*' -o -path '*/build/sherpa-onnx-sys' \) -prune -exec rm -rf {} + 2>/dev/null || true
           rm -rf target/sherpa-onnx-prebuilt
           cargo test --lib
+      - name: Generated frontend types are up to date (ts-rs)
+        # 前端 src/lib/ipc/bindings/ 由 Rust 结构体生成。先删掉再生成一遍（上一步已经编好，只跑生成），
+        # 和提交的不一致就失败：改了结构体却没重新生成，或者删了类型、旧文件还留着。
+        # 本地修法：在 course-ai 下跑 `pnpm bindings`，再把生成的文件一起提交。
+        if: ${{ !cancelled() }}
+        working-directory: course-ai
+        run: |
+          rm -rf src/lib/ipc/bindings
+          (cd src-tauri && cargo test --lib export_bindings)
+          git status --porcelain -- src/lib/ipc/bindings
+          test -z "$(git status --porcelain -- src/lib/ipc/bindings)"
       - name: Retrieval regression (检索评测)
         # 问答检索的回归闸门：固定评测集（tests/fixtures/retrieval）对照 baseline.json，
         # 召回、「没讲到」判对、排序 MRR、噪声任一比基线差就失败，评测表写进本次运行的摘要页。

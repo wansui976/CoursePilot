@@ -46,6 +46,7 @@ const DEFAULT_URL: &str = "https://127.0.0.1:27124/mcp/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ObsidianPreset {
     #[default]
     LocalRestApi,
@@ -65,6 +66,7 @@ impl ObsidianPreset {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianConfig {
     pub enabled: bool,
     pub preset: ObsidianPreset,
@@ -359,6 +361,7 @@ impl PatchOp {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianCapabilities {
     pub search: bool,
     pub read: bool,
@@ -370,6 +373,7 @@ pub struct ObsidianCapabilities {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianTestResult {
     pub ok: bool,
     pub server: String,
@@ -442,6 +446,7 @@ pub struct ObsidianManager {
 /// 设置页与助手面板显示的连接状态。
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ObsidianStatus {
     /// 没开启集成（或这台设备不支持）。
     Disabled,

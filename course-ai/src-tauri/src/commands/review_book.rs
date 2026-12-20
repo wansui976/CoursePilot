@@ -12,6 +12,7 @@ use tauri::{Emitter, State};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 enum ReviewEvent {
     Progress { progress: ReviewProgress },
     Done { outcome: ReviewOutcome },

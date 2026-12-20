@@ -21,6 +21,7 @@ const SNIPPET_CHARS: usize = 90;
 const SNIPPET_BEFORE: usize = 30;
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct NoteBacklink {
     pub video_id: String,
     pub video_title: String,

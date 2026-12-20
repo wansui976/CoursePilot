@@ -53,6 +53,7 @@ describe("dispatchAssistantNavigation", () => {
       course_id: "course-1",
       video_id: "video-1",
       title: "第一讲",
+      at_ms: null,
     };
 
     dispatchAssistantNavigation(action, "video-1", target);

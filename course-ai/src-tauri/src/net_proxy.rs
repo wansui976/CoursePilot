@@ -83,6 +83,7 @@ pub const DOMESTIC_DIRECT: &[&str] = &[
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ProxyMode {
     #[default]
     System,
@@ -92,6 +93,7 @@ pub enum ProxyMode {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProxySettings {
     pub mode: ProxyMode,
     /// 自定义代理地址，如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:7891`。
