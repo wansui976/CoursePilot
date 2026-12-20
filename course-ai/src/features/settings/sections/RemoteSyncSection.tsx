@@ -12,6 +12,7 @@ import { isMobile } from "@/lib/platform";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { LanShareGroup } from "./LanShareGroup";
 import { RemoteSyncE2eeGroup } from "./RemoteSyncE2eeGroup";
+import { useUnsavedGuard } from "../unsavedGuard";
 
 /** 常见的 WebDAV 服务。选了就把地址填好；自定义时自己填。 */
 const PROVIDERS = [
@@ -47,6 +48,8 @@ export function RemoteSyncSection() {
   const [actionError, setActionError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
+  // 打开时（或上次保存后）表单里的样子：和它比才知道用户改没改，新装时预填的网址不算改动。
+  const [baseline, setBaseline] = useState<{ url: string; folder: string; user: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -63,6 +66,7 @@ export function RemoteSyncSection() {
   useEffect(() => {
     void refresh().then((next) => {
       if (!next) return;
+      setBaseline({ url: next.url || PROVIDERS[0].url, folder: next.folder, user: next.user });
       setUrl(next.url || PROVIDERS[0].url);
       setProvider(next.url ? providerOf(next.url) : "jianguoyun");
       setFolder(next.folder);
@@ -90,6 +94,15 @@ export function RemoteSyncSection() {
       void unlisten.then((fn) => fn());
     };
   }, []);
+
+  // 填了网盘地址、账号、密码没点保存就换分类，改的会悄悄丢：先问一句。
+  const guardDirty =
+    !!baseline &&
+    (url.trim() !== baseline.url.trim() ||
+      folder.trim() !== baseline.folder.trim() ||
+      user.trim() !== baseline.user.trim() ||
+      password !== "");
+  const guard = useUnsavedGuard(guardDirty);
 
   if (!status) {
     return loadError ? <ErrorNote error={loadError} onRetry={() => void refresh()} /> : null;
@@ -129,9 +142,22 @@ export function RemoteSyncSection() {
     if (ok) {
       setPassword("");
       setSaved(true);
+      setBaseline({ url: draft.url, folder: draft.folder, user: draft.user });
       await refresh();
     }
+    return Boolean(ok);
   }
+  guard.current = {
+    save,
+    discard: () => {
+      if (!baseline) return;
+      setUrl(baseline.url);
+      setProvider(providerOf(baseline.url));
+      setFolder(baseline.folder);
+      setUser(baseline.user);
+      setPassword("");
+    },
+  };
 
   async function toggle(enabled: boolean) {
     await act("toggle", () => ipc.remoteSync.setEnabled(enabled));
