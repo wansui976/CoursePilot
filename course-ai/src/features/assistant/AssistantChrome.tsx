@@ -12,10 +12,10 @@ import {
   ClipboardCopy,
   GripHorizontal,
   History as HistoryIcon,
-  LoaderCircle,
   MessageSquarePlus,
   MessageSquareText,
   MoreHorizontal,
+  PencilLine,
   X,
 } from "lucide-react";
 import { Button } from "@/ui/button";
@@ -85,7 +85,8 @@ export function AssistantLauncher({
       }
     >
       {busy ? (
-        <LoaderCircle className="h-5 w-5 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
+        // 正在回答：不转圈、不用主题色，换成一支静止的铅笔（回答区里那支在写）。
+        <PencilLine className="h-5 w-5 text-[var(--text-normal)]" aria-hidden="true" />
       ) : (
         <MessageSquareText className="h-5 w-5 text-[var(--text-normal)]" aria-hidden="true" />
       )}
