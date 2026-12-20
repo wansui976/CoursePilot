@@ -3623,6 +3623,7 @@
     "creditsExpire": "earliest pack expires {{date}}",
     "creditsError": "Couldn't read credits: {{error}}",
     "checkinAvailable": "{{amount}} credits available today",
+    "checkinLabel": "Daily check-in",
     "checkinDone_one": "Checked in today · {{count}}-day streak",
     "checkinDone_other": "Checked in today · {{count}}-day streak",
     "checkin": "Check in",
