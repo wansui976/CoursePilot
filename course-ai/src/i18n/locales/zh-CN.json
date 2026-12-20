@@ -1241,6 +1241,7 @@
     "notConfigured": "未配置",
     "keyKeepHint": "输入框留空 = 不修改，已保存的密钥保持不变；要换就填新的。",
     "unsavedChangesTitle": "有未保存的 LLM 修改",
+    "unsavedChangesTitleGeneric": "有未保存的修改",
     "unsavedChangesDescription": "离开此分类前，请保存或放弃当前修改。",
     "saveAndContinue": "保存并继续",
     "discardChanges": "放弃修改",

@@ -1260,6 +1260,7 @@
     "notConfigured": "Not set",
     "keyKeepHint": "Leave it empty to keep the saved key; type a new one to replace it.",
     "unsavedChangesTitle": "Unsaved LLM changes",
+    "unsavedChangesTitleGeneric": "Unsaved changes",
     "unsavedChangesDescription": "Save or discard your changes before leaving this category.",
     "saveAndContinue": "Save and continue",
     "discardChanges": "Discard changes",
