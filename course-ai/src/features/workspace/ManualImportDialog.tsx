@@ -8,6 +8,7 @@ import { ipc, type ImportProblem, type ManualImportResult } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { decodeTextFile } from "@/lib/manualImport";
 import type { QuizQuestion } from "@/lib/types";
+import { humanizeError } from "@/lib/errors";
 
 export type ManualImportKind = "quiz" | "cards";
 
@@ -96,7 +97,7 @@ export function ManualImportDialog({
     try {
       setText(await decodeTextFile(file));
     } catch (error) {
-      setFileError(t("manualImport.fileError", { error: String(error) }));
+      setFileError(t("manualImport.fileError", { error: humanizeError(error) }));
     }
   }
 
@@ -183,7 +184,7 @@ export function ManualImportDialog({
 
           <div className="mt-3 min-h-[44px]" aria-live="polite">
             {!hasText ? null : preview.isError ? (
-              <p className="ca-t-xs text-[var(--status-err)]">{String(preview.error)}</p>
+              <p className="ca-t-xs text-[var(--status-err)]">{humanizeError(preview.error)}</p>
             ) : data ? (
               <>
                 <p className="text-sm text-[var(--text-strong)]">
@@ -220,7 +221,7 @@ export function ManualImportDialog({
             ) : null}
           </div>
 
-          {commit.isError && <p className="mt-2 text-xs text-[var(--status-err)]">{String(commit.error)}</p>}
+          {commit.isError && <p className="mt-2 text-xs text-[var(--status-err)]">{humanizeError(commit.error)}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {t("manualImport.cancel")}
