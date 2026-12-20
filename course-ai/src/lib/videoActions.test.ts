@@ -18,6 +18,16 @@ function video(over: Partial<VideoListItem> = {}): VideoListItem {
     processed_status: "pending",
     created_at: 0,
     has_transcript: false,
+    subtitle_path: null,
+    subtitle_lang: null,
+    subtitle_autocorrect: null,
+    subtitle_missing: null,
+    bilibili_cid: null,
+    crop_top: null,
+    crop_right: null,
+    crop_bottom: null,
+    crop_left: null,
+    folder_id: null,
     ...over,
   };
 }
