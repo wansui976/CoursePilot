@@ -33,7 +33,15 @@
   --tw-ring-color: var(--focus-ring) !important;
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--r-sm);
+}
+
+/* 本来没有圆角的元素，焦点环给个小圆角。放进 base 层：元素自己的圆角（Tailwind 的
+   rounded-*、组件类）一律压过它。不分层时它压过所有 rounded-*，开关一聚焦从圆的变成
+   方的，设置里的输入框一点进去圆角就从 8px 变 4px。 */
+@layer base {
+  :focus-visible {
+    border-radius: var(--r-sm);
+  }
 }
 
 /* 表单控件统一聚焦态：柔和主色描边 + 细 ring,替代各处不一致的 focus 写法;
