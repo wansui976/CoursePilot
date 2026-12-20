@@ -26,6 +26,11 @@ const { mockDialog, mockFiles } = vi.hoisted(() => ({
   mockFiles: { mobile: false, shareFile: vi.fn() },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => mockDialog);
+// 安卓上行尾「⋯」也常显：用 mockFiles.mobile 一起控制。
+vi.mock("@/lib/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  isAndroid: () => mockFiles.mobile,
+}));
 vi.mock("@/lib/mobileFiles", () => ({
   isIOS: () => false,
   isMobile: () => mockFiles.mobile,
@@ -144,6 +149,14 @@ describe("CourseList", () => {
     // 默认隐藏（仅 hover 显现），但键盘聚焦本行时通过 group-focus-within 显现。
     expect(actionButtons[0].className).toContain("group-focus-within:opacity-100");
     expect(actionButtons[0].className).toContain("opacity-0");
+  });
+
+  it("keeps the row action button visible on Android too, not only iOS", async () => {
+    mockFiles.mobile = true;
+    renderList({ selectedCourseId: "c1" });
+    const actionButtons = await screen.findAllByRole("button", { name: "课程操作" });
+    expect(actionButtons[0].className).toContain("opacity-100");
+    expect(actionButtons[0]).toHaveAttribute("data-persistent");
   });
 
   it("renders the row action menu in a body portal so the scroll container can't clip it", async () => {
