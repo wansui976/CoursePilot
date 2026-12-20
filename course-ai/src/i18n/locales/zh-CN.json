@@ -1,4 +1,22 @@
 {
+  "importRepair": {
+    "ask": "让 AI 试着修复？必要时只把错误类别发给模型。",
+    "start": "AI 修复",
+    "skip": "暂不",
+    "working": "正在检查并修复…",
+    "retry": "已发起重试，请查看导入进度。",
+    "refresh": "已刷新链接信息并发起重试。",
+    "repick": "请重新选择原文件并允许访问。",
+    "login": "请在登录界面完成验证。",
+    "storage": "请先腾出存储空间，再重试。",
+    "usage": " 应用已用约 {{mb}} MB。",
+    "network": "请检查网络连接和代理设置。",
+    "asr": "请先检查语音识别配置。",
+    "llm": "请先检查模型配置与可用额度。",
+    "manual": "无法安全自动修复，请按上面的提示处理后再试。",
+    "settings": "打开设置",
+    "unavailable": "请等文件复制完毕或将缺失的文件放回导入目录。"
+  },
   "app": {
     "title": "CoursePilot · 学习工作台"
   },
@@ -94,6 +112,7 @@
       "slidesExtracted": "已提取 {{count}} 页课件",
       "interruptedByRestart": "应用已重启，处理被中断，请重试",
       "canceled": "已取消",
+      "importSkipped": "已按导入选择跳过",
       "autoGenerateOff": "已跳过：设置里关掉了自动生成",
       "localAsrDevice": "本地识别中（{{model}}，{{language}}，{{device}}）",
       "gpuDevice": "GPU：{{name}}",
@@ -204,6 +223,15 @@
     "scrubbing": "进度调整",
     "fastForwarding": "{{rate}}x 快进中",
     "rewinding": "快退中",
+    "below": "字幕放在视频下方",
+    "aiEnglish": "AI 中译英",
+    "translateHint": "用助手的模型补翻缺少的英文字幕，会用模型额度。",
+    "translating": "翻译中 {{progress}}",
+    "chineseEnglish": {
+      "original": "仅中文",
+      "bilingual": "中英双语",
+      "translation": "仅英文"
+    },
     "captionMode": {
       "original": "原文",
       "bilingual": "双语",
@@ -431,7 +459,11 @@
       "failed": "恢复失败：{{error}}",
       "restarting": "备份已通过校验，正在重启 CoursePilot 完成恢复…",
       "restartRequired": "备份已通过校验，请完全退出并重新打开 CoursePilot 完成恢复。",
-      "ready": "备份已通过校验并安排恢复。"
+      "ready": "备份已通过校验并安排恢复。",
+      "lastFailed": "上次打开时没能恢复备份，当前用的还是原来的数据：{{error}}。不处理的话每次打开都会再试一次。",
+      "cancelPending": "取消这次恢复",
+      "pendingCanceled": "已取消这次恢复，当前数据没有变化。可以重新选一份备份。",
+      "cancelFailed": "取消恢复失败：{{error}}"
     }
   },
   "slides": {
@@ -1282,7 +1314,7 @@
       "progressStyleRuler": "直尺",
       "progressStylePlain": "素色",
       "videoTone": "视频画面",
-      "videoToneHint": "黑板主题下，白底的课件、讲义太刺眼时，把画面的明暗反过来、颜色不变。自动：画面大半是白底才变暗，拍人的镜头不动。只改显示，截图仍是原画面。",
+      "videoToneHint": "黑板主题下，白底的课件、讲义太刺眼时，把画面的明暗反过来、颜色不变。自动：画面大半是白底才变暗，拍人的镜头不动。只改显示，截图仍是原画面。若另外装了第三方暗色工具，这里和它只留一个：两边同时处理同一个视频会明显掉帧。",
       "videoToneOriginal": "原样",
       "videoToneAuto": "自动",
       "videoToneDark": "变暗",
@@ -2113,6 +2145,7 @@
     "removeImage": "移除附图 {{index}}",
     "imageLimit": "一次最多附 {{count}} 张图片",
     "imageUnsupported": "这个文件不是能识别的图片",
+    "imagePreparing": "图片还在处理，等它出现在输入框里再发送",
     "imageOnlyQuestion": "请看看这张图片",
     "modelLabel": "当前模型：{{model}}",
     "modelMenuLabel": "选择模型",
@@ -2334,6 +2367,8 @@
     "memoryContext": "关于你 · 可在设置 → 大模型 → 助手记忆里改"
   },
   "import": {
+    "chooseStages": "选择处理步骤",
+    "stagesHint": "只对这次导入的视频有效。",
     "title": "导入",
     "uploadLocal": "上传本地视频 / 音频",
     "uploadHint": "从电脑选择 mp4 / mov / mp3 / m4a…",
@@ -2538,7 +2573,7 @@
     "hint": "在 B 站看，回来记带时间的笔记。开了多设备同步时，笔记会跟着同步；视频下载处理好以后，可以并进那一讲的笔记。",
     "menuHint": "播放 B 站原片，保留分 P 链接和时间戳笔记",
     "link": "B 站分享文案、视频长链接或 BV 号",
-    "linkHint": "暂不支持 b23.tv 短链自动展开。请先在浏览器打开短链，再复制 B 站视频页地址；也可以直接粘贴 BV 号。",
+    "linkHint": "分享文案里的 b23.tv 短链会自动展开。",
     "name": "视频名称（选填）",
     "saveVideo": "保存视频链接",
     "saved": "已保存的视频",

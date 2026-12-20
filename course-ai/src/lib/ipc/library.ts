@@ -17,6 +17,7 @@ import type {
 } from "../types";
 import type {
   BatchImport,
+  ImportStages,
   FolderVideo,
   Subscription,
 } from "./types";
@@ -91,13 +92,14 @@ export const videos = {
     courseId: string,
     filePath: string,
     durationMs?: number | null,
-  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs }),
+    importStages?: ImportStages,
+  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs, importStages }),
   // 枚举目录顶层的视频文件（自然序）。
   scanFolder: (dir: string): Promise<FolderVideo[]> =>
     invoke("cmd_scan_folder", { dir }),
   // 批量导入本地视频（幂等：已导入的文件跳过）。返回新增/既有的视频，以及没导进来的文件和原因。
-  addLocalBatch: (courseId: string, paths: string[]): Promise<BatchImport> =>
-    invoke("cmd_add_local_batch", { courseId, paths }),
+  addLocalBatch: (courseId: string, paths: string[], importStages?: ImportStages): Promise<BatchImport> =>
+    invoke("cmd_add_local_batch", { courseId, paths, importStages }),
   ensurePlayable: (videoId: string): Promise<string> =>
     invoke("cmd_ensure_playable", { videoId }),
   // 查询黑边探测结果：已测过返回 insets；没测过后台起任务并返回 detecting=true（轮询等结果）。
@@ -112,6 +114,9 @@ export const videos = {
   // 视频轨的编码四字码（avc1 / hvc1 / av01 …）。只在播放失败后问一次，用来解释原因。
   codec: (videoId: string): Promise<string | null> =>
     invoke("cmd_video_codec", { videoId }),
+  // 本机记着的文件（或转过码的那份）还在不在。不在时工作台去网盘、局域网里另找。
+  filePresent: (videoId: string): Promise<boolean> =>
+    invoke("cmd_video_file_present", { videoId }),
   // 端上转码进度（只 iOS 有）：idle / running / done / failed。
   transcodeStatus: (videoId: string): Promise<{ state: string; percent: number }> =>
     invoke("cmd_transcode_status", { videoId }),
@@ -170,6 +175,8 @@ export interface OnlineNoteHit {
 
 /** B 站在线学习：不下载，只存链接和边看边记的笔记（进多设备同步）。 */
 export const onlineStudy = {
+  resolveShort: (code: string): Promise<string | null> =>
+    invoke("cmd_online_study_resolve_short", { code }),
   list: (courseId: string): Promise<OnlineVideo[]> =>
     invoke("cmd_online_study_list", { courseId }),
   save: (input: {

@@ -72,6 +72,8 @@ export interface PersistedFilePickOptions {
   fallbackName: string;
   filters: { name: string; extensions: string[] }[];
   prompt?: string;
+  /** 仅保留在当前导入界面。安卓复制失败时可以复用系统刚授予的读取权限。 */
+  onPersistStart?: (resume: () => Promise<PickPersistedFileResult>) => void;
 }
 
 /** 用数据线从电脑拷进来的文件：iOS 在 App「文稿」里，Android 在 App 媒体目录的「导入」文件夹里。 */
@@ -124,6 +126,7 @@ export async function pickPersistedFile({
   fallbackName,
   filters,
   prompt,
+  onPersistStart,
 }: PersistedFilePickOptions): Promise<PickPersistedFileResult | null> {
   if (isIOS()) {
     const result = await invoke<PickPersistedFileResult | null>(
@@ -145,6 +148,10 @@ export async function pickPersistedFile({
     filters,
   });
   if (!file || Array.isArray(file)) return null;
-  const path = await persistPickedFile(file, category, fallbackName);
-  return { path, durationMs: null };
+  const persist = async () => ({
+    path: await persistPickedFile(file, category, fallbackName),
+    durationMs: null,
+  });
+  if (isAndroid()) onPersistStart?.(persist);
+  return persist();
 }

@@ -233,41 +233,14 @@ async fn cloud_audio_from_video(
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-async fn probe_audio_stream(video: &Path) -> AppResult<bool> {
-    let ffmpeg = resolve(&FFMPEG, None)?;
-    let output = crate::sidecar::command(&ffmpeg)
-        .kill_on_drop(true)
-        .args(["-hide_banner", "-nostdin", "-i"])
-        .arg(video)
-        .args(["-map", "0:a:0", "-f", "null", "-"])
-        .output()
-        .await
-        .map_err(|error| AppError::Pipeline(format!("ffmpeg probe spawn: {error}")))?;
-    if output.status.success() {
-        return Ok(true);
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.contains("matches no streams") {
-        return Ok(false);
-    }
-    Err(AppError::Pipeline(format!(
-        "ffmpeg probe failed: {}\n{}",
-        output.status,
-        stderr.trim()
-    )))
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub async fn extract_audio(video: &Path, out_dir: &Path) -> AppResult<PathBuf> {
-    if !probe_audio_stream(video).await? {
-        return Err(AppError::Config("视频没有音轨，无法进行语音识别".into()));
-    }
+    // 让同一次提取负责检查音轨。原来的 -f null 探测会先完整解码一遍长视频的音轨。
     std::fs::create_dir_all(out_dir)?;
     let out = out_dir.join("audio.wav");
     let ffmpeg = resolve(&FFMPEG, None)?;
     let output = crate::sidecar::command(&ffmpeg)
         .kill_on_drop(true)
-        .args(["-y", "-i"])
+        .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"])
         .arg(video)
         .args(["-vn", "-ac", "1", "-ar", "16000", "-f", "wav"])
         .arg(&out)
@@ -275,10 +248,14 @@ pub async fn extract_audio(video: &Path, out_dir: &Path) -> AppResult<PathBuf> {
         .await
         .map_err(|error| AppError::Pipeline(format!("ffmpeg spawn: {error}")))?;
     if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("does not contain any stream") || stderr.contains("matches no streams") {
+            return Err(AppError::Config("视频没有音轨，无法进行语音识别".into()));
+        }
         return Err(AppError::Pipeline(format!(
             "ffmpeg failed: {}\n{}",
             output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
+            stderr.trim()
         )));
     }
     Ok(out)

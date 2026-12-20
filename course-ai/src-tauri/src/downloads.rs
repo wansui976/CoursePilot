@@ -82,6 +82,7 @@ pub struct DownloadRequest {
     /// 订阅、助手这类自己决定要不要处理的调用方给明确的值。
     #[serde(default)]
     pub auto_process: Option<bool>,
+    pub import_stages: Option<crate::pipeline::import_stages::ImportStages>,
 }
 
 /// 设置「导入后立刻处理」：导入视频后马上跑流水线。没设置过算开。
@@ -105,6 +106,7 @@ struct JobSpec {
     headers: Option<crate::pipeline::xiaoe::RequestHeaders>,
     user_id: Option<String>,
     auto_process: bool,
+    import_stages: Option<crate::pipeline::import_stages::ImportStages>,
     /// 另外把进度推到这个事件名（助手导入这类自己等结果的调用方）。
     progress_event: Option<String>,
 }
@@ -308,6 +310,7 @@ impl DownloadQueue {
                     headers: item.headers,
                     user_id: item.user_id,
                     auto_process: item.auto_process.unwrap_or(false),
+                    import_stages: item.import_stages,
                     progress_event,
                 },
             );
@@ -511,6 +514,16 @@ async fn run_job(app: AppHandle, job_id: String) {
     )
     .await;
 
+    let result = match result {
+        Ok(video) => crate::pipeline::import_stages::save(
+            &state.db,
+            std::slice::from_ref(&video),
+            spec.import_stages,
+        )
+        .await
+        .map(|_| video),
+        Err(error) => Err(error),
+    };
     let batch_id = job.batch_id.clone();
     match result {
         Ok(video) => {
@@ -995,6 +1008,7 @@ mod tests {
             headers: None,
             user_id: None,
             auto_process: None,
+            import_stages: None,
         }
     }
 

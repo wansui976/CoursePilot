@@ -1,12 +1,12 @@
+import { ImportRepair, ImportErrorNote } from "./ImportRepair";
+import { useImportActions } from "./importStages";
 import { qk } from "@/lib/queryKeys";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Copy, Info, RefreshCw } from "lucide-react";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { humanizeError } from "@/lib/errors";
-import { ipc } from "@/lib/ipc";
 import {
   isAndroid,
   listCableFiles,
@@ -33,6 +33,7 @@ const TEXT_ACTION =
 export const CABLE_POLL_MS = 3000;
 
 interface ImportFailure {
+  path: string | null;
   name: string;
   error: string;
   /** 已经挪进资料库、加进课程失败后，又放回了原来的文件夹。 */
@@ -55,6 +56,7 @@ export function CableImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const android = isAndroid();
   const restoreFocusRef = useRef<HTMLElement | null>(
@@ -155,17 +157,14 @@ export function CableImportDialog({
           try {
             taken = await takeCableFile(path, "videos");
             if (!taken) throw new Error("cable import is only available on iOS and Android");
-            await ipc.videos.addLocal(courseId, taken.path, taken.durationMs);
+            await imports.addLocal(courseId, taken.path, taken.durationMs);
           } catch (error) {
             // 文件已经挪进资料库、却没加进课程：放回原文件夹，不让它消失在 App 的私有目录里。
-            let returned = false;
+            let retryPath: string | null = path;
             if (taken) {
-              returned = await returnCableFile(taken.path).then(
-                (back) => back != null,
-                () => false,
-              );
+              retryPath = await returnCableFile(taken.path).catch(() => null);
             }
-            failed.push({ name, error: humanizeError(error, i18n.language), returned });
+            failed.push({ name, path: retryPath, error: humanizeError(error, i18n.language), returned: !!taken && !!retryPath });
           }
           done += 1;
         }
@@ -238,7 +237,7 @@ export function CableImportDialog({
 
         {loadError != null && (
           <div className="space-y-1">
-            <ErrorNote error={loadError} onRetry={() => void refresh()} />
+            <ImportErrorNote source="cable" retry={refresh} error={loadError} onRetry={() => void refresh()} />
             <p className="ca-t-xs px-1 leading-relaxed text-[var(--text-muted)]">{t("cableImport.loadFailed")}</p>
           </div>
         )}
@@ -357,6 +356,13 @@ export function CableImportDialog({
                   </li>
                 ))}
               </ul>
+              <ImportRepair source="cable" error={failures[0].error} retry={async () => {
+                const latest = await listCableFiles();
+                const available = new Set(latest.files.filter((file) => !file.settling).map((file) => file.path));
+                const paths = failures.flatMap(({ path }) => path && available.has(path) ? [path] : []);
+                if (paths.length !== failures.length) throw new Error(t("importRepair.unavailable"));
+                if (!importingRef.current) importSelected.mutate(paths);
+              }} />
             </div>
           </div>
         )}

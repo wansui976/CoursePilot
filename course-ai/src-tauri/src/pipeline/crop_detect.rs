@@ -57,6 +57,7 @@ pub const NO_CROP: CropInsets = CropInsets {
     left: 0.0,
 };
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 /// 跑一遍 ffmpeg cropdetect，返回 stderr 文本；**spawn 失败或被取消返回 None**
 /// （区分「跑过」与「没跑成」）。
 async fn run_cropdetect(
@@ -119,6 +120,20 @@ pub async fn detect_crop(path: &Path) -> Option<CropInsets> {
     merge_samples(&samples)
 }
 
+/// 采样正片多处，返回各处测到的包围盒。桌面用 ffmpeg cropdetect；Android 没有 ffmpeg，
+/// 改用系统解码器取几帧小图在 Rust 里量（见 [`sample_insets_android`]），采样位置和合并规则两边一样。
+/// iOS 也没有 ffmpeg、暂时没有原生实现，返回 None（不写库，播放器按「没测出来」处理）。
+async fn sample_insets(path: &Path, cancel: &AtomicBool) -> Option<Vec<CropInsets>> {
+    #[cfg(target_os = "android")]
+    {
+        sample_insets_android(path, cancel).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        sample_insets_ffmpeg(path, cancel).await
+    }
+}
+
 /// 采样正片多处，返回各处测到的包围盒。
 ///
 /// 开头那一段（3–33 秒）不能当正片看：课程录像的片头常和正片取景不同（标题卡、片花、
@@ -130,7 +145,8 @@ pub async fn detect_crop(path: &Path) -> Option<CropInsets> {
 /// 80% 三处采样，开头那段不参与合并；太短的视频没有正片可挑，才拿开头那段当样本。
 /// 正片几处都没测出来（解码失败等）时也退回开头那段。
 /// 被取消时返回 None（而不是「已采到的那几处」）：只拿一部分去写库会留下错误结论。
-async fn sample_insets(path: &Path, cancel: &AtomicBool) -> Option<Vec<CropInsets>> {
+#[cfg_attr(target_os = "android", allow(dead_code))]
+async fn sample_insets_ffmpeg(path: &Path, cancel: &AtomicBool) -> Option<Vec<CropInsets>> {
     let first = run_cropdetect(path, 3, 30, cancel).await?;
     let mut samples = Vec::new();
     for at_s in body_offsets(parse_duration_ms(&first)) {
@@ -292,14 +308,169 @@ fn measure_sample(stderr: &str) -> Option<CropInsets> {
     let right = ((w - cx - cw).max(0) as f64) / (w as f64);
     let bottom = ((h - cy - ch).max(0) as f64) / (h as f64);
 
-    // 单边超 45% 视为异常（整帧偏暗等）→ 该边不裁。
+    Some(clamp_insets(CropInsets {
+        top,
+        right,
+        bottom,
+        left,
+    }))
+}
+
+/// 单边超 45% 视为异常（整帧偏暗等）→ 该边不裁。
+fn clamp_insets(insets: CropInsets) -> CropInsets {
     let clamp = |v: f64| if v > 0.45 { 0.0 } else { v };
-    Some(CropInsets {
-        top: clamp(top),
-        right: clamp(right),
-        bottom: clamp(bottom),
-        left: clamp(left),
-    })
+    CropInsets {
+        top: clamp(insets.top),
+        right: clamp(insets.right),
+        bottom: clamp(insets.bottom),
+        left: clamp(insets.left),
+    }
+}
+
+/// 和 cropdetect 的 `limit=24` 一致：一行（一列）的平均亮度不超过它就算黑。
+const BLACK_LIMIT: u64 = 24;
+
+/// 一帧亮度图里「不是黑」的包围盒 `(x0, y0, x1, y1)`（含两端）。整帧都黑（转场、黑屏）返回 None。
+///
+/// `luma` 按行存放、每像素一个字节。行和列都按平均亮度判断，和 cropdetect 逐行逐列比的规则一样，
+/// 角落里一个台标之类的小亮点不会把整条边算成画面。
+pub fn content_box(
+    luma: &[u8],
+    width: usize,
+    height: usize,
+) -> Option<(usize, usize, usize, usize)> {
+    if width == 0 || height == 0 || luma.len() < width * height {
+        return None;
+    }
+    let row_has_content = |y: usize| {
+        let row = &luma[y * width..(y + 1) * width];
+        row.iter().map(|&v| u64::from(v)).sum::<u64>() > BLACK_LIMIT * width as u64
+    };
+    let column_has_content = |x: usize| {
+        (0..height)
+            .map(|y| u64::from(luma[y * width + x]))
+            .sum::<u64>()
+            > BLACK_LIMIT * height as u64
+    };
+    let y0 = (0..height).find(|&y| row_has_content(y))?;
+    let y1 = (0..height).rev().find(|&y| row_has_content(y))?;
+    let x0 = (0..width).find(|&x| column_has_content(x))?;
+    let x1 = (0..width).rev().find(|&x| column_has_content(x))?;
+    Some((x0, y0, x1, y1))
+}
+
+/// 一处采样里几帧的包围盒取并集（和 cropdetect `reset=0` 在窗口内累积一样），换成四边占比。
+/// 几帧全黑时返回 None（这处没测到，不参与合并）。
+pub fn insets_from_frames(
+    boxes: &[(usize, usize, usize, usize)],
+    width: usize,
+    height: usize,
+) -> Option<CropInsets> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = boxes
+        .iter()
+        .copied()
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))?;
+    let (w, h) = (width as f64, height as f64);
+    Some(clamp_insets(CropInsets {
+        top: y0 as f64 / h,
+        right: (width - 1 - x1.min(width - 1)) as f64 / w,
+        bottom: (height - 1 - y1.min(height - 1)) as f64 / h,
+        left: x0 as f64 / w,
+    }))
+}
+
+/// 一处采样窗口里取哪几个时刻（秒）：从起点起每 5 秒一帧，不超出窗口。
+pub fn window_points(start_s: i64, window_s: i64) -> Vec<i64> {
+    (0..window_s.max(1))
+        .step_by(5)
+        .map(|offset| start_s + offset)
+        .collect()
+}
+
+/// Android 原生取帧的宽度。高度按画面比例算；320 宽时一个像素约 0.3%，
+/// 远小于 [`meaningful`] 的 1% 门槛。
+#[cfg(target_os = "android")]
+const ANDROID_FRAME_WIDTH: i64 = 320;
+
+/// Android：用系统解码器（MediaMetadataRetriever）取几帧小图，在这里量包围盒。
+///
+/// 采样位置和桌面一样：开头 3–33 秒先读片长，够长的视频改在正片 20% / 50% / 80% 三处
+/// 各取一段，开头那段只在正片一处都没量出来时才用。
+#[cfg(target_os = "android")]
+async fn sample_insets_android(path: &Path, cancel: &AtomicBool) -> Option<Vec<CropInsets>> {
+    let source = path.to_string_lossy().into_owned();
+    let mut duration_ms = None;
+    let first = android_window(&source, 3, 30, &mut duration_ms, cancel).await?;
+    let mut samples = Vec::new();
+    for at_s in body_offsets(duration_ms) {
+        if let Some(insets) = android_window(&source, at_s, 20, &mut duration_ms, cancel).await? {
+            samples.push(insets);
+        }
+    }
+    if samples.is_empty() {
+        samples.extend(first);
+    }
+    Some(samples)
+}
+
+/// 量一处采样窗口。外层 None = 被取消；内层 None = 这处一帧都没量出来。
+#[cfg(target_os = "android")]
+async fn android_window(
+    source: &str,
+    start_s: i64,
+    window_s: i64,
+    duration_ms: &mut Option<i64>,
+    cancel: &AtomicBool,
+) -> Option<Option<CropInsets>> {
+    use base64::Engine as _;
+    let mut boxes = Vec::new();
+    let mut dims = (0, 0);
+    for at_s in window_points(start_s, window_s) {
+        if cancel.load(Ordering::SeqCst) {
+            return None;
+        }
+        // 片长已知时不去要片尾之后的帧；窗口第一帧照取（短视频也得有一帧可量）。
+        if matches!(*duration_ms, Some(total) if total > 0 && at_s * 1000 >= total)
+            && at_s != start_s
+        {
+            break;
+        }
+        let plane = match crate::mobile_files::export_luma_plane(
+            source.to_string(),
+            at_s * 1000,
+            ANDROID_FRAME_WIDTH,
+        )
+        .await
+        {
+            Ok(plane) => plane,
+            Err(error) => {
+                tracing::debug!(%error, at_s, "原生取帧失败，跳过这一帧");
+                continue;
+            }
+        };
+        if duration_ms.is_none() && plane.duration_ms > 0 {
+            *duration_ms = Some(plane.duration_ms);
+        }
+        let (Ok(width), Ok(height)) = (usize::try_from(plane.width), usize::try_from(plane.height))
+        else {
+            continue;
+        };
+        let Ok(luma) = base64::engine::general_purpose::STANDARD.decode(plane.luma.as_bytes())
+        else {
+            continue;
+        };
+        if let Some(found) = content_box(&luma, width, height) {
+            boxes.push(found);
+            dims = (width, height);
+        }
+    }
+    if cancel.load(Ordering::SeqCst) {
+        return None;
+    }
+    Some(insets_from_frames(&boxes, dims.0, dims.1))
 }
 
 /// 黑边不足 1% 视为无（避免编码边缘的 1~2px 抖动）。
@@ -520,5 +691,63 @@ mod tests {
         );
         let insets = parse_cropdetect(&log).unwrap();
         assert!((insets.top - 140.0 / 1080.0).abs() < 1e-6);
+    }
+
+    /// 一帧 16×10 的亮度图：上下各 `bar` 行全黑，其余是 `level` 亮度的画面。
+    fn letterboxed(bar: usize, level: u8) -> Vec<u8> {
+        let (w, h) = (16, 10);
+        let mut luma = vec![level; w * h];
+        for y in (0..bar).chain(h - bar..h) {
+            luma[y * w..(y + 1) * w].fill(0);
+        }
+        luma
+    }
+
+    #[test]
+    fn content_box_finds_the_picture_between_black_bars() {
+        assert_eq!(
+            content_box(&letterboxed(2, 120), 16, 10),
+            Some((0, 2, 15, 7))
+        );
+    }
+
+    #[test]
+    fn a_small_bright_spot_inside_a_bar_does_not_count_as_picture() {
+        let mut luma = letterboxed(2, 120);
+        luma[3] = 255; // 黑边里的一个亮点（台标、噪点），整行平均仍是黑。
+        assert_eq!(content_box(&luma, 16, 10), Some((0, 2, 15, 7)));
+    }
+
+    #[test]
+    fn an_all_black_frame_has_no_content_box() {
+        assert_eq!(content_box(&[0; 160], 16, 10), None);
+        assert_eq!(content_box(&[10; 160], 16, 10), None);
+    }
+
+    #[test]
+    fn frames_in_one_window_are_combined_before_measuring() {
+        // 一帧上下有黑边，另一帧画面铺到了上边：这处就不该裁上边。
+        let insets = insets_from_frames(&[(0, 2, 15, 7), (0, 0, 15, 7)], 16, 10).unwrap();
+        assert_eq!(insets.top, 0.0);
+        assert!((insets.bottom - 0.2).abs() < 1e-9);
+        assert_eq!(insets.left, 0.0);
+        assert_eq!(insets.right, 0.0);
+        assert_eq!(insets_from_frames(&[], 16, 10), None);
+    }
+
+    #[test]
+    fn measured_frames_merge_like_cropdetect_samples() {
+        let frame = letterboxed(2, 120);
+        let found = content_box(&frame, 16, 10).unwrap();
+        let sample = insets_from_frames(&[found], 16, 10).unwrap();
+        let merged = merge_samples(&[sample, sample]).unwrap();
+        assert!((merged.top - 0.2).abs() < 1e-9);
+        assert!((merged.bottom - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn window_points_step_through_the_window() {
+        assert_eq!(window_points(3, 30), vec![3, 8, 13, 18, 23, 28]);
+        assert_eq!(window_points(100, 20), vec![100, 105, 110, 115]);
     }
 }

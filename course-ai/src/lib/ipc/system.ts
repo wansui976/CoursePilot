@@ -264,6 +264,11 @@ export const backup = {
     requiresRestart: boolean;
     restartRequested: boolean;
   }> => invoke("cmd_restore_database", { sourcePath }),
+  /** 等待重启的恢复任务；`lastError` 是上一次启动时没恢复成的原因。没有任务时为 null。 */
+  pendingStatus: (): Promise<{ lastError: string | null } | null> =>
+    invoke("cmd_pending_restore_status"),
+  /** 取消等待中的恢复任务，当前数据库不动。 */
+  cancelPending: (): Promise<void> => invoke("cmd_cancel_pending_restore"),
 };
 
 export const tools = {

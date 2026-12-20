@@ -128,6 +128,7 @@ export const translation = {
     lang: string,
     requestId: string,
     onProgress?: (progress: TranslateProgress) => void,
+    player?: { captionStartMs: number; profileId: string | null; signal: AbortSignal },
   ): Promise<TranslateOutcome> => {
     // 先注册监听再 invoke，避免漏掉早到的事件。
     const unlisten = await listen<{ type: "progress" } & TranslateProgress>(
@@ -137,7 +138,11 @@ export const translation = {
       },
     );
     try {
-      return await invoke<TranslateOutcome>("cmd_translate_transcript", { videoId, lang, requestId });
+      if (player?.signal.aborted) throw new DOMException("Canceled", "AbortError");
+      return await invoke<TranslateOutcome>("cmd_translate_transcript", {
+        videoId, lang, requestId,
+        ...(player ? { captionStartMs: player.captionStartMs, profileId: player.profileId } : {}),
+      });
     } finally {
       unlisten();
     }

@@ -312,8 +312,15 @@ export interface RequestHeaders {
   referer?: string;
 }
 
+export interface ImportStages {
+  slides: boolean;
+  slidesOcr: boolean;
+  chapters: boolean;
+}
+
 /** 入队一个下载。 */
 export interface DownloadRequest {
+  importStages?: ImportStages;
   url: string;
   title?: string;
   maxHeight?: number;

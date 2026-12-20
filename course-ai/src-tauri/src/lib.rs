@@ -41,10 +41,14 @@ use crate::commands::app::{
     cmd_updater_install,
 };
 use crate::commands::assistant::{cmd_assistant_ask, cmd_cancel_assistant};
+use crate::commands::assistant_repair::cmd_assistant_import_repair;
 use crate::commands::assistant_skills::{
     cmd_assistant_skills, cmd_delete_assistant_skill, cmd_save_assistant_skill,
 };
-use crate::commands::backup::{cmd_backup_database, cmd_restore_database};
+use crate::commands::backup::{
+    cmd_backup_database, cmd_cancel_pending_restore, cmd_pending_restore_status,
+    cmd_restore_database,
+};
 use crate::commands::bilibili_login::{cmd_bilibili_qr_poll, cmd_bilibili_qr_start};
 use crate::commands::board_note::{cmd_board_discussion, cmd_board_note};
 use crate::commands::calendar_export::{cmd_review_forecast, cmd_save_calendar_file};
@@ -113,7 +117,7 @@ use crate::commands::obsidian::{
 };
 use crate::commands::online_study::{
     cmd_online_study_add_links, cmd_online_study_delete, cmd_online_study_list,
-    cmd_online_study_save, cmd_online_study_search,
+    cmd_online_study_resolve_short, cmd_online_study_save, cmd_online_study_search,
 };
 use crate::commands::openrouter::{
     cmd_openrouter_login_cancel, cmd_openrouter_login_poll, cmd_openrouter_login_start,
@@ -195,6 +199,7 @@ use crate::commands::videos::{
     cmd_dismiss_subtitle_missing, cmd_ensure_crop, cmd_ensure_playable, cmd_list_trash,
     cmd_list_videos, cmd_media_url, cmd_purge_trash, cmd_purge_video, cmd_restore_video,
     cmd_scan_folder, cmd_update_video_title, cmd_video_codec, cmd_video_cover,
+    cmd_video_file_present,
 };
 use crate::commands::weather::{cmd_weather_find_place, cmd_weather_now};
 use crate::commands::webdav_import::{
@@ -324,7 +329,9 @@ pub fn run() {
                     Err(error) => {
                         // The restore implementation leaves the current database untouched on
                         // every pre-replacement failure, so startup can safely continue here.
-                        tracing::error!("apply pending database restore failed: {error}")
+                        tracing::error!("apply pending database restore failed: {error}");
+                        // 记下原因：设置页据此告诉用户没恢复成、为什么，并可以取消这次恢复。
+                        crate::backup::record_restore_failure(&data_dir, &error);
                     }
                 }
                 let database_existed = db_path.is_file();
@@ -515,6 +522,7 @@ pub fn run() {
             cmd_cancel_crop_detect,
             cmd_media_url,
             cmd_video_codec,
+            cmd_video_file_present,
             cmd_transcode_status,
             cmd_start_transcode,
             cmd_video_cover,
@@ -575,6 +583,7 @@ pub fn run() {
             cmd_add_clip,
             cmd_list_clips,
             cmd_online_study_list,
+            cmd_online_study_resolve_short,
             cmd_online_study_save,
             cmd_online_study_delete,
             cmd_online_study_add_links,
@@ -648,9 +657,12 @@ pub fn run() {
             cmd_check_subscription,
             cmd_backup_database,
             cmd_restore_database,
+            cmd_pending_restore_status,
+            cmd_cancel_pending_restore,
             cmd_rag_query,
             cmd_rag_query_stream,
             cmd_assistant_ask,
+            cmd_assistant_import_repair,
             cmd_cancel_assistant,
             cmd_math_execute,
             cmd_fill_equivalent,

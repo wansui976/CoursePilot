@@ -1,3 +1,5 @@
+import { ImportErrorNote } from "./ImportRepair";
+import { useImportActions } from "./importStages";
 import { ChevronRight } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
@@ -5,7 +7,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { Select } from "@/ui/select";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/ui/button";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { clearImportProbeCache, probeImport } from "@/lib/importProbeCache";
 import { ipc } from "@/lib/ipc";
 import type { ProbeResult } from "@/lib/types";
@@ -42,6 +43,7 @@ export function BilibiliImportDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const imports = useImportActions();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
       document.activeElement instanceof HTMLElement
@@ -177,9 +179,10 @@ export function BilibiliImportDialog({
 
   const importMutation = useMutation({
     mutationFn: async (request: ImportRequest) => {
+      setError(null);
       const headers = requestHeaders();
       const trimmedUserId = userId.trim();
-      const jobs = await ipc.downloads.enqueue(courseId, [
+      const jobs = await imports.enqueue(courseId, [
         {
           url: url.trim(),
           title: titleOverride.trim() || probe?.title,
@@ -301,7 +304,7 @@ export function BilibiliImportDialog({
               </div>
             </details>
           )}
-          {error && <ErrorNote error={error} onRetry={() => void startUrl()} />}
+          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -348,7 +351,7 @@ export function BilibiliImportDialog({
             <li>{t("bilibiliImport.cookieStep1")}</li>
             <li>{t("bilibiliImport.cookieStep2")}</li>
           </ol>
-          {error && <ErrorNote error={error} onRetry={() => void pickCookie()} />}
+          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -477,7 +480,7 @@ export function BilibiliImportDialog({
             </div>
           )}
 
-          {error && <ErrorNote error={error} />}
+          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={() => importMutation.variables && importMutation.mutate(importMutation.variables)} />}
           <div className="flex flex-wrap justify-end gap-2">
             {probe.tracks.length > 0 && (
               <Button

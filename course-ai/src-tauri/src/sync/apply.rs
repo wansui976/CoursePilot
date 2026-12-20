@@ -72,6 +72,14 @@ pub async fn apply_incoming(
         let Ok(bytes) = fs::read(&path) else { continue };
         match serde_json::from_slice::<SyncEnvelope>(&bytes) {
             Ok(envelope) if envelope.record_type.starts_with("SyncProbe") => continue,
+            // 视频 id 会拼进本机的数据目录、下载目录：不是普通 id 的一律当坏件隔离。
+            Ok(envelope)
+                if envelope.record_type == "Video"
+                    && !crate::sync::is_safe_path_component(&envelope.record_id) =>
+            {
+                quarantine_invalid(incoming_dir, &path)?;
+                report.invalid += 1;
+            }
             Ok(envelope) if is_supported(&envelope.record_type) => batch.push((path, envelope)),
             _ => {
                 quarantine_invalid(incoming_dir, &path)?;
@@ -1884,6 +1892,33 @@ mod tests {
             !incoming.join("cover.json").exists(),
             "跳过的信封不该一直留着重试"
         );
+    }
+
+    #[tokio::test]
+    async fn a_video_id_that_is_not_a_plain_id_is_quarantined() {
+        let (db, _dir, incoming) = device().await;
+        write_envelope(
+            &incoming,
+            "evil",
+            &envelope(
+                "Video",
+                "../../../../Library/LaunchAgents",
+                SyncOperation::Save,
+                1000,
+                json!({"title": "x"}),
+            ),
+        );
+
+        let report = apply_incoming(&db, &incoming, None).await.unwrap();
+
+        assert_eq!(report.invalid, 1, "{report:?}");
+        assert_eq!(report.applied, 0, "{report:?}");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        assert!(incoming.join("invalid").join("evil.json").is_file());
     }
 
     #[tokio::test]

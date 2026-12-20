@@ -22,7 +22,7 @@ pub struct SlideFrame {
 pub struct ExtractOptions {
     /// 单块亮度差门槛（0~255 量纲）；None 表示按画面噪声自估。
     pub block_delta: Option<f64>,
-    /// 视频时长，只用来估采样总帧数好报百分比；None 时进度的 total 为 0。
+    /// 视频时长，用于安排采样分段和估计进度；末段始终读到文件结尾。
     pub duration_ms: Option<i64>,
     /// 导入时 cropdetect 探测的黑边四边占比；None 或全 0 表示不裁。
     pub crop: Option<CropInsets>,
@@ -210,23 +210,42 @@ fn short_stderr(stderr: &[u8]) -> String {
     lines.into_iter().rev().collect::<Vec<_>>().join("\n")
 }
 
-/// 让 ffmpeg 把视频降采样成一串小灰度帧（rgb24 原始流走管道），逐帧读出亮度，避免落地大文件。
-/// `hwaccel` 打开时交给系统硬件解码器（Mac 上是 VideoToolbox）：采样要把整段视频完整解一遍，
-/// 是整个提取流程的时间大头，也是唯一能成倍改善的地方。取消标志置位时杀掉子进程立即返回。
+// 在时间线上分段，不切原文件。按采样帧定位，最后一段不设上限，片长估短也不会丢尾巴。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[derive(Clone, Copy, Default)]
+struct SampleRange {
+    start: usize,
+    count: Option<usize>,
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 async fn sample_luma_frames(
     video: &Path,
     hwaccel: bool,
     crop: Option<&str>,
-    total_hint: usize,
+    range: SampleRange,
     cancel: &AtomicBool,
-    on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
-) -> AppResult<Vec<Vec<u8>>> {
+    on_progress: &mut (dyn FnMut(usize) + Send),
+) -> AppResult<Vec<Vec<f64>>> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(cancelled());
+    }
     let ffmpeg = resolve(&FFMPEG, None)?;
     let mut command = crate::sidecar::command(&ffmpeg);
     command.args(["-hide_banner", "-nostdin"]);
     if hwaccel {
         command.args(["-hwaccel", "auto"]);
+    }
+    if range.start > 0 {
+        // 输入侧 seek，从附近关键帧开始解码，不从片头重读。
+        command.args([
+            "-ss",
+            &format!("{}ms", range.start as i64 * SAMPLE_INTERVAL_MS),
+        ]);
+    }
+    command.arg("-i").arg(video);
+    if let Some(count) = range.count {
+        command.args(["-frames:v", &count.to_string()]);
     }
     // 先裁黑边再降采样：黑边不该占掉采样帧里的块。
     let filters = match crop {
@@ -234,8 +253,7 @@ async fn sample_luma_frames(
         None => format!("fps={SAMPLE_FPS},scale={SAMPLE_W}:{SAMPLE_H}"),
     };
     let mut child = command
-        .arg("-i")
-        .arg(video)
+        .kill_on_drop(true)
         .args([
             "-an", // 只要画面：别让音频白解一遍
             "-sn", "-vf", &filters, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
@@ -259,9 +277,10 @@ async fn sample_luma_frames(
         }
         match stdout.read_exact(&mut buf).await {
             Ok(_) => {
-                frames.push(luminance_frame(&buf));
+                // 块均值足够估噪和判页。即读即算，每秒只保留 144 个数，丢掉原始像素。
+                frames.push(block_means(&luminance_frame(&buf)));
                 if frames.len() % SAMPLE_PROGRESS_EVERY == 0 {
-                    on_progress(ExtractProgress::sample(frames.len(), total_hint));
+                    on_progress(frames.len());
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
@@ -276,27 +295,126 @@ async fn sample_luma_frames(
             "ffmpeg sample exited abnormally: {status:?}"
         )));
     }
-    on_progress(ExtractProgress::sample(frames.len(), frames.len()));
+    if range.count.is_some_and(|expected| frames.len() != expected) {
+        return Err(AppError::Pipeline("视频分段采样不完整".into()));
+    }
     Ok(frames)
 }
 
-/// 先试硬件解码，失败（或一帧都没吐）再软解重来一次。
-/// `-hwaccel auto` 在没有可用硬件时本就会退回软解，这里兜的是"选中了硬件但解不动"的情况。
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-async fn sample_luma_frames_with_fallback(
+async fn sample_range(
     video: &Path,
     crop: Option<&str>,
-    total_hint: usize,
+    range: SampleRange,
     cancel: &AtomicBool,
-    on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
-) -> AppResult<Vec<Vec<u8>>> {
-    match sample_luma_frames(video, true, crop, total_hint, cancel, on_progress).await {
+    progress: &mut (dyn FnMut(usize) + Send),
+) -> AppResult<Vec<Vec<f64>>> {
+    match sample_luma_frames(video, true, crop, range, cancel, progress).await {
         Ok(frames) if !frames.is_empty() => Ok(frames),
         Ok(_) | Err(_) if !cancel.load(Ordering::SeqCst) => {
-            sample_luma_frames(video, false, crop, total_hint, cancel, on_progress).await
+            // 硬解失败时只重试这一段。
+            sample_luma_frames(video, false, crop, range, cancel, progress).await
         }
         other => other,
     }
+}
+
+/// 两段在途，按时间顺序合并后再统一估噪和判页，跨段停留的同一页不会被重复截取。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+async fn sample_in_segments(
+    video: &Path,
+    crop: Option<&str>,
+    total: usize,
+    segment_len: usize,
+    cancel: &AtomicBool,
+    on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
+) -> AppResult<Vec<Vec<f64>>> {
+    use futures_util::StreamExt;
+    let segments = if total < 2 * segment_len {
+        1
+    } else {
+        total.div_ceil(segment_len)
+    };
+    let mut blocks = Vec::new();
+    let progress = std::sync::Mutex::new((0usize, on_progress));
+    let mut pending = futures_util::stream::iter(0..segments)
+        .map(|index| {
+            let progress = &progress;
+            async move {
+                let range = SampleRange {
+                    start: index * segment_len,
+                    count: (index + 1 < segments).then_some(segment_len),
+                };
+                let mut reported = 0;
+                let mut report = |done: usize| {
+                    if done > reported {
+                        let mut state = progress.lock().unwrap_or_else(|e| e.into_inner());
+                        state.0 += done - reported;
+                        reported = done;
+                        let done = state.0;
+                        (state.1)(ExtractProgress::sample(done, total.max(done)));
+                    }
+                };
+                let part = sample_range(video, crop, range, cancel, &mut report).await?;
+                report(part.len());
+                Ok::<_, AppError>(part)
+            }
+        })
+        .buffered(2);
+    while let Some(part) = pending.next().await {
+        blocks.extend(part?);
+    }
+    Ok(blocks)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+async fn sample_video(
+    video: &Path,
+    crop: Option<&str>,
+    mut total: usize,
+    cancel: &AtomicBool,
+    on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
+) -> AppResult<Vec<Vec<f64>>> {
+    // 双核设备上并发解码会争抢资源，保留单路流式处理。
+    if std::thread::available_parallelism().is_ok_and(|cores| cores.get() <= 2) {
+        let frames = sample_range(video, crop, SampleRange::default(), cancel, &mut |done| {
+            on_progress(ExtractProgress::sample(done, total))
+        })
+        .await?;
+        on_progress(ExtractProgress::sample(frames.len(), frames.len()));
+        return Ok(frames);
+    }
+    // 本地文件刚入库时常没有片长。只读文件头，不为探测时长解码整段。
+    if total == 0 && !cancel.load(Ordering::SeqCst) {
+        let ffmpeg = resolve(&FFMPEG, None)?;
+        if let Ok(output) = crate::sidecar::command(&ffmpeg)
+            .args(["-hide_banner", "-nostdin", "-i"])
+            .arg(video)
+            .kill_on_drop(true)
+            .output()
+            .await
+        {
+            if let Some(ms) = crate::pipeline::crop_detect::parse_duration_ms(
+                &String::from_utf8_lossy(&output.stderr),
+            ) {
+                total = (ms / SAMPLE_INTERVAL_MS).max(0) as usize;
+            }
+        }
+    }
+    let segment_len = (600_000 / SAMPLE_INTERVAL_MS) as usize;
+    let result = sample_in_segments(video, crop, total, segment_len, cancel, on_progress).await;
+    let blocks = match result {
+        Err(_) if total >= 2 * segment_len && !cancel.load(Ordering::SeqCst) => {
+            // 某些容器不能准确 seek，或头部片长偏大。回退为从头连续解码，不能拼接残段。
+            sample_range(video, crop, SampleRange::default(), cancel, &mut |done| {
+                on_progress(ExtractProgress::sample(done, total.max(done)))
+            })
+            .await?
+        }
+        result => result?,
+    };
+    on_progress(ExtractProgress::sample(blocks.len(), blocks.len()));
+    Ok(blocks)
 }
 
 /// 第 index 个采样帧对应的截图时刻：取这一秒的中间，不取开头。（移动端原生抽帧和截图
@@ -374,7 +492,11 @@ pub fn detect_slide_pages(frames: &[Vec<u8>], block_delta: f64) -> Vec<SlidePage
         return Vec::new();
     }
     let blocks: Vec<Vec<f64>> = frames.iter().map(|frame| block_means(frame)).collect();
-    let still_slideshow = is_still_slideshow(&blocks, block_delta);
+    detect_block_pages(&blocks, block_delta)
+}
+
+fn detect_block_pages(blocks: &[Vec<f64>], block_delta: f64) -> Vec<SlidePage> {
+    let still_slideshow = is_still_slideshow(blocks, block_delta);
 
     let mut starts: Vec<usize> = Vec::new();
     for i in 0..blocks.len() {
@@ -425,7 +547,7 @@ pub fn detect_slide_pages(frames: &[Vec<u8>], block_delta: f64) -> Vec<SlidePage
             let end = kept.get(i + 1).copied().unwrap_or(blocks.len());
             SlidePage {
                 start_index: start,
-                capture_index: settle_index(&blocks, start, end, block_delta),
+                capture_index: settle_index(blocks, start, end, block_delta),
             }
         })
         .collect()
@@ -436,6 +558,10 @@ pub fn detect_slide_pages(frames: &[Vec<u8>], block_delta: f64) -> Vec<SlidePage
 /// 「典型运动量」而不是噪声——动态内容多的视频会把门槛抬到漏页。
 pub fn dynamic_block_delta(frames: &[Vec<u8>]) -> f64 {
     let blocks: Vec<Vec<f64>> = frames.iter().map(|frame| block_means(frame)).collect();
+    noise_threshold(&blocks)
+}
+
+fn noise_threshold(blocks: &[Vec<f64>]) -> f64 {
     let per_pair: Vec<f64> = blocks
         .windows(2)
         .filter(|pair| pair[0].len() == pair[1].len() && !pair[0].is_empty())
@@ -483,31 +609,67 @@ fn decode_base64(input: &str) -> AppResult<Vec<u8>> {
     Ok(out)
 }
 
-/// 移动端（Android: MediaMetadataRetriever；iOS: AVAssetImageGenerator）原生低分辨率
-/// 亮度抽帧，供课件提取复用同一套 Rust 换页检测算法。
-#[cfg(any(target_os = "android", target_os = "ios"))]
-async fn sample_mobile_luma_frames(video: &Path) -> AppResult<(Vec<Vec<u8>>, i64)> {
-    let response = crate::mobile_files::export_luma_frames(
-        video.to_string_lossy().to_string(),
-        SAMPLE_W as i64,
-        SAMPLE_H as i64,
-        SAMPLE_INTERVAL_MS,
-    )
-    .await
-    .map_err(AppError::Pipeline)?;
-    let expected = SAMPLE_W * SAMPLE_H;
-    let mut frames = Vec::with_capacity(response.frames.len());
-    for encoded in response.frames {
-        let frame = decode_base64(&encoded)?;
-        if frame.len() != expected {
-            return Err(AppError::Pipeline(format!(
-                "mobile luma frame size mismatch: expected {expected}, got {}",
-                frame.len()
-            )));
-        }
-        frames.push(frame);
+#[cfg(any(target_os = "android", test))]
+fn android_block_means(bytes: &[u8]) -> AppResult<Vec<f64>> {
+    if bytes.len() != BLOCK_COUNT * 2 {
+        return Err(AppError::Pipeline("Android 课件采样数据长度不符".into()));
     }
-    Ok((frames, response.interval_ms))
+    Ok(bytes
+        .chunks_exact(2)
+        .map(|b| f64::from(u16::from_le_bytes([b[0], b[1]])) / (BLOCK * BLOCK) as f64)
+        .collect())
+}
+
+/// Android 每段传块亮度和，iOS 一次传亮度图；统一在整条时间线上判断换页。
+#[cfg(any(target_os = "android", target_os = "ios"))]
+async fn sample_mobile_luma_frames(
+    video: &Path,
+    cancel: &AtomicBool,
+    on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
+) -> AppResult<(Vec<Vec<f64>>, i64)> {
+    let mut blocks = Vec::new();
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(cancelled());
+        }
+        let response = crate::mobile_files::export_luma_frames(
+            video.to_string_lossy().to_string(),
+            SAMPLE_W as i64,
+            SAMPLE_H as i64,
+            SAMPLE_INTERVAL_MS,
+            blocks.len() as i64 * SAMPLE_INTERVAL_MS,
+        )
+        .await
+        .map_err(AppError::Pipeline)?;
+        if response.interval_ms <= 0
+            || (cfg!(target_os = "android") && response.interval_ms != SAMPLE_INTERVAL_MS)
+        {
+            return Err(AppError::Pipeline("课件采样间隔不符".into()));
+        }
+        let total = ((response.duration_ms.max(1) - 1) / response.interval_ms + 1) as usize;
+        if response.frames.is_empty() && blocks.len() < total && response.duration_ms > 0 {
+            return Err(AppError::Pipeline("课件采样分段为空".into()));
+        }
+        for encoded in response.frames {
+            let frame = decode_base64(&encoded)?;
+            #[cfg(target_os = "android")]
+            blocks.push(android_block_means(&frame)?);
+            #[cfg(target_os = "ios")]
+            {
+                if frame.len() != SAMPLE_W * SAMPLE_H {
+                    return Err(AppError::Pipeline("mobile luma frame size mismatch".into()));
+                }
+                blocks.push(block_means(&frame));
+            }
+        }
+        on_progress(ExtractProgress::sample(
+            blocks.len(),
+            total.max(blocks.len()),
+        ));
+        if response.duration_ms <= 0 || blocks.len() >= total || cfg!(target_os = "ios") {
+            return Ok((blocks, response.interval_ms));
+        }
+    }
 }
 
 /// 移动端原生截一帧落地 JPEG（无 ffmpeg）：
@@ -571,7 +733,7 @@ async fn capture_jpeg_at(
 
 /// 移动端（Android / iOS）：用原生低分辨率亮度抽帧 + 共享换页检测算法提取课件页，
 /// 再为每页用原生截帧落地一张全分辨率图。无 ffmpeg。
-/// 原生抽帧是一次性返回的，采样阶段只在结束时报一次进度；黑边裁剪在移动端不生效。
+/// Android 分段报告进度；黑边裁剪在移动端不生效。
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub async fn extract_slides(
     video: &Path,
@@ -584,12 +746,11 @@ pub async fn extract_slides(
     let _ = std::fs::remove_dir_all(&slides_dir);
     std::fs::create_dir_all(&slides_dir)?;
 
-    let (frames, interval_ms) = sample_mobile_luma_frames(video).await?;
-    on_progress(ExtractProgress::sample(frames.len(), frames.len()));
+    let (blocks, interval_ms) = sample_mobile_luma_frames(video, cancel, on_progress).await?;
     if cancel.load(Ordering::SeqCst) {
         return Err(cancelled());
     }
-    if frames.is_empty() {
+    if blocks.is_empty() {
         let fallback = slides_dir.join("0001.jpg");
         capture_jpeg_at(video, &fallback, 0, None).await?;
         return Ok(vec![SlideFrame {
@@ -601,8 +762,8 @@ pub async fn extract_slides(
 
     let block_delta = options
         .block_delta
-        .unwrap_or_else(|| dynamic_block_delta(&frames));
-    let pages = detect_slide_pages(&frames, block_delta);
+        .unwrap_or_else(|| noise_threshold(&blocks));
+    let pages = detect_block_pages(&blocks, block_delta);
     let total = pages.len();
     let mut captured = Vec::with_capacity(total);
     let mut first_error = None;
@@ -652,10 +813,8 @@ pub async fn extract_slides(
         .map(|ms| (ms / SAMPLE_INTERVAL_MS) as usize)
         .unwrap_or(0);
     let crop = crop_filter(options.crop);
-    let frames =
-        sample_luma_frames_with_fallback(video, crop.as_deref(), total_hint, cancel, on_progress)
-            .await?;
-    if frames.is_empty() {
+    let blocks = sample_video(video, crop.as_deref(), total_hint, cancel, on_progress).await?;
+    if blocks.is_empty() {
         let fallback = slides_dir.join("0001.jpg");
         capture_jpeg_at(video, &fallback, 0, crop.as_deref()).await?;
         return Ok(vec![SlideFrame {
@@ -667,8 +826,8 @@ pub async fn extract_slides(
 
     let block_delta = options
         .block_delta
-        .unwrap_or_else(|| dynamic_block_delta(&frames));
-    let pages = detect_slide_pages(&frames, block_delta);
+        .unwrap_or_else(|| noise_threshold(&blocks));
+    let pages = detect_block_pages(&blocks, block_delta);
 
     // 页号/文件名/截图时间点先算好，截图本身只是各自独立的 I/O，因此可以并发而不动页序。
     // 截的是稳定后那一帧，而 start_ms 仍是这一页出现的时刻（点缩略图要跳到讲它的开头）。
@@ -896,6 +1055,19 @@ mod tests {
 
     fn starts_of(pages: &[SlidePage]) -> Vec<usize> {
         pages.iter().map(|p| p.start_index).collect()
+    }
+
+    #[test]
+    fn android_sums_reproduce_the_same_block_means() {
+        let pixels: Vec<u8> = (0..SAMPLE_W * SAMPLE_H).map(|i| (i % 251) as u8).collect();
+        let expected = block_means(&pixels);
+        let bytes: Vec<u8> = expected
+            .iter()
+            .flat_map(|v| ((v * 64.0) as u16).to_le_bytes())
+            .collect();
+        assert_eq!(bytes.len(), 288);
+        assert_eq!(android_block_means(&bytes).unwrap(), expected);
+        assert!(android_block_means(&bytes[1..]).is_err());
     }
 
     #[test]
@@ -1143,6 +1315,48 @@ mod tests {
     fn all_blank_video_still_yields_one_page() {
         let frames = vec![solid(0), solid(0), solid(0)];
         assert_eq!(starts_of(&detect_slide_pages(&frames, 8.0)), vec![0]);
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[tokio::test]
+    async fn segmented_sampling_matches_continuous_sampling_across_boundaries() {
+        if which::which("ffmpeg").is_err() {
+            return;
+        }
+        let dir = tempdir().unwrap();
+        let video = dir.path().join("segments.mp4");
+        assert!(StdCommand::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=160x90:rate=25:duration=11",
+                "-g",
+                "47"
+            ])
+            .arg(&video)
+            .status()
+            .unwrap()
+            .success());
+        let cancel = AtomicBool::new(false);
+        let full = sample_range(&video, None, SampleRange::default(), &cancel, &mut |_| {})
+            .await
+            .unwrap();
+        let mut done = 0;
+        // 片长少估一秒，且分段边界不在关键帧上。末段仍应完整。
+        let parts = sample_in_segments(&video, None, 10, 4, &cancel, &mut |p| {
+            assert!(p.done >= done);
+            done = p.done;
+        })
+        .await
+        .unwrap();
+        assert_eq!(done, 11);
+        assert_eq!(full.len(), parts.len());
+        for (i, (a, b)) in full.iter().zip(&parts).enumerate() {
+            assert_eq!(a, b, "frame {i}");
+        }
     }
 
     #[tokio::test]

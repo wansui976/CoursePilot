@@ -89,3 +89,10 @@ export function captionRequiredHeight({
       : 0);
   return (lines * fontSize * CAPTION_LINE_HEIGHT) / CAPTION_SAFE_HEIGHT_RATIO;
 }
+
+/** 预留稳定高度，避免短暂静音或下一句换行时视频反复缩放。 */
+export function stripHeight(scale: number, bilingual: boolean) {
+  return bilingual
+    ? `clamp(${64 * scale}px, 10vh, ${104 * scale}px)`
+    : `clamp(${42 * scale}px, 7vh, ${76 * scale}px)`;
+}

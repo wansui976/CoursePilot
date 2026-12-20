@@ -658,8 +658,16 @@ pub fn parse_openai_sse_line(line: &str) -> SseEvent {
         return SseEvent::Failed(message.to_string());
     }
     // 用量片的 choices 是空数组，放在取 choices 之前判断，否则整片被当作无关内容丢掉。
-    if let Some(usage) = parse_usage(&v) {
-        return SseEvent::Usage(usage);
+    // 只认「没有 choice 的」用量片：有的服务在带正文的片上也附 usage，那一片要照常取正文，
+    // 用量由 StreamState 另外记（见 chunk_side_signals）。
+    let has_choice = v
+        .get("choices")
+        .and_then(Value::as_array)
+        .is_some_and(|choices| !choices.is_empty());
+    if !has_choice {
+        if let Some(usage) = parse_usage(&v) {
+            return SseEvent::Usage(usage);
+        }
     }
     let Some(choice) = v.get("choices").and_then(|c| c.get(0)) else {
         return SseEvent::Ignore;
@@ -895,6 +903,31 @@ fn finished_by_length(line: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// 一片里和正文同时出现、`parse_openai_sse_line` 只能返回一个事件所以顾不上的信号：
+/// 这一片附带的用量、这一片是不是带着结束原因。
+///
+/// 有的 OpenAI 兼容服务（vLLM 的持续用量统计、一些网关）在每片或最后一片上同时给正文、
+/// usage 和 finish_reason。只返回一个事件的话：要么正文被当成用量片丢掉，要么最后一片带着
+/// 正文时结束原因被忽略，服务又不发 [DONE]，整段回答被判成「断在半截」。
+fn chunk_side_signals(line: &str) -> (Option<crate::llm::Usage>, bool) {
+    if !line.contains("usage") && !line.contains("finish_reason") {
+        return (None, false);
+    }
+    let Some(v) = line
+        .strip_prefix("data:")
+        .map(str::trim)
+        .and_then(|data| serde_json::from_str::<Value>(data).ok())
+    else {
+        return (None, false);
+    };
+    let finished = v
+        .get("choices")
+        .and_then(|choices| choices.get(0))
+        .and_then(|choice| choice.get("finish_reason"))
+        .is_some_and(|reason| !reason.is_null());
+    (parse_usage(&v), finished)
+}
+
 impl StreamState {
     /// 吃进一段字节。返回 true 表示该停下了（被取消）。
     pub(crate) fn feed(
@@ -912,6 +945,13 @@ impl StreamState {
             }
             if finished_by_length(line.trim_end()) {
                 self.truncated = true;
+            }
+            let (usage, finished) = chunk_side_signals(line.trim_end());
+            if let Some(usage) = usage {
+                self.usage = Some(usage);
+            }
+            if finished {
+                self.finished = true;
             }
             match parse_openai_sse_line(line.trim_end()) {
                 // 推理模型的「思考」内容：流式给前端展示，但不计入最终答案。
@@ -1408,6 +1448,31 @@ mod tests {
             }
             _ => panic!("流末尾的用量片必须被识别出来"),
         }
+    }
+
+    /// 有的服务在带正文的片上附 usage，最后一片同时带正文和 finish_reason、也不发 [DONE]。
+    /// 正文、用量、结束都不能丢。
+    #[test]
+    fn content_chunks_that_also_carry_usage_and_finish_reason_keep_everything() {
+        let sse = concat!(
+            r#"data: {"choices":[{"delta":{"content":"一"}}],"usage":{"prompt_tokens":10,"completion_tokens":1}}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"二"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}"#,
+            "\n\n",
+        );
+        for chunk_size in [1, 7, sse.len()] {
+            let outcome = drive(sse, chunk_size).expect("最后一片带着结束原因，不算断在半截");
+            assert_eq!(outcome.content, "一二");
+            let usage = outcome.usage.expect("附在正文片上的用量也要记");
+            assert_eq!(usage.completion_tokens, 2);
+        }
+        // 单看一行：带正文的片照样当正文。
+        assert_eq!(
+            parse_openai_sse_line(
+                r#"data: {"choices":[{"delta":{"content":"一"}}],"usage":{"prompt_tokens":10,"completion_tokens":1}}"#
+            ),
+            SseEvent::Content("一".into())
+        );
     }
 
     /// 端点只有被显式要求时才在流里带用量。

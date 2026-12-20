@@ -280,6 +280,7 @@ pub async fn cmd_import_bilibili(
             headers,
             user_id,
             auto_process: Some(false),
+            import_stages: None,
         },
         request_id.map(|id| format!("url-import:{id}")),
     )

@@ -81,7 +81,13 @@ struct Running {
     token: String,
     fingerprint: String,
     task: tokio::task::JoinHandle<()>,
+    /// 只拿来「被丢掉」：`Running` 一被丢掉（关掉共享、换一次重开），每条已经接上的连接
+    /// 都会收到，跟着断开。只中止接受连接的任务的话，正在传的视频还会一直传下去。
+    _shutdown: tokio::sync::watch::Sender<()>,
 }
+
+/// 请求头最多等这么久。TLS 握手只给了十秒，握手之后一直不发请求头的连接以前会永远占着。
+const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn running() -> &'static Mutex<Option<Running>> {
     static RUNNING: OnceLock<Mutex<Option<Running>>> = OnceLock::new();
@@ -340,19 +346,29 @@ async fn start_inner(db: Db, generation: u64) -> AppResult<u16> {
 
     let token: Arc<str> = Arc::from(keys.token.as_str());
     let server_db = db.clone();
+    let (shutdown, shutdown_rx) = tokio::sync::watch::channel(());
     let task = tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let acceptor = acceptor.clone();
             let db = server_db.clone();
             let token = token.clone();
+            let mut closed = shutdown_rx.clone();
             tokio::spawn(async move {
-                // 握手卡住的连接（不是我们的客户端）十秒后放弃。
-                let Ok(Ok(stream)) =
-                    tokio::time::timeout(Duration::from_secs(10), acceptor.accept(stream)).await
-                else {
-                    return;
+                let serve = async {
+                    // 握手卡住的连接（不是我们的客户端）十秒后放弃。
+                    let Ok(Ok(stream)) =
+                        tokio::time::timeout(Duration::from_secs(10), acceptor.accept(stream))
+                            .await
+                    else {
+                        return;
+                    };
+                    let _ = handle(stream, &db, &token).await;
                 };
-                let _ = handle(stream, &db, &token).await;
+                tokio::select! {
+                    () = serve => {}
+                    // 发送端被丢掉（共享关了）时这里立刻返回，这条连接随之断开。
+                    _ = closed.changed() => {}
+                }
             });
         }
     });
@@ -371,6 +387,7 @@ async fn start_inner(db: Db, generation: u64) -> AppResult<u16> {
             token: keys.token,
             fingerprint: fingerprint(&keys.cert_der),
             task,
+            _shutdown: shutdown,
         });
     }
     tracing::info!(port, "局域网直连播放已打开");
@@ -407,7 +424,10 @@ async fn handle<S>(mut stream: S, db: &Db, token: &str) -> std::io::Result<()>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    let Some(request) = read_head(&mut stream).await? else {
+    let Ok(head) = tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream)).await else {
+        return Ok(());
+    };
+    let Some(request) = head? else {
         return Ok(());
     };
     let authorized = request
@@ -1382,6 +1402,12 @@ pub async fn download_video(
             info.size
         )));
     }
+    // tokio 的文件写是在后台线程里做的，最后一次写失败（比如手机存储满了）要到下一次操作
+    // 才报出来。不先 flush、落盘就改名的话，这个错就丢了，一个截短的文件会被记成下载完成，
+    // 之后播放时只会说「文件已损坏」。
+    file.flush().await?;
+    file.sync_all().await?;
+    drop(file);
     tokio::fs::rename(&partial, &target).await?;
     let _ = tokio::fs::remove_file(&partial_size).await;
     record_local_path(db, video_id, &target).await?;

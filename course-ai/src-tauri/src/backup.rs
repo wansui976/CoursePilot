@@ -17,6 +17,8 @@ const RESTORE_SNAPSHOT_LIMIT: usize = 3;
 const PENDING_RESTORE_DIR: &str = "backups/pending";
 const PENDING_RESTORE_FILE: &str = "restore.db";
 const PENDING_RESTORE_MANIFEST: &str = "restore.json";
+/// 上一次启动时应用恢复失败的原因。只要恢复任务还在，设置页就照实告诉用户，并让他取消。
+const PENDING_RESTORE_FAILURE: &str = "last-failure.txt";
 
 /// 只属于这台设备、不能跟着导出文件离开的设置键（前缀匹配）。
 ///
@@ -125,7 +127,7 @@ async fn create_database_backup_locked(
     }
 
     verify_pool_integrity(&db.pool, "PRAGMA quick_check", "当前数据库").await?;
-    verify_pool_schema(&db.pool, None, "当前数据库").await?;
+    verify_pool_schema(&db.pool, None, "当前数据库", NewerMigrations::Allow).await?;
 
     let temp = temporary_backup_path(destination)?;
     remove_sqlite_files(&temp);
@@ -138,7 +140,7 @@ async fn create_database_backup_locked(
         if kind == BackupKind::Export {
             strip_device_secrets(&temp).await?;
         }
-        verify_backup_file(&temp, None).await?;
+        verify_backup_file(&temp, None, NewerMigrations::Allow).await?;
         sync_file(&temp)?;
         replace_file(&temp, destination).await?;
         sync_parent_directory(destination_parent(destination))?;
@@ -219,10 +221,18 @@ async fn stage_database_restore_locked(
         ));
     }
 
+    // 新的恢复任务：上一次失败的说明已经不相干了。
+    let _ = std::fs::remove_file(pending_dir.join(PENDING_RESTORE_FAILURE));
     let current_user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&db.pool)
         .await?;
-    let source_info = inspect_database_file(source, Some(current_user_version), "恢复文件").await?;
+    let source_info = inspect_database_file(
+        source,
+        Some(current_user_version),
+        "恢复文件",
+        NewerMigrations::Reject,
+    )
+    .await?;
 
     let snapshot_dir = app_data_dir.join("backups").join("restore");
     std::fs::create_dir_all(&snapshot_dir)?;
@@ -245,8 +255,13 @@ async fn stage_database_restore_locked(
     remove_sqlite_files(&temporary);
     let stage_result = async {
         export_database_file(source, &temporary).await?;
-        let copied =
-            inspect_database_file(&temporary, Some(current_user_version), "待恢复文件").await?;
+        let copied = inspect_database_file(
+            &temporary,
+            Some(current_user_version),
+            "待恢复文件",
+            NewerMigrations::Reject,
+        )
+        .await?;
         if copied.schema_version != source_info.schema_version
             || copied.sqlite_user_version != source_info.sqlite_user_version
         {
@@ -330,6 +345,7 @@ async fn inspect_database_file(
     path: &Path,
     expected_user_version: Option<i64>,
     label: &str,
+    newer: NewerMigrations,
 ) -> AppResult<DatabaseInfo> {
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -351,7 +367,7 @@ async fn inspect_database_file(
                 violations.len()
             )));
         }
-        verify_pool_schema(&pool, expected_user_version, label).await?;
+        verify_pool_schema(&pool, expected_user_version, label, newer).await?;
         let schema_version = sqlx::query_scalar::<_, i64>(
             "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
         )
@@ -410,8 +426,20 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
     if !snapshot_path.is_file() {
         return Err(AppError::Other("恢复前安全快照缺失，已取消恢复".into()));
     }
-    inspect_database_file(&snapshot_path, current_user_version, "恢复前安全快照").await?;
-    let staged = inspect_database_file(&staged_path, current_user_version, "待恢复文件").await?;
+    inspect_database_file(
+        &snapshot_path,
+        current_user_version,
+        "恢复前安全快照",
+        NewerMigrations::Allow,
+    )
+    .await?;
+    let staged = inspect_database_file(
+        &staged_path,
+        current_user_version,
+        "待恢复文件",
+        NewerMigrations::Reject,
+    )
+    .await?;
     if staged.schema_version != manifest.schema_version
         || staged.sqlite_user_version != manifest.sqlite_user_version
     {
@@ -460,7 +488,62 @@ pub async fn apply_pending_restore(app_data_dir: &Path, db_path: &Path) -> AppRe
     if let Err(error) = std::fs::remove_file(&manifest_path) {
         tracing::warn!("remove completed restore manifest failed: {error}");
     }
+    let _ = std::fs::remove_file(pending_dir.join(PENDING_RESTORE_FAILURE));
     Ok(true)
+}
+
+/// 启动时应用恢复失败：把原因记下来。恢复任务原样保留（下次启动还会再试），
+/// 但用户打开设置页就能看到为什么没恢复成，并可以取消这次恢复。
+pub fn record_restore_failure(app_data_dir: &Path, error: &AppError) {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    if !pending_dir.join(PENDING_RESTORE_MANIFEST).is_file() {
+        return;
+    }
+    if let Err(write_error) =
+        std::fs::write(pending_dir.join(PENDING_RESTORE_FAILURE), error.to_string())
+    {
+        tracing::warn!("record restore failure failed: {write_error}");
+    }
+}
+
+/// 还在等待中的恢复任务。`last_error` 是上一次启动时没恢复成的原因；
+/// 还没重启过（刚安排好）时为 None。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingRestoreStatus {
+    pub last_error: Option<String>,
+}
+
+/// 有没有一份恢复任务在等重启。没有返回 None。
+pub fn pending_restore_status(app_data_dir: &Path) -> Option<PendingRestoreStatus> {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    if !pending_dir.join(PENDING_RESTORE_MANIFEST).is_file() {
+        return None;
+    }
+    let last_error = std::fs::read_to_string(pending_dir.join(PENDING_RESTORE_FAILURE))
+        .ok()
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+    Some(PendingRestoreStatus { last_error })
+}
+
+/// 取消等待中的恢复任务：删掉任务记录、待恢复文件和失败说明，当前数据库不动。
+/// 恢复前的安全快照留着（在 backups/restore 里，按数量自动清理）。
+pub fn cancel_pending_restore(app_data_dir: &Path) -> AppResult<()> {
+    let pending_dir = app_data_dir.join(PENDING_RESTORE_DIR);
+    // 先删任务记录：中途出错时，剩下的待恢复文件没有记录就不会被应用。
+    for name in [
+        PENDING_RESTORE_MANIFEST,
+        PENDING_RESTORE_FILE,
+        PENDING_RESTORE_FAILURE,
+    ] {
+        match std::fs::remove_file(pending_dir.join(name)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
 }
 
 /// 以读写方式打开一个独立的数据库文件（导出副本 / 待恢复文件）。
@@ -661,7 +744,11 @@ fn temporary_backup_path(destination: &Path) -> AppResult<PathBuf> {
     Ok(destination_parent(destination).join(format!(".{file_name}.{}.tmp", Uuid::new_v4())))
 }
 
-async fn verify_backup_file(path: &Path, expected_user_version: Option<i64>) -> AppResult<()> {
+async fn verify_backup_file(
+    path: &Path,
+    expected_user_version: Option<i64>,
+    newer: NewerMigrations,
+) -> AppResult<()> {
     let options = SqliteConnectOptions::new()
         .filename(path)
         .read_only(true)
@@ -677,7 +764,7 @@ async fn verify_backup_file(path: &Path, expected_user_version: Option<i64>) -> 
                 .fetch_all(&pool)
                 .await?;
             if violations.is_empty() {
-                verify_pool_schema(&pool, expected_user_version, "备份文件").await
+                verify_pool_schema(&pool, expected_user_version, "备份文件", newer).await
             } else {
                 Err(AppError::Other(format!(
                     "备份文件外键检查失败：发现 {} 条无效关联",
@@ -711,10 +798,22 @@ async fn verify_pool_integrity(
 /// SQLite 的 `user_version` 由应用保留给数据库格式；SQLx 的迁移表则负责
 /// 精确判断这份文件是否来自当前应用版本。允许旧迁移版本（启动时会补跑迁移），
 /// 拒绝未来版本、失败迁移以及缺少核心表的普通 SQLite 文件。
+/// 库里有比这个版本更新的迁移（被更新的版本开过，用户又退回了这个版本）时怎么办。
+///
+/// 应用自己照常打开这种库（`db.rs` 里 `set_ignore_missing`）。本机的库、给本机库做的
+/// 备份和恢复前安全快照也得照常放行，不然退回旧版后每天的自动备份、手动导出、
+/// 恢复前的安全快照全都失败，连恢复都做不了。要恢复进来的外来文件仍然从严。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewerMigrations {
+    Allow,
+    Reject,
+}
+
 async fn verify_pool_schema(
     pool: &sqlx::SqlitePool,
     expected_user_version: Option<i64>,
     label: &str,
+    newer: NewerMigrations,
 ) -> AppResult<()> {
     let user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(pool)
@@ -768,6 +867,9 @@ async fn verify_pool_schema(
         .max()
         .unwrap_or(0);
     for (version, checksum) in &applied_migrations {
+        if newer == NewerMigrations::Allow && *version > current_version {
+            continue;
+        }
         let Some(migration) = MIGRATOR
             .iter()
             .find(|migration| migration.version == *version)
@@ -783,7 +885,7 @@ async fn verify_pool_schema(
         }
     }
     let applied_version = applied_versions.iter().copied().max().unwrap_or(0);
-    if applied_version > current_version {
+    if applied_version > current_version && newer == NewerMigrations::Reject {
         return Err(AppError::Other(format!(
             "{label}版本过新：v{applied_version}，当前支持到 v{current_version}"
         )));
@@ -1327,6 +1429,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn backups_and_restore_keep_working_after_downgrading_the_app() {
+        // 用户装过更新的版本（库里多了这个版本不认识的迁移），又退回了这个版本。
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_marker(&live_path, "current").await;
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations(version,description,success,checksum,execution_time) \
+             VALUES(999,'from a newer app',1,X'00',0)",
+        )
+        .execute(&live.pool)
+        .await
+        .unwrap();
+
+        // 每天的自动备份 / 导出照常。
+        create_database_backup(&live, &dir.path().join("daily.db"))
+            .await
+            .unwrap();
+        create_export_database_backup(&live, &dir.path().join("export.db"))
+            .await
+            .unwrap();
+
+        // 恢复一份正常的旧备份：恢复前给本机库拍的安全快照不能拦住它。
+        let source_path = dir.path().join("older-backup.db");
+        let source = database_with_marker(&source_path, "restored").await;
+        source.pool.close().await;
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        live.pool.close().await;
+        assert!(apply_pending_restore(dir.path(), &live_path).await.unwrap());
+        assert_eq!(
+            read_setting(&live_path, "restore-marker").await,
+            Some("restored".into())
+        );
+    }
+
+    #[tokio::test]
     async fn restore_rejects_a_future_schema_without_staging_or_touching_live_data() {
         let dir = tempdir().unwrap();
         let live_path = dir.path().join("courseai.db");
@@ -1431,6 +1570,58 @@ mod tests {
             .join(PENDING_RESTORE_DIR)
             .join(PENDING_RESTORE_MANIFEST)
             .is_file());
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_keeps_failing_is_reported_and_can_be_canceled() {
+        let dir = tempdir().unwrap();
+        let live_path = dir.path().join("courseai.db");
+        let live = database_with_marker(&live_path, "current").await;
+        let source_path = dir.path().join("selected-backup.db");
+        let source = database_with_marker(&source_path, "restored").await;
+        source.pool.close().await;
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        assert_eq!(
+            pending_restore_status(dir.path()),
+            Some(PendingRestoreStatus { last_error: None })
+        );
+
+        std::fs::write(
+            dir.path()
+                .join(PENDING_RESTORE_DIR)
+                .join(PENDING_RESTORE_FILE),
+            b"not sqlite",
+        )
+        .unwrap();
+        live.pool.close().await;
+        let error = apply_pending_restore(dir.path(), &live_path)
+            .await
+            .unwrap_err();
+        record_restore_failure(dir.path(), &error);
+        let status = pending_restore_status(dir.path()).unwrap();
+        assert_eq!(status.last_error, Some(error.to_string()));
+
+        // 任务还在时不能再安排新的恢复；取消之后就可以了，当前数据库一直没动。
+        let live = Db::connect_and_migrate(&live_path).await.unwrap();
+        assert!(stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .is_err());
+        cancel_pending_restore(dir.path()).unwrap();
+        assert_eq!(pending_restore_status(dir.path()), None);
+        stage_database_restore(&live, &source_path, dir.path())
+            .await
+            .unwrap();
+        assert_eq!(
+            pending_restore_status(dir.path()),
+            Some(PendingRestoreStatus { last_error: None })
+        );
+        live.pool.close().await;
+        assert_eq!(
+            read_setting(&live_path, "restore-marker").await,
+            Some("current".into())
+        );
     }
 
     /// 每一类本机凭证各放一条，值都是能在文件字节里搜出来的独特字符串。

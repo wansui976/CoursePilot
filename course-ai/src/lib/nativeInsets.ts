@@ -13,12 +13,16 @@ const SIDES = ["top", "right", "bottom", "left"] as const;
  * `env(safe-area-inset-*)` 只报挖孔、不报系统栏——底部导航被手势条压住，没有挖孔的
  * 机器上页头还会钻进状态栏。iOS 的 env() 本来就准，不需要这一步。
  */
-export async function applyNativeInsets(target: HTMLElement = document.documentElement) {
+export async function applyNativeInsets(target?: HTMLElement) {
   if (!isAndroid()) return;
+  // 播放器全屏后 300ms 补取一次边距；这时页面可能已经拆掉了（测试环境跑完就拆），
+  // 没有 document 就什么都不做，别抛出一个没人接的错误。
+  const root = target ?? (typeof document === "undefined" ? null : document.documentElement);
+  if (!root) return;
   try {
     const insets = await invoke<Insets>("plugin:mobile-files|system_bar_insets");
     for (const side of SIDES) {
-      target.style.setProperty(`--native-inset-${side}`, `${Math.max(0, insets[side] ?? 0)}px`);
+      root.style.setProperty(`--native-inset-${side}`, `${Math.max(0, insets[side] ?? 0)}px`);
     }
   } catch {
     // 拿不到就保持 0：退回只用 env()，至少不会比现在更糟。

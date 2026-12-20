@@ -66,6 +66,15 @@ export function VideoWorkbench({
     // 从别的设备同步过来、本机还没有文件：不去要播放地址，舞台上给「从网盘下载」。
     enabled: hasLocalFile && !isDocument,
   });
+  // 库里记着本机文件，文件却不在了（搬了文件夹、删了、移动硬盘没接）：也去网盘和局域网里
+  // 找一份能播的。找不到才落回本机播放器，由它说清楚「文件不见了」。
+  const filePresent = useQuery({
+    queryKey: qk.mediaUrl.present(video.id),
+    queryFn: () => ipc.videos.filePresent(video.id),
+    enabled: hasLocalFile && !isDocument,
+    retry: false,
+  });
+  const localMissing = hasLocalFile && filePresent.data === false;
   // 本机没有文件：网盘导入的「在线看」视频从网盘边下边播；不是的话在局域网里找开着
   // 「局域网直连播放」的电脑。都找不到就给「从网盘下载」（RemoteMediaStage）。
   // 网盘那边出错（夸克 Cookie 失效、密码改了）时把原因留着：局域网也找不到的话，舞台上照实说，
@@ -82,10 +91,15 @@ export function VideoWorkbench({
       const lan = await ipc.lanShare.streamUrl(video.id);
       return { stream: lan ? { src: lan, kind: "lan" } : null, driveError };
     },
-    enabled: !hasLocalFile && !isDocument,
+    enabled: (!hasLocalFile || localMissing) && !isDocument,
     retry: false,
     staleTime: 5 * 60_000,
   });
+  // 本机文件不在、网盘或局域网里有：直接播那一份。
+  const missingFileStream = localMissing ? (remoteStream.data?.stream ?? null) : null;
+  // 还在确认本机文件、或者文件不在而正在网盘和局域网里找：先别挂本机播放器，免得闪一下「文件不见了」。
+  const checkingLocal =
+    hasLocalFile && (filePresent.isPending || (localMissing && remoteStream.isPending));
   // 本集在课程中的位置（从 1 起）；队列打开的跨课程视频不在当前列表里时为 0，不显示。
   const videoPosition = courseVideos.findIndex((item) => item.id === video.id) + 1;
   const backLabel = backToConceptName
@@ -199,6 +213,21 @@ export function VideoWorkbench({
                     onRetryLan={() => void remoteStream.refetch()}
                   />
                 )
+              ) : missingFileStream ? (
+                <VideoPlayer
+                  src={missingFileStream.src}
+                  videoId={video.id}
+                  title={displayTitle(video.title)}
+                  courseId={video.course_id}
+                  immersive={isMobile()}
+                  onFullscreenChange={onFullscreenChange}
+                  onTranscoded={() => remoteStream.refetch()}
+                  remote={{ kind: missingFileStream.kind, onReconnect: () => remoteStream.refetch() }}
+                />
+              ) : checkingLocal ? (
+                <div className="flex h-full items-center justify-center bg-black text-sm text-white/40">
+                  {t("home.preparing")}
+                </div>
               ) : mediaSrcError ? (
                 <div className="flex h-full items-center justify-center bg-black p-4">
                   <ErrorNote

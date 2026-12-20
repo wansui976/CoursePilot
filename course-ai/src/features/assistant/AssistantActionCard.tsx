@@ -1,3 +1,4 @@
+import { ImportRepair } from "@/features/library/ImportRepair";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -1158,6 +1159,16 @@ function ProposalGroup({
           {t("assistantActions.executionError", { error })}
         </p>
       )}
+      {status === "failed" && error && !executionLocked && remaining.length > 0 &&
+        remaining.every(({ action }) => action.kind === "propose_import") && (
+          <ImportRepair
+            key={remaining.map(({ i }) => i).join(",")}
+            source={remaining.every(({ action }) => action.kind === "propose_import" && isBilibiliUrl(action.url))
+              ? "bilibili" : "remote"}
+            error={error}
+            retry={confirm}
+          />
+        )}
       {warning && (
         <p role="status" className="mt-1.5 text-[var(--status-warn)]">
           {warning}

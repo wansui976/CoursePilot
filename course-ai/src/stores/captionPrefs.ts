@@ -19,6 +19,7 @@ export const CAPTION_SIZE_SCALE: Record<CaptionSize, number> = {
 export const CAPTION_BACKGROUNDS = ["none", "translucent", "solid"] as const;
 export type CaptionBackground = (typeof CAPTION_BACKGROUNDS)[number];
 
+const POSITION_KEY = "course-ai-caption-position";
 const MODE_KEY = "course-ai-caption-mode";
 const LANG_KEY = "course-ai-translation-lang";
 const SIZE_KEY = "course-ai-caption-size";
@@ -37,6 +38,8 @@ function write(key: string, value: string) {
 
 interface CaptionPrefsState {
   /** 全局、持久：外语课一般整门课都要看双语。 */
+  below: boolean;
+  toggleBelow: () => void;
   mode: CaptionMode;
   lang: TranslationLang;
   /** 用户亲手选过翻译目标语言。没选过时按文稿语言自动定（见 useTranslationLang）。 */
@@ -52,6 +55,12 @@ interface CaptionPrefsState {
 }
 
 export const useCaptionPrefs = create<CaptionPrefsState>((set, get) => ({
+  below: read(POSITION_KEY, ["below", "overlay"], "below") === "below",
+  toggleBelow: () => {
+    const below = !get().below;
+    write(POSITION_KEY, below ? "below" : "overlay");
+    set({ below });
+  },
   mode: read(MODE_KEY, MODES, "original"),
   lang: read(LANG_KEY, TRANSLATION_LANGS, "zh"),
   langChosen: typeof window !== "undefined" && window.localStorage.getItem(LANG_KEY) !== null,

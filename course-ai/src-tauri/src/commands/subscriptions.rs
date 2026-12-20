@@ -91,6 +91,7 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
                 user_id: None,
                 // 处理由下面按订阅设置自己起，这里不让队列代劳。
                 auto_process: Some(false),
+                import_stages: None,
             },
             None,
         )

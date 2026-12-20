@@ -32,6 +32,7 @@ const { mockIpc, calls, pickBilibiliCookies } = vi.hoisted(() => {
       courses: { list: vi.fn(async () => [{ id: "c1", name: "机器学习导论" }]) },
       // 登录对话框里的扫码：默认二维码一直在生成中。
       tools: {
+        bilibiliLoginState: vi.fn(async () => false),
         bilibiliQrStart: vi.fn((): Promise<unknown> => new Promise(() => {})),
         bilibiliQrPoll: vi.fn(async (): Promise<string> => "waiting"),
       },
@@ -162,6 +163,18 @@ describe("ProcessingQueueView", () => {
     useDownloads.setState({ byId: { [failed.id]: failed }, order: [failed.id] });
     render(<ProcessingQueueView queue={fakeQueue()} onBack={vi.fn()} onOpenVideo={vi.fn()} />);
   }
+
+  it("AI 修复先查登录态，用户重新登录后只重试失败的 B 站任务", async () => {
+    showFailed({ url: "https://b23.tv/abc", error: "HTTP Error 412" });
+    expect(mockIpc.tools.bilibiliLoginState).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "AI 修复" }));
+    const login = await screen.findByRole("button", { name: "改用 cookies.txt" });
+    expect(mockIpc.tools.bilibiliLoginState).toHaveBeenCalledTimes(1);
+    expect(mockIpc.downloads.retry).not.toHaveBeenCalled();
+    fireEvent.click(login);
+    await waitFor(() => expect(mockIpc.downloads.retry).toHaveBeenCalledWith("d1"));
+    expect(mockIpc.downloads.retry).toHaveBeenCalledTimes(1);
+  });
 
   it("retries an ordinary failed download from the queue", async () => {
     showFailed({ error: "yt-dlp failed: network unreachable" });

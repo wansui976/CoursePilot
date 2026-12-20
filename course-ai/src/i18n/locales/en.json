@@ -1,4 +1,22 @@
 {
+  "importRepair": {
+    "ask": "Let AI try to fix it? At most the error category goes to your model.",
+    "start": "Fix with AI",
+    "skip": "Not now",
+    "working": "Checking and repairing…",
+    "retry": "Retry requested. Check the import progress.",
+    "refresh": "Refreshed link information and requested a retry.",
+    "repick": "Please select the original file and grant access.",
+    "login": "Complete verification in the sign-in screen.",
+    "storage": "Free up storage before retrying.",
+    "usage": " The app uses about {{mb}} MB.",
+    "network": "Check your network connection and proxy settings.",
+    "asr": "Check speech recognition settings first.",
+    "llm": "Check your model configuration and quota.",
+    "manual": "No safe automatic fix found. Review the error above before retrying.",
+    "settings": "Open settings",
+    "unavailable": "Wait for copying to finish or put missing files back in the import folder."
+  },
   "app": {
     "title": "CoursePilot · Learning workspace"
   },
@@ -94,6 +112,7 @@
       "slidesExtracted": "Extracted {{count}} slide pages",
       "interruptedByRestart": "Processing was interrupted when the app restarted. Retry this task.",
       "canceled": "Canceled",
+      "importSkipped": "Skipped for this import",
       "autoGenerateOff": "Skipped: automatic generation is off in Settings",
       "localAsrDevice": "Transcribing locally ({{model}}, {{language}}, {{device}})",
       "gpuDevice": "GPU: {{name}}",
@@ -204,6 +223,15 @@
     "scrubbing": "Adjusting playback position",
     "fastForwarding": "Fast-forwarding at {{rate}}x",
     "rewinding": "Rewinding",
+    "below": "Captions below video",
+    "aiEnglish": "AI Chinese to English",
+    "translateHint": "The assistant's model translates missing English captions; uses model quota.",
+    "translating": "Translating {{progress}}",
+    "chineseEnglish": {
+      "original": "Chinese",
+      "bilingual": "Both",
+      "translation": "English"
+    },
     "captionMode": {
       "original": "Original",
       "bilingual": "Bilingual",
@@ -433,7 +461,11 @@
       "failed": "Restore failed: {{error}}",
       "restarting": "Backup validated. Restarting CoursePilot to finish restoring…",
       "restartRequired": "Backup validated. Fully close and reopen CoursePilot to finish restoring.",
-      "ready": "Backup validated and scheduled for restore."
+      "ready": "Backup validated and scheduled for restore.",
+      "lastFailed": "The backup couldn't be restored last time CoursePilot opened, so you're still on your previous data: {{error}}. It will try again every time CoursePilot opens.",
+      "cancelPending": "Cancel this restore",
+      "pendingCanceled": "Restore canceled. Your current data hasn't changed, and you can pick another backup.",
+      "cancelFailed": "Couldn't cancel the restore: {{error}}"
     }
   },
   "slides": {
@@ -1301,7 +1333,7 @@
       "progressStyleRuler": "Ruler",
       "progressStylePlain": "Plain",
       "videoTone": "Video picture",
-      "videoToneHint": "In Chalkboard, when white slides and handouts glare, flip the picture's light and dark while keeping its colors. Auto: only when most of the frame is white, so camera shots stay as they are. Display only; screenshots keep the original picture.",
+      "videoToneHint": "In Chalkboard, when white slides and handouts glare, flip the picture's light and dark while keeping its colors. Auto: only when most of the frame is white, so camera shots stay as they are. Display only; screenshots keep the original picture. If you also use a third-party dark-mode tool, keep only one of the two: processing the same video twice causes heavy frame drops.",
       "videoToneOriginal": "Original",
       "videoToneAuto": "Auto",
       "videoToneDark": "Dark",
@@ -2133,6 +2165,7 @@
     "removeImage": "Remove image {{index}}",
     "imageLimit": "You can attach up to {{count}} images",
     "imageUnsupported": "This file isn't a recognizable image",
+    "imagePreparing": "The image is still being prepared. Send once it shows in the input box.",
     "imageOnlyQuestion": "Please take a look at this image",
     "modelLabel": "Model: {{model}}",
     "modelMenuLabel": "Choose model",
@@ -2354,6 +2387,8 @@
     "memoryContext": "About you · edit in Settings → LLM → Assistant memory"
   },
   "import": {
+    "chooseStages": "Choose processing steps",
+    "stagesHint": "Applies to this import only.",
     "title": "Import",
     "uploadLocal": "Upload local video / audio",
     "uploadHint": "Select mp4 / mov / mp3 / m4a… from your computer",
@@ -2558,7 +2593,7 @@
     "hint": "Watch on Bilibili, then come back to take timestamped notes. They sync with multi-device sync, and once the video is downloaded and processed you can merge them into that lecture's notes.",
     "menuHint": "Watch on Bilibili and save episode links and timestamped notes",
     "link": "Bilibili share text, video URL, or BV ID",
-    "linkHint": "b23.tv short links are not expanded automatically yet. Open the link in a browser and paste the resulting video page URL, or paste the BV ID.",
+    "linkHint": "b23.tv short links in share text are expanded automatically.",
     "name": "Video name (optional)",
     "saveVideo": "Save video link",
     "saved": "Saved videos",

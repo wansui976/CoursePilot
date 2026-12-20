@@ -921,12 +921,7 @@ export const scenes = [
       await useLectureVideo(page, out);
       await page.reload({ waitUntil: "networkidle" });
       await openVideo(page);
-      // 手机上画面矮，字幕会压住课件正文：拍之前按 C 关掉字幕。
-      if (kind !== "desktop") {
-        await page.locator(".ca-caption-line").first().waitFor();
-        await page.keyboard.press("c");
-        await page.locator(".ca-caption-line").first().waitFor({ state: "detached" });
-      }
+      // 字幕默认在画面下方（`captionPrefs` 的 below），不压课件正文，不用再关掉。
       await shot("workbench");
       // 复习卡翻面：答案下面的「原片」是出处那一刻的课件画面。
       const review = async () => {

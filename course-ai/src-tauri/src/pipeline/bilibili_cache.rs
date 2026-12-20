@@ -268,6 +268,43 @@ enum StreamKind {
     Audio,
 }
 
+/// 标准 DASH 的初始化段就写了音视频类型。只认头部里完整、单轨的 moov，
+/// 不在任意数据中搜 "vide"/"soun"；不确定时仍交给 ffmpeg。
+fn dash_stream_kind(head: &[u8]) -> Option<StreamKind> {
+    fn next_box<'a>(data: &mut &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+        let size = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+        // 长度为 0、扩展长度或头部被截断时回退，避免越界或在原地循环。
+        let body = data.get(8..size)?;
+        let kind = data.get(4..8)?;
+        *data = &data[size..];
+        Some((kind, body))
+    }
+
+    fn find<'a>(mut data: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+        loop {
+            let (kind, body) = next_box(&mut data)?;
+            if kind == name {
+                return Some(body);
+            }
+        }
+    }
+
+    let mut moov = find(head, b"moov")?;
+    let mut track = None;
+    while !moov.is_empty() {
+        let (kind, body) = next_box(&mut moov)?;
+        if kind == b"trak" && track.replace(body).is_some() {
+            return None;
+        }
+    }
+    let handler = find(find(track?, b"mdia")?, b"hdlr")?;
+    match handler.get(8..12)? {
+        b"vide" => Some(StreamKind::Video),
+        b"soun" => Some(StreamKind::Audio),
+        _ => None,
+    }
+}
+
 fn stream_kind(ffmpeg_stderr: &str) -> Option<StreamKind> {
     if crate::pipeline::media_kind::has_video_stream_in(ffmpeg_stderr) {
         Some(StreamKind::Video)
@@ -305,15 +342,20 @@ pub async fn remux(entry: &CacheEntry, root: &Path) -> AppResult<PathBuf> {
             continue;
         };
         let url = input_url(&file, offset);
-        let probe = crate::sidecar::command(&ffmpeg)
-            .args(["-hide_banner", "-i", &url])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .output()
-            .await
-            .map_err(|error| AppError::Pipeline(format!("ffmpeg spawn: {error}")))?;
-        let Some(kind) = stream_kind(&String::from_utf8_lossy(&probe.stderr)) else {
-            continue;
+        let kind = if let Some(kind) = dash_stream_kind(&head[offset..]) {
+            kind
+        } else {
+            let probe = crate::sidecar::command(&ffmpeg)
+                .args(["-hide_banner", "-i", &url])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .output()
+                .await
+                .map_err(|error| AppError::Pipeline(format!("ffmpeg spawn: {error}")))?;
+            let Some(kind) = stream_kind(&String::from_utf8_lossy(&probe.stderr)) else {
+                continue;
+            };
+            kind
         };
         let size = std::fs::metadata(&file).map(|meta| meta.len()).unwrap_or(0);
         let slot = &mut best[kind as usize];
@@ -473,6 +515,19 @@ mod tests {
     }
 
     #[test]
+    fn uncertain_or_truncated_dash_headers_require_ffmpeg() {
+        for head in [
+            b"".as_slice(),
+            b"vide",
+            b"0000moovvide",
+            b"\0\0\0\x08moov",
+            b"\0\0\0\x01moov",
+        ] {
+            assert_eq!(dash_stream_kind(head), None);
+        }
+    }
+
+    #[test]
     fn classifies_streams_from_ffmpeg_output() {
         let video =
             "  Stream #0:0[0x1](und): Video: hevc (Main) (hev1 / 0x31766568), yuv420p, 1920x1080\n";
@@ -545,6 +600,11 @@ mod tests {
             std::fs::write(cache.join(name), bytes).unwrap();
         }
         let before = std::fs::read(cache.join("555-1-30016.m4s")).unwrap();
+        assert_eq!(dash_stream_kind(&before[9..]), Some(StreamKind::Video));
+        assert_eq!(
+            dash_stream_kind(&std::fs::read(raw_audio).unwrap()),
+            Some(StreamKind::Audio)
+        );
 
         let entry = read_entry(&cache).unwrap();
         let out = remux(&entry, &work.path().join("data")).await.unwrap();

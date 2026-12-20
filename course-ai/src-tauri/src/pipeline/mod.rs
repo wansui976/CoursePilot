@@ -26,6 +26,7 @@ pub mod glossary;
 pub mod handout;
 pub mod hard_subtitle;
 pub mod highlights;
+pub mod import_stages;
 pub mod llama_asr;
 pub mod local_asr;
 pub mod manual_import;
@@ -1385,9 +1386,18 @@ async fn run_slides_stage(
         return;
     };
 
-    if !slides_auto_enabled(db).await {
+    let selected = import_stages::load(db, video_id).await;
+    let extract = match selected {
+        Some(stages) => stages.slides,
+        None => slides_auto_enabled(db).await,
+    };
+    if !extract {
         for job in [extract_job, ocr_job] {
-            let msg = "已在设置里关闭自动提取课件";
+            let msg = if selected.is_some() {
+                IMPORT_SKIP
+            } else {
+                "已在设置里关闭自动提取课件"
+            };
             let _ = jobs::cancel(db, &job.id, msg).await;
             emit_stage(
                 app,
@@ -1521,6 +1531,20 @@ async fn run_slides_stage(
             }
         }
     };
+
+    if selected.is_some_and(|stages| !stages.slides_ocr) {
+        let _ = jobs::cancel(db, &ocr_job.id, IMPORT_SKIP).await;
+        emit_stage(
+            app,
+            video_id,
+            &ocr_job.id,
+            "slides_ocr",
+            "canceled",
+            0.0,
+            Some(IMPORT_SKIP),
+        );
+        return;
+    }
 
     // 没有课件页的视频（纯讲授、口播）不必白跑一遍 OCR。
     if pages == 0 {
@@ -1889,6 +1913,7 @@ fn remember_failed_profile(
 /// 再撞上同一个 402——用户等来的是五条一模一样的报错，和五轮白花的时间。
 /// 导入后自动生成哪些 AI 产物（设置项，JSON：`{"quiz":false,"mindmap":false}`）。
 /// 只记关掉的；没写的、读不出来的都算开——老用户升级后行为不变。
+const IMPORT_SKIP: &str = "已按导入选择跳过";
 const AUTO_AI_TASKS_KEY: &str = "auto_ai_tasks";
 const AUTO_AI_OFF_MESSAGE: &str = "已跳过：设置里关掉了自动生成，需要时可在面板里手动生成";
 
@@ -1918,6 +1943,7 @@ async fn run_ai_followups(
     let mut halted_profiles = HashSet::new();
     let mut halted_dependency_profile = None;
     let disabled_stages = auto_ai_disabled_stages(db).await;
+    let selected = import_stages::load(db, video_id).await;
     for (stage, task) in [
         ("chapters", AiTask::Chapters),
         ("summary", AiTask::Summary),
@@ -1935,8 +1961,14 @@ async fn run_ai_followups(
         }
         // 用户在设置里关掉了这个产物：不发请求、不花钱。按「跳过」收尾（和没配模型、超预算一样），
         // 视频照常算处理完；以后打开开关再处理，或在面板里点生成都还能补上。
-        if disabled_stages.contains(stage) {
-            let _ = jobs::cancel(db, &job.id, AUTO_AI_OFF_MESSAGE).await;
+        let override_on = selected.filter(|_| stage == "chapters").map(|s| s.chapters);
+        if !override_on.unwrap_or_else(|| !disabled_stages.contains(stage)) {
+            let message = if override_on.is_some() {
+                IMPORT_SKIP
+            } else {
+                AUTO_AI_OFF_MESSAGE
+            };
+            let _ = jobs::cancel(db, &job.id, message).await;
             emit_stage(
                 app,
                 video_id,
@@ -1944,7 +1976,7 @@ async fn run_ai_followups(
                 stage,
                 "canceled",
                 0.0,
-                Some(AUTO_AI_OFF_MESSAGE),
+                Some(message),
             );
             continue;
         }
@@ -2515,6 +2547,21 @@ pub fn is_processing(app: &AppHandle, video_id: &str) -> bool {
         .contains_key(video_id)
 }
 
+/// 等课件支线跑完。支线没起过、已经跑完、或者被「停止」摘走了句柄，都立刻返回。
+async fn wait_for_slides_branch(slides_abort: &SlidesAbort) {
+    loop {
+        let running = slides_abort
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|handle| !handle.is_finished());
+        if !running {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+}
+
 /// 停掉某视频正在跑的处理。**必须在有限时间内返回**：调用方（取消、删除、重新处理）
 /// 都拿着全局的 transition 锁，原来这里无限期地等课件支线收口——某一页 OCR 卡住时
 /// 支线永远不收口，锁永远不放，之后的取消、删除全部挂住，只能重启应用。
@@ -2669,6 +2716,7 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
     let (slides_done_tx, slides_done_rx) = tokio::sync::oneshot::channel::<()>();
     let slides_abort: SlidesAbort = Default::default();
     let task_slides_abort = slides_abort.clone();
+    let branch_slides_abort = slides_abort.clone();
     let handle = tauri::async_runtime::spawn(async move {
         let _ = start_rx.await;
         // 这次处理里的大模型调用（纠错、章节、摘要…）都记到这个视频上（设置里的「用量与花费」）。
@@ -2702,6 +2750,10 @@ pub async fn cmd_process_video(app: AppHandle, video_id: String) -> AppResult<()
                 }
             }
         }
+        // 主流程提前失败（比如还没装本地识别模型）时，课件支线还在跑——这是有意的，
+        // 课件不靠语音识别。但这次处理得等它也收口才算结束：不然这里一摘掉登记，
+        // 「取消」就找不到它、停不下来，「重试」又会再起一条课件支线，同一个视频解码两遍。
+        wait_for_slides_branch(&branch_slides_abort).await;
         task_app
             .state::<ProcessingTasks>()
             .remove_if_current(&task_video, &task_run_id);
@@ -2875,6 +2927,31 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(processed, "failed");
+    }
+
+    #[tokio::test]
+    async fn waiting_for_the_slides_branch_lasts_until_it_finishes() {
+        let slides_abort: SlidesAbort = Default::default();
+        // 支线没起过：立刻返回。
+        wait_for_slides_branch(&slides_abort).await;
+
+        let (finish_tx, finish_rx) = tokio::sync::oneshot::channel::<()>();
+        let branch = tokio::spawn(async move {
+            let _ = finish_rx.await;
+        });
+        *slides_abort.lock().unwrap() = Some(branch.abort_handle());
+        let waiter = tokio::spawn({
+            let slides_abort = slides_abort.clone();
+            async move { wait_for_slides_branch(&slides_abort).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert!(!waiter.is_finished(), "支线还在跑，不能先收口");
+
+        let _ = finish_tx.send(());
+        tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
+            .await
+            .expect("支线跑完后应当很快收口")
+            .unwrap();
     }
 
     #[tokio::test]

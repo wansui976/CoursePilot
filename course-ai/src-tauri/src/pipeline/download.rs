@@ -7,7 +7,10 @@ use crate::error::{AppError, AppResult};
 use crate::sidecar::{resolve, FFMPEG, YTDLP};
 use reqwest::Url;
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
 const BROWSER_USER_AGENT: &str =
@@ -52,6 +55,14 @@ pub fn build_ytdlp_args(
     // 顺手把解析结果存下来：下字幕时直接读它，不再请求一遍页面（YouTube 解析一次要
     // 十几二十秒，也少一次被限流的机会）。
     args.push("--write-info-json".to_string());
+    // 仅在站点提供真正的分片流时并发拉取；普通 HTTP 直链沿用续传。
+    if is_bilibili_url(url) {
+        args.extend([
+            "--concurrent-fragments".into(),
+            "3".into(),
+            "--abort-on-unavailable-fragments".into(),
+        ]);
+    }
     push_site_args(&mut args, url, cookies);
     args
 }
@@ -230,6 +241,70 @@ pub(crate) fn is_bilibili_url(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+// 确认清晰度时 yt-dlp 已经解析过完整的 DASH 地址和字幕。短时间内把原始
+// -J 输出交给下载进程，让它按用户最后选的画质重新选流，省掉再访问一遍页面。
+// 签名地址只在内存中短暂复用一次，不写入任务、日志或额外的缓存文件。
+const PROBE_TTL: Duration = Duration::from_secs(5 * 60);
+const MAX_PROBES: usize = 24;
+const MAX_PROBE_BYTES: usize = 512 * 1024;
+
+struct CachedProbe {
+    key: [u8; 32],
+    at: Instant,
+    json: Vec<u8>,
+}
+
+static PROBES: Mutex<VecDeque<CachedProbe>> = Mutex::new(VecDeque::new());
+
+async fn probe_key(url: &str, cookies: Option<&str>) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    if !is_bilibili_url(url) {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    hash.update(url.as_bytes());
+    // 换账号时 cookies 文件路径可能不变。读取失败就走正常解析。
+    if let Some(path) = cookies.filter(|path| !path.trim().is_empty()) {
+        let meta = tokio::fs::metadata(path).await.ok()?;
+        if !meta.is_file() || meta.len() > 1024 * 1024 {
+            return None;
+        }
+        hash.update([0]);
+        hash.update(tokio::fs::read(path).await.ok()?);
+    }
+    Some(hash.finalize().into())
+}
+
+fn cache_probe(key: [u8; 32], json: Vec<u8>, info: &serde_json::Value) {
+    if json.len() > MAX_PROBE_BYTES
+        || info["extractor_key"] != "BiliBili"
+        || info["_type"] != "video"
+        || info["is_live"] == true
+        || !info["formats"]
+            .as_array()
+            .is_some_and(|formats| !formats.is_empty())
+    {
+        return;
+    }
+    let mut cache = PROBES.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|entry| entry.at.elapsed() < PROBE_TTL && entry.key != key);
+    if cache.len() >= MAX_PROBES {
+        cache.pop_front();
+    }
+    cache.push_back(CachedProbe {
+        key,
+        at: Instant::now(),
+        json,
+    });
+}
+
+fn take_probe(key: [u8; 32]) -> Option<Vec<u8>> {
+    let mut cache = PROBES.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|entry| entry.at.elapsed() < PROBE_TTL);
+    let index = cache.iter().position(|entry| entry.key == key)?;
+    Some(cache.remove(index)?.json)
+}
+
 /// 下载结果：mp4 路径 + （若请求了字幕且落地）SRT 路径。
 pub struct DownloadResult {
     pub video: PathBuf,
@@ -292,10 +367,22 @@ pub async fn download(
     // 就能下完。所以断流时自动降一档重下，而不是直接失败。
     let mut height = max_height;
     let mut fallbacks = 0;
+    let mut cached = probe_key(url, cookies).await.and_then(take_probe);
     loop {
-        let args = build_ytdlp_args(url, &template.to_string_lossy(), cookies, height);
-        let stderr = match run_ytdlp(&ytdlp, &args, on_event).await {
+        let mut args = build_ytdlp_args(url, &template.to_string_lossy(), cookies, height);
+        let info = cached.take();
+        if info.is_some() {
+            // build_ytdlp_args 的最后一项是链接。保留 Referer、代理和限速逻辑。
+            args.pop();
+            args.extend(["--load-info-json".into(), "-".into()]);
+        }
+        let from_probe = info.is_some();
+        let stderr = match run_ytdlp(&ytdlp, &args, info, on_event).await {
             Ok(None) => break,
+            Ok(Some(ref stderr)) if from_probe && !is_rate_limited(stderr) => {
+                // 签名已过期或下载器不兼容：先按原画质重新解析一次。
+                continue;
+            }
             Ok(Some(stderr)) => stderr,
             Err(error) => {
                 let _ = std::fs::remove_dir_all(staging);
@@ -450,6 +537,7 @@ pub enum DownloadEvent {
 async fn run_ytdlp(
     ytdlp: &Path,
     args: &[String],
+    info: Option<Vec<u8>>,
     on_event: &(dyn Fn(DownloadEvent) + Send + Sync),
 ) -> AppResult<Option<String>> {
     use std::process::Stdio;
@@ -476,12 +564,24 @@ async fn run_ytdlp(
             "--no-quiet",
         ])
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(if info.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| AppError::Pipeline(format!("yt-dlp spawn: {e}")))?;
+    if let Some(json) = info {
+        use tokio::io::AsyncWriteExt;
+        let mut stdin = child.stdin.take().expect("stdin is piped");
+        // 读写并行，子进程提前退出时由退出码触发按链接重试。
+        tokio::spawn(async move {
+            let _ = stdin.write_all(&json).await;
+        });
+    }
     // stderr 另起任务读完，免得管道写满把 yt-dlp 卡住。
     let mut stderr = child.stderr.take().expect("stderr is piped");
     let stderr_task = tokio::spawn(async move {
@@ -882,6 +982,10 @@ fn is_translated_caption(entries: &serde_json::Value) -> bool {
 /// 解析 `yt-dlp -J` 输出：标题、字幕轨（subtitles + automatic_captions）、清晰度（formats.height）。
 pub fn parse_probe_json(json: &str) -> AppResult<ProbeResult> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(AppError::Json)?;
+    Ok(probe_result(&v))
+}
+
+fn probe_result(v: &serde_json::Value) -> ProbeResult {
     let title = v
         .get("title")
         .and_then(|t| t.as_str())
@@ -908,11 +1012,11 @@ pub fn parse_probe_json(json: &str) -> AppResult<ProbeResult> {
     qualities.dedup();
     qualities.reverse();
 
-    Ok(ProbeResult {
+    ProbeResult {
         title,
         tracks,
         qualities,
-    })
+    }
 }
 
 /// 播放列表/合集里的一集：可导入的 URL + 标题 + 可选时长。
@@ -1061,6 +1165,7 @@ pub async fn probe(url: &str, cookies: Option<&str>) -> AppResult<ProbeResult> {
     cmd.args(crate::net_proxy::ytdlp_args(url));
     cmd.arg(url);
     crate::pipeline::request_pacing::pace_url(url).await;
+    let key = probe_key(url, cookies).await;
     let output = cmd
         .output()
         .await
@@ -1071,7 +1176,12 @@ pub async fn probe(url: &str, cookies: Option<&str>) -> AppResult<ProbeResult> {
             String::from_utf8_lossy(&output.stderr)
         )));
     }
-    parse_probe_json(&String::from_utf8_lossy(&output.stdout))
+    let info: serde_json::Value = serde_json::from_str(&String::from_utf8_lossy(&output.stdout))?;
+    let result = probe_result(&info);
+    if let Some(key) = key {
+        cache_probe(key, output.stdout, &info);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -1431,6 +1541,36 @@ mod tests {
         assert!(!args.contains(&"--cookies".to_string()));
     }
 
+    #[tokio::test]
+    async fn bili_probe_reuse_is_single_use_and_scoped_to_url_and_cookie_contents() {
+        let url = "https://www.bilibili.com/video/BV1test?p=2";
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("cookies.txt");
+        let cookies = file.to_str();
+        std::fs::write(&file, b"login1").unwrap();
+        let key = probe_key(url, cookies).await.unwrap();
+        let info = serde_json::json!({"extractor_key":"BiliBili","_type":"video","formats":[{"height":720}]});
+        cache_probe(key, vec![1], &info);
+        assert_ne!(
+            probe_key("https://www.bilibili.com/video/BV1test?p=1", cookies).await,
+            Some(key)
+        );
+        std::fs::write(&file, b"login2").unwrap();
+        assert_ne!(probe_key(url, cookies).await, Some(key));
+        assert_eq!(probe_key("https://example.com/", None).await, None);
+        assert_eq!(take_probe(key), Some(vec![1]));
+        assert_eq!(take_probe(key), None);
+        cache_probe(key, vec![2], &info);
+        PROBES
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|e| e.key == key)
+            .unwrap()
+            .at -= PROBE_TTL;
+        assert_eq!(take_probe(key), None);
+    }
+
     #[test]
     fn ytdlp_args_add_bilibili_headers() {
         let args = build_ytdlp_args(
@@ -1439,6 +1579,9 @@ mod tests {
             None,
             None,
         );
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--concurrent-fragments", "3"]));
         let ua_pos = args.iter().position(|a| a == "--user-agent").unwrap();
         assert!(args[ua_pos + 1].contains("Mozilla/5.0"));
         let referer_pos = args.iter().position(|a| a == "--referer").unwrap();

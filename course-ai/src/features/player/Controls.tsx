@@ -415,6 +415,8 @@ export function Controls({
   danmakuAvailable,
   danmakuOn,
   translationAvailable = false,
+  chineseEnglish,
+  english,
   chapters = NO_CHAPTERS,
   hasSentences = false,
   loop = null,
@@ -462,6 +464,8 @@ export function Controls({
   danmakuOn: boolean;
   /** 有当前语言的译文才在设置里出「原文 / 双语 / 译文」。 */
   translationAvailable?: boolean;
+  chineseEnglish?: boolean;
+  english?: ReturnType<typeof import("./useCaptionTranslation").useCaptionTranslation>;
   /** 章节：时间后面跟着显示当前所在章节名（YouTube 式）。 */
   chapters?: Chapter[];
   /** 有文稿才能「复读这句」。 */
@@ -493,6 +497,7 @@ export function Controls({
   // 只让这个小组件订阅进度（每秒约 4 次重渲染），不波及整个播放器。
   const currentMs = usePlayer((s) => s.currentMs);
   const durationMs = usePlayer((s) => s.durationMs);
+  const below = useCaptionPrefs((s) => s.below);
   const captionMode = useCaptionPrefs((s) => s.mode);
   const captionSize = useCaptionPrefs((s) => s.size);
   const captionBackground = useCaptionPrefs((s) => s.background);
@@ -785,12 +790,39 @@ export function Controls({
 
       <div role="separator" className="mx-3 my-1.5 h-px bg-white/10" />
       <SectionLabel>{t("videoPlayer.settingsCaptions")}</SectionLabel>
+      <button type="button" role="menuitemcheckbox" aria-checked={below} tabIndex={-1}
+        className={menuItemClass} onClick={useCaptionPrefs.getState().toggleBelow}>
+        {t("videoPlayer.below")}
+        <SwitchMark on={below} />
+      </button>
+      {english && (
+        <>
+          {/* 说明（用助手的模型、会用额度）收进悬停提示，和「智能倍速」「去黑边」一样；
+              行里只在翻译时写进度，失败时下一行写原因。 */}
+          <button type="button" role="menuitemcheckbox" aria-checked={english.enabled} tabIndex={-1}
+            title={t("videoPlayer.translateHint")}
+            className={menuItemClass} onClick={english.toggle}>
+            {t("videoPlayer.aiEnglish")}
+            {english.running && (
+              <span role="status" className="text-xs font-normal tabular-nums text-white/55">
+                {t("videoPlayer.translating", { progress: english.progress ?? "" }).trim()}
+              </span>
+            )}
+            <SwitchMark on={english.enabled} />
+          </button>
+          {english.error && (
+            <p role="alert" className="px-3 pb-1 text-xs leading-relaxed text-[var(--stage-err)]">
+              {english.error}
+            </p>
+          )}
+        </>
+      )}
       {translationAvailable && (
         <ChoiceRow
           label={t("videoPlayer.captionContent")}
           options={CAPTION_MODES}
           value={captionMode}
-          optionLabel={(mode) => t(`videoPlayer.captionMode.${mode}`)}
+          optionLabel={(mode) => t(`videoPlayer.${chineseEnglish ? "chineseEnglish" : "captionMode"}.${mode}`)}
           onChange={setCaptionMode}
         />
       )}
