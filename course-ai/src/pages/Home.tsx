@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { useAndroidLauncher } from "@/app/useAndroidLauncher";
 import { useQuery } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { useTranslation } from "react-i18next";
@@ -32,7 +34,7 @@ import {
   writeLastVideoId,
 } from "@/lib/playback";
 import { useStudyReminder } from "@/lib/useStudyReminder";
-import { isTablet } from "@/lib/platform";
+import { isAndroid, isTablet } from "@/lib/platform";
 import { usePlayer } from "@/stores/player";
 import { selectDownloadCount, useDownloads } from "@/stores/downloads";
 import { AssistantPanelAtPlayback } from "@/features/assistant/AssistantPanelAtPlayback";
@@ -92,6 +94,7 @@ function readSidebarCollapsed(): SidebarCollapsed {
 }
 
 
+const SharedLesson = lazy(() => import("@/features/library/SharedLesson"));
 export function Home() {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
@@ -188,6 +191,8 @@ export function Home() {
     },
     [dismissVisibleTransient, runAfterSettingsExit, selectedVideoId],
   );
+  const [shared, setShared] = useState("");
+  useAndroidLauncher((route) => runAfterWorkspaceTransient(() => go(route)), setShared);
   const widthBucket = useContainerWidth(appRef);
   // 外壳横屏时有让开挖孔的左右内边距：选外壳看整宽（bucket），工作台排版看扣掉内边距的宽度。
   const appPixelWidth = useContainerPixelWidth(appRef, { contentBox: true });
@@ -781,6 +786,7 @@ export function Home() {
       ref={appRef}
       data-theme={theme}
       data-bucket={bucket}
+      data-android={isAndroid() ? "" : undefined}
       data-device={tabletWide ? "tablet" : "phone-or-desktop"}
       data-shell={isPhoneDevice ? "stacked" : "sidebar"}
       data-view={isWorkbenchView || (!isPhoneDevice && inVideoSession) ? "workbench" : "library"}
@@ -955,6 +961,7 @@ export function Home() {
         navigate={(patch) => runAfterSettingsExit(() => go(patch))}
       />
     </div>
+    {shared && <Suspense fallback={null}><SharedLesson key={shared} text={shared} courses={courses} close={() => setShared("")} /></Suspense>}
     </ShellContext.Provider>
   );
 }

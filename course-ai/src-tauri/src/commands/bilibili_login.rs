@@ -29,8 +29,10 @@ pub fn cookie_file_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 }
 
 /// 先写临时文件再改名，半截文件不会被 yt-dlp 读到；Unix 上只给本人读写。
-fn write_private_file(dest: &Path, content: &str) -> std::io::Result<()> {
+pub(crate) fn write_private_file(dest: &Path, content: &str) -> std::io::Result<()> {
     use std::io::Write;
+    #[cfg(target_os = "android")]
+    let content = format!("CPB1:{}", crate::mobile_files::bili_vault(content, false)?);
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -110,6 +112,25 @@ pub async fn cmd_bilibili_qr_poll(
     }
 }
 
+pub(crate) fn read_session(path: &Path) -> std::io::Result<String> {
+    let data = std::fs::read_to_string(path)?;
+    #[cfg(target_os = "android")]
+    if let Some(cipher) = data.strip_prefix("CPB1:") {
+        return crate::mobile_files::bili_vault(cipher, true);
+    }
+    Ok(data)
+}
+
+#[tauri::command]
+pub async fn cmd_bili_logout(app: tauri::AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let path = cookie_file_path(&app)?;
+    match tokio::fs::remove_file(path).await {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+        _ => {}
+    }
+    set_setting(&state.db, COOKIES_SETTING, "").await
+}
+
 /// cookies 文件可用：存在、非空，且其中的 SESSDATA 没过期（没有过期时间的不下结论）。
 pub fn cookie_file_usable(path: &Path, now: i64) -> bool {
     let Ok(meta) = std::fs::metadata(path) else {
@@ -118,10 +139,10 @@ pub fn cookie_file_usable(path: &Path, now: i64) -> bool {
     if !meta.is_file() || meta.len() == 0 {
         return false;
     }
-    match std::fs::read(path) {
-        Ok(bytes) => !session::login_cookie_expired(&String::from_utf8_lossy(&bytes), now),
+    match read_session(path) {
+        Ok(text) => !session::login_cookie_expired(&text, now),
         // 读不了（权限等）的不在这里拦，交给后面的请求报具体错误。
-        Err(_) => true,
+        Err(_) => !cfg!(target_os = "android"),
     }
 }
 

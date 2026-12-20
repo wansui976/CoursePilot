@@ -1,0 +1,40 @@
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Modal } from "@/ui/dialog";
+import { Button } from "@/ui/button";
+import { ipc } from "@/lib/ipc";
+import { qk } from "@/lib/queryKeys";
+import { pickDirectoryPath } from "@/lib/mobileFiles";
+import { bilibiliShare } from "@/lib/sourceUrl";
+import { BilibiliOnlineDialog } from "./BilibiliOnlineDialog";
+
+export default function SharedLesson({ text, courses, close }: {
+  text: string; courses: { id: string; name: string }[]; close: () => void;
+}) {
+  const [id, select] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ref = useRef<HTMLButtonElement>(null);
+  const client = useQueryClient();
+  async function create() {
+    setBusy(true);
+    try {
+      const name = "B站学习 " + (courses.length + 1);
+      const dir = await pickDirectoryPath(["courses", name]);
+      if (!dir) return;
+      const course = await ipc.courses.create(name, dir);
+      await client.invalidateQueries({ queryKey: qk.courses() });
+      select(course.id);
+    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  }
+  if (id) return <BilibiliOnlineDialog courseId={id} initialLink={text} onClose={close} returnFocusRef={ref} />;
+  const valid = bilibiliShare(text) || /https?:\/\/b23\.tv\/[a-z0-9]+/i.test(text);
+  return <Modal open locked={busy} title="B 站分享 · 选择课程" onOpenChange={(open) => { if (!open) close(); }}>
+    {!valid ? <p>请分享 B 站视频链接或 BV 号。</p> : <div className="grid gap-2">
+      <p className="line-clamp-3 break-all">{text}</p>
+      {courses.map((c) => <Button key={c.id} disabled={busy} onClick={() => select(c.id)}>{c.name}</Button>)}
+      <Button disabled={busy} onClick={() => void create()}>新建课程</Button>
+      {error && <p role="alert">{error}</p>}
+    </div>}
+  </Modal>;
+}

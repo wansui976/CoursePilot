@@ -1,3 +1,7 @@
+import { BiliAccount } from "@/features/library/BiliAccount";
+import { OnlineAI } from "@/features/library/OnlineAI";
+import { isAndroid } from "@/lib/platform";
+import { engineKey, readEngine } from "@/features/player/androidEngine";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui/switch";
@@ -33,6 +37,7 @@ export function StudySection() {
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
   const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
+  const [engine, setEngine] = useState(() => isAndroid() ? readEngine() : "web");
   const backgroundPlaybackOn = useBackgroundPlaybackEnabled();
   const [style, setStyle] = useState<QuizStyle>("recall");
   const [prompt, setPrompt] = useState("");
@@ -92,6 +97,13 @@ export function StudySection() {
           />
         </Row>
       </Group>
+      {isAndroid() && <OnlineAI />}
+      {isAndroid() && <BiliAccount />}
+      {isAndroid() && <label className="block p-3 text-sm">
+        <input type="checkbox" defaultChecked={localStorage.getItem("bili.copyOnline") === "1"}
+          onChange={e => localStorage.setItem("bili.copyOnline", e.target.checked ? "1" : "0")} />
+        打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件
+      </label>}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row
@@ -110,6 +122,17 @@ export function StudySection() {
             }}
           />
         </Row>
+        {isAndroid() && (
+          <Row label="Android 播放内核" htmlFor="android-engine"
+            hint="原生播放器全屏打开，返回后同步进度。学习字幕、弹幕请用网页。纯听课时自动允许后台播放。B 站在线页面始终使用网页。">
+            <Select id="android-engine" value={engine}
+              onChange={(event) => { setEngine(event.target.value); localStorage.setItem(engineKey, event.target.value); }}>
+              <option value="web">网页（默认）</option>
+              <option value="auto">自动（B 站用网页）</option>
+              <option value="force">强制 ExoPlayer（含 B 站媒体）</option>
+            </Select>
+          </Row>
+        )}
         {backgroundPlaybackSupported() && (
           <Row
             label={t("settings.playback.background")}

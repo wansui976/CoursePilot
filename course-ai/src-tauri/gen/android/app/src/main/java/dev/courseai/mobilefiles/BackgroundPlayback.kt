@@ -46,11 +46,25 @@ object BackgroundPlayback {
   private var appContext: Context? = null
 
   /** 通知栏 / 锁屏 / 耳机按键的「播放」「暂停」交给前端（插件转成事件）。 */
+  private var nativeAction: ((String) -> Unit)? = null
+
+  fun setNativeController(controller: ((String) -> Unit)?) {
+    nativeAction = controller
+    state = null
+    apply()
+  }
+
+  fun updateNative(next: State?) {
+    if (nativeAction == null) return
+    state = next
+    apply()
+  }
+
   var onAction: ((String) -> Unit)? = null
 
   /** 正在撑着 WebView 不被隐藏（服务开着）。 */
   val keepAwake: Boolean
-    get() = serviceRunning
+    get() = serviceRunning && nativeAction == null
 
   /** wry 用 `setContentView(webView)` 挂上 WebView：在它外面包一层。 */
   fun wrap(activity: Activity, view: WebView): View {
@@ -91,6 +105,7 @@ object BackgroundPlayback {
   /** 前端报的状态：null 是没开后台播放，或者没有在放的视频。 */
   fun update(activity: Activity, next: State?) {
     appContext = activity.applicationContext
+    if (nativeAction != null) return
     state = next
     apply()
   }
@@ -109,7 +124,7 @@ object BackgroundPlayback {
 
   internal fun dispatchAction(action: String) {
     try {
-      onAction?.invoke(action)
+      (nativeAction ?: onAction)?.invoke(action)
     } catch (error: Exception) {
       Log.w(TAG, "dispatch $action failed", error)
     }

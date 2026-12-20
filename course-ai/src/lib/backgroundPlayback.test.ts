@@ -53,6 +53,15 @@ describe("background playback bridge", () => {
     vi.useRealTimers();
   });
 
+  it("enables playback only for the current listening session", () => {
+    const id = Symbol("audio");
+    reportPlayback(id, { title: "A", playing: true, listen: true }, control());
+    expect(sent().pop()).toEqual({ active: true, playing: true, title: "A" });
+    expect(loadBackgroundPlayback()).toBe(false);
+    reportPlayback(id, { title: "A", playing: true, listen: false }, control());
+    expect(sent().pop()).toEqual({ active: false, playing: false, title: "" });
+  });
+
   it("is off by default and only offered on phones", () => {
     expect(loadBackgroundPlayback()).toBe(false);
     expect(backgroundPlaybackSupported()).toBe(true);

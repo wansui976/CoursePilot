@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+    android:background="@drawable/study_widget_bg" android:orientation="vertical">
+    <TextView android:id="@+id/widget_due" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+        android:textColor="#9EE6CD" android:textStyle="bold" android:textSize="14sp"
+        android:maxLines="1" android:ellipsize="end" android:text="CoursePilot · 学习面板" />
+    <TextView android:id="@+id/widget_resume" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+        android:textColor="#FFFFFF" android:textSize="16sp" android:maxLines="1"
+        android:ellipsize="end" android:text="继续学习" />
+    <TextView android:id="@+id/widget_exam" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+        android:textColor="#D6EBE4" android:textSize="13sp" android:maxLines="1"
+        android:ellipsize="end" android:text="打开应用同步学习进度" />
+</LinearLayout>

@@ -19,6 +19,7 @@ export function useBackgroundPlayback(
   ref: RefObject<HTMLMediaElement | null>,
   title: string,
   playing: boolean,
+  listen = false,
 ): void {
   const idRef = useRef<symbol | null>(null);
   if (idRef.current === null) idRef.current = Symbol("player");
@@ -26,12 +27,12 @@ export function useBackgroundPlayback(
   useEffect(() => {
     reportPlayback(
       id,
-      { title, playing },
+      { title, playing, listen },
       {
         play: () => void ref.current?.play().catch(() => undefined),
         pause: () => ref.current?.pause(),
       },
     );
-  }, [id, ref, title, playing]);
+  }, [id, ref, title, playing, listen]);
   useEffect(() => () => releasePlayback(id), [id]);
 }

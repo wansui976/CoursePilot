@@ -754,7 +754,16 @@ pub async fn cmd_set_bilibili_cookies(
     if let Some(dest_dir) = dest.parent() {
         tokio::fs::create_dir_all(dest_dir).await?;
     }
+    #[cfg(not(target_os = "android"))]
     tokio::fs::copy(&file_path, &dest).await?;
+    #[cfg(target_os = "android")]
+    {
+        let content = tokio::fs::read_to_string(&file_path).await?;
+        let target = dest.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::commands::bilibili_login::write_private_file(&target, &content)
+        }).await.map_err(|e| AppError::Other(e.to_string()))??;
+    }
     crate::commands::settings::set_setting(&state.db, "bilibili_cookies", &dest.to_string_lossy())
         .await
 }

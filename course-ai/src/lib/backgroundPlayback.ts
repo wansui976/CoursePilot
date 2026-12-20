@@ -61,6 +61,7 @@ export interface PlaybackController {
 }
 
 interface Reported {
+  listen?: boolean;
   title: string;
   playing: boolean;
 }
@@ -106,7 +107,7 @@ function resend(): void {
     releaseTimer = null;
   }
   if (!isAndroid()) return;
-  const active = enabled() && ownerState !== null;
+  const active = ownerState !== null && (enabled() || ownerState.listen === true);
   const payload = {
     active,
     playing: active && ownerState!.playing,
