@@ -70,4 +70,30 @@ describe("CourseDeck", () => {
     fireEvent.click(screen.getByRole("button", { name: /继续学习/ }));
     expect(onContinue).toHaveBeenCalledWith("c0", "v1");
   });
+
+  it("opens the front course with Enter or Space", () => {
+    const onOpenCourse = vi.fn();
+    render(<CourseDeck items={items} front={1} onFrontChange={vi.fn()} onOpenCourse={onOpenCourse} onContinue={vi.fn()} />);
+    const stack = screen.getByRole("listbox");
+    fireEvent.keyDown(stack, { key: "Enter" });
+    expect(onOpenCourse).toHaveBeenLastCalledWith("c1");
+    fireEvent.keyDown(stack, { key: " " });
+    expect(onOpenCourse).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not call a course finished while its lecture list is still loading", () => {
+    const loading: DeckCourse[] = [{ course: course("c0", "线性代数"), videos: [], watched: 0, next: null }];
+    render(<CourseDeck items={loading} front={0} onFrontChange={vi.fn()} onOpenCourse={vi.fn()} onContinue={vi.fn()} />);
+    expect(screen.queryByText("已看完")).not.toBeInTheDocument();
+    expect(screen.queryByText(/已看 0 \/ 0 讲/)).not.toBeInTheDocument();
+  });
+
+  it("says an empty course has no videos yet instead of finished", () => {
+    const empty: DeckCourse[] = [
+      { course: { ...course("c0", "线性代数"), video_count: 0 }, videos: [], watched: 0, next: null },
+    ];
+    render(<CourseDeck items={empty} front={0} onFrontChange={vi.fn()} onOpenCourse={vi.fn()} onContinue={vi.fn()} />);
+    expect(screen.getByText("还没有视频")).toBeInTheDocument();
+    expect(screen.queryByText("已看完")).not.toBeInTheDocument();
+  });
 });
