@@ -9,7 +9,7 @@ import type { Course, VideoListItem } from "@/lib/types";
 import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { Kbd, Mark } from "@/ui/marks";
+import { Mark } from "@/ui/marks";
 import { MistakeDeck } from "@/features/study/MistakeDeck";
 import { CourseDeck } from "./CourseDeck";
 import { CourseShelf } from "./CourseShelf";
@@ -292,7 +292,7 @@ export function DeskHome({
                   {dueCount > 0 ? (
                     <>
                       <BookOpen className="h-3.5 w-3.5" />
-                      {t("desk.reviewStart")} <Kbd>R</Kbd>
+                      {t("desk.reviewStart")}
                     </>
                   ) : (
                     t("desk.reviewNone")
