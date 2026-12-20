@@ -26,6 +26,11 @@ const { mockDialog, mockFiles } = vi.hoisted(() => ({
   mockFiles: { mobile: false, shareFile: vi.fn() },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => mockDialog);
+// 安卓上行尾「⋯」也常显：用 mockFiles.mobile 一起控制。
+vi.mock("@/lib/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  isAndroid: () => mockFiles.mobile,
+}));
 vi.mock("@/lib/mobileFiles", () => ({
   isIOS: () => false,
   isMobile: () => mockFiles.mobile,
@@ -146,7 +151,7 @@ describe("CourseList", () => {
     expect(actionButtons[0].className).toContain("opacity-0");
   });
 
-  it("keeps the row action button visible on touch devices without hover (Android too)", async () => {
+  it("keeps the row action button visible on Android too, not only iOS", async () => {
     mockFiles.mobile = true;
     renderList({ selectedCourseId: "c1" });
     const actionButtons = await screen.findAllByRole("button", { name: "课程操作" });
