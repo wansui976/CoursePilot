@@ -146,6 +146,14 @@ describe("CourseList", () => {
     expect(actionButtons[0].className).toContain("opacity-0");
   });
 
+  it("keeps the row action button visible on touch devices without hover (Android too)", async () => {
+    mockFiles.mobile = true;
+    renderList({ selectedCourseId: "c1" });
+    const actionButtons = await screen.findAllByRole("button", { name: "课程操作" });
+    expect(actionButtons[0].className).toContain("opacity-100");
+    expect(actionButtons[0]).toHaveAttribute("data-persistent");
+  });
+
   it("renders the row action menu in a body portal so the scroll container can't clip it", async () => {
     renderList({ selectedCourseId: "c1" });
     const trigger = (await screen.findAllByRole("button", { name: "课程操作" }))[0];
