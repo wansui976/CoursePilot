@@ -475,7 +475,8 @@ export function ReviewSession({
                         className={cn(
                           "ca-touch-44 flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition",
                           !revealed && selected
-                            ? "border-[var(--accent-text)] bg-[var(--accent-weak)] text-[var(--text-strong)]"
+                            ? // 选中还没判：中性选中底 + 墨色细框（和模拟考的选项同一写法，不用主题色）。
+                              "border-[var(--text-strong)] bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                             : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-normal)]",
                           !revealed &&
                             "hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)]",
@@ -489,7 +490,7 @@ export function ReviewSession({
                           className={cn(
                             "grid h-7 w-7 flex-none place-items-center rounded-md border text-xs font-semibold",
                             selected && !revealed
-                              ? "border-[var(--accent)] bg-[var(--accent)] !text-[var(--on-accent)]"
+                              ? "border-[var(--text-strong)] bg-[var(--text-strong)] !text-[var(--surface-card)]"
                               : "border-[var(--border-strong)] text-[var(--text-muted)]",
                             correct &&
                               "border-[var(--status-ok)] bg-[var(--status-ok)] !text-[var(--on-status-ok)]",

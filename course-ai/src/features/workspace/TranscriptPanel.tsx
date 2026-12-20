@@ -64,7 +64,7 @@ function highlightText(text: string, q: string): ReactNode {
   while (at !== -1) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={key++} className="rounded bg-[var(--accent-weak-2)] text-[var(--accent-text)]">
+      <mark key={key++} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
         {text.slice(at, at + q.length)}
       </mark>,
     );
@@ -153,7 +153,11 @@ const TranscriptRow = memo(function TranscriptRow({
         // 触屏上只有当前句露出纠错按钮（styles/responsive.css）。
         data-active={active ? "" : undefined}
         className={`ca-tr-row group relative rounded-md ${
-          currentMatch && !active ? "bg-[var(--marker)]" : "hover:bg-[var(--surface-card-hover)]"
+          // 当前这处搜索结果：深一档中性底 + 一道墨色细框（和笔记查找同一写法）。荧光黄只给用户
+          // 自己划的和播放头，主题色淡底是正在播放的那句，都不拿来标搜索结果。
+          currentMatch && !active
+            ? "bg-[var(--border-strong)] shadow-[inset_0_0_0_1.5px_var(--text-muted)]"
+            : "hover:bg-[var(--surface-card-hover)]"
         }`}
       >
         {/* 文字占满整行宽度：纠错按钮改为绝对定位在右下角，不再在行内流式占位。 */}

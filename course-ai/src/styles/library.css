@@ -1197,9 +1197,10 @@
 }
 }
 
+/* 选中的目标文件夹：中性选中底（选中态不用主题色）。 */
 .ca-move-option.on {
-  background: var(--accent-weak);
-  color: var(--accent-text);
+  background: var(--surface-card-active);
+  color: var(--text-strong);
 }
 
 .ca-move-option:disabled {
@@ -1372,11 +1373,13 @@ article[data-selected] {
   color: var(--accent-text);
 }
 
+/* 命中的字：中性淡底（和笔记查找同一写法），主题色留给同一行里可点的时间戳。 */
 .ca-search-results mark {
   border-radius: 2px;
   padding: 0 1px;
-  background: var(--accent-weak);
-  color: var(--accent-text);
+  background: var(--surface-card-active);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
