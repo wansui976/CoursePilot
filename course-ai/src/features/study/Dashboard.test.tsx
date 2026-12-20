@@ -53,6 +53,8 @@ vi.mock("@/lib/ipc", () => ({
     srs: { countDue, weakConcepts, dueByConcept, dueByCourse, review },
     feynman: { masterySummary },
     obsidian: { getConfig: obsidianConfig, writeDailyLog },
+    // 考试倒数读不出来时会显示报错：这里给一份空列表，免得多一条 alert 混进别的断言。
+    examPlans: { list: vi.fn(async () => []) },
   },
 }));
 

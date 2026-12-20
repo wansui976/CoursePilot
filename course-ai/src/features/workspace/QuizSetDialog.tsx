@@ -9,6 +9,7 @@ import { ipc } from "@/lib/ipc";
 import type { QuizStyle } from "@/lib/types";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { qk } from "@/lib/queryKeys";
+import { humanizeError } from "@/lib/errors";
 
 const STYLE_ICONS: Record<QuizStyle, LucideIcon> = {
   recall: Brain,
@@ -55,7 +56,7 @@ export function QuizSetDialog({
         await ipc.ai.setQuizCourseRules(videoId, rules);
         await saved.refetch();
       } catch (error) {
-        setSaveError(String(error));
+        setSaveError(humanizeError(error));
         setSaving(false);
         return;
       }

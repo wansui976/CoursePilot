@@ -30,7 +30,7 @@ function setup(isWatching: (task: TaskMeta) => boolean = () => false) {
     <QueryClientProvider client={client}>
       <Runner wait={gate.promise} />
       <BackgroundTasksButton variant="sidebar" onOpenTask={onOpenTask} />
-      <TaskCompletionNotices isWatching={isWatching} onOpenTask={onOpenTask} bottomOffset={0} />
+      <TaskCompletionNotices isWatching={isWatching} onOpenTask={onOpenTask} overBottomTab={false} />
     </QueryClientProvider>,
   );
   return { gate, onOpenTask };

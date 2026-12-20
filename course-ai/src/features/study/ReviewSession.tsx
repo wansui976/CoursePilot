@@ -18,6 +18,7 @@ import { useSwipeCard } from "./useSwipeCard";
 import { CardBox } from "./CardBox";
 import { cardBoxSlot } from "@/lib/cardBox";
 import { useLookPrefs } from "@/stores/lookPrefs";
+import { humanizeError } from "@/lib/errors";
 
 /** 评完分甩出去的时长（与 design.css 的 ca-toss 一致）。 */
 const TOSS_MS = 320;
@@ -374,7 +375,7 @@ export function ReviewSession({
           ) : isError ? (
             <div className="text-center">
               <p role="alert" className="text-sm text-[var(--status-err)]">
-                {t("review.loadError", { error: String(error) })}
+                {t("review.loadError", { error: humanizeError(error) })}
               </p>
               <button
                 type="button"
@@ -629,7 +630,7 @@ export function ReviewSession({
                       role="alert"
                       className="mt-3 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-center text-xs text-[var(--status-err)]"
                     >
-                      {t("review.ratingError", { error: String(review.error) })}
+                      {t("review.ratingError", { error: humanizeError(review.error) })}
                     </p>
                   )}
                 </div>

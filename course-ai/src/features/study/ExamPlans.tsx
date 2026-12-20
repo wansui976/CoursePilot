@@ -11,6 +11,7 @@ import { qk } from "@/lib/queryKeys";
 import { planExam, type ExamDailyPlan, type ExamPlanEntry } from "@/lib/examPlan";
 import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
+import { ErrorNote } from "@/ui/ErrorNote";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { MockExam } from "./MockExam";
@@ -31,7 +32,7 @@ export function ExamPlans({
   today: string;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<ExamPlanEntry | "new" | null>(null);
   // 正在为哪场考试做模拟考。
@@ -103,7 +104,10 @@ export function ExamPlans({
         </span>
       </div>
 
-      {visible.length === 0 ? (
+      {plansQuery.isError ? (
+        // 读不出考试时别写「还没设考试」：用户会以为设过的考试丢了。
+        <ErrorNote error={plansQuery.error} onRetry={() => void plansQuery.refetch()} className="mb-4" />
+      ) : visible.length === 0 ? (
         <p className="border-b border-[var(--border-faint)] pb-4 text-sm text-[var(--text-muted)]">
           {t("exams.empty")}
         </p>
@@ -111,7 +115,8 @@ export function ExamPlans({
         <ul className="divide-y divide-[var(--border-faint)] border-b border-[var(--border-faint)]">
           {visible.map((plan) => {
             const remaining = remainingByCourse.get(plan.courseId) ?? [];
-            const loaded = videoQueries[courseIds.indexOf(plan.courseId)]?.isSuccess ?? false;
+            const videoQuery = videoQueries[courseIds.indexOf(plan.courseId)];
+            const loaded = videoQuery?.isSuccess ?? false;
             const daily = planExam(plan.date, today, remaining.length);
             const todays = daily.phase === "learn" ? remaining.slice(0, daily.perDay) : [];
             return (
@@ -131,7 +136,12 @@ export function ExamPlans({
                   </div>
                   {/* 今天看哪几讲是这一行最要紧的：最多折两行，不截成「03 …」。 */}
                   <div className="mt-1 line-clamp-2 text-sm text-[var(--text-normal)]">
-                    {loaded ? todayLine(daily, todays, t) : t("common.loading")}
+                    {loaded
+                      ? todayLine(daily, todays, t)
+                      : // 视频列表读失败时说原因，不一直写「加载中…」。
+                        videoQuery?.isError
+                        ? humanizeError(videoQuery.error, i18n.language)
+                        : t("common.loading")}
                   </div>
                   {loaded && daily.phase === "learn" && (
                     <div className="mt-0.5 text-xs text-[var(--text-muted)]">
