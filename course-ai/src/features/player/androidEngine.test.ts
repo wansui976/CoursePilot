@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { preferNative } from "./androidEngine";
 
-const local = { source_type: "local", source_uri: null, file_path: "lesson.mp4" } as const;
+const local = { source_type: "local", source_uri: null, bilibili_cid: null, file_path: "lesson.mp4" } as const;
 it("keeps Bilibili in the WebView even after download unless forced", () => {
   for (const source of [
     { ...local, source_type: "bilibili" as const },
