@@ -55,6 +55,16 @@ pub fn cookie_header_from_setting(raw: Option<&str>) -> Option<String> {
     parse_netscape_cookies(&content)
 }
 
+/// `cookie_header_from_setting` 的异步版：读文件（Android 上还要请 Keystore 解密，
+/// 要在主线程和插件的 I/O 线程上排队）放到 blocking 线程，不占 Tokio worker。
+/// 异步代码里一律用这个。
+pub async fn cookie_header_for_setting(raw: Option<String>) -> Option<String> {
+    tokio::task::spawn_blocking(move || cookie_header_from_setting(raw.as_deref()))
+        .await
+        .ok()
+        .flatten()
+}
+
 /// 一条弹幕。前端按 `start_ms` 排期、`mode` 决定滚动/顶部/底部。
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct DanmakuEntry {
@@ -292,10 +302,7 @@ pub async fn bilibili_login_state(cookies: &str) -> Option<bool> {
 /// 文件读取放到 spawn_blocking：cookies 可能放在外置盘/网络盘上，同步 read
 /// 会把 tokio worker 卡住，连带拖慢同一时刻的其他任务。
 pub async fn login_state_from_setting(raw: Option<&str>) -> Option<bool> {
-    let owned = raw.map(str::to_owned);
-    let header = tokio::task::spawn_blocking(move || cookie_header_from_setting(owned.as_deref()))
-        .await
-        .ok()??;
+    let header = cookie_header_for_setting(raw.map(str::to_owned)).await?;
     bilibili_login_state(&header).await
 }
 

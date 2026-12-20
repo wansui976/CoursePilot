@@ -19,7 +19,11 @@ export default function SharedLesson({ text, courses, close }: {
   async function create() {
     setBusy(true);
     try {
-      const name = "B站学习 " + (courses.length + 1);
+      // 名字要避开已有的课：Android 上课程文件夹按名字建，同名就会和那门课共用一个文件夹。
+      const taken = new Set(courses.map((course) => course.name));
+      let index = courses.length + 1;
+      while (taken.has("B站学习 " + index)) index += 1;
+      const name = "B站学习 " + index;
       const dir = await pickDirectoryPath(["courses", name]);
       if (!dir) return;
       const course = await ipc.courses.create(name, dir);

@@ -353,7 +353,7 @@ describe("TranscriptPanel", () => {
   it("划选后「摘到笔记」：作为引用追加到笔记末尾，带上所在句的时间戳", async () => {
     const append = vi
       .spyOn(notesCoordinator, "appendAnswer")
-      .mockResolvedValue({ contentJson: "{}" });
+      .mockResolvedValue({ contentJson: "{}", appended: true });
     renderTranscriptPanel("quote-to-notes");
     const textEl = await screen.findByText("第 1 句文稿内容");
     vi.spyOn(window, "getSelection").mockReturnValue({

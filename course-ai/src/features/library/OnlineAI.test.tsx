@@ -42,3 +42,13 @@ it("stays disabled when the preference cannot be read", async () => {
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(invoke).not.toHaveBeenCalled();
 });
+
+it("reads a GB18030 subtitle file without mojibake", async () => {
+  get.mockResolvedValue("1");
+  mount();
+  const input = await screen.findByLabelText("读取字幕");
+  // GB18030 的「答案」：file.text() 只按 UTF-8 读，会变成替换符。
+  const file = new File([new Uint8Array([0xb4, 0xf0, 0xb0, 0xb8])], "lecture.srt");
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("答案"));
+});

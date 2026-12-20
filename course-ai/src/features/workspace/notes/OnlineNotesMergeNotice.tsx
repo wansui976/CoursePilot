@@ -1,10 +1,10 @@
 import { isAndroid } from "@/lib/platform";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NotebookPen } from "lucide-react";
 import { ipc } from "@/lib/ipc";
-import { bilibiliVideoKey, onlineNotesMarkdown, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
+import { bilibiliVideoKey, onlineNotesToAppend, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import type { Video } from "@/lib/types";
 
@@ -36,27 +36,33 @@ export function OnlineNotesMergeNotice({ video, ready }: { video: Video | undefi
   const entry = key ? data?.find((item) => item.notes.length > 0 && bilibiliVideoKey(item.url) === key) : undefined;
   const target = video?.id;
   const marker = target && entry ? "bili.copied." + target + "." + entry.id : "";
+  // 自动复制的回调只认发起时的那一讲那一条：换了讲再回来的回调不能把新的提示收掉。
+  const markerRef = useRef(marker);
   useEffect(() => {
-    setBusy(false);
+    markerRef.current = marker;
+  }, [marker]);
+  // 追加只补这一讲笔记里还没有的几条（排队轮到时按最新的笔记算），所以这里被重跑
+  // （列表重新拉取换了 entry 对象）、或别的设备已经并过，都不会接第二遍。
+  useEffect(() => {
     if (!isAndroid() || !ready || !target || !entry || !marker) return;
     try {
       if (localStorage.getItem(marker) === String(entry.updated_at)) {
         setDismissed(true);
         return;
       }
-      if (localStorage.getItem("bili.copyOnline") !== "1" || localStorage.getItem(marker)) return;
-      localStorage.setItem(marker, "pending");
+      if (localStorage.getItem("bili.copyOnline") !== "1") return;
     } catch { return; }
     setBusy(true);
-    let active = true;
-    void notesCoordinator.appendAnswer(target, onlineNotesMarkdown(t("notes.onlineMergeHeading"), entry))
+    setError(null);
+    const heading = t("notes.onlineMergeHeading");
+    const stamp = String(entry.updated_at);
+    void notesCoordinator.appendAnswer(target, (document) => onlineNotesToAppend(heading, entry, document))
       .then(() => {
-        localStorage.setItem(marker, String(entry.updated_at));
-        if (active) setDismissed(true);
+        try { localStorage.setItem(marker, stamp); } catch { /* 记不下就下次再比一遍，不会重复 */ }
+        if (markerRef.current === marker) setDismissed(true);
       })
-      .catch((cause) => { if (active) setError(String(cause)); })
-      .finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
+      .catch((cause) => { if (markerRef.current === marker) setError(String(cause)); })
+      .finally(() => { if (markerRef.current === marker) setBusy(false); });
   }, [ready, target, entry, marker, t]);
   if (!video || !entry || dismissed) return null;
 
@@ -64,8 +70,9 @@ export function OnlineNotesMergeNotice({ video, ready }: { video: Video | undefi
     if (!video || !entry) return;
     setBusy(true);
     setError(null);
+    const heading = t("notes.onlineMergeHeading");
     try {
-      await notesCoordinator.appendAnswer(video.id, onlineNotesMarkdown(t("notes.onlineMergeHeading"), entry));
+      await notesCoordinator.appendAnswer(video.id, (document) => onlineNotesToAppend(heading, entry, document));
       await ipc.onlineStudy.remove(entry.id);
       await qc.invalidateQueries({ queryKey: onlineStudyQuery(video.course_id) });
     } catch (cause) {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ipc } from "@/lib/ipc";
+import { decodeTextFile } from "@/lib/manualImport";
 import { Button } from "@/ui/button";
 
 const key = "bili_online_ai_opt_in";
@@ -55,7 +56,8 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
         if (!file) return;
         setError("");
         if (file.size > 512000) { setError("请先将字幕拆分至 500 KB 以内"); return; }
-        try { setText(await file.text()); } catch { setError("读取失败，请直接粘贴字幕"); }
+        // 中文字幕常是 GBK / GB18030 或 UTF-16：和导入题目同一套认法，免得乱码发给模型。
+        try { setText(await decodeTextFile(file)); } catch { setError("读取失败，请直接粘贴字幕"); }
       }} />
       <textarea className="w-full rounded border bg-transparent p-2" rows={5} value={text}
         placeholder="粘贴或导入你有权使用的字幕，发送前可编辑" onChange={e => setText(e.target.value)} />

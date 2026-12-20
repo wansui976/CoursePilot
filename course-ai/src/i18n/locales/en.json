@@ -2621,7 +2621,8 @@
     "remove": "Remove",
     "removeConfirm": "Its {{count}} notes will be deleted too.",
     "cancel": "Cancel",
-    "cancelEdit": "Cancel editing"
+    "cancelEdit": "Cancel editing",
+    "noteCut": "A note holds at most {{max}} characters; the end of the AI draft was left out."
   },
   "bilibiliImport": {
     "title": "Download Online Video",
