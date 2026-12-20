@@ -317,9 +317,10 @@ describe("ReviewSession", () => {
     const wrongOption = screen.getByRole("button", { name: /选项 B/ });
     const wrongMarker = wrongOption.firstElementChild as HTMLElement;
     fireEvent.click(wrongOption);
+    // 选中还没判：字母块是中性的墨色实心块（选中态不用主题色），字用卡片底色反白。
     expect(wrongMarker).toHaveClass(
-      "bg-[var(--accent)]",
-      "!text-[var(--on-accent)]",
+      "bg-[var(--text-strong)]",
+      "!text-[var(--surface-card)]",
     );
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
