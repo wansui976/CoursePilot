@@ -89,7 +89,8 @@ export function UpdateNotice({ className = "" }: { className?: string }) {
       role="status"
       className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--text-strong)] ${className}`}
     >
-      <span className="min-w-0 flex-1">
+      {/* 正文至少占 14 个字宽，放不下时按钮换到下一行（和提示框同一规矩），不把字挤成一窄条。 */}
+      <span className="min-w-0 flex-[1_1_14em]">
         {busy
           ? progress === "unknown"
             ? t("update.installingUnknown")

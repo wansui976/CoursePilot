@@ -177,7 +177,8 @@ export function TaskCompletionNotices({
   useTaskCompletion((notice) => {
     if (notice.ok && isWatching(notice)) return;
     push(notice);
-    window.setTimeout(() => dismiss(notice.id), NOTICE_MS);
+    // 完成的提示一会儿自己收起；失败的留着等人看见再关（6 秒一过就没了，容易漏掉）。
+    if (notice.ok) window.setTimeout(() => dismiss(notice.id), NOTICE_MS);
   });
 
   if (notices.length === 0) return null;

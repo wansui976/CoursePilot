@@ -7,6 +7,7 @@ import { qk } from "@/lib/queryKeys";
 import { renderInlineMarkdown, type SourceRenderer } from "@/lib/renderMarkdown";
 import { speechLang, useSpeech, useVoices, type SpeechItem } from "@/lib/speech";
 import { formatRelativeTime } from "@/lib/time";
+import { prefersReducedMotion } from "@/lib/viewTransition";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
@@ -77,7 +78,7 @@ export function ReviewPodcastPlayer({
     if (!item) return;
     const top = item.offsetTop - list.offsetTop;
     if (top < list.scrollTop || top + item.offsetHeight > list.scrollTop + list.clientHeight) {
-      list.scrollTo({ top: Math.max(0, top - 12), behavior: "smooth" });
+      list.scrollTo({ top: Math.max(0, top - 12), behavior: prefersReducedMotion() ? "auto" : "smooth" });
     }
   }, [speech.index]);
 
