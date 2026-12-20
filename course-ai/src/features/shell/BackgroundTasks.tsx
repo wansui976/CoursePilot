@@ -10,6 +10,7 @@ import {
   type TaskMeta,
   type TaskNotice,
 } from "@/lib/backgroundTasks";
+import { noticeBottom } from "@/lib/floatingBottom";
 import { NOTICE_MS, useTaskNotices } from "@/lib/taskNotices";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
@@ -162,13 +163,13 @@ function TaskRow({ task, now, onClick }: { task: BackgroundTask; now: number; on
 export function TaskCompletionNotices({
   isWatching,
   onOpenTask,
-  bottomOffset,
+  overBottomTab,
 }: {
   /** 用户此刻是否已经看着这项任务的结果。 */
   isWatching: (task: TaskMeta) => boolean;
   onOpenTask: (task: TaskMeta) => void;
-  /** 底部被底栏占掉的高度（px）。 */
-  bottomOffset: number;
+  /** 底栏在不在：在就浮在底栏（和小窗播放条）上方。 */
+  overBottomTab: boolean;
 }) {
   const notices = useTaskNotices((state) => state.notices);
   const dismiss = useTaskNotices((state) => state.dismiss);
@@ -186,7 +187,7 @@ export function TaskCompletionNotices({
       role="status"
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4"
-      style={{ bottom: `calc(var(--safe-bottom) + ${bottomOffset + 16}px)` }}
+      style={{ bottom: noticeBottom(overBottomTab) }}
     >
       {notices.map((notice) => (
         <NoticeCard
