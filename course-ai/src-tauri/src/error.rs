@@ -1,3 +1,4 @@
+use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +33,20 @@ pub enum AppError {
         /// 嵌套任务可能单独路由；记录真正发出失败请求的 Profile，避免停错账号。
         profile_id: Option<String>,
     },
+    /// 用户自己停掉的。和失败分开，前端据此不把它当成出错来展示。
+    ///
+    /// 重试语义与 `Other` 相同（不算永久错误），只多了一个能被认出来的类型。
+    #[error("{0}")]
+    Cancelled(String),
+    /// 要改的东西在读取之后被别处改过（如 Obsidian 笔记被外部编辑）。
+    /// 原样重试必然再撞上，所以算永久错误；要重新读取后再试。
+    #[error("{0}")]
+    Conflict(String),
+    /// 第三方站点的登录已失效（如超星 Cookie 过期），要用户重新登录。
+    ///
+    /// 展示文案沿用改动前 `Config` 的样子，前端的 `humanizeError` 会去掉前缀。
+    #[error("config error: {0}")]
+    LoginExpired(String),
     #[error("{0}")]
     Other(String),
 }
@@ -40,7 +55,10 @@ impl AppError {
     /// 重试救不了的错误。退避重试是为网络抖动准备的，拿它去撞一个 402
     /// 只是让用户多等几轮，最后拿到同一句话。
     pub fn is_permanent(&self) -> bool {
-        matches!(self, AppError::Permanent(_) | AppError::Account { .. })
+        matches!(
+            self,
+            AppError::Permanent(_) | AppError::Account { .. } | AppError::Conflict(_)
+        )
     }
 
     /// 同一个账号/Profile 的其他请求也必然失败，可用于阻止重复付费或重复报错。
@@ -87,14 +105,45 @@ impl AppError {
                 profile_id: profile_id.clone(),
             },
             AppError::Permanent(_) => AppError::Permanent(message),
+            AppError::Cancelled(_) => AppError::Cancelled(message),
+            AppError::Conflict(_) => AppError::Conflict(message),
             _ => AppError::Other(message),
+        }
+    }
+
+    /// 错误的类型，给前端分支用，也写进日志。
+    ///
+    /// 前端只该按这个判断「是不是取消了」「要不要重新登录」，不要再去匹配中文文案：
+    /// 文案会改、会翻译，类型不会。
+    pub fn kind(&self) -> &'static str {
+        match self {
+            AppError::Database(_) => "database",
+            AppError::Migrate(_) => "migration",
+            AppError::Io(_) => "io",
+            AppError::Json(_) => "json",
+            AppError::Config(_) => "config",
+            AppError::NotFound(_) => "not_found",
+            AppError::Pipeline(_) => "pipeline",
+            AppError::Permanent(_) => "permanent",
+            AppError::Account { .. } => "account",
+            AppError::Cancelled(_) => "cancelled",
+            AppError::Conflict(_) => "conflict",
+            AppError::LoginExpired(_) => "login_expired",
+            AppError::Other(_) => "other",
         }
     }
 }
 
+/// 传给前端的是 `{ "kind": "cancelled", "message": "分析已取消" }`。
+///
+/// `message` 与改动前整串返回的文字完全一样，只按文字展示的地方不受影响；
+/// 要按错误类型分支的地方看 `kind`（前端 `lib/ipc/error.ts`）。
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        let mut wire = serializer.serialize_struct("AppError", 2)?;
+        wire.serialize_field("kind", self.kind())?;
+        wire.serialize_field("message", &self.to_string())?;
+        wire.end()
     }
 }
 
@@ -112,4 +161,42 @@ pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
         current = error.source();
     }
     parts.join("：")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serializes_kind_and_the_same_message_as_before() {
+        let value = serde_json::to_value(AppError::Cancelled("分析已取消".into())).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "kind": "cancelled", "message": "分析已取消" })
+        );
+
+        let value = serde_json::to_value(AppError::NotFound("video 1".into())).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "kind": "not_found", "message": "not found: video 1" })
+        );
+    }
+
+    #[test]
+    fn login_expired_keeps_the_config_wording() {
+        let error = AppError::LoginExpired("超星登录已失效".into());
+        assert_eq!(error.to_string(), "config error: 超星登录已失效");
+        assert_eq!(error.kind(), "login_expired");
+        assert!(!error.is_permanent());
+    }
+
+    #[test]
+    fn rewrap_keeps_cancelled_and_conflict() {
+        let cancelled = AppError::Cancelled("已取消".into()).rewrap("翻译已取消".into());
+        assert_eq!(cancelled.kind(), "cancelled");
+        let conflict = AppError::Conflict("改过了".into()).rewrap("笔记被改过".into());
+        assert_eq!(conflict.kind(), "conflict");
+        assert!(conflict.is_permanent());
+        assert!(!AppError::Cancelled("已取消".into()).is_permanent());
+    }
 }

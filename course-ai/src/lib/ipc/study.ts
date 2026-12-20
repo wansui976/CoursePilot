@@ -1,5 +1,6 @@
 /** 学习闭环：间隔复习、学习统计与课程知识点。 */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
+import { toAppError } from "./error";
 import { listen } from "@tauri-apps/api/event";
 import type { ForecastDay } from "../studyCalendar";
 import type {
@@ -187,7 +188,7 @@ export const concepts = {
       const e = evt.payload;
       if (e.type === "progress") onProgress(e);
       else if (e.type === "done") resolveCount(e.count);
-      else if (e.type === "error") rejectCount(new Error(e.message));
+      else if (e.type === "error") rejectCount(toAppError(e));
     });
     try {
       // 命令本身只在「配置错误（未配 Profile 等）」时才 reject。

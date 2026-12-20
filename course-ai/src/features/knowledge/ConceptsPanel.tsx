@@ -41,6 +41,7 @@ import {
   type CourseConcept,
   type CourseKnowledgeGroup,
 } from "@/lib/ipc";
+import { isAppError } from "@/lib/ipc/error";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
@@ -612,7 +613,7 @@ export function ConceptsPanel({
       setExpanded(new Set());
     },
     onError: (error) => {
-      if (error instanceof Error && error.message.includes("已取消")) {
+      if (isAppError(error, "cancelled")) {
         setAnnouncement(t("concepts.analysisCanceled"));
       }
     },
@@ -630,9 +631,7 @@ export function ConceptsPanel({
 
   // 取消导致的错误不当成失败展示（已在 announcement 提示）。
   const analyzeCancelled =
-    analyzeState?.status === "error" &&
-    analyzeState.error instanceof Error &&
-    analyzeState.error.message.includes("已取消");
+    analyzeState?.status === "error" && isAppError(analyzeState.error, "cancelled");
 
   const summarizeKey = summarizeMutationKey(courseId);
   const summarizeState = useLatestSummarize(summarizeKey);

@@ -286,7 +286,7 @@ impl From<ObsidianError> for crate::error::AppError {
             | ObsidianError::Unsupported
             | ObsidianError::Message(_)
             | ObsidianError::Forbidden(_) => crate::error::AppError::Other(error.to_string()),
-            ObsidianError::Stale => crate::error::AppError::Permanent(error.to_string()),
+            ObsidianError::Stale => crate::error::AppError::Conflict(error.to_string()),
             ObsidianError::UnsupportedCapability(_) => {
                 crate::error::AppError::Permanent(error.to_string())
             }
