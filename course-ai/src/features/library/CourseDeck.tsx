@@ -8,6 +8,7 @@ import { Button } from "@/ui/button";
 import { Mark, Tag } from "@/ui/marks";
 import { useSwipeCard } from "@/features/study/useSwipeCard";
 import { haptic, playSound } from "@/lib/feedback";
+import { isImeComposing } from "@/lib/ime";
 
 export type DeckCourse = {
   course: Course;
@@ -66,12 +67,20 @@ export function CourseDeck({
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
       go(front - 1);
+    } else if ((event.key === "Enter" || event.key === " ") && !isImeComposing(event)) {
+      // 键盘上和点最前面那张一样：打开这门课。
+      event.preventDefault();
+      onOpenCourse(current.course.id);
     }
   }
 
   const total = current.videos.length;
   const done = Math.min(current.watched, total);
   const ratio = total > 0 ? done / total : 0;
+  // 视频列表还在路上（或这门课还没有视频）时 videos 是空的，0 ≥ 0 会被当成「已看完」：
+  // 列表没来时只留空行占位，没有视频时写「还没有视频」。
+  const loading = total === 0 && current.course.video_count > 0;
+  const empty = total === 0 && !loading;
 
   return (
     // 外面这层是容器查询的参照：牌堆按自己拿到的宽度决定左右排还是上下排。
@@ -145,11 +154,19 @@ export function CourseDeck({
             <Mark>{displayTitle(current.next.title)}</Mark>
           </p>
         ) : (
-          <p className="ca-deck-next">{t("library.deckDone")}</p>
+          <p className="ca-deck-next">
+            {loading ? "\u00a0" : empty ? t("library.courseEmpty") : t("library.deckDone")}
+          </p>
         )}
         <div className="ca-deck-stats">
-          <span>{t("library.deckWatched", { watched: done, total })}</span>
-          <span>{done >= total ? t("library.deckDone") : t("library.deckLeft", { count: total - done })}</span>
+          {total > 0 ? (
+            <>
+              <span>{t("library.deckWatched", { watched: done, total })}</span>
+              <span>{done >= total ? t("library.deckDone") : t("library.deckLeft", { count: total - done })}</span>
+            </>
+          ) : (
+            <span aria-hidden="true">{"\u00a0"}</span>
+          )}
         </div>
         <div className="ca-deck-bar" aria-hidden="true">
           <i style={{ width: `${ratio * 100}%` }} />
