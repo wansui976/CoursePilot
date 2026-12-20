@@ -58,6 +58,7 @@ import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { VideoCover } from "@/features/library/VideoCover";
 import { MockExam } from "@/features/study/MockExam";
+import { humanizeError } from "@/lib/errors";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
 const NO_SEEK = () => {};
@@ -1203,7 +1204,7 @@ export function ConceptsPanel({
         >
           <span className="min-w-0 flex-1">
             {exportToObsidian.isError
-              ? t("concepts.exportObsidianFailed", { error: String(exportToObsidian.error) })
+              ? t("concepts.exportObsidianFailed", { error: humanizeError(exportToObsidian.error) })
               : t("concepts.exportObsidianDone", {
                   created: exportToObsidian.data!.created,
                   updated: exportToObsidian.data!.updated,
