@@ -3,17 +3,16 @@ import { WritingPencil } from "./WritingPencil";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDown,
-  Library,
-  PlayCircle,
-  FolderOpen,
   Check,
   ChevronRight,
   Copy,
   CornerDownRight,
   ExternalLink,
-  LoaderCircle,
-  PenLine,
+  FolderOpen,
+  Library,
   NotebookPen,
+  PenLine,
+  PlayCircle,
   RefreshCw,
   Settings,
   SquareSlash,
@@ -398,14 +397,8 @@ export function AssistantTurn({
                 aria-hidden="true"
                 className="h-3 w-3 flex-none transition-transform group-open/think:rotate-90 motion-reduce:transition-none"
               />
-              {turn.pending ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  {t("assistant.thinking")}
-                </span>
-              ) : (
-                t("assistant.thinking")
-              )}
+              {/* 等待不转圈：回答区开头已经有铅笔在写，这里只留字。 */}
+              {t("assistant.thinking")}
             </summary>
             <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap border-l-2 border-[var(--border-faint)] pl-2 text-xs leading-relaxed text-[var(--text-muted)]">
               {turn.reasoning}

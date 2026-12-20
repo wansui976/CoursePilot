@@ -2,10 +2,10 @@ import { useId, useState } from "react";
 import {
   Check,
   ChevronRight,
-  CircleAlert,
   Circle,
+  CircleAlert,
   CircleStop,
-  LoaderCircle,
+  PencilLine,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -60,7 +60,8 @@ const STATUS_TEXT: Record<AssistantToolRunStatus, string> = {
 function statusIcon(status: AssistantToolRunStatus) {
   switch (status) {
     case "running":
-      return <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" />;
+      // 等待不转圈：正在调的工具用一支静止的铅笔（和回答区开头的铅笔同一个意思）。
+      return <PencilLine className="h-3 w-3" />;
     case "completed":
       return <Check className="h-3 w-3" />;
     case "failed":
@@ -109,10 +110,7 @@ export function AssistantToolChips({
             }`}
           />
           {running && (
-            <LoaderCircle
-              className="h-3 w-3 flex-none animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
+            <PencilLine className="h-3 w-3 flex-none" aria-hidden="true" />
           )}
           <span className="min-w-0 truncate">
             {running
