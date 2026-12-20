@@ -991,7 +991,7 @@ pub async fn generate_course_knowledge(
     let never = AtomicBool::new(false);
     let prepared = prepare_course_knowledge(db, provider, chat_model, course_id, &concepts, &never)
         .await?
-        .ok_or_else(|| AppError::Other("课程总结已取消".into()))?;
+        .ok_or_else(|| AppError::Cancelled("课程总结已取消".into()))?;
 
     let current_concepts = list_course_concepts(db, course_id).await?;
     let current_catalog = knowledge_catalog(&current_concepts)?;
@@ -1563,7 +1563,7 @@ async fn generate_concept_explanations(
     let mut failures = 0usize;
     for (index, concept) in concepts.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
-            return Err(AppError::Other("分析已取消".into()));
+            return Err(AppError::Cancelled("分析已取消".into()));
         }
         on_progress(AnalyzeProgress {
             done: video_total,
@@ -1727,7 +1727,7 @@ async fn canonicalize_merged_concepts(
         return Ok(merged);
     }
     if cancel.load(Ordering::SeqCst) {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     }
     let names: Vec<String> = merged.iter().map(|concept| concept.name.clone()).collect();
     let candidates: Vec<CanonicalCandidate<'_>> = merged
@@ -1801,7 +1801,7 @@ pub async fn analyze_course_concepts(
     let mut first_error: Option<AppError> = None;
     for (index, (vid, title)) in videos.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
-            return Err(AppError::Other("分析已取消".into()));
+            return Err(AppError::Cancelled("分析已取消".into()));
         }
         // 进度：done=已完成的视频数（当前视频尚未处理），前端显示「正在分析 index+1/total」。
         on_progress(AnalyzeProgress {
@@ -1817,7 +1817,7 @@ pub async fn analyze_course_concepts(
         };
         for chunk in split_by_chars(&transcript, CONCEPT_CHUNK_CHARS) {
             if cancel.load(Ordering::SeqCst) {
-                return Err(AppError::Other("分析已取消".into()));
+                return Err(AppError::Cancelled("分析已取消".into()));
             }
             let req = ChatRequest {
                 model: chat_model.to_string(),
@@ -1917,7 +1917,7 @@ pub async fn analyze_course_concepts(
     )
     .await?
     else {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     };
 
     // LLM 等待期间字幕、视频或概念可能变化。提交前再核对，避免给已变化的课程写入旧摘要。
@@ -1940,7 +1940,7 @@ pub async fn analyze_course_concepts(
     // 提交前最后一道闸：核对指纹那几次查库之间用户也可能点了停止。
     // 「已取消」却照样替换整门课的知识库，是最难解释的一种结果。
     if cancel.load(Ordering::SeqCst) {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     }
 
     let mut tx = db.begin_write().await?;

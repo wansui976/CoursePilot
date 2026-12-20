@@ -3,17 +3,16 @@ import { WritingPencil } from "./WritingPencil";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDown,
-  Library,
-  PlayCircle,
-  FolderOpen,
   Check,
   ChevronRight,
   Copy,
   CornerDownRight,
   ExternalLink,
-  LoaderCircle,
-  PenLine,
+  FolderOpen,
+  Library,
   NotebookPen,
+  PenLine,
+  PlayCircle,
   RefreshCw,
   Settings,
   SquareSlash,
@@ -393,19 +392,13 @@ export function AssistantTurn({
             默认折叠：它是过程不是结论，摊开会把真正的回答挤下去。 */}
         {turn.reasoning && (
           <details className="group/think open:basis-full">
-            <summary className="-ml-1 flex w-fit cursor-pointer select-none items-center gap-1 rounded px-1 py-0.5 ca-t-2xs text-[var(--text-faint)] transition-colors hover:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none">
+            <summary className="-ml-1 flex w-fit cursor-pointer select-none items-center gap-1 rounded px-1 py-0.5 pointer-coarse:min-h-7 ca-t-2xs text-[var(--text-faint)] transition-colors hover:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none">
               <ChevronRight
                 aria-hidden="true"
                 className="h-3 w-3 flex-none transition-transform group-open/think:rotate-90 motion-reduce:transition-none"
               />
-              {turn.pending ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  {t("assistant.thinking")}
-                </span>
-              ) : (
-                t("assistant.thinking")
-              )}
+              {/* 等待不转圈：回答区开头已经有铅笔在写，这里只留字。 */}
+              {t("assistant.thinking")}
             </summary>
             <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap border-l-2 border-[var(--border-faint)] pl-2 text-xs leading-relaxed text-[var(--text-muted)]">
               {turn.reasoning}
@@ -640,7 +633,7 @@ export function AssistantTurn({
               title={t("assistant.recheckExpired")}
               disabled={busy || actionExecutionBusy}
               onClick={() => onRegenerate(turn)}
-              className="-my-1 h-6 w-6 flex-none text-[var(--status-warn)]"
+              className="-my-1 h-6 w-6 flex-none pointer-coarse:h-7 pointer-coarse:w-7 text-[var(--status-warn)]"
             >
               <RefreshCw className="h-3 w-3" aria-hidden="true" />
             </Button>

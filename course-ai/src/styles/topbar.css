@@ -236,7 +236,8 @@
 
 .ca-seg button.on {
   background: var(--bg-panel);
-  color: var(--accent-text);
+  /* 网格 / 列表这种二选一是选中态，用深色字，不用主题色。 */
+  color: var(--text-1);
   box-shadow: var(--shadow-card);
 }
 

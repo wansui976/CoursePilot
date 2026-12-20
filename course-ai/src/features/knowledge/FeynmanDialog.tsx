@@ -241,8 +241,11 @@ function SpeakInput({
             void recorder.start();
           }
         }}
-        className={`ca-touch-44 grid h-16 w-16 place-items-center rounded-full text-white shadow-[var(--shadow-raise)] transition ${
-          recording ? "bg-[var(--status-err)]" : "ca-fill-brand hover:opacity-90"
+        // 字色跟着底色走：黑板主题下录音中的红底是浅红，白字只有 2:1，看不清。
+        className={`ca-touch-44 grid h-16 w-16 place-items-center rounded-full shadow-[var(--shadow-raise)] transition ${
+          recording
+            ? "bg-[var(--status-err)] text-[var(--on-status-err)]"
+            : "ca-fill-brand text-[var(--on-accent)] hover:opacity-90"
         } disabled:opacity-50`}
         aria-label={recording ? t("feynman.stopRecording") : t("feynman.startRecording")}
       >

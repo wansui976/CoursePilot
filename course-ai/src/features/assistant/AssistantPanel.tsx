@@ -195,6 +195,8 @@ export function AssistantPanel({
   const [socratic, setSocratic] = useState(initialSession.mode === "socratic");
   // iPad 宽屏有足够空间使用可拖动面板；真正决定布局的是视口档位，不是触屏 UA。
   const mobile = compact || (isMobile() && !isTablet());
+  // 平板仍用可拖动面板，但同样没有悬停：回答下面的操作和「编辑问题」要一直显示。
+  const touchUi = mobile || isMobile();
   // 拖动、吸附、缩放、抽屉手势这套「窗口化」交互整体在 usePanelWindowing 里。
   const focusInput = () => requestAnimationFrame(() => inputRef.current?.focus());
   const windowing = usePanelWindowing({ mobile, panelRef, focusInput });
@@ -1526,7 +1528,7 @@ export function AssistantPanel({
               turn={turn}
               isLast={turn.id === turns[turns.length - 1]?.id}
               isPendingTurn={turn.id === pendingTurn?.id}
-              mobile={mobile}
+              mobile={touchUi}
               busy={busy}
               actionExecutionBusy={actionExecutionBusy}
               hasVideoContext={Boolean(turn.context?.video_id ?? context.video_id)}

@@ -18,6 +18,7 @@ import { useSwipeCard } from "./useSwipeCard";
 import { CardBox } from "./CardBox";
 import { cardBoxSlot } from "@/lib/cardBox";
 import { useLookPrefs } from "@/stores/lookPrefs";
+import { humanizeError } from "@/lib/errors";
 
 /** 评完分甩出去的时长（与 design.css 的 ca-toss 一致）。 */
 const TOSS_MS = 320;
@@ -370,7 +371,7 @@ export function ReviewSession({
           ) : isError ? (
             <div className="text-center">
               <p role="alert" className="text-sm text-[var(--status-err)]">
-                {t("review.loadError", { error: String(error) })}
+                {t("review.loadError", { error: humanizeError(error) })}
               </p>
               <button
                 type="button"
@@ -474,7 +475,8 @@ export function ReviewSession({
                         className={cn(
                           "ca-touch-44 flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition",
                           !revealed && selected
-                            ? "border-[var(--accent-text)] bg-[var(--accent-weak)] text-[var(--text-strong)]"
+                            ? // 选中还没判：中性选中底 + 墨色细框（和模拟考的选项同一写法，不用主题色）。
+                              "border-[var(--text-strong)] bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                             : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-normal)]",
                           !revealed &&
                             "hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)]",
@@ -488,7 +490,7 @@ export function ReviewSession({
                           className={cn(
                             "grid h-7 w-7 flex-none place-items-center rounded-md border text-xs font-semibold",
                             selected && !revealed
-                              ? "border-[var(--accent)] bg-[var(--accent)] !text-[var(--on-accent)]"
+                              ? "border-[var(--text-strong)] bg-[var(--text-strong)] !text-[var(--surface-card)]"
                               : "border-[var(--border-strong)] text-[var(--text-muted)]",
                             correct &&
                               "border-[var(--status-ok)] bg-[var(--status-ok)] !text-[var(--on-status-ok)]",
@@ -625,7 +627,7 @@ export function ReviewSession({
                       role="alert"
                       className="mt-3 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-center text-xs text-[var(--status-err)]"
                     >
-                      {t("review.ratingError", { error: String(review.error) })}
+                      {t("review.ratingError", { error: humanizeError(review.error) })}
                     </p>
                   )}
                 </div>

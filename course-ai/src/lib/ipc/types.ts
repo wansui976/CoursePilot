@@ -380,7 +380,8 @@ export interface SlideDeckStatus {
 export type AnalyzeEvent =
   | ({ type: "progress" } & AnalyzeProgress)
   | { type: "done"; count: number }
-  | { type: "error"; message: string };
+  /** `kind` 同后端 `AppError::kind`；旧后端没有这个字段。 */
+  | { type: "error"; kind?: string; message: string };
 
 /** 首页课程知识页：总览、主题分组及可回看的真实字幕来源。 */
 export interface CourseKnowledge {

@@ -18,6 +18,7 @@ import { Timestamp } from "@/ui/marks";
 import { displayTitle } from "@/lib/videoTitle";
 import type { AskEvent, ChatMessage, Citation } from "@/lib/types";
 import { isImeComposing } from "@/lib/ime";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 
 // 答案里的 [mm:ss] 不跳转：课程问答横跨多个视频，没有「当前视频」可 seek，
 // 该跳哪儿由下方「来源」列表说清楚（每条自带视频）。
@@ -364,6 +365,17 @@ export function CourseChatPanel({
     setQuery("");
   };
 
+  // 垃圾桶挨着输入框，一下就清掉整门课的问答又找不回来：先问一句（和单讲问答同一写法）。
+  const onClearClick = async () => {
+    const ok = await confirmDialog(t("courseChat.clearConfirm"), {
+      title: t("courseChat.clearConfirmTitle"),
+      kind: "warning",
+      okLabel: t("courseChat.clear"),
+      cancelLabel: t("courseChat.cancel"),
+    });
+    if (ok) clearChat();
+  };
+
   const clearChat = () => {
     setHistory([]);
     writeHistory(courseId, []);
@@ -540,7 +552,7 @@ export function CourseChatPanel({
           {history.length > 0 && (
             <button
               type="button"
-              onClick={clearChat}
+              onClick={() => void onClearClick()}
               aria-label={t("courseChat.clearChat")}
               title={t("courseChat.clearTitle")}
               className="ca-touch-44 inline-flex flex-none items-center justify-center rounded-full text-xs text-[var(--text-muted)] transition hover:text-[var(--status-err)]"
@@ -580,7 +592,13 @@ export function CourseChatPanel({
               disabled={busy || !query.trim()}
               aria-label={t("courseChat.send")}
               title={t("courseChat.sendTitle")}
-              className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-full ca-fill-brand text-[var(--on-accent)] transition hover:opacity-90 disabled:bg-[var(--surface-card-active)] disabled:text-[var(--text-muted)] disabled:hover:opacity-100"
+              // 不能发时整颗换成中性底（和助手输入框同一写法）：.ca-fill-brand 不在 Tailwind 的层里，
+              // 写 disabled:bg-… 压不过它，空输入框旁的发送钮还是绿的。
+              className={`ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-full transition ${
+                busy || !query.trim()
+                  ? "bg-[var(--surface-card-active)] text-[var(--text-muted)]"
+                  : "ca-fill-brand text-[var(--on-accent)] hover:opacity-90"
+              }`}
             >
               <Send className="h-4 w-4" />
             </button>

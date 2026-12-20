@@ -367,8 +367,9 @@ export function ProgressBar({
                 {hoverClip.note.trim() || t("videoPlayer.clipHover")}
               </span>
             )}
+            {/* AI 判的可跳过段落不是用户自己划的，不用荧光笔色（那只留给摘录和播放头）。 */}
             {hoverHighlight && (
-              <span className="max-w-full truncate text-xs text-[var(--marker-strong)]">
+              <span className="max-w-full truncate text-xs text-[var(--on-stage-muted)]">
                 {t("highlights.hover", {
                   reason: hoverHighlight.reason || t(`highlights.kind.${hoverHighlight.kind}`),
                 })}

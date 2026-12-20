@@ -25,6 +25,7 @@ import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
 import { bilibiliLoginStateOnce, probeImport } from "@/lib/importProbeCache";
 import { ipc } from "@/lib/ipc";
+import { isAppError } from "@/lib/ipc/error";
 import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
 import { notesCoordinator } from "@/lib/notesCoordinator";
@@ -250,9 +251,9 @@ async function execute(
         });
         if (result?.undo) obsidianUndos.set(action, result.undo);
       } catch (error) {
-        const message = String(error);
-        if (message.includes("文件已被外部修改")) {
-          throw new StaleAssistantActionError(message);
+        // 读取之后笔记被别处改过：后端报 `conflict`，让助手重新读取再改。
+        if (isAppError(error, "conflict")) {
+          throw new StaleAssistantActionError(error.message);
         }
         throw error;
       }

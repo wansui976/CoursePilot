@@ -47,6 +47,7 @@ import { accentVars, useTheme } from "@/stores/theme";
 import { transitionToLibrary, transitionToVideo } from "@/lib/viewTransition";
 import { observeMainWidth } from "@/lib/mainWidth";
 import { studyTargetFor, type TaskMeta } from "@/lib/backgroundTasks";
+import { noticeBottom } from "@/lib/floatingBottom";
 import { useStudyNav } from "@/stores/studyNav";
 import { useFindExplanation } from "@/stores/findExplanation";
 import { useClipQueue } from "@/stores/clipQueue";
@@ -875,7 +876,8 @@ export function Home() {
       {missingLink && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--r-md)] bg-[var(--surface-panel)] px-3 py-2 text-[length:var(--fs-sm)] text-[var(--text-strong)] shadow-[var(--shadow-pop)]"
+          style={{ bottom: noticeBottom(showBottomTab) }}
+          className="fixed left-1/2 z-[60] -translate-x-1/2 rounded-[var(--r-md)] bg-[var(--surface-panel)] px-3 py-2 text-[length:var(--fs-sm)] text-[var(--text-strong)] shadow-[var(--shadow-pop)]"
         >
           {t("deepLink.missing")}
         </div>
@@ -885,7 +887,7 @@ export function Home() {
       <TaskCompletionNotices
         isWatching={isWatchingTask}
         onOpenTask={openTask}
-        bottomOffset={showBottomTab ? 56 : 0}
+        overBottomTab={showBottomTab}
       />
       {showBottomTab && (
         <BottomTabBar

@@ -177,7 +177,7 @@ async fn read_text(response: reqwest::Response) -> AppResult<String> {
         .await
         .map_err(|error| AppError::Pipeline(format!("读取超星的返回失败：{error}")))?;
     if status == reqwest::StatusCode::UNAUTHORIZED || looks_logged_out(&final_url, &body) {
-        return Err(AppError::Config(LOGIN_EXPIRED.into()));
+        return Err(AppError::LoginExpired(LOGIN_EXPIRED.into()));
     }
     if !status.is_success() {
         return Err(AppError::Pipeline(format!("超星返回 HTTP {status}")));
@@ -777,7 +777,7 @@ pub async fn list_videos(
 ) -> AppResult<Vec<ChaoxingVideo>> {
     let mut points = match points_from_api(cookies, course).await {
         Ok(points) if !points.is_empty() => points,
-        Err(AppError::Config(message)) => return Err(AppError::Config(message)),
+        Err(error @ (AppError::Config(_) | AppError::LoginExpired(_))) => return Err(error),
         Ok(_) | Err(_) => Vec::new(),
     };
     if points.is_empty() {

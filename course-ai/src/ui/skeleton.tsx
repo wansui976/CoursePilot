@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 /** 单块骨架占位（扫光动画见 motion.css 的 .ca-skeleton；减少动效偏好下由全局规则自动停掉）。 */
@@ -17,16 +18,17 @@ export function Skeleton({ className }: { className?: string }) {
 export function TextSkeleton({
   lines = 4,
   className,
-  label = "加载中…",
+  label,
 }: {
   lines?: number;
   className?: string;
   label?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       role="status"
-      aria-label={label}
+      aria-label={label ?? t("common.loading")}
       className={cn("space-y-2.5 p-4", className)}
     >
       {Array.from({ length: lines }).map((_, i) => (

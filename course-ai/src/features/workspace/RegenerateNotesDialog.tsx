@@ -96,12 +96,14 @@ export function RegenerateNotesDialog({
           aria-label={t("notes.regenerate.suggestionsLabel")}
           className="flex flex-wrap gap-1.5"
         >
+          {/* 一排挨着的小签不用 .ca-hit-expand：按钮没定位时伪元素会按对话框外层铺满，
+              点哪里都成了点最后一个签；触屏上靠自身高度撑够 28px。 */}
           {chips.map((text) => (
             <button
               key={text}
               type="button"
               onClick={() => addChip(text)}
-              className="ca-hit-expand max-w-full truncate rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+              className="max-w-full truncate rounded-md pointer-coarse:min-h-7 border border-[var(--border-subtle)] px-2 py-0.5 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
             >
               {text}
             </button>
