@@ -100,7 +100,7 @@ export function AssistantToolChips({
           aria-expanded={showList}
           aria-controls={listId}
           onClick={() => setExpanded((value) => !value)}
-          className="-ml-1 inline-flex max-w-[calc(100%+0.25rem)] items-center gap-1 rounded px-1 py-0.5 text-left text-[var(--text-faint)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none"
+          className="-ml-1 inline-flex max-w-[calc(100%+0.25rem)] items-center gap-1 rounded px-1 py-0.5 pointer-coarse:min-h-7 text-left text-[var(--text-faint)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none"
         >
           <ChevronRight
             aria-hidden="true"
