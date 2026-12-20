@@ -215,7 +215,7 @@ function highlightQuery(text: string, query: string): ReactNode {
   for (let at = lowered.indexOf(query); at !== -1; at = lowered.indexOf(query, cursor)) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={at} className="rounded bg-[var(--accent-weak-2)] text-[var(--accent-text)]">
+      <mark key={at} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
         {text.slice(at, at + query.length)}
       </mark>,
     );

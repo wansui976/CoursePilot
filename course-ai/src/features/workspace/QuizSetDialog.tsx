@@ -86,7 +86,7 @@ export function QuizSetDialog({
                 key={value}
                 className={`ca-touch-44 relative flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors [&:last-child:nth-child(odd)]:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)] ${
                   on
-                    ? "border-[var(--accent)] bg-[var(--accent-weak)]"
+                    ? "border-[var(--text-strong)] bg-[var(--surface-card-active)]"
                     : "border-[var(--border-subtle)] hover:bg-[var(--surface-card-hover)]"
                 }`}
               >
@@ -99,9 +99,9 @@ export function QuizSetDialog({
                   className="sr-only"
                 />
                 <span className="flex items-center gap-2">
-                  <Icon className={`h-4 w-4 ${on ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`} aria-hidden="true" />
+                  <Icon className={`h-4 w-4 ${on ? "text-[var(--text-strong)]" : "text-[var(--text-muted)]"}`} aria-hidden="true" />
                   <span className="text-sm font-semibold text-[var(--text-strong)]">{t(`quiz.styles.${value}`)}</span>
-                  {on && <Check className="ml-auto h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />}
+                  {on && <Check className="ml-auto h-3.5 w-3.5 text-[var(--text-strong)]" aria-hidden="true" />}
                 </span>
                 <span className="ca-t-xs leading-snug text-[var(--text-muted)]">{t(`quiz.styleHints.${value}`)}</span>
               </label>

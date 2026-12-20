@@ -107,7 +107,7 @@ export function NoteHistoryDialog({
                     className={cn(
                       "ca-touch-44 flex w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors",
                       active
-                        ? "bg-[var(--accent-weak)] text-[var(--text-strong)]"
+                        ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
                         : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]",
                     )}
                   >
