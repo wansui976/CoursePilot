@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -47,6 +47,7 @@ import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 import { figureNote, isDocumentMs } from "@/lib/documents";
 import { isImeComposing } from "@/lib/ime";
+import { clampLeft, screenInsets } from "@/lib/safeInsets";
 import { humanizeError } from "@/lib/errors";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
@@ -63,7 +64,7 @@ function highlightText(text: string, q: string): ReactNode {
   while (at !== -1) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={key++} className="rounded bg-[var(--accent-weak-2)] text-[var(--accent-text)]">
+      <mark key={key++} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
         {text.slice(at, at + q.length)}
       </mark>,
     );
@@ -152,7 +153,11 @@ const TranscriptRow = memo(function TranscriptRow({
         // 触屏上只有当前句露出纠错按钮（styles/responsive.css）。
         data-active={active ? "" : undefined}
         className={`ca-tr-row group relative rounded-md ${
-          currentMatch && !active ? "bg-[var(--marker)]" : "hover:bg-[var(--surface-card-hover)]"
+          // 当前这处搜索结果：深一档中性底 + 一道墨色细框（和笔记查找同一写法）。荧光黄只给用户
+          // 自己划的和播放头，主题色淡底是正在播放的那句，都不拿来标搜索结果。
+          currentMatch && !active
+            ? "bg-[var(--border-strong)] shadow-[inset_0_0_0_1.5px_var(--text-muted)]"
+            : "hover:bg-[var(--surface-card-hover)]"
         }`}
       >
         {/* 文字占满整行宽度：纠错按钮改为绝对定位在右下角，不再在行内流式占位。 */}
@@ -371,6 +376,8 @@ export function TranscriptPanel({
   const [askAnchor, setAskAnchor] = useState<{
     left: number;
     top: number;
+    /** 选区下沿：上方放不下时工具条翻到选区下面。 */
+    bottom: number;
     text: string;
     startMs: number | null;
     segmentText: string | null;
@@ -726,12 +733,23 @@ export function TranscriptPanel({
     setAskAnchor({
       left: rect.left + rect.width / 2,
       top: rect.top,
+      bottom: rect.bottom,
       text,
       startMs,
       segmentText: seg ? seg.text : null,
       loop: !isDocumentMs(first?.start_ms ?? 0) && index >= 0 && first && last ? { startMs: first.start_ms, endMs: last.end_ms } : null,
     });
   }
+
+  const askBarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = askBarRef.current;
+    if (!bar || !askAnchor) return;
+    const { width, height } = bar.getBoundingClientRect();
+    bar.style.left = `${clampLeft(askAnchor.left - width / 2, width, 8)}px`;
+    const above = askAnchor.top - 6 - height;
+    bar.style.top = `${above >= screenInsets().top + 8 ? above : askAnchor.bottom + 6}px`;
+  }, [askAnchor]);
 
   const closeAskAnchor = useCallback((restoreFocus = false) => {
     window.getSelection()?.removeAllRanges();
@@ -1433,8 +1451,10 @@ export function TranscriptPanel({
       {askAnchor && (
         <div
           data-system-back-layer
-          // 选区上方浮出；fixed + 视口坐标，不受滚动容器裁剪。
-          className="fixed z-50 flex -translate-x-1/2 -translate-y-full gap-1"
+          // 选区上方浮出；fixed + 视口坐标，不受滚动容器裁剪。量过宽高后左右夹在屏内、让开安全区，
+          // 上方放不下（选区贴着顶）就翻到选区下面；屏太窄时按钮换行。
+          ref={askBarRef}
+          className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-wrap justify-center gap-1"
           style={{ left: askAnchor.left, top: askAnchor.top - 6 }}
           // 别让按钮抢焦点而清掉选区（文本/时间戳已存进 askAnchor，读取本就安全）。
           onMouseDown={(e) => e.preventDefault()}

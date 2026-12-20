@@ -18,6 +18,7 @@ import { Timestamp } from "@/ui/marks";
 import { displayTitle } from "@/lib/videoTitle";
 import type { AskEvent, ChatMessage, Citation } from "@/lib/types";
 import { isImeComposing } from "@/lib/ime";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 
 // 答案里的 [mm:ss] 不跳转：课程问答横跨多个视频，没有「当前视频」可 seek，
 // 该跳哪儿由下方「来源」列表说清楚（每条自带视频）。
@@ -364,6 +365,17 @@ export function CourseChatPanel({
     setQuery("");
   };
 
+  // 垃圾桶挨着输入框，一下就清掉整门课的问答又找不回来：先问一句（和单讲问答同一写法）。
+  const onClearClick = async () => {
+    const ok = await confirmDialog(t("courseChat.clearConfirm"), {
+      title: t("courseChat.clearConfirmTitle"),
+      kind: "warning",
+      okLabel: t("courseChat.clear"),
+      cancelLabel: t("courseChat.cancel"),
+    });
+    if (ok) clearChat();
+  };
+
   const clearChat = () => {
     setHistory([]);
     writeHistory(courseId, []);
@@ -540,7 +552,7 @@ export function CourseChatPanel({
           {history.length > 0 && (
             <button
               type="button"
-              onClick={clearChat}
+              onClick={() => void onClearClick()}
               aria-label={t("courseChat.clearChat")}
               title={t("courseChat.clearTitle")}
               className="ca-touch-44 inline-flex flex-none items-center justify-center rounded-full text-xs text-[var(--text-muted)] transition hover:text-[var(--status-err)]"

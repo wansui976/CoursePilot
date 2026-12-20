@@ -177,8 +177,9 @@
   border: 0;
   border-top: 1px solid var(--border-subtle);
 }
+/* 选中的分割线、图片：中性墨色，不用主题色（和选中的笔记互链同一种中性写法）。 */
 .tiptap-notes hr.ProseMirror-selectednode {
-  border-top-color: var(--accent);
+  border-top-color: var(--text-muted);
 }
 
 /* 待办：复选框放在行首、与首行文字对齐；勾掉的项变淡，不加删除线（还要能读）。 */
@@ -251,7 +252,7 @@
   background: var(--surface-input);
 }
 .tiptap-notes .ca-note-image.ProseMirror-selectednode img {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text-muted);
   outline-offset: 1px;
 }
 .tiptap-notes .ca-note-image-missing {
