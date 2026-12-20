@@ -7,6 +7,7 @@ import { qk } from "@/lib/queryKeys";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { Button } from "@/ui/button";
+import { humanizeError } from "@/lib/errors";
 
 /** 连对几次赢回来（与后端 MISTAKE_STREAK_TO_CLEAR 一致）。 */
 const STREAK_TO_CLEAR = 3;
@@ -109,7 +110,7 @@ export function MistakeDeck({
       {(exportMistakes.isSuccess || exportMistakes.isError) && (
         <p role="status" className="mb-2 text-[length:var(--fs-xs)] text-[var(--text-muted)]">
           {exportMistakes.isError
-            ? t("mistakes.exportObsidianFailed", { error: String(exportMistakes.error) })
+            ? t("mistakes.exportObsidianFailed", { error: humanizeError(exportMistakes.error) })
             : t("mistakes.exportObsidianDone", { path: exportMistakes.data!.path })}
         </p>
       )}

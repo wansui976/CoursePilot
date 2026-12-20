@@ -48,6 +48,7 @@ import {
   writeDailyGoalMin,
   type HeatCell,
 } from "@/lib/studyStats";
+import { humanizeError } from "@/lib/errors";
 
 const HEATMAP_WEEKS = {
   compact: 12,
@@ -559,7 +560,7 @@ export function Dashboard({
       {(writeDaily.isSuccess || writeDaily.isError) && (
         <p role="status" className="mx-7 mt-3 flex-none text-[length:var(--fs-sm)] text-[var(--text-muted)]">
           {writeDaily.isError
-            ? t("dashboard.writeDailyFailed", { error: String(writeDaily.error) })
+            ? t("dashboard.writeDailyFailed", { error: humanizeError(writeDaily.error) })
             : writeDaily.data!.written
               ? t("dashboard.writeDailyDone", { path: writeDaily.data!.path })
               : t("dashboard.writeDailyNothing")}

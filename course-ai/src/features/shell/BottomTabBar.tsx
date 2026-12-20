@@ -30,6 +30,8 @@ export function BottomTabBar({
             key={key}
             type="button"
             aria-label={label}
+            // aria-label 盖掉了按钮里的字：队列上的数字挂成描述，读屏才念得到。
+            aria-describedby={key === "queue" && queueCount > 0 ? "ca-bottom-tab-queue-count" : undefined}
             data-tour={key === "settings" ? "settings" : undefined}
             aria-current={key === active ? "page" : undefined}
             className={`ca-bottom-tab-btn ${key === active ? "on" : ""}`}
@@ -38,7 +40,9 @@ export function BottomTabBar({
             <span className="relative inline-flex">
               <Icon className="h-[22px] w-[22px]" />
               {key === "queue" && queueCount > 0 && (
-                <span className="ca-bottom-tab-badge">{queueCount}</span>
+                <span id="ca-bottom-tab-queue-count" className="ca-bottom-tab-badge">
+                  {queueCount}
+                </span>
               )}
             </span>
             <span className="ca-bottom-tab-label">{label}</span>

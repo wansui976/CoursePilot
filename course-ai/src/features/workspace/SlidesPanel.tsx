@@ -611,7 +611,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                 <SlideImage
                   videoId={videoId}
                   imagePath={s.image_path}
-                  alt={`page ${s.page_no}`}
+                  alt={`P${s.page_no + 1}`}
                   className="aspect-video w-full object-cover"
                 />
                 <div className="flex items-center justify-between px-2 py-1.5 text-xs text-[var(--text-muted)]">
@@ -649,7 +649,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                   <SlideImage
                     videoId={videoId}
                     imagePath={sh.image_path}
-                    alt={`shot ${sh.at_ms}`}
+                    alt={formatMs(sh.at_ms)}
                     className="h-16 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
                   />
                 </button>

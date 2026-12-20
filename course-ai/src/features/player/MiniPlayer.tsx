@@ -195,7 +195,7 @@ function MiniPlayerView({
           onClick={togglePlay}
           aria-label={playing ? t("videoPlayer.pause") : t("videoPlayer.play")}
           title={playing ? t("videoPlayer.pause") : t("videoPlayer.play")}
-          className="ca-mini-player-btn ca-hit-expand"
+          className="ca-mini-player-btn"
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </button>
@@ -204,7 +204,7 @@ function MiniPlayerView({
           onClick={dismiss}
           aria-label={t("miniPlayer.close")}
           title={t("miniPlayer.close")}
-          className="ca-mini-player-btn ca-hit-expand"
+          className="ca-mini-player-btn"
         >
           <X className="h-4 w-4" />
         </button>

@@ -326,7 +326,7 @@ export function AssistantComposer({
                   aria-label={t("assistant.removeImage", { index: index + 1 })}
                   title={t("assistant.removeImage", { index: index + 1 })}
                   onClick={() => onRemoveImage(image.id)}
-                  className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-muted)] shadow-[var(--shadow-raise)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="ca-hit-expand absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-muted)] shadow-[var(--shadow-raise)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -415,7 +415,7 @@ export function AssistantComposer({
                   if (scopeMenuOpen) closeScopeMenu();
                   else setScopeMenuOpen(true);
                 }}
-                className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--surface-card)] px-1.5 py-0.5 ca-t-2xs text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--surface-card)] px-1.5 py-0.5 pointer-coarse:min-h-7 ca-t-2xs text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 <AtSign className="h-2.5 w-2.5 flex-none" aria-hidden="true" />
                 <span className="truncate">{scopeLabel}</span>
@@ -469,7 +469,7 @@ export function AssistantComposer({
                 aria-pressed={socratic}
                 title={t("assistant.socratic.toggleHint")}
                 onClick={onToggleSocratic}
-                className={`inline-flex flex-none items-center gap-1 rounded-full px-1.5 py-0.5 ca-t-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                className={`inline-flex flex-none items-center gap-1 rounded-full px-1.5 py-0.5 pointer-coarse:min-h-7 ca-t-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                   socratic
                     ? "bg-[var(--accent-weak)] font-medium text-[var(--accent-text)]"
                     : "bg-[var(--surface-card)] text-[var(--text-muted)] hover:text-[var(--text-strong)]"

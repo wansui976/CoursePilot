@@ -48,6 +48,7 @@ import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { useOptionalShell } from "@/app/shell";
 import { Skeleton } from "@/ui/skeleton";
 import { isIOS, isMobile, pickDirectoryPath, shareFile } from "@/lib/mobileFiles";
+import { isAndroid } from "@/lib/platform";
 import { humanizeError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { isImeComposing } from "@/lib/ime";
@@ -144,6 +145,8 @@ export function CourseList({
   boardThumbs?: boolean;
 }) {
   const { t } = useTranslation();
+  // 手机、平板没有悬停：行尾「⋯」一直显示（iOS 之外安卓也是）。
+  const touchMenu = isIOS() || isAndroid();
   const queryClient = useQueryClient();
   const {
     data: courses = [],
@@ -618,8 +621,8 @@ export function CourseList({
                     aria-expanded={menuFor === course.id}
                     aria-controls={menuFor === course.id ? `course-actions-${course.id}` : undefined}
                     data-course-menu
-                    // 常显（iOS）时按钮仍占位；否则悬停时叠在集数上方，不挤占课程名的宽度。
-                    data-persistent={isIOS() || undefined}
+                    // 常显（手机、平板没有悬停）时按钮仍占位；否则悬停时叠在集数上方，不挤占课程名的宽度。
+                    data-persistent={touchMenu || undefined}
                     ref={(el) => {
                       if (el) menuButtonRefs.current.set(course.id, el);
                       else menuButtonRefs.current.delete(course.id);
@@ -636,7 +639,7 @@ export function CourseList({
                     // 看上去是 28px 的小钮（中性底，不发白、不带阴影）；触屏上点按区靠 ::after 向外扩，
                     // 不再用 ca-touch-44 把整块撑成 44px——那样按下时是一块比这一行还高的白方块。
                     className={`ca-hit-expand relative mr-1 grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-strong)_8%,transparent)] hover:text-[var(--text-strong)] aria-expanded:bg-[color-mix(in_srgb,var(--text-strong)_10%,transparent)] aria-expanded:text-[var(--text-strong)] ${
-                      isIOS() || menuFor === course.id || swipedCourseId === course.id
+                      touchMenu || menuFor === course.id || swipedCourseId === course.id
                         ? "opacity-100"
                         : // 键盘聚焦本行时也显现（group-focus-within），否则 Tab 到的是不可见控件。
                           "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"

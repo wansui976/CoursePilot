@@ -7,6 +7,7 @@ import { useAnchoredPosition } from "@/ui/anchoredPosition";
 import { formatPricePerMillion } from "@/lib/aiUsageFormat";
 import type { ModelInfo } from "@/lib/types";
 import { formatTokens } from "./profiles";
+import { isImeComposing } from "@/lib/ime";
 
 /** 一份配置的模型列表 / 拉取状态。拉列表不算「未保存修改」。 */
 export interface ModelState {
@@ -83,7 +84,8 @@ export function ModelPicker({
     } else if (event.key === "ArrowUp" && open) {
       event.preventDefault();
       setActive((index) => Math.max(0, index - 1));
-    } else if (event.key === "Enter" && open && shown[active]) {
+    } else if (event.key === "Enter" && open && shown[active] && !isImeComposing(event)) {
+      // 用拼音输入法打英文时，回车是上屏，不是选中高亮的那个模型。
       event.preventDefault();
       pick(shown[active].id);
     } else if (event.key === "Escape" && open) {
@@ -115,6 +117,8 @@ export function ModelPicker({
         role="combobox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        // 方向键挪高亮时读屏要跟着念当前那个模型。
+        aria-activedescendant={open && shown[active] ? `${listId}-${active}` : undefined}
         aria-autocomplete="list"
         autoComplete="off"
         spellCheck={false}
@@ -125,6 +129,12 @@ export function ModelPicker({
           show(event.target.value);
         }}
         onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          // Tab 走开就收起列表（点列表里的项不会让输入框失焦）。
+          const next = event.relatedTarget as Node | null;
+          if (next && (wrapRef.current?.contains(next) || panelRef.current?.contains(next))) return;
+          setOpen(false);
+        }}
       />
       <button
         type="button"
@@ -166,6 +176,8 @@ export function ModelPicker({
                   {shown.map((model, index) => (
                     <div
                       key={model.id}
+                      id={`${listId}-${index}`}
+                      ref={index === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
                       role="option"
                       aria-selected={model.id === value.trim()}
                       onPointerMove={() => setActive(index)}

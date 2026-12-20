@@ -48,6 +48,7 @@ import { useHighlightPrefs } from "@/stores/highlightPrefs";
 import { figureNote, isDocumentMs } from "@/lib/documents";
 import { isImeComposing } from "@/lib/ime";
 import { clampLeft, screenInsets } from "@/lib/safeInsets";
+import { humanizeError } from "@/lib/errors";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
 const FOLLOW_PAUSE_MS = 4000;
@@ -771,7 +772,7 @@ export function TranscriptPanel({
     mutationFn: (vars: { text: string; startMs: number | null }) =>
       ipc.obsidian.saveClip(videoId, vars.text, vars.startMs),
     onSuccess: (result) => showNotice(t("transcript.savedToObsidian", { path: result.path })),
-    onError: (error) => showNotice(t("transcript.saveToObsidianFailed", { error: String(error) })),
+    onError: (error) => showNotice(t("transcript.saveToObsidianFailed", { error: humanizeError(error) })),
   });
 
   const quoteToNotes = useMutation({

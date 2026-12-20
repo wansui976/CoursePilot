@@ -5,6 +5,7 @@ import { tabLabel } from "@/lib/noteTabs";
 import { COURSE_COLORS } from "@/lib/types";
 import { useNotePaper } from "@/stores/notePaper";
 import type { Editor } from "@tiptap/react";
+import { prefersReducedMotion } from "@/lib/viewTransition";
 
 /** 至少这么多个二级标题、而且笔记比一屏长出一半，才贴标签。 */
 const MIN_SECTIONS = 3;
@@ -121,7 +122,14 @@ export function NoteTabs({
                   "--tilt": `${(((i * 37) % 9) - 4) * 0.2}deg`,
                 } as React.CSSProperties
               }
-              onClick={() => section.el.scrollIntoView({ behavior: "smooth", block: "start" })}
+              // 签上只露一两个字，读屏要念完整小节名。
+              aria-label={section.text}
+              onClick={() =>
+                section.el.scrollIntoView({
+                  behavior: prefersReducedMotion() ? "auto" : "smooth",
+                  block: "start",
+                })
+              }
             >
               {/[\u3400-\u9fff]/.test(section.text) ? (
                 // 中文：一个字一行直立排，不靠竖排排版（各平台的竖排字体度量不一致，会叠字）。

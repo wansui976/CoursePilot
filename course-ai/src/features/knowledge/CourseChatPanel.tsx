@@ -580,7 +580,13 @@ export function CourseChatPanel({
               disabled={busy || !query.trim()}
               aria-label={t("courseChat.send")}
               title={t("courseChat.sendTitle")}
-              className="ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-full ca-fill-brand text-[var(--on-accent)] transition hover:opacity-90 disabled:bg-[var(--surface-card-active)] disabled:text-[var(--text-muted)] disabled:hover:opacity-100"
+              // 不能发时整颗换成中性底（和助手输入框同一写法）：.ca-fill-brand 不在 Tailwind 的层里，
+              // 写 disabled:bg-… 压不过它，空输入框旁的发送钮还是绿的。
+              className={`ca-touch-44 grid h-8 w-8 flex-none place-items-center rounded-full transition ${
+                busy || !query.trim()
+                  ? "bg-[var(--surface-card-active)] text-[var(--text-muted)]"
+                  : "ca-fill-brand text-[var(--on-accent)] hover:opacity-90"
+              }`}
             >
               <Send className="h-4 w-4" />
             </button>

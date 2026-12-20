@@ -5,6 +5,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { FIELD, Group, HintButton, Segmented } from "@/features/settings/primitives";
 import { GhostSelect } from "@/ui/select";
 import { currencyFor, formatCost, formatCredits, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
+import { isImeComposing } from "@/lib/ime";
 
 // 预算按美元存（后端拿它和按美元记的花费比）；中文界面里按人民币填、显示。
 const BUDGET_KEY = "ai_monthly_budget_usd";
@@ -270,7 +271,7 @@ export function AiUsageSection() {
               onChange={(event) => setBudget(event.target.value)}
               onBlur={() => void saveBudget()}
               onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Enter" && !isImeComposing(event)) event.currentTarget.blur();
               }}
             />
           </div>
