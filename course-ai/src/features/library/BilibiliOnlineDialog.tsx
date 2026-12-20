@@ -19,6 +19,9 @@ import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
 
+/** 一条在线笔记最多几个字（按字算，和后端 online_study.rs 的 NOTE_MAX_CHARS 一致）。 */
+const NOTE_MAX_CHARS = 2000;
+
 /** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
 function shortLinkCode(text: string) {
   return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
@@ -47,6 +50,8 @@ export function BilibiliOnlineDialog({
   const [selected, setSelected] = useState<string>();
   const [clock, setClock] = useState("");
   const [note, setNote] = useState("");
+  // AI 草稿接上去超过一条笔记的上限时截掉多余的，并说一声（否则保存时才被后端拒）。
+  const [noteCut, setNoteCut] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   /** 移除带笔记的视频要再点一次确认，免得一下把笔记全丢了。 */
@@ -103,7 +108,16 @@ export function BilibiliOnlineDialog({
   function resetNote() {
     setClock("");
     setNote("");
+    setNoteCut(false);
     setEditingIndex(null);
+  }
+
+  function appendDraft(result: string) {
+    const joined = [note, result].filter(Boolean).join("\n");
+    const chars = Array.from(joined);
+    const cut = chars.length > NOTE_MAX_CHARS;
+    setNote(cut ? chars.slice(0, NOTE_MAX_CHARS).join("") : joined);
+    setNoteCut(cut);
   }
 
   // 分享文案里的 b23.tv 短链：保存时直接展开（后端只问 b23.tv、不跟随跳转、只收视频页），不用再点一次。
@@ -330,7 +344,7 @@ export function BilibiliOnlineDialog({
                 <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>下一讲</Button>
               </div>}
               {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
-              {isAndroid() && <OnlineAI key={video.id} draft={(result) => setNote(old => [old, result].filter(Boolean).join("\n"))} />}
+              {isAndroid() && <OnlineAI key={video.id} draft={appendDraft} />}
               <form onSubmit={saveNote} className="space-y-2">
                 <label className="block text-sm">
                   {t("bilibiliOnline.time")}
@@ -339,8 +353,23 @@ export function BilibiliOnlineDialog({
                 <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>将上方时间设为本讲续播点</Button>
                 <label className="block text-sm">
                   {t("bilibiliOnline.note")}
-                  <textarea ref={noteInput} className={inputClass} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
+                  <textarea
+                    ref={noteInput}
+                    className={inputClass}
+                    rows={2}
+                    maxLength={NOTE_MAX_CHARS}
+                    value={note}
+                    onChange={(event) => {
+                      setNote(event.target.value);
+                      setNoteCut(false);
+                    }}
+                  />
                 </label>
+                {noteCut && (
+                  <p role="status" className="text-xs text-[var(--text-muted)]">
+                    {t("bilibiliOnline.noteCut", { max: NOTE_MAX_CHARS })}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" type="submit" disabled={!note.trim() || save.isPending}>
                     {t(editingIndex === null ? "bilibiliOnline.saveNote" : "bilibiliOnline.saveEdit")}

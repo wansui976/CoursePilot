@@ -9,7 +9,10 @@ import java.io.OutputStream
 
 private const val RESERVE = 64L * 1024 * 1024
 
+private const val CHECK_EVERY = 8L * 1024 * 1024
+
 // Cloud providers may not report a size. Check again every 8 MiB even on retries.
+// usableSpace 返回 0 表示查不到（和上面的预检一样当成未知），不拦，交给写入时的真实错误。
 private fun copyWithReserve(input: InputStream, output: OutputStream, destination: File) {
   val buffer = ByteArray(1024 * 1024)
   var remaining = 0L
@@ -18,7 +21,7 @@ private fun copyWithReserve(input: InputStream, output: OutputStream, destinatio
     if (count < 0) break
     if (remaining < count) {
       val space = destination.parentFile?.usableSpace ?: 0L
-      remaining = minOf(8L * 1024 * 1024, space - RESERVE)
+      remaining = if (space > 0) minOf(CHECK_EVERY, space - RESERVE) else CHECK_EVERY
       if (remaining < count) throw IOException("ENOSPC: storage reserve reached")
     }
     output.write(buffer, 0, count)

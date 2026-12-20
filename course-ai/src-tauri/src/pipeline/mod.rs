@@ -1850,13 +1850,11 @@ pub fn spawn_bilibili_extras(app: AppHandle, video_id: String) {
         if video.source_type != "bilibili" {
             return;
         }
-        let cookies = crate::commands::settings::get_setting(&db, "bilibili_cookies")
+        let raw = crate::commands::settings::get_setting(&db, "bilibili_cookies")
             .await
             .ok()
-            .flatten()
-            .and_then(|raw| {
-                crate::pipeline::bilibili_extra::cookie_header_from_setting(Some(&raw))
-            });
+            .flatten();
+        let cookies = crate::pipeline::bilibili_extra::cookie_header_for_setting(raw).await;
         let (source_type, source_uri, cid) = (
             video.source_type.clone(),
             video.source_uri.clone(),

@@ -2133,12 +2133,10 @@ impl AssistantTools<'_> {
         // 还没抓过且是 B 站视频：当场抓一次（与评论面板同一条 ensure 路径，
         // 热门视频全量抓取要几十秒，工具结果会晚点到，属预期）。
         if comments.is_empty() && video.source_type == "bilibili" {
-            let cookies = crate::commands::settings::get_setting(self.db, "bilibili_cookies")
+            let raw = crate::commands::settings::get_setting(self.db, "bilibili_cookies")
                 .await
-                .map_err(ToolOutcome::failed)?
-                .and_then(|raw| {
-                    crate::pipeline::bilibili_extra::cookie_header_from_setting(Some(&raw))
-                });
+                .map_err(ToolOutcome::failed)?;
+            let cookies = crate::pipeline::bilibili_extra::cookie_header_for_setting(raw).await;
             crate::pipeline::bilibili_extra::ensure_comments(
                 self.db,
                 &video.id,

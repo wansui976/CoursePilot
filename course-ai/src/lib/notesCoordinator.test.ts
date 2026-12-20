@@ -62,6 +62,30 @@ describe("NotesCoordinator", () => {
     expect(JSON.stringify(editorDocument)).toContain("助手回答");
   });
 
+  it("computes a function source from the newest note and writes nothing when it returns null", async () => {
+    const writes: string[] = [];
+    const coordinator = new NotesCoordinator({
+      readNotes: vi.fn(async () => writes[writes.length - 1] ?? JSON.stringify(documentWith("已有一条"))),
+      writeNotes: vi.fn(async (_videoId, contentJson) => {
+        writes.push(contentJson);
+      }),
+    });
+    const onlyOnce = (document: JSONContent) =>
+      JSON.stringify(document).includes("补一条") ? null : "补一条";
+
+    // 两次同时排队：第二次轮到时看到的是第一次写好的那份。
+    const [first, second] = await Promise.all([
+      coordinator.appendAnswer("video-1", onlyOnce),
+      coordinator.appendAnswer("video-1", onlyOnce),
+    ]);
+
+    expect(first.appended).toBe(true);
+    expect(second.appended).toBe(false);
+    expect(writes).toHaveLength(1);
+    expect(documentText(writes[0])).toContain("已有一条");
+    expect(documentText(writes[0])).toContain("补一条");
+  });
+
   it("queues a merged answer behind an in-flight autosave so the newest document wins", async () => {
     vi.useFakeTimers();
     const first = deferred();

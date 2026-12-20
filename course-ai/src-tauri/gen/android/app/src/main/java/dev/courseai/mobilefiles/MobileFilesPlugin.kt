@@ -172,8 +172,13 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun shared(intent: Intent?) = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
     intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4096) else null
-  private var incoming = shared(activity.intent)
-  private var launch = launchTarget(activity.intent)
+  // 从最近任务里重新打开（包括进程被系统杀掉后恢复）时，系统交回的还是当初那个分享 / 快捷方式
+  // intent，带 FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY：那次已经处理过了，不能再弹一遍、再跳一次。
+  private val firstIntent = activity.intent?.takeIf {
+    (it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+  }
+  private var incoming = shared(firstIntent)
+  private var launch = launchTarget(firstIntent)
 
   override fun onNewIntent(intent: Intent) {
     incoming = shared(intent)
