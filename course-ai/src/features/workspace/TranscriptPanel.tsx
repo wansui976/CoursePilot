@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -47,6 +47,7 @@ import { activeSegments } from "@/lib/highlights";
 import { useHighlightPrefs } from "@/stores/highlightPrefs";
 import { figureNote, isDocumentMs } from "@/lib/documents";
 import { isImeComposing } from "@/lib/ime";
+import { clampLeft, screenInsets } from "@/lib/safeInsets";
 import { humanizeError } from "@/lib/errors";
 
 // 手动滚动后暂停「跟随播放自动居中」的时长；停手超过该窗口才恢复跟随。
@@ -371,6 +372,8 @@ export function TranscriptPanel({
   const [askAnchor, setAskAnchor] = useState<{
     left: number;
     top: number;
+    /** 选区下沿：上方放不下时工具条翻到选区下面。 */
+    bottom: number;
     text: string;
     startMs: number | null;
     segmentText: string | null;
@@ -726,12 +729,23 @@ export function TranscriptPanel({
     setAskAnchor({
       left: rect.left + rect.width / 2,
       top: rect.top,
+      bottom: rect.bottom,
       text,
       startMs,
       segmentText: seg ? seg.text : null,
       loop: !isDocumentMs(first?.start_ms ?? 0) && index >= 0 && first && last ? { startMs: first.start_ms, endMs: last.end_ms } : null,
     });
   }
+
+  const askBarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = askBarRef.current;
+    if (!bar || !askAnchor) return;
+    const { width, height } = bar.getBoundingClientRect();
+    bar.style.left = `${clampLeft(askAnchor.left - width / 2, width, 8)}px`;
+    const above = askAnchor.top - 6 - height;
+    bar.style.top = `${above >= screenInsets().top + 8 ? above : askAnchor.bottom + 6}px`;
+  }, [askAnchor]);
 
   const closeAskAnchor = useCallback((restoreFocus = false) => {
     window.getSelection()?.removeAllRanges();
@@ -1433,8 +1447,10 @@ export function TranscriptPanel({
       {askAnchor && (
         <div
           data-system-back-layer
-          // 选区上方浮出；fixed + 视口坐标，不受滚动容器裁剪。
-          className="fixed z-50 flex -translate-x-1/2 -translate-y-full gap-1"
+          // 选区上方浮出；fixed + 视口坐标，不受滚动容器裁剪。量过宽高后左右夹在屏内、让开安全区，
+          // 上方放不下（选区贴着顶）就翻到选区下面；屏太窄时按钮换行。
+          ref={askBarRef}
+          className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-wrap justify-center gap-1"
           style={{ left: askAnchor.left, top: askAnchor.top - 6 }}
           // 别让按钮抢焦点而清掉选区（文本/时间戳已存进 askAnchor，读取本就安全）。
           onMouseDown={(e) => e.preventDefault()}
