@@ -12,6 +12,7 @@ use std::collections::HashSet;
 pub const MAX_IMPORTS_PER_CHECK: usize = 3;
 
 #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Subscription {
     pub id: String,
     pub course_id: String,

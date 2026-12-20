@@ -43,6 +43,7 @@ unsafe extern "C" {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct NativeCloudSyncStatus {
     pub account_status: String,
     #[serde(
@@ -51,6 +52,7 @@ pub struct NativeCloudSyncStatus {
         default,
         skip_serializing
     )]
+    #[cfg_attr(test, ts(skip))]
     pub account_id_hash: Option<String>,
     pub started: bool,
     pub pending_changes: i64,

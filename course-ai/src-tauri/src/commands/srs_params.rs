@@ -35,6 +35,7 @@ const ALGORITHM_FSRS6: &str = "fsrs6";
 /// 设置页上显示的参数状态。
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SrsParamsInfo {
     /// 用的是不是按自己的记录训练过的参数。
     pub trained: bool,

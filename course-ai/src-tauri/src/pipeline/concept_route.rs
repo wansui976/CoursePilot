@@ -22,6 +22,7 @@ const HINT_CHARS: usize = 40;
 
 /// 一门课的先修关系和建议的学习顺序。
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptRoute {
     /// 什么时候排的；没排过是 None。
     pub ranked_at: Option<i64>,

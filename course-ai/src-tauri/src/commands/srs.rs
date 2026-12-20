@@ -93,6 +93,7 @@ pub fn preview_intervals_ms(model: &SrsModel, state: &ScheduleState, now: i64) -
 
 /// 待复习卡片（到期）。带出处以支持「回看」。
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DueCard {
     pub id: String,
     pub video_id: Option<String>,
@@ -100,6 +101,7 @@ pub struct DueCard {
     pub front: String,
     pub back: String,
     pub source_ms: Option<i64>,
+    #[cfg_attr(test, ts(type = "\"single\" | \"multi\" | \"judge\" | null"))]
     pub question_type: Option<String>,
     pub options: Option<Vec<String>>,
     pub correct_options: Option<Vec<String>>,
@@ -162,6 +164,7 @@ impl DueCardRow {
 
 /// 某概念的待复习卡片数（供概念面板显示「复习 N」）。
 #[derive(Serialize, sqlx::FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptDue {
     pub concept_id: String,
     pub due: i64,
@@ -169,6 +172,7 @@ pub struct ConceptDue {
 
 /// 薄弱主题：一个概念的复习表现（差评率越高越薄弱）。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct WeakConcept {
     pub concept_id: String,
     pub name: String,

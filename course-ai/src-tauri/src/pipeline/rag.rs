@@ -20,6 +20,7 @@ use std::sync::atomic::AtomicBool;
 /// 问答流式推送给前端的事件。tag="type"，字段 lowercase：status/token/done。
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum AskEvent {
     /// 阶段提示，如「正在通读各段…」。
     Status { text: String },
@@ -43,24 +44,30 @@ pub struct Chunk {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Citation {
     pub index: usize,
     pub text: String,
     pub start_ms: i64,
     pub end_ms: i64,
     /// 跨视频（课程级/全部）搜索时带来源；单视频搜索为 None。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_id: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_title: Option<String>,
     /// 命中来自课件页时带页图路径与页号，供前端显示缩略图；字幕命中为 None。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slide_image: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slide_page: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RagAnswer {
     pub answer: String,
     pub citations: Vec<Citation>,
@@ -1234,6 +1241,7 @@ fn retrieved_citations(retrieved: &Retrieved) -> Vec<Citation> {
 
 /// 文稿搜索框的结果。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TranscriptSearch {
     pub citations: Vec<Citation>,
     /// 字面上一处都没找到「整个查询」，下面给的是部分相符 / 意思相近的内容——界面要说清楚，

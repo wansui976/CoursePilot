@@ -10,6 +10,7 @@ use serde::Serialize;
 use tauri::State;
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianConfigView {
     #[serde(flatten)]
     pub config: ObsidianConfig,
@@ -18,6 +19,7 @@ pub struct ObsidianConfigView {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianApplyResult {
     pub path: String,
     pub operation: String,
@@ -29,6 +31,7 @@ pub struct ObsidianApplyResult {
 
 /// 撤销一次小节修改所需的全部信息。
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ObsidianUndo {
     pub path: String,
     pub heading: String,

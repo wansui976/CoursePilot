@@ -93,6 +93,7 @@ const RELEASES_PAGE: &str = "https://github.com/wansui976/CoursePilot/releases/"
 
 /// 一次版本检查的结果。
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct UpdateCheck {
     /// 正在运行的版本。
     pub current: String,

@@ -52,6 +52,7 @@ pub async fn cmd_get_danmaku(
 
 /// 评论区整体：评论平铺列表 + 表情映射（`[doge]` → 图片），前端渲染时替换。
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CommentSection {
     pub comments: Vec<CommentEntry>,
     pub emotes: Vec<crate::pipeline::bilibili_extra::VideoEmote>,

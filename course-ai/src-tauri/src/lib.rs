@@ -25,6 +25,8 @@ pub mod sidecar;
 pub mod storage;
 pub mod sync;
 pub mod text_spacing;
+#[cfg(test)]
+mod ts_bindings;
 mod usage_log;
 pub mod webdav_import;
 

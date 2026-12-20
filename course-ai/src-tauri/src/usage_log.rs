@@ -433,6 +433,7 @@ pub async fn cmd_video_ai_usage(
 /// 「还剩多少」，这几家都有官方的余额接口，填了 Key 就能问。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum BalanceVendor {
     Deepseek,
     Moonshot,
@@ -502,6 +503,7 @@ fn balance_endpoint(base_url: &str) -> Option<&'static BalanceEndpoint> {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BalanceInfo {
     pub currency: String,
     /// 现在还能用的（OpenRouter 是买过的减去用掉的）。
@@ -514,6 +516,7 @@ pub struct BalanceInfo {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProviderBalance {
     pub vendor: BalanceVendor,
     /// 查的是哪个模型配置的 Key（同一家配了几个账号时好分辨）。

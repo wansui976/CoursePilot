@@ -15,6 +15,7 @@ pub const IMAGE_REF_PREFIX: &str = "note-image:";
 const ALLOWED_MIME: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SavedNoteImage {
     pub id: String,
     /// 笔记里引用这张图用的 src。

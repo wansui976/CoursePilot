@@ -543,6 +543,7 @@ fn finish_ocr_batch(
 /// 设置里「公式页交给大模型重认」那一行要说的情况：开没开、用哪个模型、它能不能看图。
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SlideFormulaStatus {
     pub enabled: bool,
     /// 「笔记」那一档配的模型；还没配大模型时为 None。

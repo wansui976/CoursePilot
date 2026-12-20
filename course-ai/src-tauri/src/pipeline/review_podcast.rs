@@ -18,6 +18,7 @@ const MAX_CHAPTER_CHARS: usize = 12_000;
 /// 谁在说。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum PodcastSpeaker {
     /// 主讲。
     Host,
@@ -26,6 +27,7 @@ pub enum PodcastSpeaker {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PodcastLine {
     pub speaker: PodcastSpeaker,
     /// 写出来的样子：公式用 $…$，句末可以带这一章正文里的出处标记 `[N017 12:30]`。
@@ -35,6 +37,7 @@ pub struct PodcastLine {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewPodcast {
     pub chapter_idx: i64,
     pub lines: Vec<PodcastLine>,

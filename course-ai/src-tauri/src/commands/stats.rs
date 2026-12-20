@@ -11,6 +11,7 @@ const GOOD_RATING: i64 = 3;
 
 /// 按天聚合的学习量（day 为本地日期 'YYYY-MM-DD'）。喂热力图 / 每日时长 / 复习产出。
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DayTotal {
     pub day: String,
     pub watched_ms: i64,
@@ -33,6 +34,7 @@ impl DayTotal {
 
 /// 每门课累计观看时长与最近学习时刻。
 #[derive(Serialize, sqlx::FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseTotal {
     pub course_id: String,
     pub watched_ms: i64,
@@ -137,6 +139,7 @@ pub async fn next_due_at(db: &Db, now: i64) -> AppResult<Option<i64>> {
 
 /// 「继续学习」条目：每门课最近一次观看的视频（供仪表盘一键续播）。
 #[derive(Serialize, sqlx::FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ContinueRow {
     pub course_id: String,
     pub course_name: String,
@@ -231,6 +234,7 @@ pub async fn cmd_continue_learning(state: State<'_, AppState>) -> AppResult<Vec<
 
 /// 一个视频的播放进度（毫秒）。完成度按 position_ms / duration_ms 判定。
 #[derive(Serialize, sqlx::FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct VideoProgress {
     pub video_id: String,
     pub position_ms: i64,

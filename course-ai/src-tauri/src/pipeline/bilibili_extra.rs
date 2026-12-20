@@ -57,7 +57,9 @@ pub fn cookie_header_from_setting(raw: Option<&str>) -> Option<String> {
 
 /// 一条弹幕。前端按 `start_ms` 排期、`mode` 决定滚动/顶部/底部。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DanmakuEntry {
+    #[cfg_attr(test, ts(type = "\"scroll\" | \"top\" | \"bottom\""))]
     pub mode: String,
     pub start_ms: i64,
     pub text: String,
@@ -70,6 +72,7 @@ pub struct DanmakuEntry {
 /// 与 parent_rpid（归属的根评论）分开。B 站 rpid 超出 JS 安全整数范围，统一按
 /// 字符串存取。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CommentEntry {
     pub rpid: Option<String>,
     pub author: String,
@@ -85,6 +88,7 @@ pub struct CommentEntry {
 /// 一个 B 站表情：评论文本里的 `[doge]` 标记 → 图片 URL。size 1 小表情（内联）、
 /// 2 大表情。前端按标记替换成图片；没收录的标记原样显示文本。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct VideoEmote {
     pub text: String,
     pub url: String,

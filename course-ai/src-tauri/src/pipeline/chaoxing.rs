@@ -363,6 +363,7 @@ fn text_after(html: &str, from: usize) -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ChaoxingCourse {
     pub course_id: String,
     pub clazz_id: String,
@@ -472,6 +473,7 @@ pub async fn list_courses(cookies: &str) -> AppResult<Vec<ChaoxingCourse>> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ChaoxingVideo {
     /// 下载队列里用的地址（`ananas/status/<objectId>`）。
     pub url: String,

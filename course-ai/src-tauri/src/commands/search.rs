@@ -21,12 +21,14 @@ const MAX_RESULTS: usize = 200;
 const SNIPPET_RADIUS: usize = 36;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TranscriptHit {
     pub start_ms: i64,
     pub snippet: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SearchHit {
     pub video_id: String,
     pub title: String,
@@ -40,6 +42,7 @@ pub struct SearchHit {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SearchResult {
     pub hits: Vec<SearchHit>,
     /// 这次搜索是否包含了文稿（跟随设置）。
@@ -286,6 +289,7 @@ pub async fn cmd_search_course(
 
 /// 全部课程里的一条命中（命令面板用）：哪门课，加上课程搜索的那条结果。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct GlobalSearchHit {
     pub course_id: String,
     pub course_name: String,

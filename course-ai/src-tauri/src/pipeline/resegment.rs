@@ -57,6 +57,7 @@ pub struct NewLine {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", tag = "kind")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ResegmentOutcome {
     /// 原来的分行看着没问题，没请求模型。
     Skipped,

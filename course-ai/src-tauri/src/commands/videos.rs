@@ -13,11 +13,24 @@ use tauri::Manager;
 use tauri::State;
 use uuid::Uuid;
 
+/// 字幕没拿到的原因：这一集没有该语言的轨 / 一直被限流 / 别的原因没下成（只用来生成前端类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum SubtitleMissing {
+    Skipped,
+    RateLimited,
+    Failed,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Video {
     pub id: String,
     pub course_id: String,
     pub title: String,
+    #[cfg_attr(test, ts(type = "\"local\" | \"url\" | \"bilibili\""))]
     pub source_type: String,
     pub source_uri: Option<String>,
     pub file_path: String,
@@ -26,6 +39,10 @@ pub struct Video {
     pub height: Option<i64>,
     pub order_index: i64,
     pub data_dir: String,
+    #[cfg_attr(
+        test,
+        ts(type = "\"pending\" | \"processing\" | \"done\" | \"failed\"")
+    )]
     pub processed_status: String,
     pub subtitle_path: Option<String>,
     pub subtitle_lang: Option<String>,
@@ -34,6 +51,7 @@ pub struct Video {
     /// 下载时请求了字幕却没拿到的原因（skipped / rateLimited / failed）；文稿页据此说明
     /// 文稿是语音识别生成的。只存本机。
     #[sqlx(default)]
+    #[cfg_attr(test, ts(as = "Option<SubtitleMissing>"))]
     pub subtitle_missing: Option<String>,
     // 视频在 B 站的 cid，弹幕抓取用；仅 bilibili 视频有。缺省时可按 source_uri 反查。
     pub bilibili_cid: Option<String>,
@@ -378,11 +396,13 @@ fn new_local_video(course_id: &str, file: &LocalFile<'_>, order_index: i64) -> A
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FolderVideo {
     pub path: String,
     pub name: String,
     /// 这一项是 B 站客户端的缓存目录（导入时先合成成 mp4），不是单个文件。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub bilibili_cache: bool,
 }
 
@@ -474,12 +494,14 @@ pub fn scan_folder(dir: &Path) -> AppResult<Vec<FolderVideo>> {
 
 /// 批量导入的结果：导进来的视频，加上没导进来的文件和原因。
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BatchImport {
     pub videos: Vec<Video>,
     pub failed: Vec<ImportFailure>,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ImportFailure {
     pub path: String,
     pub error: String,
@@ -555,6 +577,7 @@ pub async fn list_videos(db: &Db, course_id: &str) -> AppResult<Vec<Video>> {
 /// 自带字幕的视频在**下载完当场**就打上了字幕标记，那时流水线还没跑、一个字的文稿都没有。
 /// 只看标记的话，菜单会对着一份不存在的文稿提议纠错，而这恰恰是唯一需要「开始处理」的情形。
 #[derive(Serialize, sqlx::FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct VideoListItem {
     #[sqlx(flatten)]
     #[serde(flatten)]
@@ -586,6 +609,7 @@ const DAY_MS: i64 = 86_400_000;
 
 /// 回收站里的一条视频（含所属课程名与到期时间，便于前端展示）。
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TrashedVideo {
     pub id: String,
     pub title: String,
