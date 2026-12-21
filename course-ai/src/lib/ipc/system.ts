@@ -29,6 +29,8 @@ import type {
   ChatGptOverview,
   BrowserLoginStart,
   HuggingFaceAccount,
+  LocalLlmSpeed,
+  LocalLlmStatus,
   OpenRouterLoginKey,
   WorkBuddyAccount,
   WorkBuddyCheckinResult,
@@ -410,6 +412,14 @@ export const network = {
   /** 用表单里（还没存）的设置试连境外网站、B 站和配过的大模型。 */
   test: (settings: ProxySettings, password?: string): Promise<ProxyProbe[]> =>
     invoke("cmd_network_proxy_test", { settings, password: password ?? null }),
+};
+
+/** 设置 → 大模型里的「本机小模型」：下模型文件、测速、删文件。进度见 `local-llm:download` 事件。 */
+export const localLlm = {
+  status: (): Promise<LocalLlmStatus> => invoke("cmd_local_llm_status"),
+  download: (id: string): Promise<void> => invoke("cmd_local_llm_download", { id }),
+  remove: (id: string): Promise<void> => invoke("cmd_local_llm_delete", { id }),
+  speedTest: (id: string): Promise<LocalLlmSpeed> => invoke("cmd_local_llm_speed_test", { id }),
 };
 
 /** 设置 → 语义检索（按意思找）。 */

@@ -2,6 +2,7 @@ import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { LocalLlmModel } from "@/lib/ipc";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
 
 const { mockIpc } = vi.hoisted(() => ({
@@ -34,6 +35,12 @@ const { mockIpc } = vi.hoisted(() => ({
       loginPoll: vi.fn(),
       loginCancel: vi.fn(),
     },
+    localLlm: {
+      status: vi.fn(),
+      download: vi.fn(),
+      remove: vi.fn(),
+      speedTest: vi.fn(),
+    },
   },
 }));
 const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
@@ -41,6 +48,7 @@ const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
 const profile = {
   id: "p1",
@@ -57,6 +65,39 @@ const deepseek = {
   base_url: "https://api.deepseek.com",
   model: "deepseek-flash",
 };
+
+const lightModel: LocalLlmModel = {
+  id: "local:qwen3.5-2b",
+  tier: "light",
+  name: "Qwen3.5 2B",
+  fileName: "Qwen3.5-2B-Q4_K_M.gguf",
+  size: 1_280_835_840,
+  installed: false,
+  sizeOnDisk: 0,
+  recommendedRamGb: 8,
+  tasks: ["summary", "mindmap"],
+  speed: null,
+};
+const standardModel: LocalLlmModel = {
+  ...lightModel,
+  id: "local:qwen3.5-4b",
+  tier: "standard",
+  name: "Qwen3.5 4B",
+  fileName: "Qwen3.5-4B-Q4_K_M.gguf",
+  size: 2_740_937_888,
+  recommendedRamGb: 16,
+  tasks: ["chapters", "summary", "mindmap"],
+};
+/** 16 GB 内存的电脑，两档都还没下载。 */
+function localStatus(models = [lightModel, standardModel]) {
+  return {
+    supported: true,
+    totalMemory: 16 * 1024 ** 3,
+    recommendedTier: "standard" as const,
+    slowTokensPerSecond: 8,
+    models,
+  };
+}
 
 /** 列表里那一行（不是旁边的「设为默认」单选点）。 */
 async function findRow(name: string) {
@@ -126,6 +167,10 @@ describe("LlmSettingsPanel", () => {
       fn.mockReset();
     }
     mockIpc.huggingface.loginCancel.mockReset().mockResolvedValue(undefined);
+    mockIpc.localLlm.status.mockReset().mockResolvedValue(localStatus());
+    mockIpc.localLlm.download.mockReset().mockResolvedValue(undefined);
+    mockIpc.localLlm.remove.mockReset().mockResolvedValue(undefined);
+    mockIpc.localLlm.speedTest.mockReset();
     mockIpc.openrouter.loginCancel.mockReset().mockResolvedValue(undefined);
     confirmMock.mockReset();
   });
@@ -373,6 +418,77 @@ describe("LlmSettingsPanel", () => {
       key_required: false,
     });
     expect(await findRow("WorkBuddy")).toHaveTextContent("非官方");
+  });
+
+  it("adds the on-device model at the tier this computer's memory recommends, with no key, address or test", async () => {
+    render(<LlmSettingsPanel />);
+    await findRow("默认配置");
+
+    expect(await addFromDialog("本机小模型")).toHaveValue("本机小模型");
+    expect(await screen.findByLabelText("档位")).toHaveValue("local:qwen3.5-4b");
+    expect(screen.getByRole("option", { name: "标准 · Qwen3.5 4B（推荐）" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("模型")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "连接设置" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "测试" })).not.toBeInTheDocument();
+
+    // 下载是这台电脑上的文件：点了就下，不等保存；下完列表那一行的「还没下载」跟着去掉。
+    mockIpc.localLlm.status.mockResolvedValue(
+      localStatus([lightModel, { ...standardModel, installed: true, sizeOnDisk: standardModel.size }]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "下载 2.6 GB" }));
+    await waitFor(() => expect(mockIpc.localLlm.download).toHaveBeenCalledWith("local:qwen3.5-4b"));
+    expect(await screen.findByRole("button", { name: "测速" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    const saved = JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0]);
+    expect(saved[1]).toMatchObject({
+      kind: "openai",
+      base_url: "http://127.0.0.1/coursepilot-local",
+      model: "local:qwen3.5-4b",
+      key_required: false,
+    });
+    const row = await findRow("本机小模型");
+    expect(row).toHaveTextContent("Qwen3.5-4B-Q4_K_M.gguf");
+    expect(row).not.toHaveTextContent("还没下载");
+    expect(row).not.toHaveTextContent("缺 Key");
+  });
+
+  it("tags an on-device model whose file isn't downloaded, and says when it runs slowly here", async () => {
+    const local = {
+      id: "l1",
+      name: "本机小模型",
+      kind: "openai" as const,
+      base_url: "http://127.0.0.1/coursepilot-local",
+      model: "local:qwen3.5-4b",
+      key_required: false,
+    };
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, local]);
+    render(<LlmSettingsPanel />);
+    const row = await findRow("本机小模型");
+    await waitFor(() => expect(row).toHaveTextContent("还没下载"));
+
+    mockIpc.localLlm.status.mockResolvedValue(
+      localStatus([lightModel, { ...standardModel, installed: true, sizeOnDisk: standardModel.size }]),
+    );
+    await expand("本机小模型");
+    const speed = {
+      modelId: "local:qwen3.5-4b",
+      tokensPerSecond: 5.24,
+      promptTokensPerSecond: 88,
+      loadMs: 2400,
+      device: "CPU",
+      measuredAt: 1,
+    };
+    mockIpc.localLlm.speedTest.mockResolvedValue(speed);
+    fireEvent.click(await screen.findByRole("button", { name: "测速" }));
+    mockIpc.localLlm.status.mockResolvedValue(
+      localStatus([lightModel, { ...standardModel, installed: true, sizeOnDisk: standardModel.size, speed }]),
+    );
+    expect(await screen.findByText("5.2 token/秒 · CPU")).toBeInTheDocument();
+    expect(mockIpc.localLlm.speedTest).toHaveBeenCalledWith("local:qwen3.5-4b");
+    expect(screen.getByText(/偏慢，一讲要几分钟；可以换轻的一档/)).toBeInTheDocument();
   });
 
   it("exposes a discard action that drops the draft", async () => {

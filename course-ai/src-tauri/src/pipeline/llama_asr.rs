@@ -356,7 +356,7 @@ impl LlamaServer {
 
 /// llama.cpp 加载模型时打 `using device Vulkan0 (NVIDIA GeForce RTX 3060) - 11264 MiB free` 这样的行；
 /// 没有这一行（或只用了 CPU）就是没用上显卡。
-fn gpu_device_from_log(lines: &[String]) -> Option<String> {
+pub(crate) fn gpu_device_from_log(lines: &[String]) -> Option<String> {
     lines.iter().find_map(|line| {
         let rest = line.split_once("using device ")?.1;
         let (id, rest) = rest.split_once(" (")?;

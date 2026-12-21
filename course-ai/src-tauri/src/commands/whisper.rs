@@ -284,6 +284,9 @@ pub async fn cmd_set_models_dir(
     };
     if !model_store::same_dir(&new_root, &old_root) {
         model_store::validate_new_root(&new_root, &old_root)?;
+        // 开着的模型进程占着文件（Windows 上搬不动），先停掉；下次用到时从新位置起。
+        crate::llm::local::stop().await;
+        crate::pipeline::semantic::stop_local_server().await;
         let _keep_alive =
             crate::keep_alive::hold(Kind::ModelDownload, "move-models", "搬移识别模型");
         let (from, to, handle) = (old_root.clone(), new_root.clone(), app.clone());

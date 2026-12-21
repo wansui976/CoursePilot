@@ -775,6 +775,48 @@ export type SemanticStatus = {
   rerankModel: string | null;
 };
 
+/** 本机小模型测一次速的结果（`cmd_local_llm_speed_test`，存在本机）。 */
+export type LocalLlmSpeed = {
+  modelId: string;
+  /** 每秒写多少 token。 */
+  tokensPerSecond: number;
+  /** 每秒读多少 token。 */
+  promptTokensPerSecond: number;
+  /** 起服务、读模型花了多久（毫秒）；已经在跑是 0。 */
+  loadMs: number;
+  /** 「GPU：Apple M2」或「CPU」。 */
+  device: string;
+  measuredAt: number;
+};
+
+/** 本机小模型的一档（轻 / 标准）。 */
+export type LocalLlmModel = {
+  /** 存进配置 `model` 的 id，如 `local:qwen3.5-2b`。 */
+  id: string;
+  tier: "light" | "standard";
+  name: string;
+  fileName: string;
+  size: number;
+  installed: boolean;
+  sizeOnDisk: number;
+  recommendedRamGb: number;
+  /** 这一档接得住的任务：chapters / summary / mindmap。 */
+  tasks: string[];
+  speed: LocalLlmSpeed | null;
+};
+
+export type LocalLlmStatus = {
+  /** 只有电脑上能跑。 */
+  supported: boolean;
+  /** 本机内存（字节）；读不到为 null。 */
+  totalMemory: number | null;
+  /** 按内存推荐的一档；内存太小为 null。 */
+  recommendedTier: "light" | "standard" | null;
+  /** 每秒写不到这么多 token 就算慢。 */
+  slowTokensPerSecond: number;
+  models: LocalLlmModel[];
+};
+
 export type SemanticTest = { dimensions: number; millis: number };
 
 export type RerankTest = { millis: number; rankedCorrectly: boolean };

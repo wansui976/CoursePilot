@@ -19,6 +19,12 @@ pub fn build_provider(profile: &LlmProfile, api_key: String) -> Provider {
         .tcp_nodelay(true)
         .build()
         .unwrap_or_default();
+    if crate::llm::local::is_local_profile(profile) {
+        // 本机小模型：占位地址只用来认出它，真实端口请求时现找（服务按需启动、闲置退出）。
+        return Provider::Local {
+            max_tokens: profile.max_output_tokens,
+        };
+    }
     if crate::llm::chatgpt::is_chatgpt_profile(profile) {
         // 令牌只发往 api.openai.com：配置里的 base_url 只用来认出这份配置。
         return Provider::ChatGpt {
@@ -135,6 +141,22 @@ mod tests {
             build_provider(&profile(ProviderKind::AzureOpenai), "sk-x".into()),
             Provider::Azure { .. }
         ));
+    }
+
+    /// 本机小模型按占位地址认出来，不会拿它当真地址去连。
+    #[test]
+    fn builds_the_local_model_from_its_placeholder_address() {
+        let mut p = profile(ProviderKind::Openai);
+        p.base_url = crate::llm::local::LOCAL_BASE_URL.into();
+        p.model = crate::llm::local::LIGHT.id.into();
+        p.max_output_tokens = Some(2048);
+        assert!(matches!(
+            build_provider(&p, String::new()),
+            Provider::Local {
+                max_tokens: Some(2048)
+            }
+        ));
+        assert!(!p.requires_key());
     }
 
     /// WorkBuddy 按主机认出来，令牌只发往写死的官方地址：配置里的路径怎么写都不跟。

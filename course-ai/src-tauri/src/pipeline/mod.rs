@@ -266,6 +266,8 @@ async fn run_local_model_now(
 ) -> AppResult<asr::WhisperJson> {
     match model {
         LocalModel::Sherpa(model) if model.kind == local_asr::SherpaKind::Qwen3AsrGguf => {
+            // 识别期间不让本机小模型同时占着内存：等它手上的请求做完、停掉，识别完再接着用。
+            let _turn = crate::llm::local::exclusive().await;
             let job = llama_asr::LlamaJob {
                 audio: audio.to_path_buf(),
                 model,
@@ -1998,6 +2000,8 @@ async fn run_ai_followups(
             Ok(None) => {
                 let msg = if crate::commands::ai::background_blocked(db, task).await {
                     crate::llm::chatgpt::BACKGROUND_OFF_MESSAGE
+                } else if crate::commands::ai::local_blocked(db, task).await {
+                    crate::llm::local::SKIPPED_MESSAGE
                 } else {
                     "未配置大模型，已跳过自动生成（可在设置→大模型配置后手动生成）"
                 };

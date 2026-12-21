@@ -1,4 +1,4 @@
-import { isChatGpt, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
+import { isChatGpt, isLocalLlm, isQoder, isTrae, isWorkBuddy } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 
 /**
@@ -31,10 +31,10 @@ export function isUnofficialChannel(profile: Pick<LlmProfile, "kind" | "base_url
   return isWorkBuddy(profile) || isQoder(profile) || isTrae(profile);
 }
 
-/** 和后端 `requires_key` 一致：Ollama 没有鉴权通道，积分通道在配置里登录。 */
+/** 和后端 `requires_key` 一致：Ollama、本机小模型没有鉴权通道，积分通道在配置里登录。 */
 export function requiresKey(profile: LlmProfile): boolean {
   if (profile.kind === "ollama") return false;
-  if (isAccountChannel(profile)) return false;
+  if (isAccountChannel(profile) || isLocalLlm(profile)) return false;
   return profile.key_required ?? true;
 }
 

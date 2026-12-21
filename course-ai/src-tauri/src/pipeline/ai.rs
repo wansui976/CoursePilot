@@ -1252,13 +1252,15 @@ fn context_budget_chars(model: &str) -> usize {
     }
 }
 
-/// 服务自己有上下文上限、又和目录里同名模型对不上时，再压一道。目前只有 WorkBuddy：
+/// 服务自己有上下文上限、又和目录里同名模型对不上时，再压一道。WorkBuddy：
 /// 同样叫 deepseek-v4.1-flash，目录里是 100 万 token，它实际 10 万就报「prompt is too long」。
 fn capped_by_provider(provider: &Provider, budget: usize) -> usize {
     match provider {
         Provider::WorkBuddy { .. } => budget
             .min(crate::llm::workbuddy::CONTEXT_LIMIT_TOKENS as usize * 3 / 5)
             .max(MIN_CONTEXT_BUDGET_CHARS),
+        // 本机小模型的窗口是我们自己开的（目录里查不到 `local:` 开头的名字）。
+        Provider::Local { .. } => budget.min(crate::llm::local::context_budget_chars()),
         _ => budget,
     }
 }

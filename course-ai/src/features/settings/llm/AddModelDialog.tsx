@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Search, TriangleAlert } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { LLM_PRESETS, type LlmPreset } from "@/lib/llmPresets";
+import { isMobile } from "@/lib/platform";
 import { coarsePointer } from "@/lib/useContainerWidth";
 
 /** 格子的先后：国内常用的在前，国际的其次，本机、自定义、非官方的放最后。 */
@@ -23,6 +24,7 @@ const ORDER = [
   "huggingface",
   "opencode",
   "azure",
+  "local",
   "ollama",
   "custom",
   "workbuddy",
@@ -73,7 +75,11 @@ export function AddModelDialog({
   const searchRef = useRef<HTMLInputElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
 
-  const presets = useMemo(() => [...LLM_PRESETS].sort((a, b) => rank(a) - rank(b)), []);
+  // 本机小模型只在电脑上跑得动：手机、平板上不列。
+  const presets = useMemo(
+    () => LLM_PRESETS.filter((preset) => !(preset.desktopOnly && isMobile())).sort((a, b) => rank(a) - rank(b)),
+    [],
+  );
   const needle = query.trim().toLowerCase();
   const url = pastedUrl(query);
   const shown = url

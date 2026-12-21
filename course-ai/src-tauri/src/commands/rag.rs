@@ -25,7 +25,10 @@ async fn rag_provider(state: &AppState) -> AppResult<(crate::llm::Provider, Stri
     let profiles = parse_profiles(get_setting(&state.db, "llm_profiles").await?.as_deref())?;
     let routing = parse_routing(get_setting(&state.db, "llm_task_routing").await?.as_deref())?;
     let profile = resolve_profile(&profiles, &routing, AiTask::Rag)
-        .ok_or_else(|| AppError::Config("尚未配置任何 LLM Profile（设置 → LLM）".into()))?
+        .ok_or_else(|| AppError::Config("尚未配置任何 LLM Profile（设置 → LLM）".into()))?;
+    // 本机小模型答不了问题：改用第一个在线模型。
+    let profile = crate::commands::ai::route_past_local(&profiles, profile, AiTask::Rag)
+        .ok_or_else(|| AppError::Config(crate::llm::local::UNSUPPORTED_MESSAGE.into()))?
         .clone();
     let key = crate::llm::api_key_for(&state.db, &profile)
         .await?

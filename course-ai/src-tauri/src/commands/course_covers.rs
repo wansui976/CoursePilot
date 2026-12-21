@@ -424,7 +424,7 @@ pub async fn cmd_classify_course_cover(
         }
     }
     let resolve =
-        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Summary);
+        crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Analysis);
     // 不强制的那次是课程库自己挨个请 AI 判断（没人点）：ChatGPT 套餐要用户另外同意过才用，
     // 没同意就当没配模型，前端这次启动不再问。「让 AI 重新判断」是用户点的，照常用。
     let resolved = if force {

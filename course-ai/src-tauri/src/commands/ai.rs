@@ -217,6 +217,17 @@ fn validate_profiles(profiles: &[LlmProfile]) -> AppResult<()> {
                 profile.name
             )));
         }
+        if crate::llm::local::is_local_profile(profile) {
+            if !crate::llm::local::SUPPORTED {
+                return Err(AppError::Config("本机小模型只能在电脑上用".into()));
+            }
+            if crate::llm::local::find(&profile.model).is_none() {
+                return Err(AppError::Config(format!(
+                    "配置「{}」要从本机小模型里选一档",
+                    profile.name
+                )));
+            }
+        }
         if let Some(max) = profile.max_output_tokens {
             if max == 0 || max > 1_000_000 {
                 return Err(AppError::Config(format!(
@@ -622,7 +633,12 @@ pub async fn resolved_provider_for_db(
 ) -> AppResult<Option<ResolvedProvider>> {
     let profiles = parse_profiles(get_setting(db, "llm_profiles").await?.as_deref())?;
     let routing = parse_routing(get_setting(db, "llm_task_routing").await?.as_deref())?;
-    let Some(profile) = resolve_profile(&profiles, &routing, task).cloned() else {
+    let Some(profile) = resolve_profile(&profiles, &routing, task) else {
+        return Ok(None);
+    };
+    // 本机小模型只接章节、摘要、脑图这类整理活儿；别的交给列表里第一个在线模型，
+    // 一个都没有就当没配（自动生成那一步说明原因，见 `local_blocked`）。
+    let Some(profile) = route_past_local(&profiles, profile, task).cloned() else {
         return Ok(None);
     };
     // 导入后的处理流水线这类没人点的活儿，碰上用户没同意后台使用的 ChatGPT 套餐：
@@ -638,6 +654,47 @@ pub async fn resolved_provider_for_db(
         model: profile.model,
         profile_id: profile.id,
     }))
+}
+
+/// 路由到本机小模型、它又不接这件事时，改用列表里第一个在线模型；没有就是 None。
+/// 自己按路由取配置的（课程问答、知识点抽取）也要过这一步。
+pub(crate) fn route_past_local<'a>(
+    profiles: &'a [LlmProfile],
+    profile: &'a LlmProfile,
+    task: AiTask,
+) -> Option<&'a LlmProfile> {
+    use crate::llm::local;
+    if !local::is_local_profile(profile) || local::supports(&profile.model, task) {
+        return Some(profile);
+    }
+    profiles
+        .iter()
+        .find(|candidate| !local::is_local_profile(candidate))
+}
+
+/// 这个任务这会儿解析不出模型，是不是因为只配了本机小模型、它又不接这件事。
+/// 自动生成跳过时用它挑说明（[`crate::llm::local::SKIPPED_MESSAGE`]）。
+pub async fn local_blocked(db: &crate::db::Db, task: AiTask) -> bool {
+    let Ok(profiles) = parse_profiles(
+        get_setting(db, "llm_profiles")
+            .await
+            .ok()
+            .flatten()
+            .as_deref(),
+    ) else {
+        return false;
+    };
+    let Ok(routing) = parse_routing(
+        get_setting(db, "llm_task_routing")
+            .await
+            .ok()
+            .flatten()
+            .as_deref(),
+    ) else {
+        return false;
+    };
+    resolve_profile(&profiles, &routing, task)
+        .is_some_and(|profile| route_past_local(&profiles, profile, task).is_none())
 }
 
 /// 这个任务这会儿解析不出模型，是不是因为它路由到了没同意后台使用的 ChatGPT 套餐。
@@ -681,6 +738,12 @@ pub async fn provider_for_profile(
             "所选模型已不在配置里，请在助手里重新选择".into(),
         ));
     };
+    // 按配置直接取的都是助手、翻译、重排、嵌入这类本机小模型不接的活儿。
+    if crate::llm::local::is_local_profile(&profile) {
+        return Err(AppError::Config(
+            crate::llm::local::UNSUPPORTED_MESSAGE.into(),
+        ));
+    }
     let Some(key) = crate::llm::api_key_for(db, &profile).await? else {
         return Err(AppError::Config(format!(
             "模型「{}」还没有填 API Key（设置 → 大模型）",
@@ -700,9 +763,17 @@ pub async fn provider_for_db(
 }
 
 async fn provider_for(state: &AppState, task: AiTask) -> AppResult<(crate::llm::Provider, String)> {
-    provider_for_db(&state.db, task).await?.ok_or_else(|| {
-        AppError::Config("尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into())
-    })
+    if let Some(found) = provider_for_db(&state.db, task).await? {
+        return Ok(found);
+    }
+    if local_blocked(&state.db, task).await {
+        return Err(AppError::Config(
+            crate::llm::local::UNSUPPORTED_MESSAGE.into(),
+        ));
+    }
+    Err(AppError::Config(
+        "尚未配置可用的 LLM Profile / API Key（设置 → 大模型）".into(),
+    ))
 }
 
 /// 精华压缩版的段落；还没生成过时返回 null。
@@ -748,7 +819,7 @@ async fn generate_ai(
     // 精华压缩版不单设模型路由：和摘要一样是「通读讲稿、给出判断」的活，跟摘要用同一个模型。
     if task == "highlights" {
         let _registration = register_ai_generation(&state, &video_id, &task)?;
-        let (provider, model) = provider_for(&state, AiTask::Summary).await?;
+        let (provider, model) = provider_for(&state, AiTask::Analysis).await?;
         crate::pipeline::highlights::generate_highlights(&state.db, &provider, &model, &video_id)
             .await?;
         return Ok(());
@@ -815,6 +886,11 @@ async fn generate_ai(
                 "分块提要是各生成任务的内部步骤，不单独触发".into(),
             ))
         }
+        AiTask::Analysis => {
+            return Err(AppError::Other(
+                "分析类任务（知识点、封面、费曼、精华）各有自己的命令".into(),
+            ))
+        }
     }
     Ok(())
 }
@@ -823,6 +899,17 @@ async fn generate_ai(
 mod tests {
     use super::*;
     use crate::commands::settings::set_setting;
+
+    const ROUTING_TASKS_FOR_TEST: [&str; 8] = [
+        "notes",
+        "chapters",
+        "summary",
+        "quiz",
+        "mindmap",
+        "rag",
+        "correction",
+        "assistant",
+    ];
     use crate::db::Db;
     use tempfile::tempdir;
 
@@ -883,6 +970,71 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(model, "gpt-4o-chosen");
+    }
+
+    #[tokio::test]
+    async fn the_local_model_only_takes_the_tasks_it_can_do_and_hands_the_rest_on() {
+        let dir = tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let local = r#"{"id":"local","name":"本机","kind":"openai","base_url":"http://127.0.0.1/coursepilot-local","model":"local:qwen3.5-2b","key_required":false}"#;
+        let online = r#"{"id":"online","name":"DeepSeek","kind":"openai","base_url":"https://api.deepseek.com","model":"deepseek-flash"}"#;
+        set_setting(&db, "llm_profiles", &format!("[{local},{online}]"))
+            .await
+            .unwrap();
+        keychain::set_api_key(&db, "online", "sk-test")
+            .await
+            .unwrap();
+        // 设置里把本机小模型设成默认：所有任务都路由到它。
+        let routing = ROUTING_TASKS_FOR_TEST
+            .iter()
+            .map(|task| format!(r#""{task}":"local""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        set_setting(&db, "llm_task_routing", &format!("{{{routing}}}"))
+            .await
+            .unwrap();
+
+        let model = |task| {
+            let db = db.clone();
+            async move {
+                provider_for_db(&db, task)
+                    .await
+                    .unwrap()
+                    .map(|(_, model)| model)
+            }
+        };
+        assert_eq!(
+            model(AiTask::Summary).await.as_deref(),
+            Some("local:qwen3.5-2b")
+        );
+        assert_eq!(
+            model(AiTask::Mindmap).await.as_deref(),
+            Some("local:qwen3.5-2b")
+        );
+        // 轻档不写章节；笔记、问答和借摘要路由的分析活交给在线模型。
+        for task in [
+            AiTask::Chapters,
+            AiTask::Notes,
+            AiTask::Rag,
+            AiTask::Analysis,
+            AiTask::Assistant,
+        ] {
+            assert_eq!(model(task).await.as_deref(), Some("deepseek-flash"));
+        }
+
+        // 只剩本机小模型：它不接的活当没配，说明换成「本机小模型做不了」。
+        set_setting(&db, "llm_profiles", &format!("[{local}]"))
+            .await
+            .unwrap();
+        assert_eq!(
+            model(AiTask::Summary).await.as_deref(),
+            Some("local:qwen3.5-2b")
+        );
+        assert_eq!(model(AiTask::Notes).await, None);
+        assert!(local_blocked(&db, AiTask::Notes).await);
+        assert!(!local_blocked(&db, AiTask::Summary).await);
     }
 
     #[tokio::test]

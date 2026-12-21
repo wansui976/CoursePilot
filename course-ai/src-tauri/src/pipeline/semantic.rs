@@ -467,6 +467,16 @@ mod local_server {
             let _ = server.child.kill().await;
         }
     }
+
+    /// 应用退出时同步地杀掉进程：静态变量不会被丢弃，`kill_on_drop` 管不到，
+    /// 不杀的话 llama-server 会在应用关掉以后接着占着内存。
+    pub fn kill_now() {
+        if let Ok(mut guard) = SERVER.try_lock() {
+            if let Some(server) = guard.as_mut() {
+                let _ = server.child.start_kill();
+            }
+        }
+    }
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -482,8 +492,11 @@ mod local_server {
     }
 
     pub async fn stop() {}
+
+    pub fn kill_now() {}
 }
 
+pub use local_server::kill_now as kill_local_server_now;
 pub use local_server::stop as stop_local_server;
 
 // ---------------------------------------------------------------------------
