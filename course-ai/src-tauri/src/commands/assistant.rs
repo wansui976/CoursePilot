@@ -215,6 +215,9 @@ const MATCH_SLIDES_TOOL: &str = "match_slides";
 const RECALL_VAULT_TOOL: &str = "recall_vault";
 /// 对话太长、较早的几轮要先压成摘要时，同样显示成一次工具调用。
 const COMPACT_HISTORY_TOOL: &str = "compact_history";
+/// 问题点到了这门课的知识点、带上了用户在它们上面的学习记录时，也显示成一次工具调用：
+/// 查起来只要几毫秒，但用户该看得见这一问把他的复习、错题记录交给了模型。
+const READ_MASTERY_TOOL: &str = "read_mastery";
 
 /// 界面状态和附图比对结果合成一条上下文消息。
 ///
@@ -320,9 +323,33 @@ fn with_memory(
     Some(format!("{base}\n{block}"))
 }
 
-/// 这一问算哪门课的（只挂在某门课上的记忆据此带不带）：界面给了课程就用它，
+/// 问题点到的知识点的学习记录（见 `commands/assistant_mastery.rs`）并进上下文消息。
+/// 这段对话里一字不差带过的那几行不再带——还在历史里，模型看得见；数字变了（刚复习过、
+/// 错题赢回来了）那行字就不一样，照样带上，离提问最近的为准。按整行比：一行是另一行的开头
+/// （「…；还有 1 道错题没赢回来」那条错题后来赢回来了）不算带过。返回值第二项是这次带没带。
+fn with_mastery(
+    message: Option<String>,
+    lines: Vec<String>,
+    history: &[ChatMessage],
+) -> (Option<String>, bool) {
+    let fresh: Vec<String> = lines
+        .into_iter()
+        .filter(|line| {
+            !history.iter().any(|earlier| {
+                earlier.role == "user" && earlier.content.lines().any(|seen| seen == line)
+            })
+        })
+        .collect();
+    let Some(block) = crate::commands::assistant_mastery::format_block(&fresh) else {
+        return (message, false);
+    };
+    let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
+    (Some(format!("{base}\n{block}")), true)
+}
+
+/// 这一问算哪门课的（只挂在某门课上的记忆带不带、认哪门课的知识点）：界面给了课程就用它，
 /// 只给了视频就用视频所在的那门课。
-async fn memory_course(db: &crate::db::Db, context: &AssistantContext) -> Option<String> {
+async fn question_course(db: &crate::db::Db, context: &AssistantContext) -> Option<String> {
     if let Some(course) = context.course_id.as_deref().filter(|id| !id.is_empty()) {
         return Some(course.to_string());
     }
@@ -875,19 +902,45 @@ pub async fn cmd_assistant_ask(
                     line
                 }
             });
-            let memory_course = memory_course(&db, &context).await;
+            let question_course = question_course(&db, &context).await;
             let memory_block =
-                crate::commands::assistant_memory::context_block(&db, memory_course.as_deref())
+                crate::commands::assistant_memory::context_block(&db, question_course.as_deref())
                     .await
                     .unwrap_or_else(|error| {
                         tracing::warn!(%error, "读取助手记忆失败，这一问不带");
                         None
                     });
+            let mastery_lines = crate::commands::assistant_mastery::context_lines(
+                &db,
+                question_course.as_deref(),
+                &query,
+                chrono::Utc::now().timestamp_millis(),
+            )
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "读取知识点学习记录失败，这一问不带");
+                Vec::new()
+            });
             let line = with_memory(
                 context_message(line, slide_matches),
                 memory_block,
                 &messages,
             );
+            let (line, read_mastery) = with_mastery(line, mastery_lines, &messages);
+            if read_mastery {
+                let call_id = format!("{request_id}-read-mastery");
+                emit(AssistantEvent::Tool {
+                    call_id: call_id.clone(),
+                    name: READ_MASTERY_TOOL.into(),
+                });
+                tools_used.push(READ_MASTERY_TOOL.into());
+                emit(AssistantEvent::ToolFinished {
+                    call_id,
+                    name: READ_MASTERY_TOOL.into(),
+                    status: ToolExecutionStatus::Completed,
+                    canceled: false,
+                });
+            }
             if let Some(line) = with_skill(line, skill.as_ref()) {
                 messages.push(ChatMessage::user(line));
             }
@@ -1759,6 +1812,40 @@ mod tests {
         // B → A：历史里虽然有过 A 课那段，最新的是 B 课的，得重新带上。
         let back = with_memory(None, Some(block_a.clone()), &then_b).unwrap();
         assert!(back.contains("术语给英文原词"), "{back}");
+    }
+
+    #[test]
+    fn mastery_lines_already_in_the_conversation_are_not_carried_again() {
+        let gd = "- 梯度下降：复习卡 2 张，现在平均约记得 80%；还有 1 道错题没赢回来".to_string();
+        let lr = "- 学习率：费曼复述（3 天前）讲清了".to_string();
+        let (first, read) = with_mastery(Some("（界面状态：…）".into()), vec![gd.clone()], &[]);
+        assert!(read);
+        let first = first.unwrap();
+        assert!(
+            first.starts_with("（界面状态：…）\n（问题里点到的知识点"),
+            "{first}"
+        );
+        let history = vec![
+            ChatMessage::user(first),
+            ChatMessage::user("梯度下降为什么震荡"),
+        ];
+
+        // 又问梯度下降、记录没变：不带，也不显示成一次工具调用；消息原样交回。
+        assert_eq!(
+            with_mastery(Some("（界面状态：…）".into()), vec![gd.clone()], &history),
+            (Some("（界面状态：…）".into()), false)
+        );
+        // 连带问到学习率：只带新的那行。
+        let (both, read) = with_mastery(None, vec![gd.clone(), lr.clone()], &history);
+        assert!(read);
+        let both = both.unwrap();
+        assert!(both.contains(&lr) && !both.contains(&gd), "{both}");
+        // 错题赢回来了：新的一行是旧行的开头，照样算没带过。
+        let won_back = "- 梯度下降：复习卡 2 张，现在平均约记得 80%".to_string();
+        let (later, read) = with_mastery(None, vec![won_back.clone()], &history);
+        assert!(read && later.unwrap().contains(&won_back));
+        // 没有行：什么都不加。
+        assert_eq!(with_mastery(None, Vec::new(), &history), (None, false));
     }
 
     #[test]

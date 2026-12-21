@@ -2,6 +2,7 @@ pub mod ai;
 pub mod anki_export;
 pub mod app;
 pub mod assistant;
+pub mod assistant_mastery;
 pub mod assistant_memory;
 pub mod assistant_repair;
 pub mod assistant_skills;
