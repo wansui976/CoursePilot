@@ -2051,6 +2051,39 @@ describe("AssistantPanel", () => {
         id: "m-1",
         content: "在准备 12 月的考研数学",
         origin: "assistant",
+        courseId: null,
+      }),
+    );
+  });
+
+  it("只对一门课的记忆：卡上写课程名，存时带上这门课", async () => {
+    mockIpc.assistant.memories.save.mockResolvedValueOnce({});
+    mockIpc.assistant.ask.mockResolvedValueOnce(
+      reply({
+        actions: [
+          {
+            kind: "propose_remember",
+            content: "术语给英文原词",
+            replaces: null,
+            previous: null,
+            course_id: "course-1",
+            course_name: "线性代数",
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    await ask("这门课术语都给我英文原词");
+
+    expect(await screen.findByText("术语给英文原词")).toBeInTheDocument();
+    expect(screen.getByText(/只在《线性代数》里用/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "记住" }));
+    await waitFor(() =>
+      expect(mockIpc.assistant.memories.save).toHaveBeenCalledWith({
+        id: null,
+        content: "术语给英文原词",
+        origin: "assistant",
+        courseId: "course-1",
       }),
     );
   });

@@ -296,8 +296,9 @@ fn with_skill(message: Option<String>, skill: Option<&AskSkill>) -> Option<Strin
 }
 
 /// 把「关于这位用户」的记忆并进上下文消息（同技能：不另起一条，免得打乱分组）。
-/// 这段对话里已经带过一模一样的一段（记忆没改过）就不再重复带——每轮都带的话，
-/// 历史里会攒下好几份同样的话，白花钱；压缩掉了或改过记忆，下一问自然会重新带上。
+/// 这段对话里最近带过的那段和这次一模一样（记忆没改过、也没换课）就不再重复带——每轮都带的话，
+/// 历史里会攒下好几份同样的话，白花钱。只和最近那段比：在 A 课问、换到 B 课、又回到 A 课时，
+/// 模型眼里最新的是 B 课那段，得把 A 课的重新带上。压缩掉了或改过记忆，下一问自然会重新带上。
 fn with_memory(
     message: Option<String>,
     block: Option<String>,
@@ -306,14 +307,32 @@ fn with_memory(
     let Some(block) = block else {
         return message;
     };
-    if history
-        .iter()
-        .any(|earlier| earlier.role == "user" && earlier.content.contains(&block))
-    {
+    let latest = history.iter().rev().find(|earlier| {
+        earlier.role == "user"
+            && earlier
+                .content
+                .contains(crate::commands::assistant_memory::BLOCK_PREFIX)
+    });
+    if latest.is_some_and(|earlier| earlier.content.contains(&block)) {
         return message;
     }
     let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
     Some(format!("{base}\n{block}"))
+}
+
+/// 这一问算哪门课的（只挂在某门课上的记忆据此带不带）：界面给了课程就用它，
+/// 只给了视频就用视频所在的那门课。
+async fn memory_course(db: &crate::db::Db, context: &AssistantContext) -> Option<String> {
+    if let Some(course) = context.course_id.as_deref().filter(|id| !id.is_empty()) {
+        return Some(course.to_string());
+    }
+    let video = context.video_id.as_deref().filter(|id| !id.is_empty())?;
+    sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+        .bind(video)
+        .fetch_optional(&db.pool)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// 界面状态里课程与视频的显示名。
@@ -856,12 +875,14 @@ pub async fn cmd_assistant_ask(
                     line
                 }
             });
-            let memory_block = crate::commands::assistant_memory::context_block(&db)
-                .await
-                .unwrap_or_else(|error| {
-                    tracing::warn!(%error, "读取助手记忆失败，这一问不带");
-                    None
-                });
+            let memory_course = memory_course(&db, &context).await;
+            let memory_block =
+                crate::commands::assistant_memory::context_block(&db, memory_course.as_deref())
+                    .await
+                    .unwrap_or_else(|error| {
+                        tracing::warn!(%error, "读取助手记忆失败，这一问不带");
+                        None
+                    });
             let line = with_memory(
                 context_message(line, slide_matches),
                 memory_block,
@@ -1698,6 +1719,46 @@ mod tests {
             .unwrap()
             .contains(&changed));
         assert_eq!(with_memory(None, None, &history), None);
+    }
+
+    #[test]
+    fn coming_back_to_a_course_brings_its_memories_back() {
+        use crate::commands::assistant_memory::{format_block, AssistantMemory, MemoryOrigin};
+        let memory = |id: &str, content: &str, course: Option<&str>| AssistantMemory {
+            id: id.into(),
+            content: content.into(),
+            origin: MemoryOrigin::User,
+            course_id: course.map(Into::into),
+            course_name: course.map(|_| "线性代数".into()),
+            created_at: 0,
+            updated_at: 0,
+        };
+        let memories = [
+            memory("g00001", "在准备考研", None),
+            memory("a00001", "术语给英文原词", Some("algebra")),
+        ];
+        let block_a = format_block(&memories, Some("algebra")).unwrap();
+        let block_b = format_block(&memories, Some("physics")).unwrap();
+        let turn = |block: &str| {
+            let message = with_memory(Some("（界面状态：…）".into()), Some(block.into()), &[]);
+            vec![
+                ChatMessage::user(message.unwrap()),
+                ChatMessage::user("问题"),
+            ]
+        };
+        // 一直在 A 课：不再带。
+        let in_a = turn(&block_a);
+        assert_eq!(
+            with_memory(None, Some(block_a.clone()), &in_a),
+            None,
+            "同一门课接着问不重复带"
+        );
+        // A → B：B 课那段不一样，带上（里面没有 A 课的那条）。
+        let then_b = [in_a.clone(), turn(&block_b)].concat();
+        assert!(!block_b.contains("术语给英文原词"));
+        // B → A：历史里虽然有过 A 课那段，最新的是 B 课的，得重新带上。
+        let back = with_memory(None, Some(block_a.clone()), &then_b).unwrap();
+        assert!(back.contains("术语给英文原词"), "{back}");
     }
 
     #[test]

@@ -143,6 +143,13 @@ pub enum AssistantAction {
         replaces: Option<String>,
         /// 被改的那条原来写的什么，确认卡上画「改前 / 改后」。
         previous: Option<String>,
+        /// 只对这门课有效；None 是所有课程。界面存时照它写，改一条时也是。
+        // 升级前存下的确认卡没有这一项：当所有课程（那时还没有课程记忆）。
+        #[cfg_attr(test, ts(optional = nullable))]
+        course_id: Option<String>,
+        /// 确认卡上写「只在《…》里用」。
+        #[cfg_attr(test, ts(optional = nullable))]
+        course_name: Option<String>,
     },
     /// 提案：忘掉一条记忆。
     ProposeForget { id: String, content: String },
@@ -382,9 +389,12 @@ impl<'a> AssistantTools<'a> {
                 replaces: Some(id), ..
             }
             | AssistantAction::ProposeForget { id, .. } => Some(format!("memory:{id}")),
-            AssistantAction::ProposeRemember { content, .. } => {
-                Some(format!("memory-new:{content}"))
-            }
+            AssistantAction::ProposeRemember {
+                content, course_id, ..
+            } => Some(format!(
+                "memory-new:{}:{content}",
+                course_id.as_deref().unwrap_or_default()
+            )),
             AssistantAction::OpenVideo { .. }
             | AssistantAction::SeekTo { .. }
             | AssistantAction::SetTheme { .. }
@@ -2000,7 +2010,7 @@ impl AssistantTools<'_> {
             .map_err(ToolOutcome::failed)?
         {
             return Err(ToolOutcome::failed(
-                "用户在设置里关掉了助手记忆，不能记。需要的话请用户到「设置 → 大模型 → 助手记忆」打开",
+                "用户在设置里关掉了助手记忆，不能记。需要的话请用户到「设置 → AI 助手 → 助手记忆」打开",
             ));
         }
         let content = memory::clean_content(&args.content)
@@ -2018,14 +2028,38 @@ impl AssistantTools<'_> {
             ),
             None => None,
         };
-        if replaced.as_ref().is_some_and(|old| old.content == content) {
+        // 作用域：说了就照说的；改一条又没说，就沿用那条原来的。
+        let course = match args.scope.as_deref().map(str::trim) {
+            Some("course") => Some(self.memory_course().await?),
+            Some("all") | Some("") => None,
+            Some(other) => {
+                return Err(ToolOutcome::failed(format!(
+                    "scope 只能是 all（所有课程）或 course（只在当前这门课），不认识「{other}」"
+                )))
+            }
+            None => match &replaced {
+                Some(old) => old.course_id.clone().map(|id| {
+                    let name = old.course_name.clone();
+                    (id, name)
+                }),
+                None => None,
+            },
+        };
+        let course_id = course.as_ref().map(|(id, _)| id.clone());
+        if replaced
+            .as_ref()
+            .is_some_and(|old| old.content == content && old.course_id == course_id)
+        {
             return Ok(ToolOutcome::ok("这条本来就是这么记的，不用改。"));
         }
         if replaced.is_none() {
             let memories = memory::list_memories(self.db)
                 .await
                 .map_err(ToolOutcome::failed)?;
-            if memories.iter().any(|old| old.content == content) {
+            if memories
+                .iter()
+                .any(|old| old.content == content && old.course_id == course_id)
+            {
                 return Ok(ToolOutcome::ok("这条已经记着了。"));
             }
             if memories.len() as i64 >= memory::MAX_MEMORIES {
@@ -2039,10 +2073,45 @@ impl AssistantTools<'_> {
             content,
             replaces: replaced.as_ref().map(|old| old.id.clone()),
             previous: replaced.map(|old| old.content),
+            course_id,
+            course_name: course.and_then(|(_, name)| name),
         })?;
         Ok(ToolOutcome::ok(
             "已生成「记住」的确认卡。用户点了才会记下，工具本身没有写库。",
         ))
+    }
+
+    /// 「只在这门课」的那门课：界面上打开的课程，没有就是正在看的视频所在的课。
+    async fn memory_course(&self) -> Result<(String, Option<String>), ToolOutcome> {
+        let course_id = match self.context.course_id.clone().filter(|id| !id.is_empty()) {
+            Some(id) => Some(id),
+            None => match self.context.video_id.as_deref().filter(|id| !id.is_empty()) {
+                Some(video) => sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+                    .bind(video)
+                    .fetch_optional(&self.db.pool)
+                    .await
+                    .map_err(ToolOutcome::failed)?,
+                None => None,
+            },
+        };
+        let Some(course_id) = course_id else {
+            return Err(ToolOutcome::failed(
+                "现在没有打开哪门课，不能记成只对某门课有效；要么记成所有课程都适用（scope 省略），\
+                 要么请用户先打开那门课",
+            ));
+        };
+        let name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM courses WHERE id=? AND deleted_at IS NULL")
+                .bind(&course_id)
+                .fetch_optional(&self.db.pool)
+                .await
+                .map_err(ToolOutcome::failed)?;
+        let Some(name) = name else {
+            return Err(ToolOutcome::failed(
+                "当前这门课已经不在了，不能把记忆挂到它上面",
+            ));
+        };
+        Ok((course_id, Some(name)))
     }
 
     async fn forget_memory(&self, args: &ForgetMemoryArgs) -> Result<ToolOutcome, ToolOutcome> {

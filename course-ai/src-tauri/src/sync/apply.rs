@@ -2074,7 +2074,7 @@ mod tests {
         let (db_b, _dir_b, incoming_b) = device().await;
         let (db_a, _dir_a, incoming_a) = device().await;
 
-        let memory = save_memory(&db_b, None, "在准备考研数学", MemoryOrigin::Assistant)
+        let memory = save_memory(&db_b, None, "在准备考研数学", MemoryOrigin::Assistant, None)
             .await
             .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
@@ -2100,6 +2100,7 @@ mod tests {
             Some(&memory.id),
             "在准备 12 月的考研数学",
             MemoryOrigin::User,
+            None,
         )
         .await
         .unwrap();
@@ -2111,6 +2112,82 @@ mod tests {
         delete_memory(&db_b, &memory.id).await.unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
         assert!(list_memories(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn course_memories_keep_their_course_across_devices_and_old_versions() {
+        use crate::commands::assistant_memory::{list_memories, save_memory, MemoryOrigin};
+        let (db_b, _dir_b, _incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let course = create_course(&db_b, "线性代数".into(), "/c".into())
+            .await
+            .unwrap();
+        let memory = save_memory(
+            &db_b,
+            None,
+            "术语给英文原词",
+            MemoryOrigin::Assistant,
+            Some(&course.id),
+        )
+        .await
+        .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a[0].course_id.as_deref(), Some(course.id.as_str()));
+        assert_eq!(on_a[0].course_name.as_deref(), Some("线性代数"));
+
+        // 老版本改了字发回来，信封里没有 courseID：作用域照旧，不变成所有课程。
+        write_envelope(
+            &incoming_a,
+            "old-version",
+            &envelope(
+                "AssistantMemory",
+                &memory.id,
+                SyncOperation::Save,
+                memory.updated_at + 1_000,
+                json!({"memoryID": memory.id, "content": "术语给英文原词，中文写在括号里",
+                       "origin": "user", "createdAt": memory.created_at}),
+            ),
+        );
+        apply_incoming(&db_a, &incoming_a, None).await.unwrap();
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a[0].content, "术语给英文原词，中文写在括号里");
+        assert_eq!(on_a[0].course_id.as_deref(), Some(course.id.as_str()));
+
+        // 新版本明说改成所有课程（courseID: null）就照办。
+        write_envelope(
+            &incoming_a,
+            "widened",
+            &envelope(
+                "AssistantMemory",
+                &memory.id,
+                SyncOperation::Save,
+                memory.updated_at + 2_000,
+                json!({"memoryID": memory.id, "content": "术语给英文原词", "origin": "user",
+                       "courseID": null, "createdAt": memory.created_at}),
+            ),
+        );
+        apply_incoming(&db_a, &incoming_a, None).await.unwrap();
+        assert_eq!(list_memories(&db_a).await.unwrap()[0].course_id, None);
+
+        // 课程还没同步过来的那台设备上也先落下，只是没有课程名。
+        let (db_c, _dir_c, incoming_c) = device().await;
+        write_envelope(
+            &incoming_c,
+            "early",
+            &envelope(
+                "AssistantMemory",
+                "m-early",
+                SyncOperation::Save,
+                5,
+                json!({"memoryID": "m-early", "content": "只考前五章", "origin": "user",
+                       "courseID": "not-here-yet", "createdAt": 5}),
+            ),
+        );
+        apply_incoming(&db_c, &incoming_c, None).await.unwrap();
+        let on_c = list_memories(&db_c).await.unwrap();
+        assert_eq!(on_c[0].course_id.as_deref(), Some("not-here-yet"));
+        assert_eq!(on_c[0].course_name, None);
     }
 
     #[tokio::test]

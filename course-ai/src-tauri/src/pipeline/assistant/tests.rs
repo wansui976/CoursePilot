@@ -1447,12 +1447,14 @@ async fn remembering_only_proposes_and_respects_the_off_switch() {
             content,
             replaces: None,
             previous: None,
+            course_id: None,
+            course_name: None,
         }] => assert_eq!(content, "在准备 12 月的 考研数学"),
         other => panic!("应当只生成一条记住提案，实际 {other:?}"),
     }
 
     // 改已有的一条：按编号找到，卡上带着原来的说法；忘掉同理。
-    let old = save_memory(&db, None, "在准备考研", MemoryOrigin::Assistant)
+    let old = save_memory(&db, None, "在准备考研", MemoryOrigin::Assistant, None)
         .await
         .unwrap();
     let args = format!(
@@ -1494,6 +1496,114 @@ async fn remembering_only_proposes_and_respects_the_off_switch() {
         .await;
     assert!(out.content.contains("关掉了助手记忆"), "{}", out.content);
     assert!(tools.take_actions().is_empty());
+}
+
+#[tokio::test]
+async fn remembering_for_one_course_needs_that_course_open() {
+    use crate::commands::assistant_memory::{save_memory, MemoryOrigin};
+    let (db, course_id, video_id, _d) = seed().await;
+    let nowhere = AssistantTools::new(&db, AssistantContext::default());
+    let out = nowhere
+        .run(&call(
+            "remember",
+            r#"{"content":"术语给英文原词","scope":"course"}"#,
+        ))
+        .await;
+    assert!(out.content.contains("没有打开哪门课"), "{}", out.content);
+    assert!(nowhere.take_actions().is_empty());
+    let out = nowhere
+        .run(&call("remember", r#"{"content":"x","scope":"chapter"}"#))
+        .await;
+    assert!(out.content.contains("scope 只能是"), "{}", out.content);
+
+    // 只给了视频（在看某一讲）：挂在这一讲所在的课上，卡上写课程名。
+    let watching = AssistantTools::new(
+        &db,
+        AssistantContext {
+            video_id: Some(video_id),
+            ..Default::default()
+        },
+    );
+    watching
+        .run(&call(
+            "remember",
+            r#"{"content":"术语给英文原词","scope":"course"}"#,
+        ))
+        .await;
+    match watching.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            course_id: Some(id),
+            course_name: Some(name),
+            ..
+        }] => assert_eq!((id, name.as_str()), (&course_id, "线性代数")),
+        other => panic!("应当是一条只对这门课的记住提案，实际 {other:?}"),
+    }
+
+    // 同一句话：这门课里已经记着了；记成所有课程的却还没有。
+    save_memory(
+        &db,
+        None,
+        "术语给英文原词",
+        MemoryOrigin::User,
+        Some(&course_id),
+    )
+    .await
+    .unwrap();
+    let out = watching
+        .run(&call(
+            "remember",
+            r#"{"content":"术语给英文原词","scope":"course"}"#,
+        ))
+        .await;
+    assert!(out.content.contains("已经记着了"), "{}", out.content);
+    assert!(watching.take_actions().is_empty());
+    watching
+        .run(&call("remember", r#"{"content":"术语给英文原词"}"#))
+        .await;
+    assert!(matches!(
+        watching.take_actions().as_slice(),
+        [AssistantAction::ProposeRemember {
+            course_id: None,
+            ..
+        }]
+    ));
+
+    // 改一条课程记忆又没说范围：沿用原来的那门课；明说 all 就放宽成所有课程。
+    let local = save_memory(
+        &db,
+        None,
+        "只考前五章",
+        MemoryOrigin::User,
+        Some(&course_id),
+    )
+    .await
+    .unwrap();
+    let args = format!(
+        r#"{{"content":"只考前六章","replaces":"{}"}}"#,
+        local.handle()
+    );
+    nowhere.run(&call("remember", &args)).await;
+    match nowhere.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            course_id: Some(id),
+            course_name: Some(name),
+            ..
+        }] => assert_eq!((id, name.as_str()), (&course_id, "线性代数")),
+        other => panic!("改的时候应当沿用原来的课程，实际 {other:?}"),
+    }
+    let args = format!(
+        r#"{{"content":"只考前五章","replaces":"{}","scope":"all"}}"#,
+        local.handle()
+    );
+    nowhere.run(&call("remember", &args)).await;
+    match nowhere.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            course_id: None,
+            replaces: Some(replaces),
+            ..
+        }] => assert_eq!(replaces, &local.id),
+        other => panic!("明说 all 时应当改成所有课程，实际 {other:?}"),
+    }
 }
 
 #[tokio::test]

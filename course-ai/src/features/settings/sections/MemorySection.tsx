@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -6,20 +6,35 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
 import { ipc, type AssistantMemory } from "@/lib/ipc";
+import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/time";
-import { FIELD, Group, Row, SavedBadge, StackRow } from "@/features/settings/primitives";
+import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 
 /** 与后端 commands/assistant_memory.rs 一致：一条是一句话。 */
 const CONTENT_MAX = 200;
 
-type Draft = { id: string | null; content: string };
+/** courseId 为 null 是所有课程。 */
+type Draft = { id: string | null; content: string; courseId: string | null };
 
 /**
- * 设置 → 大模型 → 助手记忆：助手跨对话记住的、关于用户本人的事（学习目标、考试时间、
+ * 所有课程的排在前面，再按课程库里的顺序一门一门排；课程不在本机的排最后。同一组里按记下的先后。
+ * 后端给的已经是按记下的先后，这里的排序是稳定的。
+ */
+function orderMemories(memories: AssistantMemory[], courseIds: string[]): AssistantMemory[] {
+  const rank = (memory: AssistantMemory) => {
+    if (!memory.courseId) return -1;
+    const index = courseIds.indexOf(memory.courseId);
+    return index < 0 ? courseIds.length : index;
+  };
+  return [...memories].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * 设置 → AI 助手 → 助手记忆：助手跨对话记住的、关于用户本人的事（学习目标、考试时间、
  * 基础、喜欢的讲法）。助手提「记住……」的确认卡，点了才会出现在这里；也能自己写、改、删。
- * 会同步到其它设备。
+ * 一条可以只用在一门课上，只在问这门课时带给模型。会同步到其它设备。
  */
 export function MemorySection() {
   const { t, i18n } = useTranslation();
@@ -28,7 +43,12 @@ export function MemorySection() {
     queryKey: qk.assistantMemories(),
     queryFn: () => ipc.assistant.memories.list(),
   });
-  const memories = query.data?.memories ?? [];
+  const courses = useQuery(queries.courses()).data;
+  const courseIds = useMemo(() => (courses ?? []).map((course) => course.id), [courses]);
+  const memories = useMemo(
+    () => orderMemories(query.data?.memories ?? [], courseIds),
+    [query.data?.memories, courseIds],
+  );
   const enabled = query.data?.enabled ?? true;
   const max = query.data?.max ?? 40;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -41,7 +61,12 @@ export function MemorySection() {
     if (!draft || saving) return;
     setSaving(true);
     try {
-      await ipc.assistant.memories.save({ id: draft.id, content: draft.content, origin: "user" });
+      await ipc.assistant.memories.save({
+        id: draft.id,
+        content: draft.content,
+        origin: "user",
+        courseId: draft.courseId,
+      });
       await refresh();
       setDraft(null);
       setStatus({ text: t("settings.memory.saved"), error: false });
@@ -80,6 +105,16 @@ export function MemorySection() {
   }
 
   const contentId = "assistant-memory-content";
+  const scopeId = "assistant-memory-scope";
+  // 改一条挂在课程库里没有的课上的记忆时（还没同步过来、在回收站），那门课也得是一个选项，
+  // 不然一保存就悄悄改成了别的范围。
+  const draftCourseMissing =
+    draft?.courseId != null && !(courses ?? []).some((course) => course.id === draft.courseId);
+  const editing = draft?.id ? query.data?.memories.find((memory) => memory.id === draft.id) : undefined;
+  const scopeLabel = (memory: AssistantMemory) =>
+    memory.courseName
+      ? t("settings.memory.scopeCourse", { name: memory.courseName })
+      : t("settings.memory.scopeMissing");
   const form = draft && (
     <StackRow key="form">
       <form
@@ -102,6 +137,29 @@ export function MemorySection() {
           placeholder={t("settings.memory.placeholder")}
           onChange={(event) => setDraft({ ...draft, content: event.target.value })}
         />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label htmlFor={scopeId} className="text-xs font-medium text-[var(--text-muted)]">
+            {t("settings.memory.scope")}
+          </label>
+          <Select
+            id={scopeId}
+            className="min-w-[12rem] flex-1"
+            value={draft.courseId ?? ""}
+            onChange={(event) => setDraft({ ...draft, courseId: event.target.value || null })}
+          >
+            <option value="">{t("settings.memory.scopeAll")}</option>
+            {draftCourseMissing && draft.courseId && (
+              <option value={draft.courseId}>
+                {editing?.courseName ?? t("settings.memory.scopeMissing")}
+              </option>
+            )}
+            {(courses ?? []).map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.name}
+              </option>
+            ))}
+          </Select>
+        </div>
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-xs tabular-nums text-[var(--text-faint)]">
             {[...draft.content].length} / {CONTENT_MAX}
@@ -144,6 +202,9 @@ export function MemorySection() {
             <div className="min-w-0 flex-1">
               <p className="text-sm leading-relaxed text-[var(--text-normal)]">{memory.content}</p>
               <p className="mt-0.5 text-xs text-[var(--text-faint)]">
+                {memory.courseId != null && (
+                  <span className="text-[var(--text-muted)]">{scopeLabel(memory)} · </span>
+                )}
                 {t(memory.origin === "assistant" ? "settings.memory.byAssistant" : "settings.memory.byUser", {
                   time: formatRelativeTime(memory.updatedAt, Date.now(), i18n.language),
                 })}
@@ -156,7 +217,7 @@ export function MemorySection() {
               title={t("settings.memory.edit")}
               onClick={() => {
                 setStatus({ text: "", error: false });
-                setDraft({ id: memory.id, content: memory.content });
+                setDraft({ id: memory.id, content: memory.content, courseId: memory.courseId ?? null });
               }}
               className="ca-touch-44 h-7 w-7 flex-none text-[var(--text-muted)]"
             >
@@ -185,7 +246,7 @@ export function MemorySection() {
               disabled={memories.length >= max}
               onClick={() => {
                 setStatus({ text: "", error: false });
-                setDraft({ id: null, content: "" });
+                setDraft({ id: null, content: "", courseId: null });
               }}
             >
               <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
