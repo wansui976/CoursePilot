@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -68,6 +69,8 @@ import { buildSlashCommands, type SlashCommand } from "./slashCommands";
 import { createTurnStream, MAX_STREAMED_TOOLS } from "./assistantStream";
 import { guidedTopic, visibleAnswer, type SocraticBlock } from "./socratic";
 import { useRecentQuestions } from "./useRecentQuestions";
+import { findResumableConversation } from "./resume";
+import type { RetellKeep } from "./RetellForm";
 import { AssistantHeader, AssistantLauncher, PanelResizeHandle } from "./AssistantChrome";
 import {
   contextLabel,
@@ -256,6 +259,26 @@ export function AssistantPanel({
   const resolvedScope = resolveScope(scopeChoice, context);
   const resolvedContext = scopedContext(context, resolvedScope);
   const scopeLabel = contextLabel(resolvedContext, t);
+  // 关掉了助手记忆就不提「以后都这样」：记了也不会带。没有回答时用不着，不去读。
+  const memoryEnabled =
+    useQuery({
+      queryKey: qk.assistantMemories(),
+      queryFn: () => ipc.assistant.memories.list(),
+      enabled: open && turns.length > 0,
+    }).data?.enabled ?? false;
+  const emptyConversation = turns.length === 0;
+  const { course_id: resumeCourseId, video_id: resumeVideoId } = resolvedContext;
+  const resumable = useMemo(
+    () =>
+      open && emptyConversation
+        ? findResumableConversation(conversationState, {
+            course_id: resumeCourseId,
+            video_id: resumeVideoId,
+            position_ms: null,
+          })
+        : null,
+    [open, emptyConversation, conversationState, resumeCourseId, resumeVideoId],
+  );
   const scopeOptions = scopeOptionsFor(context, t);
 
   const actionExecutionBusy = actionExecutionCount > 0;
@@ -969,6 +992,33 @@ export function AssistantPanel({
   }
 
   /**
+   * 换个讲法：接着刚才那段再问一次，写明这次想怎么讲。不像「重新回答」那样退回去——
+   * 模型得看得见刚才是怎么讲的，才知道要避开什么。
+   *
+   * 选了「以后都这样」先把这句话记下再发，这一问就带得上它；记不下（满了、存储出错）就抛给表单，
+   * 不悄悄当成只管这一次。
+   */
+  async function retell(turn: Turn, text: string, keep: RetellKeep) {
+    if (busy || activeRequestRef.current || actionExecutionCountRef.current > 0) return;
+    if (keep !== "once") {
+      await ipc.assistant.memories.save({
+        content: text,
+        origin: "user",
+        courseId: keep === "course" ? (turn.context?.course_id ?? null) : null,
+      });
+      void queryClient.invalidateQueries({ queryKey: qk.assistantMemories() });
+    }
+    // 引导模式和技能沿用那一轮的：换的是讲法，不是换一种问法。
+    void send(
+      t("assistant.retell.question", { text }),
+      false,
+      undefined,
+      turn.mode ?? null,
+      turn.skill ?? null,
+    );
+  }
+
+  /**
    * 编辑最后一问：把问题和当时的附图放回输入框，改完发出去替换掉原来那一轮。
    * 只开放最后一轮，理由同「重新回答」：改中间某一问，后面的问答就都失去了依据。
    */
@@ -1515,6 +1565,8 @@ export function AssistantPanel({
             onSend={(prompt) => void send(prompt)}
             skills={skills}
             onPickSkill={(skill) => pickSkill({ name: skill.name, instruction: skill.instruction })}
+            resumable={resumable}
+            onResume={switchConversation}
           />
         )}
         {hiddenTurnCount > 0 && (
@@ -1549,6 +1601,8 @@ export function AssistantPanel({
               onPickReply={(reply) => void send(reply, true, undefined, "socratic")}
               onMakeCard={makeGuidedCard}
               onAskFollowup={(question) => void send(question, true, undefined, null)}
+              onRetell={retell}
+              canKeepRetell={memoryEnabled}
             />
           </div>
         ))}

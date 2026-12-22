@@ -24,4 +24,16 @@ replaces: string | null,
 /**
  * 被改的那条原来写的什么，确认卡上画「改前 / 改后」。
  */
-previous: string | null, } | { "kind": "propose_forget", id: string, content: string, };
+previous: string | null, 
+/**
+ * 只对这门课有效；None 是所有课程。界面存时照它写，改一条时也是。
+ */
+course_id?: string | null, 
+/**
+ * 确认卡上写「只在《…》里用」。
+ */
+course_name?: string | null, 
+/**
+ * 记到哪一天为止（YYYY-MM-DD，含这一天）；None 是一直有效。改一条时也照它写。
+ */
+expires_on?: string | null, } | { "kind": "propose_forget", id: string, content: string, };

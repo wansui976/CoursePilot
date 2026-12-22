@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
-import { formatMs as formatClockMs } from "@/lib/time";
+import { formatDay, formatMs as formatClockMs } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
 import { bilibiliLoginStateOnce, probeImport } from "@/lib/importProbeCache";
@@ -272,6 +272,9 @@ async function execute(
         id: action.replaces ?? null,
         content: action.content,
         origin: "assistant",
+        // 改一条时也照卡上的范围写：不传就成了所有课程、一直有效。
+        courseId: action.course_id ?? null,
+        expiresOn: action.expires_on ?? null,
       });
       return;
     case "propose_forget":
@@ -431,14 +434,23 @@ function describe(
               })
             : i18n.t("assistantActions.cardVideo", { title: action.video_title }),
       };
-    case "propose_remember":
+    case "propose_remember": {
+      const where = action.course_name
+        ? i18n.t("assistantActions.memoryCourse", { name: action.course_name })
+        : i18n.t("assistantActions.memoryContext");
       return {
         primary: action.content,
         secondary: action.previous
           ? i18n.t("assistantActions.memoryPrevious", { previous: action.previous })
           : undefined,
-        context: i18n.t("assistantActions.memoryContext"),
+        context: action.expires_on
+          ? i18n.t("assistantActions.memoryUntil", {
+              day: formatDay(action.expires_on, Date.now(), i18n.language),
+              where,
+            })
+          : where,
       };
+    }
     case "propose_forget":
       return { primary: action.content, context: i18n.t("assistantActions.memoryContext") };
     case "propose_obsidian_edit": {

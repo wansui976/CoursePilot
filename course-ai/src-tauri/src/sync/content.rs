@@ -22,6 +22,8 @@ use sqlx::{Sqlite, Transaction};
 
 /// 同步导出用的一行知识点：id、名字、创建时间、解释、解释来源、别名 JSON。
 type ConceptRow = (String, String, i64, Option<String>, Option<String>, String);
+/// 助手记忆：内容、谁写的、课程、到期日、记下的时间。
+type MemoryRow = (String, String, Option<String>, Option<String>, i64);
 
 /// 按视频的内容记录：（记录类型, 生成指纹里的产物名）。
 const VIDEO_TYPES: &[(&str, Option<&str>)] = &[
@@ -429,16 +431,17 @@ pub async fn payload(
             json!({"skillID": id, "name": name, "instruction": instruction, "createdAt": created_at})
         }
         ASSISTANT_MEMORY => {
-            let row: Option<(String, String, i64)> = sqlx::query_as(
-                "SELECT content, origin, created_at FROM assistant_memories WHERE id=?",
+            let row: Option<MemoryRow> = sqlx::query_as(
+                "SELECT content, origin, course_id, expires_on, created_at FROM assistant_memories WHERE id=?",
             )
             .bind(id)
             .fetch_optional(&mut **tx)
             .await?;
-            let Some((content, origin, created_at)) = row else {
+            let Some((content, origin, course_id, expires_on, created_at)) = row else {
                 return Ok(None);
             };
-            json!({"memoryID": id, "content": content, "origin": origin, "createdAt": created_at})
+            // courseID、expiresOn 总是写上（所有课程、一直有效写 null）：收的一方靠「有没有这一项」分辨老版本。
+            json!({"memoryID": id, "content": content, "origin": origin, "courseID": course_id, "expiresOn": expires_on, "createdAt": created_at})
         }
         ONLINE_STUDY => {
             let row: Option<(String, String, String, Option<i64>, String, i64)> = sqlx::query_as(
@@ -816,21 +819,28 @@ pub async fn save(
             .await?;
         }
         ASSISTANT_MEMORY => {
-            let Some((content, origin, created_at)) =
-                crate::commands::assistant_memory::validate_synced(payload)
-            else {
+            let Some(memory) = crate::commands::assistant_memory::validate_synced(payload) else {
                 return Ok(ContentOutcome::Skipped);
             };
+            // 老版本发来的没有 courseID / expiresOn：本机已有这条就留着它的范围，新来的当所有课程、一直有效。
+            let knows_course = memory.course_id.is_some();
+            let knows_expiry = memory.expires_on.is_some();
             sqlx::query(
-                "INSERT INTO assistant_memories(id,content,origin,created_at,updated_at) VALUES (?,?,?,?,?)
+                "INSERT INTO assistant_memories(id,content,origin,course_id,expires_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
                  ON CONFLICT(id) DO UPDATE SET content=excluded.content, origin=excluded.origin,
+                   course_id=CASE WHEN ? THEN excluded.course_id ELSE assistant_memories.course_id END,
+                   expires_on=CASE WHEN ? THEN excluded.expires_on ELSE assistant_memories.expires_on END,
                    created_at=excluded.created_at, updated_at=excluded.updated_at",
             )
             .bind(id)
-            .bind(&content)
-            .bind(origin)
-            .bind(created_at)
+            .bind(&memory.content)
+            .bind(memory.origin)
+            .bind(memory.course_id.flatten())
+            .bind(memory.expires_on.flatten())
+            .bind(memory.created_at)
             .bind(envelope.updated_at)
+            .bind(knows_course)
+            .bind(knows_expiry)
             .execute(&mut **tx)
             .await?;
         }

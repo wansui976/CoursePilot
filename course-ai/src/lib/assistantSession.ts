@@ -4,6 +4,8 @@ import type {
   AssistantContext,
   AssistantMessage,
   AssistantUsage,
+  AttachedItem,
+  AttachedKind,
   ToolExecutionStatus,
 } from "./types";
 
@@ -29,6 +31,10 @@ const MAX_ACTION_RESULT_CHARS = 2_000;
 const MAX_CHECKPOINT_TARGETS = 12;
 const MAX_CHECKPOINT_LABEL_CHARS = 240;
 const MAX_TURN_IMAGES = 4;
+/** 「带上的资料」：一轮最多几项、一项几行、一行几个字（记忆最多 40 条、每条 200 字）。 */
+const MAX_ATTACHED_ITEMS = 12;
+const MAX_ATTACHED_LINES = 40;
+const MAX_ATTACHED_LINE_CHARS = 400;
 /** 超过一天的「用时」只可能是坏数据（系统时间被改过之类），不显示。 */
 const MAX_TURN_DURATION_MS = 86_400_000;
 const CONTEXT_PREFIX = "（界面状态：";
@@ -153,6 +159,8 @@ export interface AssistantTurnRecord {
   images?: string[];
   /** 从发出到回答完成用了多久（毫秒）。旧记录没有。 */
   durationMs?: number;
+  /** 除了提问本身，这一问还把什么交给了模型。旧记录、什么都没带时没有。 */
+  attached?: AttachedItem[];
 }
 
 /** 对话模式：普通问答，或引导（不直接给答案，一步步反问）。 */
@@ -377,6 +385,46 @@ function readToolRun(value: unknown): AssistantToolRun | null {
   };
 }
 
+const ATTACHED_KINDS = new Set<AttachedKind>([
+  "lecture",
+  "lecture_digest",
+  "memory",
+  "mastery",
+  "vault",
+  "history",
+  "history_digest",
+]);
+
+/** 「带上的资料」的清单：流里收到的和会话里读回来的都过这一遍，不认识的种类丢掉、太长的截断。 */
+export function readAttachedItems(value: unknown): AttachedItem[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .flatMap((item): AttachedItem[] => {
+      if (!isRecord(item) || !ATTACHED_KINDS.has(item.kind as AttachedKind)) return [];
+      return [
+        {
+          kind: item.kind as AttachedKind,
+          name:
+            typeof item.name === "string" && item.name
+              ? item.name.slice(0, MAX_ATTACHED_LINE_CHARS)
+              : null,
+          lines: Array.isArray(item.lines)
+            ? item.lines
+                .filter((line): line is string => typeof line === "string" && line !== "")
+                .slice(0, MAX_ATTACHED_LINES)
+                .map((line) => capAssistantText(line, MAX_ATTACHED_LINE_CHARS))
+            : [],
+          count:
+            typeof item.count === "number" && Number.isInteger(item.count) && item.count >= 0
+              ? item.count
+              : null,
+          earlier: item.earlier === true,
+        },
+      ];
+    })
+    .slice(0, MAX_ATTACHED_ITEMS);
+}
+
 function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
   if (!isRecord(value)) return null;
   if (
@@ -404,6 +452,7 @@ function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
         true,
       )
     : undefined;
+  const attached = readAttachedItems(value.attached);
   return {
     id: value.id,
     question: capAssistantText(value.question, MAX_QUESTION_CHARS),
@@ -433,6 +482,7 @@ function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
     value.imageCount > 0
       ? { imageCount: Math.min(value.imageCount, MAX_TURN_IMAGES) }
       : {}),
+    ...(attached.length > 0 ? { attached } : {}),
     ...(value.mode === "socratic" ? { mode: "socratic" as const } : {}),
     ...(isRecord(value.skill) &&
     typeof value.skill.name === "string" &&

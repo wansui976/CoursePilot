@@ -1471,10 +1471,55 @@ export const scenes = [
       await page.getByLabel("发送").click();
       await page.getByText("课上建议先从").waitFor({ timeout: 4000 });
       await shot("answer");
+      // 回答底下的回形针：这一问带了哪些资料。
+      await page.getByRole("button", { name: "这一问带上的资料" }).click();
+      await page.getByText("Obsidian 笔记").scrollIntoViewIfNeeded();
+      await shot("attached");
+      await page.getByRole("button", { name: "这一问带上的资料" }).click();
+      // 换个讲法：填一句常用要求，选「这门课都这样」。
+      await page.getByRole("button", { name: "换个讲法" }).click();
+      await page.getByRole("button", { name: "先说结论" }).click();
+      await page.getByRole("radio", { name: "这门课都这样" }).click();
+      await page.getByRole("button", { name: "重讲" }).scrollIntoViewIfNeeded();
+      await shot("retell");
+      await page.getByRole("button", { name: "换个讲法" }).click();
       await page.getByLabel("对 AI 助手说").fill("把这两种情况做成复习卡");
       await page.getByLabel("发送").click();
       await page.getByRole("button", { name: "加进复习" }).waitFor({ timeout: 4000 });
       await shot("card");
+      // 新对话接上次：预置一段昨天在这门课里问到一半的引导对话，重新打开。
+      await page.evaluate(() => {
+        // 助手开没开会记住：手机上刷新后抽屉盖住课程入口，先记成关着。
+        localStorage.setItem("assistant_open", "0");
+        const updatedAt = Date.now() - 86_400_000;
+        const context = { course_id: "c1", video_id: "v3", position_ms: 1_000 };
+        const turn = {
+          id: "past-turn", question: "学习率衰减和动量是一回事吗？", answer: "先想想：两者各自改的是什么？",
+          mode: "socratic", actions: [], tools: [], canceled: false, actionResults: [], context,
+        };
+        const entry = (key, value) => [key, JSON.stringify(value)];
+        localStorage.setItem("__shot-client-store", JSON.stringify([
+          entry("course-ai-assistant-conversations:v1", {
+            version: 1,
+            activeId: "blank",
+            conversations: [
+              { id: "blank", title: "", updatedAt: Date.now() },
+              { id: "past", title: "学习率", updatedAt, socratic: true, sources: [{ course_id: "c1", video_id: "v3" }] },
+            ],
+          }),
+          entry("course-ai-assistant-conversation:v1:blank", { turns: [], history: [], draft: "" }),
+          entry("course-ai-assistant-conversation:v1:past", { turns: [turn], history: [], draft: "" }),
+        ]));
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      if (!(await page.getByLabel("对 AI 助手说").isVisible())) {
+        await page
+          .getByRole("button", { name: (await sidebarShell(page)) ? "切换 AI 助手" : "打开 AI 助手" })
+          .click();
+      }
+      await page.getByTestId("assistant-resume").waitFor({ timeout: 4000 });
+      await shot("resume");
     },
   },
   {
@@ -2161,7 +2206,8 @@ export const scenes = [
     },
   },
   {
-    // 助手记忆：设置 → AI 助手 → 助手记忆，两条记忆（助手提议的、自己写的），再改其中一条。
+    // 助手记忆：设置 → AI 助手 → 助手记忆，五条记忆（助手提议的、自己写的、只用在一门课上的、
+    // 写了到哪天为止的、已经过期的），再改那条有期限的课程记忆（「用在」选着那门课）。
     name: "settings-memory",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -2174,7 +2220,8 @@ export const scenes = [
       await heading.waitFor();
       await heading.scrollIntoViewIfNeeded();
       await shot();
-      await page.getByRole("button", { name: /^修改记忆/ }).first().click();
+      await page.getByRole("button", { name: /^修改记忆「期末只考/ }).click();
+      await page.getByRole("button", { name: "保存", exact: true }).scrollIntoViewIfNeeded();
       await shot("edit");
     },
   },

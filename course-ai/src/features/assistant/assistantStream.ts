@@ -2,6 +2,7 @@ import {
   capAssistantText,
   MAX_ASSISTANT_ANSWER_CHARS,
   MAX_ASSISTANT_REASONING_CHARS,
+  readAttachedItems,
   type AssistantToolRun,
   type AssistantToolRunStatus,
 } from "@/lib/assistantSession";
@@ -186,6 +187,9 @@ export function createTurnStream({
         MAX_ASSISTANT_ANSWER_CHARS,
       );
       scheduleFlush();
+    } else if (event.type === "attached") {
+      const attached = readAttachedItems(event.items);
+      if (attached.length > 0) patch((item) => ({ ...item, attached }));
     } else if (event.type === "tool") {
       if (seenToolCallIds.has(event.call_id)) return;
       seenToolCallIds.add(event.call_id);

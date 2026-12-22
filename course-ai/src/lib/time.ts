@@ -47,7 +47,19 @@ export function formatRelativeTime(
   if (diffHours < 24) return relative(-diffHours, "hour", locale);
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) return relative(-diffDays, "day", locale);
-  const date = new Date(ms);
+  return formatDate(new Date(ms), now, locale);
+}
+
+/** 本地的日子（YYYY-MM-DD，没有时刻）写成「12 月 26 日」；不是今年的带上年份。认不出就照原样写。 */
+export function formatDay(day: string, now = Date.now(), language?: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!parts) return day;
+  // 按本地时区拼：new Date("2026-12-26") 是 UTC 零点，在西半球会写成前一天。
+  const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  return formatDate(date, now, currentLanguage(language));
+}
+
+function formatDate(date: Date, now: number, locale: SupportedLanguage): string {
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
   if (locale === "zh-CN") {
     const values = {

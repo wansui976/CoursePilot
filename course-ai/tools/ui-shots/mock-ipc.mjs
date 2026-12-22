@@ -11,9 +11,18 @@ export function installMockIpc({ theme, safeArea }) {
     const saved = localStorage.getItem("__shot-memory-data");
     if (saved) return JSON.parse(saved);
     const day = 86_400_000;
+    const dayFrom = (offset) => new Date(Date.now() + offset * day).toLocaleDateString("sv-SE");
+    const memory = (id, content, origin, ago, courseId = null, courseName = null, expires = null) =>
+      ({ id, content, origin, courseId, courseName, expiresOn: expires == null ? null : dayFrom(expires),
+        expired: expires != null && expires < 0, createdAt: Date.now() - ago, updatedAt: Date.now() - ago });
     return [
-      { id: "m1", content: "在准备 12 月的考研数学，线性代数基础弱", origin: "assistant", createdAt: Date.now() - 6 * day, updatedAt: Date.now() - 6 * day },
-      { id: "m2", content: "喜欢先看直观的例子，再看严格定义", origin: "user", createdAt: Date.now() - day, updatedAt: Date.now() - day },
+      memory("m1", "在准备 12 月的考研数学，线性代数基础弱", "assistant", 6 * day),
+      memory("m2", "喜欢先看直观的例子，再看严格定义", "user", day),
+      // 只用在一门课上的：这门课的术语写法。
+      memory("m3", "这门课的术语给英文原词，中文写在括号里", "assistant", 2 * day, "c1", "机器学习导论"),
+      // 会过去的事：一条还在期限里，一条已经过期（排在最后，不再带）。
+      memory("m4", "期末只考前五章", "user", 3 * day, "c1", "机器学习导论", 4),
+      memory("m5", "这周先把期中错题过一遍", "assistant", 12 * day, null, null, -5),
     ];
   }
 
@@ -505,15 +514,19 @@ export function installMockIpc({ theme, safeArea }) {
     ],
     // 助手：回放一条完整回答。__shot-guided 时回一段引导模式的回答（带结构块）。
     // —— 助手技能：设 __shot-skills 时预置两个，增删改存在 localStorage 里 ——
-    // 助手记忆：两条（一条助手提议后用户点了确认，一条用户自己写的）。
+    // 助手记忆：五条（助手提议后点了确认的、用户自己写的、只用在一门课上的、写了到哪天为止的、已经过期的）。
     cmd_assistant_memories: () => ({
       enabled: localStorage.getItem("__shot-memory-off") !== "1",
       memories: readShotMemories(),
       max: 40,
     }),
-    cmd_save_assistant_memory: ({ id, content, origin }) => {
+    cmd_save_assistant_memory: ({ id, content, origin, courseId, expiresOn }) => {
       const list = readShotMemories();
-      const memory = { id: id ?? `m${list.length + 1}`, content, origin, createdAt: now, updatedAt: now };
+      const courseName = courses.concat(extraCourses).find((course) => course.id === courseId)?.name ?? null;
+      const memory = {
+        id: id ?? `m${list.length + 1}`, content, origin, courseId: courseId ?? null, courseName,
+        expiresOn: expiresOn ?? null, expired: false, createdAt: now, updatedAt: now,
+      };
       const next = id ? list.map((one) => (one.id === id ? memory : one)) : [...list, memory];
       localStorage.setItem("__shot-memory-data", JSON.stringify(next));
       return memory;
@@ -578,6 +591,17 @@ export function installMockIpc({ theme, safeArea }) {
           : [{ kind: "seek_to", at_ms: 430_000 }];
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
+        window.__emit(`assistant-stream:${requestId}`, {
+          type: "attached",
+          items: [
+            { kind: "lecture", name: videos[2].title, lines: [], count: 18420, earlier: false },
+            { kind: "memory", name: null, lines: ["在准备 12 月的考研数学，每天晚上学两小时", "喜欢先看例子再看定义"], count: null, earlier: false },
+            { kind: "memory", name: courses[0].name, lines: ["术语给出英文原词"], count: null, earlier: false },
+            { kind: "mastery", name: null, lines: ["学习率：费曼复述讲到 2/3 个要点、讲错 1 处；复习卡 4 张，复习过 3 张，现在平均约记得 60%；还有 1 道错题没赢回来"], count: null, earlier: false },
+            { kind: "vault", name: null, lines: ["数学/优化方法.md", "读书笔记/深度学习 第八章.md"], count: null, earlier: false },
+            { kind: "history", name: null, lines: [], count: 2, earlier: false },
+          ],
+        });
         window.__emit(`assistant-stream:${requestId}`, {
           type: "done",
           reply: { answer, canceled: false, hit_turn_limit: false, actions, turns: 2, tools_used: ["search_content", "get_transcript_around"], usage: { prompt_tokens: 5200, completion_tokens: 180, reasoning_tokens: 0, cached_tokens: 4800 }, history: [] },
@@ -1592,7 +1616,8 @@ export function installMockIpc({ theme, safeArea }) {
       { course_id: "c1", course_name: "机器学习导论", video_id: "v3", video_title: "03 梯度下降的直觉.mp4", last_ts: now - 3_600_000 },
     ],
     cmd_course_video_ids: () => videos.map((v) => [v.course_id, v.id]),
-    cmd_client_store_load: () => [],
+    // 界面层长期数据：默认是空的；场景要「上次问过」的对话时把条目写进 __shot-client-store 再刷新。
+    cmd_client_store_load: () => JSON.parse(localStorage.getItem("__shot-client-store") ?? "[]"),
     cmd_client_store_put: () => null,
     cmd_video_progress: () =>
       videos.filter((v) => progress[v.id]).map((v) => ({ video_id: v.id, position_ms: Math.round(v.duration_ms * progress[v.id]), duration_ms: v.duration_ms, course_id: v.course_id, updated_at: now - 86_400_000 - (v.id === "v3" ? 0 : 3_600_000) })),
