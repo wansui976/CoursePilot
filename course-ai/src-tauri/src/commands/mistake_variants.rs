@@ -727,6 +727,12 @@ mod tests {
             card.correct_options.as_deref(),
             Some(&["5 m/s^2".to_string()][..])
         );
+        // 从错题本复习也一样：题在卡自己身上，不在题库里。
+        let list = mistake_cards(&f.db, None).await.unwrap();
+        let in_book = list.iter().find(|card| card.card_id == own.0).unwrap();
+        assert_eq!(in_book.question_type, card.question_type);
+        assert_eq!(in_book.options, card.options);
+        assert_eq!(in_book.correct_options, card.correct_options);
         // 变式不再出变式。
         for step in 1..=2 {
             review_mistake(&f.db, &own.0, 3, f.now + step * MIN)

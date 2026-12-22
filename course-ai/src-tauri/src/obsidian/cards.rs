@@ -166,6 +166,9 @@ mod tests {
                 lapses: 2,
                 streak: 0,
                 needs_variant: false,
+                question_type: None,
+                options: None,
+                correct_options: None,
             },
             MistakeCard {
                 card_id: "2".into(),
@@ -177,6 +180,9 @@ mod tests {
                 lapses: 0,
                 streak: 1,
                 needs_variant: false,
+                question_type: None,
+                options: None,
+                correct_options: None,
             },
         ];
         let body = mistakes_body(&cards, &|id| match id {

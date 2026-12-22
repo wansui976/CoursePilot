@@ -124,9 +124,16 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.ca-course-screen-add:hover {
+/* 只给能悬停的指针：手机上点过之后 :hover 会一直粘着，按钮像被按住了一样。 */
+@media (hover: hover) {
+  .ca-course-screen-add:hover {
+    background: var(--bg-sunken);
+    color: var(--text-1);
+  }
+}
+
+.ca-course-screen-add:active {
   background: var(--bg-sunken);
-  color: var(--text-1);
 }
 
 .ca-course-screen-add:disabled {

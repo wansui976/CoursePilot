@@ -188,6 +188,33 @@ describe("ProgressBar", () => {
     expect(screen.queryByRole("button", { name: /弹幕高峰/ })).not.toBeInTheDocument();
   });
 
+  it("手指点轨道就跳到那里，拖着走就跟着走(iOS 原生滑块只认按在圆点上)", () => {
+    const onSeek = vi.fn();
+    const { container } = renderProgressBar({ onSeek });
+    const hit = container.querySelector(".group\\/progress") as HTMLElement;
+    hit.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 600, height: 16, right: 600, bottom: 16, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+
+    fireEvent.pointerDown(hit, { pointerType: "touch", pointerId: 7, clientX: 300 });
+    expect(onSeek).toHaveBeenLastCalledWith(30_000);
+    fireEvent.pointerMove(hit, { pointerType: "touch", pointerId: 7, clientX: 450 });
+    expect(onSeek).toHaveBeenLastCalledWith(45_000);
+    fireEvent.pointerUp(hit, { pointerType: "touch", pointerId: 7, clientX: 450 });
+    onSeek.mockClear();
+    fireEvent.pointerMove(hit, { pointerType: "touch", pointerId: 7, clientX: 100 });
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it("鼠标按下不走触屏换算，仍交给原生滑块", () => {
+    const onSeek = vi.fn();
+    const { container } = renderProgressBar({ onSeek });
+    const hit = container.querySelector(".group\\/progress") as HTMLElement;
+    hit.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 600, height: 16, right: 600, bottom: 16, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    fireEvent.pointerDown(hit, { pointerType: "mouse", pointerId: 1, clientX: 300 });
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
   it("always shows the time under the pointer, with the chapter title when there is one", async () => {
     mockIpc.ai.getChapters.mockResolvedValue([
       { id: 1, video_id: "v1", title: "开场", summary: null, start_ms: 0, end_ms: 30_000, order_index: 0 },
