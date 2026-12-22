@@ -71,7 +71,7 @@ export function MoveDialog({
             onClick={() => setTarget({ courseId, folderId: folder.id })}
           >
             <FolderIcon className="h-4 w-4 flex-none" style={colorStyle(folder.color)} aria-hidden="true" />
-            <span className="truncate">{folder.name}</span>
+            <span title={folder.name} className="truncate">{folder.name}</span>
             {isCurrent(folder.id) && <span className="ca-move-here">{t("folders.currentLevel")}</span>}
           </button>
           {!disabled && <ul>{renderLevel(folder.id, depth + 1)}</ul>}

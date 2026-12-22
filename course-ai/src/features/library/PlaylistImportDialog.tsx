@@ -315,7 +315,7 @@ export function PlaylistImportDialog({
 
       {step === "confirm" && info && (
         <>
-          <p className="mb-2 flex-none truncate text-xs text-[var(--text-faint)]">{info.title}</p>
+          <p title={info.title} className="mb-2 flex-none truncate text-xs text-[var(--text-faint)]">{info.title}</p>
           <div className="mb-2 flex flex-none flex-wrap items-center justify-between gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("playlistImport.deselectAll") : t("playlistImport.selectAll")}

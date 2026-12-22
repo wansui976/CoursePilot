@@ -123,7 +123,7 @@ export function ExamPlans({
               <li key={plan.id} className="ca-exam-row">
                 <Countdown plan={daily} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
+                  <div title={plan.name} className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
                     {plan.name}
                   </div>
                   {/* 课程名和日期单独一行：窄屏上和考试名挤在一行，两样都会被截掉。 */}

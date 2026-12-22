@@ -109,7 +109,7 @@ export function FolderImportDialog({
                 onChange={() => toggle(v.path)}
                 className="ca-touch-44 h-4 w-4 flex-none accent-[var(--accent,#888)]"
               />
-              <span className="min-w-0 flex-1 truncate text-sm text-[var(--text-normal)]">
+              <span title={v.name} className="min-w-0 flex-1 truncate text-sm text-[var(--text-normal)]">
                 {v.name}
               </span>
               {v.bilibili_cache && (

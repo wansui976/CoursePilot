@@ -1332,7 +1332,7 @@ export function CourseLibraryView({
         </span>
         <span className="min-w-0 flex-1 text-left">
           <span className="ca-continue-label">{t("home.continueLearningLabel")}</span>
-          <span className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
+          <span title={displayTitle(lastVideo.title)} className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
           <span className="ca-continue-pos">
             {t("home.continueAt", { time: formatMs(positionMs) })}
             <span className="ca-continue-pct"> · {t("home.watchedPercentShort", { percent })}</span>

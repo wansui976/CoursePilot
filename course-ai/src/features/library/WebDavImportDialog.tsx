@@ -772,7 +772,7 @@ export function WebDavImportDialog({
                           {/* 有视频可勾选时留出勾选框的位置，文件夹和文件的图标上下对齐。 */}
                           {videos.length > 0 && <span className="w-4 flex-none" aria-hidden="true" />}
                           <Folder className="h-4 w-4 flex-none text-[var(--text-muted)]" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                          <span title={entry.name} className="min-w-0 flex-1 truncate">{entry.name}</span>
                           <ChevronRight className="h-4 w-4 flex-none text-[var(--text-faint)]" aria-hidden="true" />
                         </button>
                       </li>

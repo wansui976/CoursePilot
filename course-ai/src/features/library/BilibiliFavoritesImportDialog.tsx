@@ -426,7 +426,7 @@ export function BilibiliFavoritesImportDialog({
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-[var(--surface-card-hover)] disabled:opacity-60"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-[var(--text-strong)]">
+                  <span title={item.title} className="block truncate text-sm font-medium text-[var(--text-strong)]">
                     {item.title}
                   </span>
                   <span className="block text-xs text-[var(--text-muted)]">
@@ -464,7 +464,7 @@ export function BilibiliFavoritesImportDialog({
             >
               ‹ {t("bilibiliFavorites.backToFolders")}
             </button>
-            <p className="truncate text-sm font-medium text-[var(--text-strong)]">{info.title}</p>
+            <p title={info.title} className="truncate text-sm font-medium text-[var(--text-strong)]">{info.title}</p>
             <p className="text-xs text-[var(--text-muted)]">
               {t("bilibiliFavorites.totalCount", { count: info.total_count })}
               {info.skipped_count > 0 && ` · ${t("bilibiliFavorites.skippedCount", { count: info.skipped_count })}`}
