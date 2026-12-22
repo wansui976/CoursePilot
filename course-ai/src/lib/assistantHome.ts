@@ -33,23 +33,23 @@ export function dispatchAssistantNavigation(
   currentVideoId: string | null,
   commands: {
     selectCourse: (courseId: string) => void;
-    openAt: (videoId: string, atMs: number) => void;
+    openAt: (videoId: string, atMs: number, courseId: string | null) => void;
     seek: (atMs: number) => void;
     clearPendingOpen: () => void;
   },
 ) {
   if (action.kind === "open_video") {
-    if (action.course_id) commands.selectCourse(action.course_id);
-
     const atMs = Math.max(0, action.at_ms ?? 0);
     if (action.video_id === currentVideoId) {
+      if (action.course_id) commands.selectCourse(action.course_id);
       // pendingSeek 只在 loadedmetadata 时消费；当前视频不会重新触发该事件，必须直接 seek。
       commands.clearPendingOpen();
       if (action.at_ms != null) commands.seek(atMs);
       return;
     }
 
-    commands.openAt(action.video_id, atMs);
+    // 课程和视频一起换：先切课程会闪一下那门课的页面。
+    commands.openAt(action.video_id, atMs, action.course_id ?? null);
     return;
   }
 

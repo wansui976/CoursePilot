@@ -12,7 +12,7 @@ function commands() {
 }
 
 describe("dispatchAssistantNavigation", () => {
-  it("switches to the action's course before opening a video from another course", () => {
+  it("opens a video from another course in one step, without showing that course first", () => {
     const target = commands();
     const action: AssistantAction = {
       kind: "open_video",
@@ -24,8 +24,8 @@ describe("dispatchAssistantNavigation", () => {
 
     dispatchAssistantNavigation(action, "video-1", target);
 
-    expect(target.selectCourse).toHaveBeenCalledWith("course-2");
-    expect(target.openAt).toHaveBeenCalledWith("video-2", 65_000);
+    expect(target.selectCourse).not.toHaveBeenCalled();
+    expect(target.openAt).toHaveBeenCalledWith("video-2", 65_000, "course-2");
     expect(target.seek).not.toHaveBeenCalled();
   });
 

@@ -320,7 +320,7 @@ export function ResumeSection({
             aria-label={t("home.continueLearning", { title: displayTitle(resume!.video.title) })}
             onClick={() => onResume(course.id, resume!.video.id, resume!.positionSec)}
           >
-            <span className="ca-resume-cover">
+            <span className="ca-resume-cover" data-vt-video={resume!.video.id}>
               <LectureCover
                 videoId={resume!.video.id}
                 title={resume!.video.title}
