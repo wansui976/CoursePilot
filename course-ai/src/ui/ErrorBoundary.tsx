@@ -87,7 +87,7 @@ export function AppCrash({ error, reset }: { error: unknown; reset: () => void }
   return (
     <div
       role="alert"
-      className="flex h-full min-h-screen flex-col items-center justify-center gap-3 bg-[var(--surface-app)] p-6 text-center"
+      className="flex h-full min-h-screen flex-col items-center justify-center gap-3 ca-page p-6 text-center"
     >
       <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-lg)] text-[var(--text-strong)]">
         {t("errorBoundary.appTitle")}

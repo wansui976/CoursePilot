@@ -39,7 +39,7 @@ const THEME_OPTIONS: { key: ThemePref; i18nKey: string }[] = [
 /** 外观主题的小缩略图（仿一个迷你窗口）。auto 用左浅右深的斜分。 */
 function ThemeMock({ pref }: { pref: ThemePref }) {
   const light = { bg: "#f6f7f5", bar: "#fbfbfa", win: "#ffffff", line: "#e4e6e2" };
-  const dark = { bg: "#191f1c", bar: "#151a18", win: "#1d2420", line: "#2f3833" };
+  const dark = { bg: "#171d1a", bar: "#121715", win: "#1f2723", line: "#303a35" };
   if (pref === "auto") {
     return (
       <span className="relative block h-full w-full overflow-hidden">

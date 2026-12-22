@@ -68,7 +68,9 @@ export function CourseSidebar({
       </div>
       {createError && <ErrorNote className="mb-3" error={createError} />}
       {onResume && <ResumeSection courses={courses} onResume={onResume} />}
-      <div className="ca-nav-label">{t("nav.myCourses")}</div>
+      <div className="ca-section-head">
+        <h2>{t("nav.myCourses")}</h2>
+      </div>
       <div className="ca-nav">
         <CourseList
           selectedCourseId={selectedCourseId}

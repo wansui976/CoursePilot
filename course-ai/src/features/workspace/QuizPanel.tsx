@@ -268,7 +268,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   // 加载中和空题库原先共用外壳：右下角「生成」按钮在最需要的空状态下也存在。
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div aria-label={t("quiz.scrollArea")} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 pb-14">
+      <div aria-label={t("quiz.scrollArea")} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-14 pt-4">
         {!isError && generate.isError && <ErrorNote error={generate.error} onRetry={generate.start} />}
         {isLoading ? (
           <div className="space-y-3" role="status" aria-label={t("quiz.loading")}>
@@ -311,11 +311,11 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                     aria-haspopup="menu"
                     aria-expanded={setMenuOpen}
                     onClick={() => setSetMenuOpen((open) => !open)}
-                    className="ca-touch-44 -ml-1.5 flex max-w-full items-baseline gap-2 rounded-md px-1.5 py-1 text-left hover:bg-[var(--surface-card-hover)]"
+                    className="ca-touch-44 -ml-1.5 flex max-w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-[var(--surface-card-hover)]"
                   >
-                    <span className="truncate text-sm font-semibold text-[var(--text-strong)]">{setTitle(current)}</span>
-                    <span className="ca-t-2xs flex-none text-[var(--text-faint)]">{setMeta(current)}</span>
-                    <ChevronDown className="h-3.5 w-3.5 flex-none self-center text-[var(--text-faint)]" aria-hidden="true" />
+                    <span className="ca-name min-w-0 flex-none">{setTitle(current)}</span>
+                    <span className="ca-t-2xs min-w-0 truncate text-[var(--text-faint)]">{setMeta(current)}</span>
+                    <ChevronDown className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" aria-hidden="true" />
                   </button>
                   {setMenuOpen && (
                     <Menu
@@ -421,7 +421,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   aria-label={t("quiz.answeredCount", { count: answeredCount, total })}
                 >
                   <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
+                    className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out"
                     style={{ width: `${(answeredCount / total) * 100}%` }}
                   />
                 </div>
@@ -563,7 +563,7 @@ function OptionBadge({ letter, state, pop = false }: { letter: string; state: "i
   );
 }
 
-const ROW = "ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm leading-relaxed transition-colors";
+const ROW = "ca-quiz-option ca-touch-44";
 
 function QuestionCard({
   index,
@@ -656,14 +656,14 @@ function QuestionCard({
   const rowLook = (picked: boolean, right: boolean) =>
     answered
       ? right
-        ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)]"
+        ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)] !shadow-none"
         : picked
-          ? "bg-[var(--status-err-bg)] text-[var(--text-strong)]"
-          : "text-[var(--text-muted)]"
+          ? "bg-[var(--status-err-bg)] text-[var(--text-strong)] !shadow-none"
+          : "bg-transparent text-[var(--text-muted)] !shadow-none"
       : picked
         ? // 选中是中性的（深一档的底 + 墨色细框），主题色只给「提交」这样的操作。
-          "bg-[var(--surface-card-active)] text-[var(--text-strong)] ring-1 ring-inset ring-[var(--text-strong)]"
-        : "bg-[var(--surface-card-hover)] text-[var(--text-normal)] hover:bg-[var(--surface-card-active)]";
+          "bg-[var(--surface-card-active)] text-[var(--text-strong)] !shadow-[inset_0_0_0_1px_var(--text-strong)]"
+        : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]";
   const badgeState = (picked: boolean, right: boolean) =>
     answered ? (right ? "right" : picked ? "wrong" : "dim") : picked ? "picked" : "idle";
 
@@ -678,7 +678,7 @@ function QuestionCard({
   );
 
   return (
-    <article className="rounded-xl border border-[var(--border-faint)] bg-[var(--surface-card)] p-3.5 shadow-[var(--shadow-card)]">
+    <article className="ca-quiz-question">
       <div className="ca-t-2xs flex items-center justify-between gap-2 text-[var(--text-faint)]">
         <span>
           {t("quiz.questionNumber", { n: index + 1 })} · {t(`quiz.types.${q.type}`)}
@@ -696,7 +696,7 @@ function QuestionCard({
           />
         )}
       </div>
-      <div className="ca-prose mt-1.5 text-sm font-medium leading-relaxed text-[var(--text-strong)]">
+      <div className="ca-quiz-stem ca-prose">
         <MathText text={q.stem} />
       </div>
 

@@ -6,8 +6,15 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSession } from "./ReviewSession";
 
-const { due, review } = vi.hoisted(() => ({ due: vi.fn(), review: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: { srs: { due, review } } }));
+const { due, review, listCourses, listVideos } = vi.hoisted(() => ({
+  due: vi.fn(),
+  review: vi.fn(),
+  listCourses: vi.fn(),
+  listVideos: vi.fn(),
+}));
+vi.mock("@/lib/ipc", () => ({
+  ipc: { srs: { due, review }, courses: { list: listCourses }, videos: { list: listVideos } },
+}));
 
 const DAY = 86_400_000;
 const cards = [
@@ -59,6 +66,23 @@ describe("ReviewSession", () => {
   beforeEach(() => {
     due.mockReset().mockResolvedValue(cards);
     review.mockReset().mockResolvedValue(undefined);
+    listCourses.mockReset().mockResolvedValue([]);
+    listVideos.mockReset().mockResolvedValue([]);
+  });
+
+  it("卡片最上面写出处：课程、哪一讲、几分几秒；没有出处的卡不写", async () => {
+    listCourses.mockResolvedValue([{ id: "c1", name: "机器学习导论", color: null }]);
+    listVideos.mockResolvedValue([{ id: "v1", title: "03 梯度下降的直觉" }]);
+    renderSession();
+    expect(await screen.findByText("机器学习导论")).toBeInTheDocument();
+    expect(await screen.findByText("03 梯度下降的直觉")).toBeInTheDocument();
+    expect(screen.getByText("00:05")).toBeInTheDocument();
+    expect(listVideos).toHaveBeenCalledWith("c1");
+
+    due.mockResolvedValue([cards[1]]);
+    renderSession();
+    const plain = (await screen.findByText("问题二")).closest(".ca-review-card");
+    expect(plain?.querySelector(".ca-review-origin")).toBeNull();
   });
 
   it("reveals the answer, grades, and advances through the deck", async () => {

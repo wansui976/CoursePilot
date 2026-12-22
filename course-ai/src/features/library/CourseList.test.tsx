@@ -411,12 +411,14 @@ describe("CourseList", () => {
     await waitFor(() => expect(mockIpc.courses.delete).toHaveBeenCalledWith("c2"));
   });
 
-  it("tints the course icon with its color mark", async () => {
+  it("课程名前的色片：选过颜色用它，没选的按课程名稳定分一个（和封面同一个颜色）", async () => {
     const { container } = renderList();
     await screen.findByRole("button", { name: /行测课程/ });
-    const icons = container.querySelectorAll(".ca-nav-button .ic");
-    expect(icons[0]).not.toHaveAttribute("data-color");
-    expect(icons[1]).toHaveAttribute("data-color", "teal");
+    const swatches = container.querySelectorAll<HTMLElement>(".ca-nav-button .ca-nav-swatch");
+    expect(swatches[0]).not.toHaveAttribute("data-color");
+    expect(swatches[0].style.color).toMatch(/^var\(--course-/);
+    expect(swatches[1]).toHaveAttribute("data-color", "teal");
+    expect(swatches[1].style.color).toBe("var(--course-teal)");
   });
 
   it("sets and clears a course color from the actions menu", async () => {

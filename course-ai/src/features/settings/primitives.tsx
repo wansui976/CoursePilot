@@ -29,15 +29,15 @@ export function Group({
   children: ReactNode;
 }) {
   return (
-    <div className="mb-8">
+    <div className="mb-9">
       {header && (
         // 衬线小节标题后一道发丝线拉到边：和课程知识页、学习面板同一种写法。
-        <div className="mb-2.5 flex min-h-[28px] items-center gap-2 px-1">
-          <h3 className="font-[family-name:var(--font-display)] ca-t-md font-semibold text-[var(--text-strong)]">
+        <div className="mb-2.5 flex min-h-[28px] items-center gap-2">
+          <h3 className="font-[family-name:var(--font-display)] ca-t-md font-medium text-[var(--text-strong)]">
             {header}
           </h3>
           {hint && <HintButton label={header} hint={hint} />}
-          <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-[var(--border-subtle)]" />
+          <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-[var(--border-faint)]" />
           {aside}
         </div>
       )}

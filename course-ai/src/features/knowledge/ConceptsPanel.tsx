@@ -1117,7 +1117,7 @@ export function ConceptsPanel({
   return (
     <div
       ref={panelRef}
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-normal)]"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden ca-page text-[var(--text-normal)]"
     >
       <ViewHeader
         title={t("concepts.title")}
@@ -1233,7 +1233,7 @@ export function ConceptsPanel({
         onValueChange={(value) =>
           changeSection(value === "review" || value === "book" ? value : "concepts")
         }
-        className="flex min-h-0 flex-1 flex-col"
+        className="ca-knowledge-tabs flex min-h-0 flex-1 flex-col"
       >
       <TabsList aria-label={t("reviewBook.tabsLabel")} className="ca-study-tabs-band block">
         <div className="ca-study-tabs">
@@ -1701,7 +1701,7 @@ export function ConceptsPanel({
                   event.preventDefault();
                   chatToggleRef.current?.focus();
                 }}
-                className="absolute inset-0 z-30 flex flex-col bg-[var(--surface-app)] shadow-[var(--shadow-pop)]"
+                className="absolute inset-0 z-30 flex flex-col ca-page shadow-[var(--shadow-pop)]"
               >
                 <Dialog.Title className="sr-only">{t("concepts.chatLabel")}</Dialog.Title>
                 {chatBody}
@@ -1710,7 +1710,7 @@ export function ConceptsPanel({
           ) : (
             <aside
               aria-label={t("concepts.chatLabel")}
-              className="flex w-[380px] flex-none flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-app)]"
+              className="flex w-[380px] flex-none flex-col border-l border-[var(--border-subtle)] ca-page"
             >
               {chatBody}
             </aside>

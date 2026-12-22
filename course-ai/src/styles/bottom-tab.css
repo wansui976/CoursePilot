@@ -101,11 +101,12 @@
 .ca-course-screen-head h1 {
   flex: 1;
   min-width: 0;
+  font-family: var(--font-display);
   font-size: var(--fs-2xl);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.15;
-  color: var(--text-1);
+  color: var(--text-strong);
 }
 
 /* 安静的文字按钮：不再是一块满宽的描边大按钮。 */
@@ -143,16 +144,8 @@
   margin-bottom: 24px;
 }
 
-.ca-course-screen .ca-overview-heading {
-  min-height: 28px;
-  margin: 0 0 4px;
-  padding: 0 4px 0 10px;
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-4);
+.ca-course-screen .ca-section-head {
+  margin-bottom: 10px;
 }
 
 .ca-course-screen .ca-nav {
@@ -290,24 +283,15 @@
   }
 }
 
-/* 手机上的「继续学习」：一张卡占一行；右边那颗「继续播放」胶囊挤掉了视频名，
-   封面上本来就有播放钮，窄屏只留封面 + 文字。 */
+/* 手机上的「继续学习」：一张卡占一行。 */
 .ca-course-screen .ca-resume-row {
   grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 520px) {
-  .ca-course-screen .ca-resume-row .ca-resume-card {
-    gap: 12px;
+  .ca-course-screen .ca-resume-card {
+    gap: 14px;
     padding: 10px;
-  }
-
-  .ca-course-screen .ca-resume-row .ca-resume-card .ca-resume-go {
-    display: none;
-  }
-
-  .ca-course-screen .ca-resume-row .ca-resume-card .ca-resume-cover {
-    width: 112px;
   }
 }
 

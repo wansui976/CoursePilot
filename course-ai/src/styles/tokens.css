@@ -44,7 +44,8 @@
   --surface-header: #fbfbfa;
   --surface-card: #ffffff;
   --surface-card-hover: #f1f2ef;
-  --surface-card-active: #e9f1ec;
+  /* 选中、槽底：中性灰，不带主题色的绿（主题色只给操作）。 */
+  --surface-card-active: #eaece8;
   --surface-input: #ffffff;
   /* 视频舞台两种主题都是暗的。 */
   --surface-stage: #0d100f;
@@ -66,9 +67,16 @@
   --book-page-ink: rgb(0 0 0 / 0.42);
   /* 黑板与粉笔：课程封面、视频舞台、AI 板书、费曼复述。两种主题相同。 */
   --board: #17211c;
+  /* 黑板上的光：左上方来的一片柔光、四周压暗、板边一圈细亮线。只给黑板用。 */
+  --board-lit: rgb(158 198 176 / 0.17);
+  --board-shade: rgb(3 7 5 / 0.38);
+  --board-edge: rgb(238 242 236 / 0.08);
+  /* 粉笔的断续：板色的细斑盖在粉笔字上，笔画就不再是一条均匀的矢量线。 */
+  --board-tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62 .8' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.09 0 0 0 0 0.13 0 0 0 0 0.11 0 0 0 3 -1.46'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   /* 黑板下沿的木槽、板擦（两套主题相同）。 */
   --wood: #3a2b1f;
   --wood-dark: #2a1f16;
+  --wood-lit: #6b523d;
   --eraser: #5a4a3a;
   /* 课桌窗外的天色（两套主题相同，窗外不随主题变）。 */
   --sky-dawn-top: #f2b99a;
@@ -94,6 +102,9 @@
   --snow: #f6f8f9;
   --chalk: #eef2ec;
   --chalk-dim: rgb(238 242 236 / 0.2);
+  /* 板书插图的粉笔线：比字淡一档，悬停时提到 --chalk-bright。 */
+  --chalk-soft: rgb(238 242 236 / 0.5);
+  --chalk-bright: rgb(238 242 236 / 0.72);
   --stage-err: #ff8a7f;
 
   --border-subtle: #e4e6e2;
@@ -171,15 +182,15 @@
   --course-blue: var(--tag-blue);
   --course-purple: var(--tag-purple);
   --course-pink: var(--tag-pink);
-  /* 深色底（黑板封面）上的小图标：两种主题都用亮的一档。 */
-  --course-red-on-dark: #ff7b70;
-  --course-orange-on-dark: #ff9f5a;
-  --course-yellow-on-dark: #f2c94c;
-  --course-green-on-dark: #5ccf8f;
-  --course-teal-on-dark: #4fd1c5;
-  --course-blue-on-dark: #7aaeff;
-  --course-purple-on-dark: #b794f6;
-  --course-pink-on-dark: #f58fc0;
+  /* 彩色粉笔（黑板封面上的数字和重点笔画）：掺了白的粉彩，不是屏幕上的荧光色。两种主题相同。 */
+  --course-red-on-dark: #f2998f;
+  --course-orange-on-dark: #f2b482;
+  --course-yellow-on-dark: #eed68c;
+  --course-green-on-dark: #98d3b2;
+  --course-teal-on-dark: #90d2ca;
+  --course-blue-on-dark: #a2c3ee;
+  --course-purple-on-dark: #c7b5ec;
+  --course-pink-on-dark: #eeadca;
 
   --scrollbar-thumb: rgb(16 24 20 / 0.14);
   --scrollbar-thumb-hover: rgb(16 24 20 / 0.26);
@@ -194,7 +205,7 @@
   --clip: #8f989d;
   --window-frame: #e8e2d6;
   --window-frame-edge: #cfc6b5;
-  --grain-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.09 0 0 0 0 0.08 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.09 0 0 0 0 0.08 0 0 0 0.036 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
   /* 名字刻意不叫 --shadow-sm：Tailwind v4 在 @theme 里有同名变量。 */
   --shadow-raise: 0 0 0 1px rgb(16 24 20 / 0.05), 0 1px 2px rgb(16 24 20 / 0.08);
@@ -217,20 +228,20 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface-app: #151a18;
-  --surface-rail: #191f1c;
-  --surface-sidebar: #191f1c;
-  --surface-panel: #1d2420;
-  --surface-header: #151a18;
-  --surface-card: #1b221e;
-  --surface-card-hover: #242c28;
-  --surface-card-active: #1f3a2f;
-  --surface-input: #1b221e;
+  --surface-app: #121715;
+  --surface-rail: #171d1a;
+  --surface-sidebar: #171d1a;
+  --surface-panel: #1f2723;
+  --surface-header: #121715;
+  --surface-card: #1c2420;
+  --surface-card-hover: #262f2a;
+  --surface-card-active: #2d3732;
+  --surface-input: #1a211d;
   --surface-stage: #000000;
-  --surface-titlebar: #191f1c;
+  --surface-titlebar: #171d1a;
 
-  --border-subtle: #2f3833;
-  --border-faint: #262e2a;
+  --border-subtle: #303a35;
+  --border-faint: #28312c;
   --border-strong: #3f4a44;
   --border-control: #6b7871;
   --border-titlebar: rgb(255 255 255 / 0.06);
@@ -287,7 +298,7 @@
   --clip: #b4bcc0;
   --window-frame: #3b423e;
   --window-frame-edge: #2c322f;
-  --grain-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.95 0 0 0 0 0.93 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.95 0 0 0 0 0.93 0 0 0 0.028 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
   --shadow-raise: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.5);
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.03);

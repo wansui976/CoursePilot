@@ -3233,7 +3233,6 @@
     "shelfBook": "Open course \"{{name}}\" ({{count}} lectures)",
     "overviewSub": "{{courses}} courses · {{videos}} videos",
     "continueSection": "Continue learning",
-    "resumeGo": "Resume",
     "allCourses": "All courses",
     "openCourse": "Open course \"{{name}}\"",
     "courseVideos": "{{count}} videos",

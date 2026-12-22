@@ -100,18 +100,16 @@ export function SummaryPanel({ videoId }: { videoId: string }) {
       data-summary-collapsed={collapsed ? true : undefined}
       className="ca-summary-panel"
     >
-      <div className="flex shrink-0 items-center pr-2">
+      <div className="ca-panel-head">
       <button
         type="button"
         onClick={toggleCollapsed}
         aria-expanded={!collapsed}
         title={collapsed ? t("summary.expandTitle") : t("summary.collapseTitle")}
-        className="ca-touch-44 flex shrink-0 items-center gap-1 px-3 py-2 text-left text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text-normal)]"
+        className="ca-panel-head-toggle ca-touch-44"
       >
-        <ChevronDown
-          className={`h-3.5 w-3.5 transition-transform ${collapsed ? "-rotate-90" : ""}`}
-        />
         {t("summary.title")}
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
       {!collapsed && !isError && (
         <PanelActions
@@ -123,7 +121,7 @@ export function SummaryPanel({ videoId }: { videoId: string }) {
       )}
       </div>
       {collapsed && isError && (
-        <div className="px-3 pb-3">
+        <div className="px-5 pb-3">
           <ErrorNote error={error} onRetry={() => void refetch()} />
         </div>
       )}
@@ -132,7 +130,7 @@ export function SummaryPanel({ videoId }: { videoId: string }) {
           <div
             ref={scrollerRef}
             onScroll={onScroll}
-            className="ca-panel-scroll-end min-h-0 flex-1 overflow-y-auto px-3 pt-1"
+            className="ca-panel-scroll-end min-h-0 flex-1 overflow-y-auto px-5 pt-1"
           >
             {!isError && generate.isError && (
               <ErrorNote

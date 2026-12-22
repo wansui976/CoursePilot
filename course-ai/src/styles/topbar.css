@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 24px 34px 16px;
+  padding: 34px 34px 14px;
   flex-wrap: wrap;
 }
 
@@ -69,7 +69,7 @@
 }
 
 .tb-titles .sub {
-  margin-top: 3px;
+  margin-top: 6px;
   color: var(--text-3);
   font-size: var(--fs-sm);
   white-space: nowrap;
@@ -83,18 +83,18 @@
   display: inline-block;
   vertical-align: 1px;
   width: 80px;
-  height: 4px;
-  margin-left: 8px;
-  border-radius: var(--r-pill);
-  background: var(--surface-card-hover);
+  height: 3px;
+  margin-left: 12px;
+  border-radius: 2px;
+  background: var(--border-subtle);
   overflow: hidden;
 }
 
 .ca-sub-progress i {
   display: block;
   height: 100%;
-  border-radius: var(--r-pill);
-  background: var(--grad-accent);
+  border-radius: 2px;
+  background: var(--text-strong);
 }
 
 .tb-actions {
@@ -246,9 +246,10 @@
    改成左对齐的文字标签：选中的字加深、加粗，底下一道 2px 的深色线；不用强调色。
    Radix TabsList 基类带 inline-flex，band 显式 display:block 撑满面板宽。 */
 .ca-study-tabs-band {
+  --study-tab-h: 42px;
   display: block;
   flex: none;
-  padding: 0 16px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--bg-panel);
 }
@@ -266,7 +267,7 @@
 
 .ca-study-tab {
   flex: none;
-  min-height: 42px;
+  min-height: var(--study-tab-h);
   display: inline-flex;
   align-items: center;
   gap: 5px;
