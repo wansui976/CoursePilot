@@ -22,6 +22,8 @@ use sqlx::{Sqlite, Transaction};
 
 /// 同步导出用的一行知识点：id、名字、创建时间、解释、解释来源、别名 JSON。
 type ConceptRow = (String, String, i64, Option<String>, Option<String>, String);
+/// 助手记忆：内容、谁写的、课程、到期日、记下的时间。
+type MemoryRow = (String, String, Option<String>, Option<String>, i64);
 
 /// 按视频的内容记录：（记录类型, 生成指纹里的产物名）。
 const VIDEO_TYPES: &[(&str, Option<&str>)] = &[
@@ -429,7 +431,7 @@ pub async fn payload(
             json!({"skillID": id, "name": name, "instruction": instruction, "createdAt": created_at})
         }
         ASSISTANT_MEMORY => {
-            let row: Option<(String, String, Option<String>, Option<String>, i64)> = sqlx::query_as(
+            let row: Option<MemoryRow> = sqlx::query_as(
                 "SELECT content, origin, course_id, expires_on, created_at FROM assistant_memories WHERE id=?",
             )
             .bind(id)
