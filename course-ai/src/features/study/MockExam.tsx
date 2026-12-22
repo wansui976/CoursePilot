@@ -11,6 +11,7 @@ import {
   type MockExamResult,
 } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
   answerText,
@@ -92,6 +93,7 @@ export function MockExam({
   const [size, setSize] = useState<number>(20);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const keyboard = useKeyboardInset();
 
   const history = useQuery({
     queryKey: qk.srs.mockExamHistory(courseId),
@@ -139,7 +141,11 @@ export function MockExam({
               setConfirmLeave(true);
             }
           }}
-          style={{ padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" }}
+          style={{
+            padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)",
+            // 填空、简答弹出键盘时，把底部(交卷、上下题)抬到键盘上方。
+            paddingBottom: keyboard ? keyboard : undefined,
+          }}
           className="fixed inset-0 z-50 flex flex-col bg-[var(--surface-app)] outline-none"
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
