@@ -139,6 +139,50 @@ mod tests {
         Db::connect_and_migrate(&db_path).await.unwrap();
     }
 
+    /// 外键 ON DELETE CASCADE 指向 videos 的子表都要能按 video_id 走索引：没有的话每删一个视频
+    /// 就整表扫一遍。新加带 `REFERENCES videos` 的表时，这个测试会提醒补索引。
+    #[tokio::test]
+    async fn every_table_that_cascades_from_videos_is_indexed_by_video() {
+        let dir = tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("test.db"))
+            .await
+            .unwrap();
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        let mut missing = Vec::new();
+        for table in tables {
+            let references_videos: Vec<String> = sqlx::query_scalar(&format!(
+                "SELECT \"from\" FROM pragma_foreign_key_list('{table}') WHERE \"table\"='videos'"
+            ))
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+            for column in references_videos {
+                let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(&format!(
+                    "EXPLAIN QUERY PLAN SELECT * FROM \"{table}\" WHERE \"{column}\" = 'v'"
+                ))
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+                if !plan
+                    .iter()
+                    .any(|(_, _, _, detail)| detail.contains("USING"))
+                {
+                    missing.push(format!("{table}.{column}"));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "按 video_id 删除会整表扫描：{missing:?}"
+        );
+        db.pool.close().await;
+    }
+
     #[tokio::test]
     async fn settings_table_is_writable() {
         let dir = tempdir().unwrap();
