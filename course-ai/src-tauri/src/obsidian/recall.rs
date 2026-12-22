@@ -35,8 +35,15 @@ pub fn terms_in_question(question: &str, concept_names: &[String]) -> Vec<String
     out
 }
 
+/// 搜出来的几条笔记：给模型看的一段，和是哪几篇（界面「带上的资料」列出来）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recalled {
+    pub block: String,
+    pub paths: Vec<String>,
+}
+
 /// 按这几个词搜，去重后最多 [`MAX_HITS`] 条，排成给模型看的一段（包在 vault_data 里，声明不是指令）。
-pub async fn recall(service: &dyn ObsidianService, terms: &[String]) -> Option<String> {
+pub async fn recall(service: &dyn ObsidianService, terms: &[String]) -> Option<Recalled> {
     let mut hits: Vec<SearchHit> = Vec::new();
     for term in terms {
         let Ok(found) = service.search(term, None, MAX_HITS).await else {
@@ -69,7 +76,10 @@ pub async fn recall(service: &dyn ObsidianService, terms: &[String]) -> Option<S
          和课程原文不一致时以课程为准并指出差别；用不上就不提。\n{}",
         lines.join("\n")
     );
-    Some(format::wrap_vault_data(&body))
+    Some(Recalled {
+        block: format::wrap_vault_data(&body),
+        paths: hits.into_iter().map(|hit| hit.path).collect(),
+    })
 }
 
 #[cfg(test)]
@@ -96,7 +106,8 @@ mod tests {
             ("数学/优化.md", "# 优化\n梯度下降：学习率太大会震荡"),
             ("杂记.md", "今天天气不错"),
         ]);
-        let block = recall(&vault, &["梯度下降".into()]).await.unwrap();
+        let Recalled { block, paths } = recall(&vault, &["梯度下降".into()]).await.unwrap();
+        assert_eq!(paths, vec!["数学/优化.md"]);
         assert!(block.contains("<vault_data>"));
         assert!(block.contains("《数学/优化.md》：梯度下降：学习率太大会震荡"));
         assert!(!block.contains("杂记"));

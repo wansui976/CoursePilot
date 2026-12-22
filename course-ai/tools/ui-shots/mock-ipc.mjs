@@ -587,6 +587,17 @@ export function installMockIpc({ theme, safeArea }) {
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
         window.__emit(`assistant-stream:${requestId}`, {
+          type: "attached",
+          items: [
+            { kind: "lecture", name: videos[2].title, lines: [], count: 18420, earlier: false },
+            { kind: "memory", name: null, lines: ["在准备 12 月的考研数学，每天晚上学两小时", "喜欢先看例子再看定义"], count: null, earlier: false },
+            { kind: "memory", name: courses[0].name, lines: ["术语给出英文原词"], count: null, earlier: false },
+            { kind: "mastery", name: null, lines: ["学习率：费曼复述讲到 2/3 个要点、讲错 1 处；复习卡 4 张，复习过 3 张，现在平均约记得 60%；还有 1 道错题没赢回来"], count: null, earlier: false },
+            { kind: "vault", name: null, lines: ["数学/优化方法.md", "读书笔记/深度学习 第八章.md"], count: null, earlier: false },
+            { kind: "history", name: null, lines: [], count: 2, earlier: false },
+          ],
+        });
+        window.__emit(`assistant-stream:${requestId}`, {
           type: "done",
           reply: { answer, canceled: false, hit_turn_limit: false, actions, turns: 2, tools_used: ["search_content", "get_transcript_around"], usage: { prompt_tokens: 5200, completion_tokens: 180, reasoning_tokens: 0, cached_tokens: 4800 }, history: [] },
         });

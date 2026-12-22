@@ -5,6 +5,8 @@ import type { AssistantAction } from "./ipc/bindings/AssistantAction";
 import type { AssistantContext } from "./ipc/bindings/AssistantContext";
 import type { AssistantEvent } from "./ipc/bindings/AssistantEvent";
 import type { AssistantReply } from "./ipc/bindings/AssistantReply";
+import type { AttachedItem } from "./ipc/bindings/AttachedItem";
+import type { AttachedKind } from "./ipc/bindings/AttachedKind";
 import type { BilibiliFavoriteProbeEvent } from "./ipc/bindings/BilibiliFavoriteProbeEvent";
 import type { ChatMessage } from "./ipc/bindings/ChatMessage";
 import type { Citation } from "./ipc/bindings/Citation";
@@ -70,6 +72,8 @@ export type {
   AssistantContext,
   AssistantEvent,
   AssistantReply,
+  AttachedItem,
+  AttachedKind,
   BilibiliFavoriteProbeEvent,
   ChatMessage,
   Citation,

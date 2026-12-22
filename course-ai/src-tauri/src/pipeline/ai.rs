@@ -1470,13 +1470,24 @@ pub async fn budgeted_context(
 /// 不缓存的端点上每轮按全价算，超长讲座就该退回提要或检索。
 const ASK_PREFIX_MAX_CHARS: usize = 60_000;
 
+/// 问答带的讲稿前缀，和它是全文还是提要（界面「带上的资料」要照实说）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LecturePrefix {
+    pub text: String,
+    pub digest: bool,
+}
+
 /// 这节课问答要带的讲稿前缀：和摘要 / 笔记 / 出题生成时**逐字节相同**的那一段，
 /// 好让提问直接命中它们已经热好的前缀缓存。
 ///
 /// **只取不造**：讲稿放得下就用全文；放不下就用产物生成时已经缓存好的提要；
 /// 都没有就返回 None，调用方退回纯检索。提问时绝不现场分块压缩——长课要好几分钟，
 /// 用户不能对着一个问题干等。
-pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResult<Option<String>> {
+pub async fn ask_lecture_prefix(
+    db: &Db,
+    model: &str,
+    video_id: &str,
+) -> AppResult<Option<LecturePrefix>> {
     // 还没有文稿（没识别完、或识别失败）很正常，不是错误：没有前缀，照常走检索。
     let full = match lecture_context(db, video_id).await {
         Ok(full) => full,
@@ -1490,10 +1501,10 @@ pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResu
     let ask_budget = artifact_budget.min(ASK_PREFIX_MAX_CHARS);
     let is_document = is_document_context(&full);
     if full.chars().count() <= ask_budget {
-        return Ok(Some(crate::llm::prompts::cacheable_context_for(
-            &full,
-            is_document,
-        )));
+        return Ok(Some(LecturePrefix {
+            text: crate::llm::prompts::cacheable_context_for(&full, is_document),
+            digest: false,
+        }));
     }
     // 提要按「讲稿指纹 + 模型 + 产物预算」缓存：换了模型、或字幕改过，都取不到，退回检索。
     let fingerprint = context_fingerprint(&full);
@@ -1501,7 +1512,10 @@ pub async fn ask_lecture_prefix(db: &Db, model: &str, video_id: &str) -> AppResu
     Ok(cached_digest(db, video_id, &key)
         .await?
         .filter(|digest| digest.chars().count() <= ask_budget)
-        .map(|digest| crate::llm::prompts::cacheable_context_for(&digest, is_document)))
+        .map(|digest| LecturePrefix {
+            text: crate::llm::prompts::cacheable_context_for(&digest, is_document),
+            digest: true,
+        }))
 }
 
 async fn cached_digest(db: &Db, video_id: &str, fingerprint: &str) -> AppResult<Option<String>> {
@@ -2375,7 +2389,8 @@ mod tests {
         let full = lecture_context(&db, &vid).await.unwrap();
         let prefix = ask_lecture_prefix(&db, "m", &vid).await.unwrap().unwrap();
         let notes = crate::llm::prompts::notes_request("m", &full, None);
-        assert_eq!(Some(prefix), notes.cacheable_context);
+        assert!(!prefix.digest);
+        assert_eq!(Some(prefix.text), notes.cacheable_context);
     }
 
     #[tokio::test]
@@ -2400,8 +2415,9 @@ mod tests {
             .await
             .unwrap();
         let prefix = ask_lecture_prefix(&db, "m", &vid).await.unwrap().unwrap();
+        assert!(prefix.digest, "带的是提要，得照实说");
         assert_eq!(
-            prefix,
+            prefix.text,
             crate::llm::prompts::lecture_cacheable_context(&input.context)
         );
 
@@ -2409,7 +2425,10 @@ mod tests {
         let full = lecture_context(&db, &vid).await.unwrap();
         assert_eq!(
             ask_lecture_prefix(&db, "gpt-4o", &vid).await.unwrap(),
-            Some(crate::llm::prompts::lecture_cacheable_context(&full))
+            Some(LecturePrefix {
+                text: crate::llm::prompts::lecture_cacheable_context(&full),
+                digest: false,
+            })
         );
     }
 

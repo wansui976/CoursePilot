@@ -277,16 +277,22 @@ pub async fn find_by_handle(db: &Db, handle: &str) -> AppResult<Option<Assistant
         .find(|memory| memory.id == handle || memory.handle() == handle))
 }
 
-/// 交给模型的「关于这位用户」一段：所有课程的，加上 `course_id` 那门课的。
-/// 没开或一条都没有时为 None。
-pub async fn context_block(db: &Db, course_id: Option<&str>) -> AppResult<Option<String>> {
+/// 这一问该带的记忆：所有课程的在前，`course_id` 那门课的在后。没开时一条都不带。
+pub async fn for_question(db: &Db, course_id: Option<&str>) -> AppResult<Vec<AssistantMemory>> {
     if !is_enabled(db).await? {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let memories = list_memories(db).await?;
-    Ok(format_block(&memories, course_id))
+    let course_id = clean_course_id(course_id);
+    let (local, mut riding): (Vec<_>, Vec<_>) = list_memories(db)
+        .await?
+        .into_iter()
+        .filter(|memory| memory.course_id.is_none() || memory.course_id.as_deref() == course_id)
+        .partition(|memory| memory.course_id.is_some());
+    riding.extend(local);
+    Ok(riding)
 }
 
+/// 交给模型的「关于这位用户」一段：所有课程的，加上 `course_id` 那门课的。一条都没有时为 None。
 pub fn format_block(memories: &[AssistantMemory], course_id: Option<&str>) -> Option<String> {
     let course_id = clean_course_id(course_id);
     let line = |memory: &&AssistantMemory| format!("- [{}] {}", memory.handle(), memory.content);
@@ -497,6 +503,10 @@ mod tests {
         );
     }
 
+    async fn context_block(db: &Db, course_id: Option<&str>) -> AppResult<Option<String>> {
+        Ok(format_block(&for_question(db, course_id).await?, course_id))
+    }
+
     async fn course(db: &Db, name: &str) -> String {
         crate::commands::courses::create_course(db, name.into(), format!("/tmp/{name}"))
             .await
@@ -530,6 +540,11 @@ mod tests {
         assert!(in_algebra.contains("只在《线性代数》这门课里用的（问别的课时不要套用）："));
         assert!(in_algebra.contains(&format!("- [{}] 术语给英文原词", local.handle())));
         // 所有课程的在前，这门课的在后。
+        let riding = for_question(&db, Some(&algebra)).await.unwrap();
+        assert_eq!(
+            riding.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec![global.id.as_str(), local.id.as_str()]
+        );
         assert!(in_algebra.find("在准备考研") < in_algebra.find("术语给英文原词"));
 
         for elsewhere in [Some(physics.as_str()), None] {

@@ -690,6 +690,7 @@ async fn lecture_prefix(
             tracing::warn!(%error, video_id, "读取问答用的讲稿前缀失败，退回检索");
             None
         })
+        .map(|prefix| prefix.text)
 }
 
 /// 带讲稿前缀时的这一问：检索到的片段附在问题前面，供模型核对精确时间。

@@ -28,6 +28,14 @@ export function usageTokens(usage: AssistantUsage): number {
   return usage.prompt_tokens + usage.completion_tokens + usage.reasoning_tokens;
 }
 
+/**
+ * 要不要给「带上的资料」的入口：只带了前面几轮对话时不给——接着问本来就会带上，
+ * 每条回答底下都多一个钮，翻开又只有一句「前面 3 轮对话」。
+ */
+export function hasAttached(turn: Turn): boolean {
+  return turn.attached?.some((item) => item.kind !== "history") ?? false;
+}
+
 /** 1,550 → 1.6k，12,345 → 12k：回答底下只要个量级，完整数字放悬停提示里。 */
 export function compactTokens(tokens: number): string {
   if (tokens < 1000) return String(tokens);

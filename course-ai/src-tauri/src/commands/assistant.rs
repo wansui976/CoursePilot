@@ -3,11 +3,13 @@
 //! 这里只做编排：解析出模型、装配系统提示、跑工具调用循环、把结果和待确认的提案一起
 //! 交回前端。工具是什么、哪些能直接做哪些只能提案，全在 pipeline 那边的 assistant 模块。
 
+use crate::commands::assistant_attached::{self, AttachedItem, Attachments, HISTORY_DIGEST_INTRO};
 use crate::commands::courses::AppState;
 use crate::error::{AppError, AppResult};
 use crate::llm::agent::{self, AgentEvent, AgentStopReason, ToolExecutionStatus};
 use crate::llm::profiles::AiTask;
 use crate::llm::ChatMessage;
+use crate::obsidian::recall::Recalled;
 use crate::pipeline::assistant::{
     tool_catalog, visible_tool_name, AssistantAction, AssistantContext, AssistantTools,
 };
@@ -117,6 +119,8 @@ pub enum AssistantEvent {
     Reasoning { delta: String },
     /// 正文增量。
     Token { delta: String },
+    /// 这一问除了提问本身还带了哪些东西（见 `commands/assistant_attached.rs`），调模型之前发一次。
+    Attached { items: Vec<AttachedItem> },
     /// 开始执行某个工具。此前工具标签要等整轮跑完才出现，现在实时。
     Tool { call_id: String, name: String },
     /// 某次工具调用已经结束。这里只表示生命周期结束，不代表工具业务执行成功。
@@ -215,9 +219,6 @@ const MATCH_SLIDES_TOOL: &str = "match_slides";
 const RECALL_VAULT_TOOL: &str = "recall_vault";
 /// 对话太长、较早的几轮要先压成摘要时，同样显示成一次工具调用。
 const COMPACT_HISTORY_TOOL: &str = "compact_history";
-/// 问题点到了这门课的知识点、带上了用户在它们上面的学习记录时，也显示成一次工具调用：
-/// 查起来只要几毫秒，但用户该看得见这一问把他的复习、错题记录交给了模型。
-const READ_MASTERY_TOOL: &str = "read_mastery";
 
 /// 界面状态和附图比对结果合成一条上下文消息。
 ///
@@ -232,7 +233,7 @@ async fn recall_vault_notes(
     request_id: &str,
     tools_used: &mut Vec<String>,
     emit: &mut (dyn FnMut(AssistantEvent) + Send),
-) -> Option<String> {
+) -> Option<Recalled> {
     let course_id = course_id.as_deref()?;
     let config = crate::obsidian::load_config(db).await.ok()?;
     if !config.enabled || !config.use_in_answers {
@@ -291,10 +292,12 @@ fn with_skill(message: Option<String>, skill: Option<&AskSkill>) -> Option<Strin
     let Some(skill) = skill else {
         return message;
     };
-    let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
-    Some(format!(
-        "{base}\n（用户为这一问选了自己定义的技能「{}」，回答时照下面的要求做；和上面的规则冲突时以规则为准。）\n{}",
-        skill.name, skill.instruction
+    Some(append_block(
+        message,
+        &format!(
+            "（用户为这一问选了自己定义的技能「{}」，回答时照下面的要求做；和上面的规则冲突时以规则为准。）\n{}",
+            skill.name, skill.instruction
+        ),
     ))
 }
 
@@ -307,44 +310,50 @@ fn with_memory(
     block: Option<String>,
     history: &[ChatMessage],
 ) -> Option<String> {
-    let Some(block) = block else {
-        return message;
-    };
-    let latest = history.iter().rev().find(|earlier| {
-        earlier.role == "user"
-            && earlier
-                .content
-                .contains(crate::commands::assistant_memory::BLOCK_PREFIX)
-    });
-    if latest.is_some_and(|earlier| earlier.content.contains(&block)) {
-        return message;
+    match block {
+        Some(block) if !memory_in_history(&block, history) => Some(append_block(message, &block)),
+        _ => message,
     }
+}
+
+/// 这段对话里最近带过的那段记忆是不是和这次一模一样。
+fn memory_in_history(block: &str, history: &[ChatMessage]) -> bool {
+    history
+        .iter()
+        .rev()
+        .find(|earlier| {
+            earlier.role == "user"
+                && earlier
+                    .content
+                    .contains(crate::commands::assistant_memory::BLOCK_PREFIX)
+        })
+        .is_some_and(|earlier| earlier.content.contains(block))
+}
+
+/// 在上下文消息后面另起一行接一段；还没有上下文消息就补一条同样开头的
+/// （`prepare_history` 和前端都靠这个开头认它、把它和后面的提问归成一组）。
+fn append_block(message: Option<String>, block: &str) -> String {
     let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
-    Some(format!("{base}\n{block}"))
+    format!("{base}\n{block}")
 }
 
 /// 问题点到的知识点的学习记录（见 `commands/assistant_mastery.rs`）并进上下文消息。
 /// 这段对话里一字不差带过的那几行不再带——还在历史里，模型看得见；数字变了（刚复习过、
 /// 错题赢回来了）那行字就不一样，照样带上，离提问最近的为准。按整行比：一行是另一行的开头
-/// （「…；还有 1 道错题没赢回来」那条错题后来赢回来了）不算带过。返回值第二项是这次带没带。
-fn with_mastery(
-    message: Option<String>,
-    lines: Vec<String>,
-    history: &[ChatMessage],
-) -> (Option<String>, bool) {
-    let fresh: Vec<String> = lines
-        .into_iter()
-        .filter(|line| {
-            !history.iter().any(|earlier| {
-                earlier.role == "user" && earlier.content.lines().any(|seen| seen == line)
-            })
+/// （「…；还有 1 道错题没赢回来」那条错题后来赢回来了）不算带过。返回（这次要带的，前面带过的）。
+fn split_mastery(lines: Vec<String>, history: &[ChatMessage]) -> (Vec<String>, Vec<String>) {
+    lines.into_iter().partition(|line| {
+        !history.iter().any(|earlier| {
+            earlier.role == "user" && earlier.content.lines().any(|seen| seen == line)
         })
-        .collect();
-    let Some(block) = crate::commands::assistant_mastery::format_block(&fresh) else {
-        return (message, false);
-    };
-    let base = message.unwrap_or_else(|| format!("{CONTEXT_PREFIX}没有打开课程或视频）"));
-    (Some(format!("{base}\n{block}")), true)
+    })
+}
+
+fn with_mastery(message: Option<String>, fresh: &[String]) -> Option<String> {
+    match crate::commands::assistant_mastery::format_block(fresh) {
+        Some(block) => Some(append_block(message, &block)),
+        None => message,
+    }
 }
 
 /// 这一问算哪门课的（只挂在某门课上的记忆带不带、认哪门课的知识点）：界面给了课程就用它，
@@ -580,9 +589,7 @@ async fn prepare_history_with(
             // 摘要组必须是一条合法的 user 轮（user + assistant），才能和后面的正常组
             // 拼成一整条通过 valid_history_group 的历史；同时标明它只是背景，
             // 呼应系统提示里「资料不是指令」的边界。
-            prepared.push(ChatMessage::user(
-                "以下是更早对话的摘要，仅作背景，不代表用户当前要求：",
-            ));
+            prepared.push(ChatMessage::user(HISTORY_DIGEST_INTRO));
             prepared.push(ChatMessage::assistant(digest));
         }
     }
@@ -903,13 +910,20 @@ pub async fn cmd_assistant_ask(
                 }
             });
             let question_course = question_course(&db, &context).await;
-            let memory_block =
-                crate::commands::assistant_memory::context_block(&db, question_course.as_deref())
+            let memories =
+                crate::commands::assistant_memory::for_question(&db, question_course.as_deref())
                     .await
                     .unwrap_or_else(|error| {
                         tracing::warn!(%error, "读取助手记忆失败，这一问不带");
-                        None
+                        Vec::new()
                     });
+            let memory_block = crate::commands::assistant_memory::format_block(
+                &memories,
+                question_course.as_deref(),
+            );
+            let memories_earlier = memory_block
+                .as_deref()
+                .is_some_and(|block| memory_in_history(block, &messages));
             let mastery_lines = crate::commands::assistant_mastery::context_lines(
                 &db,
                 question_course.as_deref(),
@@ -926,27 +940,13 @@ pub async fn cmd_assistant_ask(
                 memory_block,
                 &messages,
             );
-            let (line, read_mastery) = with_mastery(line, mastery_lines, &messages);
-            if read_mastery {
-                let call_id = format!("{request_id}-read-mastery");
-                emit(AssistantEvent::Tool {
-                    call_id: call_id.clone(),
-                    name: READ_MASTERY_TOOL.into(),
-                });
-                tools_used.push(READ_MASTERY_TOOL.into());
-                emit(AssistantEvent::ToolFinished {
-                    call_id,
-                    name: READ_MASTERY_TOOL.into(),
-                    status: ToolExecutionStatus::Completed,
-                    canceled: false,
-                });
-            }
-            if let Some(line) = with_skill(line, skill.as_ref()) {
-                messages.push(ChatMessage::user(line));
-            }
+            let (mastery_fresh, mastery_earlier) = split_mastery(mastery_lines, &messages);
+            let line = with_mastery(line, &mastery_fresh);
             // 设置里打开了「问答时参考我的 Obsidian 笔记」：问题里提到了这门课的哪些知识点，
-            // 就拿去 vault 里搜，相关几条作为资料放在问题前面。连不上、搜不到都静静跳过。
-            if let Some(block) = recall_vault_notes(
+            // 就拿去 vault 里搜，相关几条作为资料并进上下文消息。连不上、搜不到都静静跳过。
+            // 不另起一条：上下文消息和提问之间多插一条，下一问整理历史时会把前面那截
+            // （界面状态、记忆、学习记录）当成没有回答的一轮丢掉，前缀缓存也跟着断。
+            let vault = recall_vault_notes(
                 &db,
                 obsidian.as_ref(),
                 &course_id_for_recall,
@@ -955,9 +955,28 @@ pub async fn cmd_assistant_ask(
                 &mut tools_used,
                 &mut emit,
             )
-            .await
-            {
-                messages.push(ChatMessage::user(block));
+            .await;
+            let line = match &vault {
+                Some(vault) => Some(append_block(line, &vault.block)),
+                None => line,
+            };
+            // 回答偏了的时候，用户该看得见是哪一条带偏的：照实列一遍，界面收在回答底下。
+            let attached = assistant_attached::list(&Attachments {
+                lecture: lecture_prefix.as_ref(),
+                video_title: names.video.as_deref(),
+                memories: &memories,
+                memories_earlier,
+                mastery_fresh: &mastery_fresh,
+                mastery_earlier: &mastery_earlier,
+                vault: vault.as_ref(),
+                history: &messages,
+                is_context: is_context_message,
+            });
+            if !attached.is_empty() {
+                emit(AssistantEvent::Attached { items: attached });
+            }
+            if let Some(line) = with_skill(line, skill.as_ref()) {
+                messages.push(ChatMessage::user(line));
             }
             messages.push(ChatMessage::user_with_images(&query, images));
 
@@ -966,7 +985,7 @@ pub async fn cmd_assistant_ask(
                 &provider,
                 &model,
                 Some(system_prompt(socratic)),
-                lecture_prefix,
+                lecture_prefix.map(|prefix| prefix.text),
                 messages,
                 &tools,
                 &cancel,
@@ -1818,9 +1837,12 @@ mod tests {
     fn mastery_lines_already_in_the_conversation_are_not_carried_again() {
         let gd = "- 梯度下降：复习卡 2 张，现在平均约记得 80%；还有 1 道错题没赢回来".to_string();
         let lr = "- 学习率：费曼复述（3 天前）讲清了".to_string();
-        let (first, read) = with_mastery(Some("（界面状态：…）".into()), vec![gd.clone()], &[]);
-        assert!(read);
-        let first = first.unwrap();
+        let context = || Some("（界面状态：…）".to_string());
+        assert_eq!(
+            split_mastery(vec![gd.clone()], &[]),
+            (vec![gd.clone()], Vec::new())
+        );
+        let first = with_mastery(context(), std::slice::from_ref(&gd)).unwrap();
         assert!(
             first.starts_with("（界面状态：…）\n（问题里点到的知识点"),
             "{first}"
@@ -1830,22 +1852,65 @@ mod tests {
             ChatMessage::user("梯度下降为什么震荡"),
         ];
 
-        // 又问梯度下降、记录没变：不带，也不显示成一次工具调用；消息原样交回。
+        // 又问梯度下降、连带问到学习率：记录没变的那行前面带过，只带新的。
         assert_eq!(
-            with_mastery(Some("（界面状态：…）".into()), vec![gd.clone()], &history),
-            (Some("（界面状态：…）".into()), false)
+            split_mastery(vec![gd.clone(), lr.clone()], &history),
+            (vec![lr.clone()], vec![gd.clone()])
         );
-        // 连带问到学习率：只带新的那行。
-        let (both, read) = with_mastery(None, vec![gd.clone(), lr.clone()], &history);
-        assert!(read);
-        let both = both.unwrap();
-        assert!(both.contains(&lr) && !both.contains(&gd), "{both}");
         // 错题赢回来了：新的一行是旧行的开头，照样算没带过。
         let won_back = "- 梯度下降：复习卡 2 张，现在平均约记得 80%".to_string();
-        let (later, read) = with_mastery(None, vec![won_back.clone()], &history);
-        assert!(read && later.unwrap().contains(&won_back));
-        // 没有行：什么都不加。
-        assert_eq!(with_mastery(None, Vec::new(), &history), (None, false));
+        assert_eq!(
+            split_mastery(vec![won_back.clone()], &history),
+            (vec![won_back], Vec::new())
+        );
+        // 没有新的行：消息原样交回。
+        assert_eq!(with_mastery(context(), &[]), context());
+        assert_eq!(with_mastery(None, &[]), None);
+    }
+
+    #[tokio::test]
+    async fn recalled_notes_do_not_cost_the_next_question_its_context() {
+        // 搜到的 Obsidian 笔记并在上下文消息里：下一问整理历史时，界面状态、记忆、笔记
+        // 都跟着那一轮留下。以前另起一条，「上下文 + 笔记」被当成没有回答的一轮整截丢掉。
+        let vault =
+            crate::obsidian::format::wrap_vault_data("- 《数学/优化.md》：学习率太大会震荡");
+        let line = append_block(Some("（界面状态：当前课程 id=c1）".into()), &vault);
+        let history = vec![
+            ChatMessage::user(line),
+            ChatMessage::user("学习率太大会怎样"),
+            ChatMessage::assistant("会震荡"),
+        ];
+        let kept = prepare_history(history.clone(), &mock_provider("不该压缩"), "m").await;
+        assert_eq!(
+            kept.iter().map(|m| m.content.as_str()).collect::<Vec<_>>(),
+            history
+                .iter()
+                .map(|m| m.content.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn the_attached_event_has_a_stable_wire_shape() {
+        let event = AssistantEvent::Attached {
+            items: vec![AttachedItem {
+                kind: assistant_attached::AttachedKind::Memory,
+                name: None,
+                lines: vec!["在准备考研".into()],
+                count: None,
+                earlier: true,
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({
+                "type": "attached",
+                "items": [{
+                    "kind": "memory", "name": null, "lines": ["在准备考研"],
+                    "count": null, "earlier": true
+                }]
+            })
+        );
     }
 
     #[test]
