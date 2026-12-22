@@ -38,7 +38,7 @@ export { feynmanTopicKey } from "./study";
 export type { ExamPlan } from "./study";
 import { assistant } from "./assistant";
 export type { AssistantMemory, AssistantMemoryList, AssistantSkill, AssistantSkillRef } from "./assistant";
-import { pipeline, transcripts, ai, slides, clips, exporting, danmaku, translation } from "./media";
+import { pipeline, transcripts, ai, slides, slideInk, clips, exporting, danmaku, translation } from "./media";
 import { obsidian } from "./obsidian";
 import { documents } from "./documents";
 
@@ -88,6 +88,7 @@ export const ipc = {
   transcripts,
   ai,
   slides,
+  slideInk,
   clips,
   export: exporting,
   translation,

@@ -142,6 +142,14 @@
   --hl-pink: color-mix(in srgb, var(--tag-pink) 28%, transparent);
   --hl-blue: color-mix(in srgb, var(--tag-blue) 26%, transparent);
   --hl-purple: color-mix(in srgb, var(--tag-purple) 26%, transparent);
+  /* 课件手写批注：画在课件图上，课件不随主题变，所以两套主题同一份颜色，深色里不另写。
+     画布要直接拿去填色，只写算好的值，不套 var()。 */
+  --ink-pen-black: #20262b;
+  --ink-pen-red: #cf2f27;
+  --ink-pen-blue: #1f5fc4;
+  --ink-marker-yellow: rgb(255 214 10 / 0.42);
+  --ink-marker-pink: rgb(214 80 143 / 0.28);
+  --ink-marker-blue: rgb(59 125 221 / 0.26);
 
   --status-ok: #1f7a4d;
   --on-status-ok: #ffffff;

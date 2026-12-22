@@ -149,4 +149,22 @@ describe("NotesCoordinator", () => {
     expect(writeNotes).toHaveBeenCalledTimes(2);
     expect(coordinator.getDraft("video-1")).toBeUndefined();
   });
+
+  it("接现成的块（课件手写批注的图）在末尾，和接回答的排着队来", async () => {
+    let stored = JSON.stringify(documentWith("原来的笔记"));
+    const coordinator = new NotesCoordinator({
+      readNotes: vi.fn(async () => stored),
+      writeNotes: vi.fn(async (_videoId, contentJson) => {
+        stored = contentJson;
+      }),
+    });
+    const [blocks, answer] = await Promise.all([
+      coordinator.appendBlocks("video-1", [{ type: "image", attrs: { src: "note-image:1" } }]),
+      coordinator.appendAnswer("video-1", "助手回答"),
+    ]);
+    expect(blocks.appended && answer.appended).toBe(true);
+    const content = (JSON.parse(stored) as JSONContent).content!;
+    expect(content.map((node) => node.type)).toEqual(["paragraph", "image", "paragraph"]);
+    expect(await coordinator.appendBlocks("video-1", [])).toMatchObject({ appended: false });
+  });
 });

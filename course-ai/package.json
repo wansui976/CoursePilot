@@ -65,6 +65,7 @@
     "markmap-view": "^0.18.12",
     "mathlive": "^0.111.4",
     "pdfjs-dist": "^6.5.438",
+    "perfect-freehand": "1.2.3",
     "postcss": "^8.5.15",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

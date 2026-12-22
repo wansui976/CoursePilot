@@ -12,6 +12,7 @@ const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
     ai: { getChapters: vi.fn(), getNotes: vi.fn(), saveNotes: vi.fn() },
     clips: { list: vi.fn() },
+    slideInk: { marks: vi.fn() },
   },
 }));
 
@@ -38,8 +39,17 @@ describe("ProgressBar", () => {
     mockIpc.ai.getChapters.mockReset().mockResolvedValue([]);
     mockIpc.ai.getNotes.mockReset().mockResolvedValue(null);
     mockIpc.clips.list.mockReset().mockResolvedValue([]);
+    mockIpc.slideInk.marks.mockReset().mockResolvedValue([]);
     mockIpc.ai.saveNotes.mockReset().mockResolvedValue(undefined);
     useLookPrefs.setState({ progressStyle: "ruler" });
+  });
+
+  it("课件上写过字的时刻也划一道铅笔记号，和笔记同一刻的只划一道", async () => {
+    usePlayer.setState({ currentMs: 0, durationMs: 10 * 60_000 });
+    mockIpc.ai.getNotes.mockResolvedValue("[02:00]");
+    mockIpc.slideInk.marks.mockResolvedValue([120_000, 300_000]);
+    const { container } = renderProgressBar();
+    await waitFor(() => expect(container.querySelectorAll(".ca-ruler-pencil")).toHaveLength(2));
   });
 
   it("笔记存好后重读时间点，铅笔记号跟着更新", async () => {

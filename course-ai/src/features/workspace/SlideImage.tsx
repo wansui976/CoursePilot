@@ -1,48 +1,25 @@
-import { useEffect, useState } from "react";
-import { qk } from "@/lib/queryKeys";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ipc } from "@/lib/ipc";
+import { useSlideImageUrl } from "./slideImageUrl";
 
-/**
- * 一张课件页图。页图不是普通 URL——后端要校验这条路径确实登记在该视频名下，
- * 所以走 IPC 取字节再转 object URL。课件面板与搜索结果的缩略图共用这一份。
- */
+/** 课件面板、搜索结果的缩略图共用这一份。 */
 export function SlideImage({
   videoId,
   imagePath,
   alt,
   className,
+  onAspect,
 }: {
   videoId: string;
   imagePath: string;
   alt: string;
   className: string;
+  /** 图一加载好就报宽高比：叠在上面的笔迹要按它对齐。 */
+  onAspect?: (aspect: number) => void;
 }) {
   const { t } = useTranslation();
-  // 字节走 Query 缓存（staleTime: Infinity）：切 tab 重挂时不再逐张重新走 IPC。
-  const { data, isError } = useQuery({
-    queryKey: qk.slideImage(videoId, imagePath),
-    queryFn: () => ipc.slides.image(videoId, imagePath),
-    staleTime: Infinity,
-    gcTime: 30 * 60_000,
-    retry: false,
-  });
-  const [src, setSrc] = useState<string | null>(null);
+  const { src, error } = useSlideImageUrl(videoId, imagePath);
 
-  useEffect(() => {
-    if (!data) return;
-    const objectUrl = URL.createObjectURL(
-      new Blob([new Uint8Array(data)], { type: "image/jpeg" }),
-    );
-    setSrc(objectUrl);
-    return () => {
-      URL.revokeObjectURL(objectUrl);
-      setSrc(null);
-    };
-  }, [data]);
-
-  if (isError) {
+  if (error) {
     return (
       <div
         role="img"
@@ -58,5 +35,19 @@ export function SlideImage({
     return <div aria-label={alt} className={`${className} bg-[var(--surface-card)]`} />;
   }
 
-  return <img src={src} alt={alt} className={className} />;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onLoad={
+        onAspect
+          ? (event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget;
+              if (naturalWidth > 0 && naturalHeight > 0) onAspect(naturalWidth / naturalHeight);
+            }
+          : undefined
+      }
+    />
+  );
 }

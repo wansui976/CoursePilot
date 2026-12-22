@@ -83,6 +83,20 @@ describe("TabsPanel", () => {
     expect(tabs[2].querySelector(".rounded-full")).toBeNull();
   });
 
+  it("上面盖着对话框时数字键不在底下换页签", async () => {
+    renderPanel();
+    await screen.findByText("概览内容");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.append(dialog);
+    fireEvent.keyDown(dialog, { key: "2" });
+    expect(screen.getByRole("tab", { name: "概览" })).toHaveAttribute("data-state", "active");
+    dialog.remove();
+    fireEvent.keyDown(document.body, { key: "2" });
+    expect(screen.getByRole("tab", { name: "文稿" })).toHaveAttribute("data-state", "active");
+  });
+
   it("switches tabs with number keys 1-4", async () => {
     renderPanel();
     await screen.findByText("概览内容");

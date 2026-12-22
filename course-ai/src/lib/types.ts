@@ -212,6 +212,11 @@ export interface Slide {
   ocr_text: string | null;
   /** 文字换成了导入的 PPT 第几页的原文（从 1 起）；null 是 OCR 认的或还没认。 */
   deck_page?: number | null;
+  /** 截这张图时裁掉的黑边（占原视频画面的比例）；null 是没裁。 */
+  crop_top?: number | null;
+  crop_right?: number | null;
+  crop_bottom?: number | null;
+  crop_left?: number | null;
 }
 
 export interface Screenshot {
