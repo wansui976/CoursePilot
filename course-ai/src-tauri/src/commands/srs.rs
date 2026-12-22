@@ -137,7 +137,12 @@ struct DueCardRow {
 
 impl DueCardRow {
     fn into_due_card(self, model: &SrsModel, now: i64) -> DueCard {
-        let choice = choice_payload_for_card(&self);
+        let choice = choice_payload(
+            &self.kind,
+            &self.front,
+            &self.back,
+            self.questions_json.as_deref(),
+        );
         let schedule = ScheduleState {
             stability: self.stability,
             difficulty: self.difficulty,
@@ -453,18 +458,25 @@ fn answer_text(answer: &Value) -> String {
 /// 原来是从卡片 id 里解出题目下标去取的，而 id 现在按题干内容算（见 [`quiz_card_id`]），
 /// 解不出下标。按题干找本来也更稳：题库重排、增删题都不会把另一题的选项挂到这张卡上，
 /// 而那正是原实现要靠事后比对题干来防的事。
-fn choice_payload_for_card(row: &DueCardRow) -> Option<(String, Vec<String>, Vec<String>)> {
-    if row.kind != "quiz" {
+///
+/// 返回（题型, 选项, 正确选项）。到期卡和错题本共用：同一张卡在两处复习，选项应当一样。
+pub(crate) fn choice_payload(
+    kind: &str,
+    front: &str,
+    back: &str,
+    questions_json: Option<&str>,
+) -> Option<(String, Vec<String>, Vec<String>)> {
+    if kind != "quiz" {
         return None;
     }
-    let questions: Vec<Value> = serde_json::from_str(row.questions_json.as_deref()?).ok()?;
+    let questions: Vec<Value> = serde_json::from_str(questions_json?).ok()?;
     let question = questions.iter().find(|item| {
-        item.get("stem").and_then(Value::as_str).map(str::trim) == Some(row.front.trim())
+        item.get("stem").and_then(Value::as_str).map(str::trim) == Some(front.trim())
     })?;
 
     let question_type = question.get("type")?.as_str()?;
     let answer = question.get("answer")?;
-    if answer_text(answer).trim() != row.back.lines().next().unwrap_or_default().trim() {
+    if answer_text(answer).trim() != back.lines().next().unwrap_or_default().trim() {
         return None;
     }
 

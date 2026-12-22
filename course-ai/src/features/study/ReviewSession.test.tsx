@@ -6,8 +6,13 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSession } from "./ReviewSession";
 
-const { due, review } = vi.hoisted(() => ({ due: vi.fn(), review: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: { srs: { due, review } } }));
+const { due, review, mistakes, reviewMistake } = vi.hoisted(() => ({
+  due: vi.fn(),
+  review: vi.fn(),
+  mistakes: vi.fn(),
+  reviewMistake: vi.fn(),
+}));
+vi.mock("@/lib/ipc", () => ({ ipc: { srs: { due, review, mistakes, reviewMistake } } }));
 
 const DAY = 86_400_000;
 const cards = [
@@ -54,6 +59,58 @@ function renderSession(onJump = vi.fn(), onClose = vi.fn()) {
   );
   return { onJump, onClose };
 }
+
+describe("ReviewSession（错题本）", () => {
+  it("错题本里的选择题照样点选作答，普通卡照样翻面", async () => {
+    mistakes.mockReset().mockResolvedValue([
+      {
+        card_id: "a",
+        video_id: "v1",
+        course_id: "c1",
+        front: "问题一",
+        back: "答案一",
+        source_ms: 5000,
+        lapses: 2,
+        streak: 0,
+        question_type: "single",
+        options: ["答案一", "干扰项二", "干扰项三"],
+        correct_options: ["答案一"],
+      },
+      {
+        card_id: "b",
+        video_id: null,
+        course_id: null,
+        front: "问题二",
+        back: "答案二",
+        source_ms: null,
+        lapses: 1,
+        streak: 0,
+        question_type: null,
+        options: null,
+        correct_options: null,
+      },
+    ]);
+    reviewMistake.mockReset().mockResolvedValue(undefined);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ReviewSession onClose={vi.fn()} onJump={vi.fn()} mistakes={{ courseId: null }} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("问题一")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /选项 B/ }));
+    fireEvent.click(screen.getByRole("button", { name: /提交答案/ }));
+    expect(screen.getByText("回答不正确")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /重来/ }));
+    await waitFor(() => expect(reviewMistake).toHaveBeenCalledWith("a", 1));
+
+    expect(await screen.findByText("问题二")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /选项 A/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /显示答案/ }));
+    expect(screen.getByText("答案二")).toBeInTheDocument();
+  });
+});
 
 describe("ReviewSession", () => {
   beforeEach(() => {
