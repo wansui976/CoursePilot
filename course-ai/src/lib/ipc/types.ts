@@ -39,6 +39,8 @@ import type { ImportProblem } from "./bindings/ImportProblem";
 import type { ImportStages } from "./bindings/ImportStages";
 import type { LectureEstimate } from "./bindings/LectureEstimate";
 import type { MistakeCard } from "./bindings/MistakeCard";
+import type { MistakeVariant } from "./bindings/MistakeVariant";
+import type { VariantAnswered } from "./bindings/VariantAnswered";
 import type { MockExamPaper } from "./bindings/MockExamPaper";
 import type { MockExamResult } from "./bindings/MockExamResult";
 import type { MockExamSummary } from "./bindings/MockExamSummary";
@@ -139,6 +141,8 @@ export type {
   LocalLlmSpeed,
   LocalLlmStatus,
   MistakeCard,
+  MistakeVariant,
+  VariantAnswered,
   MockExamPaper,
   MockExamResult,
   MockExamSummary,
@@ -600,6 +604,8 @@ export interface MockExamAnswer {
   outcome: "correct" | "partial" | "wrong" | "blank";
   elapsed_ms: number;
   concept_id: string | null;
+  /** 答的是什么（没答是空）：出错题变式时看当时想错在哪。 */
+  answer: string | null;
 }
 
 /** 课堂讨论里谁在说：老师、同学甲（提问）、同学乙（说出常见的想错处）。 */

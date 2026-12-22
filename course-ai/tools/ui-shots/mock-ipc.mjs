@@ -665,8 +665,8 @@ export function installMockIpc({ theme, safeArea }) {
       { card_id: "k4", source_ms: 1_120_000, lapses: 2 },
     ],
     cmd_mistake_cards: () => [
-      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 1 },
-      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0 },
+      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 3, needs_variant: true },
+      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0, needs_variant: false },
     ],
     cmd_card_history: () => {
       const day = 86_400_000;
@@ -694,10 +694,30 @@ export function installMockIpc({ theme, safeArea }) {
         feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
         guessed_right: 1,
         sure_wrong: 1,
+        variants: 4,
+        variants_right: 3,
       },
-      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0 },
+      { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0 },
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0 },
     ],
+    // 错题变式：只有场景 mistake-variant 打开时才有；window.__variantMakingMs 是「现出一道」要等多久。
+    cmd_prepare_variant: async ({ cardId }) => {
+      if (!window.__variantMakingMs || cardId !== "d1") return null;
+      await new Promise((resolve) => setTimeout(resolve, window.__variantMakingMs));
+      return {
+        id: "variant-1",
+        changed: "number",
+        question: {
+          type: "single",
+          stem: "$f(x)=x^2$，从 $x=1$ 出发做梯度下降，学习率取 $1.2$。前两步会怎样？",
+          options: ["$x$ 的绝对值越来越小，收敛到 $0$", "$x$ 在 $0$ 两侧来回跳，绝对值越来越大", "$x$ 停在 $1$ 不动"],
+          answer: "$x$ 在 $0$ 两侧来回跳，绝对值越来越大",
+          explanation: "梯度是 $2x$，第一步 $x=1-1.2\\times 2=-1.4$，第二步 $x=1.96$：每一步都跨过谷底，而且越跨越远。",
+          ref_ms: 420_000,
+        },
+      };
+    },
+    cmd_answer_variant: ({ outcome, confidence }) => ({ won: outcome === "correct" && confidence !== "guess" }),
     // 练习作答：答错、对一部分、猜对的收进错题本。
     cmd_record_quiz_answer: ({ outcome, confidence }) => ({
       mistake: outcome !== "correct" || confidence === "guess",

@@ -63,6 +63,9 @@ pub struct MockAnswer {
     pub outcome: String,
     pub elapsed_ms: i64,
     pub concept_id: Option<String>,
+    /// 答的是什么（没答是空）。
+    #[serde(default)]
+    pub answer: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -328,6 +331,7 @@ pub async fn submit_paper(
             &answer.stem,
             &answer.outcome,
             None,
+            answer.answer.as_deref(),
             now,
         )
         .await?;
@@ -696,7 +700,7 @@ mod tests {
             .await;
         }
         let now = chrono::Utc::now().timestamp_millis();
-        record_quiz_answer(&db, &vid, "题11", "wrong", None, now)
+        record_quiz_answer(&db, &vid, "题11", "wrong", None, None, now)
             .await
             .unwrap();
         for seed in 0..8 {
@@ -729,6 +733,7 @@ mod tests {
             outcome: outcome.into(),
             elapsed_ms: 30_000,
             concept_id: None,
+            answer: None,
         };
         let now = chrono::Utc::now().timestamp_millis();
         let first = submit_paper(

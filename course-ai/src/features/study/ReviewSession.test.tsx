@@ -6,14 +6,20 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSession } from "./ReviewSession";
 
-const { due, review, listCourses, listVideos } = vi.hoisted(() => ({
+const { due, review, prepareVariant, answerVariant, listCourses, listVideos } = vi.hoisted(() => ({
   due: vi.fn(),
   review: vi.fn(),
+  prepareVariant: vi.fn(),
+  answerVariant: vi.fn(),
   listCourses: vi.fn(),
   listVideos: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
-  ipc: { srs: { due, review }, courses: { list: listCourses }, videos: { list: listVideos } },
+  ipc: {
+    srs: { due, review, prepareVariant, answerVariant },
+    courses: { list: listCourses },
+    videos: { list: listVideos },
+  },
 }));
 
 const DAY = 86_400_000;
@@ -66,6 +72,8 @@ describe("ReviewSession", () => {
   beforeEach(() => {
     due.mockReset().mockResolvedValue(cards);
     review.mockReset().mockResolvedValue(undefined);
+    prepareVariant.mockReset().mockResolvedValue(null);
+    answerVariant.mockReset().mockResolvedValue({ won: true });
     listCourses.mockReset().mockResolvedValue([]);
     listVideos.mockReset().mockResolvedValue([]);
   });
@@ -461,5 +469,108 @@ describe("ReviewSession", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(opener).toHaveFocus());
+  });
+});
+
+describe("错题变式", () => {
+  const variant = {
+    id: "variant-1",
+    changed: "number",
+    question: {
+      type: "single",
+      stem: "学习率从 0.1 改成 0.2，第一步迈多大？",
+      options: ["0.4", "0.8", "1.6"],
+      answer: "0.8",
+      explanation: "步长是学习率乘梯度。",
+      ref_ms: 9000,
+    },
+  };
+
+  beforeEach(() => {
+    due.mockReset().mockResolvedValue([cards[1], { ...cards[1], id: "c", front: "问题三" }]);
+    review.mockReset().mockResolvedValue(undefined);
+    prepareVariant.mockReset().mockImplementation(async (id: string) => (id === "b" ? variant : null));
+    answerVariant.mockReset().mockResolvedValue({ won: true });
+  });
+
+  async function rate(name: RegExp) {
+    fireEvent.click(await screen.findByRole("button", { name: /显示答案/ }));
+    fireEvent.click(screen.getByRole("button", { name }));
+  }
+
+  it("评完「良好」接着出变式，做对了盖「赢回来了」，按「继续」到下一张", async () => {
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/良好/);
+    expect(await screen.findByText("换了数字，同一个道理")).toBeInTheDocument();
+    expect(review).toHaveBeenCalledWith("b", 3);
+    // 变式做完之前，数字键不再给原题打分，评分按钮也收起来了。
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /重来/ })).not.toBeInTheDocument();
+    // 字母键选选项。
+    fireEvent.keyDown(document.body, { key: "b" });
+    await waitFor(() => expect(answerVariant).toHaveBeenCalledWith("variant-1", "correct", null, "B. 0.8"));
+    expect((await screen.findAllByText("赢回来了")).length).toBeGreaterThan(0);
+    expect(screen.getByText("步长是学习率乘梯度。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "继续" }));
+    expect(await screen.findByText("问题三")).toBeInTheDocument();
+    expect(prepareVariant).toHaveBeenLastCalledWith("c");
+  });
+
+  it("没做对就说错题再留一阵；猜对的另有说法", async () => {
+    answerVariant.mockResolvedValue({ won: false });
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/良好/);
+    fireEvent.click(await screen.findByRole("button", { name: "猜的" }));
+    fireEvent.click(screen.getByRole("button", { name: /0\.8/ }));
+    await waitFor(() => expect(answerVariant).toHaveBeenCalledWith("variant-1", "correct", "guess", "B. 0.8"));
+    expect(await screen.findByText("这道是猜对的，错题再留一阵。")).toBeInTheDocument();
+    expect(screen.queryByText("赢回来了")).not.toBeInTheDocument();
+  });
+
+  it("评「重来」「困难」不出变式，照旧换下一张", async () => {
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/困难/);
+    expect(await screen.findByText("问题三")).toBeInTheDocument();
+    expect(answerVariant).not.toHaveBeenCalled();
+  });
+
+  it("还在出题时等着，出不了就照旧换下一张", async () => {
+    let finish!: (value: null) => void;
+    prepareVariant.mockImplementation((id: string) =>
+      id === "b" ? new Promise((resolve) => (finish = resolve)) : Promise.resolve(null),
+    );
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/良好/);
+    expect(await screen.findByText("正在出一道变式题")).toBeInTheDocument();
+    finish(null);
+    expect(await screen.findByText("问题三")).toBeInTheDocument();
+  });
+
+  it("不想等、不想做都能「下次再做」", async () => {
+    prepareVariant.mockImplementation((id: string) => (id === "b" ? new Promise(() => {}) : Promise.resolve(null)));
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/容易/);
+    fireEvent.click(await screen.findByRole("button", { name: "下次再做" }));
+    expect(await screen.findByText("问题三")).toBeInTheDocument();
+    expect(answerVariant).not.toHaveBeenCalled();
+  });
+
+  it("记不下结果时写出原因，能重试也能先继续", async () => {
+    answerVariant.mockRejectedValueOnce(new Error("数据库忙"));
+    renderSession();
+    await screen.findByText("问题二");
+    await rate(/良好/);
+    fireEvent.click(await screen.findByRole("button", { name: /0\.8/ }));
+    expect(await screen.findByText(/数据库忙/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "继续" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect((await screen.findAllByText("赢回来了")).length).toBeGreaterThan(0);
+    expect(answerVariant).toHaveBeenCalledTimes(2);
   });
 });

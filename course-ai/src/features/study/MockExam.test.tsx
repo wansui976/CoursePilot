@@ -114,7 +114,9 @@ describe("MockExam", () => {
     expect(name).toBe("期中考试");
     expect(limit).toBe(210_000);
     expect(answers.map((a: { outcome: string }) => a.outcome)).toEqual(["correct", "wrong", "blank"]);
-    expect(answers[2]).toMatchObject({ video_id: "v1", type: "fill", concept_id: "k2" });
+    expect(answers[2]).toMatchObject({ video_id: "v1", type: "fill", concept_id: "k2", answer: null });
+    // 答的是什么跟着交上去：出错题变式时看当时想错在哪。
+    expect(answers[0].answer).toMatch(/^[A-D]\. /);
     // 空着的填空不问计算引擎。
     expect(fillEquivalent).not.toHaveBeenCalled();
 

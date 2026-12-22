@@ -19,7 +19,8 @@ const VISIBLE = 3;
 /**
  * 错题本：答错过的卡打了孔、串在一只活页环上，像考前那串抽认卡。最上面一张写题面、
  * 答错次数和「连对 ●○○」；后面的卡绕着环微微张开，露得越多还剩越多。点一下（或按 →）
- * 最上面那张绕环转开、翻到最后。连对三次的那张从环上取下（数据刷新后它就不在了）。
+ * 最上面那张绕环转开、翻到最后。连对三次、再做对一道变式题的那张从环上取下（数据刷新后它就
+ * 不在了）；连对够了、变式还没做对的写「还差一道变式题」。
  * 这次打开时还有错题、后来都赢回来了：只剩一只空环和一句话；一开始就没有错题：什么都不显示。
  * courseId 为空时是全部课程。
  */
@@ -145,14 +146,18 @@ export function MistakeDeck({
           <span
             className="streak"
             role="img"
-            aria-label={t("mistakes.streak", { count: top.streak, total: STREAK_TO_CLEAR })}
+            aria-label={
+              top.needs_variant
+                ? t("mistakes.needsVariant")
+                : t("mistakes.streak", { count: top.streak, total: STREAK_TO_CLEAR })
+            }
           >
             {t("mistakes.streakLabel")}
             {Array.from({ length: STREAK_TO_CLEAR }, (_, i) => (
               <i key={i} className={i < top.streak ? "on" : undefined} />
             ))}
             <span>
-              {top.streak} / {STREAK_TO_CLEAR}
+              {top.needs_variant ? t("mistakes.needsVariant") : `${top.streak} / ${STREAK_TO_CLEAR}`}
             </span>
           </span>
         </button>

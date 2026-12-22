@@ -428,7 +428,22 @@
     "hard": "Hard",
     "good": "Good",
     "easy": "Easy",
-    "nextReviewIn": "{{label}}, next review in {{interval}}"
+    "nextReviewIn": "{{label}}, next review in {{interval}}",
+    "variant": {
+      "label": "Variant question",
+      "making": "Writing a variant question",
+      "changed": {
+        "number": "New numbers, same idea",
+        "context": "A different setting",
+        "reverse": "Asked the other way round",
+        "wording": "Asked another way"
+      },
+      "later": "Do it next time",
+      "won": "Won back",
+      "kept": "Variant missed, so this mistake stays a while.",
+      "keptGuess": "That one was a guess, so the mistake stays a while.",
+      "next": "Continue"
+    }
   },
   "dailyGoal": {
     "editGoal": "Edit goal",
@@ -711,6 +726,8 @@
       "mistakes": "Mistakes",
       "openMistakes_one": "{{count}} not yet won back",
       "openMistakes_other": "{{count}} not yet won back",
+      "variants": "Variants",
+      "variantsRight": "{{right}} of {{total}} right",
       "quiz": "Quiz",
       "guessedRight_one": "{{count}} lucky guess",
       "guessedRight_other": "{{count}} lucky guesses",
@@ -1418,7 +1435,9 @@
       "alreadyOptimal": "The current parameters are already accurate; nothing changed",
       "notEnough_one": "Not enough reviews yet, about {{count}} more to go",
       "notEnough_other": "Not enough reviews yet, about {{count}} more to go",
-      "failed": "Couldn't train: {{error}}"
+      "failed": "Couldn't train: {{error}}",
+      "variant": "Win back a mistake with one variant question",
+      "variantHint": "After three correct answers in a row, a mistake leaves the book only once you also get a similar question right, with new numbers, a new setting or asked another way. It is written during review by the model set for quizzes and uses a little of its quota; without a model, three in a row is still enough."
     },
     "studyReminder": {
       "title": "Study Reminder",
@@ -3811,6 +3830,7 @@
       "correction": "Subtitle correction",
       "resegment": "Sentence splitting",
       "quiz_grade": "Answer grading",
+      "quiz_variant": "Mistake variants",
       "note_snippet": "Note snippets",
       "translate": "Translation",
       "feynman": "Feynman check",
@@ -3910,6 +3930,7 @@
     "missed": "Missed {{count}}×",
     "streakLabel": "Streak",
     "streak": "{{count}} of {{total}} correct in a row",
+    "needsVariant": "one variant to go",
     "review": "Review mistakes only",
     "flip": "Flip to the next card ({{index}} of {{total}})",
     "allWon": "Every mistake won back",

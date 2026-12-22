@@ -4596,6 +4596,13 @@ button[data-tour="assistant"][data-tucked] {
   animation: ca-stamp-thump 0.2s var(--ease-out) both;
 }
 
+/* 排在一行里的章（错题变式的「赢回来了」），不挂在分隔线上。 */
+.ca-grade-stamp[data-inline] {
+  position: static;
+  display: inline-block;
+  margin-left: 4px;
+}
+
 .ca-grade-stamp[data-grade="2"] {
   color: var(--status-warn);
 }

@@ -184,6 +184,12 @@ pub fn format_line(
         if mastery.open_mistakes > 0 {
             parts.push(format!("还有 {} 道错题没赢回来", mastery.open_mistakes));
         }
+        if mastery.variants > 0 {
+            parts.push(format!(
+                "错题变式做对 {}/{} 道",
+                mastery.variants_right, mastery.variants
+            ));
+        }
         let mut quiz = Vec::new();
         if mastery.sure_wrong > 0 {
             quiz.push(format!("有把握却答错 {} 题", mastery.sure_wrong));
@@ -264,6 +270,8 @@ mod tests {
             feynman: None,
             guessed_right: 0,
             sure_wrong: 0,
+            variants: 0,
+            variants_right: 0,
         }
     }
 
@@ -284,13 +292,15 @@ mod tests {
             }),
             guessed_right: 1,
             sure_wrong: 1,
+            variants: 3,
+            variants_right: 2,
             ..mastery("k1")
         };
         assert_eq!(
             format_line("梯度下降", Some(&evidence), None, NOW).unwrap(),
             "- 梯度下降：费曼复述（不到一天前）讲到 3/5 个要点，讲错 1 处；\
              复习卡 4 张，复习过 3 张，现在平均约记得 60%，上次复习是 2 天前；\
-             还有 2 道错题没赢回来；练习里有把握却答错 1 题、标了「猜的」却答对 1 题"
+             还有 2 道错题没赢回来；错题变式做对 2/3 道；练习里有把握却答错 1 题、标了「猜的」却答对 1 题"
         );
     }
 

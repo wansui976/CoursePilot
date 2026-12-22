@@ -26,6 +26,7 @@ const card = (id: string, front: string) => ({
   source_ms: null,
   lapses: 2,
   streak: 1,
+  needs_variant: false,
 });
 
 function renderDeck(onReview: () => void = () => {}) {
@@ -66,6 +67,13 @@ describe("错题本（抽认卡环）", () => {
     expect(await screen.findByRole("button", { name: "翻到下一张（2 / 2）" })).toHaveTextContent("第二题");
     fireEvent.keyDown(screen.getByRole("button", { name: /翻到下一张/ }), { key: "ArrowRight" });
     expect(await screen.findByRole("button", { name: "翻到下一张（1 / 2）" })).toHaveTextContent("第一题");
+  });
+
+  it("连对够了、还差变式题的写「还差一道变式题」", async () => {
+    mockIpc.srs.mistakes.mockResolvedValue([{ ...card("a", "第一题"), streak: 3, needs_variant: true }]);
+    renderDeck();
+    expect(await screen.findByLabelText("还差一道变式题")).toHaveTextContent("还差一道变式题");
+    expect(screen.queryByText(/3 \/ 3/)).toBeNull();
   });
 
   it("一开始就没有错题时什么都不显示", async () => {

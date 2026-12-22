@@ -112,7 +112,7 @@ pub struct DueCard {
 /// 到期卡查询共用的列。排期那几列只为算间隔预览，不出现在返回给前端的 `DueCard` 里。
 const DUE_CARD_COLUMNS: &str =
     "c.id, c.video_id, c.course_id, c.kind, c.front, c.back, c.source_ms,
-                q.questions_json,
+                q.questions_json, c.question_json,
                 s.stability, s.difficulty, s.interval_days, s.reps, s.lapses, s.last_reviewed,
                 s.due_at";
 
@@ -126,6 +126,8 @@ struct DueCardRow {
     back: String,
     source_ms: Option<i64>,
     questions_json: Option<String>,
+    /// 错题变式卡（kind = variant）自己带的题：它不在题库里。
+    question_json: Option<String>,
     stability: f64,
     difficulty: f64,
     interval_days: i64,
@@ -448,19 +450,37 @@ fn answer_text(answer: &Value) -> String {
     }
 }
 
+/// 卡背：第一行答案，后面接解析。
+pub(crate) fn card_back(question: &Value) -> String {
+    let mut back = question.get("answer").map(answer_text).unwrap_or_default();
+    if let Some(explanation) = question.get("explanation").and_then(|value| value.as_str()) {
+        if !explanation.trim().is_empty() {
+            back.push('\n');
+            back.push_str(explanation);
+        }
+    }
+    back
+}
+
+/// 在这一讲的题库里按题干找出这张卡对应的题。
+pub(crate) fn question_for_card(bank: &str, front: &str) -> Option<Value> {
+    let questions: Vec<Value> = serde_json::from_str(bank).ok()?;
+    questions
+        .into_iter()
+        .find(|item| item.get("stem").and_then(Value::as_str).map(str::trim) == Some(front.trim()))
+}
+
 /// 从 quiz 卡找回原题选项：按**题干**在题库里定位，再核对答案。
 ///
 /// 原来是从卡片 id 里解出题目下标去取的，而 id 现在按题干内容算（见 [`quiz_card_id`]），
 /// 解不出下标。按题干找本来也更稳：题库重排、增删题都不会把另一题的选项挂到这张卡上，
 /// 而那正是原实现要靠事后比对题干来防的事。
 fn choice_payload_for_card(row: &DueCardRow) -> Option<(String, Vec<String>, Vec<String>)> {
-    if row.kind != "quiz" {
-        return None;
-    }
-    let questions: Vec<Value> = serde_json::from_str(row.questions_json.as_deref()?).ok()?;
-    let question = questions.iter().find(|item| {
-        item.get("stem").and_then(Value::as_str).map(str::trim) == Some(row.front.trim())
-    })?;
+    let question = match row.kind.as_str() {
+        "quiz" => question_for_card(row.questions_json.as_deref()?, &row.front)?,
+        "variant" => serde_json::from_str(row.question_json.as_deref()?).ok()?,
+        _ => return None,
+    };
 
     let question_type = question.get("type")?.as_str()?;
     let answer = question.get("answer")?;
@@ -583,13 +603,7 @@ pub(crate) async fn upsert_quiz_card(
     let Some(stem) = question.get("stem").and_then(|value| value.as_str()) else {
         return Ok(false);
     };
-    let mut back = question.get("answer").map(answer_text).unwrap_or_default();
-    if let Some(explanation) = question.get("explanation").and_then(|value| value.as_str()) {
-        if !explanation.trim().is_empty() {
-            back.push('\n');
-            back.push_str(explanation);
-        }
-    }
+    let back = card_back(question);
     let source_ms = question.get("ref_ms").and_then(|value| value.as_i64());
     // 卡片 id 仍按题干算（改了说明文字不该变成新卡）。
     let card_id = quiz_card_id(video_id, stem);
