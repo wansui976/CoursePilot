@@ -68,6 +68,12 @@ pub struct MistakeCard {
     pub streak: i64,
     /// 连对够了，只差做对一道变式题。
     pub needs_variant: bool,
+    /// 从题库生成的选择 / 判断题卡：题型、选项和正确选项，复习时照到期卡那样点选作答。
+    /// 普通卡、或在题库里找不到原题时为 None（按翻面卡复习）。
+    #[cfg_attr(test, ts(type = "\"single\" | \"multi\" | \"judge\" | null"))]
+    pub question_type: Option<String>,
+    pub options: Option<Vec<String>>,
+    pub correct_options: Option<Vec<String>>,
 }
 
 /// 一张卡的复习评分（按时间升序）。
@@ -207,21 +213,13 @@ pub(crate) async fn open_mistake_streak(db: &Db, card_id: &str) -> AppResult<Opt
 
 /// 答错过、还没连对三次的卡；course_id 为空时跨所有课程。最近答错的在前。
 pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<MistakeCard>> {
-    let rows: Vec<(
-        String,
-        Option<String>,
-        Option<String>,
-        String,
-        String,
-        Option<i64>,
-        i64,
-        Option<i64>,
-    )> = sqlx::query_as(
-        "SELECT c.id, c.video_id, COALESCE(v.course_id, c.course_id), c.front, c.back, c.source_ms,
-                    s.lapses, s.last_reviewed
+    let rows: Vec<MistakeRow> = sqlx::query_as(
+        "SELECT c.id, c.video_id, COALESCE(v.course_id, c.course_id) AS course_id, c.kind,
+                    c.front, c.back, c.source_ms, c.question_json, q.questions_json, s.lapses
              FROM cards c
              JOIN card_schedule s ON s.card_id = c.id
              LEFT JOIN videos v ON v.id = c.video_id
+             LEFT JOIN quizzes q ON q.video_id = c.video_id
              LEFT JOIN courses course ON course.id = COALESCE(v.course_id, c.course_id)
              WHERE s.lapses > 0
                AND (c.video_id IS NULL OR (v.id IS NOT NULL AND v.deleted_at IS NULL))
@@ -234,7 +232,7 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
     .bind(course_id)
     .fetch_all(&db.pool)
     .await?;
-    let ids: Vec<String> = rows.iter().map(|row| row.0.clone()).collect();
+    let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
     let ratings = ratings_by_card(db, &ids).await?;
     // 连对够了的才要看变式。
     let done: Vec<String> = ids
@@ -248,28 +246,51 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
     let variants = last_variants(db, &done).await?;
     Ok(rows
         .into_iter()
-        .filter_map(
-            |(card_id, video_id, course_id, front, back, source_ms, lapses, _)| {
-                let ratings = ratings.get(&card_id).map(Vec::as_slice).unwrap_or(&[]);
-                let streak = trailing_streak(ratings);
-                let needs_variant = streak >= MISTAKE_STREAK_TO_CLEAR;
-                if needs_variant && !holds(variants.get(&card_id), ratings) {
-                    return None;
-                }
-                Some(MistakeCard {
-                    card_id,
-                    video_id,
-                    course_id,
-                    front,
-                    back,
-                    source_ms,
-                    lapses,
-                    streak,
-                    needs_variant,
-                })
-            },
-        )
+        .filter_map(|row| {
+            let ratings = ratings.get(&row.id).map(Vec::as_slice).unwrap_or(&[]);
+            let streak = trailing_streak(ratings);
+            let needs_variant = streak >= MISTAKE_STREAK_TO_CLEAR;
+            if needs_variant && !holds(variants.get(&row.id), ratings) {
+                return None;
+            }
+            let choice = crate::commands::srs::choice_payload(
+                &row.kind,
+                &row.front,
+                &row.back,
+                row.questions_json.as_deref(),
+                row.question_json.as_deref(),
+            );
+            Some(MistakeCard {
+                card_id: row.id,
+                video_id: row.video_id,
+                course_id: row.course_id,
+                front: row.front,
+                back: row.back,
+                source_ms: row.source_ms,
+                lapses: row.lapses,
+                streak,
+                needs_variant,
+                question_type: choice.as_ref().map(|(kind, _, _)| kind.clone()),
+                options: choice.as_ref().map(|(_, options, _)| options.clone()),
+                correct_options: choice.map(|(_, _, correct)| correct),
+            })
+        })
         .collect())
+}
+
+#[derive(sqlx::FromRow)]
+struct MistakeRow {
+    id: String,
+    video_id: Option<String>,
+    course_id: Option<String>,
+    kind: String,
+    front: String,
+    back: String,
+    source_ms: Option<i64>,
+    /// 变式卡自己带的题。
+    question_json: Option<String>,
+    questions_json: Option<String>,
+    lapses: i64,
 }
 
 /// 一个知识点的掌握情况和依据（收集册、知识点页的「掌握依据」用）：有几张卡、复习过几张、
@@ -660,6 +681,45 @@ mod tests {
         let model = crate::commands::srs_model::SrsModel::default();
         assert_eq!(history.factor, model.factor());
         assert_eq!(history.decay, model.decay());
+    }
+
+    #[tokio::test]
+    async fn choice_mistakes_keep_their_options_and_plain_ones_do_not() {
+        let db = fresh_db().await;
+        let vid = seed_video_with_quiz(&db).await;
+        sqlx::query("UPDATE quizzes SET questions_json=? WHERE video_id=?")
+            .bind(
+                r#"[{"type":"single","stem":"Q1","options":["A","B","C"],"answer":"A","ref_ms":5000},
+                    {"stem":"Q2","answer":"B","ref_ms":9000}]"#,
+            )
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let now = chrono::Utc::now().timestamp_millis();
+        review_card(&db, &quiz_card_id(&vid, "Q1"), 1, now)
+            .await
+            .unwrap();
+        review_card(&db, &quiz_card_id(&vid, "Q2"), 1, now + 1)
+            .await
+            .unwrap();
+
+        let list = mistake_cards(&db, None).await.unwrap();
+        let choice = list.iter().find(|card| card.front == "Q1").unwrap();
+        assert_eq!(choice.question_type.as_deref(), Some("single"));
+        assert_eq!(
+            choice.options.as_deref(),
+            Some(&["A".to_string(), "B".to_string(), "C".to_string()][..])
+        );
+        assert_eq!(
+            choice.correct_options.as_deref(),
+            Some(&["A".to_string()][..])
+        );
+
+        let plain = list.iter().find(|card| card.front == "Q2").unwrap();
+        assert_eq!(plain.question_type, None);
+        assert_eq!(plain.options, None);
+        assert_eq!(plain.correct_options, None);
     }
 
     #[tokio::test]

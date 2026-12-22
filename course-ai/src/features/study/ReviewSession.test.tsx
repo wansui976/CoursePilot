@@ -6,13 +6,17 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSession } from "./ReviewSession";
 
-const { due, review, prepareVariant, answerVariant } = vi.hoisted(() => ({
+const { due, review, mistakes, reviewMistake, prepareVariant, answerVariant } = vi.hoisted(() => ({
   due: vi.fn(),
   review: vi.fn(),
+  mistakes: vi.fn(),
+  reviewMistake: vi.fn(),
   prepareVariant: vi.fn(),
   answerVariant: vi.fn(),
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: { srs: { due, review, prepareVariant, answerVariant } } }));
+vi.mock("@/lib/ipc", () => ({
+  ipc: { srs: { due, review, mistakes, reviewMistake, prepareVariant, answerVariant } },
+}));
 
 const DAY = 86_400_000;
 const cards = [
@@ -59,6 +63,65 @@ function renderSession(onJump = vi.fn(), onClose = vi.fn()) {
   );
   return { onJump, onClose };
 }
+
+function renderMistakes() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ReviewSession onClose={vi.fn()} onJump={vi.fn()} mistakes={{ courseId: null }} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("ReviewSession（错题本）", () => {
+  it("错题本里的选择题照样点选作答，普通卡照样翻面", async () => {
+    mistakes.mockReset().mockResolvedValue([
+      {
+        card_id: "a",
+        video_id: "v1",
+        course_id: "c1",
+        front: "问题一",
+        back: "答案一",
+        source_ms: 5000,
+        lapses: 2,
+        streak: 0,
+        needs_variant: false,
+        question_type: "single",
+        options: ["答案一", "干扰项二", "干扰项三"],
+        correct_options: ["答案一"],
+      },
+      {
+        card_id: "b",
+        video_id: null,
+        course_id: null,
+        front: "问题二",
+        back: "答案二",
+        source_ms: null,
+        lapses: 1,
+        streak: 0,
+        needs_variant: false,
+        question_type: null,
+        options: null,
+        correct_options: null,
+      },
+    ]);
+    reviewMistake.mockReset().mockResolvedValue(undefined);
+    prepareVariant.mockReset().mockResolvedValue(null);
+    renderMistakes();
+
+    expect(await screen.findByText("问题一")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /选项 B/ }));
+    fireEvent.click(screen.getByRole("button", { name: /提交答案/ }));
+    expect(screen.getByText("回答不正确")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /重来/ }));
+    await waitFor(() => expect(reviewMistake).toHaveBeenCalledWith("a", 1));
+
+    expect(await screen.findByText("问题二")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /选项 A/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /显示答案/ }));
+    expect(screen.getByText("答案二")).toBeInTheDocument();
+  });
+});
 
 describe("ReviewSession", () => {
   beforeEach(() => {
@@ -491,6 +554,37 @@ describe("错题变式", () => {
     fireEvent.click(screen.getByRole("button", { name: "继续" }));
     expect(await screen.findByText("问题三")).toBeInTheDocument();
     expect(prepareVariant).toHaveBeenLastCalledWith("c");
+  });
+
+  it("错题本里点选答对之后也接着出变式，原题的选项收起来", async () => {
+    mistakes.mockReset().mockResolvedValue([
+      {
+        card_id: "b",
+        video_id: "v1",
+        course_id: "c1",
+        front: "问题二",
+        back: "答案二",
+        source_ms: 5000,
+        lapses: 1,
+        streak: 2,
+        needs_variant: false,
+        question_type: "single",
+        options: ["干扰项一", "答案二"],
+        correct_options: ["答案二"],
+      },
+    ]);
+    reviewMistake.mockReset().mockResolvedValue(undefined);
+    renderMistakes();
+    await screen.findByText("问题二");
+    fireEvent.click(screen.getByRole("button", { name: /选项 B/ }));
+    fireEvent.click(screen.getByRole("button", { name: /提交答案/ }));
+    fireEvent.click(screen.getByRole("button", { name: /良好/ }));
+    expect(await screen.findByText("换了数字，同一个道理")).toBeInTheDocument();
+    expect(reviewMistake).toHaveBeenCalledWith("b", 3);
+    expect(screen.queryByRole("button", { name: /干扰项一/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /0\.8/ }));
+    await waitFor(() => expect(answerVariant).toHaveBeenCalledWith("variant-1", "correct", null, "B. 0.8"));
+    expect((await screen.findAllByText("赢回来了")).length).toBeGreaterThan(0);
   });
 
   it("没做对就说错题再留一阵；猜对的另有说法", async () => {
