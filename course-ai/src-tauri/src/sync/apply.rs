@@ -2303,6 +2303,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_syllabus_syncs_with_its_exam_and_goes_away_with_it() {
+        use crate::commands::exam_plans::{delete_plan, save_plan};
+        use crate::commands::exam_syllabi::{delete_syllabus, list_briefs, save_syllabus};
+        use crate::pipeline::syllabus::parse_syllabus;
+        let (db_b, _dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+
+        let plan = save_plan(&db_b, None, "c1", "期末考试", "2027-01-10")
+            .await
+            .unwrap();
+        let items = parse_syllabus("理解极限\n掌握导数").items;
+        save_syllabus(&db_b, &plan.id, "原文", items.clone())
+            .await
+            .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(list_briefs(&db_a).await.unwrap()[0].items, 2);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的考纲不得回声外发");
+
+        // A 上重新导入，少了一条，再同步回 B。
+        save_syllabus(&db_a, &plan.id, "原文", items[..1].to_vec())
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(list_briefs(&db_b).await.unwrap()[0].items, 1);
+
+        // 单独删考纲、连着考试一起删，另一台都跟着没。
+        delete_syllabus(&db_b, &plan.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list_briefs(&db_a).await.unwrap().is_empty());
+        save_syllabus(&db_b, &plan.id, "原文", items).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(list_briefs(&db_a).await.unwrap().len(), 1);
+        delete_plan(&db_b, &plan.id).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert!(list_briefs(&db_a).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn an_automatic_cover_fills_a_device_that_has_none() {
         use crate::commands::course_covers::{list_covers, write_cover};
         let (db_b, dir_b, _incoming_b) = device().await;

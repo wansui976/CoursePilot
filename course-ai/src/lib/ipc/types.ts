@@ -44,6 +44,15 @@ import type { VariantAnswered } from "./bindings/VariantAnswered";
 import type { MockExamPaper } from "./bindings/MockExamPaper";
 import type { MockExamResult } from "./bindings/MockExamResult";
 import type { MockExamSummary } from "./bindings/MockExamSummary";
+import type { SyllabusBrief } from "./bindings/SyllabusBrief";
+import type { SyllabusConcept } from "./bindings/SyllabusConcept";
+import type { SyllabusEntry } from "./bindings/SyllabusEntry";
+import type { SyllabusHit } from "./bindings/SyllabusHit";
+import type { SyllabusItem } from "./bindings/SyllabusItem";
+import type { SyllabusLevel } from "./bindings/SyllabusLevel";
+import type { SyllabusPreview } from "./bindings/SyllabusPreview";
+import type { SyllabusState } from "./bindings/SyllabusState";
+import type { SyllabusView } from "./bindings/SyllabusView";
 import type { ModelsDir } from "./bindings/ModelsDir";
 import type { NativeCloudSyncStatus } from "./bindings/NativeCloudSyncStatus";
 import type { NoteBacklink } from "./bindings/NoteBacklink";
@@ -146,6 +155,15 @@ export type {
   MockExamPaper,
   MockExamResult,
   MockExamSummary,
+  SyllabusBrief,
+  SyllabusConcept,
+  SyllabusEntry,
+  SyllabusHit,
+  SyllabusItem,
+  SyllabusLevel,
+  SyllabusPreview,
+  SyllabusState,
+  SyllabusView,
   ModelsDir,
   NativeCloudSyncStatus,
   NoteBacklink,

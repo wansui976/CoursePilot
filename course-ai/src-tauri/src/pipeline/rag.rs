@@ -1365,6 +1365,17 @@ async fn literal_hits(
     ))
 }
 
+/// 写着整个词组的地方（考纲对照用），按视频顺序和时间排。词组里的标点当分隔，每一截都要有。
+pub(crate) async fn phrase_hits(
+    db: &Db,
+    videos: &[(String, String)],
+    phrase: &str,
+) -> AppResult<Vec<Citation>> {
+    Ok(literal_hits(db, videos, &literal_words(phrase), 200)
+        .await?
+        .0)
+}
+
 /// 搜索框：用户输入一个词，想找的是**写着这个词**的地方。
 ///
 /// 以前和助手共用「关键词 + 语义」融合：查「消沉」，真正写着「消沉」的只有一句，后面却跟着

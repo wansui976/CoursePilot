@@ -3143,6 +3143,170 @@ button.ca-time:hover {
   }
 }
 
+/* ===================== 考纲对照 ===================== */
+/* 一条一行：原文在左（衬线，程度小签跟在字后面），状态在右边固定宽的一列里，箭头同一列。 */
+.ca-syllabus-list > li {
+  border-bottom: 1px solid var(--border-faint);
+}
+.ca-syllabus-list > li[data-expanded] {
+  border-bottom-color: transparent;
+  border-radius: var(--r-sm);
+  background: var(--surface-card-active);
+}
+.ca-syllabus-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 8px;
+  text-align: left;
+}
+button.ca-syllabus-row {
+  border-radius: var(--r-sm);
+  transition: background-color 120ms;
+}
+button.ca-syllabus-row:hover {
+  background: var(--surface-card-hover);
+}
+.ca-syllabus-list > li[data-expanded] > button.ca-syllabus-row:hover {
+  background: transparent;
+}
+.ca-syllabus-row > svg {
+  margin-top: 3px;
+}
+.ca-syllabus-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 22px;
+  color: var(--text-strong);
+}
+.ca-syllabus-level {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-panel);
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+  vertical-align: 1px;
+}
+.ca-syllabus-list > li[data-expanded] .ca-syllabus-level {
+  background: var(--surface-card);
+}
+.ca-syllabus-status {
+  flex: none;
+  width: 4.5rem;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 22px;
+  text-align: right;
+}
+.ca-syllabus-detail {
+  padding: 2px 8px 14px;
+}
+/* 讲到过的几处：讲名 + 时间，点了跳过去。 */
+.ca-syllabus-hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-normal);
+  transition: background-color 120ms;
+}
+.ca-syllabus-hit:hover {
+  background: var(--surface-card-hover);
+}
+/* 导入预览：认出来的一条一条，能直接改字。横屏手机太矮，不再套一层滚动，跟着弹层滚。 */
+.ca-syllabus-preview {
+  max-height: 38vh;
+  overflow-y: auto;
+}
+@media (max-width: 640px) {
+  .ca-syllabus-preview {
+    max-height: 30vh;
+  }
+}
+@media (max-height: 500px) {
+  .ca-syllabus-preview {
+    max-height: none;
+    overflow: visible;
+  }
+}
+.ca-syllabus-preview h3 {
+  position: sticky;
+  top: 0;
+  padding: 8px 12px 4px;
+  background: var(--surface-card);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.ca-syllabus-preview li {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 4px;
+}
+.ca-syllabus-preview li > input {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  font-family: var(--font-reading);
+  font-size: var(--fs-sm);
+  line-height: 22px;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  outline: none;
+}
+.ca-syllabus-preview li > input:hover {
+  background: var(--surface-card-hover);
+}
+.ca-syllabus-preview li > input:focus {
+  border-color: var(--accent);
+  background: var(--surface-input);
+}
+.ca-syllabus-preview li > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-xs);
+  color: var(--text-faint);
+}
+.ca-syllabus-preview li > button:hover {
+  background: var(--surface-card-hover);
+  color: var(--text-strong);
+}
+@media (max-width: 520px) {
+  .ca-syllabus-row {
+    gap: 10px;
+    padding-inline: 4px;
+  }
+  .ca-syllabus-detail {
+    padding-inline: 4px;
+  }
+  .ca-syllabus-status {
+    width: 3.75rem;
+  }
+}
+
 /* ===================== 模拟考 ===================== */
 /* 题号一排：答过的中性深一档底，当前这道一圈墨色细框；不提示对错，也不用主题色。 */
 .ca-exam-nav {

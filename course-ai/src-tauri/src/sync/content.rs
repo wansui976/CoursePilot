@@ -9,7 +9,7 @@
 //! 「过期」标记靠的生成指纹（ai_artifact_sources）随内容一起带过去，两边判断一致。
 //!
 //! 助手技能（AssistantSkill，用户自己定义的「名字 + 指令」）也走这里：同样是整条替换。
-//! 考试日（ExamPlan，一门课的一场考试：名字 + 日期）也一样。
+//! 考试日（ExamPlan，一门课的一场考试：名字 + 日期）和它的考纲（ExamSyllabus）也一样。
 //!
 //! 视频封面（Cover）也走这里：它是从视频文件截出来的一帧，没有文件的设备自己截不出来。
 //! 封面不在表里，而是数据目录里的 cover.jpg——所以不靠触发器入队，截出新封面时由
@@ -84,6 +84,10 @@ pub const ASSISTANT_MEMORY: &str = "AssistantMemory";
 /// 不等课程到了再落：课程没同步过来时界面上只是不显示这场考试。
 pub const EXAM_PLAN: &str = "ExamPlan";
 
+/// 一场考试的考纲（原文、条目、对到哪些知识点），记录 id 就是考试的 id，整条后写胜。
+/// 不等考试到了再落：考试还没同步过来时没有入口看它（见 `commands/exam_syllabi.rs`）。
+pub const EXAM_SYLLABUS: &str = "ExamSyllabus";
+
 /// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
 /// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
 pub const SRS_PARAMS: &str = "SrsParams";
@@ -117,6 +121,7 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == SRS_PARAMS
         || record_type == TRANSLATION_GLOSSARY
         || record_type == EXAM_PLAN
+        || record_type == EXAM_SYLLABUS
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -145,6 +150,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
         "course_id || ':' || lang",
     ),
     (EXAM_PLAN, "exam_plans", "id"),
+    (EXAM_SYLLABUS, "exam_syllabi", "exam_plan_id"),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -480,6 +486,12 @@ pub async fn payload(
             };
             json!({"examID": id, "courseID": course_id, "name": name, "date": date, "createdAt": created_at})
         }
+        EXAM_SYLLABUS => {
+            let Some(payload) = crate::commands::exam_syllabi::synced_payload(tx, id).await? else {
+                return Ok(None);
+            };
+            payload
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<ConceptRow> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source,aliases FROM concepts WHERE course_id=? ORDER BY id",
@@ -651,7 +663,7 @@ pub async fn save(
         // 技能不挂在任何东西下面，随到随落。
         ASSISTANT_SKILL | ASSISTANT_MEMORY => true,
         // 考试日也随到随落：课程没同步过来时界面上只是先不显示。
-        EXAM_PLAN => true,
+        EXAM_PLAN | EXAM_SYLLABUS => true,
         // 参数也不挂在任何东西下面。
         SRS_PARAMS => true,
         ONLINE_STUDY => exists(tx, "courses", online_study_course(id)).await?,
@@ -863,6 +875,13 @@ pub async fn save(
             .bind(envelope.updated_at)
             .execute(&mut **tx)
             .await?;
+        }
+        EXAM_SYLLABUS => {
+            if !crate::commands::exam_syllabi::apply_synced(tx, id, payload, envelope.updated_at)
+                .await?
+            {
+                return Ok(ContentOutcome::Skipped);
+            }
         }
         SRS_PARAMS => {
             if !crate::commands::srs_params::apply_synced(tx, payload, envelope.updated_at).await? {
@@ -1213,6 +1232,12 @@ pub async fn delete(
         }
         EXAM_PLAN => {
             sqlx::query("DELETE FROM exam_plans WHERE id=?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+        EXAM_SYLLABUS => {
+            sqlx::query("DELETE FROM exam_syllabi WHERE exam_plan_id=?")
                 .bind(id)
                 .execute(&mut **tx)
                 .await?;

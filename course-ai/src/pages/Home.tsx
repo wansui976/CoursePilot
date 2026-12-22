@@ -414,6 +414,13 @@ export function Home() {
     });
   }
 
+  function openKnowledge(courseId: string) {
+    runAfterWorkspaceTransient(() => {
+      setKnowledgeReturn(null);
+      go({ view: "concepts", courseId, videoId: null });
+    });
+  }
+
   const performReturnToKnowledge = useCallback(() => {
     if (!knowledgeReturn) return;
     usePlayer.getState().clearPendingSeek();
@@ -785,6 +792,7 @@ export function Home() {
     reviewJump,
     conceptJump,
     openConcept,
+    openKnowledge,
     closeConcepts: () => {
       go({ view: "library" });
       setKnowledgeReturn(null);

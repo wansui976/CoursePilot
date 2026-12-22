@@ -406,6 +406,43 @@ export function installMockIpc({ theme, safeArea }) {
     // 学习先后：学习率衰减要先懂梯度下降（它还有一道错题没赢回来），正则化要先懂偏差-方差。
     route: { ranked_at: now - 2 * DAY, edges: [["k2", "k1"], ["k4", "k3"]], order: ["k1", "k3", "k2", "k4"] },
   };
+  // 考纲对照：两章十条，掌握、学过、没学、讲到过、课里没讲都有。
+  const syllabusItems = [
+    ["优化方法", "理解梯度的概念，掌握梯度下降法的迭代公式", "understand", ["k1"]],
+    ["优化方法", "掌握学习率的选取与学习率衰减", "master", ["k2"]],
+    ["优化方法", "了解随机梯度下降与小批量梯度下降的区别", "know", ["k1"], "partial"],
+    ["优化方法", "会用牛顿法求无约束优化问题的极值点", "apply", []],
+    ["优化方法", "了解动量法的思想", "know", [], "mentioned"],
+    ["模型与泛化", "偏差与方差的权衡", "understand", ["k3"]],
+    ["模型与泛化", "掌握 L1、L2 正则化，会解释它们对权重的影响", "master", ["k4"]],
+    ["模型与泛化", "理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择", "understand", []],
+    ["模型与泛化", "了解早停法", "know", [], "mentioned"],
+  ].map(([section, text, level, concepts, extra], index) => ({ id: `s${index + 1}`, section, text, level, concepts, extra }));
+  const syllabusStage = () => localStorage.getItem("__shot-syllabus") ?? "mapped";
+  const syllabusView = () => {
+    const mapped = syllabusStage() === "mapped";
+    const names = new Map(knowledge.groups.flatMap((group) => group.concepts.map((concept) => [concept.id, concept.name])));
+    return {
+      exam_plan_id: "e1",
+      course_id: "c1",
+      source_text: syllabusItems.map((item) => item.text).join("\n"),
+      items: syllabusItems.map(({ id, section, text, level, concepts, extra }) => ({
+        id, section, text, level,
+        level_in_text: /^(理解|掌握|了解|会用)/.test(text),
+        topic: text.replace(/^(理解|掌握|了解|会用)/, "").replace(/，.*$/, ""),
+        state: !mapped ? "pending" : concepts.length ? "concepts" : extra === "mentioned" ? "mentioned" : "gap",
+        partial: extra === "partial",
+        concepts: mapped ? concepts.map((concept) => ({ id: concept, name: names.get(concept) })) : [],
+        hits: mapped && extra === "mentioned"
+          ? [{ video_id: "v3", video_title: "03 梯度下降的直觉.mp4", start_ms: 512_000 }, { video_id: "v7", video_title: "07 反向传播推导.mp4", start_ms: 1_284_000 }]
+          : [],
+      })),
+      mapped_at: mapped ? now - DAY : null,
+      to_map: mapped ? 0 : syllabusItems.length,
+      concept_count: names.size,
+      running: false,
+    };
+  };
   const preview = [60_000, 6 * 3_600_000, 2 * DAY, 5 * DAY];
   const dueCards = [
     { id: "d1", video_id: "v3", course_id: "c1", front: "学习率过大时，梯度下降会出现什么现象？", back: "参数会在谷底两侧来回**震荡**，甚至发散，损失不降反升。", source_ms: 30_000, question_type: null, options: null, correct_options: null, preview_ms: preview },
@@ -716,7 +753,8 @@ export function installMockIpc({ theme, safeArea }) {
         variants_right: 3,
       },
       { concept_id: "k2", cards: 2, reviewed: 2, retention: 0.62, last_reviewed: now - 9 * 86_400_000, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0 },
-      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0 },
+      // 考纲对照的场景里这个已经讲清过，好有一条「掌握了」。
+      { concept_id: "k3", cards: 1, reviewed: 0, retention: null, last_reviewed: null, open_mistakes: 0, feynman: localStorage.getItem("__shot-syllabus") ? { covered: 4, total: 4, wrong: 0, clear: true, asked: 0, at: now - 3 * 86_400_000 } : null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0 },
     ],
     // 错题变式：只有场景 mistake-variant 打开时才有；window.__variantMakingMs 是「现出一道」要等多久。
     cmd_prepare_variant: async ({ cardId }) => {
@@ -1478,6 +1516,31 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_save_exam_plan: ({ id, courseId, name, date }) => ({ id: id ?? "e2", courseId, name, date }),
     cmd_delete_exam_plan: () => null,
+    // 考纲对照：默认期中考试已经对照好；localStorage 里 `__shot-syllabus` = none 时没导入，new 时导入了还没对照。
+    cmd_syllabus_briefs: () => (syllabusStage() === "none" ? [] : [{ exam_plan_id: "e1", items: syllabusItems.length }]),
+    cmd_syllabus: ({ examPlanId }) => (examPlanId === "e1" && syllabusStage() !== "none" ? syllabusView() : null),
+    cmd_preview_syllabus: ({ text }) => ({
+      items: text.trim() ? syllabusItems.map(({ id, section, text: line, level }) => ({ id, section, text: line, level })) : [],
+      skipped: text.trim() ? 3 : 0,
+      truncated: false,
+    }),
+    cmd_save_syllabus: () => {
+      localStorage.setItem("__shot-syllabus", "new");
+      return null;
+    },
+    cmd_delete_syllabus: () => {
+      localStorage.setItem("__shot-syllabus", "none");
+      return null;
+    },
+    cmd_map_syllabus: async ({ examPlanId }) => {
+      for (const done of [0, 5]) {
+        setTimeout(() => window.__emit(`syllabus-map:${examPlanId}`, { done, total: syllabusItems.length }), 50 + done * 100);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      localStorage.setItem("__shot-syllabus", "mapped");
+      return null;
+    },
+    cmd_cancel_map_syllabus: () => null,
     // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
     cmd_mcp_status: () => mcpStatus(),
     cmd_mcp_set_enabled: ({ enabled }) => {

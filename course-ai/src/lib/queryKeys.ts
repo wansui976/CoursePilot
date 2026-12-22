@@ -14,6 +14,11 @@ export const qk = {
   courseCovers: () => ["course-covers"] as const,
   /** 考试日（考试倒数、课桌小黑板）。 */
   examPlans: () => ["exam-plans"] as const,
+  syllabus: {
+    briefs: () => ["syllabus-briefs"] as const,
+    one: (examPlanId: string) => ["syllabus", examPlanId] as const,
+    preview: (text: string) => ["syllabus-preview", text] as const,
+  },
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
   assistantMemories: () => ["assistant-memories"] as const,
