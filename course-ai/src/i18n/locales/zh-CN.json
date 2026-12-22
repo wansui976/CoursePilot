@@ -3363,6 +3363,8 @@
     "checkNowLabel": "立即检查 {{title}}",
     "unsubscribe": "取消订阅",
     "unsubscribeLabel": "取消订阅 {{title}}",
+    "unsubscribeConfirm": "取消订阅「{{title}}」？已经导入的视频会留着，但以后的新视频不再自动导入。",
+    "unsubscribeConfirmTitle": "取消订阅",
     "subscribeOption": "订阅这个合集：以后有新视频自动导入并处理"
   },
   "noteHistory": {
