@@ -7,4 +7,8 @@ export type MistakeCard = { card_id: string, video_id: string | null, course_id:
 /**
  * 最近连续答对（评分 ≥3）的次数；到 MISTAKE_STREAK_TO_CLEAR 就离开错题本。
  */
-streak: number, };
+streak: number, 
+/**
+ * 连对够了，只差做对一道变式题。
+ */
+needs_variant: boolean, };

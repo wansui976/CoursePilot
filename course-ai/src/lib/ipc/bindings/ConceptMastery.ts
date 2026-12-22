@@ -30,4 +30,8 @@ guessed_right: number,
 /**
  * 练习里标了「有把握」却没答对的题（按题去重）。
  */
-sure_wrong: number, };
+sure_wrong: number, 
+/**
+ * 错题的变式做过几道、做对几道。
+ */
+variants: number, variants_right: number, };

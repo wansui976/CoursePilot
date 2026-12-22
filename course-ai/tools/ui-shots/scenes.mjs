@@ -2390,6 +2390,40 @@ export const scenes = [
     },
   },
   {
+    // 错题变式：连对三次的错题接着做一道同类题——正在出题、出好、做对盖「赢回来了」、没做对留下。
+    name: "mistake-variant",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await page.reload({ waitUntil: "networkidle" });
+        await page.evaluate(() => {
+          window.__variantMakingMs = 4000;
+        });
+        await nav(page, "学习面板", "学习");
+        await page.getByRole("button", { name: "开始复习" }).first().click();
+        await page.getByRole("button", { name: /显示答案/ }).first().click();
+        await page.waitForTimeout(600);
+        await page.locator(".ca-grade[data-grade='3']").click();
+      };
+      await open();
+      await page.getByText("正在出一道变式题").waitFor();
+      await page.waitForTimeout(300);
+      await shot("making");
+      await page.getByText("换了数字，同一个道理").waitFor();
+      await page.waitForTimeout(400);
+      await shot();
+      await page.getByRole("button", { name: /来回跳/ }).click();
+      await page.locator(".ca-grade-stamp").waitFor();
+      await page.waitForTimeout(500);
+      await shot("won");
+      await open();
+      await page.getByRole("button", { name: /停在/ }).click();
+      await page.getByText("变式没做对，这道错题再留一阵。").waitFor();
+      await page.waitForTimeout(500);
+      await shot("kept");
+    },
+  },
+  {
     // 卡片盒样式：底下一只按到期分五格的索引卡盒；评完分卡片飞进对应的格子。
     name: "review-box",
     devices: ALL,

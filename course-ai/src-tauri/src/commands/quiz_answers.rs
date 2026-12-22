@@ -22,7 +22,7 @@ pub const QUIZ_EVENT_KIND: &str = "quiz";
 /// 答题前能标的三档把握，按这个顺序展示。
 pub const CONFIDENCES: [&str; 3] = ["sure", "unsure", "guess"];
 
-const OUTCOMES: [&str; 3] = ["correct", "partial", "wrong"];
+pub(crate) const OUTCOMES: [&str; 3] = ["correct", "partial", "wrong"];
 
 /// 同一道题十分钟内已经记过一次「重来」（重做这一套）就不再记：错题本里已经有它，
 /// 再记只会把遗忘次数刷高。
@@ -57,11 +57,28 @@ pub struct CalibrationRow {
     pub partial: i64,
 }
 
-/// 一个知识点下猜对的题、有把握却没答对的题（按题去重）。
+/// 一个知识点下猜对的题、有把握却没答对的题（按题去重），和错题变式做过几道、做对几道。
 #[derive(Debug, Default, PartialEq)]
 pub struct QuizEvidence {
     pub guessed_right: i64,
     pub sure_wrong: i64,
+    pub variants: i64,
+    pub variants_right: i64,
+}
+
+/// 作答内容最多记这么多字：给错题变式看「当时想错在哪」用，够认出选了什么、填了什么。
+const MAX_ANSWER_CHARS: usize = 200;
+
+/// 记进学习事件的作答内容：去掉首尾空白、截短，空的不记。
+pub(crate) fn clip_answer(answer: Option<&str>) -> Option<String> {
+    answer
+        .map(|text| {
+            text.trim()
+                .chars()
+                .take(MAX_ANSWER_CHARS)
+                .collect::<String>()
+        })
+        .filter(|text| !text.is_empty())
 }
 
 fn same_stem(a: &str, b: &str) -> bool {
@@ -76,6 +93,7 @@ pub async fn record_quiz_answer(
     stem: &str,
     outcome: &str,
     confidence: Option<&str>,
+    answer: Option<&str>,
     now: i64,
 ) -> AppResult<QuizAnswerRecorded> {
     if !OUTCOMES.contains(&outcome) {
@@ -144,6 +162,7 @@ pub async fn record_quiz_answer(
         "outcome": outcome,
         "confidence": confidence,
         "refMs": ref_ms,
+        "answer": clip_answer(answer),
     });
     sqlx::query(
         "INSERT INTO study_events(kind,course_id,video_id,ts,duration_ms,meta_json,event_id)
@@ -215,6 +234,7 @@ pub(crate) async fn quiz_evidence_by_concept(
     let by_video = course_occurrences_by_video(db, course_id).await?;
     let mut guessed: HashMap<String, HashSet<String>> = HashMap::new();
     let mut sure_wrong: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut out: HashMap<String, QuizEvidence> = HashMap::new();
     for (video_id, meta) in quiz_events(db, Some(course_id)).await? {
         let ref_ms = meta.get("refMs").and_then(Value::as_i64);
         let Some(concept_id) = concept_for_card(ref_ms, occ_for(&by_video, video_id.as_deref()))
@@ -227,6 +247,11 @@ pub(crate) async fn quiz_evidence_by_concept(
             .unwrap_or_default()
             .to_string();
         let outcome = meta.get("outcome").and_then(Value::as_str);
+        if meta.get("variantOf").and_then(Value::as_str).is_some() {
+            let row = out.entry(concept_id.clone()).or_default();
+            row.variants += 1;
+            row.variants_right += i64::from(outcome == Some("correct"));
+        }
         match meta.get("confidence").and_then(Value::as_str) {
             Some("guess") if outcome == Some("correct") => {
                 guessed.entry(concept_id).or_default().insert(card);
@@ -237,7 +262,6 @@ pub(crate) async fn quiz_evidence_by_concept(
             _ => {}
         }
     }
-    let mut out: HashMap<String, QuizEvidence> = HashMap::new();
     for (concept_id, cards) in guessed {
         out.entry(concept_id).or_default().guessed_right = cards.len() as i64;
     }
@@ -254,6 +278,7 @@ pub async fn cmd_record_quiz_answer(
     stem: String,
     outcome: String,
     confidence: Option<String>,
+    answer: Option<String>,
 ) -> AppResult<QuizAnswerRecorded> {
     record_quiz_answer(
         &state.db,
@@ -261,6 +286,7 @@ pub async fn cmd_record_quiz_answer(
         &stem,
         &outcome,
         confidence.as_deref(),
+        answer.as_deref(),
         chrono::Utc::now().timestamp_millis(),
     )
     .await
@@ -323,14 +349,15 @@ mod tests {
         let (course_id, vid) = seed(&db).await;
         let now = chrono::Utc::now().timestamp_millis();
 
-        let sure = record_quiz_answer(&db, &vid, "Q2", "correct", Some("sure"), now)
+        let sure = record_quiz_answer(&db, &vid, "Q2", "correct", Some("sure"), None, now)
             .await
             .unwrap();
         assert!(!sure.mistake);
         // 题干里多出的空白不影响认题。
-        let guessed = record_quiz_answer(&db, &vid, "Q1  题干", "correct", Some("guess"), now)
-            .await
-            .unwrap();
+        let guessed =
+            record_quiz_answer(&db, &vid, "Q1  题干", "correct", Some("guess"), None, now)
+                .await
+                .unwrap();
         assert!(guessed.mistake);
 
         let mistakes = mistake_cards(&db, Some(&course_id)).await.unwrap();
@@ -345,7 +372,7 @@ mod tests {
         assert_eq!(cards, 1);
 
         // 重做这一套又错了：十分钟内不再多记一次遗忘。
-        record_quiz_answer(&db, &vid, "Q1 题干", "wrong", None, now + 60_000)
+        record_quiz_answer(&db, &vid, "Q1 题干", "wrong", None, None, now + 60_000)
             .await
             .unwrap();
         let mistakes = mistake_cards(&db, Some(&course_id)).await.unwrap();
@@ -364,7 +391,7 @@ mod tests {
             ("Q1 题干", "correct", Some("guess")),
             ("Q2", "wrong", None),
         ] {
-            record_quiz_answer(&db, &vid, stem, outcome, confidence, now)
+            record_quiz_answer(&db, &vid, stem, outcome, confidence, None, now)
                 .await
                 .unwrap();
         }
@@ -396,11 +423,13 @@ mod tests {
             quiz_calibration(&db, Some("other-course")).await.unwrap()[0].answered,
             0
         );
-        assert!(record_quiz_answer(&db, &vid, "Q2", "maybe", None, now)
-            .await
-            .is_err());
         assert!(
-            record_quiz_answer(&db, &vid, "Q2", "wrong", Some("lucky"), now)
+            record_quiz_answer(&db, &vid, "Q2", "maybe", None, None, now)
+                .await
+                .is_err()
+        );
+        assert!(
+            record_quiz_answer(&db, &vid, "Q2", "wrong", Some("lucky"), None, now)
                 .await
                 .is_err()
         );
@@ -423,13 +452,21 @@ mod tests {
         .await
         .unwrap();
         let now = chrono::Utc::now().timestamp_millis();
-        record_quiz_answer(&db, &vid, "Q1 题干", "correct", Some("guess"), now)
+        record_quiz_answer(&db, &vid, "Q1 题干", "correct", Some("guess"), None, now)
             .await
             .unwrap();
-        record_quiz_answer(&db, &vid, "Q1 题干", "correct", Some("guess"), now + 1)
-            .await
-            .unwrap();
-        record_quiz_answer(&db, &vid, "Q2", "wrong", Some("sure"), now + 2)
+        record_quiz_answer(
+            &db,
+            &vid,
+            "Q1 题干",
+            "correct",
+            Some("guess"),
+            None,
+            now + 1,
+        )
+        .await
+        .unwrap();
+        record_quiz_answer(&db, &vid, "Q2", "wrong", Some("sure"), None, now + 2)
             .await
             .unwrap();
 
@@ -438,7 +475,8 @@ mod tests {
             evidence.get("k1"),
             Some(&QuizEvidence {
                 guessed_right: 1,
-                sure_wrong: 1
+                sure_wrong: 1,
+                ..Default::default()
             })
         );
         let mastery = concept_mastery(&db, &course_id, now + 3).await.unwrap();

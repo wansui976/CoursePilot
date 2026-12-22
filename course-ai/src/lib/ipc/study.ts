@@ -29,6 +29,8 @@ import type {
   CardMark,
   CardHistory,
   MistakeCard,
+  MistakeVariant,
+  VariantAnswered,
   ConceptMastery,
   QuizConfidence,
   QuizAnswerRecorded,
@@ -105,7 +107,7 @@ export const srs = {
   cardMarks: (videoId: string): Promise<CardMark[]> => invoke("cmd_card_marks", { videoId }),
   // 一张卡的复习记录（记忆曲线）。
   cardHistory: (cardId: string): Promise<CardHistory> => invoke("cmd_card_history", { cardId }),
-  // 错题本：答错过、还没连对三次的卡；不传课程就是全部。
+  // 错题本：答错过、还没连对三次（或者连对了、还差一道变式）的卡；不传课程就是全部。
   mistakes: (courseId: string | null): Promise<MistakeCard[]> =>
     invoke("cmd_mistake_cards", { courseId }),
   // 复习错题本里的一张卡（可提前复习，走同一套 FSRS）。
@@ -120,8 +122,21 @@ export const srs = {
     stem: string,
     outcome: "correct" | "partial" | "wrong",
     confidence: QuizConfidence | null,
+    answer: string | null,
   ): Promise<QuizAnswerRecorded> =>
-    invoke("cmd_record_quiz_answer", { videoId, stem, outcome, confidence }),
+    invoke("cmd_record_quiz_answer", { videoId, stem, outcome, confidence, answer }),
+  // 错题变式：连对了两次的错题再对一次之后要接着做的同类题。不需要、出不了都是 null；
+  // 现出一道要等模型十秒上下。
+  prepareVariant: (cardId: string): Promise<MistakeVariant | null> =>
+    invoke("cmd_prepare_variant", { cardId }),
+  // 记下变式做得怎么样；won 是原题离开了错题本。
+  answerVariant: (
+    variantId: string,
+    outcome: "correct" | "partial" | "wrong",
+    confidence: QuizConfidence | null,
+    answer: string | null,
+  ): Promise<VariantAnswered> =>
+    invoke("cmd_answer_variant", { variantId, outcome, confidence, answer }),
   // 每档把握下答对了几成；不传课程就是全部。
   quizCalibration: (courseId: string | null): Promise<CalibrationRow[]> =>
     invoke("cmd_quiz_calibration", { courseId }),

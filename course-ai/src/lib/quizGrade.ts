@@ -36,6 +36,32 @@ export function answerText(answer: QuizQuestion["answer"], t: (key: string) => s
   return answer;
 }
 
+const LETTERS = "ABCDEFGH";
+
+/** 选项前的字母：第 0 个是 A。 */
+export function optionLetter(index: number): string {
+  return LETTERS[index] ?? String(index + 1);
+}
+
+/** 用户答的是什么，写成一行字：选项带字母，填空逐空用「；」隔开。没答是空串。 */
+export function givenAnswer(
+  question: QuizQuestion,
+  given: { picked?: number[]; judged?: boolean; blanks?: string[]; text?: string; grade?: { read?: string | null } },
+  t: (key: string) => string,
+): string {
+  if (question.type === "judge") {
+    return given.judged === undefined ? "" : given.judged ? t("quiz.correct") : t("quiz.incorrect");
+  }
+  if (question.type === "fill") {
+    const blanks = (given.blanks ?? []).map((one) => one.trim());
+    return blanks.some(Boolean) ? blanks.map((one) => one || "—").join("；") : "";
+  }
+  if (question.type === "correct" || question.type === "short") {
+    return given.text?.trim() || given.grade?.read?.trim() || "";
+  }
+  return (given.picked ?? []).map((j) => `${optionLetter(j)}. ${question.options?.[j] ?? ""}`).join("；");
+}
+
 const stringList = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((one) => typeof one === "string") ? (value as string[]) : undefined;
 

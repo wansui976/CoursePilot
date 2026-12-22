@@ -40,6 +40,7 @@ pub mod paddle_ocr;
 pub mod playable;
 pub mod pptx;
 pub mod quiz;
+pub mod quiz_variant;
 pub mod rag;
 pub mod request_pacing;
 pub mod rerank;

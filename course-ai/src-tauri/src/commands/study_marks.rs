@@ -1,11 +1,12 @@
 //! 学习痕迹：只读查询，给界面上的三处用——
 //! - 视频进度条上的标记（这一讲里哪些时刻做成了复习卡、哪些答错过）；
 //! - 记忆曲线（一张卡的复习记录，按同一套 FSRS 递推重放出每次复习后的稳定度）；
-//! - 错题本（答错过、还没连对三次的卡）。
+//! - 错题本（答错过、还没连对三次的卡；连对够了、变式还没做对的再留一阵，见 `mistake_variants`）。
 //!
 //! 全部从 cards / card_schedule / study_events 现算，不新增表、不改写任何数据。
 
 use crate::commands::courses::AppState;
+use crate::commands::mistake_variants::{holds, last_variants};
 use crate::commands::srs::{
     concept_for_card, course_occurrences_by_video, load_model, occ_for, step_review, ScheduleState,
     DAY_MS,
@@ -65,6 +66,8 @@ pub struct MistakeCard {
     pub lapses: i64,
     /// 最近连续答对（评分 ≥3）的次数；到 MISTAKE_STREAK_TO_CLEAR 就离开错题本。
     pub streak: i64,
+    /// 连对够了，只差做对一道变式题。
+    pub needs_variant: bool,
 }
 
 /// 一张卡的复习评分（按时间升序）。
@@ -177,6 +180,31 @@ pub async fn card_history(db: &Db, card_id: &str) -> AppResult<CardHistory> {
     })
 }
 
+/// 这张卡在错题本里时连对了几次；不在（没答错过、或已经赢回来了）是 None。
+/// 连对够了、变式还没做对的也算在。
+pub(crate) async fn open_mistake_streak(db: &Db, card_id: &str) -> AppResult<Option<i64>> {
+    let lapses: Option<i64> =
+        sqlx::query_scalar("SELECT lapses FROM card_schedule WHERE card_id = ?")
+            .bind(card_id)
+            .fetch_optional(&db.pool)
+            .await?;
+    if lapses.unwrap_or(0) == 0 {
+        return Ok(None);
+    }
+    let ids = [card_id.to_string()];
+    let ratings = ratings_by_card(db, &ids)
+        .await?
+        .remove(card_id)
+        .unwrap_or_default();
+    let streak = trailing_streak(&ratings);
+    if streak >= MISTAKE_STREAK_TO_CLEAR
+        && !holds(last_variants(db, &ids).await?.get(card_id), &ratings)
+    {
+        return Ok(None);
+    }
+    Ok(Some(streak))
+}
+
 /// 答错过、还没连对三次的卡；course_id 为空时跨所有课程。最近答错的在前。
 pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<MistakeCard>> {
     let rows: Vec<(
@@ -208,15 +236,27 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
     .await?;
     let ids: Vec<String> = rows.iter().map(|row| row.0.clone()).collect();
     let ratings = ratings_by_card(db, &ids).await?;
+    // 连对够了的才要看变式。
+    let done: Vec<String> = ids
+        .into_iter()
+        .filter(|id| {
+            ratings
+                .get(id)
+                .is_some_and(|r| trailing_streak(r) >= MISTAKE_STREAK_TO_CLEAR)
+        })
+        .collect();
+    let variants = last_variants(db, &done).await?;
     Ok(rows
         .into_iter()
         .filter_map(
             |(card_id, video_id, course_id, front, back, source_ms, lapses, _)| {
-                let streak = ratings
-                    .get(&card_id)
-                    .map(|r| trailing_streak(r))
-                    .unwrap_or(0);
-                (streak < MISTAKE_STREAK_TO_CLEAR).then_some(MistakeCard {
+                let ratings = ratings.get(&card_id).map(Vec::as_slice).unwrap_or(&[]);
+                let streak = trailing_streak(ratings);
+                let needs_variant = streak >= MISTAKE_STREAK_TO_CLEAR;
+                if needs_variant && !holds(variants.get(&card_id), ratings) {
+                    return None;
+                }
+                Some(MistakeCard {
                     card_id,
                     video_id,
                     course_id,
@@ -225,6 +265,7 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
                     source_ms,
                     lapses,
                     streak,
+                    needs_variant,
                 })
             },
         )
@@ -252,6 +293,9 @@ pub struct ConceptMastery {
     pub guessed_right: i64,
     /// 练习里标了「有把握」却没答对的题（按题去重）。
     pub sure_wrong: i64,
+    /// 错题的变式做过几道、做对几道。
+    pub variants: i64,
+    pub variants_right: i64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -336,6 +380,8 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
                 feynman: feynman.remove(&concept_id),
                 guessed_right: quiz.guessed_right,
                 sure_wrong: quiz.sure_wrong,
+                variants: quiz.variants,
+                variants_right: quiz.variants_right,
                 concept_id,
                 cards: tally.cards,
                 reviewed: tally.reviewed,
@@ -399,19 +445,8 @@ pub async fn cmd_review_mistake(
 }
 
 pub async fn review_mistake(db: &Db, card_id: &str, rating: i64, now: i64) -> AppResult<()> {
-    let lapses: Option<i64> =
-        sqlx::query_scalar("SELECT lapses FROM card_schedule WHERE card_id = ?")
-            .bind(card_id)
-            .fetch_optional(&db.pool)
-            .await?;
-    // 错题本的规矩：答错过、而且还没连对够 MISTAKE_STREAK_TO_CLEAR 次。连对够了的已经离开错题本，
-    // 不能再从这里提前复习（以前只看答错过没有）。
-    let streak = ratings_by_card(db, &[card_id.to_string()])
-        .await?
-        .get(card_id)
-        .map(|ratings| trailing_streak(ratings))
-        .unwrap_or(0);
-    if lapses.unwrap_or(0) == 0 || streak >= MISTAKE_STREAK_TO_CLEAR {
+    // 已经离开错题本的不能再从这里提前复习（以前只看答错过没有）。
+    if open_mistake_streak(db, card_id).await?.is_none() {
         return Err(AppError::NotFound(format!("mistake card {card_id}")));
     }
     crate::commands::srs::review_card(db, card_id, rating, now).await

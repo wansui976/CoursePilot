@@ -426,7 +426,22 @@
     "hard": "困难",
     "good": "良好",
     "easy": "容易",
-    "nextReviewIn": "{{label}}，下次复习在 {{interval}}后"
+    "nextReviewIn": "{{label}}，下次复习在 {{interval}}后",
+    "variant": {
+      "label": "变式题",
+      "making": "正在出一道变式题",
+      "changed": {
+        "number": "换了数字，同一个道理",
+        "context": "换了个情境",
+        "reverse": "反过来问",
+        "wording": "换了问法"
+      },
+      "later": "下次再做",
+      "won": "赢回来了",
+      "kept": "变式没做对，这道错题再留一阵。",
+      "keptGuess": "这道是猜对的，错题再留一阵。",
+      "next": "继续"
+    }
   },
   "dailyGoal": {
     "editGoal": "编辑目标",
@@ -705,6 +720,8 @@
       "lastReviewed": "上次复习 {{when}}",
       "mistakes": "错题",
       "openMistakes": "{{count}} 道还没赢回来",
+      "variants": "变式题",
+      "variantsRight": "做对 {{right}} / {{total}} 道",
       "quiz": "练习",
       "guessedRight": "猜对 {{count}} 题",
       "sureWrong": "有把握却答错 {{count}} 题"
@@ -1399,7 +1416,9 @@
       "alreadyOptimal": "现在这组参数已经够准，没有换",
       "notEnough_one": "复习记录还不够，再复习约 {{count}} 次再来",
       "notEnough_other": "复习记录还不够，再复习约 {{count}} 次再来",
-      "failed": "没能训练：{{error}}"
+      "failed": "没能训练：{{error}}",
+      "variant": "赢回错题要再做对一道变式题",
+      "variantHint": "错题连对三次后，再做对一道换了数字、情境或问法的同类题，才离开错题本。复习到时用「出题」那一档的模型现出，会用一点额度；没配模型就还是连对三次。"
     },
     "studyReminder": {
       "title": "学习提醒",
@@ -3743,6 +3762,7 @@
       "correction": "字幕纠错",
       "resegment": "按意思断句",
       "quiz_grade": "批改答案",
+      "quiz_variant": "错题变式",
       "note_snippet": "笔记片段",
       "translate": "翻译字幕",
       "feynman": "费曼复述",
@@ -3842,6 +3862,7 @@
     "missed": "答错 {{count}} 次",
     "streakLabel": "连对",
     "streak": "已连对 {{count}} 次，共需 {{total}} 次",
+    "needsVariant": "还差一道变式题",
     "review": "只复习错题",
     "flip": "翻到下一张（{{index}} / {{total}}）",
     "allWon": "错题都赢回来了",

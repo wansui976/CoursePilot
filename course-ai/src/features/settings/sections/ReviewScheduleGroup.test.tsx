@@ -4,14 +4,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SrsParamsInfo } from "@/lib/ipc";
 
-const { srsApi } = vi.hoisted(() => ({
+const { srsApi, settingsApi } = vi.hoisted(() => ({
+  settingsApi: { get: vi.fn(), set: vi.fn() },
   srsApi: {
     paramsInfo: vi.fn<() => Promise<SrsParamsInfo>>(),
     optimize: vi.fn(),
     resetParams: vi.fn(),
   },
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: { srs: srsApi } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { srs: srsApi, settings: settingsApi } }));
 
 import { ReviewScheduleGroup } from "./ReviewScheduleGroup";
 
@@ -29,6 +30,8 @@ const untrained: SrsParamsInfo = {
 describe("ReviewScheduleGroup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    settingsApi.get.mockResolvedValue(null);
+    settingsApi.set.mockResolvedValue(undefined);
   });
 
   it("记录不够时说还差多少次，训练按钮点不了", async () => {
@@ -81,5 +84,19 @@ describe("ReviewScheduleGroup", () => {
     render(<ReviewScheduleGroup />);
     fireEvent.click(await screen.findByRole("button", { name: "按我的记录训练" }));
     expect(await screen.findByText("现在这组参数已经够准，没有换")).toBeInTheDocument();
+  });
+
+  it("错题变式默认开，关掉就存成 false，存不上拨回来", async () => {
+    srsApi.paramsInfo.mockResolvedValue(untrained);
+    render(<ReviewScheduleGroup />);
+    const flag = await screen.findByRole("switch", { name: "赢回错题要再做对一道变式题" });
+    expect(flag).toBeChecked();
+    fireEvent.click(flag);
+    await waitFor(() => expect(settingsApi.set).toHaveBeenCalledWith("mistake_variant", "false"));
+    expect(flag).not.toBeChecked();
+    settingsApi.set.mockRejectedValueOnce(new Error("磁盘满了"));
+    fireEvent.click(flag);
+    expect(await screen.findByText(/磁盘满了/)).toBeInTheDocument();
+    expect(flag).not.toBeChecked();
   });
 });

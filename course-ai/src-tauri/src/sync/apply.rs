@@ -1291,8 +1291,8 @@ async fn save_card(
     }
     let created_at = payload_i64(payload, "createdAt").unwrap_or(envelope.updated_at);
     sqlx::query(
-        "INSERT INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)
-         VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at,question_json)
+         VALUES (?,?,?,?,?,?,?,?,?)",
     )
     .bind(&envelope.record_id)
     .bind(&video_id)
@@ -1302,6 +1302,7 @@ async fn save_card(
     .bind(payload_str(payload, "back").unwrap_or_default())
     .bind(payload_i64(payload, "sourceMs"))
     .bind(created_at)
+    .bind(payload_str(payload, "questionJson"))
     .execute(&mut **tx)
     .await?;
     // 种子排期与本地建卡一致；随后立即按已有事件重折——
@@ -3110,6 +3111,63 @@ mod tests {
         let on_b = read(db_b.pool.clone(), card.clone()).await;
         let on_a = read(db_a.pool.clone(), card.clone()).await;
         assert_eq!(on_a, on_b);
+    }
+
+    /// 变式没做对：另一台设备收到这张卡（题目跟着来，选项能点）和作答记录，原题也同样留着。
+    #[tokio::test]
+    async fn missed_variants_travel_with_their_question_and_hold_the_original() {
+        let (db_b, dir_b, _) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let (_course, video) = seed_video(&db_b, dir_b.path()).await;
+        let card = add_manual_card(&db_b, &video, "quiz", "原题", "甲", None)
+            .await
+            .unwrap();
+        for (rating, ts) in [
+            (1, 1_000_000),
+            (3, 2_000_000),
+            (3, 3_000_000),
+            (3, 4_000_000),
+        ] {
+            review_card(&db_b, &card, rating, ts).await.unwrap();
+        }
+        let question = r#"{"type":"single","stem":"变式","options":["甲","乙"],"answer":"乙"}"#;
+        sqlx::query(
+            "INSERT INTO mistake_variants(id,card_id,question_json,changed,created_at)
+             VALUES ('m1',?,?,'context',3500000)",
+        )
+        .bind(&card)
+        .bind(question)
+        .execute(&db_b.pool)
+        .await
+        .unwrap();
+        crate::commands::mistake_variants::answer_variant(
+            &db_b,
+            "m1",
+            "wrong",
+            None,
+            Some("甲"),
+            5_000_000,
+        )
+        .await
+        .unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+
+        let book = |db: Db| async move {
+            let mut cards = crate::commands::study_marks::mistake_cards(&db, None)
+                .await
+                .unwrap();
+            cards.sort_by(|a, b| a.card_id.cmp(&b.card_id));
+            cards
+        };
+        let on_a = book(db_a.clone()).await;
+        assert_eq!(on_a.len(), 2);
+        assert_eq!(on_a, book(db_b.clone()).await);
+        let kept: Option<String> =
+            sqlx::query_scalar("SELECT question_json FROM cards WHERE kind='variant'")
+                .fetch_one(&db_a.pool)
+                .await
+                .unwrap();
+        assert_eq!(kept.as_deref(), Some(question));
     }
 
     /// 迟到的中间事件要改写其后每一步：合流结果 == 按真实时间交错重放的结果。
