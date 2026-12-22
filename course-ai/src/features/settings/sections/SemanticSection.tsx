@@ -472,7 +472,7 @@ export function SemanticSection() {
                 aria-valuenow={status.indexed}
                 className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-card-hover)]"
               >
-                <div className="ca-fill-grad h-full rounded-full" style={{ width: `${indexPercent}%` }} />
+                <div className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${indexPercent}%` }} />
               </div>
             </div>
           )}

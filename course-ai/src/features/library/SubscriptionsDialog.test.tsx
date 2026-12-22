@@ -11,6 +11,8 @@ const { mockIpc } = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
 
 const sub = {
   id: "s1",
@@ -40,6 +42,7 @@ describe("SubscriptionsDialog", () => {
     mockIpc.subscriptions.list.mockReset().mockResolvedValue([sub]);
     mockIpc.subscriptions.check.mockReset();
     mockIpc.subscriptions.remove.mockReset().mockResolvedValue(undefined);
+    confirmMock.mockReset().mockResolvedValue(true);
   });
 
   it("lists subscriptions with their last error", async () => {
@@ -57,10 +60,19 @@ describe("SubscriptionsDialog", () => {
     expect(mockIpc.subscriptions.check).toHaveBeenCalledWith("s1");
   });
 
-  it("unsubscribes", async () => {
+  it("unsubscribes after confirming", async () => {
     renderDialog();
     fireEvent.click(await screen.findByRole("button", { name: "取消订阅 资料分析合集" }));
     await waitFor(() => expect(mockIpc.subscriptions.remove).toHaveBeenCalledWith("s1"));
+    expect(confirmMock).toHaveBeenCalledWith(expect.stringContaining("资料分析合集"), expect.anything());
+  });
+
+  it("keeps the subscription when the confirmation is declined", async () => {
+    confirmMock.mockResolvedValue(false);
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "取消订阅 资料分析合集" }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalled());
+    expect(mockIpc.subscriptions.remove).not.toHaveBeenCalled();
   });
 
   it("explains how to subscribe when there are none", async () => {
