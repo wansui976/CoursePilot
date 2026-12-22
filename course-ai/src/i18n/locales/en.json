@@ -2003,7 +2003,7 @@
     },
     "memory": {
       "title": "Assistant memory",
-      "hint": "Things the assistant remembers about you across conversations: your goals, exam dates, weak spots, how you like things explained. When something seems worth keeping, the assistant offers a \"Remember\" card and it's saved only if you confirm; you can also add, edit and delete entries here. They're sent with every question to tailor answers. A memory can also apply to just one course (say, that course's exam scope or how it writes terms) and is only sent when you ask about that course. Memories sync to your other devices.",
+      "hint": "Things the assistant remembers about you across conversations: your goals, exam dates, weak spots, how you like things explained. When something seems worth keeping, the assistant offers a \"Remember\" card and it's saved only if you confirm; you can also add, edit and delete entries here. They're sent with every question to tailor answers. A memory can also apply to just one course (say, that course's exam scope or how it writes terms) and is only sent when you ask about that course. Things that pass, like an exam date or this week's plan, can carry a last day: after it they are no longer sent, but stay here so you can renew them. Memories sync to your other devices.",
       "enable": "Use these when answering",
       "empty": "Nothing remembered yet. Try telling the assistant \"Remember that I'm preparing for the December math exam\".",
       "new": "Add a memory",
@@ -2014,6 +2014,11 @@
       "scopeAll": "All courses",
       "scopeCourse": "Only in “{{name}}”",
       "scopeMissing": "Only in a course not on this device",
+      "until": "Keep until",
+      "untilEmpty": "Leave empty to keep it for good",
+      "untilClear": "Keep for good",
+      "untilDay": "until {{day}}",
+      "expired": "expired {{day}}, no longer sent",
       "placeholder": "e.g. Preparing for the December math exam; weak in linear algebra; likes examples before definitions",
       "save": "Save",
       "cancel": "Cancel",
@@ -2117,6 +2122,38 @@
       "history_digest": "Summary of earlier conversation",
       "earlier": "sent earlier",
       "manage": "Manage"
+    },
+    "retell": {
+      "label": "Explain it differently",
+      "inputLabel": "How should it be explained",
+      "placeholder": "How? e.g. fewer formulas, plain words first",
+      "presets": "Common requests",
+      "preset": {
+        "direct": "Start with the conclusion",
+        "why": "Say why at every step",
+        "example": "Give a concrete example",
+        "short": "Shorter, key points only"
+      },
+      "join": ", ",
+      "keepLabel": "How long this applies",
+      "keep": {
+        "once": "Just this once",
+        "course": "Always in this course",
+        "all": "Always"
+      },
+      "keepHint": {
+        "once": "Only affects this explanation",
+        "course": "Saved to assistant memory, sent only when you ask about this course",
+        "all": "Saved to assistant memory, sent with every question"
+      },
+      "submit": "Explain again",
+      "question": "Explain it again, differently: {{text}}"
+    },
+    "resume": {
+      "video": "Pick up what you asked in this lecture",
+      "course": "Pick up what you asked in this course",
+      "failed": "not answered",
+      "guided": "halfway through"
     },
     "usingTool": "Using {{tool}}…",
     "scrollToLatest": "Scroll to latest",
@@ -2411,7 +2448,8 @@
     "forgetConfirm": "Forget",
     "memoryPrevious": "Was: {{previous}}",
     "memoryContext": "About you · edit in Settings → AI assistant → Assistant memory",
-    "memoryCourse": "Only in “{{name}}” · edit in Settings → AI assistant → Assistant memory"
+    "memoryCourse": "Only in “{{name}}” · edit in Settings → AI assistant → Assistant memory",
+    "memoryUntil": "Kept until {{day}} · {{where}}"
   },
   "import": {
     "chooseStages": "Choose processing steps",

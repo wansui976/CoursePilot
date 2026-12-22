@@ -1449,12 +1449,13 @@ async fn remembering_only_proposes_and_respects_the_off_switch() {
             previous: None,
             course_id: None,
             course_name: None,
+            expires_on: None,
         }] => assert_eq!(content, "在准备 12 月的 考研数学"),
         other => panic!("应当只生成一条记住提案，实际 {other:?}"),
     }
 
     // 改已有的一条：按编号找到，卡上带着原来的说法；忘掉同理。
-    let old = save_memory(&db, None, "在准备考研", MemoryOrigin::Assistant, None)
+    let old = save_memory(&db, None, "在准备考研", MemoryOrigin::Assistant, None, None)
         .await
         .unwrap();
     let args = format!(
@@ -1546,6 +1547,7 @@ async fn remembering_for_one_course_needs_that_course_open() {
         "术语给英文原词",
         MemoryOrigin::User,
         Some(&course_id),
+        None,
     )
     .await
     .unwrap();
@@ -1575,6 +1577,7 @@ async fn remembering_for_one_course_needs_that_course_open() {
         "只考前五章",
         MemoryOrigin::User,
         Some(&course_id),
+        None,
     )
     .await
     .unwrap();
@@ -1604,6 +1607,79 @@ async fn remembering_for_one_course_needs_that_course_open() {
         }] => assert_eq!(replaces, &local.id),
         other => panic!("明说 all 时应当改成所有课程，实际 {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn remembering_until_a_day_keeps_renews_or_drops_the_limit() {
+    use crate::commands::assistant_memory::{save_memory, MemoryOrigin};
+    let (db, _c, _v, _d) = seed().await;
+    let tools = AssistantTools::new(&db, AssistantContext::default());
+    let day = |offset: i64| {
+        (chrono::Local::now().date_naive() + chrono::Duration::days(offset))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let until = |tools: &AssistantTools<'_>| match tools.take_actions().as_slice() {
+        [AssistantAction::ProposeRemember {
+            replaces,
+            previous,
+            expires_on,
+            ..
+        }] => (replaces.clone(), previous.clone(), expires_on.clone()),
+        other => panic!("应当只生成一条记住提案，实际 {other:?}"),
+    };
+
+    // 相对的日子换算不了：告诉模型今天几号，不出卡。
+    let out = tools
+        .run(&call(
+            "remember",
+            r#"{"content":"期末考线代","until":"下周三"}"#,
+        ))
+        .await;
+    assert!(out.content.contains(&day(0)), "{}", out.content);
+    assert!(tools.take_actions().is_empty());
+
+    let args = format!(r#"{{"content":"期末考线代","until":"{}"}}"#, day(5));
+    tools.run(&call("remember", &args)).await;
+    assert_eq!(until(&tools), (None, None, Some(day(5))));
+
+    let old = save_memory(
+        &db,
+        None,
+        "期末考线代",
+        MemoryOrigin::User,
+        None,
+        Some(&day(5)),
+    )
+    .await
+    .unwrap();
+    let out = tools.run(&call("remember", &args)).await;
+    assert!(out.content.contains("已经记着了"), "{}", out.content);
+    // 同一句话换了日子：改那条，卡上不写「原来：同一句话」。
+    let later = format!(r#"{{"content":"期末考线代","until":"{}"}}"#, day(9));
+    tools.run(&call("remember", &later)).await;
+    assert_eq!(until(&tools), (Some(old.id.clone()), None, Some(day(9))));
+
+    // 改说法没提日子就沿用，空串是去掉。
+    let reworded = format!(
+        r#"{{"content":"期末考线代前五章","replaces":"{}"}}"#,
+        old.handle()
+    );
+    tools.run(&call("remember", &reworded)).await;
+    assert_eq!(
+        until(&tools),
+        (
+            Some(old.id.clone()),
+            Some("期末考线代".into()),
+            Some(day(5))
+        )
+    );
+    let forever = format!(
+        r#"{{"content":"期末考线代","replaces":"{}","until":""}}"#,
+        old.handle()
+    );
+    tools.run(&call("remember", &forever)).await;
+    assert_eq!(until(&tools), (Some(old.id), None, None));
 }
 
 #[tokio::test]

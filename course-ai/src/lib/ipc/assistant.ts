@@ -52,6 +52,10 @@ export interface AssistantMemory {
   courseId: string | null;
   /** 那门课现在叫什么；课程还没同步过来或已删掉时为 null。 */
   courseName: string | null;
+  /** 记到哪一天为止（YYYY-MM-DD，含这一天）；null 是一直有效。 */
+  expiresOn: string | null;
+  /** 已经过了那天：不再带进提问，还留着能续。 */
+  expired: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -171,19 +175,21 @@ export const assistant = {
     list: (): Promise<AssistantMemoryList> => invoke("cmd_assistant_memories"),
     /**
      * id 不给是新记一条；同一门课（或同样是所有课程）里同一句话已经记过就返回那条。
-     * courseId 是作用域，改一条时也照它写：不给就是所有课程。
+     * courseId、expiresOn 是范围，改一条时也照它们写：不给就是所有课程、一直有效。
      */
     save: (memory: {
       id?: string | null;
       content: string;
       origin?: AssistantMemory["origin"];
       courseId?: string | null;
+      expiresOn?: string | null;
     }): Promise<AssistantMemory> =>
       invoke("cmd_save_assistant_memory", {
         id: memory.id ?? null,
         content: memory.content,
         origin: memory.origin ?? "user",
         courseId: memory.courseId ?? null,
+        expiresOn: memory.expiresOn ?? null,
       }),
     remove: (id: string): Promise<void> => invoke("cmd_delete_assistant_memory", { id }),
     setEnabled: (enabled: boolean): Promise<void> => invoke("cmd_set_assistant_memory_enabled", { enabled }),

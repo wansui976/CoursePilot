@@ -1802,6 +1802,8 @@ mod tests {
             origin: MemoryOrigin::User,
             course_id: course.map(Into::into),
             course_name: course.map(|_| "线性代数".into()),
+            expires_on: None,
+            expired: false,
             created_at: 0,
             updated_at: 0,
         };

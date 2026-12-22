@@ -9,21 +9,24 @@ import { ipc, type AssistantMemory } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
-import { formatRelativeTime } from "@/lib/time";
+import { formatDay, formatRelativeTime } from "@/lib/time";
+import { localDay } from "@/lib/studyStats";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 
 /** 与后端 commands/assistant_memory.rs 一致：一条是一句话。 */
 const CONTENT_MAX = 200;
 
-/** courseId 为 null 是所有课程。 */
-type Draft = { id: string | null; content: string; courseId: string | null };
+/** courseId 为 null 是所有课程，expiresOn 为空是一直有效。 */
+type Draft = { id: string | null; content: string; courseId: string | null; expiresOn: string };
 
 /**
- * 所有课程的排在前面，再按课程库里的顺序一门一门排；课程不在本机的排最后。同一组里按记下的先后。
+ * 所有课程的排在前面，再按课程库里的顺序一门一门排；课程不在本机的排后面，过期的排最后。
+ * 同一组里按记下的先后。
  * 后端给的已经是按记下的先后，这里的排序是稳定的。
  */
 function orderMemories(memories: AssistantMemory[], courseIds: string[]): AssistantMemory[] {
   const rank = (memory: AssistantMemory) => {
+    if (memory.expired) return courseIds.length + 1;
     if (!memory.courseId) return -1;
     const index = courseIds.indexOf(memory.courseId);
     return index < 0 ? courseIds.length : index;
@@ -34,7 +37,8 @@ function orderMemories(memories: AssistantMemory[], courseIds: string[]): Assist
 /**
  * 设置 → AI 助手 → 助手记忆：助手跨对话记住的、关于用户本人的事（学习目标、考试时间、
  * 基础、喜欢的讲法）。助手提「记住……」的确认卡，点了才会出现在这里；也能自己写、改、删。
- * 一条可以只用在一门课上，只在问这门课时带给模型。会同步到其它设备。
+ * 一条可以只用在一门课上，只在问这门课时带给模型；也可以只记到某一天，过了就不带、留着能续。
+ * 会同步到其它设备。
  */
 export function MemorySection() {
   const { t, i18n } = useTranslation();
@@ -66,6 +70,7 @@ export function MemorySection() {
         content: draft.content,
         origin: "user",
         courseId: draft.courseId,
+        expiresOn: draft.expiresOn || null,
       });
       await refresh();
       setDraft(null);
@@ -106,6 +111,7 @@ export function MemorySection() {
 
   const contentId = "assistant-memory-content";
   const scopeId = "assistant-memory-scope";
+  const untilId = "assistant-memory-until";
   // 改一条挂在课程库里没有的课上的记忆时（还没同步过来、在回收站），那门课也得是一个选项，
   // 不然一保存就悄悄改成了别的范围。
   const draftCourseMissing =
@@ -160,6 +166,27 @@ export function MemorySection() {
             ))}
           </Select>
         </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label htmlFor={untilId} className="text-xs font-medium text-[var(--text-muted)]">
+            {t("settings.memory.until")}
+          </label>
+          <input
+            id={untilId}
+            type="date"
+            // 过期的那条改字时不逼着换日子：下限只在日子动过之后才由后端拦。
+            min={editing?.expired ? undefined : localDay(new Date())}
+            className={`${FIELD} w-auto! min-w-[10rem] font-[family-name:var(--font-mono)]`}
+            value={draft.expiresOn}
+            onChange={(event) => setDraft({ ...draft, expiresOn: event.target.value })}
+          />
+          {draft.expiresOn ? (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setDraft({ ...draft, expiresOn: "" })}>
+              {t("settings.memory.untilClear")}
+            </Button>
+          ) : (
+            <span className="text-xs text-[var(--text-faint)]">{t("settings.memory.untilEmpty")}</span>
+          )}
+        </div>
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-xs tabular-nums text-[var(--text-faint)]">
             {[...draft.content].length} / {CONTENT_MAX}
@@ -200,8 +227,22 @@ export function MemorySection() {
         ) : (
           <div key={memory.id} className="flex items-start gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm leading-relaxed text-[var(--text-normal)]">{memory.content}</p>
+              <p
+                className={`text-sm leading-relaxed ${
+                  memory.expired ? "text-[var(--text-faint)]" : "text-[var(--text-normal)]"
+                }`}
+              >
+                {memory.content}
+              </p>
               <p className="mt-0.5 text-xs text-[var(--text-faint)]">
+                {memory.expiresOn != null && (
+                  <span className="text-[var(--text-muted)]">
+                    {t(memory.expired ? "settings.memory.expired" : "settings.memory.untilDay", {
+                      day: formatDay(memory.expiresOn, Date.now(), i18n.language),
+                    })}
+                    {" · "}
+                  </span>
+                )}
                 {memory.courseId != null && (
                   <span className="text-[var(--text-muted)]">{scopeLabel(memory)} · </span>
                 )}
@@ -217,7 +258,12 @@ export function MemorySection() {
               title={t("settings.memory.edit")}
               onClick={() => {
                 setStatus({ text: "", error: false });
-                setDraft({ id: memory.id, content: memory.content, courseId: memory.courseId ?? null });
+                setDraft({
+                  id: memory.id,
+                  content: memory.content,
+                  courseId: memory.courseId ?? null,
+                  expiresOn: memory.expiresOn ?? "",
+                });
               }}
               className="ca-touch-44 h-7 w-7 flex-none text-[var(--text-muted)]"
             >
@@ -246,7 +292,7 @@ export function MemorySection() {
               disabled={memories.length >= max}
               onClick={() => {
                 setStatus({ text: "", error: false });
-                setDraft({ id: null, content: "", courseId: null });
+                setDraft({ id: null, content: "", courseId: null, expiresOn: "" });
               }}
             >
               <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />

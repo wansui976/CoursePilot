@@ -25,6 +25,8 @@ const list = (overrides: Partial<AssistantMemoryList> = {}): AssistantMemoryList
       origin: "assistant",
       courseId: null,
       courseName: null,
+      expiresOn: null,
+      expired: false,
       createdAt: now,
       updatedAt: now,
     },
@@ -67,6 +69,7 @@ describe("MemorySection", () => {
         content: "在准备 12 月的考研数学一",
         origin: "user",
         courseId: null,
+        expiresOn: null,
       }),
     );
 
@@ -81,6 +84,8 @@ describe("MemorySection", () => {
       origin: "user" as const,
       courseId,
       courseName,
+      expiresOn: null,
+      expired: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -114,6 +119,7 @@ describe("MemorySection", () => {
         content: "只考前五章",
         origin: "user",
         courseId: "c-gone",
+        expiresOn: null,
       }),
     );
 
@@ -126,7 +132,53 @@ describe("MemorySection", () => {
         content: "在准备考研",
         origin: "user",
         courseId: "c-physics",
+        expiresOn: null,
       }),
+    );
+  });
+
+  it("写了到哪天为止的标出来，过期的排最后；改时能换日子、能改回一直有效", async () => {
+    const year = new Date().getFullYear() + 1;
+    const memory = (id: string, content: string, expiresOn: string | null, expired: boolean) => ({
+      ...list().memories[0],
+      id,
+      content,
+      expiresOn,
+      expired,
+    });
+    memories.list.mockResolvedValue(
+      list({
+        memories: [
+          memory("m-old", "期中只考前三章", "2020-11-05", true),
+          memory("m-exam", "期末考线代", `${year}-01-06`, false),
+          memory("m-plain", "喜欢先看例子", null, false),
+        ],
+      }),
+    );
+    renderSection();
+    await screen.findByText("期末考线代");
+    expect(
+      screen.getAllByText(/^(期中只考前三章|期末考线代|喜欢先看例子)$/).map((node) => node.textContent),
+    ).toEqual(["期末考线代", "喜欢先看例子", "期中只考前三章"]);
+    expect(screen.getByText(`到 ${year} 年 1 月 6 日 ·`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/2020 年 11 月 5 日已过期，不再带上/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "修改记忆「期中只考前三章」" }));
+    fireEvent.change(await screen.findByLabelText("有效到"), { target: { value: `${year}-04-20` } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(memories.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: "m-old", expiresOn: `${year}-04-20` }),
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "修改记忆「期末考线代」" }));
+    expect(await screen.findByLabelText("有效到")).toHaveValue(`${year}-01-06`);
+    fireEvent.click(screen.getByRole("button", { name: "一直有效" }));
+    expect(screen.getByText("不填就一直有效")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(memories.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: "m-exam", expiresOn: null })),
     );
   });
 
