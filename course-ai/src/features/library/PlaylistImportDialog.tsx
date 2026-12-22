@@ -321,7 +321,7 @@ export function PlaylistImportDialog({
             </span>
           </div>
           {/* 整个清单一条细滚动条：长标题不截断，横向滑动时各行一起移动。 */}
-          <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+          <div className="ca-thin-scroll mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
             <div className="min-w-max space-y-0.5">
               {info.episodes.map((ep) => (
                 <label
