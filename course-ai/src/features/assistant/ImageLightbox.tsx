@@ -66,7 +66,7 @@ export function ImageLightbox({
           )}
           <Dialog.Close
             aria-label={t("assistant.closeImageViewer")}
-            className="absolute right-4 top-[max(1rem,var(--safe-top,0px))] grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="absolute right-[max(1rem,var(--safe-right,0px))] top-[max(1rem,var(--safe-top,0px))] grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </Dialog.Close>
@@ -76,7 +76,7 @@ export function ImageLightbox({
                 type="button"
                 aria-label={t("assistant.previousImage")}
                 onClick={() => step(-1)}
-                className="absolute left-4 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute left-[max(1rem,var(--safe-left,0px))] top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <ChevronLeft className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -84,7 +84,7 @@ export function ImageLightbox({
                 type="button"
                 aria-label={t("assistant.nextImage")}
                 onClick={() => step(1)}
-                className="absolute right-4 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute right-[max(1rem,var(--safe-right,0px))] top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <ChevronRight className="h-5 w-5" aria-hidden="true" />
               </button>
