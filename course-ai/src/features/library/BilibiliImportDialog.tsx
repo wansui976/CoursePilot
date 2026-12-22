@@ -235,6 +235,10 @@ export function BilibiliImportDialog({
           <input
             aria-label={t("bilibiliImport.linkLabel")}
             autoFocus
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
             placeholder={t("bilibiliImport.linkPlaceholder")}
             value={url}
