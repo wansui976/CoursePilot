@@ -586,7 +586,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
                   onClick={() => copyAnswer(turn.id, turn.answer)}
                   aria-label={t("ragSearch.copyAnswer")}
                   title={t("ragSearch.copy")}
-                  className={`absolute bottom-1 right-1 grid h-6 w-6 flex-none place-items-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)] shadow-[var(--shadow-raise)] transition hover:text-[var(--text-strong)] ${
+                  className={`absolute bottom-1 right-1 grid h-6 w-6 flex-none pointer-coarse:h-7 pointer-coarse:w-7 place-items-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)] shadow-[var(--shadow-raise)] transition hover:text-[var(--text-strong)] ${
                     touch
                       ? revealedCopyId === turn.id
                         ? "opacity-100"

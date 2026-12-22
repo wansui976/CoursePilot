@@ -11,6 +11,7 @@ import {
   type MockExamResult,
 } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
   answerText,
@@ -93,6 +94,7 @@ export function MockExam({
   const [size, setSize] = useState<number>(20);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const keyboard = useKeyboardInset();
 
   const history = useQuery({
     queryKey: qk.srs.mockExamHistory(courseId),
@@ -140,7 +142,14 @@ export function MockExam({
               setConfirmLeave(true);
             }
           }}
-          style={{ padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" }}
+          style={{
+            paddingTop: "var(--safe-top)",
+            paddingRight: "var(--safe-right)",
+            paddingLeft: "var(--safe-left)",
+            // 填空弹出键盘时，把底部(交卷、上下题)抬到键盘上方。四边分开写：和 padding 简写混用，
+            // 键盘收起时 React 会把底边清成 0，按钮落到 Home 指示条下面。
+            paddingBottom: keyboard ? `${keyboard}px` : "var(--safe-bottom)",
+          }}
           className="fixed inset-0 z-50 flex flex-col ca-page outline-none"
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>

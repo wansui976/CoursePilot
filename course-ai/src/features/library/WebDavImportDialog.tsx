@@ -640,7 +640,7 @@ export function WebDavImportDialog({
 
       {(noSources || editing) && (
         // 表单（尤其展开 OpenList 教程时）可能比对话框高：在这里滚动，保存按钮总够得着。
-        <div className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+        <div className="-mx-1 mt-4 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-y-auto px-1 pb-1">
           <SourceForm
             key={editing?.draft.id ?? "new"}
             initial={editing?.draft ?? emptyDraft()}

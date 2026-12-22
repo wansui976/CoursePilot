@@ -111,7 +111,7 @@ export function MoveDialog({
         <div
           role="radiogroup"
           aria-label={t("folders.moveDestination")}
-          className="ca-move-tree max-h-[320px] overflow-y-auto rounded-md border border-[var(--border-subtle)] py-1"
+          className="ca-move-tree max-h-[min(320px,40dvh)] overflow-y-auto rounded-md border border-[var(--border-subtle)] py-1"
         >
           <ul>
             <li>

@@ -89,6 +89,7 @@ import type {
   AssistantMessage,
 } from "@/lib/types";
 import { isImeComposing } from "@/lib/ime";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
 
 /**
  * 常驻的全局助手面板。
@@ -198,6 +199,7 @@ export function AssistantPanel({
   const [socratic, setSocratic] = useState(initialSession.mode === "socratic");
   // iPad 宽屏有足够空间使用可拖动面板；真正决定布局的是视口档位，不是触屏 UA。
   const mobile = compact || (isMobile() && !isTablet());
+  const keyboard = useKeyboardInset();
   // 平板仍用可拖动面板，但同样没有悬停：回答下面的操作和「编辑问题」要一直显示。
   const touchUi = mobile || isMobile();
   // 拖动、吸附、缩放、抽屉手势这套「窗口化」交互整体在 usePanelWindowing 里。
@@ -1359,9 +1361,12 @@ export function AssistantPanel({
   const shell = mobile
     ? "fixed inset-x-0 z-[47] h-[70dvh] max-h-[calc(100dvh-var(--bottom-tab-h))] rounded-t-2xl border-t"
     : "fixed z-40 h-[min(720px,calc(100dvh-2rem))] max-w-[calc(100vw-2rem)] rounded-2xl border";
-  const panelBottom = bottomNavigationVisible
-    ? "calc(var(--bottom-tab-h) + var(--safe-bottom))"
-    : "var(--safe-bottom)";
+  // iOS 弹键盘不缩布局视口：抽屉贴在键盘上沿，底栏这时本就被键盘盖住。
+  const panelBottom = keyboard
+    ? `${keyboard}px`
+    : bottomNavigationVisible
+      ? "calc(var(--bottom-tab-h) + var(--safe-bottom))"
+      : "var(--safe-bottom)";
 
   return (
     <>
@@ -1452,6 +1457,7 @@ export function AssistantPanel({
         mobile
           ? {
               bottom: panelBottom,
+              maxHeight: keyboard ? `calc(100dvh - var(--safe-top) - ${keyboard}px - 0.5rem)` : undefined,
               // 底部抽屉铺满整宽：横屏时内容让开左右两侧的刘海 / 挖孔。
               paddingLeft: "var(--safe-left)",
               paddingRight: "var(--safe-right)",
@@ -1465,7 +1471,8 @@ export function AssistantPanel({
     >
       {mobile && (
         <div
-          className="flex flex-none justify-center pb-1 pt-2"
+          // touch-none：不然浏览器把下拉当成滚动，中途发 pointercancel，抽屉拖不下去。
+          className="flex h-6 flex-none touch-none items-center justify-center"
           onPointerDown={beginSheetCloseDrag}
         >
           <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" aria-hidden="true" />

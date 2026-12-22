@@ -380,3 +380,19 @@
   grid-template-columns: repeat(6, 1fr);
   min-width: 13rem;
 }
+
+/* 独立公式太长时在自己这一块里横向滚，不把整页笔记撑宽(手机上尤其明显)。 */
+.tiptap-notes .katex-block {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 窄屏上表格里的长网址、代码、英文长词允许在任意处折行，
+   否则整张表会被撑出笔记区，右边几列看不到也滑不过去。桌面宽度不变。 */
+@media (max-width: 640px) {
+  .tiptap-notes th,
+  .tiptap-notes td {
+    overflow-wrap: anywhere;
+  }
+}

@@ -98,7 +98,7 @@ export function FolderImportDialog({
         </span>
       </div>
 
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+      <ul className="min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 space-y-1 overflow-y-auto">
         {videos.map((v) => (
           <li key={v.path}>
             <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--surface-card-hover)]">

@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEYBOARD_MIN_INSET, keyboardInset, useKeyboardInset } from "./useKeyboardInset";
+import { KEYBOARD_MIN_INSET, keyboardInset, keyboardOverlap, useKeyboardInset } from "./useKeyboardInset";
 
 describe("keyboardInset", () => {
   it("视口没变（桌面、外接键盘）时为 0", () => {
@@ -20,6 +20,21 @@ describe("keyboardInset", () => {
     expect(keyboardInset({ height: 900 - KEYBOARD_MIN_INSET, offsetTop: 0 }, 900)).toBe(
       KEYBOARD_MIN_INSET,
     );
+  });
+});
+
+describe("keyboardOverlap", () => {
+  it("只算盖住元素底部的那截，元素离底边越远盖得越少", () => {
+    // 元素贴底：键盘多高就盖多少。
+    expect(keyboardOverlap(340, 900, 900)).toBe(340);
+    // 元素下面还有 80px 的底栏：只盖住 260。
+    expect(keyboardOverlap(340, 820, 900)).toBe(260);
+    // 元素整个在键盘上方。
+    expect(keyboardOverlap(340, 500, 900)).toBe(0);
+  });
+
+  it("没有键盘时为 0", () => {
+    expect(keyboardOverlap(0, 900, 900)).toBe(0);
   });
 });
 

@@ -790,7 +790,7 @@ export function JumpToLatest({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 py-1 ca-t-2xs text-[var(--text-muted)] shadow-[var(--shadow-pop)] transition-colors hover:text-[var(--text-strong)] motion-reduce:transition-none"
+      className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full pointer-coarse:min-h-7 border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 py-1 ca-t-2xs text-[var(--text-muted)] shadow-[var(--shadow-pop)] transition-colors hover:text-[var(--text-strong)] motion-reduce:transition-none"
     >
       <ArrowDown className="h-3 w-3" aria-hidden="true" />
       {t("assistant.scrollToLatest")}

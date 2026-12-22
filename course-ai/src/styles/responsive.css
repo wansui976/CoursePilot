@@ -413,7 +413,12 @@
      触屏上把表单控件统一撑到 16px，从根上避免聚焦缩放。桌面(fine pointer)不受影响。 */
   input,
   textarea,
-  select {
+  select,
+  /* 这三个类在 design.css(在本文件之后引入)里自己设了更小的字号，会把上面那条压掉；
+     带上元素名多一级优先级，才能盖过去。 */
+  input.ca-find-input,
+  textarea.ca-notes-source,
+  textarea.ca-math-editor-source {
     font-size: 16px;
   }
 }
