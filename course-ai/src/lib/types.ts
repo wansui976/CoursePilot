@@ -21,6 +21,9 @@ import type { ExplanationResult } from "./ipc/bindings/ExplanationResult";
 import type { FeynmanAttempt } from "./ipc/bindings/FeynmanAttempt";
 import type { FeynmanResult } from "./ipc/bindings/FeynmanResult";
 import type { FeynmanTopic } from "./ipc/bindings/FeynmanTopic";
+import type { TeachPlan } from "./ipc/bindings/TeachPlan";
+import type { TeachReply } from "./ipc/bindings/TeachReply";
+import type { TeachTurn } from "./ipc/bindings/TeachTurn";
 import type { Folder } from "./ipc/bindings/Folder";
 import type { GlobalSearchHit } from "./ipc/bindings/GlobalSearchHit";
 import type { HighlightSegment } from "./ipc/bindings/HighlightSegment";
@@ -88,6 +91,9 @@ export type {
   FeynmanAttempt,
   FeynmanResult,
   FeynmanTopic,
+  TeachPlan,
+  TeachReply,
+  TeachTurn,
   Folder,
   GlobalSearchHit,
   HighlightSegment,

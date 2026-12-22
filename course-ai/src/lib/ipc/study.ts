@@ -8,6 +8,9 @@ import type {
   ChatMessage,
   FeynmanAttempt,
   FeynmanTopic,
+  TeachPlan,
+  TeachReply,
+  TeachTurn,
 } from "../types";
 import type {
   DueCard,
@@ -338,6 +341,16 @@ export const feynman = {
   transcribe: (audio: string): Promise<string> => invoke("cmd_transcribe_clip", { audio }),
   evaluate: (topic: FeynmanTopic, explanation: string): Promise<FeynmanAttempt> =>
     invoke("cmd_feynman_evaluate", { topic, explanation }),
+  /** 讲给同学听的那一场：判分只看里面「我」说的话。 */
+  evaluateLesson: (topic: FeynmanTopic, turns: TeachTurn[]): Promise<FeynmanAttempt> =>
+    invoke("cmd_feynman_evaluate", { topic, explanation: "", turns }),
+  /** 同学的下一句。`plan` 为 null 是开场；`restate` 请它把听到的复述一遍。 */
+  teachTurn: (
+    topic: FeynmanTopic,
+    plan: TeachPlan | null,
+    turns: TeachTurn[],
+    restate: boolean,
+  ): Promise<TeachReply> => invoke("cmd_teach_turn", { topic, plan, turns, restate }),
   attempts: (topicKey: string): Promise<FeynmanAttempt[]> =>
     invoke("cmd_feynman_attempts", { topicKey }),
   mastered: (topicKeys: string[]): Promise<string[]> =>

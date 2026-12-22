@@ -327,6 +327,8 @@ pub struct FeynmanEvidence {
     pub wrong: usize,
     /// 讲清了（没讲错，讲到了八成要点）。
     pub clear: bool,
+    /// 讲给同学听的那一场里同学追问了几次；自己讲的是 0。
+    pub asked: usize,
     pub at: i64,
 }
 
@@ -378,15 +380,17 @@ pub async fn concept_mastery(db: &Db, course_id: &str, now: i64) -> AppResult<Ve
         crate::pipeline::feynman::latest_for_course(db, course_id)
             .await?
             .into_iter()
-            .map(|(concept_id, result, at)| {
+            .map(|latest| {
+                let result = &latest.result;
                 let evidence = FeynmanEvidence {
                     covered: result.covered.len(),
                     total: result.covered.len() + result.missed.len(),
                     wrong: result.wrong.len(),
-                    clear: crate::pipeline::feynman::clearly_explained(&result),
-                    at,
+                    clear: crate::pipeline::feynman::clearly_explained(result),
+                    asked: latest.asked,
+                    at: latest.at,
                 };
-                (concept_id, evidence)
+                (latest.concept_id, evidence)
             })
             .collect();
     let mut quiz = crate::commands::quiz_answers::quiz_evidence_by_concept(db, course_id).await?;
@@ -609,11 +613,28 @@ mod tests {
             "wrong":[{"quote":"x","correction":"y"}],
             "comment":"再想想"
         });
+        // 更早那次是自己讲的；最近这次是讲给同学听的，同学追问过一次。
         sqlx::query(
             "INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,created_at)
-             VALUES('a1','concept:k2','讲了一遍',?,42)",
+             VALUES('a0','concept:k2','更早讲的','{\"covered\":[],\"missed\":[],\"wrong\":[],\"comment\":\"\"}',41)",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let dialogue = serde_json::json!({
+            "turns":[
+                {"who":"student","kind":"open","text":"没听懂"},
+                {"who":"me","text":"讲了一遍"},
+                {"who":"student","kind":"ask","text":"那是为什么？"}
+            ],
+            "corrected":null
+        });
+        sqlx::query(
+            "INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,dialogue_json,created_at)
+             VALUES('a1','concept:k2','讲了一遍',?,?,42)",
         )
         .bind(result.to_string())
+        .bind(dialogue.to_string())
         .execute(&db.pool)
         .await
         .unwrap();
@@ -634,6 +655,7 @@ mod tests {
                 total: 3,
                 wrong: 1,
                 clear: false,
+                asked: 1,
                 at: 42
             })
         );

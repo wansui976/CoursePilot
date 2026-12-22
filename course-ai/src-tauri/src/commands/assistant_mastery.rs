@@ -155,6 +155,9 @@ pub fn format_line(
             if feynman.wrong > 0 {
                 part.push_str(&format!("，讲错 {} 处", feynman.wrong));
             }
+            if feynman.asked > 0 {
+                part.push_str(&format!("，同学追问 {} 次", feynman.asked));
+            }
             parts.push(part);
         }
         if mastery.cards > 0 {
@@ -288,6 +291,7 @@ mod tests {
                 total: 5,
                 wrong: 1,
                 clear: false,
+                asked: 2,
                 at: NOW - 3_600_000,
             }),
             guessed_right: 1,
@@ -298,7 +302,7 @@ mod tests {
         };
         assert_eq!(
             format_line("梯度下降", Some(&evidence), None, NOW).unwrap(),
-            "- 梯度下降：费曼复述（不到一天前）讲到 3/5 个要点，讲错 1 处；\
+            "- 梯度下降：费曼复述（不到一天前）讲到 3/5 个要点，讲错 1 处，同学追问 2 次；\
              复习卡 4 张，复习过 3 张，现在平均约记得 60%，上次复习是 2 天前；\
              还有 2 道错题没赢回来；错题变式做对 2/3 道；练习里有把握却答错 1 题、标了「猜的」却答对 1 题"
         );

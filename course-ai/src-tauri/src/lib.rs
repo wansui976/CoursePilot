@@ -624,6 +624,7 @@ pub fn run() {
             cmd_get_highlights,
             crate::commands::feynman::cmd_transcribe_clip,
             crate::commands::feynman::cmd_feynman_evaluate,
+            crate::commands::feynman::cmd_teach_turn,
             crate::commands::feynman::cmd_feynman_attempts,
             crate::commands::feynman::cmd_feynman_mastered,
             crate::commands::feynman::cmd_feynman_mastery_summary,

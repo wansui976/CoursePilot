@@ -5127,6 +5127,64 @@ button.ca-podcast-who:focus-visible {
   color: var(--text-strong);
 }
 
+/* ===================== 费曼复述：讲给同学听 ===================== */
+
+/* 每句的写法和播客稿子一样；滚动交给外面那层（底下的操作行钉着不动）。 */
+.ca-podcast-lines.ca-teach-lines {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.ca-teach-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px 14px;
+}
+
+.ca-teach-foot {
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-faint);
+}
+
+/* 手机上的底部弹层撑满（Modal 自己限了最高多少），对话有地方看，操作行落在拇指边。 */
+.ca-teach-dialog[data-presentation="sheet"] {
+  height: 100dvh;
+}
+
+.ca-teach-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 21px;
+  background: var(--surface-input);
+}
+
+.ca-teach-input:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.ca-teach-input textarea {
+  font-family: var(--font-reading);
+  font-size: var(--fs-md);
+  line-height: 24px;
+}
+
+/* 判完分才说破：同学故意想错的那句后面一行小字。 */
+.ca-teach-slip {
+  display: inline-block;
+  margin-left: 8px;
+  white-space: nowrap;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
 /* ===================== Obsidian：笔记改动对比 ===================== */
 
 .ca-sync-diff {
