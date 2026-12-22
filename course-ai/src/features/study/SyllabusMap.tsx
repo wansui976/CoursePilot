@@ -1,0 +1,589 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { ChevronDown, X } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ipc, type ConceptMastery, type SyllabusEntry, type SyllabusView } from "@/lib/ipc";
+import { useOptionalShell } from "@/app/shell";
+import { isAppError } from "@/lib/ipc/error";
+import { qk } from "@/lib/queryKeys";
+import { formatMs } from "@/lib/time";
+import { displayTitle } from "@/lib/videoTitle";
+import {
+  bilibiliSearchUrl,
+  countSyllabus,
+  groupBySection,
+  matchesFilter,
+  syllabusStatus,
+  type SyllabusFilter,
+  type SyllabusStatus,
+} from "@/lib/syllabus";
+import { evidenceRows } from "@/lib/conceptEvidence";
+import { useInlineAsk } from "@/stores/inlineAsk";
+import { Button } from "@/ui/button";
+import { EmptyState } from "@/ui/empty-state";
+import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
+import { SyllabusImportDialog } from "./SyllabusImportDialog";
+
+type Remembered = { filter: SyllabusFilter; expanded: string | null; scrollTop: number };
+/** 点知识点、点时间戳会离开这一页；回来时还停在刚才那一条。只在这次打开应用里记着。 */
+const remembered = new Map<string, Remembered>();
+
+/**
+ * 考纲对照（整屏）：考纲一条一条列开，每条写课里讲没讲到、掌握没有；
+ * 展开看对上了哪些知识点、讲在哪一刻，课里没讲的给两条出路。
+ */
+export function SyllabusMap({
+  exams,
+  initialExamId,
+  courseName,
+  importFirst = false,
+  onClose,
+  onJump,
+  onOpenConcept,
+  onOpenKnowledge,
+}: {
+  /** 这门课的考试；一场以上时页头下面选哪一场。 */
+  exams: { id: string; name: string }[];
+  /** 先开哪一场；不给就第一场。 */
+  initialExamId?: string;
+  courseName: string;
+  /** 打开就弹导入框（考试倒数里点的是「导入考纲」）。 */
+  importFirst?: boolean;
+  onClose: () => void;
+  onJump: (videoId: string, startMs: number) => void;
+  onOpenConcept: (conceptId: string, name: string) => void;
+  /** 去课程知识页分析课程；已经在那一页时不给。 */
+  onOpenKnowledge?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [examId, setExamId] = useState(initialExamId ?? exams[0]?.id ?? "");
+  const [importing, setImporting] = useState(importFirst);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const shell = useOptionalShell();
+  const exam = exams.find((one) => one.id === examId);
+  const view = useQuery({
+    queryKey: qk.syllabus.one(examId),
+    queryFn: () => ipc.syllabus.get(examId),
+    enabled: examId !== "",
+    // 正在对照（可能是上次打开时点的）：隔两秒看一眼好了没有。
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+  });
+  const title = exam ? t("syllabus.titleFor", { name: exam.name }) : t("syllabus.entry");
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 ca-page" />
+        <Dialog.Content
+          aria-modal="true"
+          aria-describedby={undefined}
+          ref={contentRef}
+          tabIndex={-1}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            contentRef.current?.focus();
+          }}
+          style={{
+            paddingTop: "var(--safe-top)",
+            paddingRight: "var(--safe-right)",
+            paddingBottom: "var(--safe-bottom)",
+            paddingLeft: "var(--safe-left)",
+          }}
+          className="fixed inset-0 z-50 flex flex-col ca-page outline-none"
+        >
+          <header className="ca-full-head">
+            <span className="min-w-0">
+              <Dialog.Title className="ca-full-title block" title={title}>
+                {title}
+              </Dialog.Title>
+              {courseName && (
+                <span className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
+              )}
+            </span>
+            <span className="flex flex-none items-center gap-1">
+              {view.data && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ca-touch-44"
+                  onClick={() => setImporting(true)}
+                >
+                  {t("syllabus.edit")}
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t("common.close")}
+                className="ca-icon-btn ca-touch-44 flex-none"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </span>
+          </header>
+          {exams.length > 1 && (
+            <div className="flex-none overflow-x-auto px-4 pb-1 sm:px-6">
+              <div className="mx-auto w-full max-w-[860px]">
+                <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
+                  {exams.map((one) => (
+                    <button
+                      key={one.id}
+                      type="button"
+                      aria-pressed={one.id === examId}
+                      onClick={() => setExamId(one.id)}
+                      className="whitespace-nowrap"
+                    >
+                      {one.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          {!exam ? (
+            <div className="grid flex-1 place-items-center px-4">
+              <EmptyState
+                title={t("syllabus.noExamTitle")}
+                description={t("syllabus.noExamHint")}
+                action={
+                  shell ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => {
+                        onClose();
+                        shell.openMainView("dashboard");
+                      }}
+                    >
+                      {t("syllabus.goSetExam")}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : view.isPending ? (
+            <div className="mx-auto w-full max-w-[860px] flex-1 space-y-4 px-4 py-6 sm:px-6" aria-label={t("common.loading")}>
+              <Skeleton className="h-12 w-72" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          ) : view.isError ? (
+            <div className="mx-auto w-full max-w-[860px] flex-1 px-4 py-6 sm:px-6">
+              <ErrorNote error={view.error} onRetry={() => void view.refetch()} />
+            </div>
+          ) : view.data ? (
+            <SyllabusBody
+              key={examId}
+              view={view.data}
+              courseName={courseName}
+              onLeave={onClose}
+              onJump={onJump}
+              onOpenConcept={onOpenConcept}
+              onOpenKnowledge={onOpenKnowledge}
+            />
+          ) : (
+            <div className="grid flex-1 place-items-center px-4">
+              <EmptyState
+                title={t("syllabus.emptyTitle")}
+                description={t("syllabus.emptyHint")}
+                action={
+                  <Button type="button" variant="primary" onClick={() => setImporting(true)}>
+                    {t("syllabus.import")}
+                  </Button>
+                }
+              />
+            </div>
+          )}
+          {exam && importing && !view.isPending && (
+            <SyllabusImportDialog
+              key={examId}
+              examPlanId={examId}
+              current={view.data ?? null}
+              onClose={() => {
+                setImporting(false);
+                // 从「导入考纲」进来又没导：不留一张空页面。
+                if (importFirst && !view.data) onClose();
+              }}
+              onSaved={() => setImporting(false)}
+            />
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function SyllabusBody({
+  view,
+  courseName,
+  onLeave,
+  onJump,
+  onOpenConcept,
+  onOpenKnowledge,
+}: {
+  view: SyllabusView;
+  courseName: string;
+  onLeave: () => void;
+  onJump: (videoId: string, startMs: number) => void;
+  onOpenConcept: (conceptId: string, name: string) => void;
+  onOpenKnowledge?: () => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const examPlanId = view.exam_plan_id;
+  const kept = remembered.get(examPlanId);
+  const [filter, setFilter] = useState<SyllabusFilter>(kept?.filter ?? "all");
+  const [expanded, setExpanded] = useState<string | null>(kept?.expanded ?? null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // 对着眼前这份存：滚动位置在离开时读容器会是 0，滚的时候就记下。
+  const position = useRef(kept?.scrollTop ?? 0);
+  useEffect(() => {
+    remembered.set(examPlanId, { filter, expanded, scrollTop: position.current });
+  }, [examPlanId, filter, expanded]);
+  useEffect(() => {
+    if (scrollRef.current && position.current > 0) scrollRef.current.scrollTop = position.current;
+  }, []);
+
+  const mastery = useQuery({
+    queryKey: qk.srs.conceptMastery.course(view.course_id),
+    queryFn: () => ipc.srs.conceptMastery(view.course_id),
+  });
+  const masteryById = useMemo(
+    () => new Map((mastery.data ?? []).map((one) => [one.concept_id, one])),
+    [mastery.data],
+  );
+  const rows = useMemo(
+    () => view.items.map((entry) => ({ ...entry, status: syllabusStatus(entry, masteryById) })),
+    [view.items, masteryById],
+  );
+  const counts = useMemo(() => countSyllabus(rows.map((row) => row.status)), [rows]);
+  const groups = useMemo(
+    () => groupBySection(rows.filter((row) => matchesFilter(row.status, filter))),
+    [rows, filter],
+  );
+
+  const map = useMutation({
+    mutationFn: () => ipc.syllabus.map(examPlanId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: qk.syllabus.one(examPlanId) }),
+  });
+  const running = map.isPending || view.running;
+  useEffect(() => {
+    if (!running) {
+      setProgress(null);
+      return;
+    }
+    let live = true;
+    const stop = ipc.syllabus.onProgress(examPlanId, (next) => {
+      if (live) setProgress(next);
+    });
+    return () => {
+      live = false;
+      void stop.then((unlisten) => unlisten());
+    };
+  }, [examPlanId, running]);
+
+  const mapped = view.mapped_at != null;
+  const filters: { id: SyllabusFilter; count: number }[] = [
+    { id: "all", count: counts.total },
+    { id: "open", count: counts.open },
+    { id: "gap", count: counts.gap },
+  ];
+
+  return (
+    <div
+      ref={scrollRef}
+      onScroll={(event) => {
+        position.current = event.currentTarget.scrollTop;
+        const saved = remembered.get(examPlanId);
+        if (saved) saved.scrollTop = position.current;
+      }}
+      className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3 sm:px-6"
+    >
+      <div className="mx-auto w-full max-w-[860px] space-y-5">
+        {mapped && (
+          <div className="ca-stats !mt-1">
+            <Stat value={counts.covered} of={counts.total} label={t("syllabus.stats.covered")} />
+            <Stat value={counts.mastered} label={t("syllabus.stats.mastered")} />
+            <Stat value={counts.gap} label={t("syllabus.stats.gap")} />
+          </div>
+        )}
+
+        {running ? (
+          <div role="status" className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-[var(--text-normal)]">
+                {progress
+                  ? t("syllabus.mapping", { done: progress.done, total: progress.total })
+                  : t("syllabus.mappingStart")}
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="ca-touch-44"
+                onClick={() => void ipc.syllabus.cancelMap(examPlanId)}
+              >
+                {t("syllabus.stop")}
+              </Button>
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
+              <div
+                className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out"
+                style={{ width: `${progress && progress.total > 0 ? (progress.done / progress.total) * 100 : 4}%` }}
+              />
+            </div>
+          </div>
+        ) : view.concept_count === 0 ? (
+          <Notice text={t("syllabus.noConcepts")}>
+            {onOpenKnowledge && (
+              <Button type="button" variant="primary" size="sm" className="ca-touch-44" onClick={onOpenKnowledge}>
+                {t("syllabus.goAnalyze")}
+              </Button>
+            )}
+          </Notice>
+        ) : view.to_map > 0 ? (
+          <Notice text={t(mapped ? "syllabus.remapHint" : "syllabus.mapHint", { count: view.to_map })}>
+            <Button
+              type="button"
+              variant={mapped ? "outline" : "primary"}
+              size="sm"
+              className="ca-touch-44"
+              onClick={() => map.mutate()}
+            >
+              {t(mapped ? "syllabus.remap" : "syllabus.map")}
+            </Button>
+          </Notice>
+        ) : null}
+        {map.isError && !running && !isAppError(map.error, "cancelled") && <ErrorNote error={map.error} onRetry={() => map.mutate()} />}
+        {mastery.isError && <ErrorNote error={mastery.error} onRetry={() => void mastery.refetch()} />}
+
+        {mapped && (
+          <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-kn-view">
+            {filters.map((one) => (
+              <button
+                key={one.id}
+                type="button"
+                aria-pressed={filter === one.id}
+                onClick={() => setFilter(one.id)}
+              >
+                {t(`syllabus.filters.${one.id}`)} <span className="tabular-nums">{one.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {groups.length === 0 ? (
+          <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+            {t(filter === "gap" ? "syllabus.noGap" : "syllabus.noOpen")}
+          </p>
+        ) : (
+          groups.map((group, index) => (
+            <section key={`${index}-${group.section}`}>
+              {group.section && <h2 className="ca-kn-topic mb-1">{group.section}</h2>}
+              <ul className="ca-syllabus-list">
+                {group.items.map((row) => (
+                  <SyllabusRow
+                    key={row.id}
+                    entry={row}
+                    status={row.status}
+                    // 一条都没对过时不用每行都写「还没对照」：上面那句已经说了。
+                    quiet={!mapped}
+                    masteryById={masteryById}
+                    expanded={expanded === row.id}
+                    onToggle={() => setExpanded((now) => (now === row.id ? null : row.id))}
+                    onJump={(videoId, ms) => {
+                      onLeave();
+                      onJump(videoId, ms);
+                    }}
+                    onOpenConcept={(id, name) => {
+                      onLeave();
+                      onOpenConcept(id, name);
+                    }}
+                    onAsk={() => {
+                      onLeave();
+                      const where = [courseName, row.section].filter(Boolean).join(" · ");
+                      useInlineAsk
+                        .getState()
+                        .askAbout(where ? `${where}：${row.text}` : row.text, null, undefined, {
+                          template: "syllabus",
+                        });
+                    }}
+                    onSearch={() => void openUrl(bilibiliSearchUrl(courseName, row.topic))}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, of, label }: { value: number; of?: number; label: string }) {
+  return (
+    <div className="ca-stat">
+      <span className="v">
+        {value}
+        {of != null && <small>/ {of}</small>}
+      </span>
+      <span className="k">{label}</span>
+    </div>
+  );
+}
+
+/** 一条安静的纸条：左边一句话，右边一个钮；窄了钮换到下一行。 */
+function Notice({ text, children }: { text: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-lg border border-[var(--border-subtle)] px-4 py-3">
+      <p className="min-w-[14em] flex-1 text-sm leading-6 text-[var(--text-normal)]">{text}</p>
+      {children}
+    </div>
+  );
+}
+
+function SyllabusRow({
+  entry,
+  status,
+  quiet,
+  masteryById,
+  expanded,
+  onToggle,
+  onJump,
+  onOpenConcept,
+  onAsk,
+  onSearch,
+}: {
+  entry: SyllabusEntry;
+  status: SyllabusStatus;
+  quiet: boolean;
+  masteryById: ReadonlyMap<string, ConceptMastery>;
+  expanded: boolean;
+  onToggle: () => void;
+  onJump: (videoId: string, startMs: number) => void;
+  onOpenConcept: (conceptId: string, name: string) => void;
+  onAsk: () => void;
+  onSearch: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const detailId = `syllabus-detail-${entry.id}`;
+  const facts = (conceptId: string) =>
+    evidenceRows(masteryById.get(conceptId), t, i18n.language)
+      .map((row) => `${row.label} ${row.value}`)
+      .join(" · ");
+  // 还没对照的没什么可展开。
+  const inert = status === "unmapped";
+  const hover =
+    entry.state === "concepts"
+      ? entry.concepts
+          .map((concept) => `${concept.name}：${facts(concept.id) || t("syllabus.noEvidence")}`)
+          .join("\n")
+      : undefined;
+  const line = (
+    <>
+      <span className="ca-syllabus-text">
+        {entry.text}
+        {entry.level && !entry.level_in_text && <span className="ca-syllabus-level">{t(`syllabus.levels.${entry.level}`)}</span>}
+      </span>
+      {!quiet && (
+        <span
+          className={`ca-syllabus-status ${status === "gap" ? "text-[var(--status-warn)]" : "text-[var(--text-muted)]"}`}
+          title={hover}
+        >
+          {t(`syllabus.status.${status}`)}
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <li data-expanded={expanded || undefined}>
+      {inert ? (
+        <div className="ca-syllabus-row">
+          {line}
+          {!quiet && <span aria-hidden="true" className="w-4 flex-none" />}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="ca-syllabus-row"
+          aria-expanded={expanded}
+          aria-controls={detailId}
+          onClick={onToggle}
+        >
+          {line}
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 flex-none text-[var(--text-faint)] transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+        </button>
+      )}
+      {expanded && !inert && (
+        <div id={detailId} role="region" aria-label={entry.text} className="ca-syllabus-detail">
+          {entry.state === "concepts" && (
+            <>
+              <ul className="space-y-1.5">
+                {entry.concepts.map((concept) => (
+                  <li key={concept.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <button
+                      type="button"
+                      className="ca-kn-chip"
+                      onClick={() => onOpenConcept(concept.id, concept.name)}
+                    >
+                      {concept.name}
+                    </button>
+                    <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
+                      {facts(concept.id) || t("syllabus.noEvidence")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {entry.partial && (
+                <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.partial")}</p>
+              )}
+            </>
+          )}
+          {entry.state === "mentioned" && (
+            <>
+              <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.mentionedHint")}</p>
+              <ul className="mt-1">
+                {entry.hits.map((hit) => (
+                  <li key={`${hit.video_id}-${hit.start_ms}`}>
+                    <button
+                      type="button"
+                      onClick={() => onJump(hit.video_id, hit.start_ms)}
+                      className="ca-syllabus-hit"
+                    >
+                      <span className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
+                      <span className="flex-none font-[family-name:var(--font-mono)] text-[var(--accent-text)]">
+                        {formatMs(hit.start_ms)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {entry.state === "gap" && (
+            <>
+              <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.gapHint")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" className="ca-touch-44" onClick={onAsk}>
+                  {t("syllabus.askAssistant")}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" className="ca-touch-44" onClick={onSearch}>
+                  {t("syllabus.searchBilibili")}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}

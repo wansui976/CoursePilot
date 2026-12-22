@@ -276,6 +276,19 @@ describe("AssistantPanel", () => {
     expect(screen.queryByText(/把这个视频改名叫第三讲/)).not.toBeInTheDocument();
   });
 
+  it("考纲里课里没讲的一条带过来时，请它从头讲", async () => {
+    useAssistantUi.setState({ open: false });
+    renderPanel();
+    act(() =>
+      useInlineAsk.getState().askAbout("高等数学 · 二、导数：会求渐近线", null, undefined, { template: "syllabus" }),
+    );
+    await waitFor(() => expect(useAssistantUi.getState().open).toBe(true));
+    expect(screen.getByLabelText("对 AI 助手说")).toHaveValue(
+      "考纲里有这一条，课里没讲到，请从头给我讲一遍：\n\n高等数学 · 二、导数：会求渐近线",
+    );
+    expect(mockIpc.assistant.ask).not.toHaveBeenCalled();
+  });
+
   it("文稿选区提问会打开全局助手并预填带来源的草稿", async () => {
     useAssistantUi.setState({ open: false });
     renderPanel();

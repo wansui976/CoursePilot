@@ -119,6 +119,13 @@ impl ConceptGraph {
     /// 「梯度下降（GD）」这种带括注的，括号前的部分也认；归并时记下的别名（「GD」「梯度下降法」）也认，
     /// 英文缩写这类短别名两个字母也算（「GD」），但要整词出现，不认长词里的一截。
     pub fn match_query(&self, query: &str) -> Vec<usize> {
+        let mut found = self.match_names(query);
+        found.truncate(MAX_MATCHED);
+        found
+    }
+
+    /// 同 [`Self::match_query`]，不限几个（考纲一条里常常并列五六个知识点）。
+    pub fn match_names(&self, query: &str) -> Vec<usize> {
         let query = query.to_lowercase();
         let mut found: Vec<(usize, usize, usize, String)> = Vec::new(); // (位置, 名字字数, 节点, 认出的名字)
         for (index, node) in self.nodes.iter().enumerate() {
@@ -155,11 +162,7 @@ impl ConceptGraph {
             })
         });
         found.sort_by_key(|(at, len, _, _)| (*at, usize::MAX - len));
-        found
-            .into_iter()
-            .map(|(_, _, index, _)| index)
-            .take(MAX_MATCHED)
-            .collect()
+        found.into_iter().map(|(_, _, index, _)| index).collect()
     }
 
     /// 点名的知识点该补哪几处片段、给模型哪几行摘要。

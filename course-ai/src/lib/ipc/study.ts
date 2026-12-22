@@ -47,6 +47,10 @@ import type {
   ManualImportResult,
   SrsParamsInfo,
   SrsOptimizeOutcome,
+  SyllabusBrief,
+  SyllabusItem,
+  SyllabusPreview,
+  SyllabusView,
 } from "./types";
 
 export const srs = {
@@ -290,6 +294,33 @@ export const examPlans = {
   save: (plan: { id?: string | null; courseId: string; name: string; date: string }): Promise<ExamPlan> =>
     invoke("cmd_save_exam_plan", { id: plan.id ?? null, courseId: plan.courseId, name: plan.name, date: plan.date }),
   remove: (id: string): Promise<void> => invoke("cmd_delete_exam_plan", { id }),
+};
+
+/** 考纲对照：一场考试一份考纲，对到这门课的知识点上。跟着考试同步、跟着考试删。 */
+export const syllabus = {
+  /** 哪几场考试有考纲。 */
+  briefs: (): Promise<SyllabusBrief[]> => invoke("cmd_syllabus_briefs"),
+  /** 没导入过是 null。 */
+  get: (examPlanId: string): Promise<SyllabusView | null> => invoke("cmd_syllabus", { examPlanId }),
+  /** 拆成一条一条，全在本机。 */
+  preview: (text: string): Promise<SyllabusPreview> => invoke("cmd_preview_syllabus", { text }),
+  /** 读 Word 考纲的文字，标题写成 `#`。 */
+  docxText: async (file: Blob): Promise<string> =>
+    invoke("cmd_syllabus_docx_text", new Uint8Array(await file.arrayBuffer())),
+  /** 字没变的条目，原来对好的结果留着。 */
+  save: (examPlanId: string, source: string, items: SyllabusItem[]): Promise<void> =>
+    invoke("cmd_save_syllabus", { examPlanId, source, items }),
+  remove: (examPlanId: string): Promise<void> => invoke("cmd_delete_syllabus", { examPlanId }),
+  /** 对照（要请模型，几十秒）。离开页面也接着跑，进度走 {@link onProgress}。 */
+  map: (examPlanId: string): Promise<void> => invoke("cmd_map_syllabus", { examPlanId }),
+  cancelMap: (examPlanId: string): Promise<void> => invoke("cmd_cancel_map_syllabus", { examPlanId }),
+  onProgress: (
+    examPlanId: string,
+    onProgress: (progress: { done: number; total: number }) => void,
+  ): Promise<() => void> =>
+    listen<{ done: number; total: number }>(`syllabus-map:${examPlanId}`, (event) =>
+      onProgress(event.payload),
+    ),
 };
 
 export const reviewBook = {

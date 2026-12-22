@@ -57,6 +57,8 @@ pub mod slide_match;
 pub mod slides;
 pub mod subscriptions;
 pub mod subtitle;
+pub mod syllabus;
+pub mod syllabus_map;
 pub mod transcript_cache;
 pub mod transcript_correction;
 pub mod translate;

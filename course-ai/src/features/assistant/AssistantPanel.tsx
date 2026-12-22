@@ -569,10 +569,12 @@ export function AssistantPanel({
         ? t(guided ? "assistant.socratic.solveProblem" : "assistant.solveProblem", {
             text: pendingInlineAsk.text || t("assistant.problemInImage"),
           })
-        : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
-            source,
-            text: pendingInlineAsk.text,
-          });
+        : pendingInlineAsk.template === "syllabus"
+          ? t("assistant.explainSyllabus", { text: pendingInlineAsk.text })
+          : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
+              source,
+              text: pendingInlineAsk.text,
+            });
     if (guided) setSocratic(true);
     if (pendingInlineAsk.images?.length) {
       setAttachments(

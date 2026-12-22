@@ -147,11 +147,18 @@ pub async fn save_plan(
     Ok(plan)
 }
 
+/// 考试删掉时它的考纲一起删（两张表的触发器各自排进出件箱）。
 pub async fn delete_plan(db: &Db, id: &str) -> AppResult<()> {
+    let mut tx = db.begin_write().await?;
     sqlx::query("DELETE FROM exam_plans WHERE id=?")
         .bind(id)
-        .execute(&db.pool)
+        .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM exam_syllabi WHERE exam_plan_id=?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
