@@ -104,12 +104,18 @@ export function HintButton({ label, hint }: { label: string; hint: ReactNode }) 
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("scroll", close, true);
+    // 说明太长时弹层自己会滚(手机上常见)：滚它自己不算滚页面，不收起。
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && popRef.current?.contains(target)) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     };
   }, [close, open]);

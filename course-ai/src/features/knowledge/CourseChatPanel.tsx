@@ -69,7 +69,7 @@ function ChatSources({
               type="button"
               onClick={() => onJump(videoId, c.start_ms)}
               aria-label={t("concepts.reviewSource", { title: displayTitle(c.video_title ?? ""), time: formatMs(c.start_ms) })}
-              className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-[var(--surface-card-hover)]"
+              className="block w-full rounded px-1.5 py-1 text-left text-xs pointer-coarse:min-h-7 hover:bg-[var(--surface-card-hover)]"
             >
               {label}
             </button>
@@ -564,6 +564,7 @@ export function CourseChatPanel({
             ref={inputRef}
             aria-label={t("courseChat.chatInput")}
             type="text"
+            enterKeyHint="send"
             placeholder={t("courseChat.placeholder")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
