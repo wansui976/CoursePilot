@@ -1471,7 +1471,8 @@ export function AssistantPanel({
     >
       {mobile && (
         <div
-          className="flex flex-none justify-center pb-1 pt-2"
+          // touch-none：不然浏览器把下拉当成滚动，中途发 pointercancel，抽屉拖不下去。
+          className="flex h-6 flex-none touch-none items-center justify-center"
           onPointerDown={beginSheetCloseDrag}
         >
           <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" aria-hidden="true" />

@@ -352,6 +352,8 @@ export function AssistantComposer({
         <textarea
           ref={inputRef}
           aria-label={t("assistant.inputLabel")}
+          // 回车就是发送(Shift+Enter 换行)：手机键盘上的回车键显示成「发送」。
+          enterKeyHint="send"
           rows={1}
           value={input}
           placeholder={
