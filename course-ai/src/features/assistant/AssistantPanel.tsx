@@ -4,13 +4,11 @@ import {
   useMemo,
   useRef,
   useState,
-  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { qk } from "@/lib/queryKeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOptionalShell } from "@/app/shell";
-import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
 import type { AssistantActionOutcome } from "./AssistantActionCard";
 import {
@@ -29,21 +27,13 @@ import {
   readAssistantConversations,
   saveAssistantConversation,
   tryCreateAssistantConversation,
-  tryDeleteAssistantConversation,
-  tryRenameAssistantConversation,
   trySetActiveAssistantConversation,
   type AssistantConversationsState,
 } from "@/lib/assistantConversations";
 import { humanizeError } from "@/lib/errors";
 import { loadTurnImages, pruneTurnImages, saveTurnImages } from "@/lib/assistantImageStore";
-import {
-  AssistantImageError,
-  MAX_ASSISTANT_IMAGES,
-  prepareAssistantImage,
-  type AssistantImage,
-} from "@/lib/assistantImages";
+import { MAX_ASSISTANT_IMAGES, type AssistantImage } from "@/lib/assistantImages";
 import { ipc, type AssistantSkillRef } from "@/lib/ipc";
-import { notesCoordinator } from "@/lib/notesCoordinator";
 import { isMobile, isTablet } from "@/lib/platform";
 import { formatMs } from "@/lib/time";
 import { useAssistantUi } from "@/stores/assistant";
@@ -67,8 +57,11 @@ import {
 } from "./AssistantComposer";
 import { buildSlashCommands, type SlashCommand } from "./slashCommands";
 import { createTurnStream, MAX_STREAMED_TOOLS } from "./assistantStream";
-import { guidedTopic, visibleAnswer, type SocraticBlock } from "./socratic";
+import { guidedTopic, type SocraticBlock } from "./socratic";
 import { useRecentQuestions } from "./useRecentQuestions";
+import { useConversationListControls } from "./useConversationListControls";
+import { useImageAttachments } from "./useImageAttachments";
+import { useAnswerExports } from "./useAnswerExports";
 import { findResumableConversation } from "./resume";
 import type { RetellKeep } from "./RetellForm";
 import { AssistantHeader, AssistantLauncher, PanelResizeHandle } from "./AssistantChrome";
@@ -133,10 +126,6 @@ export function AssistantPanel({
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState(initialSession.draft);
-  // 待随下一句发出的附图。只在内存里：切会话、发出去就清掉，不进草稿存储。
-  const [attachments, setAttachments] = useState<AssistantImage[]>([]);
-  const attachmentsRef = useRef<AssistantImage[]>([]);
-  attachmentsRef.current = attachments;
   // 下一问选用的技能（「/」菜单里选的）。只在内存里，发出去就清掉。
   const [activeSkill, setActiveSkill] = useState<AssistantSkillRef | null>(null);
   const appShell = useOptionalShell();
@@ -156,18 +145,27 @@ export function AssistantPanel({
     editingTurnIdRef.current = next?.turnId ?? null;
     setEditingState(next);
   }
-  // 正在压缩、还没进列表的张数。连着粘贴几次时它们都还没落进 state，不算上就会超限。
-  const preparingImagesRef = useRef(0);
-  const [preparingImages, setPreparingImages] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionExecutionCount, setActionExecutionCount] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const [turns, setTurns] = useState<Turn[]>(initialSession.turns);
+  const {
+    copiedTurnId,
+    savedToNotesTurnId,
+    copyAnswer,
+    saveToNotes,
+    copyConversation,
+    clearMarks: clearAnswerMarks,
+  } = useAnswerExports({
+    contextVideoId: context.video_id,
+    turns,
+    setError,
+    setStatusAnnouncement,
+  });
   const [history, setHistory] = useState<AssistantMessage[]>(initialSession.history);
   const [conversationEpoch, setConversationEpoch] = useState(0);
-  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const followScrollRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -177,15 +175,19 @@ export function AssistantPanel({
   const activeRequestRef = useRef<string | null>(null);
   const activeConversationIdRef = useRef(initialConversation.conversations.activeId);
   const actionExecutionCountRef = useRef(0);
-  const deletingConversationIdRef = useRef<string | null>(null);
-  const pendingDeleteFocusRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const {
+    attachments,
+    setAttachments,
+    attachmentsRef,
+    preparingImages,
+    preparingImagesRef,
+    addImages,
+  } = useImageAttachments({ mountedRef, setError });
   const locallyStoppedRequestsRef = useRef(new Set<string>());
   const actionEventsByRequestRef = useRef(new Map<string, AssistantMessage[]>());
   const historyRef = useRef(initialSession.history);
   const conversationEpochRef = useRef(0);
-  const copyTimerRef = useRef<number | null>(null);
-  const saveToNotesTimerRef = useRef<number | null>(null);
   const persistTimerRef = useRef<number | null>(null);
   const recent = useRecentQuestions({ initialDraft: initialSession.draft, setInput, inputRef });
   const hadPendingTurnRef = useRef(initialSession.turns.some((turn) => turn.pending));
@@ -230,25 +232,39 @@ export function AssistantPanel({
   /** 收起后又有新回答落下、用户还没回来看过。给球挂一个「完成点」。 */
   const hasUnread = useAssistantUi((s) => s.unread);
   const setHasUnread = useAssistantUi((s) => s.setUnread);
-  /** 刚保存到笔记的那条回答，短暂显示对勾反馈。 */
-  const [savedToNotesTurnId, setSavedToNotesTurnId] = useState<string | null>(null);
   /** 被 MAX_RENDERED_TURNS 截掉、不再显示在列表里的更早轮次数量。 */
   const [hiddenTurnCount, setHiddenTurnCount] = useState(0);
   /** 用户显式选择的提问范围；auto 跟随当前选中项。 */
   const [scopeChoice, setScopeChoice] = useState<ScopeChoice>("auto");
   /** 正在重命名的会话 id 与其输入草稿。 */
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null);
   /** 头部「⋯」菜单：收纳换边这类一次性低频操作。 */
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const headerMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const toggleRef = useRef(() => {});
   const navigateFromTurnRef = useRef<(turn: Turn, action: AssistantAction) => void>(() => {});
-  const conversationButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const renameButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const {
+    renamingId,
+    renameDraft,
+    setRenameDraft,
+    deletingConversationId,
+    conversationButtonRefs,
+    renameButtonRefs,
+    deleteButtonRefs,
+    startRename,
+    resetRename,
+    cancelConversationRename,
+    submitConversationRename,
+    removeConversation,
+  } = useConversationListControls({
+    conversationState,
+    setConversationState,
+    activeConversationIdRef,
+    isGenerating: () => busy || Boolean(activeRequestRef.current) || actionExecutionCountRef.current > 0,
+    activateConversation,
+    setError,
+    setStatusAnnouncement,
+  });
 
   // 「现在在干什么」跟着流走：工具执行优先于此前已经吐出的思考或过场正文。
   const pendingTurn = turns.find((turn) => turn.pending);
@@ -291,19 +307,6 @@ export function AssistantPanel({
   // 之前底部再渲染一份可见状态，和内联那条完全重复。live region 与动作回执共用
   // 一个状态，不能互相遮住：旧确认卡可能在新一轮生成期间完成，动作回执必须先被
   // 读屏播报，再由下一次阶段变化接管通知文本。
-  // 删除失败后要把焦点还给删除按钮，但删除中按钮是 disabled 的：此时 focus() 静默无效。
-  // 必须等 deletingConversationId 置空、按钮恢复可聚焦后的那一帧再聚焦。
-  useEffect(() => {
-    if (deletingConversationId !== null) return;
-    const restoreId = pendingDeleteFocusRef.current;
-    if (!restoreId) return;
-    pendingDeleteFocusRef.current = null;
-    const frame = requestAnimationFrame(() =>
-      deleteButtonRefs.current.get(restoreId)?.focus(),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [deletingConversationId]);
-
   useEffect(() => {
     if (busy) setStatusAnnouncement(generationStatus);
   }, [busy, generationStatus]);
@@ -317,7 +320,7 @@ export function AssistantPanel({
       (activeButton ?? firstButton)?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [historyOpen, conversationState.activeId]);
+  }, [conversationButtonRefs, historyOpen, conversationState.activeId]);
 
   const persistConversationSnapshot = useCallback(
     (conversationId: string | null, snapshot: AssistantSession, now = Date.now()) => {
@@ -588,7 +591,7 @@ export function AssistantPanel({
     setOpen(true);
     clearInlineAsk();
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [clearInlineAsk, pendingInlineAsk, recent, setOpen, t]);
+  }, [clearInlineAsk, pendingInlineAsk, recent, setAttachments, setOpen, t]);
 
   useEffect(() => {
     if (open || !focusLauncherAfterCloseRef.current) return;
@@ -613,8 +616,6 @@ export function AssistantPanel({
     const locallyStoppedRequests = locallyStoppedRequestsRef.current;
     return () => {
       mountedRef.current = false;
-      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
-      if (saveToNotesTimerRef.current != null) window.clearTimeout(saveToNotesTimerRef.current);
       clearScheduledPersistence();
       persistConversationSnapshot(activeConversationIdRef.current, sessionSnapshotRef.current);
       const requestId = activeRequestRef.current;
@@ -644,36 +645,6 @@ export function AssistantPanel({
 
   // 记住的模型被删了：选择器已改回默认，这里说一声，免得用户以为还在用原来那个。
   const showModelUnavailable = useCallback(() => setError(t("assistant.modelUnavailable")), [t]);
-
-  /** 粘贴或选中的图片：逐张压缩后加进待发列表，超出上限的丢掉并提示。 */
-  async function addImages(files: File[]) {
-    const room = MAX_ASSISTANT_IMAGES - attachmentsRef.current.length - preparingImagesRef.current;
-    if (files.length > room) {
-      setError(t("assistant.imageLimit", { count: MAX_ASSISTANT_IMAGES }));
-    }
-    const accepted = files.slice(0, Math.max(room, 0));
-    preparingImagesRef.current += accepted.length;
-    setPreparingImages(preparingImagesRef.current);
-    for (const file of accepted) {
-      try {
-        const dataUrl = await prepareAssistantImage(file);
-        if (!mountedRef.current) return;
-        setAttachments((current) =>
-          current.length >= MAX_ASSISTANT_IMAGES
-            ? current
-            : [...current, { id: crypto.randomUUID(), dataUrl }],
-        );
-      } catch (e) {
-        if (!mountedRef.current) return;
-        setError(
-          e instanceof AssistantImageError ? t("assistant.imageUnsupported") : humanizeError(e),
-        );
-      } finally {
-        preparingImagesRef.current -= 1;
-        if (mountedRef.current) setPreparingImages(preparingImagesRef.current);
-      }
-    }
-  }
 
   /**
    * `imagesOverride` 只给「重新回答」用：把那一问当时附的图原样再发一次。
@@ -931,40 +902,6 @@ export function AssistantPanel({
     }
   }
 
-  async function copyAnswer(turn: Turn) {
-    const answer = visibleAnswer(turn);
-    if (!answer || !navigator.clipboard?.writeText) {
-      setError(t("assistant.clipboardUnavailable"));
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(answer);
-      setCopiedTurnId(turn.id);
-      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedTurnId(null), 1500);
-    } catch (e) {
-      setError(t("assistant.copyFailed", { error: humanizeError(e) }));
-    }
-  }
-
-  /** 把一条回答追加进当前视频的笔记（Tiptap 文档）。 */
-  async function saveToNotes(turn: Turn) {
-    const videoId = turn.context?.video_id ?? context.video_id;
-    if (!videoId) {
-      setError(t("assistant.notesNeedVideo"));
-      return;
-    }
-    try {
-      await notesCoordinator.appendAnswer(videoId, visibleAnswer(turn, { keepDiagrams: true }));
-      void queryClient.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
-      setSavedToNotesTurnId(turn.id);
-      if (saveToNotesTimerRef.current != null) window.clearTimeout(saveToNotesTimerRef.current);
-      saveToNotesTimerRef.current = window.setTimeout(() => setSavedToNotesTurnId(null), 1500);
-    } catch (e) {
-      setError(humanizeError(e));
-    }
-  }
-
   /**
    * 同一个问题再问一遍。
    *
@@ -1049,30 +986,6 @@ export function AssistantPanel({
     setActiveSkill(editing.backup.skill);
     setEditing(null);
     focusInput();
-  }
-
-  /** 整段对话按 Markdown 复制：拿去存笔记、发给同学或贴进别的工具都方便。 */
-  async function copyConversation() {
-    const visible = turns.filter((turn) => !turn.pending);
-    if (visible.length === 0) return;
-    const me = t("assistant.transcriptMe");
-    const ai = t("assistant.title");
-    const text = visible
-      .map((turn) => {
-        const images = turn.imageCount
-          ? `\n${t("assistant.transcriptImages", { count: turn.imageCount })}`
-          : "";
-        const answer = visibleAnswer(turn).trim() || t("assistant.emptyAnswerFallback");
-        return `**${me}**：${turn.question}${images}\n\n**${ai}**：\n${answer}`;
-      })
-      .join("\n\n---\n\n");
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(text);
-      setStatusAnnouncement(t("assistant.conversationCopied"));
-    } catch {
-      setError(t("assistant.clipboardUnavailable"));
-    }
   }
 
   /** 「/」快捷指令。提问类只把问法填进输入框（还能改），动作类直接执行。 */
@@ -1183,11 +1096,9 @@ export function AssistantPanel({
     recent.reset(session.draft);
     setError("");
     setStatusAnnouncement("");
-    setCopiedTurnId(null);
-    setSavedToNotesTurnId(null);
+    clearAnswerMarks();
     setHiddenTurnCount(0);
-    setRenamingId(null);
-    setRenameDraft("");
+    resetRename();
     setBusy(false);
     setStopping(false);
     actionExecutionCountRef.current = 0;
@@ -1246,106 +1157,6 @@ export function AssistantPanel({
       return;
     }
     activateConversation(created.createdId, created.state, EMPTY_ASSISTANT_SESSION);
-  }
-
-  function focusConversationControl(
-    conversationId: string,
-    controls: RefObject<Map<string, HTMLButtonElement>>,
-  ) {
-    requestAnimationFrame(() => controls.current.get(conversationId)?.focus());
-  }
-
-  function cancelConversationRename(conversationId: string) {
-    setRenamingId(null);
-    setRenameDraft("");
-    focusConversationControl(conversationId, renameButtonRefs);
-  }
-
-  function submitConversationRename(conversationId: string) {
-    const title = renameDraft.trim();
-    if (!title) {
-      cancelConversationRename(conversationId);
-      return;
-    }
-    const renamed = tryRenameAssistantConversation(conversationId, title);
-    if (!renamed.persisted) {
-      setError(t("assistant.conversationHistorySaveFailed"));
-      return;
-    }
-    setConversationState(renamed.state);
-    setError("");
-    setStatusAnnouncement(t("assistant.conversationRenamed", { title }));
-    setRenamingId(null);
-    setRenameDraft("");
-    focusConversationControl(conversationId, conversationButtonRefs);
-  }
-
-  async function removeConversation(conversationId: string) {
-    if (
-      busy ||
-      activeRequestRef.current ||
-      actionExecutionCountRef.current > 0 ||
-      deletingConversationIdRef.current
-    ) {
-      return;
-    }
-    const conversation = conversationState.conversations.find(({ id }) => id === conversationId);
-    if (!conversation) return;
-    const title = conversation.title || t("assistant.untitledConversation");
-    const index = conversationState.conversations.findIndex(({ id }) => id === conversationId);
-    const focusAfterDeleteId =
-      conversationState.conversations[index + 1]?.id ??
-      conversationState.conversations[index - 1]?.id ??
-      null;
-    let restoreDeleteFocus = true;
-    deletingConversationIdRef.current = conversationId;
-    setDeletingConversationId(conversationId);
-    setError("");
-    setStatusAnnouncement("");
-    try {
-      const confirmed = await confirmDialog(
-        t("assistant.deleteConversationConfirm", { title }),
-        {
-          title: t("assistant.deleteConversationTitle"),
-          kind: "warning",
-          okLabel: t("assistant.deleteConversationAction"),
-          cancelLabel: t("assistant.deleteConversationCancel"),
-        },
-      );
-      if (!confirmed) return;
-
-      const deleted = tryDeleteAssistantConversation(conversationId);
-      if (!deleted.persisted) {
-        setError(t("assistant.conversationHistorySaveFailed"));
-        return;
-      }
-
-      const announcement = t("assistant.conversationDeleted", { title });
-      if (conversationId === activeConversationIdRef.current && deleted.state.activeId) {
-        const target = readAssistantConversation(deleted.state.activeId);
-        if (!target) {
-          setConversationState(deleted.state);
-          setError(t("assistant.conversationHistorySaveFailed"));
-          return;
-        }
-        restoreDeleteFocus = false;
-        activateConversation(deleted.state.activeId, deleted.state, target.session);
-        setStatusAnnouncement(announcement);
-        return;
-      }
-
-      restoreDeleteFocus = false;
-      setConversationState(deleted.state);
-      setStatusAnnouncement(announcement);
-      const nextFocusId = focusAfterDeleteId ?? deleted.state.activeId;
-      if (nextFocusId) focusConversationControl(nextFocusId, conversationButtonRefs);
-    } catch (cause) {
-      setError(t("assistant.deleteConversationFailed", { error: humanizeError(cause) }));
-    } finally {
-      deletingConversationIdRef.current = null;
-      setDeletingConversationId(null);
-      if (restoreDeleteFocus) pendingDeleteFocusRef.current = conversationId;
-    }
   }
 
   // 工作台隐藏主导航后，面板自己的右下角操作仍占用一条触控操作轨道。
@@ -1444,8 +1255,7 @@ export function AssistantPanel({
         }
         if (historyOpen) {
           setHistoryOpen(false);
-          setRenamingId(null);
-          setRenameDraft("");
+          resetRename();
           requestAnimationFrame(() => historyButtonRef.current?.focus());
           return;
         }
@@ -1503,8 +1313,7 @@ export function AssistantPanel({
         canCopyConversation={turns.some((turn) => !turn.pending)}
         onToggleHistory={() => {
           if (historyOpen) {
-            setRenamingId(null);
-            setRenameDraft("");
+            resetRename();
             setHistoryOpen(false);
             return;
           }
@@ -1540,8 +1349,7 @@ export function AssistantPanel({
           onStartRename={(id, title) => {
             setError("");
             setStatusAnnouncement("");
-            setRenamingId(id);
-            setRenameDraft(title);
+            startRename(id, title);
           }}
           onRenameDraftChange={setRenameDraft}
           onSubmitRename={submitConversationRename}
