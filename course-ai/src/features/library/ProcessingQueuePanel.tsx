@@ -406,7 +406,7 @@ function QueueRow({
 }) {
   const body = (
     <>
-      <span className="block truncate text-sm font-medium text-[var(--text-strong)]">{title}</span>
+      <span className="ca-name block truncate">{title}</span>
       <span
         role="progressbar"
         aria-label={progressLabel}

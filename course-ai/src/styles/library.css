@@ -6,10 +6,11 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 2px 0 20px;
+  gap: 18px;
+  margin: 2px 0 28px;
   /* 细长一条：只是「接着看」的捷径，不该比下面的视频网格更抢眼。 */
-  padding: 8px 14px 8px 8px;
+  padding: 0 18px 0 0;
+  overflow: hidden;
   border-radius: var(--r-md);
   border: 1px solid var(--line-soft);
   background: var(--bg-panel);
@@ -21,16 +22,16 @@
 
 @media (hover: hover) {
 .ca-continue-hero:hover {
-  border-color: var(--line);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 }
 
 .ca-continue-cover {
   position: relative;
-  width: 96px;
-  height: 54px;
+  width: 142px;
+  height: 80px;
   flex: 0 0 auto;
-  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--stage);
 }
@@ -45,13 +46,13 @@
 .ca-continue-title {
   display: block;
   margin-top: 1px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-size: var(--fs-md);
+  line-height: 22px;
 }
 
 .ca-continue-pos {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
@@ -82,9 +83,14 @@
 }
 
 @media (max-width: 640px) {
+  .ca-continue-hero {
+    gap: 14px;
+    padding-right: 14px;
+  }
+
   .ca-continue-cover {
-    width: 80px;
-    height: 45px;
+    width: 114px;
+    height: 64px;
   }
 }
 
@@ -113,6 +119,10 @@
   color: var(--text-3);
 }
 
+.ca-meta-text.idle {
+  color: var(--text-4);
+}
+
 .ca-meta-text.err {
   color: var(--status-err);
 }
@@ -120,8 +130,8 @@
 /* 处理中卡片：mini 进度条（宽 = 流水线整体进度）+ 阶段文案。 */
 .ca-meta-progress {
   flex: 1 1 auto;
-  height: 4px;
-  border-radius: var(--r-pill);
+  height: 3px;
+  border-radius: 2px;
   background: var(--surface-card-hover);
   overflow: hidden;
 }
@@ -129,8 +139,8 @@
 .ca-meta-progress i {
   display: block;
   height: 100%;
-  border-radius: var(--r-pill);
-  background: var(--grad-accent);
+  border-radius: 2px;
+  background: var(--text-muted);
 }
 
 .ca-grid {
@@ -230,7 +240,8 @@
 
 @media (hover: hover) {
 .ca-card:hover {
-  border-color: var(--line);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 }
 
@@ -308,7 +319,7 @@
   color: var(--on-stage);
   background: var(--surface-stage-overlay);
   padding: 2px 7px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
 }
 
 /* 列表缩略图上的「已看完」小勾：窄屏时进度列会被收起，靠它区分看完与没看过。
@@ -336,17 +347,33 @@
 }
 
 /* 封面底部的「看到哪了」进度条（参考自适应课程库的 ov-bar）。 */
+/* 一根悬在画面里的细线，不贴着封面下沿：贴边的话白色那段会和下面的白卡片连成一片，
+   看着像封面缺了一角。大封面上它和右下角的时长在同一条线上。 */
 .ca-thumb .ov-bar,
 .row-thumb .ov-bar,
 .ca-continue-cover .ov-bar,
 .ca-resume-cover .ov-bar {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
   z-index: 3;
-  height: 4px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
   background: var(--surface-scrim);
+}
+
+.ca-thumb .ov-bar {
+  left: 10px;
+  right: 42%;
+  bottom: 17px;
+}
+
+.row-thumb .ov-bar {
+  left: 5px;
+  right: 5px;
+  bottom: 5px;
 }
 
 .ca-thumb .ov-bar > i,
@@ -355,26 +382,20 @@
 .ca-resume-cover .ov-bar > i {
   display: block;
   height: 100%;
-  background: var(--grad-accent);
-}
-
-.row-thumb .ov-bar {
-  height: 3px;
+  /* 画面上的「看到哪了」用白：首帧什么颜色都有，主题绿压在上面看不清，也不是操作。 */
+  background: var(--on-stage);
 }
 
 .ca-card-body {
   padding: 12px 14px 13px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .ca-card-title {
-  color: var(--text-1);
   font-size: var(--fs-md);
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
+  line-height: 22px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -542,8 +563,7 @@
   padding: 0 54px 10px 14px;
   color: var(--text-4);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
   border-bottom: 1px solid var(--line);
 }
 
@@ -579,9 +599,9 @@
 }
 
 .row-thumb {
-  width: 64px;
-  height: 40px;
-  border-radius: var(--r-md);
+  width: 80px;
+  height: 45px;
+  border-radius: var(--r-sm);
   flex: 0 0 auto;
   position: relative;
   overflow: hidden;
@@ -595,7 +615,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 16px;
 }
 
 .ca-row .row-name {
@@ -609,9 +629,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-1);
-  font-size: var(--fs-sm);
-  font-weight: 550;
+  font-size: var(--fs-md);
+  line-height: 24px;
 }
 
 .ca-row .s {
@@ -740,83 +759,61 @@
   padding-right: var(--overview-gutter);
 }
 
-.ca-overview-section {
-  margin-bottom: 32px;
+.ca-overview > .ca-topbar {
+  padding-top: 44px;
+  padding-bottom: 12px;
 }
 
-.ca-overview-heading {
-  margin: 0 2px 12px;
-  font-size: var(--fs-md);
-  line-height: var(--lh-md);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-1);
+/* 操作和统计行坐在同一条线上，不浮在标题与统计之间。 */
+.ca-overview > .ca-topbar > .tb-actions {
+  align-self: flex-end;
+  margin-bottom: 4px;
+}
+
+.ca-overview > .ca-scroll {
+  padding-top: 28px;
+  padding-bottom: 64px;
+}
+
+.ca-overview-section {
+  margin-bottom: 44px;
+}
+
+.ca-overview-section:last-child {
+  margin-bottom: 0;
 }
 
 /* 继续学习：每门课一张横卡，封面 + 课程名 + 视频名 + 位置。
-   auto-fit：两三张时一起铺满整行，不在右边留空轨道；只有一张时它独占一行，
-   换成更大的封面和右侧的「继续」，不再是左上角一张 360px 的小卡。 */
+   auto-fit：两三张时一起铺满整行，不在右边留空轨道。只有一张时是「翻开的那一页」：
+   画面占左边三分之一、铺到卡边，右边写课程、视频名（衬线大字）、看到哪，和唯一的主操作。 */
 .ca-resume-row {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-}
-
-.ca-resume-go {
-  display: none;
-}
-
-.ca-resume-row:not(:has(> :nth-child(2))) .ca-resume-card {
-  gap: 18px;
-  padding: 14px 20px 14px 14px;
-}
-
-.ca-resume-row:not(:has(> :nth-child(2))) .ca-resume-cover {
-  width: 176px;
-}
-
-.ca-resume-row:not(:has(> :nth-child(2))) .ca-resume-title {
-  margin-top: 3px;
-  font-size: var(--fs-md);
-  line-height: var(--lh-md);
-}
-
-.ca-resume-row:not(:has(> :nth-child(2))) .ca-resume-go {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--accent-text);
-  background: var(--accent-weak);
-  transition: background 0.16s;
 }
 
 .ca-resume-card {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   padding: 12px;
   text-align: left;
   border-radius: var(--r-lg);
   border: 1px solid var(--line-soft);
   background: var(--bg-panel);
   box-shadow: var(--shadow-card);
-  transition: transform 0.16s var(--ease), box-shadow 0.16s, border-color 0.16s;
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 
 .ca-resume-cover {
   position: relative;
   flex: 0 0 auto;
-  width: 120px;
+  width: 128px;
   aspect-ratio: 16 / 9;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   overflow: hidden;
-  background: var(--bg-sunken);
+  background: var(--board);
 }
 
 .ca-resume-play {
@@ -825,7 +822,7 @@
   z-index: 4;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--on-stage);
 }
 
 .ca-resume-play > svg {
@@ -838,42 +835,165 @@
   transition: transform 0.2s var(--ease), background 0.2s;
 }
 
-.ca-resume-course,
-.ca-resume-title,
-.ca-resume-pos {
+.ca-resume-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ca-resume-course {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+/* 课程颜色的小方片：侧栏、继续学习、课程卡都用它认课。 */
+.ca-tone-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.ca-resume-title {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ca-resume-course {
-  font-size: var(--fs-2xs);
-  line-height: var(--lh-2xs);
+  margin-top: 3px;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 22px;
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--text-strong);
 }
 
-.ca-resume-title {
-  margin-top: 2px;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-sm);
-  font-weight: 600;
-  color: var(--text-1);
+.ca-resume-foot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-top: 4px;
 }
 
 .ca-resume-pos {
-  margin-top: 3px;
-  font-size: var(--fs-2xs);
-  line-height: var(--lh-2xs);
-  color: var(--text-3);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ca-resume-track,
+.ca-resume-go {
+  display: none;
+}
+
+/* 只有一门在看时，这张卡就是这一页的主角：封面贴左边，写着时间的按钮在右下角。
+   手机竖屏放不下，照旧是一张小卡（封面上有播放钮）。 */
+@media (min-width: 521px) {
+  .ca-resume-row[data-single] .ca-resume-card {
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-cover {
+    width: clamp(256px, 36%, 372px);
+    border-radius: 0;
+  }
+
+  /* 右边已经有写着时间的按钮，画面上不再压一个圆钮挡住首帧。 */
+  .ca-resume-row[data-single] .ca-resume-play,
+  .ca-resume-row[data-single] .ov-bar,
+  .ca-resume-row[data-single] .ca-resume-pos > .at {
+    display: none;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-body {
+    padding: 24px 28px 22px;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-course {
+    font-size: var(--fs-sm);
+    line-height: 20px;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-title {
+    margin-top: 8px;
+    font-size: var(--fs-heading);
+    line-height: 34px;
+    letter-spacing: -0.006em;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-foot {
+    gap: 14px;
+    margin-top: auto;
+    padding-top: 16px;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-pos {
+    flex: none;
+  }
+
+  .ca-resume-row[data-single] .ca-resume-track {
+    display: block;
+    flex: 1;
+    min-width: 40px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--surface-card-active);
+    overflow: hidden;
+  }
+
+  .ca-resume-track > i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--text-strong);
+  }
+
+  .ca-resume-row[data-single] .ca-resume-go {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin-left: 10px;
+    padding: 0 18px 0 15px;
+    border-radius: var(--r-md);
+    font-size: var(--fs-sm);
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    color: var(--on-accent);
+    background: var(--accent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      inset 0 -1px 0 rgb(0 0 0 / 0.14);
+    transition: background 0.16s var(--ease);
+  }
 }
 
 /* 全部课程：封面拼贴（前四集首帧 2×2；不足四集取一张；没有视频按课程名着色）。 */
 .ca-course-grid {
   display: grid;
-  gap: 20px;
+  gap: 24px;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 }
 
@@ -972,19 +1092,19 @@
 .ca-course-body {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px 14px;
+  gap: 4px;
+  padding: 14px 18px 18px;
 }
 
 .ca-course-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-md);
-  line-height: var(--lh-md);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--text-strong);
 }
 
 .ca-course-meta {
@@ -994,31 +1114,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 进度是「看了多少」的事实，用墨色；主题色只给操作。 */
 .ca-course-progress {
-  margin-top: 9px;
-  height: 4px;
+  margin-top: 12px;
+  height: 3px;
   overflow: hidden;
-  border-radius: var(--r-pill);
-  background: var(--bg-sunken);
+  border-radius: 2px;
+  background: var(--border-faint);
 }
 
 .ca-course-progress > i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--grad-accent);
+  background: var(--text-strong);
 }
 
 @media (hover: hover) {
   .ca-resume-card:hover,
   .ca-course-card:hover {
-    border-color: var(--line);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-card-hover);
   }
   .ca-resume-card:hover .ca-resume-play > svg {
     background: var(--surface-stage-overlay);
   }
   .ca-resume-card:hover .ca-resume-go {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--accent-press);
+    color: var(--on-accent-press);
   }
   .ca-course-tile img,
   .ca-resume-cover img {
@@ -1324,8 +1447,9 @@ article[data-selected] {
 
 .ca-search-title {
   display: block;
+  font-family: var(--font-display);
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -522,7 +522,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     content: { type: "doc", content: [{ type: "paragraph" }] },
     editorProps: {
       attributes: {
-        class: "tiptap-notes ca-reading ca-reading-measure p-4 focus:outline-none",
+        class: "tiptap-notes ca-reading ca-reading-measure px-5 py-4 focus:outline-none",
       },
       handlePaste: (_view, event) => {
         const data = event.clipboardData;

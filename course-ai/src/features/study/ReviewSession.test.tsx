@@ -6,16 +6,22 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSession } from "./ReviewSession";
 
-const { due, review, mistakes, reviewMistake, prepareVariant, answerVariant } = vi.hoisted(() => ({
+const { due, review, mistakes, reviewMistake, prepareVariant, answerVariant, listCourses, listVideos } = vi.hoisted(() => ({
   due: vi.fn(),
   review: vi.fn(),
   mistakes: vi.fn(),
   reviewMistake: vi.fn(),
   prepareVariant: vi.fn(),
   answerVariant: vi.fn(),
+  listCourses: vi.fn(),
+  listVideos: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
-  ipc: { srs: { due, review, mistakes, reviewMistake, prepareVariant, answerVariant } },
+  ipc: {
+    srs: { due, review, mistakes, reviewMistake, prepareVariant, answerVariant },
+    courses: { list: listCourses },
+    videos: { list: listVideos },
+  },
 }));
 
 const DAY = 86_400_000;
@@ -73,6 +79,12 @@ function renderMistakes() {
   );
 }
 
+// 卡片最上面的出处要查课程和视频，两组测试都用得到。
+beforeEach(() => {
+  listCourses.mockReset().mockResolvedValue([]);
+  listVideos.mockReset().mockResolvedValue([]);
+});
+
 describe("ReviewSession（错题本）", () => {
   it("错题本里的选择题照样点选作答，普通卡照样翻面", async () => {
     mistakes.mockReset().mockResolvedValue([
@@ -129,6 +141,21 @@ describe("ReviewSession", () => {
     review.mockReset().mockResolvedValue(undefined);
     prepareVariant.mockReset().mockResolvedValue(null);
     answerVariant.mockReset().mockResolvedValue({ won: true });
+  });
+
+  it("卡片最上面写出处：课程、哪一讲、几分几秒；没有出处的卡不写", async () => {
+    listCourses.mockResolvedValue([{ id: "c1", name: "机器学习导论", color: null }]);
+    listVideos.mockResolvedValue([{ id: "v1", title: "03 梯度下降的直觉" }]);
+    renderSession();
+    expect(await screen.findByText("机器学习导论")).toBeInTheDocument();
+    expect(await screen.findByText("03 梯度下降的直觉")).toBeInTheDocument();
+    expect(screen.getByText("00:05")).toBeInTheDocument();
+    expect(listVideos).toHaveBeenCalledWith("c1");
+
+    due.mockResolvedValue([cards[1]]);
+    renderSession();
+    const plain = (await screen.findByText("问题二")).closest(".ca-review-card");
+    expect(plain?.querySelector(".ca-review-origin")).toBeNull();
   });
 
   it("reveals the answer, grades, and advances through the deck", async () => {

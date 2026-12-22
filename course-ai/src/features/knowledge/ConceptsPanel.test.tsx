@@ -40,6 +40,9 @@ vi.mock("@/lib/ipc", () => ({
     concepts: { get, analyze, cancelAnalyze, summarize, rankPrerequisites },
     srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept, conceptMastery },
     obsidian: { getConfig: obsidianConfig, exportKnowledge },
+    // 复习卡最上面那行出处要课程名和讲次名。
+    courses: { list: vi.fn().mockResolvedValue([]) },
+    videos: { list: vi.fn().mockResolvedValue([]) },
   },
 }));
 

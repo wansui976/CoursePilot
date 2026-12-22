@@ -316,7 +316,7 @@
   flex-direction: column;
   flex: none;
   max-height: 45%;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-faint);
 }
 
 /* 「重点章节」收回贴底后（见 ChaptersPanel：线随章节栏走）：
@@ -350,7 +350,7 @@
   justify-self: end;
   align-self: start;
   z-index: 4;
-  margin: 14px 16px 0 0;
+  margin: 22px 20px 0 0;
   display: flex;
   gap: 2px;
 }
@@ -423,8 +423,9 @@
    左边一列灰色等宽的时间，右边标题与一句摘要。不再画「竖线 + 蓝色圆点」的时间线
    （AI 总结界面的标准件）；当前章节只在左缘画一道深色细线、标题加粗，不铺色块。
    已经播过的章节标题略淡，看得出进度走到哪了。 */
+/* 行的点按区比正文宽一圈，时间那列的左沿仍和题头、摘要对齐。 */
 .ca-chapter-timeline {
-  margin: 0;
+  margin: 0 -12px;
   padding: 0;
   list-style: none;
 }
@@ -744,11 +745,12 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 }
 
 .ca-wb[data-reading-focus] .ca-study-tabs-band {
+  padding-top: calc(55px - var(--study-tab-h));
   padding-right: 56px;
 }
 
 .ca-wb[data-reading-focus] .ca-study-tabs {
-  max-width: 560px;
+  max-width: 720px;
   margin-inline: auto;
 }
 

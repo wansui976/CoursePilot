@@ -14,7 +14,6 @@ import { useFillFormula } from "@/stores/fillFormula";
 import { PhotoAnswerButton, PhotoAnswerPreview } from "./PhotoAnswer";
 import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
 import { isImeComposing } from "@/lib/ime";
-import { cn } from "@/lib/utils";
 
 /** 一道题的作答情况。选择题前端判，改错 / 简答交给模型判。看了答案没作答算 skip。 */
 export type Outcome = "correct" | "partial" | "wrong" | "skip";
@@ -108,11 +107,11 @@ function OptionBadge({ letter, state, pop = false }: { letter: string; state: "i
   );
 }
 
-const ROW = "ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm leading-relaxed transition-colors";
+const ROW = "ca-quiz-option ca-touch-44";
 
 /**
- * 一道能作答的题：练习面板一题一张卡；复习里的错题变式（`bare`）画在复习卡上，
- * 自己不再套一层卡片，「看答案」换成调用方给的 `leave`，字母键能选选项。
+ * 一道能作答的题：练习面板里一题一段、题与题之间一道发丝线；复习里的错题变式（`bare`）
+ * 画在复习卡上，不要那道线，「看答案」换成调用方给的 `leave`，字母键能选选项。
  */
 export function QuestionCard({
   index,
@@ -229,14 +228,14 @@ export function QuestionCard({
   const rowLook = (picked: boolean, right: boolean) =>
     answered
       ? right
-        ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)]"
+        ? "bg-[var(--status-ok-bg)] text-[var(--text-strong)] !shadow-none"
         : picked
-          ? "bg-[var(--status-err-bg)] text-[var(--text-strong)]"
-          : "text-[var(--text-muted)]"
+          ? "bg-[var(--status-err-bg)] text-[var(--text-strong)] !shadow-none"
+          : "bg-transparent text-[var(--text-muted)] !shadow-none"
       : picked
         ? // 选中是中性的（深一档的底 + 墨色细框），主题色只给「提交」这样的操作。
-          "bg-[var(--surface-card-active)] text-[var(--text-strong)] ring-1 ring-inset ring-[var(--text-strong)]"
-        : "bg-[var(--surface-card-hover)] text-[var(--text-normal)] hover:bg-[var(--surface-card-active)]";
+          "bg-[var(--surface-card-active)] text-[var(--text-strong)] !shadow-[inset_0_0_0_1px_var(--text-strong)]"
+        : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]";
   const badgeState = (picked: boolean, right: boolean) =>
     answered ? (right ? "right" : picked ? "wrong" : "dim") : picked ? "picked" : "idle";
 
@@ -251,12 +250,7 @@ export function QuestionCard({
   );
 
   return (
-    <article
-      className={cn(
-        !bare &&
-          "rounded-xl border border-[var(--border-faint)] bg-[var(--surface-card)] p-3.5 shadow-[var(--shadow-card)]",
-      )}
-    >
+    <article className={bare ? undefined : "ca-quiz-question"}>
       <div className="ca-t-2xs flex items-center justify-between gap-2 text-[var(--text-faint)]">
         <span>
           {index != null && `${t("quiz.questionNumber", { n: index + 1 })} · `}
@@ -275,7 +269,7 @@ export function QuestionCard({
           />
         )}
       </div>
-      <div className="ca-prose mt-1.5 text-sm font-medium leading-relaxed text-[var(--text-strong)]">
+      <div className="ca-quiz-stem ca-prose">
         <MathText text={q.stem} />
       </div>
 

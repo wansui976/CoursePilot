@@ -120,7 +120,7 @@ export function ExamPlans({
             const daily = planExam(plan.date, today, remaining.length);
             const todays = daily.phase === "learn" ? remaining.slice(0, daily.perDay) : [];
             return (
-              <li key={plan.id} className="flex items-start gap-4 py-3">
+              <li key={plan.id} className="ca-exam-row">
                 <Countdown plan={daily} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
@@ -150,36 +150,38 @@ export function ExamPlans({
                     </div>
                   )}
                 </div>
-                {todays[0] && (
+                <div className="ca-exam-row-actions">
+                  {todays[0] && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onResume(plan.courseId, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
+                      }
+                      className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    >
+                      {t("exams.start")}
+                    </button>
+                  )}
+                  {daily.phase !== "past" && (
+                    // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
+                    <button
+                      type="button"
+                      onClick={() => setMockFor(plan)}
+                      className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    >
+                      {t("mockExam.entry")}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
-                      onResume(plan.courseId, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
-                    }
-                    className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    onClick={() => setEditing(plan)}
+                    aria-label={t("exams.edit", { name: plan.name })}
+                    title={t("exams.edit", { name: plan.name })}
+                    className="ca-hit-expand relative grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                   >
-                    {t("exams.start")}
+                    <PencilLine className="h-3.5 w-3.5" />
                   </button>
-                )}
-                {daily.phase !== "past" && (
-                  // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
-                  <button
-                    type="button"
-                    onClick={() => setMockFor(plan)}
-                    className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                  >
-                    {t("mockExam.entry")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEditing(plan)}
-                  aria-label={t("exams.edit", { name: plan.name })}
-                  title={t("exams.edit", { name: plan.name })}
-                  className="ca-hit-expand relative grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                >
-                  <PencilLine className="h-3.5 w-3.5" />
-                </button>
+                </div>
               </li>
             );
           })}

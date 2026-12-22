@@ -78,7 +78,7 @@ function hasVisibleHeavyDom(): boolean {
  *  触发整页重算/闪一下，也避免读到旧主题色导致「圆与背景同色看不见」。 */
 const SURFACE_APP: Record<EffectiveTheme, string> = {
   light: "#fbfbfa",
-  dark: "#151a18",
+  dark: "#121715",
 };
 
 const CIRCLE_MS = 600;

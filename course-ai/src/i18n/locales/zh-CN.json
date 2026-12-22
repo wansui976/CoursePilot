@@ -3282,7 +3282,6 @@
     "shelfBook": "打开课程「{{name}}」（{{count}} 讲）",
     "overviewSub": "{{courses}} 门课程 · {{videos}} 个视频",
     "continueSection": "继续学习",
-    "resumeGo": "继续播放",
     "allCourses": "全部课程",
     "openCourse": "打开课程「{{name}}」",
     "courseVideos": "{{count}} 个视频",

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
 import { ipc, type DueCard, type MistakeCard } from "@/lib/ipc";
 import { formatStudyInterval } from "@/lib/time";
+import { ReviewOrigin } from "./ReviewOrigin";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { haptic, playSound } from "@/lib/feedback";
@@ -367,7 +368,7 @@ export function ReviewSession({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--surface-app)]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 ca-page" />
         <Dialog.Content
           aria-modal="true"
           aria-describedby={undefined}
@@ -389,13 +390,13 @@ export function ReviewSession({
           aria-busy={review.isPending}
           // 整屏覆盖：退出按钮和翻卡按钮都得让开状态栏、刘海和底部指示条。
           style={{ padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" }}
-          className="fixed inset-0 z-50 flex flex-col bg-[var(--surface-app)] outline-none"
+          className="fixed inset-0 z-50 flex flex-col ca-page outline-none"
         >
-      {/* 会话完成度：渐变进度承载「复习到哪了」，与全应用的进度语义一致。 */}
+      {/* 会话完成度：顶边一根墨线，与全应用的进度条同一种写法。 */}
       {cards.length > 0 && !done && (
-        <div role="progressbar" aria-label={t("review.title")} aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={index} className="h-1 w-full flex-none bg-[var(--surface-card-active)]">
+        <div role="progressbar" aria-label={t("review.title")} aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={index} className="h-0.5 w-full flex-none bg-[var(--surface-card-active)]">
           <div
-            className="ca-fill-grad h-full transition-[width] duration-300 ease-out"
+            className="ca-fill-ink h-full transition-[width] duration-300 ease-out"
             style={{ width: `${Math.min(100, Math.round((index / cards.length) * 100))}%` }}
           />
         </div>
@@ -403,13 +404,13 @@ export function ReviewSession({
       <Dialog.Title className="sr-only">
         {concept ? `${t("review.title")}: ${concept.name}` : t("review.title")}
       </Dialog.Title>
-      <header className="flex flex-none items-center justify-between border-b border-[var(--border-subtle)] px-6 py-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-semibold text-[var(--text-strong)]">
+      <header className="ca-full-head">
+        <span className="flex min-w-0 items-baseline gap-3">
+          <span className="ca-full-title">
             {concept ? concept.name : t("review.title")}
           </span>
           {cards.length > 0 && !done && (
-            <span className="flex-none text-xs tabular-nums text-[var(--text-muted)]">
+            <span className="flex-none text-[length:var(--fs-sm)] tabular-nums text-[var(--text-muted)]">
               {index + 1} / {cards.length}
             </span>
           )}
@@ -427,7 +428,7 @@ export function ReviewSession({
       </header>
 
       <div className="ca-review-stage min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="ca-review-center mx-auto flex min-h-full w-full max-w-xl flex-col">
+        <div className="ca-review-center mx-auto flex min-h-full w-full max-w-[640px] flex-col">
           <div className="w-full">
           {isLoading ? (
             <p className="text-center text-sm text-[var(--text-faint)]">{t("review.loading")}</p>
@@ -509,7 +510,8 @@ export function ReviewSession({
                   </span>
                 </>
               )}
-              <div className="ca-reading whitespace-pre-wrap text-center text-[length:calc(1.6rem*var(--reading-scale,1))] font-semibold leading-snug text-[var(--text-strong)]">
+              <ReviewOrigin card={card} />
+              <div className="ca-reading ca-review-question">
                 {renderInlineMarkdown(card.front)}
               </div>
 
@@ -710,7 +712,7 @@ export function ReviewSession({
                   variant={choiceData ? "primary" : "outline"}
                   onClick={revealAnswer}
                   disabled={Boolean(choiceData && selectedOptions.length === 0)}
-                  className="ca-touch-44 mx-auto mt-10 flex min-w-40"
+                  className="ca-review-show ca-touch-44"
                 >
                   {/* 包成一段：按钮是 flex，提示若单独成项会被 gap 拉开，和全角括号叠出一大块空白。 */}
                   <span>

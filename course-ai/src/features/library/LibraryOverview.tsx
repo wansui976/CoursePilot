@@ -19,9 +19,11 @@ import { formatMs } from "@/lib/time";
 import { resumePositionMs } from "@/lib/documents";
 import type { Course, VideoListItem } from "@/lib/types";
 import { displayTitle } from "@/lib/videoTitle";
+import { courseTone } from "@/lib/coverKind";
 import { CourseDeck } from "./CourseDeck";
 import { CourseShelf } from "./CourseShelf";
 import { DeskHome } from "./DeskHome";
+import { colorStyle } from "./colorStyle";
 import { LectureCover } from "./LectureCover";
 import { CourseBoardCover } from "./CourseBoardCover";
 import { SolarTermBoard } from "./SolarTermBoard";
@@ -184,9 +186,7 @@ export function LibraryOverview({
 
         <section aria-labelledby="library-courses" className="ca-overview-section">
           <div className="ca-section-head">
-            <h2 id="library-courses" className="ca-overview-heading">
-              {t("library.allCourses")}
-            </h2>
+            <h2 id="library-courses">{t("library.allCourses")}</h2>
             {!shelf && courses.length > DECK_THRESHOLD && (
               <span className="ca-section-more ca-deck-nav">
                 {stacked && (
@@ -303,11 +303,16 @@ export function ResumeSection({
   if (resumable.length === 0) return null;
   return (
     <section aria-labelledby="library-resume" className="ca-overview-section">
-      <h2 id="library-resume" className="ca-overview-heading">
-        {t("library.continueSection")}
-      </h2>
-      <div className="ca-resume-row">
-        {resumable.map(({ course, resume }) => (
+      <div className="ca-section-head">
+        <h2 id="library-resume">{t("library.continueSection")}</h2>
+      </div>
+      <div className="ca-resume-row" data-single={resumable.length === 1 ? "" : undefined}>
+        {resumable.map(({ course, resume }) => {
+          const at = t("home.continueAt", {
+            time: formatMs(resumePositionMs(resume!.video, Math.round(resume!.positionSec * 1000))),
+          });
+          const percent = `${resume!.ratio * 100}%`;
+          return (
           <button
             key={course.id}
             type="button"
@@ -324,30 +329,43 @@ export function ResumeSection({
                 className="absolute inset-0 h-full w-full"
               />
               <span className="ov-bar" aria-hidden="true">
-                <i style={{ width: `${resume!.ratio * 100}%` }} />
+                <i style={{ width: percent }} />
               </span>
               <span className="ca-resume-play" aria-hidden="true">
                 <Play className="h-4 w-4 fill-current" />
               </span>
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="ca-resume-course">{course.name}</span>
+            <span className="ca-resume-body">
+              <span className="ca-resume-course">
+                <i
+                  className="ca-tone-swatch"
+                  style={colorStyle(courseTone(course.color, course.name))}
+                  aria-hidden="true"
+                />
+                {course.name}
+              </span>
               <span className="ca-resume-title">{displayTitle(resume!.video.title)}</span>
-              <span className="ca-resume-pos">
-                {t("home.continueAt", {
-                  time: formatMs(resumePositionMs(resume!.video, Math.round(resume!.positionSec * 1000))),
-                })}
-                {" · "}
-                {t("home.watchedPercentShort", { percent: Math.round(resume!.ratio * 100) })}
+              <span className="ca-resume-foot">
+                <span className="ca-resume-pos">
+                  <span className="at">
+                    {at}
+                    {" · "}
+                  </span>
+                  {t("home.watchedPercentShort", { percent: Math.round(resume!.ratio * 100) })}
+                </span>
+                {/* 只有一张时显示进度线和按钮（见 .ca-resume-row[data-single]）；整张卡本身就是按钮。 */}
+                <span className="ca-resume-track" aria-hidden="true">
+                  <i style={{ width: percent }} />
+                </span>
+                <span className="ca-resume-go" aria-hidden="true">
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  {at}
+                </span>
               </span>
             </span>
-            {/* 只有一张时显示（见 .ca-resume-row 的样式）；整张卡本身就是按钮，这只是个提示。 */}
-            <span className="ca-resume-go" aria-hidden="true">
-              <Play className="h-3.5 w-3.5 fill-current" />
-              {t("library.resumeGo")}
-            </span>
           </button>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
