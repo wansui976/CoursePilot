@@ -23,12 +23,18 @@ const MAX_TOTAL_RATIO: f64 = 0.45;
 const MAX_REASON_CHARS: usize = 24;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct HighlightSegment {
     pub start_ms: i64,
     pub end_ms: i64,
     /// repeat 重复讲解 / offtopic 离题 / chitchat 闲聊 / admin 课务 / filler 过渡口水话
+    #[cfg_attr(
+        test,
+        ts(type = "\"repeat\" | \"offtopic\" | \"chitchat\" | \"admin\" | \"filler\"")
+    )]
     pub kind: String,
     /// 1 = 很确定可以跳；2 = 大概率；3 = 可能（比如同一知识点的第二个例子）。
+    #[cfg_attr(test, ts(type = "1 | 2 | 3"))]
     pub level: u8,
     pub reason: String,
 }

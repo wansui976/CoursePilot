@@ -125,6 +125,7 @@ impl Drop for TaskRegistration {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Course {
     pub id: String,
     pub name: String,
@@ -137,6 +138,7 @@ pub struct Course {
     /// 手动排序位置，越小越靠前；None = 还没排过（新建或旧版本同步来的），排最前。
     pub sort_order: Option<i64>,
     /// 颜色标记，取值见 COURSE_COLORS；None = 不标。
+    #[cfg_attr(test, ts(as = "Option<CourseColor>"))]
     pub color: Option<String>,
     /// 课程里的文件夹数。侧栏据此决定要不要给展开箭头。
     pub folder_count: i64,
@@ -146,6 +148,22 @@ pub struct Course {
 pub const COURSE_COLORS: &[&str] = &[
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
 ];
+
+/// `COURSE_COLORS` 给前端看的样子（只用来生成类型，见下方测试保证两边一致）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum CourseColor {
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Teal,
+    Blue,
+    Purple,
+    Pink,
+}
 
 pub async fn create_course(db: &Db, name: String, root_path: String) -> AppResult<Course> {
     let name = name.trim();
@@ -311,6 +329,7 @@ pub async fn set_course_color(db: &Db, id: String, color: Option<String>) -> App
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RelinkResult {
     pub total: usize,
     pub relinked: usize,

@@ -102,7 +102,7 @@ describe("ClipsPanel", () => {
       { id: 1, video_id: "video-1", start_ms: 5000, end_ms: 8000, note: "", created_at: 0 },
     ]);
     renderPanel();
-    fireEvent.click(await screen.findByRole("button", { name: "跳转" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^跳转/ }));
     expect(player.requestSeek).toHaveBeenCalledWith(5000);
   });
 

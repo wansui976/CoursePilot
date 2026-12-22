@@ -10,6 +10,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    window.decorView.post { installStudyShortcuts(this) }
   }
 
   // 后台播放（见 BackgroundPlayback）：wry 把 WebView 直接设成内容视图，在它外面包一层，

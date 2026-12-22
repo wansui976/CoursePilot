@@ -32,6 +32,7 @@ const HISTORY_LIMIT: i64 = 20;
 
 /// 卷子上的一道题。题目原样带上（前端和练习同一套清洗、渲染、判分）。
 #[derive(Debug, Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PaperQuestion {
     pub video_id: String,
     pub video_title: String,
@@ -43,6 +44,7 @@ pub struct PaperQuestion {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MockExamPaper {
     pub course_id: String,
     /// 这门课一共有几道能进卷子的题（去重后）。
@@ -64,6 +66,7 @@ pub struct MockAnswer {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MockExamSummary {
     pub id: String,
     pub name: Option<String>,
@@ -80,6 +83,7 @@ pub struct MockExamSummary {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MockExamResult {
     pub summary: MockExamSummary,
     /// 这次收进错题本的题数。

@@ -34,9 +34,12 @@ use std::sync::{Arc, Mutex};
 /// 助手想让界面做的事。只读工具不产生这些；会改动的工具只产生这些、不落地。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum AssistantAction {
     /// 导航：生成打开某个视频的待点击动作（可带跳转时刻）。工具调用本身不会切换界面。
     OpenVideo {
+        // 前端也会自己拼这个动作（跳回生成回答时的视频），那时可能不知道是哪门课。
+        #[cfg_attr(test, ts(as = "Option<String>", optional = nullable))]
         course_id: String,
         video_id: String,
         title: String,
@@ -47,7 +50,10 @@ pub enum AssistantAction {
     /// 提案：改名。界面渲染确认卡，用户点了才调真正的改名命令。
     ProposeRename {
         video_id: String,
+        // 前端的确认卡仍支持不带课程信息的旧提案（见 AssistantActionCard 的 assertActionsFresh）。
+        #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_id: String,
+        #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_name: String,
         current_title: String,
         new_title: String,
@@ -55,7 +61,10 @@ pub enum AssistantAction {
     /// 提案：删除（真正执行的是软删除，回收站留 30 天）。
     ProposeDelete {
         video_id: String,
+        // 前端的确认卡仍支持不带课程信息的旧提案（见 AssistantActionCard 的 assertActionsFresh）。
+        #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_id: String,
+        #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_name: String,
         title: String,
     },
@@ -71,6 +80,7 @@ pub enum AssistantAction {
         url: String,
         title: String,
         course_id: Option<String>,
+        #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_name: String,
     },
     /// 提案：新建课程。目录来自「默认存放位置」设置——助手没法替用户挑目录，
@@ -89,7 +99,10 @@ pub enum AssistantAction {
     ///
     /// 也不走设置白名单——主题存在前端本地，后端的设置表里根本没有这一项，
     /// 加进白名单只会写出一条谁也不读的记录。
-    SetTheme { pref: String },
+    SetTheme {
+        #[cfg_attr(test, ts(type = "\"light\" | \"dark\" | \"auto\""))]
+        pref: String,
+    },
     /// 提案：把一段整理好的 Markdown 存进某视频的笔记。正文在工具调用时已生成好，
     /// 确认卡只展示预览；用户点了才由前端追加进笔记，后端不写库。
     ProposeCreateNote {
@@ -113,6 +126,7 @@ pub enum AssistantAction {
         path: String,
         heading: Option<String>,
         /// create | replace | append | prepend
+        #[cfg_attr(test, ts(type = "\"create\" | \"replace\" | \"append\" | \"prepend\""))]
         operation: String,
         content: String,
         base_hash: Option<String>,
@@ -205,6 +219,8 @@ fn setting_rule(key: &str) -> Option<&'static SettingRule> {
 
 /// 助手当前看到的界面状态：它得知道「你现在在看哪个」，才听得懂「把这个改个名」。
 #[derive(Debug, Clone, Default, Deserialize)]
+// 只由前端传进来：缺省的字段前端可以不传。
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields = nullable))]
 pub struct AssistantContext {
     pub course_id: Option<String>,
     pub video_id: Option<String>,
@@ -2133,12 +2149,10 @@ impl AssistantTools<'_> {
         // 还没抓过且是 B 站视频：当场抓一次（与评论面板同一条 ensure 路径，
         // 热门视频全量抓取要几十秒，工具结果会晚点到，属预期）。
         if comments.is_empty() && video.source_type == "bilibili" {
-            let cookies = crate::commands::settings::get_setting(self.db, "bilibili_cookies")
+            let raw = crate::commands::settings::get_setting(self.db, "bilibili_cookies")
                 .await
-                .map_err(ToolOutcome::failed)?
-                .and_then(|raw| {
-                    crate::pipeline::bilibili_extra::cookie_header_from_setting(Some(&raw))
-                });
+                .map_err(ToolOutcome::failed)?;
+            let cookies = crate::pipeline::bilibili_extra::cookie_header_for_setting(raw).await;
             crate::pipeline::bilibili_extra::ensure_comments(
                 self.db,
                 &video.id,

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChaoxingImportDialog } from "./ChaoxingImportDialog";
+import { AppError } from "@/lib/ipc/error";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 
@@ -74,7 +75,9 @@ describe("ChaoxingImportDialog", () => {
   it("存着 Cookie 时直接列课程；Cookie 失效回到登录", async () => {
     mockIpc.chaoxing.status.mockResolvedValue({ loggedIn: true });
     mockIpc.chaoxing.courses.mockResolvedValue([COURSE]);
-    mockIpc.chaoxing.courseVideos.mockRejectedValue("超星登录已失效，请重新登录");
+    mockIpc.chaoxing.courseVideos.mockRejectedValue(
+      new AppError("login_expired", "config error: 超星登录已失效，请重新登录"),
+    );
     renderDialog();
 
     fireEvent.click(await screen.findByRole("button", { name: /机器学习/ }));

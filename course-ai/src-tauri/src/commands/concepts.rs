@@ -13,6 +13,7 @@ use tauri::{Emitter, State};
 /// progress/done/error。命令立即返回、活儿丢后台跑，事件才能实时到达（见 rag 流式说明）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 enum AnalyzeEvent {
     /// 进度：已处理视频数 / 总数 / 当前视频标题。
     Progress {
@@ -23,7 +24,8 @@ enum AnalyzeEvent {
     /// 完成：入库知识点数。
     Done { count: usize },
     /// 失败或取消（后台任务里发生，命令已返回，只能靠事件通知前端）。
-    Error { message: String },
+    /// `kind` 同 `AppError::kind`：前端靠 `cancelled` 认出取消，不再匹配文案。
+    Error { kind: &'static str, message: String },
 }
 
 /// 概念抽取用的 provider + chat 模型：复用「摘要」的 Profile 路由（`AiTask::Analysis`），
@@ -94,6 +96,7 @@ pub async fn cmd_analyze_course_concepts(
                 let _ = app.emit(
                     &event_name,
                     AnalyzeEvent::Error {
+                        kind: error.kind(),
                         message: error.to_string(),
                     },
                 );

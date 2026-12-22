@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bindings": "rm -rf src/lib/ipc/bindings && cd src-tauri && cargo test --lib export_bindings",
     "shots": "node tools/ui-shots/shoot.mjs"
   },
   "dependencies": {

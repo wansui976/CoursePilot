@@ -685,6 +685,7 @@ pub fn chapter_request(
 
 /// 正文里出处编号对应的视频与时间。跟着这版正文存。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewSource {
     pub video_id: String,
     pub video_title: String,
@@ -785,6 +786,7 @@ fn clean_chapter_markdown(content: &str) -> String {
 /// 由已完成章节归纳的课程级附录，与分章正文分开保存。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewAppendix {
     pub overview: String,
     pub usage_guide: Vec<ReviewRound>,
@@ -794,6 +796,7 @@ pub struct ReviewAppendix {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewRound {
     pub name: String,
     pub goal: String,
@@ -801,6 +804,7 @@ pub struct ReviewRound {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewFormula {
     pub name: String,
     pub latex: String,
@@ -809,6 +813,7 @@ pub struct ReviewFormula {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewGlossary {
     pub term: String,
     pub definition: String,
@@ -816,6 +821,7 @@ pub struct ReviewGlossary {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewFlashCard {
     pub front: String,
     pub back: String,
@@ -1196,6 +1202,7 @@ async fn store_chapter(
 // ---------- 读 ----------
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewChapter {
     pub idx: i64,
     pub title: String,
@@ -1209,6 +1216,7 @@ pub struct ReviewChapter {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewBook {
     pub title: Option<String>,
     pub generated_at: Option<i64>,
@@ -1311,6 +1319,7 @@ pub async fn get_review_book(db: &Db, course_id: &str) -> AppResult<ReviewBook> 
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "stage", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ReviewProgress {
     /// 正在排目录。
     Outline,
@@ -1323,6 +1332,7 @@ pub enum ReviewProgress {
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ReviewOutcome {
     pub written: usize,
     pub failed: usize,

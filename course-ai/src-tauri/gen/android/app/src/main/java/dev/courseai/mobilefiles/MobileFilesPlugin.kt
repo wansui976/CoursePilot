@@ -3,6 +3,9 @@ package dev.courseai.mobilefiles
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import dev.courseai.app.StudyWidget
+import dev.courseai.app.launchTarget
+import dev.courseai.app.StudySnapshot
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.media.AudioFormat
@@ -132,6 +135,112 @@ private val CABLE_EXTENSIONS = setOf(
 
 @TauriPlugin
 class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
+  private var browser: android.webkit.WebView? = null
+
+  override fun load(webView: android.webkit.WebView) {
+    super.load(webView)
+    browser = webView
+  }
+
+  @Command
+  fun clearWebCache(invoke: Invoke) {
+    activity.runOnUiThread {
+      val view = browser
+      if (view == null) invoke.reject("WebView unavailable")
+      else {
+        view.clearCache(true)
+        invoke.resolve()
+      }
+    }
+  }
+
+  @Command
+  fun cacheReport(invoke: Invoke) = inspectCache(invoke, false)
+
+  @Command
+  fun cleanCache(invoke: Invoke) = inspectCache(invoke, true)
+
+  private fun inspectCache(invoke: Invoke, clean: Boolean) {
+    ioExecutor.execute {
+      try {
+        invoke.resolve(cacheReport(activity.cacheDir, clean))
+      } catch (error: Exception) {
+        invoke.reject(error.message ?: "Cache unavailable")
+      }
+    }
+  }
+
+  private fun shared(intent: Intent?) = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
+    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(4096) else null
+  // 从最近任务里重新打开（包括进程被系统杀掉后恢复）时，系统交回的还是当初那个分享 / 快捷方式
+  // intent，带 FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY：那次已经处理过了，不能再弹一遍、再跳一次。
+  private val firstIntent = activity.intent?.takeIf {
+    (it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+  }
+  private var incoming = shared(firstIntent)
+  private var launch = launchTarget(firstIntent)
+
+  override fun onNewIntent(intent: Intent) {
+    incoming = shared(intent)
+    launch = launchTarget(intent)
+    if (launch == null && incoming == null) return
+    nativePlayer.close()
+    trigger("launch", JSObject())
+  }
+
+  @Command
+  fun takeLaunch(invoke: Invoke) {
+    activity.runOnUiThread {
+      invoke.resolve(JSObject().apply { put("target", launch ?: ""); put("text", incoming ?: "") })
+      launch = null
+      incoming = null
+    }
+  }
+
+  @Command
+  fun hasWidget(invoke: Invoke) {
+    invoke.resolve(JSObject().apply { put("installed", StudyWidget.ids(activity).isNotEmpty()) })
+  }
+
+  @Command
+  fun updateWidget(invoke: Invoke) {
+    val data = invoke.parseArgs(StudySnapshot::class.java)
+    StudyWidget.render(activity, StudyWidget.ids(activity), data)
+    invoke.resolve()
+  }
+
+  @Command
+  fun openBili(invoke: Invoke) {
+    val uri = Uri.parse(invoke.getArgs().optString("url"))
+    if (!dev.courseai.app.allowedPage(uri) || uri.path?.startsWith("/video/") != true) {
+      invoke.reject("Invalid Bilibili URL")
+      return
+    }
+    activity.runOnUiThread {
+      try {
+        activity.startActivity(Intent(activity, dev.courseai.app.BiliActivity::class.java).setData(uri))
+        invoke.resolve()
+      } catch (e: Exception) { invoke.reject("Cannot open video", e) }
+    }
+  }
+
+  // Internal Rust caller only. Do not grant this command to the web frontend.
+  @Command
+  fun biliVault(invoke: Invoke) {
+    val args = invoke.getArgs()
+    ioExecutor.execute {
+      try {
+        val result = BiliVault.transform(args.getString("value"), args.getBoolean("decrypt"))
+        invoke.resolve(JSObject().apply { put("value", result) })
+      } catch (_: Exception) { invoke.reject("Bilibili credential unavailable") }
+    }
+  }
+
+  private val nativePlayer = NativePlayer(activity)
+
+  @Command
+  fun playNative(invoke: Invoke) = nativePlayer.open(invoke)
+
   private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "course-ai-mobile-files")
   }
@@ -154,6 +263,8 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
+    browser = null
+    nativePlayer.close()
     importExecutor.shutdown()
     sampleExecutor.shutdown()
     ioExecutor.shutdown()
@@ -271,13 +382,17 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     try {
       val args = invoke.parseArgs(ExportFrameJpegArgs::class.java)
       runOnIoThread(invoke, "Failed to capture frame") {
-        val bitmap = readFrameBitmap(args.sourcePath, args.atMs)
         val outFile = File(args.outPath)
         outFile.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("Failed to create cover directory") }
-        FileOutputStream(outFile).use { stream ->
-          bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+        val cover = outFile.name == "cover.part.jpg" || outFile.name == "cover.jpg"
+        val bitmap = readFrameBitmap(args.sourcePath, args.atMs, cover)
+        try {
+          FileOutputStream(outFile).use { stream ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, if (cover) 82 else 90, stream))
+          }
+        } finally {
+          bitmap.recycle()
         }
-        bitmap.recycle()
 
         val result = JSObject()
         result.put("path", outFile.absolutePath)
@@ -704,15 +819,28 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun readFrameBitmap(source: String, atMs: Long): Bitmap {
+  private fun readFrameBitmap(source: String, atMs: Long, cover: Boolean): Bitmap {
     val retriever = MediaMetadataRetriever()
     try {
       setRetrieverDataSource(retriever, source)
       val atUs = (if (atMs < 0) 0 else atMs) * 1000L
-      return retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+      // Bound peak memory on 4K video. Screenshots and OCR still use full resolution.
+      if (cover && android.os.Build.VERSION.SDK_INT >= 27) {
+        val scaled = runCatching {
+          retriever.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960)
+        }.getOrNull()
+        if (scaled != null) return scaled
+      }
+      val frame = retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         ?: retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
         ?: retriever.getFrameAtTime(-1)
         ?: throw IllegalStateException("No decodable frame at ${atMs}ms")
+      val edge = maxOf(frame.width, frame.height)
+      if (!cover || edge <= 960) return frame
+      val small = Bitmap.createScaledBitmap(frame, maxOf(1, frame.width * 960 / edge),
+        maxOf(1, frame.height * 960 / edge), true)
+      if (small !== frame) frame.recycle()
+      return small
     } finally {
       try {
         retriever.release()

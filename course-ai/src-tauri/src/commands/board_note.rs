@@ -25,6 +25,7 @@ const MAX_TURNS: usize = 8;
 const MAX_TURN_CHARS: usize = 90;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BoardNote {
     pub lines: Vec<String>,
     /// 每行老师会怎么念（公式念成话），和 `lines` 一一对应；「讲一遍」用。
@@ -44,6 +45,7 @@ struct RawBoard {
 /// 课堂讨论里谁在说话。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum Speaker {
     /// 老师：回答、纠正、最后小结。
     Teacher,
@@ -54,6 +56,7 @@ pub enum Speaker {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DiscussionTurn {
     pub speaker: Speaker,
     /// 写出来的样子（公式用 $…$）。
@@ -63,6 +66,7 @@ pub struct DiscussionTurn {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BoardDiscussion {
     pub turns: Vec<DiscussionTurn>,
     pub start_ms: i64,

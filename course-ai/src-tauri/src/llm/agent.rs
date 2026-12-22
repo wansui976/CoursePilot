@@ -48,6 +48,7 @@ const AGENT_STREAM_RETRY_BACKOFF_SECS: &[u64] = &[0, 0];
 /// 模型能换个参数重试，或者老实告诉用户这件事没做成。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ToolExecutionStatus {
     Completed,
     Failed,
@@ -177,6 +178,7 @@ pub enum AgentEvent<'a> {
 /// 显式终态既用于运行追踪，也为后续检查点恢复提供稳定协议。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum AgentStopReason {
     /// 模型未再请求工具，正常给出最终答复。
     Completed,

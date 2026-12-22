@@ -48,6 +48,11 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service
@@ -59,6 +64,14 @@
           android:name="dev.courseai.mobilefiles.BackgroundPlaybackService"
           android:exported="false"
           android:foregroundServiceType="mediaPlayback" />
+
+        <activity android:name=".BiliActivity" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
+        <receiver android:name=".StudyWidget" android:exported="false" android:label="@string/study_widget_label">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data android:name="android.appwidget.provider" android:resource="@xml/study_widget" />
+        </receiver>
 
         <provider
           android:name="androidx.core.content.FileProvider"

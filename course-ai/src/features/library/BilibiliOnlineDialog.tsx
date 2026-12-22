@@ -1,3 +1,7 @@
+import { OfflineLesson } from "./OfflineLesson";
+import { OnlineAI } from "./OnlineAI";
+import { isAndroid } from "@/lib/platform";
+import { invoke } from "@tauri-apps/api/core";
 import { ImportRepair } from "./ImportRepair";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +19,9 @@ import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
 
+/** 一条在线笔记最多几个字（按字算，和后端 online_study.rs 的 NOTE_MAX_CHARS 一致）。 */
+const NOTE_MAX_CHARS = 2000;
+
 /** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
 function shortLinkCode(text: string) {
   return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
@@ -24,11 +31,13 @@ const inputClass = "w-full rounded-md border border-[var(--border-subtle)] bg-[v
 
 export function BilibiliOnlineDialog({
   courseId,
+  initialLink = "",
   onClose,
   onDownload,
   returnFocusRef,
 }: {
   courseId: string;
+  initialLink?: string;
   onClose: () => void;
   onDownload?: (url: string) => void;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -36,11 +45,13 @@ export function BilibiliOnlineDialog({
   const { t } = useTranslation();
   const client = useQueryClient();
   const queryKey = onlineStudyQuery(courseId);
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(initialLink);
   const [title, setTitle] = useState("");
   const [selected, setSelected] = useState<string>();
   const [clock, setClock] = useState("");
   const [note, setNote] = useState("");
+  // AI 草稿接上去超过一条笔记的上限时截掉多余的，并说一声（否则保存时才被后端拒）。
+  const [noteCut, setNoteCut] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   /** 移除带笔记的视频要再点一次确认，免得一下把笔记全丢了。 */
@@ -53,6 +64,32 @@ export function BilibiliOnlineDialog({
   });
   const videos = saved.data ?? [];
   const video = videos.find((item) => item.id === selected) ?? videos[0];
+  const parts = videos.filter((item) => video && new URL(item.url).pathname === new URL(video.url).pathname)
+    .sort((a, b) => Number(new URL(a.url).searchParams.get("p") ?? 1) - Number(new URL(b.url).searchParams.get("p") ?? 1));
+  const partIndex = parts.findIndex((item) => item.id === video?.id);
+  function movePart(delta: number) {
+    const next = parts[partIndex + delta];
+    if (!next) return;
+    setSelected(next.id);
+    resetNote();
+    setConfirmRemove(false);
+    setError(undefined);
+  }
+
+  async function markTime() {
+    const label = clock.trim();
+    const ms = parseTimestamp(label);
+    if (!/^\d{1,3}:\d{2}(?::\d{2})?$/.test(label) || (!ms && !/^0+:00(?::00)?$/.test(label))) {
+      setError(t("bilibiliOnline.invalidTime"));
+      return;
+    }
+    setError(undefined);
+    setSelected(video.id);
+    await save.mutateAsync(() => ipc.onlineStudy.save({
+      courseId, url: video.url, title: video.title, startMs: ms, notes: video.notes,
+    })).catch(() => {});
+  }
+
   /** 每次改动都是整条写一个视频（或删掉它），写完重读列表。 */
   const save = useMutation({
     onMutate: () => client.cancelQueries({ queryKey }),
@@ -71,7 +108,16 @@ export function BilibiliOnlineDialog({
   function resetNote() {
     setClock("");
     setNote("");
+    setNoteCut(false);
     setEditingIndex(null);
+  }
+
+  function appendDraft(result: string) {
+    const joined = [note, result].filter(Boolean).join("\n");
+    const chars = Array.from(joined);
+    const cut = chars.length > NOTE_MAX_CHARS;
+    setNote(cut ? chars.slice(0, NOTE_MAX_CHARS).join("") : joined);
+    setNoteCut(cut);
   }
 
   // 分享文案里的 b23.tv 短链：保存时直接展开（后端只问 b23.tv、不跟随跳转、只收视频页），不用再点一次。
@@ -187,14 +233,15 @@ export function BilibiliOnlineDialog({
     }
   }
 
-  function play(ms?: number) {
+  function play(ms?: number, external = false) {
     if (!video) return;
     const url = bilibiliVideoUrl(video.url);
     if (!url) return;
     const startMs = ms ?? video.start_ms;
     if (startMs != null) url.searchParams.set("t", String(Math.floor(startMs / 1000)));
     setError(undefined);
-    void openUrl(url.href).catch((failure: unknown) => setError(String(failure)));
+    const launch = isAndroid() && !external ? invoke("plugin:mobile-files|open_bili", { url: url.href }) : openUrl(url.href);
+    void launch.catch((failure: unknown) => setError(String(failure)));
   }
 
   return (
@@ -288,17 +335,41 @@ export function BilibiliOnlineDialog({
                     ? t("bilibiliOnline.playAt", { time: formatMs(video.start_ms) })
                     : t("bilibiliOnline.play")}
                 </Button>
+                {isAndroid() && <Button size="sm" variant="outline" onClick={() => play(undefined, true)}>外部打开</Button>}
                 {onDownload && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => onDownload(video.url)}>{t("bilibiliOnline.download")}</Button>}
               </div>
+              {parts.length > 1 && <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Button size="sm" disabled={save.isPending || !!note || partIndex <= 0} onClick={() => movePart(-1)}>上一讲</Button>
+                已保存分 P {partIndex + 1} / {parts.length}
+                <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>下一讲</Button>
+              </div>}
+              {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
+              {isAndroid() && <OnlineAI key={video.id} draft={appendDraft} />}
               <form onSubmit={saveNote} className="space-y-2">
                 <label className="block text-sm">
                   {t("bilibiliOnline.time")}
                   <input className={inputClass} placeholder="07:10" value={clock} onChange={(event) => setClock(event.target.value)} />
                 </label>
+                <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>将上方时间设为本讲续播点</Button>
                 <label className="block text-sm">
                   {t("bilibiliOnline.note")}
-                  <textarea ref={noteInput} className={inputClass} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
+                  <textarea
+                    ref={noteInput}
+                    className={inputClass}
+                    rows={2}
+                    maxLength={NOTE_MAX_CHARS}
+                    value={note}
+                    onChange={(event) => {
+                      setNote(event.target.value);
+                      setNoteCut(false);
+                    }}
+                  />
                 </label>
+                {noteCut && (
+                  <p role="status" className="text-xs text-[var(--text-muted)]">
+                    {t("bilibiliOnline.noteCut", { max: NOTE_MAX_CHARS })}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" type="submit" disabled={!note.trim() || save.isPending}>
                     {t(editingIndex === null ? "bilibiliOnline.saveNote" : "bilibiliOnline.saveEdit")}

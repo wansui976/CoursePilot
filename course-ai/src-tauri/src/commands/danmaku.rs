@@ -16,9 +16,7 @@ async fn load_video(state: &AppState, video_id: &str) -> AppResult<Video> {
 async fn bilibili_cookies(state: &AppState) -> AppResult<Option<String>> {
     let raw = get_setting(&state.db, "bilibili_cookies").await?;
     // 设置里存的是 cookies 文件路径（yt-dlp 用），转成请求用的 Cookie 头。
-    Ok(crate::pipeline::bilibili_extra::cookie_header_from_setting(
-        raw.as_deref(),
-    ))
+    Ok(crate::pipeline::bilibili_extra::cookie_header_for_setting(raw).await)
 }
 
 /// 读取某视频的全部弹幕（按时间排序）。库里没有且是在线 B 站视频时先抓一次写库。
@@ -52,6 +50,7 @@ pub async fn cmd_get_danmaku(
 
 /// 评论区整体：评论平铺列表 + 表情映射（`[doge]` → 图片），前端渲染时替换。
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CommentSection {
     pub comments: Vec<CommentEntry>,
     pub emotes: Vec<crate::pipeline::bilibili_extra::VideoEmote>,

@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">course-ai</string>
     <string name="main_activity_title">course-ai</string>
+    <string name="study_widget_label">CoursePilot 学习进度</string>
 </resources>

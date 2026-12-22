@@ -5,6 +5,7 @@ use crate::error::AppResult;
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ImportStages {
     pub slides: bool,
     pub slides_ocr: bool,

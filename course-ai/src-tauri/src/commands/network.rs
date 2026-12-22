@@ -13,6 +13,7 @@ use tauri::State;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProxyView {
     pub settings: ProxySettings,
     /// 钥匙串里有代理密码（只回有没有，不回读）。
@@ -113,6 +114,7 @@ async fn persist(db: &Db, settings: ProxySettings, password: Option<String>) -> 
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ProbeTarget {
     /// 境外网站（Google 的 204 探测地址）。
     Overseas,
@@ -124,6 +126,7 @@ pub enum ProbeTarget {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ProbeFailure {
     Timeout,
     /// 代理本身连不上、拒绝或要登录。
@@ -135,6 +138,7 @@ pub enum ProbeFailure {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProxyProbe {
     pub target: ProbeTarget,
     /// 大模型配置的名字（其它目标为空）。

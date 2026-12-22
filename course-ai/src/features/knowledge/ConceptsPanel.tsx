@@ -41,6 +41,7 @@ import {
   type CourseConcept,
   type CourseKnowledgeGroup,
 } from "@/lib/ipc";
+import { isAppError } from "@/lib/ipc/error";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
@@ -58,6 +59,7 @@ import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { VideoCover } from "@/features/library/VideoCover";
 import { MockExam } from "@/features/study/MockExam";
+import { humanizeError } from "@/lib/errors";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
 const NO_SEEK = () => {};
@@ -214,7 +216,7 @@ function highlightQuery(text: string, query: string): ReactNode {
   for (let at = lowered.indexOf(query); at !== -1; at = lowered.indexOf(query, cursor)) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={at} className="rounded bg-[var(--accent-weak-2)] text-[var(--accent-text)]">
+      <mark key={at} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
         {text.slice(at, at + query.length)}
       </mark>,
     );
@@ -612,7 +614,7 @@ export function ConceptsPanel({
       setExpanded(new Set());
     },
     onError: (error) => {
-      if (error instanceof Error && error.message.includes("已取消")) {
+      if (isAppError(error, "cancelled")) {
         setAnnouncement(t("concepts.analysisCanceled"));
       }
     },
@@ -630,9 +632,7 @@ export function ConceptsPanel({
 
   // 取消导致的错误不当成失败展示（已在 announcement 提示）。
   const analyzeCancelled =
-    analyzeState?.status === "error" &&
-    analyzeState.error instanceof Error &&
-    analyzeState.error.message.includes("已取消");
+    analyzeState?.status === "error" && isAppError(analyzeState.error, "cancelled");
 
   const summarizeKey = summarizeMutationKey(courseId);
   const summarizeState = useLatestSummarize(summarizeKey);
@@ -1203,7 +1203,7 @@ export function ConceptsPanel({
         >
           <span className="min-w-0 flex-1">
             {exportToObsidian.isError
-              ? t("concepts.exportObsidianFailed", { error: String(exportToObsidian.error) })
+              ? t("concepts.exportObsidianFailed", { error: humanizeError(exportToObsidian.error) })
               : t("concepts.exportObsidianDone", {
                   created: exportToObsidian.data!.created,
                   updated: exportToObsidian.data!.updated,

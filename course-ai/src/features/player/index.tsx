@@ -1,3 +1,6 @@
+import { suspendPicture } from "./listenMode";
+import { invoke } from "@tauri-apps/api/core";
+import { preferNative, readEngine } from "./androidEngine";
 import { useQuery } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -17,7 +20,7 @@ import {
   writePlaybackDuration,
   writePlaybackPosition,
 } from "@/lib/playback";
-import { isIOS, isMobile } from "@/lib/platform";
+import { isAndroid, isIOS, isMobile } from "@/lib/platform";
 import { stripHeight } from "./captionFit";
 import { CaptionStrip } from "./CaptionStrip";
 import { useCaptionTranslation } from "./useCaptionTranslation";
@@ -90,6 +93,7 @@ const EMPTY_DANMAKU: DanmakuEntry[] = [];
 const EMPTY_CHAPTERS: Chapter[] = [];
 
 export function VideoPlayer({
+  source,
   src,
   videoId,
   courseId = null,
@@ -99,6 +103,7 @@ export function VideoPlayer({
   remote,
   title = "",
 }: {
+  source?: import("@/lib/types").Video;
   src: string;
   videoId: string;
   /** 视频标题：离开视频页时交给迷你播放器显示。 */
@@ -123,6 +128,34 @@ export function VideoPlayer({
   const ref = useRef<HTMLVideoElement>(null);
   // 控制栏实测高度：字幕据此在控制栏显示时上移，浮在其上方（控制栏悬浮遮住舞台底部）。
   const [controlsHeight, setControlsHeight] = useState(0);
+  const [listen, setListen] = useState(false);
+  const nativeBusy = useRef(false);
+  const [failedNative, setFailedNative] = useState("");
+  const fallbackVideo = useRef<HTMLVideoElement | null>(null);
+  function openNative(video: HTMLVideoElement) {
+    video.pause();
+    if (nativeBusy.current) return;
+    nativeBusy.current = true;
+    const fallback = () => {
+      if (ref.current !== video) return;
+      fallbackVideo.current = video;
+      setFailedNative(src);
+      void video.play().catch(() => {});
+    };
+    void invoke<{ position: number; watched: number; failed: boolean; listen: boolean }>("plugin:mobile-files|play_native", {
+      title, listen, background: backgroundPlayback, volume: video.muted ? 0 : video.volume,
+      url: src, position: Math.round(video.currentTime * 1000), speed: video.playbackRate,
+    }).then(({ position, watched, failed, listen: nativeListen }) => {
+      if (ref.current === video) setListen(nativeListen);
+      if (watched >= 1000) void ipc.stats.logWatch(videoId, watched).catch(() => {});
+      if (position > 0) {
+        writePlaybackPosition(videoId, position / 1000);
+        syncPlaybackProgress(videoId);
+        if (ref.current === video) video.currentTime = position / 1000;
+      }
+      if (failed) fallback();
+    }).catch(fallback).finally(() => { nativeBusy.current = false; });
+  }
   const lastSavedRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   // 纯音频源（播客、本地音频导入）：没有画面，舞台换成音频卡片而不是一整块空白。
@@ -333,7 +366,7 @@ export function VideoPlayer({
   const videoTone = useLookPrefs((s) => s.videoTone);
   const mediaCors = mediaCrossOrigin(src, videoTone);
   const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
-  const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly });
+  const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
   // 沉浸式（手机）单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
   const tapRef = useRef<TapState>({ t: 0 });
   const setCurrentMs = usePlayer((s) => s.setCurrentMs);
@@ -571,7 +604,11 @@ export function VideoPlayer({
 
   // 后台播放（设置 → 学习 → 播放）：切到别的 App、熄屏时接着放。Android 要原生撑着
   // WebView、起媒体通知，这里报在不在放（lib/backgroundPlayback）。
-  useBackgroundPlayback(ref, title, playing);
+  useBackgroundPlayback(ref, title, playing, listen);
+  useEffect(() => {
+    if (!listen || !ref.current) return;
+    return suspendPicture(ref.current);
+  }, [listen, mediaKey]);
   const backgroundPlayback = useBackgroundPlaybackEnabled();
 
   // iPhone / iPad 为了让画中画小窗在回到主屏后继续放，App 声明了后台播放；代价是切走时
@@ -886,6 +923,7 @@ export function VideoPlayer({
               willChange: "transform",
               backfaceVisibility: "hidden",
               // A no-op filter still creates extra compositing work for video frames.
+              visibility: listen ? "hidden" : undefined,
               filter: stageFilter(toneFilter, brightness),
             }}
             // 一开始跳转就把时间改成目标位置，不等跳转完成：没缓冲到的位置要先拉一段数据，
@@ -1026,6 +1064,10 @@ export function VideoPlayer({
             // 缓冲够起播了才放黑边探测进场：那一趟解码不该和首帧抢磁盘。
             onCanPlay={markPlayable}
             onPlay={(event) => {
+              if (isAndroid() && fallbackVideo.current !== event.currentTarget && preferNative(readEngine(), source)) {
+                openNative(event.currentTarget);
+                return;
+              }
               setPlaying(true);
               scheduleHideControls();
               watchRemoteLoad(event.currentTarget);
@@ -1051,11 +1093,11 @@ export function VideoPlayer({
               setMuted(event.currentTarget.muted);
             }}
           />
-          {audioOnly && <AudioStage playing={playing} />}
+          {(audioOnly || listen) && <AudioStage playing={playing} />}
           <PauseBoard videoId={videoId} playing={playing} />
           {pip.active && <PipStage onReturn={togglePip} />}
           {pipError && <StageNotice align="center">{t("videoPlayer.pipFailed")}</StageNotice>}
-          {danmakuOn && danmaku.length > 0 && (
+          {!listen && danmakuOn && danmaku.length > 0 && (
             <DanmakuOverlay entries={danmaku} videoRef={ref} />
           )}
           {isIosImmersive && (
@@ -1149,6 +1191,19 @@ export function VideoPlayer({
             playbackControlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
+          {/* 挂在控制栏正上方、跟着控制栏显隐：右上角是暂停后的「板书」和它滑出来的小黑板，左上角是返回。
+              绝对定位，不撑高控制栏（字幕按控制栏高度常年让开）。 */}
+          {isAndroid() && (
+            <button type="button" aria-pressed={listen}
+              className="absolute bottom-full right-2 mb-2 min-h-11 rounded-full bg-black/70 px-4 text-sm text-white"
+              onClick={() => setListen(!listen)}>
+              {listen ? "恢复画面" : "纯听课"}
+            </button>
+          )}
+          {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">原生播放失败，已切回网页</div>}
+          {isAndroid() && decodeFailure && preferNative(readEngine(), source) && (
+            <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>用 ExoPlayer 打开</button>
+          )}
           <ProgressBar
             videoId={videoId}
             skipRanges={silenceSkip.ranges}

@@ -9,6 +9,7 @@ use tauri::State;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct RemoteSyncStatus {
     pub enabled: bool,
     pub url: String,

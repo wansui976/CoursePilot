@@ -25,6 +25,8 @@ pub mod sidecar;
 pub mod storage;
 pub mod sync;
 pub mod text_spacing;
+#[cfg(test)]
+mod ts_bindings;
 mod usage_log;
 pub mod webdav_import;
 
@@ -587,6 +589,8 @@ pub fn run() {
             cmd_cancel_hard_subtitles,
             cmd_add_clip,
             cmd_list_clips,
+            crate::commands::online_study::cmd_online_study_generate,
+            crate::commands::online_study::cmd_online_study_bind,
             cmd_online_study_list,
             cmd_online_study_resolve_short,
             cmd_online_study_save,
@@ -692,6 +696,7 @@ pub fn run() {
             cmd_cancel_bilibili_favorite_probe,
             cmd_bilibili_login_state,
             cmd_set_bilibili_cookies,
+            crate::commands::bilibili_login::cmd_bili_logout,
             cmd_bilibili_qr_start,
             cmd_bilibili_qr_poll,
             cmd_get_danmaku,

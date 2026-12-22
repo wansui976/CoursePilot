@@ -129,7 +129,7 @@ describe("assistantSession", () => {
             id: "portable",
             question: "打开第一讲",
             answer: "请确认",
-            actions: [{ kind: "open_video", video_id: "video-1", title: "第一讲" }],
+            actions: [{ kind: "open_video", video_id: "video-1", title: "第一讲", at_ms: null }],
             tools: [],
             canceled: false,
             actionResults: [],
@@ -350,7 +350,7 @@ describe("assistantSession", () => {
             answer: "已经准备好",
             actions: [
               { kind: "propose_delete", video_id: "v1", title: "第一讲" },
-              { kind: "open_video", video_id: "v2", title: "第二讲" },
+              { kind: "open_video", video_id: "v2", title: "第二讲", at_ms: null },
             ],
             resolvedActionIndexes: [0, 1],
             tools: ["delete_video", "open_video"],
@@ -486,7 +486,7 @@ describe("assistantSession", () => {
             question: "打开之后可能已删除的视频",
             answer: "已准备",
             actions: [
-              { kind: "open_video", video_id: "deleted-video", title: "已删除的课" },
+              { kind: "open_video", video_id: "deleted-video", title: "已删除的课", at_ms: null },
             ],
             tools: ["open_video"],
             canceled: false,

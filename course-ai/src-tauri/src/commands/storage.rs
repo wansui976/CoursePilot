@@ -18,6 +18,7 @@ use tauri::{AppHandle, Manager, State};
 const ORPHAN_GRACE: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct StorageUsage {
     /// 应用私有目录的总大小（含数据库、备份、模型、缓存）。
     pub total_bytes: u64,
@@ -35,6 +36,7 @@ pub struct StorageUsage {
 }
 
 #[derive(Debug, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CleanupResult {
     pub deleted_files: u64,
     pub deleted_dirs: u64,

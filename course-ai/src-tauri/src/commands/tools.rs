@@ -333,7 +333,9 @@ async fn import_chaoxing_video(
         crate::llm::keychain::get_secret(&state.db, crate::pipeline::chaoxing::SECRET_COOKIES)
             .await?
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| AppError::Config(crate::pipeline::chaoxing::LOGIN_EXPIRED.into()))?;
+            .ok_or_else(|| {
+                AppError::LoginExpired(crate::pipeline::chaoxing::LOGIN_EXPIRED.into())
+            })?;
     let root_path: String =
         sqlx::query_scalar("SELECT root_path FROM courses WHERE id=? AND deleted_at IS NULL")
             .bind(course_id)
@@ -614,6 +616,7 @@ pub async fn cmd_probe_bilibili_favorite(
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 enum BilibiliFavoriteProbeEvent {
     Progress {
         page: u32,
@@ -752,7 +755,16 @@ pub async fn cmd_set_bilibili_cookies(
     if let Some(dest_dir) = dest.parent() {
         tokio::fs::create_dir_all(dest_dir).await?;
     }
+    #[cfg(not(target_os = "android"))]
     tokio::fs::copy(&file_path, &dest).await?;
+    #[cfg(target_os = "android")]
+    {
+        let content = tokio::fs::read_to_string(&file_path).await?;
+        let target = dest.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::commands::bilibili_login::write_private_file(&target, &content)
+        }).await.map_err(|e| AppError::Other(e.to_string()))??;
+    }
     crate::commands::settings::set_setting(&state.db, "bilibili_cookies", &dest.to_string_lossy())
         .await
 }

@@ -906,6 +906,7 @@ fn newest_with_ext(out_dir: &Path, ext: &str) -> AppResult<Option<PathBuf>> {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SubtitleTrack {
     pub lang: String,
     pub name: String,
@@ -913,6 +914,7 @@ pub struct SubtitleTrack {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProbeResult {
     pub title: String,
     pub tracks: Vec<SubtitleTrack>,
@@ -1021,6 +1023,7 @@ fn probe_result(v: &serde_json::Value) -> ProbeResult {
 
 /// 播放列表/合集里的一集：可导入的 URL + 标题 + 可选时长。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PlaylistEpisode {
     pub url: String,
     pub title: String,
@@ -1029,6 +1032,7 @@ pub struct PlaylistEpisode {
 
 /// 播放列表/合集探测结果：标题（预填课程名用）+ 各集清单。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PlaylistInfo {
     pub title: String,
     pub episodes: Vec<PlaylistEpisode>,

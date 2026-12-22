@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { guessCoverKind, type CourseCover, type CoverKind, type CoverShape } from "@/lib/coverKind";
 import { ipc } from "@/lib/ipc";
+import { isAppError } from "@/lib/ipc/error";
 import { qk } from "@/lib/queryKeys";
 
 /** 所有课程存下来的封面，按课程 id 查。 */
@@ -44,7 +45,8 @@ async function drain(onCover: (cover: CourseCover) => void) {
         const cover = await ipc.courses.classifyCover(id);
         if (cover) onCover(cover);
       } catch (error) {
-        if (String(error).includes("还没有配置大模型")) stopped = true;
+        // 没配大模型（或配置不全）时后面的课也一样判不了，这次启动就不再问了。
+        if (isAppError(error, "config")) stopped = true;
       }
     }
   } finally {

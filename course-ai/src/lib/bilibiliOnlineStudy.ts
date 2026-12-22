@@ -1,4 +1,6 @@
+import type { JSONContent } from "@tiptap/core";
 import type { OnlineVideo } from "@/lib/ipc";
+import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { bilibiliVideoUrl } from "@/lib/sourceUrl";
 import { formatMs } from "@/lib/time";
 import type { BilibiliFavoriteMedia } from "@/lib/types";
@@ -34,8 +36,35 @@ export function bilibiliVideoKey(value: string | null | undefined): string | nul
   return `${bv}:${url.searchParams.get("p") ?? "1"}`;
 }
 
+const noteLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
+
 /** 并进笔记时写在这一讲笔记末尾的一节。时间写成 [mm:ss]：下载下来的就是同一个视频（同一 P），点了跳到同一秒。 */
 export function onlineNotesMarkdown(heading: string, entry: Pick<OnlineVideo, "notes">): string {
-  const lines = entry.notes.map((note) => `- [${formatMs(note.ms)}] ${note.text.replace(/\s*\n\s*/g, " ")}`);
+  const lines = entry.notes.map((note) => `- [${formatMs(note.ms)}] ${noteLine(note.text)}`);
   return `## ${heading}\n\n${lines.join("\n")}\n`;
+}
+
+/** 文档里的字连成一串、去掉空白（时间戳、公式这类原子节点不算字，两边一样就能比）。 */
+function compactText(node: { text?: string; content?: unknown[] }): string {
+  let out = node.text?.replace(/\s+/g, "") ?? "";
+  for (const child of node.content ?? []) out += compactText(child as JSONContent);
+  return out;
+}
+
+/**
+ * 这一讲笔记里还没有的那几条在线笔记写成的一节；都已经在了返回 null。
+ * 并进笔记（手动点或自动复制）都走这个：另一台设备、同一台上重复触发，都不会把同几条再接一遍。
+ * 按这条笔记的字在不在笔记里认（先按笔记的写法转一遍，加粗、链接这些记号不碍事），不看时间。
+ */
+export function onlineNotesToAppend(
+  heading: string,
+  entry: Pick<OnlineVideo, "notes">,
+  document: JSONContent,
+): string | null {
+  const existing = compactText(document);
+  const missing = entry.notes.filter((note) => {
+    const text = compactText(markdownToTiptap(noteLine(note.text)) as JSONContent);
+    return text !== "" && !existing.includes(text);
+  });
+  return missing.length > 0 ? onlineNotesMarkdown(heading, { notes: missing }) : null;
 }

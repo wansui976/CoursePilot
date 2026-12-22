@@ -44,24 +44,28 @@ pub const IMPORTED_CARD_KIND: &str = "imported";
 
 /// 没导进去的一题：从第几行开始（从 1 数；JSON 导入时为 0，题号写在 message 里），为什么。
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ImportProblem {
     pub line: usize,
     pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct QuizImportPreview {
     pub questions: Vec<QuizQuestion>,
     pub problems: Vec<ImportProblem>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CardDraft {
     pub front: String,
     pub back: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CardImportPreview {
     pub cards: Vec<CardDraft>,
     pub problems: Vec<ImportProblem>,

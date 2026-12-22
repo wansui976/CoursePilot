@@ -4,6 +4,7 @@ import { ipc, type CourseKnowledgeGroup } from "@/lib/ipc";
 import { cardState } from "@/lib/collection";
 import { qk } from "@/lib/queryKeys";
 import { MistakeDeck } from "@/features/study/MistakeDeck";
+import { ErrorNote } from "@/ui/ErrorNote";
 
 /**
  * 知识点收集册：一门课是一本册子，每个知识点是一张小黑板卡。
@@ -22,11 +23,12 @@ export function CollectionBook({
   onReviewMistakes: () => void;
 }) {
   const { t } = useTranslation();
-  const { data: mastery = [] } = useQuery({
+  const masteryQuery = useQuery({
     queryKey: qk.srs.conceptMastery.course(courseId),
     queryFn: () => ipc.srs.conceptMastery(courseId),
     retry: false,
   });
+  const mastery = masteryQuery.data ?? [];
   const byId = new Map(mastery.map((item) => [item.concept_id, item]));
   const all = groups.flatMap((group) => group.concepts);
   const states = all.map((concept) => cardState(byId.get(concept.id)));
@@ -36,6 +38,10 @@ export function CollectionBook({
 
   return (
     <div className="ca-book">
+      {/* 掌握情况读不出来时，下面每张卡都会画成「还没出过题」：先说清是没读出来。 */}
+      {masteryQuery.isError && (
+        <ErrorNote error={masteryQuery.error} onRetry={() => void masteryQuery.refetch()} className="mb-4" />
+      )}
       <div className="ca-stats">
         <div className="ca-stat">
           <span className="v">

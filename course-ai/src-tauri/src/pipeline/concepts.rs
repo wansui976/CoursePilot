@@ -18,6 +18,7 @@ use crate::pipeline::search_terms::{query_terms, TermWeights};
 
 /// 课程知识分析进度：已处理视频数 / 总数 / 当前视频标题。逐视频推给前端渲染进度条。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AnalyzeProgress {
     pub done: usize,
     pub total: usize,
@@ -231,6 +232,7 @@ fn explanation_signature(context_text: &str) -> String {
 
 /// 概念的一处出现。摘录只从本地字幕回填，不接受模型自由生成。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ConceptOccurrence {
     pub video_id: String,
     pub video_title: String,
@@ -241,11 +243,13 @@ pub struct ConceptOccurrence {
 
 /// 课程里的一个概念及其全部出现位置。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseConcept {
     pub id: String,
     pub name: String,
     /// 这个知识点的其他说法（同义词、缩写、中英文名），知识页写「也叫」。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub aliases: Vec<String>,
     pub summary: Option<String>,
     /// 展开知识点时展示的一段 AI 解释（依据其字幕片段，分析时预生成）。
@@ -255,6 +259,7 @@ pub struct CourseConcept {
 
 /// 课程知识页的一组主题。旧概念数据没有快照时会落到单一「知识点」组。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseKnowledgeGroup {
     pub title: String,
     pub summary: Option<String>,
@@ -263,6 +268,7 @@ pub struct CourseKnowledgeGroup {
 
 /// 首页课程知识页的完整载荷。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CourseKnowledge {
     pub overview: Option<String>,
     pub groups: Vec<CourseKnowledgeGroup>,
@@ -991,7 +997,7 @@ pub async fn generate_course_knowledge(
     let never = AtomicBool::new(false);
     let prepared = prepare_course_knowledge(db, provider, chat_model, course_id, &concepts, &never)
         .await?
-        .ok_or_else(|| AppError::Other("课程总结已取消".into()))?;
+        .ok_or_else(|| AppError::Cancelled("课程总结已取消".into()))?;
 
     let current_concepts = list_course_concepts(db, course_id).await?;
     let current_catalog = knowledge_catalog(&current_concepts)?;
@@ -1563,7 +1569,7 @@ async fn generate_concept_explanations(
     let mut failures = 0usize;
     for (index, concept) in concepts.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
-            return Err(AppError::Other("分析已取消".into()));
+            return Err(AppError::Cancelled("分析已取消".into()));
         }
         on_progress(AnalyzeProgress {
             done: video_total,
@@ -1727,7 +1733,7 @@ async fn canonicalize_merged_concepts(
         return Ok(merged);
     }
     if cancel.load(Ordering::SeqCst) {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     }
     let names: Vec<String> = merged.iter().map(|concept| concept.name.clone()).collect();
     let candidates: Vec<CanonicalCandidate<'_>> = merged
@@ -1801,7 +1807,7 @@ pub async fn analyze_course_concepts(
     let mut first_error: Option<AppError> = None;
     for (index, (vid, title)) in videos.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
-            return Err(AppError::Other("分析已取消".into()));
+            return Err(AppError::Cancelled("分析已取消".into()));
         }
         // 进度：done=已完成的视频数（当前视频尚未处理），前端显示「正在分析 index+1/total」。
         on_progress(AnalyzeProgress {
@@ -1817,7 +1823,7 @@ pub async fn analyze_course_concepts(
         };
         for chunk in split_by_chars(&transcript, CONCEPT_CHUNK_CHARS) {
             if cancel.load(Ordering::SeqCst) {
-                return Err(AppError::Other("分析已取消".into()));
+                return Err(AppError::Cancelled("分析已取消".into()));
             }
             let req = ChatRequest {
                 model: chat_model.to_string(),
@@ -1917,7 +1923,7 @@ pub async fn analyze_course_concepts(
     )
     .await?
     else {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     };
 
     // LLM 等待期间字幕、视频或概念可能变化。提交前再核对，避免给已变化的课程写入旧摘要。
@@ -1940,7 +1946,7 @@ pub async fn analyze_course_concepts(
     // 提交前最后一道闸：核对指纹那几次查库之间用户也可能点了停止。
     // 「已取消」却照样替换整门课的知识库，是最难解释的一种结果。
     if cancel.load(Ordering::SeqCst) {
-        return Err(AppError::Other("分析已取消".into()));
+        return Err(AppError::Cancelled("分析已取消".into()));
     }
 
     let mut tx = db.begin_write().await?;

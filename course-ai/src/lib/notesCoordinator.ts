@@ -17,7 +17,12 @@ export interface NotesEditorBridge {
 
 export interface NotesAppendResult {
   contentJson: string;
+  /** false：按当前笔记算下来没有要追加的（`markdown` 函数返回了空），什么都没写。 */
+  appended: boolean;
 }
+
+/** 要追加的 Markdown；传函数时按这一讲当前的笔记算（拿到的是排队轮到时最新的那份），返回空就不追加。 */
+export type NotesAppendSource = string | ((document: JSONContent) => string | null);
 
 interface NotesCoordinatorDependencies {
   readNotes: (videoId: string) => Promise<string | null>;
@@ -129,7 +134,7 @@ export class NotesCoordinator {
     }
   }
 
-  appendAnswer(videoId: string, markdown: string): Promise<NotesAppendResult> {
+  appendAnswer(videoId: string, source: NotesAppendSource): Promise<NotesAppendResult> {
     return this.runAppendExclusive(videoId, async () => {
       let editor = this.editors.get(videoId)?.bridge;
       let document: JSONContent;
@@ -154,12 +159,14 @@ export class NotesCoordinator {
         }
       }
 
+      const markdown = typeof source === "string" ? source : source(document);
+      if (!markdown?.trim()) return { contentJson: JSON.stringify(document), appended: false };
       const merged = appendMarkdown(document, markdown);
       editor?.replaceDocument(merged);
       const contentJson = JSON.stringify(merged);
       const mergedDraft = this.stage(videoId, contentJson);
       await this.persist(videoId, mergedDraft);
-      return { contentJson };
+      return { contentJson, appended: true };
     });
   }
 

@@ -1,3 +1,5 @@
+import { OnlineShelf } from "./OnlineShelf";
+import { isAndroid } from "@/lib/platform";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -1683,6 +1685,7 @@ export function CourseLibraryView({
                   <span className="max-sm:sr-only">{t("library.select")}</span>
                 </Button>
               )}
+              {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} />}
               <ImportVideoButton
                 courseId={selectedCourseId}
                 onCreateFolder={() => createFolder.mutate()}

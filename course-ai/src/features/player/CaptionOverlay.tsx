@@ -396,7 +396,9 @@ export function CaptionOverlay({
           aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Home"
           onPointerDown={startResize(corner)}
           onKeyDown={(event) => handleResizeKeyDown(event, corner)}
-          className={`absolute h-3.5 w-3.5 rounded-full border border-white/80 bg-[var(--video-accent)] p-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${CORNER_CLASS[corner]}`}
+          // 四角各一个、彼此不挨着，触屏上点按区靠 .ca-hit-expand 外扩，并且一直淡淡露着（没有悬停）。
+          // 圆点用画面上的白，不用荧光笔色。
+          className={`ca-hit-expand absolute h-3.5 w-3.5 rounded-full border border-white/80 bg-[var(--on-stage)] p-0 opacity-0 transition-opacity pointer-coarse:opacity-70 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${CORNER_CLASS[corner]}`}
         />
       ))}
     </div>

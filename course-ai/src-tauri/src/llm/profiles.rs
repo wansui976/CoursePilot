@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 /// 都不用改，反而是更正确的那条路；真正的 OpenAI 兼容配置存的是 `openai`，不受影响。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum ProviderKind {
     /// OpenAI 及其兼容端点（DeepSeek / Kimi / 通义 / GLM / OpenRouter / vLLM …）。
     Openai,
@@ -42,6 +43,7 @@ impl ProviderKind {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LlmProfile {
     pub id: String,
     pub name: String,
@@ -49,22 +51,28 @@ pub struct LlmProfile {
     pub base_url: String,
     pub model: String,
     /// Azure 的 `api-version`；其它协议忽略。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_version: Option<String>,
     /// Azure 的 deployment 名；不填就用 `model`。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deployment: Option<String>,
     /// 列模型接口的路径覆盖（默认按协议取）。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models_path: Option<String>,
     /// 单次输出上限；Anthropic / Gemini 会把它写进请求，缺省用协议默认值。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<u32>,
     /// 是否必须填 API Key。Ollama 默认不需要；其它协议默认需要。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_required: Option<bool>,
     /// 推理模型先思考再回答（设置 → 大模型里的「深度思考」）。缺省 = 关：思考按输出计费，
     /// 笔记、摘要这类整理活儿用不着，开着花费是关掉的三四倍。目前只对 DeepSeek 官方生效。
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<bool>,
 }
@@ -112,6 +120,7 @@ impl LlmProfile {
 /// 全部字段带 serde default：老版本存下来的 routing JSON 缺字段也能照常解析。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct TaskRouting {
     pub notes: Option<String>,
     pub chapters: Option<String>,

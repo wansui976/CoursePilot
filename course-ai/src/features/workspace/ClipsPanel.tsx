@@ -248,8 +248,9 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    aria-label={t("clips.jump")}
-                    className="flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-[var(--text-strong)] hover:bg-[var(--bg-sunken)]"
+                    // 读屏要连时间一起念，只念「跳转」不知道跳到哪。
+                    aria-label={`${t("clips.jump")} ${formatMs(clip.start_ms)} – ${formatMs(clip.end_ms)}`}
+                    className="flex items-center gap-1 rounded-md px-2 py-1 pointer-coarse:min-h-7 text-sm font-medium text-[var(--text-strong)] hover:bg-[var(--bg-sunken)]"
                     onClick={() => requestSeek(clip.start_ms)}
                   >
                     <Play className="h-3.5 w-3.5" />
@@ -261,7 +262,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
                   <div className="flex-1" />
                   <button
                     type="button"
-                    className="rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+                    className="rounded-md px-2 py-1 pointer-coarse:min-h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
                     onClick={() =>
                       update.mutate({
                         id: clip.id,
@@ -276,7 +277,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
                   </button>
                   <button
                     type="button"
-                    className="rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+                    className="rounded-md px-2 py-1 pointer-coarse:min-h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
                     onClick={() =>
                       update.mutate({
                         id: clip.id,
@@ -291,7 +292,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
                   <button
                     type="button"
                     aria-label={t("clips.deleteClip")}
-                    className="rounded-md p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                    className="grid place-items-center rounded-md p-1 pointer-coarse:min-h-7 pointer-coarse:min-w-7 text-[var(--text-muted)] hover:text-[var(--status-err)]"
                     onClick={() => void confirmRemove(clip)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />

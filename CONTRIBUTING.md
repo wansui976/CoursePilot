@@ -41,6 +41,7 @@ cd src-tauri && cargo test --lib
 - **改动聚焦**：一个 PR 做一件事。不要整文件跑 prettier / `cargo fmt`，只格式化你改的部分，免得 diff 里全是无关的空白变化。
 - **修 bug 带测试**：能写测试的尽量补一个，能复现原问题的最好。
 - **界面文字**：新加的文案要同时写进 `src/i18n/locales/zh-CN.json` 和 `en.json`。
+- **前后端共用的类型**：`src/lib/ipc/bindings/` 下的文件由 Rust 结构体生成（ts-rs），不要手改。改了带 `#[cfg_attr(test, derive(ts_rs::TS), ...)]` 的结构体，跑一下 `pnpm bindings`（等于 `cd src-tauri && cargo test --lib export_bindings`）重新生成再提交；CI 会检查生成结果和提交的一致。新类型要给前端用，就在 Rust 里加上同样的派生，再从 `src/lib/types.ts` 或 `src/lib/ipc/types.ts` 转出去。
 - **数据库迁移**：在 `src-tauri/migrations/` 里按编号新建文件，不要改已有的迁移。注意 `pnpm tauri dev` 一启动就会把新迁移应用到你本机的真实数据库，调试迁移前先备份应用数据目录。
 - **提交信息**：用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，范围可选，描述用中文写清楚**用户看到的变化**，关联 Issue 写在末尾，例如：
   ```

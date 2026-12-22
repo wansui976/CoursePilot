@@ -31,15 +31,17 @@ export function Switch({
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         "ca-switch inline-flex h-[18px] w-[32px] flex-none items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+        // 关着的轨道用控件描边色（--border-control，和白底 / 黑板底都过 3:1）：
+        // 原来的 --border-strong 和卡片底只差 1.5:1，关着的开关几乎看不出是个开关。
         checked
           ? "bg-[var(--accent)]"
-          : "bg-[var(--border-strong)]",
+          : "bg-[var(--border-control)]",
         className,
       )}
     >
       <span
         className={cn(
-          "block h-[14px] w-[14px] rounded-full bg-white shadow-[var(--shadow-raise)]",
+          "block h-[14px] w-[14px] rounded-full bg-[var(--knob)] shadow-[var(--shadow-raise)]",
           checked ? "translate-x-[16px]" : "translate-x-[2px]",
         )}
       />

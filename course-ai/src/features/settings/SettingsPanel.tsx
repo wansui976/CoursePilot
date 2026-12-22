@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { ViewHeader } from "@/ui/view-header";
 import { Button } from "@/ui/button";
+import { UnsavedGuardContext, type UnsavedEntry, type UnsavedRegistry } from "./unsavedGuard";
 import { Modal } from "@/ui/dialog";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
 import { McpGroup } from "./McpGroup";
@@ -69,6 +70,19 @@ export function SettingsPanel({
   const registerLlmActions = useCallback((actions: LlmSettingsActions | null) => {
     llmActionsRef.current = actions;
   }, []);
+  // 其他自带「保存」的几块（网络代理、多设备同步）：有没存的改动时同样先问。
+  const guardsRef = useRef(new Map<string, UnsavedEntry>());
+  const [sectionDirty, setSectionDirty] = useState(false);
+  const guardRegistry = useMemo<UnsavedRegistry>(
+    () => ({
+      set(id, entry) {
+        if (entry) guardsRef.current.set(id, entry);
+        else guardsRef.current.delete(id);
+        setSectionDirty([...guardsRef.current.values()].some((item) => item.dirty));
+      },
+    }),
+    [],
+  );
   const externalExitRequestRef = useRef<(continuation: () => void) => void>(
     (continuation) => continuation(),
   );
@@ -110,7 +124,7 @@ export function SettingsPanel({
 
   function requestSettingsExit(intent: PendingSettingsExit) {
     if (intent.kind === "category" && intent.category === shownCategory) return;
-    if (activeCategory === "llm" && llmDirty) {
+    if ((activeCategory === "llm" && llmDirty) || sectionDirty) {
       setPendingExit(intent);
       return;
     }
@@ -141,13 +155,25 @@ export function SettingsPanel({
 
   async function saveAndContinue() {
     const intent = pendingExit;
+    if (!intent) return;
+    const llmPending = activeCategory === "llm" && llmDirty;
     const actions = llmActionsRef.current;
-    if (!intent || !actions) return;
+    if (llmPending && !actions) return;
     setResolvingPendingExit(true);
-    const saved = await actions.save();
+    let saved = llmPending && actions ? await actions.save() : true;
+    if (saved) {
+      for (const entry of [...guardsRef.current.values()]) {
+        if (!entry.dirty) continue;
+        const sectionActions = entry.actions();
+        if (!sectionActions || !(await sectionActions.save())) {
+          saved = false;
+          break;
+        }
+      }
+    }
     setResolvingPendingExit(false);
     if (!saved) return;
-    setLlmDirty(false);
+    if (llmPending) setLlmDirty(false);
     setPendingExit(null);
     applySettingsExit(intent);
   }
@@ -155,8 +181,13 @@ export function SettingsPanel({
   function discardAndContinue() {
     if (!pendingExit) return;
     const intent = pendingExit;
-    llmActionsRef.current?.discard();
-    setLlmDirty(false);
+    if (activeCategory === "llm" && llmDirty) {
+      llmActionsRef.current?.discard();
+      setLlmDirty(false);
+    }
+    for (const entry of guardsRef.current.values()) {
+      if (entry.dirty) entry.actions()?.discard();
+    }
     setPendingExit(null);
     applySettingsExit(intent);
   }
@@ -274,32 +305,34 @@ export function SettingsPanel({
                 </div>
               )}
 
-              {activeCategory === "appearance" && <AppearanceSection />}
-              {activeCategory === "study" && <StudySection />}
-              {activeCategory === "shortcuts" && <ShortcutsSection />}
-              {activeCategory === "storage" && <StorageSection form={form} />}
-              {activeCategory === "network" && <NetworkSection />}
-              {activeCategory === "asr" && <AsrSection form={form} />}
-              {activeCategory === "llm" && (
-                <>
-                  <LlmSettingsPanel onDirtyChange={setLlmDirty} onRegisterActions={registerLlmActions} />
-                  <AutoGenerateSection />
-                  <AiUsageSection />
-                </>
-              )}
-              {activeCategory === "assistant" && (
-                <>
-                  <SkillsSection />
-                  <MemorySection />
-                  <McpGroup />
-                </>
-              )}
-              {activeCategory === "prompts" && <PromptsSection />}
-              {activeCategory === "sync" && <RemoteSyncSection />}
-              {activeCategory === "semantic" && <SemanticSection />}
-              {activeCategory === "obsidian" && <ObsidianSection />}
-              {activeCategory === "courseware" && <CoursewareSection form={form} />}
-              {activeCategory === "about" && <AboutSection />}
+              <UnsavedGuardContext.Provider value={guardRegistry}>
+                {activeCategory === "appearance" && <AppearanceSection />}
+                {activeCategory === "study" && <StudySection />}
+                {activeCategory === "shortcuts" && <ShortcutsSection />}
+                {activeCategory === "storage" && <StorageSection form={form} />}
+                {activeCategory === "network" && <NetworkSection />}
+                {activeCategory === "asr" && <AsrSection form={form} />}
+                {activeCategory === "llm" && (
+                  <>
+                    <LlmSettingsPanel onDirtyChange={setLlmDirty} onRegisterActions={registerLlmActions} />
+                    <AutoGenerateSection />
+                    <AiUsageSection />
+                  </>
+                )}
+                {activeCategory === "assistant" && (
+                  <>
+                    <SkillsSection />
+                    <MemorySection />
+                    <McpGroup />
+                  </>
+                )}
+                {activeCategory === "prompts" && <PromptsSection />}
+                {activeCategory === "sync" && <RemoteSyncSection />}
+                {activeCategory === "semantic" && <SemanticSection />}
+                {activeCategory === "obsidian" && <ObsidianSection />}
+                {activeCategory === "courseware" && <CoursewareSection form={form} />}
+                {activeCategory === "about" && <AboutSection />}
+              </UnsavedGuardContext.Provider>
             </div>
           </div>
         )}
@@ -311,7 +344,11 @@ export function SettingsPanel({
         }}
         locked={resolvingPendingExit}
         size="sm"
-        title={t("settings.unsavedChangesTitle")}
+        title={t(
+          activeCategory === "llm" && llmDirty
+            ? "settings.unsavedChangesTitle"
+            : "settings.unsavedChangesTitleGeneric",
+        )}
         titleClassName="text-base"
         description={t("settings.unsavedChangesDescription")}
         descriptionClassName="mt-2 text-sm"

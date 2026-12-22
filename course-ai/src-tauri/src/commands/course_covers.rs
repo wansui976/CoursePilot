@@ -432,7 +432,7 @@ pub async fn cmd_classify_course_cover(
     } else {
         crate::llm::chatgpt::in_background(resolve).await?
     };
-    let (provider, model) = resolved.ok_or_else(|| AppError::Other("还没有配置大模型".into()))?;
+    let (provider, model) = resolved.ok_or_else(|| AppError::Config("还没有配置大模型".into()))?;
     let scope = crate::usage_log::UsageScope::course(&course_id);
     crate::usage_log::scoped(
         scope,

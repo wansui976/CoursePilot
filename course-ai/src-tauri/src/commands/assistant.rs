@@ -106,6 +106,7 @@ const MAX_IMAGE_DATA_URL_CHARS: usize = 8 * 1024 * 1024;
 /// 助手流式推送给前端的事件。与问答那套（AskEvent）保持同一形状：tag="type"，字段小写。
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum AssistantEvent {
     /// 请求已经登记取消标志；前端收到后才启用“停止”，避免取消命令先于登记到达。
     Started,
@@ -123,6 +124,8 @@ pub enum AssistantEvent {
     ToolFinished {
         call_id: String,
         name: String,
+        // 前端仍兼容不带 status 的旧协议（只看 canceled），所以类型上是可选的。
+        #[cfg_attr(test, ts(as = "Option<ToolExecutionStatus>", optional))]
         status: ToolExecutionStatus,
         /// 兼容旧前端；必须由 `status` 推导。
         canceled: bool,
@@ -141,9 +144,12 @@ pub enum AssistantEvent {
 
 /// 一次助手对话的结果。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AssistantReply {
     pub answer: String,
     /// Agent 的唯一终态。旧布尔字段暂时保留用于前端兼容。
+    // 前端仍兼容不带 stop_reason 的旧协议（看 canceled / hit_turn_limit），所以类型上是可选的。
+    #[cfg_attr(test, ts(as = "Option<AgentStopReason>", optional))]
     pub stop_reason: AgentStopReason,
     /// 用户是否主动停止了这一轮。即使已执行过部分只读工具，也不把半截答复伪装成完成。
     pub canceled: bool,
@@ -912,7 +918,7 @@ pub async fn cmd_assistant_ask(
                 Err(error) => {
                     tracing::warn!(
                         request_id = %request_id,
-                        error_kind = assistant_error_kind(&error),
+                        error_kind = error.kind(),
                         elapsed_ms = started_at.elapsed().as_millis(),
                         "assistant run failed"
                     );
@@ -950,21 +956,6 @@ fn system_prompt(socratic: bool) -> String {
         format!("{ASSISTANT_SYSTEM}\n\n{catalog}{SOCRATIC_RULES}")
     } else {
         format!("{ASSISTANT_SYSTEM}\n\n{catalog}")
-    }
-}
-
-fn assistant_error_kind(error: &AppError) -> &'static str {
-    match error {
-        AppError::Database(_) => "database",
-        AppError::Migrate(_) => "migration",
-        AppError::Io(_) => "io",
-        AppError::Json(_) => "json",
-        AppError::Config(_) => "config",
-        AppError::NotFound(_) => "not_found",
-        AppError::Pipeline(_) => "pipeline",
-        AppError::Permanent(_) => "permanent",
-        AppError::Account { .. } => "account",
-        AppError::Other(_) => "other",
     }
 }
 

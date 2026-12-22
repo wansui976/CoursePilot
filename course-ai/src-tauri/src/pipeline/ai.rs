@@ -621,6 +621,7 @@ pub fn parse_chapters(content: &str) -> AppResult<Vec<ChapterDraft>> {
 /// 题型。模型偶尔会写成大写或带空格，统一按小写去空白匹配。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum QuizKind {
     Single,
     Multi,
@@ -651,41 +652,81 @@ impl QuizKind {
 /// 题上的 `skill` 只认这几个，模型写别的就当没写。
 pub const QUIZ_SKILLS: [&str; 5] = ["compare", "counterfactual", "diagnose", "predict", "gap"];
 
+/// `QUIZ_SKILLS` 给前端看的样子（只用来生成类型，测试保证两边一致）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum QuizSkill {
+    Compare,
+    Counterfactual,
+    Diagnose,
+    Predict,
+    Gap,
+}
+
+/// 题库里一套题的来源：AI 按哪种风格（`QuizStyle`）出的，或者是用户自己导入的（只用来生成类型）。
+#[cfg(test)]
+#[derive(ts_rs::TS, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum QuizSetStyle {
+    Recall,
+    Apply,
+    Correct,
+    Contrast,
+    Reason,
+    Imported,
+}
+
 /// 一道校验过的题。落库的就是这个结构序列化后的样子，前端拿到的字段形状因此有保证。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct QuizQuestion {
     #[serde(rename = "type")]
     pub kind: QuizKind,
     pub stem: String,
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
     pub answer: QuizAnswer,
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ref_ms: Option<i64>,
     /// 选择题每个选项各一句：对的为什么对，错的错在哪（对应哪种误解）。和 options 一一对应。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option_notes: Option<Vec<String>>,
     /// 改错 / 简答题的判分要点。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_points: Option<Vec<String>>,
     /// 属于哪一套题（「再出一套」时追加在后面，按它分组）。旧题库里没有这几个字段。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
     /// 这套题的出题风格（recall / apply / correct / contrast / reason）。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<QuizSetStyle>"))]
     pub style: Option<String>,
     /// 「考理解」的题考哪种推理（见 [`QUIZ_SKILLS`]）；别的风格没有。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<QuizSkill>"))]
     pub skill: Option<String>,
     /// 这套题的生成时间（毫秒）。
+    #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub enum QuizAnswer {
     Judge(bool),
     One(String),

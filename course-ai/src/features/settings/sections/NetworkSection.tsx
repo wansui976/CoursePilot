@@ -8,6 +8,7 @@ import { TextSkeleton } from "@/ui/skeleton";
 import { ipc, type ProxyMode, type ProxyProbe, type ProxySettings, type ProxyView } from "@/lib/ipc";
 import { FIELD, Group, Row, SavedBadge, Segmented, StackRow } from "@/features/settings/primitives";
 import { proxyHasUser } from "./proxyUrl";
+import { useUnsavedGuard } from "../unsavedGuard";
 
 const MODES: ProxyMode[] = ["system", "direct", "custom"];
 
@@ -52,6 +53,8 @@ export function NetworkSection() {
       (JSON.stringify(form) !== JSON.stringify(view.settings) || password !== ""),
     [view, form, password],
   );
+  // 填了代理（还有密码）没点保存就换分类，改的会悄悄丢：先问一句。
+  const guard = useUnsavedGuard(dirty);
 
   if (loadError != null) {
     return (
@@ -86,11 +89,20 @@ export function NetworkSection() {
       setForm(next.settings);
       setPassword("");
       setSaved(true);
+      return true;
     } catch (error) {
       setSaveError(error);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+  guard.current = {
+    save,
+    discard: () => {
+      setForm(view.settings);
+      setPassword("");
+    },
   };
 
   const test = async () => {

@@ -9,6 +9,7 @@ import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { speechLang, useSpeech, useVoices, type SpeechItem } from "@/lib/speech";
 import { usePlayer } from "@/stores/player";
 import { qk } from "@/lib/queryKeys";
+import { humanizeError } from "@/lib/errors";
 
 /** 停稳多久才露出「板书」按钮：拖进度条、点一下暂停马上又播的不算。 */
 const SETTLE_MS = 700;
@@ -170,7 +171,7 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
           </p>
         ) : board.isError ? (
           <div className="ca-pause-board-wait" role="alert">
-            <p>{t("videoPlayer.boardNoteFailed", { error: String(board.error) })}</p>
+            <p>{t("videoPlayer.boardNoteFailed", { error: humanizeError(board.error) })}</p>
             <button type="button" className="ca-pause-board-retry" onClick={() => void board.refetch()}>
               {t("videoPlayer.boardNoteRetry")}
             </button>
@@ -215,7 +216,7 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
             </p>
           ) : discussion.isError ? (
             <div className="ca-pause-board-wait" role="alert">
-              <p>{t("videoPlayer.boardDiscussFailed", { error: String(discussion.error) })}</p>
+              <p>{t("videoPlayer.boardDiscussFailed", { error: humanizeError(discussion.error) })}</p>
               <button
                 type="button"
                 className="ca-pause-board-retry"
