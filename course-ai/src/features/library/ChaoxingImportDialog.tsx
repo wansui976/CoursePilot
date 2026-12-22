@@ -317,7 +317,7 @@ export function ChaoxingImportDialog({
           {courses.length === 0 ? (
             <p className="py-6 text-center text-sm text-[var(--text-muted)]">{t("chaoxingImport.noCourses")}</p>
           ) : (
-            <ul className="ca-thin-scroll mb-3 min-h-0 flex-1 space-y-0.5 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+            <ul className="ca-thin-scroll mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 space-y-0.5 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
               {courses.map((one) => (
                 <li key={`${one.courseId}-${one.clazzId}`}>
                   <button
@@ -377,7 +377,7 @@ export function ChaoxingImportDialog({
                   {t("playlistImport.selected", { selected: selected.size, total: videos.length })}
                 </span>
               </div>
-              <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+              <div className="ca-thin-scroll mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
                 {groups.map((group, index) => {
                   const urls = group.videos.map((video) => video.url);
                   const groupOn = urls.every((url) => selected.has(url));

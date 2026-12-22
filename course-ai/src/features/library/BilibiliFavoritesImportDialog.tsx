@@ -412,7 +412,7 @@ export function BilibiliFavoritesImportDialog({
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.folderIntro")}</p>
           {error && <ImportErrorNote source="bilibili" error={error} retry={() => failedFolder.current ? openFolder(failedFolder.current) : loadFolders()} onRetry={() => void loadFolders()} />}
-          <div className="ca-thin-scroll min-h-0 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+          <div className="ca-thin-scroll min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
             {folders.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
                 {t("bilibiliFavorites.noFolders")}
@@ -488,7 +488,7 @@ export function BilibiliFavoritesImportDialog({
               {t("bilibiliFavorites.selected", { selected: selectedItems.length, total: info.items.length })}
             </span>
           </div>
-          <div className="ca-thin-scroll mb-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-[var(--border-subtle)] p-1.5">
+          <div className="ca-thin-scroll mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-hidden rounded-lg border border-[var(--border-subtle)] p-1.5">
             {info.items.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
                 {t("bilibiliFavorites.noVideos")}
