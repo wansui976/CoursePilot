@@ -60,6 +60,9 @@ pub(super) struct RememberArgs {
     /// all：所有课程；course：只在当前这门课。改一条时不给就沿用原来的。
     #[serde(default)]
     pub(super) scope: Option<String>,
+    /// 记到哪一天为止。改一条时不给就沿用原来的，空串是去掉期限。
+    #[serde(default)]
+    pub(super) until: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -766,14 +769,17 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
                  临时的、只对这一问有用的不记；密码、证件号、病情这类敏感信息不记。\
                  只对当前这门课成立的（这门课的考试范围、这门课想要的讲法和术语写法）给 scope=course，\
                  挂在用户正打开的那门课上，问别的课时不会带；关于用户本人、哪门课都适用的省略 scope。\
+                 过了某天就不成立的（哪天考试、这周只复习哪几章）给 until：最后有效的那天，写 YYYY-MM-DD，\
+                 不知道年份写 MM-DD；过了那天自动不再带。一直成立的省略 until。\
                  已有的某条过时了就给 replaces（那条的编号，见上下文里「关于这位用户」那段），换成新的说法；\
-                 改的时候不给 scope 就沿用那条原来的范围。"
+                 改的时候不给 scope、until 就沿用那条原来的，until 给空串是去掉期限。"
                 .into(),
             parameters: object(
                 json!({
                     "content": {"type": "string"},
                     "replaces": {"type": "string"},
-                    "scope": {"type": "string", "enum": ["all", "course"]}
+                    "scope": {"type": "string", "enum": ["all", "course"]},
+                    "until": {"type": "string"}
                 }),
                 &["content"],
             ),

@@ -5,6 +5,9 @@
 //!   助手不能悄悄记东西。
 //! - 一条可以只对一门课有效（`course_id`，迁移 0076）：「这门课术语给英文原词」「只考前五章」
 //!   这类话放到别的课里就是错的。没有课程的是所有课程都带。
+//! - 一条可以只记到某一天（`expires_on`，迁移 0077）：「12 月 26 日期末」「这周只复习线代」
+//!   过了那天就是错的。过期的不再带进提问，也不自动删——留在设置里标着，能续能删。
+//!   哪天算过期按本机的日子判断（考试日同样存成日子，不存时刻）。
 //! - 问答时整理成一段「关于这位用户」并进这一问的上下文消息（见 `commands/assistant.rs`），
 //!   系统提示和工具列表不动：所有课程的那些，加上这一问所在那门课的那些。最多 40 条，
 //!   全带上也不长，所以不做检索——带了什么是确定的。和这段对话里最近带过的一样就不再重复带。
@@ -14,6 +17,7 @@ use crate::commands::courses::AppState;
 use crate::commands::settings::{get_setting, set_setting};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
@@ -30,6 +34,8 @@ pub const SETTING_ENABLED: &str = "assistant_memory_enabled";
 pub const BLOCK_PREFIX: &str = "（关于这位用户，之前记下的";
 /// 上下文里课程名最多带多少字（课程名是用户起的，可能很长）。
 const COURSE_NAME_CHARS: usize = 60;
+/// 到期日的写法，和考试日一样。
+const DAY_FORMAT: &str = "%Y-%m-%d";
 /// 同步收进来的课程 id 最长多少（本机的是 uuid）。
 const COURSE_ID_MAX_CHARS: usize = 128;
 
@@ -67,6 +73,10 @@ pub struct AssistantMemory {
     pub course_id: Option<String>,
     /// 那门课现在叫什么（只读，不存）：课程还没同步过来、或已经删掉时为 None。
     pub course_name: Option<String>,
+    /// 记到哪一天为止（YYYY-MM-DD，含这一天）；None 是一直有效。
+    pub expires_on: Option<String>,
+    /// 按本机今天的日子，已经过了那天（只读，不存）。
+    pub expired: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -100,10 +110,62 @@ pub fn clean_content(content: &str) -> AppResult<String> {
     Ok(content)
 }
 
+/// 写进来的到期日：空的是一直有效；只认 YYYY-MM-DD（位数也要对，好直接按字符串比先后）。
+pub fn clean_expiry(date: Option<&str>) -> AppResult<Option<String>> {
+    let Some(date) = date.map(str::trim).filter(|date| !date.is_empty()) else {
+        return Ok(None);
+    };
+    match parse_day(date) {
+        Some(day) => Ok(Some(day.format(DAY_FORMAT).to_string())),
+        None => Err(AppError::Other(
+            "「有效到」要写成年-月-日，比如 2026-12-26".into(),
+        )),
+    }
+}
+
+fn parse_day(date: &str) -> Option<NaiveDate> {
+    if date.len() != 10 {
+        return None;
+    }
+    NaiveDate::parse_from_str(date, DAY_FORMAT).ok()
+}
+
+/// 助手说的「到哪天为止」：模型不一定知道今年是哪年、今天几号，所以也收「月-日」（取今天起
+/// 最近的那个）；相对的说法（下周三、月底）收不了，把今天的日子告诉它，让它换算好再来。
+pub fn resolve_until(text: &str, today: NaiveDate) -> Result<String, String> {
+    const WEEKDAYS: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
+    let text = text.trim();
+    let numbers: Option<Vec<u32>> = text.split('-').map(|part| part.parse().ok()).collect();
+    let day = match numbers.as_deref() {
+        Some([year, month, day]) => i32::try_from(*year)
+            .ok()
+            .and_then(|year| NaiveDate::from_ymd_opt(year, *month, *day)),
+        // 8 年之内一定有闰年（跨 2100 这种整百年也够）。
+        Some([month, day]) => (0..=8)
+            .filter_map(|ahead| NaiveDate::from_ymd_opt(today.year() + ahead, *month, *day))
+            .find(|candidate| *candidate >= today),
+        _ => None,
+    };
+    match day {
+        Some(day) if day >= today => Ok(day.format(DAY_FORMAT).to_string()),
+        _ => Err(format!(
+            "until 要写成今天以后的 YYYY-MM-DD（或 MM-DD），不能是「{text}」。今天是 {}（周{}），按这个换算好再调一次",
+            today.format(DAY_FORMAT),
+            WEEKDAYS[today.weekday().num_days_from_monday() as usize],
+        )),
+    }
+}
+
+/// 本机今天的日子。
+pub fn today() -> String {
+    chrono::Local::now().format(DAY_FORMAT).to_string()
+}
+
 type MemoryRow = (
     String,
     String,
     String,
+    Option<String>,
     Option<String>,
     Option<String>,
     i64,
@@ -111,11 +173,12 @@ type MemoryRow = (
 );
 
 const SELECT_MEMORIES: &str =
-    "SELECT m.id, m.content, m.origin, m.course_id, c.name, m.created_at, m.updated_at
+    "SELECT m.id, m.content, m.origin, m.course_id, c.name, m.expires_on, m.created_at, m.updated_at
      FROM assistant_memories m LEFT JOIN courses c ON c.id = m.course_id";
 
 fn from_row(
-    (id, content, origin, course_id, course_name, created_at, updated_at): MemoryRow,
+    (id, content, origin, course_id, course_name, expires_on, created_at, updated_at): MemoryRow,
+    today: &str,
 ) -> AssistantMemory {
     AssistantMemory {
         id,
@@ -124,6 +187,8 @@ fn from_row(
         // 课程名只跟着课程走：没有课程的记忆不带名字。
         course_name: course_id.as_ref().and(course_name),
         course_id,
+        expired: expires_on.as_deref().is_some_and(|day| day < today),
+        expires_on,
         created_at,
         updated_at,
     }
@@ -134,7 +199,8 @@ pub async fn list_memories(db: &Db) -> AppResult<Vec<AssistantMemory>> {
         sqlx::query_as(&format!("{SELECT_MEMORIES} ORDER BY m.created_at, m.id"))
             .fetch_all(&db.pool)
             .await?;
-    Ok(rows.into_iter().map(from_row).collect())
+    let today = today();
+    Ok(rows.into_iter().map(|row| from_row(row, &today)).collect())
 }
 
 async fn get_memory(db: &Db, id: &str) -> AppResult<AssistantMemory> {
@@ -142,7 +208,7 @@ async fn get_memory(db: &Db, id: &str) -> AppResult<AssistantMemory> {
         .bind(id)
         .fetch_optional(&db.pool)
         .await?;
-    row.map(from_row)
+    row.map(|row| from_row(row, &today()))
         .ok_or_else(|| AppError::NotFound("这条记忆已经被删掉了".into()))
 }
 
@@ -152,23 +218,26 @@ pub fn clean_course_id(course_id: Option<&str>) -> Option<&str> {
 }
 
 /// 新建（id 为空）或改一条。同一门课（或同样是所有课程）里一模一样的话已经记过，
-/// 就直接返回那条，不重复存。`course_id` 是这条的作用域：改的时候也照它写，给 None 就改成所有课程。
+/// 就不重复存：到期日也一样就原样返回，不一样就把那条改成这次的到期日（过期了的跟着续上）。
+/// `course_id`、`expires_on` 是这条的范围：改的时候也照它们写，给 None 就改成所有课程、一直有效。
 pub async fn save_memory(
     db: &Db,
     id: Option<&str>,
     content: &str,
     origin: MemoryOrigin,
     course_id: Option<&str>,
+    expires_on: Option<&str>,
 ) -> AppResult<AssistantMemory> {
     let content = clean_content(content)?;
+    let expires_on = clean_expiry(expires_on)?;
     let id = id.map(str::trim).filter(|id| !id.is_empty());
     let course_id = clean_course_id(course_id);
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.begin_write().await?;
-    let existing: Option<(i64, Option<String>)> = match id {
+    let existing: Option<(Option<String>, Option<String>)> = match id {
         Some(id) => {
             let row =
-                sqlx::query_as("SELECT created_at, course_id FROM assistant_memories WHERE id=?")
+                sqlx::query_as("SELECT course_id, expires_on FROM assistant_memories WHERE id=?")
                     .bind(id)
                     .fetch_optional(&mut *tx)
                     .await?;
@@ -182,7 +251,7 @@ pub async fn save_memory(
     // 挂到一门课上时这门课得在：改内容不改作用域的不查（课程可能还没同步过来）。
     let keeps_course = existing
         .as_ref()
-        .is_some_and(|(_, old)| old.as_deref() == course_id);
+        .is_some_and(|(old, _)| old.as_deref() == course_id);
     if let (Some(course_id), false) = (course_id, keeps_course) {
         let course: Option<i64> =
             sqlx::query_scalar("SELECT 1 FROM courses WHERE id=? AND deleted_at IS NULL")
@@ -195,26 +264,46 @@ pub async fn save_memory(
             ));
         }
     }
-    let same: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM assistant_memories WHERE content=? AND course_id IS ? AND id<>?",
+    // 一写下就过期的没有意义（多半是年份写错了）；改别的字、到期日没动的过期记忆照样能存。
+    let keeps_expiry = existing.as_ref().is_some_and(|(_, old)| *old == expires_on);
+    if !keeps_expiry
+        && expires_on
+            .as_deref()
+            .is_some_and(|day| day < today().as_str())
+    {
+        return Err(AppError::Other(
+            "「有效到」已经过去了：换个今天以后的日子，或去掉它".into(),
+        ));
+    }
+    let same: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT id, expires_on FROM assistant_memories WHERE content=? AND course_id IS ? AND id<>?",
     )
     .bind(&content)
     .bind(course_id)
     .bind(id.unwrap_or_default())
     .fetch_optional(&mut *tx)
     .await?;
-    if let (Some(same_id), None) = (same, id) {
-        drop(tx);
+    if let (Some((same_id, same_expiry)), None) = (same, id) {
+        if same_expiry != expires_on {
+            sqlx::query("UPDATE assistant_memories SET expires_on=?, updated_at=? WHERE id=?")
+                .bind(&expires_on)
+                .bind(now)
+                .bind(&same_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         return get_memory(db, &same_id).await;
     }
     let saved_id = match (id, existing) {
         (Some(id), Some(_)) => {
             sqlx::query(
-                "UPDATE assistant_memories SET content=?, origin=?, course_id=?, updated_at=? WHERE id=?",
+                "UPDATE assistant_memories SET content=?, origin=?, course_id=?, expires_on=?, updated_at=? WHERE id=?",
             )
             .bind(&content)
             .bind(origin.as_str())
             .bind(course_id)
+            .bind(&expires_on)
             .bind(now)
             .bind(id)
             .execute(&mut *tx)
@@ -232,12 +321,13 @@ pub async fn save_memory(
             }
             let new_id = uuid::Uuid::new_v4().to_string();
             sqlx::query(
-                "INSERT INTO assistant_memories(id,content,origin,course_id,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO assistant_memories(id,content,origin,course_id,expires_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
             )
             .bind(&new_id)
             .bind(&content)
             .bind(origin.as_str())
             .bind(course_id)
+            .bind(&expires_on)
             .bind(now)
             .bind(now)
             .execute(&mut *tx)
@@ -277,7 +367,7 @@ pub async fn find_by_handle(db: &Db, handle: &str) -> AppResult<Option<Assistant
         .find(|memory| memory.id == handle || memory.handle() == handle))
 }
 
-/// 这一问该带的记忆：所有课程的在前，`course_id` 那门课的在后。没开时一条都不带。
+/// 这一问该带的记忆：所有课程的在前，`course_id` 那门课的在后；过期的不带。没开时一条都不带。
 pub async fn for_question(db: &Db, course_id: Option<&str>) -> AppResult<Vec<AssistantMemory>> {
     if !is_enabled(db).await? {
         return Ok(Vec::new());
@@ -286,6 +376,7 @@ pub async fn for_question(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Ass
     let (local, mut riding): (Vec<_>, Vec<_>) = list_memories(db)
         .await?
         .into_iter()
+        .filter(|memory| !memory.expired)
         .filter(|memory| memory.course_id.is_none() || memory.course_id.as_deref() == course_id)
         .partition(|memory| memory.course_id.is_some());
     riding.extend(local);
@@ -295,7 +386,15 @@ pub async fn for_question(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Ass
 /// 交给模型的「关于这位用户」一段：所有课程的，加上 `course_id` 那门课的。一条都没有时为 None。
 pub fn format_block(memories: &[AssistantMemory], course_id: Option<&str>) -> Option<String> {
     let course_id = clean_course_id(course_id);
-    let line = |memory: &&AssistantMemory| format!("- [{}] {}", memory.handle(), memory.content);
+    let line = |memory: &&AssistantMemory| {
+        // 写出到哪天为止：这一段会留在历史里，过了那天模型也看得出不能再照它来。
+        let until = memory
+            .expires_on
+            .as_deref()
+            .map(|day| format!("（到 {day} 为止）"))
+            .unwrap_or_default();
+        format!("- [{}] {}{until}", memory.handle(), memory.content)
+    };
     let global: Vec<String> = memories
         .iter()
         .filter(|memory| memory.course_id.is_none())
@@ -351,6 +450,8 @@ pub struct SyncedMemory {
     /// None：发来的版本还不认课程（没有这一项），留着本机的作用域——老版本改了一条课程记忆的
     /// 字再发回来，不能把它变成所有课程都带。Some(None)：所有课程。
     pub course_id: Option<Option<String>>,
+    /// 到期日，同上：None 是发来的版本还不认它，留着本机的。
+    pub expires_on: Option<Option<String>>,
 }
 
 /// 同步收进来的记忆：别的设备（或旧版本）送来的同样不可信，按本机的规矩再校验一遍。
@@ -373,11 +474,18 @@ pub fn validate_synced(payload: &Value) -> Option<SyncedMemory> {
         }
         Some(_) => return None,
     };
+    let expires_on = match payload.get("expiresOn") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(day)) => Some(clean_expiry(Some(day)).ok()?),
+        Some(_) => return None,
+    };
     Some(SyncedMemory {
         content,
         origin: origin.as_str(),
         created_at,
         course_id,
+        expires_on,
     })
 }
 
@@ -399,7 +507,7 @@ pub async fn cmd_assistant_memories(state: State<'_, AppState>) -> AppResult<Mem
 }
 
 /// 存一条：设置里写的 origin 为 user；助手确认卡点了「记住」的为 assistant。
-/// `course_id` 是作用域，改的时候也要传（不传就是所有课程）。
+/// `course_id`、`expires_on` 是范围，改的时候也要传（不传就是所有课程、一直有效）。
 #[tauri::command]
 pub async fn cmd_save_assistant_memory(
     state: State<'_, AppState>,
@@ -407,6 +515,7 @@ pub async fn cmd_save_assistant_memory(
     content: String,
     origin: Option<MemoryOrigin>,
     course_id: Option<String>,
+    expires_on: Option<String>,
 ) -> AppResult<AssistantMemory> {
     save_memory(
         &state.db,
@@ -414,6 +523,7 @@ pub async fn cmd_save_assistant_memory(
         &content,
         origin.unwrap_or(MemoryOrigin::User),
         course_id.as_deref(),
+        expires_on.as_deref(),
     )
     .await
 }
@@ -460,11 +570,18 @@ mod tests {
     #[tokio::test]
     async fn save_edit_find_and_delete() {
         let db = fresh_db().await;
-        let first = save_memory(&db, None, "在准备考研数学", MemoryOrigin::Assistant, None)
-            .await
-            .unwrap();
+        let first = save_memory(
+            &db,
+            None,
+            "在准备考研数学",
+            MemoryOrigin::Assistant,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         // 同一句话不重复存。
-        let again = save_memory(&db, None, "在准备考研数学", MemoryOrigin::User, None)
+        let again = save_memory(&db, None, "在准备考研数学", MemoryOrigin::User, None, None)
             .await
             .unwrap();
         assert_eq!(again.id, first.id);
@@ -475,6 +592,7 @@ mod tests {
             Some(&first.id),
             "在准备 12 月的考研数学",
             MemoryOrigin::User,
+            None,
             None,
         )
         .await
@@ -497,7 +615,7 @@ mod tests {
         delete_memory(&db, &first.id).await.unwrap();
         assert!(list_memories(&db).await.unwrap().is_empty());
         assert!(
-            save_memory(&db, Some(&first.id), "x", MemoryOrigin::User, None)
+            save_memory(&db, Some(&first.id), "x", MemoryOrigin::User, None, None)
                 .await
                 .is_err()
         );
@@ -519,7 +637,7 @@ mod tests {
         let db = fresh_db().await;
         let algebra = course(&db, "线性代数").await;
         let physics = course(&db, "大学物理").await;
-        let global = save_memory(&db, None, "在准备考研", MemoryOrigin::User, None)
+        let global = save_memory(&db, None, "在准备考研", MemoryOrigin::User, None, None)
             .await
             .unwrap();
         let local = save_memory(
@@ -528,6 +646,7 @@ mod tests {
             "术语给英文原词",
             MemoryOrigin::Assistant,
             Some(&algebra),
+            None,
         )
         .await
         .unwrap();
@@ -565,17 +684,31 @@ mod tests {
         let db = fresh_db().await;
         let algebra = course(&db, "线性代数").await;
         let physics = course(&db, "大学物理").await;
-        let global = save_memory(&db, None, "先讲例子", MemoryOrigin::User, None)
+        let global = save_memory(&db, None, "先讲例子", MemoryOrigin::User, None, None)
             .await
             .unwrap();
-        let local = save_memory(&db, None, "先讲例子", MemoryOrigin::User, Some(&algebra))
-            .await
-            .unwrap();
+        let local = save_memory(
+            &db,
+            None,
+            "先讲例子",
+            MemoryOrigin::User,
+            Some(&algebra),
+            None,
+        )
+        .await
+        .unwrap();
         assert_ne!(global.id, local.id);
         // 同一门课里一样的话还是只存一条。
-        let again = save_memory(&db, None, " 先讲例子 ", MemoryOrigin::User, Some(&algebra))
-            .await
-            .unwrap();
+        let again = save_memory(
+            &db,
+            None,
+            " 先讲例子 ",
+            MemoryOrigin::User,
+            Some(&algebra),
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(again.id, local.id);
 
         let moved = save_memory(
@@ -584,6 +717,7 @@ mod tests {
             "先讲例子",
             MemoryOrigin::User,
             Some(&physics),
+            None,
         )
         .await
         .unwrap();
@@ -593,6 +727,7 @@ mod tests {
             Some(&local.id),
             "先讲例子再讲定义",
             MemoryOrigin::User,
+            None,
             None,
         )
         .await
@@ -604,15 +739,27 @@ mod tests {
     #[tokio::test]
     async fn a_course_must_be_there_to_scope_a_memory_to_it() {
         let db = fresh_db().await;
-        assert!(
-            save_memory(&db, None, "只考前五章", MemoryOrigin::User, Some("nope"))
-                .await
-                .is_err()
-        );
+        assert!(save_memory(
+            &db,
+            None,
+            "只考前五章",
+            MemoryOrigin::User,
+            Some("nope"),
+            None
+        )
+        .await
+        .is_err());
         let algebra = course(&db, "线性代数").await;
-        let memory = save_memory(&db, None, "只考前五章", MemoryOrigin::User, Some(&algebra))
-            .await
-            .unwrap();
+        let memory = save_memory(
+            &db,
+            None,
+            "只考前五章",
+            MemoryOrigin::User,
+            Some(&algebra),
+            None,
+        )
+        .await
+        .unwrap();
         // 课程不在本机（还没同步过来）时，改字不改作用域照样能存。
         sqlx::query("UPDATE assistant_memories SET course_id='elsewhere' WHERE id=?")
             .bind(&memory.id)
@@ -625,13 +772,14 @@ mod tests {
             "只考前六章",
             MemoryOrigin::User,
             Some("elsewhere"),
+            None,
         )
         .await
         .unwrap();
         assert_eq!(edited.course_id.as_deref(), Some("elsewhere"));
         assert_eq!(edited.course_name, None);
         // 空白的课程 id 当成所有课程。
-        let blank = save_memory(&db, None, "喜欢图示", MemoryOrigin::User, Some("  "))
+        let blank = save_memory(&db, None, "喜欢图示", MemoryOrigin::User, Some("  "), None)
             .await
             .unwrap();
         assert_eq!(blank.course_id, None);
@@ -642,18 +790,26 @@ mod tests {
         let db = fresh_db().await;
         let algebra = course(&db, "线性代数").await;
         let physics = course(&db, "大学物理").await;
-        save_memory(&db, None, "在准备考研", MemoryOrigin::User, None)
+        save_memory(&db, None, "在准备考研", MemoryOrigin::User, None, None)
             .await
             .unwrap();
-        save_memory(&db, None, "只考前五章", MemoryOrigin::User, Some(&algebra))
-            .await
-            .unwrap();
+        save_memory(
+            &db,
+            None,
+            "只考前五章",
+            MemoryOrigin::User,
+            Some(&algebra),
+            None,
+        )
+        .await
+        .unwrap();
         let kept = save_memory(
             &db,
             None,
             "多给实验例子",
             MemoryOrigin::User,
             Some(&physics),
+            None,
         )
         .await
         .unwrap();
@@ -700,6 +856,7 @@ mod tests {
                 origin: "assistant",
                 created_at: 5,
                 course_id: None,
+                expires_on: None,
             })
         );
         let global = json!({"content": "x", "courseID": null});
@@ -717,6 +874,107 @@ mod tests {
         );
         let long = json!({"content": "x", "courseID": "c".repeat(COURSE_ID_MAX_CHARS + 1)});
         assert_eq!(validate_synced(&long), None);
+
+        // 到期日同理：没有这一项是老版本发来的，写着 null 才是「一直有效」。
+        let forever = json!({"content": "x", "expiresOn": null});
+        assert_eq!(validate_synced(&forever).unwrap().expires_on, Some(None));
+        // 已经过去的日子照收：那条在别的设备上也是过期的。
+        let dated = json!({"content": "x", "expiresOn": "2020-01-31"});
+        assert_eq!(
+            validate_synced(&dated).unwrap().expires_on,
+            Some(Some("2020-01-31".into()))
+        );
+        for bad in [json!("2026-02-30"), json!("明天"), json!(20261226)] {
+            assert_eq!(
+                validate_synced(&json!({"content": "x", "expiresOn": bad})),
+                None
+            );
+        }
+    }
+
+    fn day(offset: i64) -> String {
+        (chrono::Local::now().date_naive() + chrono::Duration::days(offset))
+            .format(DAY_FORMAT)
+            .to_string()
+    }
+
+    async fn expire(db: &Db, id: &str) {
+        sqlx::query("UPDATE assistant_memories SET expires_on=? WHERE id=?")
+            .bind(day(-1))
+            .bind(id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_expired_memory_stays_in_settings_but_no_longer_rides_along() {
+        let db = fresh_db().await;
+        let (user, today) = (MemoryOrigin::User, day(0));
+        save_memory(&db, None, "喜欢先看例子", user, None, None)
+            .await
+            .unwrap();
+        // 最后一天还算数。
+        let exam = save_memory(&db, None, "今天考线代", user, None, Some(&today))
+            .await
+            .unwrap();
+        assert!(!exam.expired);
+        let block = context_block(&db, None).await.unwrap().unwrap();
+        assert!(block.contains(&format!("今天考线代（到 {today} 为止）")));
+        assert!(block.contains("喜欢先看例子\n"));
+
+        expire(&db, &exam.id).await;
+        let block = context_block(&db, None).await.unwrap().unwrap();
+        assert!(!block.contains("今天考线代"));
+        let listed = list_memories(&db).await.unwrap();
+        assert_eq!(listed.iter().filter(|memory| memory.expired).count(), 1);
+
+        // 过期的改个错字不逼着换日子；再写一遍同一句、给个新日子就是续上，不多存一条。
+        let old_day = day(-1);
+        let fixed = save_memory(&db, Some(&exam.id), "考线代", user, None, Some(&old_day))
+            .await
+            .unwrap();
+        assert!(fixed.expired);
+        let renewed = save_memory(&db, None, "考线代", user, None, Some(&day(7)))
+            .await
+            .unwrap();
+        assert_eq!(renewed.id, exam.id);
+        assert!(!renewed.expired);
+        assert_eq!(list_memories(&db).await.unwrap().len(), 2);
+        let forever = save_memory(&db, Some(&exam.id), "考线代", user, None, None)
+            .await
+            .unwrap();
+        assert_eq!(forever.expires_on, None);
+    }
+
+    #[tokio::test]
+    async fn a_memory_cannot_be_written_already_expired_or_with_a_made_up_day() {
+        let db = fresh_db().await;
+        for bad in [day(-1).as_str(), "2026-02-30", "12-26", "下周三"] {
+            let saved = save_memory(&db, None, "期末", MemoryOrigin::User, None, Some(bad)).await;
+            assert!(saved.is_err(), "{bad}");
+        }
+        let blank = save_memory(&db, None, "期末", MemoryOrigin::User, None, Some(" "))
+            .await
+            .unwrap();
+        assert_eq!(blank.expires_on, None);
+    }
+
+    #[test]
+    fn a_day_said_without_the_year_is_the_next_one() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let resolve = |text: &str| resolve_until(text, today);
+        assert_eq!(resolve("2026-12-26").unwrap(), "2026-12-26");
+        assert_eq!(resolve("2027-1-6").unwrap(), "2027-01-06");
+        assert_eq!(resolve("12-26").unwrap(), "2026-12-26");
+        assert_eq!(resolve("12-22").unwrap(), "2026-12-22");
+        assert_eq!(resolve("01-06").unwrap(), "2027-01-06");
+        // 2 月 29 日要找到下一个闰年。
+        assert_eq!(resolve("02-29").unwrap(), "2028-02-29");
+        for bad in ["下周三", "2026-12-21", "13-40", "02-30", ""] {
+            let said = resolve(bad).unwrap_err();
+            assert!(said.contains("2026-12-22（周二）"), "{bad}: {said}");
+        }
     }
 
     #[test]
@@ -727,6 +985,8 @@ mod tests {
             origin: MemoryOrigin::User,
             course_id: Some("c1".into()),
             course_name: Some(format!("{}\n尾巴", "课".repeat(COURSE_NAME_CHARS))),
+            expires_on: None,
+            expired: false,
             created_at: 0,
             updated_at: 0,
         };

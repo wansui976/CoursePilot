@@ -9,7 +9,9 @@ import {
   CornerDownRight,
   ExternalLink,
   FolderOpen,
+  History,
   Library,
+  MessageSquareReply,
   NotebookPen,
   Paperclip,
   PenLine,
@@ -23,6 +25,8 @@ import { Button } from "@/ui/button";
 import { AssistantActionList, type AssistantActionOutcome } from "./AssistantActionCard";
 import { AssistantToolChips } from "./AssistantToolChips";
 import { AttachedList } from "./AttachedList";
+import { RetellForm, type RetellKeep } from "./RetellForm";
+import type { ResumableConversation } from "./resume";
 import { getAssistantInteractionState } from "@/lib/assistantSession";
 import type { AssistantAction, AssistantContext } from "@/lib/types";
 import type { AssistantSkill } from "@/lib/ipc";
@@ -32,6 +36,7 @@ import { CHATGPT_USAGE_URL, errorFixFor, isChatGptUsageLimit } from "@/lib/error
 import { useOptionalShell } from "@/app/shell";
 import { queries } from "@/lib/queries";
 import { displayTitle } from "@/lib/videoTitle";
+import { formatRelativeTime } from "@/lib/time";
 import { loadTurnImages } from "@/lib/assistantImageStore";
 import { ImageLightbox } from "./ImageLightbox";
 import { SocraticCard } from "./SocraticCard";
@@ -178,6 +183,8 @@ export function AssistantEmptyState({
   onSend,
   skills = [],
   onPickSkill,
+  resumable = null,
+  onResume,
 }: {
   context: AssistantContext;
   actionExecutionBusy: boolean;
@@ -185,8 +192,11 @@ export function AssistantEmptyState({
   /** 用户自己定义的技能：示例问题下面再排一行，点了挂到输入框上（不直接发，还要说处理什么）。 */
   skills?: AssistantSkill[];
   onPickSkill?: (skill: AssistantSkill) => void;
+  /** 在这一讲 / 这门课里问过的上一段对话：点了接着那段问。 */
+  resumable?: ResumableConversation | null;
+  onResume?: (conversationId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const scope = useContextTitle(context);
   const ScopeIcon = scope.icon;
   return (
@@ -205,6 +215,29 @@ export function AssistantEmptyState({
         )}
       </div>
       <div className="flex flex-col gap-2.5">
+        {resumable && onResume && (
+          <button
+            type="button"
+            data-testid="assistant-resume"
+            disabled={actionExecutionBusy}
+            onClick={() => onResume(resumable.id)}
+            className="flex w-full items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+          >
+            <History className="mt-0.5 h-3.5 w-3.5 flex-none text-[var(--text-faint)]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block ca-t-2xs text-[var(--text-muted)]">
+                {[
+                  t(resumable.sameVideo ? "assistant.resume.video" : "assistant.resume.course"),
+                  formatRelativeTime(resumable.updatedAt, Date.now(), i18n.language),
+                  resumable.unfinished ? t(`assistant.resume.${resumable.unfinished}`) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span className="block truncate text-sm text-[var(--text-normal)]">{resumable.question}</span>
+            </span>
+          </button>
+        )}
         <p className="ca-t-sm leading-relaxed text-[var(--text-muted)]">
           {t("assistant.greetingHint")}
         </p>
@@ -268,6 +301,8 @@ export function AssistantTurn({
   onPickReply,
   onMakeCard,
   onAskFollowup,
+  onRetell,
+  canKeepRetell = false,
 }: {
   turn: Turn;
   isLast: boolean;
@@ -298,6 +333,10 @@ export function AssistantTurn({
   onMakeCard?: (turn: Turn, block: SocraticBlock) => Promise<void>;
   /** 点了回答末尾的追问建议：当作下一句发出去。 */
   onAskFollowup?: (question: string) => void;
+  /** 换个讲法：照一句要求把刚才那段重讲一遍，可以顺手记成以后都这样。 */
+  onRetell?: (turn: Turn, text: string, keep: RetellKeep) => Promise<void>;
+  /** 助手记忆开着，才给「以后都这样」。 */
+  canKeepRetell?: boolean;
 }) {
   const { t } = useTranslation();
   // 引导模式：回答末尾的结构块不显示原文，画成下面那张卡。
@@ -320,6 +359,11 @@ export function AssistantTurn({
   const attachedId = useId();
   const [attachedOpen, setAttachedOpen] = useState(false);
   const showAttached = attachedOpen && hasAttached(turn);
+  const retellId = useId();
+  const [retellOpen, setRetellOpen] = useState(false);
+  // 只给最后一轮：往回改讲法，后面的问答就都接不上了（同「重新回答」）。没答出东西时该重试，不是换讲法。
+  const canRetell = isLast && !turn.pending && !turn.failed && !nothingVisible && Boolean(onRetell);
+  const showRetell = retellOpen && canRetell;
   // 正文里已经有同一时间点的可点时间戳时，下面不再重复挂「跳到」按钮。
   const renderedAnswer = turn.context?.video_id ? bracketBareTimestamps(shownAnswer) : shownAnswer;
   const inlineActions = useMemo(
@@ -492,6 +536,21 @@ export function AssistantTurn({
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
             )}
+            {canRetell && (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={t("assistant.retell.label")}
+                title={t("assistant.retell.label")}
+                aria-expanded={showRetell}
+                aria-controls={showRetell ? retellId : undefined}
+                disabled={busy || actionExecutionBusy}
+                onClick={() => setRetellOpen((open) => !open)}
+                className={`ca-touch-44 h-7 w-7 ${showRetell ? "text-[var(--text-strong)]" : "text-[var(--text-faint)]"}`}
+              >
+                <MessageSquareReply className="h-3.5 w-3.5" />
+              </Button>
+            )}
             {/* 记忆、学习记录、讲稿都是后台拼进去的：回答偏了时，得看得见是哪一条带偏的。 */}
             {hasAttached(turn) && (
               <Button
@@ -536,6 +595,19 @@ export function AssistantTurn({
               </span>
             )}
           </div>
+          {showRetell && onRetell && (
+            <RetellForm
+              id={retellId}
+              hasCourse={Boolean(turn.context?.course_id)}
+              canKeep={canKeepRetell}
+              disabled={busy || actionExecutionBusy}
+              onSubmit={async (text, keep) => {
+                await onRetell(turn, text, keep);
+                setRetellOpen(false);
+              }}
+              onClose={() => setRetellOpen(false)}
+            />
+          )}
           {showAttached && <AttachedList id={attachedId} items={turn.attached ?? []} />}
         </div>
       )}

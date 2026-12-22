@@ -178,6 +178,8 @@ mod tests {
             origin: MemoryOrigin::User,
             course_id: course.map(|_| "c1".into()),
             course_name: course.map(Into::into),
+            expires_on: None,
+            expired: false,
             created_at: 0,
             updated_at: 0,
         }

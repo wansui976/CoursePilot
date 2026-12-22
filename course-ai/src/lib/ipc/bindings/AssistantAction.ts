@@ -32,4 +32,8 @@ course_id?: string | null,
 /**
  * 确认卡上写「只在《…》里用」。
  */
-course_name?: string | null, } | { "kind": "propose_forget", id: string, content: string, };
+course_name?: string | null, 
+/**
+ * 记到哪一天为止（YYYY-MM-DD，含这一天）；None 是一直有效。改一条时也照它写。
+ */
+expires_on?: string | null, } | { "kind": "propose_forget", id: string, content: string, };

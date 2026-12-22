@@ -150,6 +150,9 @@ pub enum AssistantAction {
         /// 确认卡上写「只在《…》里用」。
         #[cfg_attr(test, ts(optional = nullable))]
         course_name: Option<String>,
+        /// 记到哪一天为止（YYYY-MM-DD，含这一天）；None 是一直有效。改一条时也照它写。
+        #[cfg_attr(test, ts(optional = nullable))]
+        expires_on: Option<String>,
     },
     /// 提案：忘掉一条记忆。
     ProposeForget { id: String, content: String },
@@ -2046,23 +2049,40 @@ impl AssistantTools<'_> {
             },
         };
         let course_id = course.as_ref().map(|(id, _)| id.clone());
-        if replaced
-            .as_ref()
-            .is_some_and(|old| old.content == content && old.course_id == course_id)
-        {
+        // 到哪天为止：同作用域，改一条又没说就沿用原来的；空串是去掉期限。
+        let until = args
+            .until
+            .as_deref()
+            .map(str::trim)
+            .or(replaced.as_ref().and_then(|old| old.expires_on.as_deref()));
+        let expires_on = match until {
+            Some(text) if !text.is_empty() => Some(
+                memory::resolve_until(text, chrono::Local::now().date_naive())
+                    .map_err(ToolOutcome::failed)?,
+            ),
+            _ => None,
+        };
+        if replaced.as_ref().is_some_and(|old| {
+            old.content == content && old.course_id == course_id && old.expires_on == expires_on
+        }) {
             return Ok(ToolOutcome::ok("这条本来就是这么记的，不用改。"));
         }
+        let mut replaced = replaced;
         if replaced.is_none() {
             let memories = memory::list_memories(self.db)
                 .await
                 .map_err(ToolOutcome::failed)?;
-            if memories
-                .iter()
-                .any(|old| old.content == content && old.course_id == course_id)
-            {
-                return Ok(ToolOutcome::ok("这条已经记着了。"));
-            }
-            if memories.len() as i64 >= memory::MAX_MEMORIES {
+            let count = memories.len() as i64;
+            let same = memories
+                .into_iter()
+                .find(|old| old.content == content && old.course_id == course_id);
+            if let Some(old) = same {
+                if old.expires_on == expires_on {
+                    return Ok(ToolOutcome::ok("这条已经记着了。"));
+                }
+                // 同一句话换了期限（或原来那条已经过期）：改那条，不多记一条。
+                replaced = Some(old);
+            } else if count >= memory::MAX_MEMORIES {
                 return Err(ToolOutcome::failed(format!(
                     "已经记了 {} 条，满了。先用 forget_memory 提议删掉过时的，或请用户到设置里整理",
                     memory::MAX_MEMORIES
@@ -2070,11 +2090,15 @@ impl AssistantTools<'_> {
             }
         }
         self.record(AssistantAction::ProposeRemember {
-            content,
             replaces: replaced.as_ref().map(|old| old.id.clone()),
-            previous: replaced.map(|old| old.content),
+            // 话没变、只改了范围或期限时不写「原来：同一句话」。
+            previous: replaced
+                .map(|old| old.content)
+                .filter(|old| *old != content),
+            content,
             course_id,
             course_name: course.and_then(|(_, name)| name),
+            expires_on,
         })?;
         Ok(ToolOutcome::ok(
             "已生成「记住」的确认卡。用户点了才会记下，工具本身没有写库。",
