@@ -3393,6 +3393,8 @@
     "checkNowLabel": "Check {{title}} now",
     "unsubscribe": "Unsubscribe",
     "unsubscribeLabel": "Unsubscribe from {{title}}",
+    "unsubscribeConfirm": "Unsubscribe from “{{title}}”? Videos already imported stay, but new ones will no longer be imported automatically.",
+    "unsubscribeConfirmTitle": "Unsubscribe",
     "subscribeOption": "Follow this collection: import and process new videos automatically"
   },
   "noteHistory": {
