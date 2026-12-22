@@ -67,6 +67,7 @@ fn kind_tag(kind: &str) -> &'static str {
         "guided" => "引导",
         "feynman" => "费曼",
         "imported" => "导入",
+        "variant" => "错题变式",
         _ => "复习卡",
     }
 }
@@ -109,6 +110,8 @@ struct CardRow {
     front: String,
     back: String,
     source_ms: Option<i64>,
+    /// 错题变式卡自己带的题（选项在里面）。
+    question_json: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -151,6 +154,17 @@ fn quiz_answer_text(answer: &Value) -> String {
     }
 }
 
+/// 一道题的选项；没有选项的题型是空的。
+fn question_options(question: &Value) -> Vec<String> {
+    question
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option.as_str().map(str::to_string))
+        .collect()
+}
+
 struct QuizQuestion {
     card_id: String,
     front: String,
@@ -175,16 +189,7 @@ fn parse_quiz(video_id: &str, questions_json: &str) -> Vec<QuizQuestion> {
             } else {
                 stem.to_string()
             };
-            let options = q
-                .get("options")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|o| o.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let options = question_options(q);
             let mut back = q.get("answer").map(quiz_answer_text).unwrap_or_default();
             if let Some(explanation) = q.get("explanation").and_then(Value::as_str) {
                 if !explanation.trim().is_empty() {
@@ -320,7 +325,7 @@ pub async fn collect_deck(db: &Db, scope: &AnkiScope) -> AppResult<AnkiDeck> {
             .collect();
 
         let cards: Vec<CardRow> = sqlx::query_as(
-            "SELECT id, video_id, kind, front, back, source_ms FROM cards
+            "SELECT id, video_id, kind, front, back, source_ms, question_json FROM cards
              WHERE video_id=? ORDER BY source_ms IS NULL, source_ms, created_at, id",
         )
         .bind(&video.id)
@@ -337,13 +342,18 @@ pub async fn collect_deck(db: &Db, scope: &AnkiScope) -> AppResult<AnkiDeck> {
                 continue;
             }
             seen.insert(card.id.clone());
-            let options = if card.kind == "quiz" {
-                options_by_card
+            let options = match card.kind.as_str() {
+                "quiz" => options_by_card
                     .get(card.id.as_str())
                     .map(|o| (*o).clone())
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
+                    .unwrap_or_default(),
+                "variant" => card
+                    .question_json
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str(raw).ok())
+                    .map(|question: Value| question_options(&question))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
             };
             notes.push(AnkiNote {
                 key: card.id.clone(),
@@ -379,7 +389,7 @@ pub async fn collect_deck(db: &Db, scope: &AnkiScope) -> AppResult<AnkiDeck> {
     // 不挂在视频上的卡（按知识点出的卡等）放在课程这一级牌组里。只在导整门课时收。
     if only_video.is_none() {
         let loose: Vec<CardRow> = sqlx::query_as(
-            "SELECT id, video_id, kind, front, back, source_ms FROM cards
+            "SELECT id, video_id, kind, front, back, source_ms, question_json FROM cards
              WHERE video_id IS NULL AND course_id=? ORDER BY created_at, id",
         )
         .bind(&course_id)

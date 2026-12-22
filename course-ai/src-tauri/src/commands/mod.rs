@@ -29,6 +29,7 @@ pub mod lan_share;
 pub mod local_llm;
 pub mod math;
 pub mod mcp;
+pub mod mistake_variants;
 pub mod mock_exam;
 pub mod network;
 pub mod note_annotations;

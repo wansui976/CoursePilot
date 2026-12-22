@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FIELD, Group, Row, StackRow } from "@/features/settings/primitives";
-import { ipc } from "@/lib/ipc";
+import { useFlagSetting } from "@/features/settings/useFlagSetting";
 import { Switch } from "@/ui/switch";
 import {
   DEFAULT_FRAME_TEMPLATE,
@@ -61,28 +61,7 @@ const CJK_LATIN_SPACING_KEY = "cjk_latin_spacing";
  */
 function SpacingRow() {
   const { t } = useTranslation();
-  const [on, setOn] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    ipc.settings
-      .get(CJK_LATIN_SPACING_KEY)
-      .then((value) => alive && setOn(value !== "false"))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-  async function toggle(next: boolean) {
-    setOn(next);
-    setError(null);
-    try {
-      await ipc.settings.set(CJK_LATIN_SPACING_KEY, next ? "true" : "false");
-    } catch (err) {
-      setOn(!next);
-      setError(String(err));
-    }
-  }
+  const { on, error, toggle } = useFlagSetting(CJK_LATIN_SPACING_KEY);
   return (
     <Row
       label={t("settings.noteStamp.spacing")}

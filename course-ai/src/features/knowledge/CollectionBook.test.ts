@@ -13,6 +13,8 @@ function mastery(cards: number, reviewed: number, retention: number | null): Con
     feynman: null,
     guessed_right: 0,
     sure_wrong: 0,
+    variants: 0,
+    variants_right: 0,
   };
 }
 

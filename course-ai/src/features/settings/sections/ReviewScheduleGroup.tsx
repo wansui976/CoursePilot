@@ -6,6 +6,8 @@ import { ipc } from "@/lib/ipc";
 import { formatRelativeTime } from "@/lib/time";
 import type { SrsOptimizeOutcome, SrsParamsInfo } from "@/lib/ipc";
 import { Group, Row, SavedBadge } from "@/features/settings/primitives";
+import { useFlagSetting } from "@/features/settings/useFlagSetting";
+import { Switch } from "@/ui/switch";
 
 function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
@@ -136,6 +138,29 @@ export function ReviewScheduleGroup() {
           </Button>
         </div>
       </Row>
+      <VariantRow />
     </Group>
+  );
+}
+
+/** 错题连对三次后要不要再做对一道变式题才算赢回来（后端 `commands/mistake_variants.rs` 的 SETTING）。 */
+function VariantRow() {
+  const { t } = useTranslation();
+  const { on, error, toggle } = useFlagSetting("mistake_variant");
+  return (
+    <Row
+      label={t("settings.reviewSchedule.variant")}
+      hint={t("settings.reviewSchedule.variantHint")}
+      status={error ?? undefined}
+      htmlFor="mistake-variant"
+      layout="inline"
+    >
+      <Switch
+        id="mistake-variant"
+        aria-label={t("settings.reviewSchedule.variant")}
+        checked={on}
+        onCheckedChange={(next) => void toggle(next)}
+      />
+    </Row>
   );
 }

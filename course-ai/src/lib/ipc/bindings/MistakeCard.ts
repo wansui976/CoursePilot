@@ -9,6 +9,10 @@ export type MistakeCard = { card_id: string, video_id: string | null, course_id:
  */
 streak: number, 
 /**
+ * 连对够了，只差做对一道变式题。
+ */
+needs_variant: boolean, 
+/**
  * 从题库生成的选择 / 判断题卡：题型、选项和正确选项，复习时照到期卡那样点选作答。
  * 普通卡、或在题库里找不到原题时为 None（按翻面卡复习）。
  */

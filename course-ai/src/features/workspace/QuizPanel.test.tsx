@@ -143,7 +143,7 @@ describe("QuizPanel", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "正确" })[0]);
 
     await waitFor(() =>
-      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "地球是圆的", "correct", "guess"),
+      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "地球是圆的", "correct", "guess", "正确"),
     );
     expect(await screen.findByText("猜对的也收进了错题本，过几天再考你一次")).toBeInTheDocument();
     // 答完把握签换成标过的那一档，不能再改。
@@ -684,14 +684,9 @@ describe("QuizPanel", () => {
     });
 
     await waitFor(() =>
-      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "求 sin(x^2) 的导数", "wrong", null),
+      expect(mockIpc.srs.recordQuizAnswer).toHaveBeenCalledWith("video-1", "求 sin(x^2) 的导数", "wrong", null, "2x cos(x^2)"),
     );
-    expect(mockIpc.srs.recordQuizAnswer).not.toHaveBeenCalledWith(
-      "video-2",
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(mockIpc.srs.recordQuizAnswer.mock.calls.map((call) => call[0])).toEqual(["video-1"]);
   });
 
   it("hides answers revealed for the previous video when videoId changes", async () => {

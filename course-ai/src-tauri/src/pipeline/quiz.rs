@@ -326,7 +326,7 @@ pub fn pick_photo_grader(models: &[&str]) -> PhotoGrader {
 }
 
 /// 依据附近的讲稿：前后各两分钟，最多 60 行。
-async fn excerpt_around(db: &Db, video_id: &str, ref_ms: Option<i64>) -> AppResult<String> {
+pub(crate) async fn excerpt_around(db: &Db, video_id: &str, ref_ms: Option<i64>) -> AppResult<String> {
     let Some(ms) = ref_ms else {
         return Ok(String::new());
     };

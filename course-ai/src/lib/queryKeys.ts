@@ -108,6 +108,9 @@ export const qk = {
     mistakes: (courseId: string | null) => ["srs-mistakes", courseId] as const,
     /** 所有课程的错题：按前缀整组失效用。 */
     mistakesAll: () => ["srs-mistakes"] as const,
+    /** 错题变式：带会话序号和第几张，同一张卡再出现时重新问。 */
+    variant: (cardId: string, sessionId: number, index: number) =>
+      ["srs-mistake-variant", cardId, sessionId, index] as const,
     quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
     quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
     reviewForecast: (today: string) => ["review-forecast", today] as const,
@@ -122,6 +125,8 @@ export const qk = {
     },
     /** 复习会话锁定的一副牌：带会话序号，重新打开必然重新查库。 */
     session: (sessionId: number) => ["srs-due-session", sessionId] as const,
+    mistakeSession: (courseId: string | null, sessionId: number) =>
+      ["srs-mistake-session", courseId, sessionId] as const,
     conceptSession: (courseId: string, conceptId: string, sessionId: number) =>
       ["srs-due-concept", courseId, conceptId, sessionId] as const,
   },

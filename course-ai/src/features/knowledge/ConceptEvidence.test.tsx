@@ -26,6 +26,8 @@ describe("ConceptEvidence", () => {
           feynman: { covered: 3, total: 4, wrong: 1, clear: false, at: NOW - 3 * DAY },
           guessed_right: 2,
           sure_wrong: 1,
+          variants: 4,
+          variants_right: 3,
         }}
       />,
     );
@@ -34,6 +36,7 @@ describe("ConceptEvidence", () => {
       screen.getByText("3 张，复习过 2 张 · 现在平均还记得 86% · 上次复习 2 天前"),
     ).toBeTruthy();
     expect(screen.getByText("1 道还没赢回来")).toBeTruthy();
+    expect(screen.getByText("做对 3 / 4 道")).toBeTruthy();
     // 练习里猜对的、有把握却答错的题单写一行。
     expect(screen.getByText("猜对 2 题 · 有把握却答错 1 题")).toBeTruthy();
   });
@@ -52,11 +55,14 @@ describe("ConceptEvidence", () => {
           feynman: { covered: 4, total: 4, wrong: 0, clear: true, at: NOW - 60_000 },
           guessed_right: 0,
           sure_wrong: 0,
+          variants: 0,
+          variants_right: 0,
         }}
       />,
     );
     expect(screen.getByText(/讲清了，讲到 4\/4 个要点/)).toBeTruthy();
     expect(screen.queryByText("复习卡")).toBeNull();
     expect(screen.queryByText("练习")).toBeNull();
+    expect(screen.queryByText("变式题")).toBeNull();
   });
 });

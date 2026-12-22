@@ -106,7 +106,7 @@ pub fn mistakes_body(
         }
     }
     let mut parts = vec![format!(
-        "共 {} 道还没过关的题（连续答对 3 次就会离开错题本）。",
+        "共 {} 道还没过关的题（连续答对 3 次才会离开错题本）。",
         cards.len()
     )];
     for (name, list) in groups {
@@ -165,6 +165,7 @@ mod tests {
                 source_ms: Some(430_000),
                 lapses: 2,
                 streak: 0,
+                needs_variant: false,
                 question_type: None,
                 options: None,
                 correct_options: None,
@@ -178,6 +179,7 @@ mod tests {
                 source_ms: None,
                 lapses: 0,
                 streak: 1,
+                needs_variant: false,
                 question_type: None,
                 options: None,
                 correct_options: None,
