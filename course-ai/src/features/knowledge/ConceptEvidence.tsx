@@ -4,7 +4,7 @@ import { formatRelativeTime } from "@/lib/time";
 
 /**
  * 知识点的「掌握依据」：最近一次费曼复述、复习卡现在还记得多少、还没赢回来的错题、
- * 练习里猜对的和有把握却答错的题。
+ * 错题变式做对几道、练习里猜对的和有把握却答错的题。
  * 只写看得见的事实，不合成一个说不清来历的分数；一条依据都没有时说怎么攒。
  */
 export function ConceptEvidence({
@@ -45,6 +45,13 @@ export function ConceptEvidence({
     rows.push({
       label: t("concepts.evidence.mistakes"),
       value: t("concepts.evidence.openMistakes", { count: mistakes }),
+    });
+  }
+  const variants = mastery?.variants ?? 0;
+  if (variants > 0) {
+    rows.push({
+      label: t("concepts.evidence.variants"),
+      value: t("concepts.evidence.variantsRight", { right: mastery?.variants_right ?? 0, total: variants }),
     });
   }
   const guessedRight = mastery?.guessed_right ?? 0;

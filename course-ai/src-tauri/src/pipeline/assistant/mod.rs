@@ -1839,12 +1839,17 @@ impl AssistantTools<'_> {
                     _ => "出处未知".to_string(),
                 };
                 format!(
-                    "{}. 题面：{}\n   答案：{}\n   答错 {} 次，已连对 {} 次；{source}",
+                    "{}. 题面：{}\n   答案：{}\n   答错 {} 次，已连对 {} 次{}；{source}",
                     index + 1,
                     card.front.trim(),
                     card.back.trim(),
                     card.lapses,
-                    card.streak
+                    card.streak,
+                    if card.needs_variant {
+                        "，再做对一道变式题就离开错题本"
+                    } else {
+                        ""
+                    }
                 )
             })
             .collect();

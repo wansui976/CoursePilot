@@ -103,6 +103,7 @@ use crate::commands::local_llm::{
 };
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
+use crate::commands::mistake_variants::{cmd_answer_variant, cmd_prepare_variant};
 use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
 use crate::commands::network::{
     cmd_network_proxy_get, cmd_network_proxy_save, cmd_network_proxy_test,
@@ -784,6 +785,8 @@ pub fn run() {
             cmd_card_marks,
             cmd_card_history,
             cmd_mistake_cards,
+            cmd_prepare_variant,
+            cmd_answer_variant,
             cmd_record_quiz_answer,
             cmd_quiz_calibration,
             cmd_draw_mock_exam,

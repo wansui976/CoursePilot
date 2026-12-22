@@ -414,17 +414,18 @@ pub(crate) async fn payload_for(
                 String,
                 Option<i64>,
                 i64,
+                Option<String>,
             );
             let row: Option<CardSyncRow> = sqlx::query_as(
-                "SELECT id,video_id,course_id,kind,front,back,source_ms,created_at
+                "SELECT id,video_id,course_id,kind,front,back,source_ms,created_at,question_json
                  FROM cards WHERE id=?",
             )
             .bind(record_id)
             .fetch_optional(&mut **tx)
             .await?;
             row.map(
-                |(id, video_id, course_id, kind, front, back, source_ms, created_at)| {
-                    json!({
+                |(id, video_id, course_id, kind, front, back, source_ms, created_at, question)| {
+                    let mut card = json!({
                         "id": id,
                         "videoID": video_id,
                         "courseID": course_id,
@@ -433,7 +434,12 @@ pub(crate) async fn payload_for(
                         "back": back,
                         "sourceMs": source_ms,
                         "createdAt": created_at,
-                    })
+                    });
+                    // 只有错题变式卡带题目；别的卡不写这一项，载荷和以前逐字节一样。
+                    if let Some(question) = question {
+                        card["questionJson"] = question.into();
+                    }
+                    card
                 },
             )
         }

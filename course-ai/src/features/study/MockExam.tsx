@@ -15,9 +15,11 @@ import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
   answerText,
   fillGroups,
+  givenAnswer,
   gradeChoice,
   gradeFillBlanks,
   gradeJudge,
+  optionLetter,
   sanitizeQuestion,
 } from "@/lib/quizGrade";
 import type { QuizQuestion } from "@/lib/types";
@@ -29,7 +31,6 @@ import { MathText } from "@/ui/MathText";
 const SIZES = [10, 20, 30] as const;
 /** 最后五分钟倒计时换成提醒色。 */
 const HURRY_MS = 5 * 60_000;
-const LETTERS = "ABCDEFGH";
 
 type Item = { meta: MockExamQuestion; q: QuizQuestion };
 type Response = { picked?: number[]; judged?: boolean; blanks?: string[] };
@@ -165,6 +166,7 @@ export function MockExam({
                   outcome: graded[index].outcome,
                   elapsed_ms: Math.round(times[index] ?? 0),
                   concept_id: item.meta.concept_id,
+                  answer: givenAnswer(item.q, responses[index] ?? {}, t) || null,
                 }));
                 const result = await ipc.mockExam.submit(
                   courseId,
@@ -583,7 +585,7 @@ function QuestionInput({
             }
             className="ca-exam-option w-full text-left"
           >
-            <span className="ca-exam-letter">{LETTERS[j] ?? j + 1}</span>
+            <span className="ca-exam-letter">{optionLetter(j)}</span>
             <span className="min-w-0 flex-1">
               <MathText text={option} />
             </span>
@@ -595,16 +597,6 @@ function QuestionInput({
   );
 }
 
-function responseText(item: Item, response: Response | undefined, t: (key: string) => string): string {
-  if (!hasResponse(item, response)) return "";
-  const q = item.q;
-  if (q.type === "judge") return response!.judged ? t("quiz.correct") : t("quiz.incorrect");
-  if (q.type === "fill") return (response!.blanks ?? []).map((one) => one.trim() || "—").join("；");
-  return (response!.picked ?? [])
-    .map((j) => `${LETTERS[j] ?? j + 1}. ${q.options?.[j] ?? ""}`)
-    .join("；");
-}
-
 function correctText(item: Item, t: (key: string) => string): string {
   const q = item.q;
   if (q.type === "fill") return fillGroups(q.answer).map((group) => group[0] ?? "").join("；");
@@ -613,7 +605,7 @@ function correctText(item: Item, t: (key: string) => string): string {
     return answers
       .map((answer) => {
         const j = (q.options ?? []).indexOf(answer);
-        return j >= 0 ? `${LETTERS[j] ?? j + 1}. ${answer}` : answer;
+        return j >= 0 ? `${optionLetter(j)}. ${answer}` : answer;
       })
       .join("；");
   }
@@ -719,7 +711,7 @@ function ExamResult({
         <ol className="mt-2 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
           {phase.items.map((item, i) => {
             const outcome = phase.graded[i].outcome;
-            const mine = responseText(item, phase.responses[i], t);
+            const mine = givenAnswer(item.q, phase.responses[i] ?? {}, t);
             const refMs = item.q.ref_ms;
             return (
               <li key={i} className="space-y-1.5 px-3 py-3">

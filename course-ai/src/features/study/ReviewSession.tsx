@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,9 +10,11 @@ import { formatStudyInterval } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { haptic, playSound } from "@/lib/feedback";
+import { sanitizeQuestion } from "@/lib/quizGrade";
 import { MathText } from "@/ui/MathText";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { MemoryCurve } from "./MemoryCurve";
+import { MistakeVariantBlock, type ReadyVariant } from "./MistakeVariantBlock";
 import { SourceClip } from "./SourceClip";
 import { useSwipeCard } from "./useSwipeCard";
 import { CardBox } from "./CardBox";
@@ -101,7 +103,7 @@ export function ReviewSession({
   onClose: () => void;
   onJump: (card: DueCard) => void;
   concept?: { courseId: string; conceptId: string; name: string };
-  /** 只复习错题本：答错过、还没连对三次的卡（可以提前复习）。null 表示全部课程。 */
+  /** 只复习错题本里的卡（可以提前复习）。null 表示全部课程。 */
   mistakes?: { courseId: string | null };
 }) {
   const { t } = useTranslation();
@@ -113,7 +115,8 @@ export function ReviewSession({
     queryKey: concept
       ? qk.srs.conceptSession(concept.courseId, concept.conceptId, sessionId)
       : mistakes
-        ? [...qk.srs.mistakes(mistakes.courseId), sessionId]
+        ? // 不挂在错题本的键下面：评一次分错题本就整组失效，会话里的牌跟着重取、重排，会跳过几张。
+          qk.srs.mistakeSession(mistakes.courseId, sessionId)
         : qk.srs.session(sessionId),
     queryFn: (): Promise<DueCard[]> =>
       concept
@@ -146,9 +149,11 @@ export function ReviewSession({
   const [landed, setLanded] = useState<number | null>(null);
   /** 刚评的分：「重来」用红笔圈住答案，其余盖一个对应的章。 */
   const [verdict, setVerdict] = useState<number | null>(null);
+  /** 评完分要先做变式题：记下刚评的分，做完（或「下次再做」）再按它甩走。 */
+  const [variantRating, setVariantRating] = useState<number | null>(null);
   // 手机上：翻面后左滑「重来」、右滑「良好」（困难 / 容易仍用按钮）。
   const swipe = useSwipeCard({
-    enabled: revealed && !tossing,
+    enabled: revealed && !tossing && variantRating == null,
     onSwipe: (direction) => void grade(direction === "left" ? 1 : 3),
   });
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
@@ -167,6 +172,26 @@ export function ReviewSession({
   const choiceData = getChoiceData(card);
   const done = !isLoading && !isError && index >= cards.length;
 
+  // 错题变式：连对了两次的错题一出现就备下一道（别的卡后端查一下就回 null），
+  // 等用户评完分多半已经好了。出不了就照旧，连对三次离开错题本。
+  const variantQuery = useQuery({
+    queryKey: qk.srs.variant(card?.id ?? "", sessionId, index),
+    queryFn: async () => (await ipc.srs.prepareVariant(card!.id)) ?? null,
+    enabled: Boolean(card),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const variant = useMemo<ReadyVariant | null>(() => {
+    const question = sanitizeQuestion(variantQuery.data?.question);
+    return variantQuery.data && question
+      ? { id: variantQuery.data.id, changed: variantQuery.data.changed, question }
+      : null;
+  }, [variantQuery.data]);
+  const variantComing = variant != null || variantQuery.isFetching;
+  const variantComingRef = useRef(variantComing);
+  variantComingRef.current = variantComing;
+
   const review = useMutation({
     mutationFn: ({ cardId, rating }: { cardId: string; rating: number }) =>
       mistakes ? ipc.srs.reviewMistake(cardId, rating) : ipc.srs.review(cardId, rating),
@@ -175,6 +200,7 @@ export function ReviewSession({
   async function grade(rating: number) {
     if (!card || gradingRef.current) return;
     gradingRef.current = true;
+    let waiting = false;
     try {
       await review.mutateAsync({ cardId: card.id, rating });
       void Promise.all([
@@ -189,34 +215,67 @@ export function ReviewSession({
       ]);
       // 不论评几分都往右甩：放到「做完的那摞」上。等级只看按钮，不看方向。
       haptic(rating === 1 ? "warning" : "tick");
-      const interval = card.preview_ms?.[rating - 1];
-      const slot = boxStyle && interval != null ? cardBoxSlot(interval) : null;
-      const target = slot != null ? fileTarget(slot) : null;
       if (!prefersReducedMotion()) {
         setVerdict(rating);
         await new Promise((resolve) => window.setTimeout(resolve, MARK_MS));
-        playSound("flip");
-        if (target) setFlight(target);
-        else setTossing(true);
-        await new Promise((resolve) => window.setTimeout(resolve, TOSS_MS));
       }
-      if (slot != null) {
-        setLanded(slot);
-        window.setTimeout(() => setLanded((current) => (current === slot ? null : current)), 700);
+      if (rating >= 3 && variantComingRef.current) {
+        waiting = true;
+        setVerdict(null);
+        setVariantRating(rating);
+        return;
       }
-      setFlight(null);
-      setVerdict(null);
-      setTossing(false);
-      setRevealed(false);
-      selectedOptionsRef.current = [];
-      setSelectedOptions([]);
-      setIndex((i) => i + 1);
+      await leave(card, rating);
     } catch {
       // useMutation keeps the error for the inline retry state below.
     } finally {
+      // 变式做完之前不接新的评分，由 finishVariant 放开。
+      if (!waiting) gradingRef.current = false;
+    }
+  }
+
+  /** 这张做完了：往右甩走（卡片盒样式下飞进对应的格子），换下一张。 */
+  async function leave(current: DueCard, rating: number) {
+    const interval = current.preview_ms?.[rating - 1];
+    const slot = boxStyle && interval != null ? cardBoxSlot(interval) : null;
+    const target = slot != null ? fileTarget(slot) : null;
+    if (!prefersReducedMotion()) {
+      playSound("flip");
+      if (target) setFlight(target);
+      else setTossing(true);
+      await new Promise((resolve) => window.setTimeout(resolve, TOSS_MS));
+    }
+    if (slot != null) {
+      setLanded(slot);
+      window.setTimeout(() => setLanded((current) => (current === slot ? null : current)), 700);
+    }
+    setFlight(null);
+    setVerdict(null);
+    setTossing(false);
+    setRevealed(false);
+    setVariantRating(null);
+    selectedOptionsRef.current = [];
+    setSelectedOptions([]);
+    setIndex((i) => i + 1);
+  }
+
+  const leavingRef = useRef(false);
+  /** 变式做完、「下次再做」或没出成：接着把原来这张甩走。 */
+  async function finishVariant() {
+    if (!card || variantRating == null || leavingRef.current) return;
+    leavingRef.current = true;
+    try {
+      await leave(card, variantRating);
+    } finally {
+      leavingRef.current = false;
       gradingRef.current = false;
     }
   }
+  // 等着的时候才知道出不了：不留人，照老规矩离开。
+  useEffect(() => {
+    if (variantRating != null && !variantComing) void finishVariant();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variantRating, variantComing]);
 
   /** 卡片中心到卡片盒某一格的位移（px），盒子不在屏上就不飞。 */
   function fileTarget(slot: number): { x: number; y: number } | null {
@@ -454,7 +513,17 @@ export function ReviewSession({
                 {renderInlineMarkdown(card.front)}
               </div>
 
-              {choiceData && (
+              {variantRating != null && (
+                <MistakeVariantBlock
+                  key={index}
+                  variant={variant}
+                  videoId={card.video_id}
+                  onJump={(ms) => onJump({ ...card, source_ms: ms })}
+                  onDone={() => void finishVariant()}
+                />
+              )}
+
+              {choiceData && variantRating == null && (
                 <div
                   className="mt-5 space-y-2"
                   role="group"
@@ -531,7 +600,7 @@ export function ReviewSession({
                 </div>
               )}
 
-              {revealed ? (
+              {variantRating != null ? null : revealed ? (
                 <div className="ca-reveal-enter">
                   {choiceData && (
                     <div
