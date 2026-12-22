@@ -1,7 +1,7 @@
 import {
   closestCenter,
   DndContext,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   useSensor,
   useSensors,
@@ -48,9 +48,10 @@ export function SortableVideos({
   children: ReactNode;
 }) {
   const sensors = useSensors(
-    // 位移 8px 才进入拖拽：保住单击「打开视频」和菜单点击。
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    // 触屏长按 250ms 触发：与滚动手势不冲突。
+    // 鼠标位移 8px 才进入拖拽：保住单击「打开视频」和菜单点击。
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    // 触屏长按 250ms 触发：与滚动手势不冲突。不用 PointerSensor：它也接手指，
+    // 手指一挪 8px 就先进入拖拽，长按的门槛形同虚设，滑动列表时容易误拖。
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   );
 
