@@ -179,7 +179,7 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
           <LectureCover videoId={item.id} title={item.title} className="absolute inset-0 h-full w-full" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="ca-name truncate">
+          <div title={displayTitle(item.title)} className="ca-name truncate">
             {displayTitle(item.title)}
           </div>
           <div className="mt-0.5 flex items-center gap-2 text-xs tabular-nums text-[var(--text-muted)]">

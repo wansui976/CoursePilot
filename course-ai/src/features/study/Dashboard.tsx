@@ -601,7 +601,7 @@ export function Dashboard({
                       >
                         <Play className="h-4 w-4 flex-none text-[var(--text-muted)]" />
                         <div className="min-w-0 flex-1">
-                          <div className="ca-name truncate">
+                          <div title={displayTitle(row.video_title)} className="ca-name truncate">
                             {displayTitle(row.video_title)}
                           </div>
                           <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">

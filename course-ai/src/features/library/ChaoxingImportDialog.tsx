@@ -326,7 +326,7 @@ export function ChaoxingImportDialog({
                     className="ca-touch-44 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--surface-card-hover)]"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
+                      <span title={one.title} className="block truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
                         {one.title}
                       </span>
                       {one.teacher && (
@@ -358,7 +358,7 @@ export function ChaoxingImportDialog({
 
       {step === "confirm" && course && (
         <>
-          <p className="mb-2 flex-none truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
+          <p title={course.title} className="mb-2 flex-none truncate font-[family-name:var(--font-display)] text-sm text-[var(--text-strong)]">
             {course.title}
           </p>
           {videos.length === 0 ? (
