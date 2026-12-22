@@ -52,6 +52,10 @@ import type { SyllabusItem } from "./bindings/SyllabusItem";
 import type { SyllabusLevel } from "./bindings/SyllabusLevel";
 import type { SyllabusPreview } from "./bindings/SyllabusPreview";
 import type { SyllabusState } from "./bindings/SyllabusState";
+import type { InkAnchor } from "./bindings/InkAnchor";
+import type { InkColor } from "./bindings/InkColor";
+import type { InkStroke } from "./bindings/InkStroke";
+import type { SlideInkPage } from "./bindings/SlideInkPage";
 import type { SyllabusView } from "./bindings/SyllabusView";
 import type { ModelsDir } from "./bindings/ModelsDir";
 import type { NativeCloudSyncStatus } from "./bindings/NativeCloudSyncStatus";
@@ -163,6 +167,10 @@ export type {
   SyllabusLevel,
   SyllabusPreview,
   SyllabusState,
+  InkAnchor,
+  InkColor,
+  InkStroke,
+  SlideInkPage,
   SyllabusView,
   ModelsDir,
   NativeCloudSyncStatus,

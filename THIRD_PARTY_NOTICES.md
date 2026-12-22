@@ -40,6 +40,18 @@ The upstream license text is included in:
 The upstream license text is included in the published package as `node_modules/mathlive/LICENSE.txt` and is reproduced in:
 - course-ai/src-tauri/licenses/mathlive/LICENSE.txt
 
+## perfect-freehand 1.2.3
+
+- Project: perfect-freehand, pressure-sensitive freehand stroke outlines
+- Source: https://github.com/steveruizok/perfect-freehand
+- Package: https://www.npmjs.com/package/perfect-freehand/v/1.2.3
+- License: MIT
+- Usage: Course AI turns pen points into stroke outlines with it for handwriting on slides (`src/lib/ink.ts`)
+- Local changes: none; Course AI imports the published package
+
+The upstream license text is included in the published package as `node_modules/perfect-freehand/LICENSE` and is reproduced in:
+- course-ai/src-tauri/licenses/perfect-freehand/LICENSE
+
 ## pdf.js (pdfjs-dist) 6.5.438
 
 - Project: PDF.js, a PDF reader in JavaScript
