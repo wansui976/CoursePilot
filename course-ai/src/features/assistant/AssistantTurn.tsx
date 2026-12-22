@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 import { WritingPencil } from "./WritingPencil";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Library,
   NotebookPen,
+  Paperclip,
   PenLine,
   PlayCircle,
   RefreshCw,
@@ -21,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
 import { AssistantActionList, type AssistantActionOutcome } from "./AssistantActionCard";
 import { AssistantToolChips } from "./AssistantToolChips";
+import { AttachedList } from "./AttachedList";
 import { getAssistantInteractionState } from "@/lib/assistantSession";
 import type { AssistantAction, AssistantContext } from "@/lib/types";
 import type { AssistantSkill } from "@/lib/ipc";
@@ -45,6 +47,7 @@ import {
   formatElapsed,
   withoutInlineSeeks,
   compactTokens,
+  hasAttached,
 } from "./turnModel";
 import { formatPosition } from "./assistantPanelModel";
 
@@ -314,6 +317,9 @@ export function AssistantTurn({
   const failedFix = turn.failed && shell ? errorFixFor(turn.failed) : null;
   // ChatGPT 套餐额度用完：除了去换模型，还可以去 ChatGPT 里看什么时候恢复、调上限。
   const planLimit = Boolean(turn.failed) && isChatGptUsageLimit(turn.failed);
+  const attachedId = useId();
+  const [attachedOpen, setAttachedOpen] = useState(false);
+  const showAttached = attachedOpen && hasAttached(turn);
   // 正文里已经有同一时间点的可点时间戳时，下面不再重复挂「跳到」按钮。
   const renderedAnswer = turn.context?.video_id ? bracketBareTimestamps(shownAnswer) : shownAnswer;
   const inlineActions = useMemo(
@@ -435,7 +441,7 @@ export function AssistantTurn({
             className={`-ml-1.5 mt-0.5 flex items-center gap-0.5 ${
               mobile
                 ? "h-11"
-                : isLast
+                : isLast || showAttached
                   ? "h-7"
                   : "h-7 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
             }`}
@@ -486,6 +492,21 @@ export function AssistantTurn({
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
             )}
+            {/* 记忆、学习记录、讲稿都是后台拼进去的：回答偏了时，得看得见是哪一条带偏的。 */}
+            {hasAttached(turn) && (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={t("assistant.attached.label")}
+                title={t("assistant.attached.label")}
+                aria-expanded={showAttached}
+                aria-controls={showAttached ? attachedId : undefined}
+                onClick={() => setAttachedOpen((open) => !open)}
+                className={`ca-touch-44 h-7 w-7 ${showAttached ? "text-[var(--text-strong)]" : "text-[var(--text-faint)]"}`}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </Button>
+            )}
             {/* 这一轮实际花了多少：跟操作按钮同一排、同样只在 hover 时出现。
                 端点没报用量就不显示——把「没报」当成零消耗是撒谎。 */}
             {/* 用时和用量：等了多久、花了多少，都该看得见。 */}
@@ -515,6 +536,7 @@ export function AssistantTurn({
               </span>
             )}
           </div>
+          {showAttached && <AttachedList id={attachedId} items={turn.attached ?? []} />}
         </div>
       )}
 

@@ -602,6 +602,51 @@ describe("AssistantPanel", () => {
     expect(usage).toHaveAttribute("title", "本次消耗 1,550 tokens");
   });
 
+  it("回答底下能翻开这一问带上的资料，旧数据和什么都没带时没有入口", async () => {
+    mockIpc.assistant.ask.mockImplementationOnce(
+      async (_q, _c, _h, _id, onEvent: (event: AssistantEvent) => void) => {
+        onEvent({
+          type: "attached",
+          items: [
+            { kind: "lecture_digest", name: "第三讲.mp4", lines: [], count: 18420, earlier: false },
+            { kind: "memory", name: null, lines: ["在准备考研"], count: null, earlier: true },
+            { kind: "history", name: null, lines: [], count: 3, earlier: false },
+          ],
+        });
+        return reply({ answer: "查到了" });
+      },
+    );
+    renderPanel();
+    await ask("查一下");
+    expect(await screen.findByText("查到了")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "这一问带上的资料" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("在准备考研")).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    const list = screen.getByRole("list", { name: "这一问带上的资料" });
+    expect(list).toHaveTextContent("《第三讲》讲稿提要18,420 字");
+    expect(list).toHaveTextContent("助手记忆前面带过");
+    expect(list).toHaveTextContent("在准备考研");
+    expect(list).toHaveTextContent("前面 3 轮对话");
+    fireEvent.click(toggle);
+    expect(screen.queryByText("在准备考研")).not.toBeInTheDocument();
+
+    // 只带了前面几轮对话：不多给一个钮。
+    mockIpc.assistant.ask.mockImplementationOnce(
+      async (_q, _c, _h, _id, onEvent: (event: AssistantEvent) => void) => {
+        onEvent({
+          type: "attached",
+          items: [{ kind: "history", name: null, lines: [], count: 1, earlier: false }],
+        });
+        return reply({ answer: "又查到了" });
+      },
+    );
+    await ask("再查一下");
+    expect(await screen.findByText("又查到了")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "这一问带上的资料" })).toHaveLength(1);
+  });
+
   it("端点没报用量时不显示消耗行", async () => {
     let finish!: (value: AssistantReply) => void;
     mockIpc.assistant.ask.mockImplementationOnce(
@@ -2051,6 +2096,39 @@ describe("AssistantPanel", () => {
         id: "m-1",
         content: "在准备 12 月的考研数学",
         origin: "assistant",
+        courseId: null,
+      }),
+    );
+  });
+
+  it("只对一门课的记忆：卡上写课程名，存时带上这门课", async () => {
+    mockIpc.assistant.memories.save.mockResolvedValueOnce({});
+    mockIpc.assistant.ask.mockResolvedValueOnce(
+      reply({
+        actions: [
+          {
+            kind: "propose_remember",
+            content: "术语给英文原词",
+            replaces: null,
+            previous: null,
+            course_id: "course-1",
+            course_name: "线性代数",
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    await ask("这门课术语都给我英文原词");
+
+    expect(await screen.findByText("术语给英文原词")).toBeInTheDocument();
+    expect(screen.getByText(/只在《线性代数》里用/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "记住" }));
+    await waitFor(() =>
+      expect(mockIpc.assistant.memories.save).toHaveBeenCalledWith({
+        id: null,
+        content: "术语给英文原词",
+        origin: "assistant",
+        courseId: "course-1",
       }),
     );
   });

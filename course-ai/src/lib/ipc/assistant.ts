@@ -48,6 +48,10 @@ export interface AssistantMemory {
   content: string;
   /** user：自己在设置里写的；assistant：助手提议、自己点了「记住」的。 */
   origin: "user" | "assistant";
+  /** 只对这门课有效；null 是所有课程都带。 */
+  courseId: string | null;
+  /** 那门课现在叫什么；课程还没同步过来或已删掉时为 null。 */
+  courseName: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -165,12 +169,21 @@ export const assistant = {
   },
   memories: {
     list: (): Promise<AssistantMemoryList> => invoke("cmd_assistant_memories"),
-    /** id 不给是新记一条；同一句话已经记过就返回那条。 */
-    save: (memory: { id?: string | null; content: string; origin?: AssistantMemory["origin"] }): Promise<AssistantMemory> =>
+    /**
+     * id 不给是新记一条；同一门课（或同样是所有课程）里同一句话已经记过就返回那条。
+     * courseId 是作用域，改一条时也照它写：不给就是所有课程。
+     */
+    save: (memory: {
+      id?: string | null;
+      content: string;
+      origin?: AssistantMemory["origin"];
+      courseId?: string | null;
+    }): Promise<AssistantMemory> =>
       invoke("cmd_save_assistant_memory", {
         id: memory.id ?? null,
         content: memory.content,
         origin: memory.origin ?? "user",
+        courseId: memory.courseId ?? null,
       }),
     remove: (id: string): Promise<void> => invoke("cmd_delete_assistant_memory", { id }),
     setEnabled: (enabled: boolean): Promise<void> => invoke("cmd_set_assistant_memory_enabled", { enabled }),

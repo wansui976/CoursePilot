@@ -57,6 +57,9 @@ pub(super) struct RememberArgs {
     pub(super) content: String,
     #[serde(default)]
     pub(super) replaces: Option<String>,
+    /// all：所有课程；course：只在当前这门课。改一条时不给就沿用原来的。
+    #[serde(default)]
+    pub(super) scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -761,12 +764,16 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
                  喜欢的讲法）。**会生成确认卡，用户点了才记下。** content 用第三人称写成一句陈述，\
                  如「在准备 12 月的考研数学，线代基础弱」；只记用户自己说的，别记你的推测；\
                  临时的、只对这一问有用的不记；密码、证件号、病情这类敏感信息不记。\
-                 已有的某条过时了就给 replaces（那条的编号，见上下文里「关于这位用户」那段），换成新的说法。"
+                 只对当前这门课成立的（这门课的考试范围、这门课想要的讲法和术语写法）给 scope=course，\
+                 挂在用户正打开的那门课上，问别的课时不会带；关于用户本人、哪门课都适用的省略 scope。\
+                 已有的某条过时了就给 replaces（那条的编号，见上下文里「关于这位用户」那段），换成新的说法；\
+                 改的时候不给 scope 就沿用那条原来的范围。"
                 .into(),
             parameters: object(
                 json!({
                     "content": {"type": "string"},
-                    "replaces": {"type": "string"}
+                    "replaces": {"type": "string"},
+                    "scope": {"type": "string", "enum": ["all", "course"]}
                 }),
                 &["content"],
             ),

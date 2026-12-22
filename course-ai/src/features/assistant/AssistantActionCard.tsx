@@ -272,6 +272,8 @@ async function execute(
         id: action.replaces ?? null,
         content: action.content,
         origin: "assistant",
+        // 改一条时也照卡上的范围写：不传就成了所有课程。
+        courseId: action.course_id ?? null,
       });
       return;
     case "propose_forget":
@@ -437,7 +439,9 @@ function describe(
         secondary: action.previous
           ? i18n.t("assistantActions.memoryPrevious", { previous: action.previous })
           : undefined,
-        context: i18n.t("assistantActions.memoryContext"),
+        context: action.course_name
+          ? i18n.t("assistantActions.memoryCourse", { name: action.course_name })
+          : i18n.t("assistantActions.memoryContext"),
       };
     case "propose_forget":
       return { primary: action.content, context: i18n.t("assistantActions.memoryContext") };

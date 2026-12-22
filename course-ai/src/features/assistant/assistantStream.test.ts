@@ -44,6 +44,24 @@ describe("createTurnStream", () => {
     expect(current().answer).toBe("结论");
   });
 
+  it("「带上的资料」记在轮次上，换了一轮工具调用也不丢；不认识的种类不要", () => {
+    const { stream, current } = harness();
+    const memory = { kind: "memory", name: null, lines: ["在准备考研"], count: null, earlier: false } as const;
+    stream.onEvent({
+      type: "attached",
+      items: [{ ...memory, lines: [...memory.lines] }, { kind: "future" } as never],
+    });
+    stream.onEvent({ type: "turn", turn: 2 });
+    stream.flush();
+    expect(current().attached).toEqual([memory]);
+  });
+
+  it("什么都没带时轮次上不留空清单", () => {
+    const { stream, current } = harness();
+    stream.onEvent({ type: "attached", items: [] });
+    expect(current().attached).toBeUndefined();
+  });
+
   it("工具开始 / 失败记进 toolRuns，并给出最后一次问题工具", () => {
     const { stream, current } = harness();
     stream.onEvent({ type: "tool", call_id: "c1", name: "search_content" });

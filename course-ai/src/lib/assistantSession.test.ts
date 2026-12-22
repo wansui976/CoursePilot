@@ -87,6 +87,32 @@ describe("assistantSession", () => {
     expect(session.turns.map((turn) => turn.durationMs)).toEqual([8200, undefined, undefined]);
   });
 
+  it("「带上的资料」随轮次保存，坏数据丢掉、太长的截断", () => {
+    const memory = { kind: "memory", name: null, lines: ["在准备考研"], count: null, earlier: true };
+    const session = deserializeAssistantSession(
+      JSON.stringify({
+        turns: [
+          { id: "a", question: "q", answer: "a", attached: [memory, { kind: "future" }, 3] },
+          { id: "b", question: "q", answer: "a", attached: "讲稿" },
+          {
+            id: "c",
+            question: "q",
+            answer: "a",
+            attached: [{ kind: "vault", lines: ["x".repeat(9_000), 1, ""], count: -1 }],
+          },
+        ],
+      }),
+    );
+    expect(session.turns[0].attached).toEqual([memory]);
+    expect(session.turns[1].attached).toBeUndefined();
+    expect(session.turns[2].attached).toEqual([
+      { kind: "vault", name: null, lines: ["x".repeat(400)], count: null, earlier: false },
+    ]);
+    // 存出去再读回来不变样。
+    const again = deserializeAssistantSession(serializeAssistantSession(session));
+    expect(again.turns.map((turn) => turn.attached)).toEqual(session.turns.map((turn) => turn.attached));
+  });
+
   it("读回的附图张数不合法时忽略", () => {
     const session = deserializeAssistantSession(
       JSON.stringify({
