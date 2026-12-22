@@ -78,7 +78,9 @@ export function useIosGestures({
     if (!enabled || event.pointerType === "mouse") return;
     clearGestureTimer(gestureRef.current);
     const video = videoRef.current;
-    const width = window.innerWidth || event.currentTarget.getBoundingClientRect().width || 0;
+    // 左亮度右音量按手势层自己的中线分：iPad 分屏、播放器不占满整窗时，按窗口中线会分错边。
+    const rect = event.currentTarget.getBoundingClientRect();
+    const midX = rect.width > 0 ? rect.left + rect.width / 2 : (window.innerWidth || 0) / 2;
     const gesture: GestureState = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -88,7 +90,7 @@ export function useIosGestures({
       startVolume: volume,
       startBrightness: brightness,
       mode: "idle",
-      side: event.clientX < width / 2 ? "left" : "right",
+      side: event.clientX < midX ? "left" : "right",
       longPressActive: false,
       swiped: false,
     };

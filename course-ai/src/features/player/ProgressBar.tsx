@@ -158,6 +158,41 @@ export function ProgressBar({
     });
   }
 
+  // 触屏拖动：iOS 的原生滑块只认按在滑块圆点上，点轨道、在轨道别处拖都不动，
+  // 而这里的滑块是透明的，根本看不到圆点在哪。手指按下就跳到那里，拖着走就跟着走。
+  const touchScrubRef = useRef<number | null>(null);
+
+  function touchSeek(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || safeDuration <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    onSeek(Math.round(ratio * safeDuration));
+  }
+
+  function handleTouchDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse") return;
+    // 弹幕热度峰值这类按钮自己处理点击。
+    if ((event.target as HTMLElement).closest("button")) return;
+    touchScrubRef.current = event.pointerId;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 测试环境可能不支持，忽略即可。
+    }
+    touchSeek(event);
+  }
+
+  function handleTouchMove(event: React.PointerEvent<HTMLDivElement>) {
+    handlePointerMove(event);
+    if (touchScrubRef.current === event.pointerId) touchSeek(event);
+  }
+
+  function handleTouchEnd(event: React.PointerEvent<HTMLDivElement>) {
+    if (touchScrubRef.current !== event.pointerId) return;
+    touchScrubRef.current = null;
+    setHover(null);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const pageStepMs = Math.min(
       safeDuration,
@@ -200,9 +235,15 @@ export function ProgressBar({
   return (
     <div className="ca-progress-shell flex items-center">
       <div
-        className="group/progress relative h-4 flex-1 cursor-pointer"
-        onPointerMove={handlePointerMove}
-        onPointerLeave={() => setHover(null)}
+        // 触屏上命中区上下各多 6px(凑够 28px)，不改变布局高度。
+        className="group/progress relative h-4 flex-1 cursor-pointer touch-none pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-1.5 pointer-coarse:before:content-['']"
+        onPointerDown={handleTouchDown}
+        onPointerMove={handleTouchMove}
+        onPointerUp={handleTouchEnd}
+        onPointerCancel={handleTouchEnd}
+        onPointerLeave={() => {
+          if (touchScrubRef.current == null) setHover(null);
+        }}
       >
         {/* 原生 range：透明盖住整条命中区，键盘/读屏/拖动全交给它。 */}
         <input
@@ -213,7 +254,11 @@ export function ProgressBar({
           step={1}
           value={safeCurrentMs}
           aria-valuetext={`${formatMs(safeCurrentMs)} / ${formatMs(safeDuration)}`}
-          onChange={(event) => onSeek(Number(event.target.value))}
+          onChange={(event) => {
+            // 手指拖动时由外层统一换算，原生滑块(Android 会跟着动)不再重复跳。
+            if (touchScrubRef.current != null) return;
+            onSeek(Number(event.target.value));
+          }}
           onKeyDown={handleKeyDown}
           className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
