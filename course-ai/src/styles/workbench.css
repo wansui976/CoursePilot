@@ -491,10 +491,6 @@ li[data-past] > .ca-chapter .ca-chapter-title {
   color: var(--text-2);
 }
 
-li[data-active] > .ca-chapter .ca-chapter-title {
-  font-weight: 600;
-}
-
 li[data-active] > .ca-chapter .ca-chapter-time {
   color: var(--text-2);
 }
