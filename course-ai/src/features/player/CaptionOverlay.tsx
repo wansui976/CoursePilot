@@ -334,7 +334,7 @@ export function CaptionOverlay({
 
   return (
     <div
-      className="group absolute touch-none select-none transition-transform duration-200"
+      className="group absolute z-[11] touch-none select-none transition-transform duration-200"
       style={{
         left: `${box.left * 100}%`,
         top: growPx > 0 ? `calc(${box.top * 100}% - ${growPx}px)` : `${box.top * 100}%`,
