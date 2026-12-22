@@ -2075,9 +2075,16 @@ mod tests {
         let (db_b, _dir_b, incoming_b) = device().await;
         let (db_a, _dir_a, incoming_a) = device().await;
 
-        let memory = save_memory(&db_b, None, "在准备考研数学", MemoryOrigin::Assistant, None)
-            .await
-            .unwrap();
+        let memory = save_memory(
+            &db_b,
+            None,
+            "在准备考研数学",
+            MemoryOrigin::Assistant,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
         let on_a = list_memories(&db_a).await.unwrap();
         assert_eq!(on_a.len(), 1);
@@ -2101,6 +2108,7 @@ mod tests {
             Some(&memory.id),
             "在准备 12 月的考研数学",
             MemoryOrigin::User,
+            None,
             None,
         )
         .await
@@ -2129,11 +2137,13 @@ mod tests {
             "术语给英文原词",
             MemoryOrigin::Assistant,
             Some(&course.id),
+            Some("2998-01-01"),
         )
         .await
         .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
         let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a[0].expires_on.as_deref(), Some("2998-01-01"));
         assert_eq!(on_a[0].course_id.as_deref(), Some(course.id.as_str()));
         assert_eq!(on_a[0].course_name.as_deref(), Some("线性代数"));
 
@@ -2155,7 +2165,35 @@ mod tests {
         assert_eq!(on_a[0].content, "术语给英文原词，中文写在括号里");
         assert_eq!(on_a[0].course_id.as_deref(), Some(course.id.as_str()));
 
-        // 新版本明说改成所有课程（courseID: null）就照办。
+        // 到期日同理：老版本的信封没有这一项就留着本机的，新版本写 null 才是去掉。
+        save_memory(
+            &db_a,
+            Some(&memory.id),
+            "术语给英文原词",
+            MemoryOrigin::User,
+            Some(&course.id),
+            Some("2999-12-31"),
+        )
+        .await
+        .unwrap();
+        let stamp = chrono::Utc::now().timestamp_millis();
+        write_envelope(
+            &incoming_a,
+            "old-version-again",
+            &envelope(
+                "AssistantMemory",
+                &memory.id,
+                SyncOperation::Save,
+                stamp + 60_000,
+                json!({"memoryID": memory.id, "content": "术语给英文原词", "origin": "user",
+                       "createdAt": memory.created_at}),
+            ),
+        );
+        apply_incoming(&db_a, &incoming_a, None).await.unwrap();
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!(on_a[0].expires_on.as_deref(), Some("2999-12-31"));
+
+        // 新版本明说改成所有课程、一直有效（courseID / expiresOn: null）就照办。
         write_envelope(
             &incoming_a,
             "widened",
@@ -2163,13 +2201,14 @@ mod tests {
                 "AssistantMemory",
                 &memory.id,
                 SyncOperation::Save,
-                memory.updated_at + 2_000,
+                stamp + 120_000,
                 json!({"memoryID": memory.id, "content": "术语给英文原词", "origin": "user",
-                       "courseID": null, "createdAt": memory.created_at}),
+                       "courseID": null, "expiresOn": null, "createdAt": memory.created_at}),
             ),
         );
         apply_incoming(&db_a, &incoming_a, None).await.unwrap();
-        assert_eq!(list_memories(&db_a).await.unwrap()[0].course_id, None);
+        let on_a = list_memories(&db_a).await.unwrap();
+        assert_eq!((&on_a[0].course_id, &on_a[0].expires_on), (&None, &None));
 
         // 课程还没同步过来的那台设备上也先落下，只是没有课程名。
         let (db_c, _dir_c, incoming_c) = device().await;

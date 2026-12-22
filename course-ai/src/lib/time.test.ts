@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
   formatMs,
+  formatDay,
   formatRelativeTime,
   formatStudyInterval,
 } from "./time";
@@ -21,6 +22,16 @@ describe("formatMs", () => {
 
   it("clamps negative values to zero", () => {
     expect(formatMs(-500)).toBe("00:00");
+  });
+});
+
+describe("formatDay", () => {
+  const now = new Date(2026, 11, 22, 23, 30).getTime();
+  it("今年的不写年份，不受时区影响；认不出的照原样写", () => {
+    expect(formatDay("2026-12-26", now)).toBe("12 月 26 日");
+    expect(formatDay("2027-01-06", now)).toBe("2027 年 1 月 6 日");
+    expect(formatDay("2026-01-01", now, "en")).toBe("Jan 1");
+    expect(formatDay("下周三", now)).toBe("下周三");
   });
 });
 
