@@ -396,7 +396,7 @@ export function ReviewSession({
       {cards.length > 0 && !done && (
         <div role="progressbar" aria-label={t("review.title")} aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={index} className="h-0.5 w-full flex-none bg-[var(--surface-card-active)]">
           <div
-            className="ca-fill-ink h-full transition-[width] duration-300 ease-out"
+            className="ca-fill-ink h-full"
             style={{ width: `${Math.min(100, Math.round((index / cards.length) * 100))}%` }}
           />
         </div>

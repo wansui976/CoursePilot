@@ -59,6 +59,7 @@ import { BackgroundTasksButton, TaskCompletionNotices } from "@/features/shell/B
 import { useAssistantUi } from "@/stores/assistant";
 import { useHomeRoute } from "@/app/homeRoute";
 import { ShellContext, type KnowledgeReturnState, type Shell } from "@/app/shell";
+import { viewStep, type ViewStep } from "@/app/viewDepth";
 import { MAIN_VIEW_COMPONENTS } from "@/app/mainViews";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { useAndroidBack, useTransientDismissal } from "@/features/shell/systemBack";
@@ -105,6 +106,7 @@ export function Home() {
     folderId: selectedFolderId,
     videoId: selectedVideoId,
     go,
+    peek,
   } = useHomeRoute();
   const showSettings = mainView === "settings";
   const showRecycleBin = mainView === "recycle";
@@ -264,21 +266,41 @@ export function Home() {
   );
 
 
+  /**
+   * 一步进到某个视频。`courseId` 给了就连课程一起换，`atMs` 给了就从那一刻开始放。
+   * 别先切课程、再开视频：那样中间会闪一下还空着的课程页，封面放大的过渡也认不到刚才点的那张封面。
+   */
+  function enterVideo(videoId: string, { courseId, atMs }: { courseId?: string | null; atMs?: number } = {}) {
+    // 记录「该课程最近打开的视频」，回到课程库时给「继续上次」横幅。
+    // 用视频自己的 course_id（队列打开跨课程视频时 selectedCourseId 还是旧值）。
+    const ownCourseId =
+      courseId ??
+      (videos.find((video) => video.id === videoId) ?? queuedVideos.find((video) => video.id === videoId))
+        ?.course_id;
+    if (ownCourseId) writeLastVideoId(ownCourseId, videoId);
+    // 打开视频即回到工作台：合上可能叠在主区的设置/回收站/控制台/队列整页。
+    const navigate = () => {
+      go({ view: "library", videoId, ...(courseId ? { courseId } : {}) });
+      if (atMs != null) usePlayer.getState().requestOpenAt(videoId, atMs);
+    };
+    // 点的那张封面放大成播放器；工作台里换视频不做过渡（播放器本来就在）。
+    if (selectedVideoId) navigate();
+    else transitionToVideo(videoId, navigate);
+  }
+
   function openVideo(videoId: string, options?: { keepClipQueue?: boolean }) {
     // 手动打开一个视频 = 结束「依次播放这几段」：否则顶上那条「第 1/3 段」会跟着跑到无关的视频里。
     // 队列自己的「下一段」跨视频时也走 openVideo，必须由调用方明确要求保留队列。
     if (!options?.keepClipQueue) useClipQueue.getState().clear();
+    runAfterWorkspaceTransient(() => enterVideo(videoId));
+  }
+
+  /** 从别处（首页、学习面板、复习卡、链接……）跳进某门课的某个视频的某一刻。 */
+  function jumpIntoVideo(courseId: string | null, videoId: string, atMs: number) {
     runAfterWorkspaceTransient(() => {
-      // 记录「该课程最近打开的视频」，回到课程库时给「继续上次」横幅。
-      // 用视频自己的 course_id（队列打开跨课程视频时 selectedCourseId 还是旧值）。
-      const target =
-        videos.find((video) => video.id === videoId) ??
-        queuedVideos.find((video) => video.id === videoId);
-      if (target) writeLastVideoId(target.course_id, videoId);
-      // 打开视频即回到工作台：合上可能叠在主区的设置/回收站/控制台/队列整页。
-      // 从课程页进来时封面放大成播放器；工作台里换视频不做过渡（播放器本来就在）。
-      if (selectedVideoId) go({ view: "library", videoId });
-      else transitionToVideo(videoId, () => go({ view: "library", videoId }));
+      useClipQueue.getState().clear();
+      setKnowledgeReturn(null);
+      enterVideo(videoId, { courseId, atMs });
     });
   }
 
@@ -302,38 +324,39 @@ export function Home() {
       openVideoAt(target.video_id, target.ms);
       return;
     }
-    const courseId = target.course_id;
-    runAfterWorkspaceTransient(() => {
-      setKnowledgeReturn(null);
-      go({ view: "library", courseId });
-      usePlayer.getState().requestOpenAt(target.video_id, target.ms);
-    });
+    jumpIntoVideo(target.course_id, target.video_id, target.ms);
   });
 
-  // 复习卡「回看出处」：关掉仪表盘、切到卡所属课程，跨视频跳转由 pendingSeek 驱动。
+  // 复习卡「回看出处」：关掉仪表盘，进到出处那个视频的那一刻；没有出处就只到卡所属课程。
   function reviewJump(card: DueCard) {
+    if (card.video_id && card.source_ms != null) {
+      jumpIntoVideo(card.course_id, card.video_id, card.source_ms);
+      return;
+    }
     runAfterWorkspaceTransient(() => {
       setKnowledgeReturn(null);
       go(card.course_id ? { view: "library", courseId: card.course_id } : { view: "library" });
-      if (card.video_id && card.source_ms != null) {
-        usePlayer.getState().requestOpenAt(card.video_id, card.source_ms);
-      }
     });
   }
 
   // 助手的导航动作。只有这里知道播放器和当前选中项，所以由 Home 执行。
   function assistantNavigate(action: AssistantAction) {
+    const opensAnother = action.kind === "open_video" && action.video_id !== selectedVideoId;
     const navigate = () => {
       setKnowledgeReturn(null);
-      closeMainOverlays();
+      // 打开别的视频是一步到位的（enterVideo 自己会合上整页），先合上会闪一下底下那页。
+      if (!opensAnother) closeMainOverlays();
       dispatchAssistantNavigation(action, selectedVideoId, {
         selectCourse: (courseId) => go({ courseId }),
-        openAt: usePlayer.getState().requestOpenAt,
+        openAt: (videoId, atMs, courseId) => {
+          useClipQueue.getState().clear();
+          enterVideo(videoId, { courseId, atMs });
+        },
         seek: usePlayer.getState().requestSeek,
         clearPendingOpen: usePlayer.getState().clearPendingSeek,
       });
     };
-    if (action.kind === "open_video" && action.video_id !== selectedVideoId) {
+    if (opensAnother) {
       runAfterWorkspaceTransient(navigate);
     } else {
       // 当前视频内 seek 不会卸载编辑器，可安全执行；仍保留设置页的未保存退出保护。
@@ -352,16 +375,12 @@ export function Home() {
     });
   }
 
-  // 仪表盘「继续学习」：切到该课程，打开上次的视频并跳到上次进度（秒→毫秒）。
+  // 「继续学习」（首页、课桌、学习面板）：打开上次的视频并跳到上次进度（秒→毫秒）。
   function resumeStudy(courseId: string, videoId: string, positionSec: number) {
-    runAfterWorkspaceTransient(() => {
-      setKnowledgeReturn(null);
-      go({ view: "library", courseId });
-      usePlayer.getState().requestOpenAt(videoId, Math.round(positionSec * 1000));
-    });
+    jumpIntoVideo(courseId, videoId, Math.round(positionSec * 1000));
   }
 
-  // 「知识点」出处点击：关面板、跳到该视频对应位置（同课程，pendingSeek 驱动开视频+seek）。
+  // 「知识点」出处点击：关面板、跳到该视频对应位置（同课程）。
   function conceptJump(
     videoId: string,
     startMs: number,
@@ -372,8 +391,8 @@ export function Home() {
     } else {
       setKnowledgeReturn(null);
     }
-    go({ view: "library" });
-    usePlayer.getState().requestOpenAt(videoId, startMs);
+    useClipQueue.getState().clear();
+    enterVideo(videoId, { atMs: startMs });
   }
 
   // 笔记里的 [[知识点]]：打开课程知识页，展开那个知识点并滚过去。
@@ -458,7 +477,9 @@ export function Home() {
   // AssistantPanelAtPlayback 自己订阅：放在这里的话，整个首页会跟着进度每秒重渲染好几次。
   const assistantContext = buildAssistantContext(selectedCourseId, selectedVideo, 0);
   useEffect(() => {
-    if (pendingSeek && pendingSeek.videoId !== selectedVideoId) {
+    // 和路由器此刻的位置比，不和渲染到的 selectedVideoId 比：enterVideo 导航完紧接着留下跳转位置，
+    // 这时界面可能还没跟上，会以为没打开又开一遍，把正在播的封面过渡打断。
+    if (pendingSeek && pendingSeek.videoId !== peek().videoId) {
       openVideo(pendingSeek.videoId, { keepClipQueue: pendingSeek.keepClipQueue });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -582,8 +603,8 @@ export function Home() {
 
 
   function openQueuedVideo(video: Video) {
-    go({ view: "library", courseId: video.course_id });
-    openVideo(video.id);
+    useClipQueue.getState().clear();
+    runAfterWorkspaceTransient(() => enterVideo(video.id, { courseId: video.course_id }));
   }
 
   // 点课程 = 回到它的根目录（哪怕已经在这门课的某个文件夹里）；侧栏文件夹树会带上 folderId。
@@ -709,6 +730,12 @@ export function Home() {
                 ? "courselist"
                 : "library";
 
+  // 窄屏上往里走 / 往回退时，新页面从对应的一边进来。渲染期跟着视图改（换 key 的那一次就得带上）。
+  const [entered, setEntered] = useState<{ key: string; step?: ViewStep }>({ key: mainViewKey });
+  if (entered.key !== mainViewKey) {
+    setEntered({ key: mainViewKey, step: isPhoneDevice ? viewStep(entered.key, mainViewKey) : undefined });
+  }
+
   const MainViewComponent = MAIN_VIEW_COMPONENTS[mainView];
   const shellNav: ShellNav = {
     view: sidebarView,
@@ -820,7 +847,7 @@ export function Home() {
       <main ref={mainRef} className="ca-main">
         {/* key=视图类型(而非视频 id):切换顶层视图时重挂以重播入场动画;在工作台内
             切换视频时 key 不变,播放器与面板状态保留、不被打断。 */}
-        <div key={mainViewKey} className="ca-view">
+        <div key={mainViewKey} className="ca-view" data-enter={entered.step}>
           {/* 主区出错只换掉主区：侧栏、底栏、助手照常能用；换个视频就自动再试。 */}
           <ErrorBoundary scope="main-view" resetKey={selectedVideoId}>
             <MainViewComponent />

@@ -386,7 +386,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   aria-label={t("quiz.answeredCount", { count: answeredCount, total })}
                 >
                   <div
-                    className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out"
+                    className="ca-fill-ink h-full rounded-full"
                     style={{ width: `${(answeredCount / total) * 100}%` }}
                   />
                 </div>

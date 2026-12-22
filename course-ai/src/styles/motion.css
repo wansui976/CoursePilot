@@ -121,6 +121,41 @@ html.theme-circle-vt::view-transition-new(root) {
   }
 }
 
+/* 手机 / 平板竖屏上课程列表 → 课程 → 知识点是一层层往里走的整屏，上面那种「淡入上浮」分不出
+   是进还是退。往里走新页面从右边来，往回退从左边来（方向见 app/viewDepth）。
+   只平移一小段：旧页面这时已经卸掉，整屏滑进来会先露出一片空底。 */
+@keyframes ca-view-push {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ca-view-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ca-view[data-enter="push"] {
+    animation: ca-view-push var(--dur-slow) var(--ease-out) backwards;
+  }
+
+  .ca-view[data-enter="pop"] {
+    animation: ca-view-pop var(--dur-slow) var(--ease-out) backwards;
+  }
+}
+
 /* 学习面板换页签：新页签淡入一下。非活动页签是 display:none，切回来时动画会自动重播。
    只动透明度、不加位移：面板里有 fixed 定位的浮层（全屏、菜单），transform 会把它们困住。 */
 @keyframes ca-tab-in {
@@ -312,6 +347,7 @@ html[data-vt-nav="close"]::view-transition-new(root) {
    处理进度、今日目标、课程完成度：数值变了就滑过去，不再一格一格跳。
    播放器的 seek 条不在此列（它用 .ca-fill-video-grad，必须跟手）。
    首次挂载没有「上一个值」，不会从 0 长出来。 */
+.ca-fill-ink,
 .ca-fill-grad,
 .ca-meta-progress i,
 .ca-sub-progress i,

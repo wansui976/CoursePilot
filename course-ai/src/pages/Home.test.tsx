@@ -504,6 +504,43 @@ describe("Home", () => {
     expect(await screen.findByRole("region", { name: "学习工作台" })).toBeInTheDocument();
   });
 
+  it("resumes from the overview in one step: no flash of the course page, one cover transition", async () => {
+    localStorage.setItem(posKey(video.id), "600");
+    localStorage.setItem(durKey(video.id), "3600");
+    localStorage.setItem(`course-ai-last-video:${course.id}`, video.id);
+    // 浏览器隔一两帧才拍旧画面：记下那一刻屏幕上是什么、哪个元素要放大。
+    const captured: { coursePage: boolean; hero: string | undefined }[] = [];
+    const start = vi.fn((update: () => Promise<void>) => {
+      const finished = new Promise((resolve) => setTimeout(resolve, 30)).then(() => {
+        const hero = [...document.querySelectorAll<HTMLElement>("[data-vt-video]")].find(
+          (element) => element.style.viewTransitionName === "ca-hero",
+        );
+        captured.push({
+          coursePage: screen.queryByLabelText("搜索本课程视频") !== null,
+          hero: hero?.className,
+        });
+        return update();
+      });
+      return { finished, ready: Promise.resolve() };
+    });
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 160, 90));
+    try {
+      await renderHome();
+      fireEvent.click(await screen.findByRole("button", { name: /继续学习/ }));
+      expect(await screen.findByRole("region", { name: "学习工作台" })).toBeInTheDocument();
+      expect(usePlayer.getState().pendingSeek).toEqual({ videoId: video.id, ms: 600_000 });
+      expect(captured).toEqual([{ coursePage: false, hero: "ca-resume-cover" }]);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      rect.mockRestore();
+      Reflect.deleteProperty(document, "startViewTransition");
+      usePlayer.getState().clearPendingSeek();
+    }
+  });
+
   it("hides the continue banner when the last video was watched through", async () => {
     localStorage.setItem(posKey(video.id), "3600");
     localStorage.setItem(durKey(video.id), "3600");

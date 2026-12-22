@@ -1490,6 +1490,8 @@ button.ca-time:hover {
 }
 
 .ca-notebook-cover {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 16 / 9;
   min-height: 0;
 }
