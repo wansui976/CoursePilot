@@ -220,8 +220,9 @@ export function ObsidianSection() {
         {config.enabled && status?.state === "offline" && (
           <p className="px-4 pb-3 text-xs leading-relaxed text-[var(--text-muted)]">{status.message}</p>
         )}
-        <StackRow label={t("settings.obsidian.preset")} hint={t("settings.obsidian.presetHint")}>
+        <StackRow label={t("settings.obsidian.preset")} htmlFor="obsidian-preset" hint={t("settings.obsidian.presetHint")}>
           <Select
+            id="obsidian-preset"
             value={config.preset}
             onChange={(event) => changePreset(event.target.value as ObsidianPreset)}
           >
@@ -230,8 +231,9 @@ export function ObsidianSection() {
             <option value="custom">{t("settings.obsidian.presetCustom")}</option>
           </Select>
         </StackRow>
-        <StackRow label={t("settings.obsidian.url")} hint={t("settings.obsidian.urlHint")}>
+        <StackRow label={t("settings.obsidian.url")} htmlFor="obsidian-url" hint={t("settings.obsidian.urlHint")}>
           <input
+            id="obsidian-url"
             className={FIELD}
             value={config.url}
             onChange={(event) => patch({ url: event.target.value })}
@@ -240,11 +242,12 @@ export function ObsidianSection() {
           />
         </StackRow>
         <StackRow
-          label={t("settings.obsidian.token")}
+          label={t("settings.obsidian.token")} htmlFor="obsidian-token"
           hint={t("settings.obsidian.tokenHint")}
           status={hasToken ? t("settings.obsidian.tokenConfigured") : undefined}
         >
           <input
+            id="obsidian-token"
             className={FIELD}
             type="password"
             value={token}
@@ -291,10 +294,11 @@ export function ObsidianSection() {
           />
         </Row>
         <StackRow
-          label={t("settings.obsidian.writePrefix")}
+          label={t("settings.obsidian.writePrefix")} htmlFor="obsidian-write-prefix"
           hint={t("settings.obsidian.writePrefixHint")}
         >
           <input
+            id="obsidian-write-prefix"
             className={FIELD}
             value={config.write_path_prefix}
             onChange={(event) => patch({ write_path_prefix: event.target.value })}
@@ -303,10 +307,11 @@ export function ObsidianSection() {
           />
         </StackRow>
         <StackRow
-          label={t("settings.obsidian.pathTemplate")}
+          label={t("settings.obsidian.pathTemplate")} htmlFor="obsidian-path-template"
           hint={t("settings.obsidian.pathTemplateHint")}
         >
           <input
+            id="obsidian-path-template"
             className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
             value={config.note_path_template ?? ""}
             onChange={(event) => patch({ note_path_template: event.target.value })}
@@ -332,9 +337,10 @@ export function ObsidianSection() {
             })()}
           </p>
         </StackRow>
-        <StackRow label={t("settings.obsidian.vaultDir")} hint={t("settings.obsidian.vaultDirHint")}>
+        <StackRow label={t("settings.obsidian.vaultDir")} htmlFor="obsidian-vault-dir" hint={t("settings.obsidian.vaultDirHint")}>
           <div className="flex gap-2">
             <input
+              id="obsidian-vault-dir"
               className={`${FIELD} min-w-0 flex-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.vault_dir ?? ""}
               onChange={(event) => patch({ vault_dir: event.target.value })}
@@ -356,8 +362,9 @@ export function ObsidianSection() {
           </div>
         </StackRow>
         {Boolean(config.vault_dir?.trim()) && (
-          <StackRow label={t("settings.obsidian.attachmentDir")} hint={t("settings.obsidian.attachmentDirHint")}>
+          <StackRow label={t("settings.obsidian.attachmentDir")} htmlFor="obsidian-attachment-dir" hint={t("settings.obsidian.attachmentDirHint")}>
             <input
+              id="obsidian-attachment-dir"
               className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.attachment_dir ?? ""}
               onChange={(event) => patch({ attachment_dir: event.target.value })}
@@ -378,8 +385,9 @@ export function ObsidianSection() {
           />
         </Row>
         {config.daily_log_enabled && (
-          <StackRow label={t("settings.obsidian.dailyPath")} hint={t("settings.obsidian.dailyPathHint")}>
+          <StackRow label={t("settings.obsidian.dailyPath")} htmlFor="obsidian-daily-path" hint={t("settings.obsidian.dailyPathHint")}>
             <input
+              id="obsidian-daily-path"
               className={`${FIELD} font-[family-name:var(--font-mono)] text-[length:var(--fs-sm)]`}
               value={config.daily_note_template ?? ""}
               onChange={(event) => patch({ daily_note_template: event.target.value })}

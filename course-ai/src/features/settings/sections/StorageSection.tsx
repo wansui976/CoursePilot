@@ -290,9 +290,9 @@ export function StorageSection({ form }: { form: SettingsForm }) {
           header={t("settings.storage.title")}
           hint={t("settings.storage.footnote")}
         >
-          <StackRow label={t("settings.storage.defaultRoot")}>
+          <StackRow label={t("settings.storage.defaultRoot")} htmlFor="storage-default-root">
             <div className="flex items-center gap-2">
-              <input className={FIELD} value={root} readOnly placeholder={t("settings.storage.notSet")} />
+              <input id="storage-default-root" className={FIELD} value={root} readOnly placeholder={t("settings.storage.notSet")} />
               <Button size="sm" variant="outline" onClick={pickRoot}>
                 {t("settings.storage.select")}
               </Button>
