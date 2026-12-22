@@ -51,6 +51,7 @@ pub mod semantic;
 pub mod settings;
 pub mod setup;
 pub mod silence;
+pub mod slide_ink;
 pub mod slides;
 pub mod srs;
 pub mod srs_model;
