@@ -245,6 +245,9 @@ export function ChaoxingImportDialog({
                 aria-label={t("chaoxingImport.username")}
                 placeholder={t("chaoxingImport.username")}
                 autoComplete="username"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
                 autoFocus
                 className={FIELD}
                 value={username}
