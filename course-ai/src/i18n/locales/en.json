@@ -3593,6 +3593,38 @@
     "timeout": "Timed out waiting for the browser. Sign in again.",
     "failed": "Sign-in failed: {{error}}"
   },
+  "localLlm": {
+    "unsupported": "The on-device model only runs on a computer.",
+    "tier": "Size",
+    "tierLight": "Light · {{name}}",
+    "tierStandard": "Standard · {{name}}",
+    "recommended": " (recommended)",
+    "tierHint": "Runs on this computer: offline and free. Light writes summaries and mind maps; Standard also writes chapters. Notes, quizzes, Q&A and the assistant need an online model and are skipped without one.",
+    "tierHintMemory": "This computer has {{memory}} GB of memory; {{name}} is recommended.",
+    "tierHintTooSmall": "This computer has {{memory}} GB of memory; it will run slowly.",
+    "file": "Model file",
+    "fileHint": "Interrupted downloads resume. Stored next to the local speech models.",
+    "download": "Download {{size}}",
+    "downloading": "Downloading {{percent}}%",
+    "delete": "Delete file",
+    "deleteTitle": "Delete model file",
+    "deleteConfirm": "Delete the {{name}} model file? You'll need to download it again to use it.",
+    "speed": "Speed",
+    "speedHint": "Writes a short passage on this computer and measures tokens per second. A lecture summary is about 600 tokens.",
+    "speedValue": "{{speed}} tokens/s · {{device}}",
+    "speedDetail": "Reads transcripts at {{read}} tokens/s, loads in {{load}} s",
+    "test": "Test speed",
+    "testing": "Testing…",
+    "slowLight": "Slow: a lecture takes minutes. An online model would help",
+    "slowStandard": "Slow: a lecture takes minutes. Try Light, or add an online model",
+    "notDownloaded": "Not downloaded",
+    "tasks": {
+      "chapters": "chapters",
+      "summary": "summaries",
+      "mindmap": "mind maps"
+    },
+    "listSeparator": ", "
+  },
   "huggingface": {
     "account": "Account",
     "login": "Sign in with Hugging Face",
@@ -3932,7 +3964,12 @@
       "save": "Check and save",
       "checking": "Checking…",
       "other": "Use another provider…",
-      "saved": "Saved. All AI tasks now use {{model}}."
+      "saved": "Saved. All AI tasks now use {{model}}.",
+      "localNote": "Runs on this computer and only writes {{tasks}}. Notes, quizzes and Q&A need an online model; you can add one later.",
+      "localDownload": "Download and use ({{size}})",
+      "localDownloading": "Downloading {{percent}}%",
+      "localUse": "Use",
+      "savedLocal": "Saved. {{model}} writes on this computer for now; the other steps wait for an online model."
     }
   },
   "miniPlayer": {

@@ -98,6 +98,9 @@ use crate::commands::lan_share::{
     cmd_lan_download_video, cmd_lan_share_set_enabled, cmd_lan_share_status, cmd_lan_stream_url,
     cmd_remote_stream_problem,
 };
+use crate::commands::local_llm::{
+    cmd_local_llm_delete, cmd_local_llm_download, cmd_local_llm_speed_test, cmd_local_llm_status,
+};
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
@@ -423,6 +426,8 @@ pub fn run() {
                 }
                 // 语义检索的后台建索引：没开就什么都不做。
                 crate::pipeline::semantic::init(handle.clone(), db.clone());
+                // 本机小模型请求时要按设置找模型存放目录。
+                crate::llm::local::init(db.clone());
                 // 网盘同步（WebDAV）的后台轮询：没开就只是定时看一眼设置。
                 crate::sync::remote::init(handle.clone(), db.clone());
                 let media = crate::media_server::start()
@@ -706,6 +711,10 @@ pub fn run() {
             cmd_video_progress,
             cmd_client_store_load,
             cmd_client_store_put,
+            cmd_local_llm_status,
+            cmd_local_llm_download,
+            cmd_local_llm_delete,
+            cmd_local_llm_speed_test,
             cmd_semantic_status,
             cmd_semantic_save,
             cmd_semantic_download_model,
@@ -852,6 +861,12 @@ pub fn run() {
             cmd_sync_probe_stop,
             cmd_has_bilibili_cookies
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // 按需起的 llama-server（本机小模型、本地嵌入、Qwen3-ASR）跟着应用一起退出。
+                crate::sidecar::kill_all_servers();
+            }
+        });
 }

@@ -127,6 +127,13 @@ describe("errorFixFor", () => {
     expect(errorFixFor(new Error("HTTP 401 Unauthorized"))).toBe("llm");
   });
 
+  it("本机小模型没下载、起不来、做不了这一步 → 大模型设置；只能在电脑上用的不给", () => {
+    expect(errorFixFor("本机小模型 Qwen3.5 2B 还没下载（设置 → 大模型）")).toBe("llm");
+    expect(errorFixFor("本机小模型没能启动（模型文件可能损坏，可在 设置 → 大模型 删掉重下）：")).toBe("llm");
+    expect(errorFixFor("本机小模型做不了这件事，还未配置能用的在线大模型（设置 → 大模型）")).toBe("llm");
+    expect(errorFixFor("本机小模型只能在电脑上用")).toBeNull();
+  });
+
   it("语音识别的密钥错误 → 语音识别设置（即使也带着 API Key）", () => {
     expect(errorFixFor("缺少阿里云百炼 API Key：请在设置 → 语音识别里填写并保存")).toBe("asr");
     expect(errorFixFor("invalid whisper model")).toBe("asr");

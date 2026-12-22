@@ -24,6 +24,7 @@ pub mod feynman;
 pub mod folders;
 pub mod huggingface;
 pub mod lan_share;
+pub mod local_llm;
 pub mod math;
 pub mod mcp;
 pub mod mock_exam;

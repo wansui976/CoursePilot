@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import i18n from "@/i18n";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupWizard } from "./SetupWizard";
 
@@ -10,14 +10,16 @@ const { mockIpc, mockMobile } = vi.hoisted(() => ({
   mockIpc: {
     pipeline: { asrReady: vi.fn() },
     whisper: { list: vi.fn(), download: vi.fn() },
-    settings: { set: vi.fn() },
+    settings: { get: vi.fn(), set: vi.fn() },
     app: { networkInfo: vi.fn() },
     ai: {
       detectOllama: vi.fn(),
       lectureEstimate: vi.fn(),
       listModels: vi.fn(),
       saveProfiles: vi.fn(),
+      getProfiles: vi.fn(),
     },
+    localLlm: { status: vi.fn(), download: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -28,6 +30,40 @@ vi.mock("@/lib/platform", async (importOriginal) => ({
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn(async () => true) }));
+
+/** 16 GB 内存的电脑：推荐标准档，还没下载。 */
+const localStatus = {
+  supported: true,
+  totalMemory: 16 * 1024 ** 3,
+  recommendedTier: "standard",
+  slowTokensPerSecond: 8,
+  models: [
+    {
+      id: "local:qwen3.5-2b",
+      tier: "light",
+      name: "Qwen3.5 2B",
+      fileName: "Qwen3.5-2B-Q4_K_M.gguf",
+      size: 1_280_835_840,
+      installed: false,
+      sizeOnDisk: 0,
+      recommendedRamGb: 8,
+      tasks: ["summary", "mindmap"],
+      speed: null,
+    },
+    {
+      id: "local:qwen3.5-4b",
+      tier: "standard",
+      name: "Qwen3.5 4B",
+      fileName: "Qwen3.5-4B-Q4_K_M.gguf",
+      size: 2_740_937_888,
+      installed: false,
+      sizeOnDisk: 0,
+      recommendedRamGb: 16,
+      tasks: ["chapters", "summary", "mindmap"],
+      speed: null,
+    },
+  ],
+};
 
 const sensevoice = {
   id: "sensevoice",
@@ -66,6 +102,9 @@ describe("SetupWizard", () => {
     });
     mockIpc.ai.listModels.mockReset().mockResolvedValue({ models: [] });
     mockIpc.ai.saveProfiles.mockReset().mockResolvedValue(undefined);
+    mockIpc.ai.getProfiles.mockReset().mockResolvedValue([]);
+    mockIpc.localLlm.status.mockReset().mockResolvedValue({ ...localStatus, supported: false });
+    mockIpc.localLlm.download.mockReset().mockResolvedValue(undefined);
   });
 
   it("downloads SenseVoice and switches recognition to it", async () => {
@@ -138,6 +177,69 @@ describe("SetupWizard", () => {
     await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
     expect(mockIpc.ai.saveProfiles.mock.calls[0][2]).toEqual({});
     expect(JSON.parse(mockIpc.ai.saveProfiles.mock.calls[0][0])[0].model).toBe("qwen3:8b");
+  });
+
+  it("offers the on-device model this computer can run, downloads it, then routes every task to it", async () => {
+    mockIpc.localLlm.status.mockResolvedValue(localStatus);
+    renderWizard();
+    fireEvent.click(await screen.findByRole("radio", { name: /本机小模型/ }));
+    expect(screen.getByText("Qwen3.5 4B · 2.6 GB")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/API Key/)).toBeNull();
+    expect(screen.getByText(/只写章节、摘要、脑图；/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "下载并使用（2.6 GB）" }));
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    expect(mockIpc.localLlm.download).toHaveBeenCalledWith("local:qwen3.5-4b");
+    // 不拿 Key 去拉模型列表：没有地址可查。
+    expect(mockIpc.ai.listModels).not.toHaveBeenCalled();
+    const [profilesJson, routingJson, keys] = mockIpc.ai.saveProfiles.mock.calls[0];
+    const [profile] = JSON.parse(profilesJson);
+    expect(profile).toMatchObject({
+      base_url: "http://127.0.0.1/coursepilot-local",
+      model: "local:qwen3.5-4b",
+      key_required: false,
+    });
+    expect(JSON.parse(routingJson).summary).toBe(profile.id);
+    expect(keys).toEqual({});
+    expect(await screen.findByText(/已保存：Qwen3.5 4B 先在这台电脑上写/)).toBeInTheDocument();
+  });
+
+  it("keeps models configured elsewhere while the on-device model was downloading", async () => {
+    mockIpc.localLlm.status.mockResolvedValue(localStatus);
+    let finish = () => {};
+    mockIpc.localLlm.download.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    renderWizard();
+    fireEvent.click(await screen.findByRole("radio", { name: /本机小模型/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下载并使用（2.6 GB）" }));
+    // 下载中不给换选别的。
+    await waitFor(() => expect(screen.getByRole("radio", { name: /DeepSeek/ })).toBeDisabled());
+    cleanup();
+    const online = { id: "online", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "m" };
+    const routing = JSON.stringify({ summary: "online" });
+    mockIpc.ai.getProfiles.mockResolvedValue([online]);
+    mockIpc.settings.get.mockResolvedValue(routing);
+    finish();
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    const [profilesJson, savedRouting] = mockIpc.ai.saveProfiles.mock.calls[0];
+    expect(JSON.parse(profilesJson)).toEqual([online, expect.objectContaining({ model: "local:qwen3.5-4b" })]);
+    expect(savedRouting).toBe(routing);
+  });
+
+  it("doesn't save the on-device model when its download fails", async () => {
+    mockIpc.localLlm.status.mockResolvedValue(localStatus);
+    mockIpc.localLlm.download.mockRejectedValue("下载失败：网络中断");
+    renderWizard();
+    fireEvent.click(await screen.findByRole("radio", { name: /本机小模型/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下载并使用（2.6 GB）" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(mockIpc.ai.saveProfiles).not.toHaveBeenCalled();
+  });
+
+  it("leaves the on-device model out when this computer can't run it", async () => {
+    mockIpc.localLlm.status.mockResolvedValue({ ...localStatus, recommendedTier: null });
+    renderWizard();
+    await screen.findByRole("radiogroup", { name: "大模型" });
+    await waitFor(() => expect(mockIpc.localLlm.status).toHaveBeenCalled());
+    expect(screen.queryByRole("radio", { name: /本机小模型/ })).toBeNull();
   });
 
   it("remembers it was shown when closed", async () => {

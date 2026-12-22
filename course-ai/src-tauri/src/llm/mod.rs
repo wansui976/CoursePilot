@@ -6,6 +6,7 @@ pub mod factory;
 pub mod gemini;
 pub mod huggingface;
 pub mod keychain;
+pub mod local;
 pub(crate) mod loopback;
 pub mod models;
 pub mod ollama;
@@ -623,6 +624,8 @@ pub enum Provider {
         client: reqwest::Client,
         max_tokens: Option<u32>,
     },
+    /// 本机小模型（安装包自带的 llama-server 跑 Qwen3.5，见 [`local`]）。按需启动，端口每次现找。
+    Local { max_tokens: Option<u32> },
     /// 测试 / 离线用：返回预置内容。
     Mock { canned: String },
     /// 测试用：按剧本逐次返回，可以模拟「先要求调工具、再作答」。
@@ -675,7 +678,7 @@ impl Provider {
     pub fn billing(&self) -> crate::usage_log::Billing {
         use crate::usage_log::Billing;
         match self {
-            Provider::Ollama { .. } => Billing::Local,
+            Provider::Ollama { .. } | Provider::Local { .. } => Billing::Local,
             // 扣的是 WorkBuddy 积分，不是美元：按目录价算会把同名的 DeepSeek 价算进花费里。
             Provider::WorkBuddy { .. } => Billing::Credits,
             // Qoder 也走账号自带的积分/额度，同样不按目录美元价记花费。
@@ -760,6 +763,7 @@ impl Provider {
                 client,
                 max_tokens,
             } => trae::complete(session_json, client, req, *max_tokens).await?,
+            Provider::Local { max_tokens } => local::complete(req, *max_tokens).await?,
             Provider::Mock { canned } => ChatResponse {
                 content: canned.clone(),
                 ..ChatResponse::default()
@@ -975,6 +979,9 @@ impl Provider {
                 trae::complete_stream(session_json, client, req, cancel, on_piece, *max_tokens)
                     .await?
             }
+            Provider::Local { max_tokens } => {
+                local::complete_stream(req, cancel, on_piece, *max_tokens).await?
+            }
             Provider::Scripted { .. } | Provider::Flaky { .. } => {
                 // Flaky 与 Scripted 流式行为一致：失败发生在正文吐出之前，
                 // 成功时把整条应答一次性发出——重点在「调用会不会失败」，不在逐字。
@@ -1078,6 +1085,7 @@ impl Provider {
             Provider::Anthropic { .. }
             | Provider::Gemini { .. }
             | Provider::Ollama { .. }
+            | Provider::Local { .. }
             | Provider::Qoder { .. }
             | Provider::Trae { .. }
             | Provider::ChatGpt { .. }

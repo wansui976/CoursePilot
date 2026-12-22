@@ -84,6 +84,10 @@ impl LlmProfile {
         if self.kind == ProviderKind::Ollama {
             return false;
         }
+        // 本机小模型不鉴权（见 `local.rs`）。
+        if crate::llm::local::is_local_profile(self) {
+            return false;
+        }
         // ChatGPT 套餐不填 Key：在浏览器里登录（见 `chatgpt.rs`）。
         if crate::llm::chatgpt::is_chatgpt_profile(self) {
             return false;
@@ -167,6 +171,9 @@ pub enum AiTask {
     Digest,
     /// 全局助手的工具调用循环。
     Assistant,
+    /// 借「摘要」那条路由的分析活：知识点抽取、课程封面、费曼复述判定、精华压缩版。
+    /// 通读讲稿再下判断、要稳定的结构化输出，和摘要同一个模型，但本机小模型不接（`local::supports`）。
+    Analysis,
 }
 
 pub fn parse_profiles(json: Option<&str>) -> AppResult<Vec<LlmProfile>> {
@@ -192,7 +199,7 @@ pub fn resolve_profile<'a>(
     let wanted = match task {
         AiTask::Notes => routing.notes.as_ref(),
         AiTask::Chapters => routing.chapters.as_ref(),
-        AiTask::Summary => routing.summary.as_ref(),
+        AiTask::Summary | AiTask::Analysis => routing.summary.as_ref(),
         AiTask::Quiz => routing.quiz.as_ref(),
         AiTask::Mindmap => routing.mindmap.as_ref(),
         AiTask::Rag => routing.rag.as_ref(),

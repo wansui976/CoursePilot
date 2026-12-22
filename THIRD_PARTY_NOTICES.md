@@ -136,6 +136,28 @@ The upstream license texts are included in:
 - course-ai/src-tauri/licenses/rand/LICENSE-APACHE
 - course-ai/src-tauri/licenses/rand/COPYRIGHT
 
+## llama.cpp (`llama-server`) b12428
+
+- Project: llama.cpp, LLM inference in C/C++
+- Source: https://github.com/ggml-org/llama.cpp (release tag b12428)
+- License: MIT
+- Usage: the `llama-server` sidecar shipped with the desktop app. It runs the local Qwen3-ASR speech recognition model, the local embedding model and the on-device small model for chapters, summaries and mind maps (`llm/local.rs`, `pipeline/llama_asr.rs`, `pipeline/semantic.rs`). Course AI starts it as a separate process on 127.0.0.1 and talks to its HTTP API.
+- Local changes: none; the official release builds (Windows) or a build of the tagged source (macOS) are bundled unmodified
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/llama.cpp/LICENSE
+
+## Qwen3.5 2B / 4B (GGUF, Q4_K_M)
+
+- Project: Qwen3.5 language models by the Qwen team, Alibaba Cloud; GGUF quantizations published by Unsloth
+- Source: https://huggingface.co/Qwen/Qwen3.5-2B, https://huggingface.co/Qwen/Qwen3.5-4B; files from https://huggingface.co/unsloth/Qwen3.5-2B-GGUF and https://huggingface.co/unsloth/Qwen3.5-4B-GGUF (pinned revisions, also mirrored on ModelScope)
+- License: Apache-2.0
+- Usage: the optional on-device small model (`llm/local.rs`). The weights are not bundled: the user downloads one file from Settings → AI models or the first-run setup, and it is checked against a pinned SHA-256 before use.
+- Local changes: none; the published files are used as downloaded
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/qwen3.5/LICENSE
+
 ## Projects whose ideas were borrowed (no code copied)
 
 These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.

@@ -382,11 +382,12 @@ fn parse_tool_calls(message: &Value) -> Vec<crate::llm::ToolCall> {
         .collect()
 }
 
-/// 请求鉴权方式：OpenAI 用 Bearer，Azure 用 `api-key` 头。
+/// 请求鉴权方式：OpenAI 用 Bearer，Azure 用 `api-key` 头；本机的小模型服务不鉴权。
 #[derive(Clone, Copy)]
 pub(crate) enum Auth<'a> {
     Bearer(&'a str),
     Header(&'a str, &'a str),
+    None,
 }
 
 impl<'a> Auth<'a> {
@@ -394,6 +395,7 @@ impl<'a> Auth<'a> {
         match self {
             Auth::Bearer(key) => request.bearer_auth(key),
             Auth::Header(name, value) => request.header(name, value),
+            Auth::None => request,
         }
     }
 }
@@ -479,8 +481,21 @@ pub(crate) async fn complete_at(
     label: &str,
     thinking_off: bool,
 ) -> AppResult<ChatResponse> {
+    let body = build_complete_body(req, max_tokens, thinking_off);
+    complete_body_at(url, auth, client, req, &body, label).await
+}
+
+/// 按写好的请求体发一次非流式请求。本机小模型要在请求体里另加几项（关思考、限定 JSON 形状），走这里。
+pub(crate) async fn complete_body_at(
+    url: &str,
+    auth: Auth<'_>,
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    body: &Value,
+    label: &str,
+) -> AppResult<ChatResponse> {
     let resp = with_session(auth.apply(client.post(url)), url, req)
-        .json(&build_complete_body(req, max_tokens, thinking_off))
+        .json(body)
         .send()
         .await
         .map_err(request_error)?;
@@ -733,7 +748,7 @@ pub fn parse_openai_sse_line(line: &str) -> SseEvent {
 
 /// 流式请求体。单独拎出来是为了能被测试直接检查：include_usage 一旦掉了，
 /// 流里就不再带用量，而这种缺失不会报错，只会静悄悄不记账。
-fn build_streaming_body(req: &ChatRequest, max_tokens: Option<u32>) -> Value {
+pub(crate) fn build_streaming_body(req: &ChatRequest, max_tokens: Option<u32>) -> Value {
     let mut body = build_openai_body_with(req, max_tokens);
     body["stream"] = json!(true);
     // 不开这个，流式响应里根本不带 usage——助手改走流式之后 token 账就会凭空消失。
@@ -788,6 +803,21 @@ pub(crate) async fn complete_stream_at(
     if thinking_off {
         body["thinking"] = json!({"type": "disabled"});
     }
+    stream_body_at(url, auth, client, req, &body, cancel, on_piece, label).await
+}
+
+/// 按写好的请求体发一次流式请求（见 [`complete_body_at`]）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn stream_body_at(
+    url: &str,
+    auth: Auth<'_>,
+    client: &reqwest::Client,
+    req: &ChatRequest,
+    body: &Value,
+    cancel: &AtomicBool,
+    on_piece: &mut (dyn FnMut(StreamPiece) + Send),
+    label: &str,
+) -> AppResult<StreamOutcome> {
     let resp = with_session(auth.apply(client.post(url)), url, req)
         .header(CONTENT_TYPE, "application/json")
         // 显式声明接收 SSE：部分 OpenAI 兼容服务/反向代理只有在收到该头时才真正流式，
@@ -796,7 +826,7 @@ pub(crate) async fn complete_stream_at(
         // 阻止中间代理对 SSE 流启用压缩：压缩会让代理缓冲完整响应后再发送，
         // 导致 bytes_stream 一次性收到全文，token 逐字推送失效。
         .header("Accept-Encoding", "identity")
-        .json(&body)
+        .json(body)
         .send()
         .await
         .map_err(request_error)?;

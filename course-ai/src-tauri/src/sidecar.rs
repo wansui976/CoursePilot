@@ -2,6 +2,8 @@ use crate::error::{AppError, AppResult};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 pub struct BinarySpec {
     pub name: &'static str,
@@ -17,7 +19,7 @@ pub const FFMPEG: BinarySpec = BinarySpec {
     onedir: &[],
 };
 
-/// llama.cpp 的 llama-server：桌面上跑 Qwen3-ASR（能用 GPU）。
+/// llama.cpp 的 llama-server：桌面上跑 Qwen3-ASR、本地嵌入和本机小模型（能用 GPU）。
 pub const LLAMA_SERVER: BinarySpec = BinarySpec {
     name: "llama-server",
     candidates_on_path: &["llama-server"],
@@ -75,6 +77,60 @@ pub fn command(program: impl AsRef<OsStr>) -> tokio::process::Command {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
+}
+
+/// 常驻的 llama-server 进程（本机小模型、本地嵌入、Qwen3-ASR）。丢掉最后一份就杀掉（要设 `kill_on_drop`）；
+/// 应用退出时静态变量不会被丢弃、正在载入的模型也还占着各自的锁，所以一起来就登记在这里，
+/// 退出时由 [`kill_all_servers`] 同步地杀掉，不然它会在应用关掉以后接着占着几 GB 内存。
+pub struct ServerProcess(Arc<Mutex<tokio::process::Child>>);
+
+static SERVERS: Mutex<Vec<Weak<Mutex<tokio::process::Child>>>> = Mutex::new(Vec::new());
+static EXITING: AtomicBool = AtomicBool::new(false);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl ServerProcess {
+    pub fn new(child: tokio::process::Child) -> Self {
+        let child = Arc::new(Mutex::new(child));
+        let mut servers = lock(&SERVERS);
+        servers.retain(|server| server.strong_count() > 0);
+        servers.push(Arc::downgrade(&child));
+        // 正在退出：GPU 那次刚被杀，这里别又用 CPU 起一个。
+        if EXITING.load(Ordering::SeqCst) {
+            let _ = lock(&child).start_kill();
+        }
+        ServerProcess(child)
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(lock(&self.0).try_wait(), Ok(None))
+    }
+
+    /// 杀掉并等它真的退出：Windows 上进程没退干净，模型文件就删不掉、搬不走。
+    pub async fn kill(&self) {
+        let _ = lock(&self.0).start_kill();
+        for _ in 0..250 {
+            if !self.is_running() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+}
+
+/// 应用退出时杀掉所有还在跑的 llama-server。
+pub fn kill_all_servers() {
+    EXITING.store(true, Ordering::SeqCst);
+    for server in lock(&SERVERS)
+        .drain(..)
+        .filter_map(|server| server.upgrade())
+    {
+        let _ = lock(&server).start_kill();
+    }
 }
 
 /// 随安装包附带的 Tesseract 字库目录，**相对 tesseract 所在目录**。Windows 包里的

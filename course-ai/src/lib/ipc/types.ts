@@ -87,6 +87,9 @@ import type { VideoProgress } from "./bindings/VideoProgress";
 import type { WeakConcept } from "./bindings/WeakConcept";
 
 import type { IndexProgress } from "./bindings/IndexProgress";
+import type { LocalLlmModel } from "./bindings/LocalLlmModel";
+import type { LocalLlmSpeed } from "./bindings/LocalLlmSpeed";
+import type { LocalLlmStatus } from "./bindings/LocalLlmStatus";
 import type { LocalModelInfo } from "./bindings/LocalModelInfo";
 import type { MediaState } from "./bindings/MediaState";
 import type { PaperQuestion } from "./bindings/PaperQuestion";
@@ -132,6 +135,9 @@ export type {
   ImportProblem,
   ImportStages,
   LectureEstimate,
+  LocalLlmModel,
+  LocalLlmSpeed,
+  LocalLlmStatus,
   MistakeCard,
   MockExamPaper,
   MockExamResult,
@@ -616,4 +622,3 @@ export interface ManualImportResult {
   skipped: number;
   problems: ImportProblem[];
 }
-

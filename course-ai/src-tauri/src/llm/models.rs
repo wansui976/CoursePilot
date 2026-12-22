@@ -176,6 +176,29 @@ pub async fn list(
         }
     }
 
+    // 本机小模型：就是内置的两档，不联网。
+    if crate::llm::local::is_local_profile(profile) {
+        return Ok(ModelList {
+            models: crate::llm::local::MODELS
+                .iter()
+                .map(|model| ModelInfo {
+                    id: model.id.to_string(),
+                    display_name: Some(model.display_name.to_string()),
+                    context_window: Some(crate::llm::local::CONTEXT_TOKENS as u32),
+                    max_output_tokens: None,
+                    input_price: None,
+                    output_price: None,
+                    credit_multiplier: None,
+                    capabilities: ModelCapabilities::default(),
+                    source: "local".into(),
+                })
+                .collect(),
+            cached: false,
+            fetched_at: chrono::Utc::now().timestamp_millis(),
+            source: "local".into(),
+            note: None,
+        });
+    }
     // ChatGPT 套餐的目录是账号能用的模型（`models[].slug`），不是 API 的 /models，也没有美元价。
     if crate::llm::chatgpt::is_chatgpt_profile(profile) {
         let models = crate::llm::chatgpt::list_models(db).await?;

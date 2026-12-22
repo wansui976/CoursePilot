@@ -302,7 +302,7 @@ mod local_server {
 
     struct Server {
         model_id: &'static str,
-        child: tokio::process::Child,
+        child: crate::sidecar::ServerProcess,
         base: String,
         last_used: Instant,
     }
@@ -329,7 +329,7 @@ mod local_server {
         let threads = std::thread::available_parallelism()
             .map(|n| (n.get() / 2).clamp(2, 8))
             .unwrap_or(4);
-        let mut child = crate::sidecar::command(&binary)
+        let child = crate::sidecar::command(&binary)
             .arg("-m")
             .arg(path)
             .args(["--embedding", "--pooling", model.pooling])
@@ -345,6 +345,7 @@ mod local_server {
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| AppError::Other(format!("启动本地嵌入模型失败：{error}")))?;
+        let child = crate::sidecar::ServerProcess::new(child);
         let base = format!("http://127.0.0.1:{port}");
         let deadline = Instant::now() + STARTUP_TIMEOUT;
         loop {
@@ -358,7 +359,7 @@ mod local_server {
                     break;
                 }
             }
-            if matches!(child.try_wait(), Ok(Some(_))) || Instant::now() >= deadline {
+            if !child.is_running() || Instant::now() >= deadline {
                 return Err(AppError::Other(
                     "本地嵌入模型没能启动（模型文件可能损坏，可在设置里删掉重下）".into(),
                 ));
@@ -383,8 +384,8 @@ mod local_server {
                         .as_ref()
                         .is_some_and(|server| server.last_used.elapsed() >= IDLE_EXIT)
                     {
-                        if let Some(mut server) = guard.take() {
-                            let _ = server.child.kill().await;
+                        if let Some(server) = guard.take() {
+                            server.child.kill().await;
                         }
                     }
                 }
@@ -400,12 +401,12 @@ mod local_server {
         ensure_reaper();
         let base = {
             let mut guard = SERVER.lock().await;
-            let alive = guard.as_mut().is_some_and(|server| {
-                server.model_id == model.id && matches!(server.child.try_wait(), Ok(None))
-            });
+            let alive = guard
+                .as_ref()
+                .is_some_and(|server| server.model_id == model.id && server.child.is_running());
             if !alive {
-                if let Some(mut old) = guard.take() {
-                    let _ = old.child.kill().await;
+                if let Some(old) = guard.take() {
+                    old.child.kill().await;
                 }
                 *guard = Some(start(model, path).await?);
             }
@@ -461,11 +462,19 @@ mod local_server {
         Ok(rows.into_iter().map(|(_, vector)| vector).collect())
     }
 
-    /// 删模型前先把用着它的进程停掉（Windows 上进程开着文件就删不掉）。
-    pub async fn stop() {
-        if let Some(mut server) = SERVER.lock().await.take() {
-            let _ = server.child.kill().await;
+    /// 拿着它期间本地嵌入的进程停着、也起不来。
+    pub struct Stopped {
+        _server: tokio::sync::MutexGuard<'static, Option<Server>>,
+    }
+
+    /// 删模型、换存放目录前先把用着它的进程停掉（Windows 上进程开着文件就删不掉、搬不走），
+    /// 拿到删完、搬完为止：后台建索引随时会再把它拉起来。
+    pub async fn stop() -> Stopped {
+        let mut guard = SERVER.lock().await;
+        if let Some(server) = guard.take() {
+            server.child.kill().await;
         }
+        Stopped { _server: guard }
     }
 }
 
@@ -481,7 +490,11 @@ mod local_server {
         Err(AppError::Other("手机上不能跑本地嵌入模型".into()))
     }
 
-    pub async fn stop() {}
+    pub struct Stopped;
+
+    pub async fn stop() -> Stopped {
+        Stopped
+    }
 }
 
 pub use local_server::stop as stop_local_server;

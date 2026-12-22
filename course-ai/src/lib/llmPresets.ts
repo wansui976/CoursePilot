@@ -20,6 +20,19 @@ export interface LlmPreset {
   /** false = 该协议不需要 Key（本地 Ollama）。 */
   keyRequired?: boolean;
   custom?: boolean;
+  /** 只有电脑上能用（本机小模型）：手机、平板上不列。 */
+  desktopOnly?: boolean;
+}
+
+/**
+ * 本机小模型配置的 Base URL：不是真地址，只用来认出这份配置（后端 `llm/local.rs`），
+ * 请求发给应用自己起的 llama-server。
+ */
+export const LOCAL_LLM_BASE_URL = "http://127.0.0.1/coursepilot-local";
+
+/** 这份配置是不是本机小模型：和后端 `local::is_local_profile` 同一个判断。 */
+export function isLocalLlm(profile: { kind: ProviderKind; base_url: string }): boolean {
+  return profile.kind === "openai" && profile.base_url.trim().replace(/\/+$/, "") === LOCAL_LLM_BASE_URL;
 }
 
 /** WorkBuddy 配置的 Base URL。只用来认出这份配置，请求地址在后端写死。 */
@@ -222,6 +235,18 @@ export const LLM_PRESETS: LlmPreset[] = [
     kind: "openai",
     base_url: "https://api.siliconflow.cn/v1",
     model: "deepseek-ai/DeepSeek-V4.1-Flash",
+  },
+  // 本机小模型：下一个 1～3GB 的 Qwen3.5，用安装包里带的 llama.cpp 在这台电脑上跑，不联网不花钱；
+  // 只接章节、摘要、脑图这几样（后端 `local::supports`），别的步骤交给在线模型或跳过。
+  // 模型按内存推荐的那一档填（`LlmSettingsPanel` 的 `addPreset`），这里写轻的那档。
+  {
+    key: "local",
+    name: "本机小模型",
+    kind: "openai",
+    base_url: LOCAL_LLM_BASE_URL,
+    model: "local:qwen3.5-2b",
+    keyRequired: false,
+    desktopOnly: true,
   },
   // OpenAI 官方的「使用 ChatGPT 登录」：不填 Key，在配置卡上用浏览器登录，扣 ChatGPT 套餐额度
   // （后端 `llm/chatgpt.rs`）。模型名照 OpenAI 接入说明里的例子，获取模型后可换。

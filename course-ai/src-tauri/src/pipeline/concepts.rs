@@ -1781,7 +1781,7 @@ at 从本段字幕里照抄一个最能代表该知识点的行首时间点（�
 没有明确知识点就只输出 []。不要输出 JSON 以外的任何文字。";
 
 /// 分析整门课的概念：逐视频（长则分块）抽取 → 合并 → 生成课程知识快照 → 单事务提交。
-/// 复用调用方给的 provider/model（命令层按 AiTask::Summary 解析）。无字幕的视频跳过。
+/// 复用调用方给的 provider/model（命令层按 AiTask::Analysis 解析，和摘要同一条路由）。无字幕的视频跳过。
 pub async fn analyze_course_concepts(
     db: &Db,
     provider: &Provider,

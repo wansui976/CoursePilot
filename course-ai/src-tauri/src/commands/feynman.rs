@@ -60,7 +60,7 @@ pub async fn cmd_feynman_evaluate(
     explanation: String,
 ) -> AppResult<FeynmanAttempt> {
     // 「读原文、对照学生的话下判断」与摘要是同一类活，用同一个模型路由。
-    let (provider, model) = crate::commands::ai::provider_for_db(&state.db, AiTask::Summary)
+    let (provider, model) = crate::commands::ai::provider_for_db(&state.db, AiTask::Analysis)
         .await?
         .ok_or_else(|| AppError::Config("尚未配置可用的大模型（设置 → 大模型）".into()))?;
     let scope = match &topic {

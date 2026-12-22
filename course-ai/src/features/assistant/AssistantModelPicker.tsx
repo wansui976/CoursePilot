@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, Cpu } from "lucide-react";
 import { ipc } from "@/lib/ipc";
+import { isLocalLlm } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 
 interface LoadedModels {
@@ -16,7 +17,8 @@ interface LoadedModels {
  * 后端会明确报「还没有填 API Key」。
  */
 async function loadModels(): Promise<LoadedModels> {
-  const profiles = await ipc.ai.getProfiles();
+  // 本机小模型答不了问题、调不了工具（后端同样把助手路由过它）：不列。
+  const profiles = (await ipc.ai.getProfiles()).filter((profile) => !isLocalLlm(profile));
   if (profiles.length === 0) return { profiles: [], defaultId: null };
   const routingRaw = await Promise.resolve()
     .then(() => ipc.settings.get("llm_task_routing"))

@@ -52,6 +52,9 @@ const { mockIpc, confirmMock } = vi.hoisted(() => ({
       detectOllama: vi.fn(),
       lectureEstimate: vi.fn(),
     },
+    localLlm: {
+      status: vi.fn(async () => ({ supported: false, totalMemory: null, recommendedTier: null, slowTokensPerSecond: 8, models: [] })),
+    },
     slides: {
       extract: vi.fn(),
     },

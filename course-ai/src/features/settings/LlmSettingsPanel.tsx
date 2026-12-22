@@ -4,7 +4,8 @@ import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight, Cpu, Plus } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ipc } from "@/lib/ipc";
-import { presetFor } from "@/lib/llmPresets";
+import type { LocalLlmStatus } from "@/lib/ipc";
+import { isLocalLlm, presetFor } from "@/lib/llmPresets";
 import type { LlmProfile } from "@/lib/types";
 import { Group, HintButton } from "./primitives";
 import { AddModelDialog } from "./llm/AddModelDialog";
@@ -67,6 +68,8 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
   const [adding, setAdding] = useState(false);
   // 本机 Ollama 检测结果：null = 没检测到（或还没检测完）。
   const [localOllama, setLocalOllama] = useState<string[] | null>(null);
+  // 本机小模型各档的文件下了没有：列表那一行没下就挂「还没下载」。
+  const [localLlm, setLocalLlm] = useState<LocalLlmStatus | null>(null);
 
   const saved = editing ? profiles.find((profile) => profile.id === editing.id) : undefined;
   const dirty =
@@ -150,6 +153,27 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       cancelled = true;
     };
   }, []);
+
+  const hasLocalProfile = profiles.some(isLocalLlm) || Boolean(editing && isLocalLlm(editing.draft));
+  function refreshLocalLlm() {
+    void ipc.localLlm
+      .status()
+      .then(setLocalLlm)
+      .catch(() => {});
+  }
+  useEffect(() => {
+    if (!hasLocalProfile) return;
+    let cancelled = false;
+    void ipc.localLlm
+      .status()
+      .then((status) => {
+        if (!cancelled) setLocalLlm(status);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [hasLocalProfile]);
 
   /** 存一整份列表；路由全部指到 active。成功后才改界面上的列表。 */
   async function persist(list: LlmProfile[], active: string | null, keys: Record<string, string>) {
@@ -371,6 +395,10 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       addLocalOllama(localOllama);
       return;
     }
+    if (key === "local") {
+      await addLocalLlm();
+      return;
+    }
     const preset = presetFor(key);
     startEditing(
       {
@@ -396,6 +424,25 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       // 不是合法地址就用默认名，保存时由校验说话。
     }
     startEditing({ id: newProfileId(), name, kind: "openai", base_url: baseUrl, model: "" }, true, true);
+  }
+
+  /** 本机小模型：按这台电脑的内存先选好一档（内存不够推荐时也先给轻的那档，展开处会说明）。 */
+  async function addLocalLlm() {
+    const preset = presetFor("local");
+    const status = await ipc.localLlm.status().catch(() => null);
+    if (status) setLocalLlm(status);
+    const recommended = status?.models.find((model) => model.tier === status.recommendedTier);
+    startEditing(
+      {
+        id: newProfileId(),
+        name: preset.name,
+        kind: preset.kind,
+        base_url: preset.base_url,
+        model: recommended?.id ?? preset.model,
+        key_required: false,
+      },
+      true,
+    );
   }
 
   function addLocalOllama(models: string[]) {
@@ -447,6 +494,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
           const shown = open && editing ? editing.draft : row;
           const isDefault = !isNew && effectiveActive === row.id;
           const missingKey = !isNew && requiresKey(row) && hasKey[row.id] === false;
+          const local = isLocalLlm(shown) ? localLlm?.models.find((model) => model.id === shown.model) : undefined;
           const editorId = `llm-editor-${row.id}`;
           return (
             <Fragment key={row.id}>
@@ -476,7 +524,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                     {shown.name || t("llmSettings.unnamed")}
                   </span>
                   <span className="min-w-0 truncate font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
-                    {shown.model}
+                    {local?.fileName ?? shown.model}
                   </span>
                   {isUnofficialChannel(shown) && (
                     <span className="ca-row-tag ml-0 flex-none" data-tone="warn">
@@ -486,6 +534,11 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                   {missingKey && (
                     <span className="ca-row-tag ml-0 flex-none" data-tone="err">
                       {t("llmSettings.missingKey")}
+                    </span>
+                  )}
+                  {local && !local.installed && (
+                    <span className="ca-row-tag ml-0 flex-none" data-tone="warn">
+                      {t("localLlm.notDownloaded")}
                     </span>
                   )}
                   {open ? (
@@ -526,6 +579,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                       .then((has) => setHasKey((flags) => (flags[id] === has ? flags : { ...flags, [id]: has })))
                       .catch(() => {});
                   }}
+                  onLocalStatusChange={refreshLocalLlm}
                   onLoadModels={(refresh) =>
                     void fetchModels(editing.draft, editing.key, refresh).catch(() => {})
                   }

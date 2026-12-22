@@ -2017,6 +2017,34 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：本机小模型一行（选的轻档还没下载，挂「还没下载」）；展开是档位 / 模型文件 / 速度，
+    // 没有 Key、地址和「测试」。换到下好了的标准档，露出测速结果。
+    name: "settings-local-llm",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-local", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const row = page.locator("button[aria-expanded]", { hasText: "本机小模型" });
+      await row.getByText("还没下载").waitFor();
+      await shot();
+      await row.click();
+      const download = page.getByRole("button", { name: /^下载 / });
+      await download.waitFor();
+      await download.scrollIntoViewIfNeeded();
+      await shot("download");
+      await page.getByLabel("档位", { exact: true }).selectOption("local:qwen3.5-4b");
+      const test = page.getByRole("button", { name: "测速" });
+      await test.waitFor();
+      await test.scrollIntoViewIfNeeded();
+      await shot("speed");
+      await page.evaluate(() => localStorage.removeItem("__shot-local"));
+    },
+  },
+  {
     // 设置 → 大模型：一份一行的列表，点开在原地编辑（连接设置收着），「添加模型」是一格格的服务商。
     name: "settings-llm",
     devices: ALL,

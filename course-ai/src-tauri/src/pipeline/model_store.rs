@@ -11,7 +11,8 @@ use crate::error::{AppError, AppResult};
 /// 用户选的模型存放目录（绝对路径）。空或没设置 = 应用数据目录。
 pub const MODELS_DIR_SETTING: &str = "models_dir";
 /// 存放目录下真正装模型的子目录。换目录时只搬这几个，应用数据目录里的别的东西不动。
-const MODEL_SUBDIRS: [&str; 3] = ["whisper", "asr", "ocr"];
+/// `embed` 是本地嵌入模型（语义检索），`llm` 是本机小模型。
+const MODEL_SUBDIRS: [&str; 5] = ["whisper", "asr", "ocr", "embed", crate::llm::local::SUBDIR];
 
 /// 应用数据目录，启动时记下。课件 OCR 这类只拿得到数据库、拿不到 AppHandle 的地方
 /// 靠它找到模型存放目录。

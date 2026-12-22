@@ -6,7 +6,7 @@ import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Check } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
-import { ipc, type LectureEstimate, type WhisperModel } from "@/lib/ipc";
+import { ipc, type LectureEstimate, type LocalLlmModel, type WhisperModel } from "@/lib/ipc";
 import { humanizeError } from "@/lib/errors";
 import { formatCost, formatTokens } from "@/lib/aiUsageFormat";
 import { formatFileSize } from "@/lib/fileSize";
@@ -38,9 +38,11 @@ const ROUTING_TASKS = [
 ] as const;
 
 type Candidate = {
-  key: "deepseek" | "qwen" | "ollama";
+  key: "deepseek" | "qwen" | "local" | "ollama";
   model: string;
-  /** 去哪里拿 Key；Ollama 不需要。 */
+  /** 列表上第二行写什么（默认写模型名）。 */
+  detail?: string;
+  /** 去哪里拿 Key；Ollama、本机小模型不需要。 */
   keyUrl?: string;
 };
 
@@ -61,7 +63,7 @@ function profileFor(candidate: Candidate): LlmProfile {
     kind: preset.kind,
     base_url: preset.base_url,
     model: candidate.model,
-    key_required: candidate.key === "ollama" ? false : undefined,
+    key_required: candidate.key === "ollama" || candidate.key === "local" ? false : undefined,
   };
 }
 
@@ -277,6 +279,9 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
   const { t } = useTranslation();
   const keyId = useId();
   const [ollamaModels, setOllamaModels] = useState<string[] | null>(null);
+  // 这台电脑跑得动的那档本机小模型（按内存推荐）；手机、内存太小时没有这一项。
+  const [localModel, setLocalModel] = useState<LocalLlmModel | null>(null);
+  const [localProgress, setLocalProgress] = useState<number | null>(null);
   const [estimate, setEstimate] = useState<LectureEstimate | null>(null);
   const [selected, setSelected] = useState<Candidate["key"]>("deepseek");
   const [apiKey, setApiKey] = useState("");
@@ -291,8 +296,25 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
       .detectOllama()
       .then((models) => alive && setOllamaModels(models && models.length > 0 ? models : null))
       .catch(() => undefined);
+    ipc.localLlm
+      .status()
+      .then((status) => {
+        if (!alive || !status.supported) return;
+        setLocalModel(status.models.find((model) => model.tier === status.recommendedTier) ?? null);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unlisten = listen<{ received: number; total: number; done: boolean }>("local-llm:download", (event) => {
+      const { received, total, done } = event.payload;
+      setLocalProgress(done ? null : total > 0 ? received / total : 0);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
     };
   }, []);
 
@@ -301,9 +323,16 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
       { key: "deepseek", model: presetFor("deepseek").model, keyUrl: KEY_URLS.deepseek },
       { key: "qwen", model: presetFor("qwen").model, keyUrl: KEY_URLS.qwen },
     ];
+    if (localModel) {
+      list.push({
+        key: "local",
+        model: localModel.id,
+        detail: `${localModel.name} · ${formatFileSize(localModel.size)}`,
+      });
+    }
     if (ollamaModels) list.push({ key: "ollama", model: ollamaModels[0] });
     return list;
-  }, [ollamaModels]);
+  }, [ollamaModels, localModel]);
 
   useEffect(() => {
     let alive = true;
@@ -322,7 +351,8 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
   }, [candidates]);
 
   const candidate = candidates.find((one) => one.key === selected) ?? candidates[0];
-  const needsKey = candidate.key !== "ollama";
+  const local = candidate.key === "local";
+  const needsKey = candidate.key !== "ollama" && !local;
 
   async function save() {
     setError(null);
@@ -330,25 +360,37 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
     try {
       const profile = profileFor(candidate);
       const key = apiKey.trim();
-      // 先拿 Key 拉一次模型列表：Key 不对、地址不通在这里就报，不等到第一节课处理失败。
-      await ipc.ai.listModels(profile, needsKey ? key : null, true);
-      const routing = Object.fromEntries(ROUTING_TASKS.map((task) => [task, profile.id]));
+      if (local) {
+        // 本机小模型：先把模型文件下好（断了能接着下），下好了才存。
+        if (!localModel?.installed) await ipc.localLlm.download(candidate.model);
+      } else {
+        // 先拿 Key 拉一次模型列表：Key 不对、地址不通在这里就报，不等到第一节课处理失败。
+        await ipc.ai.listModels(profile, needsKey ? key : null, true);
+      }
+      // 模型要下好几分钟，向导可以先关掉：这期间在设置里配好的模型不能被盖掉，
+      // 已经有配置就接在后面，默认模型也不动。
+      const existing = await ipc.ai.getProfiles();
+      const routing =
+        existing.length > 0
+          ? ((await ipc.settings.get("llm_task_routing")) ?? "{}")
+          : JSON.stringify(Object.fromEntries(ROUTING_TASKS.map((task) => [task, profile.id])));
       await ipc.ai.saveProfiles(
-        JSON.stringify([profile]),
-        JSON.stringify(routing),
+        JSON.stringify([...existing, profile]),
+        routing,
         needsKey ? { [profile.id]: key } : {},
       );
-      setSavedModel(profile.model);
+      setSavedModel(local ? (localModel?.name ?? profile.model) : profile.model);
       setApiKey("");
     } catch (cause) {
       setError(cause);
     } finally {
       setSaving(false);
+      setLocalProgress(null);
     }
   }
 
   function costLabel(index: number, key: Candidate["key"]) {
-    if (key === "ollama") return t("setupWizard.llm.free");
+    if (key === "ollama" || key === "local") return t("setupWizard.llm.free");
     const usd = estimate?.costPerHourUsd[index];
     if (usd == null) return estimate ? t("setupWizard.llm.noPrice") : "";
     return t("setupWizard.llm.perHour", { cost: formatCost(usd, language) });
@@ -359,7 +401,9 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
       <section aria-label={t("setupWizard.llm.title")}>
         <StepHeading index={2} title={t("setupWizard.llm.title")} done />
         <p className="text-sm text-[var(--text-normal)]">
-          {t("setupWizard.llm.saved", { model: savedModel })}
+          {local
+            ? t("setupWizard.llm.savedLocal", { model: savedModel })
+            : t("setupWizard.llm.saved", { model: savedModel })}
         </p>
       </section>
     );
@@ -379,12 +423,14 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
               type="button"
               role="radio"
               aria-checked={active}
+              // 正在下载 / 检查的是选中的这一项，存完之前不给换。
+              disabled={saving}
               onClick={() => {
                 setSelected(one.key);
                 setError(null);
               }}
               className={cn(
-                "ca-touch-44 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                "ca-touch-44 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-60",
                 // 选中用中性底：绿色只留给「检查并保存」。
                 active
                   ? "border-[var(--border-strong)] bg-[var(--surface-card-active)]"
@@ -401,7 +447,7 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
                   )}
                 </span>
                 <span className="block truncate font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
-                  {one.model}
+                  {one.detail ?? one.model}
                 </span>
               </span>
               <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-normal)]">
@@ -423,6 +469,13 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
       )}
 
       <div className="mt-4 space-y-2">
+        {local && localModel && (
+          <p className="text-sm text-[var(--text-muted)]">
+            {t("setupWizard.llm.localNote", {
+              tasks: localModel.tasks.map((task) => t(`localLlm.tasks.${task}`)).join(t("localLlm.listSeparator")),
+            })}
+          </p>
+        )}
         {needsKey && (
           <>
             <div className="flex items-baseline justify-between gap-2">
@@ -465,7 +518,15 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
             disabled={saving || (needsKey && apiKey.trim() === "")}
             onClick={() => void save()}
           >
-            {saving ? t("setupWizard.llm.checking") : t("setupWizard.llm.save")}
+            {local
+              ? saving
+                ? t("setupWizard.llm.localDownloading", { percent: Math.floor((localProgress ?? 0) * 100) })
+                : localModel?.installed
+                  ? t("setupWizard.llm.localUse")
+                  : t("setupWizard.llm.localDownload", { size: formatFileSize(localModel?.size ?? 0) })
+              : saving
+                ? t("setupWizard.llm.checking")
+                : t("setupWizard.llm.save")}
           </Button>
           <Button size="sm" variant="link" onClick={onOpenSettings}>
             {t("setupWizard.llm.other")}

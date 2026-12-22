@@ -181,6 +181,8 @@ export function errorFixFor(error: unknown): ErrorFix | null {
   }
   // Hugging Face 登录过期：回到那份配置重新登录。
   if (s.includes("hugging face") && s.includes("重新登录")) return "llm";
+  // 本机小模型还没下载、起不来、做不了这一步（后端 `llm/local.rs`，都写着「设置 → 大模型」）。
+  if (s.includes("本机小模型") && s.includes("大模型")) return "llm";
   // 余额不足 / 配额 / 限流不是「去设置里填 Key」能解决的，别把人引到设置页。
   if (
     hasStatus(s, 402) ||

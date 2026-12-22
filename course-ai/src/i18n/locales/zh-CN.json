@@ -3563,6 +3563,38 @@
     "timeout": "等太久了，浏览器里一直没有完成登录，再登录一次",
     "failed": "登录没成功：{{error}}"
   },
+  "localLlm": {
+    "unsupported": "本机小模型只能在电脑上用。",
+    "tier": "档位",
+    "tierLight": "轻 · {{name}}",
+    "tierStandard": "标准 · {{name}}",
+    "recommended": "（推荐）",
+    "tierHint": "在这台电脑上跑，不联网、不花钱。轻：摘要、脑图；标准：再加章节。笔记、练习题、问答和助手要在线模型，没配就跳过这几步。",
+    "tierHintMemory": "这台电脑 {{memory}} GB 内存，推荐 {{name}}。",
+    "tierHintTooSmall": "这台电脑 {{memory}} GB 内存，跑起来会很慢。",
+    "file": "模型文件",
+    "fileHint": "下载断了能接着下。和本地识别模型放在同一个文件夹。",
+    "download": "下载 {{size}}",
+    "downloading": "下载中 {{percent}}%",
+    "delete": "删除文件",
+    "deleteTitle": "删除模型文件",
+    "deleteConfirm": "删掉 {{name}} 的模型文件？要用时得重新下载。",
+    "speed": "速度",
+    "speedHint": "在这台电脑上写一小段，量每秒写多少 token。一讲的摘要大约写 600 个。",
+    "speedValue": "{{speed}} token/秒 · {{device}}",
+    "speedDetail": "读讲稿 {{read}} token/秒，载入 {{load}} 秒",
+    "test": "测速",
+    "testing": "测速中…",
+    "slowLight": "偏慢，一讲要几分钟；可以配一个在线模型",
+    "slowStandard": "偏慢，一讲要几分钟；可以换轻的一档，或配一个在线模型",
+    "notDownloaded": "还没下载",
+    "tasks": {
+      "chapters": "章节",
+      "summary": "摘要",
+      "mindmap": "脑图"
+    },
+    "listSeparator": "、"
+  },
   "huggingface": {
     "account": "账号",
     "login": "使用 Hugging Face 登录",
@@ -3901,7 +3933,12 @@
       "save": "检查并保存",
       "checking": "正在检查…",
       "other": "用别的服务商…",
-      "saved": "已保存，所有 AI 任务都用 {{model}}。"
+      "saved": "已保存，所有 AI 任务都用 {{model}}。",
+      "localNote": "在这台电脑上跑，只写{{tasks}}；笔记、练习题、问答要在线模型，以后再配也行。",
+      "localDownload": "下载并使用（{{size}}）",
+      "localDownloading": "下载中 {{percent}}%",
+      "localUse": "使用",
+      "savedLocal": "已保存：{{model}} 先在这台电脑上写，别的步骤等配了在线模型再做。"
     }
   },
   "miniPlayer": {

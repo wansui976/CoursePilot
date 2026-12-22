@@ -1431,6 +1431,7 @@ export function installMockIpc({ theme, safeArea }) {
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
     // __shot-qoder：再配 Qoder（还没登录）和 Trae（从本机客户端导入过）两份非官方积分通道。
     // __shot-hf：再配 Hugging Face（登录了 PRO 账号）和 OpenRouter（还没 Key，可以在浏览器里授权拿）。
+    // __shot-local：再配一份本机小模型（选的轻档还没下载；标准档下好了、测过速）。
     cmd_get_llm_profiles: () =>
       localStorage.getItem("__shot-setup") === "1"
         ? []
@@ -1447,6 +1448,9 @@ export function installMockIpc({ theme, safeArea }) {
                   { id: "p3", name: "Qoder 积分（非官方）", kind: "openai", base_url: "https://qoder.com.cn", model: "auto", key_required: false },
                   { id: "p4", name: "Trae 积分（非官方）", kind: "openai", base_url: "https://www.trae.cn", model: "glm-5.2", key_required: false },
                 ]
+              : []),
+            ...(localStorage.getItem("__shot-local") === "1"
+              ? [{ id: "p8", name: "本机小模型", kind: "openai", base_url: "http://127.0.0.1/coursepilot-local", model: "local:qwen3.5-2b", key_required: false }]
               : []),
             ...(localStorage.getItem("__shot-hf") === "1"
               ? [
@@ -1502,6 +1506,42 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
+    // 本机小模型：16 GB 内存的电脑，推荐标准档；标准档下好了、测过速，轻档还没下载。
+    cmd_local_llm_status: () => ({
+      supported: true,
+      totalMemory: 16 * 1024 ** 3,
+      recommendedTier: "standard",
+      slowTokensPerSecond: 8,
+      models: [
+        {
+          id: "local:qwen3.5-2b",
+          tier: "light",
+          name: "Qwen3.5 2B",
+          fileName: "Qwen3.5-2B-Q4_K_M.gguf",
+          size: 1_280_835_840,
+          installed: false,
+          sizeOnDisk: 0,
+          recommendedRamGb: 8,
+          tasks: ["summary", "mindmap"],
+          speed: null,
+        },
+        {
+          id: "local:qwen3.5-4b",
+          tier: "standard",
+          name: "Qwen3.5 4B",
+          fileName: "Qwen3.5-4B-Q4_K_M.gguf",
+          size: 2_740_937_888,
+          installed: localStorage.getItem("__shot-local") === "1",
+          sizeOnDisk: 2_740_937_888,
+          recommendedRamGb: 16,
+          tasks: ["chapters", "summary", "mindmap"],
+          speed: { modelId: "local:qwen3.5-4b", tokensPerSecond: 21.4, promptTokensPerSecond: 512, loadMs: 2300, device: "GPU：Apple M2", measuredAt: now - DAY },
+        },
+      ],
+    }),
+    cmd_local_llm_download: () => null,
+    cmd_local_llm_delete: () => null,
+    cmd_local_llm_speed_test: () => ({ modelId: "local:qwen3.5-4b", tokensPerSecond: 21.4, promptTokensPerSecond: 512, loadMs: 0, device: "GPU：Apple M2", measuredAt: now }),
     cmd_setup_lecture_estimate: ({ models }) => ({
       tokens: { promptTokens: 90_000, cachedTokens: 0, completionTokens: 28_000, fromHistory: false, videos: 0 },
       costPerHourUsd: models.map((m) => (m.model.startsWith("deepseek") ? 0.0606 : 0.11)),
