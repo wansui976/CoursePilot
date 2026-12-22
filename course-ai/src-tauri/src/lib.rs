@@ -625,6 +625,8 @@ pub fn run() {
             crate::commands::feynman::cmd_transcribe_clip,
             crate::commands::feynman::cmd_feynman_evaluate,
             crate::commands::feynman::cmd_teach_turn,
+            crate::commands::teach_exam::cmd_teach_exam_ready,
+            crate::commands::teach_exam::cmd_teach_exam,
             crate::commands::feynman::cmd_feynman_attempts,
             crate::commands::feynman::cmd_feynman_mastered,
             crate::commands::feynman::cmd_feynman_mastery_summary,

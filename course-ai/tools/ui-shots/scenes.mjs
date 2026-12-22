@@ -2925,6 +2925,11 @@ export const scenes = [
       await dialog.getByRole("button", { name: "讲完了" }).click();
       await page.getByText(/讲到 2 \/ 3 个要点/).waitFor({ timeout: 4000 });
       await shot("result");
+      // 同学去考试：一道答对，一道没听过空着。
+      await dialog.getByRole("button", { name: "让同学做 2 道题" }).click();
+      await dialog.getByText("做了 2 道，答对 1 道").waitFor({ timeout: 4000 });
+      await dialog.getByRole("button", { name: "再讲一遍" }).scrollIntoViewIfNeeded();
+      await shot("exam");
     },
   },
   {

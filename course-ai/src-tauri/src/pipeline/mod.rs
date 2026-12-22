@@ -22,6 +22,7 @@ pub mod document_images;
 pub mod download;
 pub mod explain;
 pub mod feynman;
+pub mod feynman_exam;
 pub mod feynman_teach;
 pub mod glossary;
 pub mod handout;

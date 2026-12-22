@@ -61,6 +61,7 @@ pub mod storage;
 pub mod study_marks;
 pub mod subscriptions;
 pub mod sync;
+pub mod teach_exam;
 pub mod tools;
 pub mod trae;
 pub mod transcode;
