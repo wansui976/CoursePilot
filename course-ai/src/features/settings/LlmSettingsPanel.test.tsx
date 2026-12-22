@@ -48,7 +48,13 @@ const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: confirmMock }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
+const { listeners } = vi.hoisted(() => ({ listeners: new Map<string, (event: { payload: unknown }) => void>() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    listeners.set(name, handler);
+    return () => undefined;
+  }),
+}));
 
 const profile = {
   id: "p1",
@@ -489,6 +495,33 @@ describe("LlmSettingsPanel", () => {
     expect(await screen.findByText("5.2 token/秒 · CPU")).toBeInTheDocument();
     expect(mockIpc.localLlm.speedTest).toHaveBeenCalledWith("local:qwen3.5-4b");
     expect(screen.getByText(/偏慢，一讲要几分钟；可以换轻的一档/)).toBeInTheDocument();
+  });
+
+  it("notices a download that was started before the settings were reopened has finished", async () => {
+    const local = {
+      id: "l1",
+      name: "本机小模型",
+      kind: "openai" as const,
+      base_url: "http://127.0.0.1/coursepilot-local",
+      model: "local:qwen3.5-4b",
+      key_required: false,
+    };
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, local]);
+    render(<LlmSettingsPanel />);
+    await expand("本机小模型");
+    await screen.findByRole("button", { name: "下载 2.6 GB" });
+    const send = (payload: object) =>
+      act(async () => listeners.get("local-llm:download")?.({ payload: { id: local.model, error: null, ...payload } }));
+    await send({ received: 50, total: 100, done: false });
+    expect(screen.getByRole("button", { name: "下载中 50%" })).toBeDisabled();
+
+    mockIpc.localLlm.status.mockResolvedValue(
+      localStatus([lightModel, { ...standardModel, installed: true, sizeOnDisk: standardModel.size }]),
+    );
+    await send({ received: 100, total: 100, done: true });
+    expect(await screen.findByRole("button", { name: "测速" })).toBeInTheDocument();
+    await waitFor(async () => expect(await findRow("本机小模型")).not.toHaveTextContent("还没下载"));
+    expect(mockIpc.localLlm.download).not.toHaveBeenCalled();
   });
 
   it("exposes a discard action that drops the draft", async () => {

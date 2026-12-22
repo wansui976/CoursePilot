@@ -865,9 +865,8 @@ pub fn run() {
         .expect("error while running tauri application")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
-                // 按需起的 llama-server（本机小模型、本地嵌入）跟着应用一起退出。
-                crate::llm::local::kill_now();
-                crate::pipeline::semantic::kill_local_server_now();
+                // 按需起的 llama-server（本机小模型、本地嵌入、Qwen3-ASR）跟着应用一起退出。
+                crate::sidecar::kill_all_servers();
             }
         });
 }

@@ -217,16 +217,15 @@ fn validate_profiles(profiles: &[LlmProfile]) -> AppResult<()> {
                 profile.name
             )));
         }
-        if crate::llm::local::is_local_profile(profile) {
-            if !crate::llm::local::SUPPORTED {
-                return Err(AppError::Config("本机小模型只能在电脑上用".into()));
-            }
-            if crate::llm::local::find(&profile.model).is_none() {
-                return Err(AppError::Config(format!(
-                    "配置「{}」要从本机小模型里选一档",
-                    profile.name
-                )));
-            }
+        // 手机上不拦：从电脑的备份恢复过来会带着这一份，拦了就连别的配置也存不了
+        // （手机上它什么活儿都不接，见 `local::supports`）。
+        if crate::llm::local::is_local_profile(profile)
+            && crate::llm::local::find(&profile.model).is_none()
+        {
+            return Err(AppError::Config(format!(
+                "配置「{}」要从本机小模型里选一档",
+                profile.name
+            )));
         }
         if let Some(max) = profile.max_output_tokens {
             if max == 0 || max > 1_000_000 {

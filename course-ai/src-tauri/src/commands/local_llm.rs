@@ -21,9 +21,12 @@ pub const DOWNLOAD_EVENT: &str = "local-llm:download";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LocalLlmModel {
+    /// 存进配置 `model` 的 id，如 `local:qwen3.5-2b`。
     pub id: String,
     /// light / standard
+    #[cfg_attr(test, ts(type = "\"light\" | \"standard\""))]
     pub tier: String,
     pub name: String,
     pub file_name: String,
@@ -41,12 +44,14 @@ pub struct LocalLlmModel {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LocalLlmStatus {
     /// 这台设备能不能跑（手机不能）。
     pub supported: bool,
     /// 物理内存（字节）；拿不到就没有。
     pub total_memory: Option<u64>,
     /// 按内存推荐哪一档；内存太少时没有（界面写一句会很卡）。
+    #[cfg_attr(test, ts(type = "\"light\" | \"standard\" | null"))]
     pub recommended_tier: Option<String>,
     /// 测速低于这个（token/秒）就建议换轻一档或在线模型。
     pub slow_tokens_per_second: f64,
@@ -131,6 +136,10 @@ pub async fn cmd_local_llm_download(
         return Err(AppError::Config("本机小模型只能在电脑上用".into()));
     }
     let model = model(&id)?;
+    // 一次只下一个：向导里在下、又到设置里点一次，两边会往同一个 `.part` 里写。
+    // 排到时再看装好了没有，前一个刚下完的就不用再下。
+    static DOWNLOADING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _downloading = DOWNLOADING.lock().await;
     let root = model_store::models_root(&state.db, &app_data(&app)?).await?;
     let missing = if local::is_installed(&root, model) {
         Vec::new()
@@ -182,8 +191,8 @@ pub async fn cmd_local_llm_delete(
             "有模型在下载或视频在处理，等它们结束后再删".into(),
         ));
     }
-    // Windows 上进程开着文件就删不掉：先停（会等手上的请求做完）。
-    local::stop().await;
+    // Windows 上进程开着文件就删不掉：先停（会等手上的请求做完），删完才让别的请求再起。
+    let _stopped = local::exclusive().await;
     let root = model_store::models_root(&state.db, &app_data(&app)?).await?;
     let path = local::model_path(&root, model);
     let mut part = path.as_os_str().to_os_string();

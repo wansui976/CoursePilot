@@ -14,7 +14,6 @@
 //! [`exclusive`] 把小模型停掉、等它手上的请求做完；识别期间要用小模型的步骤排队等着。
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -123,7 +122,11 @@ pub fn is_local_base_url(base_url: &str) -> bool {
 /// 本机小模型接哪些活儿：摘要、脑图、长讲稿的分块提要两档都接；章节要照抄讲稿里的时间，
 /// 2B 常把几章写在同一时刻，只给标准档。笔记要逐条带出处、出题和纠错要稳定的结构化输出、
 /// 问答和助手要推理和调工具，这么小的模型做出来不可靠，宁可不做也不给半对的东西。
+/// 手机上跑不动，什么都不接（从电脑的备份恢复过来会带着这份配置）。
 pub fn supports(model_id: &str, task: AiTask) -> bool {
+    if !SUPPORTED {
+        return false;
+    }
     match task {
         AiTask::Summary | AiTask::Mindmap | AiTask::Digest => true,
         AiTask::Chapters => model_id.trim() == STANDARD.id,
@@ -169,7 +172,7 @@ pub fn init(db: Db) {
 
 struct Server {
     model_id: &'static str,
-    child: tokio::process::Child,
+    child: crate::sidecar::ServerProcess,
     base: String,
     /// 跑在哪块显卡上；None = CPU。
     device: Option<String>,
@@ -177,12 +180,11 @@ struct Server {
 }
 
 static SERVER: tokio::sync::Mutex<Option<Server>> = tokio::sync::Mutex::const_new(None);
-/// 正在进行的请求数：闲置回收不碰有请求在跑的服务。
-static BUSY: AtomicUsize = AtomicUsize::new(0);
 static LAST_USED: Mutex<Option<Instant>> = Mutex::new(None);
 static REAPER: OnceLock<()> = OnceLock::new();
-/// 小模型和 Qwen3-ASR 轮流用：请求拿读锁，识别拿写锁。
-static TURN: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+/// 一次只跑一个请求（服务本来就只开一个槽位）：换档位要换进程，不能把别人正在跑的那个杀掉。
+/// Qwen3-ASR 识别、删模型、搬模型时也拿着它，见 [`exclusive`]。
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -200,21 +202,20 @@ fn touch() {
     *LAST_USED.lock().unwrap() = Some(Instant::now());
 }
 
-/// 一次请求在跑。丢弃时记下用完的时间。
-struct BusyGuard;
+/// 轮到自己跑一次请求。丢弃时记下用完的时间，闲置从这时算起。
+struct Turn {
+    _guard: tokio::sync::MutexGuard<'static, ()>,
+}
 
-impl BusyGuard {
-    fn new() -> Self {
-        BUSY.fetch_add(1, Ordering::SeqCst);
-        touch();
-        BusyGuard
+async fn turn() -> Turn {
+    Turn {
+        _guard: TURN.lock().await,
     }
 }
 
-impl Drop for BusyGuard {
+impl Drop for Turn {
     fn drop(&mut self) {
         touch();
-        BUSY.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -223,9 +224,10 @@ fn ensure_reaper() {
         tokio::spawn(async {
             loop {
                 tokio::time::sleep(Duration::from_secs(20)).await;
-                if BUSY.load(Ordering::SeqCst) > 0 {
+                // 有请求在跑（或正拿着它识别、搬模型）就不动。
+                let Ok(_turn) = TURN.try_lock() else {
                     continue;
-                }
+                };
                 let idle = LAST_USED
                     .lock()
                     .unwrap()
@@ -233,12 +235,9 @@ fn ensure_reaper() {
                 if !idle {
                     continue;
                 }
-                let mut guard = SERVER.lock().await;
-                if BUSY.load(Ordering::SeqCst) == 0 {
-                    if let Some(mut server) = guard.take() {
-                        tracing::info!("本机小模型闲置，退出");
-                        let _ = server.child.kill().await;
-                    }
+                if let Some(server) = SERVER.lock().await.take() {
+                    tracing::info!("本机小模型闲置，退出");
+                    server.child.kill().await;
                 }
             }
         });
@@ -286,8 +285,10 @@ async fn spawn(model: &'static LocalLlm, path: &Path, use_gpu: bool) -> AppResul
         .kill_on_drop(true)
         .spawn()
         .map_err(|error| AppError::Pipeline(format!("启动本机小模型失败：{error}")))?;
+    let stderr = child.stderr.take();
+    let child = crate::sidecar::ServerProcess::new(child);
     let log = Arc::new(Mutex::new(Vec::new()));
-    if let Some(stderr) = child.stderr.take() {
+    if let Some(stderr) = stderr {
         let log = log.clone();
         tokio::spawn(async move {
             use tokio::io::AsyncBufReadExt;
@@ -313,9 +314,8 @@ async fn spawn(model: &'static LocalLlm, path: &Path, use_gpu: bool) -> AppResul
                 break;
             }
         }
-        let exited = matches!(child.try_wait(), Ok(Some(_)));
-        if exited || Instant::now() >= deadline {
-            let _ = child.kill().await;
+        if !child.is_running() || Instant::now() >= deadline {
+            child.kill().await;
             let tail = {
                 let log = log.lock().unwrap();
                 log[log.len().saturating_sub(6)..].join(" | ")
@@ -370,12 +370,12 @@ async fn ensure_server(model: &'static LocalLlm) -> AppResult<String> {
     ensure_reaper();
     let path = installed_path(model).await?;
     let mut guard = SERVER.lock().await;
-    let alive = guard.as_mut().is_some_and(|server| {
-        server.model_id == model.id && matches!(server.child.try_wait(), Ok(None))
-    });
+    let alive = guard
+        .as_ref()
+        .is_some_and(|server| server.model_id == model.id && server.child.is_running());
     if !alive {
-        if let Some(mut old) = guard.take() {
-            let _ = old.child.kill().await;
+        if let Some(old) = guard.take() {
+            old.child.kill().await;
         }
         *guard = Some(start(model, &path).await?);
     }
@@ -386,42 +386,22 @@ async fn ensure_server(model: &'static LocalLlm) -> AppResult<String> {
 /// 请求失败时看服务是不是退出了：退出了就交回它最后几行日志（好写进日志里查原因），
 /// 还活着是 None（是请求本身的错，不重试）。
 async fn server_died() -> Option<String> {
-    let mut guard = SERVER.lock().await;
-    let server = guard.as_mut()?;
-    if matches!(server.child.try_wait(), Ok(None)) {
+    let guard = SERVER.lock().await;
+    let server = guard.as_ref()?;
+    if server.child.is_running() {
         return None;
     }
     let log = server.log.lock().unwrap();
     Some(log[log.len().saturating_sub(6)..].join(" | "))
 }
 
-/// 停掉小模型（删模型、换存放目录、退出前）。等手上的请求做完。
-pub async fn stop() {
-    let _turn = TURN.write().await;
-    stop_now().await;
-}
-
-/// 应用退出时同步地杀掉进程：静态变量不会被丢弃，`kill_on_drop` 管不到，
-/// 不杀的话 llama-server 会在应用关掉以后接着占着几 GB 内存。
-pub fn kill_now() {
-    if let Ok(mut guard) = SERVER.try_lock() {
-        if let Some(server) = guard.as_mut() {
-            let _ = server.child.start_kill();
-        }
+/// Qwen3-ASR 识别、删模型、换存放目录期间拿着它：先等小模型手上的请求做完、把它停掉
+/// （腾出内存、放开文件）；期间要用小模型的步骤排队，放开以后再接着来。
+pub async fn exclusive() -> tokio::sync::MutexGuard<'static, ()> {
+    let turn = TURN.lock().await;
+    if let Some(server) = SERVER.lock().await.take() {
+        server.child.kill().await;
     }
-}
-
-async fn stop_now() {
-    if let Some(mut server) = SERVER.lock().await.take() {
-        let _ = server.child.kill().await;
-    }
-}
-
-/// Qwen3-ASR 识别期间拿着它：先等小模型手上的请求做完、把它停掉腾出内存；
-/// 识别期间要用小模型的步骤排队，识别完再接着来。
-pub async fn exclusive() -> tokio::sync::RwLockWriteGuard<'static, ()> {
-    let turn = TURN.write().await;
-    stop_now().await;
     turn
 }
 
@@ -435,9 +415,11 @@ pub async fn exclusive() -> tokio::sync::RwLockWriteGuard<'static, ()> {
 #[derive(Debug, Clone, PartialEq)]
 enum Shape {
     Plain,
-    /// 视频的章节：模型写 `start: "mm:ss"`，程序算出 start_ms / end_ms。`last_ms` 是讲稿最后一行的时间。
+    /// 视频的章节：模型写 `start: "mm:ss"`，程序算出 start_ms / end_ms。`last_ms` 是讲稿里最晚的时间，
+    /// `starts` 是讲稿里出现过的时间：只许从里面挑，不然它会把 40:05 抄成 04:05。
     VideoChapters {
         last_ms: i64,
+        starts: Vec<String>,
     },
     /// 教材的章节（start_page 是整数页码，照抄就行）：只限定成 JSON 数组。
     DocumentChapters,
@@ -472,12 +454,10 @@ fn adapt(req: &ChatRequest) -> (ChatRequest, Shape) {
     let shape = match req.label {
         "chapters" if asks_ms => {
             hint(&mut req, VIDEO_CHAPTERS_HINT);
+            let context = req.cacheable_context.as_deref().unwrap_or_default();
             Shape::VideoChapters {
-                last_ms: req
-                    .cacheable_context
-                    .as_deref()
-                    .and_then(last_line_ms)
-                    .unwrap_or(0),
+                last_ms: last_clock_ms(context).unwrap_or(0),
+                starts: clocks(context).map(str::to_string).collect(),
             }
         }
         "chapters" => Shape::DocumentChapters,
@@ -494,6 +474,24 @@ fn adapt(req: &ChatRequest) -> (ChatRequest, Shape) {
     (req, shape)
 }
 
+/// 章节的 `start`：讲稿行首的时间。超过 100 分钟的课写成 `105:20`（分钟不进位成小时）。
+const CLOCK_PATTERN: &str = "^([0-9]{1,3}:[0-9]{2}|[0-9]{1,2}:[0-9]{2}:[0-9]{2})$";
+
+/// 讲稿里的时间多到这个数就不逐个列了（语法太大），退回只管格式。讲稿按 45 秒合并一行，
+/// 预算两万字，实际到不了；列 400 个实测不拖慢。
+const MAX_LISTED_STARTS: usize = 400;
+
+/// `start` 只能是讲稿里真有的时间；一个都没有或太多时只限定格式。
+fn start_schema(starts: &[String]) -> Value {
+    let mut seen = std::collections::HashSet::new();
+    let listed: Vec<&String> = starts.iter().filter(|start| seen.insert(*start)).collect();
+    if listed.is_empty() || listed.len() > MAX_LISTED_STARTS {
+        json!({ "type": "string", "pattern": CLOCK_PATTERN })
+    } else {
+        json!({ "type": "string", "enum": listed })
+    }
+}
+
 /// 本机小模型的请求体：在通用的 OpenAI 请求体上关掉思考、按 Qwen 推荐的非思考参数采样，
 /// 章节这种只收 JSON 的再用语法把输出限定住。
 fn request_body(shape: &Shape, base: Value) -> Value {
@@ -505,7 +503,7 @@ fn request_body(shape: &Shape, base: Value) -> Value {
     body["min_p"] = json!(0.0);
     let schema = match shape {
         // 小模型时不时在 JSON 前后加一句话、漏个括号、把时间写错格式：用语法把它限定住。
-        Shape::VideoChapters { .. } => Some(json!({
+        Shape::VideoChapters { starts, .. } => Some(json!({
             "type": "array",
             "minItems": 1,
             "maxItems": 12,
@@ -514,7 +512,7 @@ fn request_body(shape: &Shape, base: Value) -> Value {
                 "properties": {
                     "title": { "type": "string" },
                     "summary": { "type": "string" },
-                    "start": { "type": "string", "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$" },
+                    "start": start_schema(starts),
                 },
                 "required": ["title", "summary", "start"],
                 "additionalProperties": false,
@@ -544,14 +542,17 @@ fn request_body(shape: &Shape, base: Value) -> Value {
 /// 把模型的回答整理回通用格式。整理不了（不是想要的 JSON）就原样交回，让调用方照常报错、重问。
 fn finish(shape: &Shape, content: String) -> String {
     match shape {
-        Shape::VideoChapters { last_ms } => video_chapters(&content, *last_ms).unwrap_or(content),
+        Shape::VideoChapters { last_ms, .. } => {
+            video_chapters(&content, *last_ms).unwrap_or(content)
+        }
         Shape::Markdown => tidy_timestamps(&content),
         Shape::DocumentChapters | Shape::Plain => content,
     }
 }
 
 /// `[{title, summary, start: "mm:ss"}]` → `[{title, summary, start_ms, end_ms}]`：每章结束在下一章开头，
-/// 最后一章结束在讲稿最后一行之后一分钟（存的时候按视频时长截）。
+/// 最后一章结束在讲稿最后一个时间之后一分钟（存的时候按视频时长截）。
+/// 起点相同的几章只留先写的那章（空区间会让整份章节作废）；全挤在同一时刻就当没分好，让调用方重问。
 fn video_chapters(content: &str, last_ms: i64) -> Option<String> {
     let items: Vec<Value> = serde_json::from_str(content.trim()).ok()?;
     let mut chapters: Vec<(i64, String, String)> = items
@@ -571,7 +572,12 @@ fn video_chapters(content: &str, last_ms: i64) -> Option<String> {
     if chapters.is_empty() || chapters.len() != items.len() {
         return None;
     }
+    let written = chapters.len();
     chapters.sort_by_key(|(start, _, _)| *start);
+    chapters.dedup_by_key(|(start, _, _)| *start);
+    if written > 1 && chapters.len() == 1 {
+        return None;
+    }
     let starts: Vec<i64> = chapters.iter().map(|(start, _, _)| *start).collect();
     let out: Vec<Value> = chapters
         .into_iter()
@@ -587,7 +593,7 @@ fn video_chapters(content: &str, last_ms: i64) -> Option<String> {
     serde_json::to_string(&out).ok()
 }
 
-/// `mm:ss` / `hh:mm:ss`（可以带方括号）→ 毫秒。
+/// `mm:ss`（分钟可以到三位）/ `hh:mm:ss`（可以带方括号）→ 毫秒。
 fn parse_clock(text: &str) -> Option<i64> {
     let text = text
         .trim()
@@ -600,7 +606,8 @@ fn parse_clock(text: &str) -> Option<i64> {
     }
     let mut total: i64 = 0;
     for (index, part) in parts.iter().enumerate() {
-        if part.is_empty() || part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
+        let most = if index == 0 && parts.len() == 2 { 3 } else { 2 };
+        if part.is_empty() || part.len() > most || !part.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
         let value: i64 = part.parse().ok()?;
@@ -612,13 +619,19 @@ fn parse_clock(text: &str) -> Option<i64> {
     Some(total * 1000)
 }
 
-/// 讲稿最后一行行首的时间。
-fn last_line_ms(context: &str) -> Option<i64> {
-    context.lines().rev().find_map(|line| {
-        let rest = line.trim_start().strip_prefix('[')?;
-        let end = rest.find(']')?;
-        parse_clock(&rest[..end])
-    })
+/// 讲稿里方括号中的时间，照原样、按出现的先后。长讲稿喂的是分块提要，时间不一定在行首
+/// （「1. [58:10] …」），所以不只看行首。
+fn clocks(context: &str) -> impl Iterator<Item = &str> {
+    context
+        .split('[')
+        .skip(1)
+        .filter_map(|rest| rest.split_once(']').map(|(inner, _)| inner))
+        .filter(|inner| parse_clock(inner).is_some())
+}
+
+/// 讲稿里最晚的那个时间。
+fn last_clock_ms(context: &str) -> Option<i64> {
+    clocks(context).filter_map(parse_clock).max()
 }
 
 /// 时间段收成起点（`[00:12 - 05:22]` → `[00:12]`），单独占一行的时间戳接回上一行末尾。
@@ -692,8 +705,7 @@ fn find_model(req: &ChatRequest) -> AppResult<&'static LocalLlm> {
 pub async fn complete(req: &ChatRequest, max_tokens: Option<u32>) -> AppResult<ChatResponse> {
     let model = find_model(req)?;
     let (req, shape) = adapt(req);
-    let _turn = TURN.read().await;
-    let _busy = BusyGuard::new();
+    let _turn = turn().await;
     let body = request_body(
         &shape,
         crate::llm::openai::build_complete_body(
@@ -740,8 +752,7 @@ pub async fn complete_stream(
     max_tokens: Option<u32>,
 ) -> AppResult<StreamOutcome> {
     let model = find_model(req)?;
-    let _turn = TURN.read().await;
-    let _busy = BusyGuard::new();
+    let _turn = turn().await;
     let body = request_body(
         &Shape::Plain,
         crate::llm::openai::build_streaming_body(
@@ -770,6 +781,7 @@ pub async fn complete_stream(
 /// 测一次速度的结果，存在本机设置 [`SPEED_SETTING`] 里（按模型一条），设置页那一行写出来。
 #[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "LocalLlmSpeed"))]
 pub struct SpeedReport {
     pub model_id: String,
     /// 每秒写多少 token。
@@ -793,14 +805,13 @@ pub const SLOW_TOKENS_PER_SECOND: f64 = 8.0;
 pub async fn speed_test(model_id: &str) -> AppResult<SpeedReport> {
     let model = find(model_id)
         .ok_or_else(|| AppError::Config(format!("本机小模型里没有「{model_id}」")))?;
-    let _turn = TURN.read().await;
-    let _busy = BusyGuard::new();
+    let _turn = turn().await;
     let started = Instant::now();
     let already = {
-        let mut guard = SERVER.lock().await;
-        guard.as_mut().is_some_and(|server| {
-            server.model_id == model.id && matches!(server.child.try_wait(), Ok(None))
-        })
+        let guard = SERVER.lock().await;
+        guard
+            .as_ref()
+            .is_some_and(|server| server.model_id == model.id && server.child.is_running())
     };
     let base = ensure_server(model).await?;
     let load_ms = if already {
@@ -1060,7 +1071,13 @@ mod tests {
     #[test]
     fn request_body_turns_thinking_off_and_constrains_chapters_to_a_json_array() {
         let base = json!({"model": "m", "messages": []});
-        let chapters = request_body(&Shape::VideoChapters { last_ms: 0 }, base.clone());
+        let chapters = request_body(
+            &Shape::VideoChapters {
+                last_ms: 0,
+                starts: vec!["00:00".into(), "105:20".into(), "00:00".into()],
+            },
+            base.clone(),
+        );
         assert_eq!(chapters["chat_template_kwargs"]["enable_thinking"], false);
         let schema = &chapters["response_format"]["json_schema"]["schema"];
         assert_eq!(schema["type"], "array");
@@ -1069,6 +1086,12 @@ mod tests {
             json!(["title", "summary", "start"])
         );
         assert!(chapters.get("presence_penalty").is_none());
+        // 开始时间只能从讲稿里真有的挑；讲稿里没有时间才只管格式。
+        assert_eq!(
+            schema["items"]["properties"]["start"]["enum"],
+            json!(["00:00", "105:20"])
+        );
+        assert_eq!(start_schema(&[])["pattern"], CLOCK_PATTERN);
 
         let document = request_body(&Shape::DocumentChapters, base.clone());
         assert_eq!(
@@ -1090,7 +1113,13 @@ mod tests {
             None,
         );
         let (adapted, shape) = adapt(&prompt);
-        assert_eq!(shape, Shape::VideoChapters { last_ms: 895_000 });
+        assert_eq!(
+            shape,
+            Shape::VideoChapters {
+                last_ms: 895_000,
+                starts: vec!["00:00".into(), "01:40".into(), "14:55".into()],
+            }
+        );
         assert!(adapted
             .messages
             .last()
@@ -1126,6 +1155,93 @@ mod tests {
             finish(&Shape::Plain, "[00:12 - 05:22]".into()),
             "[00:12 - 05:22]"
         );
+    }
+
+    /// 讲稿行首的分钟不进位成小时：100 分钟以后是三位数。
+    #[test]
+    fn lectures_past_a_hundred_minutes_keep_their_times() {
+        assert_eq!(parse_clock("[105:20]"), Some(6_320_000));
+        assert_eq!(parse_clock("1050:20"), None);
+        assert_eq!(parse_clock("105:20:10"), None);
+        assert_eq!(
+            tidy_timestamps("- 小结 [105:20 - 110:00]"),
+            "- 小结 [105:20]"
+        );
+        let shape = Shape::VideoChapters {
+            last_ms: 7_200_000,
+            starts: Vec::new(),
+        };
+        let answer = r#"[{"title":"前半","summary":"","start":"00:00"},
+                        {"title":"后半","summary":"","start":"105:20"}]"#;
+        let parsed = crate::pipeline::ai::parse_chapters(&finish(&shape, answer.into())).unwrap();
+        assert_eq!((parsed[0].start_ms, parsed[0].end_ms), (0, 6_320_000));
+        assert_eq!(parsed[1].end_ms, 7_260_000);
+    }
+
+    #[test]
+    fn the_last_time_is_found_in_digests_too() {
+        assert_eq!(last_clock_ms("[00:00] 开场\n[14:55] 下课"), Some(895_000));
+        // 分块提要里时间不在行首，也不一定按先后排。
+        assert_eq!(
+            last_clock_ms("要点：…\n1. [58:10] 原句\n- [57:00] 原句 [注]"),
+            Some(3_490_000)
+        );
+        assert_eq!(last_clock_ms("没有时间"), None);
+    }
+
+    #[test]
+    fn chapters_that_start_together_collapse_instead_of_voiding_the_answer() {
+        let shape = Shape::VideoChapters {
+            last_ms: 600_000,
+            starts: Vec::new(),
+        };
+        let answer = r#"[{"title":"A","summary":"","start":"00:00"},
+                        {"title":"B","summary":"","start":"05:10"},
+                        {"title":"C","summary":"","start":"05:10"}]"#;
+        let parsed = crate::pipeline::ai::parse_chapters(&finish(&shape, answer.into())).unwrap();
+        let titles: Vec<_> = parsed.iter().map(|one| one.title.as_str()).collect();
+        assert_eq!(titles, ["A", "B"]);
+        assert!(parsed.iter().all(|one| one.end_ms > one.start_ms));
+        // 全挤在同一时刻：原样交回，让调用方重问。
+        let stuck = r#"[{"title":"A","summary":"","start":"00:00"},{"title":"B","summary":"","start":"00:00"}]"#;
+        assert_eq!(finish(&shape, stuck.into()), stuck);
+    }
+
+    /// 真的起 llama-server 跑一遍（PATH 里要有它，`LOCAL_LLM_ROOT/llm/` 下放好两档的模型文件）：
+    /// 章节过 100 分钟、两档同时要也不互相杀、退出时载入中的进程也收得掉。
+    /// `cargo test --lib real_local_llm -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn real_local_llm() {
+        let root = PathBuf::from(std::env::var("LOCAL_LLM_ROOT").unwrap());
+        let db = Db::connect_and_migrate(&crate::db::test_db_path("real_local_llm"))
+            .await
+            .unwrap();
+        crate::pipeline::model_store::remember_app_data(&root);
+        init(db);
+        let transcript = "[00:00] 今天讲一阶线性微分方程，先看标准形式。\n\
+                          [02:10] 标准形式是 y 撇加 P(x) y 等于 Q(x)。\n\
+                          [40:05] 接下来讲积分因子法，两边乘上 e 的 P 积分次方。\n\
+                          [41:30] 左边正好是一个乘积的导数。\n\
+                          [105:20] 休息完我们讲伯努利方程，先做变量代换。\n\
+                          [107:45] 代换以后就化成线性方程，再用积分因子。";
+        let mut chapters = crate::llm::prompts::chapters_request(STANDARD.id, transcript, None);
+        chapters.model = STANDARD.id.into();
+        let (written, speed) = tokio::join!(complete(&chapters, None), speed_test(LIGHT.id));
+        let written = written.unwrap().content;
+        eprintln!("{written}\n{:?}", speed.unwrap());
+        let parsed = crate::pipeline::ai::parse_chapters(&written).unwrap();
+        let spoken: Vec<i64> = clocks(transcript).filter_map(parse_clock).collect();
+        assert!(parsed.iter().all(|one| spoken.contains(&one.start_ms)));
+        assert!(parsed.iter().all(|one| one.end_ms > one.start_ms));
+
+        // 还在载入时退出：进程也要收掉。
+        drop(exclusive().await);
+        let loading = tokio::spawn(speed_test(STANDARD.id));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        crate::sidecar::kill_all_servers();
+        assert!(loading.await.unwrap().is_err());
+        assert!(SERVER.lock().await.is_none());
     }
 
     #[test]

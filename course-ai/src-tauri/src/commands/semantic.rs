@@ -210,7 +210,7 @@ pub async fn cmd_semantic_delete_model(
 ) -> AppResult<()> {
     let model = semantic::local_model(&id)
         .ok_or_else(|| AppError::Config(format!("未知的本地嵌入模型：{id}")))?;
-    semantic::stop_local_server().await;
+    let _stopped = semantic::stop_local_server().await;
     let root = model_store::models_root(&state.db, &app_data(&app)?).await?;
     let dir = root.join("embed").join(model.dir);
     if dir.exists() {

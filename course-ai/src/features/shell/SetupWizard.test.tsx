@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import i18n from "@/i18n";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupWizard } from "./SetupWizard";
 
@@ -10,13 +10,14 @@ const { mockIpc, mockMobile } = vi.hoisted(() => ({
   mockIpc: {
     pipeline: { asrReady: vi.fn() },
     whisper: { list: vi.fn(), download: vi.fn() },
-    settings: { set: vi.fn() },
+    settings: { get: vi.fn(), set: vi.fn() },
     app: { networkInfo: vi.fn() },
     ai: {
       detectOllama: vi.fn(),
       lectureEstimate: vi.fn(),
       listModels: vi.fn(),
       saveProfiles: vi.fn(),
+      getProfiles: vi.fn(),
     },
     localLlm: { status: vi.fn(), download: vi.fn() },
   },
@@ -101,6 +102,7 @@ describe("SetupWizard", () => {
     });
     mockIpc.ai.listModels.mockReset().mockResolvedValue({ models: [] });
     mockIpc.ai.saveProfiles.mockReset().mockResolvedValue(undefined);
+    mockIpc.ai.getProfiles.mockReset().mockResolvedValue([]);
     mockIpc.localLlm.status.mockReset().mockResolvedValue({ ...localStatus, supported: false });
     mockIpc.localLlm.download.mockReset().mockResolvedValue(undefined);
   });
@@ -199,6 +201,27 @@ describe("SetupWizard", () => {
     expect(JSON.parse(routingJson).summary).toBe(profile.id);
     expect(keys).toEqual({});
     expect(await screen.findByText(/已保存：Qwen3.5 4B 先在这台电脑上写/)).toBeInTheDocument();
+  });
+
+  it("keeps models configured elsewhere while the on-device model was downloading", async () => {
+    mockIpc.localLlm.status.mockResolvedValue(localStatus);
+    let finish = () => {};
+    mockIpc.localLlm.download.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    renderWizard();
+    fireEvent.click(await screen.findByRole("radio", { name: /本机小模型/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下载并使用（2.6 GB）" }));
+    // 下载中不给换选别的。
+    await waitFor(() => expect(screen.getByRole("radio", { name: /DeepSeek/ })).toBeDisabled());
+    cleanup();
+    const online = { id: "online", name: "DeepSeek", kind: "openai", base_url: "https://api.deepseek.com", model: "m" };
+    const routing = JSON.stringify({ summary: "online" });
+    mockIpc.ai.getProfiles.mockResolvedValue([online]);
+    mockIpc.settings.get.mockResolvedValue(routing);
+    finish();
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    const [profilesJson, savedRouting] = mockIpc.ai.saveProfiles.mock.calls[0];
+    expect(JSON.parse(profilesJson)).toEqual([online, expect.objectContaining({ model: "local:qwen3.5-4b" })]);
+    expect(savedRouting).toBe(routing);
   });
 
   it("doesn't save the on-device model when its download fails", async () => {

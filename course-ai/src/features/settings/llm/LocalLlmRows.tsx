@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -65,16 +65,25 @@ export function LocalLlmRows({
     void refresh();
   }, [refresh]);
 
-  // 下载在后端跑：离开设置再回来也接得上进度。
+  const statusChanged = useRef(onStatusChange);
+  useEffect(() => {
+    statusChanged.current = onStatusChange;
+  }, [onStatusChange]);
+
+  // 下载在后端跑：离开设置再回来也接得上进度；下完（或失败）时重看文件，点下载的那次可能早已卸载。
   useEffect(() => {
     const unlisten = listen<DownloadEvent>("local-llm:download", (event) => {
-      const { id, received, total, done } = event.payload;
+      const { id, received, total, done, error } = event.payload;
       setDownload(done ? null : { id, progress: total > 0 ? received / total : 0 });
+      if (!done) return;
+      if (error) setActionError((current) => current ?? { text: error });
+      void refresh();
+      statusChanged.current?.();
     });
     return () => {
       void unlisten.then((stop) => stop());
     };
-  }, []);
+  }, [refresh]);
 
   if (loadError) {
     return (

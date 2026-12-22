@@ -206,7 +206,7 @@ fn language_code(name: &str) -> Option<String> {
 
 /// 这次识别专用的 llama-server 进程。丢弃即杀掉。
 struct LlamaServer {
-    child: tokio::process::Child,
+    child: crate::sidecar::ServerProcess,
     base: String,
     /// stderr 的最后几十行：起不来时拼进报错；也从里面认出用的是哪块显卡。
     log: Arc<Mutex<Vec<String>>>,
@@ -264,7 +264,7 @@ impl LlamaServer {
             });
         }
         let mut server = LlamaServer {
-            child,
+            child: crate::sidecar::ServerProcess::new(child),
             base: format!("http://127.0.0.1:{port}"),
             log,
         };
@@ -286,7 +286,7 @@ impl LlamaServer {
                 }
             }
             // 进程已经退出（缺 DLL、模型读不了、显卡初始化失败）就别干等到超时。
-            let exited = matches!(self.child.try_wait(), Ok(Some(_)));
+            let exited = !self.child.is_running();
             if exited || tokio::time::Instant::now() >= deadline {
                 return Err(AppError::Pipeline(format!(
                     "识别引擎没能启动：{}",

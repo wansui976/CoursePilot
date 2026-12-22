@@ -367,10 +367,16 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
         // 先拿 Key 拉一次模型列表：Key 不对、地址不通在这里就报，不等到第一节课处理失败。
         await ipc.ai.listModels(profile, needsKey ? key : null, true);
       }
-      const routing = Object.fromEntries(ROUTING_TASKS.map((task) => [task, profile.id]));
+      // 模型要下好几分钟，向导可以先关掉：这期间在设置里配好的模型不能被盖掉，
+      // 已经有配置就接在后面，默认模型也不动。
+      const existing = await ipc.ai.getProfiles();
+      const routing =
+        existing.length > 0
+          ? ((await ipc.settings.get("llm_task_routing")) ?? "{}")
+          : JSON.stringify(Object.fromEntries(ROUTING_TASKS.map((task) => [task, profile.id])));
       await ipc.ai.saveProfiles(
-        JSON.stringify([profile]),
-        JSON.stringify(routing),
+        JSON.stringify([...existing, profile]),
+        routing,
         needsKey ? { [profile.id]: key } : {},
       );
       setSavedModel(local ? (localModel?.name ?? profile.model) : profile.model);
@@ -417,12 +423,14 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
               type="button"
               role="radio"
               aria-checked={active}
+              // 正在下载 / 检查的是选中的这一项，存完之前不给换。
+              disabled={saving}
               onClick={() => {
                 setSelected(one.key);
                 setError(null);
               }}
               className={cn(
-                "ca-touch-44 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                "ca-touch-44 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-60",
                 // 选中用中性底：绿色只留给「检查并保存」。
                 active
                   ? "border-[var(--border-strong)] bg-[var(--surface-card-active)]"
