@@ -141,7 +141,8 @@ export function Modal({
               sheet
                 ? {
                     // 底部留出 Home 指示条；键盘弹起时整块抬到键盘上沿。
-                    paddingBottom: "calc(var(--safe-bottom) + 1rem)",
+                    // 键盘在时 Home 指示条被它挡在后面，不用再让。
+                    paddingBottom: keyboard ? "1rem" : "calc(var(--safe-bottom) + 1rem)",
                     // 横屏时刘海 / 灵动岛 / 挖孔在左右两侧：弹层照旧铺满整宽，内容让进安全区。
                     // 竖屏这两边是 0，取 max 后仍是原来的 p-4。
                     paddingLeft: "max(1rem, var(--safe-left))",
@@ -149,7 +150,14 @@ export function Modal({
                     marginBottom: keyboard || undefined,
                     maxHeight: `calc(100dvh - var(--safe-top) - 1rem - ${keyboard}px)`,
                   }
-                : undefined
+                : keyboard
+                  ? {
+                      // iPad 上居中的对话框：键盘弹起时只在键盘上方那块里居中，
+                      // 不然下半截(常常是输入框和确定按钮)压在键盘后面。
+                      marginBottom: keyboard,
+                      maxHeight: `calc(100dvh - 2rem - ${keyboard}px)`,
+                    }
+                  : undefined
             }
             className={cn(
               "w-full overflow-y-auto border bg-[var(--surface-panel)] p-5 text-[var(--text-normal)] shadow-[var(--shadow-pop)]",

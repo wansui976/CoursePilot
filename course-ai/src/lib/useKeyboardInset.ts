@@ -21,6 +21,15 @@ export function keyboardInset(
 }
 
 /**
+ * 键盘盖住某个元素底部的高度：元素底边离布局视口底边越远，被盖住的越少。
+ * 用于不贴底的面板(上面有底栏、或嵌在页面中间)，只让出真正被挡住的那一截。
+ */
+export function keyboardOverlap(inset: number, elementBottom: number, layoutHeight: number): number {
+  if (inset <= 0 || !Number.isFinite(elementBottom)) return 0;
+  return Math.max(0, Math.round(inset - (layoutHeight - elementBottom)));
+}
+
+/**
  * 订阅 visualViewport：键盘弹出 / 收起、键盘上推页面时更新。
  * 测量放在 rAF 里合帧——iOS 弹键盘会连发几十个 resize。
  */

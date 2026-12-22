@@ -4,6 +4,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -53,6 +54,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { useContainerWidth } from "@/lib/useContainerWidth";
+import { keyboardOverlap, useKeyboardInset } from "@/lib/useKeyboardInset";
 import { ReviewSession } from "@/features/study/ReviewSession";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
@@ -533,6 +535,15 @@ export function ConceptsPanel({
     }
   }
   const compactChat = useContainerWidth(panelRef) === "compact";
+  // 窄屏全屏的问答层：键盘弹起时只让出真正盖住面板底部的那截(面板下面可能还有底栏)。
+  const keyboard = useKeyboardInset();
+  const [chatKeyboardPad, setChatKeyboardPad] = useState(0);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    setChatKeyboardPad(
+      panel ? keyboardOverlap(keyboard, panel.getBoundingClientRect().bottom, window.innerHeight) : 0,
+    );
+  }, [keyboard]);
   const chatToggleRef = useRef<HTMLButtonElement>(null);
   const chatCloseRef = useRef<HTMLButtonElement>(null);
 
@@ -1701,6 +1712,7 @@ export function ConceptsPanel({
                   event.preventDefault();
                   chatToggleRef.current?.focus();
                 }}
+                style={chatKeyboardPad ? { paddingBottom: chatKeyboardPad } : undefined}
                 className="absolute inset-0 z-30 flex flex-col bg-[var(--surface-app)] shadow-[var(--shadow-pop)]"
               >
                 <Dialog.Title className="sr-only">{t("concepts.chatLabel")}</Dialog.Title>
