@@ -158,12 +158,12 @@ function renderNotesPanel(videoId = "video-1", instanceKey = "one", strict = fal
   return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 }
 
-/** 等笔记正文装载完：滚动位置要在正文到位后才恢复、才开始记。 */
+/**
+ * 等笔记正文装进编辑器：滚动位置要在正文到位后才恢复、才开始记。只等「请求发出去」不够：结果隔一两个宏任务才到，机器忙时装载会落到
+ * 后面的断言里去（CI 上就这样挂过）。
+ */
 async function notesLoaded() {
-  await waitFor(() => expect(mockIpc.ai.getNotes).toHaveBeenCalled());
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await waitFor(() => expect(editorCapture.setContent).toHaveBeenCalled());
 }
 
 describe("NotesPanel", () => {
