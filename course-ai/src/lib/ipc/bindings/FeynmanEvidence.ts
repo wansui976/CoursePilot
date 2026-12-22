@@ -4,4 +4,8 @@ export type FeynmanEvidence = { covered: number, total: number, wrong: number,
 /**
  * 讲清了（没讲错，讲到了八成要点）。
  */
-clear: boolean, at: number, };
+clear: boolean, 
+/**
+ * 讲给同学听的那一场里同学追问了几次；自己讲的是 0。
+ */
+asked: number, at: number, };

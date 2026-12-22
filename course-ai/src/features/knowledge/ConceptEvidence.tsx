@@ -28,6 +28,7 @@ export function ConceptEvidence({
         : t("concepts.evidence.feynmanPartial", { covered: feynman.covered, total: feynman.total }),
     ];
     if (feynman.wrong > 0) parts.push(t("concepts.evidence.feynmanWrong", { count: feynman.wrong }));
+    if (feynman.asked > 0) parts.push(t("concepts.evidence.feynmanAsked", { count: feynman.asked }));
     parts.push(when(feynman.at));
     rows.push({ label: t("concepts.evidence.feynman"), value: parts.join(" · ") });
   }

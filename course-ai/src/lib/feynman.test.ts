@@ -4,6 +4,7 @@ import {
   clearFeynmanDraft,
   coverage,
   filledGaps,
+  markDialogue,
   markExplanation,
   readFeynmanDraft,
   samePoint,
@@ -78,5 +79,35 @@ describe("feynman", () => {
     writeFeynmanDraft(key, "草稿");
     clearFeynmanDraft(key);
     expect(readFeynmanDraft(key)).toBe("");
+  });
+
+  it("讲给同学听：标记落回各自那一句，同学的话不标；被截掉的那段照原文补上", () => {
+    const turns = [
+      { who: "student" as const, kind: "open" as const, text: "往哪走？" },
+      { who: "me" as const, text: "沿负梯度走。" },
+      { who: "student" as const, kind: "misconception" as const, text: "学习率越大越好吧" },
+      { who: "me" as const, text: "学习率越大越好\n就这样" },
+      { who: "me" as const, text: "最后一句" },
+    ];
+    const marked = markDialogue(
+      turns,
+      // 后端按总字数截断：最后一句只剩两个字。
+      "沿负梯度走。\n学习率越大越好\n就这样\n最后",
+      result({
+        covered: [{ point: "方向", quote: "沿负梯度走" }],
+        wrong: [{ quote: "学习率越大越好", correction: "会震荡", video_id: null, ref_ms: null }],
+      }),
+    );
+    expect(marked[0]).toBeNull();
+    expect(marked[2]).toBeNull();
+    expect(marked[1]).toEqual([
+      { text: "沿负梯度走", kind: "covered" },
+      { text: "。", kind: "plain" },
+    ]);
+    expect(marked[3]).toEqual([
+      { text: "学习率越大越好", kind: "wrong", note: "会震荡" },
+      { text: "\n就这样", kind: "plain" },
+    ]);
+    expect(marked[4]?.map((piece) => piece.text).join("")).toBe("最后一句");
   });
 });

@@ -632,10 +632,28 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_feynman_attempts: () => [],
     cmd_feynman_mastered: () => [],
     cmd_feynman_mastery_summary: () => [3, 8],
-    cmd_feynman_evaluate: ({ explanation }) => ({
+    // 讲给同学听：照顺序回开场 → 追问 → 想错 → 复述。
+    cmd_teach_turn: ({ turns, restate }) => {
+      const said = turns.filter((turn) => turn.who === "student").length;
+      const line = restate
+        ? { kind: "restate", text: "我听懂的是：站在坡上，每次沿着最陡的方向往下走一小步，走多大一步叫学习率。步子太大会冲过头，在谷底两边来回跳，所以不是越大越好。" }
+        : [
+            { kind: "open", text: "上课走神了，梯度下降到底是往哪儿下降啊？" },
+            { kind: "ask", text: "往下走我懂了，那每一步走多远是谁定的？" },
+            { kind: "misconception", text: "那学习率越大，不就越快走到谷底吗？" },
+            { kind: "ack", text: "哦，所以步子得合适才行。" },
+          ][Math.min(said, 3)];
+      return {
+        turn: { who: "student", ...line },
+        plan: { points: ["沿负梯度方向更新", "学习率决定步长"], misconception: "学习率越大越快到谷底" },
+        closed: false,
+      };
+    },
+    cmd_feynman_evaluate: ({ explanation, turns }) => ({
       id: "f1",
       topic_key: "range:x:0",
-      explanation,
+      explanation: turns ? turns.filter((turn) => turn.who === "me").map((turn) => turn.text).join("\n") : explanation,
+      teach: turns ? { turns, corrected: true } : null,
       created_at: now,
       result: {
         covered: [
@@ -691,7 +709,7 @@ export function installMockIpc({ theme, safeArea }) {
         retention: 0.94,
         last_reviewed: now - 2 * 86_400_000,
         open_mistakes: 1,
-        feynman: { covered: 3, total: 4, wrong: 0, clear: false, at: now - 5 * 86_400_000 },
+        feynman: { covered: 3, total: 4, wrong: 0, clear: false, asked: 3, at: now - 5 * 86_400_000 },
         guessed_right: 1,
         sure_wrong: 1,
         variants: 4,

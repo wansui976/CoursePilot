@@ -2738,6 +2738,40 @@ export const scenes = [
     },
   },
   {
+    // 讲给同学听：同学开口 → 一来一回 → 复述 → 要关时问一句 → 判分后整场对话带标记。
+    name: "feynman-teach",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("button", { name: "费曼复述" }).first().click();
+      await page.getByRole("dialog").getByRole("button").filter({ hasText: "梯度与最速下降方向" }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "讲给同学听" }).click();
+      await shot("start");
+      await dialog.getByRole("button", { name: "开始讲" }).click();
+      const input = dialog.getByLabel("讲给同学的话");
+      const tell = async (text, reply) => {
+        await input.fill(text);
+        await input.press("Enter");
+        await dialog.getByText(reply).waitFor({ timeout: 4000 });
+      };
+      await dialog.getByText("上课走神了").waitFor({ timeout: 4000 });
+      await tell("每一步都沿着负梯度的方向走一小步，就是最陡的下坡方向。", "每一步走多远是谁定的");
+      await tell("走多远由学习率决定。学习率越大收敛越快。", "不就越快走到谷底吗");
+      await input.fill("也不是，太大会冲过头，在谷底两边来回跳。");
+      await shot("talk");
+      await dialog.getByRole("button", { name: "让同学复述一遍" }).click();
+      await dialog.getByText("我听懂的是").waitFor({ timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await dialog.getByText("这次的对话不会保存").waitFor({ timeout: 4000 });
+      await shot("leave");
+      await dialog.getByRole("button", { name: "接着讲" }).click();
+      await dialog.getByRole("button", { name: "讲完了" }).click();
+      await page.getByText(/讲到 2 \/ 3 个要点/).waitFor({ timeout: 4000 });
+      await shot("result");
+    },
+  },
+  {
     // 本地识别：SenseVoice / Qwen3-ASR 的模型清单，选了 Qwen3-ASR 时的热词框。
     name: "local-asr",
     devices: ALL,

@@ -23,7 +23,7 @@ describe("ConceptEvidence", () => {
           retention: 0.864,
           last_reviewed: NOW - 2 * DAY,
           open_mistakes: 1,
-          feynman: { covered: 3, total: 4, wrong: 1, clear: false, at: NOW - 3 * DAY },
+          feynman: { covered: 3, total: 4, wrong: 1, clear: false, asked: 2, at: NOW - 3 * DAY },
           guessed_right: 2,
           sure_wrong: 1,
           variants: 4,
@@ -31,7 +31,7 @@ describe("ConceptEvidence", () => {
         }}
       />,
     );
-    expect(screen.getByText("讲到 3/4 个要点 · 讲错 1 处 · 3 天前")).toBeTruthy();
+    expect(screen.getByText("讲到 3/4 个要点 · 讲错 1 处 · 同学追问 2 次 · 3 天前")).toBeTruthy();
     expect(
       screen.getByText("3 张，复习过 2 张 · 现在平均还记得 86% · 上次复习 2 天前"),
     ).toBeTruthy();
@@ -52,7 +52,7 @@ describe("ConceptEvidence", () => {
           retention: null,
           last_reviewed: null,
           open_mistakes: 0,
-          feynman: { covered: 4, total: 4, wrong: 0, clear: true, at: NOW - 60_000 },
+          feynman: { covered: 4, total: 4, wrong: 0, clear: true, asked: 0, at: NOW - 60_000 },
           guessed_right: 0,
           sure_wrong: 0,
           variants: 0,
