@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { formatMs } from "@/lib/time";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
+import { noteLinkText } from "@/lib/videoTitle";
 
 /** 笔记的 Markdown 源码（和导出、发 Obsidian 同一种写法）。 */
 export function docToSource(doc: JSONContent): string {
@@ -25,8 +26,8 @@ export function sourceToDoc(source: string, previous: JSONContent): JSONContent 
   const stamps = new Map<string, number>();
   walk(previous, (node) => {
     const attrs = node.attrs ?? {};
-    if (node.type === "noteLink" && attrs.id && !links.has(String(attrs.label))) {
-      links.set(String(attrs.label), { kind: String(attrs.kind), id: String(attrs.id) });
+    if (node.type === "noteLink" && attrs.id && !links.has(noteLinkText(attrs))) {
+      links.set(noteLinkText(attrs), { kind: String(attrs.kind), id: String(attrs.id) });
     } else if (node.type === "image" && typeof attrs.src === "string" && !images.has(attrs.src)) {
       images.set(attrs.src, { width: attrs.width ?? null, height: attrs.height ?? null });
     } else if (node.type === "timestamp") {

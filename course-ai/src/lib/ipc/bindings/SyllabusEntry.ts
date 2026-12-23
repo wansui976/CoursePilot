@@ -16,4 +16,8 @@ topic: string, state: SyllabusState,
 /**
  * 对上的知识点只讲到了这一条的一部分。
  */
-partial: boolean, concepts: Array<SyllabusConcept>, hits: Array<SyllabusHit>, };
+partial: boolean, concepts: Array<SyllabusConcept>, hits: Array<SyllabusHit>, 
+/**
+ * 对应的知识点是用户自己改的，重新对照时不动。
+ */
+manual: boolean, };

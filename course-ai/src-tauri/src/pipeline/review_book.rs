@@ -275,9 +275,17 @@ fn inline(node: &Value) -> String {
                 let label = child
                     .pointer("/attrs/label")
                     .and_then(Value::as_str)
-                    .unwrap_or_default();
-                if !label.trim().is_empty() {
-                    out.push_str(&format!("[[{}]]", label.trim()));
+                    .unwrap_or_default()
+                    .trim();
+                let is_concept =
+                    child.pointer("/attrs/kind").and_then(Value::as_str) == Some("concept");
+                let label = if is_concept {
+                    label.to_string()
+                } else {
+                    crate::export::display_title(label)
+                };
+                if !label.is_empty() {
+                    out.push_str(&format!("[[{label}]]"));
                 }
             }
             Some("hardBreak") => out.push('\n'),

@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { Profiler } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,5 +138,22 @@ describe("暂停即板书", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "回到板书" }));
     expect(screen.getByText("噪声换速度")).toBeInTheDocument();
+  });
+
+  it("播放时不跟着进度每一跳重渲染", () => {
+    let renders = 0;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Profiler id="board" onRender={() => (renders += 1)}>
+          <PauseBoard videoId="v1" playing />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    const before = renders;
+    for (let ms = 664_250; ms < 666_000; ms += 250) {
+      act(() => usePlayer.setState({ currentMs: ms }));
+    }
+    expect(renders).toBe(before);
   });
 });

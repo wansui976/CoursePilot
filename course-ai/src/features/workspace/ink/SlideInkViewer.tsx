@@ -1,51 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronLeft, ChevronRight, NotebookPen, X } from "lucide-react";
 import { ipc, type InkStroke, type SlideInkPage } from "@/lib/ipc";
 import {
-  applyInkOp,
   hashDistance,
   HASH_MOVED,
   imageHash,
   inkAnchorMs,
   inkBySlide,
-  MAX_PAGE_BYTES,
   NO_INSETS,
-  pageBytes,
   slideAt,
   slideInsets,
-  strokeBytes,
-  type InkOp,
 } from "@/lib/ink";
 import { inkSaver, useInkSaveError } from "@/lib/inkSaver";
-import { notesCoordinator } from "@/lib/notesCoordinator";
 import { qk } from "@/lib/queryKeys";
-import { renderStampTemplate } from "@/lib/stampTemplate";
 import { formatMs } from "@/lib/time";
 import type { Slide } from "@/lib/types";
-import { useInkPrefs } from "@/stores/inkPrefs";
-import { useNoteTemplates } from "@/stores/noteTemplates";
+import { stageTool, useInkPrefs } from "@/stores/inkPrefs";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { frameBlocks, storeNoteImage } from "../notes/insertImages";
-import { stampContext } from "../notes/stampContext";
 import { useImageBytesUrl, useSlideImageUrl } from "../slideImageUrl";
 import { composeInk } from "./composeInk";
-import { InkStage, type StageTool } from "./InkStage";
+import { InkStage } from "./InkStage";
 import { InkToolbar } from "./InkToolbar";
+import { useFingerHint } from "./useFingerHint";
+import { useInkEditor } from "./useInkEditor";
+import { useInkInsert } from "./useInkInsert";
 import type { SlideInk } from "./useSlideInk";
-
-/** 一页的撤销记录：大图开着时各页各记各的，关掉就没了。 */
-interface History {
-  undo: InkOp[];
-  redo: InkOp[];
-}
-
-const NO_HISTORY: History = { undo: [], redo: [] };
-/** 「插进笔记了」留这么久。 */
-const INSERTED_MS = 2000;
 
 /** 课件页大图：在课件上用笔写、划重点，← / → 翻页，写完可以连图带字插进笔记。 */
 export function SlideInkViewer({
@@ -64,9 +47,8 @@ export function SlideInkViewer({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
   const contentRef = useRef<HTMLDivElement>(null);
-  const { pages, ready, read, update } = ink;
+  const { pages, ready, read } = ink;
   const [at, setAt] = useState(() => ({
     id: initialSlideId,
     ms: slides.find((slide) => slide.id === initialSlideId)?.start_ms ?? 0,
@@ -74,143 +56,46 @@ export function SlideInkViewer({
   // 开着大图时后台把课件重截了：id 全换了，留在同一刻的那一页。
   const slide = slides.find((one) => one.id === at.id) ?? slideAt(slides, at.ms);
   const index = slide ? slides.indexOf(slide) : -1;
-  const [histories, setHistories] = useState<Map<number, History>>(() => new Map());
-  const history = histories.get(slide?.id ?? -1) ?? NO_HISTORY;
-  const [full, setFull] = useState(false);
-  const [fingerHint, setFingerHint] = useState(false);
-  const [insert, setInsert] = useState<{ state: "idle" | "busy" | "done"; error: unknown }>({
-    state: "idle",
-    error: null,
-  });
-  const finger = useInkPrefs((s) => s.finger);
+  const fingerHint = useFingerHint();
+  const insert = useInkInsert(videoId);
   const saveError = useInkSaveError((s) => s.error);
   const bySlide = useMemo(() => inkBySlide(slides, pages), [slides, pages]);
   const mine = useMemo(() => bySlide.get(slide?.id ?? -1) ?? [], [bySlide, slide?.id]);
   const strokes = useMemo(() => mine.flatMap((page) => page.strokes), [mine]);
   // 底图：平时是课件图；课件重截过、对不上时可以换成写的那一刻的原画面。
   const base = useRef<{ image: HTMLImageElement; crop: ReturnType<typeof slideInsets> } | null>(null);
-  const insertTimer = useRef(0);
-
-  useEffect(() => () => window.clearTimeout(insertTimer.current), []);
+  const editor = useInkEditor(ink, {
+    key: slide?.id ?? -1,
+    pages: () => (slide ? (inkBySlide(slides, read()).get(slide.id) ?? []) : []),
+    target: (all) => all[0],
+    blank: () =>
+      slide && {
+        video_id: videoId,
+        anchor: "slide",
+        at_ms: inkAnchorMs(slide),
+        frame_hash: base.current ? imageHash(base.current.image) : "",
+      },
+  });
 
   function go(delta: -1 | 1) {
     const next = slides[index + delta];
     if (!next) return;
     base.current = null;
     setAt({ id: next.id, ms: next.start_ms });
-    setFull(false);
-    setInsert({ state: "idle", error: null });
+    editor.clearFull();
+    insert.reset();
   }
 
-  function record(next: (history: History) => History) {
-    if (!slide) return;
-    setHistories((all) => new Map(all).set(slide.id, next(all.get(slide.id) ?? NO_HISTORY)));
-  }
-
-  function run(op: InkOp) {
-    update((all) => applyInkOp(all, op));
-    record((h) => ({ undo: [...h.undo, op], redo: [] }));
-  }
-
-  /** 这一页此刻的笔迹（事件里用，比渲染时那份新）。 */
-  const current = () => (slide ? (inkBySlide(slides, read()).get(slide.id) ?? []) : []);
-
-  function addStroke(stroke: InkStroke): boolean {
-    if (!slide) return false;
-    const now = current();
-    if (pageBytes(now.flatMap((page) => page.strokes)) + strokeBytes(stroke) > MAX_PAGE_BYTES) {
-      setFull(true);
-      return false;
-    }
-    let target = now[0]?.id;
-    if (!target) {
-      const id = crypto.randomUUID();
-      target = id;
-      update((all) => [
-        ...all,
-        {
-          id,
-          video_id: videoId,
-          anchor: "slide",
-          at_ms: inkAnchorMs(slide),
-          frame_hash: base.current ? imageHash(base.current.image) : "",
-          strokes: [],
-        },
-      ]);
-    }
-    run({ added: [{ pageId: target, stroke }], removed: [] });
-    return true;
-  }
-
-  function erase(ids: string[]) {
-    const gone = new Set(ids);
-    const removed: InkOp["removed"] = [];
-    for (const page of current()) {
-      page.strokes.forEach((stroke, at) => {
-        if (gone.has(stroke.id)) removed.push({ pageId: page.id, index: at, stroke });
-      });
-    }
-    if (removed.length === 0) return;
-    setFull(false);
-    run({ added: [], removed });
-  }
-
-  function undo() {
-    const op = history.undo[history.undo.length - 1];
-    if (!op) return;
-    update((all) => applyInkOp(all, op, true));
-    record((h) => ({ undo: h.undo.slice(0, -1), redo: [...h.redo, op] }));
-    setFull(false);
-  }
-
-  function redo() {
-    const op = history.redo[history.redo.length - 1];
-    if (!op) return;
-    update((all) => applyInkOp(all, op));
-    record((h) => ({ undo: [...h.undo, op], redo: h.redo.slice(0, -1) }));
-  }
-
-  async function insertIntoNotes() {
+  function insertIntoNotes() {
     const picture = base.current;
-    if (!slide || !picture || insert.state === "busy") return;
-    setInsert({ state: "busy", error: null });
-    try {
-      const blob = await composeInk(picture.image, strokes, picture.crop);
-      const image = await storeNoteImage(videoId, blob);
-      const ms = slide.start_ms;
-      const caption = renderStampTemplate(
-        useNoteTemplates.getState().frame,
-        stampContext(client, videoId, ms),
-      );
-      await notesCoordinator.appendBlocks(videoId, frameBlocks(image, ms, caption));
-      void client.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
-      setInsert({ state: "done", error: null });
-      window.clearTimeout(insertTimer.current);
-      insertTimer.current = window.setTimeout(
-        () => setInsert((current) => (current.state === "done" ? { state: "idle", error: null } : current)),
-        INSERTED_MS,
-      );
-    } catch (error) {
-      setInsert({ state: "idle", error });
-    }
+    if (slide && picture) void insert.insert(slide.start_ms, () => composeInk(picture.image, strokes, picture.crop));
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
-    const key = event.key.toLowerCase();
-    if (event.metaKey || event.ctrlKey) {
-      if (key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-      } else if (key === "y") {
-        event.preventDefault();
-        redo();
-      }
-      return;
-    }
-    if (event.altKey || event.shiftKey) return;
-    if (key === "arrowleft") go(-1);
-    else if (key === "arrowright") go(1);
+    if (editor.onHistoryKey(event)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === "ArrowLeft") go(-1);
+    else if (event.key === "ArrowRight") go(1);
     else return;
     event.preventDefault();
   }
@@ -263,10 +148,10 @@ export function SlideInkViewer({
                 </button>
               </span>
               <InkToolbar
-                canUndo={history.undo.length > 0}
-                canRedo={history.redo.length > 0}
-                onUndo={undo}
-                onRedo={redo}
+                canUndo={editor.canUndo}
+                canRedo={editor.canRedo}
+                onUndo={editor.undo}
+                onRedo={editor.redo}
               />
               <span className="ca-ink-actions">
                 <button
@@ -294,7 +179,7 @@ export function SlideInkViewer({
                   variant="ghost"
                   size="sm"
                   disabled={insert.state === "busy"}
-                  onClick={() => void insertIntoNotes()}
+                  onClick={insertIntoNotes}
                   title={t("slideInk.insertTitle")}
                   aria-label={insert.state === "done" ? t("slideInk.inserted") : t("slideInk.insert")}
                 >
@@ -318,7 +203,7 @@ export function SlideInkViewer({
             <ErrorNote className="mx-4 mb-2 flex-none" error={saveError} onRetry={() => void inkSaver.flush()} />
           )}
           {insert.error != null && (
-            <ErrorNote className="mx-4 mb-2 flex-none" error={insert.error} onRetry={() => void insertIntoNotes()} />
+            <ErrorNote className="mx-4 mb-2 flex-none" error={insert.error} onRetry={insertIntoNotes} />
           )}
           <InkPage
             key={slide.id}
@@ -329,25 +214,16 @@ export function SlideInkViewer({
             title={title}
             ready={ready}
             note={
-              full
-                ? t("slideInk.full")
-                : fingerHint && !finger
-                  ? t("slideInk.fingerHint")
-                  : null
+              editor.full ? t("slideInk.full") : fingerHint.hint ? t("slideInk.fingerHint") : null
             }
             onBase={(image, crop) => {
               base.current = { image, crop };
             }}
-            onStroke={addStroke}
-            onErase={erase}
+            onStroke={editor.addStroke}
+            onErase={editor.erase}
             onSwipe={go}
-            onPen={() => {
-              if (!useInkPrefs.getState().penSeen) useInkPrefs.getState().set({ penSeen: true });
-              setFingerHint(false);
-            }}
-            onIdleFinger={() => {
-              if (!useInkPrefs.getState().penSeen) setFingerHint(true);
-            }}
+            onPen={fingerHint.onPen}
+            onIdleFinger={fingerHint.onIdleFinger}
           />
         </Dialog.Content>
       </Dialog.Portal>
@@ -407,13 +283,6 @@ function InkPage({
   const crop = onFrame ? NO_INSETS : slideCrop;
   const error = slideError ?? (original ? frame.error : null);
 
-  const tool: StageTool =
-    prefs.tool === "eraser"
-      ? { kind: "eraser" }
-      : prefs.tool === "marker"
-        ? { kind: "marker", color: prefs.markerColor, size: prefs.markerSize }
-        : { kind: "pen", color: prefs.penColor, size: prefs.penSize };
-
   return (
     <>
       {error != null && (
@@ -436,17 +305,19 @@ function InkPage({
         </p>
       )}
       <InkStage
-        src={onFrame ? frameSrc : slideSrc}
-        alt={title}
+        base={{
+          src: onFrame ? frameSrc : slideSrc,
+          alt: title,
+          onImage: (image) => {
+            onBase(image, crop);
+            if (!onFrame) setHash(imageHash(image));
+          },
+        }}
         crop={crop}
         strokes={strokes}
-        tool={tool}
+        tool={stageTool(prefs)}
         finger={prefs.finger}
         writable={ready}
-        onImage={(image) => {
-          onBase(image, crop);
-          if (!onFrame) setHash(imageHash(image));
-        }}
         onStroke={onStroke}
         onErase={onErase}
         onSwipe={onSwipe}

@@ -122,6 +122,10 @@
     }
   },
   "videoPlayer": {
+    "listenOnly": "Listen only",
+    "showVideo": "Show video",
+    "nativeFailed": "The native player failed, so playback switched back to the web player",
+    "openInExo": "Open in ExoPlayer",
     "stage": "Course video stage",
     "player": "Course video player",
     "audioOnly": "Audio",
@@ -484,6 +488,9 @@
     }
   },
   "slides": {
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "more": "More",
     "extracting": "Extracting…",
     "captureProgress": "Capturing {{done}}/{{total}}",
     "samplingPercent": "Sampling {{percent}}%",
@@ -521,7 +528,7 @@
     "close": "Close",
     "noOcrText": "(No text recognized)",
     "emptyTitle": "No slides yet",
-    "emptyDescription": "Click \"Extract slides\" at the top right to auto-detect page changes, or use \"Screenshot\" / \"Screenshot OCR\" to capture the current frame.",
+    "emptyDescription": "Finds every page change by watching the picture. To keep just the current frame, use \"Screenshot\" above.",
     "myScreenshots": "My screenshots",
     "importPptx": "Import PPT",
     "importPptxTitle": "Import this lecture's .pptx: each slide's text and speaker notes replace less accurate recognized text and feed notes, quizzes and Q&A",
@@ -669,6 +676,8 @@
     "reviewFirst": "Review \"{{name}}\" first",
     "courseDueCards": "{{count}} cards due in this course",
     "reviewConcept": "Review subtitle sources for \"{{name}}\"",
+    "syllabusNext": "The syllabus asks you to master it. Next: \"{{name}}\"",
+    "syllabusPrerequisite": "The syllabus asks you to master \"{{target}}\". Start with \"{{name}}\"",
     "reviewUnavailable": "Review plan temporarily unavailable",
     "noDueCards": "No cards due",
     "noNextContent": "No content to continue",
@@ -1508,7 +1517,27 @@
       "cleanupTitle": "Clean up storage",
       "cleanupConfirm": "Remove cache files that no video references anymore? Only files older than 10 minutes are removed; imports in progress are not affected.",
       "cleanupDone": "Cleaned up {{size}} ({{count}} items).",
-      "usageError": "Failed to read storage usage: {{error}}"
+      "usageError": "Failed to read storage usage: {{error}}",
+      "cache": {
+        "title": "Cache manager",
+        "footnote": "Course files, slides, notes, models and the recycle bin are never cleared with the cache.",
+        "freeSpace": "Free space on device",
+        "refresh": "Refresh",
+        "shared": "Shared copies",
+        "feynman": "Feynman recording temp files",
+        "old": "Temp files older than 24 hours",
+        "cleanTemp": "Clear temp files",
+        "web": "Web images and resources",
+        "webHint": "Managed by the system WebView",
+        "cleanWeb": "Clear web cache",
+        "confirmWeb": "Clear cached web images and resources? They may need to download again next time. Sign-ins are kept.",
+        "confirmTemp": "Delete shared copies and recording temp files older than 24 hours? Finish any file sharing first.",
+        "webRequested": "Asked the system to clear the web cache",
+        "freed": "Cleared {{size}}",
+        "cleanFailed": "Couldn't clear the cache: {{error}}"
+      },
+      "trashFailed": "Couldn't empty the recycle bin: {{error}}",
+      "cleanupFailed": "Couldn't clean up unused files: {{error}}"
     },
     "network": {
       "group": "Proxy",
@@ -1968,6 +1997,11 @@
       }
     },
     "playback": {
+      "androidEngine": "Android player engine",
+      "androidEngineHint": "The native player opens full screen and syncs your position when you come back. Use the web player for study captions and danmaku. Background playback is allowed automatically in listen-only mode. Bilibili online pages always use the web player.",
+      "androidEngineWeb": "Web (default)",
+      "androidEngineAuto": "Auto (web for Bilibili)",
+      "androidEngineForce": "Always ExoPlayer (including Bilibili media)",
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
       "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is.",
@@ -2370,6 +2404,7 @@
     "compact_history": "conversation compaction",
     "get_video_material": "Read video material",
     "list_mistakes": "View mistakes",
+    "get_syllabus_coverage": "Check the syllabus",
     "list_clips": "View clips",
     "create_card": "Prepare review card",
     "get_video_comments": "Read comments",
@@ -2704,7 +2739,24 @@
     "removeConfirm": "Its {{count}} notes will be deleted too.",
     "cancel": "Cancel",
     "cancelEdit": "Cancel editing",
-    "noteCut": "A note holds at most {{max}} characters; the end of the AI draft was left out."
+    "noteCut": "A note holds at most {{max}} characters; the end of the AI draft was left out.",
+    "openExternal": "Open in another app",
+    "prevPart": "Previous part",
+    "nextPart": "Next part",
+    "partOf": "Saved part {{current}} of {{total}}",
+    "setResume": "Resume this part from the time above",
+    "shelf": "Bilibili online",
+    "shelfCount": "Bilibili online · {{count}}",
+    "shareTitle": "Bilibili share · Choose a course",
+    "shareInvalid": "Share a Bilibili video link or BV ID.",
+    "newCourse": "New course",
+    "defaultCourseName": "Bilibili study {{index}}",
+    "offlineSummary": "Linked offline videos · {{count}}",
+    "offlineHint": "First import a video you have the right to use into the same course, then pick the matching part. Linking records the source and doesn't copy the file. You can then play it offline from the library.",
+    "unlink": "Unlink",
+    "localVideo": "Local video",
+    "chooseLocal": "Choose a local video",
+    "confirmLink": "Link"
   },
   "bilibiliImport": {
     "title": "Download Online Video",
@@ -2917,7 +2969,8 @@
     "importCount": "Import {{count}} video parts",
     "doneSummary": "Added {{queued}} items to the download queue; skipped {{skipped}} duplicates.",
     "doneHint": "Check the download queue for progress.",
-    "doneClose": "Done"
+    "doneClose": "Done",
+    "selectNewParts": "Select only videos with new parts (skips saved ones)"
   },
   "dashboard": {
     "back": "Back",
@@ -3635,7 +3688,21 @@
       "asked_other": "Your classmate asked {{count}} questions",
       "corrected": "you corrected their mistake",
       "notCorrected": "their mistake wasn't corrected",
-      "slip": "This one was wrong on purpose"
+      "slip": "This one was wrong on purpose",
+      "exam": {
+        "title": "Your classmate takes a quiz",
+        "go_one": "Give them {{count}} question",
+        "go_other": "Give them {{count}} questions",
+        "goHint": "They can only use what you taught them. Sends one more request to the model.",
+        "sitting": "Your classmate is working on it…",
+        "tally": "{{right}} of {{total}} right",
+        "answered": "Answered",
+        "thought": "Thinking",
+        "basis": "Based on",
+        "fromMe": "You said “{{quote}}”",
+        "fromSlip": "Their own mix-up “{{quote}}”, which you didn’t correct",
+        "untaught": "Left blank: you didn’t get to this"
+      }
     },
     "entry": "Explain it to me",
     "entryChapter": "Explain it: {{title}}",
@@ -4120,6 +4187,10 @@
     "remaining_other": "{{count}} lectures left",
     "reviewDays_one": "{{count}} day kept for review",
     "reviewDays_other": "{{count}} days kept for review",
+    "syllabus_one": "Syllabus: {{mastered}} of {{count}} item mastered",
+    "syllabus_other": "Syllabus: {{mastered}} of {{count}} items mastered",
+    "syllabusPending_one": "Syllabus: {{count}} item, not matched yet",
+    "syllabusPending_other": "Syllabus: {{count}} items, not matched yet",
     "todayLectures_one": "Today: {{count}} lecture — {{titles}}",
     "todayLectures_other": "Today: {{count}} lectures — {{titles}}"
   },
@@ -4429,7 +4500,21 @@
     "mentionedHint": "No matching concept, but the lectures mention it:",
     "gapHint": "Not found in this course's concepts, transcripts or slides.",
     "askAssistant": "Ask the assistant",
-    "searchBilibili": "Search on Bilibili"
+    "searchBilibili": "Search on Bilibili",
+    "lostHint": "What this was matched to is gone. Match again above, or pick it yourself.",
+    "pendingHint": "Not matched yet. Match again above, or pick it yourself.",
+    "match": {
+      "edit": "Change the matched concepts",
+      "byHand": "You matched this one yourself.",
+      "picked": "Matched concepts",
+      "remove": "Remove \"{{name}}\"",
+      "none": "Leave it empty if the course has no matching concept.",
+      "search": "Find a concept",
+      "noResult": "No concept by that name in this course",
+      "partial": "The course covers only part of this item",
+      "save": "Save",
+      "restore": "Match automatically again"
+    }
   },
   "slideInk": {
     "tools": "Writing tools",
@@ -4472,7 +4557,15 @@
     "backToSlide": "Back to the slide",
     "open": "Write on page {{page}}",
     "openTitle": "Enlarge and write on the slide",
-    "markHover": "You wrote on this slide"
+    "markHover": "You wrote here",
+    "write": "Write on the picture",
+    "writingOnSlide": "Writing on slide {{page}}",
+    "writingOnFrame": "Writing on the picture at {{time}}",
+    "fingerHintBelow": "To write with a finger, turn on “Write with finger” below",
+    "insertFrameTitle": "Add this picture with your writing to the end of the notes",
+    "done": "Done",
+    "onVideo": "Show my handwriting on the video",
+    "onVideoHint": "Your writing appears when the video reaches the slide or moment you wrote on"
   },
   "mockExam": {
     "entry": "Mock exam",
@@ -4482,9 +4575,13 @@
     "setupHint": "Questions are drawn from this course's practice sets by knowledge point (single choice, multiple choice, true/false, fill-in), with weak points first. It's timed, and nothing is marked until you hand it in. Wrong answers go to the mistake book; scores stay on this device.",
     "sizeLabel": "Questions",
     "sizeOption": "{{count}}",
+    "onlySyllabus": "Only what the syllabus covers",
+    "syllabusHint": "Drawn by the \"{{name}}\" syllabus: what it asks you to master comes first, and anything it doesn't mention comes last.",
+    "onlySyllabusHint": "Drawn by the \"{{name}}\" syllabus. Anything it doesn't mention is left out.",
     "start": "Start exam",
     "drawing": "Drawing questions…",
     "noQuestions": "This course has no questions that can go into a paper yet. Generate practice questions in its lectures first: single choice, multiple choice, true/false and fill-in all count.",
+    "noSyllabusQuestions": "No questions on the syllabus topics yet. Turn off \"Only what the syllabus covers\", or make practice questions for those lectures first.",
     "leave": "Leave mock exam",
     "leaveTitle": "Leave mock exam",
     "leaveConfirm": "If you leave now, your answers and score won't be kept.",
@@ -4558,5 +4655,38 @@
     "title": "This part of the screen ran into a problem",
     "appTitle": "Something went wrong",
     "reload": "Reload"
+  },
+  "biliAccount": {
+    "copyOnlineNotes": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals",
+    "title": "Bilibili course account",
+    "hint": "Used for favorites and similar features. Newly saved credentials are protected by the system keystore; sign in again for older accounts. The built-in web page signs in and out separately.",
+    "login": "Sign in",
+    "check": "Check status",
+    "logout": "Sign out of course account",
+    "loggedOut": "Signed out of the course account",
+    "unknown": "Not signed in, or the status couldn't be checked",
+    "loggedIn": "Signed in",
+    "expired": "Sign-in has expired",
+    "failed": "That didn't work. Please try again."
+  },
+  "onlineAi": {
+    "panelTitle": "Danmaku and comment AI summary",
+    "enable": "Turn on AI for Bilibili online study",
+    "hint": "Off by default. Only when you tap Generate is the text below sent to your configured notes model, which may cost money. Turning this off doesn't recall a request already sent.",
+    "toggleError": "Couldn't read or save this setting. Please try again.",
+    "preview": "Preview the top 60 comments and first 150 danmaku",
+    "privacy": "Remove personal information before sending. Discussion reflects viewers' opinions only.",
+    "noSource": "No comments or danmaku available",
+    "subtitleFile": "Load subtitles",
+    "tooLarge": "Split the subtitles into files under 500 KB first",
+    "readFailed": "Couldn't read the file. Paste the subtitles instead.",
+    "placeholder": "Paste or load subtitles you have the right to use. You can edit them before sending.",
+    "kindLabel": "What to generate",
+    "kindDiscussion": "Discussion summary and corrections to check",
+    "kindNotes": "Chapter notes",
+    "kindQuiz": "Practice questions with explanations",
+    "generating": "Generating… ({{count}}/{{max}})",
+    "send": "Send and generate ({{count}}/{{max}})",
+    "appendDraft": "Add to note draft"
   }
 }

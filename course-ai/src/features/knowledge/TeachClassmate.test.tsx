@@ -3,7 +3,7 @@ import "@/i18n";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FeynmanAttempt, TeachReply, TeachTurn } from "@/lib/types";
+import type { ExamAnswer, FeynmanAttempt, TeachReply, TeachTurn } from "@/lib/types";
 import { FeynmanDialog } from "./FeynmanDialog";
 
 const { mockIpc } = vi.hoisted(() => ({
@@ -14,6 +14,8 @@ const { mockIpc } = vi.hoisted(() => ({
       evaluateLesson: vi.fn(),
       teachTurn: vi.fn(),
       attempts: vi.fn(),
+      examReady: vi.fn(),
+      exam: vi.fn(),
     },
     srs: { addCard: vi.fn() },
   },
@@ -65,6 +67,7 @@ describe("讲给同学听", () => {
     vi.clearAllMocks();
     localStorage.clear();
     mockIpc.feynman.attempts.mockResolvedValue([]);
+    mockIpc.feynman.examReady.mockResolvedValue(0);
     mockIpc.feynman.teachTurn.mockReset();
     mockIpc.feynman.teachTurn.mockResolvedValueOnce(says("open", "往哪走呀？"));
   });
@@ -209,5 +212,106 @@ describe("讲给同学听", () => {
     tell("往坡下走");
     await screen.findByText("走多远呢？");
     expect(speak.mock.lastCall?.[0]).toMatchObject({ text: "走多远呢？", pitch: 1.2 });
+  });
+});
+
+describe("同学去考试", () => {
+  const lesson = judged([
+    { who: "student", kind: "open", text: "往哪走呀？" },
+    { who: "me", text: "往坡下走，学习率越大越快" },
+  ]);
+  const question = (stem: string) => ({
+    type: "single",
+    stem,
+    options: ["更快到谷底", "来回震荡"],
+    answer: "来回震荡",
+    explanation: "步子太大会越过谷底",
+    ref_ms: 180_000,
+  });
+  const sheet: ExamAnswer[] = [
+    {
+      video_id: "v3",
+      question: question("学习率太大会怎样？"),
+      outcome: "wrong",
+      picked: [0],
+      judged: null,
+      basis: "学习率越大越快",
+      source: "me",
+      say: "越大越快嘛，选这个",
+    },
+    {
+      video_id: "v3",
+      question: question("批量大小影响什么？"),
+      outcome: "untaught",
+      picked: [],
+      judged: null,
+      basis: null,
+      source: null,
+      say: "",
+    },
+  ];
+  const sat: FeynmanAttempt = { ...lesson, teach: { ...lesson.teach!, exam: sheet } };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    mockIpc.feynman.attempts.mockResolvedValue([lesson]);
+    mockIpc.feynman.examReady.mockResolvedValue(2);
+  });
+
+  it("点了才考：写它答了什么、照的哪句、正确答案，没讲到的空着", async () => {
+    let finish: (attempt: FeynmanAttempt) => void = () => {};
+    mockIpc.feynman.exam.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    open();
+    const go = await screen.findByRole("button", { name: "让同学做 2 道题" });
+    expect(mockIpc.feynman.exam).not.toHaveBeenCalled();
+    fireEvent.click(go);
+    expect(await screen.findByText("同学在做题…")).toBeInTheDocument();
+    expect(mockIpc.feynman.exam).toHaveBeenCalledWith(topic, "a1");
+    expect(screen.queryByRole("button", { name: "让同学做 2 道题" })).toBeNull();
+
+    finish(sat);
+    const exam = within(await screen.findByRole("region", { name: "同学去考试" }));
+    expect(await exam.findByText("做了 2 道，答对 0 道")).toBeInTheDocument();
+    const [first, second] = exam.getAllByRole("listitem");
+    expect(first).toHaveTextContent("A. 更快到谷底");
+    expect(first).toHaveTextContent("你说的「学习率越大越快」");
+    expect(first).toHaveTextContent("B. 来回震荡");
+    expect(first).toHaveTextContent("答错");
+    expect(second).toHaveTextContent("没听你讲到这儿，空着没答");
+    expect(second).toHaveTextContent("没答");
+    expect(second).not.toHaveTextContent("照哪句");
+  });
+
+  it("题库里没有相关的题就不给这个钮；考过的直接写结果，不再问", async () => {
+    mockIpc.feynman.examReady.mockResolvedValue(0);
+    const first = open();
+    await waitFor(() => expect(mockIpc.feynman.examReady).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "再讲一遍" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /让同学做/ })).toBeNull();
+    first.unmount();
+
+    mockIpc.feynman.examReady.mockClear();
+    mockIpc.feynman.attempts.mockResolvedValue([sat]);
+    open();
+    expect(await screen.findByText("做了 2 道，答对 0 道")).toBeInTheDocument();
+    expect(mockIpc.feynman.examReady).not.toHaveBeenCalled();
+  });
+
+  it("没考成写原因、能重试；这时点了「再讲一遍」，晚到的答卷不把新的一场盖掉", async () => {
+    mockIpc.feynman.exam.mockRejectedValueOnce(new Error("网络断了"));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "让同学做 2 道题" }));
+    expect(await screen.findByText(/网络断了/)).toBeInTheDocument();
+    let finish: (attempt: FeynmanAttempt) => void = () => {};
+    mockIpc.feynman.exam.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    fireEvent.click(button("重试"));
+    await screen.findByText("同学在做题…");
+    fireEvent.click(button("再讲一遍"));
+    expect(await screen.findByRole("button", { name: "自己讲" })).toBeInTheDocument();
+    finish(sat);
+    await waitFor(() => expect(mockIpc.feynman.attempts).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("做了 2 道，答对 0 道")).toBeNull();
+    expect(button("自己讲")).toBeInTheDocument();
   });
 });

@@ -28,9 +28,9 @@ const { mockIpc, store } = vi.hoisted(() => {
       },
       videos: { list: vi.fn() },
       mockExam: { history: vi.fn(async () => []), draw: vi.fn(), submit: vi.fn() },
-      srs: { reviewForecast: vi.fn() },
+      srs: { reviewForecast: vi.fn(), conceptMastery: vi.fn() },
       export: { calendar: vi.fn() },
-      syllabus: { briefs: vi.fn(), get: vi.fn(async () => null), preview: vi.fn() },
+      syllabus: { briefs: vi.fn(), get: vi.fn(), preview: vi.fn() },
     },
   };
 });
@@ -71,6 +71,8 @@ describe("ExamPlans", () => {
     localStorage.clear();
     mockIpc.examPlans.save.mockClear();
     mockIpc.syllabus.briefs.mockReset().mockResolvedValue([]);
+    mockIpc.syllabus.get.mockReset().mockResolvedValue(null);
+    mockIpc.srs.conceptMastery.mockReset().mockResolvedValue([]);
     mockIpc.videos.list.mockReset().mockImplementation(async (courseId: string) =>
       courseId === "c1" ? lectures : [],
     );
@@ -147,6 +149,33 @@ describe("ExamPlans", () => {
     fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
     expect(await screen.findByRole("dialog", { name: "模拟考 · 期中考试" })).toBeInTheDocument();
     expect(screen.getByText("机器学习导论")).toBeInTheDocument();
+  });
+
+  it("says how much of the syllabus is mastered, on the exams that have one", async () => {
+    store.push(
+      { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
+      { id: "e2", courseId: "c2", name: "期末考试", date: "2026-12-20" },
+      { id: "e3", courseId: "c1", name: "小测", date: "2026-11-01" },
+    );
+    mockIpc.syllabus.briefs.mockResolvedValue(
+      ["e1", "e2", "e3"].map((id) => ({ exam_plan_id: id, items: 2 })),
+    );
+    const item = (id: string, concept: string) => ({
+      id, section: "", text: id, level: null, level_in_text: false, topic: id, state: "concepts",
+      partial: false, manual: false, concepts: [{ id: concept, name: concept }], hits: [],
+    });
+    mockIpc.syllabus.get.mockImplementation(async (id: string) => ({
+      mapped_at: id === "e2" ? null : 1,
+      items: [item("a", "k1"), item("b", "k2")],
+    }));
+    mockIpc.srs.conceptMastery.mockResolvedValue([
+      { concept_id: "k1", cards: 2, reviewed: 2, retention: 0.9, open_mistakes: 0, feynman: null },
+    ]);
+    renderPlans();
+    expect(await screen.findByText("考纲 2 条，掌握 1 条")).toBeInTheDocument();
+    expect(await screen.findByText("考纲 2 条，还没对照")).toBeInTheDocument();
+    // 考完的那场不再写。
+    expect(mockIpc.syllabus.get).not.toHaveBeenCalledWith("e3");
   });
 
   it("offers to import a syllabus, and opens it once there is one", async () => {

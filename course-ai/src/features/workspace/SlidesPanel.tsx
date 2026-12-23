@@ -1,12 +1,25 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Camera, FileText, FileUp, Images, PenLine, ScanText, Square, X } from "lucide-react";
+import {
+  Camera,
+  FileText,
+  FileUp,
+  Images,
+  type LucideIcon,
+  MoreHorizontal,
+  PenLine,
+  RotateCw,
+  ScanText,
+  Square,
+  X,
+} from "lucide-react";
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
+import { Menu, MenuItem } from "@/ui/menu";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
@@ -21,9 +34,10 @@ import {
 import type { InkStroke } from "@/lib/ipc";
 import { inkBySlide, slideInsets } from "@/lib/ink";
 import type { Slide } from "@/lib/types";
-import { SlideInkThumb } from "./ink/SlideInkThumb";
+import { InkLayer } from "./ink/InkLayer";
 import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
+import { panelActionButtonClass } from "./PanelActions";
 import { SlideImage } from "./SlideImage";
 import { MathText } from "@/ui/MathText";
 import { formatMs } from "@/lib/time";
@@ -275,6 +289,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 按「有没有文字」来数的话，纯图页、封面页会永远算在「还没认」里，重认按钮永远出不来，
   // 而且每次重跑都要把它们再认一遍（云端 OCR 就是重复付费）。
   const pending = slides.filter((slide) => slide.ocr_text === null).length;
+  const listReady = !slidesQuery.isPending && !slidesQuery.isError;
+  const hasSlides = listReady && slides.length > 0;
   // OCR 结果复制成功的短暂反馈（1.5s）。
   const [copied, setCopied] = useState(false);
   async function copyOcrResult() {
@@ -358,45 +374,47 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      {/* 学习面板可以被拖得很窄。这一行原来是单行不换行的，一窄就把最右边的
-          「提取课件 / 重新提取」挤出可视区——而那正是这个面板唯一的主操作，
-          用户根本点不到。改成允许换行：按钮不够宽就自己折下去。
-          标题去掉了：外层标签已经写着「课件」，再写一遍「课件页」纯属占宽度。 */}
-      <div className="flex flex-none flex-wrap items-center justify-end gap-x-2 gap-y-1.5 border-b border-[var(--border-subtle)] px-3 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {!slidesQuery.isPending && !slidesQuery.isError && slides.length > 0 &&
-            (pagesOcrPending ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const requestId = pagesOcrState.variables?.requestId;
-                  if (requestId) void ipc.slides.cancelOcr(requestId);
-                }}
-                title={t("slides.stopOcrTitle")}
-              >
-                <Square className="h-3 w-3" />
-                {pagesOcrProgress
-                  ? t("slides.ocrProgress", { done: pagesOcrProgress.done, total: pagesOcrProgress.total })
-                  : t("slides.ocrBusy")}
-              </Button>
-            ) : (
+      {/* 左边写有几页，右边是操作。提取过课件以后，偶尔才用一次的几样（截图 OCR、导入 PPT、重认文字、
+          重新提取）收进「⋯」：六个按钮排在一起会折成两行。正在跑的那样照旧露在外面，看得见进度、点得到停止。
+          还没有课件页时全部露着，唯一的主操作「提取课件」在空状态正中；面板拖得很窄时按钮自己折行，别把它挤出去。 */}
+      <div className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--border-subtle)] px-3 py-2.5">
+        {hasSlides && (
+          <span className="text-xs tabular-nums text-[var(--text-muted)]">
+            {t("slides.pageCount", { count: slides.length })}
+          </span>
+        )}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          {pagesOcrPending ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const requestId = pagesOcrState.variables?.requestId;
+                if (requestId) void ipc.slides.cancelOcr(requestId);
+              }}
+              title={t("slides.stopOcrTitle")}
+            >
+              <Square className="h-3 w-3" />
+              {pagesOcrProgress
+                ? t("slides.ocrProgress", { done: pagesOcrProgress.done, total: pagesOcrProgress.total })
+                : t("slides.ocrBusy")}
+            </Button>
+          ) : (
+            hasSlides &&
+            pending > 0 && (
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={extractPending}
                 onClick={(event) => startPagesOcr(event.shiftKey)}
-                title={
-                  pending === 0
-                    ? t("slides.allRecognized")
-                    : t("slides.ocrPending", { count: pending })
-                }
+                title={t("slides.ocrPending", { count: pending })}
               >
                 <ScanText className="h-3.5 w-3.5" />
-                {pending === 0 ? t("slides.reRecognize") : t("slides.recognizeText")}
+                {t("slides.recognizeText")}
               </Button>
-            ))}
-          {!slidesQuery.isPending && !slidesQuery.isError && slides.length > 0 && (
+            )
+          )}
+          {hasSlides && (
             <Button
               size="sm"
               variant="ghost"
@@ -420,26 +438,30 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               if (file) startOnce("pptx", () => importPptx.mutate(file));
             }}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pptxPending || pagesOcrPending || extractPending}
-            onClick={() => pptxInput.current?.click()}
-            title={t("slides.importPptxTitle")}
-          >
-            <FileUp className="h-3.5 w-3.5" />
-            {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={frameOcrPending}
-            onClick={startFrameOcr}
-            title={t("slides.screenshotOcrTitle")}
-          >
-            <ScanText className="h-3.5 w-3.5" />
-            {frameOcrPending ? t("slides.screenshotOcrBusy") : t("slides.screenshotOcr")}
-          </Button>
+          {(!hasSlides || pptxPending) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={pptxPending || pagesOcrPending || extractPending}
+              onClick={() => pptxInput.current?.click()}
+              title={t("slides.importPptxTitle")}
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
+            </Button>
+          )}
+          {(!hasSlides || frameOcrPending) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={frameOcrPending}
+              onClick={startFrameOcr}
+              title={t("slides.screenshotOcrTitle")}
+            >
+              <ScanText className="h-3.5 w-3.5" />
+              {frameOcrPending ? t("slides.screenshotOcrBusy") : t("slides.screenshotOcr")}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -464,20 +486,49 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {t("slides.stopExtract")}
             </Button>
           )}
-          {!slidesQuery.isPending && !slidesQuery.isError && (
-            <Button
-              size="sm"
-              disabled={extractPending || pagesOcrPending}
-              onClick={startExtract}
-              title={t("slides.extractTitle")}
-            >
+          {hasSlides && extractPending && (
+            <Button size="sm" disabled title={t("slides.extractTitle")}>
               <Images className="h-3.5 w-3.5" />
-              {extractPending
-                ? progressLabel(progress, t)
-                : slides.length
-                  ? t("slides.reExtract")
-                  : t("slides.extract")}
+              {progressLabel(progress, t)}
             </Button>
+          )}
+          {hasSlides && (
+            <SlidesMoreMenu
+              items={[
+                {
+                  icon: ScanText,
+                  label: t("slides.screenshotOcr"),
+                  title: t("slides.screenshotOcrTitle"),
+                  disabled: frameOcrPending,
+                  onSelect: startFrameOcr,
+                },
+                {
+                  icon: FileUp,
+                  label: t("slides.importPptx"),
+                  title: t("slides.importPptxTitle"),
+                  disabled: pptxPending || pagesOcrPending || extractPending,
+                  onSelect: () => pptxInput.current?.click(),
+                },
+                ...(pending === 0
+                  ? [
+                      {
+                        icon: RotateCw,
+                        label: t("slides.reRecognize"),
+                        title: t("slides.allRecognized"),
+                        disabled: pagesOcrPending || extractPending,
+                        onSelect: startPagesOcr,
+                      },
+                    ]
+                  : []),
+                {
+                  icon: Images,
+                  label: t("slides.reExtract"),
+                  title: t("slides.extractTitle"),
+                  disabled: extractPending || pagesOcrPending,
+                  onSelect: startExtract,
+                },
+              ]}
+            />
           )}
         </div>
       </div>
@@ -625,6 +676,19 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           <PanelEmptyState
             title={t("slides.emptyTitle")}
             description={t("slides.emptyDescription")}
+            action={
+              <Button
+                size="sm"
+                variant="primary"
+                className="ca-touch-44 gap-1.5"
+                disabled={extractPending || pagesOcrPending}
+                onClick={startExtract}
+                title={t("slides.extractTitle")}
+              >
+                <Images className="h-3.5 w-3.5" />
+                {extractPending ? progressLabel(progress, t) : t("slides.extract")}
+              </Button>
+            }
           />
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
@@ -683,6 +747,71 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   );
 }
 
+type MoreAction = {
+  icon: LucideIcon;
+  label: string;
+  title: string;
+  disabled: boolean;
+  /** 「重认文字」要看有没有按住 Shift，所以把它带过去。 */
+  onSelect: (shiftKey: boolean) => void;
+};
+
+/** 工具条最右边的「⋯」：偶尔才用一次的操作。 */
+function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  return (
+    <div ref={rootRef} className="relative flex-none">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={t("slides.more")}
+        title={t("slides.more")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className={panelActionButtonClass}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {open && (
+        <Menu
+          aria-label={t("slides.more")}
+          triggerRef={triggerRef}
+          onClose={() => setOpen(false)}
+          className="absolute right-0 top-full z-30 mt-1 w-max min-w-[160px]"
+        >
+          {items.map(({ icon: Icon, label, title, disabled, onSelect }) => (
+            <MenuItem
+              key={label}
+              disabled={disabled}
+              title={title}
+              className="flex items-center gap-2"
+              onClick={(event) => {
+                setOpen(false);
+                onSelect(event.shiftKey);
+              }}
+            >
+              <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+              {label}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
 /** 一页课件：点图跳到这页讲的时候，右下角的笔打开大图写批注；写过的页叠着笔迹。 */
 function SlideCard({
   videoId,
@@ -717,7 +846,8 @@ function SlideCard({
             onAspect={setAspect}
           />
           {strokes && aspect != null && (
-            <SlideInkThumb
+            <InkLayer
+              testId="slide-ink-thumb"
               strokes={strokes}
               crop={crop}
               aspect={aspect}
@@ -737,7 +867,7 @@ function SlideCard({
               </span>
             )}
           </span>
-          <span>{formatMs(slide.start_ms)}</span>
+          <span className="font-[family-name:var(--font-mono)] tabular-nums">{formatMs(slide.start_ms)}</span>
         </div>
       </button>
       <button

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronLeft, ChevronRight, CircleDashed, Minus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   ipc,
   type MockExamAnswer,
@@ -10,11 +10,13 @@ import {
   type MockExamQuestion,
   type MockExamResult,
 } from "@/lib/ipc";
+import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
+import { hasMatches } from "@/lib/syllabus";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
-  answerText,
+  correctAnswer,
   fillGroups,
   givenAnswer,
   gradeChoice,
@@ -27,6 +29,8 @@ import type { QuizQuestion } from "@/lib/types";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { MathText } from "@/ui/MathText";
+import { Switch } from "@/ui/switch";
+import { OutcomeMark } from "./OutcomeMark";
 
 /** 一套卷子能选的题数，和后端 PAPER_SIZES 一致。 */
 const SIZES = [10, 20, 30] as const;
@@ -78,6 +82,7 @@ export function MockExam({
   courseId,
   courseName,
   examName,
+  syllabus = null,
   onClose,
   onJump,
 }: {
@@ -85,6 +90,8 @@ export function MockExam({
   courseName?: string;
   /** 从「考试倒数」进来时是那场考试的名字，记进成绩里。 */
   examName?: string | null;
+  /** 照哪场考试的考纲抽：要求高的知识点先抽到。没导入过考纲的不给。 */
+  syllabus?: { id: string; name: string } | null;
   onClose: () => void;
   onJump: (videoId: string, startMs: number) => void;
 }) {
@@ -92,6 +99,7 @@ export function MockExam({
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
   const [size, setSize] = useState<number>(20);
+  const [onlySyllabus, setOnlySyllabus] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardInset();
@@ -101,8 +109,14 @@ export function MockExam({
     queryFn: () => ipc.mockExam.history(courseId),
   });
 
+  const syllabusView = useQuery(queries.syllabus(syllabus?.id));
+  // 导入了还没对照的，没法照它抽。
+  const bySyllabus = syllabus && hasMatches(syllabusView.data?.items ?? []) ? syllabus : null;
+  const only = bySyllabus !== null && onlySyllabus;
+
   const draw = useMutation({
-    mutationFn: () => ipc.mockExam.draw(courseId, size),
+    mutationFn: () =>
+      ipc.mockExam.draw(courseId, size, bySyllabus && { examPlanId: bySyllabus.id, only }),
     onSuccess: (paper: MockExamPaper) => {
       const items = paper.questions.flatMap((meta) => {
         const q = sanitizeQuestion(meta.question);
@@ -253,9 +267,35 @@ export function MockExam({
                           ))}
                         </div>
                       </div>
+                      {bySyllabus && (
+                        <div className="flex items-start gap-3">
+                          <Switch
+                            id="mock-exam-only-syllabus"
+                            checked={onlySyllabus}
+                            onCheckedChange={(next) => {
+                              setOnlySyllabus(next);
+                              draw.reset();
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span className="min-w-0">
+                            <label
+                              htmlFor="mock-exam-only-syllabus"
+                              className="block text-sm text-[var(--text-normal)]"
+                            >
+                              {t("mockExam.onlySyllabus")}
+                            </label>
+                            <span className="mt-0.5 block text-xs leading-5 text-[var(--text-muted)]">
+                              {t(onlySyllabus ? "mockExam.onlySyllabusHint" : "mockExam.syllabusHint", {
+                                name: bySyllabus.name,
+                              })}
+                            </span>
+                          </span>
+                        </div>
+                      )}
                       {emptyCourse && (
                         <p role="status" className="text-sm leading-6 text-[var(--text-muted)]">
-                          {t("mockExam.noQuestions")}
+                          {t(only ? "mockExam.noSyllabusQuestions" : "mockExam.noQuestions")}
                         </p>
                       )}
                       {draw.isError && <ErrorNote error={draw.error} onRetry={() => draw.mutate()} />}
@@ -263,7 +303,8 @@ export function MockExam({
                         type="button"
                         variant="primary"
                         onClick={() => draw.mutate()}
-                        disabled={draw.isPending}
+                        // 考纲还没读出来就开考，会当成没有考纲抽。
+                        disabled={draw.isPending || syllabusView.isLoading}
                         className="ca-touch-44"
                       >
                         {draw.isPending ? t("mockExam.drawing") : t("mockExam.start")}
@@ -606,39 +647,6 @@ function QuestionInput({
   );
 }
 
-function correctText(item: Item, t: (key: string) => string): string {
-  const q = item.q;
-  if (q.type === "fill") return fillGroups(q.answer).map((group) => group[0] ?? "").join("；");
-  if (q.type === "single" || q.type === "multi") {
-    const answers = Array.isArray(q.answer) ? q.answer : [String(q.answer)];
-    return answers
-      .map((answer) => {
-        const j = (q.options ?? []).indexOf(answer);
-        return j >= 0 ? `${optionLetter(j)}. ${answer}` : answer;
-      })
-      .join("；");
-  }
-  return answerText(q.answer, t);
-}
-
-/** 对错标签：状态色配图标和字，不只靠颜色。 */
-function OutcomeMark({ outcome }: { outcome: Outcome }) {
-  const { t } = useTranslation();
-  const look = {
-    correct: { icon: Check, color: "text-[var(--status-ok)]" },
-    partial: { icon: CircleDashed, color: "text-[var(--status-warn)]" },
-    wrong: { icon: X, color: "text-[var(--status-err)]" },
-    blank: { icon: Minus, color: "text-[var(--text-muted)]" },
-  }[outcome];
-  const Icon = look.icon;
-  return (
-    <span className={`inline-flex flex-none items-center gap-0.5 text-xs font-medium ${look.color}`}>
-      <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-      {t(`mockExam.outcome.${outcome}`)}
-    </span>
-  );
-}
-
 /** 交卷后：分数、和上次比、丢分最多的知识点，逐题对照（你的答案、正确答案、用时、回看出处）。 */
 function ExamResult({
   phase,
@@ -740,7 +748,7 @@ function ExamResult({
                     <>
                       <dt className="text-[var(--text-muted)]">{t("mockExam.rightAnswer")}</dt>
                       <dd className="min-w-0 text-[var(--text-normal)]">
-                        <MathText text={correctText(item, t)} />
+                        <MathText text={correctAnswer(item.q, t)} />
                       </dd>
                     </>
                   )}

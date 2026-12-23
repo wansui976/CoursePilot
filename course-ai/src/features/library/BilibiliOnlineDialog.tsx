@@ -335,13 +335,13 @@ export function BilibiliOnlineDialog({
                     ? t("bilibiliOnline.playAt", { time: formatMs(video.start_ms) })
                     : t("bilibiliOnline.play")}
                 </Button>
-                {isAndroid() && <Button size="sm" variant="outline" onClick={() => play(undefined, true)}>外部打开</Button>}
+                {isAndroid() && <Button size="sm" variant="outline" onClick={() => play(undefined, true)}>{t("bilibiliOnline.openExternal")}</Button>}
                 {onDownload && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => onDownload(video.url)}>{t("bilibiliOnline.download")}</Button>}
               </div>
               {parts.length > 1 && <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Button size="sm" disabled={save.isPending || !!note || partIndex <= 0} onClick={() => movePart(-1)}>上一讲</Button>
-                已保存分 P {partIndex + 1} / {parts.length}
-                <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>下一讲</Button>
+                <Button size="sm" disabled={save.isPending || !!note || partIndex <= 0} onClick={() => movePart(-1)}>{t("bilibiliOnline.prevPart")}</Button>
+                {t("bilibiliOnline.partOf", { current: partIndex + 1, total: parts.length })}
+                <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>{t("bilibiliOnline.nextPart")}</Button>
               </div>}
               {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
               {isAndroid() && <OnlineAI key={video.id} draft={appendDraft} />}
@@ -350,7 +350,7 @@ export function BilibiliOnlineDialog({
                   {t("bilibiliOnline.time")}
                   <input className={inputClass} placeholder="07:10" value={clock} onChange={(event) => setClock(event.target.value)} />
                 </label>
-                <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>将上方时间设为本讲续播点</Button>
+                <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>{t("bilibiliOnline.setResume")}</Button>
                 <label className="block text-sm">
                   {t("bilibiliOnline.note")}
                   <textarea

@@ -33,11 +33,11 @@ async function openVideo(page) {
   await page.locator("[data-video-player]").first().waitFor({ timeout: 5000 });
 }
 
-/** 在课件大图上用触控笔画一笔。`points` 是课件图上的相对位置（0～1），中间补成平滑的一串点。 */
+/** 在课件大图、暂停的画面上用触控笔画一笔。`points` 是画面上的相对位置（0～1），中间补成平滑的一串点。 */
 async function penStroke(page, points) {
   await page.evaluate((path) => {
     const stage = document.querySelector('[data-testid="ink-stage"]');
-    const box = stage.querySelector("img").getBoundingClientRect();
+    const box = (stage.querySelector("img") ?? stage).getBoundingClientRect();
     const fire = (type, [x, y], pressure, buttons) =>
       stage.dispatchEvent(
         new PointerEvent(type, {
@@ -310,10 +310,18 @@ async function seekStage(page, seconds) {
   await page.evaluate(async (s) => {
     const video = document.querySelector("[data-video-player] video");
     if (!video) throw new Error("没有 <video>");
-    if (video.readyState < 2) await new Promise((r) => video.addEventListener("loadeddata", r, { once: true }));
+    // 按状态等，不等事件：`loadeddata` 可能早就过了，这会儿正在跳到上次进度。等不到就报出停在哪一步，不干等。
+    const until = async (ready, what) => {
+      for (let i = 0; !ready(); i += 1) {
+        const { readyState, networkState, currentTime } = video;
+        if (i === 160) throw new Error(`视频没${what}：${JSON.stringify({ readyState, networkState, currentTime })}`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    await until(() => video.readyState >= 2, "载好");
     video.pause();
     video.currentTime = s;
-    await new Promise((r) => video.addEventListener("seeked", r, { once: true }));
+    await until(() => !video.seeking && video.readyState >= 2, "跳到位");
   }, seconds);
 }
 
@@ -492,7 +500,8 @@ export const scenes = [
   {
     // 设了考试（学习面板「考试倒数」，mock 里 12 天后期中）：课桌右栏立一块小黑板倒计时。
     name: "desk-exam",
-    devices: ["desktop", "phone"],
+    // 手机首页是课程列表，不摆课桌。
+    devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
       await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
       await page.reload({ waitUntil: "networkidle" });
@@ -1096,6 +1105,52 @@ export const scenes = [
       await page.getByRole("button", { name: "在第 2 页上写字" }).click();
       await viewer.getByText("课件重新截过").waitFor({ timeout: 5000 });
       await shot("moved");
+    },
+  },
+  {
+    // 播放器里的手写：停下来在画面上写（工具在画面下面那一条里），写好以后放到这页课件就叠出来，
+    // 翻到别的页收走；设置里有开关。自己换成课件视频（要 ffmpeg），画面和课件图真的比一遍。
+    name: "stage-ink",
+    devices: ALL,
+    run: async ({ page, shot, out, kind, theme }) => {
+      await useLectureVideo(page, out);
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await seekStage(page, 240);
+      const pen = page.getByRole("button", { name: "在画面上写字" });
+      await pen.waitFor({ timeout: 5000 });
+      await shot("pen");
+      await pen.click();
+      await page.getByRole("group", { name: "在第 2 页课件上写字" }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(300);
+      await shot("empty");
+      await page.getByRole("button", { name: "荧光笔" }).click();
+      await penStroke(page, [[0.075, 0.587], [0.18, 0.585], [0.29, 0.589]]);
+      await page.getByRole("button", { name: "笔", exact: true }).click();
+      await penStroke(page, circle(0.24, 0.325, 0.21, 0.075));
+      await page.getByRole("button", { name: "蓝", exact: true }).click();
+      for (const line of handwriting(0.66, 0.2)) await penStroke(page, line);
+      await page.waitForTimeout(200);
+      await shot();
+      await page.getByRole("button", { name: "写好了" }).click();
+      const overlay = page.getByTestId("stage-ink");
+      await seekStage(page, 300);
+      await overlay.waitFor({ timeout: 3000 });
+      await shot("overlay");
+      await seekStage(page, 430);
+      await overlay.waitFor({ state: "detached", timeout: 3000 });
+      await shot("next-slide");
+      // 黑板主题「视频画面：变暗」：画面套滤镜，笔迹跟着套，黑墨不沉进黑底。
+      if (kind !== "desktop" || theme !== "dark") return;
+      await page.evaluate(() => {
+        sessionStorage.setItem("__shot-slide-ink", JSON.stringify([...window.__mockSlideInk.values()]));
+        localStorage.setItem("course-ai-video-tone", "dark");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await seekStage(page, 300);
+      await overlay.waitFor({ timeout: 3000 });
+      await shot("overlay-dark-tone");
     },
   },
   {
@@ -1950,6 +2005,7 @@ export const scenes = [
       await page.getByRole("button", { name: "知识点" }).click();
       await page.getByRole("button", { name: "模拟考" }).first().click();
       await page.getByText("历次成绩").waitFor();
+      await page.getByRole("switch", { name: "只抽考纲里的" }).waitFor();
       await shot();
       await page.getByRole("button", { name: "开始考试" }).click();
       await page.getByRole("button", { name: /学习率过大/ }).click();
@@ -2816,7 +2872,7 @@ export const scenes = [
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
       await openVideo(page);
-      const stage = page.getByLabel("视频播放区").first();
+      const stage = page.locator("[data-video-player]").first();
       await stage.hover().catch(() => {});
       await page.getByRole("button", { name: "播放设置" }).first().click();
       await page.getByRole("menuitemradio", { name: "跳过" }).click();
@@ -2870,6 +2926,16 @@ export const scenes = [
       await shot("concepts");
       await map.getByRole("button", { name: /了解动量法/ }).click();
       await shot("mentioned");
+      // 对得不对自己改：打别名找知识点 → 存好以后写着是自己改的。
+      await map.getByRole("button", { name: "改对应的知识点" }).click();
+      const find = map.getByRole("combobox", { name: "找知识点" });
+      await find.fill("最速");
+      await map.getByRole("option", { name: /梯度下降/ }).waitFor();
+      await shot("edit");
+      await find.press("Enter");
+      await map.getByRole("button", { name: "保存" }).click();
+      await map.getByText("对应的知识点是你自己改的。").waitFor();
+      await shot("edited");
       await map.getByRole("button", { name: /^课里没讲/ }).click();
       await shot("gap");
       // 还没导入：考试倒数那行写「导入考纲」，边打边拆。
@@ -2925,6 +2991,11 @@ export const scenes = [
       await dialog.getByRole("button", { name: "讲完了" }).click();
       await page.getByText(/讲到 2 \/ 3 个要点/).waitFor({ timeout: 4000 });
       await shot("result");
+      // 同学去考试：一道答对，一道没听过空着。
+      await dialog.getByRole("button", { name: "让同学做 2 道题" }).click();
+      await dialog.getByText("做了 2 道，答对 1 道").waitFor({ timeout: 4000 });
+      await dialog.getByRole("button", { name: "再讲一遍" }).scrollIntoViewIfNeeded();
+      await shot("exam");
     },
   },
   {

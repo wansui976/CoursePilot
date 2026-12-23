@@ -7,7 +7,7 @@ import type { SyllabusEntry, SyllabusView } from "@/lib/ipc";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { SyllabusMap } from "./SyllabusMap";
 
-const { syllabus, conceptMastery, openUrl, progress } = vi.hoisted(() => {
+const { syllabus, conceptMastery, listConcepts, openUrl, progress } = vi.hoisted(() => {
   const progress: { report: ((next: { done: number; total: number }) => void) | null } = { report: null };
   return {
     progress,
@@ -18,6 +18,7 @@ const { syllabus, conceptMastery, openUrl, progress } = vi.hoisted(() => {
       save: vi.fn(async () => undefined),
       remove: vi.fn(async () => undefined),
       map: vi.fn(),
+      setMatch: vi.fn(async () => undefined),
       cancelMap: vi.fn(async () => undefined),
       onProgress: vi.fn(async (_id: string, report: (next: { done: number; total: number }) => void) => {
         progress.report = report;
@@ -25,10 +26,15 @@ const { syllabus, conceptMastery, openUrl, progress } = vi.hoisted(() => {
       }),
     },
     conceptMastery: vi.fn(async () => [] as unknown[]),
+    listConcepts: vi.fn(async () => [
+      { id: "k1", name: "极限", aliases: [], summary: null, explanation: null, occurrences: [] },
+      { id: "k2", name: "夹逼定理", aliases: ["夹逼准则", "三明治定理"], summary: null, explanation: null, occurrences: [] },
+      { id: "k3", name: "无穷小", aliases: [], summary: null, explanation: null, occurrences: [] },
+    ]),
     openUrl: vi.fn(async () => undefined),
   };
 });
-vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, tools: { ocrImage: vi.fn() } } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage: vi.fn() } } }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const row = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
@@ -41,6 +47,7 @@ const row = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
   state: "concepts",
   partial: false,
   concepts: [{ id: "k1", name: "极限" }],
+  manual: false,
   hits: [],
   ...patch,
 });
@@ -240,5 +247,72 @@ describe("考纲对照", () => {
     renderMap(null, { exams: [] });
     expect(await screen.findByText("先设一场考试")).toBeInTheDocument();
     expect(syllabus.get).not.toHaveBeenCalled();
+  });
+
+  it("对得不对可以自己改：找知识点（别名也认）、标只讲了一部分，存完收起", async () => {
+    const { id } = renderMap(mapped);
+    fireEvent.click(await screen.findByRole("button", { name: /夹逼准则/ }));
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    // 原来一个都没对上。
+    expect(screen.getByText("一个都不选，就当课里没有对应的知识点。")).toBeInTheDocument();
+    const input = screen.getByRole("combobox", { name: "找知识点" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "三明治" } });
+    expect(await screen.findByRole("option", { name: /夹逼定理/ })).toHaveAttribute("aria-selected", "true");
+    // 输入法选字时的回车不算。
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(screen.queryByRole("button", { name: "去掉「夹逼定理」" })).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "去掉「夹逼定理」" })).toBeInTheDocument();
+    // 选过的不再出现在候选里。
+    fireEvent.click(input);
+    expect(screen.getAllByRole("option").map((one) => one.textContent)).toEqual(["极限", "无穷小"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "课里只讲到这一条的一部分" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(syllabus.setMatch).toHaveBeenCalledWith(id, "s2", ["k2"], true));
+    await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
+    expect(syllabus.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("都去掉就是课里没有；自己改过的能恢复自动对照", async () => {
+    const { id } = renderMap({ ...mapped, items: [row({ manual: true, partial: true })] });
+    fireEvent.click(await screen.findByRole("button", { name: /理解极限的概念/ }));
+    expect(screen.getByText("对应的知识点是你自己改的。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    fireEvent.click(screen.getByRole("button", { name: "去掉「极限」" }));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    // 一个都没选，「只讲了一部分」不作数。
+    await waitFor(() => expect(syllabus.setMatch).toHaveBeenCalledWith(id, "s1", [], false));
+
+    await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    fireEvent.click(screen.getByRole("button", { name: "恢复自动对照" }));
+    await waitFor(() => expect(syllabus.setMatch).toHaveBeenLastCalledWith(id, "s1", null, false));
+  });
+
+  it("Esc 先收起候选，再收起改的框，不关整页", async () => {
+    const { onClose } = renderMap(mapped);
+    fireEvent.click(await screen.findByRole("button", { name: /夹逼准则/ }));
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    const input = screen.getByRole("combobox", { name: "找知识点" });
+    fireEvent.focus(input);
+    expect(await screen.findByRole("listbox", { name: "找知识点" })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("对上的知识点不见了也能展开自己选；存不上写原因、框还在", async () => {
+    syllabus.setMatch.mockRejectedValueOnce(new Error("磁盘满了"));
+    renderMap({ ...mapped, items: [row({ state: "lost", concepts: [] })], to_map: 1 });
+    fireEvent.click(await screen.findByRole("button", { name: /理解极限的概念/ }));
+    expect(screen.getByText(/当时对上的知识点或出处现在找不到了/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText(/磁盘空间不足/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
   });
 });

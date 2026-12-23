@@ -1,4 +1,4 @@
-import type { ConceptMastery, SyllabusEntry } from "@/lib/ipc";
+import type { ConceptMastery, ExamPlan, SyllabusBrief, SyllabusEntry } from "@/lib/ipc";
 import { isPracticed, isSolid } from "@/lib/mastery";
 
 /** 一条考纲写在行尾的状态。 */
@@ -78,4 +78,65 @@ export function groupBySection<T extends { section: string }>(
 export function bilibiliSearchUrl(courseName: string, topic: string): string {
   const keyword = `${courseName} ${topic}`.trim();
   return `https://search.bilibili.com/all?keyword=${encodeURIComponent(keyword)}`;
+}
+
+/** 这门课眼下照哪场考试的考纲来：还没考的里面最近一场导入过考纲的。`plans` 已经按日期排好。 */
+export function syllabusExam(
+  plans: readonly ExamPlan[],
+  briefs: readonly SyllabusBrief[],
+  courseId: string,
+  today: string,
+): ExamPlan | undefined {
+  const withSyllabus = new Set(briefs.map((brief) => brief.exam_plan_id));
+  return plans.find(
+    (plan) => plan.courseId === courseId && plan.date >= today && withSyllabus.has(plan.id),
+  );
+}
+
+/** 考纲对上过知识点没有：一个都没对上，就没法照它抽题、排先后。 */
+export function hasMatches(items: readonly SyllabusEntry[]): boolean {
+  return items.some((entry) => entry.concepts.length > 0);
+}
+
+/**
+ * 考纲要求「掌握」「会用」、还没开始学的知识点里先学哪个，照考纲的先后。
+ * 排过学习先后的话，它要先懂的还没学就先学那个（`target` 是考纲要求的那个）。
+ */
+export function nextRequired(
+  items: readonly SyllabusEntry[],
+  {
+    canStudy,
+    started,
+    needs,
+    step,
+  }: {
+    /** 有出处、点得开的知识点。 */
+    canStudy: (id: string) => boolean;
+    /** 讲清过，或者复习过它的卡。 */
+    started: (id: string) => boolean;
+    needs: ReadonlyMap<string, readonly string[]>;
+    /** 在学习先后里排第几；没排过是空的。 */
+    step: ReadonlyMap<string, number>;
+  },
+): { id: string; target: string } | null {
+  for (const entry of items) {
+    if (entry.level !== "master" && entry.level !== "apply") continue;
+    for (const { id: target } of entry.concepts) {
+      if (started(target) || !canStudy(target)) continue;
+      // 往回找还没学的前置，挑学习先后里最靠前的那个。
+      const seen = new Set([target]);
+      const queue = [target];
+      let first = target;
+      for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+        if (canStudy(id) && (step.get(id) ?? Infinity) < (step.get(first) ?? Infinity)) first = id;
+        for (const need of needs.get(id) ?? []) {
+          if (seen.has(need) || started(need)) continue;
+          seen.add(need);
+          queue.push(need);
+        }
+      }
+      return { id: first, target };
+    }
+  }
+  return null;
 }

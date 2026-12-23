@@ -8,9 +8,14 @@ import {
   hashDistance,
   hashFromCells,
   inkAnchorMs,
+  inkAt,
   inkBySlide,
   inkMarks,
   inkPoint,
+  inkSpans,
+  insideInsets,
+  newStrokeId,
+  nextInkEdge,
   NO_INSETS,
   outlinePath,
   pageBytes,
@@ -134,13 +139,43 @@ describe("锚在哪一刻", () => {
     const pages = [page("a", 3_000, []), page("b", 21_000, [])];
     const merged = inkBySlide([slide(9, 0, null)], pages);
     expect(merged.get(9)?.map((one) => one.id)).toEqual(["a", "b"]);
-    // 暂停画面上写的（以后的步骤）不归到课件页。
+    // 只写在画面上的不归到课件页。
     expect(inkBySlide(slides, [{ ...page("c", 3_000, []), anchor: "frame" }]).size).toBe(0);
   });
 
   it("进度条记号只算真写过字的", () => {
     const one = stroke("s", [1, 1, 1]);
     expect(inkMarks([page("b", 21_000, [one]), page("a", 3_000, [one]), page("c", 5_000, [])])).toEqual([3_000, 21_000]);
+  });
+});
+
+describe("什么时候叠在画面上", () => {
+  const cropped = slide(2, 60_000, 120_000, { crop_top: 0.1, crop_right: 0, crop_bottom: 0.1, crop_left: 0 });
+  const spans = inkSpans(
+    [cropped, slide(1, 0, 60_000)],
+    [page("on", 63_000, []), { ...page("free", 90_000, []), anchor: "frame" }],
+  );
+
+  it("写在课件上的跟着那页课件，写在画面上的只在前后两秒", () => {
+    const ids = (ms: number) => inkAt(spans, ms).map((span) => span.page.id);
+    expect(ids(59_999)).toEqual([]);
+    expect(ids(60_000)).toEqual(["on"]);
+    expect(ids(88_000)).toEqual(["on", "free"]);
+    expect(ids(92_000)).toEqual(["on"]);
+    expect(ids(120_000)).toEqual([]);
+  });
+
+  it("挨个报出下一次要变的时刻，之后就没有了", () => {
+    const edges: number[] = [];
+    for (let ms = nextInkEdge(spans, 0); Number.isFinite(ms); ms = nextInkEdge(spans, ms)) edges.push(ms);
+    expect(edges).toEqual([60_000, 88_000, 92_000, 120_000]);
+  });
+
+  it("比画面时只看课件图留下的那块；这台设备没截课件的不比、只看前后两秒", () => {
+    expect(spans[0].crop).toEqual({ top: 0.1, right: 0, bottom: 0.1, left: 0 });
+    const area = insideInsets(1920, 1080, spans[0].crop);
+    expect([area.x, area.y, area.w, area.h].map(Math.round)).toEqual([0, 108, 1920, 864]);
+    expect(inkSpans([], [{ ...page("on", 63_000, []), frame_hash: "0f" }])).toMatchObject([{ start: 61_000, end: 65_000, hash: "" }]);
   });
 });
 
@@ -155,13 +190,13 @@ describe("撤销重做", () => {
     expect(applyInkOp(written, op, true)[0].strokes).toEqual([a]);
   });
 
-  it("擦掉的几笔撤销后回到原来的位置", () => {
+  it("擦掉的几笔撤销后回到原来的先后", () => {
     const pages = [page("p", 0, [a, b, c]), page("q", 9, [])];
     const op = {
       added: [],
       removed: [
-        { pageId: "p", index: 0, stroke: a },
-        { pageId: "p", index: 1, stroke: b },
+        { pageId: "p", stroke: a },
+        { pageId: "p", stroke: b },
       ],
     };
     const erased = applyInkOp(pages, op);
@@ -169,6 +204,18 @@ describe("撤销重做", () => {
     expect(erased[1]).toBe(pages[1]);
     expect(applyInkOp(erased, op, true)[0].strokes).toEqual([a, b, c]);
   });
+
+  it("别的设备已经擦掉的，撤销、重做时不重复添、也不报错", () => {
+    const op = { added: [], removed: [{ pageId: "p", stroke: a }] };
+    const pages = [page("p", 0, [b])];
+    expect(applyInkOp(pages, op)[0]).toBe(pages[0]);
+    expect(applyInkOp([page("p", 0, [a, b])], op, true)[0].strokes).toEqual([a, b]);
+  });
+});
+
+it("笔画的编号按写的先后排，挨得再近也不乱", () => {
+  const ids = Array.from({ length: 50 }, () => newStrokeId());
+  expect([...ids].sort()).toEqual(ids);
 });
 
 it("一页的大小按存下来的 JSON 算", () => {

@@ -36,6 +36,7 @@ import {
   type CourseConcept,
 } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
+import { nextRequired, syllabusExam } from "@/lib/syllabus";
 import { queries } from "@/lib/queries";
 import { localDay } from "@/stores/focusTimer";
 import { formatRelativeTime } from "@/lib/time";
@@ -171,6 +172,9 @@ export function ConceptsPanel({
     () => (examPlans.data ?? []).filter((plan) => plan.courseId === courseId),
     [examPlans.data, courseId],
   );
+  // 「下一步」和模拟考照哪场考试的考纲来。
+  const syllabusFor = syllabusExam(courseExams, syllabusBriefs.data ?? [], courseId, localDay());
+  const syllabusView = useQuery(queries.syllabus(syllabusFor?.id));
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
@@ -249,6 +253,8 @@ export function ConceptsPanel({
   function invalidateKnowledge() {
     void queryClient.invalidateQueries({ queryKey: qk.courseKnowledge(courseId) });
     void queryClient.invalidateQueries({ queryKey: qk.courseConcepts(courseId) });
+    // 考纲按名字对着知识点：重新分析后 id 全换了。
+    void queryClient.invalidateQueries({ queryKey: qk.syllabus.all() });
     void queryClient.invalidateQueries({ queryKey: qk.srs.conceptDue.course(courseId) });
   }
 
@@ -427,8 +433,7 @@ export function ConceptsPanel({
   const mastered = useMemo(() => new Set(masteredKeys ?? []), [masteredKeys]);
   // 展开的知识点下面写「掌握依据」：和收集册同一份数据。
   const { data: masteryList } = useQuery({
-    queryKey: qk.srs.conceptMastery.course(courseId),
-    queryFn: () => ipc.srs.conceptMastery(courseId),
+    ...queries.conceptMastery(courseId),
     enabled: conceptKeys.length > 0,
   });
   const masteryById = useMemo(
@@ -464,21 +469,34 @@ export function ConceptsPanel({
   );
   const hasRoute = (route?.edges.length ?? 0) > 0;
   const showRoute = view === "route" && hasRoute;
-  // 排过先后的课按学习顺序找第一个还没学过的（没讲清过、也没复习过它的卡）；没排过照旧取第一个有出处的。
+  // 学过：讲清过，或者复习过它的卡。
+  const started = (id: string) =>
+    mastered.has(`concept:${id}`) || (masteryById.get(id)?.reviewed ?? 0) > 0;
+  // 有考纲先照考纲：要求「掌握」「会用」的里面还没学的。
+  const required = nextRequired(syllabusView.data?.items ?? [], {
+    canStudy: (id) => !!conceptById.get(id)?.occurrences.length,
+    started,
+    needs: routeIndex.needs,
+    step: routeIndex.step,
+  });
+  const requiredConcept = required ? conceptById.get(required.id) : undefined;
+  // 排过先后的课按学习顺序找第一个还没学过的；没排过照旧取第一个有出处的。
   const routeNextConcept = hasRoute
     ? route!.order
         .map((id) => conceptById.get(id))
         .find(
           (concept): concept is CourseConcept =>
-            !!concept &&
-            concept.occurrences.length > 0 &&
-            !mastered.has(`concept:${concept.id}`) &&
-            !(masteryById.get(concept.id)?.reviewed ?? 0),
+            !!concept && concept.occurrences.length > 0 && !started(concept.id),
         )
     : undefined;
   const nextLearnConcept =
-    routeNextConcept ?? allConcepts.find((concept) => concept.occurrences.length > 0);
+    requiredConcept ??
+    routeNextConcept ??
+    allConcepts.find((concept) => concept.occurrences.length > 0);
   const nextOccurrence = nextLearnConcept?.occurrences[0];
+  // 考纲还没读出来先不说下一步，免得刚写上又换掉。
+  const nextStepPending =
+    dueCountsPending || examPlans.isLoading || syllabusBriefs.isLoading || syllabusView.isLoading;
   // 按先后排时的列表：搜索时只留命中的，顺序不变；顺序里漏掉的（不该有）接在最后。
   const routeConcepts = useMemo(() => {
     if (!showRoute || !route) return [];
@@ -586,15 +604,18 @@ export function ConceptsPanel({
     const unlocks = routeIndex.unlocks.get(concept.id) ?? [];
     return (
       <li key={concept.id} id={`concept-row-${concept.id}`} className="scroll-mt-4">
-        <div className="flex min-w-0 items-stretch gap-1 pr-2">
+        {/* 悬停和展开的底色铺满整行：右边「复习 N」那一列也算这一行的。 */}
+        <div
+          className={`flex min-w-0 items-stretch gap-1 pr-2 transition-colors hover:bg-[var(--surface-card-hover)] ${
+            isExpanded ? "bg-[var(--surface-card-active)]" : ""
+          }`}
+        >
           <button
             type="button"
             onClick={() => toggleConcept(concept.id)}
             aria-expanded={isExpanded}
             aria-controls={detailId}
-            className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[var(--surface-card-hover)] ${
-              isExpanded ? "bg-[var(--surface-card-active)]" : ""
-            }`}
+            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
           >
             {step != null && (
               <span aria-hidden="true" className="ca-kn-step">
@@ -632,7 +653,7 @@ export function ConceptsPanel({
             <button
               type="button"
               onClick={() => setReviewing({ conceptId: concept.id, name: concept.name })}
-              className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--surface-card-hover)]"
+              className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-weak)]"
             >
               <Brain className="h-3.5 w-3.5" />
               {t("concepts.reviewDue", { count: due })}
@@ -1138,7 +1159,7 @@ export function ConceptsPanel({
 
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-[var(--text-muted)]">{t("concepts.nextStep")}</p>
-                  {dueCountsPending ? (
+                  {nextStepPending ? (
                     <p className="mt-1 text-sm text-[var(--text-faint)]">{t("concepts.loadingReviewPlan")}</p>
                   ) : nextReview ? (
                     <p className="mt-1 text-sm text-[var(--text-strong)] sm:truncate">
@@ -1149,9 +1170,16 @@ export function ConceptsPanel({
                     </p>
                   ) : nextLearnConcept && nextOccurrence ? (
                     <p className="mt-1 text-sm text-[var(--text-strong)] sm:truncate">
-                      {routeNextConcept
-                        ? t("concepts.route.learnNext", { name: nextLearnConcept.name })
-                        : t("concepts.reviewConcept", { name: nextLearnConcept.name })}
+                      {required && requiredConcept
+                        ? required.id === required.target
+                          ? t("concepts.syllabusNext", { name: requiredConcept.name })
+                          : t("concepts.syllabusPrerequisite", {
+                              name: requiredConcept.name,
+                              target: nameOf(required.target),
+                            })
+                        : routeNextConcept
+                          ? t("concepts.route.learnNext", { name: nextLearnConcept.name })
+                          : t("concepts.reviewConcept", { name: nextLearnConcept.name })}
                       <span className="mt-0.5 block text-xs text-[var(--text-muted)] sm:ml-2 sm:mt-0 sm:inline">
                         {dueCountsError ? t("concepts.reviewUnavailable") : t("concepts.noDueCards")}
                       </span>
@@ -1160,7 +1188,7 @@ export function ConceptsPanel({
                     <p className="mt-1 text-sm text-[var(--text-faint)]">{t("concepts.noNextContent")}</p>
                   )}
                 </div>
-                {!dueCountsPending && nextReview && (
+                {!nextStepPending && nextReview && (
                   <Button
                     type="button"
                     variant="primary"
@@ -1177,7 +1205,7 @@ export function ConceptsPanel({
                     {t("concepts.startReview")}
                   </Button>
                 )}
-                {!dueCountsPending && !nextReview && nextLearnConcept && nextOccurrence && (
+                {!nextStepPending && !nextReview && nextLearnConcept && nextOccurrence && (
                   <Button
                     type="button"
                     variant="outline"
@@ -1423,6 +1451,7 @@ export function ConceptsPanel({
         <MockExam
           courseId={courseId}
           courseName={courseName}
+          syllabus={syllabusFor ?? null}
           onClose={() => setMockExamOpen(false)}
           onJump={(videoId, startMs) => onJump(videoId, startMs)}
         />

@@ -122,6 +122,10 @@
     }
   },
   "videoPlayer": {
+    "listenOnly": "纯听课",
+    "showVideo": "恢复画面",
+    "nativeFailed": "原生播放失败，已切回网页",
+    "openInExo": "用 ExoPlayer 打开",
     "stage": "课程视频舞台",
     "player": "课程视频播放器",
     "audioOnly": "音频",
@@ -482,6 +486,8 @@
     }
   },
   "slides": {
+    "pageCount": "{{count}} 页",
+    "more": "更多",
     "extracting": "提取中…",
     "captureProgress": "截图 {{done}}/{{total}}",
     "samplingPercent": "采样 {{percent}}%",
@@ -519,7 +525,7 @@
     "close": "关闭",
     "noOcrText": "（未识别到文字）",
     "emptyTitle": "还没有课件页",
-    "emptyDescription": "点右上角「提取课件」按画面变化自动识别换页，或用「截图」「截图 OCR」单独抓取当前帧。",
+    "emptyDescription": "按画面变化自动找出每一次换页。只想留下当前这一帧，用上面的「截图」。",
     "myScreenshots": "我的截图",
     "importPptx": "导入 PPT",
     "importPptxTitle": "导入这一讲的 .pptx：每页文字和演讲者备注会替换认得不准的课件文字，也会用在生成笔记、出题和问答里",
@@ -666,6 +672,8 @@
     "reviewFirst": "先复习「{{name}}」",
     "courseDueCards": "本课程共 {{count}} 张到期卡",
     "reviewConcept": "回看「{{name}}」的字幕出处",
+    "syllabusNext": "考纲要求掌握，下一个学「{{name}}」",
+    "syllabusPrerequisite": "考纲要求掌握「{{target}}」，先学「{{name}}」",
     "reviewUnavailable": "复习计划暂时不可用",
     "noDueCards": "当前没有到期卡",
     "noNextContent": "暂无可继续的内容",
@@ -1488,7 +1496,27 @@
       "cleanupTitle": "清理存储",
       "cleanupConfirm": "清理不再被任何视频引用的缓存文件？超过 10 分钟的才会删除，正在导入的不会受影响。",
       "cleanupDone": "已清理 {{size}}（{{count}} 项）。",
-      "usageError": "读取存储占用失败：{{error}}"
+      "usageError": "读取存储占用失败：{{error}}",
+      "cache": {
+        "title": "缓存管理中心",
+        "footnote": "课程原件、课件、笔记、模型和回收站不会随缓存清理。",
+        "freeSpace": "设备可用空间",
+        "refresh": "刷新",
+        "shared": "分享副本",
+        "feynman": "费曼复述临时文件",
+        "old": "超过 24 小时的临时文件",
+        "cleanTemp": "清理临时文件",
+        "web": "网页图片与资源",
+        "webHint": "由系统 WebView 管理",
+        "cleanWeb": "清理网页缓存",
+        "confirmWeb": "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。",
+        "confirmTemp": "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。",
+        "webRequested": "已请求清理网页缓存",
+        "freed": "已清理 {{size}}",
+        "cleanFailed": "清理缓存失败：{{error}}"
+      },
+      "trashFailed": "清空回收站失败：{{error}}",
+      "cleanupFailed": "清理无用文件失败：{{error}}"
     },
     "network": {
       "group": "代理",
@@ -1948,6 +1976,11 @@
       }
     },
     "playback": {
+      "androidEngine": "Android 播放内核",
+      "androidEngineHint": "原生播放器全屏打开，返回后同步进度。学习字幕、弹幕请用网页。纯听课时自动允许后台播放。B 站在线页面始终使用网页。",
+      "androidEngineWeb": "网页（默认）",
+      "androidEngineAuto": "自动（B 站用网页）",
+      "androidEngineForce": "强制 ExoPlayer（含 B 站媒体）",
       "title": "播放",
       "miniPlayer": "离开视频页时小窗接着放",
       "miniPlayerHint": "正在放的视频切到设置、学习面板或课程库时，在角落接着放；点小窗回到视频，从放到的地方接着看。",
@@ -2349,6 +2382,7 @@
     "compact_history": "整理较早的对话",
     "get_video_material": "读取视频资料",
     "list_mistakes": "查看错题本",
+    "get_syllabus_coverage": "查看考纲对照",
     "list_clips": "查看摘录",
     "create_card": "准备复习卡",
     "get_video_comments": "读取评论区",
@@ -2683,7 +2717,24 @@
     "removeConfirm": "这个视频下的 {{count}} 条笔记会一起删掉。",
     "cancel": "取消",
     "cancelEdit": "取消编辑",
-    "noteCut": "笔记一条最多 {{max}} 字，AI 写的后面一截没放进来。"
+    "noteCut": "笔记一条最多 {{max}} 字，AI 写的后面一截没放进来。",
+    "openExternal": "外部打开",
+    "prevPart": "上一讲",
+    "nextPart": "下一讲",
+    "partOf": "已保存分 P {{current}} / {{total}}",
+    "setResume": "将上方时间设为本讲续播点",
+    "shelf": "B 站在线",
+    "shelfCount": "B 站在线 · {{count}}",
+    "shareTitle": "B 站分享 · 选择课程",
+    "shareInvalid": "请分享 B 站视频链接或 BV 号。",
+    "newCourse": "新建课程",
+    "defaultCourseName": "B站学习 {{index}}",
+    "offlineSummary": "关联离线视频 · {{count}}",
+    "offlineHint": "先将有权使用的视频导入同一课程，再选择对应分 P。关联会记录来源，不复制文件。可从课程库离线播放。",
+    "unlink": "解除关联",
+    "localVideo": "本地视频",
+    "chooseLocal": "选择本地视频",
+    "confirmLink": "确认关联"
   },
   "bilibiliImport": {
     "title": "下载网络视频",
@@ -2894,7 +2945,8 @@
     "importCount": "导入 {{count}} 个视频分 P",
     "doneSummary": "已加入下载队列 {{queued}} 个，跳过重复 {{skipped}} 个。",
     "doneHint": "可在下载队列查看进度。",
-    "doneClose": "完成"
+    "doneClose": "完成",
+    "selectNewParts": "仅选择含新增分 P 的视频（自动跳过已保存项）"
   },
   "dashboard": {
     "back": "返回",
@@ -3603,7 +3655,20 @@
       "asked": "同学追问了 {{count}} 次",
       "corrected": "同学想错的那处，你纠正了",
       "notCorrected": "同学想错的那处没有纠正过来",
-      "slip": "这是故意想错的"
+      "slip": "这是故意想错的",
+      "exam": {
+        "title": "同学去考试",
+        "go": "让同学做 {{count}} 道题",
+        "goHint": "同学只能靠你教过的来答，会再请求一次大模型",
+        "sitting": "同学在做题…",
+        "tally": "做了 {{total}} 道，答对 {{right}} 道",
+        "answered": "同学答",
+        "thought": "它想的",
+        "basis": "照哪句",
+        "fromMe": "你说的「{{quote}}」",
+        "fromSlip": "它自己想错的「{{quote}}」，你没有纠正",
+        "untaught": "没听你讲到这儿，空着没答"
+      }
     },
     "entry": "讲给我听",
     "entryChapter": "讲给我听：{{title}}",
@@ -4068,6 +4133,8 @@
     "empty": "设一个考试日，每天该看几讲、考前留几天复习，这里帮你排好。",
     "remaining": "还剩 {{count}} 讲",
     "reviewDays": "考前留 {{count}} 天复习",
+    "syllabus": "考纲 {{count}} 条，掌握 {{mastered}} 条",
+    "syllabusPending": "考纲 {{count}} 条，还没对照",
     "todayLectures": "今天看 {{count}} 讲：{{titles}}",
     "allWatched": "讲都看完了，剩下的日子用来复习",
     "examToday": "今天考试，别再赶新内容，过一遍错题本就好",
@@ -4386,7 +4453,21 @@
     "mentionedHint": "没有对上知识点，讲稿里提到过：",
     "gapHint": "这门课的知识点、讲稿和课件里都没找到。",
     "askAssistant": "让助手讲一下",
-    "searchBilibili": "在 B 站找"
+    "searchBilibili": "在 B 站找",
+    "lostHint": "当时对上的知识点或出处现在找不到了。点上面的「重新对一遍」，或者自己选。",
+    "pendingHint": "这一条还没对照。点上面的「重新对一遍」，或者自己选。",
+    "match": {
+      "edit": "改对应的知识点",
+      "byHand": "对应的知识点是你自己改的。",
+      "picked": "对上的知识点",
+      "remove": "去掉「{{name}}」",
+      "none": "一个都不选，就当课里没有对应的知识点。",
+      "search": "找知识点",
+      "noResult": "这门课没有叫这个的知识点",
+      "partial": "课里只讲到这一条的一部分",
+      "save": "保存",
+      "restore": "恢复自动对照"
+    }
   },
   "slideInk": {
     "tools": "手写工具",
@@ -4429,7 +4510,15 @@
     "backToSlide": "回到课件页",
     "open": "在第 {{page}} 页上写字",
     "openTitle": "放大，在课件上写字",
-    "markHover": "这页课件上写过字"
+    "markHover": "这里手写过字",
+    "write": "在画面上写字",
+    "writingOnSlide": "在第 {{page}} 页课件上写字",
+    "writingOnFrame": "在 {{time}} 的画面上写字",
+    "fingerHintBelow": "想用手指写，打开下面的「用手指写」",
+    "insertFrameTitle": "把这一刻的画面连同上面写的字接在笔记末尾",
+    "done": "写好了",
+    "onVideo": "画面上显示我的手写",
+    "onVideoHint": "放到写过的那页课件、那一刻时，笔迹叠在画面上"
   },
   "mockExam": {
     "entry": "模拟考",
@@ -4439,9 +4528,13 @@
     "setupHint": "从这门课各讲的练习里按知识点抽题（单选、多选、判断、填空），错题多、记得不牢的知识点先抽到。限时作答，交卷前不判对错；答错的题收进错题本，成绩只存在这台设备上。",
     "sizeLabel": "题数",
     "sizeOption": "{{count}} 题",
+    "onlySyllabus": "只抽考纲里的",
+    "syllabusHint": "照「{{name}}」的考纲抽：要求掌握、会用的先抽到，考纲没提到的排在最后。",
+    "onlySyllabusHint": "照「{{name}}」的考纲抽，考纲没提到的不出现。",
     "start": "开始考试",
     "drawing": "正在抽题…",
     "noQuestions": "这门课还没有能进卷子的题。先在各讲的「练习」里出题，单选、多选、判断、填空都算。",
+    "noSyllabusQuestions": "题库里还没有考纲范围内的题。关掉「只抽考纲里的」再抽，或者先给这些知识点所在的讲出题。",
     "leave": "退出模拟考",
     "leaveTitle": "退出模拟考",
     "leaveConfirm": "现在退出，这次的作答和成绩都不记。",
@@ -4512,5 +4605,38 @@
     "title": "这块界面出错了",
     "appTitle": "界面出错了",
     "reload": "重新载入"
+  },
+  "biliAccount": {
+    "copyOnlineNotes": "打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件",
+    "title": "B 站课程账号",
+    "hint": "用于收藏夹等功能。新保存的凭证由系统密钥保护，旧账号请重新登录。内置网页需要单独登录和退出。",
+    "login": "登录",
+    "check": "检查状态",
+    "logout": "退出课程账号",
+    "loggedOut": "已退出课程账号",
+    "unknown": "未登录或无法验证",
+    "loggedIn": "已登录",
+    "expired": "登录已失效",
+    "failed": "操作失败，请重试"
+  },
+  "onlineAi": {
+    "panelTitle": "弹幕与评论 AI 整理",
+    "enable": "启用 B 站在线学习 AI API",
+    "hint": "默认关闭。仅点击生成时向已配置的笔记模型发送下方文本，可能产生费用。关闭不撤回已发送的请求。",
+    "toggleError": "无法读取或保存开关，请重试。",
+    "preview": "预览前 60 条热门评论和前 150 条弹幕",
+    "privacy": "发送前请删除个人信息。讨论内容仅代表网友观点。",
+    "noSource": "没有可用的评论或弹幕",
+    "subtitleFile": "读取字幕",
+    "tooLarge": "请先将字幕拆分至 500 KB 以内",
+    "readFailed": "读取失败，请直接粘贴字幕",
+    "placeholder": "粘贴或导入你有权使用的字幕，发送前可编辑",
+    "kindLabel": "生成内容",
+    "kindDiscussion": "讨论摘要与待核实勘误",
+    "kindNotes": "章节笔记",
+    "kindQuiz": "练习题与解析",
+    "generating": "生成中…（{{count}}/{{max}}）",
+    "send": "发送并生成（{{count}}/{{max}}）",
+    "appendDraft": "追加到笔记草稿"
   }
 }

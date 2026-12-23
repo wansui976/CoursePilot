@@ -10,7 +10,7 @@ describe("plainInline", () => {
       "口诀：先看 R 再看链接",
     );
     expect(plainInline("用 *假设分配* 法")).toBe("用 假设分配 法");
-    expect(plainInline("速度 \\(v^2\\) 与 \\[E=mc^2\\]")).toBe("速度 v^2 与 E=mc^2");
+    expect(plainInline("速度 \\(v^2\\) 与 \\[E=mc^2\\]")).toBe("速度 v² 与 E=mc²");
   });
 });
 
@@ -107,7 +107,30 @@ describe("分享图：编辑器新增的块", () => {
     ).toEqual([
       { kind: "bullet", depth: 0, marker: "☐", text: "推公式" },
       { kind: "bullet", depth: 0, marker: "☑", text: "看完" },
-      { kind: "paragraph", text: "lr = 0.01" },
+      { kind: "code", lines: ["lr = 0.01"] },
     ]);
+  });
+
+  it("代码块原样画：缩进留着，井号不当标题", () => {
+    expect(parseNoteBlocks("```py\n# 注释\nfor x in xs:\n\tstep()\n```\n后面")).toEqual([
+      { kind: "code", lines: ["# 注释", "for x in xs:", "  step()"] },
+      { kind: "paragraph", text: "后面" },
+    ]);
+  });
+
+  it("高亮留下位置，没有高亮的块不带 marks", () => {
+    expect(parseNoteBlocks("## 直到==不再下降==\n- 平常一条")).toEqual([
+      { kind: "heading", level: 2, text: "直到不再下降", marks: [{ start: 2, end: 6, color: "yellow" }] },
+      { kind: "bullet", depth: 0, marker: "•", text: "平常一条" },
+    ]);
+  });
+
+  it("示意图块换成文字大纲，不把 JSON 画出来", () => {
+    const blocks = parseNoteBlocks(
+      '```diagram\n{"kind":"flow","title":"一轮训练","nodes":[{"id":"a","label":"算损失"},{"id":"b","label":"更新参数"}],"edges":[{"from":"a","to":"b"}]}\n```',
+    );
+    const text = JSON.stringify(blocks);
+    expect(text).toContain("算损失");
+    expect(text).not.toContain("nodes");
   });
 });
