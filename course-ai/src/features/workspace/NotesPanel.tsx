@@ -2,13 +2,11 @@ import { useTranslation } from "react-i18next";
 import { ObsidianSyncNotice } from "./notes/ObsidianSyncNotice";
 import { OnlineNotesMergeNotice } from "./notes/OnlineNotesMergeNotice";
 import { useOptionalShell } from "@/app/shell";
-import type { ObsidianSendResult } from "@/lib/ipc/obsidian";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
-import { type ExportItem } from "./ExportMenu";
 import {
   ArchiveRestore,
   FileCode2,
@@ -25,7 +23,6 @@ import {
 import { NodeSelection } from "@tiptap/pm/state";
 import { PencilMargin } from "./notes/PencilMargin";
 import { NoteTabs } from "./notes/NoteTabs";
-import { isMobile } from "@/lib/mobileFiles";
 import type { NoteAnnotation } from "@/lib/ipc/media";
 import { Button } from "@/ui/button";
 import { TextSkeleton } from "@/ui/skeleton";
@@ -36,17 +33,12 @@ import { usePlayer } from "@/stores/player";
 import { PanelActions, inlineActionButtonClass } from "./PanelActions";
 import { NoteHistoryDialog } from "./notes/NoteHistoryDialog";
 import { noteContentToDoc } from "./notes/noteVersionContent";
-import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
-import { renderNotesCard } from "@/lib/shareCard/render";
 import { ipc } from "@/lib/ipc";
-import { useObsidianAccess } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
-import { countWords, readingMinutes } from "@/lib/wordCount";
 import { NOTE_TEMPLATES, templateMarkdown, type NoteTemplate } from "@/lib/noteTemplates";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
-import { useKeyboardInset } from "@/lib/useKeyboardInset";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RegenerateNotesDialog } from "./RegenerateNotesDialog";
 import { rememberNoteInstruction } from "./regenerateNotesInstructions";
 import { installTimestampClick } from "./notes/timestampNode";
@@ -93,40 +85,9 @@ import {
   notesCoordinator,
   type NotesSaveStatus,
 } from "@/lib/notesCoordinator";
-
-/**
- * 保存状态旁边的字数（悬停看大约几分钟读完）。自己订阅编辑器的 update、停笔一会儿再数，
- * 不让整个笔记面板跟着每个按键重渲染。
- */
-function NoteWordCount({ editor }: { editor: Editor | null }) {
-  const { t } = useTranslation();
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!editor) return;
-    let timer = 0;
-    const recount = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (!editor.isDestroyed) setCount(countWords(editor.state?.doc.textContent ?? ""));
-      }, 300);
-    };
-    recount();
-    editor.on?.("update", recount);
-    return () => {
-      window.clearTimeout(timer);
-      editor.off?.("update", recount);
-    };
-  }, [editor]);
-  if (count === 0) return null;
-  return (
-    <span
-      className="ca-notes-wordcount flex-none text-xs tabular-nums text-[var(--text-faint)]"
-      title={t("notes.readingTime", { count: readingMinutes(count) })}
-    >
-      {t("notes.wordCount", { count, formatted: count.toLocaleString() })}
-    </span>
-  );
-}
+import { NoteWordCount } from "./notes/NoteWordCount";
+import { useKeyboardDock } from "./notes/useKeyboardDock";
+import { useNotesExportItems } from "./notes/useNotesExportItems";
 
 const SAVE_STATUS_I18N: Record<NotesSaveStatus, string> = {
   unsaved: "notes.unsaved",
@@ -244,57 +205,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   // 上一次的正文长度：装载时重置，每次编辑后更新，用来发现「一下子少了一大半」。
   const lastTextLengthRef = useRef(0);
 
-  // 软键盘弹出时把格式条贴到键盘上沿（iOS 的 WKWebView 里 bottom: 0 在键盘后面）。
-  // 量下笔记面板的位置和格式条高度：格式条变成 position: fixed 后要按面板宽度落位，
-  // 再用一个等高的占位块顶住正文，免得它离开文档流时内容整体上跳。
-  const keyboard = useKeyboardInset();
-  const docked = keyboard > 0;
-  const barRef = useRef<HTMLDivElement>(null);
-  const [dock, setDock] = useState<{ left: number; width: number; height: number } | null>(null);
-  const measureDock = useCallback(() => {
-    const root = rootRef.current;
-    const bar = barRef.current;
-    if (!root || !bar) return;
-    const rect = root.getBoundingClientRect();
-    const left = Math.round(rect.left);
-    const width = Math.round(rect.width);
-    const height = bar.offsetHeight;
-    // 值没变就返回原对象：这个 effect 每次渲染后都跑，不能自己把自己再触发一遍。
-    setDock((prev) =>
-      prev && prev.left === left && prev.width === width && prev.height === height
-        ? prev
-        : { left, width, height },
-    );
-  }, []);
-  // 每次渲染后都重量一次（只在键盘弹着时）。格式条要等笔记装载完才出现，
-  // 只在 docked 变化时量会漏掉「先弹键盘、后出格式条」这一步，之后就再也量不到。
-  useLayoutEffect(() => {
-    if (docked) measureDock();
-  });
-  // 旋转、分栏宽度变化不会触发重渲染，另开监听主动重量。
-  useEffect(() => {
-    if (!docked) {
-      setDock(null);
-      return;
-    }
-    const viewport = window.visualViewport;
-    window.addEventListener("resize", measureDock);
-    viewport?.addEventListener("resize", measureDock);
-    return () => {
-      window.removeEventListener("resize", measureDock);
-      viewport?.removeEventListener("resize", measureDock);
-    };
-  }, [docked, measureDock]);
-  const dockStyle: CSSProperties | undefined =
-    docked && dock
-      ? {
-          position: "fixed",
-          left: dock.left,
-          width: dock.width,
-          bottom: keyboard,
-          zIndex: 20,
-        }
-      : undefined;
+  const { docked, barRef, dock, dockStyle } = useKeyboardDock(rootRef);
 
   // 图片：压缩、存库是异步的，期间按钮置灰；失败提示几秒后自己消失。
   const [imageBusy, setImageBusy] = useState(false);
@@ -887,86 +798,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     generate.mutate(instruction);
   }
 
-  const shareLabels = useShareCardLabels();
-  const obsidian = useObsidianAccess();
-  // 「发送到 Obsidian」：送的是此刻编辑器里的内容；送完说清楚是新建还是更新了哪篇。
-  const sendToObsidian: ExportItem = {
-    label: t("export.sendToObsidian"),
-    run: async () => {
-      if (!editor || editor.isDestroyed) throw new Error(t("notes.editorUnavailable"));
-      const result = await ipc.obsidian.sendNotes(videoId, tiptapToMarkdown(editor.getJSON()));
-      return JSON.stringify(result);
-    },
-    doneMessage: (raw) => {
-      const result = JSON.parse(raw) as ObsidianSendResult;
-      let text = t(result.created ? "export.obsidianCreated" : "export.obsidianUpdated", {
-        path: result.path,
-      });
-      if (result.attachments || result.slides) {
-        text += t("export.obsidianAttachments", { images: result.attachments ?? 0, slides: result.slides ?? 0 });
-      }
-      if (result.images_dropped) text += t("export.obsidianImagesDropped");
-      if (result.needs_vault) text += t("export.obsidianNeedsVault");
-      return text;
-    },
-  };
-  // 「从 Obsidian 导入复习卡」：读这一讲那篇里的 问题::答案，加进复习（同一题面不重复）。
-  const importCardsFromObsidian: ExportItem = {
-    label: t("export.importObsidianCards"),
-    run: async () => JSON.stringify(await ipc.obsidian.importCards(videoId)),
-    doneMessage: (raw) => {
-      const result = JSON.parse(raw) as { path: string; added: number; skipped: number };
-      void qc.invalidateQueries({ queryKey: qk.srs.countDue() });
-      return t("export.obsidianCardsImported", {
-        path: result.path,
-        added: result.added,
-        skipped: result.skipped,
-      });
-    },
-  };
-  const exportItems: ExportItem[] = [
-    ...(obsidian.writable ? [sendToObsidian] : []),
-    ...(obsidian.enabled ? [importCardsFromObsidian] : []),
-    {
-      label: "Markdown",
-      run: () => {
-        if (!editor || editor.isDestroyed) {
-          return Promise.reject(new Error(t("notes.editorUnavailable")));
-        }
-        return ipc.export.notes(videoId, tiptapToMarkdown(editor.getJSON()));
-      },
-      mime: "text/markdown",
-      saveAs: "notes.md",
-    },
-    {
-      // 讲义：A4 打印页，左边留装订线、打两个孔；桌面端打开后直接弹出打印框，存成 PDF。
-      label: t("export.notesPrint"),
-      run: () => {
-        if (!editor || editor.isDestroyed) {
-          return Promise.reject(new Error(t("notes.editorUnavailable")));
-        }
-        return ipc.export.notesPrint(videoId, editor.getHTML(), !isMobile());
-      },
-      mime: "application/pdf",
-      saveAs: "notes-print.html",
-    },
-    {
-      // 分享长图：按当前编辑器里的内容画，用户刚改的也算。
-      label: t("export.notesImage"),
-      run: () => {
-        if (!editor || editor.isDestroyed) {
-          return Promise.reject(new Error(t("notes.editorUnavailable")));
-        }
-        const canvas = renderNotesCard(
-          shareCardHeader(qc, videoId, t("shareCard.notesKind")),
-          tiptapToMarkdown(editor.getJSON()),
-          shareLabels,
-        );
-        return saveShareCard(canvas, { videoId, fileName: t("shareCard.notesFile") });
-      },
-      mime: "image/png",
-    },
-  ];
+  const { obsidian, exportItems } = useNotesExportItems(videoId, editor);
 
   return (
     <div
