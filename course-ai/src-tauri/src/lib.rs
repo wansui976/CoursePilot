@@ -4,6 +4,7 @@ pub mod cloud_sync;
 pub mod commands;
 pub mod db;
 pub mod deep_link;
+pub mod docx;
 pub mod downloads;
 pub mod error;
 pub mod export;
@@ -83,8 +84,8 @@ use crate::commands::documents::{
 };
 use crate::commands::exam_plans::{cmd_delete_exam_plan, cmd_exam_plans, cmd_save_exam_plan};
 use crate::commands::export::{
-    cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_print,
-    cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
+    cmd_export_handout, cmd_export_mindmap, cmd_export_notes, cmd_export_notes_docx,
+    cmd_export_notes_print, cmd_export_quiz, cmd_export_subtitles, cmd_save_share_image,
 };
 use crate::commands::folders::{
     cmd_create_folder, cmd_delete_folder, cmd_list_folders, cmd_move_items, cmd_rename_folder,
@@ -650,6 +651,7 @@ pub fn run() {
             crate::commands::slide_ink::cmd_save_slide_ink,
             cmd_export_subtitles,
             cmd_export_notes,
+            cmd_export_notes_docx,
             cmd_export_notes_print,
             cmd_export_quiz,
             cmd_export_anki_deck,

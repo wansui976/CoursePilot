@@ -438,15 +438,15 @@ async fn write_collection(path: &Path, notes: &[AnkiNote], now_ms: i64) -> AppRe
 }
 
 /// 最小 zip 写出器：只写 deflate 压缩的普通条目（文件名按 UTF-8 标记），不支持 zip64。
-/// 一份牌组远小于 4 GB；用 flate2 现成的 deflate 和 CRC，不为这点事再引一个 zip 库。
-struct ZipWriter {
+/// 一份牌组（和导出的 Word，见 `docx.rs`）远小于 4 GB；用 flate2 现成的 deflate 和 CRC。
+pub(crate) struct ZipWriter {
     out: Vec<u8>,
     central: Vec<u8>,
     count: u16,
 }
 
 impl ZipWriter {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             out: Vec::new(),
             central: Vec::new(),
@@ -454,7 +454,7 @@ impl ZipWriter {
         }
     }
 
-    fn add(&mut self, name: &str, data: &[u8]) -> AppResult<()> {
+    pub(crate) fn add(&mut self, name: &str, data: &[u8]) -> AppResult<()> {
         let mut crc = flate2::Crc::new();
         crc.update(data);
         let crc = crc.sum();
@@ -464,7 +464,7 @@ impl ZipWriter {
         let compressed = encoder.finish()?;
         let too_big = |n: usize| u32::try_from(n).is_err();
         if too_big(data.len()) || too_big(compressed.len()) || too_big(self.out.len()) {
-            return Err(AppError::Other("anki package too large".into()));
+            return Err(AppError::Other("package too large".into()));
         }
         let offset = self.out.len() as u32;
         let name_bytes = name.as_bytes();
@@ -501,11 +501,11 @@ impl ZipWriter {
         self.count = self
             .count
             .checked_add(1)
-            .ok_or_else(|| AppError::Other("too many files in anki package".into()))?;
+            .ok_or_else(|| AppError::Other("too many files in package".into()))?;
         Ok(())
     }
 
-    fn finish(mut self) -> Vec<u8> {
+    pub(crate) fn finish(mut self) -> Vec<u8> {
         let central_offset = self.out.len() as u32;
         let central_size = self.central.len() as u32;
         self.out.extend_from_slice(&self.central);

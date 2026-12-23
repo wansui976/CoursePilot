@@ -1,6 +1,7 @@
 /** 单个视频的处理流水线与产物：任务、讲稿、AI 产物、课件、片段、导出、弹幕评论。 */
 import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
+import type { JSONContent } from "@tiptap/core";
 import type { HighlightSegment, QuizGrade, QuizQuestion, QuizStyle } from "../types";
 import type {
   AskEvent,
@@ -448,6 +449,15 @@ export const exporting = {
   /** 笔记讲义：A4 打印页，留装订线、打孔。`open` 时桌面端用浏览器打开并弹出打印框。 */
   notesPrint: (videoId: string, contentHtml: string, open: boolean): Promise<string> =>
     invoke("cmd_export_notes_print", { videoId, contentHtml, open }),
+  /**
+   * 笔记 Word（.docx），以讲名命名。`doc` 先过 `lib/noteDocx`（公式换成 Word 的写法）；
+   * 有脑图时把画好的图一起给，单独占最后一页。
+   */
+  notesDocx: (
+    videoId: string,
+    doc: JSONContent,
+    mindmap: { heading: string; pngBase64: string; scale: number } | null,
+  ): Promise<string> => invoke("cmd_export_notes_docx", { videoId, doc, mindmap }),
   quiz: (videoId: string): Promise<string> =>
     invoke("cmd_export_quiz", { videoId }),
   /**

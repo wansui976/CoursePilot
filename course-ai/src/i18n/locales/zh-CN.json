@@ -1230,6 +1230,7 @@
     "exporting": "导出中…",
     "notesImage": "分享长图（PNG）",
     "mindmapImage": "分享图片（PNG）",
+    "notesDocx": "Word（.docx）",
     "notesPrint": "讲义（打印 / PDF）",
     "sendToObsidian": "发送到 Obsidian",
     "obsidianCreated": "已在 Obsidian 新建《{{path}}》",
