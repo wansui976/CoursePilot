@@ -93,6 +93,16 @@ export function CodePanel({ videoId }: { videoId: string }) {
   const [open, setOpen] = useState<string | null>(() => lastOpen.get(videoId) ?? null);
   const playing = usePlayer((s) => (s.videoId === videoId ? playingIndex(snippets, s.currentMs) : -1));
 
+  // 建表和查询常在两页：查询那段用到前面老师建的表时，先照着建好。
+  const sqlBefore = useMemo(() => {
+    const seen: string[] = [];
+    return snippets.map((snippet) => {
+      const before = [...seen];
+      if (runnableLang(snippet.lang) === "sql") seen.push(snippet.code);
+      return before;
+    });
+  }, [snippets]);
+
   function toggle(id: string) {
     const next = open === id ? null : id;
     lastOpen.set(videoId, next);
@@ -175,6 +185,7 @@ export function CodePanel({ videoId }: { videoId: string }) {
             key={snippet.id}
             videoId={videoId}
             snippet={snippet}
+            before={sqlBefore[index]}
             open={open === snippet.id}
             playing={index === playing}
             onToggle={() => toggle(snippet.id)}
@@ -188,12 +199,15 @@ export function CodePanel({ videoId }: { videoId: string }) {
 function Snippet({
   videoId,
   snippet,
+  before,
   open,
   playing,
   onToggle,
 }: {
   videoId: string;
   snippet: CodeSnippet;
+  /** 这一讲里前面的 SQL。 */
+  before: string[];
   open: boolean;
   playing: boolean;
   onToggle: () => void;
@@ -235,14 +249,14 @@ function Snippet({
       </div>
       {open && (
         <div id={bodyId} className="ca-code-body">
-          <Practice videoId={videoId} snippet={snippet} />
+          <Practice videoId={videoId} snippet={snippet} before={before} />
         </div>
       )}
     </li>
   );
 }
 
-function Practice({ videoId, snippet }: { videoId: string; snippet: CodeSnippet }) {
+function Practice({ videoId, snippet, before }: { videoId: string; snippet: CodeSnippet; before: string[] }) {
   const lang = runnableLang(snippet.lang);
   const canRun = useCanRunCode(lang != null);
   const [draft, setDraft] = useState(() => readCodeDraft(videoId, snippet.id));
@@ -251,7 +265,7 @@ function Practice({ videoId, snippet }: { videoId: string; snippet: CodeSnippet 
     writeCodeDraft(videoId, snippet.id, next);
   };
   const desk = { videoId, snippet, draft, write };
-  return lang && canRun ? <RunnableDesk {...desk} lang={lang} /> : <Desk {...desk} />;
+  return lang && canRun ? <RunnableDesk {...desk} lang={lang} before={before} /> : <Desk {...desk} />;
 }
 
 interface DeskProps {
@@ -262,9 +276,13 @@ interface DeskProps {
   write: (code: string) => void;
 }
 
-function RunnableDesk({ lang, ...desk }: DeskProps & { lang: CodeLang }) {
+function RunnableDesk({ lang, before, ...desk }: DeskProps & { lang: CodeLang; before: string[] }) {
   const { draft } = desk;
-  const run = useCodeRun(lang, useCallback(() => draft, [draft]));
+  const run = useCodeRun(
+    lang,
+    useCallback(() => draft, [draft]),
+    useCallback(() => before, [before]),
+  );
   return <Desk {...desk} run={run} />;
 }
 

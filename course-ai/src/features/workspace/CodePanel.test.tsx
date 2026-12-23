@@ -111,7 +111,7 @@ describe("CodePanel", () => {
     fireEvent.click(run);
     await waitFor(() => expect(api.run).toHaveBeenCalled());
     expect(api.run.mock.calls[0][0]).toMatchObject({ lang: "python", code: "def f(x):\n    return x - 1\nprint(f(1))" });
-    act(() => finish({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, ms: 12 } }));
+    act(() => finish({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12 } }));
     expect(screen.getByText("和老师的有 1 行不一样")).toBeInTheDocument();
 
     expect(screen.queryByLabelText("老师写的代码")).not.toBeInTheDocument();
@@ -143,6 +143,27 @@ describe("CodePanel", () => {
       attrs: { language: "python" },
       content: [{ type: "text", text: "def g():\n    pass" }],
     });
+  });
+
+  it("a query can use the tables from the SQL shown earlier in the lecture", async () => {
+    const piece = (id: string, startMs: number, lang: string, code: string) => ({
+      id, startMs, endMs: startMs + 1000, lang, code, fromOcr: false,
+    });
+    api.lecture.mockResolvedValue({
+      scanned: true,
+      spots: 3,
+      snippets: [
+        piece("a", 1000, "sql", "CREATE TABLE t(a)"),
+        piece("b", 2000, "python", "print(1)"),
+        piece("c", 3000, "sql", "SELECT * FROM t"),
+      ],
+    });
+    show("sql");
+    fireEvent.click(await screen.findByRole("button", { name: /SELECT/ }));
+    type("SELECT a FROM t");
+    fireEvent.click(screen.getByRole("button", { name: "运行" }));
+    await waitFor(() => expect(api.run).toHaveBeenCalled());
+    expect(api.run.mock.calls[0][0]).toMatchObject({ code: "SELECT a FROM t", before: ["CREATE TABLE t(a)"] });
   });
 
   it("a language that can't run here can still be typed and compared", async () => {

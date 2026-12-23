@@ -5,7 +5,7 @@
 // 后端用 eval 调 __code.run / __code.stop，结果经 POST /report 一条条报回去。
 (() => {
   "use strict";
-  const WORKERS = { js: "/js-worker.js", python: "/py-worker.js" };
+  const WORKERS = { js: "/js-worker.js", python: "/py-worker.js", sql: "/sql-worker.js" };
   let current = null;
   /** 提前起好的 Python（加载要一两秒）：跑完一次就备一个，下次点了就能跑。 */
   let spare = null;
@@ -66,7 +66,7 @@
     if (run.lang === "python" && !spare) spare = spawn("python");
   }
 
-  function run({ id, lang, code, stdin, limitMs, maxChars, maxLines }) {
+  function run({ id, lang, code, stdin, before, limitMs, maxChars, maxLines }) {
     if (current) finish(current, { status: "stopped" });
     let made = null;
     if (lang === "python" && spare) {
@@ -85,7 +85,7 @@
       one.startedAt = performance.now();
       report(id, { t: "start" });
       one.timer = setTimeout(() => finish(one, { status: "timeout" }), limitMs);
-      made.port.postMessage({ t: "run", code, stdin, maxChars, maxLines });
+      made.port.postMessage({ t: "run", code, stdin, before, maxChars, maxLines });
     };
 
     made.onevent = (data) => {
@@ -113,6 +113,19 @@
           else if (!one.flushing) one.flushing = setTimeout(() => flush(one), 40);
           break;
         }
+        case "table": {
+          const row = (cells) => Array.from(cells ?? [], (cell) => (cell == null ? null : String(cell)));
+          const columns = row(data.columns).map((name) => name ?? "");
+          const rows = Array.from(data.rows ?? [], row);
+          for (const cells of [columns, ...rows]) for (const cell of cells) chars += cell?.length ?? 0;
+          if (chars > maxChars * 2) {
+            finish(one, { status: "full" });
+            break;
+          }
+          flush(one);
+          report(id, { t: "table", columns, rows, more: data.more === true });
+          break;
+        }
         case "full":
           finish(one, { status: "full" });
           break;
@@ -122,6 +135,7 @@
             error: data.error ? String(data.error).slice(0, 20000) : null,
             line: Number(data.line) || 0,
             missing: data.missing ? String(data.missing).slice(0, 200) : null,
+            prepared: Array.from(data.prepared ?? [], String).slice(0, 50),
           });
           break;
         default:

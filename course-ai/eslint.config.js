@@ -18,6 +18,8 @@ export default tseslint.config(
       "node_modules",
       "*.config.js",
       "*.config.ts",
+      // 第三方的发布包，原样放着。
+      "src-tauri/src/code_runner/web/sqlite/**",
     ],
   },
   js.configs.recommended,

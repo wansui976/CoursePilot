@@ -3,7 +3,7 @@ import { Editor } from "@tiptap/core";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import type { CodeRunEvent, CodeRunInput } from "@/lib/ipc";
+import type { CodeRunEvent, CodeRunInput, CodeTable } from "@/lib/ipc";
 import * as platform from "@/lib/platform";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
 import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
@@ -31,8 +31,21 @@ async function runPrinting(text: string) {
   await waitFor(() => expect(mocks.run).toHaveBeenCalled());
   const emit = mocks.onRun.mock.calls[mocks.onRun.mock.calls.length - 1][1] as (event: CodeRunEvent) => void;
   emit({ kind: "output", chunks: [{ err: false, text }] });
-  emit({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, ms: 5 } });
+  emit({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 5 } });
   await within(block()).findByText(/用时/);
+}
+
+/** 点最后一块的「运行」，假装查出了这些表。 */
+async function runQuerying(tables: CodeTable[], error: string | null = null) {
+  const last = Array.from(editor!.view.dom.querySelectorAll<HTMLElement>(".ca-note-code")).pop()!;
+  mocks.run.mockClear();
+  fireEvent.click(await within(last).findByRole("button", { name: "运行" }));
+  await waitFor(() => expect(mocks.run).toHaveBeenCalled());
+  const emit = mocks.onRun.mock.calls[mocks.onRun.mock.calls.length - 1][1] as (event: CodeRunEvent) => void;
+  for (const table of tables) emit({ kind: "table", table });
+  const status = error ? "error" : "ok";
+  emit({ kind: "done", result: { status, error, line: null, missing: null, prepared: [], ms: 5 } });
+  fireEvent.click(await within(last).findByRole("button", { name: "插进笔记" }));
 }
 
 describe("笔记里能跑的代码块", () => {
@@ -82,6 +95,20 @@ describe("笔记里能跑的代码块", () => {
     expect(toMarkdown()).toContain("```output\n1\n```");
   });
 
+  it("SQL 带上前面几块；结果插成表格，再插换掉同样表头的那张", async () => {
+    const current = mount("```sql\nCREATE TABLE t(a)\n```\n\n```python\n1\n```\n\n```sql\nSELECT * FROM t\n```\n\n后面。");
+    const table = (rows: (string | null)[][], more = false) => ({ columns: ["a", "名|字"], rows, more });
+    await runQuerying([table([["1", null]])]);
+    expect(mocks.run.mock.calls[0][0]).toMatchObject({ code: "SELECT * FROM t", before: ["CREATE TABLE t(a)"] });
+    const inserted = "| a | 名\\|字 |\n| --- | --- |\n| 1 | NULL |";
+    expect(toMarkdown()).toContain(`SELECT * FROM t\n\`\`\`\n\n${inserted}\n\n后面。`);
+    await runQuerying([table([["2", ""]], true)], "no such column: b");
+    expect(toMarkdown()).not.toContain("| 1 |");
+    expect(toMarkdown()).toContain("| 2 |  |\n| … | … |\n\n```output\nno such column: b\n```\n\n后面。");
+    current.commands.undo();
+    expect(toMarkdown()).toContain(`${inserted}\n\n后面。`);
+  });
+
   it("别的语言、手机上照旧是普通代码块；只读的能跑、不能插", async () => {
     mount("```json\n{}\n```");
     expect(block()).toBeNull();
@@ -103,7 +130,7 @@ describe("笔记里能跑的代码块", () => {
     current.commands.updateAttributes("codeBlock", { language: "python" });
     expect(await within(block()).findByRole("button", { name: "运行" })).toBeTruthy();
     expect(current.view.dom.querySelector("pre > code")?.textContent).toBe("print(1)");
-    current.commands.updateAttributes("codeBlock", { language: "sql" });
+    current.commands.updateAttributes("codeBlock", { language: "json" });
     expect(block()).toBeNull();
   });
 });

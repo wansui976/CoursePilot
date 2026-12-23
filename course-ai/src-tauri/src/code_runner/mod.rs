@@ -2,7 +2,7 @@
 //!
 //! 代码来自课件识别和 AI，一律当不可信代码处理，所以不在主界面里跑，跑在一个**隐藏的独立窗口**里：
 //!
-//! - 窗口开的是自己的协议 `coderun:`，页面、两个 Worker、Python 环境的文件都由 [`register`] 的处理函数给，
+//! - 窗口开的是自己的协议 `coderun:`，页面、几个 Worker、SQLite 和 Python 环境的文件都由 [`register`] 的处理函数给，
 //!   别的窗口要不到；用户的代码只在 Worker 里跑，Worker 里没有 DOM，也没有 Tauri 注入的对象和口令。
 //! - 命令一律拒绝：能力文件（capabilities）只给 `main`，插件命令本来就调不了；但应用自己的命令
 //!   Tauri 默认**对所有窗口开放**，要靠 [`guard`] 按窗口挡下来。
@@ -64,6 +64,7 @@ const IDLE: Duration = Duration::from_secs(120);
 pub enum CodeLang {
     Js,
     Python,
+    Sql,
 }
 
 /// 一段输出：`err` 是写到标准错误的（`console.error`、Python 的警告）。
@@ -72,6 +73,24 @@ pub enum CodeLang {
 pub struct CodeChunk {
     pub err: bool,
     pub text: String,
+}
+
+/// 一句查询的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CodeTable {
+    pub columns: Vec<String>,
+    /// 一格一格的字；空值（NULL）是 `null`。
+    pub rows: Vec<Vec<Option<String>>>,
+    /// 后面还有，没列完。
+    pub more: bool,
+}
+
+/// 跑着的时候一样样送出来的东西。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeOutput {
+    Chunks(Vec<CodeChunk>),
+    Table(CodeTable),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,8 +118,10 @@ pub struct CodeResult {
     pub error: Option<String>,
     /// 出错在第几行（从 1 数）；不知道就没有。
     pub line: Option<u32>,
-    /// Python 缺哪个模块（`import` 的顶层名字）。
+    /// Python 缺哪个模块（`import` 的顶层名字）；SQL 缺哪张表。
     pub missing: Option<String>,
+    /// SQL：这几张表是照前面几段（[`CodeRequest::before`]）先建好的。
+    pub prepared: Vec<String>,
     /// 跑了多久（毫秒，不算装环境的时间）。
     pub ms: u64,
 }
@@ -113,6 +134,7 @@ impl CodeResult {
             error: None,
             line: None,
             missing: None,
+            prepared: Vec::new(),
             ms,
         }
     }
@@ -123,6 +145,8 @@ pub struct CodeRequest {
     pub lang: CodeLang,
     pub code: String,
     pub stdin: String,
+    /// SQL：同一处前面的几段。这段用到它们建的表，就先照着建好。
+    pub before: Vec<String>,
     pub limit_ms: u64,
 }
 
@@ -137,6 +161,8 @@ enum Event {
     Out {
         items: Vec<(String, String)>,
     },
+    /// 一张结果表（SQL）。
+    Table(CodeTable),
     End {
         status: CodeStatus,
         #[serde(default)]
@@ -145,6 +171,8 @@ enum Event {
         line: u32,
         #[serde(default)]
         missing: Option<String>,
+        #[serde(default)]
+        prepared: Vec<String>,
         #[serde(default)]
         ms: u64,
     },
@@ -267,7 +295,7 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
                 return;
             }
             if let Some((mime, body)) = page_file(&path) {
-                responder.respond(reply(200, mime, body.as_bytes().to_vec()));
+                responder.respond(reply(200, mime, body.to_vec()));
                 return;
             }
             let file = path
@@ -294,14 +322,24 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         })
 }
 
-fn page_file(path: &str) -> Option<(&'static str, &'static str)> {
+fn page_file(path: &str) -> Option<(&'static str, &'static [u8])> {
     const SCRIPT: &str = "text/javascript; charset=utf-8";
     Some(match path {
-        "/" | "/index.html" => ("text/html; charset=utf-8", include_str!("web/page.html")),
-        "/page.js" => (SCRIPT, include_str!("web/page.js")),
-        "/io.js" => (SCRIPT, include_str!("web/io.js")),
-        "/js-worker.js" => (SCRIPT, include_str!("web/js-worker.js")),
-        "/py-worker.js" => (SCRIPT, include_str!("web/py-worker.js")),
+        "/" | "/index.html" => ("text/html; charset=utf-8", include_bytes!("web/page.html")),
+        "/page.js" => (SCRIPT, include_bytes!("web/page.js")),
+        "/io.js" => (SCRIPT, include_bytes!("web/io.js")),
+        "/js-worker.js" => (SCRIPT, include_bytes!("web/js-worker.js")),
+        "/py-worker.js" => (SCRIPT, include_bytes!("web/py-worker.js")),
+        "/sql-worker.js" => (SCRIPT, include_bytes!("web/sql-worker.js")),
+        "/sql-mysql.js" => (SCRIPT, include_bytes!("web/sql-mysql.js")),
+        // sql.js 1.17.0（SQLite，MIT）：`dist/sql-wasm-browser.{js,wasm}` 原样放在这里，手机上用不到就不带。
+        #[cfg(desktop)]
+        "/sqlite/sql-wasm.js" => (SCRIPT, include_bytes!("web/sqlite/sql-wasm.js")),
+        #[cfg(desktop)]
+        "/sqlite/sql-wasm.wasm" => (
+            "application/wasm",
+            include_bytes!("web/sqlite/sql-wasm.wasm"),
+        ),
         _ => return None,
     })
 }
@@ -441,9 +479,10 @@ pub async fn run<R: Runtime>(
     ticket: Ticket,
     request: CodeRequest,
     python_dir: Option<PathBuf>,
-    mut on_output: impl FnMut(Vec<CodeChunk>),
+    mut on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
-    if request.code.chars().count() > MAX_CODE_CHARS {
+    let chars = |code: &String| code.chars().count();
+    if chars(&request.code) + request.before.iter().map(chars).sum::<usize>() > MAX_CODE_CHARS {
         return Err(AppError::Config("代码太长了，分成几段跑".into()));
     }
     let runner = app.state::<CodeRunner>();
@@ -470,7 +509,7 @@ async fn run_now<R: Runtime>(
     request: CodeRequest,
     python_dir: Option<PathBuf>,
     stopped: &mut watch::Receiver<bool>,
-    on_output: &mut impl FnMut(Vec<CodeChunk>),
+    on_output: &mut impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     let runner = app.state::<CodeRunner>();
     // 排队的时候又有更新的一段要跑，或者窗口还没开好就点了停。
@@ -487,6 +526,7 @@ async fn run_now<R: Runtime>(
         "lang": request.lang,
         "code": request.code,
         "stdin": request.stdin,
+        "before": request.before,
         "limitMs": limit_ms,
         "maxChars": MAX_CHARS,
         "maxLines": MAX_LINES,
@@ -504,7 +544,7 @@ pub async fn run<R: Runtime>(
     _ticket: Ticket,
     _request: CodeRequest,
     _python_dir: Option<PathBuf>,
-    _on_output: impl FnMut(Vec<CodeChunk>),
+    _on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     Err(AppError::Config("现在只有电脑上能运行代码".into()))
 }
@@ -517,7 +557,7 @@ async fn watch_run<R: Runtime>(
     limit_ms: u64,
     events: &mut mpsc::UnboundedReceiver<Event>,
     stopped: &mut watch::Receiver<bool>,
-    on_output: &mut impl FnMut(Vec<CodeChunk>),
+    on_output: &mut impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     let mut deadline = tokio::time::Instant::now() + BOOT_TIMEOUT;
     let mut started = None;
@@ -573,7 +613,13 @@ async fn watch_run<R: Runtime>(
                     });
                 }
                 if !chunks.is_empty() {
-                    on_output(chunks);
+                    on_output(CodeOutput::Chunks(chunks));
+                }
+            }
+            Some(Event::Table(table)) => {
+                if chars < MAX_CHARS * 2 {
+                    chars += table_chars(&table);
+                    on_output(CodeOutput::Table(table));
                 }
             }
             Some(Event::End {
@@ -581,6 +627,7 @@ async fn watch_run<R: Runtime>(
                 error,
                 line,
                 missing,
+                prepared,
                 ms,
             }) => {
                 return Ok(CodeResult {
@@ -588,11 +635,23 @@ async fn watch_run<R: Runtime>(
                     error: error.filter(|text| !text.trim().is_empty()),
                     line: (line > 0).then_some(line),
                     missing,
+                    prepared,
                     ms,
                 });
             }
         }
     }
+}
+
+#[cfg(desktop)]
+fn table_chars(table: &CodeTable) -> usize {
+    let cells = table.rows.iter().flatten().flatten();
+    table
+        .columns
+        .iter()
+        .chain(cells)
+        .map(|text| text.chars().count())
+        .sum()
 }
 
 /// 过一会儿没有再跑新的，就把窗口关掉。
@@ -633,9 +692,19 @@ mod tests {
                 );
             }
         }
-        for path in ["/", "/page.js", "/io.js", "/js-worker.js", "/py-worker.js"] {
+        for path in [
+            "/",
+            "/page.js",
+            "/io.js",
+            "/js-worker.js",
+            "/py-worker.js",
+            "/sql-worker.js",
+            "/sql-mysql.js",
+            "/sqlite/sql-wasm.js",
+            "/sqlite/sql-wasm.wasm",
+        ] {
             let (mime, body) = page_file(path).unwrap();
-            let response = reply(200, mime, body.as_bytes().to_vec());
+            let response = reply(200, mime, body.to_vec());
             assert_eq!(response.headers()["Content-Security-Policy"], CSP);
         }
         assert!(page_file("/../mod.rs").is_none());
@@ -680,8 +749,21 @@ mod tests {
                     error: None,
                     line: 0,
                     missing: None,
+                    prepared: Vec::new(),
                     ms: 12
                 }
+            )
+        );
+        assert_eq!(
+            read(r#"{"id":3,"t":"table","columns":["a"],"rows":[["1"],[null]],"more":true}"#)
+                .unwrap(),
+            (
+                3,
+                Event::Table(CodeTable {
+                    columns: vec!["a".into()],
+                    rows: vec![vec![Some("1".into())], vec![None]],
+                    more: true
+                })
             )
         );
         assert!(read(r#"{"id":3,"t":"invoke","cmd":"cmd_list_courses"}"#).is_err());

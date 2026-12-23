@@ -108,6 +108,7 @@ import type { IndexProgress } from "./bindings/IndexProgress";
 import type { CodeChunk } from "./bindings/CodeChunk";
 import type { CodeLang } from "./bindings/CodeLang";
 import type { CodeResult } from "./bindings/CodeResult";
+import type { CodeTable } from "./bindings/CodeTable";
 import type { CodeRunEvent } from "./bindings/CodeRunEvent";
 import type { CodeRunInput } from "./bindings/CodeRunInput";
 import type { CodeRuntimeStatus } from "./bindings/CodeRuntimeStatus";
@@ -146,6 +147,7 @@ export type {
   CodeChunk,
   CodeLang,
   CodeResult,
+  CodeTable,
   CodeRunEvent,
   CodeRunInput,
   CodeRuntimeStatus,

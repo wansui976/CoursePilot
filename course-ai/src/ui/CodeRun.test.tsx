@@ -25,7 +25,7 @@ const READY: CodeRuntimeStatus = {
   pythonSizeOnDisk: 13_000_000,
   pythonDownloading: false,
 };
-const OK: CodeResult = { status: "ok", error: null, line: null, missing: null, ms: 12 };
+const OK: CodeResult = { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12 };
 
 /** 每次运行的号 → 把事件送给它。 */
 let sinks: Map<string, (event: CodeRunEvent) => void>;
@@ -145,6 +145,47 @@ describe("代码块的「运行」", () => {
     useCodeRuntime.setState({ status: { ...READY, pythonInstalled: false } });
     await start("console.log(1)", "js");
     expect(lastRun().lang).toBe("js");
+  });
+
+  it("SQL 不用下载；一句查询一张表，前面用到的表说一声", async () => {
+    useCodeRuntime.setState({ status: { ...READY, pythonInstalled: false } });
+    render(
+      <div data-code-scope>
+        <CodeBlock code="CREATE TABLE student(id INT)" lang="sql" />
+        <CodeBlock code="print(1)" lang="python" />
+        <CodeBlock code="SELECT * FROM student" lang="SQL" />
+        <CodeBlock code="SELECT 2" lang="sql" />
+      </div>,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "运行" })[2]);
+    await waitFor(() => expect(mocks.run).toHaveBeenCalled());
+    // 只带前面的 SQL，后面的、别的语言的不带。
+    expect(lastRun()).toMatchObject({ lang: "sql", before: ["CREATE TABLE student(id INT)"] });
+    const rows = [["1", "张三"], ["2", null]];
+    send({ kind: "table", table: { columns: ["id", "name"], rows, more: false } });
+    send({ kind: "table", table: { columns: ["n"], rows: [["1"]], more: true } });
+    done({ prepared: ["student", "sc"] });
+    const [first, second] = screen.getAllByRole("table");
+    expect(first).toHaveTextContent("2 行");
+    expect(screen.getByRole("columnheader", { name: "id" })).toHaveAttribute("data-numeric");
+    expect(screen.getByRole("columnheader", { name: "name" })).not.toHaveAttribute("data-numeric");
+    expect(screen.getByRole("cell", { name: "NULL" })).toHaveAttribute("data-null");
+    expect(second).toHaveTextContent("只列了前 1 行");
+    expect(screen.getByText("用时 0.01 秒；用到的 student、sc 照前面的代码先建好了")).toBeInTheDocument();
+  });
+
+  it("SQL 没有查询、缺表、写错各有说法", async () => {
+    await start("CREATE TABLE t(a)", "sql");
+    done();
+    expect(screen.getByText("跑完了，没有查询（用时 0.01 秒）")).toBeInTheDocument();
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(2));
+    done({ status: "error", error: "no such table: sc", line: 1, missing: "sc" });
+    expect(screen.getByText("没有 sc 这张表：先建表、插几行数据再查")).toBeInTheDocument();
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(3));
+    done({ status: "error", error: 'near "FORM": syntax error', line: 2 });
+    expect(screen.getByText("第 2 行出错；这里用 SQLite 跑，少数 MySQL 写法不认")).toBeInTheDocument();
   });
 
   it("停止只叫停这一次；后端排上号之前点的也算", async () => {

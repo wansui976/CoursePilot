@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
 
 use crate::code_runner::{
-    self, python, CodeChunk, CodeLang, CodeRequest, CodeResult, DEFAULT_LIMIT_MS,
+    self, python, CodeChunk, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeTable,
+    DEFAULT_LIMIT_MS,
 };
 use crate::commands::courses::AppState;
 use crate::commands::whisper::{app_data, DownloadEvent};
@@ -22,7 +23,7 @@ pub const DOWNLOAD_EVENT: &str = "code-python:download";
 pub struct CodeRuntimeStatus {
     /// 这台设备能不能跑代码（手机还不能）。
     pub supported: bool,
-    /// Python 环境装好了没有；JavaScript 不用装。
+    /// Python 环境装好了没有；JavaScript、SQL 不用装。
     pub python_installed: bool,
     /// 「3.14」。
     pub python_version: String,
@@ -44,6 +45,8 @@ pub struct CodeRunInput {
     pub code: String,
     /// 一次交进去的标准输入（`input()` 一行行读）。
     pub stdin: String,
+    /// SQL：同一篇笔记、同一段对话、同一讲里前面的几段，按先后排。别的语言是空的。
+    pub before: Vec<String>,
     /// 最多跑多久；不给就是 10 秒。
     pub limit_ms: Option<u32>,
 }
@@ -55,6 +58,10 @@ pub struct CodeRunInput {
 pub enum CodeRunEvent {
     Output {
         chunks: Vec<CodeChunk>,
+    },
+    /// SQL 一句查询的结果。
+    Table {
+        table: CodeTable,
     },
     Done {
         result: CodeResult,
@@ -120,12 +127,17 @@ pub async fn cmd_code_run(
         lang: input.lang,
         code: input.code,
         stdin: input.stdin,
+        before: input.before,
         limit_ms: input.limit_ms.map_or(DEFAULT_LIMIT_MS, u64::from),
     };
     let ticket = code_runner::begin(&app, &input.run_id);
     tauri::async_runtime::spawn(async move {
-        let outcome = code_runner::run(&app, ticket, request, python_dir, |chunks| {
-            let _ = app.emit(&event_name, CodeRunEvent::Output { chunks });
+        let outcome = code_runner::run(&app, ticket, request, python_dir, |output| {
+            let event = match output {
+                CodeOutput::Chunks(chunks) => CodeRunEvent::Output { chunks },
+                CodeOutput::Table(table) => CodeRunEvent::Table { table },
+            };
+            let _ = app.emit(&event_name, event);
         })
         .await;
         let last = match outcome {

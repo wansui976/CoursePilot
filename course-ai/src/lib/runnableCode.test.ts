@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { appendChunks, readsInput, runnableLang } from "./runnableCode";
+import { appendChunks, isNumeric, readsInput, runnableLang } from "./runnableCode";
 
 describe("能不能跑", () => {
-  it("认 Python 和 JavaScript 的几种写法，要先编译的不算", () => {
+  it("认 Python、JavaScript、SQL 的几种写法，要先编译的不算", () => {
     expect(["python", "py", "Python3", " JS "].map(runnableLang)).toEqual(["python", "python", "python", "js"]);
+    expect(["sql", "MySQL", "sqlite"].map(runnableLang)).toEqual(["sql", "sql", "sql"]);
     expect(["ts", "tsx", "java", "output", "", null, undefined].map(runnableLang)).toEqual(Array(7).fill(null));
   });
 
@@ -13,6 +14,13 @@ describe("能不能跑", () => {
     expect(readsInput("python", "user_input(1)\nself.input()\n# input()")).toBe(false);
     expect(readsInput("js", "const n = prompt('几？')")).toBe(true);
     expect(readsInput("js", "console.log(input) // prompt()")).toBe(false);
+  });
+
+  it("一列都是数才靠右，空值不算", () => {
+    expect(isNumeric(["1", "-2.5", null, "1e+20"])).toBe(true);
+    expect(isNumeric(["1", "2026-01-01"])).toBe(false);
+    expect(isNumeric([null, null])).toBe(false);
+    expect(isNumeric([])).toBe(false);
   });
 
   it("同一路的输出并成一段", () => {

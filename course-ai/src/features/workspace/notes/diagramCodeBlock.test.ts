@@ -59,12 +59,12 @@ describe("笔记里的示意图块", () => {
   });
 
   it("leaves other code blocks as plain pre/code and round-trips both as Markdown", () => {
-    const markdown = `\`\`\`sql\nselect 1;\n\`\`\`\n\n\`\`\`diagram\n${DIAGRAM}\n\`\`\``;
+    const markdown = `\`\`\`java\nint a = 1;\n\`\`\`\n\n\`\`\`diagram\n${DIAGRAM}\n\`\`\``;
     const current = mount(markdown);
     const pres = current.view.dom.querySelectorAll("pre");
     expect(pres).toHaveLength(2);
     expect(pres[0].parentElement).toBe(current.view.dom);
-    expect(pres[0].querySelector("code")?.className).toBe("language-sql");
+    expect(pres[0].querySelector("code")?.className).toBe("language-java");
     expect(tiptapToMarkdown(current.getJSON())).toBe(markdown);
   });
 });

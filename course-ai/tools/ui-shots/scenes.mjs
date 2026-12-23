@@ -1801,6 +1801,16 @@ export const scenes = [
       await code(3).getByText("还没完，停了").waitFor();
       await code(3).locator(".ca-code-run").scrollIntoViewIfNeeded();
       await shot("timeout");
+      // SQL 不用下载：一句查询一张表，插进笔记也是表格。
+      await run(4);
+      await code(4).getByText("85.25").waitFor();
+      await run(5);
+      await code(5).getByText(/第 2 行出错/).waitFor();
+      await code(5).locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("sql");
+      await code(4).getByRole("button", { name: "插进笔记" }).click();
+      await page.waitForTimeout(300);
+      await shot("sql-inserted");
       // 叠放的窄窗口里助手浮球这时收着，助手那张只在有侧栏的窗口里拍。
       if (!(await sidebarShell(page))) return;
       if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false)))
@@ -1875,8 +1885,18 @@ export const scenes = [
       await rows.first().getByRole("button", { name: "看老师的" }).click();
       await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
       await shot("compared");
-      await rows.nth(3).getByRole("button", { name: /class SGD/ }).click();
-      await rows.nth(3).getByRole("button", { name: "看老师的" }).click();
+      const query = rows.nth(3);
+      await query.getByRole("button", { name: /SELECT epoch/ }).click();
+      await mine.fill("SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1");
+      const queryRun = query.getByRole("button", { name: "运行", exact: true });
+      if (await queryRun.count()) {
+        await queryRun.click();
+        await query.getByText(/先建好了/).waitFor();
+        await query.locator(".ca-code-run").scrollIntoViewIfNeeded();
+        await shot("query");
+      }
+      await rows.nth(4).getByRole("button", { name: /class SGD/ }).click();
+      await rows.nth(4).getByRole("button", { name: "看老师的" }).click();
       await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
       await shot("from-ocr");
       await page.evaluate(() => {
