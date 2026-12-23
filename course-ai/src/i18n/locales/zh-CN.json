@@ -444,7 +444,14 @@
       "won": "赢回来了",
       "kept": "变式没做对，这道错题再留一阵。",
       "keptGuess": "这道是猜对的，错题再留一阵。",
-      "next": "继续"
+      "next": "继续",
+      "original": "原题：",
+      "right": "做对了",
+      "streakLeft_one": "原题再连对 {{count}} 次就离开错题本。",
+      "streakLeft_other": "原题再连对 {{count}} 次就离开错题本。",
+      "keptPartial": "变式只答对一部分，这道错题再留一阵。",
+      "dailyLimit": "这道错题一天最多出两道变式题，明天再来。",
+      "unusable": "这次没出成合适的变式题，再试一次。"
     }
   },
   "dailyGoal": {
@@ -4001,6 +4008,8 @@
     "streak": "已连对 {{count}} 次，共需 {{total}} 次",
     "needsVariant": "还差一道变式题",
     "review": "只复习错题",
+    "variant": "来一道变式",
+    "variantTitle": "换一道同类题做做看，会用模型额度",
     "flip": "翻到下一张（{{index}} / {{total}}）",
     "allWon": "错题都赢回来了",
     "exportObsidian": "导出到 Obsidian",

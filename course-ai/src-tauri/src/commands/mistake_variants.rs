@@ -3,7 +3,8 @@
 //! 出题和校验在 `pipeline/quiz_variant.rs`，这里管规则和存取：
 //!
 //! - 用户正在复习一张连对了两次的错题时出题（不在后台预先出），出过没做的直接拿来用，
-//!   一张卡一天最多出两道；
+//!   一张卡一天最多出两道；错题本里也能自己点「来一道变式」（[`request_variant`]），
+//!   做对了记着，这一轮连对够三次就不用再做；
 //! - 变式没做对（或标了「猜的」）：原题留在错题本里，变式自己也做成一张 `variant` 卡进错题本；
 //! - 默认的规则始终是连对三次就离开，变式只会把卡**多留一阵**（[`holds`]）：没配模型、出题失败、
 //!   到了预算、关掉开关，都自动回到老规则；没做对变式之后原题又连对三次也放行，不会卡死在里面。
@@ -14,7 +15,7 @@ use crate::commands::srs::{
     card_back, concept_for_card, course_occurrences_by_video, occ_for, question_for_card,
     quiz_card_id, review_card, DAY_MS,
 };
-use crate::commands::study_marks::{open_mistake_streak, MISTAKE_STREAK_TO_CLEAR};
+use crate::commands::study_marks::{open_mistake, MISTAKE_STREAK_TO_CLEAR};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::llm::profiles::AiTask;
@@ -53,12 +54,21 @@ pub struct VariantAnswered {
     pub won: bool,
 }
 
-/// 一张错题最近一次变式的情况。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct LastVariant {
-    /// 作答的时间；还没做的是出题的时间。
-    pub at: i64,
-    pub passed: bool,
+/// 一张错题的变式做得怎么样了。
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(crate) struct CardVariants {
+    /// 最近做的那道：什么时候做的、做对没有。
+    answered: Option<(i64, bool)>,
+    /// 出好了还没做的那道是什么时候出的。
+    waiting: Option<i64>,
+}
+
+impl CardVariants {
+    /// 最近一次答错之后做过变式，最近那道做对了：这一轮不用再做。
+    pub(crate) fn won_since_break(&self, ratings: &[(i64, i64)]) -> bool {
+        self.answered
+            .is_some_and(|(at, passed)| passed && at > last_break(ratings))
+    }
 }
 
 pub async fn enabled(db: &Db) -> AppResult<bool> {
@@ -72,13 +82,13 @@ fn passed(outcome: Option<&str>, confidence: Option<&str>) -> bool {
     outcome == Some("correct") && confidence != Some("guess")
 }
 
-/// 这些卡各自最近一次变式。作答读学习事件（别的设备上做的也算），没做的读本机出好的题。
+/// 这些卡各自的变式。作答读学习事件（别的设备上做的也算），没做的读本机出好的题。
 /// 规则关着时谁都没有。
-pub(crate) async fn last_variants(
+pub(crate) async fn variants_of(
     db: &Db,
     card_ids: &[String],
-) -> AppResult<HashMap<String, LastVariant>> {
-    let mut out: HashMap<String, LastVariant> = HashMap::new();
+) -> AppResult<HashMap<String, CardVariants>> {
+    let mut out: HashMap<String, CardVariants> = HashMap::new();
     if card_ids.is_empty() || !enabled(db).await? {
         return Ok(out);
     }
@@ -102,7 +112,7 @@ pub(crate) async fn last_variants(
             continue;
         };
         let passed = passed(text("outcome"), text("confidence"));
-        out.insert(card.to_string(), LastVariant { at, passed });
+        out.entry(card.to_string()).or_default().answered = Some((at, passed));
     }
     let waiting: Vec<(String, i64)> = sqlx::query_as(
         "SELECT card_id, MAX(created_at) FROM mistake_variants
@@ -113,24 +123,28 @@ pub(crate) async fn last_variants(
     .fetch_all(&db.pool)
     .await?;
     for (card, at) in waiting {
-        if out.get(&card).is_none_or(|last| last.at < at) {
-            out.insert(card, LastVariant { at, passed: false });
-        }
+        out.entry(card).or_default().waiting = Some(at);
     }
     Ok(out)
 }
 
 /// 连对够了的错题还要不要留着。`ratings` 是这张卡的（时间, 评分），按时间升序。
 ///
-/// 只看最近一次答错之后的变式：没做对、或出好了还没做就留着；那之后原题又连对三次则放行。
-pub(crate) fn holds(last: Option<&LastVariant>, ratings: &[(i64, i64)]) -> bool {
-    let Some(last) = last.filter(|last| !last.passed) else {
+/// 只看最近一次答错之后的变式：最近做的那道没做对、或出好了还没做就留着；
+/// 那之后原题又连对三次则放行。
+pub(crate) fn holds(variants: Option<&CardVariants>, ratings: &[(i64, i64)]) -> bool {
+    let Some(variants) = variants.filter(|variants| !variants.won_since_break(ratings)) else {
         return false;
     };
-    if last.at <= last_break(ratings) {
+    let Some(at) = variants
+        .answered
+        .map(|(at, _)| at)
+        .max(variants.waiting)
+        .filter(|at| *at > last_break(ratings))
+    else {
         return false;
-    }
-    let since = ratings.iter().filter(|(ts, _)| *ts > last.at).count() as i64;
+    };
+    let since = ratings.iter().filter(|(ts, _)| *ts > at).count() as i64;
     since < MISTAKE_STREAK_TO_CLEAR
 }
 
@@ -152,53 +166,29 @@ struct Original {
 }
 
 /// 复习到一张错题时要接着做的变式：连对了两次、再对一次就够了的错题才有。
-/// 出过没做的直接给；该出的现出一道。不需要、出不了（没配模型、到了预算、两次没过校验、
-/// 请求失败）都是 None，照老规则走。
+/// 出过没做的直接给；该出的现出一道。不需要（这一轮已经做对过一道）、出不了（没配模型、
+/// 到了预算、两次没过校验、请求失败）都是 None，照老规则走。
 pub async fn prepare_variant(
     db: &Db,
     card_id: &str,
     now: i64,
 ) -> AppResult<Option<MistakeVariant>> {
-    let Some(streak) = open_mistake_streak(db, card_id).await? else {
+    let Some(open) = open_mistake(db, card_id).await? else {
         return Ok(None);
     };
-    if streak < START_STREAK || !enabled(db).await? {
+    if open.streak < START_STREAK || open.variant_won || !enabled(db).await? {
         return Ok(None);
     }
-    let row: Option<(String, String, String, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT v.id, v.course_id, c.front, c.source_ms, q.questions_json
-         FROM cards c JOIN videos v ON v.id = c.video_id
-         LEFT JOIN quizzes q ON q.video_id = v.id
-         WHERE c.id = ? AND c.kind = 'quiz' AND v.deleted_at IS NULL",
-    )
-    .bind(card_id)
-    .fetch_optional(&db.pool)
-    .await?;
-    let Some((video_id, course_id, front, source_ms, questions_json)) = row else {
+    let Some(card) = original(db, card_id).await? else {
         return Ok(None);
     };
-    let original = Original {
-        video_id,
-        course_id,
-        front,
-        source_ms,
-        questions_json,
-    };
-
-    if let Some(ready) = waiting_variant(db, card_id, streak, now).await? {
+    if let Some(ready) = waiting_variant(db, card_id, open.streak, now).await? {
         return Ok(Some(ready));
     }
-    let made: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM mistake_variants WHERE card_id = ? AND created_at > ?",
-    )
-    .bind(card_id)
-    .bind(now - DAY_MS)
-    .fetch_one(&db.pool)
-    .await?;
-    if made >= MAX_PER_DAY {
+    if made_today(db, card_id, now).await? >= MAX_PER_DAY {
         return Ok(None);
     }
-    let Some(input) = variant_input(db, card_id, &original).await? else {
+    let Some(input) = variant_input(db, card_id, &card).await? else {
         return Ok(None);
     };
     if crate::usage_log::over_budget_message(db).await.is_some() {
@@ -208,21 +198,91 @@ pub async fn prepare_variant(
     let resolved =
         crate::llm::chatgpt::in_background(crate::commands::ai::provider_for_db(db, AiTask::Quiz))
             .await?;
-    let Some((provider, model)) = resolved else {
+    let Some(model) = resolved else {
         return Ok(None);
     };
-    let made = crate::usage_log::scoped(
-        crate::usage_log::UsageScope::video(&original.video_id),
-        quiz_variant::generate(&provider, &model, &input),
-    )
-    .await;
-    let variant = match made {
-        Ok(Some(variant)) => variant,
-        Ok(None) => return Ok(None),
+    match make_variant(db, card_id, &card.video_id, &input, model, now).await {
+        Ok(variant) => Ok(variant),
         Err(error) => {
             tracing::warn!(%error, "错题变式没出成，照老规则走");
-            return Ok(None);
+            Ok(None)
         }
+    }
+}
+
+/// 错题本里点的「来一道变式」：连对几次都行，规则关着也能做。和复习时自动出的是同一套
+/// （出过没做的先拿来用，一天最多两道）；今天已经出够了是 None，别的出不了的原因照实报错。
+pub async fn request_variant(
+    db: &Db,
+    card_id: &str,
+    now: i64,
+) -> AppResult<Option<MistakeVariant>> {
+    let Some(open) = open_mistake(db, card_id).await? else {
+        return Err(AppError::Other("这道题已经不在错题本里了。".into()));
+    };
+    let gone = || AppError::Other("原题已经不在题库里，出不了变式题。".into());
+    let card = original(db, card_id).await?.ok_or_else(gone)?;
+    if let Some(ready) = waiting_variant(db, card_id, open.streak, now).await? {
+        return Ok(Some(ready));
+    }
+    if made_today(db, card_id, now).await? >= MAX_PER_DAY {
+        return Ok(None);
+    }
+    let input = variant_input(db, card_id, &card).await?.ok_or_else(gone)?;
+    let model = crate::commands::ai::require_provider(db, AiTask::Quiz).await?;
+    match make_variant(db, card_id, &card.video_id, &input, model, now).await? {
+        Some(variant) => Ok(Some(variant)),
+        None => Err(AppError::Other("这次没出成合适的变式题，再试一次。".into())),
+    }
+}
+
+async fn original(db: &Db, card_id: &str) -> AppResult<Option<Original>> {
+    let row: Option<(String, String, String, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT v.id, v.course_id, c.front, c.source_ms, q.questions_json
+         FROM cards c JOIN videos v ON v.id = c.video_id
+         LEFT JOIN quizzes q ON q.video_id = v.id
+         WHERE c.id = ? AND c.kind = 'quiz' AND v.deleted_at IS NULL",
+    )
+    .bind(card_id)
+    .fetch_optional(&db.pool)
+    .await?;
+    Ok(row.map(
+        |(video_id, course_id, front, source_ms, questions_json)| Original {
+            video_id,
+            course_id,
+            front,
+            source_ms,
+            questions_json,
+        },
+    ))
+}
+
+async fn made_today(db: &Db, card_id: &str, now: i64) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM mistake_variants WHERE card_id = ? AND created_at > ?",
+    )
+    .bind(card_id)
+    .bind(now - DAY_MS)
+    .fetch_one(&db.pool)
+    .await?)
+}
+
+/// 请模型出一道，存下来。两次都没过校验是 None。
+async fn make_variant(
+    db: &Db,
+    card_id: &str,
+    video_id: &str,
+    input: &VariantInput,
+    (provider, model): (crate::llm::Provider, String),
+    now: i64,
+) -> AppResult<Option<MistakeVariant>> {
+    let made = crate::usage_log::scoped(
+        crate::usage_log::UsageScope::video(video_id),
+        quiz_variant::generate(&provider, &model, input),
+    )
+    .await?;
+    let Some(variant) = made else {
+        return Ok(None);
     };
     save_variant(
         db,
@@ -293,14 +353,13 @@ async fn waiting_variant(
     }))
 }
 
-/// 凑齐出题的材料；原题已经不在题库里、或者题型出不了变式时为 None。
+/// 凑齐出题的材料；原题已经不在题库里时为 None。
 async fn variant_input(db: &Db, card_id: &str, card: &Original) -> AppResult<Option<VariantInput>> {
     let Some(original) = card
         .questions_json
         .as_deref()
         .and_then(|bank| question_for_card(bank, &card.front))
         .and_then(|raw| crate::pipeline::ai::validate_question(&raw, None))
-        .filter(|question| quiz_variant::supports(question.kind))
     else {
         return Ok(None);
     };
@@ -448,6 +507,14 @@ pub async fn cmd_prepare_variant(
     card_id: String,
 ) -> AppResult<Option<MistakeVariant>> {
     prepare_variant(&state.db, &card_id, chrono::Utc::now().timestamp_millis()).await
+}
+
+#[tauri::command]
+pub async fn cmd_request_variant(
+    state: State<'_, AppState>,
+    card_id: String,
+) -> AppResult<Option<MistakeVariant>> {
+    request_variant(&state.db, &card_id, chrono::Utc::now().timestamp_millis()).await
 }
 
 #[tauri::command]
@@ -856,41 +923,181 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn question_kinds_that_need_a_model_to_grade_get_no_variant() {
-        let f = fixture(vec![good("a")]).await;
+    async fn a_short_answer_mistake_gets_a_short_answer_variant() {
+        let f = fixture(vec![json!({
+            "type": "short", "stem": "空车和满载的卡车用同样的力刹车，为什么满载的停得更慢？",
+            "answer": "满载的质量大，同样的力产生的加速度小，速度降得慢。",
+            "key_points": ["质量大", "加速度小"], "changed": "context"
+        })])
+        .await;
         let stem = "为什么质量越大越难推动？";
-        record_quiz_answer(&f.db, &f.video, stem, "wrong", None, None, f.now - 50 * MIN)
+        let at = f.now - 50 * MIN;
+        record_quiz_answer(&f.db, &f.video, stem, "partial", None, Some("因为重"), at)
             .await
             .unwrap();
         let card = quiz_card_id(&f.video, stem);
         for step in 1..=2 {
-            review_card(&f.db, &card, 3, f.now - 40 * MIN + step)
+            review_card(&f.db, &card, 3, at + step * MIN).await.unwrap();
+        }
+        let variant = prepare_variant(&f.db, &card, f.now).await.unwrap().unwrap();
+        assert_eq!(variant.question["type"], "short");
+        assert_eq!(
+            variant.question["key_points"],
+            json!(["质量大", "加速度小"])
+        );
+        let sent = f.seen.lock().unwrap()[0].body.clone();
+        for part in ["原题（简答）", "学生做错时答的是：因为重", "correct 是改错"]
+        {
+            assert!(sent.contains(part), "请求里没有「{part}」");
+        }
+
+        // 只答到一部分：留在错题本里，变式自己做成一张翻面卡。
+        review_mistake(&f.db, &card, 3, f.now + 10).await.unwrap();
+        let half = answer_variant(
+            &f.db,
+            &variant.id,
+            "partial",
+            None,
+            Some("车重"),
+            f.now + 20,
+        )
+        .await
+        .unwrap();
+        assert!(!half.won);
+        let list = mistake_cards(&f.db, None).await.unwrap();
+        assert!(list.iter().any(|c| c.card_id == card && c.needs_variant));
+        let own = list
+            .iter()
+            .find(|c| c.card_id.starts_with("v:"))
+            .expect("变式卡");
+        assert!(own.back.starts_with("满载的质量大"));
+        assert_eq!(
+            (own.question_type.as_deref(), own.can_variant),
+            (None, false)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_variant_can_be_asked_for_from_the_mistake_book() {
+        let f = fixture(vec![good("a"), good("b")]).await;
+        // 又答错一次：连对归零，复习时不会出。
+        review_mistake(&f.db, &f.card, 1, f.now).await.unwrap();
+        let t = f.now + MIN;
+        assert!(prepare_variant(&f.db, &f.card, t).await.unwrap().is_none());
+        assert!(mistake_cards(&f.db, None).await.unwrap()[0].can_variant);
+        // 自己要一道，规则关着也给。
+        set_setting(&f.db, SETTING, "false").await.unwrap();
+        let first = request_variant(&f.db, &f.card, t).await.unwrap().unwrap();
+        set_setting(&f.db, SETTING, "true").await.unwrap();
+        // 没做就关掉了：再要还是这道。
+        let again = request_variant(&f.db, &f.card, t + 1).await.unwrap();
+        assert_eq!(again.as_ref(), Some(&first));
+
+        // 做对了不提前离开；连对三次后也不用再做一道。
+        let answered = answer_variant(&f.db, &first.id, "correct", None, None, t + 2)
+            .await
+            .unwrap();
+        assert!(answered.won);
+        assert_eq!(book(&f).await, [(f.card.clone(), 0, false)]);
+        for step in 1..=2 {
+            review_mistake(&f.db, &f.card, 3, t + step * MIN)
                 .await
                 .unwrap();
         }
-        assert!(prepare_variant(&f.db, &card, f.now)
+        assert!(prepare_variant(&f.db, &f.card, t + 3 * MIN)
             .await
             .unwrap()
             .is_none());
-        assert!(f.seen.lock().unwrap().is_empty());
+        assert_eq!(f.seen.lock().unwrap().len(), 1);
+
+        // 还想练可以再要；要了没做不算欠着，一天最多两道。
+        let second = request_variant(&f.db, &f.card, t + 3 * MIN)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(second.id, first.id);
+        review_mistake(&f.db, &f.card, 3, t + 4 * MIN)
+            .await
+            .unwrap();
+        assert_eq!(book(&f).await, []);
+        let gone = request_variant(&f.db, &f.card, t + 5 * MIN).await;
+        assert!(gone.unwrap_err().to_string().contains("不在错题本"));
+    }
+
+    #[tokio::test]
+    async fn asking_for_a_variant_says_why_there_is_none() {
+        let mut wrong = good("a");
+        wrong["answer"] = json!("80 m/s^2");
+        let f = fixture(vec![wrong]).await;
+        let ask = |now: i64| {
+            let (db, card) = (f.db.clone(), f.card.clone());
+            async move {
+                request_variant(&db, &card, now)
+                    .await
+                    .unwrap_err()
+                    .to_string()
+            }
+        };
+        assert!(ask(f.now).await.contains("再试一次"));
+        for n in 0..2 {
+            let made = save_variant(&f.db, &f.card, good("a"), "number", f.now - n)
+                .await
+                .unwrap();
+            answer_variant(&f.db, &made.id, "wrong", None, None, f.now + n)
+                .await
+                .unwrap();
+        }
+        let capped = request_variant(&f.db, &f.card, f.now + 2).await.unwrap();
+        assert_eq!(capped, None, "今天出够了");
+        let tomorrow = f.now + DAY_MS + 1;
+        set_setting(&f.db, "llm_profiles", "[]").await.unwrap();
+        assert!(ask(tomorrow).await.contains("设置 → 大模型"));
+        sqlx::query("UPDATE quizzes SET questions_json = '[]'")
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        assert!(ask(tomorrow).await.contains("不在题库里"));
+        let list = mistake_cards(&f.db, None).await.unwrap();
+        assert!(list.iter().all(|card| !card.can_variant));
     }
 
     #[test]
     fn holding_a_card_back_never_lasts_forever() {
         let good = |from: i64, n: i64| (0..n).map(|i| (from + i, 3)).collect::<Vec<_>>();
-        let last = |at, passed| Some(LastVariant { at, passed });
+        let done = |at, passed| CardVariants {
+            answered: Some((at, passed)),
+            waiting: None,
+        };
+        let waiting = |at| CardVariants {
+            answered: None,
+            waiting: Some(at),
+        };
         let mut ratings = vec![(10, 1)];
         ratings.extend(good(11, 3));
         assert!(!holds(None, &ratings), "没出过变式就是老规则");
-        assert!(!holds(last(20, true).as_ref(), &ratings));
-        assert!(holds(last(20, false).as_ref(), &ratings));
+        assert!(!holds(Some(&done(20, true)), &ratings));
         assert!(
-            !holds(last(5, false).as_ref(), &ratings),
+            !holds(Some(&done(12, true)), &ratings),
+            "没连对够就做对的也算"
+        );
+        assert!(holds(Some(&done(20, false)), &ratings));
+        assert!(holds(Some(&waiting(20)), &ratings));
+        assert!(
+            !holds(Some(&done(5, false)), &ratings),
             "上次答错之前的不算"
         );
+        let both = |passed_at| CardVariants {
+            answered: Some((passed_at, true)),
+            waiting: Some(20),
+        };
+        assert!(
+            !holds(Some(&both(12)), &ratings),
+            "做对过一道，又要的没做不算欠着"
+        );
+        assert!(holds(Some(&both(5)), &ratings), "上一轮做对的不顶这一轮");
         ratings.extend(good(21, 2));
-        assert!(holds(last(20, false).as_ref(), &ratings));
+        assert!(holds(Some(&done(20, false)), &ratings));
         ratings.extend(good(23, 1));
-        assert!(!holds(last(20, false).as_ref(), &ratings));
+        assert!(!holds(Some(&done(20, false)), &ratings));
     }
 }

@@ -136,6 +136,9 @@ export const srs = {
   // 现出一道要等模型十秒上下。
   prepareVariant: (cardId: string): Promise<MistakeVariant | null> =>
     invoke("cmd_prepare_variant", { cardId }),
+  // 错题本里点的「来一道变式」：连对几次都行。null 是这道错题今天已经出够了。
+  requestVariant: (cardId: string): Promise<MistakeVariant | null> =>
+    invoke("cmd_request_variant", { cardId }),
   // 记下变式做得怎么样；won 是原题离开了错题本。
   answerVariant: (
     variantId: string,

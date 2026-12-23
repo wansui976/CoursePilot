@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useObsidianWritable } from "@/lib/useObsidian";
 import { useTranslation } from "react-i18next";
-import { ipc } from "@/lib/ipc";
+import { ipc, type MistakeCard } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
+import { MistakeVariantDialog } from "./MistakeVariantDialog";
 
 /** 连对几次赢回来（与后端 MISTAKE_STREAK_TO_CLEAR 一致）。 */
 const STREAK_TO_CLEAR = 3;
@@ -20,17 +21,37 @@ const VISIBLE = 3;
  * 错题本：答错过的卡打了孔、串在一只活页环上，像考前那串抽认卡。最上面一张写题面、
  * 答错次数和「连对 ●○○」；后面的卡绕着环微微张开，露得越多还剩越多。点一下（或按 →）
  * 最上面那张绕环转开、翻到最后。连对三次、再做对一道变式题的那张从环上取下（数据刷新后它就
- * 不在了）；连对够了、变式还没做对的写「还差一道变式题」。
+ * 不在了）；连对够了、变式还没做对的写「还差一道变式题」。「来一道变式」给最上面那张现出一道
+ * 同类题，不用等连对够次数。
  * 这次打开时还有错题、后来都赢回来了：只剩一只空环和一句话；一开始就没有错题：什么都不显示。
  * courseId 为空时是全部课程。
  */
-export function MistakeDeck({
+export function MistakeDeck(props: { courseId?: string | null; onReview: () => void; className?: string }) {
+  // 做完的那张可能就离开了错题本、整本都空了：对话框挂在外面，不跟着卡片环一起换掉。
+  const [asked, setAsked] = useState<MistakeCard | null>(null);
+  return (
+    <>
+      <CardRing {...props} onAskVariant={setAsked} />
+      {asked && (
+        <MistakeVariantDialog
+          card={asked}
+          streakLeft={Math.max(0, STREAK_TO_CLEAR - asked.streak)}
+          onClose={() => setAsked(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function CardRing({
   courseId = null,
   onReview,
+  onAskVariant,
   className,
 }: {
   courseId?: string | null;
   onReview: () => void;
+  onAskVariant: (card: MistakeCard) => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -163,9 +184,23 @@ export function MistakeDeck({
         </button>
         <span className="ca-ring" aria-hidden="true" />
       </div>
-      <Button variant="default" size="sm" className="self-start" onClick={onReview}>
-        {t("mistakes.review")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="default" size="sm" onClick={onReview}>
+          {t("mistakes.review")}
+        </Button>
+        {/* 有的错题出不了变式（不是练习题，或原题已经不在题库里）：翻到它时空着位置，按钮不来回跳。 */}
+        {mistakes.some((card) => card.can_variant) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={top.can_variant ? undefined : "invisible"}
+            title={t("mistakes.variantTitle")}
+            onClick={() => onAskVariant(top)}
+          >
+            {t("mistakes.variant")}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

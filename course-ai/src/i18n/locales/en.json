@@ -446,7 +446,14 @@
       "won": "Won back",
       "kept": "Variant missed, so this mistake stays a while.",
       "keptGuess": "That one was a guess, so the mistake stays a while.",
-      "next": "Continue"
+      "next": "Continue",
+      "original": "Original: ",
+      "right": "Right",
+      "streakLeft_one": "{{count}} more correct review and the original leaves the notebook.",
+      "streakLeft_other": "{{count}} more correct reviews in a row and the original leaves the notebook.",
+      "keptPartial": "Variant only partly right, so this mistake stays a while.",
+      "dailyLimit": "Two variants a day is the limit for one mistake. Come back tomorrow.",
+      "unusable": "No usable variant this time. Try again."
     }
   },
   "dailyGoal": {
@@ -4036,6 +4043,8 @@
     "streak": "{{count}} of {{total}} correct in a row",
     "needsVariant": "one variant to go",
     "review": "Review mistakes only",
+    "variant": "Try a variant",
+    "variantTitle": "Answer a similar question instead. Uses your model quota.",
     "flip": "Flip to the next card ({{index}} of {{total}})",
     "allWon": "Every mistake won back",
     "exportObsidian": "To Obsidian",

@@ -139,13 +139,13 @@ struct DueCardRow {
 
 impl DueCardRow {
     fn into_due_card(self, model: &SrsModel, now: i64) -> DueCard {
-        let choice = choice_payload(
+        let choice = card_question(
             &self.kind,
             &self.front,
-            &self.back,
             self.questions_json.as_deref(),
             self.question_json.as_deref(),
-        );
+        )
+        .and_then(|question| choice_payload(&question, &self.back));
         let schedule = ScheduleState {
             stability: self.stability,
             difficulty: self.difficulty,
@@ -476,28 +476,32 @@ pub(crate) fn question_for_card(bank: &str, front: &str) -> Option<Value> {
         .find(|item| item.get("stem").and_then(Value::as_str).map(str::trim) == Some(front.trim()))
 }
 
-/// 从 quiz 卡找回原题选项：按**题干**在题库里定位，再核对答案。
+/// 从 quiz 卡找回原题：按**题干**在题库里定位。
 ///
 /// 原来是从卡片 id 里解出题目下标去取的，而 id 现在按题干内容算（见 [`quiz_card_id`]），
 /// 解不出下标。按题干找本来也更稳：题库重排、增删题都不会把另一题的选项挂到这张卡上，
 /// 而那正是原实现要靠事后比对题干来防的事。
 ///
 /// 变式卡（`variant`）的题不在题库里，存在卡自己身上（`question_json`）。
-///
-/// 返回（题型, 选项, 正确选项）。到期卡和错题本共用：同一张卡在两处复习，选项应当一样。
-pub(crate) fn choice_payload(
+pub(crate) fn card_question(
     kind: &str,
     front: &str,
-    back: &str,
     questions_json: Option<&str>,
     question_json: Option<&str>,
-) -> Option<(String, Vec<String>, Vec<String>)> {
-    let question = match kind {
-        "quiz" => question_for_card(questions_json?, front)?,
-        "variant" => serde_json::from_str(question_json?).ok()?,
-        _ => return None,
-    };
+) -> Option<Value> {
+    match kind {
+        "quiz" => question_for_card(questions_json?, front),
+        "variant" => serde_json::from_str(question_json?).ok(),
+        _ => None,
+    }
+}
 
+/// 原题的选项，先核对答案和卡背是不是同一个。返回（题型, 选项, 正确选项）；不是选择、判断题为 None。
+/// 到期卡和错题本共用：同一张卡在两处复习，选项应当一样。
+pub(crate) fn choice_payload(
+    question: &Value,
+    back: &str,
+) -> Option<(String, Vec<String>, Vec<String>)> {
     let question_type = question.get("type")?.as_str()?;
     let answer = question.get("answer")?;
     if answer_text(answer).trim() != back.lines().next().unwrap_or_default().trim() {

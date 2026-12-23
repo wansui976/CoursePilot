@@ -2630,6 +2630,24 @@ export const scenes = [
       await page.getByText("变式没做对，这道错题再留一阵。").waitFor();
       await page.waitForTimeout(500);
       await shot("kept");
+      // 错题本里自己要一道：简答题，写完交给模型判。
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "学习面板", "学习");
+      const ask = page.getByRole("button", { name: "来一道变式" });
+      await page.getByRole("button", { name: /翻到下一张/ }).click();
+      await page.waitForTimeout(500);
+      await ask.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("deck");
+      await ask.click();
+      await page.getByText("换了个情境").waitFor();
+      await page.waitForTimeout(400);
+      await shot("asked");
+      await page.getByRole("dialog").getByRole("textbox").fill("每步更便宜，同样的时间走的步数多；噪声还能帮它跳出鞍点。");
+      await page.getByRole("button", { name: "提交批改" }).click();
+      await page.locator(".ca-grade-stamp").waitFor();
+      await page.waitForTimeout(600);
+      await shot("asked-right");
     },
   },
   {

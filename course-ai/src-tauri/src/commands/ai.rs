@@ -763,10 +763,18 @@ pub async fn provider_for_db(
 }
 
 async fn provider_for(state: &AppState, task: AiTask) -> AppResult<(crate::llm::Provider, String)> {
-    if let Some(found) = provider_for_db(&state.db, task).await? {
+    require_provider(&state.db, task).await
+}
+
+/// 用户自己点的活儿要用的模型；没配好就报错（界面上给「去配置大模型」）。
+pub(crate) async fn require_provider(
+    db: &crate::db::Db,
+    task: AiTask,
+) -> AppResult<(crate::llm::Provider, String)> {
+    if let Some(found) = provider_for_db(db, task).await? {
         return Ok(found);
     }
-    if local_blocked(&state.db, task).await {
+    if local_blocked(db, task).await {
         return Err(AppError::Config(
             crate::llm::local::UNSUPPORTED_MESSAGE.into(),
         ));

@@ -774,8 +774,8 @@ export function installMockIpc({ theme, safeArea }) {
       { card_id: "k4", source_ms: 1_120_000, lapses: 2 },
     ],
     cmd_mistake_cards: () => [
-      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 3, needs_variant: true },
-      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0, needs_variant: false },
+      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 3, needs_variant: true, can_variant: true },
+      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0, needs_variant: false, can_variant: true },
     ],
     cmd_card_history: () => {
       const day = 86_400_000;
@@ -824,6 +824,22 @@ export function installMockIpc({ theme, safeArea }) {
           answer: "$x$ 在 $0$ 两侧来回跳，绝对值越来越大",
           explanation: "梯度是 $2x$，第一步 $x=1-1.2\\times 2=-1.4$，第二步 $x=1.96$：每一步都跨过谷底，而且越跨越远。",
           ref_ms: 420_000,
+        },
+      };
+    },
+    // 错题本里点「来一道变式」：简答题。
+    cmd_request_variant: async () => {
+      await new Promise((resolve) => setTimeout(resolve, window.__variantMakingMs ?? 0));
+      return {
+        id: "variant-2",
+        changed: "context",
+        question: {
+          type: "short",
+          stem: "同一套数据，一个同学每看完 $32$ 条就更新一次参数，另一个看完全部 $60000$ 条才更新一次。同样跑一个小时，为什么前一个往往先训练好？",
+          answer: "看一小批就更新，每步算得便宜，同样的时间里能走很多步；小批量带来的噪声还可能帮它跳出鞍点。",
+          key_points: ["每步更便宜，同样时间更新次数多", "噪声有助于跳出鞍点"],
+          explanation: "小批量的梯度是全量梯度的估计：方向大致对，但便宜得多。",
+          ref_ms: 1_120_000,
         },
       };
     },
@@ -1399,7 +1415,9 @@ export function installMockIpc({ theme, safeArea }) {
             missed: ["梯度偏向陡的方向，每步越过谷底再折回来"],
             read: "特征尺度差很大 → 等高线是细长的椭圆\n梯度 ⊥ 等高线，不指向最低点\n所以一步步走成「之」字形",
           }
-        : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
+        : args?.answer?.includes("便宜")
+          ? { verdict: "correct", feedback: "两点都说到了：每步便宜所以走得多，噪声还能帮着跳出鞍点。", missed: [] }
+          : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
     cmd_get_mindmap: () => mindmap,
     cmd_save_mindmap: () => null,
     // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。
