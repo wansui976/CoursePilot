@@ -30,6 +30,7 @@ import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { titleRepeatsUrl } from "@/lib/sourceUrl";
+import { displayTitle } from "@/lib/videoTitle";
 import type { AssistantAction, ObsidianUndo } from "@/lib/types";
 import { lineDiff, sectionAfter } from "@/lib/lineDiff";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
@@ -391,7 +392,7 @@ function describe(
       };
     case "propose_delete":
       return {
-        primary: action.title,
+        primary: displayTitle(action.title),
         context: action.course_name
           ? i18n.t("assistantActions.courseContext", { course: action.course_name })
           : undefined,
@@ -420,7 +421,7 @@ function describe(
     case "propose_create_note":
       return {
         primary: action.topic,
-        secondary: i18n.t("assistantActions.noteIntoVideo", { title: action.video_title }),
+        secondary: i18n.t("assistantActions.noteIntoVideo", { title: displayTitle(action.video_title) }),
       };
     case "propose_create_card":
       return {
@@ -429,10 +430,10 @@ function describe(
         context:
           action.at_ms != null
             ? i18n.t("assistantActions.cardSource", {
-                title: action.video_title,
+                title: displayTitle(action.video_title),
                 time: formatMs(action.at_ms),
               })
-            : i18n.t("assistantActions.cardVideo", { title: action.video_title }),
+            : i18n.t("assistantActions.cardVideo", { title: displayTitle(action.video_title) }),
       };
     case "propose_remember": {
       const where = action.course_name
@@ -1242,7 +1243,7 @@ export function AssistantActionList({
           if (first.kind === "open_video" || first.kind === "seek_to") {
             const label =
               first.kind === "open_video"
-                ? t("assistantActions.openVideo", { title: first.title })
+                ? t("assistantActions.openVideo", { title: displayTitle(first.title) })
                 : t("assistantActions.seekTo", { time: formatMs(first.at_ms) });
             return (
               <button
@@ -1269,7 +1270,7 @@ export function AssistantActionList({
                     onExecutionEnd?.();
                   }
                 }}
-                className="ca-touch-44 block w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-2 text-left text-xs text-[var(--text-normal)] transition hover:bg-[var(--surface-card-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="ca-touch-44 block w-fit max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-left text-xs text-[var(--text-normal)] transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {label}
               </button>

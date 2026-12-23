@@ -2177,7 +2177,7 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
-/* 学习面板里的错题本：标题和面板上其它小节一样，衬线标题后一道发丝线拉到边。 */
+/* 学习面板、收集册里的错题本：标题和同一页其它小节一样，衬线标题后一道发丝线拉到边。 */
 .ca-mistakes--section .ca-mistakes-head {
   max-width: none;
   justify-content: flex-start;
@@ -2201,6 +2201,12 @@ button.ca-time:hover {
 
 .ca-mistakes--section .ca-mistakes-count {
   order: 2;
+}
+
+/* 「导出到 Obsidian」排在线和张数后面，不夹在标题和线中间。 */
+.ca-mistakes--section .ca-mistakes-head > button {
+  order: 3;
+  margin-left: 0;
 }
 
 /* 考试倒数的一行：倒数天数、考试和今天看什么、操作。窄屏上操作换到下一行，
