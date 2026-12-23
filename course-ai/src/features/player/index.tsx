@@ -1238,12 +1238,12 @@ export function VideoPlayer({
             <button type="button" aria-pressed={listen}
               className="absolute bottom-full right-2 mb-2 min-h-11 rounded-full bg-black/70 px-4 text-sm text-white"
               onClick={() => setListen(!listen)}>
-              {listen ? "恢复画面" : "纯听课"}
+              {listen ? t("videoPlayer.showVideo") : t("videoPlayer.listenOnly")}
             </button>
           )}
-          {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">原生播放失败，已切回网页</div>}
+          {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">{t("videoPlayer.nativeFailed")}</div>}
           {isAndroid() && decodeFailure && preferNative(readEngine(), source) && (
-            <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>用 ExoPlayer 打开</button>
+            <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>{t("videoPlayer.openInExo")}</button>
           )}
           <ProgressBar
             videoId={videoId}
