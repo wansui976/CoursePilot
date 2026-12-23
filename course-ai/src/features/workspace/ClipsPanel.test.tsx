@@ -263,6 +263,18 @@ describe("ClipsPanel", () => {
     await waitFor(() => expect(mockIpc.clips.update).toHaveBeenCalledTimes(2));
   });
 
+  it("doesn't flash the empty state while clips are still loading", async () => {
+    let resolve: (value: unknown[]) => void = () => {};
+    mockIpc.clips.list.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+
+    renderPanel();
+
+    await waitFor(() => expect(mockIpc.clips.list).toHaveBeenCalled());
+    expect(screen.queryByText(/还没有收藏的片段/)).not.toBeInTheDocument();
+    resolve([]);
+    expect(await screen.findByText(/还没有收藏的片段/)).toBeInTheDocument();
+  });
+
   it("shows a retryable read error instead of an empty clip list", async () => {
     mockIpc.clips.list
       .mockRejectedValueOnce(new Error("片段读取失败"))
