@@ -245,6 +245,7 @@ fn open_request(model: &str, title: &str, reference: Option<&str>, material: &st
          学生要把这个知识点讲给一个上课走神的同学听，你替这个同学备好底稿。输出 JSON：\
          {{\"points\":[\"要点\"],\"truth\":\"正确的说法\",\"misconception\":\"想错的一句话\",\"opening\":\"开场白\"}}。要求：\
          1. points：讲清这个知识点必须讲到的 3–6 个要点，只从课程原文里提炼，一条一句，不超过 40 个字。\
+         原文短、讲的少就少列几个，不凑数。\
          2. truth 和 misconception 是一对：truth 是要点里最容易想反、想混的那一处，写正确的说法；\
          misconception 是在这一处想错了的同学会说的一句话，不超过 40 个字，和 truth 矛盾，\
          也要像真会有人这么想。misconception 里只写想错的，不要接着说对的是什么。\

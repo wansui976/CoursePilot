@@ -26,6 +26,7 @@ import {
   readFeynmanMode,
   writeFeynmanDraft,
   writeFeynmanMode,
+  type FeynmanMode,
 } from "@/lib/feynman";
 import { Segmented } from "@/features/settings/primitives";
 import { qk } from "@/lib/queryKeys";
@@ -52,6 +53,7 @@ export function FeynmanDialog({
   title,
   /** 建复习卡要挂在一个视频上：知识点没有固定视频时用它最早出现的那个。 */
   cardVideoId,
+  startWith,
   onClose,
   onOpenAt,
   onGuide,
@@ -59,6 +61,8 @@ export function FeynmanDialog({
   topic: FeynmanTopic;
   title: string;
   cardVideoId: string | null;
+  /** 从「换我来讲」进来时直接是讲给同学听；不给就用上次选的，也不改记住的选择。 */
+  startWith?: FeynmanMode;
   onClose: () => void;
   onOpenAt: (videoId: string, ms: number) => void;
   onGuide: (text: string) => void;
@@ -70,7 +74,7 @@ export function FeynmanDialog({
   useEffect(() => {
     usePlayer.getState().requestPause();
   }, []);
-  const [how, setHow] = useState(readFeynmanMode);
+  const [how, setHow] = useState(() => startWith ?? readFeynmanMode());
   const lesson = useTeachSession(topic);
   /** 讲到一半要关对话框：先问一句，不直接丢掉。 */
   const [leaving, setLeaving] = useState(false);

@@ -41,11 +41,11 @@ const judged = (turns: TeachTurn[], corrected: boolean | null = true): FeynmanAt
 });
 
 const topic = { kind: "concept" as const, concept_id: "k1" };
-function open() {
+function open(startWith?: "classmate") {
   const onClose = vi.fn();
   const view = render(
     <QueryClientProvider client={new QueryClient()}>
-      <FeynmanDialog topic={topic} title="梯度下降" cardVideoId="v3" onClose={onClose} onOpenAt={vi.fn()} onGuide={vi.fn()} />
+      <FeynmanDialog topic={topic} title="梯度下降" cardVideoId="v3" startWith={startWith} onClose={onClose} onOpenAt={vi.fn()} onGuide={vi.fn()} />
     </QueryClientProvider>,
   );
   return { onClose, unmount: view.unmount };
@@ -84,6 +84,14 @@ describe("讲给同学听", () => {
     fireEvent.click(button("开始讲"));
     await screen.findByText("往哪走呀？");
     expect(mockIpc.feynman.teachTurn).toHaveBeenCalledWith(topic, null, [], false);
+  });
+
+  it("从「换我来讲」进来直接是讲给同学听，不改记住的选择", async () => {
+    open("classmate").unmount();
+    open("classmate");
+    expect(await screen.findByRole("button", { name: "讲给同学听" })).toHaveAttribute("aria-pressed", "true");
+    expect(button("开始讲")).toBeInTheDocument();
+    expect(localStorage.getItem("course-ai-feynman-mode")).toBeNull();
   });
 
   it("一来一回之后才能「讲完了」，判分带整场对话，连没发出去的那段也算上", async () => {

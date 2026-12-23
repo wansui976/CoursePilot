@@ -5682,6 +5682,12 @@ button[data-tour="assistant"][data-tucked] {
   .ca-pause-board-talk {
     row-gap: 4px;
   }
+
+  /* 讨论底下有三个按钮：读的是哪一段在板书那面看，图标也不画，才放得进一行。 */
+  .ca-pause-board[data-view="discussion"] .ca-pause-board-range,
+  .ca-pause-board[data-view="discussion"] .ca-pause-board-action > svg {
+    display: none;
+  }
 }
 
 /* ===================== 复习资料：复习播客 ===================== */

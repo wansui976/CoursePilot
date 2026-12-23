@@ -149,6 +149,7 @@
     "boardDiscussFailed": "没编出来：{{error}}",
     "boardDiscussEmpty": "这一段太短，编不出讨论。",
     "boardBack": "回到板书",
+    "boardTeach": "换我来讲",
     "boardSpeaker": {
       "teacher": "老师",
       "asker": "同学甲",
