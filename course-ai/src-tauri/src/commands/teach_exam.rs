@@ -70,6 +70,12 @@ async fn on_topic(db: &Db, topic: &FeynmanTopic) -> AppResult<Vec<ExamQuestion>>
             start_ms,
             end_ms,
             ..
+        }
+        | FeynmanTopic::Passage {
+            video_id,
+            start_ms,
+            end_ms,
+            ..
         } => {
             let mut questions = choice_questions(db, std::slice::from_ref(video_id)).await?;
             questions.retain(|question| {

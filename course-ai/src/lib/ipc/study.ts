@@ -420,5 +420,12 @@ export const feynman = {
 
 /** 与后端 FeynmanTopic::key 一致：同一话题的多次复述按它归在一起。 */
 export function feynmanTopicKey(topic: FeynmanTopic): string {
-  return topic.kind === "concept" ? `concept:${topic.concept_id}` : `range:${topic.video_id}:${topic.start_ms}`;
+  switch (topic.kind) {
+    case "concept":
+      return `concept:${topic.concept_id}`;
+    case "range":
+      return `range:${topic.video_id}:${topic.start_ms}`;
+    case "passage":
+      return `passage:${topic.video_id}:${Math.floor(topic.start_ms / 30_000)}`;
+  }
 }

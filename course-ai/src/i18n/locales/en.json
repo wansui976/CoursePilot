@@ -149,6 +149,7 @@
     "boardDiscussFailed": "Couldn't write it: {{error}}",
     "boardDiscussEmpty": "This part is too short for a discussion.",
     "boardBack": "Back to the board",
+    "boardTeach": "Let me teach it",
     "boardSpeaker": {
       "teacher": "Teacher",
       "asker": "Student A",

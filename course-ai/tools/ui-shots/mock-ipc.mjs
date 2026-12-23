@@ -1504,6 +1504,7 @@ export function installMockIpc({ theme, safeArea }) {
       end_ms: atMs + 8_000,
     }),
     cmd_board_discussion: ({ atMs }) => ({
+      topic: "小批量梯度下降",
       turns: [
         { speaker: "asker", text: "为什么不每次都用全部数据算梯度？", say: "为什么不每次都用全部数据算梯度" },
         { speaker: "teacher", text: "数据太多时一步要算很久，小批量一步快得多。", say: "数据太多时一步要算很久，小批量一步快得多" },

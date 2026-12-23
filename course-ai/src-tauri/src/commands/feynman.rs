@@ -63,7 +63,9 @@ pub(crate) async fn provider(state: &AppState) -> AppResult<(crate::llm::Provide
 
 pub(crate) fn usage_scope(topic: &FeynmanTopic) -> UsageScope {
     match topic {
-        FeynmanTopic::Range { video_id, .. } => UsageScope::video(video_id),
+        FeynmanTopic::Range { video_id, .. } | FeynmanTopic::Passage { video_id, .. } => {
+            UsageScope::video(video_id)
+        }
         FeynmanTopic::Concept { .. } => UsageScope::default(),
     }
 }
