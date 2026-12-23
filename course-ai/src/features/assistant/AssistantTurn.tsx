@@ -687,7 +687,7 @@ export function AssistantTurn({
               variant="ghost"
               disabled={busy || actionExecutionBusy}
               onClick={() => onRegenerate(turn)}
-              className="-my-1 h-6 flex-none px-1.5 ca-t-2xs"
+              className="ca-hit-expand relative -my-1 h-6 flex-none px-1.5 ca-t-2xs"
             >
               <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
               {t("assistant.regenerate")}
