@@ -4477,7 +4477,15 @@
     "backToSlide": "回到课件页",
     "open": "在第 {{page}} 页上写字",
     "openTitle": "放大，在课件上写字",
-    "markHover": "这页课件上写过字"
+    "markHover": "这里手写过字",
+    "write": "在画面上写字",
+    "writingOnSlide": "在第 {{page}} 页课件上写字",
+    "writingOnFrame": "在 {{time}} 的画面上写字",
+    "fingerHintBelow": "想用手指写，打开下面的「用手指写」",
+    "insertFrameTitle": "把这一刻的画面连同上面写的字接在笔记末尾",
+    "done": "写好了",
+    "onVideo": "画面上显示我的手写",
+    "onVideoHint": "放到写过的那页课件、那一刻时，笔迹叠在画面上"
   },
   "mockExam": {
     "entry": "模拟考",

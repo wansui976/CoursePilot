@@ -11,6 +11,9 @@
 //! 助手技能（AssistantSkill，用户自己定义的「名字 + 指令」）也走这里：同样是整条替换。
 //! 考试日（ExamPlan，一门课的一场考试：名字 + 日期）和它的考纲（ExamSyllabus）也一样。
 //!
+//! 例外是课件手写批注（SlideInk，一页一条）：两台设备写同一页时两边的笔画都要在，
+//! 所以按笔画取并集，不比戳（见 `commands/slide_ink.rs`）。
+//!
 //! 视频封面（Cover）也走这里：它是从视频文件截出来的一帧，没有文件的设备自己截不出来。
 //! 封面不在表里，而是数据目录里的 cover.jpg——所以不靠触发器入队，截出新封面时由
 //! `enqueue_cover` 直接排进出件箱；收到时写进本机这个视频的数据目录。
@@ -88,6 +91,10 @@ pub const EXAM_PLAN: &str = "ExamPlan";
 /// 不等考试到了再落：考试还没同步过来时没有入口看它（见 `commands/exam_syllabi.rs`）。
 pub const EXAM_SYLLABUS: &str = "ExamSyllabus";
 
+/// 一页课件上的手写批注，记录 id 就是 `slide_ink.id`，挂在 `videoID` 那个视频下面。
+/// 不是后写胜：笔画取并集，擦掉的按戳去掉。删除信封不照做——笔迹跟着本机的视频走。
+pub const SLIDE_INK: &str = "SlideInk";
+
 /// 复习排期的 FSRS-6 参数（按用户的复习记录训练出来的那组），只有一条（id `default`），
 /// 整条后写胜；恢复默认就是删掉它。收到以后所有卡按新参数重排（见 `commands/srs_params.rs`）。
 pub const SRS_PARAMS: &str = "SrsParams";
@@ -122,6 +129,7 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == TRANSLATION_GLOSSARY
         || record_type == EXAM_PLAN
         || record_type == EXAM_SYLLABUS
+        || record_type == SLIDE_INK
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -151,6 +159,7 @@ const SNAPSHOT_SOURCES: &[(&str, &str, &str)] = &[
     ),
     (EXAM_PLAN, "exam_plans", "id"),
     (EXAM_SYLLABUS, "exam_syllabi", "exam_plan_id"),
+    (SLIDE_INK, "slide_ink", "id"),
 ];
 
 /// 把本机已有的字幕和生成内容全部排进出件箱（开同步后只跑一次）。
@@ -492,6 +501,12 @@ pub async fn payload(
             };
             payload
         }
+        SLIDE_INK => {
+            let Some(payload) = crate::commands::slide_ink::synced_payload(tx, id).await? else {
+                return Ok(None);
+            };
+            payload
+        }
         COURSE_KNOWLEDGE => {
             let concepts: Vec<ConceptRow> = sqlx::query_as(
                 "SELECT id,name,created_at,explanation,explanation_source,aliases FROM concepts WHERE course_id=? ORDER BY id",
@@ -658,6 +673,10 @@ pub async fn save(
 ) -> AppResult<ContentOutcome> {
     let id = envelope.record_id.as_str();
     let payload = &envelope.payload;
+    // 手写批注按笔画合，不比先后，也不记戳。
+    if envelope.record_type == SLIDE_INK {
+        return crate::commands::slide_ink::apply_synced(tx, id, payload).await;
+    }
     let owner_ready = match envelope.record_type.as_str() {
         COURSE_KNOWLEDGE | COURSE_COVER => exists(tx, "courses", id).await?,
         // 技能不挂在任何东西下面，随到随落。
@@ -1175,7 +1194,8 @@ pub async fn delete(
     tx: &mut Transaction<'_, Sqlite>,
     envelope: &SyncEnvelope,
 ) -> AppResult<ContentOutcome> {
-    if !remote_wins(tx, envelope).await? {
+    // 对端把视频彻底删了，笔迹行才会没。这边的视频还在就留着，也要删的话会跟着视频走。
+    if envelope.record_type == SLIDE_INK || !remote_wins(tx, envelope).await? {
         return Ok(ContentOutcome::Skipped);
     }
     let id = envelope.record_id.as_str();

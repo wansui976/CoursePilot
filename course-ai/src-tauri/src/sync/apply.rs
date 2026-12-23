@@ -2341,6 +2341,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ink_from_both_devices_on_the_same_page_is_kept() {
+        use crate::commands::slide_ink::{
+            list_marks, list_pages, save_change, InkAnchor, InkColor, InkStroke, InkTool,
+            SlideInkChange,
+        };
+        let (db_b, dir_b, incoming_b) = device().await;
+        let (db_a, _dir_a, incoming_a) = device().await;
+        let (_course, video) = seed_video(&db_b, dir_b.path()).await;
+        let edit = |added: &[&str], erased: &[&str]| SlideInkChange {
+            id: "p1".into(),
+            video_id: video.clone(),
+            anchor: InkAnchor::Slide,
+            at_ms: 3_000,
+            frame_hash: String::new(),
+            added: added
+                .iter()
+                .map(|id| InkStroke {
+                    id: id.to_string(),
+                    tool: InkTool::Pen,
+                    color: InkColor::Red,
+                    size: 2,
+                    pts: vec![0, 0, 128, 90, 90, 128],
+                })
+                .collect(),
+            erased: erased.iter().map(|id| id.to_string()).collect(),
+        };
+        async fn strokes(db: &Db, video: &str) -> Vec<String> {
+            let pages = list_pages(db, video).await.unwrap();
+            pages
+                .into_iter()
+                .flat_map(|page| page.strokes)
+                .map(|stroke| stroke.id)
+                .collect()
+        }
+
+        // 视频还没到时先等着，视频到了再落。
+        save_change(&db_b, &edit(&["s1", "s2"], &[])).await.unwrap();
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(strokes(&db_a, &video).await, ["s1", "s2"]);
+        assert_eq!(outbox_count(&db_a).await, 0, "收进来的笔迹不得回声外发");
+
+        // 两边都没联网，各写一笔；A 还擦了一笔。交换以后两边一样。
+        save_change(&db_a, &edit(&["s3"], &["s1"])).await.unwrap();
+        save_change(&db_b, &edit(&["s4"], &[])).await.unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        ship(&db_b, &db_a, &incoming_a).await;
+        assert_eq!(strokes(&db_a, &video).await, ["s2", "s3", "s4"]);
+        assert_eq!(strokes(&db_b, &video).await, ["s2", "s3", "s4"]);
+        assert_eq!(outbox_count(&db_a).await, 0);
+        assert_eq!(outbox_count(&db_b).await, 0);
+
+        // 擦光也同步过去。
+        save_change(&db_a, &edit(&[], &["s2", "s3", "s4"]))
+            .await
+            .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert!(list_marks(&db_b, &video).await.unwrap().is_empty());
+
+        // A 把视频彻底删了：B 的视频还在，笔迹也还在。
+        save_change(&db_b, &edit(&["s5"], &[])).await.unwrap();
+        sqlx::query("DELETE FROM videos WHERE id=?")
+            .bind(&video)
+            .execute(&db_a.pool)
+            .await
+            .unwrap();
+        assert!(outbox_count(&db_a).await > 0, "网盘上那份笔画要换掉");
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(strokes(&db_b, &video).await, ["s5"]);
+    }
+
+    #[tokio::test]
     async fn an_automatic_cover_fills_a_device_that_has_none() {
         use crate::commands::course_covers::{list_covers, write_cover};
         let (db_b, dir_b, _incoming_b) = device().await;
