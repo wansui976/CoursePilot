@@ -1,23 +1,19 @@
 import { useFeynman } from "@/stores/feynman";
 import { taskMeta } from "@/lib/backgroundTasks";
 import {
-  useCallback,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
-  type ReactNode,
 } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { qk } from "@/lib/queryKeys";
 import { ConceptBacklinks } from "@/features/workspace/notes/NoteBacklinks";
 import { useTranslation } from "react-i18next";
-import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Brain,
   Check,
@@ -37,18 +33,13 @@ import {
 } from "lucide-react";
 import {
   ipc,
-  type AnalyzeProgress,
-  type ConceptMastery,
-  type ConceptRoute,
   type CourseConcept,
-  type CourseKnowledgeGroup,
 } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
-import { WEAK_RETENTION } from "@/lib/mastery";
 import { nextRequired, syllabusExam } from "@/lib/syllabus";
 import { queries } from "@/lib/queries";
 import { localDay } from "@/stores/focusTimer";
-import { formatMs, formatRelativeTime } from "@/lib/time";
+import { formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
@@ -65,132 +56,26 @@ import { SyllabusMap } from "@/features/study/SyllabusMap";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
-import { VideoCover } from "@/features/library/VideoCover";
 import { MockExam } from "@/features/study/MockExam";
 import { humanizeError } from "@/lib/errors";
+import {
+  analyzeMutationKey,
+  finishAnalyzeProgress,
+  startAnalyzeProgress,
+  summarizeMutationKey,
+  updateAnalyzeProgress,
+  useAnalyzeProgress,
+  useLatestAnalyze,
+  useLatestSummarize,
+  type AnalyzeRequest,
+  type SummarizeRequest,
+} from "./conceptTasks";
+import { filterGroups, highlightQuery, sourceStats } from "./conceptSearch";
+import { buildRouteIndex, findWeakPrerequisite } from "./conceptRoute";
+import { ConceptRouteLinks, ConceptSources } from "./ConceptDetailParts";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
 const NO_SEEK = () => {};
-
-type AnalyzeRequest = { requestId: string };
-type SummarizeRequest = { requestId: string };
-
-type AnalyzeSnapshot = {
-  status: "idle" | "pending" | "error" | "success";
-  submittedAt: number;
-  data: number | undefined;
-  error: unknown;
-  variables: AnalyzeRequest | undefined;
-};
-
-type SummarizeSnapshot = {
-  status: "idle" | "pending" | "error" | "success";
-  submittedAt: number;
-  error: unknown;
-  variables: SummarizeRequest | undefined;
-};
-
-type AnalyzeProgressSnapshot = {
-  requestId: string;
-  progress: AnalyzeProgress | null;
-};
-
-const analyzeProgressByCourse = new Map<string, AnalyzeProgressSnapshot>();
-const analyzeProgressListeners = new Map<string, Set<() => void>>();
-
-function notifyAnalyzeProgress(courseId: string) {
-  analyzeProgressListeners.get(courseId)?.forEach((listener) => listener());
-}
-
-function startAnalyzeProgress(courseId: string, requestId: string) {
-  analyzeProgressByCourse.set(courseId, { requestId, progress: null });
-  notifyAnalyzeProgress(courseId);
-}
-
-function updateAnalyzeProgress(
-  courseId: string,
-  requestId: string,
-  progress: AnalyzeProgress,
-) {
-  if (analyzeProgressByCourse.get(courseId)?.requestId !== requestId) return;
-  analyzeProgressByCourse.set(courseId, { requestId, progress: { ...progress } });
-  notifyAnalyzeProgress(courseId);
-}
-
-function finishAnalyzeProgress(courseId: string, requestId: string) {
-  if (analyzeProgressByCourse.get(courseId)?.requestId !== requestId) return;
-  analyzeProgressByCourse.delete(courseId);
-  notifyAnalyzeProgress(courseId);
-}
-
-function subscribeAnalyzeProgress(courseId: string, listener: () => void) {
-  const listeners = analyzeProgressListeners.get(courseId) ?? new Set<() => void>();
-  listeners.add(listener);
-  analyzeProgressListeners.set(courseId, listeners);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) analyzeProgressListeners.delete(courseId);
-  };
-}
-
-function useAnalyzeProgress(courseId: string) {
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeAnalyzeProgress(courseId, listener),
-    [courseId],
-  );
-  const getSnapshot = useCallback(
-    () => analyzeProgressByCourse.get(courseId) ?? null,
-    [courseId],
-  );
-  return useSyncExternalStore(subscribe, getSnapshot, () => null);
-}
-
-function analyzeMutationKey(courseId: string) {
-  return ["concepts-panel", courseId, "analyze"] as const;
-}
-
-function summarizeMutationKey(courseId: string) {
-  return ["concepts-panel", courseId, "summarize"] as const;
-}
-
-/**
- * mutation observer 属于当前挂载的面板，但分析在离开页面后仍会继续。
- * 从 MutationCache 读取该课程最新任务，避免重开面板后误回 idle。
- */
-function useLatestAnalyze(mutationKey: ReturnType<typeof analyzeMutationKey>) {
-  const snapshots = useMutationState({
-    filters: { mutationKey, exact: true },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      submittedAt: mutation.state.submittedAt,
-      data: mutation.state.data as number | undefined,
-      error: mutation.state.error,
-      variables: mutation.state.variables as AnalyzeRequest | undefined,
-    }),
-  });
-  return snapshots.reduce<AnalyzeSnapshot | undefined>(
-    (latest, snapshot) =>
-      !latest || snapshot.submittedAt >= latest.submittedAt ? snapshot : latest,
-    undefined,
-  );
-}
-
-function useLatestSummarize(mutationKey: ReturnType<typeof summarizeMutationKey>) {
-  const snapshots = useMutationState({
-    filters: { mutationKey, exact: true },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      submittedAt: mutation.state.submittedAt,
-      error: mutation.state.error,
-      variables: mutation.state.variables as SummarizeRequest | undefined,
-    }),
-  });
-  return snapshots.reduce<SummarizeSnapshot | undefined>(
-    (latest, snapshot) =>
-      !latest || snapshot.submittedAt >= latest.submittedAt ? snapshot : latest,
-    undefined,
-  );
-}
 
 export type ConceptNavigationState = {
   conceptId: string;
@@ -202,247 +87,10 @@ export type ConceptNavigationState = {
   focus?: boolean;
 };
 
-function sourceStats(concept: CourseConcept, t: TFunction) {
-  const videos = new Set(concept.occurrences.map((occurrence) => occurrence.video_id)).size;
-  return t("concepts.videoSources", { count: videos, occurrences: concept.occurrences.length });
-}
-
-function containsQuery(value: string | null | undefined, query: string) {
-  return value?.toLocaleLowerCase().includes(query) ?? false;
-}
-
-/**
- * 把命中片段包成 <mark>：query 已是小写，按原文下标切片以保留原始大小写。
- * 大小写折叠会改变长度的极端场景（如 İ）下下标不再对齐，直接放弃高亮而不是切错字。
- */
-function highlightQuery(text: string, query: string): ReactNode {
-  if (!query) return text;
-  const lowered = text.toLocaleLowerCase();
-  if (lowered.length !== text.length) return text;
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (let at = lowered.indexOf(query); at !== -1; at = lowered.indexOf(query, cursor)) {
-    if (at > cursor) parts.push(text.slice(cursor, at));
-    parts.push(
-      <mark key={at} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
-        {text.slice(at, at + query.length)}
-      </mark>,
-    );
-    cursor = at + query.length;
-  }
-  if (cursor === 0) return text;
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return parts;
-}
-
-/** 主题 + 其在原始分组里的序号：主题色按原始序号取模轮换，搜索结果变化时颜色不漂。 */
-type IndexedGroup = { group: CourseKnowledgeGroup; colorIndex: number };
-
-function filterGroups(groups: CourseKnowledgeGroup[], query: string): IndexedGroup[] {
-  const indexed = groups.map((group, colorIndex) => ({ group, colorIndex }));
-  if (!query) return indexed;
-  return indexed
-    .map(({ group, colorIndex }) => {
-      const groupMatches = containsQuery(group.title, query) || containsQuery(group.summary, query);
-      const concepts = groupMatches
-        ? group.concepts
-        : group.concepts.filter(
-            (concept) =>
-              containsQuery(concept.name, query) ||
-              (concept.aliases ?? []).some((alias) => containsQuery(alias, query)) ||
-              containsQuery(concept.summary, query) ||
-              containsQuery(concept.explanation, query) ||
-              concept.occurrences.some(
-                (occurrence) =>
-                  containsQuery(occurrence.video_title, query) ||
-                  containsQuery(occurrence.excerpt, query),
-              ),
-          );
-      return { group: { ...group, concepts }, colorIndex };
-    })
-    .filter(({ group }) => group.concepts.length > 0);
-}
-
-const SOURCE_PREVIEW_LIMIT = 3;
 /** 主题色板尺寸，与 globals.css 里的 --topic-0..N 一一对应。 */
 const TOPIC_COLOR_COUNT = 6;
 /** 搜索命中的概念自动展开的上限：宽泛词命中一大片时不展开，避免一次性渲染几十个 markdown 详情区。 */
 const SEARCH_AUTO_EXPAND_LIMIT = 8;
-
-/** 先修关系查起来方便的样子：每个知识点要先懂哪些、学完能接着学哪些（都按学习顺序排），和它在顺序里排第几。 */
-type RouteIndex = {
-  needs: Map<string, string[]>;
-  unlocks: Map<string, string[]>;
-  step: Map<string, number>;
-};
-
-function buildRouteIndex(route: ConceptRoute | undefined): RouteIndex {
-  const step = new Map((route?.order ?? []).map((id, index) => [id, index + 1]));
-  const needs = new Map<string, string[]>();
-  const unlocks = new Map<string, string[]>();
-  for (const [concept, prereq] of route?.edges ?? []) {
-    needs.set(concept, [...(needs.get(concept) ?? []), prereq]);
-    unlocks.set(prereq, [...(unlocks.get(prereq) ?? []), concept]);
-  }
-  const rank = (id: string) => step.get(id) ?? Number.MAX_SAFE_INTEGER;
-  const byStep = (a: string, b: string) => rank(a) - rank(b);
-  for (const list of needs.values()) list.sort(byStep);
-  for (const list of unlocks.values()) list.sort(byStep);
-  return { needs, unlocks, step };
-}
-
-type WeakPrerequisite =
-  | { id: string; kind: "mistakes"; count: number }
-  | { id: string; kind: "recall"; percent: number };
-
-/** 前置里第一个还没掌握牢的：有没赢回来的错题，或复习卡现在平均记得不到七成。只看事实，没依据的不算弱。 */
-function findWeakPrerequisite(
-  ids: string[],
-  masteryById: Map<string, ConceptMastery>,
-): WeakPrerequisite | null {
-  for (const id of ids) {
-    const mastery = masteryById.get(id);
-    if (!mastery) continue;
-    if (mastery.open_mistakes > 0) return { id, kind: "mistakes", count: mastery.open_mistakes };
-    if (mastery.retention != null && mastery.retention < WEAK_RETENTION) {
-      return { id, kind: "recall", percent: Math.round(mastery.retention * 100) };
-    }
-  }
-  return null;
-}
-
-/** 展开的知识点里「学习先后」一节：先要懂的、学完能接着学的，点了跳到那个知识点。 */
-function ConceptRouteLinks({
-  needs,
-  unlocks,
-  nameOf,
-  weak,
-  onOpen,
-}: {
-  needs: string[];
-  unlocks: string[];
-  nameOf: (id: string) => string;
-  weak: WeakPrerequisite | null;
-  onOpen: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  const chips = (ids: string[]) =>
-    ids.map((id) => (
-      <button key={id} type="button" onClick={() => onOpen(id)} className="ca-kn-chip">
-        {nameOf(id)}
-      </button>
-    ));
-  return (
-    <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
-      <p className="mb-1.5 text-xs font-medium text-[var(--text-faint)]">{t("concepts.route.label")}</p>
-      <dl className="space-y-1.5 text-xs">
-        {needs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <dt className="mr-0.5 text-[var(--text-muted)]">{t("concepts.route.needs")}</dt>
-            <dd className="contents">{chips(needs)}</dd>
-          </div>
-        )}
-        {unlocks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <dt className="mr-0.5 text-[var(--text-muted)]">{t("concepts.route.unlocks")}</dt>
-            <dd className="contents">{chips(unlocks)}</dd>
-          </div>
-        )}
-      </dl>
-      {weak && (
-        <p className="mt-2 text-xs leading-5 text-[var(--text-normal)]">
-          {weak.kind === "mistakes"
-            ? t("concepts.route.weakMistakes", { name: nameOf(weak.id), count: weak.count })
-            : t("concepts.route.weakRecall", { name: nameOf(weak.id), percent: weak.percent })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ConceptSources({
-  concept,
-  query,
-  onJump,
-}: {
-  concept: CourseConcept;
-  query: string;
-  onJump: (videoId: string, startMs: number) => void;
-}) {
-  const { t } = useTranslation();
-  const [showAll, setShowAll] = useState(false);
-  const sourceListId = `concept-sources-${concept.id}`;
-  const hasMore = concept.occurrences.length > SOURCE_PREVIEW_LIMIT;
-  const occurrences = showAll
-    ? concept.occurrences
-    : concept.occurrences.slice(0, SOURCE_PREVIEW_LIMIT);
-
-  return (
-    <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
-      <p className="mb-1 text-xs font-medium text-[var(--text-faint)]">{t("concepts.subtitleEvidence")}</p>
-      <ul id={sourceListId} className="divide-y divide-[var(--border-subtle)]">
-        {occurrences.map((occurrence) => {
-          const sourceKey = `${occurrence.video_id}-${occurrence.start_ms}`;
-          const excerpt = occurrence.excerpt?.trim() || null;
-          const excerptId = excerpt ? `${sourceListId}-${sourceKey}-excerpt` : undefined;
-          return (
-            <li key={sourceKey}>
-              <button
-                type="button"
-                onClick={() => onJump(occurrence.video_id, occurrence.start_ms)}
-                aria-label={t("concepts.reviewSource", { title: displayTitle(occurrence.video_title), time: formatMs(occurrence.start_ms) })}
-                aria-describedby={excerptId}
-                className="ca-touch-44 min-h-11 w-full px-1 py-2 text-left transition-colors hover:bg-[var(--surface-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
-              >
-                <span className="flex min-w-0 items-start gap-2.5">
-                  <VideoCover
-                    videoId={occurrence.video_id}
-                    className="mt-0.5 h-9 w-16 flex-none rounded-md"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2 text-xs">
-                      <span className="min-w-0 flex-1 truncate font-medium text-[var(--text-normal)]">
-                        {highlightQuery(displayTitle(occurrence.video_title), query)}
-                      </span>
-                      <span className="flex-none rounded bg-[var(--accent-weak)] px-1.5 py-0.5 font-mono ca-t-2xs font-medium tabular-nums text-[var(--accent-text)]">
-                        {formatMs(occurrence.start_ms)}
-                      </span>
-                    </span>
-                    {excerpt && (
-                      <span
-                        id={excerptId}
-                        className="mt-1 block line-clamp-2 text-xs leading-5 text-[var(--text-muted)]"
-                      >
-                        {highlightQuery(excerpt, query)}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {hasMore && (
-        <button
-          type="button"
-          onClick={() => setShowAll((value) => !value)}
-          aria-expanded={showAll}
-          aria-controls={sourceListId}
-          className="ca-touch-44 mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[var(--accent-text)] transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={`h-3.5 w-3.5 transition-transform ${showAll ? "rotate-180" : ""}`}
-          />
-          {showAll
-            ? t("concepts.collapseSource")
-            : t("concepts.expandSource", { count: concept.occurrences.length - SOURCE_PREVIEW_LIMIT })}
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** 课程级知识页：总览、主题分组、可核验出处与按概念复习。 */
 type KnowledgeSection = "concepts" | "book" | "review";
