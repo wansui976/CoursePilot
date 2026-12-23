@@ -5,4 +5,8 @@ export type MockExamPaper = { course_id: string,
 /**
  * 这门课一共有几道能进卷子的题（去重后）。
  */
-available: number, questions: Array<PaperQuestion>, time_limit_ms: number, };
+available: number, questions: Array<PaperQuestion>, time_limit_ms: number, 
+/**
+ * 要了新题、一道都没出成时的原因。
+ */
+fresh_error: string | null, };

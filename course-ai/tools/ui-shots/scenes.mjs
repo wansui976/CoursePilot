@@ -1997,7 +1997,7 @@ export const scenes = [
     },
   },
   {
-    // 模拟考：选题数（下面是历次成绩）→ 答卷（不判对错）→ 交卷后的分数和逐题对照。
+    // 模拟考：选题数（下面是历次成绩）→ 等照错题出的新题 → 答卷（不判对错）→ 交卷后的分数和逐题对照。
     name: "mock-exam",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -2006,14 +2006,17 @@ export const scenes = [
       await page.getByRole("button", { name: "模拟考" }).first().click();
       await page.getByText("历次成绩").waitFor();
       await page.getByRole("switch", { name: "只抽考纲里的" }).waitFor();
+      await page.getByRole("switch", { name: "照错题出几道新题" }).click();
       await shot();
       await page.getByRole("button", { name: "开始考试" }).click();
-      await page.getByRole("button", { name: /学习率过大/ }).click();
+      await page.getByText("正在照错题出新题").waitFor();
+      await shot("making");
+      await page.getByRole("button", { name: /把学习率调小/ }).click();
       await shot("sheet");
-      await page.getByRole("button", { name: "第 3 题" }).click();
+      await page.getByRole("button", { name: "第 4 题" }).click();
       await page.getByRole("button", { name: /把学习率调小/ }).click();
       await page.getByRole("button", { name: /使用学习率衰减/ }).click();
-      await page.getByRole("button", { name: "第 5 题" }).click();
+      await page.getByRole("button", { name: "第 6 题" }).click();
       await page.getByRole("button", { name: "正确" }).click();
       await page.getByRole("button", { name: "交卷" }).click();
       await page.getByRole("alertdialog").waitFor();

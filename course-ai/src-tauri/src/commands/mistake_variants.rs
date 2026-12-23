@@ -3,8 +3,8 @@
 //! 出题和校验在 `pipeline/quiz_variant.rs`，这里管规则和存取：
 //!
 //! - 用户正在复习一张连对了两次的错题时出题（不在后台预先出），出过没做的直接拿来用，
-//!   一张卡一天最多出两道；错题本里也能自己点「来一道变式」（[`request_variant`]），
-//!   做对了记着，这一轮连对够三次就不用再做；
+//!   一张卡一天最多出两道；错题本里也能自己点「来一道变式」、模拟考里也能照错题出几道新题
+//!   （都走 [`request_variant`]），做对了记着，这一轮连对够三次就不用再做；
 //! - 变式没做对（或标了「猜的」）：原题留在错题本里，变式自己也做成一张 `variant` 卡进错题本；
 //! - 默认的规则始终是连对三次就离开，变式只会把卡**多留一阵**（[`holds`]）：没配模型、出题失败、
 //!   到了预算、关掉开关，都自动回到老规则；没做对变式之后原题又连对三次也放行，不会卡死在里面。
@@ -232,8 +232,19 @@ pub async fn request_variant(
     let model = crate::commands::ai::require_provider(db, AiTask::Quiz).await?;
     match make_variant(db, card_id, &card.video_id, &input, model, now).await? {
         Some(variant) => Ok(Some(variant)),
-        None => Err(AppError::Other("这次没出成合适的变式题，再试一次。".into())),
+        None => Err(AppError::Other("这次没出成合适的变式题。".into())),
     }
+}
+
+/// 这张错题现在还给得出变式：有出好没做的，或者今天还没出够。
+pub(crate) async fn can_take_variant(db: &Db, card_id: &str, now: i64) -> AppResult<bool> {
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM mistake_variants WHERE card_id = ? AND answered_at IS NULL)",
+    )
+    .bind(card_id)
+    .fetch_one(&db.pool)
+    .await?;
+    Ok(waiting || made_today(db, card_id, now).await? < MAX_PER_DAY)
 }
 
 async fn original(db: &Db, card_id: &str) -> AppResult<Option<Original>> {
@@ -539,6 +550,7 @@ pub async fn cmd_answer_variant(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::mock_exam;
     use crate::commands::quiz_answers::{quiz_calibration, record_quiz_answer};
     use crate::commands::settings::set_setting;
     use crate::commands::srs::due_cards;
@@ -1038,7 +1050,7 @@ mod tests {
                     .to_string()
             }
         };
-        assert!(ask(f.now).await.contains("再试一次"));
+        assert!(ask(f.now).await.contains("没出成"));
         for n in 0..2 {
             let made = save_variant(&f.db, &f.card, good("a"), "number", f.now - n)
                 .await
@@ -1059,6 +1071,90 @@ mod tests {
         assert!(ask(tomorrow).await.contains("不在题库里"));
         let list = mistake_cards(&f.db, None).await.unwrap();
         assert!(list.iter().all(|card| !card.can_variant));
+    }
+
+    async fn exam(f: &Fixture, now: i64) -> AppResult<mock_exam::MockExamPaper> {
+        mock_exam::draw_paper(&f.db, &f.course, 10, None, true, 1, now).await
+    }
+
+    #[tokio::test]
+    async fn a_mock_exam_can_swap_a_mistake_for_a_fresh_question() {
+        let f = fixture(vec![good("a")]).await;
+        let sources = mock_exam::fresh_count(&f.db, &f.course, f.now).await;
+        assert_eq!(sources.unwrap(), 1);
+        let paper = exam(&f, f.now).await.unwrap();
+        // 题库里能进卷子的只有原题那一道，换成了新题，原题就不再出现。
+        assert_eq!((paper.available, paper.questions.len()), (1, 1));
+        assert_eq!(paper.fresh_error, None);
+        let question = &paper.questions[0];
+        let variant = question.variant.clone().unwrap();
+        assert_eq!(variant.changed, "number");
+        assert!(question.question["stem"].as_str().unwrap().contains("4 kg"));
+        assert_eq!(question.concept_name.as_deref(), Some("牛顿第二定律"));
+
+        // 没交卷就退出：下次考还是这道，不再请模型。
+        let again = exam(&f, f.now + 1).await.unwrap();
+        assert_eq!(again.questions[0].variant.as_ref(), Some(&variant));
+        assert_eq!(f.seen.lock().unwrap().len(), 1);
+
+        // 答错：新题自己进错题本，原题也还在。
+        let answers = [mock_exam::MockAnswer {
+            video_id: f.video.clone(),
+            stem: question.question["stem"].as_str().unwrap().into(),
+            kind: "single".into(),
+            outcome: "wrong".into(),
+            elapsed_ms: 30_000,
+            concept_id: question.concept_id.clone(),
+            answer: Some("80 m/s^2".into()),
+            variant_id: Some(variant.id),
+        }];
+        let done =
+            |now| mock_exam::submit_paper(&f.db, &f.course, None, f.now, 60_000, &answers, now);
+        assert_eq!(done(f.now + 2).await.unwrap().filed, 1);
+        let cards: Vec<String> = book(&f).await.into_iter().map(|card| card.0).collect();
+        assert_eq!(cards.len(), 2);
+        assert!(cards.contains(&f.card));
+        let mastery = concept_mastery(&f.db, &f.course, f.now).await.unwrap();
+        assert_eq!((mastery[0].variants, mastery[0].variants_right), (1, 0));
+
+        // 考试中途那一讲被删了：成绩照样算出来。
+        sqlx::query("UPDATE videos SET deleted_at = 1")
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        let result = done(f.now + 3).await.unwrap();
+        assert_eq!((result.filed, result.summary.wrong), (0, 1));
+    }
+
+    #[tokio::test]
+    async fn a_mock_exam_goes_on_without_the_fresh_questions_it_could_not_get() {
+        let mut wrong = good("a");
+        wrong["answer"] = json!("80 m/s^2");
+        let f = fixture(vec![wrong]).await;
+        // 两次都没过验算：说一声，卷子上还是原题。
+        let paper = exam(&f, f.now).await.unwrap();
+        assert!(paper.fresh_error.unwrap().contains("没出成"));
+        assert_eq!(paper.questions.len(), 1);
+        assert!(paper.questions[0].variant.is_none());
+
+        // 今天出够了的错题不再算能出新题的。
+        for n in 0..2 {
+            let made = save_variant(&f.db, &f.card, good("a"), "number", f.now - n)
+                .await
+                .unwrap();
+            answer_variant(&f.db, &made.id, "correct", None, None, f.now + n)
+                .await
+                .unwrap();
+        }
+        let left = mock_exam::fresh_count(&f.db, &f.course, f.now + 2).await;
+        assert_eq!(left.unwrap(), 0);
+        let paper = exam(&f, f.now + 2).await.unwrap();
+        assert_eq!((paper.fresh_error, paper.questions.len()), (None, 1));
+
+        // 没配模型：开考前就说。
+        set_setting(&f.db, "llm_profiles", "[]").await.unwrap();
+        let missing = exam(&f, f.now + DAY_MS + 1).await.unwrap_err();
+        assert!(missing.to_string().contains("设置 → 大模型"));
     }
 
     #[test]

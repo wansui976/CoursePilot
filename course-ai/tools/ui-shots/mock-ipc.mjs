@@ -850,17 +850,24 @@ export function installMockIpc({ theme, safeArea }) {
     }),
     // 学习面板「把握和实际」。
     // 模拟考：一套六题的卷子（单选、多选、判断、填空），两次历史成绩。
-    cmd_draw_mock_exam: () => {
+    // 要了照错题出的新题：第一道单选换成新出的；要两秒，好拍到等的样子。
+    cmd_mock_exam_fresh_count: () => 3,
+    cmd_draw_mock_exam: async ({ fresh }) => {
+      if (fresh) await new Promise((resolve) => setTimeout(resolve, 2_000));
       const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
-        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null,
+        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
         question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
       });
       const gd = ["k1", "梯度下降"];
       const decay = ["k2", "学习率衰减"];
       const reg = ["k4", "正则化"];
       return {
-        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000,
+        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
         questions: [
+          ...(fresh ? [{
+            ...q({ type: "single", stem: "把学习率从 0.01 调到 1 以后，损失在 2.1 和 3.4 之间来回跳。下一步先试：", options: ["把学习率调小", "再多训练几轮", "换一个更大的模型", "减少训练数据"], answer: "把学习率调小", explanation: "07:10 学习率过大会在谷底两侧来回越过。", ref_ms: 430_000 }, gd),
+            variant: { id: "x1", changed: "number" },
+          }] : []),
           q({ type: "single", stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因是：", options: ["数据量太少", "学习率过大，在谷底两侧来回越过", "模型太简单", "迭代轮数不够"], answer: "学习率过大，在谷底两侧来回越过", explanation: "07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430_000 }, gd),
           q({ type: "single", stem: "L2 正则化会让权重怎样变化？", options: ["倾向于变小", "倾向于变大", "变成稀疏的 0", "不受影响"], answer: "倾向于变小", explanation: "15:00 L2 正则让权重倾向于变小。", ref_ms: 900_000 }, reg, "05 过拟合、正则化与偏差方差.mp4", "v5"),
           q({ type: "multi", stem: "下面哪些做法能缓解训练时的震荡？", options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"], answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"], explanation: "08:20 学习率与批量的讨论。", ref_ms: 500_000 }, decay),

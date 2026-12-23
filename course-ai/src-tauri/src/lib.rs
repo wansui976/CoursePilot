@@ -106,7 +106,9 @@ use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_sta
 use crate::commands::mistake_variants::{
     cmd_answer_variant, cmd_prepare_variant, cmd_request_variant,
 };
-use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
+use crate::commands::mock_exam::{
+    cmd_draw_mock_exam, cmd_mock_exam_fresh_count, cmd_mock_exam_history, cmd_submit_mock_exam,
+};
 use crate::commands::network::{
     cmd_network_proxy_get, cmd_network_proxy_save, cmd_network_proxy_test,
 };
@@ -801,6 +803,7 @@ pub fn run() {
             cmd_draw_mock_exam,
             cmd_submit_mock_exam,
             cmd_mock_exam_history,
+            cmd_mock_exam_fresh_count,
             cmd_note_backlinks,
             cmd_review_mistake,
             cmd_concept_mastery,

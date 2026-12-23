@@ -129,6 +129,7 @@ export const qk = {
     quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
     reviewForecast: (today: string) => ["review-forecast", today] as const,
     mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
+    mockExamFresh: (courseId: string) => ["srs-mock-exam-fresh", courseId] as const,
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,
