@@ -229,6 +229,12 @@
   transition: background var(--dur-fast), border-color var(--dur-fast);
 }
 
+/* 手机上四个钮分一行：左右留白让给「1 minute」这样的长间隔，不截成「1 min…」。 */
+@media (max-width: 639px) {
+  .ca-grade-row { gap: 6px; }
+  .ca-grade { padding-inline: 2px; }
+}
+
 .ca-grade[data-grade="1"] { --grade: var(--status-err); }
 .ca-grade[data-grade="2"] { --grade: var(--status-warn); }
 .ca-grade[data-grade="3"] { --grade: var(--status-ok); }

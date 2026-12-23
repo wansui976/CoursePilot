@@ -671,7 +671,7 @@
     }
   },
   "concepts": {
-    "title": "Course Knowledge",
+    "title": "Knowledge",
     "videoSpread_one": "{{count}} video",
     "videoSpread": "{{count}} videos",
     "occurrenceCount_one": "{{count}} source",
@@ -709,7 +709,7 @@
     "generateSummary": "Generate course summary",
     "topicsLabel": "Topics",
     "conceptsLabel": "Concepts",
-    "coveredVideos": "Videos covered",
+    "coveredVideos": "Videos",
     "nextStep": "Next step",
     "loadingReviewPlan": "Loading review plan…",
     "reviewFirst": "Review \"{{name}}\" first",
@@ -2275,7 +2275,7 @@
     "scopeLabel": "Current scope: {{scope}}",
     "scopeHint": "References like \"this video\" are resolved to this scope",
     "inputLabel": "Ask the AI assistant",
-    "inputPlaceholder": "Ask, type / for commands, or paste a screenshot",
+    "inputPlaceholder": "Ask, type /, or paste a screenshot",
     "stopGeneration": "Stop generation",
     "send": "Send",
     "sendTitle": "Send (Enter)",
@@ -2820,8 +2820,8 @@
     "nextPart": "Next part",
     "partOf": "Saved part {{current}} of {{total}}",
     "setResume": "Set as resume point",
-    "shelf": "Bilibili online",
-    "shelfCount": "Bilibili online · {{count}}",
+    "shelf": "Bilibili",
+    "shelfCount": "Bilibili · {{count}}",
     "shareTitle": "Bilibili share · Choose a course",
     "shareInvalid": "Share a Bilibili video link or BV ID.",
     "newCourse": "New course",
@@ -3330,7 +3330,7 @@
     "continueLearning": "Continue: {{title}}",
     "continueLearningLabel": "Continue learning",
     "continueAt": "Continue from {{time}}",
-    "continueAtShort": "From {{time}}",
+    "continueAtShort": "At {{time}}",
     "colProgress": "Progress",
     "cancelAll": "Cancel all",
     "retryAll": "Retry all",
@@ -4273,7 +4273,7 @@
   },
   "exams": {
     "title": "Exam countdown",
-    "add": "Add exam…",
+    "add": "Add",
     "empty": "Set an exam date and this will plan how many lectures to watch each day, with a day or two left for review.",
     "allWatched": "All lectures watched. Use the remaining days to review",
     "examToday": "Exam today. Skip new material and go over your mistakes",
@@ -4776,7 +4776,7 @@
     "timeSpent": "Time",
     "jumpTo": "Watch the source at {{time}}",
     "historyTitle": "Past scores",
-    "historyCorrect": "{{correct}}/{{total}} right"
+    "historyCorrect": "{{correct}}/{{total}}"
   },
   "diagram": {
     "kind": {

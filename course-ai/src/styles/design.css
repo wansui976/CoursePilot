@@ -2245,9 +2245,11 @@ button.ca-time:hover {
 }
 
 @media (max-width: 560px) {
+  /* 自己占一行，从考试名那一列（倒数栏 48 + 间距 16）排起；字长放不下时往左长，不伸出屏幕。 */
   .ca-exam-row-actions {
-    flex: 0 0 100%;
-    padding-left: 64px;
+    flex: 0 0 auto;
+    min-width: calc(100% - 64px);
+    margin-left: auto;
   }
 }
 
@@ -3061,6 +3063,8 @@ button.ca-time:hover {
 .ca-kn-stats > div {
   display: flex;
   flex-direction: column-reverse;
+  /* 反着排的一列，起点在底下：收在顶上，哪格标签折了行，几个大数字还在一条线上。 */
+  justify-content: flex-end;
   gap: 2px;
   padding: 14px 20px 16px;
 }

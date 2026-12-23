@@ -104,6 +104,7 @@ export function ExamPlans({
           <button
             type="button"
             onClick={() => setEditing("new")}
+            title={t("exams.addTitle")}
             className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
