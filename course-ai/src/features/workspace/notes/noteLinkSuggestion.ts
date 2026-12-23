@@ -1,7 +1,9 @@
 import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { CourseConcept } from "@/lib/ipc";
+import { rankByName } from "@/lib/nameMatch";
 import type { Video } from "@/lib/types";
+import { displayTitle } from "@/lib/videoTitle";
 import type { NoteLinkKind } from "./noteLinkNode";
 import { menuSuggestion, type HandlersRef, type SuggestionMenuHandlers, type SuggestionMenuState } from "./suggestionMenu";
 
@@ -20,8 +22,6 @@ const MAX_ITEMS = 8;
 /** `[[` 后面最多认多长的字：再长多半是写别的东西用到了方括号。 */
 const MAX_QUERY = 40;
 
-const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
-
 /**
  * 候选：这门课的其他讲（按讲的先后）和知识点（名字、别名都认）。打了字就按「开头就对上」优先、
  * 再按「包含」排；没打字时先列讲，再列知识点。最多 8 个。
@@ -34,14 +34,13 @@ export function noteLinkCandidates(
   lectureHint: (index: number) => string,
   conceptHint: string,
 ): NoteLinkItem[] {
-  const q = normalize(query);
   const lectures: (NoteLinkItem & { names: string[] })[] = videos
     .map((video, index) => ({
       kind: "video" as const,
       id: video.id,
-      label: video.title,
+      label: displayTitle(video.title),
       hint: lectureHint(index + 1),
-      names: [video.title],
+      names: [displayTitle(video.title), video.title],
     }))
     .filter((item) => item.id !== currentVideoId);
   const ideas = concepts.map((concept) => ({
@@ -51,23 +50,9 @@ export function noteLinkCandidates(
     hint: concept.aliases?.length ? `${conceptHint} · ${concept.aliases.slice(0, 2).join("、")}` : conceptHint,
     names: [concept.name, ...(concept.aliases ?? [])],
   }));
-  const all = [...lectures, ...ideas];
-  if (!q) return all.slice(0, MAX_ITEMS).map(({ names: _names, ...item }) => item);
-  const scored = all
-    .map((item, order) => {
-      const names = item.names.map(normalize);
-      const score = names.some((name) => name === q)
-        ? 0
-        : names.some((name) => name.startsWith(q))
-          ? 1
-          : names.some((name) => name.includes(q))
-            ? 2
-            : -1;
-      return { item, score, order };
-    })
-    .filter((entry) => entry.score >= 0)
-    .sort((a, b) => a.score - b.score || a.order - b.order);
-  return scored.slice(0, MAX_ITEMS).map(({ item: { names: _names, ...item } }) => item);
+  return rankByName(query, [...lectures, ...ideas], (item) => item.names, MAX_ITEMS).map(
+    ({ names: _names, ...item }) => item,
+  );
 }
 
 export const noteLinkPluginKey = new PluginKey("noteLinkSuggestion");

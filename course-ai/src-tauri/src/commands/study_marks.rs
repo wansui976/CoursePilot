@@ -6,10 +6,10 @@
 //! 全部从 cards / card_schedule / study_events 现算，不新增表、不改写任何数据。
 
 use crate::commands::courses::AppState;
-use crate::commands::mistake_variants::{holds, last_variants};
+use crate::commands::mistake_variants::{holds, variants_of};
 use crate::commands::srs::{
-    concept_for_card, course_occurrences_by_video, load_model, occ_for, step_review, ScheduleState,
-    DAY_MS,
+    card_question, choice_payload, concept_for_card, course_occurrences_by_video, load_model,
+    occ_for, step_review, ScheduleState, DAY_MS,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -68,6 +68,8 @@ pub struct MistakeCard {
     pub streak: i64,
     /// 连对够了，只差做对一道变式题。
     pub needs_variant: bool,
+    /// 原题还在题库里，能点「来一道变式」。
+    pub can_variant: bool,
     /// 从题库生成的选择 / 判断题卡：题型、选项和正确选项，复习时照到期卡那样点选作答。
     /// 普通卡、或在题库里找不到原题时为 None（按翻面卡复习）。
     #[cfg_attr(test, ts(type = "\"single\" | \"multi\" | \"judge\" | null"))]
@@ -186,9 +188,17 @@ pub async fn card_history(db: &Db, card_id: &str) -> AppResult<CardHistory> {
     })
 }
 
-/// 这张卡在错题本里时连对了几次；不在（没答错过、或已经赢回来了）是 None。
+/// 错题本里的一张卡现在的进度。
+pub(crate) struct OpenMistake {
+    /// 最近连对了几次。
+    pub streak: i64,
+    /// 最近一次答错之后已经做对过一道变式。
+    pub variant_won: bool,
+}
+
+/// 这张卡在错题本里时的进度；不在（没答错过、或已经赢回来了）是 None。
 /// 连对够了、变式还没做对的也算在。
-pub(crate) async fn open_mistake_streak(db: &Db, card_id: &str) -> AppResult<Option<i64>> {
+pub(crate) async fn open_mistake(db: &Db, card_id: &str) -> AppResult<Option<OpenMistake>> {
     let lapses: Option<i64> =
         sqlx::query_scalar("SELECT lapses FROM card_schedule WHERE card_id = ?")
             .bind(card_id)
@@ -203,12 +213,14 @@ pub(crate) async fn open_mistake_streak(db: &Db, card_id: &str) -> AppResult<Opt
         .remove(card_id)
         .unwrap_or_default();
     let streak = trailing_streak(&ratings);
-    if streak >= MISTAKE_STREAK_TO_CLEAR
-        && !holds(last_variants(db, &ids).await?.get(card_id), &ratings)
-    {
+    let variants = variants_of(db, &ids).await?.remove(card_id);
+    if streak >= MISTAKE_STREAK_TO_CLEAR && !holds(variants.as_ref(), &ratings) {
         return Ok(None);
     }
-    Ok(Some(streak))
+    Ok(Some(OpenMistake {
+        streak,
+        variant_won: variants.is_some_and(|variants| variants.won_since_break(&ratings)),
+    }))
 }
 
 /// 答错过、还没连对三次的卡；course_id 为空时跨所有课程。最近答错的在前。
@@ -243,7 +255,7 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
                 .is_some_and(|r| trailing_streak(r) >= MISTAKE_STREAK_TO_CLEAR)
         })
         .collect();
-    let variants = last_variants(db, &done).await?;
+    let variants = variants_of(db, &done).await?;
     Ok(rows
         .into_iter()
         .filter_map(|row| {
@@ -253,13 +265,15 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
             if needs_variant && !holds(variants.get(&row.id), ratings) {
                 return None;
             }
-            let choice = crate::commands::srs::choice_payload(
+            let question = card_question(
                 &row.kind,
                 &row.front,
-                &row.back,
                 row.questions_json.as_deref(),
                 row.question_json.as_deref(),
             );
+            let choice = question
+                .as_ref()
+                .and_then(|question| choice_payload(question, &row.back));
             Some(MistakeCard {
                 card_id: row.id,
                 video_id: row.video_id,
@@ -270,6 +284,11 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
                 lapses: row.lapses,
                 streak,
                 needs_variant,
+                can_variant: row.kind == "quiz"
+                    && question
+                        .as_ref()
+                        .and_then(|raw| crate::pipeline::ai::validate_question(raw, None))
+                        .is_some(),
                 question_type: choice.as_ref().map(|(kind, _, _)| kind.clone()),
                 options: choice.as_ref().map(|(_, options, _)| options.clone()),
                 correct_options: choice.map(|(_, _, correct)| correct),
@@ -317,6 +336,39 @@ pub struct ConceptMastery {
     /// 错题的变式做过几道、做对几道。
     pub variants: i64,
     pub variants_right: i64,
+}
+
+/// 复习卡现在平均记得不到这个，就算没掌握牢（前端 `lib/mastery` 同一条线）。
+pub const WEAK_RETENTION: f64 = 0.7;
+
+impl ConceptMastery {
+    /// 有没赢回来的错题，或者复习卡平均记得不到七成。
+    pub fn is_weak(&self) -> bool {
+        self.open_mistakes > 0
+            || self
+                .retention
+                .is_some_and(|retention| retention < WEAK_RETENTION)
+    }
+
+    /// 掌握了：复述讲清过，或者复习卡平均记得七成以上；还有没赢回来的错题就不算。
+    /// 和前端 `lib/mastery` 的 `isSolid` 同一套规矩。
+    pub fn is_solid(&self) -> bool {
+        self.open_mistakes == 0
+            && (self.feynman.as_ref().is_some_and(|told| told.clear)
+                || self
+                    .retention
+                    .is_some_and(|retention| retention >= WEAK_RETENTION))
+    }
+
+    /// 练过：复述过、复习过卡，或者做过它的题。和前端 `isPracticed` 同一套规矩。
+    pub fn is_practiced(&self) -> bool {
+        self.feynman.is_some()
+            || self.reviewed > 0
+            || self.open_mistakes > 0
+            || self.guessed_right > 0
+            || self.sure_wrong > 0
+            || self.variants > 0
+    }
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -471,7 +523,7 @@ pub async fn cmd_review_mistake(
 
 pub async fn review_mistake(db: &Db, card_id: &str, rating: i64, now: i64) -> AppResult<()> {
     // 已经离开错题本的不能再从这里提前复习（以前只看答错过没有）。
-    if open_mistake_streak(db, card_id).await?.is_none() {
+    if open_mistake(db, card_id).await?.is_none() {
         return Err(AppError::NotFound(format!("mistake card {card_id}")));
     }
     crate::commands::srs::review_card(db, card_id, rating, now).await

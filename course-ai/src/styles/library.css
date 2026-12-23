@@ -218,6 +218,15 @@
   grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
 }
 
+/* 只有一两讲时不拉宽：一张封面占满整行太大（首页的课程网格同一个规矩）。
+   张数由课程页数好写在 data-few 上，这里不能用按位置的选择器（styles/listSelectors.test.ts）。 */
+.ca-grid[data-few] {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.ca-grid[data-few][data-density="compact"] {
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+}
+
 @media (hover: hover) {
   .ca-grid[data-density="compact"] .ca-thumb .dur,
   .ca-grid[data-density="compact"] .ca-card-title {
@@ -1512,3 +1521,24 @@ article[data-selected] {
   color: var(--text-3);
 }
 
+/* B 站在线学习记笔记：时间一小格，「设为续播点」跟在它右边、同高；笔记和保存按钮各占整行。 */
+.ca-online-note-form {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: 10px 8px;
+}
+
+.ca-online-note-form > * {
+  grid-column: 1 / -1;
+}
+
+.ca-online-note-form > label:first-child {
+  grid-column: 1;
+}
+
+.ca-online-note-form > label:first-child + button {
+  grid-column: 2;
+  align-self: end;
+  justify-self: start;
+  height: 38px;
+}

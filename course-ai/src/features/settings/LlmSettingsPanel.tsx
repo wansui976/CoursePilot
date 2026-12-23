@@ -11,6 +11,7 @@ import { Group, HintButton } from "./primitives";
 import { AddModelDialog } from "./llm/AddModelDialog";
 import type { ModelState } from "./llm/ModelPicker";
 import { ProfileEditor, type EditorFeedback } from "./llm/ProfileEditor";
+import { humanizeError } from "@/lib/errors";
 import {
   isUnofficialChannel,
   newProfileId,
@@ -132,7 +133,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
         setProfiles([]);
         setActiveId(null);
         setLoading(false);
-        setLoadError(t("llmSettings.loadError", { error: String(error) }));
+        setLoadError(t("llmSettings.loadError", { error: humanizeError(error) }));
       }
     })();
     return () => {
@@ -239,7 +240,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       setFeedback(null);
       return true;
     } catch (error) {
-      setFeedback({ text: t("llmSettings.saveFailed", { error: String(error) }), error: true });
+      setFeedback({ text: t("llmSettings.saveFailed", { error: humanizeError(error) }), error: true });
       return false;
     } finally {
       setSaving(false);
@@ -284,7 +285,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     try {
       await persist(profiles, id, {});
     } catch (error) {
-      setListError(t("llmSettings.saveFailed", { error: String(error) }));
+      setListError(t("llmSettings.saveFailed", { error: humanizeError(error) }));
     } finally {
       setSaving(false);
     }
@@ -318,7 +319,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
         return next;
       });
     } catch (error) {
-      setFeedback({ text: t("llmSettings.saveFailed", { error: String(error) }), error: true });
+      setFeedback({ text: t("llmSettings.saveFailed", { error: humanizeError(error) }), error: true });
     } finally {
       setSaving(false);
     }
@@ -369,7 +370,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     } catch (error) {
       setModelState((state) => ({
         ...state,
-        [id]: { ...(state[id] ?? { models: [] }), loading: false, error: String(error) },
+        [id]: { ...(state[id] ?? { models: [] }), loading: false, error: humanizeError(error) },
       }));
       throw error;
     }
@@ -383,7 +384,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       const list = await fetchModels(editing.draft, editing.key, true);
       setFeedback({ text: t("llmSettings.testOk", { count: list.models.length }), error: false });
     } catch (error) {
-      setFeedback({ text: String(error), error: true });
+      setFeedback({ text: humanizeError(error), error: true });
     } finally {
       setTesting(false);
     }

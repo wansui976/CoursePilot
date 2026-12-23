@@ -7,6 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ipc, type ConceptMastery, type SyllabusEntry, type SyllabusView } from "@/lib/ipc";
 import { useOptionalShell } from "@/app/shell";
 import { isAppError } from "@/lib/ipc/error";
+import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
@@ -26,6 +27,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
+import { SyllabusMatchEditor } from "./SyllabusMatchEditor";
 
 type Remembered = { filter: SyllabusFilter; expanded: string | null; scrollTop: number };
 /** 点知识点、点时间戳会离开这一页；回来时还停在刚才那一条。只在这次打开应用里记着。 */
@@ -65,9 +67,7 @@ export function SyllabusMap({
   const shell = useOptionalShell();
   const exam = exams.find((one) => one.id === examId);
   const view = useQuery({
-    queryKey: qk.syllabus.one(examId),
-    queryFn: () => ipc.syllabus.get(examId),
-    enabled: examId !== "",
+    ...queries.syllabus(examId),
     // 正在对照（可能是上次打开时点的）：隔两秒看一眼好了没有。
     refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
   });
@@ -86,6 +86,12 @@ export function SyllabusMap({
             event.preventDefault();
             contentRef.current?.focus();
           }}
+          onEscapeKeyDown={(event) => {
+            // 正在改一条对上的知识点：Esc 先收起候选、再收起那个框，不关整页。
+            if (event.target instanceof Element && event.target.closest("[data-syllabus-edit]")) {
+              event.preventDefault();
+            }
+          }}
           style={{
             paddingTop: "var(--safe-top)",
             paddingRight: "var(--safe-right)",
@@ -100,7 +106,7 @@ export function SyllabusMap({
                 {title}
               </Dialog.Title>
               {courseName && (
-                <span className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
+                <span title={courseName} className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
               )}
             </span>
             <span className="flex flex-none items-center gap-1">
@@ -237,6 +243,8 @@ function SyllabusBody({
   const kept = remembered.get(examPlanId);
   const [filter, setFilter] = useState<SyllabusFilter>(kept?.filter ?? "all");
   const [expanded, setExpanded] = useState<string | null>(kept?.expanded ?? null);
+  // 正在改哪一条对上的知识点；收起、换一条就不改了。
+  const [editing, setEditing] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -249,10 +257,7 @@ function SyllabusBody({
     if (scrollRef.current && position.current > 0) scrollRef.current.scrollTop = position.current;
   }, []);
 
-  const mastery = useQuery({
-    queryKey: qk.srs.conceptMastery.course(view.course_id),
-    queryFn: () => ipc.srs.conceptMastery(view.course_id),
-  });
+  const mastery = useQuery(queries.conceptMastery(view.course_id));
   const masteryById = useMemo(
     () => new Map((mastery.data ?? []).map((one) => [one.concept_id, one])),
     [mastery.data],
@@ -395,7 +400,21 @@ function SyllabusBody({
                     quiet={!mapped}
                     masteryById={masteryById}
                     expanded={expanded === row.id}
-                    onToggle={() => setExpanded((now) => (now === row.id ? null : row.id))}
+                    onToggle={() => {
+                      setEditing(null);
+                      setExpanded((now) => (now === row.id ? null : row.id));
+                    }}
+                    onEdit={view.concept_count > 0 ? () => setEditing(row.id) : undefined}
+                    editor={
+                      editing === row.id ? (
+                        <SyllabusMatchEditor
+                          examPlanId={examPlanId}
+                          courseId={view.course_id}
+                          entry={row}
+                          onDone={() => setEditing(null)}
+                        />
+                      ) : null
+                    }
                     onJump={(videoId, ms) => {
                       onLeave();
                       onJump(videoId, ms);
@@ -454,6 +473,8 @@ function SyllabusRow({
   masteryById,
   expanded,
   onToggle,
+  onEdit,
+  editor,
   onJump,
   onOpenConcept,
   onAsk,
@@ -465,6 +486,10 @@ function SyllabusRow({
   masteryById: ReadonlyMap<string, ConceptMastery>;
   expanded: boolean;
   onToggle: () => void;
+  /** 改对上的知识点；这门课还没有知识点时不给。 */
+  onEdit?: () => void;
+  /** 正在改：换掉原来列的知识点。 */
+  editor: ReactNode;
   onJump: (videoId: string, startMs: number) => void;
   onOpenConcept: (conceptId: string, name: string) => void;
   onAsk: () => void;
@@ -476,8 +501,8 @@ function SyllabusRow({
     evidenceRows(masteryById.get(conceptId), t, i18n.language)
       .map((row) => `${row.label} ${row.value}`)
       .join(" · ");
-  // 还没对照的没什么可展开。
-  const inert = status === "unmapped";
+  // 整份都还没对照：没什么可展开。
+  const inert = quiet && status === "unmapped";
   const hover =
     entry.state === "concepts"
       ? entry.concepts
@@ -504,10 +529,7 @@ function SyllabusRow({
   return (
     <li data-expanded={expanded || undefined}>
       {inert ? (
-        <div className="ca-syllabus-row">
-          {line}
-          {!quiet && <span aria-hidden="true" className="w-4 flex-none" />}
-        </div>
+        <div className="ca-syllabus-row">{line}</div>
       ) : (
         <button
           type="button"
@@ -525,7 +547,13 @@ function SyllabusRow({
       )}
       {expanded && !inert && (
         <div id={detailId} role="region" aria-label={entry.text} className="ca-syllabus-detail">
-          {entry.state === "concepts" && (
+          {editor}
+          {!editor && status === "unmapped" && (
+            <p className="text-xs leading-5 text-[var(--text-muted)]">
+              {t(entry.state === "lost" ? "syllabus.lostHint" : "syllabus.pendingHint")}
+            </p>
+          )}
+          {!editor && entry.state === "concepts" && (
             <>
               <ul className="space-y-1.5">
                 {entry.concepts.map((concept) => (
@@ -548,7 +576,7 @@ function SyllabusRow({
               )}
             </>
           )}
-          {entry.state === "mentioned" && (
+          {!editor && entry.state === "mentioned" && (
             <>
               <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.mentionedHint")}</p>
               <ul className="mt-1">
@@ -559,7 +587,7 @@ function SyllabusRow({
                       onClick={() => onJump(hit.video_id, hit.start_ms)}
                       className="ca-syllabus-hit"
                     >
-                      <span className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
+                      <span title={displayTitle(hit.video_title)} className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
                       <span className="flex-none font-[family-name:var(--font-mono)] text-[var(--accent-text)]">
                         {formatMs(hit.start_ms)}
                       </span>
@@ -569,7 +597,7 @@ function SyllabusRow({
               </ul>
             </>
           )}
-          {entry.state === "gap" && (
+          {!editor && entry.state === "gap" && (
             <>
               <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.gapHint")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -581,6 +609,14 @@ function SyllabusRow({
                 </Button>
               </div>
             </>
+          )}
+          {!editor && onEdit && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs leading-5 text-[var(--text-faint)]">
+              {entry.manual && <span>{t("syllabus.match.byHand")}</span>}
+              <button type="button" onClick={onEdit} className="ca-syllabus-edit-link">
+                {t("syllabus.match.edit")}
+              </button>
+            </p>
           )}
         </div>
       )}

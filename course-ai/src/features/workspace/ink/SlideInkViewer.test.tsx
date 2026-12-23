@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import type { SlideInkPage } from "@/lib/ipc";
+import type { SlideInkChange, SlideInkPage } from "@/lib/ipc";
 import { COORD_MAX } from "@/lib/ink";
 import { inkSaver, useInkSaveError } from "@/lib/inkSaver";
 import { notesCoordinator } from "@/lib/notesCoordinator";
@@ -84,7 +84,7 @@ function draw(from: ReturnType<typeof at>, to: ReturnType<typeof at>, pointerTyp
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 const inked = () => client.getQueryData<SlideInkPage[]>(qk.slideInk("v1"))!;
-const saved = () => mockIpc.slideInk.save.mock.calls.map(([page]) => page as SlideInkPage);
+const saved = () => mockIpc.slideInk.save.mock.calls.map(([change]) => change as SlideInkChange);
 
 describe("课件手写批注", () => {
   beforeEach(async () => {
@@ -136,7 +136,8 @@ describe("课件手写批注", () => {
     expect(inked()[0].strokes).toEqual([stroke]);
 
     await act(() => inkSaver.flush());
-    expect(saved()[saved().length - 1]).toEqual(inked()[0]);
+    const { strokes: _, ...place } = inked()[0];
+    expect(saved()).toEqual([{ ...place, added: [stroke], erased: [] }]);
   });
 
   it("手指默认不落笔，左右划翻页；打开「用手指写」才写", async () => {
@@ -258,6 +259,20 @@ describe("课件手写批注", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "在原画面上看" }));
     await waitFor(() => expect(mockIpc.slides.captureImage).toHaveBeenCalledWith("v1", 63_000));
     expect(await within(dialog).findByRole("button", { name: "回到课件页" })).toBeInTheDocument();
+  });
+
+  it("开着大图时别的设备的笔迹同步进来：两边的都在，自己写的只交自己那几笔", async () => {
+    const theirs = { id: "a-1", tool: "pen", color: "blue", size: 2, pts: [100, 100, 128, 900, 900, 128] };
+    const place = { id: "p1", video_id: "v1", anchor: "slide", at_ms: 3_000, frame_hash: "" };
+    mockIpc.slideInk.list.mockResolvedValueOnce([{ ...place, strokes: [] }]);
+    await openPage(1);
+    draw(at(0.1, 0.2), at(0.4, 0.2));
+    const [mine] = inked()[0].strokes;
+    mockIpc.slideInk.list.mockResolvedValue([{ ...place, strokes: [theirs] }]);
+    await act(() => client.invalidateQueries());
+    expect(inked()[0].strokes).toEqual([theirs, mine]);
+    await act(() => inkSaver.flush());
+    expect(saved()).toEqual([{ ...place, added: [mine], erased: [] }]);
   });
 
   it("← → 翻页，撤销只动这一页自己写的", async () => {

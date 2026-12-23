@@ -26,6 +26,29 @@ export const queries = {
   syllabusBriefs: () =>
     queryOptions({ queryKey: qk.syllabus.briefs(), queryFn: () => ipc.syllabus.briefs() }),
 
+  /** 一场考试的考纲对照：对照页、考试倒数那一行、模拟考、知识点页「下一步」共用一份。 */
+  syllabus: (examPlanId: string | null | undefined) =>
+    queryOptions({
+      queryKey: qk.syllabus.one(examPlanId ?? ""),
+      queryFn: () => ipc.syllabus.get(examPlanId!),
+      enabled: !!examPlanId,
+    }),
+
+  /** 一门课每个知识点的掌握依据。 */
+  conceptMastery: (courseId: string) =>
+    queryOptions({
+      queryKey: qk.srs.conceptMastery.course(courseId),
+      queryFn: () => ipc.srs.conceptMastery(courseId),
+    }),
+
+  /** 一门课的知识点（名字、别名）：笔记互链和改考纲对应时挑。 */
+  courseConcepts: (courseId: string | null) =>
+    queryOptions({
+      queryKey: qk.courseConcepts(courseId ?? ""),
+      queryFn: () => ipc.concepts.list(courseId!),
+      enabled: !!courseId,
+    }),
+
   videos: (courseId: string | null) =>
     queryOptions({
       queryKey: qk.videos.list(courseId),

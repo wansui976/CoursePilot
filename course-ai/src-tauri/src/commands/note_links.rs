@@ -3,13 +3,14 @@
 //!
 //! 反链：这一讲、这个知识点被哪些笔记提到。只看用户编辑过的笔记（`content_json`；AI 原稿里
 //! 没有链接）。节点认 id；从 Markdown 转回来的（Obsidian 拉回、粘贴的 `[[名字]]`）没有 id，
-//! 按名字认：讲认标题，知识点认名字和别名，大小写和首尾空白不计。链到自己的不算。
+//! 按名字认：讲认标题（带不带 .mp4 这类后缀都认），知识点认名字和别名，大小写和首尾空白不计。链到自己的不算。
 //! 每篇笔记给一段摘录（链接所在那一段，长了截出链接前后一截）和那一段里第一个时间戳，
 //! 点了可以直接跳到那一刻。
 
 use crate::commands::courses::AppState;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::export::display_title;
 use crate::pipeline::concepts::parse_aliases;
 use serde::Serialize;
 use serde_json::Value;
@@ -96,9 +97,13 @@ fn read_block(node: &Value, target: &Target) -> Block {
                     block.mentions += 1;
                     block.first_match.get_or_insert(block.text.chars().count());
                 }
-                block
-                    .text
-                    .push_str(attr("label").and_then(Value::as_str).unwrap_or(""));
+                let label = attr("label").and_then(Value::as_str).unwrap_or("");
+                // 讲名和界面上一样不带文件后缀（从 Markdown 转来的没写种类，也按讲名算）。
+                if attr("kind").and_then(Value::as_str) == Some("concept") {
+                    block.text.push_str(label);
+                } else {
+                    block.text.push_str(&display_title(label));
+                }
             }
             Some("timestamp") => {
                 if block.ms.is_none() {
@@ -202,7 +207,10 @@ pub async fn note_backlinks(
                 .bind(target_id)
                 .fetch_optional(&db.pool)
                 .await?;
-            title.into_iter().collect()
+            title
+                .into_iter()
+                .flat_map(|title| [display_title(&title), title])
+                .collect()
         }
         "concept" => {
             let row: Option<(String, Option<String>)> =
@@ -376,6 +384,29 @@ mod tests {
             vec![("01 引言", 1, None), ("04 反向传播", 2, Some(135000))]
         );
         assert_eq!(links[1].snippet, "推导见 03 梯度下降 的后半段");
+    }
+
+    #[tokio::test]
+    async fn lecture_links_are_recognised_and_written_without_the_file_suffix() {
+        let db = fresh_db().await;
+        let course_id = course(&db).await;
+        let target = add_video(&db, &course_id, "03 梯度下降.mp4", 1, None).await;
+        // 从 Markdown 拉回来的名字不带后缀；早先存下的节点名字里还带着。
+        let note = doc(vec![vec![
+            text("见 "),
+            link("video", Some(&target), "03 梯度下降.mp4"),
+            text(" 和 "),
+            link("", None, "03 梯度下降"),
+        ]]);
+        add_video(&db, &course_id, "04 反向传播.mp4", 2, Some(note)).await;
+        let links = note_backlinks(&db, &course_id, "video", &target)
+            .await
+            .unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(
+            (links[0].mentions, links[0].snippet.as_str()),
+            (2, "见 03 梯度下降 和 03 梯度下降")
+        );
     }
 
     #[tokio::test]

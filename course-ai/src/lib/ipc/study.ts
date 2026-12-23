@@ -136,6 +136,9 @@ export const srs = {
   // 现出一道要等模型十秒上下。
   prepareVariant: (cardId: string): Promise<MistakeVariant | null> =>
     invoke("cmd_prepare_variant", { cardId }),
+  // 错题本里点的「来一道变式」：连对几次都行。null 是这道错题今天已经出够了。
+  requestVariant: (cardId: string): Promise<MistakeVariant | null> =>
+    invoke("cmd_request_variant", { cardId }),
   // 记下变式做得怎么样；won 是原题离开了错题本。
   answerVariant: (
     variantId: string,
@@ -151,9 +154,22 @@ export const srs = {
 
 /** 模拟考：抽卷、交卷、历次成绩。 */
 export const mockExam = {
-  // size 只能是 10 / 20 / 30；题不够时全收。
-  draw: (courseId: string, size: number): Promise<MockExamPaper> =>
-    invoke("cmd_draw_mock_exam", { courseId, size }),
+  // size 只能是 10 / 20 / 30；题不够时全收。给了考试就按它的考纲抽，only 是只抽考纲里的。
+  // fresh 是照没赢回来的错题出几道新题，要请模型、得等。
+  draw: (
+    courseId: string,
+    size: number,
+    syllabus: { examPlanId: string; only: boolean } | null = null,
+    fresh = false,
+  ): Promise<MockExamPaper> =>
+    invoke("cmd_draw_mock_exam", {
+      courseId,
+      size,
+      syllabus: syllabus && { exam_plan_id: syllabus.examPlanId, only: syllabus.only },
+      fresh,
+    }),
+  /** 现在能照几道错题出新题。 */
+  freshCount: (courseId: string): Promise<number> => invoke("cmd_mock_exam_fresh_count", { courseId }),
   submit: (
     courseId: string,
     name: string | null,
@@ -311,6 +327,13 @@ export const syllabus = {
   save: (examPlanId: string, source: string, items: SyllabusItem[]): Promise<void> =>
     invoke("cmd_save_syllabus", { examPlanId, source, items }),
   remove: (examPlanId: string): Promise<void> => invoke("cmd_delete_syllabus", { examPlanId }),
+  /** 自己改一条对上了哪些知识点，之后重新对照不动它；conceptIds 给 null 是恢复自动对照。 */
+  setMatch: (
+    examPlanId: string,
+    itemId: string,
+    conceptIds: string[] | null,
+    partial = false,
+  ): Promise<void> => invoke("cmd_set_syllabus_match", { examPlanId, itemId, conceptIds, partial }),
   /** 对照（要请模型，几十秒）。离开页面也接着跑，进度走 {@link onProgress}。 */
   map: (examPlanId: string): Promise<void> => invoke("cmd_map_syllabus", { examPlanId }),
   cancelMap: (examPlanId: string): Promise<void> => invoke("cmd_cancel_map_syllabus", { examPlanId }),
@@ -382,6 +405,11 @@ export const feynman = {
     turns: TeachTurn[],
     restate: boolean,
   ): Promise<TeachReply> => invoke("cmd_teach_turn", { topic, plan, turns, restate }),
+  /** 能让同学考几道（最多两道）。 */
+  examReady: (topic: FeynmanTopic): Promise<number> => invoke("cmd_teach_exam_ready", { topic }),
+  /** 让同学拿听来的去做题，回带着答卷的那次复述。 */
+  exam: (topic: FeynmanTopic, attemptId: string): Promise<FeynmanAttempt> =>
+    invoke("cmd_teach_exam", { topic, attemptId }),
   attempts: (topicKey: string): Promise<FeynmanAttempt[]> =>
     invoke("cmd_feynman_attempts", { topicKey }),
   mastered: (topicKeys: string[]): Promise<string[]> =>
@@ -392,5 +420,12 @@ export const feynman = {
 
 /** 与后端 FeynmanTopic::key 一致：同一话题的多次复述按它归在一起。 */
 export function feynmanTopicKey(topic: FeynmanTopic): string {
-  return topic.kind === "concept" ? `concept:${topic.concept_id}` : `range:${topic.video_id}:${topic.start_ms}`;
+  switch (topic.kind) {
+    case "concept":
+      return `concept:${topic.concept_id}`;
+    case "range":
+      return `range:${topic.video_id}:${topic.start_ms}`;
+    case "passage":
+      return `passage:${topic.video_id}:${Math.floor(topic.start_ms / 30_000)}`;
+  }
 }

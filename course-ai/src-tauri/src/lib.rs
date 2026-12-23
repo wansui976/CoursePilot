@@ -104,8 +104,12 @@ use crate::commands::local_llm::{
 };
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
-use crate::commands::mistake_variants::{cmd_answer_variant, cmd_prepare_variant};
-use crate::commands::mock_exam::{cmd_draw_mock_exam, cmd_mock_exam_history, cmd_submit_mock_exam};
+use crate::commands::mistake_variants::{
+    cmd_answer_variant, cmd_prepare_variant, cmd_request_variant,
+};
+use crate::commands::mock_exam::{
+    cmd_draw_mock_exam, cmd_mock_exam_fresh_count, cmd_mock_exam_history, cmd_submit_mock_exam,
+};
 use crate::commands::network::{
     cmd_network_proxy_get, cmd_network_proxy_save, cmd_network_proxy_test,
 };
@@ -626,6 +630,8 @@ pub fn run() {
             crate::commands::feynman::cmd_transcribe_clip,
             crate::commands::feynman::cmd_feynman_evaluate,
             crate::commands::feynman::cmd_teach_turn,
+            crate::commands::teach_exam::cmd_teach_exam_ready,
+            crate::commands::teach_exam::cmd_teach_exam,
             crate::commands::feynman::cmd_feynman_attempts,
             crate::commands::feynman::cmd_feynman_mastered,
             crate::commands::feynman::cmd_feynman_mastery_summary,
@@ -792,12 +798,14 @@ pub fn run() {
             cmd_card_history,
             cmd_mistake_cards,
             cmd_prepare_variant,
+            cmd_request_variant,
             cmd_answer_variant,
             cmd_record_quiz_answer,
             cmd_quiz_calibration,
             cmd_draw_mock_exam,
             cmd_submit_mock_exam,
             cmd_mock_exam_history,
+            cmd_mock_exam_fresh_count,
             cmd_note_backlinks,
             cmd_review_mistake,
             cmd_concept_mastery,
@@ -820,6 +828,7 @@ pub fn run() {
             crate::commands::exam_syllabi::cmd_syllabus,
             crate::commands::exam_syllabi::cmd_save_syllabus,
             crate::commands::exam_syllabi::cmd_delete_syllabus,
+            crate::commands::exam_syllabi::cmd_set_syllabus_match,
             crate::commands::exam_syllabi::cmd_map_syllabus,
             crate::commands::exam_syllabi::cmd_cancel_map_syllabus,
             cmd_note_annotations,

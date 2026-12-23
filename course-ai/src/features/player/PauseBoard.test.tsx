@@ -1,8 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import { Profiler } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
+import { useFeynman } from "@/stores/feynman";
 import { usePlayer } from "@/stores/player";
 import { installSpeech, uninstallSpeech } from "@/test/fakeSpeech";
 import { PauseBoard } from "./PauseBoard";
@@ -42,6 +44,7 @@ describe("暂停即板书", () => {
       end_ms: 672_000,
     });
     mockIpc.ai.boardDiscussion.mockReset().mockResolvedValue({
+      topic: "小批量梯度下降",
       turns: [
         { speaker: "asker", text: "为什么不用全部数据？", say: "为什么不用全部数据" },
         { speaker: "doubter", text: "小批量算出来的梯度是错的吧", say: "小批量算出来的梯度是错的吧" },
@@ -108,6 +111,37 @@ describe("暂停即板书", () => {
     expect(synth.cancel.mock.calls.length).toBeGreaterThan(cancels);
   });
 
+  it("换我来讲：就读的那一段去讲给同学听，黑板收起来", async () => {
+    useFeynman.setState({ request: null });
+    renderBoard(false);
+    act(() => vi.advanceTimersByTime(800));
+    fireEvent.click(screen.getByRole("button", { name: "板书" }));
+    vi.useRealTimers();
+    await screen.findByText("噪声换速度");
+    fireEvent.click(screen.getByRole("button", { name: "听同学讨论" }));
+    fireEvent.click(await screen.findByRole("button", { name: "换我来讲" }));
+    expect(useFeynman.getState().request).toMatchObject({
+      topic: { kind: "passage", video_id: "v1", start_ms: 589_000, end_ms: 672_000, title: "小批量梯度下降" },
+      title: "小批量梯度下降",
+      cardVideoId: "v1",
+      how: "classmate",
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    useFeynman.getState().close();
+  });
+
+  it("讨论是空的：不放「换我来讲」", async () => {
+    mockIpc.ai.boardDiscussion.mockResolvedValue({ topic: "开场", turns: [], start_ms: 0, end_ms: 9_000 });
+    renderBoard(false);
+    act(() => vi.advanceTimersByTime(800));
+    fireEvent.click(screen.getByRole("button", { name: "板书" }));
+    vi.useRealTimers();
+    await screen.findByText("噪声换速度");
+    fireEvent.click(screen.getByRole("button", { name: "听同学讨论" }));
+    await screen.findByText("这一段太短，编不出讨论。");
+    expect(screen.queryByRole("button", { name: "换我来讲" })).toBeNull();
+  });
+
   it("听同学讨论：点了才请求，三个人各有标签、各用各的音高，能回到板书", async () => {
     const { spoken } = installSpeech();
     renderBoard(false);
@@ -137,5 +171,22 @@ describe("暂停即板书", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "回到板书" }));
     expect(screen.getByText("噪声换速度")).toBeInTheDocument();
+  });
+
+  it("播放时不跟着进度每一跳重渲染", () => {
+    let renders = 0;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Profiler id="board" onRender={() => (renders += 1)}>
+          <PauseBoard videoId="v1" playing />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    const before = renders;
+    for (let ms = 664_250; ms < 666_000; ms += 250) {
+      act(() => usePlayer.setState({ currentMs: ms }));
+    }
+    expect(renders).toBe(before);
   });
 });

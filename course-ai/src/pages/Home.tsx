@@ -52,8 +52,6 @@ import { useStudyNav } from "@/stores/studyNav";
 import { useFindExplanation } from "@/stores/findExplanation";
 import { useClipQueue } from "@/stores/clipQueue";
 import { useInlineAsk } from "@/stores/inlineAsk";
-import { FindExplanationDialog } from "@/features/library/FindExplanationDialog";
-import { FeynmanDialog } from "@/features/knowledge/FeynmanDialog";
 import { useFeynman } from "@/stores/feynman";
 import { BackgroundTasksButton, TaskCompletionNotices } from "@/features/shell/BackgroundTasks";
 import { useAssistantUi } from "@/stores/assistant";
@@ -96,6 +94,13 @@ function readSidebarCollapsed(): SidebarCollapsed {
 
 
 const SharedLesson = lazy(() => import("@/features/library/SharedLesson"));
+// 这两个对话框点了才开：按需加载，不进首屏的包。
+const FindExplanationDialog = lazy(() =>
+  import("@/features/library/FindExplanationDialog").then((m) => ({ default: m.FindExplanationDialog })),
+);
+const FeynmanDialog = lazy(() =>
+  import("@/features/knowledge/FeynmanDialog").then((m) => ({ default: m.FeynmanDialog })),
+);
 export function Home() {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
@@ -867,46 +872,51 @@ export function Home() {
         <BackgroundTasksButton variant="floating" onOpenTask={openTask} />
       )}
       {findRequest && (
-        <FindExplanationDialog
-          key={findRequest.nonce}
-          courseId={findRequest.courseId}
-          initialImage={findRequest.image}
-          onClose={() => useFindExplanation.getState().close()}
-          onOpenAt={openExplanationAt}
-          onPlayInOrder={(hits) => {
-            const items = hits.map((hit) => ({
-              videoId: hit.video_id,
-              videoTitle: hit.video_title,
-              startMs: Math.max(0, hit.start_ms - 3000),
-            }));
-            useClipQueue.getState().start(items);
-            // 跨视频的第一段也要保留刚启动的队列，否则「下一段」会立刻消失。
-            openVideoAt(items[0].videoId, items[0].startMs, { keepClipQueue: true });
-          }}
-          onSolveWithGuide={(text, image) =>
-            useInlineAsk.getState().askAbout(text, null, "socratic", {
-              template: "problem",
-              ...(image ? { images: [image] } : {}),
-            })
-          }
-          onAskAssistant={(text, image) =>
-            useInlineAsk.getState().askAbout(text, null, undefined, {
-              template: "problem",
-              ...(image ? { images: [image] } : {}),
-            })
-          }
-        />
+        <Suspense fallback={null}>
+          <FindExplanationDialog
+            key={findRequest.nonce}
+            courseId={findRequest.courseId}
+            initialImage={findRequest.image}
+            onClose={() => useFindExplanation.getState().close()}
+            onOpenAt={openExplanationAt}
+            onPlayInOrder={(hits) => {
+              const items = hits.map((hit) => ({
+                videoId: hit.video_id,
+                videoTitle: hit.video_title,
+                startMs: Math.max(0, hit.start_ms - 3000),
+              }));
+              useClipQueue.getState().start(items);
+              // 跨视频的第一段也要保留刚启动的队列，否则「下一段」会立刻消失。
+              openVideoAt(items[0].videoId, items[0].startMs, { keepClipQueue: true });
+            }}
+            onSolveWithGuide={(text, image) =>
+              useInlineAsk.getState().askAbout(text, null, "socratic", {
+                template: "problem",
+                ...(image ? { images: [image] } : {}),
+              })
+            }
+            onAskAssistant={(text, image) =>
+              useInlineAsk.getState().askAbout(text, null, undefined, {
+                template: "problem",
+                ...(image ? { images: [image] } : {}),
+              })
+            }
+          />
+        </Suspense>
       )}
       {feynmanRequest && (
-        <FeynmanDialog
-          key={feynmanRequest.nonce}
-          topic={feynmanRequest.topic}
-          title={feynmanRequest.title}
-          cardVideoId={feynmanRequest.cardVideoId}
-          onClose={() => useFeynman.getState().close()}
-          onOpenAt={openVideoAt}
-          onGuide={(text) => useInlineAsk.getState().askAbout(text, null, "socratic")}
-        />
+        <Suspense fallback={null}>
+          <FeynmanDialog
+            key={feynmanRequest.nonce}
+            topic={feynmanRequest.topic}
+            title={feynmanRequest.title}
+            cardVideoId={feynmanRequest.cardVideoId}
+            startWith={feynmanRequest.how}
+            onClose={() => useFeynman.getState().close()}
+            onOpenAt={openVideoAt}
+            onGuide={(text) => useInlineAsk.getState().askAbout(text, null, "socratic")}
+          />
+        </Suspense>
       )}
       {missingLink && (
         <div

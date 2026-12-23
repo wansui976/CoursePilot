@@ -6,6 +6,7 @@ import { FIELD, Group, HintButton, Segmented } from "@/features/settings/primiti
 import { GhostSelect } from "@/ui/select";
 import { currencyFor, formatCost, formatCredits, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
 import { isImeComposing } from "@/lib/ime";
+import { humanizeError } from "@/lib/errors";
 
 // 预算按美元存（后端拿它和按美元记的花费比）；中文界面里按人民币填、显示。
 const BUDGET_KEY = "ai_monthly_budget_usd";
@@ -59,7 +60,7 @@ export function AiUsageSection() {
         const value = await ipc.aiUsage.providerBalances();
         if (alive) setBalances(value);
       } catch (err) {
-        if (alive) setBalanceError(String(err));
+        if (alive) setBalanceError(humanizeError(err));
       }
     })();
     return () => {

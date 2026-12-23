@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { isMobile, isTablet } from "@/lib/platform";
+import type { InkColor } from "@/lib/ipc";
 import { MARKER_COLORS, PEN_COLORS, type InkSize } from "@/lib/ink";
 
 /** 手写批注的工具：上次用的笔、颜色、粗细，下次打开还是它。按设备记住，不同步。 */
@@ -18,6 +19,8 @@ interface Saved {
   finger: boolean;
   /** 用过触控笔：不用再提示「手指写要先打开」。 */
   penSeen: boolean;
+  /** 放到写过的那一页、那一刻时，笔迹叠在视频画面上。 */
+  onVideo: boolean;
 }
 
 function defaults(): Saved {
@@ -30,6 +33,7 @@ function defaults(): Saved {
     // 手机没有触控笔可用，手指就是笔。
     finger: isMobile() && !isTablet(),
     penSeen: false,
+    onVideo: true,
   };
 }
 
@@ -50,6 +54,7 @@ function load(): Saved {
       markerSize: oneOf(raw.markerSize, [1, 2, 3] as const, base.markerSize),
       finger: typeof raw.finger === "boolean" ? raw.finger : base.finger,
       penSeen: raw.penSeen === true,
+      onVideo: raw.onVideo !== false,
     };
   } catch {
     return base;
@@ -68,3 +73,15 @@ export const useInkPrefs = create<Saved & { set: (patch: Partial<Saved>) => void
     }
   },
 }));
+
+/** 手里拿着什么写。 */
+export type StageTool =
+  | { kind: "eraser" }
+  | { kind: "pen" | "marker"; color: InkColor; size: InkSize };
+
+export function stageTool(prefs: Saved): StageTool {
+  if (prefs.tool === "eraser") return { kind: "eraser" };
+  return prefs.tool === "marker"
+    ? { kind: "marker", color: prefs.markerColor, size: prefs.markerSize }
+    : { kind: "pen", color: prefs.penColor, size: prefs.penSize };
+}

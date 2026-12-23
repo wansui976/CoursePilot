@@ -1,4 +1,5 @@
 import "@/i18n";
+import { Profiler } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useFeynman } from "@/stores/feynman";
@@ -98,5 +99,22 @@ describe("ChapterFeynmanPrompt", () => {
     act(() => usePlayer.setState({ currentMs: 10_500 }));
     expect(screen.queryByText(/讲完了/)).not.toBeInTheDocument();
     expect(localStorage.getItem("course-ai-feynman-chapter-prompt-off")).toBe("1");
+  });
+
+  it("does not re-render on every playback tick", () => {
+    let renders = 0;
+    render(
+      <Profiler id="prompt" onRender={() => (renders += 1)}>
+        <ChapterFeynmanPrompt videoId="v1" chapters={chapters} />
+      </Profiler>,
+    );
+    const before = renders;
+    for (let ms = 9_250; ms < 10_000; ms += 250) {
+      act(() => usePlayer.setState({ currentMs: ms }));
+    }
+    expect(renders).toBe(before);
+    // 跨过章末照样提示。
+    act(() => usePlayer.setState({ currentMs: 10_100 }));
+    expect(screen.getByText(/「开场」讲完了/)).toBeInTheDocument();
   });
 });

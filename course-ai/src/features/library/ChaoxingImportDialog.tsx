@@ -373,7 +373,7 @@ export function ChaoxingImportDialog({
                 >
                   {allSelected ? t("playlistImport.deselectAll") : t("playlistImport.selectAll")}
                 </Button>
-                <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
+                <span className="text-xs tabular-nums text-[var(--text-muted)]">
                   {t("playlistImport.selected", { selected: selected.size, total: videos.length })}
                 </span>
               </div>

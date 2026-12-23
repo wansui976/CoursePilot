@@ -7,6 +7,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc, type ModelsDir, type WhisperModel } from "@/lib/ipc";
 import { HintButton } from "./primitives";
 import { isMobile } from "@/lib/platform";
+import { humanizeError } from "@/lib/errors";
 
 type Row = [WhisperModel, boolean];
 
@@ -146,7 +147,7 @@ export function WhisperModelsPanel() {
       setRows(await ipc.whisper.list());
       setLoadError("");
     } catch (error) {
-      setLoadError(t("whisperModels.loadError", { error: String(error) }));
+      setLoadError(t("whisperModels.loadError", { error: humanizeError(error) }));
     }
   }, [t]);
 

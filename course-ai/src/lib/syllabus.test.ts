@@ -4,7 +4,10 @@ import {
   bilibiliSearchUrl,
   countSyllabus,
   groupBySection,
+  hasMatches,
   matchesFilter,
+  nextRequired,
+  syllabusExam,
   syllabusStatus,
 } from "./syllabus";
 
@@ -32,6 +35,7 @@ const entry = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
   state: "concepts",
   partial: false,
   concepts: [{ id: "a", name: "极限" }],
+  manual: false,
   hits: [],
   ...patch,
 });
@@ -95,5 +99,57 @@ describe("考纲对照的统计和筛选", () => {
     expect(bilibiliSearchUrl("高等数学", "A&B 极限")).toBe(
       `https://search.bilibili.com/all?keyword=${encodeURIComponent("高等数学 A&B 极限")}`,
     );
+  });
+});
+
+describe("照哪场考试的考纲", () => {
+  const plan = (id: string, date: string, courseId = "c1") => ({ id, courseId, name: id, date });
+  const brief = (id: string) => ({ exam_plan_id: id, items: 3 });
+
+  it("最近一场没考的、导入过考纲的", () => {
+    const plans = [plan("past", "2026-01-01"), plan("bare", "2026-02-01"), plan("mid", "2026-02-10"), plan("final", "2026-06-01")];
+    const briefs = [brief("past"), brief("mid"), brief("final")];
+    expect(syllabusExam(plans, briefs, "c1", "2026-01-20")?.id).toBe("mid");
+    // 考试当天还算没考。
+    expect(syllabusExam(plans, briefs, "c1", "2026-02-10")?.id).toBe("mid");
+    expect(syllabusExam(plans, briefs, "c1", "2026-07-01")).toBeUndefined();
+    expect(syllabusExam(plans, briefs, "c2", "2026-01-20")).toBeUndefined();
+  });
+
+  it("一条都没对上知识点，就没法照它抽题", () => {
+    expect(hasMatches([entry({ state: "pending", concepts: [] })])).toBe(false);
+    expect(hasMatches([entry({ state: "gap", concepts: [] }), entry({})])).toBe(true);
+  });
+});
+
+describe("下一步先学考纲要求掌握的", () => {
+  const must = (id: string, level: SyllabusEntry["level"] = "master") =>
+    entry({ id: `s-${id}`, level, concepts: [{ id, name: id }] });
+  const plain = { canStudy: () => true, started: () => false, needs: new Map(), step: new Map() };
+
+  it("照考纲的先后挑第一个还没学的，只看掌握和会用", () => {
+    const items = [must("a", "know"), must("b", "understand"), must("c", "apply"), must("d")];
+    expect(nextRequired(items, plain)).toEqual({ id: "c", target: "c" });
+    expect(nextRequired(items, { ...plain, started: (id) => id === "c" })).toEqual({ id: "d", target: "d" });
+    expect(nextRequired(items.slice(0, 2), plain)).toBeNull();
+    // 没有出处的点了也没地方去，跳过。
+    expect(nextRequired(items, { ...plain, canStudy: (id) => id !== "c" })?.id).toBe("d");
+  });
+
+  it("它要先懂的还没学，就先学最靠前的那个", () => {
+    const needs = new Map([
+      ["c", ["b"]],
+      ["b", ["a"]],
+    ]);
+    const step = new Map([["a", 1], ["b", 2], ["c", 3]]);
+    expect(nextRequired([must("c")], { ...plain, needs, step })).toEqual({ id: "a", target: "c" });
+    expect(nextRequired([must("c")], { ...plain, needs, step, started: (id) => id === "a" })).toEqual({
+      id: "b",
+      target: "c",
+    });
+    expect(nextRequired([must("c")], { ...plain, needs, step, started: (id) => id !== "c" })).toEqual({
+      id: "c",
+      target: "c",
+    });
   });
 });

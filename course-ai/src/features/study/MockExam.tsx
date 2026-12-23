@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronLeft, ChevronRight, CircleDashed, Minus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   ipc,
   type MockExamAnswer,
@@ -10,11 +10,14 @@ import {
   type MockExamQuestion,
   type MockExamResult,
 } from "@/lib/ipc";
+import { humanizeError } from "@/lib/errors";
+import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
+import { hasMatches } from "@/lib/syllabus";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
-  answerText,
+  correctAnswer,
   fillGroups,
   givenAnswer,
   gradeChoice,
@@ -24,12 +27,17 @@ import {
   sanitizeQuestion,
 } from "@/lib/quizGrade";
 import type { QuizQuestion } from "@/lib/types";
+import { WritingPencil } from "@/features/assistant/WritingPencil";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { MathText } from "@/ui/MathText";
+import { Switch } from "@/ui/switch";
+import { OutcomeMark } from "./OutcomeMark";
 
 /** 一套卷子能选的题数，和后端 PAPER_SIZES 一致。 */
 const SIZES = [10, 20, 30] as const;
+/** 照错题新出的题最多几道，和后端 FRESH_MAX、FRESH_SHARE 一致。 */
+const freshLimit = (size: number, sources: number) => Math.min(4, size / 5, sources);
 /** 最后五分钟倒计时换成提醒色。 */
 const HURRY_MS = 5 * 60_000;
 
@@ -40,7 +48,7 @@ type Graded = { outcome: Outcome; fillResults?: boolean[] };
 
 type Phase =
   | { kind: "setup" }
-  | { kind: "exam"; items: Item[]; startedAt: number; limitMs: number }
+  | { kind: "exam"; items: Item[]; startedAt: number; limitMs: number; note: string | null }
   | {
       kind: "result";
       items: Item[];
@@ -78,6 +86,7 @@ export function MockExam({
   courseId,
   courseName,
   examName,
+  syllabus = null,
   onClose,
   onJump,
 }: {
@@ -85,13 +94,17 @@ export function MockExam({
   courseName?: string;
   /** 从「考试倒数」进来时是那场考试的名字，记进成绩里。 */
   examName?: string | null;
+  /** 照哪场考试的考纲抽：要求高的知识点先抽到。没导入过考纲的不给。 */
+  syllabus?: { id: string; name: string } | null;
   onClose: () => void;
   onJump: (videoId: string, startMs: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
   const [size, setSize] = useState<number>(20);
+  const [onlySyllabus, setOnlySyllabus] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardInset();
@@ -101,18 +114,45 @@ export function MockExam({
     queryFn: () => ipc.mockExam.history(courseId),
   });
 
+  const freshSources = useQuery({
+    queryKey: qk.srs.mockExamFresh(courseId),
+    queryFn: () => ipc.mockExam.freshCount(courseId),
+  });
+  const freshCount = freshLimit(size, freshSources.data ?? 0);
+
+  const syllabusView = useQuery(queries.syllabus(syllabus?.id));
+  // 导入了还没对照的，没法照它抽。
+  const bySyllabus = syllabus && hasMatches(syllabusView.data?.items ?? []) ? syllabus : null;
+  const only = bySyllabus !== null && onlySyllabus;
+
   const draw = useMutation({
-    mutationFn: () => ipc.mockExam.draw(courseId, size),
-    onSuccess: (paper: MockExamPaper) => {
-      const items = paper.questions.flatMap((meta) => {
-        const q = sanitizeQuestion(meta.question);
-        return q ? [{ meta, q }] : [];
-      });
-      if (items.length === 0) return;
-      setPhase({ kind: "exam", items, startedAt: Date.now(), limitMs: paper.time_limit_ms });
-    },
+    mutationFn: (withFresh: boolean) =>
+      ipc.mockExam.draw(courseId, size, bySyllabus && { examPlanId: bySyllabus.id, only }, withFresh),
   });
   const emptyCourse = draw.isSuccess && phase.kind === "setup";
+  const makingFresh = draw.isPending && draw.variables;
+
+  function start(withFresh: boolean) {
+    // 回调挂在这一次上：不等新题、直接开考以后，前一次晚到的卷子不顶掉正在答的。
+    draw.mutate(withFresh, {
+      onSuccess: (paper: MockExamPaper) => {
+        const items = paper.questions.flatMap((meta) => {
+          const q = sanitizeQuestion(meta.question);
+          return q ? [{ meta, q }] : [];
+        });
+        if (items.length === 0) return;
+        const made = items.filter((item) => item.meta.variant).length;
+        const note = !withFresh
+          ? null
+          : made > 0
+            ? t("mockExam.freshMade", { count: made })
+            : paper.fresh_error
+              ? t("mockExam.freshFailed", { error: humanizeError(paper.fresh_error, i18n.language) })
+              : t("mockExam.freshNone");
+        setPhase({ kind: "exam", items, startedAt: Date.now(), limitMs: paper.time_limit_ms, note });
+      },
+    });
+  }
 
   function requestClose() {
     if (phase.kind === "exam") setConfirmLeave(true);
@@ -160,6 +200,7 @@ export function MockExam({
               items={phase.items}
               startedAt={phase.startedAt}
               limitMs={phase.limitMs}
+              note={phase.note}
               confirmLeave={confirmLeave}
               onAskLeave={() => setConfirmLeave(true)}
               onStay={() => setConfirmLeave(false)}
@@ -176,6 +217,7 @@ export function MockExam({
                   elapsed_ms: Math.round(times[index] ?? 0),
                   concept_id: item.meta.concept_id,
                   answer: givenAnswer(item.q, responses[index] ?? {}, t) || null,
+                  variant_id: item.meta.variant?.id ?? null,
                 }));
                 const result = await ipc.mockExam.submit(
                   courseId,
@@ -186,6 +228,7 @@ export function MockExam({
                 );
                 for (const key of [
                   qk.srs.mockExamHistory(courseId),
+                  qk.srs.mockExamFresh(courseId),
                   qk.srs.mistakes(null),
                   qk.srs.mistakes(courseId),
                   qk.srs.countDue(),
@@ -253,21 +296,62 @@ export function MockExam({
                           ))}
                         </div>
                       </div>
+                      {bySyllabus && (
+                        <SetupSwitch
+                          id="mock-exam-only-syllabus"
+                          checked={onlySyllabus}
+                          onChange={(next) => {
+                            setOnlySyllabus(next);
+                            draw.reset();
+                          }}
+                          label={t("mockExam.onlySyllabus")}
+                          hint={t(onlySyllabus ? "mockExam.onlySyllabusHint" : "mockExam.syllabusHint", {
+                            name: bySyllabus.name,
+                          })}
+                        />
+                      )}
+                      {freshCount > 0 && (
+                        <SetupSwitch
+                          id="mock-exam-fresh"
+                          checked={fresh}
+                          onChange={(next) => {
+                            setFresh(next);
+                            draw.reset();
+                          }}
+                          label={t("mockExam.fresh")}
+                          hint={t("mockExam.freshHint", { count: freshCount })}
+                        />
+                      )}
                       {emptyCourse && (
                         <p role="status" className="text-sm leading-6 text-[var(--text-muted)]">
-                          {t("mockExam.noQuestions")}
+                          {t(only ? "mockExam.noSyllabusQuestions" : "mockExam.noQuestions")}
                         </p>
                       )}
-                      {draw.isError && <ErrorNote error={draw.error} onRetry={() => draw.mutate()} />}
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() => draw.mutate()}
-                        disabled={draw.isPending}
-                        className="ca-touch-44"
-                      >
-                        {draw.isPending ? t("mockExam.drawing") : t("mockExam.start")}
-                      </Button>
+                      {draw.isError && (
+                        <ErrorNote error={draw.error} onRetry={() => start(draw.variables ?? false)} />
+                      )}
+                      {makingFresh ? (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                          <p role="status" className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                            <WritingPencil />
+                            {t("mockExam.freshMaking")}
+                          </p>
+                          <Button type="button" variant="outline" onClick={() => start(false)} className="ca-touch-44">
+                            {t("mockExam.freshSkip")}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() => start(fresh && freshCount > 0)}
+                          // 考纲还没读出来就开考，会当成没有考纲抽。
+                          disabled={draw.isPending || syllabusView.isLoading}
+                          className="ca-touch-44"
+                        >
+                          {draw.isPending ? t("mockExam.drawing") : t("mockExam.start")}
+                        </Button>
+                      )}
                       <ExamHistory rows={history.data ?? []} />
                     </section>
                   ) : (
@@ -294,12 +378,40 @@ export function MockExam({
   );
 }
 
+/** 选题数那页的一个开关：标签下面一行小字说会怎样。 */
+function SetupSwitch({
+  id,
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+      <span className="min-w-0">
+        <label htmlFor={id} className="block text-sm text-[var(--text-normal)]">
+          {label}
+        </label>
+        <span className="mt-0.5 block text-xs leading-5 text-[var(--text-muted)]">{hint}</span>
+      </span>
+    </div>
+  );
+}
+
 /** 答卷：顶上倒计时和「交卷」，题号一排（答过的中性深底），一次一道题，交卷前不判对错。 */
 function ExamSheet({
   title,
   items,
   startedAt,
   limitMs,
+  note,
   confirmLeave,
   onAskLeave,
   onStay,
@@ -310,6 +422,8 @@ function ExamSheet({
   items: Item[];
   startedAt: number;
   limitMs: number;
+  /** 卷首一行：新题出了几道，或者为什么没有。 */
+  note: string | null;
   confirmLeave: boolean;
   onAskLeave: () => void;
   onStay: () => void;
@@ -458,20 +572,23 @@ function ExamSheet({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-5 sm:px-6">
         <div className="mx-auto w-full max-w-[720px] space-y-8">
-          <nav aria-label={t("mockExam.questionNav")} className="ca-exam-nav">
-            {items.map((one, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => go(i)}
-                aria-current={i === index ? "step" : undefined}
-                data-answered={hasResponse(one, responses[i]) || undefined}
-                aria-label={t("mockExam.questionNumber", { number: i + 1 })}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </nav>
+          <div className="space-y-3">
+            {note && <p className="text-xs leading-5 text-[var(--text-muted)]">{note}</p>}
+            <nav aria-label={t("mockExam.questionNav")} className="ca-exam-nav">
+              {items.map((one, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => go(i)}
+                  aria-current={i === index ? "step" : undefined}
+                  data-answered={hasResponse(one, responses[i]) || undefined}
+                  aria-label={t("mockExam.questionNumber", { number: i + 1 })}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </nav>
+          </div>
 
           <article aria-labelledby="mock-exam-stem" className="space-y-5">
             <p className="text-xs text-[var(--text-muted)]">
@@ -480,6 +597,7 @@ function ExamSheet({
               <span className="tabular-nums">
                 {t("mockExam.progress", { number: index + 1, total: items.length })}
               </span>
+              {item.meta.variant && ` · ${t("mockExam.freshTag")}`}
             </p>
             <div id="mock-exam-stem" className="ca-reading ca-exam-stem">
               <MathText text={item.q.stem} />
@@ -606,39 +724,6 @@ function QuestionInput({
   );
 }
 
-function correctText(item: Item, t: (key: string) => string): string {
-  const q = item.q;
-  if (q.type === "fill") return fillGroups(q.answer).map((group) => group[0] ?? "").join("；");
-  if (q.type === "single" || q.type === "multi") {
-    const answers = Array.isArray(q.answer) ? q.answer : [String(q.answer)];
-    return answers
-      .map((answer) => {
-        const j = (q.options ?? []).indexOf(answer);
-        return j >= 0 ? `${optionLetter(j)}. ${answer}` : answer;
-      })
-      .join("；");
-  }
-  return answerText(q.answer, t);
-}
-
-/** 对错标签：状态色配图标和字，不只靠颜色。 */
-function OutcomeMark({ outcome }: { outcome: Outcome }) {
-  const { t } = useTranslation();
-  const look = {
-    correct: { icon: Check, color: "text-[var(--status-ok)]" },
-    partial: { icon: CircleDashed, color: "text-[var(--status-warn)]" },
-    wrong: { icon: X, color: "text-[var(--status-err)]" },
-    blank: { icon: Minus, color: "text-[var(--text-muted)]" },
-  }[outcome];
-  const Icon = look.icon;
-  return (
-    <span className={`inline-flex flex-none items-center gap-0.5 text-xs font-medium ${look.color}`}>
-      <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-      {t(`mockExam.outcome.${outcome}`)}
-    </span>
-  );
-}
-
 /** 交卷后：分数、和上次比、丢分最多的知识点，逐题对照（你的答案、正确答案、用时、回看出处）。 */
 function ExamResult({
   phase,
@@ -740,7 +825,7 @@ function ExamResult({
                     <>
                       <dt className="text-[var(--text-muted)]">{t("mockExam.rightAnswer")}</dt>
                       <dd className="min-w-0 text-[var(--text-normal)]">
-                        <MathText text={correctText(item, t)} />
+                        <MathText text={correctAnswer(item.q, t)} />
                       </dd>
                     </>
                   )}
@@ -770,6 +855,13 @@ function ExamResult({
                     >
                       {formatMs(refMs)}
                     </button>
+                  )}
+                  {item.meta.variant && (
+                    <span>
+                      {t("mockExam.freshTag")}
+                      {" · "}
+                      {t(`review.variant.changed.${item.meta.variant.changed}`)}
+                    </span>
                   )}
                 </div>
               </li>

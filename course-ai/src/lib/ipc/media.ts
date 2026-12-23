@@ -39,6 +39,7 @@ import type {
   ResegmentOutcome,
   SlideFormulaStatus,
   SlideDeckStatus,
+  SlideInkChange,
   SlideInkPage,
   TranslateOutcome,
   TranslateProgress,
@@ -405,13 +406,13 @@ export const slides = {
     invoke("cmd_read_slide_image", { videoId, imagePath }),
 };
 
-/** 课件手写批注：一页课件一份笔画，锚在视频的某一刻。只存本机。 */
+/** 课件手写批注：一页课件一份笔画，锚在视频的某一刻。 */
 export const slideInk = {
   list: (videoId: string): Promise<SlideInkPage[]> => invoke("cmd_list_slide_ink", { videoId }),
   /** 写过字的那些时刻（毫秒，升序），不带笔画：进度条记号用。 */
   marks: (videoId: string): Promise<number[]> => invoke("cmd_slide_ink_marks", { videoId }),
-  /** 整页存；一笔不剩就删掉这一页。 */
-  save: (page: SlideInkPage): Promise<void> => invoke("cmd_save_slide_ink", { page }),
+  /** 只交这一页多了哪几笔、擦了哪几笔，后端接在库里那份上。 */
+  save: (change: SlideInkChange): Promise<void> => invoke("cmd_save_slide_ink", { change }),
 };
 
 export const clips = {

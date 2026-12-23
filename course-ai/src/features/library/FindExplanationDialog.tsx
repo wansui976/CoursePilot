@@ -125,7 +125,7 @@ export function FindExplanationDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title={title}
-      icon={<ScanSearch className="h-4 w-4 text-[var(--accent-text)]" />}
+      icon={<ScanSearch className="h-4 w-4" />}
       headerAction={back}
       size="lg"
     >
@@ -403,12 +403,12 @@ function ResultsStep({
                 key={concept.concept_id}
                 type="button"
                 onClick={() => onOpenConcept(concept.video_id!, concept.start_ms!)}
-                className="ca-touch-44 rounded-full bg-[var(--accent-weak)] px-2 py-0.5 text-[var(--accent-text)] hover:bg-[var(--accent-weak-2)]"
+                className="ca-kn-chip"
               >
                 {concept.name}
               </button>
             ) : (
-              <span key={concept.concept_id} className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[var(--text-normal)]">
+              <span key={concept.concept_id} className="ca-prose px-1 text-[length:var(--fs-sm)] text-[var(--text-normal)]">
                 {concept.name}
               </span>
             ),
@@ -444,11 +444,11 @@ function ResultsStep({
                 </span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-1.5 ca-t-2xs">
                   <span
-                    className={`rounded-full px-1.5 ${
+                    className={
                       hit.strong
-                        ? "bg-[var(--accent-weak)] font-medium text-[var(--accent-text)]"
-                        : "bg-[var(--surface-card)] text-[var(--text-muted)]"
-                    }`}
+                        ? "rounded-full bg-[var(--surface-card-active)] px-1.5 font-medium text-[var(--text-strong)]"
+                        : "text-[var(--text-muted)]"
+                    }
                   >
                     {hit.strong ? t("findExplanation.strong") : t("findExplanation.possible")}
                   </span>

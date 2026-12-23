@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { noteLinkText } from "@/lib/videoTitle";
 
 export type NoteLinkKind = "video" | "concept";
 
@@ -44,18 +45,18 @@ export const NoteLinkNode = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const { kind, id, label } = node.attrs as NoteLinkAttrs;
+    const { kind, id } = node.attrs as NoteLinkAttrs;
     return [
       "span",
       mergeAttributes(
         { class: HTMLAttributes.class },
         { "data-note-link": kind || "", "data-id": id ?? "", class: "ca-note-link" },
       ),
-      label,
+      noteLinkText(node.attrs),
     ];
   },
 
   renderText({ node }) {
-    return String(node.attrs.label ?? "");
+    return noteLinkText(node.attrs);
   },
 });

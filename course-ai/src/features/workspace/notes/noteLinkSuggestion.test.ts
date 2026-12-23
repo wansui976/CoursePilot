@@ -32,6 +32,13 @@ describe("noteLinkCandidates", () => {
     expect(items[0].label).toBe("反向传播");
   });
 
+  it("shows lecture names without the file suffix, but still finds them by it", () => {
+    const files = [{ id: "v1", title: "05 过拟合.mp4" }];
+    const [item] = noteLinkCandidates("05 过拟合.mp4", files, [], null, lecture, "知识点");
+    expect(item.label).toBe("05 过拟合");
+    expect(noteLinkCandidates("mp4", files, [], null, lecture, "知识点")).toHaveLength(1);
+  });
+
   it("caps the list at eight", () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, title: `第${i}讲 优化` }));
     expect(noteLinkCandidates("优化", many, [], null, lecture, "知识点")).toHaveLength(8);

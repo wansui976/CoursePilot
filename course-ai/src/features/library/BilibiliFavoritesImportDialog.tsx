@@ -479,7 +479,7 @@ export function BilibiliFavoritesImportDialog({
             aria-label={t("bilibiliFavorites.searchPlaceholder")}
             className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
           />
-          {onlineOnly && <Button size="sm" variant="outline" disabled={enqueueing} onClick={() => void selectNewParts()}>仅选择含新增分 P 的视频（自动跳过已保存项）</Button>}
+          {onlineOnly && <Button size="sm" variant="outline" disabled={enqueueing} onClick={() => void selectNewParts()}>{t("bilibiliFavorites.selectNewParts")}</Button>}
           <div className="mb-2 flex flex-none items-center justify-between gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}

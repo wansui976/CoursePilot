@@ -307,6 +307,15 @@ button.ca-time:hover {
   margin-left: auto;
 }
 
+/* 触屏上手指按得准：字高不变，行高撑到 28px，连着的两个各占够宽。 */
+@media (pointer: coarse) {
+  .ca-callout-act {
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+}
+
 .ca-callout-act > svg {
   width: 12px;
   height: 12px;
@@ -1141,9 +1150,12 @@ button.ca-time:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-faint);
+}
+
+.ca-deck-nav > span {
+  font-family: var(--font-mono);
 }
 
 /* 牌堆和详情左右排要 ~860px；不够就上下排（按牌堆自己拿到的宽度，不按窗口）。 */
@@ -1865,6 +1877,13 @@ button.ca-time:hover {
   padding: 14px 20px 10px 28px;
 }
 
+/* 手机上下面的内容两边只留 16px，标题跟着靠过来对齐。 */
+@media (max-width: 639px) {
+  .ca-full-head {
+    padding-inline: 16px 8px;
+  }
+}
+
 .ca-full-title {
   min-width: 0;
   overflow: hidden;
@@ -2158,7 +2177,7 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
-/* 学习面板里的错题本：标题和面板上其它小节一样，衬线标题后一道发丝线拉到边。 */
+/* 学习面板、收集册里的错题本：标题和同一页其它小节一样，衬线标题后一道发丝线拉到边。 */
 .ca-mistakes--section .ca-mistakes-head {
   max-width: none;
   justify-content: flex-start;
@@ -2182,6 +2201,12 @@ button.ca-time:hover {
 
 .ca-mistakes--section .ca-mistakes-count {
   order: 2;
+}
+
+/* 「导出到 Obsidian」排在线和张数后面，不夹在标题和线中间。 */
+.ca-mistakes--section .ca-mistakes-head > button {
+  order: 3;
+  margin-left: 0;
 }
 
 /* 考试倒数的一行：倒数天数、考试和今天看什么、操作。窄屏上操作换到下一行，
@@ -2484,7 +2509,7 @@ button.ca-time:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-2xs);
   opacity: 0.75;
 }
@@ -3228,6 +3253,26 @@ button.ca-syllabus-row:hover {
 .ca-syllabus-hit:hover {
   background: var(--surface-card-hover);
 }
+/* 改对上的知识点：平时一行小字，点了换成小签 + 找知识点的框。 */
+.ca-syllabus-edit-link {
+  min-height: 28px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: color 120ms;
+}
+.ca-syllabus-edit-link:hover {
+  color: var(--text-strong);
+}
+/* 候选跟着输入框排在下面、随列表一起滚（整页对话框里不能挂到 body 上）。 */
+.ca-suggest.ca-syllabus-suggest {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+}
 /* 导入预览：认出来的一条一条，能直接改字。横屏手机太矮，不再套一层滚动，跟着弹层滚。 */
 .ca-syllabus-preview {
   max-height: 38vh;
@@ -3460,14 +3505,15 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 /* 横屏手机：底栏的 Tab 收在中间，浮球落进底栏右端（--fab-bottom，见 bottom-tab.css）。
-   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。 */
+   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。
+   视频页没有底栏，浮球压在学习面板上，照旧往下读就收起。 */
 @media (orientation: landscape) and (max-height: 500px) {
-  button[data-tour="assistant"] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher) {
     z-index: calc(var(--z-bottom-tab) + 1);
     box-shadow: none;
   }
 
-  button[data-tour="assistant"][data-tucked] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher)[data-tucked] {
     transform: none;
     opacity: 1;
     pointer-events: auto;
@@ -3809,6 +3855,78 @@ button[data-tour="assistant"][data-tucked] {
   pointer-events: none;
 }
 
+/* 暂停画面上写：工具在画面下面那一条里（字幕条的位置），舞台色，不压画面。按这一条自己的宽度排：
+   放得下是一行；手机上工具两两一排，「写好了」叠在右边。 */
+.ca-stage-ink-bar {
+  container: stageink / inline-size;
+  flex: none;
+  background: color-mix(in srgb, var(--on-stage) 6%, var(--surface-stage));
+}
+
+/* 只有全屏时这一条才贴着屏幕底边。 */
+[data-video-fullscreen] .ca-stage-ink-bar {
+  padding-bottom: var(--safe-bottom);
+}
+
+.ca-stage-ink-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 5px max(12px, var(--safe-right)) 5px max(12px, var(--safe-left));
+}
+
+.ca-stage-ink-row .ca-ink-tools {
+  order: 0;
+  flex: 0 1 auto;
+}
+
+.ca-stage-ink-row .ca-ink-tool {
+  color: var(--on-stage-muted);
+}
+
+.ca-stage-ink-row .ca-ink-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-stage) 16%, transparent);
+  color: var(--on-stage);
+}
+
+@media (hover: hover) {
+  .ca-stage-ink-row .ca-ink-tool:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--on-stage) 10%, transparent);
+    color: var(--on-stage);
+  }
+}
+
+.ca-stage-ink-row .ca-ink-swatch {
+  box-shadow: 0 0 0 2px var(--book-page), 0 0 0 3px color-mix(in srgb, var(--on-stage) 30%, transparent);
+}
+
+.ca-stage-ink-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-stage-ink-done {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--on-stage) 14%, transparent);
+  color: var(--on-stage);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+@container stageink (max-width: 619px) {
+  .ca-stage-ink-row .ca-ink-tools {
+    max-width: 236px;
+  }
+  .ca-stage-ink-actions {
+    flex-direction: column-reverse;
+  }
+}
+
 .ca-ink-note {
   flex: none;
   padding: 4px 20px 8px;
@@ -4138,6 +4256,66 @@ button[data-tour="assistant"][data-tucked] {
   .ca-cardbox-slot[data-landed] .ca-cardbox-pack {
     transition: none;
     animation: none;
+  }
+}
+
+/* 矮屏（横屏手机）：高度让给题目和评分。盒子只留一行索引签（评完分的卡照旧飞进那一格），
+   卡片去掉上下的空白，题目和「显示答案」一屏放得下。 */
+@media (max-height: 500px) {
+  .ca-review-stage {
+    padding-block: 4px 12px;
+  }
+
+  .ca-review-card {
+    min-height: 0;
+    padding: 14px 32px 16px;
+  }
+
+  .ca-review-origin {
+    padding-bottom: 8px;
+  }
+
+  .ca-review-card .ca-review-question,
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-block: 14px;
+  }
+
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-bottom: 0;
+  }
+
+  /* 翻面后答案可能比一屏长：评分那一行钉在底边，不用滚到底才能评。 */
+  .ca-grade-row {
+    position: sticky;
+    bottom: -12px;
+    z-index: 1;
+    margin-inline: -8px;
+    padding: 8px 8px 10px;
+    border-top: 1px solid var(--border-faint);
+    background: var(--surface-panel);
+  }
+
+  .ca-cardbox-dock {
+    padding-block: 0 6px;
+  }
+
+  .ca-cardbox {
+    padding: 3px;
+  }
+
+  .ca-cardbox-slot {
+    padding-bottom: 0;
+  }
+
+  .ca-cardbox-tab {
+    margin-top: 0;
+    border-radius: 4px;
+  }
+
+  .ca-cardbox-well {
+    height: 0;
+    overflow: hidden;
+    box-shadow: none;
   }
 }
 
@@ -4881,6 +5059,11 @@ button[data-tour="assistant"][data-tucked] {
   padding: 20px 16px 24px;
 }
 
+/* 右边贴着一排索引标签时，时间和小节线让到标签里面来（和正文同一条）。 */
+.ca-note-tabs ~ .ca-note-backlinks {
+  padding-right: 44px;
+}
+
 .ca-note-backlinks-heading {
   display: flex;
   align-items: baseline;
@@ -5144,12 +5327,28 @@ button[data-tour="assistant"][data-tucked] {
 
 /* ===================== 播放器：暂停即板书 ===================== */
 
-/* 停稳后画面右上角一个粉笔字小按钮。 */
-.ca-pause-board-btn {
+/* 停稳后画面右上角一支笔（在画面上写）和一个粉笔字小按钮。 */
+.ca-pause-tools {
   position: absolute;
   top: 14px;
   right: 14px;
   z-index: 12;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  animation: ca-board-in 0.2s var(--ease-out) both;
+}
+
+.ca-pause-pen {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  border-radius: var(--r-sm);
+  background: var(--surface-stage-overlay);
+  color: var(--on-stage);
+}
+
+.ca-pause-board-btn {
   padding: 4px 12px 6px;
   border: 0;
   border-radius: var(--r-sm);
@@ -5160,13 +5359,14 @@ button[data-tour="assistant"][data-tucked] {
   font-size: 14px;
   letter-spacing: 0.06em;
   cursor: pointer;
-  animation: ca-board-in 0.2s var(--ease-out) both;
 }
 
+.ca-pause-pen:hover,
 .ca-pause-board-btn:hover {
   transform: translateY(-1px);
 }
 
+.ca-pause-pen:focus-visible,
 .ca-pause-board-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -5402,7 +5602,7 @@ button[data-tour="assistant"][data-tucked] {
 
 @media (prefers-reduced-motion: reduce) {
   .ca-pause-board,
-  .ca-pause-board-btn,
+  .ca-pause-tools,
   .ca-pause-board-lines li,
   .ca-pause-board-talk li {
     animation: none;
@@ -5470,6 +5670,12 @@ button[data-tour="assistant"][data-tucked] {
 
   .ca-pause-board-talk {
     row-gap: 4px;
+  }
+
+  /* 讨论底下有三个按钮：读的是哪一段在板书那面看，图标也不画，才放得进一行。 */
+  .ca-pause-board[data-view="discussion"] .ca-pause-board-range,
+  .ca-pause-board[data-view="discussion"] .ca-pause-board-action > svg {
+    display: none;
   }
 }
 

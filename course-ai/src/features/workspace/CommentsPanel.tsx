@@ -226,7 +226,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
       aria-label={t("commentsPanel.title")}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {isAndroid() && <details><summary className="py-3">弹幕与评论 AI 整理</summary>
+        {isAndroid() && <details><summary className="py-3">{t("onlineAi.panelTitle")}</summary>
           <OnlineAI key={videoId} videoId={videoId} /></details>}
         {isPending ? (
           <div className="space-y-4">

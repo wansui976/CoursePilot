@@ -419,9 +419,9 @@ describe("SlidesPanel page OCR", () => {
     mockIpc.slides.ocr.mockResolvedValue(outcome({ recognized: 2, total: 2 }));
     renderPanel();
 
-    // 都认过了：按钮变成「重认文字」，按住 Shift 点才整批重来（换了引擎时用）。
-    const button = await screen.findByRole("button", { name: /重认文字/ });
-    fireEvent.click(button, { shiftKey: true });
+    // 都认过了：「重认文字」收在「更多」里，按住 Shift 点才整批重来（换了引擎时用）。
+    fireEvent.click(await screen.findByRole("button", { name: "更多" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "重认文字" }), { shiftKey: true });
 
     await waitFor(() => expect(mockIpc.slides.ocr).toHaveBeenCalled());
     expect(mockIpc.slides.ocr.mock.calls[0][2]).toBe(true);
@@ -521,7 +521,8 @@ describe("SlidesPanel page OCR", () => {
       ]);
     renderPanel();
 
-    expect(await screen.findByRole("button", { name: /重认文字/ })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "更多" }));
+    expect(screen.getByRole("menuitem", { name: "重认文字" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /识别文字/ })).not.toBeInTheDocument();
   });
 
@@ -585,10 +586,52 @@ describe("SlidesPanel page OCR", () => {
     // 这里守的是那条机制：标题行和按钮组都允许换行。
     renderPanel();
 
+    // 主操作在空状态正中，工具条里剩下的几样折行，不把谁挤出面板。
     const main = await screen.findByRole("button", { name: /提取课件/ });
-    const group = main.parentElement as HTMLElement;
+    expect(main.closest(".ca-empty-state-action")).not.toBeNull();
+    const group = screen.getByRole("button", { name: "截图" }).parentElement as HTMLElement;
     expect(group.className).toContain("flex-wrap");
     expect((group.parentElement as HTMLElement).className).toContain("flex-wrap");
+  });
+});
+
+describe("SlidesPanel toolbar with slides", () => {
+  const page = {
+    id: 1,
+    video_id: "video-1",
+    image_path: "/p1.jpg",
+    composed_path: null,
+    start_ms: 0,
+    end_ms: 1000,
+    page_no: 0,
+    ocr_text: null,
+    deck_page: null,
+  };
+
+  it("keeps one-off actions in the menu and shows them while they run", async () => {
+    mockIpc.slides.list.mockReset().mockResolvedValue([page]);
+    mockIpc.slides.extract.mockReset().mockReturnValue(new Promise(() => {}));
+    renderPanel();
+
+    expect(await screen.findByText("1 页")).toBeInTheDocument();
+    // 还有页没认过：「识别文字」留在外面，「重认文字」不出现。
+    expect(screen.getByRole("button", { name: "识别文字" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /重新提取|导入 PPT|截图OCR/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "截图OCR",
+      "导入 PPT",
+      "重新提取",
+    ]);
+
+    // 选了「重新提取」：菜单收起，进度和「停止」露到工具条上，菜单里那一项不能再点。
+    fireEvent.click(screen.getByRole("menuitem", { name: "重新提取" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /提取中/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
+    expect(screen.getByRole("menuitem", { name: "重新提取" })).toBeDisabled();
   });
 });
 

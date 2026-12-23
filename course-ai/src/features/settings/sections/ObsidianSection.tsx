@@ -19,6 +19,7 @@ import type {
 } from "@/lib/types";
 import { DEFAULT_NOTE_PATH_TEMPLATE, previewNotePath } from "@/lib/obsidianPath";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
+import { humanizeError } from "@/lib/errors";
 
 const DEFAULT_URL = "https://127.0.0.1:27124/mcp/";
 
@@ -74,7 +75,7 @@ export function ObsidianSection() {
         setLoadError("");
       })
       .catch((cause) => {
-        if (!cancelled) setLoadError(String(cause));
+        if (!cancelled) setLoadError(humanizeError(cause));
       });
     return () => {
       cancelled = true;
@@ -121,7 +122,7 @@ export function ObsidianSection() {
       void refreshStatus();
       if (testAfter) await test();
     } catch (cause) {
-      setError(String(cause));
+      setError(humanizeError(cause));
     } finally {
       setSaving(false);
     }
@@ -134,7 +135,7 @@ export function ObsidianSection() {
     try {
       setTestResult(await ipc.obsidian.test());
     } catch (cause) {
-      setError(String(cause));
+      setError(humanizeError(cause));
     } finally {
       setTesting(false);
     }

@@ -4,28 +4,43 @@
 //! - 按知识点抽：先把题按出处时间归到知识点上，同一知识点的题打乱后轮流各取一道，
 //!   让一套卷子尽量多覆盖几个知识点；还有错题没赢回来、记得不牢的知识点先轮到，
 //!   从没复习过的其次。归不到知识点的题按讲各算一组。题干一样的只留一道。
+//! - 这场考试对照过考纲的，先按考纲要求的程度排（掌握 / 会用、理解、了解，考纲没提到的最后），
+//!   同一程度里才比薄弱；也可以只抽考纲里的。
+//! - 可以照没赢回来的错题出几道新题（[`make_fresh`]）：和错题变式同一套出题、验算，
+//!   最多占五分之一、至多四道；换了新题的，原题就不进这套卷子。答得怎么样按变式记
+//!   （`answer_variant`），退出没做的留着，下次考、复习到那张错题时接着用。
 //! - 卷面按题型分大题（单选、多选、判断、填空），每道题按题型给建议用时，加起来就是限时。
 //! - 交卷时前端已经判好每道题（填空要问计算引擎，和练习同一套判法），后端只管记：
 //!   每道答了的题走练习同一条路（`record_quiz_answer`：记学习事件，答错、对一部分的进错题本），
 //!   没答的不算知识上的证据，不进错题本；成绩存 `mock_exams`，只存本机。
 
 use crate::commands::courses::AppState;
+use crate::commands::exam_syllabi::concept_ranks;
+use crate::commands::mistake_variants::{answer_variant, can_take_variant, request_variant};
 use crate::commands::quiz_answers::record_quiz_answer;
-use crate::commands::srs::{concept_for_card, course_occurrences_by_video, occ_for};
-use crate::commands::study_marks::concept_mastery;
+use crate::commands::srs::{concept_for_card, course_occurrences_by_video, occ_for, quiz_card_id};
+use crate::commands::study_marks::{concept_mastery, mistake_cards};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::llm::profiles::AiTask;
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 use tauri::State;
 
 /// 一套卷子能选的题数。
 pub const PAPER_SIZES: [usize; 3] = [10, 20, 30];
 /// 能当场判分、进得了卷子的题型，也是卷面上大题的先后。
 const OBJECTIVE_KINDS: [&str; 4] = ["single", "multi", "judge", "fill"];
-/// 前置知识点「记得不牢」的界线，和知识点页的提醒一致。
-const WEAK_RETENTION: f64 = 0.7;
+/// 考纲没提到的知识点、归不到知识点的题：排在考纲里的后面。
+const OUTSIDE_SYLLABUS: u8 = 3;
+/// 照错题新出的题最多几道、最多占卷子的几分之一。
+const FRESH_MAX: usize = 4;
+const FRESH_SHARE: usize = 5;
+/// 新题一起出，最多等这么久：没出好的就不要了，用题库里的题补上。
+const FRESH_WAIT: Duration = Duration::from_secs(90);
 const OUTCOMES: [&str; 4] = ["correct", "partial", "wrong", "blank"];
 /// 历次成绩最多列几次。
 const HISTORY_LIMIT: i64 = 20;
@@ -41,6 +56,20 @@ pub struct PaperQuestion {
     pub question: Value,
     /// 这道题的建议用时。
     pub time_ms: i64,
+    /// 照错题新出的那几道才有。
+    pub variant: Option<PaperVariant>,
+}
+
+/// 卷子上照错题新出的题：是哪道变式、比原题换了什么。
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct PaperVariant {
+    pub id: String,
+    #[cfg_attr(
+        test,
+        ts(type = "\"number\" | \"context\" | \"reverse\" | \"wording\"")
+    )]
+    pub changed: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -51,6 +80,8 @@ pub struct MockExamPaper {
     pub available: usize,
     pub questions: Vec<PaperQuestion>,
     pub time_limit_ms: i64,
+    /// 要了新题、一道都没出成时的原因。
+    pub fresh_error: Option<String>,
 }
 
 /// 交卷时每道题的结果。outcome 为 correct / partial / wrong / blank（没答）。
@@ -66,6 +97,9 @@ pub struct MockAnswer {
     /// 答的是什么（没答是空）。
     #[serde(default)]
     pub answer: Option<String>,
+    /// 照错题新出的题是哪道变式。
+    #[serde(default)]
+    pub variant_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -103,12 +137,12 @@ fn suggested_time_ms(kind: &str) -> i64 {
     }
 }
 
-fn normalized_stem(stem: &str) -> String {
+pub(crate) fn normalized_stem(stem: &str) -> String {
     stem.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// 能进卷子的题：题型认得、有题干、答案形状对得上（选择题要有选项，填空答案是字符串）。
-fn objective_kind(question: &Value) -> Option<&'static str> {
+pub(crate) fn objective_kind(question: &Value) -> Option<&'static str> {
     let kind = question
         .get("type")
         .and_then(Value::as_str)
@@ -134,7 +168,7 @@ fn objective_kind(question: &Value) -> Option<&'static str> {
 }
 
 /// 可复现的小随机数（splitmix64）：测试里给定种子，卷子就是固定的那一套。
-struct Shuffle(u64);
+pub(crate) struct Shuffle(pub(crate) u64);
 
 impl Shuffle {
     fn next(&mut self) -> u64 {
@@ -145,7 +179,7 @@ impl Shuffle {
         z ^ (z >> 31)
     }
 
-    fn shuffle<T>(&mut self, items: &mut [T]) {
+    pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
         for i in (1..items.len()).rev() {
             let j = (self.next() % (i as u64 + 1)) as usize;
             items.swap(i, j);
@@ -195,35 +229,188 @@ async fn course_objective_questions(db: &Db, course_id: &str) -> AppResult<Vec<P
                 concept_id,
                 question,
                 time_ms: suggested_time_ms(kind),
+                variant: None,
             });
         }
     }
     Ok(out)
 }
 
-/// 抽一套：按知识点分组、组内打乱，薄弱的组先轮到，轮流各取一道直到够数；再按题型排成大题。
+/// 按哪场考试的考纲抽。
+#[derive(Debug, Clone, Deserialize)]
+pub struct SyllabusScope {
+    pub exam_plan_id: String,
+    /// 只抽考纲里的知识点。
+    pub only: bool,
+}
+
+/// 抽题时知识点的先后：考纲要求的程度在前，同一程度里薄弱的在前。
+struct Order {
+    ranks: HashMap<String, u8>,
+    /// 0：有错题没赢回来或记得不牢；1：从没复习过（或没有依据）；2：复习过、记得住。
+    priority: HashMap<String, u8>,
+}
+
+impl Order {
+    /// 按知识点分组、组内打乱，排在前面的组先轮到，轮流各取一道直到够数。
+    fn pick(&self, pool: Vec<PaperQuestion>, size: usize, rng: &mut Shuffle) -> Vec<PaperQuestion> {
+        let mut groups: Vec<(String, Vec<PaperQuestion>)> = Vec::new();
+        for question in pool {
+            let key = question
+                .concept_id
+                .clone()
+                .unwrap_or_else(|| format!("video:{}", question.video_id));
+            match groups.iter_mut().find(|(one, _)| *one == key) {
+                Some((_, items)) => items.push(question),
+                None => groups.push((key, vec![question])),
+            }
+        }
+        for (_, items) in groups.iter_mut() {
+            rng.shuffle(items);
+        }
+        rng.shuffle(&mut groups);
+        // 稳定排序：同一档里保留上面打乱后的先后。
+        groups.sort_by_key(|(key, _)| {
+            (
+                self.ranks.get(key).copied().unwrap_or(OUTSIDE_SYLLABUS),
+                self.priority.get(key).copied().unwrap_or(1),
+            )
+        });
+        let mut picked = Vec::new();
+        let mut round = 0;
+        while picked.len() < size {
+            let mut took = false;
+            for (_, items) in &groups {
+                if picked.len() >= size {
+                    break;
+                }
+                if let Some(question) = items.get(round) {
+                    picked.push(question.clone());
+                    took = true;
+                }
+            }
+            if !took {
+                break;
+            }
+            round += 1;
+        }
+        picked
+    }
+}
+
+fn card_of(question: &PaperQuestion) -> String {
+    let stem = question.question["stem"].as_str().unwrap_or_default();
+    quiz_card_id(&question.video_id, stem)
+}
+
+/// 这些题里能照着出新题的：在错题本里，而且有出好没做的、或今天还没出够。
+async fn fresh_sources(
+    db: &Db,
+    course_id: &str,
+    pool: &[PaperQuestion],
+    now: i64,
+) -> AppResult<Vec<PaperQuestion>> {
+    let open: HashSet<String> = mistake_cards(db, Some(course_id))
+        .await?
+        .into_iter()
+        .filter(|card| card.can_variant)
+        .map(|card| card.card_id)
+        .collect();
+    let mut out = Vec::new();
+    for question in pool {
+        let card = card_of(question);
+        if open.contains(&card) && can_take_variant(db, &card, now).await? {
+            out.push(question.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// 照这几道错题各出一道新题，一起出；到时间还没出好的不等。返回（出好的，换掉的原题的卡，
+/// 一道都没出成时的原因）。
+async fn make_fresh(
+    db: &Db,
+    sources: Vec<PaperQuestion>,
+    now: i64,
+) -> (Vec<PaperQuestion>, HashSet<String>, Option<String>) {
+    let mut making: FuturesUnordered<_> = sources
+        .into_iter()
+        .map(|source| async move {
+            let card = card_of(&source);
+            let made = request_variant(db, &card, now).await;
+            (source, card, made)
+        })
+        .collect();
+    let deadline = tokio::time::Instant::now() + FRESH_WAIT;
+    let (mut made, mut replaced, mut error) = (Vec::new(), HashSet::new(), None);
+    loop {
+        let next = match tokio::time::timeout_at(deadline, making.next()).await {
+            Ok(Some(next)) => next,
+            Ok(None) => break,
+            Err(_) => {
+                error.get_or_insert_with(|| "等了一分半还没出好。".to_string());
+                break;
+            }
+        };
+        let (source, card, variant) = match next {
+            (source, card, Ok(Some(variant))) => (source, card, variant),
+            (_, _, Ok(None)) => continue,
+            (_, _, Err(cause)) => {
+                tracing::warn!(%cause, "模拟考的新题没出成一道");
+                error.get_or_insert_with(|| cause.to_string());
+                continue;
+            }
+        };
+        let Some(kind) = objective_kind(&variant.question) else {
+            continue;
+        };
+        replaced.insert(card);
+        made.push(PaperQuestion {
+            question: variant.question,
+            time_ms: suggested_time_ms(kind),
+            variant: Some(PaperVariant {
+                id: variant.id,
+                changed: variant.changed,
+            }),
+            ..source
+        });
+    }
+    let error = error.filter(|_| made.is_empty());
+    (made, replaced, error)
+}
+
+/// 抽一套：先照错题出几道新题（要了才出），其余从题库里按 [`Order::pick`] 抽，再按题型排成大题。
 pub async fn draw_paper(
     db: &Db,
     course_id: &str,
     size: usize,
+    syllabus: Option<&SyllabusScope>,
+    fresh: bool,
     seed: u64,
     now: i64,
 ) -> AppResult<MockExamPaper> {
     if !PAPER_SIZES.contains(&size) {
         return Err(AppError::Other(format!("unsupported paper size: {size}")));
     }
-    let pool = course_objective_questions(db, course_id).await?;
+    let mut pool = course_objective_questions(db, course_id).await?;
+    let ranks = match syllabus {
+        Some(scope) => concept_ranks(db, &scope.exam_plan_id, course_id).await?,
+        None => HashMap::new(),
+    };
+    if syllabus.is_some_and(|scope| scope.only) {
+        pool.retain(|question| {
+            question
+                .concept_id
+                .as_ref()
+                .is_some_and(|id| ranks.contains_key(id))
+        });
+    }
     let available = pool.len();
-    // 0：有错题没赢回来或记得不牢；1：从没复习过（或没有依据）；2：复习过、记得住。
     let priority: HashMap<String, u8> = concept_mastery(db, course_id, now)
         .await?
         .into_iter()
         .map(|item| {
-            let weak = item.open_mistakes > 0
-                || item
-                    .retention
-                    .is_some_and(|retention| retention < WEAK_RETENTION);
-            let level = if weak {
+            let level = if item.is_weak() {
                 0
             } else if item.reviewed == 0 {
                 1
@@ -233,43 +420,26 @@ pub async fn draw_paper(
             (item.concept_id, level)
         })
         .collect();
-
-    let mut groups: Vec<(String, Vec<PaperQuestion>)> = Vec::new();
-    for question in pool {
-        let key = question
-            .concept_id
-            .clone()
-            .unwrap_or_else(|| format!("video:{}", question.video_id));
-        match groups.iter_mut().find(|(one, _)| *one == key) {
-            Some((_, items)) => items.push(question),
-            None => groups.push((key, vec![question])),
-        }
-    }
+    let order = Order { ranks, priority };
     let mut rng = Shuffle(seed);
-    for (_, items) in groups.iter_mut() {
-        rng.shuffle(items);
-    }
-    rng.shuffle(&mut groups);
-    // 稳定排序：同一档里保留上面打乱后的先后。
-    groups.sort_by_key(|(key, _)| priority.get(key).copied().unwrap_or(1));
 
-    let mut picked = Vec::new();
-    let mut round = 0;
-    while picked.len() < size {
-        let mut took = false;
-        for (_, items) in &groups {
-            if picked.len() >= size {
-                break;
-            }
-            if let Some(question) = items.get(round) {
-                picked.push(question.clone());
-                took = true;
-            }
+    let (mut picked, mut fresh_error) = (Vec::new(), None);
+    if fresh {
+        let sources = fresh_sources(db, course_id, &pool, now).await?;
+        let sources = order.pick(sources, FRESH_MAX.min(size / FRESH_SHARE), &mut rng);
+        if !sources.is_empty() {
+            // 没配模型是一道都出不了：直接说，不等到开考才发现没有。
+            crate::commands::ai::require_provider(db, AiTask::Quiz).await?;
+            let (made, replaced, error) = make_fresh(db, sources, now).await;
+            pool.retain(|question| !replaced.contains(&card_of(question)));
+            (picked, fresh_error) = (made, error);
         }
-        if !took {
-            break;
-        }
-        round += 1;
+    }
+    let fresh_made = !picked.is_empty();
+    picked.extend(order.pick(pool, size - picked.len(), &mut rng));
+    if fresh_made {
+        // 新题混在题库的题里，不扎堆排在每道大题最前面。
+        rng.shuffle(&mut picked);
     }
     picked.sort_by_key(|question| {
         let kind = objective_kind(&question.question).unwrap_or("single");
@@ -284,7 +454,14 @@ pub async fn draw_paper(
         available,
         questions: picked,
         time_limit_ms,
+        fresh_error,
     })
+}
+
+/// 这门课现在能照几道错题出新题：一道都没有时，选题数那页不给这个开关。
+pub async fn fresh_count(db: &Db, course_id: &str, now: i64) -> AppResult<usize> {
+    let pool = course_objective_questions(db, course_id).await?;
+    Ok(fresh_sources(db, course_id, &pool, now).await?.len())
 }
 
 fn score_of(total: i64, correct: i64, partial: i64) -> i64 {
@@ -325,6 +502,16 @@ pub async fn submit_paper(
 
     let mut filed = 0;
     for answer in answers.iter().filter(|answer| answer.outcome != "blank") {
+        if let Some(variant_id) = &answer.variant_id {
+            let given = answer.answer.as_deref();
+            match answer_variant(db, variant_id, &answer.outcome, None, given, now).await {
+                Ok(answered) => filed += i64::from(!answered.won),
+                // 考试中途那一讲被删了：这道的记录没处放，成绩照样算。
+                Err(AppError::NotFound(_)) => {}
+                Err(error) => return Err(error),
+            }
+            continue;
+        }
         let recorded = record_quiz_answer(
             db,
             &answer.video_id,
@@ -464,9 +651,28 @@ pub async fn cmd_draw_mock_exam(
     state: State<'_, AppState>,
     course_id: String,
     size: usize,
+    syllabus: Option<SyllabusScope>,
+    fresh: Option<bool>,
 ) -> AppResult<MockExamPaper> {
     let now = chrono::Utc::now().timestamp_millis();
-    draw_paper(&state.db, &course_id, size, now as u64, now).await
+    draw_paper(
+        &state.db,
+        &course_id,
+        size,
+        syllabus.as_ref(),
+        fresh.unwrap_or(false),
+        now as u64,
+        now,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn cmd_mock_exam_fresh_count(
+    state: State<'_, AppState>,
+    course_id: String,
+) -> AppResult<usize> {
+    fresh_count(&state.db, &course_id, chrono::Utc::now().timestamp_millis()).await
 }
 
 #[tauri::command]
@@ -612,7 +818,9 @@ mod tests {
         // 第二讲那道和第一讲题干只差空白，只留先出现的那道。
         assert!(!v2.is_empty());
 
-        let paper = draw_paper(&db, &course_id, 10, 7, 0).await.unwrap();
+        let paper = draw_paper(&db, &course_id, 10, None, false, 7, 0)
+            .await
+            .unwrap();
         // 4 道甲、2 道乙、重复的那道（只算一次）：简答和坏题不进。
         assert_eq!(paper.available, 7);
         assert_eq!(paper.questions.len(), 7);
@@ -632,7 +840,9 @@ mod tests {
         assert_eq!(judge.concept_name.as_deref(), Some("乙"));
 
         // 题不够一套时全收；卷子只有 10 / 20 / 30 道三种。
-        assert!(draw_paper(&db, &course_id, 7, 1, 0).await.is_err());
+        assert!(draw_paper(&db, &course_id, 7, None, false, 1, 0)
+            .await
+            .is_err());
     }
 
     #[tokio::test]
@@ -660,7 +870,9 @@ mod tests {
             )
             .await;
         }
-        let paper = draw_paper(&db, &course_id, 10, 3, 0).await.unwrap();
+        let paper = draw_paper(&db, &course_id, 10, None, false, 3, 0)
+            .await
+            .unwrap();
         let concepts: HashSet<_> = paper
             .questions
             .iter()
@@ -669,7 +881,9 @@ mod tests {
         // ……十道题来自十个不同的知识点，甲不会因为题多就占满卷子。
         assert_eq!(concepts.len(), 10);
         // 同一个种子抽出同一套。
-        let again = draw_paper(&db, &course_id, 10, 3, 0).await.unwrap();
+        let again = draw_paper(&db, &course_id, 10, None, false, 3, 0)
+            .await
+            .unwrap();
         let stems = |p: &MockExamPaper| {
             p.questions
                 .iter()
@@ -704,7 +918,9 @@ mod tests {
             .await
             .unwrap();
         for seed in 0..8 {
-            let paper = draw_paper(&db, &course_id, 10, seed, now).await.unwrap();
+            let paper = draw_paper(&db, &course_id, 10, None, false, seed, now)
+                .await
+                .unwrap();
             assert!(
                 paper
                     .questions
@@ -713,6 +929,80 @@ mod tests {
                 "seed {seed} left out the weak concept"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_syllabus_decides_who_goes_first_and_can_be_the_whole_pool() {
+        use crate::commands::{exam_plans::save_plan, exam_syllabi};
+        use crate::pipeline::syllabus::parse_syllabus;
+        let db = fresh_db().await;
+        let course_id = course(&db).await;
+        // 十二个知识点各一道题：最后一个考纲要求掌握，倒数第二个考纲只要了解，其余考纲没提。
+        let questions: Vec<Value> = (0..12)
+            .map(|k| single(&format!("题{k}"), k * 60_000 + 1_000))
+            .collect();
+        let vid = add_video(&db, &course_id, "一讲", 0, &json!(questions).to_string()).await;
+        for k in 0..12 {
+            let (id, name) = (format!("k{k}"), format!("知识点{k}"));
+            add_concept(&db, &course_id, &id, &name, &vid, k * 60_000).await;
+        }
+        let exam = save_plan(&db, None, &course_id, "期末", "2027-01-10")
+            .await
+            .unwrap()
+            .id;
+        let items = parse_syllabus("掌握知识点十一\n了解知识点十").items;
+        exam_syllabi::save_syllabus(&db, &exam, "", items.clone())
+            .await
+            .unwrap();
+        let scope = |only| SyllabusScope {
+            exam_plan_id: exam.clone(),
+            only,
+        };
+        let now = chrono::Utc::now().timestamp_millis();
+        let drawn = |paper: MockExamPaper| -> Vec<String> {
+            paper
+                .questions
+                .into_iter()
+                .filter_map(|q| q.concept_id)
+                .collect()
+        };
+
+        // 还没对照：只抽考纲里的就一道都没有，不偷偷拿别的凑。
+        let none = draw_paper(&db, &course_id, 10, Some(&scope(true)), false, 1, now)
+            .await
+            .unwrap();
+        assert_eq!((none.available, none.questions.len()), (0, 0));
+
+        for (item, id) in items.iter().zip(["k11", "k10"]) {
+            exam_syllabi::set_match(&db, &exam, &item.id, Some(vec![id.into()]), false)
+                .await
+                .unwrap();
+        }
+        // 别的知识点答错过也排在考纲要求的后面。
+        for k in 0..9 {
+            record_quiz_answer(&db, &vid, &format!("题{k}"), "wrong", None, None, now)
+                .await
+                .unwrap();
+        }
+        for seed in 0..8 {
+            let paper = draw_paper(&db, &course_id, 10, Some(&scope(false)), false, seed, now)
+                .await
+                .unwrap();
+            assert_eq!(paper.available, 12);
+            let ids = drawn(paper);
+            assert!(
+                ids.contains(&"k11".into()) && ids.contains(&"k10".into()),
+                "seed {seed}"
+            );
+        }
+        let only = draw_paper(&db, &course_id, 10, Some(&scope(true)), false, 1, now)
+            .await
+            .unwrap();
+        assert_eq!(only.available, 2);
+        assert_eq!(
+            drawn(only).into_iter().collect::<HashSet<String>>(),
+            HashSet::from(["k10", "k11"].map(String::from))
+        );
     }
 
     #[tokio::test]
@@ -734,6 +1024,7 @@ mod tests {
             elapsed_ms: 30_000,
             concept_id: None,
             answer: None,
+            variant_id: None,
         };
         let now = chrono::Utc::now().timestamp_millis();
         let first = submit_paper(

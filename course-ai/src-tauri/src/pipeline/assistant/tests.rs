@@ -1948,6 +1948,7 @@ fn the_tool_list_matches_what_dispatch_actually_handles() {
             "create_note",
             "get_video_material",
             "list_mistakes",
+            "get_syllabus_coverage",
             "list_clips",
             "list_online_notes",
             "create_card",
@@ -1991,6 +1992,7 @@ fn every_model_visible_tool_has_exactly_one_effect_policy() {
         "get_video_comments",
         "get_video_material",
         "list_mistakes",
+        "get_syllabus_coverage",
         "list_clips",
         "more_tools",
     ] {
@@ -2370,6 +2372,100 @@ async fn mistakes_and_clips_say_plainly_when_there_is_nothing_yet() {
         "{}",
         clips.content
     );
+}
+
+#[tokio::test]
+async fn syllabus_coverage_lists_what_is_still_missing_first() {
+    use crate::commands::{exam_plans::save_plan, exam_syllabi};
+    use crate::pipeline::syllabus::parse_syllabus;
+    let (db, course_id, video_id, _dir) = seed().await;
+    let tools = AssistantTools::new(
+        &db,
+        AssistantContext {
+            course_id: Some(course_id.clone()),
+            ..Default::default()
+        },
+    );
+    let empty = tools.run(&call("get_syllabus_coverage", "{}")).await;
+    assert!(
+        empty.content.contains("还没有导入考纲"),
+        "{}",
+        empty.content
+    );
+
+    let exam = save_plan(&db, None, &course_id, "期末考试", "2027-01-10")
+        .await
+        .unwrap()
+        .id;
+    for (id, name) in [("k1", "行列式"), ("k2", "矩阵的秩")] {
+        sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES (?,?,?,0)")
+            .bind(id)
+            .bind(&course_id)
+            .bind(name)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,0,135000,140000,'顺便提一下二次型')")
+        .bind(&video_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    // 「行列式」讲清过。
+    sqlx::query(
+        r#"INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,created_at)
+           VALUES ('f1','concept:k1','讲了一遍','{"covered":[{"point":"一","quote":"一"}],"missed":[],"wrong":[],"comment":""}',5)"#,
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let items = parse_syllabus(
+        "一、矩阵\n1. 掌握行列式\n2. 理解矩阵的秩\n3. 了解二次型\n4. 会用施密特正交化",
+    )
+    .items;
+    assert_eq!(items.len(), 4);
+    exam_syllabi::save_syllabus(&db, &exam, "", items.clone())
+        .await
+        .unwrap();
+    for (item, picked) in items.iter().zip([vec!["k1"], vec!["k2"], vec![], vec![]]) {
+        let picked = picked.into_iter().map(String::from).collect();
+        exam_syllabi::set_match(&db, &exam, &item.id, Some(picked), false)
+            .await
+            .unwrap();
+    }
+
+    let all = tools.run(&call("get_syllabus_coverage", "{}")).await;
+    let text = &all.content;
+    assert_eq!(all.status, ToolExecutionStatus::Completed);
+    assert!(
+        text.contains("《线性代数》「期末考试」（2027-01-10）的考纲共 4 条"),
+        "{text}"
+    );
+    assert!(text.contains("掌握了 1 条"), "{text}");
+    // 课里没讲的在最前，掌握了的不逐条列。
+    let gap = text.find("施密特正交化").unwrap();
+    let untouched = text.find("理解矩阵的秩").unwrap();
+    assert!(gap < untouched, "{text}");
+    assert!(text.contains("；知识点：矩阵的秩"), "{text}");
+    assert!(
+        text.contains(&format!("[02:15] video_id={video_id}")),
+        "{text}"
+    );
+    assert!(!text.contains("掌握行列式"), "{text}");
+
+    let mastered = tools
+        .run(&call("get_syllabus_coverage", r#"{"status":"mastered"}"#))
+        .await;
+    assert!(
+        mastered.content.contains("掌握行列式"),
+        "{}",
+        mastered.content
+    );
+    assert!(!mastered.content.contains("施密特"), "{}", mastered.content);
+    let bad = tools
+        .run(&call("get_syllabus_coverage", r#"{"status":"差不多"}"#))
+        .await;
+    assert_eq!(bad.status, ToolExecutionStatus::Failed);
 }
 
 struct FakeObsidian {

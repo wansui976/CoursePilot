@@ -84,6 +84,7 @@ import { FrameCropDialog } from "./notes/FrameCropDialog";
 import { stampContext } from "./notes/stampContext";
 import { cropImage, type CropRect } from "@/lib/cropImage";
 import { renderStampTemplate } from "@/lib/stampTemplate";
+import { displayTitle } from "@/lib/videoTitle";
 import { useNoteTemplates } from "@/stores/noteTemplates";
 import { NotesToolbar } from "./notes/NotesToolbar";
 import { TimestampToggle } from "./TimestampToggle";
@@ -120,7 +121,7 @@ function NoteWordCount({ editor }: { editor: Editor | null }) {
   if (count === 0) return null;
   return (
     <span
-      className="ca-notes-wordcount flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]"
+      className="ca-notes-wordcount flex-none text-xs tabular-nums text-[var(--text-faint)]"
       title={t("notes.readingTime", { count: readingMinutes(count) })}
     >
       {t("notes.wordCount", { count, formatted: count.toLocaleString() })}
@@ -155,9 +156,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     linkVideos.find((video) => video.id === videoId)?.course_id ??
     (selectedVideo?.id === videoId ? selectedVideo.course_id : null);
   const conceptsQuery = useQuery({
-    queryKey: qk.courseConcepts(courseId ?? ""),
-    queryFn: () => ipc.concepts.list(courseId!),
-    enabled: Boolean(courseId),
+    ...queries.courseConcepts(courseId),
     staleTime: 60_000,
   });
   const linkTargetsRef = useRef({ videos: linkVideos, concepts: conceptsQuery.data ?? [] });
@@ -696,10 +695,11 @@ export function NotesPanel({ videoId }: { videoId: string }) {
   const openNoteLinkRef = useRef<(kind: string, id: string, label: string) => void>(() => {});
   openNoteLinkRef.current = (kind, id, label) => {
     const name = label.trim().toLowerCase();
+    const lecture = displayTitle(label.trim()).toLowerCase();
     const { videos, concepts } = linkTargetsRef.current;
     const video =
       kind !== "concept"
-        ? videos.find((one) => (id ? one.id === id : one.title.trim().toLowerCase() === name))
+        ? videos.find((one) => (id ? one.id === id : displayTitle(one.title.trim()).toLowerCase() === lecture))
         : undefined;
     if (video) {
       if (video.id !== videoId) shell?.openVideo(video.id);

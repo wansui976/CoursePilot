@@ -24,6 +24,18 @@ describe("noteDocForDocx", () => {
     expect(JSON.stringify(doc)).toBe(before);
   });
 
+  it("writes lecture links the way the editor shows them, without the file suffix", () => {
+    const link = (kind: string, label: string) => ({ type: "noteLink", attrs: { kind, id: "x", label } });
+    const out = noteDocForDocx({
+      type: "doc",
+      content: [{ type: "paragraph", content: [link("video", "05 过拟合.mp4"), link("concept", "剪辑.mp4")] }],
+    });
+    expect(out.content![0].content!.map((node) => node.attrs)).toEqual([
+      { kind: "video", id: "x", label: "05 过拟合" },
+      { kind: "concept", id: "x", label: "剪辑.mp4" },
+    ]);
+  });
+
   it("writes a diagram as an outline and keeps other code blocks", () => {
     const code = (language: string, text: string) => ({
       type: "codeBlock",

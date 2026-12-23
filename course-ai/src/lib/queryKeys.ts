@@ -16,6 +16,7 @@ export const qk = {
   examPlans: () => ["exam-plans"] as const,
   syllabus: {
     briefs: () => ["syllabus-briefs"] as const,
+    all: () => ["syllabus"] as const,
     one: (examPlanId: string) => ["syllabus", examPlanId] as const,
     preview: (text: string) => ["syllabus-preview", text] as const,
   },
@@ -122,10 +123,13 @@ export const qk = {
     /** 错题变式：带会话序号和第几张，同一张卡再出现时重新问。 */
     variant: (cardId: string, sessionId: number, index: number) =>
       ["srs-mistake-variant", cardId, sessionId, index] as const,
+    /** 错题本里要的变式：每次打开对话框现要一道。 */
+    variantAsked: (cardId: string, session: number) => ["srs-mistake-variant-asked", cardId, session] as const,
     quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
     quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
     reviewForecast: (today: string) => ["review-forecast", today] as const,
     mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
+    mockExamFresh: (courseId: string) => ["srs-mock-exam-fresh", courseId] as const,
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,
@@ -146,6 +150,7 @@ export const qk = {
   // —— 费曼复述 ——
   feynman: {
     attempts: (topicKey: string) => ["feynman-attempts", topicKey] as const,
+    examReady: (topicKey: string) => ["feynman-exam-ready", topicKey] as const,
     mastered: {
       all: () => ["feynman-mastered"] as const,
       course: (courseId: string, conceptKeys: readonly string[]) =>

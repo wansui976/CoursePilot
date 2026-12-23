@@ -337,6 +337,29 @@
   }
 }
 
+/* 触屏上每个钮 44px 宽，七个加上空隙比手机的笔记面板还宽，保存状态会被挤成单独一行。
+   窄时不留空隙、平分剩下的宽度（不窄于 34px，高度照旧 44），保存状态和操作排在同一行。 */
+@media (pointer: coarse) {
+  @container notes (max-width: 520px) {
+    .ca-notes-bar > .ca-panel-actions-inline {
+      flex: 1 1 0;
+      justify-content: flex-end;
+      gap: 0;
+      min-width: min-content;
+    }
+
+    .ca-notes-bar > .ca-panel-actions-inline > * {
+      flex: 0 1 44px;
+      min-width: 34px;
+    }
+
+    .ca-notes-bar > .ca-panel-actions-inline > * > .ca-touch-44 {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}
+
 /* 再窄（折叠屏外屏这类）连字数也放不下：藏起来，保证操作还在一行。 */
 @container notes (max-width: 400px) {
   .ca-notes-bar > .ca-notes-wordcount {

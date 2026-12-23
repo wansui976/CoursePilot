@@ -55,15 +55,17 @@ pub async fn cmd_transcribe_clip(
 }
 
 /// 「读原文、对照学生的话下判断」与摘要是同一类活，用同一个模型路由；讲给同学听也用它。
-async fn provider(state: &AppState) -> AppResult<(crate::llm::Provider, String)> {
+pub(crate) async fn provider(state: &AppState) -> AppResult<(crate::llm::Provider, String)> {
     crate::commands::ai::provider_for_db(&state.db, AiTask::Analysis)
         .await?
         .ok_or_else(|| AppError::Config("尚未配置可用的大模型（设置 → 大模型）".into()))
 }
 
-fn usage_scope(topic: &FeynmanTopic) -> UsageScope {
+pub(crate) fn usage_scope(topic: &FeynmanTopic) -> UsageScope {
     match topic {
-        FeynmanTopic::Range { video_id, .. } => UsageScope::video(video_id),
+        FeynmanTopic::Range { video_id, .. } | FeynmanTopic::Passage { video_id, .. } => {
+            UsageScope::video(video_id)
+        }
         FeynmanTopic::Concept { .. } => UsageScope::default(),
     }
 }

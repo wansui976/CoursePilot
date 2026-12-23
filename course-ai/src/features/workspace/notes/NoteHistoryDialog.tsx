@@ -75,7 +75,7 @@ export function NoteHistoryDialog({
         onOpenChange(next);
       }}
       size="xl"
-      icon={<History className="h-4 w-4 text-[var(--accent-text)]" />}
+      icon={<History className="h-4 w-4" />}
       title={t("noteHistory.title")}
       description={t("noteHistory.description")}
       className="flex max-h-[min(640px,calc(100dvh-32px))] flex-col"

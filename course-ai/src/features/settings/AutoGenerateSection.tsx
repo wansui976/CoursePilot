@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { Group, StackRow } from "@/features/settings/primitives";
+import { humanizeError } from "@/lib/errors";
 
 const KEY = "auto_ai_tasks";
 const STAGES = ["chapters", "summary", "notes", "quiz", "mindmap"] as const;
@@ -57,7 +58,7 @@ export function AutoGenerateSection() {
       setError("");
     } catch (err) {
       setFlags(previous);
-      setError(String(err));
+      setError(humanizeError(err));
     }
   }
 

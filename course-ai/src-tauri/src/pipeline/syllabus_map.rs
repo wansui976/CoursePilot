@@ -404,12 +404,7 @@ pub async fn map_items(
         return Err(error);
     }
 
-    let videos: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL ORDER BY order_index",
-    )
-    .bind(course_id)
-    .fetch_all(&db.pool)
-    .await?;
+    let videos = course_videos(db, course_id).await?;
     let texts: HashMap<&str, &str> = items
         .iter()
         .map(|item| (item.id.as_str(), item.text.as_str()))
@@ -422,6 +417,20 @@ pub async fn map_items(
         }
     }
     Ok(done)
+}
+
+async fn course_videos(db: &Db, course_id: &str) -> AppResult<Vec<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL ORDER BY order_index",
+    )
+    .bind(course_id)
+    .fetch_all(&db.pool)
+    .await?)
+}
+
+/// 单独找一条讲在哪（用户说「哪个知识点都不对」的时候）。只在本机找，不请模型。
+pub async fn find_item(db: &Db, course_id: &str, text: &str) -> AppResult<Vec<Hit>> {
+    find_in_course(db, &course_videos(db, course_id).await?, text).await
 }
 
 /// 到讲稿和课件里找这一条讲在哪，最多三处；找不到就是空的。

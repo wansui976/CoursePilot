@@ -420,6 +420,8 @@ export function installMockIpc({ theme, safeArea }) {
     ["模型与泛化", "理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择", "understand", []],
     ["模型与泛化", "了解早停法", "know", [], "mentioned"],
   ].map(([section, text, level, concepts, extra], index) => ({ id: `s${index + 1}`, section, text, level, concepts, extra }));
+  // 自己改过的对应（条目 id → { concepts, partial }），只在这次打开的页面里记着。
+  const syllabusByHand = new Map();
   const syllabusStage = () => localStorage.getItem("__shot-syllabus") ?? "mapped";
   const syllabusView = () => {
     const mapped = syllabusStage() === "mapped";
@@ -428,8 +430,12 @@ export function installMockIpc({ theme, safeArea }) {
       exam_plan_id: "e1",
       course_id: "c1",
       source_text: syllabusItems.map((item) => item.text).join("\n"),
-      items: syllabusItems.map(({ id, section, text, level, concepts, extra }) => ({
+      items: syllabusItems.map((item) => ({
+        ...item,
+        ...(syllabusByHand.has(item.id) ? { concepts: syllabusByHand.get(item.id).concepts, extra: syllabusByHand.get(item.id).partial ? "partial" : undefined } : {}),
+      })).map(({ id, section, text, level, concepts, extra }) => ({
         id, section, text, level,
+        manual: syllabusByHand.has(id),
         level_in_text: /^(理解|掌握|了解|会用)/.test(text),
         topic: text.replace(/^(理解|掌握|了解|会用)/, "").replace(/，.*$/, ""),
         state: !mapped ? "pending" : concepts.length ? "concepts" : extra === "mentioned" ? "mentioned" : "gap",
@@ -688,6 +694,52 @@ export function installMockIpc({ theme, safeArea }) {
         closed: false,
       };
     },
+    // 讲完让同学做两道题：一道照对的答对，一道照讲错的那句答错。
+    cmd_teach_exam_ready: () => 2,
+    cmd_teach_exam: () => {
+      const question = (stem, options, answer, explanation, ref_ms) => ({ type: "single", stem, options, answer, explanation, ref_ms });
+      const me = (text) => ({ who: "me", text });
+      const student = (kind, text) => ({ who: "student", kind, text });
+      const turns = [
+        student("open", "上课走神了，梯度下降到底是往哪儿下降啊？"),
+        me("每一步都沿着负梯度的方向走一小步，就是最陡的下坡方向。"),
+        student("ask", "往下走我懂了，那每一步走多远是谁定的？"),
+        me("走多远由学习率决定。学习率越大收敛越快。"),
+        student("misconception", "那学习率越大，不就越快走到谷底吗？"),
+        me("也不是，太大会冲过头，在谷底两边来回跳。"),
+      ];
+      return {
+        id: "f1",
+        topic_key: "range:x:0",
+        explanation: turns.filter((turn) => turn.who === "me").map((turn) => turn.text).join("\n"),
+        created_at: now,
+        teach: {
+          turns,
+          corrected: true,
+          exam: [
+            {
+              video_id: videos[2].id,
+              question: question("梯度下降每一步朝哪个方向更新参数？", ["梯度方向 $\\nabla L$", "负梯度方向 $-\\nabla L$", "随机方向"], "负梯度方向 $-\\nabla L$", "负梯度是函数值下降最快的方向。", 200_000),
+              outcome: "correct", picked: [1], judged: null, basis: "每一步都沿着负梯度的方向走一小步", source: "me", say: "你说是最陡的下坡方向，那就是负梯度",
+            },
+            {
+              video_id: videos[2].id,
+              question: question("把学习率调小到原来的十分之一，最可能看到什么？", ["收敛变慢", "损失来回震荡", "损失变成负数"], "收敛变慢", "步长变小，走到同一处要更多步。", 450_000),
+              outcome: "untaught", picked: [], judged: null, basis: null, source: null, say: "你只说了太大会怎样，没说太小",
+            },
+          ],
+        },
+        result: {
+          covered: [
+            { point: "沿负梯度方向一步步更新参数", quote: "每一步都沿着负梯度的方向走一小步" },
+            { point: "步长由学习率决定", quote: "走多远由学习率决定" },
+          ],
+          missed: [{ point: "学习率过大会在谷底两侧震荡", video_id: videos[2].id, ref_ms: 430_000 }],
+          wrong: [{ quote: "学习率越大收敛越快", correction: "过大反而会震荡甚至发散，太小才是收敛慢", video_id: videos[2].id, ref_ms: 450_000 }],
+          comment: "更新方向和步长讲清楚了，再补上学习率过大会怎样。",
+        },
+      };
+    },
     cmd_feynman_evaluate: ({ explanation, turns }) => ({
       id: "f1",
       topic_key: "range:x:0",
@@ -722,8 +774,8 @@ export function installMockIpc({ theme, safeArea }) {
       { card_id: "k4", source_ms: 1_120_000, lapses: 2 },
     ],
     cmd_mistake_cards: () => [
-      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 3, needs_variant: true },
-      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0, needs_variant: false },
+      { card_id: "k2", video_id: "v3", course_id: "c1", front: "学习率太大时，损失曲线会出现什么现象？", back: "在谷底两侧来回震荡，甚至发散。", source_ms: 420_000, lapses: 2, streak: 3, needs_variant: true, can_variant: true },
+      { card_id: "k4", video_id: "v3", course_id: "c1", front: "小批量梯度下降相比全量有什么好处？", back: "每步更便宜，噪声还有助于跳出鞍点。", source_ms: 1_120_000, lapses: 1, streak: 0, needs_variant: false, can_variant: true },
     ],
     cmd_card_history: () => {
       const day = 86_400_000;
@@ -775,6 +827,22 @@ export function installMockIpc({ theme, safeArea }) {
         },
       };
     },
+    // 错题本里点「来一道变式」：简答题。
+    cmd_request_variant: async () => {
+      await new Promise((resolve) => setTimeout(resolve, window.__variantMakingMs ?? 0));
+      return {
+        id: "variant-2",
+        changed: "context",
+        question: {
+          type: "short",
+          stem: "同一套数据，一个同学每看完 $32$ 条就更新一次参数，另一个看完全部 $60000$ 条才更新一次。同样跑一个小时，为什么前一个往往先训练好？",
+          answer: "看一小批就更新，每步算得便宜，同样的时间里能走很多步；小批量带来的噪声还可能帮它跳出鞍点。",
+          key_points: ["每步更便宜，同样时间更新次数多", "噪声有助于跳出鞍点"],
+          explanation: "小批量的梯度是全量梯度的估计：方向大致对，但便宜得多。",
+          ref_ms: 1_120_000,
+        },
+      };
+    },
     cmd_answer_variant: ({ outcome, confidence }) => ({ won: outcome === "correct" && confidence !== "guess" }),
     // 练习作答：答错、对一部分、猜对的收进错题本。
     cmd_record_quiz_answer: ({ outcome, confidence }) => ({
@@ -782,17 +850,24 @@ export function installMockIpc({ theme, safeArea }) {
     }),
     // 学习面板「把握和实际」。
     // 模拟考：一套六题的卷子（单选、多选、判断、填空），两次历史成绩。
-    cmd_draw_mock_exam: () => {
+    // 要了照错题出的新题：第一道单选换成新出的；要两秒，好拍到等的样子。
+    cmd_mock_exam_fresh_count: () => 3,
+    cmd_draw_mock_exam: async ({ fresh }) => {
+      if (fresh) await new Promise((resolve) => setTimeout(resolve, 2_000));
       const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
-        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null,
+        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
         question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
       });
       const gd = ["k1", "梯度下降"];
       const decay = ["k2", "学习率衰减"];
       const reg = ["k4", "正则化"];
       return {
-        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000,
+        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
         questions: [
+          ...(fresh ? [{
+            ...q({ type: "single", stem: "把学习率从 0.01 调到 1 以后，损失在 2.1 和 3.4 之间来回跳。下一步先试：", options: ["把学习率调小", "再多训练几轮", "换一个更大的模型", "减少训练数据"], answer: "把学习率调小", explanation: "07:10 学习率过大会在谷底两侧来回越过。", ref_ms: 430_000 }, gd),
+            variant: { id: "x1", changed: "number" },
+          }] : []),
           q({ type: "single", stem: "训练一个房价模型时，损失曲线前几轮大幅上下跳动、始终降不下去。最可能的原因是：", options: ["数据量太少", "学习率过大，在谷底两侧来回越过", "模型太简单", "迭代轮数不够"], answer: "学习率过大，在谷底两侧来回越过", explanation: "07:10 老师讲学习率过大会在谷底两侧震荡。", ref_ms: 430_000 }, gd),
           q({ type: "single", stem: "L2 正则化会让权重怎样变化？", options: ["倾向于变小", "倾向于变大", "变成稀疏的 0", "不受影响"], answer: "倾向于变小", explanation: "15:00 L2 正则让权重倾向于变小。", ref_ms: 900_000 }, reg, "05 过拟合、正则化与偏差方差.mp4", "v5"),
           q({ type: "multi", stem: "下面哪些做法能缓解训练时的震荡？", options: ["把学习率调小", "使用学习率衰减", "增大批量大小", "把学习率调大"], answer: ["把学习率调小", "使用学习率衰减", "增大批量大小"], explanation: "08:20 学习率与批量的讨论。", ref_ms: 500_000 }, decay),
@@ -971,8 +1046,8 @@ export function installMockIpc({ theme, safeArea }) {
         ? []
         : kind === "video"
           ? [
-              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉.mp4 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
-              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉.mp4）。", mentions: 1, ms: null },
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
+              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉）。", mentions: 1, ms: null },
             ]
           : [
               { video_id: "v3", video_title: "03 梯度下降的直觉.mp4", snippet: "学习率太大会在谷底两侧来回震荡，后期改用 学习率衰减 让步子越走越小。", mentions: 1, ms: 405_000 },
@@ -1284,7 +1359,12 @@ export function installMockIpc({ theme, safeArea }) {
       window.__mockLectureSlides && /^lecture-slide-\d+\.png$/.test(imagePath)
         ? fetch(window.__mockLectureSlides.base + imagePath).then((r) => r.arrayBuffer())
         : cover(videoId),
-    cmd_capture_frame_image: ({ videoId }) => cover(videoId),
+    // 换成课件视频时，这一刻的画面就是那页课件。
+    cmd_capture_frame_image: ({ videoId, atMs }) => {
+      const { slides = [], base } = window.__mockLectureSlides ?? {};
+      const slide = slides.find((one) => one.startMs <= atMs && atMs < one.endMs);
+      return slide ? fetch(base + slide.imagePath).then((r) => r.arrayBuffer()) : cover(videoId);
+    },
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
@@ -1342,7 +1422,9 @@ export function installMockIpc({ theme, safeArea }) {
             missed: ["梯度偏向陡的方向，每步越过谷底再折回来"],
             read: "特征尺度差很大 → 等高线是细长的椭圆\n梯度 ⊥ 等高线，不指向最低点\n所以一步步走成「之」字形",
           }
-        : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
+        : args?.answer?.includes("便宜")
+          ? { verdict: "correct", feedback: "两点都说到了：每步便宜所以走得多，噪声还能帮着跳出鞍点。", missed: [] }
+          : { verdict: "partial", feedback: "错处找对了：不是越大越快。但还要说出过大会怎样。", missed: ["学习率过大会震荡甚至发散"] },
     cmd_get_mindmap: () => mindmap,
     cmd_save_mindmap: () => null,
     // 设置 → 知识库 / Obsidian：已启用、已存 Key 的推荐预设。
@@ -1410,9 +1492,9 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_slide_ink: ({ videoId }) => [...slideInk.values()].filter((ink) => ink.video_id === videoId),
     cmd_slide_ink_marks: ({ videoId }) =>
       [...slideInk.values()].filter((ink) => ink.video_id === videoId && ink.strokes.length).map((ink) => ink.at_ms),
-    cmd_save_slide_ink: ({ page }) => {
-      if (page.strokes.length) slideInk.set(page.id, page);
-      else slideInk.delete(page.id);
+    cmd_save_slide_ink: ({ change: { added, erased, ...place } }) => {
+      const strokes = (slideInk.get(place.id)?.strokes ?? []).filter((stroke) => !erased.includes(stroke.id));
+      slideInk.set(place.id, { ...place, strokes: [...strokes, ...added] });
       return null;
     },
     cmd_board_note: ({ atMs }) => ({
@@ -1422,6 +1504,7 @@ export function installMockIpc({ theme, safeArea }) {
       end_ms: atMs + 8_000,
     }),
     cmd_board_discussion: ({ atMs }) => ({
+      topic: "小批量梯度下降",
       turns: [
         { speaker: "asker", text: "为什么不每次都用全部数据算梯度？", say: "为什么不每次都用全部数据算梯度" },
         { speaker: "teacher", text: "数据太多时一步要算很久，小批量一步快得多。", say: "数据太多时一步要算很久，小批量一步快得多" },
@@ -1552,6 +1635,11 @@ export function installMockIpc({ theme, safeArea }) {
       return null;
     },
     cmd_cancel_map_syllabus: () => null,
+    cmd_set_syllabus_match: ({ itemId, conceptIds, partial }) => {
+      if (conceptIds) syllabusByHand.set(itemId, { concepts: conceptIds, partial });
+      else syllabusByHand.delete(itemId);
+      return null;
+    },
     // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
     cmd_mcp_status: () => mcpStatus(),
     cmd_mcp_set_enabled: ({ enabled }) => {

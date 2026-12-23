@@ -233,24 +233,26 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
           leading={
             chapters.length > 0 ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => setFollow(!followEnabled)}
-                  aria-pressed={followEnabled}
-                  title={followEnabled ? t("transcript.followOff") : t("transcript.followOn")}
-                  className={`ca-touch-44 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-                    followEnabled
-                      ? "text-[var(--accent-text)]"
-                      : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                  }`}
-                >
-                  {followEnabled ? (
-                    <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Locate className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {t("transcript.follow")}
-                </button>
+                <span data-chapters-follow="">
+                  <button
+                    type="button"
+                    onClick={() => setFollow(!followEnabled)}
+                    aria-pressed={followEnabled}
+                    title={followEnabled ? t("transcript.followOff") : t("transcript.followOn")}
+                    className={`ca-touch-44 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
+                      followEnabled
+                        ? "text-[var(--accent-text)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    }`}
+                  >
+                    {followEnabled ? (
+                      <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Locate className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {t("transcript.follow")}
+                  </button>
+                </span>
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -325,7 +327,7 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         title={t("feynman.chapterPickerTitle")}
-        icon={<GraduationCap className="h-4 w-4 text-[var(--accent-text)]" />}
+        icon={<GraduationCap className="h-4 w-4" />}
         size="md"
       >
         <p className="mt-2 text-sm text-[var(--text-muted)]">{t("feynman.chapterPickerHint")}</p>

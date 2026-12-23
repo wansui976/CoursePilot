@@ -13,6 +13,7 @@ import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/sett
 import { LanShareGroup } from "./LanShareGroup";
 import { RemoteSyncE2eeGroup } from "./RemoteSyncE2eeGroup";
 import { useUnsavedGuard } from "../unsavedGuard";
+import { displayTitle } from "@/lib/videoTitle";
 
 /** 常见的 WebDAV 服务。选了就把地址填好；自定义时自己填。 */
 const PROVIDERS = [
@@ -214,7 +215,7 @@ export function RemoteSyncSection() {
             id="remote-sync-url"
             className={FIELD}
             value={url}
-            placeholder={provider === "nextcloud" ? "https://cloud.example.com/remote.php/dav/files/用户名/" : "https://"}
+            placeholder={provider === "nextcloud" ? t("settings.remoteSync.nextcloudPlaceholder") : "https://"}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -332,7 +333,7 @@ export function RemoteSyncSection() {
                 status.media.uploading ? (
                   <UploadProgress
                     label={t("settings.remoteSync.uploading", {
-                      title: status.media.uploading.title,
+                      title: displayTitle(status.media.uploading.title),
                       percent: uploadPercent(status.media.uploading),
                     })}
                     percent={uploadPercent(status.media.uploading)}

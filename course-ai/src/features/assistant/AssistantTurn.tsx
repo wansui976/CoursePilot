@@ -626,46 +626,49 @@ export function AssistantTurn({
           className="flex flex-wrap items-start gap-1.5 border-l-2 border-[var(--status-err)] pl-2 ca-t-2xs text-[var(--text-muted)]"
         >
           <WritingPencil down />
-          <span className="min-w-0 flex-1 break-words">
+          <span className="min-w-0 flex-[1_1_16em] break-words">
             <span className="font-medium text-[var(--status-err)]">{t("assistant.turnFailed")}</span>
             {" "}
             {turn.failed}
           </span>
-          {/* 没配模型、Key 失效这类，重试没用：和其它错误提示一样给「去设置」直达对应分类。 */}
-          {failedFix && shell && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => shell.openSettingsCategory(failedFix)}
-              className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
-            >
-              <Settings className="mr-1 h-3 w-3" aria-hidden="true" />
-              {t(failedFix === "llm" ? "errors.fixLlm" : "errors.fixAsr")}
-            </Button>
-          )}
-          {planLimit && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void openUrl(CHATGPT_USAGE_URL).catch(() => {})}
-              className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
-            >
-              <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
-              {t("chatgpt.manageUsage")}
-            </Button>
-          )}
-          {isLast && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy || actionExecutionBusy}
-              onClick={() => onRegenerate(turn)}
-              className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
-            >
-              <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
-              {t("assistant.retry")}
-            </Button>
-          )}
+          {/* 几个操作一起换行、靠右，不把原因挤成窄窄一条。 */}
+          <span className="ml-auto flex flex-none flex-wrap justify-end gap-1.5 empty:hidden">
+            {/* 没配模型、Key 失效这类，重试没用：和其它错误提示一样给「去设置」直达对应分类。 */}
+            {failedFix && shell && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => shell.openSettingsCategory(failedFix)}
+                className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
+              >
+                <Settings className="mr-1 h-3 w-3" aria-hidden="true" />
+                {t(failedFix === "llm" ? "errors.fixLlm" : "errors.fixAsr")}
+              </Button>
+            )}
+            {planLimit && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void openUrl(CHATGPT_USAGE_URL).catch(() => {})}
+                className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
+              >
+                <ExternalLink className="mr-1 h-3 w-3" aria-hidden="true" />
+                {t("chatgpt.manageUsage")}
+              </Button>
+            )}
+            {isLast && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || actionExecutionBusy}
+                onClick={() => onRegenerate(turn)}
+                className="ca-touch-44 -my-1 h-6 flex-none px-1.5 ca-t-2xs"
+              >
+                <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
+                {t("assistant.retry")}
+              </Button>
+            )}
+          </span>
         </div>
       )}
 
@@ -684,7 +687,7 @@ export function AssistantTurn({
               variant="ghost"
               disabled={busy || actionExecutionBusy}
               onClick={() => onRegenerate(turn)}
-              className="-my-1 h-6 flex-none px-1.5 ca-t-2xs"
+              className="ca-hit-expand relative -my-1 h-6 flex-none px-1.5 ca-t-2xs"
             >
               <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
               {t("assistant.regenerate")}
