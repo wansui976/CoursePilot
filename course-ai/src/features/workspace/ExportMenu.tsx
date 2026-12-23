@@ -15,7 +15,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { useOptionalShell } from "@/app/shell";
 import { Button } from "@/ui/button";
+import { Menu, MenuItem } from "@/ui/menu";
 import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
 import { panelActionButtonClass } from "./PanelActions";
@@ -75,9 +77,7 @@ export function ExportMenu({
   // path：桌面端导出成功后的文件位置。导出落在课程目录下的隐藏目录里，
   // 只报文件名用户找不到它，所以给一个「在文件夹中显示」。
   const [msg, setMsg] = useState<{ text: string; error?: boolean; path?: string } | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const messageTimerRef = useRef<number | null>(null);
   // 导出期间触发按钮是 disabled，焦点进不去；先记下，导出结束后再还。
   const pendingFocusRef = useRef(false);
@@ -91,12 +91,8 @@ export function ExportMenu({
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    setActiveIndex(0);
-    window.requestAnimationFrame(() => itemRefs.current[0]?.focus());
-  }, [open]);
-
+  // 手机上菜单从屏幕底部升起（ui/menu），下面这些只管展开在按钮旁边的那种。
+  const sheet = Boolean(useOptionalShell()?.compactOverlays);
   // 菜单宽度跟着最长的条目走（双语导出的名字带语言），最窄 12rem、最宽不出屏幕；
   // 条目多、屏幕矮（手机横屏）时不伸出屏幕：按弹出方向量出剩下的高度，超了就在菜单里滚。
   const [roomPx, setRoomPx] = useState<number | null>(null);
@@ -183,27 +179,6 @@ export function ExportMenu({
     }
   }
 
-  function onMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    let next = activeIndex;
-    if (event.key === "ArrowDown") next = (activeIndex + 1) % items.length;
-    else if (event.key === "ArrowUp") next = (activeIndex - 1 + items.length) % items.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = items.length - 1;
-    else if (event.key === "Escape") {
-      event.preventDefault();
-      closeMenu(true);
-      return;
-    } else if (event.key === "Tab") {
-      closeMenu();
-      return;
-    } else {
-      return;
-    }
-    event.preventDefault();
-    setActiveIndex(next);
-    itemRefs.current[next]?.focus();
-  }
-
   return (
     <div className="relative">
       {icon ? (
@@ -271,47 +246,41 @@ export function ExportMenu({
       )}
       {open && (
         <>
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 z-10"
-            onClick={() => closeMenu(true)}
-          />
-          <div
+          {!sheet && (
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-10"
+              onClick={() => closeMenu(true)}
+            />
+          )}
+          <Menu
             id={menuId}
-            role="menu"
             aria-label={t("export.exportButton")}
-            onKeyDown={onMenuKeyDown}
-            className={`ca-menu absolute right-0 z-20 w-max min-w-48 max-w-[min(20rem,calc(100vw-24px))] overflow-y-auto overscroll-contain ${popClass}`}
+            triggerRef={triggerRef}
+            onClose={() => closeMenu()}
+            className={`absolute right-0 z-20 w-max min-w-48 max-w-[min(20rem,calc(100vw-24px))] overflow-y-auto overscroll-contain ${popClass}`}
             style={
-              roomPx === null
+              sheet || roomPx === null
                 ? undefined
                 : {
                     maxHeight: `max(132px, calc(${Math.round(roomPx)}px - var(${up ? "--safe-top" : "--safe-bottom"}, 0px)))`,
                   }
             }
           >
-            {items.map((item, index) => (
-              <div key={item.label} className="flex items-center">
-                <button
-                  ref={(element) => {
-                    itemRefs.current[index] = element;
-                  }}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={index === activeIndex ? 0 : -1}
-                  onFocus={() => setActiveIndex(index)}
-                  onClick={() => void (mobile ? share(item) : run(item))}
-                  className="ca-menu-item ca-touch-44 flex-1"
-                >
-                  {/* .ca-menu-item 是 display:block（未分层，压过 Tailwind 的 flex），横排放在内层。 */}
-                  <span className="flex items-center gap-2">
-                    <ExportItemIcon item={item} />
-                    <span className="min-w-0 truncate">{item.label}</span>
-                  </span>
-                </button>
-              </div>
+            {items.map((item) => (
+              <MenuItem
+                key={item.label}
+                className="ca-touch-44"
+                onClick={() => void (mobile ? share(item) : run(item))}
+              >
+                {/* .ca-menu-item 是 display:block（未分层，压过 Tailwind 的 flex），横排放在内层。 */}
+                <span className="flex items-center gap-2">
+                  <ExportItemIcon item={item} />
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </span>
+              </MenuItem>
             ))}
-          </div>
+          </Menu>
         </>
       )}
       {msg && (
