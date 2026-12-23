@@ -102,7 +102,7 @@ export function StudySection() {
       {isAndroid() && <label className="block p-3 text-sm">
         <input type="checkbox" defaultChecked={localStorage.getItem("bili.copyOnline") === "1"}
           onChange={e => localStorage.setItem("bili.copyOnline", e.target.checked ? "1" : "0")} />
-        打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件
+        {t("biliAccount.copyOnlineNotes")}
       </label>}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
@@ -123,13 +123,13 @@ export function StudySection() {
           />
         </Row>
         {isAndroid() && (
-          <Row label="Android 播放内核" htmlFor="android-engine"
-            hint="原生播放器全屏打开，返回后同步进度。学习字幕、弹幕请用网页。纯听课时自动允许后台播放。B 站在线页面始终使用网页。">
+          <Row label={t("settings.playback.androidEngine")} htmlFor="android-engine"
+            hint={t("settings.playback.androidEngineHint")}>
             <Select id="android-engine" value={engine}
               onChange={(event) => { setEngine(event.target.value); localStorage.setItem(engineKey, event.target.value); }}>
-              <option value="web">网页（默认）</option>
-              <option value="auto">自动（B 站用网页）</option>
-              <option value="force">强制 ExoPlayer（含 B 站媒体）</option>
+              <option value="web">{t("settings.playback.androidEngineWeb")}</option>
+              <option value="auto">{t("settings.playback.androidEngineAuto")}</option>
+              <option value="force">{t("settings.playback.androidEngineForce")}</option>
             </Select>
           </Row>
         )}

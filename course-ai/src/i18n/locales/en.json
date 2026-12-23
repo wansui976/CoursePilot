@@ -122,6 +122,10 @@
     }
   },
   "videoPlayer": {
+    "listenOnly": "Listen only",
+    "showVideo": "Show video",
+    "nativeFailed": "The native player failed, so playback switched back to the web player",
+    "openInExo": "Open in ExoPlayer",
     "stage": "Course video stage",
     "player": "Course video player",
     "audioOnly": "Audio",
@@ -1985,6 +1989,11 @@
       }
     },
     "playback": {
+      "androidEngine": "Android player engine",
+      "androidEngineHint": "The native player opens full screen and syncs your position when you come back. Use the web player for study captions and danmaku. Background playback is allowed automatically in listen-only mode. Bilibili online pages always use the web player.",
+      "androidEngineWeb": "Web (default)",
+      "androidEngineAuto": "Auto (web for Bilibili)",
+      "androidEngineForce": "Always ExoPlayer (including Bilibili media)",
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
       "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is.",
@@ -4617,6 +4626,7 @@
     "reload": "Reload"
   },
   "biliAccount": {
+    "copyOnlineNotes": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals",
     "title": "Bilibili course account",
     "hint": "Used for favorites and similar features. Newly saved credentials are protected by the system keystore; sign in again for older accounts. The built-in web page signs in and out separately.",
     "login": "Sign in",
