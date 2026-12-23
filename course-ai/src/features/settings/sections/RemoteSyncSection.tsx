@@ -215,7 +215,7 @@ export function RemoteSyncSection() {
             id="remote-sync-url"
             className={FIELD}
             value={url}
-            placeholder={provider === "nextcloud" ? "https://cloud.example.com/remote.php/dav/files/用户名/" : "https://"}
+            placeholder={provider === "nextcloud" ? t("settings.remoteSync.nextcloudPlaceholder") : "https://"}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"

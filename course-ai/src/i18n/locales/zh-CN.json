@@ -1665,6 +1665,9 @@
       "saveDeepseekOcr": "保存 DeepSeek 视觉识别凭证"
     },
     "semantic": {
+      "providerQwen": "通义千问 / 阿里云百炼",
+      "providerSiliconFlow": "硅基流动",
+      "providerZhipu": "智谱",
       "sourceGroup": "按意思找",
       "sourceHint": "问法和讲课用词不一样时也能找到相关片段，用在课程搜索、课程问答和 AI 助手里。关键词检索一直在用，这里只是加强；向量在本机或你配置的接口上算，只存在这台设备上。",
       "source": "向量来源",
@@ -1723,6 +1726,7 @@
       "mobileHint": "在电脑上的「设置 → 多设备同步」里打开「局域网直连播放」后，这台设备和电脑连着同一个 Wi‑Fi 时，打开只在电脑上有文件的视频会直接从电脑播放，不用下载。"
     },
     "remoteSync": {
+      "nextcloudPlaceholder": "https://cloud.example.com/remote.php/dav/files/用户名/",
       "connectionGroup": "网盘",
       "connectionHint": "用你自己的 WebDAV 网盘在电脑和手机之间同步学习数据。每台设备填同一个网盘、同一个文件夹即可。同步：课程和文件夹、视频条目、笔记（含图片）、片段、复习卡、学习记录、播放进度，以及字幕和 AI 生成的内容（章节、摘要、练习题、脑图、精华、知识点）。视频文件另有开关（见下方「上传视频文件」）。",
       "provider": "服务",
