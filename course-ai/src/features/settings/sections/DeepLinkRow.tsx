@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
 import { Row } from "@/features/settings/primitives";
 import { deepLinkSupport, registerDeepLink, testDeepLink, type LinkSupport } from "@/lib/deepLinks";
+import { humanizeError } from "@/lib/errors";
 
 type TestState = "idle" | "testing" | "ok" | "failed";
 
@@ -33,7 +34,7 @@ export function DeepLinkRow() {
       setTest((await testDeepLink()) ? "ok" : "failed");
     } catch (cause) {
       setTest("failed");
-      setError(String(cause));
+      setError(humanizeError(cause));
     }
   }
 
@@ -62,7 +63,7 @@ export function DeepLinkRow() {
               onClick={() =>
                 void registerDeepLink()
                   .then(refresh)
-                  .catch((cause) => setError(String(cause)))
+                  .catch((cause) => setError(humanizeError(cause)))
               }
             >
               {t("settings.obsidian.linksRegister")}

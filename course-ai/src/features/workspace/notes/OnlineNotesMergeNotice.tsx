@@ -7,6 +7,7 @@ import { ipc } from "@/lib/ipc";
 import { bilibiliVideoKey, onlineNotesToAppend, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import type { Video } from "@/lib/types";
+import { humanizeError } from "@/lib/errors";
 
 /**
  * 在线学习时给这一讲记过笔记、后来下载处理好了：在笔记上方说一声，给「并进笔记」「先不」。
@@ -61,7 +62,7 @@ export function OnlineNotesMergeNotice({ video, ready }: { video: Video | undefi
         try { localStorage.setItem(marker, stamp); } catch { /* 记不下就下次再比一遍，不会重复 */ }
         if (markerRef.current === marker) setDismissed(true);
       })
-      .catch((cause) => { if (markerRef.current === marker) setError(String(cause)); })
+      .catch((cause) => { if (markerRef.current === marker) setError(humanizeError(cause)); })
       .finally(() => { if (markerRef.current === marker) setBusy(false); });
   }, [ready, target, entry, marker, t]);
   if (!video || !entry || dismissed) return null;
@@ -76,7 +77,7 @@ export function OnlineNotesMergeNotice({ video, ready }: { video: Video | undefi
       await ipc.onlineStudy.remove(entry.id);
       await qc.invalidateQueries({ queryKey: onlineStudyQuery(video.course_id) });
     } catch (cause) {
-      setError(String(cause));
+      setError(humanizeError(cause));
     } finally {
       setBusy(false);
     }
