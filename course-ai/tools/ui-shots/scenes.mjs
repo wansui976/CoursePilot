@@ -33,6 +33,54 @@ async function openVideo(page) {
   await page.locator("[data-video-player]").first().waitFor({ timeout: 5000 });
 }
 
+/** 在课件大图上用触控笔画一笔。`points` 是课件图上的相对位置（0～1），中间补成平滑的一串点。 */
+async function penStroke(page, points) {
+  await page.evaluate((path) => {
+    const stage = document.querySelector('[data-testid="ink-stage"]');
+    const box = stage.querySelector("img").getBoundingClientRect();
+    const fire = (type, [x, y], pressure, buttons) =>
+      stage.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 77, pointerType: "pen", isPrimary: true,
+          clientX: box.left + x * box.width, clientY: box.top + y * box.height, pressure, buttons, button: 0,
+        }),
+      );
+    const all = [];
+    for (let i = 0; i + 1 < path.length; i += 1) {
+      for (let k = 0; k < 8; k += 1) {
+        const t = k / 8;
+        all.push([path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t]);
+      }
+    }
+    all.push(path[path.length - 1]);
+    fire("pointerdown", all[0], 0.3, 1);
+    all.forEach((at, i) => fire("pointermove", at, 0.35 + 0.35 * Math.sin((Math.PI * i) / all.length), 1));
+    fire("pointerup", all[all.length - 1], 0, 0);
+  }, points);
+}
+
+/** 圈一圈：首尾交叉一点，像手画的。 */
+function circle(cx, cy, rx, ry) {
+  return Array.from({ length: 22 }, (_, i) => {
+    const a = -2.2 + (i / 20) * Math.PI * 2;
+    const wobble = 1 + 0.04 * Math.sin(i * 1.7);
+    return [cx + rx * wobble * Math.cos(a), cy + ry * wobble * Math.sin(a)];
+  });
+}
+
+/** 写「步长」两个字的笔画（单位是课件图的宽高）。 */
+function handwriting(x, y) {
+  const at = (points) => points.map(([px, py]) => [x + px * 0.06, y + py * 0.1]);
+  const bu = [
+    [[0.5, 0], [0.5, 0.4]], [[0.5, 0.18], [0.75, 0.16]], [[0.25, 0.18], [0.25, 0.4]], [[0.1, 0.42], [0.9, 0.38]],
+    [[0.5, 0.45], [0.5, 0.75]], [[0.3, 0.52], [0.2, 0.66]], [[0.7, 0.5], [0.8, 0.6]], [[0.78, 0.62], [0.5, 0.88], [0.15, 1]],
+  ];
+  const chang = [
+    [[1.75, 0.02], [1.55, 0.2], [1.35, 0.3]], [[1.1, 0.46], [2, 0.42]], [[1.4, 0], [1.4, 0.95], [1.62, 0.82]], [[1.5, 0.46], [1.7, 0.72], [2.02, 0.96]],
+  ];
+  return [...bu, ...chang].map(at);
+}
+
 /** 切到笔记：平板竖屏分栏时笔记常驻右边，没有这个标签。 */
 async function openNotes(page) {
   const tab = page.getByRole("tab", { name: /笔记/ });
@@ -225,7 +273,12 @@ export async function useLectureVideo(page, out) {
   const file = await lectureDemoVideo(page, out);
   if (!file) throw new Error("--lecture-video 要 ffmpeg 现场生成一段视频");
   await serveMedia(page, "http://127.0.0.1:47999/m/lecture-demo", file);
-  // 课件面板也换成这四页：按章节时间切开，课件文字就是页面上的字。
+  await serveLectureSlides(page, out);
+}
+
+/** 课件面板换成示例课那四页（不用 ffmpeg）：按章节时间切开，课件文字就是页面上的字。
+ *  要在载入页面之前调，已经打开的调完刷新。 */
+async function serveLectureSlides(page, out) {
   const base = "http://127.0.0.1:47999/m/slides/";
   const pngs = await lectureSlidePngs(page, out);
   await page.route(`${base}*`, (route) => {
@@ -996,6 +1049,53 @@ export const scenes = [
       await page.getByRole("button", { name: "课件", exact: true }).first().click();
       await page.getByText(/已导入「第三讲/).waitFor();
       await shot();
+    },
+  },
+  {
+    // 课件手写批注：大图上用触控笔写几笔、划重点，缩略图和进度条跟着有；课件重截过时的提示。
+    name: "slide-ink",
+    devices: ALL,
+    run: async ({ page, shot, out }) => {
+      await serveLectureSlides(page, out);
+      await page.reload({ waitUntil: "networkidle" });
+      const openSlides = async () => {
+        await openVideo(page);
+        await page.getByRole("tab", { name: /更多/ }).first().click();
+        await page.getByRole("button", { name: "课件", exact: true }).first().click();
+        await page.locator('img[alt="P1"]').waitFor({ timeout: 5000 });
+      };
+      await openSlides();
+      await page.getByRole("button", { name: "在第 2 页上写字" }).click();
+      const viewer = page.getByRole("dialog");
+      await viewer.locator("img").waitFor({ timeout: 5000 });
+      await page.waitForTimeout(400);
+      await shot("empty");
+      await viewer.getByRole("button", { name: "荧光笔" }).click();
+      await penStroke(page, [[0.075, 0.587], [0.18, 0.585], [0.29, 0.589]]);
+      await viewer.getByRole("button", { name: "笔", exact: true }).click();
+      await penStroke(page, circle(0.24, 0.325, 0.21, 0.075));
+      await penStroke(page, [[0.52, 0.33], [0.57, 0.27], [0.62, 0.24]]);
+      await penStroke(page, [[0.6, 0.22], [0.625, 0.238], [0.61, 0.27]]);
+      await viewer.getByRole("button", { name: "蓝", exact: true }).click();
+      for (const line of handwriting(0.66, 0.2)) await penStroke(page, line);
+      await page.waitForTimeout(200);
+      await shot();
+      await viewer.getByRole("button", { name: "插进笔记" }).click();
+      await viewer.getByRole("button", { name: "已插进笔记" }).waitFor({ timeout: 5000 });
+      await shot("inserted");
+      await viewer.getByRole("button", { name: "关闭" }).click();
+      await page.waitForTimeout(700);
+      await shot("thumbs");
+      // 重截过、指纹对不上：说一声，给「在原画面上看」。
+      await page.evaluate(() => {
+        for (const ink of window.__mockSlideInk.values()) ink.frame_hash = "f0f0f0f0f0f0f0f0";
+        sessionStorage.setItem("__shot-slide-ink", JSON.stringify([...window.__mockSlideInk.values()]));
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openSlides();
+      await page.getByRole("button", { name: "在第 2 页上写字" }).click();
+      await viewer.getByText("课件重新截过").waitFor({ timeout: 5000 });
+      await shot("moved");
     },
   },
   {

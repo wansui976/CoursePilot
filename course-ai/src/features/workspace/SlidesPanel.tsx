@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Camera, FileText, FileUp, Images, ScanText, Square, X } from "lucide-react";
+import { Camera, FileText, FileUp, Images, PenLine, ScanText, Square, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -18,6 +18,12 @@ import {
   type SlidesOcrProgress,
   type SlidesProgress,
 } from "@/lib/ipc";
+import type { InkStroke } from "@/lib/ipc";
+import { inkBySlide, slideInsets } from "@/lib/ink";
+import type { Slide } from "@/lib/types";
+import { SlideInkThumb } from "./ink/SlideInkThumb";
+import { SlideInkViewer } from "./ink/SlideInkViewer";
+import { useSlideInk } from "./ink/useSlideInk";
 import { SlideImage } from "./SlideImage";
 import { MathText } from "@/ui/MathText";
 import { formatMs } from "@/lib/time";
@@ -116,6 +122,8 @@ function useLatestOperation<TData, TVariables>(
   );
 }
 
+const NO_SLIDES: Slide[] = [];
+
 export function SlidesPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -138,9 +146,20 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
     queryFn: () => ipc.slides.deckStatus(videoId),
   });
   const deck = deckQuery.data ?? null;
-  const slides = slidesQuery.data ?? [];
+  const slides = slidesQuery.data ?? NO_SLIDES;
   const shots = shotsQuery.data ?? [];
   const pptxInput = useRef<HTMLInputElement>(null);
+  // 课件上的手写批注：缩略图叠着画，点右下角的笔开大图写。
+  const ink = useSlideInk(videoId, slides.length > 0);
+  const inkStrokes = useMemo(() => {
+    const map = new Map<number, InkStroke[]>();
+    for (const [id, pages] of inkBySlide(slides, ink.pages)) {
+      const strokes = pages.flatMap((page) => page.strokes);
+      if (strokes.length > 0) map.set(id, strokes);
+    }
+    return map;
+  }, [slides, ink.pages]);
+  const [writing, setWriting] = useState<number | null>(null);
 
   const extractKey = operationKey(videoId, "extract");
   const pagesOcrKey = operationKey(videoId, "pages-ocr");
@@ -532,6 +551,13 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           onRetry={startExtract}
         />
       )}
+      {ink.error != null && (
+        <ErrorNote
+          className="mx-3 mb-2 flex-none"
+          error={ink.error}
+          onRetry={() => void ink.refetch()}
+        />
+      )}
       {slidesQuery.isError && (
         <ErrorNote
           className="mx-3 mb-2 flex-none"
@@ -590,7 +616,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-14 pt-3">
         {slidesQuery.isPending ? (
           <div className="p-1">
             <TextSkeleton lines={5} />
@@ -603,32 +629,14 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
             {slides.map((s) => (
-              <button
+              <SlideCard
                 key={s.id}
-                onClick={() => requestSeek(s.start_ms)}
-                className="group overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-left transition hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-card)]"
-              >
-                <SlideImage
-                  videoId={videoId}
-                  imagePath={s.image_path}
-                  alt={`P${s.page_no + 1}`}
-                  className="aspect-video w-full object-cover"
-                />
-                <div className="flex items-center justify-between px-2 py-1.5 text-xs text-[var(--text-muted)]">
-                  <span className="font-medium text-[var(--text-normal)]">
-                    P{s.page_no + 1}
-                    {s.deck_page != null && (
-                      <span
-                        className="ml-1.5 font-normal text-[var(--text-muted)]"
-                        title={t("slides.deckPage", { page: s.deck_page })}
-                      >
-                        · PPT {s.deck_page}
-                      </span>
-                    )}
-                  </span>
-                  <span>{formatMs(s.start_ms)}</span>
-                </div>
-              </button>
+                videoId={videoId}
+                slide={s}
+                strokes={inkStrokes.get(s.id)}
+                onSeek={() => requestSeek(s.start_ms)}
+                onWrite={() => setWriting(s.id)}
+              />
             ))}
           </div>
         )}
@@ -658,6 +666,89 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           </div>
         )}
       </div>
+      {writing != null && slides.length > 0 && (
+        <SlideInkViewer
+          videoId={videoId}
+          slides={slides}
+          initialSlideId={writing}
+          ink={ink}
+          onJump={(ms) => {
+            setWriting(null);
+            requestSeek(ms);
+          }}
+          onClose={() => setWriting(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** 一页课件：点图跳到这页讲的时候，右下角的笔打开大图写批注；写过的页叠着笔迹。 */
+function SlideCard({
+  videoId,
+  slide,
+  strokes,
+  onSeek,
+  onWrite,
+}: {
+  videoId: string;
+  slide: Slide;
+  strokes: InkStroke[] | undefined;
+  onSeek: () => void;
+  onWrite: () => void;
+}) {
+  const { t } = useTranslation();
+  const [aspect, setAspect] = useState<number | null>(null);
+  const crop = useMemo(() => slideInsets(slide), [slide]);
+  const page = slide.page_no + 1;
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onSeek}
+        className="group block w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-left transition hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-card)]"
+      >
+        <span className="relative block">
+          <SlideImage
+            videoId={videoId}
+            imagePath={slide.image_path}
+            alt={`P${page}`}
+            className="aspect-video w-full object-cover"
+            onAspect={setAspect}
+          />
+          {strokes && aspect != null && (
+            <SlideInkThumb
+              strokes={strokes}
+              crop={crop}
+              aspect={aspect}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+        </span>
+        <div className="flex h-8 items-center justify-between gap-1.5 pl-2 pr-9 text-xs text-[var(--text-muted)]">
+          <span className="min-w-0 truncate font-medium text-[var(--text-normal)]">
+            P{page}
+            {slide.deck_page != null && (
+              <span
+                className="ml-1.5 font-normal text-[var(--text-muted)]"
+                title={t("slides.deckPage", { page: slide.deck_page })}
+              >
+                · PPT {slide.deck_page}
+              </span>
+            )}
+          </span>
+          <span>{formatMs(slide.start_ms)}</span>
+        </div>
+      </button>
+      <button
+        type="button"
+        className="ca-slide-pen"
+        aria-label={t("slideInk.open", { page })}
+        title={t("slideInk.openTitle")}
+        onClick={onWrite}
+      >
+        <PenLine className="h-3.5 w-3.5" />
+      </button>
     </div>
   );
 }

@@ -59,11 +59,17 @@ fn cancelled() -> AppError {
     AppError::Other("课件提取已取消".into())
 }
 
-/// 黑边裁剪滤镜（`crop=w:h:x:y`，用 iw/ih 表达式所以不必知道具体分辨率）。
-/// 不裁时返回 None。黑边既该从判定里去掉——永远不变的黑块会稀释「变化块比例」，
-/// 让真正的换页显得没那么大——也该从存下来的课件图里去掉。
-/// 占比之和接近或超过整幅（旧数据/探测异常）时宁可不裁，免得把画面裁没了。
-fn crop_filter(insets: Option<CropInsets>) -> Option<String> {
+/// 截图时真正裁掉的四边占比；不裁时返回 None。存进 slides 表，手写批注按它把
+/// 「原视频画面上的坐标」换到课件图上。
+///
+/// 黑边既该从判定里去掉——永远不变的黑块会稀释「变化块比例」，让真正的换页显得没那么大——
+/// 也该从存下来的课件图里去掉。占比之和接近或超过整幅（旧数据/探测异常）时宁可不裁，
+/// 免得把画面裁没了。
+pub fn applied_crop(insets: Option<CropInsets>) -> Option<CropInsets> {
+    // 移动端的原生截帧没有滤镜链，图从来不裁。
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return None;
+    }
     let insets = insets?;
     let clamp = |value: f64| {
         if value.is_finite() {
@@ -72,15 +78,33 @@ fn crop_filter(insets: Option<CropInsets>) -> Option<String> {
             0.0
         }
     };
-    let (top, right) = (clamp(insets.top), clamp(insets.right));
-    let (bottom, left) = (clamp(insets.bottom), clamp(insets.left));
-    let (width, height) = (1.0 - left - right, 1.0 - top - bottom);
+    let insets = CropInsets {
+        top: clamp(insets.top),
+        right: clamp(insets.right),
+        bottom: clamp(insets.bottom),
+        left: clamp(insets.left),
+    };
+    let width = 1.0 - insets.left - insets.right;
+    let height = 1.0 - insets.top - insets.bottom;
     if width < 0.1 || height < 0.1 {
         return None;
     }
     if width > 0.999 && height > 0.999 {
         return None;
     }
+    Some(insets)
+}
+
+/// 黑边裁剪滤镜（`crop=w:h:x:y`，用 iw/ih 表达式所以不必知道具体分辨率）。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn crop_filter(insets: Option<CropInsets>) -> Option<String> {
+    let CropInsets {
+        top,
+        right,
+        bottom,
+        left,
+    } = applied_crop(insets)?;
+    let (width, height) = (1.0 - left - right, 1.0 - top - bottom);
     Some(format!(
         "crop=iw*{width:.4}:ih*{height:.4}:iw*{left:.4}:ih*{top:.4}"
     ))
@@ -904,7 +928,13 @@ fn keep_captured(
     )))
 }
 
-pub async fn store_slides(db: &Db, video_id: &str, frames: &[SlideFrame]) -> AppResult<usize> {
+/// `crop` 是截图时真正裁掉的黑边（见 [`applied_crop`]），一讲的课件页都是同一份。
+pub async fn store_slides(
+    db: &Db,
+    video_id: &str,
+    frames: &[SlideFrame],
+    crop: Option<CropInsets>,
+) -> AppResult<usize> {
     let mut tx = db.begin_write().await?;
     sqlx::query("DELETE FROM slides WHERE video_id=?")
         .bind(video_id)
@@ -913,14 +943,19 @@ pub async fn store_slides(db: &Db, video_id: &str, frames: &[SlideFrame]) -> App
     for (idx, f) in frames.iter().enumerate() {
         let end_ms = frames.get(idx + 1).map(|n| n.start_ms);
         sqlx::query(
-            "INSERT INTO slides(video_id,image_path,start_ms,end_ms,page_no)
-             VALUES (?,?,?,?,?)",
+            "INSERT INTO slides(video_id,image_path,start_ms,end_ms,page_no,
+                                crop_top,crop_right,crop_bottom,crop_left)
+             VALUES (?,?,?,?,?,?,?,?,?)",
         )
         .bind(video_id)
         .bind(&f.image_path)
         .bind(f.start_ms)
         .bind(end_ms)
         .bind(f.page_no)
+        .bind(crop.map(|c| c.top))
+        .bind(crop.map(|c| c.right))
+        .bind(crop.map(|c| c.bottom))
+        .bind(crop.map(|c| c.left))
         .execute(&mut *tx)
         .await?;
     }
@@ -1240,6 +1275,21 @@ mod tests {
     }
 
     #[test]
+    fn applied_crop_records_only_what_the_filter_really_cuts() {
+        assert_eq!(applied_crop(None), None);
+        assert_eq!(applied_crop(Some(NO_CROP)), None);
+        let bars = CropInsets {
+            top: 0.12,
+            right: 0.0,
+            bottom: 0.12,
+            left: 0.0,
+        };
+        assert_eq!(applied_crop(Some(bars)), Some(bars));
+        let absurd = CropInsets { top: 0.95, ..bars };
+        assert_eq!(applied_crop(Some(absurd)), None);
+    }
+
+    #[test]
     fn crop_filter_skips_no_crop_and_absurd_insets() {
         assert_eq!(crop_filter(None), None);
         assert_eq!(crop_filter(Some(NO_CROP)), None);
@@ -1435,8 +1485,24 @@ mod tests {
         let vrow = crate::commands::videos::add_local_video(&db, &course.id, video.clone(), None)
             .await
             .unwrap();
-        let n = store_slides(&db, &vrow.id, &frames).await.unwrap();
+        let bars = CropInsets {
+            top: 0.1,
+            right: 0.0,
+            bottom: 0.1,
+            left: 0.0,
+        };
+        let n = store_slides(&db, &vrow.id, &frames, Some(bars))
+            .await
+            .unwrap();
         assert_eq!(n, frames.len());
+        // 每页记下截图时裁掉的黑边，手写批注按它换算坐标。
+        let crops: Vec<(Option<f64>, Option<f64>)> =
+            sqlx::query_as("SELECT crop_top, crop_left FROM slides WHERE video_id=?")
+                .bind(&vrow.id)
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert!(crops.iter().all(|crop| *crop == (Some(0.1), Some(0.0))));
     }
 
     #[tokio::test]
@@ -1653,7 +1719,9 @@ mod tests {
             },
         ];
 
-        assert!(store_slides(&db, &video.id, &replacement).await.is_err());
+        assert!(store_slides(&db, &video.id, &replacement, None)
+            .await
+            .is_err());
         let paths: Vec<String> =
             sqlx::query_scalar("SELECT image_path FROM slides WHERE video_id=? ORDER BY page_no")
                 .bind(&video.id)

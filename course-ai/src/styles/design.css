@@ -3667,6 +3667,273 @@ button[data-tour="assistant"][data-tucked] {
   }
 }
 
+/* ===================== 课件手写批注 ===================== */
+
+/* 页头一行：左边第几页和时间，中间工具，右边翻页、插进笔记、关闭。按页头自己的宽度排
+   （横屏手机两边要让开刘海，窗口宽不等于能用的宽）：放不下就把工具换到第二行，再窄就去掉总页数。 */
+.ca-ink-bar {
+  container: inkbar / inline-size;
+  flex: none;
+}
+
+.ca-ink-head {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 10px 16px 8px 20px;
+}
+
+.ca-ink-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ca-ink-page {
+  display: none;
+}
+
+.ca-ink-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.ca-ink-tools {
+  order: 3;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+}
+
+.ca-ink-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ca-ink-group[data-idle] {
+  visibility: hidden;
+}
+
+.ca-ink-tool {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.ca-ink-tool--small {
+  width: 32px;
+}
+
+.ca-ink-tool:disabled {
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .ca-ink-tool:hover:not(:disabled) {
+    background: var(--surface-card-hover);
+    color: var(--text-strong);
+  }
+}
+
+.ca-ink-tool[aria-pressed="true"] {
+  background: var(--surface-card-active);
+  color: var(--text-strong);
+}
+
+/* 笔的颜色本来就是给浅底课件配的：色样垫一小片白纸，深色主题里墨色才看得见。 */
+.ca-ink-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-clip: padding-box;
+  box-shadow: 0 0 0 2px var(--book-page), 0 0 0 3px var(--border-strong);
+}
+
+.ca-ink-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ca-ink-dot[data-size="2"] {
+  width: 9px;
+  height: 9px;
+}
+
+.ca-ink-dot[data-size="3"] {
+  width: 13px;
+  height: 13px;
+}
+
+.ca-ink-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ca-ink-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  visibility: hidden;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-card);
+  pointer-events: none;
+}
+
+.ca-ink-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ca-ink-note {
+  flex: none;
+  padding: 4px 20px 8px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+@container inkbar (max-width: 519px) {
+  .ca-ink-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container inkbar (max-width: 439px) {
+  .ca-ink-head {
+    column-gap: 8px;
+    padding-inline: 14px 8px;
+  }
+  .ca-ink-page-of {
+    display: none;
+  }
+  .ca-ink-page {
+    display: inline;
+  }
+  .ca-ink-actions .ca-icon-btn {
+    width: 38px;
+    min-width: 38px;
+  }
+  /* 四组工具两两一排，不留最后一组单独掉下去。 */
+  .ca-ink-tools {
+    max-width: 260px;
+    margin-inline: auto;
+  }
+}
+
+@container inkbar (min-width: 900px) {
+  .ca-ink-head {
+    flex-wrap: nowrap;
+  }
+  .ca-ink-tools {
+    order: 0;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+  }
+  .ca-ink-actions {
+    margin-left: 0;
+  }
+}
+
+/* 横屏手机矮，高度留给课件：页头压低，宽度够就收紧排成一行。 */
+@media (max-height: 500px) {
+  .ca-ink-head {
+    padding-block: 4px 2px;
+  }
+  .ca-ink-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ca-ink-tools {
+    column-gap: 8px;
+  }
+
+  @container inkbar (min-width: 724px) {
+    .ca-ink-head {
+      flex-wrap: nowrap;
+      column-gap: 8px;
+      padding-inline: 12px 8px;
+    }
+    .ca-ink-tools {
+      order: 0;
+      flex: 0 1 auto;
+      flex-wrap: nowrap;
+    }
+    .ca-ink-tool {
+      width: 32px;
+    }
+    .ca-ink-tool--small {
+      width: 28px;
+    }
+    .ca-ink-actions {
+      margin-left: 0;
+    }
+    .ca-ink-actions .ca-icon-btn {
+      width: 38px;
+      min-width: 38px;
+    }
+    .ca-ink-page-of {
+      display: none;
+    }
+    .ca-ink-page {
+      display: inline;
+    }
+  }
+}
+
+/* 课件缩略图下面那行最右边的笔：点它开大图写，点图照旧跳过去。不压在图上，免得挡住课件。 */
+.ca-slide-pen {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+@media (hover: hover) {
+  .ca-slide-pen:hover {
+    background: var(--surface-card-hover);
+    color: var(--text-strong);
+  }
+}
+
 /* ===================== 直尺式进度条 ===================== */
 
 /* 刻度贴在轨道上沿往上长：分钟短、每 5 道稍长、章节处最长最亮。画在视频上，用白色透明度分层。 */

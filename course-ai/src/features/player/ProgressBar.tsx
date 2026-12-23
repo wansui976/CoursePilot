@@ -19,6 +19,9 @@ const ARROW_SEEK_STEP_MS = 5_000;
 const MIN_PAGE_SEEK_STEP_MS = 10_000;
 const MAX_PAGE_SEEK_STEP_MS = 60_000;
 const NO_DANMAKU: DanmakuEntry[] = [];
+const NO_MARKS: number[] = [];
+/** 指针离手写记号这么近（像素）就说一声这里写过字。 */
+const INK_HOVER_PX = 5;
 
 /**
  * 播放进度条（YouTube / B 站式）：浮在画面底部、控制按钮行之上。
@@ -28,7 +31,7 @@ const NO_DANMAKU: DanmakuEntry[] = [];
  * 传入弹幕时在轨道上方画弹幕热度曲线，高峰处打点、可点击跳转，悬停显示该处弹幕数。
  *
  * 「直尺」样式（默认，设置 → 外观可换回素色）：轨道上沿一排刻度——章节处长刻度、分钟短刻度
- * （每 5 道稍长）；笔记里记过时间的地方在轨道下沿划一道铅笔记号；用户的摘录在轨道上涂荧光黄。
+ * （每 5 道稍长）；笔记里记过时间、课件上写过字的地方在轨道下沿划一道铅笔记号；用户的摘录在轨道上涂荧光黄。
  */
 const NO_HIGHLIGHTS: HighlightSegment[] = [];
 
@@ -99,12 +102,20 @@ export function ProgressBar({
     queryFn: () => ipc.clips.list(videoId),
     enabled: ruler,
   });
+  // 课件上写过字的时刻。改动时直接写这份缓存（useSlideInk），不用重读。
+  const { data: inkTimes = NO_MARKS } = useQuery({
+    queryKey: qk.slideInkMarks(videoId),
+    queryFn: () => ipc.slideInk.marks(videoId),
+    staleTime: Infinity,
+    enabled: ruler,
+  });
+  // 笔记里记过时间的、课件上写过字的，都是「我在这儿动过笔」：同一种铅笔记号。
   const noteMarks = useMemo(
     () =>
       ruler && safeDuration > 0
-        ? noteStampTimes(notes).filter((ms) => ms <= safeDuration)
+        ? [...new Set([...noteStampTimes(notes), ...inkTimes])].filter((ms) => ms <= safeDuration)
         : [],
-    [ruler, notes, safeDuration],
+    [ruler, notes, inkTimes, safeDuration],
   );
   // 分钟刻度（不含 0 和片尾）：长视频放宽成 5 / 10 分钟一道，免得挤成一片灰。
   const minuteTicks = useMemo(() => {
@@ -131,6 +142,11 @@ export function ProgressBar({
     hoverMs != null
       ? highlightSegments.find((segment) => segment.start_ms <= hoverMs && hoverMs < segment.end_ms)
       : undefined;
+  const hoverInk =
+    ruler &&
+    hover != null &&
+    hoverMs != null &&
+    inkTimes.some((ms) => (Math.abs(ms - hoverMs) / safeDuration) * hover.width <= INK_HOVER_PX);
   const hoverClip =
     ruler && hoverMs != null
       ? clips.find((clip) => clip.start_ms <= hoverMs && hoverMs < clip.end_ms)
@@ -299,7 +315,7 @@ export function ProgressBar({
               ))}
           </div>
         )}
-        {/* 铅笔记号：笔记里记过时间的地方，在轨道下沿斜着划一道。 */}
+        {/* 铅笔记号：笔记里记过时间、课件上写过字的地方，在轨道下沿斜着划一道。 */}
         {noteMarks.length > 0 && (
           <div
             aria-hidden="true"
@@ -410,6 +426,11 @@ export function ProgressBar({
             {hoverClip && (
               <span className="max-w-full truncate text-xs text-[var(--marker-strong)]">
                 {hoverClip.note.trim() || t("videoPlayer.clipHover")}
+              </span>
+            )}
+            {hoverInk && (
+              <span className="max-w-full truncate text-xs text-[var(--on-stage-muted)]">
+                {t("slideInk.markHover")}
               </span>
             )}
             {/* AI 判的可跳过段落不是用户自己划的，不用荧光笔色（那只留给摘录和播放头）。 */}

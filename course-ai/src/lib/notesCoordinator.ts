@@ -49,12 +49,8 @@ function parseDocument(content: string | null | undefined): JSONContent {
   return markdownToTiptap(source) as JSONContent;
 }
 
-function appendMarkdown(document: JSONContent, markdown: string): JSONContent {
-  const addition = markdownToTiptap(markdown) as JSONContent;
-  return {
-    type: "doc",
-    content: [...(document.content ?? []), ...(addition.content ?? [])],
-  };
+function appendContent(document: JSONContent, blocks: JSONContent[]): JSONContent {
+  return { type: "doc", content: [...(document.content ?? []), ...blocks] };
 }
 
 /**
@@ -135,6 +131,22 @@ export class NotesCoordinator {
   }
 
   appendAnswer(videoId: string, source: NotesAppendSource): Promise<NotesAppendResult> {
+    return this.append(videoId, (document) => {
+      const markdown = typeof source === "string" ? source : source(document);
+      if (!markdown?.trim()) return null;
+      return (markdownToTiptap(markdown) as JSONContent).content ?? [];
+    });
+  }
+
+  /** 接几个现成的块在笔记末尾（课件手写批注那张图）。笔记没打开也能接。 */
+  appendBlocks(videoId: string, blocks: JSONContent[]): Promise<NotesAppendResult> {
+    return this.append(videoId, () => (blocks.length > 0 ? blocks : null));
+  }
+
+  private append(
+    videoId: string,
+    addition: (document: JSONContent) => JSONContent[] | null,
+  ): Promise<NotesAppendResult> {
     return this.runAppendExclusive(videoId, async () => {
       let editor = this.editors.get(videoId)?.bridge;
       let document: JSONContent;
@@ -159,9 +171,9 @@ export class NotesCoordinator {
         }
       }
 
-      const markdown = typeof source === "string" ? source : source(document);
-      if (!markdown?.trim()) return { contentJson: JSON.stringify(document), appended: false };
-      const merged = appendMarkdown(document, markdown);
+      const blocks = addition(document);
+      if (!blocks) return { contentJson: JSON.stringify(document), appended: false };
+      const merged = appendContent(document, blocks);
       editor?.replaceDocument(merged);
       const contentJson = JSON.stringify(merged);
       const mergedDraft = this.stage(videoId, contentJson);
