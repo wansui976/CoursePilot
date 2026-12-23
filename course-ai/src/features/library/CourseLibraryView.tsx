@@ -987,18 +987,16 @@ export function CourseLibraryView({
           <span className="st">
             <Badge tone="processing">{t("downloads.downloading")}</Badge>
           </span>
-          <span className="dur tabular-nums">
-            {t("downloads.placeholder", { percent })}
-          </span>
         </div>
         <div className="ca-card-body">
-          <span className="ca-card-title">{job.title}</span>
-          <span className="ca-card-meta">
+          <span className="ca-card-title">{displayTitle(job.title)}</span>
+          {/* 右边让开取消钮；「下载中」封面角上已经写着。 */}
+          <span className="ca-card-meta pr-7">
             <span className="ca-meta-progress" aria-hidden="true">
               <i style={{ width: `${percent}%` }} />
             </span>
-            <span className="ca-meta-text accent">
-              {t("downloads.placeholder", { percent })}
+            <span className="ca-meta-text accent" aria-label={t("downloads.placeholder", { percent })}>
+              {percent}%
             </span>
           </span>
         </div>
@@ -1009,7 +1007,7 @@ export function CourseLibraryView({
           onClick={() => {
             void ipc.downloads.cancel(job.id).catch(() => {});
           }}
-          className="ca-touch-44 absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          className="ca-touch-44 absolute bottom-2 right-2 pointer-coarse:bottom-0 pointer-coarse:right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -1037,7 +1035,7 @@ export function CourseLibraryView({
               </span>
             </span>
             <span className="row-name">
-              <span className="t">{job.title}</span>
+              <span className="t">{displayTitle(job.title)}</span>
               <span className="s">{t("downloads.downloading")}</span>
             </span>
           </span>
@@ -1814,6 +1812,7 @@ export function CourseLibraryView({
               ref={enterRef}
               className="ca-grid"
               data-density={gridDensity}
+              data-few={visibleFolders.length + courseDownloads.length + visibleVideos.length < 3 || undefined}
               data-selecting={selecting || undefined}
               aria-label={t("home.videoGrid")}
             >

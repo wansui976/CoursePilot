@@ -1207,7 +1207,8 @@ export function VideoPlayer({
         ref={controlsRef}
         style={{ bottom: captionHeight }}
         // 写字时整块拿掉：收起来的控制栏也占着画面下沿，那里就写不上字。
-        className={writing ? "hidden" : "absolute inset-x-0 bottom-0 z-10"}
+        // 菜单打开时抬高一层，免得被画面上的「板书」按钮压住。
+        className={writing ? "hidden" : "absolute inset-x-0 bottom-0 z-10 has-[[data-player-menu]]:z-30"}
         onMouseEnter={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
         onPointerDown={immersive ? () => revealControls() : undefined}

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { formatMs } from "@/lib/time";
+import { noteLinkText } from "@/lib/videoTitle";
 
 // 正文里一对贴着字的 `==…==` 会被读成高亮（Obsidian 写法），转义开头那对；`a == b` 照写。
 const HIGHLIGHT_LIKE_RE = /==(?=[^\s=](?:[^=\n]*[^\s\\=])?==)/g;
@@ -85,7 +86,7 @@ function atomContent(node: JSONContent): string {
   if (node.type === "image" && typeof node.attrs?.src === "string") return serializeImage(node);
   // 笔记互链：Obsidian 式双链，名字里的方括号换成全角，免得提前收尾。
   if (node.type === "noteLink") {
-    const label = String(node.attrs?.label ?? "").replace(/\[/g, "［").replace(/\]/g, "］").trim();
+    const label = noteLinkText(node.attrs).replace(/\[/g, "［").replace(/\]/g, "］").trim();
     return label ? `[[${label}]]` : "";
   }
   return serializeInline(node.content ?? []);

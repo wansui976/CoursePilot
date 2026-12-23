@@ -297,7 +297,7 @@ export function NotesToolbar({
               aria-label={t("notesToolbar.more")}
               triggerRef={moreTriggerRef}
               onClose={() => setMoreOpen(false)}
-              className="absolute right-0 top-full z-30 mt-1 min-w-[10rem]"
+              className="absolute right-0 top-full z-30 mt-1 w-max min-w-[10rem]"
             >
               {moreItems.map(({ icon: Icon, label, active, disabled, command }) => (
                 <MenuItem
@@ -589,7 +589,7 @@ function NoteSizeStepper() {
           title={t("notesToolbar.fontReset")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setSize(null)}
-          className="h-7 min-w-10 rounded-[var(--r-xs)] px-1 font-[family-name:var(--font-mono)] text-[length:var(--fs-xs)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
+          className="h-7 min-w-10 rounded-[var(--r-xs)] px-1 text-[length:var(--fs-xs)] tabular-nums text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)]"
         >
           {size == null ? t("notesToolbar.fontAuto") : size}
         </button>

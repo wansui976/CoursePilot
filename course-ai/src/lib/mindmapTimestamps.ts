@@ -10,6 +10,7 @@ const TRAILING_STAMP = /\s*\[(\d{1,3}:[0-5]\d(?::[0-5]\d)?)\]\s*$/;
 
 interface MindmapNode {
   content?: string;
+  payload?: object;
   children?: MindmapNode[];
 }
 
@@ -28,6 +29,26 @@ export function linkMindmapTimestamps<T extends MindmapNode>(root: T): T {
   };
   visit(root);
   return root;
+}
+
+/** 各一级分支的颜色：标签色板，次序和分享图（shareCard/render）一样。 */
+const BRANCH_COLORS = ["green", "blue", "orange", "purple", "pink", "teal", "yellow", "red"];
+
+/** 给每个节点记下它属于第几个一级分支（就地写进 markmap 的 payload），整枝同一种颜色。 */
+export function markMindmapBranches<T extends MindmapNode>(root: T): T {
+  const visit = (node: MindmapNode, branch: number) => {
+    node.payload = { ...node.payload, branch };
+    node.children?.forEach((child) => visit(child, branch));
+  };
+  root.children?.forEach((child, index) => visit(child, index));
+  return root;
+}
+
+/** 节点的线色：根是墨色，其余按一级分支取标签色（纸和黑板各配一套，换主题自动跟着变）。 */
+export function branchColor(payload: object | undefined): string {
+  const branch = (payload as { branch?: unknown } | undefined)?.branch;
+  if (typeof branch !== "number") return "var(--border-strong)";
+  return `var(--tag-${BRANCH_COLORS[branch % BRANCH_COLORS.length]})`;
 }
 
 /** 去掉每行末尾的 [mm:ss]：分享图等纯展示场景用。 */

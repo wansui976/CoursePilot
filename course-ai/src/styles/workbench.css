@@ -856,10 +856,32 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   margin-left: 4px;
   padding: 0 4px;
   border-radius: var(--r-xs);
+  font-family: var(--font-mono);
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   cursor: pointer;
+}
+
+/* 导图画布：markmap 自带一套无衬线细字和灰底色，换成我们的阅读字体和墨色。
+   （它给 `.markmap-dark .markmap` 单独配了一套，选择器要压得过。） */
+.ca-mindmap svg.markmap {
+  --markmap-font: 400 15px/22px var(--font-reading);
+  --markmap-text-color: var(--text-strong);
+  --markmap-circle-open-bg: var(--surface-panel);
+  --markmap-a-color: var(--accent-text);
+  --markmap-a-hover-color: var(--accent-text);
+  --markmap-code-bg: var(--surface-input);
+  --markmap-code-color: var(--text-normal);
+  --markmap-highlight-bg: var(--marker);
+}
+
+.ca-mindmap .markmap-foreign strong {
+  font-weight: 600;
+}
+
+.ca-mindmap .markmap-node[data-depth="1"] .markmap-foreign {
+  font-size: 18px;
 }
 
 .ca-mm-time:hover,
@@ -889,6 +911,42 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-summary-panel .ca-panel-scroll-end {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
+
+/* 面板太矮（手机上读教材、横屏手机）时，摘要和章节各分一半都只剩一两行，两个小滚动区
+   叠在一起，章节还会和底下「AI 处理」那行撞上：这时整页一起滚，两块都摊开。
+   章节的「跟随」是在自己的小滚动区里居中，摊开后用不上，不摆。 */
+.ca-ai-view-box {
+  container: overview / size;
+}
+
+.ca-ai-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+@container overview (max-height: 360px) {
+  .ca-ai-view {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .ca-ai-view .ca-summary-panel:not([data-summary-collapsed]) {
+    max-height: none;
+  }
+
+  .ca-ai-view .ca-panel-scroll-end {
+    overflow: visible;
+    padding-bottom: 1rem;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .ca-ai-view [data-chapters-follow] {
+    display: none;
+  }
 }
 
 /* ===================== 文字教材阅读器（DocumentStage） =====================

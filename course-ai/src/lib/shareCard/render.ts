@@ -10,6 +10,8 @@ import {
   type NoteBlock,
   type TreeInput,
 } from "./layout";
+import { marksByLine, type LineMark, type MarkRange } from "./richInline";
+import type { HighlightColor } from "@/lib/highlightColors";
 
 /** 逻辑宽度；按 SCALE 倍输出，成图 1080px 宽，适合手机端分享。 */
 const WIDTH = 540;
@@ -26,18 +28,32 @@ const SERIF_STACK =
   '"Newsreader Variable", "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", Georgia, serif';
 const font = (size: number, weight = 400) => `${weight} ${size}px ${FONT_STACK}`;
 const serif = (size: number, weight = 500) => `${weight} ${size}px ${SERIF_STACK}`;
+/** 正文：和应用里读的内容一样用衬线。 */
+const reading = (size: number) => serif(size, 400);
+const mono = (size: number) =>
+  `400 ${size}px "JetBrains Mono Variable", "JetBrains Mono", Menlo, Consolas, "PingFang SC", monospace`;
 
 // 分享图固定用「纸」配色（不跟应用主题走），与设计系统的令牌同值。
 const PAPER = "#fbfbfa";
 const INK = "#1b1f1d";
 const MUTED = "#5f6762";
+const FAINT = "#949c97";
 const LINE = "#e4e6e2";
+const LINE_STRONG = "#c9cec9";
+/** 表头、代码块、类型签的中性淡底。 */
+const SOFT = "#f1f2ef";
 const BOARD = "#17211c";
 const ACCENT = "#1d6b52";
+/** 荧光黄只出现在用户自己划的高亮和标识里的播放三角上。 */
 const MARKER = "#ffd60a";
-const MARKER_WEAK = "#fff6cc";
-const MARKER_INK = "#5c4a00";
-const ACCENT_SOFT = MARKER_WEAK;
+/** 笔记高亮（和 `--hl-*` 的「纸」配色同值）。 */
+const HIGHLIGHT: Record<HighlightColor, string> = {
+  yellow: "rgb(255 214 10 / 0.42)",
+  orange: "rgb(208 106 34 / 0.3)",
+  pink: "rgb(214 80 143 / 0.28)",
+  blue: "rgb(59 125 221 / 0.26)",
+  purple: "rgb(138 92 214 / 0.26)",
+};
 /** 脑图各一级分支的颜色：标签色板的实色。 */
 const BRANCH_COLORS = ["#2f9e67", "#3b7ddd", "#d06a22", "#8a5cd6", "#d6508f", "#1f9a94", "#b08400", "#d9493f"];
 
@@ -99,8 +115,8 @@ function drawHeader(ctx: CanvasRenderingContext2D, layout: HeaderLayout, x: numb
   ctx.fillRect(0, 0, width + x * 2, 6);
   let y = 6 + 28;
   if (layout.courseLine) {
-    ctx.font = serif(13, 500);
-    ctx.fillStyle = ACCENT;
+    ctx.font = serif(13, 400);
+    ctx.fillStyle = MUTED;
     ctx.fillText(layout.courseLine, x, y);
     y += 22;
   }
@@ -111,14 +127,14 @@ function drawHeader(ctx: CanvasRenderingContext2D, layout: HeaderLayout, x: numb
     ctx.fillText(line, x, y);
     y += 7;
   }
-  // 类型标签：圆角色块。
-  ctx.font = font(12, 600);
+  // 类型签：中性小签。
+  ctx.font = font(12, 500);
   const tagWidth = ctx.measureText(layout.kind).width + 16;
   y += 8;
   roundRect(ctx, x, y, tagWidth, 20, 4);
-  ctx.fillStyle = ACCENT_SOFT;
+  ctx.fillStyle = SOFT;
   ctx.fill();
-  ctx.fillStyle = MARKER_INK;
+  ctx.fillStyle = MUTED;
   ctx.fillText(layout.kind, x + 8, y + 14);
 }
 
@@ -177,78 +193,128 @@ interface PlacedBlock {
   draw: DrawOp;
 }
 
+/** 几行字：先在每行字的下半部划高亮，再写字（和应用里的 `.ca-mark` 同一种画法）。 */
+function drawLines(
+  ctx: CanvasRenderingContext2D,
+  options: { lines: string[]; marks: LineMark[][]; font: string; size: number; color: string; x: number; y: number; lineH: number },
+) {
+  const { lines, marks, size, x, y, lineH } = options;
+  ctx.font = options.font;
+  lines.forEach((line, i) => {
+    const base = y + i * lineH;
+    for (const mark of marks[i] ?? []) {
+      const from = ctx.measureText(line.slice(0, mark.start)).width;
+      const to = ctx.measureText(line.slice(0, mark.end)).width;
+      ctx.fillStyle = HIGHLIGHT[mark.color];
+      roundRect(ctx, x + from - 2, base - size * 0.42, to - from + 4, size * 0.62, 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = options.color;
+    ctx.fillText(line, x, base);
+  });
+}
+
+function placeText(
+  block: { text: string; marks?: MarkRange[] },
+  options: { font: string; size: number; color: string; x: number; width: number; lineH: number },
+  measure: Measure,
+) {
+  const lines = wrapLines(block.text, options.width, options.font, measure);
+  const marks = marksByLine(block.text, lines, block.marks ?? []);
+  return {
+    height: lines.length * options.lineH,
+    /** baseline：第一行字的基线。 */
+    draw: (ctx: CanvasRenderingContext2D, baseline: number) =>
+      drawLines(ctx, { ...options, lines, marks, y: baseline }),
+  };
+}
+
 function placeBlock(block: NoteBlock, measure: Measure): PlacedBlock {
   switch (block.kind) {
     case "heading": {
-      const size = block.level <= 1 ? 19 : block.level === 2 ? 17 : 15;
-      const f = font(size, 700);
-      const lines = wrapLines(block.text, CONTENT - 14, f, measure);
-      const lineH = size + 9;
-      const height = 14 + lines.length * lineH + 4;
+      // 层级靠字号和墨色，一级标题底下一道发丝线（和笔记里一样）。
+      const size = block.level <= 1 ? 22 : block.level === 2 ? 19 : 17;
+      const before = block.level <= 1 ? 20 : 18;
+      const lineH = Math.round(size * 1.4);
+      const text = placeText(block, { font: serif(size), size, color: INK, x: PAD, width: CONTENT, lineH }, measure);
+      const after = block.level <= 1 ? 16 : 8;
       return {
-        height,
+        height: before + text.height + after,
         draw: (ctx, top) => {
-          ctx.fillStyle = ACCENT;
-          roundRect(ctx, PAD, top + 14 + 3, 4, lines.length * lineH - 6, 2);
-          ctx.fill();
-          ctx.font = f;
-          ctx.fillStyle = INK;
-          lines.forEach((line, i) => ctx.fillText(line, PAD + 14, top + 14 + i * lineH + size));
+          text.draw(ctx, top + before + size);
+          if (block.level > 1) return;
+          ctx.fillStyle = LINE;
+          ctx.fillRect(PAD, top + before + text.height + 6, CONTENT, 1);
         },
       };
     }
     case "bullet": {
-      const f = font(15);
-      const indent = 18 + block.depth * 18;
-      const lines = wrapLines(block.text, CONTENT - indent, f, measure);
-      const lineH = 24;
+      const indent = 20 + block.depth * 20;
+      const lineH = 26;
+      const text = placeText(
+        block,
+        { font: reading(16), size: 16, color: INK, x: PAD + indent, width: CONTENT - indent, lineH },
+        measure,
+      );
       return {
-        height: lines.length * lineH + 4,
+        height: text.height + 4,
         draw: (ctx, top) => {
-          ctx.font = f;
-          ctx.fillStyle = block.depth === 0 ? ACCENT : MUTED;
+          ctx.fillStyle = MUTED;
           const markerX = PAD + indent - 16;
           if (block.marker === "•") {
             ctx.beginPath();
-            ctx.arc(markerX + 4, top + 12, block.depth === 0 ? 3 : 2.5, 0, Math.PI * 2);
+            ctx.arc(markerX + 4, top + 13, block.depth === 0 ? 2.5 : 2, 0, Math.PI * 2);
             ctx.fill();
           } else {
-            ctx.font = font(14, 600);
-            ctx.fillText(block.marker, markerX - 2, top + 17);
-            ctx.font = f;
+            ctx.font = reading(15);
+            ctx.fillText(block.marker, markerX - 2, top + 18);
           }
-          ctx.fillStyle = INK;
-          lines.forEach((line, i) => ctx.fillText(line, PAD + indent, top + 17 + i * lineH));
+          text.draw(ctx, top + 18);
         },
       };
     }
     case "paragraph": {
-      const f = font(15);
-      const lines = wrapLines(block.text, CONTENT, f, measure);
+      const text = placeText(
+        block,
+        { font: reading(16), size: 16, color: INK, x: PAD, width: CONTENT, lineH: 27 },
+        measure,
+      );
+      return { height: text.height + 10, draw: (ctx, top) => text.draw(ctx, top + 19) };
+    }
+    case "quote": {
+      // 书页式引用：左边一道细线、字淡一档，不加底色；连着的几行，线接成一条。
+      const text = placeText(
+        block,
+        { font: reading(16), size: 16, color: MUTED, x: PAD + 16, width: CONTENT - 16, lineH: 27 },
+        measure,
+      );
       return {
-        height: lines.length * 24 + 8,
+        height: text.height + 6,
         draw: (ctx, top) => {
-          ctx.font = f;
-          ctx.fillStyle = INK;
-          lines.forEach((line, i) => ctx.fillText(line, PAD, top + 17 + i * 24));
+          ctx.fillStyle = LINE_STRONG;
+          ctx.fillRect(PAD, top, 2, text.height + 6);
+          text.draw(ctx, top + 21);
         },
       };
     }
-    case "quote": {
-      const f = font(14);
-      const lines = wrapLines(block.text, CONTENT - 28, f, measure);
-      const height = lines.length * 22 + 20;
+    case "code": {
+      const f = mono(13);
+      const lineH = 20;
+      const lines = block.lines.flatMap((line) => {
+        const pad = /^ */.exec(line)?.[0] ?? "";
+        const wrapped = wrapLines(line.trimStart(), CONTENT - 28 - measure(pad, f), f, measure);
+        return wrapped.length > 0 ? wrapped.map((one) => pad + one) : [""];
+      });
+      const height = lines.length * lineH + 20;
       return {
-        height: height + 8,
+        height: height + 16,
         draw: (ctx, top) => {
-          roundRect(ctx, PAD, top + 4, CONTENT, height, 8);
-          ctx.fillStyle = ACCENT_SOFT;
+          roundRect(ctx, PAD, top + 6, CONTENT, height, 6);
+          ctx.fillStyle = SOFT;
           ctx.fill();
-          ctx.fillStyle = ACCENT;
-          ctx.fillRect(PAD, top + 4, 3, height);
           ctx.font = f;
-          ctx.fillStyle = "#3a3a3c";
-          lines.forEach((line, i) => ctx.fillText(line, PAD + 16, top + 4 + 25 + i * 22));
+          ctx.fillStyle = INK;
+          lines.forEach((line, i) => ctx.fillText(line, PAD + 14, top + 6 + 10 + 14 + i * lineH));
         },
       };
     }
@@ -256,13 +322,13 @@ function placeBlock(block: NoteBlock, measure: Measure): PlacedBlock {
       const columns = Math.max(block.header.length, ...block.rows.map((r) => r.length));
       const colWidth = CONTENT / Math.max(1, columns);
       const cellPad = 8;
-      const lineH = 19;
+      const lineH = 21;
       const wrapRow = (cells: string[], f: string) =>
         Array.from({ length: columns }, (_, c) =>
           wrapLines(cells[c] ?? "", colWidth - cellPad * 2, f, measure),
         );
-      const headerFont = font(13, 700);
-      const cellFont = font(13);
+      const headerFont = serif(14, 500);
+      const cellFont = reading(14);
       const rows = [wrapRow(block.header, headerFont), ...block.rows.map((r) => wrapRow(r, cellFont))];
       const heights = rows.map((cells) => Math.max(1, ...cells.map((l) => l.length)) * lineH + cellPad * 2);
       const total = heights.reduce((a, b) => a + b, 0);
@@ -270,17 +336,17 @@ function placeBlock(block: NoteBlock, measure: Measure): PlacedBlock {
         height: total + 16,
         draw: (ctx, top) => {
           let y = top + 8;
-          roundRect(ctx, PAD, y, CONTENT, total, 8);
+          roundRect(ctx, PAD, y, CONTENT, total, 6);
           ctx.save();
           ctx.clip();
           rows.forEach((cells, r) => {
-            ctx.fillStyle = r === 0 ? ACCENT_SOFT : r % 2 === 0 ? "#f6f7f5" : PAPER;
+            ctx.fillStyle = r === 0 ? SOFT : PAPER;
             ctx.fillRect(PAD, y, CONTENT, heights[r]);
             ctx.font = r === 0 ? headerFont : cellFont;
-            ctx.fillStyle = r === 0 ? ACCENT : INK;
+            ctx.fillStyle = INK;
             cells.forEach((lines, c) =>
               lines.forEach((line, i) =>
-                ctx.fillText(line, PAD + c * colWidth + cellPad, y + cellPad + 14 + i * lineH),
+                ctx.fillText(line, PAD + c * colWidth + cellPad, y + cellPad + 15 + i * lineH),
               ),
             );
             y += heights[r];
@@ -291,8 +357,9 @@ function placeBlock(block: NoteBlock, measure: Measure): PlacedBlock {
             ctx.stroke();
           });
           ctx.restore();
-          roundRect(ctx, PAD, top + 8, CONTENT, total, 8);
+          roundRect(ctx, PAD, top + 8, CONTENT, total, 6);
           ctx.strokeStyle = LINE;
+          ctx.lineWidth = 1;
           ctx.stroke();
         },
       };
@@ -307,8 +374,13 @@ export function renderNotesCard(header: CardHeader, markdown: string, labels: Sh
   const placed: PlacedBlock[] = [];
   let contentHeight = 0;
   let truncated = false;
+  let previous: NoteBlock["kind"] | null = null;
   for (const block of parseNoteBlocks(markdown)) {
-    const item = placeBlock(block, measure);
+    // 引用和前后的正文之间空一点；连着的几行引用不空，左边那道线接成一条。
+    const gap = previous && (previous === "quote") !== (block.kind === "quote") ? 8 : 0;
+    previous = block.kind;
+    const body = placeBlock(block, measure);
+    const item: PlacedBlock = { height: body.height + gap, draw: (ctx, top) => body.draw(ctx, top + gap) };
     if (head.height + contentHeight + item.height > MAX_NOTES_HEIGHT) {
       truncated = true;
       break;
@@ -342,7 +414,7 @@ export function renderNotesCard(header: CardHeader, markdown: string, labels: Sh
 export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: ShareCardLabels): HTMLCanvasElement {
   const measure = makeMeasure();
   const fontForDepth = (depth: number) =>
-    depth === 0 ? font(17, 700) : depth === 1 ? font(15, 600) : font(13);
+    depth === 0 ? serif(19) : depth === 1 ? serif(16) : reading(14);
   const tree = layoutTree(root, {
     measure,
     fontForDepth,
@@ -381,8 +453,8 @@ export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: S
     const y = oy + node.y;
     const color = colorOf(node.branch);
     if (node.depth === 0) {
-      roundRect(ctx, x - 8, y - 16, node.width + 16, 32, 10);
-      ctx.fillStyle = ACCENT_SOFT;
+      roundRect(ctx, x - 10, y - 17, node.width + 20, 34, 6);
+      ctx.fillStyle = SOFT;
       ctx.fill();
     }
     ctx.font = fontForDepth(node.depth);
@@ -433,6 +505,16 @@ export interface WeeklyLabels extends ShareCardLabels {
   noWeakTopics: string;
 }
 
+/** 小节标题：衬线，后面一道发丝线拉到边（和课程知识页一样）。 */
+function drawSectionTitle(ctx: CanvasRenderingContext2D, title: string, baseline: number) {
+  ctx.font = serif(17);
+  ctx.fillStyle = INK;
+  ctx.fillText(title, PAD, baseline);
+  const from = PAD + ctx.measureText(title).width + 14;
+  ctx.fillStyle = LINE;
+  ctx.fillRect(from, baseline - 6, Math.max(0, PAD + CONTENT - from), 1);
+}
+
 /** 学习周报：四个数字 + 七天柱状图 + 薄弱主题。 */
 export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HTMLCanvasElement {
   const measure = makeMeasure();
@@ -442,11 +524,11 @@ export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HT
   );
   const statsTop = head.height + 4;
   const statH = 84;
-  const chartTop = statsTop + statH * 2 + 12 + 44;
+  const chartTop = statsTop + statH * 2 + 56;
   const chartH = 170;
   const weakTop = chartTop + chartH + 36;
   const weakLines = report.weakTopics.length > 0 ? report.weakTopics.slice(0, 4) : [labels.noWeakTopics];
-  const height = weakTop + 26 + weakLines.length * 30 + 24 + FOOTER_HEIGHT;
+  const height = weakTop + 34 + weakLines.length * 30 + 24 + FOOTER_HEIGHT;
   const { canvas, ctx } = createCanvas(WIDTH, height);
   fillBackground(ctx, WIDTH, height);
   drawHeader(ctx, head, PAD, CONTENT);
@@ -457,25 +539,27 @@ export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HT
     [labels.reviews, String(report.reviews)],
     [labels.accuracy, report.accuracy == null ? "—" : `${Math.round(report.accuracy)}%`],
   ];
-  const cellW = (CONTENT - 12) / 2;
+  // 一张发丝线卡片分成四格，大数字用衬线，和应用里的统计行一致。
+  const cellW = CONTENT / 2;
+  ctx.strokeStyle = LINE;
+  ctx.lineWidth = 1;
+  roundRect(ctx, PAD + 0.5, statsTop + 0.5, CONTENT - 1, statH * 2 - 1, 8);
+  ctx.stroke();
+  ctx.fillStyle = LINE;
+  ctx.fillRect(PAD + cellW, statsTop, 1, statH * 2);
+  ctx.fillRect(PAD, statsTop + statH, CONTENT, 1);
   stats.forEach(([label, value], i) => {
-    const x = PAD + (i % 2) * (cellW + 12);
-    const y = statsTop + Math.floor(i / 2) * (statH + 12);
-    roundRect(ctx, x, y, cellW, statH, 8);
-    ctx.fillStyle = i === 0 ? ACCENT_SOFT : "#f1f2ef";
-    ctx.fill();
+    const x = PAD + (i % 2) * cellW;
+    const y = statsTop + Math.floor(i / 2) * statH;
     ctx.font = font(12);
     ctx.fillStyle = MUTED;
-    ctx.fillText(label, x + 16, y + 26);
-    // 统计大数字用衬线，和应用里的统计行一致。
-    ctx.font = serif(28, 500);
-    ctx.fillStyle = i === 0 ? MARKER_INK : INK;
-    ctx.fillText(value, x + 16, y + 62);
+    ctx.fillText(label, x + 18, y + 28);
+    ctx.font = serif(28);
+    ctx.fillStyle = INK;
+    ctx.fillText(value, x + 18, y + 62);
   });
 
-  ctx.font = font(15, 700);
-  ctx.fillStyle = INK;
-  ctx.fillText(labels.minutesChart, PAD, chartTop - 8);
+  drawSectionTitle(ctx, labels.minutesChart, chartTop - 8);
   const maxMin = Math.max(1, ...report.days.map((d) => d.minutes));
   const barArea = chartH - 40;
   const slot = CONTENT / Math.max(1, report.days.length);
@@ -504,20 +588,21 @@ export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HT
     }
   });
 
-  ctx.font = font(15, 700);
-  ctx.fillStyle = INK;
-  ctx.fillText(labels.weakTopics, PAD, weakTop);
+  drawSectionTitle(ctx, labels.weakTopics, weakTop);
   weakLines.forEach((topic, i) => {
-    const y = weakTop + 26 + i * 30;
-    ctx.fillStyle = report.weakTopics.length > 0 ? "#ff9f0a" : LINE;
-    ctx.beginPath();
-    ctx.arc(PAD + 5, y - 5, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = font(14);
-    ctx.fillStyle = report.weakTopics.length > 0 ? INK : MUTED;
-    ctx.fillText(wrapLines(topic, CONTENT - 20, font(14), measure)[0] ?? "", PAD + 18, y);
+    const y = weakTop + 34 + i * 30;
+    const empty = report.weakTopics.length === 0;
+    if (!empty) {
+      ctx.fillStyle = FAINT;
+      ctx.beginPath();
+      ctx.arc(PAD + 4, y - 5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.font = reading(16);
+    ctx.fillStyle = empty ? MUTED : INK;
+    ctx.fillText(wrapLines(topic, CONTENT - 20, reading(16), measure)[0] ?? "", empty ? PAD : PAD + 18, y);
   });
-  drawFooter(ctx, weakTop + 26 + weakLines.length * 30 + 4, PAD, CONTENT, labels);
+  drawFooter(ctx, weakTop + 34 + weakLines.length * 30 + 4, PAD, CONTENT, labels);
   return canvas;
 }
 

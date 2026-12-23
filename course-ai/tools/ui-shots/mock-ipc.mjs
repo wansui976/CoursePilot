@@ -1017,8 +1017,8 @@ export function installMockIpc({ theme, safeArea }) {
         ? []
         : kind === "video"
           ? [
-              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉.mp4 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
-              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉.mp4）。", mentions: 1, ms: null },
+              { video_id: "v5", video_title: "05 过拟合、正则化与偏差方差.mp4", snippet: "…正则项的系数也要调，调法和 03 梯度下降的直觉 里讲的学习率一样：先粗后细，看验证集上的损失…", mentions: 2, ms: 912_000 },
+              { video_id: "v2", video_title: "02 线性回归与最小二乘.mp4", snippet: "最小二乘有解析解，但特征一多就求不动了，这时改用梯度下降（03 梯度下降的直觉）。", mentions: 1, ms: null },
             ]
           : [
               { video_id: "v3", video_title: "03 梯度下降的直觉.mp4", snippet: "学习率太大会在谷底两侧来回震荡，后期改用 学习率衰减 让步子越走越小。", mentions: 1, ms: 405_000 },

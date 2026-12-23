@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ipc, type NoteBacklink } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { formatMs } from "@/lib/time";
+import { displayTitle } from "@/lib/videoTitle";
 
 /** 反链的几行：哪一讲的笔记、第一处提到它的那一段；那一段有时间戳就写上，点了跳到那一刻。 */
 function BacklinkRows({ links, onOpen }: { links: NoteBacklink[]; onOpen: (link: NoteBacklink) => void }) {
@@ -13,7 +14,7 @@ function BacklinkRows({ links, onOpen }: { links: NoteBacklink[]; onOpen: (link:
         <li key={link.video_id}>
           <button type="button" className="ca-note-backlink" onClick={() => onOpen(link)}>
             <span className="ca-note-backlink-head">
-              <span className="ca-note-backlink-title">{link.video_title}</span>
+              <span className="ca-note-backlink-title">{displayTitle(link.video_title)}</span>
               {link.mentions > 1 && (
                 <span className="ca-note-backlink-count">{t("notes.links.mentions", { count: link.mentions })}</span>
               )}

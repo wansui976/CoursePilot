@@ -110,7 +110,6 @@ export function ReviewScheduleGroup() {
     >
       <Row
         label={t("settings.reviewSchedule.params")}
-        layout="inline"
         status={statusLine}
         tag={
           info

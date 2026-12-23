@@ -486,6 +486,8 @@
     }
   },
   "slides": {
+    "pageCount": "{{count}} 页",
+    "more": "更多",
     "extracting": "提取中…",
     "captureProgress": "截图 {{done}}/{{total}}",
     "samplingPercent": "采样 {{percent}}%",
@@ -523,7 +525,7 @@
     "close": "关闭",
     "noOcrText": "（未识别到文字）",
     "emptyTitle": "还没有课件页",
-    "emptyDescription": "点右上角「提取课件」按画面变化自动识别换页，或用「截图」「截图 OCR」单独抓取当前帧。",
+    "emptyDescription": "按画面变化自动找出每一次换页。只想留下当前这一帧，用上面的「截图」。",
     "myScreenshots": "我的截图",
     "importPptx": "导入 PPT",
     "importPptxTitle": "导入这一讲的 .pptx：每页文字和演讲者备注会替换认得不准的课件文字，也会用在生成笔记、出题和问答里",

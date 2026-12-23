@@ -2,31 +2,28 @@
 // 不碰 canvas——文本测宽由调用方传入（canvas 用 measureText，测试用字符数近似），
 // 真正的绘制在 ./render.ts。
 
+import { diagramsToMarkdown } from "@/lib/diagram";
+import { richInline, type MarkRange } from "./richInline";
+
 export type Measure = (text: string, font: string) => number;
 
 export type NoteBlock =
-  | { kind: "heading"; level: number; text: string }
-  | { kind: "bullet"; depth: number; marker: string; text: string }
-  | { kind: "paragraph"; text: string }
-  | { kind: "quote"; text: string }
+  | { kind: "heading"; level: number; text: string; marks?: MarkRange[] }
+  | { kind: "bullet"; depth: number; marker: string; text: string; marks?: MarkRange[] }
+  | { kind: "paragraph"; text: string; marks?: MarkRange[] }
+  | { kind: "quote"; text: string; marks?: MarkRange[] }
+  | { kind: "code"; lines: string[] }
   | { kind: "table"; header: string[]; rows: string[][] };
 
 /** 去掉行内 Markdown 记号与时间戳：分享图里不需要可点击的 [mm:ss]。 */
 export function plainInline(text: string): string {
-  return text
-    // 分享图画不了 KaTeX：去掉 LaTeX 定界符，公式至少按原样可读。
-    .replace(/\\[()[\]]/g, "")
-    .replace(/\$\$([^$]+)\$\$/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/▶?\s*\[\d{1,2}:\d{2}(?::\d{2})?\]/g, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1$2")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return richInline(text).text;
+}
+
+/** 一行正文：文字 + 高亮的位置（没有高亮就不带这一项）。 */
+function inline(text: string): { text: string; marks?: MarkRange[] } {
+  const rich = richInline(text);
+  return rich.marks.length > 0 ? rich : { text: rich.text };
 }
 
 function splitRow(line: string): string[] {
@@ -43,7 +40,8 @@ const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 /** 把笔记 Markdown 拆成可排版的块。只认笔记里实际会出现的几种结构。 */
 export function parseNoteBlocks(markdown: string): NoteBlock[] {
   const blocks: NoteBlock[] = [];
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  // 示意图块画不进长图，换成文字大纲（和复制、导出对话同一种写法）。
+  const lines = diagramsToMarkdown(markdown.replace(/\r\n?/g, "\n")).split("\n");
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const line = raw.trim();
@@ -65,8 +63,8 @@ export function parseNoteBlocks(markdown: string): NoteBlock[] {
 
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      const text = plainInline(heading[2]);
-      if (text) blocks.push({ kind: "heading", level: heading[1].length, text });
+      const text = inline(heading[2]);
+      if (text.text) blocks.push({ kind: "heading", level: heading[1].length, ...text });
       continue;
     }
 
@@ -74,27 +72,35 @@ export function parseNoteBlocks(markdown: string): NoteBlock[] {
     if (bullet) {
       // 待办：- [ ] / - [x] 画成方框，不把方括号当正文。
       const task = /^\[([ xX])\]\s+(.*)$/.exec(bullet[3]);
-      const text = plainInline(task ? task[2] : bullet[3]);
-      if (!text) continue;
+      const text = inline(task ? task[2] : bullet[3]);
+      if (!text.text) continue;
       const depth = Math.min(3, Math.floor(bullet[1].replace(/\t/g, "  ").length / 2));
       const marker = task
         ? task[1] === " " ? "☐" : "☑"
         : /\d/.test(bullet[2]) ? bullet[2].replace(")", ".") : "•";
-      blocks.push({ kind: "bullet", depth, marker, text });
+      blocks.push({ kind: "bullet", depth, marker, ...text });
       continue;
     }
 
     if (line.startsWith(">")) {
-      const text = plainInline(line.replace(/^>+\s?/, ""));
-      if (text) blocks.push({ kind: "quote", text });
+      const text = inline(line.replace(/^>+\s?/, ""));
+      if (text.text) blocks.push({ kind: "quote", ...text });
       continue;
     }
 
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) continue;
-    // 代码块的围栏行不画；里面的代码按普通段落画出来。
-    if (/^```/.test(line)) continue;
-    const text = plainInline(line);
-    if (text) blocks.push({ kind: "paragraph", text });
+    // 代码块：围栏行不画，里面的代码原样（缩进、井号都不当 Markdown）。
+    const fence = /^(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      const code: string[] = [];
+      for (i += 1; i < lines.length && !lines[i].trim().startsWith(fence); i++) {
+        code.push(lines[i].replace(/\t/g, "  ").trimEnd());
+      }
+      if (code.some((one) => one)) blocks.push({ kind: "code", lines: code });
+      continue;
+    }
+    const text = inline(line);
+    if (text.text) blocks.push({ kind: "paragraph", ...text });
   }
   return blocks;
 }

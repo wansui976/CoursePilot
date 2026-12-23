@@ -42,4 +42,15 @@ describe("Markdown 源码来回转", () => {
     expect(find(doc, "image")[0].attrs).toMatchObject({ src: "note-image:abc", width: 640, height: 360 });
     expect(find(doc, "timestamp").map((stamp) => stamp.attrs?.ms)).toEqual([83_450, 120_000]);
   });
+
+  it("writes lecture links without the file suffix and still finds their target again", () => {
+    const linked: JSONContent = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "noteLink", attrs: { kind: "video", id: "v5", label: "05 过拟合.mp4" } }] },
+      ],
+    };
+    expect(docToSource(linked)).toBe("[[05 过拟合]]");
+    expect(find(sourceToDoc("[[05 过拟合]]", linked), "noteLink")[0].attrs).toMatchObject({ kind: "video", id: "v5" });
+  });
 });

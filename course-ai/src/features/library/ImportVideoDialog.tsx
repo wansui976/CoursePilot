@@ -290,7 +290,7 @@ export function ImportVideoButton({
             aria-label={t("import.title")}
             onKeyDown={handleMenuKeyDown}
             style={menuStyle}
-            className="z-50 w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1.5 shadow-[var(--shadow-pop)]"
+            className="z-50 w-[21rem] max-w-[calc(100vw-1rem)] text-pretty overflow-y-auto overscroll-contain rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1.5 shadow-[var(--shadow-pop)]"
           >
             <button
               type="button"

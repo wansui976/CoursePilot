@@ -34,3 +34,12 @@ function stripFileProviderSuffix(title: string) {
 export function displayTitle(title: string): string {
   return stripFileProviderSuffix(decodeTitle(title)).replace(VIDEO_EXT_RE, "");
 }
+
+/**
+ * 笔记互链（`noteLink`）写出来的名字：讲名去掉 .mp4 这类后缀（发到 Obsidian 的笔记文件名也不带），
+ * 知识点照写。从 Markdown 转来的没写种类，按讲名算。
+ */
+export function noteLinkText(attrs: { kind?: unknown; label?: unknown } | undefined): string {
+  const label = String(attrs?.label ?? "");
+  return attrs?.kind === "concept" ? label : displayTitle(label);
+}
