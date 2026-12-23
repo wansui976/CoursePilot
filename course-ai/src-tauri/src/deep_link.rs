@@ -86,7 +86,8 @@ pub fn parse(url: &str) -> Option<OpenTarget> {
 pub(crate) fn parse_time(value: &str) -> Option<i64> {
     let value = value.trim();
     if let Ok(seconds) = value.parse::<f64>() {
-        return (seconds.is_finite() && seconds >= 0.0).then(|| (seconds * 1000.0) as i64);
+        return (seconds.is_finite() && (0.0..=MAX_SECONDS as f64).contains(&seconds))
+            .then(|| (seconds * 1000.0) as i64);
     }
     let parts: Vec<i64> = value
         .split(':')
@@ -95,8 +96,15 @@ pub(crate) fn parse_time(value: &str) -> Option<i64> {
     if !(2..=3).contains(&parts.len()) {
         return None;
     }
-    Some(parts.iter().fold(0, |acc, n| acc * 60 + n) * 1000)
+    // 链接是外部来的：数字大到乘不下就当没写时间，不让它溢出成负数（调试版直接崩）。
+    let seconds = parts
+        .iter()
+        .try_fold(0i64, |acc, n| acc.checked_mul(60)?.checked_add(*n))?;
+    (seconds <= MAX_SECONDS).then(|| seconds * 1000)
 }
+
+/// 链接里的时间最多认到这么多秒（100 万小时），再大就是写坏了。
+const MAX_SECONDS: i64 = 3_600_000_000;
 
 /// 收到一个链接：认得就排进队列，返回是否认得。
 pub fn enqueue(url: &str) -> bool {
@@ -353,6 +361,15 @@ mod tests {
         assert!(parse("coursepilot://open?video=&t=5").is_none());
         // 时间写坏了：照样打开视频，从头放。
         assert_eq!(parse("coursepilot://open?video=v&t=abc").unwrap().ms, 0);
+        // 大到乘不下、或者大得离谱：同样从头放，不溢出成负数。
+        assert_eq!(
+            parse("coursepilot://open?video=v&t=9223372036854775807:59")
+                .unwrap()
+                .ms,
+            0
+        );
+        assert_eq!(parse("coursepilot://open?video=v&t=1e300").unwrap().ms, 0);
+        assert_eq!(parse_time("99999999999:00:00"), None);
     }
 
     #[test]
