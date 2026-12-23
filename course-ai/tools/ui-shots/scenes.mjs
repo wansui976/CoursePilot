@@ -1731,6 +1731,10 @@ export const scenes = [
       for (const font of ["serif", "hand"]) {
         await page.evaluate((value) => localStorage.setItem("course-ai-note-font", value), font);
         await page.reload({ waitUntil: "networkidle" });
+        // 手机上第二轮进来时助手抽屉还开着、盖住课程列表：点抽屉上方露出来的遮罩收起，再进视频。
+        if (font === "hand" && !(await sidebarShell(page))) {
+          await page.locator("button.fixed[aria-label='关闭 AI 助手']").click({ position: { x: 20, y: 20 } });
+        }
         await openVideo(page);
         // 助手面板开着会被记住：重新载入后已经开着就别再点（再点就关上了）。
         if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
@@ -3082,7 +3086,11 @@ export const scenes = [
       await page.getByText("本地识别模型").first().waitFor({ timeout: 4000 });
       await shot();
       // 设置项的说明收在 ⓘ 里：点开一个看弹层。
-      await page.getByRole("button", { name: "「识别模型」的说明" }).click();
+      // 先滚到眼前、等滚动停下再点：页面一滚说明就收起。
+      const hint = page.getByRole("button", { name: "「识别模型」的说明" });
+      await hint.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await hint.click();
       await page.getByRole("note").waitFor();
       await shot("hint");
       await page.keyboard.press("Escape");
@@ -3339,13 +3347,14 @@ export const scenes = [
     },
   },
   {
-    // 设置 → AI 提示词 / 知识库（Obsidian）。
+    // 设置 → AI 提示词 / 知识库（Obsidian，只有电脑上有这一页）。
     name: "settings-new",
     devices: ["desktop", "phone"],
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, kind }) => {
       await nav(page, "设置", "设置");
       await shot("root");
-      for (const [label, suffix] of [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]]) {
+      const pages = [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]];
+      for (const [label, suffix] of kind === "desktop" ? pages : pages.slice(0, 1)) {
         const category = page.getByRole("button", { name: label }).first();
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
@@ -3354,6 +3363,7 @@ export const scenes = [
         await page.waitForTimeout(400);
         await shot(suffix);
       }
+      if (kind !== "desktop") return;
       // 知识库页下面的 vault 文件夹、附件目录。
       await page.getByText("vault 文件夹", { exact: true }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
