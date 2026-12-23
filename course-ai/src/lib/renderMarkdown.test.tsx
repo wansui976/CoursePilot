@@ -125,7 +125,8 @@ describe("renderMarkdown", () => {
     expect(container.querySelector("h1")).toHaveTextContent("一级");
     expect(container.querySelector("h3")).toHaveTextContent("三级");
     expect(container.querySelector("h6")).toHaveTextContent("六级");
-    expect(getByText("三级").className).toContain("font-semibold");
+    // 标题不加粗，靠比正文大一档分开。
+    expect(getByText("三级")).toHaveClass("font-medium", "text-[length:calc(var(--md-size,0.875rem)*15/14)]");
   });
 
   it("keeps KaTeX math and clickable timestamps working inside markdown", async () => {

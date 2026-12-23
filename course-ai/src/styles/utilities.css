@@ -70,7 +70,7 @@
 /* 墨色进度填充：学习面板、处理队列这类页面上的进度。绿色只留给这页的主操作
    （设计规范：一屏里出现两处绿色，必有一处是错的）。 */
 .ca-fill-ink {
-  background: var(--text-normal);
+  background: var(--text-strong);
 }
 
 /* 品牌渐变填充（图形面）：把签名品牌渐变 --grad-brand 作 background-image 铺上，

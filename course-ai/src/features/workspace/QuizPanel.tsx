@@ -399,7 +399,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
             {allAnswered && (
               <section
                 aria-label={t("quiz.summaryTitle")}
-                className="flex items-center gap-3 rounded-xl border border-[var(--accent-weak-2)] bg-[var(--accent-weak)] p-3"
+                className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3"
               >
                 <ProgressRing value={correctCount / total} size={44}>
                   <span className="ca-t-2xs font-semibold tabular-nums text-[var(--text-strong)]">
@@ -407,7 +407,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   </span>
                 </ProgressRing>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[var(--text-strong)]">{t("quiz.summaryTitle")}</p>
+                  <p className="ca-name">{t("quiz.summaryTitle")}</p>
                   <p className="ca-t-xs text-[var(--text-muted)]">
                     {t("quiz.summaryDetail", { correct: correctCount, total })}
                     {partialCount > 0 && t("quiz.summaryPartial", { partial: partialCount })}

@@ -1375,7 +1375,7 @@ export function ConceptsPanel({
             <ErrorNote error={error} onRetry={() => refetch()} />
           ) : !hasKnowledge ? (
             <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-              <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-semibold text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
+              <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
               <p className="max-w-[340px] text-sm leading-relaxed text-[var(--text-muted)]">
                 {t("concepts.noKnowledgeDesc")}
               </p>
