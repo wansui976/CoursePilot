@@ -100,7 +100,7 @@ export function SyllabusMap({
                 {title}
               </Dialog.Title>
               {courseName && (
-                <span className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
+                <span title={courseName} className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
               )}
             </span>
             <span className="flex flex-none items-center gap-1">
@@ -559,7 +559,7 @@ function SyllabusRow({
                       onClick={() => onJump(hit.video_id, hit.start_ms)}
                       className="ca-syllabus-hit"
                     >
-                      <span className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
+                      <span title={displayTitle(hit.video_title)} className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
                       <span className="flex-none font-[family-name:var(--font-mono)] text-[var(--accent-text)]">
                         {formatMs(hit.start_ms)}
                       </span>
