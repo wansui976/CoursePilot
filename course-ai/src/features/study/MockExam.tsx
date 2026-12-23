@@ -494,7 +494,7 @@ function ExamSheet({
 
   return (
     <>
-      <header className="ca-full-head">
+      <header className="ca-full-head ca-exam-head">
         <button
           type="button"
           onClick={onAskLeave}

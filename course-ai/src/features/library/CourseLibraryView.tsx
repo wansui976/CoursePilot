@@ -486,6 +486,9 @@ export function CourseLibraryView({
   const [sortUndo, setSortUndo] = useState<{ before: string[]; after: string[] } | null>(null);
   const canSortByLecture = lectureSorted !== null && !sameOrder(lectureSorted, levelVideoIds);
   const canUndoSort = sortUndo !== null && sameOrder(sortUndo.after, levelVideoIds);
+  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、或屏幕很窄时只留图标。
+  const toolLabelClass =
+    isAndroid() || canSortByLecture || canUndoSort ? "max-sm:sr-only" : "max-[369px]:sr-only";
   function sortByLecture() {
     if (!lectureSorted) return;
     setSortUndo({ before: levelVideoIds, after: lectureSorted });
@@ -1555,7 +1558,7 @@ export function CourseLibraryView({
           {selectedCourseId && (
             <div className="tb-actions">
               {(videos.length > 0 || hasCourseDownloads) && (
-                <div className="relative">
+                <div className="ca-course-search relative">
                   <Search
                     className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
                     aria-hidden="true"
@@ -1570,7 +1573,7 @@ export function CourseLibraryView({
                           })
                         : t(searchTranscripts ? "search.placeholderAll" : "search.placeholder")
                     }
-                    className="tb-search ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                    className="tb-search ca-touch-44 w-full text-ellipsis rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                     value={videoQuery}
                     onChange={(event) => setVideoQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -1649,8 +1652,7 @@ export function CourseLibraryView({
                   className="ca-touch-44"
                 >
                   <Lightbulb className="h-4 w-4" />
-                  {/* 窄屏只留图标：顶栏放不下三段文字，「导入」会被挤到第二行。 */}
-                  <span className="max-sm:sr-only">{t("home.knowledgePoints")}</span>
+                  <span className={toolLabelClass}>{t("home.knowledgePoints")}</span>
                 </Button>
               )}
               {videos.length > 0 && selectedCourseId && (
@@ -1663,7 +1665,7 @@ export function CourseLibraryView({
                   className="ca-touch-44"
                 >
                   <ScanSearch className="h-4 w-4" />
-                  <span className="max-sm:sr-only">{t("findExplanation.entry")}</span>
+                  <span className={toolLabelClass}>{t("findExplanation.entry")}</span>
                 </Button>
               )}
               {!isPhoneDevice && canSelect && (

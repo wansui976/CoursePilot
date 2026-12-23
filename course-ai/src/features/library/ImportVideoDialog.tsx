@@ -255,7 +255,7 @@ export function ImportVideoButton({
   });
 
   return (
-    <div className="relative flex-none">
+    <div className="ca-course-import relative flex-none">
       <Button
         ref={triggerRef}
         size="sm"

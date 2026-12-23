@@ -134,7 +134,7 @@ describe("Dashboard", () => {
   it("lists each course with time studied and last-studied, and opens it on click", async () => {
     const { onOpenCourse } = renderDashboard();
     const card = await screen.findByText("申论课程");
-    expect(screen.getByText(/已学 1 小时 · 上次 今天/)).toBeInTheDocument();
+    expect(screen.getByText(/已学 1 小时 · 今天看过/)).toBeInTheDocument();
 
     fireEvent.click(card.closest("button")!);
     expect(onOpenCourse).toHaveBeenCalledWith("c1");

@@ -1884,6 +1884,16 @@ button.ca-time:hover {
   }
 }
 
+/* 答卷时关闭在左、实底的「交卷」在右：两边留白对调，「交卷」右边和下面的选项对齐。 */
+.ca-exam-head {
+  padding-inline: 20px 28px;
+}
+@media (max-width: 639px) {
+  .ca-exam-head {
+    padding-inline: 4px 16px;
+  }
+}
+
 .ca-full-title {
   min-width: 0;
   overflow: hidden;
@@ -5674,6 +5684,25 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 /* ===================== 复习资料：复习播客 ===================== */
+
+/* 标题行：窄了标题和关闭占第一行，语速、播放、重写在第二行；放得下时排成一行，关闭在最右。 */
+.ca-podcast-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ca-podcast-bar > :first-child {
+  flex: 1 1 calc(100% - 60px);
+}
+@container (min-width: 520px) {
+  .ca-podcast-bar {
+    flex-wrap: nowrap;
+  }
+  .ca-podcast-bar > .ca-podcast-close {
+    order: 1;
+  }
+}
 
 /* 稿子：每句前面一小列写谁说的（所有句子共用这一列，后面的话左边对齐），点说话人从这句念起。 */
 .ca-podcast-lines {

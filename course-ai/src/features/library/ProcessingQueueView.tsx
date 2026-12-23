@@ -94,7 +94,7 @@ export function ProcessingQueueView({
       video,
       percent: Math.floor(queue.pipelineProgressFor(video.id) * 100),
       message,
-      // 只登记了一个阶段（老数据、或还没初始化完）时「第 1 步，共 1 步」没有意义。
+      // 只登记了一个阶段（老数据、或还没初始化完）时「第 1/1 步」没有意义。
       step: position && position.total > 1 ? t("home.queueStep", position) : null,
       // 排在第二位及以后才给「优先处理」：队首的不用再挪。
       canPrioritize: (queuedAt ?? 0) > 1,

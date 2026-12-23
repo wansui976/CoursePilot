@@ -2003,7 +2003,14 @@ export const scenes = [
     run: async ({ page, shot }) => {
       await openCourse(page);
       await page.getByRole("button", { name: "知识点" }).click();
-      await page.getByRole("button", { name: "模拟考" }).first().click();
+      // 手机上页头只留「问答」，模拟考在「⋯」里。
+      const entry = page.getByRole("button", { name: "模拟考" }).first();
+      await page.getByRole("button", { name: "课程问答" }).first().waitFor();
+      if (await entry.isVisible()) await entry.click();
+      else {
+        await page.getByRole("button", { name: "更多", exact: true }).first().click();
+        await page.getByRole("menuitem", { name: "模拟考" }).click();
+      }
       await page.getByText("历次成绩").waitFor();
       await page.getByRole("switch", { name: "只抽考纲里的" }).waitFor();
       await page.getByRole("switch", { name: "照错题出几道新题" }).click();

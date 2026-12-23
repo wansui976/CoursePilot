@@ -302,7 +302,7 @@ export function ReviewBookPanel({
       : progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 88) + 8 : 8;
 
   return (
-    <div ref={rootRef} className="relative flex min-h-0 flex-1">
+    <div ref={rootRef} className="relative flex min-h-0 min-w-0 flex-1">
       {wide && chapters.length > 0 && (
         <nav
           aria-label={t("reviewBook.toc")}
