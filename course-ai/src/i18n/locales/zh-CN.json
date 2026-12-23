@@ -2719,7 +2719,7 @@
     "prevPart": "上一讲",
     "nextPart": "下一讲",
     "partOf": "已保存分 P {{current}} / {{total}}",
-    "setResume": "将上方时间设为本讲续播点",
+    "setResume": "设为续播点",
     "shelf": "B 站在线",
     "shelfCount": "B 站在线 · {{count}}",
     "shareTitle": "B 站分享 · 选择课程",

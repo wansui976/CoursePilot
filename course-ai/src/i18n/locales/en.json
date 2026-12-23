@@ -2741,7 +2741,7 @@
     "prevPart": "Previous part",
     "nextPart": "Next part",
     "partOf": "Saved part {{current}} of {{total}}",
-    "setResume": "Resume this part from the time above",
+    "setResume": "Set as resume point",
     "shelf": "Bilibili online",
     "shelfCount": "Bilibili online · {{count}}",
     "shareTitle": "Bilibili share · Choose a course",

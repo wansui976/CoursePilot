@@ -124,9 +124,12 @@ export function CourseDeck({
                 unit={t("library.lectureUnit")}
                 caption={course.name}
               >
-                <span className="ca-deck-count">
-                  {Math.min(item.watched, item.videos.length)} / {item.videos.length}
-                </span>
+                {/* 视频列表还没来时不写「0 / 0」。 */}
+                {item.videos.length > 0 && (
+                  <span className="ca-deck-count">
+                    {Math.min(item.watched, item.videos.length)} / {item.videos.length}
+                  </span>
+                )}
                 <span className="ca-deck-progress" aria-hidden="true">
                   <i
                     style={{
