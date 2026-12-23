@@ -1,4 +1,4 @@
-import { Eraser, Highlighter, Pen, Pointer, Redo2, Undo2 } from "lucide-react";
+import { Eraser, Highlighter, Lasso, Pen, Pointer, Redo2, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { INK_SIZES, MARKER_COLORS, PEN_COLORS } from "@/lib/ink";
 import { useInkPrefs } from "@/stores/inkPrefs";
@@ -6,7 +6,7 @@ import { useInkPrefs } from "@/stores/inkPrefs";
 /** 有触摸屏才给「用手指写」。 */
 const hasTouch = () => typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0;
 
-/** 大图上面那行工具：笔 / 荧光笔 / 橡皮、颜色、粗细、撤销重做。选中的是中性底，不用主题色。 */
+/** 大图上面那行工具：笔 / 荧光笔 / 橡皮 / 圈一块、颜色、粗细、撤销重做。选中的是中性底，不用主题色。 */
 export function InkToolbar({
   canUndo,
   canRedo,
@@ -24,7 +24,7 @@ export function InkToolbar({
   const colors = tool === "marker" ? MARKER_COLORS : PEN_COLORS;
   const color = tool === "marker" ? prefs.markerColor : prefs.penColor;
   const size = tool === "marker" ? prefs.markerSize : prefs.penSize;
-  const erasing = tool === "eraser";
+  const colorless = tool === "eraser" || tool === "lasso";
 
   return (
     <div className="ca-ink-tools" role="group" aria-label={t("slideInk.tools")}>
@@ -34,6 +34,7 @@ export function InkToolbar({
             ["pen", Pen],
             ["marker", Highlighter],
             ["eraser", Eraser],
+            ["lasso", Lasso],
           ] as const
         ).map(([id, Icon]) => (
           <button
@@ -49,21 +50,21 @@ export function InkToolbar({
           </button>
         ))}
       </div>
-      {/* 橡皮没有颜色、粗细：位置留着，切来切去旁边的钮不跳。 */}
+      {/* 橡皮、圈一块没有颜色、粗细：位置留着，切来切去旁边的钮不跳。 */}
       <div
         role="group"
         aria-label={t("slideInk.color")}
-        aria-hidden={erasing || undefined}
-        className="ca-ink-group"
-        data-idle={erasing || undefined}
+        aria-hidden={colorless || undefined}
+        className="ca-ink-group ca-ink-group--style"
+        data-idle={colorless || undefined}
       >
         {colors.map((name) => (
           <button
             key={name}
             type="button"
             className="ca-ink-tool ca-ink-tool--small"
-            disabled={erasing}
-            aria-pressed={!erasing && color === name}
+            disabled={colorless}
+            aria-pressed={!colorless && color === name}
             aria-label={t(`slideInk.colors.${name}`)}
             title={t(`slideInk.colors.${name}`)}
             onClick={() =>
@@ -84,17 +85,17 @@ export function InkToolbar({
       <div
         role="group"
         aria-label={t("slideInk.size")}
-        aria-hidden={erasing || undefined}
-        className="ca-ink-group"
-        data-idle={erasing || undefined}
+        aria-hidden={colorless || undefined}
+        className="ca-ink-group ca-ink-group--style"
+        data-idle={colorless || undefined}
       >
         {INK_SIZES.map((step) => (
           <button
             key={step}
             type="button"
             className="ca-ink-tool ca-ink-tool--small"
-            disabled={erasing}
-            aria-pressed={!erasing && size === step}
+            disabled={colorless}
+            aria-pressed={!colorless && size === step}
             aria-label={t(`slideInk.sizes.${step}`)}
             title={t(`slideInk.sizes.${step}`)}
             onClick={() => prefs.set(tool === "marker" ? { markerSize: step } : { penSize: step })}

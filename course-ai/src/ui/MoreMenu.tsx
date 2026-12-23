@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Menu, MenuItem } from "@/ui/menu";
+import { useToolMenu } from "@/ui/useToolMenu";
 
 export type MoreAction = {
   icon: LucideIcon;
@@ -23,17 +23,7 @@ export function MoreMenu({
   className: string;
   items: MoreAction[];
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  const { open, setOpen, rootRef, triggerRef } = useToolMenu();
   return (
     <div ref={rootRef} className="relative flex-none">
       <button

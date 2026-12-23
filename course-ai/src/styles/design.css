@@ -3866,6 +3866,96 @@ button[data-tour="assistant"][data-tucked] {
   pointer-events: none;
 }
 
+/* 圈一块：圈外压暗（和框选截图同一种暗），圈是墨色虚线垫一道粉笔白，什么底色上都看得清。 */
+.ca-ink-loop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.ca-ink-loop-shade {
+  fill: var(--surface-scrim);
+  fill-rule: evenodd;
+}
+
+.ca-ink-loop-halo {
+  stroke: var(--chalk);
+  stroke-width: 3.5;
+}
+
+.ca-ink-loop-line {
+  stroke: var(--ink-pen-black);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+/* 圈旁边能做的事：和文稿里选中文字弹出来的那排按钮同一种样子；认出来的字摊开成一张小卡。 */
+.ca-ink-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  visibility: hidden;
+  cursor: default;
+}
+
+.ca-ink-pop-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ca-ink-read {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(360px, 100%);
+  padding: 12px 12px 8px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-pop);
+}
+
+.ca-ink-reading {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.ca-ink-read-text {
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-strong);
+  outline: none;
+  touch-action: pan-y;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ca-ink-pop-error {
+  margin-top: 6px;
+  max-width: 360px;
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-pop);
+}
+
 /* 暂停画面上写：工具在画面下面那一条里（字幕条的位置），舞台色，不压画面。按这一条自己的宽度排：
    放得下是一行；手机上工具两两一排，「写好了」叠在右边。 */
 .ca-stage-ink-bar {
@@ -3931,10 +4021,33 @@ button[data-tour="assistant"][data-tucked] {
 
 @container stageink (max-width: 619px) {
   .ca-stage-ink-row .ca-ink-tools {
-    max-width: 236px;
+    max-width: 300px;
+  }
+  .ca-stage-ink-row .ca-ink-group--style {
+    order: 1;
   }
   .ca-stage-ink-actions {
     flex-direction: column-reverse;
+  }
+}
+
+/* 再窄（手机竖屏）「写好了」旁边摆不下一排七个钮：收紧间距，还是两排。 */
+@container stageink (max-width: 419px) {
+  .ca-stage-ink-row {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .ca-stage-ink-row .ca-ink-tools {
+    column-gap: 4px;
+  }
+  .ca-stage-ink-row .ca-ink-group {
+    gap: 0;
+  }
+  .ca-stage-ink-row .ca-ink-tool {
+    width: 34px;
+  }
+  .ca-stage-ink-done {
+    padding-inline: 8px;
   }
 }
 
@@ -3972,10 +4085,13 @@ button[data-tour="assistant"][data-tucked] {
     width: 38px;
     min-width: 38px;
   }
-  /* 四组工具两两一排，不留最后一组单独掉下去。 */
+  /* 两排：工具和撤销在上，颜色和粗细在下——橡皮、圈一块不用颜色时空着的是最下面那排。 */
   .ca-ink-tools {
-    max-width: 260px;
+    max-width: 300px;
     margin-inline: auto;
+  }
+  .ca-ink-group--style {
+    order: 1;
   }
 }
 

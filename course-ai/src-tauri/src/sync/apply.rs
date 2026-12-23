@@ -1828,7 +1828,27 @@ mod tests {
             .await
             .unwrap();
         }
-        apply_incoming(to, incoming, None).await.unwrap()
+        let report = apply_incoming(to, incoming, None).await.unwrap();
+        if let Some(shipped) = envelopes.iter().map(|one| one.updated_at).max() {
+            clock_passes(from, shipped).await;
+        }
+        report
+    }
+
+    /// 等 SQLite 的钟走过这一刻：它在 Windows 上约 15 毫秒才走一格，发完马上再改，
+    /// 两次的戳会一样，对端就当成旧的跳过。真用起来没人在同一格里改两次。
+    async fn clock_passes(db: &Db, stamp: i64) {
+        for _ in 0..200 {
+            let now: i64 =
+                sqlx::query_scalar("SELECT CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)")
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap();
+            if now > stamp {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
     }
 
     fn envelope(

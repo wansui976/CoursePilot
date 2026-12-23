@@ -1115,6 +1115,10 @@ export function VideoPlayer({
               crop={effectiveCrop}
               filter={stageFilter(toneFilter, brightness)}
               bar={inkBar}
+              onLeave={() => {
+                setWritingAt(null);
+                if (fullscreen) void setVideoFullscreen(false);
+              }}
               onDone={() => {
                 setWritingAt(null);
                 regionRef.current?.focus({ preventScroll: true });

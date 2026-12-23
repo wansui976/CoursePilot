@@ -468,7 +468,7 @@ pub async fn cmd_grade_quiz_answer(
 ) -> AppResult<crate::pipeline::quiz::QuizGrade> {
     let photo = photo.filter(|photo| !photo.is_empty());
     let (provider, model, tested) = match photo {
-        Some(_) => photo_grader(&state.db).await?,
+        Some(_) => vision_model(&state.db, &PHOTO_TASKS, "出题").await?,
         None => {
             let (provider, model) = provider_for(&state, AiTask::Quiz).await?;
             (provider, model, true)
@@ -487,23 +487,24 @@ pub async fn cmd_grade_quiz_answer(
         ),
     )
     .await;
-    match graded {
-        // 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图。
-        Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
-            "{model} 可能看不了图（{error}）。到设置 → 大模型给「出题」换一个能看图的模型。"
-        ))),
-        other => other,
-    }
+    refuse_images(graded, &model, tested, "出题")
 }
 
-/// 看照片判分的模型：出题、助手、笔记三档里第一个按模型目录能看图的；都不是时，
-/// 目录里查不到的那个（自建、本地、刚出的模型）照样试一次（第三项为 false）；
-/// 目录里明说都看不了图就不发。
-async fn photo_grader(db: &crate::db::Db) -> AppResult<(crate::llm::Provider, String, bool)> {
+/// 看照片判分：先用出题那一档的。
+const PHOTO_TASKS: [AiTask; 3] = [AiTask::Quiz, AiTask::Assistant, AiTask::Notes];
+
+/// 看图用哪个模型：`tasks` 几档里第一个按模型目录能看图的；都不是时，目录里查不到的那个
+/// （自建、本地、刚出的模型）照样试一次（第三项为 false）；目录里明说都看不了图就不发，
+/// 报错里建议给 `fix` 那一档换模型。
+pub(crate) async fn vision_model(
+    db: &crate::db::Db,
+    tasks: &[AiTask],
+    fix: &str,
+) -> AppResult<(crate::llm::Provider, String, bool)> {
     use crate::pipeline::quiz::{pick_photo_grader, PhotoGrader};
     let mut tiers: Vec<(crate::llm::Provider, String)> = Vec::new();
-    for task in [AiTask::Quiz, AiTask::Assistant, AiTask::Notes] {
-        if let Some((provider, model)) = provider_for_db(db, task).await? {
+    for task in tasks {
+        if let Some((provider, model)) = provider_for_db(db, *task).await? {
             if !tiers.iter().any(|(_, seen)| *seen == model) {
                 tiers.push((provider, model));
             }
@@ -520,14 +521,49 @@ async fn photo_grader(db: &crate::db::Db) -> AppResult<(crate::llm::Provider, St
         PhotoGrader::Untested(index) => (index, false),
         PhotoGrader::Blind => {
             return Err(AppError::Config(format!(
-                "还未配置能看图的大模型：出题、助手、笔记用的模型（{}）都看不了照片。\
-                 到设置 → 大模型给「出题」换一个能看图的模型。",
+                "还未配置能看图的大模型：出题、助手、笔记用的模型（{}）都看不了图。\
+                 到设置 → 大模型给「{fix}」换一个能看图的模型。",
                 names.join("、")
             )))
         }
     };
     let (provider, model) = tiers.swap_remove(index);
     Ok((provider, model, tested))
+}
+
+/// 手写转文字：`image` 是只画了笔迹的白底图（data URL），`at_ms` 是写在哪一刻。
+#[tauri::command]
+pub async fn cmd_read_handwriting(
+    state: State<'_, AppState>,
+    video_id: String,
+    at_ms: i64,
+    image: String,
+) -> AppResult<String> {
+    const TASKS: [AiTask; 3] = [AiTask::Notes, AiTask::Assistant, AiTask::Quiz];
+    let (provider, model, tested) = vision_model(&state.db, &TASKS, "笔记").await?;
+    let read = crate::usage_log::scoped(
+        crate::usage_log::UsageScope::video(&video_id),
+        crate::pipeline::handwriting::read(
+            &state.db.pool,
+            &provider,
+            &model,
+            &video_id,
+            at_ms,
+            &image,
+        ),
+    )
+    .await;
+    refuse_images(read, &model, tested, "笔记")
+}
+
+/// 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图，说清楚去哪换。
+fn refuse_images<T>(result: AppResult<T>, model: &str, tested: bool, fix: &str) -> AppResult<T> {
+    match result {
+        Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
+            "{model} 可能看不了图（{error}）。到设置 → 大模型给「{fix}」换一个能看图的模型。"
+        ))),
+        other => other,
+    }
 }
 
 #[tauri::command]

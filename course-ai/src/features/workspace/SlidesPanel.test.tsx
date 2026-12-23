@@ -666,8 +666,47 @@ describe("SlidesPanel handout", () => {
         useAi: true,
         english: false,
         open: true,
+        ink: [],
       }),
     );
+  });
+
+  it("写过字时先问要不要带上手写：带上就把笔迹算成轮廓交过去", async () => {
+    mockIpc.export.handout.mockResolvedValue("/exports/video-1/handout.html");
+    mockIpc.slideInk.list.mockResolvedValue([
+      {
+        id: "i1",
+        video_id: "video-1",
+        anchor: "slide",
+        at_ms: 500,
+        frame_hash: "",
+        strokes: [{ id: "s1", tool: "pen", color: "red", size: 2, pts: [4000, 4000, 128, 8000, 8000, 128] }],
+      },
+    ]);
+    // jsdom 不解码图片：给个 1600×900。
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:p1", revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1600);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(900);
+    HTMLImageElement.prototype.decode = () => Promise.resolve();
+    renderPanel();
+
+    const button = await screen.findByRole("button", { name: "讲义" });
+    await waitFor(() => expect(button).toHaveAttribute("aria-haspopup", "menu"));
+    fireEvent.click(button);
+    expect(mockIpc.export.handout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "带上我的手写" }));
+    await waitFor(() => expect(mockIpc.export.handout).toHaveBeenCalledTimes(1));
+    const [, options] = mockIpc.export.handout.mock.calls[0];
+    expect(options.ink).toEqual([
+      { slide_id: 1, view: [0, 0, 1000, 562.5], paths: [{ fill: expect.any(String), d: expect.stringMatching(/^M/) }] },
+    ]);
+
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("menuitem", { name: "只要课件" }));
+    await waitFor(() => expect(mockIpc.export.handout).toHaveBeenCalledTimes(2));
+    expect(mockIpc.export.handout.mock.calls[1][1].ink).toEqual([]);
+    Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
   });
 
   it("shows a retryable error when the export fails", async () => {
