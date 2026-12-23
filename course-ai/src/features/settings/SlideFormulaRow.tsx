@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui/switch";
 import { ipc, type SlideFormulaStatus } from "@/lib/ipc";
 import { Row } from "@/features/settings/primitives";
+import { humanizeError } from "@/lib/errors";
 
 /**
  * 本地 OCR 认不好公式：像有公式、认成乱码的课件页交给「笔记」那一档配的、能看图的大模型重认，
@@ -17,7 +18,7 @@ export function SlideFormulaRow() {
     try {
       setStatus(await ipc.slides.formulaStatus());
     } catch (err) {
-      setError(String(err));
+      setError(humanizeError(err));
     }
   }, []);
 
@@ -31,7 +32,7 @@ export function SlideFormulaRow() {
     try {
       await ipc.settings.set("slide_formula_vision", next ? "true" : "false");
     } catch (err) {
-      setError(String(err));
+      setError(humanizeError(err));
     }
     await refresh();
   }

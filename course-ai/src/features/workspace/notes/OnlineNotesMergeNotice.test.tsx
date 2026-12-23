@@ -128,7 +128,7 @@ describe("OnlineNotesMergeNotice", () => {
     appendAnswer.mockRejectedValue(new Error("磁盘满了"));
     renderNotice(video());
     fireEvent.click(await screen.findByRole("button", { name: "并进笔记" }));
-    expect(await screen.findByText(/磁盘满了/)).toBeInTheDocument();
+    expect(await screen.findByText(/磁盘空间不足/)).toBeInTheDocument();
     expect(remove).not.toHaveBeenCalled();
   });
 

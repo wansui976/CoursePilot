@@ -288,7 +288,7 @@ describe("LlmSettingsPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败：Error: disk full");
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存失败：磁盘空间不足，请清理后重试。");
     // 没存上就不收起，改的字还在。
     expect(screen.getByLabelText("名称")).toHaveValue("改个名");
   });
@@ -297,7 +297,7 @@ describe("LlmSettingsPanel", () => {
     mockIpc.ai.getProfiles.mockRejectedValue(new Error("database unavailable"));
     render(<LlmSettingsPanel />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("读不了模型配置：Error: database unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("读不了模型配置：database unavailable");
     expect(screen.queryByText("还没有模型")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "添加模型" })).not.toBeInTheDocument();
   });

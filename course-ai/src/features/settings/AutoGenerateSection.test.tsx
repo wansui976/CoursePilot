@@ -47,7 +47,7 @@ describe("AutoGenerateSection", () => {
     render(<AutoGenerateSection />);
     const notes = await screen.findByRole("button", { name: "笔记" });
     fireEvent.click(notes);
-    expect(await screen.findByText(/disk full/)).toBeInTheDocument();
+    expect(await screen.findByText(/磁盘空间不足/)).toBeInTheDocument();
     expect(notes).toHaveAttribute("aria-pressed", "true");
   });
 });

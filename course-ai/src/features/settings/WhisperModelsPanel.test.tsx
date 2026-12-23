@@ -211,7 +211,7 @@ describe("WhisperModelsPanel", () => {
     render(<WhisperModelsPanel />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "模型列表加载失败：Error: offline",
+      "模型列表加载失败：offline",
     );
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
 

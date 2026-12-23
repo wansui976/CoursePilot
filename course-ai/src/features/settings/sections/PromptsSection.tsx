@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { ipc, type AiPromptTemplate } from "@/lib/ipc";
 import { Button } from "@/ui/button";
 import { FIELD, Group, SavedBadge } from "@/features/settings/primitives";
+import { humanizeError } from "@/lib/errors";
 
 /** 自定义提示词在整个提示词映射里的存储键（JSON 对象：任务 id -> 整段任务说明）。 */
 const KEY = "ai_prompt_overrides";
@@ -112,7 +113,7 @@ export function PromptsSection() {
       } catch (error) {
         if (!alive) return;
         setLoading(false);
-        setLoadError(String(error));
+        setLoadError(humanizeError(error));
       }
     })();
     return () => {
@@ -131,7 +132,7 @@ export function PromptsSection() {
       await ipc.settings.set(KEY, JSON.stringify(payload));
       setStatus({ text: t("settings.prompts.saved"), error: false });
     } catch (error) {
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: humanizeError(error), error: true });
     } finally {
       savingRef.current = false;
       if (pendingRef.current) {
