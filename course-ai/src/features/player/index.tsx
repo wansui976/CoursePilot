@@ -13,6 +13,7 @@ import { useSmartRate } from "@/lib/useSmartRate";
 import { ipc } from "@/lib/ipc";
 import { useVideoCrop } from "./useVideoCrop";
 import { mediaCrossOrigin, stageFilter, useVideoTone } from "./useVideoTone";
+import { useInkPrefs } from "@/stores/inkPrefs";
 import { useLookPrefs } from "@/stores/lookPrefs";
 import {
   posKey,
@@ -37,6 +38,9 @@ import { DanmakuOverlay } from "./DanmakuOverlay";
 import { CAPTION_SIZE_SCALE, defaultTranslationLang, useCaptionPrefs, useTranslationLang } from "@/stores/captionPrefs";
 import { MiniProgress, ProgressBar } from "./ProgressBar";
 import { PauseBoard } from "./PauseBoard";
+import { StageInk } from "./StageInk";
+import { StageInkWriter } from "./StageInkWriter";
+import { useMediaBoundary } from "./useMediaBoundary";
 import {
   APPLE_MAX_PLAYBACK_RATE,
   loadCaptionsEnabled,
@@ -367,6 +371,18 @@ export function VideoPlayer({
   const mediaCors = mediaCrossOrigin(src, videoTone);
   const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
   const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
+  // 暂停画面上写：停在哪一刻。换源、重挂之后不作数，继续播放、跳转就收起。
+  const [writingAt, setWritingAt] = useState<{ key: string; ms: number } | null>(null);
+  const writing = writingAt?.key === mediaKey && stageBox && !audioOnly && !listen ? writingAt : null;
+  // 工具那一条（画面下面，字幕条的位置），写字的那层把工具放进去。
+  const [inkBar, setInkBar] = useState<HTMLElement | null>(null);
+  const inkOnVideo = useInkPrefs((s) => s.onVideo);
+  const { data: inkMarks } = useQuery({
+    queryKey: qk.slideInkMarks(videoId),
+    queryFn: () => ipc.slideInk.marks(videoId),
+    staleTime: Infinity,
+  });
+  const hasInk = (inkMarks?.length ?? 0) > 0;
   // 沉浸式（手机）单/双击判定：单击切控制栏、双击左右两侧 ±10s（中间播放/暂停）。
   const tapRef = useRef<TapState>({ t: 0 });
   const setCurrentMs = usePlayer((s) => s.setCurrentMs);
@@ -450,35 +466,17 @@ export function VideoPlayer({
   const captionHeight = captionVisible && below ? stripHeight(CAPTION_SIZE_SCALE[captionSize], mode === "bilingual") : undefined;
   const caption = mode === "translation" ? translated ?? "" : activeSegment?.text ?? "";
 
-  // 按媒体时钟安排下一句或静音边界，避免 WebView 的低频 timeupdate 漏掉短句。
-  // 播放、变速、跳转和缓冲恢复都会重新校时，暂停或关闭字幕时不轮询。
-  useLayoutEffect(() => {
-    const media = ref.current;
-    if (!media || !captionVisible) {
-      setActiveSegment(undefined);
-      return;
-    }
-    let timer: number | undefined;
-    const sync = () => {
-      window.clearTimeout(timer);
-      const ms = media.readyState || media.currentTime ? media.currentTime * 1000 : usePlayer.getState().currentMs;
+  const syncCaption = useCallback(
+    (ms: number) => {
       const next = nextSegmentIndex(sortedSegments, ms);
       const prev = sortedSegments[next - 1];
       const active = prev && ms < prev.end_ms ? prev : undefined;
       setActiveSegment(active);
-      const boundary = Math.min(active?.end_ms ?? Infinity, sortedSegments[next]?.start_ms ?? Infinity);
-      if (!media.paused && !media.seeking && media.readyState >= 3 && Number.isFinite(boundary)) {
-        timer = window.setTimeout(sync, Math.max(12, (boundary - ms) / Math.max(0.1, media.playbackRate)));
-      }
-    };
-    const events = ["playing", "pause", "seeking", "seeked", "ratechange", "timeupdate", "waiting", "loadedmetadata"];
-    events.forEach((name) => media.addEventListener(name, sync));
-    sync();
-    return () => {
-      window.clearTimeout(timer);
-      events.forEach((name) => media.removeEventListener(name, sync));
-    };
-  }, [sortedSegments, captionVisible, mediaKey]);
+      return Math.min(active?.end_ms ?? Infinity, sortedSegments[next]?.start_ms ?? Infinity);
+    },
+    [sortedSegments],
+  );
+  useMediaBoundary(ref, captionVisible ? syncCaption : null, mediaKey);
 
   useLayoutEffect(() => {
     // 转码完成 / 换视频会重挂 <video>，属性要重新补上。
@@ -848,7 +846,7 @@ export function VideoPlayer({
     togglePip,
   });
 
-  const playbackControlsVisible = immersive ? controlsVisible : desktopControlsVisible;
+  const playbackControlsVisible = !writing && (immersive ? controlsVisible : desktopControlsVisible);
   // 桌面播放中控制栏因鼠标静止收起后，指针也一起藏起来，别在画面中间晃。
   const hideCursor = !immersive && playing && !desktopControlsVisible;
 
@@ -930,6 +928,7 @@ export function VideoPlayer({
             // Android 上常要一两秒，这期间进度条会弹回原处、时间还是旧的，此时点「标记起点」
             // 记下的也是旧时间。所有跳转（拖进度条、快进快退、点章节 / 文稿）都经过这里。
             onSeeking={(event) => {
+              setWritingAt(null);
               setCurrentMs(Math.floor(event.currentTarget.currentTime * 1000));
               // 用户自己选了位置：跳过档这一帧不要把他弹走（连按后退才退得回去）。
               highlights.noteSeek();
@@ -1069,6 +1068,7 @@ export function VideoPlayer({
                 return;
               }
               setPlaying(true);
+              setWritingAt(null);
               scheduleHideControls();
               watchRemoteLoad(event.currentTarget);
             }}
@@ -1094,10 +1094,50 @@ export function VideoPlayer({
             }}
           />
           {(audioOnly || listen) && <AudioStage playing={playing} />}
-          <PauseBoard videoId={videoId} playing={playing} />
+          {/* 笔迹叠在画面上，字幕、弹幕、按钮都在它上面。画中画弹出去时画面不在这里。 */}
+          {hasInk && inkOnVideo && stageBox && !writing && !audioOnly && !listen && !pip.active && (
+            <StageInk
+              videoRef={ref}
+              videoId={videoId}
+              mountKey={mediaKey}
+              box={stageBox}
+              crop={effectiveCrop}
+              filter={stageFilter(toneFilter, brightness)}
+            />
+          )}
+          {writing && stageBox && (
+            <StageInkWriter
+              key={writing.ms}
+              videoRef={ref}
+              videoId={videoId}
+              atMs={writing.ms}
+              box={stageBox}
+              crop={effectiveCrop}
+              filter={stageFilter(toneFilter, brightness)}
+              bar={inkBar}
+              onDone={() => {
+                setWritingAt(null);
+                regionRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+          {!writing && (
+            <PauseBoard
+              videoId={videoId}
+              playing={playing}
+              onWrite={
+                audioOnly || listen || pip.active || decodeFailure !== null
+                  ? undefined
+                  : () => {
+                      const video = ref.current;
+                      if (video?.paused) setWritingAt({ key: mediaKey, ms: Math.floor(video.currentTime * 1000) });
+                    }
+              }
+            />
+          )}
           {pip.active && <PipStage onReturn={togglePip} />}
           {pipError && <StageNotice align="center">{t("videoPlayer.pipFailed")}</StageNotice>}
-          {!listen && danmakuOn && danmaku.length > 0 && (
+          {!listen && !writing && danmakuOn && danmaku.length > 0 && (
             <DanmakuOverlay entries={danmaku} videoRef={ref} />
           )}
           {isIosImmersive && (
@@ -1153,7 +1193,7 @@ export function VideoPlayer({
             字幕还会随控制栏出没上下跳。 */}
         {/* 只按 captionsOn 挂载（不按 caption），换句时不卸载重挂——避免重挂时先以 0 高度
             算出最小字号、量到真实高度后再瞬间变大的跳变。空文本时组件内部返回 null。 */}
-        {captionVisible && !below && (
+        {captionVisible && !below && !writing && (
           <CaptionOverlay
             text={caption}
             translation={translated}
@@ -1166,7 +1206,8 @@ export function VideoPlayer({
       <div
         ref={controlsRef}
         style={{ bottom: captionHeight }}
-        className="absolute inset-x-0 bottom-0 z-10"
+        // 写字时整块拿掉：收起来的控制栏也占着画面下沿，那里就写不上字。
+        className={writing ? "hidden" : "absolute inset-x-0 bottom-0 z-10"}
         onMouseEnter={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
         onPointerDown={immersive ? () => revealControls() : undefined}
@@ -1249,6 +1290,7 @@ export function VideoPlayer({
               pip={pip.active}
               danmakuAvailable={danmaku.length > 0}
               danmakuOn={danmakuOn}
+              hasInk={hasInk}
               translationAvailable={translationByIdx.size > 0 || english.enabled}
               chineseEnglish={chinese && translationLang === "en"}
               english={chinese ? english : undefined}
@@ -1308,7 +1350,8 @@ export function VideoPlayer({
           <MiniProgress />
         </div>
       </div>
-      {captionHeight && (
+      {writing && <div ref={setInkBar} data-ink-bar="" className="ca-stage-ink-bar" />}
+      {captionHeight && !writing && (
         <CaptionStrip height={captionHeight} text={caption} translation={translated} bilingual={mode === "bilingual"} />
       )}
     </div>
