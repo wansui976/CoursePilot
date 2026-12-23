@@ -284,6 +284,7 @@
   "morePanel": {
     "quiz": "练习",
     "slides": "课件",
+    "code": "代码",
     "mindmap": "脑图",
     "clips": "片段",
     "search": "搜索",
@@ -3576,6 +3577,7 @@
       "notes": "生成笔记",
       "slides-extract": "提取课件",
       "slides-ocr": "识别课件文字",
+      "code-scan": "认课件里的代码",
       "handout": "生成讲义",
       "concepts-analyze": "分析知识点",
       "concepts-summarize": "生成课程总览",
@@ -3955,6 +3957,7 @@
       "feynman": "费曼复述",
       "feynman_teach": "讲给同学听",
       "syllabus_map": "考纲对照",
+      "code_snippets": "抄课件里的代码",
       "concept_extract": "提取知识点",
       "concept_explain": "知识点讲解",
       "concept_canonical": "归并知识点",
@@ -4738,5 +4741,39 @@
     "download": "下载并运行",
     "notNow": "暂不",
     "downloading": "正在下载 {{percent}}%"
+  },
+  "lectureCode": {
+    "emptyTitle": "课件里有 {{count}} 处代码",
+    "emptyHint": "抄出来，自己跟着敲一遍。",
+    "scan": "抄出代码",
+    "hintLabel": "怎么抄",
+    "hint": "把有代码的那几页课件发给能看图的模型，照原样抄成文字。没配这样的模型时，用课件识别出的文字，缩进可能不对。",
+    "starting": "正在抄…",
+    "running": "正在抄 {{done}}/{{total}}",
+    "stop": "停止",
+    "noneTitle": "没认出代码",
+    "noneHint": "课件里像代码的地方，其实没有能跟着敲的代码。",
+    "rescan": "重新认一遍",
+    "count": "{{count}} 段代码",
+    "lines": "{{count}} 行",
+    "someFailed": "有 {{count}} 处没抄成，先用了识别出的文字：{{error}}",
+    "fromOcr": "来自识别出的文字，缩进可能不对",
+    "mine": "你敲的代码",
+    "placeholder": "先自己敲一遍，再看老师的",
+    "run": "运行",
+    "stopRun": "停止",
+    "show": "看老师的",
+    "hide": "收起老师的",
+    "theirs": "老师写的代码",
+    "startFrom": "从这里改",
+    "same": "和老师的一样",
+    "differs": "和老师的有 {{count}} 行不一样",
+    "save": "存进笔记",
+    "saved": "已存进笔记",
+    "jump": "跳到 {{time}}"
+  },
+  "codeEditor": {
+    "symbols": "常用符号",
+    "indent": "缩进"
   }
 }

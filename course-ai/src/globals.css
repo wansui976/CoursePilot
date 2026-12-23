@@ -14,6 +14,7 @@
 @import "./styles/utilities.css";
 @import "./styles/notes-editor.css";
 @import "./styles/code-run.css";
+@import "./styles/code-editor.css";
 @import "./styles/bottom-tab.css";
 @import "./styles/interaction.css";
 @import "./styles/tour.css";

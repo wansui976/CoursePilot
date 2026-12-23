@@ -12,6 +12,7 @@ pub mod bilibili_extra;
 pub mod bilibili_favorites;
 pub mod bilibili_login;
 pub mod chaoxing;
+pub mod code_snippets;
 pub mod concept_graph;
 pub mod concept_route;
 pub mod concepts;

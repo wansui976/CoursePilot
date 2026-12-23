@@ -111,6 +111,10 @@ import type { CodeResult } from "./bindings/CodeResult";
 import type { CodeRunEvent } from "./bindings/CodeRunEvent";
 import type { CodeRunInput } from "./bindings/CodeRunInput";
 import type { CodeRuntimeStatus } from "./bindings/CodeRuntimeStatus";
+import type { CodeScanProgress } from "./bindings/CodeScanProgress";
+import type { CodeScanReport } from "./bindings/CodeScanReport";
+import type { CodeSnippet } from "./bindings/CodeSnippet";
+import type { LectureCode } from "./bindings/LectureCode";
 import type { LocalLlmModel } from "./bindings/LocalLlmModel";
 import type { LocalLlmSpeed } from "./bindings/LocalLlmSpeed";
 import type { LocalLlmStatus } from "./bindings/LocalLlmStatus";
@@ -145,6 +149,9 @@ export type {
   CodeRunEvent,
   CodeRunInput,
   CodeRuntimeStatus,
+  CodeScanProgress,
+  CodeScanReport,
+  CodeSnippet,
   ConceptDue,
   ConceptMastery,
   ConceptOccurrence,
@@ -167,6 +174,7 @@ export type {
   ImportFailure,
   ImportProblem,
   ImportStages,
+  LectureCode,
   LectureEstimate,
   LocalLlmModel,
   LocalLlmSpeed,

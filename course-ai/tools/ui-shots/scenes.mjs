@@ -1828,6 +1828,64 @@ export const scenes = [
     },
   },
   {
+    // 跟着敲：「更多 → 代码」——课件里有代码的讲才有这一页；抄出来、自己敲、跑一遍、和老师的对一对。
+    name: "code-typing",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-lecture-code", "1");
+        localStorage.setItem("__shot-code-python", "1");
+      });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "代码", exact: true }).first().click();
+      await page.getByRole("button", { name: "抄出代码" }).waitFor();
+      await shot("empty");
+      await page.getByRole("button", { name: "抄出代码" }).click();
+      await page.getByText("正在抄 2/4").waitFor();
+      await shot("scanning");
+      const rows = page.locator(".ca-code-list > li");
+      await rows.first().waitFor();
+      await shot("list");
+      await rows.first().getByRole("button", { name: /def gradient_descent/ }).click();
+      const mine = page.getByLabel("你敲的代码");
+      await mine.scrollIntoViewIfNeeded();
+      await shot("open");
+      // 真的一个键一个键敲：回车跟着缩进，冒号后面再进一格。
+      await mine.click();
+      for (const line of ["def gradient_descent(x, y, lr=0.1):", "w, b = 0, 0", "for step in range(100):", "w -= lr * dw"]) {
+        await page.keyboard.type(line);
+        await page.keyboard.press("Enter");
+      }
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type("return w, b");
+      const typed = await mine.inputValue();
+      const expected =
+        "def gradient_descent(x, y, lr=0.1):\n    w, b = 0, 0\n    for step in range(100):\n        w -= lr * dw\n    return w, b";
+      if (typed !== expected) throw new Error(`缩进不对：\n${typed}`);
+      await page.keyboard.press("ControlOrMeta+z");
+      if ((await mine.inputValue()) === expected) throw new Error("撤销没接上");
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      const run = rows.first().getByRole("button", { name: "运行", exact: true });
+      if (await run.count()) {
+        await run.click();
+        await rows.first().getByText(/用时/).waitFor();
+        await shot("ran");
+      }
+      await rows.first().getByRole("button", { name: "看老师的" }).click();
+      await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
+      await shot("compared");
+      await rows.nth(3).getByRole("button", { name: /class SGD/ }).click();
+      await rows.nth(3).getByRole("button", { name: "看老师的" }).click();
+      await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
+      await shot("from-ocr");
+      await page.evaluate(() => {
+        localStorage.removeItem("__shot-lecture-code");
+        localStorage.removeItem("__shot-code-python");
+      });
+    },
+  },
+  {
     // 示意图块：助手回答里五种图各一张（流程带回线、对比、时间线、层级、几方来回）；笔记里存进来的那张，再点进去露出源码。
     name: "assistant-diagram",
     devices: ALL,

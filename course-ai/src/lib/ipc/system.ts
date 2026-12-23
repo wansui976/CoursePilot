@@ -31,6 +31,9 @@ import type {
   CodeRunEvent,
   CodeRunInput,
   CodeRuntimeStatus,
+  CodeScanProgress,
+  CodeScanReport,
+  LectureCode,
   HuggingFaceAccount,
   LocalLlmSpeed,
   LocalLlmStatus,
@@ -430,6 +433,18 @@ export const code = {
     listen<CodeRunEvent>(`code-run:${runId}`, (event) => onEvent(event.payload)),
   downloadPython: (): Promise<void> => invoke("cmd_code_python_download"),
   removePython: (): Promise<void> => invoke("cmd_code_python_delete"),
+  /** 这一讲认出来的代码；`spots` 是课件里有几处像代码。 */
+  lecture: (videoId: string): Promise<LectureCode> => invoke("cmd_lecture_code", { videoId }),
+  /** 认一遍，写好才换掉旧的。离开页面也接着认，认完才 resolve。 */
+  scan: async (videoId: string, onProgress: (progress: CodeScanProgress) => void): Promise<CodeScanReport> => {
+    const unlisten = await listen<CodeScanProgress>(`code-scan:${videoId}`, (event) => onProgress(event.payload));
+    try {
+      return await invoke<CodeScanReport>("cmd_scan_lecture_code", { videoId });
+    } finally {
+      unlisten();
+    }
+  },
+  cancelScan: (videoId: string): Promise<void> => invoke("cmd_cancel_code_scan", { videoId }),
 };
 
 /** 设置 → 大模型里的「本机小模型」：下模型文件、测速、删文件。进度见 `local-llm:download` 事件。 */
