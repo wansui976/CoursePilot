@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { humanizeError } from "@/lib/errors";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/ui/button";
 import { DatabaseBackupAction } from "@/features/settings/DatabaseBackupAction";
@@ -42,7 +43,8 @@ function MobileStorage() {
   const { t } = useTranslation();
   const [cache, setCache] = useState<CacheReport>();
   const [usage, setUsage] = useState<StorageUsage | null>(null);
-  const [error, setError] = useState("");
+  // 出错的是哪一步（读用量 / 清缓存 / 清回收站 / 清无用文件）和原因；文案在渲染时按当前语言取。
+  const [error, setError] = useState<{ key: string; detail: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
@@ -62,10 +64,10 @@ function MobileStorage() {
       .then((next) => {
         if (cancelled) return;
         setUsage(next);
-        setError("");
+        setError(null);
       })
       .catch((cause) => {
-        if (!cancelled) setError(String(cause));
+        if (!cancelled) setError({ key: "settings.storage.usageError", detail: humanizeError(cause) });
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -88,7 +90,7 @@ function MobileStorage() {
     if (!(await confirmDialog(message, { kind: "warning" }))) return;
     setCleaning(true);
     setNotice("");
-    setError("");
+    setError(null);
     try {
       if (web) {
         await invoke("plugin:mobile-files|clear_web_cache");
@@ -99,7 +101,7 @@ function MobileStorage() {
       }
       setReloadToken((value) => value + 1);
     } catch (cause) {
-      setError(String(cause));
+      setError({ key: "settings.storage.cache.cleanFailed", detail: humanizeError(cause) });
     } finally {
       setCleaning(false);
     }
@@ -123,14 +125,14 @@ function MobileStorage() {
     setClearing(true);
     try {
       await ipc.trash.purgeAll();
-      setError("");
+      setError(null);
       setNotice(
         t("settings.storage.trashCleared", { size: formatBytes(trashBytes) }),
       );
       // 重新统计；列表/课程查询在回到对应页面时会按正常失效逻辑重取。
       setReloadToken((value) => value + 1);
     } catch (cause) {
-      setError(String(cause));
+      setError({ key: "settings.storage.trashFailed", detail: humanizeError(cause) });
     } finally {
       setClearing(false);
     }
@@ -148,7 +150,7 @@ function MobileStorage() {
     setCleaning(true);
     try {
       const result = await ipc.app.cleanupOrphanMedia();
-      setError("");
+      setError(null);
       setNotice(
         t("settings.storage.cleanupDone", {
           size: formatBytes(result.freed_bytes),
@@ -157,7 +159,7 @@ function MobileStorage() {
       );
       setReloadToken((value) => value + 1);
     } catch (cause) {
-      setError(String(cause));
+      setError({ key: "settings.storage.cleanupFailed", detail: humanizeError(cause) });
     } finally {
       setCleaning(false);
     }
@@ -264,7 +266,7 @@ function MobileStorage() {
           role="alert"
           className="px-4 py-3 text-xs leading-relaxed text-[var(--status-err)]"
         >
-          {t("settings.storage.usageError", { error })}
+          {t(error.key, { error: error.detail })}
         </p>
       )}
     </Group>
