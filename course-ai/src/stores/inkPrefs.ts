@@ -10,7 +10,8 @@ export type InkPenColor = (typeof PEN_COLORS)[number];
 export type InkMarkerColor = (typeof MARKER_COLORS)[number];
 
 interface Saved {
-  tool: "pen" | "marker" | "eraser";
+  /** 圈一块（lasso）不留到下次：下次打开多半是要写字。 */
+  tool: "pen" | "marker" | "eraser" | "lasso";
   penColor: InkPenColor;
   markerColor: InkMarkerColor;
   penSize: InkSize;
@@ -77,10 +78,11 @@ export const useInkPrefs = create<Saved & { set: (patch: Partial<Saved>) => void
 /** 手里拿着什么写。 */
 export type StageTool =
   | { kind: "eraser" }
+  | { kind: "lasso" }
   | { kind: "pen" | "marker"; color: InkColor; size: InkSize };
 
 export function stageTool(prefs: Saved): StageTool {
-  if (prefs.tool === "eraser") return { kind: "eraser" };
+  if (prefs.tool === "eraser" || prefs.tool === "lasso") return { kind: prefs.tool };
   return prefs.tool === "marker"
     ? { kind: "marker", color: prefs.markerColor, size: prefs.markerSize }
     : { kind: "pen", color: prefs.penColor, size: prefs.penSize };

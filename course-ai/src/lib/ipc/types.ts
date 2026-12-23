@@ -55,6 +55,7 @@ import type { SyllabusState } from "./bindings/SyllabusState";
 import type { InkAnchor } from "./bindings/InkAnchor";
 import type { InkColor } from "./bindings/InkColor";
 import type { InkStroke } from "./bindings/InkStroke";
+import type { HandoutInk } from "./bindings/HandoutInk";
 import type { SlideInkChange } from "./bindings/SlideInkChange";
 import type { SlideInkPage } from "./bindings/SlideInkPage";
 import type { SyllabusView } from "./bindings/SyllabusView";
@@ -171,6 +172,7 @@ export type {
   InkAnchor,
   InkColor,
   InkStroke,
+  HandoutInk,
   SlideInkChange,
   SlideInkPage,
   SyllabusView,

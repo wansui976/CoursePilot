@@ -5,15 +5,22 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import type { InkStroke } from "@/lib/ipc";
 import {
   drawStrokes,
+  frameRect,
   inkPalette,
   inkPoint,
+  isLoop,
+  loopPoints,
   newStrokeId,
+  pointsRect,
   pushInkPoint,
+  pushLoopPoint,
   strokesTouched,
+  type InkLoop,
   type Insets,
   type Rect,
 } from "@/lib/ink";
@@ -30,12 +37,16 @@ const ERASER_RADIUS = 9;
 const PALM_MS = 500;
 /** 单指横着划过这么远翻页。 */
 const SWIPE_PX = 56;
+/** 圈旁边那条操作离圈、离舞台边多远。 */
+const MENU_GAP = 10;
+const MENU_EDGE = 8;
 /** 触控笔的橡皮头按下时 `buttons` 里的那一位。 */
 const ERASER_BUTTON = 32;
 
 type Gesture =
   | { kind: "draw"; pointer: number; touch: boolean; stroke: InkStroke }
   | { kind: "erase"; pointer: number; touch: boolean; last: number[]; gone: Set<string> }
+  | { kind: "lasso"; pointer: number; touch: boolean; loop: number[] }
   | { kind: "pan"; pointer: number; x: number; y: number; view: InkView; moved: boolean }
   | { kind: "pinch"; distance: number; x: number; y: number; view: InkView };
 
@@ -47,6 +58,9 @@ export type InkBase =
 /**
  * 写字的地方：课件图铺在底下，上面两张画布——下层是写完的笔画，上层只画正在写的这一笔，
  * 写字时每帧只重画上层。只有触控笔和鼠标落笔；手指翻页、缩放，打开「用手指写」才落笔。
+ *
+ * 拿着「圈一块」时划一圈就圈住一块（手指也行，圈完不留墨）：圈外压暗，`menu` 摆在圈旁边、
+ * 跟着放大挪动走。
  */
 export function InkStage({
   base,
@@ -56,6 +70,9 @@ export function InkStage({
   tool,
   finger,
   writable,
+  loop = null,
+  menu,
+  onLoop,
   onStroke,
   onErase,
   onSwipe,
@@ -72,6 +89,12 @@ export function InkStage({
   finger: boolean;
   /** 笔迹还没读出来时不落笔、不擦。 */
   writable: boolean;
+  /** 圈住的那一块；没圈是空的。 */
+  loop?: InkLoop | null;
+  /** 对圈住的那一块能做什么。 */
+  menu?: ReactNode;
+  /** 圈好一块；点了一下（没圈成）是取消。 */
+  onLoop: (loop: InkLoop | null) => void;
   /** 写完一笔；收下了返回真（写满了就不收）。 */
   onStroke: (stroke: InkStroke) => boolean;
   onErase: (ids: string[]) => void;
@@ -85,6 +108,8 @@ export function InkStage({
   const imageRef = useRef<HTMLImageElement>(null);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
+  const loopRef = useRef<SVGSVGElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [imageAspect, setImageAspect] = useState<number | null>(null);
   const picture = "src" in base ? base : null;
@@ -101,8 +126,8 @@ export function InkStage({
   const settling = useRef({ added: [] as InkStroke[], gone: new Set<string>() });
 
   const onPlace = "onPlace" in base ? base.onPlace : null;
-  const latest = useRef({ strokes, crop, size, aspect, pad, onPlace });
-  latest.current = { strokes, crop, size, aspect, pad, onPlace };
+  const latest = useRef({ strokes, crop, size, aspect, pad, onPlace, loop });
+  latest.current = { strokes, crop, size, aspect, pad, onPlace, loop };
 
   const place = useCallback((): Rect | null => {
     const { size: stage, aspect: ratio, pad: margin } = latest.current;
@@ -114,7 +139,15 @@ export function InkStage({
     frame.current = 0;
     const rect = place();
     const image = imageRef.current;
-    const { crop: insets, strokes: all, size: stage, aspect: ratio, pad: margin, onPlace: placed } = latest.current;
+    const {
+      crop: insets,
+      strokes: all,
+      size: stage,
+      aspect: ratio,
+      pad: margin,
+      onPlace: placed,
+      loop: chosen,
+    } = latest.current;
     if (!rect || !ratio) return;
     placed?.(rect, imageRect(stage, ratio, margin, FIT_VIEW));
     if (image) {
@@ -153,6 +186,11 @@ export function InkStage({
       }
     }
     dirty.current = { ink: false, live: false };
+
+    const drawing = current?.kind === "lasso" ? current.loop : null;
+    const points = loopPoints(rect, insets, drawing ?? chosen ?? []);
+    if (loopRef.current) drawLoop(loopRef.current, rect, points, drawing == null);
+    if (menuRef.current) placeMenu(menuRef.current, stage, drawing ? [] : points);
   }, [place]);
 
   const repaint = useCallback(
@@ -211,6 +249,17 @@ export function InkStage({
     paint();
   }, [strokes, crop, paint]);
 
+  // 圈好、取消，或者旁边那条操作变高了（认出了字）：重摆一次。
+  const hasMenu = menu != null;
+  useLayoutEffect(() => {
+    paint();
+    const box = menuRef.current;
+    if (!hasMenu || !box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => repaint("live"));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [loop, hasMenu, paint, repaint]);
+
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // 滚轮：按住 Ctrl（触控板双指捏合也是这样报的）缩放，放大以后滚动是平移。
@@ -218,7 +267,10 @@ export function InkStage({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    // 圈旁边那条操作自己要点、要滚，不归舞台管。
+    const onMenu = (event: Event) => menuRef.current?.contains(event.target as Node) === true;
     const onWheel = (event: WheelEvent) => {
+      if (onMenu(event)) return;
       const { size: box, aspect: ratio, pad: margin } = latest.current;
       if (!ratio) return;
       if (!event.ctrlKey && view.current.scale <= 1) return;
@@ -243,7 +295,7 @@ export function InkStage({
       repaint("both");
     };
     const stop = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault();
+      if (event.cancelable && !onMenu(event)) event.preventDefault();
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
     stage.addEventListener("touchstart", stop, { passive: false });
@@ -298,19 +350,27 @@ export function InkStage({
       return;
     }
     if (touch && touches.current.size > 2) return;
-    if (touch && !finger) {
+    if (touch && !finger && tool.kind !== "lasso") {
       gesture.current = { kind: "pan", pointer: event.pointerId, x: at.x, y: at.y, view: view.current, moved: false };
       return;
     }
     // 已经有一支笔在写，另一个指针不插进来；手指（多半是先搭上来的手掌）正写着时让笔接过去，那半笔作废。
     const writing = gesture.current;
-    if ((writing?.kind === "draw" || writing?.kind === "erase") && (touch || !writing.touch)) return;
+    if (writing && "touch" in writing && (touch || !writing.touch)) return;
     const rect = place();
-    if (!writable || !rect) return;
+    if (!rect) return;
+    const point = inkPoint(rect, crop, at.x, at.y, pressureOf(event));
+    const erasing = tool.kind === "eraser" || (event.buttons & ERASER_BUTTON) !== 0;
+    if (!erasing && tool.kind === "lasso") {
+      // 从图外面起笔也行：贴着图边的东西多半要这样圈。
+      gesture.current = { kind: "lasso", pointer: event.pointerId, touch, loop: point.slice(0, 2) };
+      repaint("live");
+      return;
+    }
+    if (!writable) return;
     // 图外面落笔不算（点空白处不留一个点）。
     if (at.x < rect.x || at.y < rect.y || at.x > rect.x + rect.w || at.y > rect.y + rect.h) return;
-    const point = inkPoint(rect, crop, at.x, at.y, pressureOf(event));
-    if (tool.kind === "eraser" || (event.buttons & ERASER_BUTTON) !== 0) {
+    if (erasing || tool.kind === "lasso") {
       gesture.current = { kind: "erase", pointer: event.pointerId, touch, last: point, gone: new Set() };
       repaint("live");
       eraseTo(point);
@@ -391,9 +451,10 @@ export function InkStage({
       const at = local(sample);
       const point = inkPoint(rect, crop, at.x, at.y, pressureOf(sample));
       if (current.kind === "erase") eraseTo(point);
+      else if (current.kind === "lasso") pushLoopPoint(current.loop, point);
       else pushInkPoint(current.stroke.pts, point);
     }
-    if (current.kind === "draw") repaint("live");
+    if (current.kind !== "erase") repaint("live");
   }
 
   function finish(event: ReactPointerEvent<HTMLDivElement>, canceled: boolean) {
@@ -416,6 +477,13 @@ export function InkStage({
       } else {
         onIdleFinger();
       }
+      return;
+    }
+    if (current.kind === "lasso") {
+      const rect = place();
+      const area = rect && frameRect(rect, crop);
+      onLoop(!canceled && area && isLoop(current.loop, area.w / area.h) ? current.loop : null);
+      repaint("live");
       return;
     }
     if (current.kind === "erase") {
@@ -464,8 +532,48 @@ export function InkStage({
       )}
       <canvas ref={inkRef} aria-hidden="true" className="ca-ink-canvas" style={{ filter }} data-testid="ink-canvas" />
       <canvas ref={liveRef} aria-hidden="true" className="ca-ink-canvas" style={{ filter }} />
+      <svg ref={loopRef} aria-hidden="true" className="ca-ink-loop">
+        <path className="ca-ink-loop-shade" />
+        <path className="ca-ink-loop-halo" />
+        <path className="ca-ink-loop-line" />
+      </svg>
+      {menu != null && (
+        <div
+          ref={menuRef}
+          className="ca-ink-pop"
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerMove={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+        >
+          {menu}
+        </div>
+      )}
     </div>
   );
+}
+
+/** 圈的那道线；圈好了把圈外压暗，只剩圈里是亮的。 */
+function drawLoop(svg: SVGSVGElement, image: Rect, points: [number, number][], done: boolean) {
+  const line = points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
+  const outline = line && done ? `${line}Z` : line;
+  const [shade, ...lines] = svg.children;
+  const { x, y, w, h } = image;
+  shade.setAttribute("d", outline && done ? `M${x} ${y}h${w}v${h}h${-w}Z${outline}` : "");
+  for (const path of lines) path.setAttribute("d", outline);
+}
+
+/** 摆在圈上面，放不下摆下面；都放不下就贴着舞台底边。没有圈（正在重新圈）时先藏着。 */
+function placeMenu(menu: HTMLElement, stage: { w: number; h: number }, points: [number, number][]) {
+  const box = pointsRect(points);
+  menu.style.visibility = box ? "visible" : "hidden";
+  if (!box) return;
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  const left = Math.max(MENU_EDGE, Math.min(box.x + box.w / 2 - w / 2, stage.w - w - MENU_EDGE));
+  let top = box.y - h - MENU_GAP;
+  if (top < MENU_EDGE) top = box.y + box.h + MENU_GAP;
+  top = Math.max(MENU_EDGE, Math.min(top, stage.h - h - MENU_EDGE));
+  menu.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 
 function pixelRatio() {

@@ -355,6 +355,7 @@ pub async fn cmd_export_mindmap(
 ///
 /// `use_ai`：用大模型把每页讲稿提炼成要点（走笔记任务的模型）；没配模型时自动退回讲稿摘录。
 /// `open`：桌面端导出后直接用系统浏览器打开（页面会自动弹出打印框）。
+/// `ink`：要带上的手写批注，按课件页对；空的就只有课件。
 #[tauri::command]
 pub async fn cmd_export_handout(
     app: tauri::AppHandle,
@@ -363,13 +364,14 @@ pub async fn cmd_export_handout(
     use_ai: bool,
     english: bool,
     open: bool,
+    ink: Vec<crate::pipeline::handout::HandoutInk>,
 ) -> AppResult<String> {
     use crate::pipeline::handout::{
         assign_speech, image_data_uri, render_html, summarize_pages, HandoutDoc, HandoutSlide,
     };
     let video = load_video(&state, &video_id).await?;
-    let slides: Vec<(i64, i64, Option<i64>, String)> = sqlx::query_as(
-        "SELECT page_no, start_ms, end_ms, image_path FROM slides WHERE video_id=? ORDER BY start_ms, page_no",
+    let slides: Vec<(i64, i64, i64, Option<i64>, String)> = sqlx::query_as(
+        "SELECT id, page_no, start_ms, end_ms, image_path FROM slides WHERE video_id=? ORDER BY start_ms, page_no",
     )
     .bind(&video_id)
     .fetch_all(&state.db.pool)
@@ -379,7 +381,8 @@ pub async fn cmd_export_handout(
     }
     let slides: Vec<HandoutSlide> = slides
         .into_iter()
-        .map(|(page_no, start_ms, end_ms, image_path)| HandoutSlide {
+        .map(|(id, page_no, start_ms, end_ms, image_path)| HandoutSlide {
+            id,
             page_no,
             start_ms,
             end_ms,
@@ -430,6 +433,7 @@ pub async fn cmd_export_handout(
         chapters: &chapters,
         pages: &pages,
         images: &images,
+        ink: &ink,
         english,
     });
     let dir = export_dir(&video, &app)?;

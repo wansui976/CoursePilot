@@ -567,7 +567,7 @@ fn ensure_not_truncated(resp: &crate::llm::ChatResponse) -> AppResult<()> {
 }
 
 /// 剥掉 Markdown 代码围栏。允许模型标注 markdown / md / text 等语言名。
-fn strip_markdown_fence(content: &str) -> &str {
+pub(crate) fn strip_markdown_fence(content: &str) -> &str {
     let trimmed = content.trim();
     let Some(after_open) = trimmed.strip_prefix("```") else {
         return trimmed;

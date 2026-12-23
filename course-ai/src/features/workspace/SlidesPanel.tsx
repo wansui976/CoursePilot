@@ -34,6 +34,7 @@ import {
 import type { InkStroke } from "@/lib/ipc";
 import { inkBySlide, slideInsets } from "@/lib/ink";
 import type { Slide } from "@/lib/types";
+import { handoutInk } from "./ink/handoutInk";
 import { InkLayer } from "./ink/InkLayer";
 import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
@@ -239,15 +240,18 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   });
   // 讲义：每页课件配这一页的讲解要点。桌面端导出后直接在浏览器里打开（自动弹打印框，
   // 存成 PDF 一步到位）；移动端走系统分享。没配大模型时后端自动退回讲稿摘录。
-  const handout = useMutation<string, unknown, void>({
+  // 写过字的课件可以连手写一起印（`withInk`），按钮就变成一个两项的小菜单。
+  const handoutMenu = useToolMenu();
+  const handout = useMutation<string, unknown, boolean>({
     mutationKey: handoutKey,
     meta: taskMeta("handout", { videoId }),
-    mutationFn: async () => {
+    mutationFn: async (withInk) => {
       const mobile = isMobile();
       const path = await ipc.export.handout(videoId, {
         useAi: true,
         english: i18n.language.startsWith("en"),
         open: !mobile,
+        ink: withInk ? await handoutInk(qc, videoId, slides, ink.read()) : [],
       });
       if (mobile) await shareFile(path, "text/html");
       return path;
@@ -324,9 +328,10 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
     );
   }
 
-  function startHandout() {
+  function startHandout(withInk: boolean) {
+    handoutMenu.setOpen(false);
     if (handoutPending) return;
-    startOnce("handout", () => handout.mutate(undefined, { onSettled: () => releaseStart("handout") }));
+    startOnce("handout", () => handout.mutate(withInk, { onSettled: () => releaseStart("handout") }));
   }
 
   function startPagesOcr(force: boolean) {
@@ -415,16 +420,31 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
             )
           )}
           {hasSlides && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={handoutPending || extractPending}
-              onClick={startHandout}
-              title={t("slides.handoutTitle")}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              {handoutPending ? t("slides.handoutBusy") : t("slides.handout")}
-            </Button>
+            <div ref={handoutMenu.rootRef} className="relative">
+              <Button
+                ref={handoutMenu.triggerRef}
+                size="sm"
+                variant="ghost"
+                disabled={handoutPending || extractPending}
+                onClick={() => (inkStrokes.size > 0 ? handoutMenu.setOpen((open) => !open) : startHandout(false))}
+                title={t("slides.handoutTitle")}
+                {...(inkStrokes.size > 0 ? { "aria-haspopup": "menu", "aria-expanded": handoutMenu.open } : {})}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {handoutPending ? t("slides.handoutBusy") : t("slides.handout")}
+              </Button>
+              {handoutMenu.open && (
+                <Menu
+                  aria-label={t("slides.handout")}
+                  onClose={() => handoutMenu.setOpen(false)}
+                  triggerRef={handoutMenu.triggerRef}
+                  className="absolute right-0 top-full z-30 mt-1 w-max min-w-[180px]"
+                >
+                  <MenuItem onClick={() => startHandout(true)}>{t("slides.handoutWithInk")}</MenuItem>
+                  <MenuItem onClick={() => startHandout(false)}>{t("slides.handoutPlain")}</MenuItem>
+                </Menu>
+              )}
+            </div>
           )}
           <input
             ref={pptxInput}
@@ -592,7 +612,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         <ErrorNote
           className="mx-3 mb-2 flex-none"
           error={handoutState.error}
-          onRetry={startHandout}
+          onRetry={() => startHandout(handoutState.variables ?? false)}
         />
       )}
       {extractState?.status === "error" && (
@@ -756,9 +776,8 @@ type MoreAction = {
   onSelect: (shiftKey: boolean) => void;
 };
 
-/** 工具条最右边的「⋯」：偶尔才用一次的操作。 */
-function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
-  const { t } = useTranslation();
+/** 工具条上挂在按钮下面的小菜单：点外面就收起。 */
+function useToolMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -770,6 +789,13 @@ function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
+  return { open, setOpen, rootRef, triggerRef };
+}
+
+/** 工具条最右边的「⋯」：偶尔才用一次的操作。 */
+function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
+  const { t } = useTranslation();
+  const { open, setOpen, rootRef, triggerRef } = useToolMenu();
   return (
     <div ref={rootRef} className="relative flex-none">
       <button

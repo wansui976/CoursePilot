@@ -11,19 +11,26 @@ import {
   inkAt,
   inkBySlide,
   inkMarks,
+  inkOutlines,
   inkPoint,
   inkSpans,
   insideInsets,
+  isLoop,
+  loopPoints,
+  loopRegion,
   newStrokeId,
   nextInkEdge,
   NO_INSETS,
   outlinePath,
   pageBytes,
   pushInkPoint,
+  pushLoopPoint,
   slideAt,
   slideInsets,
   strokeBytes,
   strokePath,
+  strokesBox,
+  strokesInLoop,
   strokesTouched,
 } from "./ink";
 
@@ -115,6 +122,83 @@ describe("橡皮", () => {
   it("没碰到就不擦；停在一笔上点一下也擦得掉", () => {
     expect(strokesTouched(strokes, [8000, 1000], [9000, 1000], 5, 16 / 9)).toEqual([]);
     expect(strokesTouched(strokes, [300, 210], [300, 210], 5, 16 / 9)).toEqual(["corner"]);
+  });
+});
+
+describe("圈一块", () => {
+  const at = (x: number, y: number) => [Math.round(x * COORD_MAX), Math.round(y * COORD_MAX)];
+  /** 左上到右下的一个方框。 */
+  const box = (x0: number, y0: number, x1: number, y1: number) =>
+    [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)].flat();
+  const line = (id: string, ...points: number[][]) => stroke(id, points.flatMap((p) => [...p, 128]));
+  const image = { w: 1600, h: 900 };
+
+  it("点一下、划一道短线不算圈", () => {
+    expect(isLoop(at(0.5, 0.5), 16 / 9)).toBe(false);
+    expect(isLoop([...at(0.5, 0.5), ...at(0.502, 0.5), ...at(0.504, 0.501)], 16 / 9)).toBe(false);
+    expect(isLoop(box(0.2, 0.2, 0.5, 0.5), 16 / 9)).toBe(true);
+  });
+
+  it("挨得太近的点不记", () => {
+    const loop = at(0.5, 0.5);
+    pushLoopPoint(loop, at(0.501, 0.5));
+    expect(loop).toHaveLength(2);
+    pushLoopPoint(loop, at(0.51, 0.5));
+    expect(loop).toHaveLength(4);
+  });
+
+  it("截的是圈的外接框，四边多留一点，不伸出图外", () => {
+    const part = loopRegion(image, NO_INSETS, box(0.25, 0.5, 0.5, 0.75));
+    expect(part.x).toBeCloseTo(400 - 19.2, 0);
+    expect(part.y).toBeCloseTo(450 - 19.2, 0);
+    expect(part.w).toBeCloseTo(400 + 38.4, 0);
+    expect(part.h).toBeCloseTo(225 + 38.4, 0);
+    const whole = loopRegion(image, NO_INSETS, box(0, 0, 1, 1));
+    expect(whole).toEqual({ x: 0, y: 0, w: 1600, h: 900 });
+  });
+
+  it("裁过黑边的课件图上，圈落在同一处内容上", () => {
+    // 上下各裁一成：原画面的正中还是图的正中。
+    const crop = { top: 0.1, right: 0, bottom: 0.1, left: 0 };
+    const [[x, y]] = loopPoints({ x: 0, y: 0, w: 1600, h: 720 }, crop, at(0.5, 0.5));
+    expect(x).toBeCloseTo(800, 0);
+    expect(y).toBeCloseTo(360, 0);
+    const part = loopRegion({ w: 1600, h: 720 }, crop, box(0.25, 0, 0.5, 0.2));
+    expect(part.y).toBe(0);
+  });
+
+  it("圈住的笔画：一半以上在里面才算，圈自己画得歪也行", () => {
+    const loop = box(0.2, 0.2, 0.6, 0.6);
+    const inside = line("a", at(0.3, 0.3), at(0.4, 0.4));
+    const half = line("b", at(0.5, 0.5), at(0.7, 0.7));
+    const passing = line("c", at(0.55, 0.3), at(0.7, 0.3), at(0.8, 0.3));
+    const outside = line("d", at(0.8, 0.8));
+    expect(strokesInLoop([inside, half, passing, outside], loop).map((s) => s.id)).toEqual(["a", "b"]);
+    expect(strokesInLoop([inside], [])).toEqual([]);
+  });
+
+  it("几笔占的那块连粗细一起算", () => {
+    const area = strokesBox([line("a", at(0.25, 0.5), at(0.5, 0.5))], 16 / 9)!;
+    expect(area.x).toBeLessThan(0.25);
+    expect(area.x).toBeGreaterThan(0.24);
+    expect(area.x + area.w).toBeGreaterThan(0.5);
+    expect(area.h).toBeGreaterThan(0);
+    expect(area.h).toBeLessThan(0.02);
+    expect(strokesBox([], 16 / 9)).toBeNull();
+  });
+
+  it("讲义要的轮廓：荧光笔垫在下面，坐标里课件图占的就是没裁掉的那块", () => {
+    const pen = line("a", at(0.25, 0.5), at(0.5, 0.5));
+    const marker = { ...line("m", at(0.25, 0.4), at(0.5, 0.4)), tool: "marker" as const, color: "yellow" as const };
+    const crop = { top: 0.1, right: 0, bottom: 0.1, left: 0 };
+    const { view, paths } = inkOutlines([pen, marker], { w: 1600, h: 720 }, crop, (s) => s.color);
+    expect(paths.map((path) => path.fill)).toEqual(["yellow", "red"]);
+    // 后端（handout.rs 的 ink_svg）只放行这些字符，多一个整笔就不画。
+    expect(paths.every((path) => /^[MQZ\d .-]+$/.test(path.d))).toBe(true);
+    expect(view[0]).toBe(0);
+    expect(view[1]).toBeCloseTo(56.25, 1);
+    expect(view[2]).toBe(1000);
+    expect(view[3]).toBeCloseTo(450, 1);
   });
 });
 

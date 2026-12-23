@@ -319,9 +319,15 @@ async function seekStage(page, seconds) {
       }
     };
     await until(() => video.readyState >= 2, "载好");
-    video.pause();
-    video.currentTime = s;
-    await until(() => !video.seeking && video.readyState >= 2, "跳到位");
+    // 机器忙时「跳到上次进度」可能比这里晚到、把位置盖掉：停稳了再看一眼，不在就再跳一次。
+    for (let tries = 0; tries < 3; tries += 1) {
+      video.pause();
+      video.currentTime = s;
+      await until(() => !video.seeking && video.readyState >= 2, "跳到位");
+      await new Promise((r) => setTimeout(r, 150));
+      if (!video.seeking && Math.abs(video.currentTime - s) < 1) return;
+    }
+    throw new Error(`视频停不在 ${s} 秒，现在是 ${video.currentTime}`);
   }, seconds);
 }
 
@@ -1092,9 +1098,23 @@ export const scenes = [
       await viewer.getByRole("button", { name: "插进笔记" }).click();
       await viewer.getByRole("button", { name: "已插进笔记" }).waitFor({ timeout: 5000 });
       await shot("inserted");
+      // 圈一块：圈外压暗，旁边三个操作；转成文字后摊开成一张小卡。
+      await viewer.getByRole("button", { name: /^圈一块/ }).click();
+      await penStroke(page, circle(0.72, 0.25, 0.1, 0.1));
+      await viewer.getByRole("button", { name: "转成文字", exact: true }).waitFor({ timeout: 3000 });
+      await shot("lasso");
+      await viewer.getByRole("button", { name: "转成文字", exact: true }).click();
+      await viewer.getByText("太大会来回跳").waitFor({ timeout: 3000 });
+      await shot("read");
       await viewer.getByRole("button", { name: "关闭" }).click();
       await page.waitForTimeout(700);
       await shot("thumbs");
+      // 写过字的课件印讲义：先问带不带手写。
+      await page.getByRole("button", { name: "讲义", exact: true }).click();
+      await page.getByRole("menuitem", { name: "带上我的手写" }).waitFor({ timeout: 3000 });
+      await page.waitForTimeout(250);
+      await shot("handout-menu");
+      await page.keyboard.press("Escape");
       // 重截过、指纹对不上：说一声，给「在原画面上看」。
       await page.evaluate(() => {
         for (const ink of window.__mockSlideInk.values()) ink.frame_hash = "f0f0f0f0f0f0f0f0";
@@ -1105,6 +1125,13 @@ export const scenes = [
       await page.getByRole("button", { name: "在第 2 页上写字" }).click();
       await viewer.getByText("课件重新截过").waitFor({ timeout: 5000 });
       await shot("moved");
+      // 圈一块问 AI：大图收起，圈的那块图挂在助手输入框上。
+      await viewer.getByRole("button", { name: /^圈一块/ }).click();
+      await penStroke(page, circle(0.24, 0.325, 0.22, 0.09));
+      await viewer.getByRole("button", { name: "问 AI", exact: true }).click();
+      await page.getByTestId("ink-stage").waitFor({ state: "detached", timeout: 5000 });
+      await page.waitForTimeout(500);
+      await shot("asked");
     },
   },
   {
@@ -1132,6 +1159,10 @@ export const scenes = [
       for (const line of handwriting(0.66, 0.2)) await penStroke(page, line);
       await page.waitForTimeout(200);
       await shot();
+      await page.getByRole("button", { name: /^圈一块/ }).click();
+      await penStroke(page, circle(0.72, 0.25, 0.1, 0.1));
+      await page.getByRole("button", { name: "转成文字", exact: true }).waitFor({ timeout: 3000 });
+      await shot("lasso");
       await page.getByRole("button", { name: "写好了" }).click();
       const overlay = page.getByTestId("stage-ink");
       await seekStage(page, 300);

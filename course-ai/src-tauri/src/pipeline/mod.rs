@@ -26,6 +26,7 @@ pub mod feynman_exam;
 pub mod feynman_teach;
 pub mod glossary;
 pub mod handout;
+pub mod handwriting;
 pub mod hard_subtitle;
 pub mod highlights;
 pub mod import_stages;

@@ -285,15 +285,15 @@ pub fn parse_grade(content: &str, photo: bool) -> AppResult<QuizGrade> {
 /// 交上来的照片只收 data URL 形式的位图，太大的不收（前端已经压到长边 2048）。
 const PHOTO_MAX_BYTES: usize = 12 * 1024 * 1024;
 
-fn check_photo(photo: &str) -> AppResult<()> {
+pub(crate) fn check_photo(photo: &str) -> AppResult<()> {
     let ok = ["png", "jpeg", "webp", "gif"]
         .iter()
         .any(|kind| photo.starts_with(&format!("data:image/{kind};base64,")));
     if !ok {
-        return Err(AppError::Other("照片格式不对，换一张试试".into()));
+        return Err(AppError::Other("图片格式不对，换一张试试".into()));
     }
     if photo.len() > PHOTO_MAX_BYTES {
-        return Err(AppError::Other("照片太大了，换一张小一点的".into()));
+        return Err(AppError::Other("图片太大了，换一张小一点的".into()));
     }
     Ok(())
 }
@@ -326,7 +326,11 @@ pub fn pick_photo_grader(models: &[&str]) -> PhotoGrader {
 }
 
 /// 依据附近的讲稿：前后各两分钟，最多 60 行。
-pub(crate) async fn excerpt_around(db: &Db, video_id: &str, ref_ms: Option<i64>) -> AppResult<String> {
+pub(crate) async fn excerpt_around(
+    db: &Db,
+    video_id: &str,
+    ref_ms: Option<i64>,
+) -> AppResult<String> {
     let Some(ms) = ref_ms else {
         return Ok(String::new());
     };
