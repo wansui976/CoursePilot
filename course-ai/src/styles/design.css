@@ -4238,6 +4238,66 @@ button[data-tour="assistant"][data-tucked] {
   }
 }
 
+/* 矮屏（横屏手机）：高度让给题目和评分。盒子只留一行索引签（评完分的卡照旧飞进那一格），
+   卡片去掉上下的空白，题目和「显示答案」一屏放得下。 */
+@media (max-height: 500px) {
+  .ca-review-stage {
+    padding-block: 4px 12px;
+  }
+
+  .ca-review-card {
+    min-height: 0;
+    padding: 14px 32px 16px;
+  }
+
+  .ca-review-origin {
+    padding-bottom: 8px;
+  }
+
+  .ca-review-card .ca-review-question,
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-block: 14px;
+  }
+
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-bottom: 0;
+  }
+
+  /* 翻面后答案可能比一屏长：评分那一行钉在底边，不用滚到底才能评。 */
+  .ca-grade-row {
+    position: sticky;
+    bottom: -12px;
+    z-index: 1;
+    margin-inline: -8px;
+    padding: 8px 8px 10px;
+    border-top: 1px solid var(--border-faint);
+    background: var(--surface-panel);
+  }
+
+  .ca-cardbox-dock {
+    padding-block: 0 6px;
+  }
+
+  .ca-cardbox {
+    padding: 3px;
+  }
+
+  .ca-cardbox-slot {
+    padding-bottom: 0;
+  }
+
+  .ca-cardbox-tab {
+    margin-top: 0;
+    border-radius: 4px;
+  }
+
+  .ca-cardbox-well {
+    height: 0;
+    overflow: hidden;
+    box-shadow: none;
+  }
+}
+
 /* ===================== 助手：铅笔在写 ===================== */
 
 .ca-pencil-writing {
