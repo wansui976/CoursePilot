@@ -2146,6 +2146,18 @@
       "byAssistant": "Remembered by the assistant · {{time}}",
       "byUser": "Written by you · {{time}}",
       "count": "{{count}} / {{max}}"
+    },
+    "codeRun": {
+      "title": "Running code",
+      "python": "Python runtime",
+      "pythonHint": "Python and JavaScript code blocks in notes and assistant answers can run on this computer. Code runs in a separate hidden window with no network and no access to your files or courses. JavaScript needs no download.",
+      "notInstalled": "Not downloaded",
+      "installed": "Python {{version}} · {{size}}",
+      "download": "Download {{size}}",
+      "downloading": "Downloading {{percent}}%",
+      "delete": "Delete",
+      "deleteTitle": "Delete the Python runtime",
+      "deleteConfirm": "Delete the Python runtime? You'd have to download it again to use it."
     }
   },
   "assistant": {
@@ -4851,5 +4863,30 @@
     "generating": "Generating…",
     "send": "Send and generate",
     "appendDraft": "Add to note draft"
+  },
+  "codeRun": {
+    "run": "Run",
+    "stop": "Stop",
+    "panel": "Run result",
+    "output": "Output",
+    "running": "Running…",
+    "took": "Took {{seconds}} s",
+    "noOutput": "Finished without printing anything ({{seconds}} s)",
+    "timeout": "Still running after {{seconds}} s, so it was stopped",
+    "runLonger": "Run again, up to 1 minute",
+    "stopped": "Stopped",
+    "full": "Too much output, stopped here",
+    "error": "It raised an error",
+    "errorLine": "Error on line {{line}}",
+    "missing": "The {{name}} package isn't available: only Python's standard library works for now",
+    "needsInput": "The code wants to read another line; the input above ran out",
+    "stdin": "Input",
+    "stdinPlaceholder": "What the code reads, one per line",
+    "insert": "Insert into notes",
+    "close": "Close",
+    "askDownload": "Running Python needs a one-time download of about {{size}}. Code runs on this computer, offline.",
+    "download": "Download and run",
+    "notNow": "Not now",
+    "downloading": "Downloading {{percent}}%"
   }
 }

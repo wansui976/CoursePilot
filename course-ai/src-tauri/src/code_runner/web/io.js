@@ -1,0 +1,98 @@
+// 两种 Worker 共用：接上专用通道、攒着往外发输出、够数就停。
+// 都关在闭包里；两种 Worker 取走 `self.__io` 就删掉，用户的代码碰不到。
+self.__io = (() => {
+  "use strict";
+  let port = null;
+  let onrun = null;
+  let ready = false;
+  let items = [];
+  let size = 0;
+  let last = 0;
+  let timer = 0;
+  let chars = 0;
+  let lines = 0;
+  let maxChars = Infinity;
+  let maxLines = Infinity;
+  let full = false;
+  /** 已经发了几条：开头这么多条一写就发，后面死循环也丢不了；再多才攒着发。 */
+  let sent = 0;
+  const EAGER = 1000;
+  const later = self.setTimeout.bind(self);
+  const cancel = self.clearTimeout.bind(self);
+  const now = () => performance.now();
+
+  const send = (message) => port?.postMessage(message);
+
+  function flush() {
+    cancel(timer);
+    timer = 0;
+    last = now();
+    if (items.length === 0) return;
+    const batch = items;
+    items = [];
+    size = 0;
+    sent += 1;
+    send({ t: "out", items: batch });
+  }
+
+  /** 记一段输出。死循环里定时器轮不到，所以每次写都看要不要马上发。 */
+  function write(stream, text) {
+    if (full || !text) return;
+    let part = String(text);
+    let breaks = 0;
+    for (let i = 0; i < part.length; i += 1) {
+      if (part.charCodeAt(i) !== 10) continue;
+      breaks += 1;
+      if (lines + breaks >= maxLines) {
+        part = part.slice(0, i + 1);
+        full = true;
+        break;
+      }
+    }
+    if (chars + part.length >= maxChars) {
+      part = part.slice(0, maxChars - chars);
+      full = true;
+    }
+    lines += breaks;
+    chars += part.length;
+    const tail = items[items.length - 1];
+    if (tail && tail[0] === stream) tail[1] += part;
+    else items.push([stream, part]);
+    size += part.length;
+    if (full) {
+      flush();
+      send({ t: "full" });
+    } else if (sent < EAGER || size > 8192 || now() - last > 60) flush();
+    else if (!timer) timer = later(flush, 40);
+  }
+
+  self.addEventListener("message", (event) => {
+    if (event.data?.t !== "init" || port) return;
+    port = event.ports[0];
+    port.onmessage = ({ data }) => {
+      if (data?.t !== "run") return;
+      maxChars = data.maxChars;
+      maxLines = data.maxLines;
+      last = now();
+      onrun?.(data);
+    };
+    if (ready) send({ t: "ready" });
+  });
+
+  return {
+    write,
+    flush,
+    onRun(handler) {
+      onrun = handler;
+    },
+    /** 环境装好了：从这时起才开始算时间。 */
+    ready() {
+      ready = true;
+      send({ t: "ready" });
+    },
+    end(detail = {}) {
+      flush();
+      send({ t: "end", ...detail });
+    },
+  };
+})();

@@ -13,6 +13,7 @@ import { backgroundPlaybackSupported, persistBackgroundPlayback } from "@/lib/ba
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { ReviewScheduleGroup } from "@/features/settings/sections/ReviewScheduleGroup";
+import { CodeRuntimeGroup } from "@/features/settings/sections/CodeRuntimeGroup";
 import { NoteStampGroup } from "@/features/settings/sections/NoteStampGroup";
 import type { QuizStyle } from "@/lib/types";
 
@@ -166,6 +167,7 @@ export function StudySection() {
         )}
       </Group>
       <NoteStampGroup />
+      <CodeRuntimeGroup />
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>
         <Row
           label={t("settings.search.transcripts")}

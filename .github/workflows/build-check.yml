@@ -106,6 +106,14 @@ jobs:
         run: |
           $env:PATH = "$PWD\binaries;$PWD\target\release;$env:PATH"
           cargo test --release --lib
+      # 笔记里跑代码的隔离（CSP、Worker、窗口之间挡不挡得住）要真开一个 WebView2 窗口才验得了，单测里没有。
+      - name: Code runner isolation (real WebView2 window)
+        working-directory: course-ai/src-tauri
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $env:PATH = "$PWD\binaries;$PWD\target\release;$env:PATH"
+          cargo run --release --example code_runner_check
       - name: Smoke test llama-server (loads its DLLs)
         working-directory: course-ai/src-tauri
         shell: pwsh
@@ -173,6 +181,13 @@ jobs:
           find target -type d \( -path '*/build/sherpa-onnx-sys-*' -o -path '*/build/sherpa-onnx-sys' \) -prune -exec rm -rf {} + 2>/dev/null || true
           rm -rf target/sherpa-onnx-prebuilt
           cargo test --lib
+      - name: Code runner isolation (real WKWebView window)
+        # 笔记里跑代码的隔离（CSP、Worker、窗口之间挡不挡得住）要真开一个窗口才验得了，单测里没有；
+        # Python 那几条会用应用自己的下载代码下一次运行环境（约 6.5MB）。
+        if: ${{ !cancelled() }}
+        working-directory: course-ai/src-tauri
+        timeout-minutes: 15
+        run: cargo run --example code_runner_check
       - name: Generated frontend types are up to date (ts-rs)
         # 前端 src/lib/ipc/bindings/ 由 Rust 结构体生成。先删掉再生成一遍（上一步已经编好，只跑生成），
         # 和提交的不一致就失败：改了结构体却没重新生成，或者删了类型、旧文件还留着。

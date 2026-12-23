@@ -31,6 +31,15 @@ export default tseslint.config(
     },
   },
   {
+    // 跑用户代码的隐藏窗口：page.js 在页面里，其余在 Worker 里（`loadPyodide` 由 pyodide.js 挂上）。
+    files: ["src-tauri/src/code_runner/web/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",
+      globals: { ...globals.browser, ...globals.worker, loadPyodide: "readonly" },
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2022,

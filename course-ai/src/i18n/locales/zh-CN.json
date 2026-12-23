@@ -2082,6 +2082,18 @@
       "byAssistant": "助手记下的 · {{time}}",
       "byUser": "自己写的 · {{time}}",
       "count": "{{count}} / {{max}} 条"
+    },
+    "codeRun": {
+      "title": "运行代码",
+      "python": "Python 运行环境",
+      "pythonHint": "笔记和助手回答里的 Python、JavaScript 代码块可以在这台电脑上直接跑。代码在单独的隐藏窗口里跑，不联网，读不到你的文件和课程。JavaScript 不用下载。",
+      "notInstalled": "还没下载",
+      "installed": "Python {{version}} · {{size}}",
+      "download": "下载 {{size}}",
+      "downloading": "下载中 {{percent}}%",
+      "delete": "删除",
+      "deleteTitle": "删除 Python 运行环境",
+      "deleteConfirm": "删掉 Python 运行环境？要用时得重新下载。"
     }
   },
   "assistant": {
@@ -4701,5 +4713,30 @@
     "generating": "生成中…",
     "send": "发送并生成",
     "appendDraft": "追加到笔记草稿"
+  },
+  "codeRun": {
+    "run": "运行",
+    "stop": "停止",
+    "panel": "运行结果",
+    "output": "输出",
+    "running": "运行中…",
+    "took": "用时 {{seconds}} 秒",
+    "noOutput": "跑完了，没有打印任何东西（用时 {{seconds}} 秒）",
+    "timeout": "跑了 {{seconds}} 秒还没完，停了",
+    "runLonger": "从头再跑，最多 1 分钟",
+    "stopped": "停了",
+    "full": "输出太多，停在这里",
+    "error": "出错了",
+    "errorLine": "第 {{line}} 行出错",
+    "missing": "没有 {{name}} 这个包：现在只能用 Python 自带的库",
+    "needsInput": "代码还要再读一行，上面的输入不够",
+    "stdin": "输入",
+    "stdinPlaceholder": "代码要读的内容，一行一个",
+    "insert": "插进笔记",
+    "close": "收起",
+    "askDownload": "运行 Python 要先下载运行环境，约 {{size}}，只下一次。代码在这台电脑上跑，不联网。",
+    "download": "下载并运行",
+    "notNow": "暂不",
+    "downloading": "正在下载 {{percent}}%"
   }
 }
