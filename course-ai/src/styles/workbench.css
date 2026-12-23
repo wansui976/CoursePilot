@@ -41,6 +41,21 @@
   aspect-ratio: 16 / 9;
 }
 
+/* 在暂停的画面上写字：画面留住整个 16:9，工具那一条接在下面，舞台跟着长高（学习面板往下让）。 */
+.ca-wb[data-layout="stacked"] .ca-stage:has(.ca-stage-ink-bar) {
+  aspect-ratio: auto;
+}
+
+.ca-wb[data-layout="stacked"] [data-video-player]:not([data-video-fullscreen]):has(.ca-stage-ink-bar) > [data-vt-stage] {
+  flex: 0 1 auto;
+  aspect-ratio: 16 / 9;
+}
+
+/* 写字时画面四角都要能落笔：压在画面左上角的返回键先收起，写好了再露出来。 */
+.ca-stage-wrap:has(.ca-stage-ink-bar) > .ca-back-fab {
+  display: none;
+}
+
 .ca-player-col {
   min-width: 0;
   min-height: 0;

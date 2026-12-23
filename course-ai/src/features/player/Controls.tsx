@@ -8,6 +8,7 @@ import { formatMs } from "@/lib/time";
 import type { Insets } from "@/lib/blackBars";
 import type { Chapter } from "@/lib/types";
 import { formatInsetsText } from "./useVideoCrop";
+import { useInkPrefs } from "@/stores/inkPrefs";
 import { usePlayer } from "@/stores/player";
 import { useContainerPixelWidth, useContainerWidth } from "@/lib/useContainerWidth";
 import {
@@ -414,6 +415,7 @@ export function Controls({
   pip = false,
   danmakuAvailable,
   danmakuOn,
+  hasInk = false,
   translationAvailable = false,
   chineseEnglish,
   english,
@@ -462,6 +464,8 @@ export function Controls({
   /** 有弹幕数据（B 站视频且抓到了）才出弹幕开关。 */
   danmakuAvailable: boolean;
   danmakuOn: boolean;
+  /** 这一讲写过字才出「画面上显示我的手写」。 */
+  hasInk?: boolean;
   /** 有当前语言的译文才在设置里出「原文 / 双语 / 译文」。 */
   translationAvailable?: boolean;
   chineseEnglish?: boolean;
@@ -498,6 +502,7 @@ export function Controls({
   const currentMs = usePlayer((s) => s.currentMs);
   const durationMs = usePlayer((s) => s.durationMs);
   const below = useCaptionPrefs((s) => s.below);
+  const inkOnVideo = useInkPrefs((s) => s.onVideo);
   const captionMode = useCaptionPrefs((s) => s.mode);
   const captionSize = useCaptionPrefs((s) => s.size);
   const captionBackground = useCaptionPrefs((s) => s.background);
@@ -759,6 +764,20 @@ export function Controls({
         {t("videoPlayer.cropBlackBars")}
         <SwitchMark on={cropOn} />
       </button>
+      {hasInk && (
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={inkOnVideo}
+          tabIndex={-1}
+          title={t("slideInk.onVideoHint")}
+          className={menuItemClass}
+          onClick={() => useInkPrefs.getState().set({ onVideo: !inkOnVideo })}
+        >
+          {t("slideInk.onVideo")}
+          <SwitchMark on={inkOnVideo} />
+        </button>
+      )}
       {compactControls && danmakuAvailable && (
         <button
           type="button"

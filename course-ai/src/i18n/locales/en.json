@@ -4486,7 +4486,15 @@
     "backToSlide": "Back to the slide",
     "open": "Write on page {{page}}",
     "openTitle": "Enlarge and write on the slide",
-    "markHover": "You wrote on this slide"
+    "markHover": "You wrote here",
+    "write": "Write on the picture",
+    "writingOnSlide": "Writing on slide {{page}}",
+    "writingOnFrame": "Writing on the picture at {{time}}",
+    "fingerHintBelow": "To write with a finger, turn on “Write with finger” below",
+    "insertFrameTitle": "Add this picture with your writing to the end of the notes",
+    "done": "Done",
+    "onVideo": "Show my handwriting on the video",
+    "onVideoHint": "Your writing appears when the video reaches the slide or moment you wrote on"
   },
   "mockExam": {
     "entry": "Mock exam",

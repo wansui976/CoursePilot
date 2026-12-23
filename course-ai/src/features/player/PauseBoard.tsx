@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, Square, Users, Volume2, X } from "lucide-react";
+import { ChevronLeft, PenLine, Square, Users, Volume2, X } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import type { BoardDiscussion, BoardNote, BoardSpeaker } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
@@ -34,8 +34,18 @@ function boardSpeech(board: BoardNote): string[] {
  * 「讲一遍」用系统语音把每行念出来，念到哪行哪行底下浮一层粉笔灰；
  * 「听同学讨论」（借鉴 OpenMAIC 的多角色课堂）换成老师和两个同学就这一段说的几句话。
  * 继续播放就收起、停止朗读。每次点才请求，同一格按 30 秒缓存，不在每次暂停时花钱。
+ *
+ * 「板书」左边还有一支笔：在停着的画面上写字（`StageInkWriter`）；没有画面（纯音频）时不传 `onWrite`。
  */
-export function PauseBoard({ videoId, playing }: { videoId: string; playing: boolean }) {
+export function PauseBoard({
+  videoId,
+  playing,
+  onWrite,
+}: {
+  videoId: string;
+  playing: boolean;
+  onWrite?: () => void;
+}) {
   const { t } = useTranslation();
   const currentMs = usePlayer((s) => s.currentMs);
   const [settled, setSettled] = useState(false);
@@ -89,17 +99,33 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className="ca-pause-board-btn"
-        onClick={() => {
-          setAtMs(currentMs);
-          setView("board");
-          setOpen(true);
-        }}
-      >
-        {t("videoPlayer.boardNote")}
-      </button>
+      <div className="ca-pause-tools">
+        {onWrite && (
+          <button
+            type="button"
+            className="ca-pause-pen"
+            aria-label={t("slideInk.write")}
+            title={t("slideInk.write")}
+            onClick={(event) => {
+              event.stopPropagation();
+              onWrite();
+            }}
+          >
+            <PenLine className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          className="ca-pause-board-btn"
+          onClick={() => {
+            setAtMs(currentMs);
+            setView("board");
+            setOpen(true);
+          }}
+        >
+          {t("videoPlayer.boardNote")}
+        </button>
+      </div>
     );
   }
 

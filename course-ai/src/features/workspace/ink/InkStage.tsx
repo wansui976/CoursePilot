@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { InkColor, InkStroke } from "@/lib/ipc";
+import type { InkStroke } from "@/lib/ipc";
 import {
   drawStrokes,
   inkPalette,
@@ -14,17 +14,13 @@ import {
   newStrokeId,
   pushInkPoint,
   strokesTouched,
-  type InkSize,
   type Insets,
   type Rect,
 } from "@/lib/ink";
 import { clampView, FIT_VIEW, fitSize, imageRect, zoomAt, type InkView } from "@/lib/inkView";
+import type { StageTool } from "@/stores/inkPrefs";
 
-export type StageTool =
-  | { kind: "eraser" }
-  | { kind: "pen" | "marker"; color: InkColor; size: InkSize };
-
-/** 图四边留的空，图边上的字写得出头。 */
+/** 课件图四边留的空，图边上的字写得出头。 */
 const PAD = 12;
 /** 画布最多按 2 倍屏画：iPad Pro 3 倍没必要，两张画布要占几十 MB。 */
 const MAX_DPR = 2;
@@ -43,27 +39,32 @@ type Gesture =
   | { kind: "pan"; pointer: number; x: number; y: number; view: InkView; moved: boolean }
   | { kind: "pinch"; distance: number; x: number; y: number; view: InkView };
 
+/** 底下铺的是什么：一张课件图；或者已经摆在后面的视频画面，正好占满这块地方，放大、挪动时由 `onPlace` 跟着摆。 */
+export type InkBase =
+  | { src: string | null; alt: string; onImage: (image: HTMLImageElement) => void }
+  | { aspect: number; onPlace: (rect: Rect, fit: Rect) => void };
+
 /**
  * 写字的地方：课件图铺在底下，上面两张画布——下层是写完的笔画，上层只画正在写的这一笔，
  * 写字时每帧只重画上层。只有触控笔和鼠标落笔；手指翻页、缩放，打开「用手指写」才落笔。
  */
 export function InkStage({
-  src,
-  alt,
+  base,
+  filter,
   crop,
   strokes,
   tool,
   finger,
   writable,
-  onImage,
   onStroke,
   onErase,
   onSwipe,
   onPen,
   onIdleFinger,
 }: {
-  src: string | null;
-  alt: string;
+  base: InkBase;
+  /** 底下的画面套了滤镜（黑板主题下变暗）时笔迹跟着套，墨色才不会沉进黑底里。 */
+  filter?: string;
   crop: Insets;
   strokes: readonly InkStroke[];
   tool: StageTool;
@@ -71,7 +72,6 @@ export function InkStage({
   finger: boolean;
   /** 笔迹还没读出来时不落笔、不擦。 */
   writable: boolean;
-  onImage: (image: HTMLImageElement) => void;
   /** 写完一笔；收下了返回真（写满了就不收）。 */
   onStroke: (stroke: InkStroke) => boolean;
   onErase: (ids: string[]) => void;
@@ -86,7 +86,11 @@ export function InkStage({
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [aspect, setAspect] = useState<number | null>(null);
+  const [imageAspect, setImageAspect] = useState<number | null>(null);
+  const picture = "src" in base ? base : null;
+  const src = picture?.src ?? null;
+  const aspect = "aspect" in base ? base.aspect : imageAspect;
+  const pad = picture ? PAD : 0;
   const view = useRef<InkView>(FIT_VIEW);
   const gesture = useRef<Gesture | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -96,23 +100,25 @@ export function InkStage({
   // 刚写完、刚擦掉的，`strokes` 要晚一拍才更新：先按已经改好的画，中间不闪一下。
   const settling = useRef({ added: [] as InkStroke[], gone: new Set<string>() });
 
-  const latest = useRef({ strokes, crop, size, aspect });
-  latest.current = { strokes, crop, size, aspect };
+  const onPlace = "onPlace" in base ? base.onPlace : null;
+  const latest = useRef({ strokes, crop, size, aspect, pad, onPlace });
+  latest.current = { strokes, crop, size, aspect, pad, onPlace };
 
   const place = useCallback((): Rect | null => {
-    const { size: stage, aspect: ratio } = latest.current;
+    const { size: stage, aspect: ratio, pad: margin } = latest.current;
     if (!ratio || stage.w <= 0 || stage.h <= 0) return null;
-    return imageRect(stage, ratio, PAD, view.current);
+    return imageRect(stage, ratio, margin, view.current);
   }, []);
 
   const paint = useCallback(() => {
     frame.current = 0;
     const rect = place();
     const image = imageRef.current;
-    const { crop: insets, strokes: all, size: stage, aspect: ratio } = latest.current;
+    const { crop: insets, strokes: all, size: stage, aspect: ratio, pad: margin, onPlace: placed } = latest.current;
     if (!rect || !ratio) return;
+    placed?.(rect, imageRect(stage, ratio, margin, FIT_VIEW));
     if (image) {
-      const fit = fitSize(stage, ratio, PAD);
+      const fit = fitSize(stage, ratio, margin);
       image.style.width = `${fit.w}px`;
       image.style.height = `${fit.h}px`;
       image.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${view.current.scale})`;
@@ -177,7 +183,7 @@ export function InkStage({
   useLayoutEffect(() => {
     view.current = FIT_VIEW;
     gesture.current = null;
-    setAspect(null);
+    setImageAspect(null);
   }, [src]);
 
   // 画布大小跟着舞台走；改大小会清空画布，所以在同一次提交里马上重画，不等下一帧。
@@ -188,10 +194,10 @@ export function InkStage({
       canvas.width = Math.max(1, Math.round(size.w * scale));
       canvas.height = Math.max(1, Math.round(size.h * scale));
     }
-    if (aspect) view.current = clampView(size, aspect, PAD, view.current);
+    if (aspect) view.current = clampView(size, aspect, pad, view.current);
     dirty.current = { ink: true, live: true };
     paint();
-  }, [size, aspect, paint]);
+  }, [size, aspect, pad, paint]);
 
   // 写完的笔画变了（写了一笔、擦掉、撤销）：这一帧就画上。
   useLayoutEffect(() => {
@@ -213,7 +219,7 @@ export function InkStage({
     const stage = stageRef.current;
     if (!stage) return;
     const onWheel = (event: WheelEvent) => {
-      const { size: box, aspect: ratio } = latest.current;
+      const { size: box, aspect: ratio, pad: margin } = latest.current;
       if (!ratio) return;
       if (!event.ctrlKey && view.current.scale <= 1) return;
       event.preventDefault();
@@ -233,7 +239,7 @@ export function InkStage({
           dy: view.current.dy - event.deltaY,
         };
       }
-      view.current = clampView(box, ratio, PAD, view.current);
+      view.current = clampView(box, ratio, margin, view.current);
       repaint("both");
     };
     const stop = (event: TouchEvent) => {
@@ -355,7 +361,7 @@ export function InkStage({
       if (!a || !b || !ratio) return;
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
       const zoomed = zoomAt(box, current.view, current.view.scale * (distance / current.distance), current.x, current.y);
-      view.current = clampView(box, ratio, PAD, {
+      view.current = clampView(box, ratio, pad, {
         ...zoomed,
         dx: zoomed.dx + (a.x + b.x) / 2 - current.x,
         dy: zoomed.dy + (a.y + b.y) / 2 - current.y,
@@ -370,7 +376,7 @@ export function InkStage({
       const dy = at.y - current.y;
       if (Math.hypot(dx, dy) > 6) current.moved = true;
       if (current.view.scale > 1 && ratio) {
-        view.current = clampView(box, ratio, PAD, {
+        view.current = clampView(box, ratio, pad, {
           ...current.view,
           dx: current.view.dx + dx,
           dy: current.view.dy + dy,
@@ -441,23 +447,23 @@ export function InkStage({
       onPointerCancel={(event) => finish(event, true)}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {src && (
+      {picture && src && (
         <img
           ref={imageRef}
           src={src}
-          alt={alt}
+          alt={picture.alt}
           draggable={false}
           className="ca-ink-image"
           onLoad={(event) => {
             const image = event.currentTarget;
             if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
-            setAspect(image.naturalWidth / image.naturalHeight);
-            onImage(image);
+            setImageAspect(image.naturalWidth / image.naturalHeight);
+            picture.onImage(image);
           }}
         />
       )}
-      <canvas ref={inkRef} aria-hidden="true" className="ca-ink-canvas" data-testid="ink-canvas" />
-      <canvas ref={liveRef} aria-hidden="true" className="ca-ink-canvas" />
+      <canvas ref={inkRef} aria-hidden="true" className="ca-ink-canvas" style={{ filter }} data-testid="ink-canvas" />
+      <canvas ref={liveRef} aria-hidden="true" className="ca-ink-canvas" style={{ filter }} />
     </div>
   );
 }

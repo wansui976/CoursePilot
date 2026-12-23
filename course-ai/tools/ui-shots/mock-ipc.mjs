@@ -1330,7 +1330,12 @@ export function installMockIpc({ theme, safeArea }) {
       window.__mockLectureSlides && /^lecture-slide-\d+\.png$/.test(imagePath)
         ? fetch(window.__mockLectureSlides.base + imagePath).then((r) => r.arrayBuffer())
         : cover(videoId),
-    cmd_capture_frame_image: ({ videoId }) => cover(videoId),
+    // 换成课件视频时，这一刻的画面就是那页课件。
+    cmd_capture_frame_image: ({ videoId, atMs }) => {
+      const { slides = [], base } = window.__mockLectureSlides ?? {};
+      const slide = slides.find((one) => one.startMs <= atMs && atMs < one.endMs);
+      return slide ? fetch(base + slide.imagePath).then((r) => r.arrayBuffer()) : cover(videoId);
+    },
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"

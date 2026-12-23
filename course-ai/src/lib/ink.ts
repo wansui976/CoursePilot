@@ -289,6 +289,58 @@ export function inkBySlide(slides: readonly Slide[], pages: readonly SlideInkPag
   return map;
 }
 
+/** 只写在画面上的（没有对应课件），前后这么久以内才露出来。 */
+const FRAME_NEAR_MS = 2_000;
+
+/** 一份笔迹在视频里露出来的那一段。 */
+export interface InkSpan {
+  page: SlideInkPage;
+  start: number;
+  end: number;
+  /** 写的时候画面的指纹，和它是按哪一块算的（课件图裁过黑边）。不知道就是空串。 */
+  hash: string;
+  crop: Insets;
+}
+
+/** 每份笔迹什么时候露出来：写在课件上的跟着那页课件的出现时段，写在画面上的只在那一刻前后。 */
+export function inkSpans(slides: readonly Slide[], pages: readonly SlideInkPage[]): InkSpan[] {
+  const ordered = [...slides].sort((a, b) => a.start_ms - b.start_ms);
+  return pages.map((page) => {
+    const slide = page.anchor === "slide" ? slideAt(ordered, page.at_ms) : null;
+    if (slide) {
+      return {
+        page,
+        start: slide.start_ms,
+        end: slide.end_ms ?? Infinity,
+        hash: page.frame_hash,
+        crop: slideInsets(slide),
+      };
+    }
+    return {
+      page,
+      start: page.at_ms - FRAME_NEAR_MS,
+      end: page.at_ms + FRAME_NEAR_MS,
+      // 写在课件上、这台设备却没截课件（笔迹是同步来的）：不知道当时裁了多少，比不了。
+      hash: page.anchor === "frame" ? page.frame_hash : "",
+      crop: NO_INSETS,
+    };
+  });
+}
+
+/** 这一刻该露出来的几份。 */
+export function inkAt(spans: readonly InkSpan[], ms: number): InkSpan[] {
+  return spans.filter((span) => span.start <= ms && ms < span.end);
+}
+
+/** 这一刻之后，最近一次有笔迹要露出来或收走是什么时候。 */
+export function nextInkEdge(spans: readonly InkSpan[], ms: number): number {
+  let next = Infinity;
+  for (const { start, end } of spans) {
+    for (const edge of [start, end]) if (edge > ms && edge < next) next = edge;
+  }
+  return next;
+}
+
 /** 写过字的时刻（进度条记号）。 */
 export function inkMarks(pages: readonly SlideInkPage[]): number[] {
   const marks = new Set<number>();
@@ -407,8 +459,8 @@ export function hashFromCells(cells: readonly number[]): string {
   return hex;
 }
 
-/** 一张图的指纹；读不出像素时是空串（之后就不比）。 */
-export function imageHash(source: CanvasImageSource): string {
+/** 一张图的指纹；`region` 只取图里那一块（按图自己的像素）。读不出像素时是空串（之后就不比）。 */
+export function imageHash(source: CanvasImageSource, region?: Rect): string {
   try {
     const canvas = document.createElement("canvas");
     canvas.width = HASH_COLS * HASH_CELL;
@@ -416,7 +468,11 @@ export function imageHash(source: CanvasImageSource): string {
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) return "";
     context.imageSmoothingQuality = "high";
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    if (region) {
+      context.drawImage(source, region.x, region.y, region.w, region.h, 0, 0, canvas.width, canvas.height);
+    } else {
+      context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    }
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     const cells = new Array<number>(HASH_COLS * HASH_ROWS).fill(0);
     for (let y = 0; y < canvas.height; y += 1) {
@@ -446,5 +502,17 @@ export function hashDistance(a: string, b: string): number {
   return distance;
 }
 
+/** 去掉四边以后剩下的那块。 */
+export function insideInsets(width: number, height: number, crop: Insets): Rect {
+  return {
+    x: crop.left * width,
+    y: crop.top * height,
+    w: (1 - crop.left - crop.right) * width,
+    h: (1 - crop.top - crop.bottom) * height,
+  };
+}
+
 /** 差到这么多位就说「课件重新截过，笔迹可能对不齐」。 */
 export const HASH_MOVED = 10;
+/** 差到这么多位，画面上放的已经不是那页课件了（切到讲课的人）。同一页上多放出几行字只差十来位。 */
+export const HASH_OTHER = 20;
