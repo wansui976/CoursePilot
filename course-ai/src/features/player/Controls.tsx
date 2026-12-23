@@ -340,7 +340,7 @@ function LoopSleepSection({
               role="menuitemradio"
               aria-checked={sleepOptionOf(sleep) === option}
               tabIndex={-1}
-              className={`${chipClass(sleepOptionOf(sleep) === option)} whitespace-nowrap`}
+              className={`${chipClass(sleepOptionOf(sleep) === option)} min-w-fit! whitespace-nowrap`}
               onClick={() =>
                 onSleep(option === "off" || option === "chapter" ? option : Number(option))
               }
