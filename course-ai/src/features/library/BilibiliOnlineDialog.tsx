@@ -12,6 +12,7 @@ import { parseTimestamp } from "@/lib/markdownToTiptap";
 import { bilibiliShare, bilibiliVideoUrl } from "@/lib/sourceUrl";
 import { onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
 import { formatMs } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
 import { Select } from "@/ui/select";
@@ -27,7 +28,9 @@ function shortLinkCode(text: string) {
   return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
 }
 
-const inputClass = "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]";
+const inputClass =
+  "mt-1.5 block w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm font-normal text-[var(--text-strong)] outline-none transition-colors placeholder:text-[var(--text-faint)] hover:border-[var(--border-strong)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-ring)_22%,transparent)]";
+const labelClass = "block text-[length:var(--fs-sm)] font-medium text-[var(--text-normal)]";
 
 export function BilibiliOnlineDialog({
   courseId,
@@ -257,30 +260,11 @@ export function BilibiliOnlineDialog({
       {saved.isPending && <p role="status">{t("bilibiliOnline.loading")}</p>}
       {saved.isError && <ErrorNote error={saved.error} onRetry={() => void saved.refetch()} />}
       {saved.isSuccess && (
-        <fieldset disabled={resolving.isPending} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-          <div className="space-y-3">
-            <form onSubmit={saveVideo} className="space-y-2">
-              <label className="block text-sm">
-                {t("bilibiliOnline.link")}
-                <textarea
-                  className={inputClass}
-                  rows={2}
-                  value={link}
-                  onChange={(event) => setLink(event.target.value)}
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                />
-              </label>
-              <p className="text-xs text-[var(--text-muted)]">{t("bilibiliOnline.linkHint")}</p>
-              <label className="block text-sm">
-                {t("bilibiliOnline.name")}
-                <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
-              </label>
-              <Button size="sm" type="submit" disabled={!link.trim() || save.isPending}>{t("bilibiliOnline.saveVideo")}</Button>
-            </form>
-            {video && (
+        <fieldset disabled={resolving.isPending} className={cn("mt-4 grid min-w-0 gap-x-6 gap-y-5", video && "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
+          {video && (
+            <div className="min-w-0 space-y-3">
               <div className="space-y-1.5">
-                <label htmlFor="bilibili-online-saved" className="block text-sm">
+                <label htmlFor="bilibili-online-saved" className={labelClass}>
                   {t("bilibiliOnline.saved")}
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -325,10 +309,6 @@ export function BilibiliOnlineDialog({
                   </div>
                 )}
               </div>
-            )}
-          </div>
-          {video && (
-            <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => play()}>
                   {video.start_ms
@@ -345,13 +325,13 @@ export function BilibiliOnlineDialog({
               </div>}
               {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
               {isAndroid() && <OnlineAI key={video.id} draft={appendDraft} />}
-              <form onSubmit={saveNote} className="space-y-2">
-                <label className="block text-sm">
+              <form onSubmit={saveNote} className="ca-online-note-form">
+                <label className={labelClass}>
                   {t("bilibiliOnline.time")}
                   <input className={inputClass} placeholder="07:10" value={clock} onChange={(event) => setClock(event.target.value)} />
                 </label>
                 <Button type="button" size="sm" variant="outline" disabled={!clock.trim() || save.isPending} onClick={() => void markTime()}>{t("bilibiliOnline.setResume")}</Button>
-                <label className="block text-sm">
+                <label className={labelClass}>
                   {t("bilibiliOnline.note")}
                   <textarea
                     ref={noteInput}
@@ -381,10 +361,10 @@ export function BilibiliOnlineDialog({
                   )}
                 </div>
               </form>
-              <ul className="space-y-2">
+              <ul className="space-y-2 border-t border-[var(--border-faint)] pt-3 empty:hidden">
                 {video.notes.map((item, index) => (
                   <li key={index} className="flex items-start gap-2 text-sm">
-                    <Timestamp ms={item.ms} onSeek={play} className="ca-touch-44 flex-none" />
+                    <Timestamp ms={item.ms} onSeek={play} className="ca-hit-expand relative flex-none" />
                     <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</span>
                     <button
                       type="button"
@@ -417,6 +397,33 @@ export function BilibiliOnlineDialog({
               </ul>
             </div>
           )}
+          {/* 有视频时先看视频和笔记，添加新的放旁边（窄屏在下面），隔一道发丝线。 */}
+          <div
+            className={cn(
+              "min-w-0",
+              video && "border-t border-[var(--border-faint)] pt-5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0",
+            )}
+          >
+            <form onSubmit={saveVideo} className="space-y-3">
+              <label className={labelClass}>
+                {t("bilibiliOnline.link")}
+                <textarea
+                  className={inputClass}
+                  rows={2}
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                />
+              </label>
+              <p className="-mt-1.5 text-xs text-[var(--text-muted)]">{t("bilibiliOnline.linkHint")}</p>
+              <label className={labelClass}>
+                {t("bilibiliOnline.name")}
+                <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
+              </label>
+              <Button size="sm" type="submit" disabled={!link.trim() || save.isPending}>{t("bilibiliOnline.saveVideo")}</Button>
+            </form>
+          </div>
         </fieldset>
       )}
       {(error || save.isError) && <ErrorNote className="mt-3" error={error ?? save.error} />}

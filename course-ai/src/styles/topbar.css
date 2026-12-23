@@ -66,6 +66,10 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.15;
+  /* 汉字比这么紧的行盒高一点，overflow 会把字头削平（「机」「论」最上面那笔）：
+     上面垫一点内边距再用负外边距收回来，位置不动。 */
+  padding-top: 0.12em;
+  margin-top: -0.12em;
 }
 
 .tb-titles .sub {

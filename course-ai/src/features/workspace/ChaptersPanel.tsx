@@ -327,7 +327,7 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         title={t("feynman.chapterPickerTitle")}
-        icon={<GraduationCap className="h-4 w-4 text-[var(--accent-text)]" />}
+        icon={<GraduationCap className="h-4 w-4" />}
         size="md"
       >
         <p className="mt-2 text-sm text-[var(--text-muted)]">{t("feynman.chapterPickerHint")}</p>

@@ -3,10 +3,12 @@
 //! 同一道题看到第三遍，记住的往往是「这题选 C」。所以错题连对三次之后，再做对一道变式才算赢回来
 //! （规则和存取在 `commands/mistake_variants.rs`）。这里只管出题和校验：
 //!
-//! - 过练习出题同一套 `validate_question`，只收单选、多选、判断、填空（本机能判分）；
-//! - 不能和原题太像，选择和填空的答案不能和原题一样；
+//! - 过练习出题同一套 `validate_question`；本机能判分的题（单选、多选、判断、填空）还出本机能判的，
+//!   改错、简答出要写出来的，交给模型判（`quiz::grade_answer`）；
+//! - 不能和原题太像，答案不能和原题一样（判断题除外）；
 //! - 答案是数的题要带一个算式（`check`），用计算引擎算出来和答案比：模型换了数字却没重算答案，
-//!   是这类题最常见的错。算式里还用着原题的旧数也算没过。
+//!   是这类题最常见的错。算式里还用着原题的旧数也算没过；
+//! - 改错、简答的参考答案是一段话，没法重算，所以不出要算数的：参考答案里冒出讲稿和题目都没有的数就不要。
 //!
 //! 过不了就把原因告诉模型重出一次，再不行就不出：不因为出题失败为难用户。
 
@@ -45,12 +47,9 @@ pub struct Variant {
     pub changed: String,
 }
 
-/// 本机能判分的题型才出变式。
-pub fn supports(kind: QuizKind) -> bool {
-    matches!(
-        kind,
-        QuizKind::Single | QuizKind::Multi | QuizKind::Judge | QuizKind::Fill
-    )
+/// 要写出来、交给模型判分的题型；其余的本机就能判。
+fn is_written(kind: QuizKind) -> bool {
+    matches!(kind, QuizKind::Correct | QuizKind::Short)
 }
 
 /// 出一道变式。两次都没过校验返回 None。
@@ -63,7 +62,7 @@ pub async fn generate(
     for _ in 0..ATTEMPTS {
         let request = request(model, input, rejected.as_deref());
         let content = provider.complete(&request).await?.content;
-        match accept(&content, &input.original) {
+        match accept(&content, input) {
             Ok(variant) => return Ok(Some(variant)),
             Err(reason) => {
                 tracing::info!(%reason, "变式题没过校验");
@@ -85,6 +84,9 @@ fn request(model: &str, input: &VariantInput, rejected: Option<&str>) -> ChatReq
         material.push_str(&format!("{}. {option}\n", (b'A' + index as u8) as char));
     }
     material.push_str(&format!("正确答案：{}\n", answer_line(&original.answer)));
+    for point in original.key_points.iter().flatten() {
+        material.push_str(&format!("判分要点：{point}\n"));
+    }
     if let Some(explanation) = &original.explanation {
         material.push_str(&format!("解析：{explanation}\n"));
     }
@@ -103,18 +105,39 @@ fn request(model: &str, input: &VariantInput, rejected: Option<&str>) -> ChatReq
             input.excerpt
         ));
     }
-    let trap = if input.wrong_answer.is_some() {
+    let retry = rejected
+        .map(|reason| format!("\n\n上一次出的题不能用：{reason}。换一道，把这个问题改掉。"))
+        .unwrap_or_default();
+    let rules = if is_written(original.kind) {
+        written_rules(input.wrong_answer.is_some())
+    } else {
+        local_rules(input.wrong_answer.is_some())
+    };
+    let task = format!(
+        "{material}\n\
+         学生做错过这道题，现在已经能答对了。出一道变式题，看他懂的是道理，还是只记住了这道题的答案。\n\n\
+         {rules}{retry}"
+    );
+    ChatRequest {
+        model: model.to_string(),
+        system: Some("你是出题老师。只输出 JSON，不要解释和代码围栏。".into()),
+        cacheable_context: None,
+        messages: vec![ChatMessage::user(task)],
+        temperature: 0.5,
+        tools: Vec::new(),
+        label: "quiz_variant",
+    }
+}
+
+/// 单选、多选、判断、填空的变式：还是本机能判分的题。
+fn local_rules(has_wrong_answer: bool) -> String {
+    let trap = if has_wrong_answer {
         "有选项的话，放一个对应学生当时那种想错的干扰项，看他改过来没有。"
     } else {
         "有选项的话，干扰项对应常见的想错，不凑数。"
     };
-    let retry = rejected
-        .map(|reason| format!("\n\n上一次出的题不能用：{reason}。换一道，把这个问题改掉。"))
-        .unwrap_or_default();
-    let task = format!(
-        "{material}\n\
-         学生做错过这道题，现在已经能答对了。出一道变式题，看他懂的是道理，还是只记住了这道题的答案。\n\n\
-         要求：\n\
+    format!(
+        "要求：\n\
          1. 只出一道，考同一个道理。题型只能是 single（单选）、multi（多选）、judge（判断）、fill（填空），\
          优先和原题一样；原题是判断题时可以改成单选。\n\
          2. 换法四选一，写进 changed：number 换了数字重算，context 换一个情境或例子，\
@@ -131,17 +154,33 @@ fn request(model: &str, input: &VariantInput, rejected: Option<&str>) -> ChatReq
          \"options\":[\"只有单选、多选要，4 个\"],\
          \"answer\":\"单选是选项原文，多选是选项原文的数组，判断是 true / false，填空几个空就给几个答案的数组\",\
          \"explanation\":\"一两句，说清道理\",\"option_notes\":[\"和选项一一对应，各一句为什么对 / 错\"],\
-         \"changed\":\"number\",\"check\":\"20/4\"}}{retry}"
-    );
-    ChatRequest {
-        model: model.to_string(),
-        system: Some("你是出题老师。只输出 JSON，不要解释和代码围栏。".into()),
-        cacheable_context: None,
-        messages: vec![ChatMessage::user(task)],
-        temperature: 0.5,
-        tools: Vec::new(),
-        label: "quiz_variant",
-    }
+         \"changed\":\"number\",\"check\":\"20/4\"}}"
+    )
+}
+
+/// 改错、简答的变式：答案是写出来的一段话，按判分要点交给模型判。
+fn written_rules(has_wrong_answer: bool) -> String {
+    let trap = if has_wrong_answer {
+        "题目要碰到学生当时想错、漏掉的那一点，看他改过来没有。"
+    } else {
+        "题目要碰到这个道理最容易想错的那一点。"
+    };
+    format!(
+        "要求：\n\
+         1. 只出一道，考同一个道理，题型和原题一样：correct 是改错，题干写一小段看着有道理、\
+         其实只错了一处的说法，学生要指出错在哪、改成什么；short 是简答，两三句话能答完的一个问题。\
+         题干里不漏答案。\n\
+         2. 换法三选一，写进 changed：context 换一个情境或例子，reverse 反过来问（已知结果问原因或条件），\
+         wording 换个角度问。只改几个字不算。不出要算数的题。\n\
+         3. 参考答案不能照抄原题的，否则背下原题的答案就能过关。\n\
+         4. 只考课程原文讲过的道理，不考课上没讲的。题目自己要说得清，不写「原题」「刚才那道题」。\n\
+         5. {trap}\n\
+         6. answer 写参考答案（改错写改正后的完整说法）；key_points 写 1～3 条判分要点，每条只说一件事\
+         （改错写错在哪、应改成什么）。\n\
+         7. {FORMULA_RULE}\n\n\
+         输出一个 JSON 对象：{{\"type\":\"short\",\"stem\":\"题干\",\"answer\":\"参考答案\",\
+         \"key_points\":[\"判分要点\"],\"explanation\":\"一两句，说清道理\",\"changed\":\"context\"}}"
+    )
 }
 
 fn kind_name(kind: QuizKind) -> &'static str {
@@ -176,7 +215,9 @@ fn answer_line(answer: &QuizAnswer) -> String {
 }
 
 /// 校验模型出的变式；不能用时说明原因（会原样告诉模型）。
-pub fn accept(content: &str, original: &QuizQuestion) -> Result<Variant, String> {
+fn accept(content: &str, input: &VariantInput) -> Result<Variant, String> {
+    let original = &input.original;
+    let written = is_written(original.kind);
     let mut raw: Value =
         parse_lenient_json(content).map_err(|_| "输出不是合法的 JSON 对象".to_string())?;
     // 有的模型习惯套一层数组。
@@ -202,8 +243,12 @@ pub fn accept(content: &str, original: &QuizQuestion) -> Result<Variant, String>
         .ok_or("changed 只能是 number / context / reverse / wording 之一")?;
     let question = validate_question(&raw, None)
         .ok_or("题目的结构不对（题型、选项、答案对不上，或填空的空数和答案组数不一致）")?;
-    if !supports(question.kind) {
-        return Err("题型只能是 single / multi / judge / fill".into());
+    if is_written(question.kind) != written {
+        return Err(if written {
+            "题型只能是 correct / short".into()
+        } else {
+            "题型只能是 single / multi / judge / fill".into()
+        });
     }
 
     let (old_numbers, new_numbers) = (numbers(&original.stem), numbers(&all_text(&question)));
@@ -218,8 +263,55 @@ pub fn accept(content: &str, original: &QuizQuestion) -> Result<Variant, String>
     if question.kind != QuizKind::Judge && same_answer(&original.answer, &question.answer) {
         return Err("答案和原题一样，学生靠记住原题的答案就能蒙对".into());
     }
-    check_numbers(&raw, &question, &old_numbers, &new_numbers)?;
+    if written {
+        check_written(&question, &changed, input)?;
+    } else {
+        check_numbers(&raw, &question, &old_numbers, &new_numbers)?;
+    }
     Ok(Variant { question, changed })
+}
+
+/// 改错、简答的参考答案没法重算，只查看得出来的几样。
+fn check_written(
+    question: &QuizQuestion,
+    changed: &str,
+    input: &VariantInput,
+) -> Result<(), String> {
+    if changed == "number" {
+        return Err("改错、简答不换数字重算，changed 只能是 context / reverse / wording".into());
+    }
+    if question.key_points.is_none() {
+        return Err("没有写判分要点 key_points".into());
+    }
+    let (old, new) = (
+        answer_line(&input.original.answer),
+        answer_line(&question.answer),
+    );
+    if crate::pipeline::pptx::similarity(&old, &new) > MAX_SIMILARITY {
+        return Err("参考答案和原题几乎一样，学生背下原题的答案就能过关".into());
+    }
+    if question.kind == QuizKind::Correct && squash(&question.stem).contains(&squash(&new)) {
+        return Err("题干里的说法已经是参考答案，没有错可改".into());
+    }
+    // 参考答案里冒出一个哪儿都没有的数，多半是模型自己算的，没法核对。十以内的多是「两个原因」。
+    let known = numbers(&format!(
+        "{}\n{}\n{old}\n{}\n{}",
+        question.stem,
+        input.original.stem,
+        input.original.explanation.as_deref().unwrap_or_default(),
+        input.excerpt
+    ));
+    if let Some(made_up) = numbers(&new).iter().find(|number| {
+        !known.contains(*number)
+            && !number
+                .parse::<f64>()
+                .is_ok_and(|n| n <= 10.0 && n.fract() == 0.0)
+    }) {
+        return Err(format!(
+            "参考答案里的 {made_up} 在课程原文和题目里都没有，别出要算数的题"
+        ));
+    }
+    Ok(())
 }
 
 /// 答案是数的题：用 `check` 里的算式重算一遍。
@@ -510,6 +602,19 @@ mod tests {
         validate_question(&raw, None).unwrap()
     }
 
+    fn material(original: QuizQuestion, excerpt: &str) -> VariantInput {
+        VariantInput {
+            original,
+            wrong_answer: None,
+            excerpt: excerpt.into(),
+            concept: None,
+        }
+    }
+
+    fn accepted(content: &str, original: &QuizQuestion) -> Result<Variant, String> {
+        accept(content, &material(original.clone(), ""))
+    }
+
     fn force() -> QuizQuestion {
         question(json!({
             "type": "single",
@@ -540,15 +645,15 @@ mod tests {
             })
             .to_string()
         };
-        let accepted = accept(&variant("5 m/s^2", json!("20/4")), &force()).unwrap();
-        assert_eq!(accepted.changed, "number");
-        assert_eq!(accepted.question.ref_ms, Some(61000), "出处跟原题");
+        let variant_ok = accepted(&variant("5 m/s^2", json!("20/4")), &force()).unwrap();
+        assert_eq!(variant_ok.changed, "number");
+        assert_eq!(variant_ok.question.ref_ms, Some(61000), "出处跟原题");
 
         // 换了数字却没重算答案。
-        let wrong = accept(&variant("80 m/s^2", json!("20/4")), &force()).unwrap_err();
+        let wrong = accepted(&variant("80 m/s^2", json!("20/4")), &force()).unwrap_err();
         assert!(wrong.contains("不相等"), "{wrong}");
         // 答案照抄原题的。
-        assert!(accept(&variant("2 m/s^2", json!("20/4")), &force()).is_err());
+        assert!(accepted(&variant("2 m/s^2", json!("20/4")), &force()).is_err());
         for (check, why) in [
             (Value::Null, "没有在 check"),
             (json!("5"), "算式"),
@@ -556,7 +661,7 @@ mod tests {
             (json!("__import__('os')"), "算式"),
             (json!("12/6 * 5/2"), "原题的数"),
         ] {
-            let reason = accept(&variant("5 m/s^2", check.clone()), &force()).unwrap_err();
+            let reason = accepted(&variant("5 m/s^2", check.clone()), &force()).unwrap_err();
             assert!(reason.contains(why), "{check} → {reason}");
         }
     }
@@ -575,10 +680,10 @@ mod tests {
             })
             .to_string()
         };
-        assert!(accept(&raw(json!(["(1/2)^2", "2*(1/2)^2", ""])), &original).is_ok());
-        assert!(accept(&raw(json!(["(1/2)^2", "(1/2)^2", ""])), &original).is_err());
+        assert!(accepted(&raw(json!(["(1/2)^2", "2*(1/2)^2", ""])), &original).is_ok());
+        assert!(accepted(&raw(json!(["(1/2)^2", "(1/2)^2", ""])), &original).is_err());
         assert!(
-            accept(&raw(json!("(1/2)^2")), &original).is_err(),
+            accepted(&raw(json!("(1/2)^2")), &original).is_err(),
             "两个数只给了一个算式"
         );
     }
@@ -594,7 +699,7 @@ mod tests {
             .to_string()
         };
         // 只改了一两个字。
-        assert!(accept(
+        assert!(accepted(
             &copy(
                 "训练误差一直降、验证误差却开始上升，说明模型出了什么问题？",
                 "欠拟合"
@@ -604,7 +709,7 @@ mod tests {
         .unwrap_err()
         .contains("几乎一样"));
         // 情境换了，答案还是那个词。
-        assert!(accept(
+        assert!(accepted(
             &copy(
                 "小明把模拟卷背得滚瓜烂熟，一到真题就不会，这像模型的哪种毛病？",
                 "过拟合"
@@ -613,7 +718,7 @@ mod tests {
         )
         .unwrap_err()
         .contains("答案和原题一样"));
-        assert!(accept(
+        assert!(accepted(
             &copy(
                 "模型在训练集和验证集上误差都很高，最可能是哪种毛病？",
                 "欠拟合"
@@ -629,20 +734,75 @@ mod tests {
             "type": "judge", "stem": "只要训练轮数足够多，验证误差就会一直下降。",
             "answer": false, "changed": "reverse"
         });
-        assert!(accept(&judge.to_string(), &concept()).is_ok());
+        assert!(accepted(&judge.to_string(), &concept()).is_ok());
         assert!(
-            accept(&json!([judge]).to_string(), &concept()).is_ok(),
+            accepted(&json!([judge]).to_string(), &concept()).is_ok(),
             "套了一层数组也认"
         );
         let mut bad = judge.clone();
         bad["changed"] = json!("whatever");
-        assert!(accept(&bad.to_string(), &concept()).is_err());
+        assert!(accepted(&bad.to_string(), &concept()).is_err());
         let mut short = judge.clone();
         short["type"] = json!("short");
         short["answer"] = json!("会过拟合");
-        assert!(accept(&short.to_string(), &concept()).is_err());
-        assert!(accept("抱歉，我不能", &concept()).is_err());
-        assert!(accept("[]", &concept()).is_err());
+        assert!(accepted(&short.to_string(), &concept()).is_err());
+        assert!(accepted("抱歉，我不能", &concept()).is_err());
+        assert!(accepted("[]", &concept()).is_err());
+    }
+
+    #[test]
+    fn written_questions_get_written_variants() {
+        let original = question(json!({
+            "type": "correct",
+            "stem": "只要训练轮数足够多，模型在新数据上的表现就会越来越好。",
+            "answer": "训练轮数太多会过拟合，新数据上的表现反而变差。",
+            "key_points": ["错在认为越练越好", "应改成会过拟合"]
+        }));
+        let input = material(
+            original,
+            "[03:10] 练到第 40 轮之后，验证误差开始上升，这就是过拟合",
+        );
+        let raw = |change: &dyn Fn(&mut Value)| {
+            let mut raw = json!({
+                "type": "correct",
+                "stem": "小林把同一套模拟卷做了很多遍，次次满分，所以换一套新卷也一定能考好。",
+                "answer": "反复做同一套卷只是记住了答案，换一套新卷未必考得好，这和过拟合是一回事。",
+                "key_points": ["错在把记住答案当成学会", "新卷未必考得好"],
+                "changed": "context"
+            });
+            change(&mut raw);
+            accept(&raw.to_string(), &input)
+        };
+        assert_eq!(raw(&|_| ()).unwrap().question.kind, QuizKind::Correct);
+        // 讲稿里有的数可以用，自己算出来的不行。
+        assert!(raw(&|q| q["answer"] = json!("练到第 40 轮以后就开始过拟合了。")).is_ok());
+        for (change, why) in [
+            (
+                (&|q: &mut Value| q["answer"] = json!("准确率会从 95 掉到 61.5，因为过拟合。"))
+                    as &dyn Fn(&mut Value),
+                "61.5",
+            ),
+            (&|q| q["changed"] = json!("number"), "不换数字"),
+            (&|q| q["key_points"] = json!([]), "key_points"),
+            (
+                &|q| q["answer"] = json!("训练轮数太多会过拟合，在新数据上的表现反而变差。"),
+                "几乎一样",
+            ),
+            (
+                &|q| q["answer"] = json!("换一套新卷也一定能考好"),
+                "没有错可改",
+            ),
+            (
+                &|q| {
+                    q["type"] = json!("judge");
+                    q["answer"] = json!(false);
+                },
+                "correct / short",
+            ),
+        ] {
+            let reason = raw(change).unwrap_err();
+            assert!(reason.contains(why), "{why}：{reason}");
+        }
     }
 
     #[test]

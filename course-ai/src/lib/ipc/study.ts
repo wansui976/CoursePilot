@@ -136,6 +136,9 @@ export const srs = {
   // 现出一道要等模型十秒上下。
   prepareVariant: (cardId: string): Promise<MistakeVariant | null> =>
     invoke("cmd_prepare_variant", { cardId }),
+  // 错题本里点的「来一道变式」：连对几次都行。null 是这道错题今天已经出够了。
+  requestVariant: (cardId: string): Promise<MistakeVariant | null> =>
+    invoke("cmd_request_variant", { cardId }),
   // 记下变式做得怎么样；won 是原题离开了错题本。
   answerVariant: (
     variantId: string,
@@ -152,16 +155,21 @@ export const srs = {
 /** 模拟考：抽卷、交卷、历次成绩。 */
 export const mockExam = {
   // size 只能是 10 / 20 / 30；题不够时全收。给了考试就按它的考纲抽，only 是只抽考纲里的。
+  // fresh 是照没赢回来的错题出几道新题，要请模型、得等。
   draw: (
     courseId: string,
     size: number,
     syllabus: { examPlanId: string; only: boolean } | null = null,
+    fresh = false,
   ): Promise<MockExamPaper> =>
     invoke("cmd_draw_mock_exam", {
       courseId,
       size,
       syllabus: syllabus && { exam_plan_id: syllabus.examPlanId, only: syllabus.only },
+      fresh,
     }),
+  /** 现在能照几道错题出新题。 */
+  freshCount: (courseId: string): Promise<number> => invoke("cmd_mock_exam_fresh_count", { courseId }),
   submit: (
     courseId: string,
     name: string | null,

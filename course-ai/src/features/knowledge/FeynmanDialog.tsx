@@ -149,7 +149,7 @@ export function FeynmanDialog({
       // 对话自己滚，操作行钉在底下；手机上撑满整屏。
       className={talking ? "ca-teach-dialog flex flex-col overflow-hidden" : undefined}
       title={t(toClassmate ? "feynman.teach.title" : "feynman.title", { topic: title })}
-      icon={<GraduationCap className="h-4 w-4 text-[var(--accent-text)]" />}
+      icon={<GraduationCap className="h-4 w-4" />}
       size="lg"
     >
       {attempt ? (
