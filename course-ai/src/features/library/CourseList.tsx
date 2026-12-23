@@ -324,9 +324,9 @@ export function CourseList({
       await queryClient.invalidateQueries({ queryKey: qk.mediaUrl.all() });
       const lines = [t("courseList.relinkResult", { relinked: res.relinked, total: res.total })];
       if (res.missing.length)
-        lines.push(t("courseList.relinkMissing", { count: res.missing.length, names: res.missing.join("、") }));
+        lines.push(t("courseList.relinkMissing", { count: res.missing.length, names: res.missing.join(t("common.listSep")) }));
       if (res.ambiguous.length)
-        lines.push(t("courseList.relinkAmbiguous", { count: res.ambiguous.length, names: res.ambiguous.join("、") }));
+        lines.push(t("courseList.relinkAmbiguous", { count: res.ambiguous.length, names: res.ambiguous.join(t("common.listSep")) }));
       await messageDialog(lines.join("\n"), { title: t("courseList.relinkRoot") });
     },
   });

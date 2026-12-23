@@ -68,7 +68,7 @@ export function WeatherPlaceRow() {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-[var(--text-muted)]">{t("settings.appearance.weatherPlace")}</span>
           <span className="font-medium text-[var(--text-strong)]">
-            {place ? [place.name, place.region].filter(Boolean).join("，") : t("settings.appearance.weatherOff")}
+            {place ? [place.name, place.region].filter(Boolean).join(" · ") : t("settings.appearance.weatherOff")}
           </span>
           {place && (
             <Button variant="ghost" size="sm" onClick={() => setPlace(null)}>

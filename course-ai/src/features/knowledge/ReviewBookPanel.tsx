@@ -434,14 +434,16 @@ export function ReviewBookPanel({
                       : [
                           staleCount > 0 ? t("reviewBook.staleChapters", { count: staleCount }) : "",
                           failedCount > 0 ? t("reviewBook.failedChapters", { count: failedCount }) : "",
-                        ].join("")}
+                        ]
+                          .filter(Boolean)
+                          .join(t("common.sentenceSep"))}
                   </p>
                 )}
                 {(book?.videos_without_notes.length ?? 0) > 0 && (
                   <p className="mt-3 text-xs leading-5 text-[var(--text-faint)]">
                     {t("reviewBook.missingNotes", {
                       count: book!.videos_without_notes.length,
-                      titles: book!.videos_without_notes.join("、"),
+                      titles: book!.videos_without_notes.join(t("common.listSep")),
                     })}
                   </p>
                 )}

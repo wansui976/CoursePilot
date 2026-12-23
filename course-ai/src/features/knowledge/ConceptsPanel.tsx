@@ -926,7 +926,7 @@ export function ConceptsPanel({
             {exportToObsidian.data && exportToObsidian.data.failed.length > 0 && (
               <span className="block text-[var(--text-muted)]">
                 {t("concepts.exportObsidianSkipped", {
-                  names: exportToObsidian.data.failed.map(([name]) => name).join("、"),
+                  names: exportToObsidian.data.failed.map(([name]) => name).join(t("common.listSep")),
                 })}
               </span>
             )}

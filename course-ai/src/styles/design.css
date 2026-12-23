@@ -3236,7 +3236,8 @@ button.ca-syllabus-row:hover {
 }
 .ca-syllabus-status {
   flex: none;
-  width: 4.5rem;
+  min-width: 4.5rem;
+  white-space: nowrap;
   font-family: var(--font-app);
   font-size: var(--fs-xs);
   line-height: 22px;
@@ -3358,7 +3359,7 @@ button.ca-syllabus-row:hover {
     padding-inline: 4px;
   }
   .ca-syllabus-status {
-    width: 3.75rem;
+    min-width: 3.75rem;
   }
 }
 

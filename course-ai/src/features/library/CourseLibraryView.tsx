@@ -213,7 +213,7 @@ export function CourseLibraryView({
 }) {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const selectedCourseId = courseId;
   const setVideoQuery = onVideoQueryChange;
@@ -486,9 +486,12 @@ export function CourseLibraryView({
   const [sortUndo, setSortUndo] = useState<{ before: string[]; after: string[] } | null>(null);
   const canSortByLecture = lectureSorted !== null && !sameOrder(lectureSorted, levelVideoIds);
   const canUndoSort = sortUndo !== null && sameOrder(sortUndo.after, levelVideoIds);
-  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、或屏幕很窄时只留图标。
+  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、
+  // 界面不是中文（字长一倍）、或屏幕很窄时只留图标。
   const toolLabelClass =
-    isAndroid() || canSortByLecture || canUndoSort ? "max-sm:sr-only" : "max-[369px]:sr-only";
+    isAndroid() || canSortByLecture || canUndoSort || !i18n.language.startsWith("zh")
+      ? "max-sm:sr-only"
+      : "max-[369px]:sr-only";
   function sortByLecture() {
     if (!lectureSorted) return;
     setSortUndo({ before: levelVideoIds, after: lectureSorted });
@@ -1334,8 +1337,8 @@ export function CourseLibraryView({
         <span className="min-w-0 flex-1 text-left">
           <span className="ca-continue-label">{t("home.continueLearningLabel")}</span>
           <span title={displayTitle(lastVideo.title)} className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
-          <span className="ca-continue-pos">
-            {t("home.continueAt", { time: formatMs(positionMs) })}
+          <span className="ca-continue-pos truncate">
+            {t("home.continueAtShort", { time: formatMs(positionMs) })}
             <span className="ca-continue-pct"> · {t("home.watchedPercentShort", { percent })}</span>
           </span>
         </span>
@@ -1573,7 +1576,7 @@ export function CourseLibraryView({
                           })
                         : t(searchTranscripts ? "search.placeholderAll" : "search.placeholder")
                     }
-                    className="tb-search ca-touch-44 w-full text-ellipsis rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                    className="tb-search ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                     value={videoQuery}
                     onChange={(event) => setVideoQuery(event.target.value)}
                     onKeyDown={(event) => {

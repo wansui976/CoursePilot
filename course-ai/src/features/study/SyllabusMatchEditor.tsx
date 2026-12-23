@@ -160,7 +160,7 @@ export function SyllabusMatchEditor({
                       <span className="ca-suggest-option-label">{concept.name}</span>
                       {!!concept.aliases?.length && (
                         <span className="ca-suggest-option-hint">
-                          {concept.aliases.slice(0, 3).join("、")}
+                          {concept.aliases.slice(0, 3).join(t("common.listSep"))}
                         </span>
                       )}
                     </span>

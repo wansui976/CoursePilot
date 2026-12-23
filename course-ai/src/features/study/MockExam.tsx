@@ -786,7 +786,7 @@ function ExamResult({
         {lost.length > 0 && (
           <p className="text-sm text-[var(--text-normal)]">
             {t("mockExam.lostMost", {
-              names: lost.map(([name, count]) => t("mockExam.lostItem", { name, count })).join("、"),
+              names: lost.map(([name, count]) => t("mockExam.lostItem", { name, count })).join(t("common.listSep")),
             })}
           </p>
         )}

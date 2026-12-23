@@ -84,7 +84,7 @@ function deckDetails(deck: SlideDeckStatus, justImported: boolean, t: TFunction)
     deck.totalSlides === 0
       ? t("slides.deckNoSlides")
       : deck.matchedSlides > 0
-        ? t("slides.deckMatched", { matched: deck.matchedPages })
+        ? t("slides.deckMatched", { count: deck.matchedPages })
         : t("slides.deckNoneMatched"),
   ];
   if (deck.slidesWaitingOcr > 0) parts.push(t("slides.deckWaiting", { count: deck.slidesWaitingOcr }));
@@ -550,7 +550,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         >
           <span className="min-w-[14em] flex-1">
             <span className="text-[var(--text-normal)]">
-              {t("slides.deckSummary", { name: deck.fileName, pages: deck.pages })}
+              {t("slides.deckSummary", { name: deck.fileName, count: deck.pages })}
             </span>
             {deckDetails(deck, pptxState?.status === "success", t)}
           </span>

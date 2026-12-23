@@ -765,7 +765,7 @@ export function Dashboard({
             >
               <div className="min-h-7 text-xs leading-7 text-[var(--text-muted)]">{t("dashboard.streak")}</div>
               <div className="ca-dashboard-stat-value mt-1 flex items-center gap-1.5">
-                {t("dashboard.streakDays", { days: streak })}
+                {t("dashboard.streakDays", { count: streak })}
               </div>
               <div className="mt-1 text-xs text-[var(--text-muted)]">
                 {todayWatched > 0 || todayReviews > 0 || focusToday.count > 0
