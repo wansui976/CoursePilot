@@ -1504,8 +1504,11 @@
         "confirmWeb": "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。",
         "confirmTemp": "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。",
         "webRequested": "已请求清理网页缓存",
-        "freed": "已清理 {{size}}"
-      }
+        "freed": "已清理 {{size}}",
+        "cleanFailed": "清理缓存失败：{{error}}"
+      },
+      "trashFailed": "清空回收站失败：{{error}}",
+      "cleanupFailed": "清理无用文件失败：{{error}}"
     },
     "network": {
       "group": "代理",

@@ -1524,8 +1524,11 @@
         "confirmWeb": "Clear cached web images and resources? They may need to download again next time. Sign-ins are kept.",
         "confirmTemp": "Delete shared copies and recording temp files older than 24 hours? Finish any file sharing first.",
         "webRequested": "Asked the system to clear the web cache",
-        "freed": "Cleared {{size}}"
-      }
+        "freed": "Cleared {{size}}",
+        "cleanFailed": "Couldn't clear the cache: {{error}}"
+      },
+      "trashFailed": "Couldn't empty the recycle bin: {{error}}",
+      "cleanupFailed": "Couldn't clean up unused files: {{error}}"
     },
     "network": {
       "group": "Proxy",
