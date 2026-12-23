@@ -1731,9 +1731,9 @@ export const scenes = [
       for (const font of ["serif", "hand"]) {
         await page.evaluate((value) => localStorage.setItem("course-ai-note-font", value), font);
         await page.reload({ waitUntil: "networkidle" });
-        // 手机上第二轮进来时助手抽屉还开着、盖住课程列表：点抽屉上方露出来的遮罩收起，再进视频。
+        // 手机上第二轮进来时助手抽屉还开着、盖住课程列表：点遮罩收起，再进视频（横屏上遮罩只露一线，直接触发）。
         if (font === "hand" && !(await sidebarShell(page))) {
-          await page.locator("button.fixed[aria-label='关闭 AI 助手']").click({ position: { x: 20, y: 20 } });
+          await page.locator("button.fixed[aria-label='关闭 AI 助手']").evaluate((mask) => mask.click());
         }
         await openVideo(page);
         // 助手面板开着会被记住：重新载入后已经开着就别再点（再点就关上了）。

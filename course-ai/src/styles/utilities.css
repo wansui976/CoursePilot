@@ -584,6 +584,27 @@
   --mini-player-offset: 66px;
 }
 
+/* 横屏手机上七成高的助手抽屉只剩一两行回答：标题和输入框就占了大半。
+   抽屉升到顶（留一线底下的页面，看得出是抽屉），拖动条和标题行收紧。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ca-assistant-sheet {
+    height: calc(100dvh - var(--safe-top) - 10px);
+    max-height: none;
+  }
+
+  .ca-assistant-sheet[data-above-nav] {
+    height: calc(100dvh - var(--safe-top) - var(--bottom-tab-h) - var(--safe-bottom) - 10px);
+  }
+
+  .ca-assistant-sheet-grip {
+    height: 14px;
+  }
+
+  .ca-assistant-sheet > header {
+    padding-block: 0;
+  }
+}
+
 /* 横屏手机：屏幕矮，整条只占左半边，右边留给底栏里的助手入口。 */
 @media (orientation: landscape) and (max-height: 500px) {
   .ca-mini-player[data-layout="bar"] {

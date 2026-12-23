@@ -311,8 +311,12 @@
   row-gap: 0;
 }
 
-.ca-notes-bar > .ca-notes-format {
+.ca-notes-bar > :is(.ca-notes-format, .ca-notes-source-bar) {
   flex: var(--bar-format, 1 1 0%);
+}
+
+.ca-notes-bar > .ca-notes-source-bar {
+  padding-left: var(--bar-indent, 0);
 }
 
 .ca-notes-bar > .ca-notes-bar-rule {
