@@ -1679,6 +1679,9 @@
       "saveDeepseekOcr": "Save DeepSeek Vision credentials"
     },
     "semantic": {
+      "providerQwen": "Qwen / Alibaba Cloud Model Studio",
+      "providerSiliconFlow": "SiliconFlow",
+      "providerZhipu": "Zhipu AI",
       "sourceGroup": "Search by meaning",
       "sourceHint": "Finds relevant passages even when your wording differs from the lecture's. Used by course search, course Q&A and the AI assistant. Keyword search is always on; this adds to it. Vectors are computed on this device or by the endpoint you choose, and stored only on this device.",
       "source": "Vector source",
@@ -1737,6 +1740,7 @@
       "mobileHint": "Turn on \"Play over local network\" under Settings → Sync on your computer. Then, when this device is on the same Wi‑Fi, videos whose files are only on the computer play straight from it without downloading."
     },
     "remoteSync": {
+      "nextcloudPlaceholder": "https://cloud.example.com/remote.php/dav/files/username/",
       "connectionGroup": "Cloud drive",
       "connectionHint": "Sync your study data between computer and phone through your own WebDAV drive. Use the same drive and folder on every device. Synced: courses and folders, video entries, notes (with images), clips, review cards, study history, playback progress, plus transcripts and AI-generated content (chapters, summaries, quizzes, mind maps, highlights, concepts). Video files have their own switch below.",
       "provider": "Service",

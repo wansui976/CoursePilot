@@ -20,18 +20,21 @@ import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/sett
 const MB = 1024 * 1024;
 const formatMb = (bytes: number) => `${(bytes / MB).toFixed(bytes < 10 * MB ? 1 : 0)} MB`;
 
+/** 候选模型的服务商：名字随界面语言变的给键，外文品牌名直接写。 */
+type ModelSuggestion = { value: string } & ({ providerKey: string } | { provider: string });
+
 /** 云端嵌入模型名的常见取值（输入框的候选，照样可以手填别的）。 */
-const CLOUD_MODEL_SUGGESTIONS = [
-  { value: "text-embedding-v4", provider: "通义千问 / 阿里云百炼" },
+const CLOUD_MODEL_SUGGESTIONS: ModelSuggestion[] = [
+  { value: "text-embedding-v4", providerKey: "settings.semantic.providerQwen" },
   { value: "text-embedding-3-small", provider: "OpenAI" },
-  { value: "BAAI/bge-m3", provider: "硅基流动" },
-  { value: "embedding-3", provider: "智谱" },
+  { value: "BAAI/bge-m3", providerKey: "settings.semantic.providerSiliconFlow" },
+  { value: "embedding-3", providerKey: "settings.semantic.providerZhipu" },
 ];
 
 /** 重排模型名的常见取值。 */
-const RERANK_MODEL_SUGGESTIONS = [
-  { value: "BAAI/bge-reranker-v2-m3", provider: "硅基流动" },
-  { value: "Qwen/Qwen3-Reranker-0.6B", provider: "硅基流动" },
+const RERANK_MODEL_SUGGESTIONS: ModelSuggestion[] = [
+  { value: "BAAI/bge-reranker-v2-m3", providerKey: "settings.semantic.providerSiliconFlow" },
+  { value: "Qwen/Qwen3-Reranker-0.6B", providerKey: "settings.semantic.providerSiliconFlow" },
   { value: "jina-reranker-v2-base-multilingual", provider: "Jina" },
 ];
 
@@ -386,7 +389,7 @@ export function SemanticSection() {
               <datalist id="semantic-cloud-model-suggestions">
                 {CLOUD_MODEL_SUGGESTIONS.map((one) => (
                   <option key={one.value} value={one.value}>
-                    {one.provider}
+                    {"providerKey" in one ? t(one.providerKey) : one.provider}
                   </option>
                 ))}
               </datalist>
@@ -591,7 +594,7 @@ function RerankGroup({
             <datalist id="semantic-rerank-model-suggestions">
               {RERANK_MODEL_SUGGESTIONS.map((one) => (
                 <option key={one.value} value={one.value}>
-                  {one.provider}
+                  {"providerKey" in one ? t(one.providerKey) : one.provider}
                 </option>
               ))}
             </datalist>
