@@ -2302,6 +2302,29 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 大模型：默认模型换成在线的，列表下面问一次要不要把本机小模型写的重写一遍；重写中、写好了。
+    name: "settings-local-rewrite",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-rewrite", "1"));
+      await nav(page, "设置", "设置");
+      await page
+        .getByRole("navigation", { name: "设置分类" })
+        .getByRole("button", { name: "大模型", exact: true })
+        .click();
+      const rewrite = page.getByRole("button", { name: "重写", exact: true });
+      await rewrite.waitFor();
+      await rewrite.scrollIntoViewIfNeeded();
+      await shot();
+      await rewrite.click();
+      await page.getByText("正在重写 5 / 12 讲").waitFor();
+      await shot("running");
+      await page.getByText("重写好了 12 讲").waitFor();
+      await shot("done");
+      await page.evaluate(() => localStorage.removeItem("__shot-rewrite"));
+    },
+  },
+  {
     // 设置 → 大模型：一份一行的列表，点开在原地编辑（连接设置收着），「添加模型」是一格格的服务商。
     name: "settings-llm",
     devices: ALL,

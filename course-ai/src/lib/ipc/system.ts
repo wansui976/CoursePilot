@@ -31,6 +31,9 @@ import type {
   HuggingFaceAccount,
   LocalLlmSpeed,
   LocalLlmStatus,
+  LocalRewriteOffer,
+  LocalRewriteProgress,
+  LocalRewriteReport,
   OpenRouterLoginKey,
   WorkBuddyAccount,
   WorkBuddyCheckinResult,
@@ -420,6 +423,19 @@ export const localLlm = {
   download: (id: string): Promise<void> => invoke("cmd_local_llm_download", { id }),
   remove: (id: string): Promise<void> => invoke("cmd_local_llm_delete", { id }),
   speedTest: (id: string): Promise<LocalLlmSpeed> => invoke("cmd_local_llm_speed_test", { id }),
+};
+
+/** 换成在线模型后，把本机小模型写的章节、摘要、脑图重写一遍。 */
+export const localRewrite = {
+  /** 没有要重写的、默认模型还是本机的、点过「不用」都是 null。 */
+  offer: (): Promise<LocalRewriteOffer | null> => invoke("cmd_local_rewrite_offer"),
+  /** courseId 传 null 就是所有课程。离开页面也接着跑，写完才 resolve。 */
+  run: (courseId: string | null): Promise<LocalRewriteReport> =>
+    invoke("cmd_rewrite_local_artifacts", { courseId }),
+  cancel: (): Promise<void> => invoke("cmd_cancel_local_rewrite"),
+  dismiss: (): Promise<void> => invoke("cmd_dismiss_local_rewrite"),
+  onProgress: (onProgress: (progress: LocalRewriteProgress) => void): Promise<() => void> =>
+    listen<LocalRewriteProgress>("local-rewrite:progress", (event) => onProgress(event.payload)),
 };
 
 /** 设置 → 语义检索（按意思找）。 */

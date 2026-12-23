@@ -1,14 +1,17 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight, Cpu, Plus } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ipc } from "@/lib/ipc";
 import type { LocalLlmStatus } from "@/lib/ipc";
 import { isLocalLlm, presetFor } from "@/lib/llmPresets";
+import { qk } from "@/lib/queryKeys";
 import type { LlmProfile } from "@/lib/types";
 import { Group, HintButton } from "./primitives";
 import { AddModelDialog } from "./llm/AddModelDialog";
+import { LocalRewriteRow } from "./llm/LocalRewriteRow";
 import type { ModelState } from "./llm/ModelPicker";
 import { ProfileEditor, type EditorFeedback } from "./llm/ProfileEditor";
 import { humanizeError } from "@/lib/errors";
@@ -51,6 +54,7 @@ const CONNECTION_FIELDS = ["kind", "base_url", "api_version", "models_path", "de
  */
 export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettingsPanelProps = {}) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   // 已存的列表。没保存的改动只在 editing 里。
   const [profiles, setProfiles] = useState<LlmProfile[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -181,6 +185,8 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     const routing: Record<string, string> = {};
     if (active) for (const task of ROUTING_TASKS) routing[task] = active;
     await ipc.ai.saveProfiles(JSON.stringify(list), JSON.stringify(routing), keys);
+    // 默认模型换了：本机小模型写的那些要不要重写，重新算一次。
+    void queryClient.invalidateQueries({ queryKey: qk.localRewrite.offer() });
     setProfiles(list);
     setActiveId(active);
     setHasKey((flags) => {
@@ -575,6 +581,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                   }}
                   onCredentialChange={() => {
                     const id = editing.id;
+                    void queryClient.invalidateQueries({ queryKey: qk.localRewrite.offer() });
                     void ipc.ai
                       .hasApiKey(id)
                       .then((has) => setHasKey((flags) => (flags[id] === has ? flags : { ...flags, [id]: has })))
@@ -597,6 +604,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
           {listError}
         </p>
       )}
+      {ready && <LocalRewriteRow />}
       {showOllama && localOllama && (
         <div className="flex min-h-[48px] items-center gap-3 px-4 py-2">
           <Cpu aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-faint)]" />

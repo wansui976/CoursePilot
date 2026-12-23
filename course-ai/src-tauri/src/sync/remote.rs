@@ -1904,7 +1904,7 @@ mod tests {
         exec("INSERT INTO chapters(video_id,title,summary,start_ms,end_ms,order_index) VALUES (?,'开头','引入',0,900,0)").await;
         exec("INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,'[1,2]',1)")
             .await;
-        exec("INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at) VALUES (?,'summary','fp-1',1)").await;
+        exec("INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at,model) VALUES (?,'summary','fp-1',1,'local:qwen3.5-4b')").await;
         sqlx::query("INSERT INTO concepts(id,course_id,name,created_at,explanation,aliases) VALUES ('k1',?,'概括题',1,'讲解','[\"总结题\"]')")
             .bind(&course.id).execute(&pc.db.pool).await.unwrap();
         sqlx::query(
@@ -1960,14 +1960,19 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(summary, "摘要 v1");
-        let fingerprint: String = sqlx::query_scalar(
-            "SELECT fingerprint FROM ai_artifact_sources WHERE video_id=? AND artifact='summary'",
+        let (fingerprint, model): (String, Option<String>) = sqlx::query_as(
+            "SELECT fingerprint, model FROM ai_artifact_sources WHERE video_id=? AND artifact='summary'",
         )
         .bind(&video.id)
         .fetch_one(&phone.db.pool)
         .await
         .unwrap();
         assert_eq!(fingerprint, "fp-1", "过期判断靠的指纹一起过来");
+        assert_eq!(
+            model.as_deref(),
+            Some("local:qwen3.5-4b"),
+            "哪个模型写的也一起过来：在另一台设备上换了在线模型照样能提议重写"
+        );
         let chapters: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chapters WHERE video_id=?")
             .bind(&video.id)
             .fetch_one(&phone.db.pool)

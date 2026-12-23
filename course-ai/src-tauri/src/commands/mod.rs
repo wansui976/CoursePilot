@@ -28,6 +28,7 @@ pub mod folders;
 pub mod huggingface;
 pub mod lan_share;
 pub mod local_llm;
+pub mod local_rewrite;
 pub mod math;
 pub mod mcp;
 pub mod mistake_variants;
