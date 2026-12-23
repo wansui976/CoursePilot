@@ -2,11 +2,13 @@
  * 练习题的清洗和判分：练习面板和模拟考共用同一套，判法一致。
  */
 import { ipc } from "@/lib/ipc";
+import type { CodeCheckResult, CodeLang, CodeStatus, CodeTask, CodeTest } from "@/lib/ipc";
 import { looksMathematical } from "@/lib/mathAnswer";
-import { QUIZ_SKILLS, QUIZ_STYLES } from "@/lib/quizStyles";
+import { QUIZ_SKILLS, SET_STYLES } from "@/lib/quizStyles";
 import type { QuizQuestion } from "@/lib/types";
 
-const TYPES = ["single", "multi", "judge", "fill", "correct", "short"] as const;
+const TYPES = ["single", "multi", "judge", "fill", "correct", "short", "code"] as const;
+const CODE_LANGS: CodeLang[] = ["python", "js", "sql"];
 
 export type GradedOutcome = "correct" | "partial" | "wrong";
 
@@ -56,7 +58,7 @@ export function givenAnswer(
     const blanks = (given.blanks ?? []).map((one) => one.trim());
     return blanks.some(Boolean) ? blanks.map((one) => one || "—").join("；") : "";
   }
-  if (question.type === "correct" || question.type === "short") {
+  if (question.type === "correct" || question.type === "short" || question.type === "code") {
     return given.text?.trim() || given.grade?.read?.trim() || "";
   }
   return (given.picked ?? []).map((j) => `${optionLetter(j)}. ${question.options?.[j] ?? ""}`).join("；");
@@ -79,6 +81,23 @@ export function correctAnswer(question: QuizQuestion, t: (key: string) => string
 
 const stringList = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((one) => typeof one === "string") ? (value as string[]) : undefined;
+
+/** 编程题的测试、起点、建表语句；缺了判不了分的那几样就不要这道题。 */
+function sanitizeTask(raw: unknown): CodeTask | null {
+  if (!raw || typeof raw !== "object") return null;
+  const task = raw as Record<string, unknown>;
+  const lang = CODE_LANGS.find((one) => one === task.lang);
+  if (!lang) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const tests = (Array.isArray(task.tests) ? task.tests : []).flatMap((one): CodeTest[] => {
+    const test = (one ?? {}) as Record<string, unknown>;
+    if (typeof test.expect !== "string") return [];
+    if (typeof test.call === "string") return [{ call: test.call, expect: test.expect }];
+    return typeof test.input === "string" ? [{ input: test.input, expect: test.expect }] : [];
+  });
+  if (lang === "sql" ? !text(task.setup).trim() : tests.length === 0) return null;
+  return { lang, starter: text(task.starter), setup: text(task.setup), tests: lang === "sql" ? [] : tests };
+}
 
 /**
  * 把库里存的一条题目收敛成能安全渲染的形状；不合格返回 null。
@@ -109,6 +128,8 @@ export function sanitizeQuestion(raw: unknown): QuizQuestion | null {
   // 填空题答案必须是「答案组 | 答案组」字符串，否则画不出空位。
   if (type === "fill" && (typeof answer !== "string" || !answer.trim())) return null;
   const notes = stringList(item.option_notes);
+  const code = type === "code" ? sanitizeTask(item.code) : undefined;
+  if (code === null || (code && typeof answer !== "string")) return null;
 
   return {
     type,
@@ -120,7 +141,8 @@ export function sanitizeQuestion(raw: unknown): QuizQuestion | null {
     option_notes: options && notes && notes.length === options.length ? notes : undefined,
     key_points: stringList(item.key_points),
     set_id: typeof item.set_id === "string" ? item.set_id : undefined,
-    style: item.style === "imported" ? "imported" : QUIZ_STYLES.find((one) => one === item.style),
+    code,
+    style: SET_STYLES.find((one) => one === item.style),
     skill: QUIZ_SKILLS.find((one) => one === item.skill),
     set_at: typeof item.set_at === "number" ? item.set_at : undefined,
   };
@@ -176,6 +198,16 @@ export function gradeChoice(question: QuizQuestion, picked: number[]): GradedOut
     return sameSet(chosen, expected) ? "correct" : "wrong";
   }
   return chosen.length === 1 && chosen[0] === question.answer ? "correct" : "wrong";
+}
+
+/**
+ * 编程题：测试全过算对，过了几条算对一部分。语法错、没定义的名字这类代码自己没跑起来的
+ * （一条测试都没轮到）不算交卷，返回 null。
+ */
+export function gradeCode(total: number, checks: CodeCheckResult[], status: CodeStatus): GradedOutcome | null {
+  if (checks.length === 0 && (status === "error" || status === "full")) return null;
+  const passed = checks.filter((one) => one.ok).length;
+  return passed === total ? "correct" : passed > 0 ? "partial" : "wrong";
 }
 
 /** 判断题。 */

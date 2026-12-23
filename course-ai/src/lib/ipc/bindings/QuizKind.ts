@@ -3,4 +3,4 @@
 /**
  * 题型。模型偶尔会写成大写或带空格，统一按小写去空白匹配。
  */
-export type QuizKind = "single" | "multi" | "judge" | "fill" | "correct" | "short";
+export type QuizKind = "single" | "multi" | "judge" | "fill" | "correct" | "short" | "code";

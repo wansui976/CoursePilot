@@ -38,10 +38,11 @@ def __block_network():
     socket.getaddrinfo = socket.create_connection = socket.gethostbyname = __offline
     socket.socket.connect = socket.socket.connect_ex = socket.socket.sendto = __offline
 
-async def __coursepilot_run(source, scope):
+async def __coursepilot_run(source, scope, echo=True):
     # 一行一行地给：死循环停掉时，前面打印的都还在。
-    sys.stdout.reconfigure(line_buffering=True)
-    sys.stderr.reconfigure(line_buffering=True)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(line_buffering=True)
     if any(name in source for name in ("socket", "http", "urllib", "requests", "ssl", "asyncio")):
         __block_network()
     runner = CodeRunner(source, filename=${JSON.stringify(FILE)}, flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
@@ -54,8 +55,78 @@ async def __coursepilot_run(source, scope):
         if not rest:
             break
         await asyncio.wait(rest)
-    if value is not None:
+    if echo and value is not None:
         print(repr(value))
+
+# ---- 编程题：跑完再一条条对 ----
+
+def __same(got, want):
+    import math
+    if isinstance(got, float) or isinstance(want, float):
+        try:
+            return bool(got == want) or math.isclose(got, want, rel_tol=1e-6, abs_tol=1e-9)
+        except TypeError:
+            return False
+    if isinstance(want, (list, tuple)) and type(got) is type(want):
+        return len(got) == len(want) and all(map(__same, got, want))
+    if isinstance(want, dict) and isinstance(got, dict):
+        return got.keys() == want.keys() and all(__same(got[key], want[key]) for key in want)
+    return bool(got == want)
+
+async def __program(source, text):
+    """读输入、打印结果的程序：从头跑一遍，返回打印的全部内容。"""
+    import contextlib, io
+    class Printed(io.StringIO):
+        def write(self, text):
+            if self.tell() > 100_000:
+                raise RuntimeError("打印得太多了")
+            return super().write(text)
+    stdin, printed, real = io.StringIO(text), Printed(), sys.stdin
+    def ask(prompt=""):
+        # 提示语不算打印的内容：题目没说提示语怎么写。
+        line = stdin.readline()
+        if not line:
+            raise EOFError("EOF when reading a line")
+        return line.removesuffix("\\n")
+    sys.stdin = stdin
+    try:
+        with contextlib.redirect_stdout(printed):
+            await __coursepilot_run(source, {"__name__": "__main__", "__builtins__": __builtins__, "input": ask}, False)
+    except SystemExit:
+        pass
+    finally:
+        sys.stdin = real
+    return printed.getvalue()
+
+async def __coursepilot_judge(source, scope, tests, report):
+    import inspect, json, traceback
+    tests = json.loads(tests)
+    if any(test.get("input") is not None for test in tests):
+        # 写错了语法就别一条条报了。
+        compile(source, ${JSON.stringify(FILE)}, "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    else:
+        try:
+            await __coursepilot_run(source, scope, False)
+        except SystemExit:
+            pass
+    for test in tests:
+        result = {"ok": False}
+        try:
+            if test.get("input") is not None:
+                got = await __program(source, test["input"])
+                tidy = lambda text: [line.rstrip() for line in text.rstrip().splitlines()]
+                result = {"ok": tidy(got) == tidy(test["expect"]), "got": got}
+            else:
+                want = eval(test["expect"], dict(scope))
+                got = eval(test["call"], scope)
+                if inspect.isawaitable(got):
+                    got = await got
+                result = {"ok": __same(got, want), "got": repr(got)}
+        except (Exception, SystemExit) as error:
+            lines = [at.lineno for at in traceback.extract_tb(error.__traceback__) if at.filename == ${JSON.stringify(FILE)}]
+            result["error"] = traceback.format_exception_only(error)[-1].strip()
+            result["line"] = lines[-1] if lines else 0
+        report(json.dumps(result))
 `;
 
   /** 只留用户代码那几层和最后的报错，Pyodide 自己的调用栈不给看。 */
@@ -75,9 +146,10 @@ async def __coursepilot_run(source, scope):
     py.runPython(SETUP);
     // 用户的代码用它自己的一份全局变量，看不到上面这些准备。
     const run = py.globals.get("__coursepilot_run");
+    const judge = py.globals.get("__coursepilot_judge");
     const scope = py.runPython("{'__name__': '__main__', '__builtins__': __builtins__}");
     self.fetch = () => Promise.reject(new Error(OFFLINE));
-    return { py, run, scope };
+    return { py, run, judge, scope };
   })();
 
   boot.then(
@@ -90,8 +162,8 @@ async def __coursepilot_run(source, scope):
     },
   );
 
-  io.onRun(async ({ code, stdin }) => {
-    const { py, run, scope } = await boot;
+  io.onRun(async ({ code, stdin, check }) => {
+    const { py, run, judge, scope } = await boot;
     const input = stdin ? stdin.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n") : [];
     const text = { out: new TextDecoder(), err: new TextDecoder() };
     const sink = (stream) => ({
@@ -115,7 +187,8 @@ async def __coursepilot_run(source, scope):
     });
     let detail = {};
     try {
-      await run(code, scope);
+      if (check) await judge(code, scope, JSON.stringify(check.tests), (result) => io.check(JSON.parse(result)));
+      else await run(code, scope);
     } catch (error) {
       const message = String(error?.message ?? error);
       if (error?.type === "SystemExit") {

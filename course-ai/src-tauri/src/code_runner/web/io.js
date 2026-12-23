@@ -79,6 +79,13 @@ self.__io = (() => {
     }
   }
 
+  /** 一条测试的结果（编程题）。 */
+  function check({ ok, got = null, error = null, line = 0, want = null }) {
+    flush();
+    const short = (text) => (text != null && text.length > 1000 ? `${text.slice(0, 1000)}…` : text);
+    send({ t: "check", ok: ok === true, got: short(got), error: short(error), line, want });
+  }
+
   self.addEventListener("message", (event) => {
     if (event.data?.t !== "init" || port) return;
     port = event.ports[0];
@@ -95,6 +102,7 @@ self.__io = (() => {
   return {
     write,
     table,
+    check,
     flush,
     onRun(handler) {
       onrun = handler;

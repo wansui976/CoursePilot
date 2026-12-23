@@ -632,6 +632,8 @@ pub enum QuizKind {
     Correct,
     /// 简答：answer 是参考答案，key_points 是判分要点。
     Short,
+    /// 写代码：answer 是参考写法，`code` 里是起点和测试，在本机跑测试判对错（`code_quiz`）。
+    Code,
 }
 
 impl QuizKind {
@@ -643,6 +645,7 @@ impl QuizKind {
             "fill" | "blank" | "cloze" => Some(Self::Fill),
             "correct" | "fix" | "correction" | "error_correction" => Some(Self::Correct),
             "short" | "short_answer" | "open" => Some(Self::Short),
+            "code" => Some(Self::Code),
             _ => None,
         }
     }
@@ -676,6 +679,7 @@ pub enum QuizSetStyle {
     Correct,
     Contrast,
     Reason,
+    Code,
     Imported,
 }
 
@@ -704,11 +708,15 @@ pub struct QuizQuestion {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_points: Option<Vec<String>>,
+    /// 写代码的题：语言、起点、测试；别的题没有。
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<crate::pipeline::code_quiz::CodeTask>,
     /// 属于哪一套题（「再出一套」时追加在后面，按它分组）。旧题库里没有这几个字段。
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
-    /// 这套题的出题风格（recall / apply / correct / contrast / reason）。
+    /// 这套题的出题风格（recall / apply / correct / contrast / reason / code）。
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<QuizSetStyle>"))]
@@ -908,6 +916,14 @@ pub(crate) fn validate_question(
         QuizKind::Correct | QuizKind::Short => {
             (None, QuizAnswer::One(non_empty_string(Some(answer_raw))?))
         }
+        // 参考写法照原样留着：开头的空格是缩进。
+        QuizKind::Code => (None, QuizAnswer::One(answer_raw.as_str()?.to_string())),
+    };
+    let code = match (kind, &answer) {
+        (QuizKind::Code, QuizAnswer::One(solution)) => Some(
+            crate::pipeline::code_quiz::parse_task(raw.get("code")?, solution)?,
+        ),
+        _ => None,
     };
 
     let option_notes = options.as_ref().and_then(|options| {
@@ -929,6 +945,7 @@ pub(crate) fn validate_question(
         ref_ms,
         option_notes,
         key_points,
+        code,
         set_id: None,
         style: None,
         skill: raw
@@ -978,7 +995,9 @@ fn validate_quiz_for_generation(
     content: &str,
     duration_ms: Option<i64>,
 ) -> AppResult<Vec<QuizQuestion>> {
-    let (questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    let (mut questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    // 写代码的题只从 `code_quiz` 来：在本机验过才算，模型在别的风格里自己冒出来的不要。
+    questions.retain(|question| question.kind != QuizKind::Code);
     // 不卡最少题数：提示词要模型「宁可少出不凑数」，用户也可能只要两道、讲稿也可能很短。
     // 只看坏题是不是占了一半以上——那说明这一轮输出整体靠不住。
     if questions.is_empty() || questions.len() * 2 < total {
@@ -1790,25 +1809,7 @@ pub async fn generate_quiz_with(
     .await?;
     report(progress, AT_PARSE, "校验题目");
     report(progress, AT_STORE, "写入题库");
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut tx = db.begin_write().await?;
-    let existing: Option<String> =
-        sqlx::query_scalar("SELECT questions_json FROM quizzes WHERE video_id=?")
-            .bind(video_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let json =
-        crate::pipeline::quiz::merge_set(existing.as_deref(), fresh, prefs.style, now, append)?;
-    sqlx::query(
-        "INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)
-         ON CONFLICT(video_id) DO UPDATE SET questions_json=excluded.questions_json, generated_at=excluded.generated_at",
-    )
-    .bind(video_id)
-    .bind(json)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+    crate::pipeline::quiz::store_set(db, video_id, fresh, prefs.style.id(), append).await?;
     record_artifact_source(db, video_id, "quiz", &input.fingerprint, Some(model)).await?;
     Ok(())
 }

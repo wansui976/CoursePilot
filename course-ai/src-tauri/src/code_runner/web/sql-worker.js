@@ -40,9 +40,10 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
     return text.length > MAX_CELL_CHARS ? `${text.slice(0, MAX_CELL_CHARS)}…` : text;
   }
 
-  /** 跑一句；是查询就把结果发出去。 */
+  /** 跑一句，是查询就返回结果（`values` 是没写成字的原值），不是就没有。 */
   function step(statement) {
     const rows = [];
+    const values = [];
     let columns = null;
     let chars = 0;
     let more = false;
@@ -52,12 +53,66 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
         more = true;
         break;
       }
-      const row = statement.get(null, { useBigInt: true }).map(cell);
+      const value = statement.get(null, { useBigInt: true });
+      const row = value.map(cell);
       for (const text of row) chars += text?.length ?? 0;
       rows.push(row);
+      values.push(value);
     }
     columns ??= statement.getColumnNames();
-    if (columns.length > 0) io.table(columns.map(sql.original), rows, more);
+    return columns.length > 0 ? { columns: columns.map(sql.original), rows, values, more } : null;
+  }
+
+  // ---- 编程题：和参考写法查出来的比 ----
+
+  function sameCell(got, want) {
+    const number = (value) => typeof value === "number" || typeof value === "bigint";
+    if (number(got) && number(want)) {
+      const [a, b] = [Number(got), Number(want)];
+      return Math.abs(a - b) <= 1e-9 + 1e-6 * Math.max(Math.abs(a), Math.abs(b));
+    }
+    return got === want || (got != null && want != null && typeof got === typeof want && cell(got) === cell(want));
+  }
+  const sameRow = (got, want) => got.length === want.length && got.every((value, i) => sameCell(value, want[i]));
+
+  /** 列名不管；参考写法排了序才讲究先后。 */
+  function sameTable(got, want, ordered) {
+    if (!got || got.columns.length !== want.columns.length) return false;
+    if (got.values.length !== want.values.length || got.more !== want.more) return false;
+    if (ordered) return got.values.every((row, i) => sameRow(row, want.values[i]));
+    const left = [...want.values];
+    return got.values.every((row) => {
+      const at = left.findIndex((other) => sameRow(row, other));
+      if (at >= 0) left.splice(at, 1);
+      return at >= 0;
+    });
+  }
+
+  /** 最外层有没有 ORDER BY：括号里（子查询、窗口）的不算。 */
+  function ordered({ tokens }) {
+    let depth = 0;
+    return sql.solid(tokens).some((token) => {
+      if (token.text === "(") depth += 1;
+      else if (token.text === ")") depth -= 1;
+      return depth === 0 && token.word === "ORDER";
+    });
+  }
+
+  /** 题目给的表和数据、参考写法：一句句跑，返回最后一句查询的结果。 */
+  function follow(db, code) {
+    let last = null;
+    for (const statement of sql.split(code)) {
+      const adapted = sql.adapt(statement);
+      if (adapted === null) continue;
+      const made = db.prepare(adapted);
+      try {
+        const table = step(made);
+        if (table) last = { ...table, ordered: ordered(statement) };
+      } finally {
+        made.free();
+      }
+    }
+    return last;
   }
 
   const lineAt = (code, offset) => code.slice(0, offset).split("\n").length;
@@ -128,11 +183,25 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
     return names.map(([, token]) => (token.quoted ? token.text.slice(1, -1) : token.text));
   }
 
-  io.onRun(async ({ code, before }) => {
+  io.onRun(async ({ code, before, check }) => {
     const SQL = await boot;
-    const db = new SQL.Database();
-    // 课上按 MySQL 讲，外键是管用的；SQLite 默认不管。
-    db.run("PRAGMA foreign_keys = ON");
+    const open = () => {
+      const db = new SQL.Database();
+      // 课上按 MySQL 讲，外键是管用的；SQLite 默认不管。
+      db.run("PRAGMA foreign_keys = ON");
+      if (check) follow(db, check.setup);
+      return db;
+    };
+    let db;
+    let want;
+    try {
+      db = open();
+      if (check) want = follow(open(), check.solution);
+    } catch (error) {
+      io.end({ error: `题目自己带的 SQL 跑不通：${error?.message ?? error}` });
+      return;
+    }
+    let got = null;
     const whole = code.replace(/\r\n?/g, "\n");
     const statements = sql.split(whole);
     const prepared = prepare(db, Array.isArray(before) ? before : [], statements);
@@ -143,7 +212,9 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
       let made = null;
       try {
         made = db.prepare(adapted);
-        step(made);
+        const table = step(made);
+        if (table) io.table(table.columns, table.rows, table.more);
+        got = table ?? got;
       } catch (error) {
         const message = String(error?.message ?? error);
         detail = {
@@ -155,6 +226,10 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
       } finally {
         made?.free();
       }
+    }
+    if (check && !detail.error) {
+      const ok = want != null && sameTable(got, want, want.ordered);
+      io.check({ ok, want: ok || !want ? null : { columns: want.columns, rows: want.rows, more: want.more } });
     }
     io.end({ ...detail, prepared });
   });

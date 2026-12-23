@@ -23,7 +23,8 @@ mod check {
     use std::time::{Duration, Instant};
 
     use course_ai_lib::code_runner::{
-        self, python, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeRunner, CodeStatus,
+        self, python, CodeCheck, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeRunner,
+        CodeStatus, CodeTest,
     };
     use tauri::{AppHandle, Manager};
 
@@ -82,6 +83,7 @@ mod check {
             code: code.into(),
             stdin: stdin.into(),
             before: before.iter().map(|code| code.to_string()).collect(),
+            check: None,
             limit_ms,
         };
         let result = code_runner::run(
@@ -110,11 +112,234 @@ mod check {
                     }
                     out.push_str(if table.more { "|…\n" } else { "\n" });
                 }
+                CodeOutput::Check(_) => err.push_str("没要判分却报了一条"),
             },
         )
         .await
         .map_err(|error| error.to_string());
         (result, out, err)
+    }
+
+    /// 交卷：跑完再对一遍测试。每条写成「对 值」「错 值」「错 !报错」，后面是整段的状态。
+    async fn judge(
+        app: &AppHandle,
+        lang: CodeLang,
+        code: &str,
+        check: CodeCheck,
+        py: &Option<PathBuf>,
+    ) -> String {
+        let request = CodeRequest {
+            lang,
+            code: code.into(),
+            stdin: String::new(),
+            before: Vec::new(),
+            check: Some(check),
+            limit_ms: 3000,
+        };
+        let (result, output) = match code_runner::run_quiet(app, request, py.clone()).await {
+            Ok(ran) => ran,
+            Err(error) => return error.to_string(),
+        };
+        let mut lines: Vec<String> = output
+            .into_iter()
+            .filter_map(|one| match one {
+                CodeOutput::Check(one) => Some(one),
+                _ => None,
+            })
+            .map(|one| {
+                let got = match (one.error, one.got, one.want) {
+                    (Some(error), _, _) => format!(" !{error}"),
+                    (_, Some(got), _) => format!(" {got}"),
+                    (_, _, Some(want)) => format!(" 应该有 {} 行", want.rows.len()),
+                    _ => String::new(),
+                };
+                format!("{}{got}", if one.ok { "对" } else { "错" })
+            })
+            .collect();
+        lines.push(format!("{:?}", result.status));
+        lines.join("; ")
+    }
+
+    fn calls(tests: &[(&str, &str)]) -> CodeCheck {
+        CodeCheck {
+            tests: tests
+                .iter()
+                .map(|(call, expect)| CodeTest {
+                    call: Some(call.to_string()),
+                    input: None,
+                    expect: expect.to_string(),
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    async fn judge_checks(app: &AppHandle, t: &mut Checks) {
+        let none = None;
+        let js = CodeLang::Js;
+        let got = judge(
+            app,
+            js,
+            "const top = (xs) => [...xs].sort((a, b) => b - a);\nasync function later(x) { return { x, half: x / 3 }; }",
+            calls(&[
+                ("top([3, 1, 2])", "[3, 2, 1]"),
+                ("later(1)", "{ half: 0.3333333, x: 1 }"),
+                ("top([1])", "[2]"),
+                ("top(null)", "[]"),
+            ]),
+            &none,
+        )
+        .await;
+        t.check(
+            "JS 判分：深比较、等异步、说得出哪条错",
+            got.starts_with("对 [ 3, 2, 1 ]; 对 {")
+                && got.contains("; 错 [ 1 ]; 错 !TypeError")
+                && got.ends_with("; Ok"),
+            &got,
+        );
+        let got = judge(
+            app,
+            js,
+            "function f(n) { while (n > 1); return n; }",
+            calls(&[("f(1)", "1"), ("f(2)", "2"), ("f(1)", "1")]),
+            &none,
+        )
+        .await;
+        t.check(
+            "JS 判分：卡住的那条之前的都留着",
+            got == "对 1; Timeout",
+            &got,
+        );
+
+        let question = |solution: &str| CodeCheck {
+            tests: Vec::new(),
+            setup: "CREATE TABLE sc(name TEXT, score INT) ENGINE=InnoDB;\n\
+                    INSERT INTO sc VALUES ('甲', 90), ('乙', NULL), ('丙', 75), ('丁', 90);"
+                .into(),
+            solution: solution.into(),
+        };
+        let any = "SELECT name, score FROM sc WHERE score >= 80";
+        let sorted = "SELECT name FROM (SELECT * FROM sc ORDER BY name) ORDER BY score DESC, name";
+        for (name, code, check, want) in [
+            (
+                "先后不论",
+                "SELECT name AS 姓名, score * 1.0 FROM sc WHERE score > 80 ORDER BY name DESC",
+                any,
+                "对; Ok",
+            ),
+            (
+                "少一行",
+                "SELECT name, score FROM sc WHERE score > 90",
+                any,
+                "错 应该有 2 行; Ok",
+            ),
+            (
+                "要排序的看先后",
+                "SELECT name FROM sc ORDER BY score, name",
+                sorted,
+                "错 应该有 4 行; Ok",
+            ),
+            (
+                "没有查询",
+                "UPDATE sc SET score = 1",
+                any,
+                "错 应该有 2 行; Ok",
+            ),
+            ("写错了", "SELECT name FORM sc", any, "Error"),
+        ] {
+            let got = judge(app, CodeLang::Sql, code, question(check), &none).await;
+            t.check(&format!("SQL 判分：{name}"), got == want, &got);
+        }
+
+        // 后台验题不打断用户正在跑的那段，等它跑完才上。
+        let mine = run(
+            app,
+            js,
+            "setTimeout(() => console.log('done'), 600)",
+            "",
+            5000,
+            &none,
+        );
+        let quiet = async {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            judge(app, js, "const x = 1", calls(&[("x", "1")]), &none).await
+        };
+        let (mine, quiet) = tokio::join!(mine, quiet);
+        t.check(
+            "后台验题排在用户后面",
+            mine.1 == "done\n" && status(&mine) == Some(CodeStatus::Ok) && quiet == "对 1; Ok",
+            format!("{mine:?} / {quiet}"),
+        );
+        // 反过来：验题跑着时用户点了运行，验题让开、之后从头再跑。
+        let quiet = judge(
+            app,
+            js,
+            "const until = performance.now() + 700; while (performance.now() < until);",
+            calls(&[("1", "1")]),
+            &none,
+        );
+        let mine = async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let asked = Instant::now();
+            let ran = run(app, js, "console.log('mine')", "", 5000, &none).await;
+            (ran, asked.elapsed())
+        };
+        let (quiet, (mine, waited)) = tokio::join!(quiet, mine);
+        t.check(
+            "用户点运行时后台验题让开",
+            mine.1 == "mine\n" && waited < Duration::from_millis(650) && quiet == "对 1; Ok",
+            format!("{mine:?} {waited:?} / {quiet}"),
+        );
+    }
+
+    async fn python_judge_checks(app: &AppHandle, t: &mut Checks, py: &Option<PathBuf>) {
+        let python = CodeLang::Python;
+        let got = judge(
+            app,
+            python,
+            "def top(xs):\n    return sorted(xs, reverse=True)\n\nasync def later(x):\n    return x / 3\n\nprint(top([1]))\nexit()",
+            calls(&[
+                ("top([3, 1, 2])", "[3, 2, 1]"),
+                ("later(1)", "0.33333333"),
+                ("top((1, 2))", "(2, 1)"),
+                ("top(3)", "[]"),
+            ]),
+            py,
+        )
+        .await;
+        t.check(
+            "Python 判分：值、协程、小数、报错",
+            got.starts_with("对 [3, 2, 1]; 对 0.333")
+                && got.contains("; 错 [2, 1]; 错 !TypeError")
+                && got.ends_with("; Ok"),
+            &got,
+        );
+        let input = CodeCheck {
+            tests: [("3\n4\n", "7"), ("10\n-3", "7 \n"), ("1\n", "1")]
+                .iter()
+                .map(|(input, expect)| CodeTest {
+                    call: None,
+                    input: Some(input.to_string()),
+                    expect: expect.to_string(),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let got = judge(
+            app,
+            python,
+            "import sys\na = int(input('第一个数：'))\nb = int(sys.stdin.readline())\nprint(a + b)\na + b",
+            input,
+            py,
+        )
+        .await;
+        t.check(
+            "Python 判分：每条从头跑一遍程序、只比打印的",
+            got.starts_with("对 7\n; 对 7\n; 错 !ValueError") && got.ends_with("; Ok"),
+            &got,
+        );
+        let got = judge(app, python, "def f(:\n", calls(&[("f()", "1")]), py).await;
+        t.check("Python 判分：语法错照常报", got == "Error", &got);
     }
 
     fn status(ran: &Ran) -> Option<CodeStatus> {
@@ -540,6 +765,7 @@ if (typeof __io !== 'undefined') console.log('REACHED __io');
         );
 
         sql_checks(app, &mut t).await;
+        judge_checks(app, &mut t).await;
         if std::env::var_os("SKIP_PYTHON").is_none() {
             python_checks(app, &mut t, port, &hits).await;
         }
@@ -691,6 +917,7 @@ if (typeof __io !== 'undefined') console.log('REACHED __io');
             // 等备用的那个装好，第二次才看得出快慢。
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
+        python_judge_checks(app, t, &dir).await;
 
         let ran = run(
             app,

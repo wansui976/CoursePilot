@@ -264,6 +264,40 @@ export function installMockIpc({ theme, safeArea }) {
   const noteImages = new Map();
   // 长笔记：八个小节，第一节贴了一张截图（左上角夹回形针），用来看分页记号和侧边索引标签。
   // 「更多 → 代码」：一段长行、一段不能跑的 SQL、一段识别文字来的。
+  const codeQuizSet = { type: "code", set_id: "s3", style: "code", set_at: now - 600_000 };
+  const codeQuiz = [
+    {
+      ...codeQuizSet,
+      stem: "老师的 `bubble(xs)` 是从小到大排的。改成从大到小，返回排好的列表：`bubble([2, 9, 4])` 应该是 `[9, 4, 2]`。",
+      answer: "def bubble(xs):\n    xs = list(xs)\n    for i in range(len(xs)):\n        for j in range(len(xs) - 1 - i):\n            if xs[j] < xs[j + 1]:\n                xs[j], xs[j + 1] = xs[j + 1], xs[j]\n    return xs",
+      explanation: "只有比较的方向变了：前一个比后一个小就交换。最容易漏的是先 `list(xs)` 抄一份，不改调用的人手里那个。",
+      ref_ms: 430000,
+      code: {
+        lang: "python",
+        starter: "def bubble(xs):\n    xs = list(xs)\n    for i in range(len(xs)):\n        for j in range(len(xs) - 1 - i):\n            if xs[j] > xs[j + 1]:\n                xs[j], xs[j + 1] = xs[j + 1], xs[j]\n    return xs",
+        setup: "",
+        tests: [
+          { call: "bubble([2, 9, 4])", expect: "[9, 4, 2]" },
+          { call: "bubble([])", expect: "[]" },
+          { call: "bubble([5, 5])", expect: "[5, 5]" },
+          { call: "bubble([1, 3])", expect: "[3, 1]" },
+        ],
+      },
+    },
+    {
+      ...codeQuizSet,
+      stem: "从 `student` 表查出有成绩的学生：`name` 和 `score` 两列，成绩从高到低排，一样的按 `name` 排。",
+      answer: "SELECT name, score\nFROM student\nWHERE score IS NOT NULL\nORDER BY score DESC, name",
+      explanation: "空值不能用 `= NULL` 比，要写 `IS NOT NULL`。",
+      ref_ms: 610000,
+      code: {
+        lang: "sql",
+        starter: "",
+        setup: "CREATE TABLE student (id INT PRIMARY KEY, name VARCHAR(20), score DECIMAL(4, 1));\nINSERT INTO student VALUES\n  (1, '张三', 92.5),\n  (2, '李四', 78.0),\n  (3, '王小明', NULL);",
+        tests: [],
+      },
+    },
+  ];
   const lectureCode = [
     {
       id: "0-0", startMs: 0, endMs: 600_000, lang: "python", fromOcr: false,
@@ -1464,8 +1498,11 @@ export function installMockIpc({ theme, safeArea }) {
       return slide ? fetch(base + slide.imagePath).then((r) => r.arrayBuffer()) : cover(videoId);
     },
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
+    // __shot-code-quiz：一套编程题，Python 一道、SQL 一道。
     cmd_get_quiz: () =>
-      localStorage.getItem("__shot-quiz") === "1"
+      localStorage.getItem("__shot-code-quiz") === "1"
+        ? JSON.stringify(codeQuiz)
+        : localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
             { type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, explanation: "讲稿：沿着负梯度的方向走一小步。", ref_ms: 180000 },
             {
@@ -1873,7 +1910,21 @@ export function installMockIpc({ theme, safeArea }) {
       const done = (result, at) =>
         send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12, ...result } }, at);
       const print = (text, err = false) => send({ kind: "output", chunks: [{ err, text }] });
-      if (input.lang === "sql") {
+      if (input.check) {
+        // 交卷：Python 那道写对了 reverse 才全过；SQL 那道漏了空值的一行。
+        const check = (one) => send({ kind: "check", check: { ok: true, got: null, error: null, line: null, want: null, ...one } });
+        if (input.lang === "sql") {
+          send({ kind: "table", table: { columns: ["name", "score"], rows: [["张三", "92.5"], ["李四", "78.0"], ["王小明", null]], more: false } });
+          check({ ok: false, want: { columns: ["name", "score"], rows: [["张三", "92.5"], ["李四", "78.0"]], more: false } });
+        } else {
+          const right = input.code.includes("reverse");
+          check(right ? { got: "[9, 4, 2]" } : { ok: false, got: "[2, 4, 9]" });
+          check({ got: "[]" });
+          check({ got: "[5, 5]" });
+          check(right ? { got: "[3, 1]" } : { ok: false, error: "TypeError: '<' not supported between instances of 'str' and 'int'" });
+        }
+        done({}, 80);
+      } else if (input.lang === "sql") {
         const table = (columns, rows, more = false) => send({ kind: "table", table: { columns, rows, more } });
         if (input.code.includes("FORM")) {
           done({ status: "error", line: 2, ms: 1, error: 'near "FORM": syntax error' }, 80);
@@ -1997,7 +2048,17 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_course_concepts: ({ courseId }) =>
       courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : courseId === "c2" && twoCourses() ? algebra : [],
     cmd_concept_due_counts: () => [{ concept_id: "k1", due: 2 }, { concept_id: "k3", due: 1 }],
-    cmd_due_cards: () => dueCards,
+    cmd_due_cards: () =>
+      localStorage.getItem("__shot-code-quiz") === "1"
+        ? [
+            {
+              ...dueCards[0],
+              front: `${codeQuiz[0].stem}\n\`\`\`python\n${codeQuiz[0].code.starter}\n\`\`\``,
+              back: `\`\`\`python\n${codeQuiz[0].answer}\n\`\`\`\n${codeQuiz[0].explanation}`,
+              question_type: "code",
+            },
+          ]
+        : dueCards,
     cmd_daily_totals: () => daily,
     cmd_course_totals: () => [
       { course_id: "c1", watched_ms: 5.3 * 3_600_000, last_ts: now - 3_600_000 },

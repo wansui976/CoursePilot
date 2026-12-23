@@ -11,7 +11,7 @@
 
 use crate::anki::{write_apkg, AnkiContent, AnkiMedia, AnkiNote};
 use crate::commands::courses::AppState;
-use crate::commands::srs::quiz_card_id;
+use crate::commands::srs::{card_back, card_front, quiz_card_id};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::export::display_title;
@@ -135,25 +135,6 @@ pub struct AnkiDeck {
     pub media: Vec<AnkiMedia>,
 }
 
-/// 把题目里的答案写成卡背文字，和应用里生成练习题复习卡同一套写法。
-fn quiz_answer_text(answer: &Value) -> String {
-    match answer {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => if *b { "正确" } else { "错误" }.to_string(),
-        Value::Array(items) => items
-            .iter()
-            .map(|v| {
-                v.as_str()
-                    .map(str::to_string)
-                    .unwrap_or_else(|| v.to_string())
-            })
-            .collect::<Vec<_>>()
-            .join("、"),
-        Value::Null => String::new(),
-        other => other.to_string(),
-    }
-}
-
 /// 一道题的选项；没有选项的题型是空的。
 fn question_options(question: &Value) -> Vec<String> {
     question
@@ -184,24 +165,12 @@ fn parse_quiz(video_id: &str, questions_json: &str) -> Vec<QuizQuestion> {
             if stem.is_empty() {
                 return None;
             }
-            let front = if q.get("type").and_then(Value::as_str) == Some("correct") {
-                format!("找出这句话的错误并改正：{stem}")
-            } else {
-                stem.to_string()
-            };
-            let options = question_options(q);
-            let mut back = q.get("answer").map(quiz_answer_text).unwrap_or_default();
-            if let Some(explanation) = q.get("explanation").and_then(Value::as_str) {
-                if !explanation.trim().is_empty() {
-                    back.push('\n');
-                    back.push_str(explanation.trim());
-                }
-            }
             Some(QuizQuestion {
                 card_id: quiz_card_id(video_id, stem),
-                front,
-                options,
-                back,
+                // 和应用里生成练习题复习卡同一套写法。
+                front: card_front(q)?,
+                options: question_options(q),
+                back: card_back(q),
                 ref_ms: q.get("ref_ms").and_then(Value::as_i64),
             })
         })
