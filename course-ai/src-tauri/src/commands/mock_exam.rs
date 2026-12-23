@@ -4,12 +4,15 @@
 //! - 按知识点抽：先把题按出处时间归到知识点上，同一知识点的题打乱后轮流各取一道，
 //!   让一套卷子尽量多覆盖几个知识点；还有错题没赢回来、记得不牢的知识点先轮到，
 //!   从没复习过的其次。归不到知识点的题按讲各算一组。题干一样的只留一道。
+//! - 这场考试对照过考纲的，先按考纲要求的程度排（掌握 / 会用、理解、了解，考纲没提到的最后），
+//!   同一程度里才比薄弱；也可以只抽考纲里的。
 //! - 卷面按题型分大题（单选、多选、判断、填空），每道题按题型给建议用时，加起来就是限时。
 //! - 交卷时前端已经判好每道题（填空要问计算引擎，和练习同一套判法），后端只管记：
 //!   每道答了的题走练习同一条路（`record_quiz_answer`：记学习事件，答错、对一部分的进错题本），
 //!   没答的不算知识上的证据，不进错题本；成绩存 `mock_exams`，只存本机。
 
 use crate::commands::courses::AppState;
+use crate::commands::exam_syllabi::concept_ranks;
 use crate::commands::quiz_answers::record_quiz_answer;
 use crate::commands::srs::{concept_for_card, course_occurrences_by_video, occ_for};
 use crate::commands::study_marks::concept_mastery;
@@ -24,8 +27,8 @@ use tauri::State;
 pub const PAPER_SIZES: [usize; 3] = [10, 20, 30];
 /// 能当场判分、进得了卷子的题型，也是卷面上大题的先后。
 const OBJECTIVE_KINDS: [&str; 4] = ["single", "multi", "judge", "fill"];
-/// 前置知识点「记得不牢」的界线，和知识点页的提醒一致。
-const WEAK_RETENTION: f64 = 0.7;
+/// 考纲没提到的知识点、归不到知识点的题：排在考纲里的后面。
+const OUTSIDE_SYLLABUS: u8 = 3;
 const OUTCOMES: [&str; 4] = ["correct", "partial", "wrong", "blank"];
 /// 历次成绩最多列几次。
 const HISTORY_LIMIT: i64 = 20;
@@ -201,29 +204,47 @@ async fn course_objective_questions(db: &Db, course_id: &str) -> AppResult<Vec<P
     Ok(out)
 }
 
-/// 抽一套：按知识点分组、组内打乱，薄弱的组先轮到，轮流各取一道直到够数；再按题型排成大题。
+/// 按哪场考试的考纲抽。
+#[derive(Debug, Clone, Deserialize)]
+pub struct SyllabusScope {
+    pub exam_plan_id: String,
+    /// 只抽考纲里的知识点。
+    pub only: bool,
+}
+
+/// 抽一套：按知识点分组、组内打乱，考纲要求高的、薄弱的组先轮到，轮流各取一道直到够数；
+/// 再按题型排成大题。
 pub async fn draw_paper(
     db: &Db,
     course_id: &str,
     size: usize,
+    syllabus: Option<&SyllabusScope>,
     seed: u64,
     now: i64,
 ) -> AppResult<MockExamPaper> {
     if !PAPER_SIZES.contains(&size) {
         return Err(AppError::Other(format!("unsupported paper size: {size}")));
     }
-    let pool = course_objective_questions(db, course_id).await?;
+    let mut pool = course_objective_questions(db, course_id).await?;
+    let ranks = match syllabus {
+        Some(scope) => concept_ranks(db, &scope.exam_plan_id, course_id).await?,
+        None => HashMap::new(),
+    };
+    if syllabus.is_some_and(|scope| scope.only) {
+        pool.retain(|question| {
+            question
+                .concept_id
+                .as_ref()
+                .is_some_and(|id| ranks.contains_key(id))
+        });
+    }
     let available = pool.len();
     // 0：有错题没赢回来或记得不牢；1：从没复习过（或没有依据）；2：复习过、记得住。
     let priority: HashMap<String, u8> = concept_mastery(db, course_id, now)
         .await?
         .into_iter()
         .map(|item| {
-            let weak = item.open_mistakes > 0
-                || item
-                    .retention
-                    .is_some_and(|retention| retention < WEAK_RETENTION);
-            let level = if weak {
+            let level = if item.is_weak() {
                 0
             } else if item.reviewed == 0 {
                 1
@@ -251,7 +272,12 @@ pub async fn draw_paper(
     }
     rng.shuffle(&mut groups);
     // 稳定排序：同一档里保留上面打乱后的先后。
-    groups.sort_by_key(|(key, _)| priority.get(key).copied().unwrap_or(1));
+    groups.sort_by_key(|(key, _)| {
+        (
+            ranks.get(key).copied().unwrap_or(OUTSIDE_SYLLABUS),
+            priority.get(key).copied().unwrap_or(1),
+        )
+    });
 
     let mut picked = Vec::new();
     let mut round = 0;
@@ -464,9 +490,18 @@ pub async fn cmd_draw_mock_exam(
     state: State<'_, AppState>,
     course_id: String,
     size: usize,
+    syllabus: Option<SyllabusScope>,
 ) -> AppResult<MockExamPaper> {
     let now = chrono::Utc::now().timestamp_millis();
-    draw_paper(&state.db, &course_id, size, now as u64, now).await
+    draw_paper(
+        &state.db,
+        &course_id,
+        size,
+        syllabus.as_ref(),
+        now as u64,
+        now,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -612,7 +647,7 @@ mod tests {
         // 第二讲那道和第一讲题干只差空白，只留先出现的那道。
         assert!(!v2.is_empty());
 
-        let paper = draw_paper(&db, &course_id, 10, 7, 0).await.unwrap();
+        let paper = draw_paper(&db, &course_id, 10, None, 7, 0).await.unwrap();
         // 4 道甲、2 道乙、重复的那道（只算一次）：简答和坏题不进。
         assert_eq!(paper.available, 7);
         assert_eq!(paper.questions.len(), 7);
@@ -632,7 +667,7 @@ mod tests {
         assert_eq!(judge.concept_name.as_deref(), Some("乙"));
 
         // 题不够一套时全收；卷子只有 10 / 20 / 30 道三种。
-        assert!(draw_paper(&db, &course_id, 7, 1, 0).await.is_err());
+        assert!(draw_paper(&db, &course_id, 7, None, 1, 0).await.is_err());
     }
 
     #[tokio::test]
@@ -660,7 +695,7 @@ mod tests {
             )
             .await;
         }
-        let paper = draw_paper(&db, &course_id, 10, 3, 0).await.unwrap();
+        let paper = draw_paper(&db, &course_id, 10, None, 3, 0).await.unwrap();
         let concepts: HashSet<_> = paper
             .questions
             .iter()
@@ -669,7 +704,7 @@ mod tests {
         // ……十道题来自十个不同的知识点，甲不会因为题多就占满卷子。
         assert_eq!(concepts.len(), 10);
         // 同一个种子抽出同一套。
-        let again = draw_paper(&db, &course_id, 10, 3, 0).await.unwrap();
+        let again = draw_paper(&db, &course_id, 10, None, 3, 0).await.unwrap();
         let stems = |p: &MockExamPaper| {
             p.questions
                 .iter()
@@ -704,7 +739,9 @@ mod tests {
             .await
             .unwrap();
         for seed in 0..8 {
-            let paper = draw_paper(&db, &course_id, 10, seed, now).await.unwrap();
+            let paper = draw_paper(&db, &course_id, 10, None, seed, now)
+                .await
+                .unwrap();
             assert!(
                 paper
                     .questions
@@ -713,6 +750,80 @@ mod tests {
                 "seed {seed} left out the weak concept"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_syllabus_decides_who_goes_first_and_can_be_the_whole_pool() {
+        use crate::commands::{exam_plans::save_plan, exam_syllabi};
+        use crate::pipeline::syllabus::parse_syllabus;
+        let db = fresh_db().await;
+        let course_id = course(&db).await;
+        // 十二个知识点各一道题：最后一个考纲要求掌握，倒数第二个考纲只要了解，其余考纲没提。
+        let questions: Vec<Value> = (0..12)
+            .map(|k| single(&format!("题{k}"), k * 60_000 + 1_000))
+            .collect();
+        let vid = add_video(&db, &course_id, "一讲", 0, &json!(questions).to_string()).await;
+        for k in 0..12 {
+            let (id, name) = (format!("k{k}"), format!("知识点{k}"));
+            add_concept(&db, &course_id, &id, &name, &vid, k * 60_000).await;
+        }
+        let exam = save_plan(&db, None, &course_id, "期末", "2027-01-10")
+            .await
+            .unwrap()
+            .id;
+        let items = parse_syllabus("掌握知识点十一\n了解知识点十").items;
+        exam_syllabi::save_syllabus(&db, &exam, "", items.clone())
+            .await
+            .unwrap();
+        let scope = |only| SyllabusScope {
+            exam_plan_id: exam.clone(),
+            only,
+        };
+        let now = chrono::Utc::now().timestamp_millis();
+        let drawn = |paper: MockExamPaper| -> Vec<String> {
+            paper
+                .questions
+                .into_iter()
+                .filter_map(|q| q.concept_id)
+                .collect()
+        };
+
+        // 还没对照：只抽考纲里的就一道都没有，不偷偷拿别的凑。
+        let none = draw_paper(&db, &course_id, 10, Some(&scope(true)), 1, now)
+            .await
+            .unwrap();
+        assert_eq!((none.available, none.questions.len()), (0, 0));
+
+        for (item, id) in items.iter().zip(["k11", "k10"]) {
+            exam_syllabi::set_match(&db, &exam, &item.id, Some(vec![id.into()]), false)
+                .await
+                .unwrap();
+        }
+        // 别的知识点答错过也排在考纲要求的后面。
+        for k in 0..9 {
+            record_quiz_answer(&db, &vid, &format!("题{k}"), "wrong", None, None, now)
+                .await
+                .unwrap();
+        }
+        for seed in 0..8 {
+            let paper = draw_paper(&db, &course_id, 10, Some(&scope(false)), seed, now)
+                .await
+                .unwrap();
+            assert_eq!(paper.available, 12);
+            let ids = drawn(paper);
+            assert!(
+                ids.contains(&"k11".into()) && ids.contains(&"k10".into()),
+                "seed {seed}"
+            );
+        }
+        let only = draw_paper(&db, &course_id, 10, Some(&scope(true)), 1, now)
+            .await
+            .unwrap();
+        assert_eq!(only.available, 2);
+        assert_eq!(
+            drawn(only).into_iter().collect::<HashSet<String>>(),
+            HashSet::from(["k10", "k11"].map(String::from))
+        );
     }
 
     #[tokio::test]

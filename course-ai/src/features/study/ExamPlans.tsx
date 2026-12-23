@@ -9,6 +9,7 @@ import { displayTitle } from "@/lib/videoTitle";
 import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { planExam, type ExamDailyPlan, type ExamPlanEntry } from "@/lib/examPlan";
+import { countSyllabus, syllabusStatus } from "@/lib/syllabus";
 import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -156,6 +157,9 @@ export function ExamPlans({
                       {daily.reviewDays > 0 && ` · ${t("exams.reviewDays", { count: daily.reviewDays })}`}
                     </div>
                   )}
+                  {daily.phase !== "past" && withSyllabus.has(plan.id) && (
+                    <SyllabusLine examPlanId={plan.id} courseId={plan.courseId} />
+                  )}
                 </div>
                 <div className="ca-exam-row-actions">
                   {todays[0] && (
@@ -224,6 +228,7 @@ export function ExamPlans({
           courseId={mockFor.courseId}
           courseName={courseName(mockFor.courseId)}
           examName={mockFor.name}
+          syllabus={withSyllabus.has(mockFor.id) ? mockFor : null}
           onClose={() => setMockFor(null)}
           onJump={(videoId, startMs) => onResume(mockFor.courseId, videoId, startMs / 1000)}
         />
@@ -257,6 +262,23 @@ export function ExamPlans({
         />
       )}
     </section>
+  );
+}
+
+/** 一行事实：考纲几条、掌握了几条。读出来之前不占地方，读不出也不报错（点「考纲」进去会说原因）。 */
+function SyllabusLine({ examPlanId, courseId }: { examPlanId: string; courseId: string }) {
+  const { t } = useTranslation();
+  const view = useQuery(queries.syllabus(examPlanId));
+  const mastery = useQuery(queries.conceptMastery(courseId));
+  if (!view.data || !mastery.data) return null;
+  const byId = new Map(mastery.data.map((one) => [one.concept_id, one]));
+  const counts = countSyllabus(view.data.items.map((entry) => syllabusStatus(entry, byId)));
+  return (
+    <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+      {view.data.mapped_at == null
+        ? t("exams.syllabusPending", { count: counts.total })
+        : t("exams.syllabus", { count: counts.total, mastered: counts.mastered })}
+    </div>
   );
 }
 

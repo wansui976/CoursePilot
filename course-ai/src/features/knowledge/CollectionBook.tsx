@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ipc, type CourseKnowledgeGroup } from "@/lib/ipc";
+import type { CourseKnowledgeGroup } from "@/lib/ipc";
 import { cardState } from "@/lib/collection";
-import { qk } from "@/lib/queryKeys";
+import { queries } from "@/lib/queries";
 import { MistakeDeck } from "@/features/study/MistakeDeck";
 import { ErrorNote } from "@/ui/ErrorNote";
 
@@ -24,8 +24,7 @@ export function CollectionBook({
 }) {
   const { t } = useTranslation();
   const masteryQuery = useQuery({
-    queryKey: qk.srs.conceptMastery.course(courseId),
-    queryFn: () => ipc.srs.conceptMastery(courseId),
+    ...queries.conceptMastery(courseId),
     retry: false,
   });
   const mastery = masteryQuery.data ?? [];

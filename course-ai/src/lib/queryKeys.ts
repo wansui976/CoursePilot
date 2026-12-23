@@ -16,6 +16,7 @@ export const qk = {
   examPlans: () => ["exam-plans"] as const,
   syllabus: {
     briefs: () => ["syllabus-briefs"] as const,
+    all: () => ["syllabus"] as const,
     one: (examPlanId: string) => ["syllabus", examPlanId] as const,
     preview: (text: string) => ["syllabus-preview", text] as const,
   },

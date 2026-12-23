@@ -151,9 +151,17 @@ export const srs = {
 
 /** 模拟考：抽卷、交卷、历次成绩。 */
 export const mockExam = {
-  // size 只能是 10 / 20 / 30；题不够时全收。
-  draw: (courseId: string, size: number): Promise<MockExamPaper> =>
-    invoke("cmd_draw_mock_exam", { courseId, size }),
+  // size 只能是 10 / 20 / 30；题不够时全收。给了考试就按它的考纲抽，only 是只抽考纲里的。
+  draw: (
+    courseId: string,
+    size: number,
+    syllabus: { examPlanId: string; only: boolean } | null = null,
+  ): Promise<MockExamPaper> =>
+    invoke("cmd_draw_mock_exam", {
+      courseId,
+      size,
+      syllabus: syllabus && { exam_plan_id: syllabus.examPlanId, only: syllabus.only },
+    }),
   submit: (
     courseId: string,
     name: string | null,
@@ -311,6 +319,13 @@ export const syllabus = {
   save: (examPlanId: string, source: string, items: SyllabusItem[]): Promise<void> =>
     invoke("cmd_save_syllabus", { examPlanId, source, items }),
   remove: (examPlanId: string): Promise<void> => invoke("cmd_delete_syllabus", { examPlanId }),
+  /** 自己改一条对上了哪些知识点，之后重新对照不动它；conceptIds 给 null 是恢复自动对照。 */
+  setMatch: (
+    examPlanId: string,
+    itemId: string,
+    conceptIds: string[] | null,
+    partial = false,
+  ): Promise<void> => invoke("cmd_set_syllabus_match", { examPlanId, itemId, conceptIds, partial }),
   /** 对照（要请模型，几十秒）。离开页面也接着跑，进度走 {@link onProgress}。 */
   map: (examPlanId: string): Promise<void> => invoke("cmd_map_syllabus", { examPlanId }),
   cancelMap: (examPlanId: string): Promise<void> => invoke("cmd_cancel_map_syllabus", { examPlanId }),
