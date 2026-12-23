@@ -2301,8 +2301,8 @@
     "conversationCopied": "已复制整段对话",
     "transcriptMe": "我",
     "transcriptImages": "（附图 {{count}} 张）",
-    "elapsedSeconds": "用时 {{seconds}} 秒",
-    "elapsedMinutes": "用时 {{minutes}} 分 {{seconds}} 秒",
+    "elapsedSeconds": "{{seconds}} 秒",
+    "elapsedMinutes": "{{minutes}} 分 {{seconds}} 秒",
     "searchConversations": "搜索会话",
     "noConversationMatch": "没有找到相关会话",
     "slash": {

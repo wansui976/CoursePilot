@@ -24,9 +24,9 @@ describe("bracketBareTimestamps", () => {
 describe("formatElapsed", () => {
   const t = i18n.getFixedT("zh-CN");
   it("十秒内带一位小数，再长到秒，过一分钟换成分秒", () => {
-    expect(formatElapsed(4_230, t)).toBe("用时 4.2 秒");
-    expect(formatElapsed(23_400, t)).toBe("用时 23 秒");
-    expect(formatElapsed(65_000, t)).toBe("用时 1 分 05 秒");
+    expect(formatElapsed(4_230, t)).toBe("4.2 秒");
+    expect(formatElapsed(23_400, t)).toBe("23 秒");
+    expect(formatElapsed(65_000, t)).toBe("1 分 05 秒");
   });
 });
 
