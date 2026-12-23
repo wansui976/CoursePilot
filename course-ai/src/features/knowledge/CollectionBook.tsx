@@ -101,7 +101,7 @@ export function CollectionBook({
         </section>
       ))}
 
-      <MistakeDeck courseId={courseId} onReview={onReviewMistakes} className="ca-book-mistakes" />
+      <MistakeDeck courseId={courseId} onReview={onReviewMistakes} className="ca-mistakes--section ca-book-mistakes" />
     </div>
   );
 }

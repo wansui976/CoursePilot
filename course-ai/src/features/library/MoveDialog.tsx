@@ -89,7 +89,7 @@ export function MoveDialog({
       title={t("folders.moveTitle", { count })}
       size="lg"
     >
-      <div className="flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-3">
         <label className="flex items-center gap-2 text-sm text-[var(--text-2)]">
           <span className="flex-none">{t("folders.moveCourse")}</span>
           <Select

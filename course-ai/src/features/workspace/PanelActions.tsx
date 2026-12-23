@@ -37,7 +37,7 @@ export function PanelActions({
     <div
       className={
         inline
-          ? "ml-auto flex flex-none items-center gap-1"
+          ? "ca-panel-actions-inline ml-auto flex flex-none items-center gap-1"
           : "ca-workbench-panel-actions absolute bottom-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)]/90 p-0.5 shadow-[var(--shadow-raise)] backdrop-blur"
       }
     >

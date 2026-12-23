@@ -1454,7 +1454,7 @@ export function TranscriptPanel({
           // 选区上方浮出；fixed + 视口坐标，不受滚动容器裁剪。量过宽高后左右夹在屏内、让开安全区，
           // 上方放不下（选区贴着顶）就翻到选区下面；屏太窄时按钮换行。
           ref={askBarRef}
-          className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-wrap justify-center gap-1"
+          className="fixed z-50 flex w-max max-w-[calc(100vw-16px)] flex-wrap gap-0.5 rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-pop)]"
           style={{ left: askAnchor.left, top: askAnchor.top - 6 }}
           // 别让按钮抢焦点而清掉选区（文本/时间戳已存进 askAnchor，读取本就安全）。
           onMouseDown={(e) => e.preventDefault()}
@@ -1470,7 +1470,6 @@ export function TranscriptPanel({
             autoFocus
             variant="primary"
             size="sm"
-            className="shadow-[var(--shadow-pop)]"
             onClick={() => {
               useInlineAsk.getState().askAbout(askAnchor.text, askAnchor.startMs);
               closeAskAnchor();
@@ -1481,7 +1480,7 @@ export function TranscriptPanel({
           <Button
             type="button"
             size="sm"
-            className="shadow-[var(--shadow-pop)]"
+            variant="ghost"
             onClick={() => {
               useInlineAsk.getState().askAbout(askAnchor.text, askAnchor.startMs, "socratic");
               closeAskAnchor();
@@ -1492,7 +1491,7 @@ export function TranscriptPanel({
           <Button
             type="button"
             size="sm"
-            className="shadow-[var(--shadow-pop)]"
+            variant="ghost"
             onClick={() => {
               quoteToNotes.mutate({ text: askAnchor.text, startMs: askAnchor.startMs });
               closeAskAnchor();
@@ -1504,7 +1503,7 @@ export function TranscriptPanel({
             <Button
               type="button"
               size="sm"
-              className="shadow-[var(--shadow-pop)]"
+              variant="ghost"
               onClick={() => {
                 clipToObsidian.mutate({ text: askAnchor.text, startMs: askAnchor.startMs });
                 closeAskAnchor();
@@ -1517,7 +1516,7 @@ export function TranscriptPanel({
             <Button
               type="button"
               size="sm"
-              className="shadow-[var(--shadow-pop)]"
+              variant="ghost"
               title={t("transcript.loopSelectionHint")}
               onClick={() => {
                 const range = askAnchor.loop!;
@@ -1537,7 +1536,7 @@ export function TranscriptPanel({
             <Button
               type="button"
               size="sm"
-              className="shadow-[var(--shadow-pop)]"
+              variant="ghost"
               onClick={() => {
                 const { front, back } = buildCloze(askAnchor.segmentText!, askAnchor.text);
                 addCloze.mutate({ front, back, startMs: askAnchor.startMs });

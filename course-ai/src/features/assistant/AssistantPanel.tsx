@@ -1356,7 +1356,7 @@ export function AssistantPanel({
   const launcherBottom = bottomNavigationVisible
     ? "var(--fab-bottom)"
     : launcherInWorkbench
-      ? "calc(var(--safe-bottom) + 88px)"
+      ? "calc(var(--safe-bottom) + var(--fab-workbench-gap, 88px))"
       : "calc(var(--safe-bottom) + 24px)";
   // 桌面端只有浮动一种形态：覆盖在内容上、可拖动，不挤占播放器与学习面板的空间。
   const panelShown = open;

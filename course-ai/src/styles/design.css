@@ -2177,7 +2177,7 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
-/* 学习面板里的错题本：标题和面板上其它小节一样，衬线标题后一道发丝线拉到边。 */
+/* 学习面板、收集册里的错题本：标题和同一页其它小节一样，衬线标题后一道发丝线拉到边。 */
 .ca-mistakes--section .ca-mistakes-head {
   max-width: none;
   justify-content: flex-start;
@@ -2201,6 +2201,12 @@ button.ca-time:hover {
 
 .ca-mistakes--section .ca-mistakes-count {
   order: 2;
+}
+
+/* 「导出到 Obsidian」排在线和张数后面，不夹在标题和线中间。 */
+.ca-mistakes--section .ca-mistakes-head > button {
+  order: 3;
+  margin-left: 0;
 }
 
 /* 考试倒数的一行：倒数天数、考试和今天看什么、操作。窄屏上操作换到下一行，
@@ -3499,14 +3505,15 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 /* 横屏手机：底栏的 Tab 收在中间，浮球落进底栏右端（--fab-bottom，见 bottom-tab.css）。
-   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。 */
+   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。
+   视频页没有底栏，浮球压在学习面板上，照旧往下读就收起。 */
 @media (orientation: landscape) and (max-height: 500px) {
-  button[data-tour="assistant"] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher) {
     z-index: calc(var(--z-bottom-tab) + 1);
     box-shadow: none;
   }
 
-  button[data-tour="assistant"][data-tucked] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher)[data-tucked] {
     transform: none;
     opacity: 1;
     pointer-events: auto;
@@ -4249,6 +4256,66 @@ button[data-tour="assistant"][data-tucked] {
   .ca-cardbox-slot[data-landed] .ca-cardbox-pack {
     transition: none;
     animation: none;
+  }
+}
+
+/* 矮屏（横屏手机）：高度让给题目和评分。盒子只留一行索引签（评完分的卡照旧飞进那一格），
+   卡片去掉上下的空白，题目和「显示答案」一屏放得下。 */
+@media (max-height: 500px) {
+  .ca-review-stage {
+    padding-block: 4px 12px;
+  }
+
+  .ca-review-card {
+    min-height: 0;
+    padding: 14px 32px 16px;
+  }
+
+  .ca-review-origin {
+    padding-bottom: 8px;
+  }
+
+  .ca-review-card .ca-review-question,
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-block: 14px;
+  }
+
+  .ca-review-card[data-revealed] .ca-review-question {
+    padding-bottom: 0;
+  }
+
+  /* 翻面后答案可能比一屏长：评分那一行钉在底边，不用滚到底才能评。 */
+  .ca-grade-row {
+    position: sticky;
+    bottom: -12px;
+    z-index: 1;
+    margin-inline: -8px;
+    padding: 8px 8px 10px;
+    border-top: 1px solid var(--border-faint);
+    background: var(--surface-panel);
+  }
+
+  .ca-cardbox-dock {
+    padding-block: 0 6px;
+  }
+
+  .ca-cardbox {
+    padding: 3px;
+  }
+
+  .ca-cardbox-slot {
+    padding-bottom: 0;
+  }
+
+  .ca-cardbox-tab {
+    margin-top: 0;
+    border-radius: 4px;
+  }
+
+  .ca-cardbox-well {
+    height: 0;
+    overflow: hidden;
+    box-shadow: none;
   }
 }
 

@@ -669,7 +669,7 @@ export function ReviewSession({
                     </button>
                     {showCurve && <MemoryCurve cardId={card.id} />}
                   </div>
-                  <div className="mt-5 grid grid-cols-4 gap-2">
+                  <div className="ca-grade-row mt-5 grid grid-cols-4 gap-2">
                     {GRADES.map((g) => {
                       // 该档按下去会推到多久之后。后端与真正落库的排期同源，这里只负责显示；
                       // 缺失（老后端）时整行不出现，不猜一个数字糊上去。
