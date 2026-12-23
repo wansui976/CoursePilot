@@ -132,8 +132,8 @@ export function ChapterFeynmanPrompt({
       aria-live="polite"
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      // 横屏全屏的 iPhone 左边是刘海：左边距至少让开安全区。
-      className="absolute bottom-24 left-[max(1rem,var(--safe-left))] z-30 flex w-[min(22rem,calc(100%-2rem))] flex-col gap-1.5 rounded-xl border border-white/15 bg-[var(--surface-stage-overlay)] px-3 py-2 text-xs text-white shadow-[var(--shadow-raise)] backdrop-blur"
+      // 横屏全屏的 iPhone 左边是刘海：左边距至少让开安全区（不全屏时外壳已经让过）。
+      className="absolute bottom-24 left-[max(1rem,var(--stage-safe-left,0px))] z-30 flex w-[min(22rem,calc(100%-2rem))] flex-col gap-1.5 rounded-xl border border-white/15 bg-[var(--surface-stage-overlay)] px-3 py-2 text-xs text-white shadow-[var(--shadow-raise)] backdrop-blur"
     >
       <div className="flex items-center gap-2">
         <GraduationCap className="h-4 w-4 flex-none text-white/80" aria-hidden="true" />

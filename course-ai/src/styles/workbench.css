@@ -104,7 +104,7 @@
   display: flex;
 }
 
-/* 手机工作台：去掉标题行后，返回键浮在视频左上角（避让横屏刘海安全区）。 */
+/* 手机工作台：去掉标题行后，返回键浮在视频左上角（横屏刘海由外壳 .ca-app 让开）。 */
 /* 手机上叠在画面左上角的返回：只是一个白色箭头（带一点投影，亮画面上也看得清），
    不再垫一块黑色圆底（YouTube 手机版同款）。点按区仍是 44px。 */
 .ca-back-fab {
@@ -113,7 +113,7 @@
      返回键若压在它下面，看着在、点下去全被手势层吃掉（iPad 竖屏实测点不动）。
      15 刚好在它之上，仍让提示条（z-20）与解码失败卡（z-30）压在上面。 */
   z-index: 15;
-  left: max(4px, var(--safe-left));
+  left: 4px;
   top: 4px;
   display: grid;
   place-items: center;
@@ -160,15 +160,38 @@
   );
 }
 
+/* 舞台自己还要让开多少安全区。左右的刘海外壳（.ca-app）已经让过，画面平时下面还有学习面板、
+   也不挨着屏幕底边，再让一次的话竖屏上控制栏会被顶到画面中间、横屏上两头各白空一截。
+   只有铺满全屏时才要自己让；手机横屏左右并排时画面一直到屏幕底边，只让底下的手势条。
+   画面下面有字幕条时底边由它隔着，不用让。 */
+[data-video-player] {
+  --stage-safe-right: 0px;
+  --stage-safe-bottom: 0px;
+  --stage-safe-left: 0px;
+  --strip-safe-bottom: 0px;
+}
+
+[data-video-player][data-video-fullscreen] {
+  --stage-safe-right: var(--safe-right);
+  --stage-safe-left: var(--safe-left);
+  /* 字幕条贴着屏幕最底：两行字的第二行会和手势条叠在一起，让出它占的那一截（不用整个安全区）。 */
+  --strip-safe-bottom: min(var(--safe-bottom), 14px);
+}
+
+[data-video-player][data-video-fullscreen]:not([data-strip]),
+.ca-app[data-shell="stacked"] .ca-wb[data-layout="wide"] [data-video-player]:not([data-strip]) {
+  --stage-safe-bottom: var(--safe-bottom);
+}
+
 .ca-player-controls-shell {
-  padding-right: max(6px, var(--safe-right));
-  padding-bottom: max(4px, var(--safe-bottom));
-  padding-left: max(6px, var(--safe-left));
+  padding-right: max(6px, var(--stage-safe-right, 0px));
+  padding-bottom: max(4px, var(--stage-safe-bottom, 0px));
+  padding-left: max(6px, var(--stage-safe-left, 0px));
 }
 
 .ca-progress-shell {
-  padding-right: max(12px, var(--safe-right));
-  padding-left: max(12px, var(--safe-left));
+  padding-right: max(12px, var(--stage-safe-right, 0px));
+  padding-left: max(12px, var(--stage-safe-left, 0px));
 }
 
 /* 浮在画面上的弹出菜单（倍速、播放设置）：深色毛玻璃，不随应用主题变白。 */
@@ -252,6 +275,7 @@
 /* 画面下方的字幕条：底色跟着「字幕背景」走——半透明是比舞台略亮一档，实底和无底都是舞台色
    （条在画面外，和黑边连成一片）。只用舞台 token，不写裸色值。 */
 .ca-caption-strip {
+  padding-bottom: var(--strip-safe-bottom, 0px);
   color: var(--on-stage);
   background: color-mix(in srgb, var(--on-stage) 6%, var(--surface-stage));
 }

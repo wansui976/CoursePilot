@@ -19,7 +19,8 @@ export function CaptionStrip({ text, translation, bilingual, height }: {
     const fit = () => {
       const size = fitCaptionFontSize({
         boxWidthPx: el.clientWidth,
-        boxHeightPx: el.clientHeight,
+        // 全屏时底下给手势条留的那一截不算字的地方。
+        boxHeightPx: el.clientHeight - (parseFloat(getComputedStyle(el).paddingBottom) || 0),
         primary: text,
         translation: bilingual ? translation || " " : undefined,
       });
@@ -38,7 +39,7 @@ export function CaptionStrip({ text, translation, bilingual, height }: {
       data-caption-strip=""
       data-bg={background}
       className="ca-caption-strip flex w-full flex-none flex-col overflow-y-auto break-words px-3 text-center font-medium leading-snug"
-      style={{ height }}
+      style={{ height: `calc(${height} + var(--strip-safe-bottom, 0px))` }}
     >
       <div className="my-auto">
         <div><CaptionText text={text} /></div>

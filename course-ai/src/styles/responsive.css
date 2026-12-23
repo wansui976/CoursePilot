@@ -422,9 +422,11 @@
   }
 }
 
-/* 安卓手机多一颗「纯听课」：横向收到 40px，长时间（1:02:15）也写得全。 */
-.ca-player-controls[data-tight] button {
-  min-width: 40px;
+/* 一排放不下时横向收到 40px（画中画、「纯听课」各多一颗），时间才写得全。用鼠标的本来就更窄，不动。 */
+@media (pointer: coarse), (any-pointer: coarse), (max-width: 767px) {
+  .ca-player-controls[data-tight] button {
+    min-width: 40px;
+  }
 }
 .ca-player-controls[data-controls-layout="compact"] .ca-player-controls-time {
   min-width: 0;

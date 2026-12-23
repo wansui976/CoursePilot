@@ -854,6 +854,7 @@ export function VideoPlayer({
     <div
       data-video-player=""
       data-video-fullscreen={fullscreen ? "" : undefined}
+      data-strip={captionHeight && !writing ? "" : undefined}
       // iPadOS / WKWebView：长按视频会弹系统「复制 / 存储到照片」菜单并给画面套蓝框。
       // CSS 已把播放器表面设为不可选，这里再拦掉 contextmenu 兜一层；只作用于播放器，
       // 文稿、输入框等正文区不受影响。
@@ -1209,7 +1210,7 @@ export function VideoPlayer({
       </div>
       <div
         ref={controlsRef}
-        style={{ bottom: captionHeight }}
+        style={{ bottom: captionHeight && `calc(${captionHeight} + var(--strip-safe-bottom, 0px))` }}
         // 写字时整块拿掉：收起来的控制栏也占着画面下沿，那里就写不上字。
         // 菜单打开时抬高一层，免得被画面上的「板书」按钮压住。
         className={writing ? "hidden" : "absolute inset-x-0 bottom-0 z-10 has-[[data-player-menu]]:z-30"}

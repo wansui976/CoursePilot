@@ -261,6 +261,27 @@ describe("Controls narrow-screen menu", () => {
     expect(time).not.toHaveTextContent("/");
   });
 
+  it("一排放不下先把按钮收窄，再不够才收起总时长：多一颗画中画、时间过一小时都算进去", () => {
+    const tight = (container: HTMLElement) => container.querySelector("[data-tight]") !== null;
+    const time = (container: HTMLElement) =>
+      container.querySelector(".ca-player-controls-time")!.textContent;
+    // iPhone 竖屏：没有画中画时按钮不用收。
+    controlsWidth = 378;
+    const plain = renderControls();
+    expect(tight(plain.container)).toBe(false);
+    expect(time(plain.container)).toBe("00:12 / 01:00");
+    plain.unmount();
+    // 多一颗画中画：按钮收窄，总时长还在。
+    const pip = renderControls({ pipAvailable: true, onPipToggle: vi.fn() });
+    expect(tight(pip.container)).toBe(true);
+    expect(time(pip.container)).toBe("00:12 / 01:00");
+    pip.unmount();
+    // 再过一小时：只写当前时间。
+    usePlayer.setState({ currentMs: 3_735_000, durationMs: 5_183_000 });
+    const long = renderControls({ pipAvailable: true, onPipToggle: vi.fn() });
+    expect(time(long.container)).toBe("01:02:15");
+  });
+
   it("restores the full row when the same controls container becomes wide", () => {
     const { container } = renderControls({ danmakuAvailable: true });
     resizeControls(1_000);

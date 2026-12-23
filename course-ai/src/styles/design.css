@@ -3986,7 +3986,7 @@ button[data-tour="assistant"][data-tucked] {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 5px max(12px, var(--safe-right)) 5px max(12px, var(--safe-left));
+  padding: 5px max(12px, var(--stage-safe-right, 0px)) 5px max(12px, var(--stage-safe-left, 0px));
 }
 
 .ca-stage-ink-row .ca-ink-tools {
