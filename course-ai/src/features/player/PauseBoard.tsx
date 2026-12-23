@@ -37,7 +37,8 @@ function boardSpeech(board: BoardNote): string[] {
  */
 export function PauseBoard({ videoId, playing }: { videoId: string; playing: boolean }) {
   const { t } = useTranslation();
-  const currentMs = usePlayer((s) => s.currentMs);
+  // 只订阅「有没有播放位置」：订阅进度本身的话，播放时这里每秒要跟着重渲染好几次。
+  const hasPosition = usePlayer((s) => s.currentMs > 0);
   const [settled, setSettled] = useState(false);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"board" | "discussion">("board");
@@ -85,7 +86,7 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
   const lang = speechLang(spoken.join(""));
   const voices = useVoices(lang);
 
-  if (playing || !settled || currentMs <= 0) return null;
+  if (playing || !settled || !hasPosition) return null;
 
   if (!open) {
     return (
@@ -93,7 +94,7 @@ export function PauseBoard({ videoId, playing }: { videoId: string; playing: boo
         type="button"
         className="ca-pause-board-btn"
         onClick={() => {
-          setAtMs(currentMs);
+          setAtMs(usePlayer.getState().currentMs);
           setView("board");
           setOpen(true);
         }}
