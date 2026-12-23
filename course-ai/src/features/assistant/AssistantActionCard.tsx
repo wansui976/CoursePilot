@@ -896,7 +896,7 @@ function ProposalGroup({
       resultMessages.push(
         t("assistantActions.completeResult", {
           title,
-          details: succeeded.map((index) => labelOf(actions[index])).join("、"),
+          details: succeeded.map((index) => labelOf(actions[index])).join(t("common.listSep")),
         }),
       );
     }
@@ -907,20 +907,20 @@ function ProposalGroup({
       resultMessages.push(
         t("assistantActions.canceledResult", {
           title,
-          details: unfinishedAfter.map(({ action }) => labelOf(action)).join("、"),
+          details: unfinishedAfter.map(({ action }) => labelOf(action)).join(t("common.listSep")),
         }),
       );
     } else if (failures.length > 0) {
       // 批量里失败几项时必须说清是哪几项。只报一条错，用户无从知道该重做什么。
       const failureMessage = t("assistantActions.executionError", {
-        error: failures.map(({ message }) => message).join("；"),
+        error: failures.map(({ message }) => message).join(t("common.clauseSep")),
       });
       resultMessages.push(failureMessage);
       setError(
         t("assistantActions.partialResult", {
           succeeded: succeeded.length,
           failed: failures.length,
-          details: failures.map(({ message }) => message).join("；"),
+          details: failures.map(({ message }) => message).join(t("common.clauseSep")),
         }),
       );
     }
@@ -960,7 +960,7 @@ function ProposalGroup({
       resultMessages: [
         t("assistantActions.canceledResult", {
           title,
-          details: remaining.map(({ action }) => labelOf(action)).join("、"),
+          details: remaining.map(({ action }) => labelOf(action)).join(t("common.listSep")),
         }),
       ],
     });

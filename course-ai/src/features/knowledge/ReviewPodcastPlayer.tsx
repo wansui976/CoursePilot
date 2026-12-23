@@ -109,77 +109,79 @@ export function ReviewPodcastPlayer({
       aria-label={t("reviewBook.podcast.title", { n: number })}
       className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
-        {/* 标题至少 10rem：窄了让后面的语速、播放换到下一行，不把标题挤成一字一行。 */}
-        <div className="min-w-[10rem] flex-1">
-          <p className="text-sm font-medium text-[var(--text-strong)]">
-            {t("reviewBook.podcast.title", { n: number })}
-          </p>
-          {podcast.data && (
-            <p className="mt-0.5 text-xs tabular-nums text-[var(--text-faint)]">
-              {t("reviewBook.podcast.meta", {
-                count: lines.length,
-                minutes: estimateMinutes(lines, speed),
-                time: formatRelativeTime(podcast.data.generated_at, Date.now(), i18n.language),
-              })}
+      {/* 窄了标题和关闭占第一行，语速、播放、重写在第二行；放得下时都在一行、关闭在最右（.ca-podcast-bar）。 */}
+      <div className="@container border-b border-[var(--border-subtle)] px-3 py-2.5">
+        <div className="ca-podcast-bar">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-[var(--text-strong)]">
+              {t("reviewBook.podcast.title", { n: number })}
             </p>
-          )}
-        </div>
-        {canSpeak && (
-          <>
-            <div role="group" aria-label={t("reviewBook.podcast.speed")} className="flex items-center gap-0.5">
-              {SPEEDS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={speed === value}
-                  onClick={() => changeSpeed(value)}
-                  className={`ca-touch-44 rounded-md px-1.5 py-0.5 text-xs tabular-nums transition ${
-                    speed === value
-                      ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
-                      : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
-                  }`}
-                >
-                  {value}×
-                </button>
-              ))}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant={speech.speaking ? "outline" : "primary"}
-              onClick={() => (speech.speaking ? stop() : playFrom(0))}
-              className="ca-touch-44 gap-1.5"
-            >
-              {speech.speaking ? <Square className="h-3 w-3" /> : <Play className="h-3.5 w-3.5" />}
-              {speech.speaking ? t("reviewBook.podcast.stop") : t("reviewBook.podcast.play")}
-            </Button>
-          </>
-        )}
-        {podcast.data && (
+            {podcast.data && (
+              <p className="mt-0.5 text-xs tabular-nums text-[var(--text-faint)]">
+                {t("reviewBook.podcast.meta", {
+                  count: lines.length,
+                  minutes: estimateMinutes(lines, speed),
+                  time: formatRelativeTime(podcast.data.generated_at, Date.now(), i18n.language),
+                })}
+              </p>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => rewrite.mutate()}
-            disabled={rewrite.isPending}
-            aria-label={t("reviewBook.podcast.rewrite")}
-            title={t("reviewBook.podcast.rewrite")}
-            className="ca-icon-btn ca-touch-44 flex-none"
+            onClick={() => {
+              stop();
+              onClose();
+            }}
+            aria-label={t("reviewBook.podcast.close")}
+            title={t("reviewBook.podcast.close")}
+            className="ca-podcast-close ca-icon-btn ca-touch-44 flex-none"
           >
-            <RefreshCw className={`h-4 w-4 ${rewrite.isPending ? "animate-spin" : ""}`} />
+            <X className="h-4 w-4" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            stop();
-            onClose();
-          }}
-          aria-label={t("reviewBook.podcast.close")}
-          title={t("reviewBook.podcast.close")}
-          className="ca-icon-btn ca-touch-44 flex-none"
-        >
-          <X className="h-4 w-4" />
-        </button>
+          {canSpeak && (
+            <>
+              <div role="group" aria-label={t("reviewBook.podcast.speed")} className="flex items-center gap-0.5">
+                {SPEEDS.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={speed === value}
+                    onClick={() => changeSpeed(value)}
+                    className={`ca-touch-44 rounded-md px-1.5 py-0.5 text-xs tabular-nums transition ${
+                      speed === value
+                        ? "bg-[var(--surface-card-active)] text-[var(--text-strong)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
+                    }`}
+                  >
+                    {value}×
+                  </button>
+                ))}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={speech.speaking ? "outline" : "primary"}
+                onClick={() => (speech.speaking ? stop() : playFrom(0))}
+                className="ca-touch-44 gap-1.5"
+              >
+                {speech.speaking ? <Square className="h-3 w-3" /> : <Play className="h-3.5 w-3.5" />}
+                {speech.speaking ? t("reviewBook.podcast.stop") : t("reviewBook.podcast.play")}
+              </Button>
+            </>
+          )}
+          {podcast.data && (
+            <button
+              type="button"
+              onClick={() => rewrite.mutate()}
+              disabled={rewrite.isPending}
+              aria-label={t("reviewBook.podcast.rewrite")}
+              title={t("reviewBook.podcast.rewrite")}
+              className="ca-icon-btn ca-touch-44 flex-none"
+            >
+              <RefreshCw className={`h-4 w-4 ${rewrite.isPending ? "animate-spin" : ""}`} />
+            </button>
+          )}
+        </div>
       </div>
 
       {podcast.isPending || rewrite.isPending ? (

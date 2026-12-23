@@ -6,7 +6,10 @@ import type { CourseConcept, CourseKnowledgeGroup } from "@/lib/ipc";
 
 export function sourceStats(concept: CourseConcept, t: TFunction) {
   const videos = new Set(concept.occurrences.map((occurrence) => occurrence.video_id)).size;
-  return t("concepts.videoSources", { count: videos, occurrences: concept.occurrences.length });
+  return [
+    t("concepts.videoSpread", { count: videos }),
+    t("concepts.occurrenceCount", { count: concept.occurrences.length }),
+  ].join(" · ");
 }
 
 export function containsQuery(value: string | null | undefined, query: string) {

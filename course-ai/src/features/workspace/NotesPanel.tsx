@@ -169,6 +169,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       activeVideoIdRef.current,
       (index) => t("notes.links.lecture", { index }),
       t("notes.links.concept"),
+      t("common.listSep"),
     ),
   );
   // `/` 命令菜单：截图、时间戳要用到下面定义的函数，到打字时才建（那时都已就绪）。

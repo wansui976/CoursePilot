@@ -108,7 +108,7 @@ export function MockExam({
   const contentRef = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardInset();
   const courseIds = courses.map((course) => course.id);
-  const courseName = courses.map((course) => course.name).join("、");
+  const courseName = courses.map((course) => course.name).join(t("common.listSep"));
 
   const history = useQuery({
     queryKey: qk.srs.mockExamHistory(courseIds),
@@ -497,7 +497,7 @@ function ExamSheet({
 
   return (
     <>
-      <header className="ca-full-head">
+      <header className="ca-full-head ca-exam-head">
         <button
           type="button"
           onClick={onAskLeave}
@@ -789,7 +789,7 @@ function ExamResult({
         {lost.length > 0 && (
           <p className="text-sm text-[var(--text-normal)]">
             {t("mockExam.lostMost", {
-              names: lost.map(([name, count]) => t("mockExam.lostItem", { name, count })).join("、"),
+              names: lost.map(([name, count]) => t("mockExam.lostItem", { name, count })).join(t("common.listSep")),
             })}
           </p>
         )}

@@ -16,7 +16,7 @@ export function OnlineShelf({ courseId }: { courseId: string }) {
     queryFn: () => ipc.onlineStudy.list(courseId),
   });
   return <>
-    <Button ref={ref} variant="outline" onClick={() => setOpen(true)}>
+    <Button ref={ref} variant="ghost" size="sm" className="ca-touch-44" onClick={() => setOpen(true)}>
       {data?.length ? t("bilibiliOnline.shelfCount", { count: data.length }) : t("bilibiliOnline.shelf")}
     </Button>
     {open && <Suspense fallback={null}><Dialog courseId={courseId} returnFocusRef={ref} onClose={() => setOpen(false)} /></Suspense>}

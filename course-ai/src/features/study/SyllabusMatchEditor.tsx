@@ -76,7 +76,7 @@ export function SyllabusMatchEditor({
   const hintOf = (concept: Candidate) =>
     [
       courses.length > 1 ? courses.find((course) => course.id === concept.courseId)?.name : null,
-      concept.aliases?.slice(0, 3).join("、"),
+      concept.aliases?.slice(0, 3).join(t("common.listSep")),
     ]
       .filter(Boolean)
       .join(" · ");

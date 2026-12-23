@@ -191,7 +191,7 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
                   : undefined
               }
             >
-              {t("recycleBin.daysLeft", { days: left })}
+              {t("recycleBin.daysLeft", { count: left })}
             </span>
           </div>
         </div>

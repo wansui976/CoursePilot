@@ -132,6 +132,9 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 手机上浮球的「往下读就收起」只认用户自己在那个容器里滚的（触摸 / 滚轮 / 按键之后 1.5 秒内）：文稿、重点章节「跟随播放」的自动滚动不收起它。
 - 设置里左右排的行（`Row layout="inline"`）窄屏放不下时控件换到下一行，不把标签挤成一字一行。
 
+- 页头操作多于两样时，窄屏（面板窄于 600）只留最常用的那个（带字），其余收进「⋯」（`ui/MoreMenu`，课件面板也用它）：四颗光图标排开会把标题挤成两行，也认不出是什么（课程知识页）。
+- 课程工具条（`.ca-course-topbar`）窄于 760px 时（手机、折叠屏、带侧栏的窄窗口）排两行：第一行搜索框 +「导入」，第二行左边视图切换、右边「知识点」「找讲解」。放得下就带字；那一行还有排序或「B 站在线」（Android）、或屏幕窄于 370 时只留图标。
+- 英文界面：带 `{{count}}` 的英文文案要同时写 `_one`（`i18n/locales.test.ts` 会查）；拼一串名字用 `common.listSep`（分句 `clauseSep`、整句 `sentenceSep`），不写死「、」「；」；英文比中文长一倍，标题旁的操作用一个词（Export、Feynman），手机上课程工具条的「知识点」「找讲解」只留图标。
 - 页头（ViewHeader）右边的操作一律是无边框的轻按钮（`variant="ghost"`）：学习面板「周报图」、队列「全部取消 / 全部重试」、回收站「清空」、课程知识「问答 / 重新分析」。开着的开关（问答打开）才用主题色。
 - 提示框（Callout / 报错）正文至少占 14 个字宽，放不下时操作自动换到下一行靠右，不把正文挤成半宽。
 - 列表行尾有时有、有时没有的操作（知识点的「复习 N」）：同一组里只要有一行有，其余行留同宽空位，展开箭头保持同一列。
@@ -191,11 +194,12 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 手机上的助手浮球往下读时收起、往回滚或回到顶时露出（`lib/useTuckOnScroll`），正在回答或有未读时一直露着；横屏手机上浮球落进底栏右端（`--fab-bottom`），不压内容。视频页没有底栏，横屏时浮球贴着右下角（`--fab-workbench-gap`）、照旧往下读就收起。
 - 手机 / 平板竖屏首页（`CourseSidebar`）上面是「继续学习」，课程行首是小黑板封面（写课程名首字）+ 视频数；窄于 520 时继续卡去掉右侧胶囊，只留封面上的播放钮。矮屏整屏一起滚。
 - 收集册手机上固定两张一排；摘要区有高度帽，底部 18px 淡出表示还能滚。
-- 笔记格式条和右侧操作在笔记面板窄于 520（容器查询 `notes`）时拆成两行：上行格式条，下行保存状态 + 操作；操作里的导出菜单向下弹。
+- 笔记格式条和右侧操作在笔记面板窄于 520（触屏上窄于 900；容器查询 `notes`）时拆成两行：上行格式条，下行保存状态 + 操作；操作里的导出菜单向下弹。
 - 触屏上的点按区至少 28px：看上去要小的按钮（设置里的 ⓘ、引导气泡的关闭、进度条上的点）用 `::after` 向外扩（`.ca-hit-expand`），不放大外观元素自己要定位（`relative` 或本来就 absolute），否则伪元素按外层定位、盖住整块（菜单弹层里点哪项都点到最后一个钮）；挨着排的一排小钮不用它，靠自身 28px。弹层自己算位置时左右让开安全区（`lib/safeInsets` 的 `clampLeft`）。
 - 不要在 `:root` 定义 `--tab-h`：笔记索引标签在用这个名字（底栏用 `--bottom-tab-h`）。
 - Android：横屏手机（触屏、矮于 500）和 iPhone 横屏一样走叠放外壳、按 medium 档排（视频与学习面板左右并排），不进桌面侧栏；UA 不带 Mobile 的 Android 算平板（`isTablet`）。`<html data-os="android">` 时标题和正文的中文衬线改用通用 `serif`（Android WebView 不按名字认系统字体）。
 - 手机 / 平板的播放器（iOS、Android 都按 `immersive`，`VideoWorkbench` 传 `isMobile()`）：单击画面切控制栏（不靠悬停），双击左 / 中 / 右是快退 10 秒 / 播放暂停 / 快进 10 秒；iOS 另有手势层（双击全屏、滑动调亮度音量、横滑拖进度、长按倍速）。Android 全屏走控制栏右下角的按钮，除了 CSS 铺满还调原生 `set_video_fullscreen`（`player/nativeFullscreen`）：宽不小于高的视频转成 `SENSOR_LANDSCAPE`、收起状态栏和导航栏，退出或全屏着离开视频页时方向放回 unspecified、系统栏放回来。字幕开关全局记住（`playerPrefs` 的 `loadCaptionsEnabled`，默认开）。（#59）
+- 「纯听课」（只有 Android）是控制栏里的一颗耳机图标，开着时下面一道白短线（和字幕按钮同一写法），不在画面上另放文字按钮（会压住「板书」）；窄于 408px 时控制栏按钮收到 40px 宽、只写当前时间。
 - 数据线导入（`CableImportDialog`，只有手机 / 平板）：iOS 是 App「文稿」（Finder / Apple 设备文件共享）；Android 是 App 媒体目录里的「导入」文件夹（`Android/media/<包名>/导入`，USB 文件传输能看到、不需要存储权限）。对话框开着每 3 秒重看一次文件夹；几秒内刚改过的标「正在拷贝」不能勾；加进课程失败时把已挪走的文件放回原文件夹（`return_cable_file`）。新增 mobile-files 命令要同时写进 `build.rs` 的命令表，否则 ACL 会拒掉。
 - 后台播放（设置 → 学习 → 播放，只有手机，默认关，`lib/backgroundPlayback`、`player/useBackgroundPlayback`）：切到别的 App、熄屏时视频接着放。视频页的播放器和小窗报「在不在放、标题」（同一时刻只认一个，在放的那个接过来；卸掉后晚 0.4 秒才报没在放，交接时服务不闪）。Android 上 wry 在 Activity 暂停时调 `webView.onPause()`、退到后台时窗口不可见，两处都会让 Chromium 停掉视频：开着、又在放时 `MainActivity` 在暂停后马上把 WebView 恢复，WebView 外包一层 `PlaybackFrame` 把「窗口不可见」换成「看得见」（`BackgroundPlayback.kt`），再起一个 mediaPlayback 前台服务（`BackgroundPlaybackService`：MediaSession + 媒体通知，标题、播放暂停，耳机按键也走它；放着时拿 CPU 唤醒锁）。前台服务只在前台开始放时起（Android 12 起不许从后台起）；在前台暂停就收掉，在后台暂停先留着（通知栏能接着放）、10 分钟没再放才收；通知上的按钮经插件事件 `backgroundPlayback` 回到报状态的那个播放器（要 `register_listener`）。iPhone / iPad 本来就声明了后台播放，开着时只是不在切走时主动暂停。
 - 改了界面就用 `pnpm shots --device ratios --audit` 拍一遍（SE、SE 横屏、折叠屏外屏 344、Pro Max、折叠屏展开、iPhone/iPad 横屏）。审计会报整页横向溢出、伸出屏幕的元素和触屏上小于 28px 的点按目标。

@@ -306,35 +306,55 @@
   container: notes / inline-size;
 }
 
+.ca-notes-bar {
+  flex-wrap: var(--bar-wrap, nowrap);
+  row-gap: 0;
+}
+
+.ca-notes-bar > .ca-notes-format {
+  flex: var(--bar-format, 1 1 0%);
+}
+
+.ca-notes-bar > .ca-notes-bar-rule {
+  display: var(--bar-rule, block);
+}
+
 @container notes (max-width: 520px) {
   .ca-notes-bar {
-    flex-wrap: wrap;
-    row-gap: 0;
+    --bar-wrap: wrap;
+    --bar-format: 1 0 100%;
+    --bar-rule: none;
+    --bar-push: auto;
+    --bar-indent: 6px;
   }
+}
 
-  .ca-notes-bar > .ca-notes-format {
-    flex: 1 0 100%;
+/* 触屏的钮宽一倍多：平板竖屏、折叠屏上挤成一行时，格式条只露得出两三个钮，也拆成两行。 */
+@media (pointer: coarse) {
+  @container notes (max-width: 900px) {
+    .ca-notes-bar {
+      --bar-wrap: wrap;
+      --bar-format: 1 0 100%;
+      --bar-rule: none;
+      --bar-push: auto;
+      --bar-indent: 6px;
+    }
   }
+}
 
-  .ca-notes-bar > .ca-notes-status {
-    margin-right: auto;
-    padding-left: 6px;
-  }
+/* 拆成两行时，保存状态（和紧跟着的字数）后面的空白把操作推到右边：
+   空白只能放在两者中最后那个后面，否则字数被推到最右，把操作挤到第三行。 */
+.ca-notes-bar > .ca-notes-status {
+  margin-right: var(--bar-push, 0);
+  padding-left: var(--bar-indent, 0);
+}
 
-  .ca-notes-bar > .ca-notes-bar-rule {
-    display: none;
-  }
+.ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
+  margin-right: 0;
+}
 
-  /* 字数紧跟在保存状态后面，把「往右推」的空白让给它之后：否则字数被推到最右，
-     把那排操作挤到第三行。 */
-  .ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
-    margin-right: 0;
-  }
-
-  .ca-notes-bar > .ca-notes-wordcount {
-    margin-right: auto;
-    padding-left: 8px;
-  }
+.ca-notes-bar > .ca-notes-wordcount {
+  margin-right: var(--bar-push, 0);
 }
 
 /* 触屏上每个钮 44px 宽，七个加上空隙比手机的笔记面板还宽，保存状态会被挤成单独一行。

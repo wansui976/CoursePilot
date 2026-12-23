@@ -28,6 +28,7 @@ import {
   type SyllabusStatus,
 } from "@/lib/syllabus";
 import { evidenceRows } from "@/lib/conceptEvidence";
+import { EvidenceRows } from "@/ui/EvidenceRows";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
@@ -80,7 +81,7 @@ export function SyllabusMap({
     // 正在对照（可能是上次打开时点的）：隔两秒看一眼好了没有。
     refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
   });
-  const courseNames = view.data?.courses.map((course) => course.name).join("、") ?? courseName;
+  const courseNames = view.data?.courses.map((course) => course.name).join(t("common.listSep")) ?? courseName;
   const title = exam ? t("syllabus.titleFor", { name: exam.name }) : t("syllabus.entry");
 
   return (
@@ -383,7 +384,7 @@ function SyllabusBody({
         {analyzed && !running && unanalyzed.length > 0 && (
           <Notice
             text={t("syllabus.someUnanalyzed", {
-              courses: unanalyzed.map((course) => `「${course.name}」`).join("、"),
+              courses: unanalyzed.map((course) => `「${course.name}」`).join(t("common.listSep")),
             })}
           >
             <Button
@@ -543,7 +544,7 @@ function SyllabusRow({
     courses
       .filter((course) => ids.includes(course.id))
       .map((course) => course.name)
-      .join("、");
+      .join(t("common.listSep"));
   // 整份都还没对照：没什么可展开。
   const inert = quiet && status === "unmapped";
   const hover =
@@ -598,21 +599,25 @@ function SyllabusRow({
           )}
           {!editor && entry.state === "concepts" && (
             <>
-              <ul className="space-y-1.5">
+              <ul className="space-y-3">
                 {entry.concepts.map((concept) => (
-                  <li key={concept.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <button
-                      type="button"
-                      className="ca-kn-chip"
-                      onClick={() => onOpenConcept(concept)}
-                    >
-                      {concept.name}
-                    </button>
-                    <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
-                      {[where(concept.course_id, ...concept.twins.map((twin) => twin.course_id)), facts(concept)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
+                  <li key={concept.id}>
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <button
+                        type="button"
+                        className="ca-kn-chip"
+                        onClick={() => onOpenConcept(concept)}
+                      >
+                        {concept.name}
+                      </button>
+                      <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
+                        {where(concept.course_id, ...concept.twins.map((twin) => twin.course_id))}
+                      </span>
+                    </div>
+                    <EvidenceRows
+                      rows={evidenceRows(bestRecord(concept, masteryById), t, i18n.language)}
+                      none={t("syllabus.noEvidence")}
+                    />
                   </li>
                 ))}
               </ul>

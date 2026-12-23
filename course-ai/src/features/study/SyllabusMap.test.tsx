@@ -227,7 +227,7 @@ describe("考纲对照", () => {
     expect(await screen.findByText("高等数学、线性代数、概率论")).toBeInTheDocument();
     // 高数里没练过，线代里记得牢：算掌握了。
     fireEvent.click(await screen.findByRole("button", { name: /理解极限的概念.*掌握了/ }));
-    expect(screen.getByRole("region", { name: "理解极限的概念" })).toHaveTextContent(/高等数学、线性代数 · .*90%/);
+    expect(screen.getByRole("region", { name: "理解极限的概念" })).toHaveTextContent(/高等数学、线性代数.*90%/);
     fireEvent.click(screen.getByRole("button", { name: /会求渐近线/ }));
     fireEvent.click(screen.getByRole("button", { name: "在 B 站找" }));
     // 说不准是哪门课的，就带上考试的名字。

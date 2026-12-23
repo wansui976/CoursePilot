@@ -125,21 +125,37 @@
 
   /* 搜索框份量最小：整条工具条放不下时先让它收缩，别把「导入」单独挤到第二行。
      只给一个较小的 flex-basis，放得下时仍会靠 grow 铺回 220px。 */
-  .ca-course-topbar .tb-actions > .relative:first-child {
+  .ca-course-topbar .tb-actions > .ca-course-search {
     flex: 1 1 170px;
     min-width: 140px;
   }
 
-  .ca-course-topbar .tb-actions > .relative:first-child .tb-search {
+  .ca-course-topbar .tb-actions > .ca-course-search .tb-search {
     width: 100%;
   }
 }
 
-/* 再窄一档（约 1000px 窗口、带侧栏）：一整条已经放不下，与其把「导入」单独甩到
-   第二行，不如让搜索框独占一行、操作按钮整齐地从左边排第二行（与手机同一种排法）。 */
+/* 再窄一档（手机、折叠屏、约 1000px 带侧栏的窗口）：一整条放不下，排成两行。
+   第一行搜索框 +「导入」（最常用的两样），第二行左边视图切换、右边其余几样。
+   搜索框的基准宽度只给「导入」留出位置，别的东西挤不进这一行。 */
 @container course-topbar (max-width: 760px) {
-  .ca-course-topbar .tb-actions > .relative:first-child {
-    flex: 1 1 100%;
+  .ca-course-topbar .tb-actions > .ca-course-search {
+    order: -2;
+    flex: 1 1 calc(100% - 7.5rem);
+    min-width: 0;
+  }
+
+  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
+    order: -1;
+    align-self: stretch;
+  }
+
+  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
+    height: 100%;
+  }
+
+  .ca-course-topbar .tb-actions .ca-seg {
+    margin-right: auto;
   }
 }
 

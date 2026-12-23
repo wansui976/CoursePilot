@@ -73,9 +73,9 @@ export function ExamPlans({
         const covered = plan.courseIds.flatMap((id) => courses.find((course) => course.id === id) ?? []);
         return covered.length === 0
           ? []
-          : [{ plan, courses: covered, courseName: covered.map((course) => course.name).join("、") }];
+          : [{ plan, courses: covered, courseName: covered.map((course) => course.name).join(t("common.listSep")) }];
       }),
-    [plans, courses],
+    [plans, courses, t],
   );
   // 每门有考试的课拉一次视频列表（按讲次排好），算出还没看完的那几讲。
   const courseIds = useMemo(
@@ -317,7 +317,7 @@ function todayLine(
     case "learn":
       return t("exams.todayLectures", {
         count: todays.length,
-        titles: todays.map((video) => displayTitle(video.title)).join("、"),
+        titles: todays.map((video) => displayTitle(video.title)).join(t("common.listSep")),
       });
     case "review":
       return t("exams.allWatched");

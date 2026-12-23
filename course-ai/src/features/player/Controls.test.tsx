@@ -628,4 +628,20 @@ describe("Controls loop & sleep section", () => {
     expect(screen.getByText("01:01 – 01:15")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "取消" })).toBeInTheDocument();
   });
+
+  it("纯听课只在给了回调时有一颗，开着时按下；手机宽度下按钮收窄、总时长让出来", () => {
+    const { unmount } = renderControls();
+    expect(screen.queryByRole("button", { name: "纯听课" })).toBeNull();
+    unmount();
+
+    controlsWidth = 380;
+    const onListenToggle = vi.fn();
+    const { container } = renderControls({ listen: true, onListenToggle });
+    const button = screen.getByRole("button", { name: "纯听课" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAttribute("title", "恢复画面");
+    expect(container.querySelector("[data-tight]")).not.toBeNull();
+    fireEvent.click(button);
+    expect(onListenToggle).toHaveBeenCalledOnce();
+  });
 });

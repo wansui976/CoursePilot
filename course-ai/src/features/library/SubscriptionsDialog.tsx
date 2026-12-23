@@ -66,11 +66,11 @@ export function SubscriptionsDialog({
     >
       {query.isError && <ErrorNote error={query.error} onRetry={() => void query.refetch()} />}
       {!query.isPending && !query.isError && subscriptions.length === 0 && (
-        <p className="rounded-md bg-[var(--surface-card)] px-3 py-3 text-sm text-[var(--text-muted)]">
+        <p className="mt-4 rounded-md bg-[var(--surface-card)] px-3 py-3 text-sm text-[var(--text-muted)]">
           {t("subscriptions.empty")}
         </p>
       )}
-      <ul className="space-y-2">
+      <ul className="mt-4 space-y-2">
         {subscriptions.map((sub) => {
           const checking = check.isPending && check.variables === sub.id;
           const checkedText = sub.last_checked_at
@@ -81,8 +81,9 @@ export function SubscriptionsDialog({
               key={sub.id}
               className="rounded-md border border-[var(--border-subtle)] px-3 py-2.5"
             >
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
+              {/* 手机上两个按钮换到下一行：和标题并排会把标题、网址都截掉一半。 */}
+              <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+                <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                   <div className="truncate text-sm font-medium text-[var(--text-strong)]">{sub.title || sub.url}</div>
                   <div className="truncate text-xs text-[var(--text-faint)]" title={sub.url}>
                     {sub.url}
@@ -109,6 +110,7 @@ export function SubscriptionsDialog({
                 <Button
                   size="sm"
                   variant="ghost"
+                  className="max-sm:-ml-2.5"
                   disabled={check.isPending}
                   onClick={() => check.mutate(sub.id)}
                   aria-label={t("subscriptions.checkNowLabel", { title: sub.title })}
