@@ -382,6 +382,11 @@ export const feynman = {
     turns: TeachTurn[],
     restate: boolean,
   ): Promise<TeachReply> => invoke("cmd_teach_turn", { topic, plan, turns, restate }),
+  /** 能让同学考几道（最多两道）。 */
+  examReady: (topic: FeynmanTopic): Promise<number> => invoke("cmd_teach_exam_ready", { topic }),
+  /** 让同学拿听来的去做题，回带着答卷的那次复述。 */
+  exam: (topic: FeynmanTopic, attemptId: string): Promise<FeynmanAttempt> =>
+    invoke("cmd_teach_exam", { topic, attemptId }),
   attempts: (topicKey: string): Promise<FeynmanAttempt[]> =>
     invoke("cmd_feynman_attempts", { topicKey }),
   mastered: (topicKeys: string[]): Promise<string[]> =>

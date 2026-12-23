@@ -103,12 +103,12 @@ fn suggested_time_ms(kind: &str) -> i64 {
     }
 }
 
-fn normalized_stem(stem: &str) -> String {
+pub(crate) fn normalized_stem(stem: &str) -> String {
     stem.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// 能进卷子的题：题型认得、有题干、答案形状对得上（选择题要有选项，填空答案是字符串）。
-fn objective_kind(question: &Value) -> Option<&'static str> {
+pub(crate) fn objective_kind(question: &Value) -> Option<&'static str> {
     let kind = question
         .get("type")
         .and_then(Value::as_str)
@@ -134,7 +134,7 @@ fn objective_kind(question: &Value) -> Option<&'static str> {
 }
 
 /// 可复现的小随机数（splitmix64）：测试里给定种子，卷子就是固定的那一套。
-struct Shuffle(u64);
+pub(crate) struct Shuffle(pub(crate) u64);
 
 impl Shuffle {
     fn next(&mut self) -> u64 {
@@ -145,7 +145,7 @@ impl Shuffle {
         z ^ (z >> 31)
     }
 
-    fn shuffle<T>(&mut self, items: &mut [T]) {
+    pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
         for i in (1..items.len()).rev() {
             let j = (self.next() % (i as u64 + 1)) as usize;
             items.swap(i, j);

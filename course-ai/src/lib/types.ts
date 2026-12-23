@@ -24,6 +24,7 @@ import type { FeynmanTopic } from "./ipc/bindings/FeynmanTopic";
 import type { TeachPlan } from "./ipc/bindings/TeachPlan";
 import type { TeachReply } from "./ipc/bindings/TeachReply";
 import type { TeachTurn } from "./ipc/bindings/TeachTurn";
+import type { ExamAnswer } from "./ipc/bindings/ExamAnswer";
 import type { Folder } from "./ipc/bindings/Folder";
 import type { GlobalSearchHit } from "./ipc/bindings/GlobalSearchHit";
 import type { HighlightSegment } from "./ipc/bindings/HighlightSegment";
@@ -94,6 +95,7 @@ export type {
   TeachPlan,
   TeachReply,
   TeachTurn,
+  ExamAnswer,
   Folder,
   GlobalSearchHit,
   HighlightSegment,

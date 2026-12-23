@@ -146,6 +146,7 @@ export const qk = {
   // —— 费曼复述 ——
   feynman: {
     attempts: (topicKey: string) => ["feynman-attempts", topicKey] as const,
+    examReady: (topicKey: string) => ["feynman-exam-ready", topicKey] as const,
     mastered: {
       all: () => ["feynman-mastered"] as const,
       course: (courseId: string, conceptKeys: readonly string[]) =>
