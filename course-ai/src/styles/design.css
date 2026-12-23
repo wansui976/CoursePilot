@@ -3485,14 +3485,15 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 /* 横屏手机：底栏的 Tab 收在中间，浮球落进底栏右端（--fab-bottom，见 bottom-tab.css）。
-   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。 */
+   叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。
+   视频页没有底栏，浮球压在学习面板上，照旧往下读就收起。 */
 @media (orientation: landscape) and (max-height: 500px) {
-  button[data-tour="assistant"] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher) {
     z-index: calc(var(--z-bottom-tab) + 1);
     box-shadow: none;
   }
 
-  button[data-tour="assistant"][data-tucked] {
+  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher)[data-tucked] {
     transform: none;
     opacity: 1;
     pointer-events: auto;
