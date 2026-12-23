@@ -19,6 +19,7 @@ import {
 } from "@/stores/captionPrefs";
 import {
   Captions,
+  Headphones,
   Check,
   Maximize,
   MessageSquareOff,
@@ -102,6 +103,18 @@ function SectionLabel({ children }: { children: ReactNode }) {
     >
       {children}
     </div>
+  );
+}
+
+/** 开着的开关（字幕、纯听课）图标下面一道白短线（YouTube 的 CC 就是这么标的）。 */
+function ActiveLine({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
+        on ? "w-4 opacity-100" : "w-0 opacity-0"
+      }`}
+    />
   );
 }
 
@@ -439,6 +452,8 @@ export function Controls({
   onMuteToggle,
   onFullscreenToggle,
   onPipToggle,
+  listen = false,
+  onListenToggle,
 }: {
   playing: boolean;
   /** 常态实际播放速度；智能倍速开启时可能高于用户选择的基础倍速。 */
@@ -496,6 +511,9 @@ export function Controls({
   onMuteToggle: () => void;
   onFullscreenToggle: () => void;
   onPipToggle?: () => void;
+  /** 纯听课：不显示画面只放声音（只有安卓给）。 */
+  listen?: boolean;
+  onListenToggle?: () => void;
 }) {
   const { t } = useTranslation();
   // 只让这个小组件订阅进度（每秒约 4 次重渲染），不波及整个播放器。
@@ -525,7 +543,8 @@ export function Controls({
   // 横屏手机分栏后控制栏只剩 ~310px：整段「11:04 / 26:23」放不下，末尾会截成「11:04 / …」。
   // 这种情况下只留当前时间（YouTube / B 站手机端同样处理），别把总时长切一半。
   const controlsPx = useContainerPixelWidth(controlsRootRef);
-  const showTotalTime = controlsPx >= 360;
+  // 多了「纯听课」这一颗时，手机宽度下按钮各收窄一点，「1:02:15」这种长时间才写得全。
+  const showTotalTime = controlsPx >= (onListenToggle ? 408 : 360);
   // 首次开启要扫一遍音轨，几秒内还跳不了；直说，别让人以为已经在跳了。
   const skipSilenceStatus = skipSilence
     ? skipSilenceLoading
@@ -866,6 +885,7 @@ export function Controls({
     <div
       ref={controlsRootRef}
       data-controls-layout={compactControls ? "compact" : "full"}
+      data-tight={(onListenToggle && !showTotalTime) || undefined}
       className="ca-player-controls flex items-center gap-0.5 text-sm text-white"
     >
       <button
@@ -1005,14 +1025,22 @@ export function Controls({
         className={iconButtonClass}
       >
         <Captions className={`h-5 w-5 ${captionsOn ? "" : "opacity-70"}`} />
-        {/* 开着时图标下面一道强调色短线（YouTube 的 CC 就是这么标的）。 */}
-        <span
-          aria-hidden="true"
-          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
-            captionsOn ? "w-4 opacity-100" : "w-0 opacity-0"
-          }`}
-        />
+        <ActiveLine on={captionsOn} />
       </button>
+
+      {onListenToggle && (
+        <button
+          type="button"
+          onClick={onListenToggle}
+          aria-label={t("videoPlayer.listenOnly")}
+          aria-pressed={listen}
+          title={listen ? t("videoPlayer.showVideo") : t("videoPlayer.listenOnly")}
+          className={iconButtonClass}
+        >
+          <Headphones className={`h-5 w-5 ${listen ? "" : "opacity-70"}`} />
+          <ActiveLine on={listen} />
+        </button>
+      )}
 
       {!compactControls && danmakuAvailable && (
         <button

@@ -423,6 +423,22 @@
   }
 }
 
+/* 很窄的手机（折叠屏外屏 344、320）上文稿工具条一行差十来像素，导出按钮贴到屏幕边：
+   图标钮横向收一点，高度照旧 44。 */
+@container (max-width: 356px) {
+  .ca-transcript-tools {
+    gap: 0;
+  }
+  .ca-transcript-tools > .ca-touch-44,
+  .ca-transcript-tools > * > .ca-touch-44:not(.inline-flex) {
+    min-width: 34px;
+  }
+}
+
+/* 安卓手机多一颗「纯听课」：横向收到 40px，长时间（1:02:15）也写得全。 */
+.ca-player-controls[data-tight] button {
+  min-width: 40px;
+}
 .ca-player-controls[data-controls-layout="compact"] .ca-player-controls-time {
   min-width: 0;
   overflow: hidden;

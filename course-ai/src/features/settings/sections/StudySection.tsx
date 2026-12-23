@@ -37,6 +37,7 @@ export function StudySection() {
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
   const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
+  const [copyOnline, setCopyOnline] = useState(() => localStorage.getItem("bili.copyOnline") === "1");
   const [engine, setEngine] = useState(() => isAndroid() ? readEngine() : "web");
   const backgroundPlaybackOn = useBackgroundPlaybackEnabled();
   const [style, setStyle] = useState<QuizStyle>("recall");
@@ -97,13 +98,28 @@ export function StudySection() {
           />
         </Row>
       </Group>
-      {isAndroid() && <OnlineAI />}
-      {isAndroid() && <BiliAccount />}
-      {isAndroid() && <label className="block p-3 text-sm">
-        <input type="checkbox" defaultChecked={localStorage.getItem("bili.copyOnline") === "1"}
-          onChange={e => localStorage.setItem("bili.copyOnline", e.target.checked ? "1" : "0")} />
-        {t("biliAccount.copyOnlineNotes")}
-      </label>}
+      {isAndroid() && (
+        <Group header={t("bilibiliOnline.title")}>
+          <BiliAccount />
+          <Row
+            label={t("biliAccount.copyOnlineNotes")}
+            hint={t("biliAccount.copyOnlineNotesHint")}
+            htmlFor="bili-copy-online"
+            layout="inline"
+          >
+            <Switch
+              id="bili-copy-online"
+              aria-label={t("biliAccount.copyOnlineNotes")}
+              checked={copyOnline}
+              onCheckedChange={(next) => {
+                setCopyOnline(next);
+                localStorage.setItem("bili.copyOnline", next ? "1" : "0");
+              }}
+            />
+          </Row>
+          <OnlineAI />
+        </Group>
+      )}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row

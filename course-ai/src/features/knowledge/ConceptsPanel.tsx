@@ -46,6 +46,7 @@ import { useObsidianWritable } from "@/lib/useObsidian";
 import { CollectionBook } from "./CollectionBook";
 import { ConceptEvidence } from "./ConceptEvidence";
 import { Button } from "@/ui/button";
+import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
@@ -197,7 +198,7 @@ export function ConceptsPanel({
       // 存不了就只在这次挂载里记着。
     }
   }
-  const compactChat = useContainerWidth(panelRef) === "compact";
+  const compactPanel = useContainerWidth(panelRef) === "compact";
   // 窄屏全屏的问答层：键盘弹起时只让出真正盖住面板底部的那截(面板下面可能还有底栏)。
   const keyboard = useKeyboardInset();
   const [chatKeyboardPad, setChatKeyboardPad] = useState(0);
@@ -805,6 +806,45 @@ export function ConceptsPanel({
     </>
   );
 
+  // 页头「问答」后面的几样。
+  const headerActions: (MoreAction & { short: string })[] = [
+    {
+      icon: ClipboardCheck,
+      label: t("mockExam.entry"),
+      short: t("mockExam.entry"),
+      title: t("mockExam.entry"),
+      onSelect: () => setMockExamOpen(true),
+    },
+    {
+      icon: ListChecks,
+      label: t("syllabus.entry"),
+      short: t("syllabus.entry"),
+      title: t("syllabus.entry"),
+      onSelect: () => setSyllabusOpen(true),
+    },
+    ...(obsidianWritable
+      ? [
+          {
+            icon: Send,
+            label: t("concepts.exportObsidian"),
+            short: exportToObsidian.isPending ? t("concepts.exportingObsidian") : t("concepts.exportObsidianShort"),
+            title: t("concepts.exportObsidianTitle"),
+            disabled: exportToObsidian.isPending,
+            onSelect: () => exportToObsidian.mutate(),
+          },
+        ]
+      : []),
+    {
+      icon: RefreshCw,
+      spinning: analyzePending,
+      label: analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze"),
+      short: analyzePending ? t("concepts.analyzing") : t("concepts.reanalyzeShort"),
+      title: analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze"),
+      disabled: busy,
+      onSelect: startAnalyze,
+    },
+  ];
+
   return (
     <div
       ref={panelRef}
@@ -838,62 +878,33 @@ export function ConceptsPanel({
               className="ca-touch-44 gap-1.5"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("concepts.aiChat")}</span>
+              {t("concepts.aiChat")}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMockExamOpen(true)}
-              aria-label={t("mockExam.entry")}
-              title={t("mockExam.entry")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("mockExam.entry")}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSyllabusOpen(true)}
-              aria-label={t("syllabus.entry")}
-              title={t("syllabus.entry")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <ListChecks className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("syllabus.entry")}</span>
-            </Button>
-            {obsidianWritable && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => exportToObsidian.mutate()}
-                disabled={exportToObsidian.isPending}
-                aria-label={t("concepts.exportObsidian")}
-                title={t("concepts.exportObsidianTitle")}
-                className="ca-touch-44 gap-1.5"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {exportToObsidian.isPending ? t("concepts.exportingObsidian") : t("concepts.exportObsidianShort")}
-                </span>
-              </Button>
+            {compactPanel ? (
+              // 手机上只留「问答」，其余收进「⋯」：四颗图标排开会把标题挤成两行，光看图标也认不出是什么。
+              <MoreMenu
+                label={t("slides.more")}
+                className="ca-icon-btn ca-touch-44"
+                items={headerActions}
+              />
+            ) : (
+              headerActions.map(({ icon: Icon, spinning, label, short, title, disabled, onSelect }) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onSelect(false)}
+                  disabled={disabled}
+                  aria-label={label}
+                  title={title}
+                  className="ca-touch-44 gap-1.5"
+                >
+                  <Icon className={`h-3.5 w-3.5 ${spinning ? "animate-spin" : ""}`} />
+                  <span>{short}</span>
+                </Button>
+              ))
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={startAnalyze}
-              disabled={busy}
-              aria-label={analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze")}
-              title={analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${analyzePending ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{analyzePending ? t("concepts.analyzing") : t("concepts.reanalyzeShort")}</span>
-            </Button>
             </>
           ) : undefined
         }
@@ -1397,7 +1408,7 @@ export function ConceptsPanel({
         </div>
 
         {hasKnowledge && chatOpen &&
-          (compactChat ? (
+          (compactPanel ? (
             <Dialog.Root open onOpenChange={setChatOpen}>
               <Dialog.Overlay className="absolute inset-0 z-20 bg-black/30" />
               <Dialog.Content

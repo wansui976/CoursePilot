@@ -21,6 +21,7 @@ import {
   type SyllabusStatus,
 } from "@/lib/syllabus";
 import { evidenceRows } from "@/lib/conceptEvidence";
+import { EvidenceRows } from "@/ui/EvidenceRows";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
@@ -555,9 +556,9 @@ function SyllabusRow({
           )}
           {!editor && entry.state === "concepts" && (
             <>
-              <ul className="space-y-1.5">
+              <ul className="space-y-3">
                 {entry.concepts.map((concept) => (
-                  <li key={concept.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <li key={concept.id}>
                     <button
                       type="button"
                       className="ca-kn-chip"
@@ -565,9 +566,10 @@ function SyllabusRow({
                     >
                       {concept.name}
                     </button>
-                    <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
-                      {facts(concept.id) || t("syllabus.noEvidence")}
-                    </span>
+                    <EvidenceRows
+                      rows={evidenceRows(masteryById.get(concept.id), t, i18n.language)}
+                      none={t("syllabus.noEvidence")}
+                    />
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -9,8 +9,6 @@ import {
   FileText,
   FileUp,
   Images,
-  type LucideIcon,
-  MoreHorizontal,
   PenLine,
   RotateCw,
   ScanText,
@@ -19,7 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
-import { Menu, MenuItem } from "@/ui/menu";
+import { MoreMenu } from "@/ui/MoreMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
@@ -493,7 +491,9 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
             </Button>
           )}
           {hasSlides && (
-            <SlidesMoreMenu
+            <MoreMenu
+              label={t("slides.more")}
+              className={panelActionButtonClass}
               items={[
                 {
                   icon: ScanText,
@@ -742,71 +742,6 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           }}
           onClose={() => setWriting(null)}
         />
-      )}
-    </div>
-  );
-}
-
-type MoreAction = {
-  icon: LucideIcon;
-  label: string;
-  title: string;
-  disabled: boolean;
-  /** 「重认文字」要看有没有按住 Shift，所以把它带过去。 */
-  onSelect: (shiftKey: boolean) => void;
-};
-
-/** 工具条最右边的「⋯」：偶尔才用一次的操作。 */
-function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
-  return (
-    <div ref={rootRef} className="relative flex-none">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={t("slides.more")}
-        title={t("slides.more")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className={panelActionButtonClass}
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </button>
-      {open && (
-        <Menu
-          aria-label={t("slides.more")}
-          triggerRef={triggerRef}
-          onClose={() => setOpen(false)}
-          className="absolute right-0 top-full z-30 mt-1 w-max min-w-[160px]"
-        >
-          {items.map(({ icon: Icon, label, title, disabled, onSelect }) => (
-            <MenuItem
-              key={label}
-              disabled={disabled}
-              title={title}
-              className="flex items-center gap-2"
-              onClick={(event) => {
-                setOpen(false);
-                onSelect(event.shiftKey);
-              }}
-            >
-              <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-              {label}
-            </MenuItem>
-          ))}
-        </Menu>
       )}
     </div>
   );

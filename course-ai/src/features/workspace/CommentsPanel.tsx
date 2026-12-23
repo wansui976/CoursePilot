@@ -3,7 +3,7 @@ import { OnlineAI } from "@/features/library/OnlineAI";
 import { useMemo, useState } from "react";
 import { qk } from "@/lib/queryKeys";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, ThumbsUp } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { PanelEmptyState } from "@/ui/empty-state";
@@ -226,8 +226,18 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
       aria-label={t("commentsPanel.title")}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {isAndroid() && <details><summary className="py-3">{t("onlineAi.panelTitle")}</summary>
-          <OnlineAI key={videoId} videoId={videoId} /></details>}
+        {isAndroid() && (
+          <details className="group mb-3">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 px-1 text-sm text-[var(--text-normal)] [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="h-4 w-4 flex-none text-[var(--text-faint)] transition-transform group-open:rotate-90"
+              />
+              {t("onlineAi.panelTitle")}
+            </summary>
+            <OnlineAI key={videoId} videoId={videoId} />
+          </details>
+        )}
         {isPending ? (
           <div className="space-y-4">
             <TextSkeleton lines={3} />

@@ -2762,7 +2762,7 @@
     "shareInvalid": "Share a Bilibili video link or BV ID.",
     "newCourse": "New course",
     "defaultCourseName": "Bilibili study {{index}}",
-    "offlineSummary": "Linked offline videos · {{count}}",
+    "offlineSummary": "Linked offline videos",
     "offlineHint": "First import a video you have the right to use into the same course, then pick the matching part. Linking records the source and doesn't copy the file. You can then play it offline from the library.",
     "unlink": "Unlink",
     "localVideo": "Local video",
@@ -4680,12 +4680,13 @@
     "reload": "Reload"
   },
   "biliAccount": {
-    "copyOnlineNotes": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals",
+    "copyOnlineNotes": "Copy online notes automatically",
+    "copyOnlineNotesHint": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals.",
     "title": "Bilibili course account",
     "hint": "Used for favorites and similar features. Newly saved credentials are protected by the system keystore; sign in again for older accounts. The built-in web page signs in and out separately.",
     "login": "Sign in",
-    "check": "Check status",
-    "logout": "Sign out of course account",
+    "check": "Check",
+    "logout": "Sign out",
     "loggedOut": "Signed out of the course account",
     "unknown": "Not signed in, or the status couldn't be checked",
     "loggedIn": "Signed in",
@@ -4694,10 +4695,10 @@
   },
   "onlineAi": {
     "panelTitle": "Danmaku and comment AI summary",
-    "enable": "Turn on AI for Bilibili online study",
+    "enable": "Use AI on subtitles and discussion",
     "hint": "Off by default. Only when you tap Generate is the text below sent to your configured notes model, which may cost money. Turning this off doesn't recall a request already sent.",
     "toggleError": "Couldn't read or save this setting. Please try again.",
-    "preview": "Preview the top 60 comments and first 150 danmaku",
+    "preview": "Load top comments and danmaku",
     "privacy": "Remove personal information before sending. Discussion reflects viewers' opinions only.",
     "noSource": "No comments or danmaku available",
     "subtitleFile": "Load subtitles",
@@ -4705,11 +4706,11 @@
     "readFailed": "Couldn't read the file. Paste the subtitles instead.",
     "placeholder": "Paste or load subtitles you have the right to use. You can edit them before sending.",
     "kindLabel": "What to generate",
-    "kindDiscussion": "Discussion summary and corrections to check",
+    "kindDiscussion": "Discussion and corrections",
     "kindNotes": "Chapter notes",
     "kindQuiz": "Practice questions with explanations",
-    "generating": "Generating… ({{count}}/{{max}})",
-    "send": "Send and generate ({{count}}/{{max}})",
+    "generating": "Generating…",
+    "send": "Send and generate",
     "appendDraft": "Add to note draft"
   }
 }
