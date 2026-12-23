@@ -9,14 +9,14 @@ const NONE: SlideInkPage[] = [];
 
 /**
  * 一讲课件上的手写批注。改动先落在缓存里（缩略图、进度条记号马上跟着变），
- * 停笔一小会儿再存库；笔迹只有本机在改，读一次就不用再读。
+ * 停笔一小会儿再存库。读一次就不用再读；别的设备的笔迹同步进来时缓存整个作废重取
+ * （`app/remoteSyncEvents`），还没存进去的几笔由 `inkSaver` 补在上面。
  */
 export function useSlideInk(videoId: string, enabled = true) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: qk.slideInk(videoId),
-    // 缓存被整个作废重取时，没存进去的几页照旧留着。
-    queryFn: async () => inkSaver.withPending(videoId, await ipc.slideInk.list(videoId)),
+    queryFn: () => inkSaver.read(videoId, () => ipc.slideInk.list(videoId)),
     staleTime: Infinity,
     enabled,
   });
@@ -30,8 +30,8 @@ export function useSlideInk(videoId: string, enabled = true) {
       if (next === before) return;
       client.setQueryData(qk.slideInk(videoId), next);
       client.setQueryData(qk.slideInkMarks(videoId), inkMarks(next));
-      const kept = new Set(before);
-      for (const page of next) if (!kept.has(page)) inkSaver.schedule(page);
+      const old = new Map(before.map((page) => [page.id, page]));
+      for (const page of next) if (old.get(page.id) !== page) inkSaver.schedule(old.get(page.id), page);
     },
     [client, videoId],
   );

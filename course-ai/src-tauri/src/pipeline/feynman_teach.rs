@@ -15,6 +15,7 @@ use crate::error::{AppError, AppResult};
 use crate::llm::{ChatMessage, ChatRequest, Provider};
 use crate::pipeline::ai::{complete_parsed, parse_lenient_json};
 use crate::pipeline::feynman::{load_grounding, quoted_share, FeynmanTopic};
+use crate::pipeline::feynman_exam::ExamAnswer;
 
 const MAX_POINTS: usize = 6;
 const MAX_POINT_CHARS: usize = 80;
@@ -96,6 +97,10 @@ pub struct TeachRecord {
     pub turns: Vec<TeachTurn>,
     /// 同学故意想错的那处有没有被纠正；没想错过、或判不出来时为 None。
     pub corrected: Option<bool>,
+    /// 讲完让同学去做的几道题；没考过就没有。
+    #[cfg_attr(test, ts(optional = nullable))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exam: Option<Vec<ExamAnswer>>,
 }
 
 impl TeachRecord {
@@ -113,6 +118,7 @@ impl TeachRecord {
         Self {
             turns,
             corrected: None,
+            exam: None,
         }
     }
 
@@ -213,7 +219,7 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 /// 模型写的一句话：压成一行，超长就在最后一个句末标点处收住，没有句末标点才硬截。
-fn tidy(text: &str, max: usize) -> String {
+pub(crate) fn tidy(text: &str, max: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= max {
         return line;

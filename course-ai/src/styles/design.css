@@ -3828,6 +3828,78 @@ button[data-tour="assistant"][data-tucked] {
   pointer-events: none;
 }
 
+/* 暂停画面上写：工具在画面下面那一条里（字幕条的位置），舞台色，不压画面。按这一条自己的宽度排：
+   放得下是一行；手机上工具两两一排，「写好了」叠在右边。 */
+.ca-stage-ink-bar {
+  container: stageink / inline-size;
+  flex: none;
+  background: color-mix(in srgb, var(--on-stage) 6%, var(--surface-stage));
+}
+
+/* 只有全屏时这一条才贴着屏幕底边。 */
+[data-video-fullscreen] .ca-stage-ink-bar {
+  padding-bottom: var(--safe-bottom);
+}
+
+.ca-stage-ink-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 5px max(12px, var(--safe-right)) 5px max(12px, var(--safe-left));
+}
+
+.ca-stage-ink-row .ca-ink-tools {
+  order: 0;
+  flex: 0 1 auto;
+}
+
+.ca-stage-ink-row .ca-ink-tool {
+  color: var(--on-stage-muted);
+}
+
+.ca-stage-ink-row .ca-ink-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-stage) 16%, transparent);
+  color: var(--on-stage);
+}
+
+@media (hover: hover) {
+  .ca-stage-ink-row .ca-ink-tool:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--on-stage) 10%, transparent);
+    color: var(--on-stage);
+  }
+}
+
+.ca-stage-ink-row .ca-ink-swatch {
+  box-shadow: 0 0 0 2px var(--book-page), 0 0 0 3px color-mix(in srgb, var(--on-stage) 30%, transparent);
+}
+
+.ca-stage-ink-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-stage-ink-done {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--on-stage) 14%, transparent);
+  color: var(--on-stage);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+@container stageink (max-width: 619px) {
+  .ca-stage-ink-row .ca-ink-tools {
+    max-width: 236px;
+  }
+  .ca-stage-ink-actions {
+    flex-direction: column-reverse;
+  }
+}
+
 .ca-ink-note {
   flex: none;
   padding: 4px 20px 8px;
@@ -5168,12 +5240,28 @@ button[data-tour="assistant"][data-tucked] {
 
 /* ===================== 播放器：暂停即板书 ===================== */
 
-/* 停稳后画面右上角一个粉笔字小按钮。 */
-.ca-pause-board-btn {
+/* 停稳后画面右上角一支笔（在画面上写）和一个粉笔字小按钮。 */
+.ca-pause-tools {
   position: absolute;
   top: 14px;
   right: 14px;
   z-index: 12;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  animation: ca-board-in 0.2s var(--ease-out) both;
+}
+
+.ca-pause-pen {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  border-radius: var(--r-sm);
+  background: var(--surface-stage-overlay);
+  color: var(--on-stage);
+}
+
+.ca-pause-board-btn {
   padding: 4px 12px 6px;
   border: 0;
   border-radius: var(--r-sm);
@@ -5184,13 +5272,14 @@ button[data-tour="assistant"][data-tucked] {
   font-size: 14px;
   letter-spacing: 0.06em;
   cursor: pointer;
-  animation: ca-board-in 0.2s var(--ease-out) both;
 }
 
+.ca-pause-pen:hover,
 .ca-pause-board-btn:hover {
   transform: translateY(-1px);
 }
 
+.ca-pause-pen:focus-visible,
 .ca-pause-board-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -5426,7 +5515,7 @@ button[data-tour="assistant"][data-tucked] {
 
 @media (prefers-reduced-motion: reduce) {
   .ca-pause-board,
-  .ca-pause-board-btn,
+  .ca-pause-tools,
   .ca-pause-board-lines li,
   .ca-pause-board-talk li {
     animation: none;

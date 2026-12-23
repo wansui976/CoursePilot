@@ -34,7 +34,7 @@ import {
 import type { InkStroke } from "@/lib/ipc";
 import { inkBySlide, slideInsets } from "@/lib/ink";
 import type { Slide } from "@/lib/types";
-import { SlideInkThumb } from "./ink/SlideInkThumb";
+import { InkLayer } from "./ink/InkLayer";
 import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
 import { panelActionButtonClass } from "./PanelActions";
@@ -846,7 +846,8 @@ function SlideCard({
             onAspect={setAspect}
           />
           {strokes && aspect != null && (
-            <SlideInkThumb
+            <InkLayer
+              testId="slide-ink-thumb"
               strokes={strokes}
               crop={crop}
               aspect={aspect}

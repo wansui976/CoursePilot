@@ -83,8 +83,8 @@ function MobileStorage() {
 
   async function cleanCache(web: boolean) {
     const message = web
-      ? "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。"
-      : "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。";
+      ? t("settings.storage.cache.confirmWeb")
+      : t("settings.storage.cache.confirmTemp");
     if (!(await confirmDialog(message, { kind: "warning" }))) return;
     setCleaning(true);
     setNotice("");
@@ -92,10 +92,10 @@ function MobileStorage() {
     try {
       if (web) {
         await invoke("plugin:mobile-files|clear_web_cache");
-        setNotice("已请求清理网页缓存");
+        setNotice(t("settings.storage.cache.webRequested"));
       } else {
         const report = await invoke<CacheReport>("plugin:mobile-files|clean_cache");
-        setNotice("已清理 " + formatBytes(report.freed));
+        setNotice(t("settings.storage.cache.freed", { size: formatBytes(report.freed) }));
       }
       setReloadToken((value) => value + 1);
     } catch (cause) {
@@ -166,21 +166,21 @@ function MobileStorage() {
   return (
     <>
     {isAndroid() && (
-      <Group header="缓存管理中心" footnote="课程原件、课件、笔记、模型和回收站不会随缓存清理。">
-        <Row label="设备可用空间" layout="inline">
+      <Group header={t("settings.storage.cache.title")} footnote={t("settings.storage.cache.footnote")}>
+        <Row label={t("settings.storage.cache.freeSpace")} layout="inline">
           <span>{size(cache?.free)}</span>
           <Button size="sm" variant="outline" disabled={loading || cleaning}
-            onClick={() => setReloadToken((n) => n + 1)}>刷新</Button>
+            onClick={() => setReloadToken((n) => n + 1)}>{t("settings.storage.cache.refresh")}</Button>
         </Row>
-        <Row label="分享副本" layout="inline">{size(cache?.["shared-files"])}</Row>
-        <Row label="费曼复述临时文件" layout="inline">{size(cache?.feynman)}</Row>
-        <Row label="超过 24 小时的临时文件" hint={size(cache?.eligible)} layout="inline">
+        <Row label={t("settings.storage.cache.shared")} layout="inline">{size(cache?.["shared-files"])}</Row>
+        <Row label={t("settings.storage.cache.feynman")} layout="inline">{size(cache?.feynman)}</Row>
+        <Row label={t("settings.storage.cache.old")} hint={size(cache?.eligible)} layout="inline">
           <Button size="sm" variant="outline" disabled={loading || cleaning || !cache?.eligible}
-            onClick={() => void cleanCache(false)}>清理临时文件</Button>
+            onClick={() => void cleanCache(false)}>{t("settings.storage.cache.cleanTemp")}</Button>
         </Row>
-        <Row label="网页图片与资源" hint="由系统 WebView 管理" layout="inline">
+        <Row label={t("settings.storage.cache.web")} hint={t("settings.storage.cache.webHint")} layout="inline">
           <Button size="sm" variant="outline" disabled={cleaning || loading}
-            onClick={() => void cleanCache(true)}>清理网页缓存</Button>
+            onClick={() => void cleanCache(true)}>{t("settings.storage.cache.cleanWeb")}</Button>
         </Row>
       </Group>
     )}

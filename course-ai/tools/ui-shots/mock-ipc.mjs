@@ -688,6 +688,52 @@ export function installMockIpc({ theme, safeArea }) {
         closed: false,
       };
     },
+    // 讲完让同学做两道题：一道照对的答对，一道照讲错的那句答错。
+    cmd_teach_exam_ready: () => 2,
+    cmd_teach_exam: () => {
+      const question = (stem, options, answer, explanation, ref_ms) => ({ type: "single", stem, options, answer, explanation, ref_ms });
+      const me = (text) => ({ who: "me", text });
+      const student = (kind, text) => ({ who: "student", kind, text });
+      const turns = [
+        student("open", "上课走神了，梯度下降到底是往哪儿下降啊？"),
+        me("每一步都沿着负梯度的方向走一小步，就是最陡的下坡方向。"),
+        student("ask", "往下走我懂了，那每一步走多远是谁定的？"),
+        me("走多远由学习率决定。学习率越大收敛越快。"),
+        student("misconception", "那学习率越大，不就越快走到谷底吗？"),
+        me("也不是，太大会冲过头，在谷底两边来回跳。"),
+      ];
+      return {
+        id: "f1",
+        topic_key: "range:x:0",
+        explanation: turns.filter((turn) => turn.who === "me").map((turn) => turn.text).join("\n"),
+        created_at: now,
+        teach: {
+          turns,
+          corrected: true,
+          exam: [
+            {
+              video_id: videos[2].id,
+              question: question("梯度下降每一步朝哪个方向更新参数？", ["梯度方向 $\\nabla L$", "负梯度方向 $-\\nabla L$", "随机方向"], "负梯度方向 $-\\nabla L$", "负梯度是函数值下降最快的方向。", 200_000),
+              outcome: "correct", picked: [1], judged: null, basis: "每一步都沿着负梯度的方向走一小步", source: "me", say: "你说是最陡的下坡方向，那就是负梯度",
+            },
+            {
+              video_id: videos[2].id,
+              question: question("把学习率调小到原来的十分之一，最可能看到什么？", ["收敛变慢", "损失来回震荡", "损失变成负数"], "收敛变慢", "步长变小，走到同一处要更多步。", 450_000),
+              outcome: "untaught", picked: [], judged: null, basis: null, source: null, say: "你只说了太大会怎样，没说太小",
+            },
+          ],
+        },
+        result: {
+          covered: [
+            { point: "沿负梯度方向一步步更新参数", quote: "每一步都沿着负梯度的方向走一小步" },
+            { point: "步长由学习率决定", quote: "走多远由学习率决定" },
+          ],
+          missed: [{ point: "学习率过大会在谷底两侧震荡", video_id: videos[2].id, ref_ms: 430_000 }],
+          wrong: [{ quote: "学习率越大收敛越快", correction: "过大反而会震荡甚至发散，太小才是收敛慢", video_id: videos[2].id, ref_ms: 450_000 }],
+          comment: "更新方向和步长讲清楚了，再补上学习率过大会怎样。",
+        },
+      };
+    },
     cmd_feynman_evaluate: ({ explanation, turns }) => ({
       id: "f1",
       topic_key: "range:x:0",
@@ -1284,7 +1330,12 @@ export function installMockIpc({ theme, safeArea }) {
       window.__mockLectureSlides && /^lecture-slide-\d+\.png$/.test(imagePath)
         ? fetch(window.__mockLectureSlides.base + imagePath).then((r) => r.arrayBuffer())
         : cover(videoId),
-    cmd_capture_frame_image: ({ videoId }) => cover(videoId),
+    // 换成课件视频时，这一刻的画面就是那页课件。
+    cmd_capture_frame_image: ({ videoId, atMs }) => {
+      const { slides = [], base } = window.__mockLectureSlides ?? {};
+      const slide = slides.find((one) => one.startMs <= atMs && atMs < one.endMs);
+      return slide ? fetch(base + slide.imagePath).then((r) => r.arrayBuffer()) : cover(videoId);
+    },
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
     cmd_get_quiz: () =>
       localStorage.getItem("__shot-quiz") === "1"
@@ -1410,9 +1461,9 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_slide_ink: ({ videoId }) => [...slideInk.values()].filter((ink) => ink.video_id === videoId),
     cmd_slide_ink_marks: ({ videoId }) =>
       [...slideInk.values()].filter((ink) => ink.video_id === videoId && ink.strokes.length).map((ink) => ink.at_ms),
-    cmd_save_slide_ink: ({ page }) => {
-      if (page.strokes.length) slideInk.set(page.id, page);
-      else slideInk.delete(page.id);
+    cmd_save_slide_ink: ({ change: { added, erased, ...place } }) => {
+      const strokes = (slideInk.get(place.id)?.strokes ?? []).filter((stroke) => !erased.includes(stroke.id));
+      slideInk.set(place.id, { ...place, strokes: [...strokes, ...added] });
       return null;
     },
     cmd_board_note: ({ atMs }) => ({
