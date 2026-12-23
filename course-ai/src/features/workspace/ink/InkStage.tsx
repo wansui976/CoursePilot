@@ -11,6 +11,7 @@ import {
   drawStrokes,
   inkPalette,
   inkPoint,
+  newStrokeId,
   pushInkPoint,
   strokesTouched,
   type InkSize,
@@ -314,7 +315,7 @@ export function InkStage({
       pointer: event.pointerId,
       touch,
       stroke: {
-        id: crypto.randomUUID().slice(0, 13),
+        id: newStrokeId(),
         tool: tool.kind,
         color: tool.color,
         size: tool.size,

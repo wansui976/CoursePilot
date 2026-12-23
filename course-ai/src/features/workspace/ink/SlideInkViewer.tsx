@@ -146,9 +146,7 @@ export function SlideInkViewer({
     const gone = new Set(ids);
     const removed: InkOp["removed"] = [];
     for (const page of current()) {
-      page.strokes.forEach((stroke, at) => {
-        if (gone.has(stroke.id)) removed.push({ pageId: page.id, index: at, stroke });
-      });
+      for (const stroke of page.strokes) if (gone.has(stroke.id)) removed.push({ pageId: page.id, stroke });
     }
     if (removed.length === 0) return;
     setFull(false);

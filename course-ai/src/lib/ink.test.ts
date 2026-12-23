@@ -11,6 +11,7 @@ import {
   inkBySlide,
   inkMarks,
   inkPoint,
+  newStrokeId,
   NO_INSETS,
   outlinePath,
   pageBytes,
@@ -155,13 +156,13 @@ describe("撤销重做", () => {
     expect(applyInkOp(written, op, true)[0].strokes).toEqual([a]);
   });
 
-  it("擦掉的几笔撤销后回到原来的位置", () => {
+  it("擦掉的几笔撤销后回到原来的先后", () => {
     const pages = [page("p", 0, [a, b, c]), page("q", 9, [])];
     const op = {
       added: [],
       removed: [
-        { pageId: "p", index: 0, stroke: a },
-        { pageId: "p", index: 1, stroke: b },
+        { pageId: "p", stroke: a },
+        { pageId: "p", stroke: b },
       ],
     };
     const erased = applyInkOp(pages, op);
@@ -169,6 +170,18 @@ describe("撤销重做", () => {
     expect(erased[1]).toBe(pages[1]);
     expect(applyInkOp(erased, op, true)[0].strokes).toEqual([a, b, c]);
   });
+
+  it("别的设备已经擦掉的，撤销、重做时不重复添、也不报错", () => {
+    const op = { added: [], removed: [{ pageId: "p", stroke: a }] };
+    const pages = [page("p", 0, [b])];
+    expect(applyInkOp(pages, op)[0]).toBe(pages[0]);
+    expect(applyInkOp([page("p", 0, [a, b])], op, true)[0].strokes).toEqual([a, b]);
+  });
+});
+
+it("笔画的编号按写的先后排，挨得再近也不乱", () => {
+  const ids = Array.from({ length: 50 }, () => newStrokeId());
+  expect([...ids].sort()).toEqual(ids);
 });
 
 it("一页的大小按存下来的 JSON 算", () => {

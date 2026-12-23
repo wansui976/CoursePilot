@@ -1456,9 +1456,9 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_slide_ink: ({ videoId }) => [...slideInk.values()].filter((ink) => ink.video_id === videoId),
     cmd_slide_ink_marks: ({ videoId }) =>
       [...slideInk.values()].filter((ink) => ink.video_id === videoId && ink.strokes.length).map((ink) => ink.at_ms),
-    cmd_save_slide_ink: ({ page }) => {
-      if (page.strokes.length) slideInk.set(page.id, page);
-      else slideInk.delete(page.id);
+    cmd_save_slide_ink: ({ change: { added, erased, ...place } }) => {
+      const strokes = (slideInk.get(place.id)?.strokes ?? []).filter((stroke) => !erased.includes(stroke.id));
+      slideInk.set(place.id, { ...place, strokes: [...strokes, ...added] });
       return null;
     },
     cmd_board_note: ({ atMs }) => ({

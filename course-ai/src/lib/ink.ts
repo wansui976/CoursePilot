@@ -1,5 +1,5 @@
 import { getStroke } from "perfect-freehand";
-import type { InkColor, InkStroke, SlideInkPage } from "@/lib/ipc";
+import type { InkColor, InkStroke, SlideInkChange, SlideInkPage } from "@/lib/ipc";
 import type { Slide } from "@/lib/types";
 
 /**
@@ -296,29 +296,80 @@ export function inkMarks(pages: readonly SlideInkPage[]): number[] {
   return [...marks].sort((a, b) => a - b);
 }
 
-/** 一次可以撤销的改动：写了一笔，或者橡皮擦掉几笔（记着原来在哪份、第几笔）。 */
+let lastStrokeMs = 0;
+
+/**
+ * 一笔的编号：开头是写的时刻。一页的笔画一律按编号排，几台设备合到一起也是写的先后；
+ * 同一毫秒里来两笔就往后挪一毫秒。
+ */
+export function newStrokeId(): string {
+  lastStrokeMs = Math.max(Date.now(), lastStrokeMs + 1);
+  return `${lastStrokeMs.toString(36)}-${crypto.randomUUID().slice(0, 4)}`;
+}
+
+const byId = (a: InkStroke, b: InkStroke) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** 去掉几笔、添上几笔（已经有的不重复添）；什么都没变就原样返回。 */
+function patchStrokes(strokes: InkStroke[], added: readonly InkStroke[], gone: ReadonlySet<string>): InkStroke[] {
+  const kept = strokes.filter((stroke) => !gone.has(stroke.id));
+  const have = new Set(kept.map((stroke) => stroke.id));
+  const fresh = added.filter((stroke) => !have.has(stroke.id));
+  if (fresh.length === 0 && kept.length === strokes.length) return strokes;
+  return [...kept, ...fresh].sort(byId);
+}
+
+/** 一次可以撤销的改动：写了一笔，或者橡皮擦掉几笔。 */
 export interface InkOp {
   added: { pageId: string; stroke: InkStroke }[];
-  removed: { pageId: string; index: number; stroke: InkStroke }[];
+  removed: { pageId: string; stroke: InkStroke }[];
 }
 
 /** 把一次改动做上去；`reverse` 时撤掉它。没变的页原样返回，好知道该存哪几页。 */
 export function applyInkOp(pages: SlideInkPage[], op: InkOp, reverse = false): SlideInkPage[] {
+  const [added, removed] = reverse ? [op.removed, op.added] : [op.added, op.removed];
   return pages.map((page) => {
-    const added = op.added.filter((item) => item.pageId === page.id);
-    const removed = op.removed.filter((item) => item.pageId === page.id);
-    if (added.length === 0 && removed.length === 0) return page;
-    const gone = new Set((reverse ? added : removed).map((item) => item.stroke.id));
-    const strokes = page.strokes.filter((stroke) => !gone.has(stroke.id));
-    if (reverse) {
-      for (const item of [...removed].sort((a, b) => a.index - b.index)) {
-        strokes.splice(Math.min(item.index, strokes.length), 0, item.stroke);
-      }
-    } else {
-      strokes.push(...added.map((item) => item.stroke));
-    }
-    return { ...page, strokes };
+    const mine = (items: InkOp["added"]) => items.filter((item) => item.pageId === page.id).map((item) => item.stroke);
+    const strokes = patchStrokes(page.strokes, mine(added), new Set(mine(removed).map((stroke) => stroke.id)));
+    return strokes === page.strokes ? page : { ...page, strokes };
   });
+}
+
+/** 一页从 `before` 变成 `after`，多了哪几笔、少了哪几笔（存盘只交这些，见 `inkSaver`）。 */
+export function inkChange(before: SlideInkPage | undefined, after: SlideInkPage): SlideInkChange {
+  const { strokes, ...place } = after;
+  const had = new Set(before?.strokes.map((stroke) => stroke.id));
+  const has = new Set(strokes.map((stroke) => stroke.id));
+  return {
+    ...place,
+    added: strokes.filter((stroke) => !had.has(stroke.id)),
+    erased: [...had].filter((id) => !has.has(id)),
+  };
+}
+
+/** 同一页先后两次改动并成一次：后一次说了算。 */
+export function mergeInkChanges(first: SlideInkChange, second: SlideInkChange): SlideInkChange {
+  const erasedLater = new Set(second.erased);
+  const addedLater = new Set(second.added.map((stroke) => stroke.id));
+  return {
+    ...second,
+    added: [
+      ...first.added.filter((stroke) => !erasedLater.has(stroke.id) && !addedLater.has(stroke.id)),
+      ...second.added,
+    ],
+    erased: [...new Set([...first.erased.filter((id) => !addedLater.has(id)), ...second.erased])],
+  };
+}
+
+/** 把一次改动补到读出来的几页上；那一页库里还没有就新添一页。 */
+export function applyInkChange(pages: SlideInkPage[], change: SlideInkChange): SlideInkPage[] {
+  const { added, erased, ...place } = change;
+  if (!pages.some((page) => page.id === change.id)) {
+    return [...pages, { ...place, strokes: patchStrokes([], added, new Set()) }].sort((a, b) => a.at_ms - b.at_ms);
+  }
+  const gone = new Set(erased);
+  return pages.map((page) =>
+    page.id === change.id ? { ...page, strokes: patchStrokes(page.strokes, added, gone) } : page,
+  );
 }
 
 /** 一笔存下来大约多少字节（和后端存的 JSON 一样紧凑）。 */
