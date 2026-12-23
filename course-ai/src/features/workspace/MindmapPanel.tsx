@@ -24,7 +24,9 @@ import { renderMindmapCard } from "@/lib/shareCard/render";
 import { markmapToTree } from "@/lib/shareCard/mindmapTree";
 import { useAiGeneration } from "@/lib/useAiGeneration";
 import {
+  branchColor,
   linkMindmapTimestamps,
+  markMindmapBranches,
   seekMsFromEvent,
   stripMindmapTimestamps,
 } from "@/lib/mindmapTimestamps";
@@ -96,11 +98,15 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
   useEffect(() => {
     if (!svgRef.current || !md) return;
     if (!mmRef.current) {
-      mmRef.current = Markmap.create(svgRef.current, { fitRatio: 0.82 });
+      mmRef.current = Markmap.create(svgRef.current, {
+        fitRatio: 0.82,
+        color: (node) => branchColor(node.payload),
+      });
     }
     const { root } = transformer.transform(md);
     // 叶子节点末尾的 [mm:ss] 换成可点的小时间（老导图没有，原样显示）。
     linkMindmapTimestamps(root);
+    markMindmapBranches(root);
     rootRef.current = root;
     mmRef.current.setData(root);
     void mmRef.current.fit();
@@ -282,18 +288,21 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
               }
             }}
             spellCheck={false}
-            className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 font-mono text-sm leading-relaxed text-[var(--text-strong)] outline-none"
+            className="min-h-0 flex-1 resize-none bg-transparent px-4 pb-[calc(var(--safe-bottom,0px)+12px)] pt-3 font-mono text-sm leading-relaxed text-[var(--text-strong)] outline-none"
           />
         </div>
       )}
       {/* svg 常驻，没图时只是藏起来。它一旦卸载再挂回来就是个新节点，而 Markmap 实例
           绑在创建它的那个节点上——沿用旧实例等于往一张已经脱离文档的画布上画，
           点了生成、请求也成功了，画面却还是空的。不卸载，这种状态就不存在。 */}
-      <svg
-        ref={svgRef}
+      {/* 显示隐藏写在外层：markmap 把自己的类名加在 svg 上，React 再改 svg 的 className
+          会把它们一起冲掉，编辑完回来字体和颜色就全没了。 */}
+      <div
         aria-hidden={isError || !md || editing}
-        className={`min-h-0 w-full flex-1 ${!isError && md && !editing ? "" : "hidden"}`}
-      />
+        className={`ca-mindmap relative min-h-0 w-full flex-1 ${!isError && md && !editing ? "" : "hidden"}`}
+      >
+        <svg ref={svgRef} className="absolute inset-0 h-full w-full" />
+      </div>
       {/* 空状态和加载中原先是提前 return 的，绕过了整个外壳——「点右下角生成」
           承诺的那个按钮，恰恰在最需要它的空状态下不存在。 */}
       {!isError && !editing && (

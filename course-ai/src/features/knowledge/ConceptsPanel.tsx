@@ -938,15 +938,18 @@ export function ConceptsPanel({
     const unlocks = routeIndex.unlocks.get(concept.id) ?? [];
     return (
       <li key={concept.id} id={`concept-row-${concept.id}`} className="scroll-mt-4">
-        <div className="flex min-w-0 items-stretch gap-1 pr-2">
+        {/* 悬停和展开的底色铺满整行：右边「复习 N」那一列也算这一行的。 */}
+        <div
+          className={`flex min-w-0 items-stretch gap-1 pr-2 transition-colors hover:bg-[var(--surface-card-hover)] ${
+            isExpanded ? "bg-[var(--surface-card-active)]" : ""
+          }`}
+        >
           <button
             type="button"
             onClick={() => toggleConcept(concept.id)}
             aria-expanded={isExpanded}
             aria-controls={detailId}
-            className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[var(--surface-card-hover)] ${
-              isExpanded ? "bg-[var(--surface-card-active)]" : ""
-            }`}
+            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
           >
             {step != null && (
               <span aria-hidden="true" className="ca-kn-step">
@@ -984,7 +987,7 @@ export function ConceptsPanel({
             <button
               type="button"
               onClick={() => setReviewing({ conceptId: concept.id, name: concept.name })}
-              className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--surface-card-hover)]"
+              className="ca-touch-44 my-auto inline-flex w-[5.5rem] flex-none items-center justify-end gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-weak)]"
             >
               <Brain className="h-3.5 w-3.5" />
               {t("concepts.reviewDue", { count: due })}

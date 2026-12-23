@@ -1166,7 +1166,7 @@ export function VideoPlayer({
       <div
         ref={controlsRef}
         style={{ bottom: captionHeight }}
-        className="absolute inset-x-0 bottom-0 z-10"
+        className="absolute inset-x-0 bottom-0 z-10 has-[[data-player-menu]]:z-30"
         onMouseEnter={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
         onPointerDown={immersive ? () => revealControls() : undefined}

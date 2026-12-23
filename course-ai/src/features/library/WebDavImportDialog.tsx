@@ -801,7 +801,7 @@ export function WebDavImportDialog({
                           aria-label={entry.name}
                         />
                         <FileVideo className="h-4 w-4 flex-none text-[var(--text-muted)]" aria-hidden="true" />
-                        <span className={cn("min-w-0 flex-1 truncate", state ? "text-[var(--text-muted)]" : "text-[var(--text-strong)]")}>
+                        <span title={entry.name} className={cn("min-w-0 flex-1 truncate", state ? "text-[var(--text-muted)]" : "text-[var(--text-strong)]")}>
                           {titleOf(entry.name)}
                           <span className="text-[var(--text-faint)]">{extensionOf(entry.name)}</span>
                         </span>

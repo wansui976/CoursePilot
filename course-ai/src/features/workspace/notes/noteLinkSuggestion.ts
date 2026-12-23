@@ -2,6 +2,7 @@ import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { CourseConcept } from "@/lib/ipc";
 import type { Video } from "@/lib/types";
+import { displayTitle } from "@/lib/videoTitle";
 import type { NoteLinkKind } from "./noteLinkNode";
 import { menuSuggestion, type HandlersRef, type SuggestionMenuHandlers, type SuggestionMenuState } from "./suggestionMenu";
 
@@ -39,9 +40,9 @@ export function noteLinkCandidates(
     .map((video, index) => ({
       kind: "video" as const,
       id: video.id,
-      label: video.title,
+      label: displayTitle(video.title),
       hint: lectureHint(index + 1),
-      names: [video.title],
+      names: [displayTitle(video.title), video.title],
     }))
     .filter((item) => item.id !== currentVideoId);
   const ideas = concepts.map((concept) => ({

@@ -307,6 +307,15 @@ button.ca-time:hover {
   margin-left: auto;
 }
 
+/* 触屏上手指按得准：字高不变，行高撑到 28px，连着的两个各占够宽。 */
+@media (pointer: coarse) {
+  .ca-callout-act {
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+}
+
 .ca-callout-act > svg {
   width: 12px;
   height: 12px;
@@ -1141,9 +1150,12 @@ button.ca-time:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-faint);
+}
+
+.ca-deck-nav > span {
+  font-family: var(--font-mono);
 }
 
 /* 牌堆和详情左右排要 ~860px；不够就上下排（按牌堆自己拿到的宽度，不按窗口）。 */
@@ -1865,6 +1877,13 @@ button.ca-time:hover {
   padding: 14px 20px 10px 28px;
 }
 
+/* 手机上下面的内容两边只留 16px，标题跟着靠过来对齐。 */
+@media (max-width: 639px) {
+  .ca-full-head {
+    padding-inline: 16px 8px;
+  }
+}
+
 .ca-full-title {
   min-width: 0;
   overflow: hidden;
@@ -2484,7 +2503,7 @@ button.ca-time:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-2xs);
   opacity: 0.75;
 }
@@ -4879,6 +4898,11 @@ button[data-tour="assistant"][data-tucked] {
 .ca-note-backlinks {
   max-width: calc(42 * var(--note-font-size, calc(0.9rem * var(--reading-scale, 1))));
   padding: 20px 16px 24px;
+}
+
+/* 右边贴着一排索引标签时，时间和小节线让到标签里面来（和正文同一条）。 */
+.ca-note-tabs ~ .ca-note-backlinks {
+  padding-right: 44px;
 }
 
 .ca-note-backlinks-heading {

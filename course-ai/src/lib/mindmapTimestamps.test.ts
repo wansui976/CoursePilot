@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { linkMindmapTimestamps, seekMsFromEvent, stripMindmapTimestamps } from "./mindmapTimestamps";
+import {
+  branchColor,
+  linkMindmapTimestamps,
+  markMindmapBranches,
+  seekMsFromEvent,
+  stripMindmapTimestamps,
+} from "./mindmapTimestamps";
 
 describe("mindmapTimestamps", () => {
   it("节点末尾的 [mm:ss] 换成可点的时间标签，没有的不动", () => {
@@ -36,5 +42,22 @@ describe("mindmapTimestamps", () => {
     span.appendChild(inner);
     expect(seekMsFromEvent(inner)).toBe(65000);
     expect(seekMsFromEvent(document.createElement("div"))).toBeNull();
+  });
+});
+
+describe("导图的颜色", () => {
+  it("整枝一种颜色，根是中性的，折叠状态不丢", () => {
+    const root = markMindmapBranches({
+      content: "根",
+      payload: { fold: 0 },
+      children: [
+        { content: "甲", payload: { fold: 1 }, children: [{ content: "甲1", payload: {} }] },
+        { content: "乙", payload: {}, children: [] },
+      ],
+    });
+    expect(branchColor(root.payload)).toBe("var(--border-strong)");
+    expect(root.children[0].payload).toEqual({ fold: 1, branch: 0 });
+    expect(branchColor(root.children[0].children?.[0].payload)).toBe(branchColor(root.children[0].payload));
+    expect(branchColor(root.children[1].payload)).not.toBe(branchColor(root.children[0].payload));
   });
 });

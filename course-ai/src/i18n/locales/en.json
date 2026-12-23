@@ -484,6 +484,9 @@
     }
   },
   "slides": {
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "more": "More",
     "extracting": "Extracting…",
     "captureProgress": "Capturing {{done}}/{{total}}",
     "samplingPercent": "Sampling {{percent}}%",
@@ -521,7 +524,7 @@
     "close": "Close",
     "noOcrText": "(No text recognized)",
     "emptyTitle": "No slides yet",
-    "emptyDescription": "Click \"Extract slides\" at the top right to auto-detect page changes, or use \"Screenshot\" / \"Screenshot OCR\" to capture the current frame.",
+    "emptyDescription": "Finds every page change by watching the picture. To keep just the current frame, use \"Screenshot\" above.",
     "myScreenshots": "My screenshots",
     "importPptx": "Import PPT",
     "importPptxTitle": "Import this lecture's .pptx: each slide's text and speaker notes replace less accurate recognized text and feed notes, quizzes and Q&A",

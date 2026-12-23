@@ -492,7 +492,8 @@ export const scenes = [
   {
     // 设了考试（学习面板「考试倒数」，mock 里 12 天后期中）：课桌右栏立一块小黑板倒计时。
     name: "desk-exam",
-    devices: ["desktop", "phone"],
+    // 手机首页是课程列表，不摆课桌。
+    devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
       await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
       await page.reload({ waitUntil: "networkidle" });
@@ -2816,7 +2817,7 @@ export const scenes = [
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
       await openVideo(page);
-      const stage = page.getByLabel("视频播放区").first();
+      const stage = page.locator("[data-video-player]").first();
       await stage.hover().catch(() => {});
       await page.getByRole("button", { name: "播放设置" }).first().click();
       await page.getByRole("menuitemradio", { name: "跳过" }).click();

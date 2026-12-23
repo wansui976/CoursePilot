@@ -233,24 +233,26 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
           leading={
             chapters.length > 0 ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => setFollow(!followEnabled)}
-                  aria-pressed={followEnabled}
-                  title={followEnabled ? t("transcript.followOff") : t("transcript.followOn")}
-                  className={`ca-touch-44 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
-                    followEnabled
-                      ? "text-[var(--accent-text)]"
-                      : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                  }`}
-                >
-                  {followEnabled ? (
-                    <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Locate className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {t("transcript.follow")}
-                </button>
+                <span data-chapters-follow="">
+                  <button
+                    type="button"
+                    onClick={() => setFollow(!followEnabled)}
+                    aria-pressed={followEnabled}
+                    title={followEnabled ? t("transcript.followOff") : t("transcript.followOn")}
+                    className={`ca-touch-44 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium transition-colors ${
+                      followEnabled
+                        ? "text-[var(--accent-text)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    }`}
+                  >
+                    {followEnabled ? (
+                      <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Locate className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {t("transcript.follow")}
+                  </button>
+                </span>
                 <button
                   type="button"
                   aria-haspopup="dialog"
