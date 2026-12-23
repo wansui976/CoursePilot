@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExamPlans } from "./ExamPlans";
 import type { Course } from "@/lib/types";
 
-type Plan = { id: string; courseId: string; name: string; date: string };
+type Plan = { id: string; courseIds: string[]; name: string; date: string };
 const { mockIpc, store } = vi.hoisted(() => {
   const store: Plan[] = [];
   return {
@@ -79,7 +79,7 @@ describe("ExamPlans", () => {
   });
 
   it("exports the exam plan and the flashcards due each day to a calendar file", async () => {
-    store.push({ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" });
+    store.push({ id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" });
     mockIpc.srs.reviewForecast.mockReset().mockImplementation(async (boundaries: number[]) =>
       boundaries.slice(1).map((_, i) =>
         i === 0 ? { total: 5, courses: [{ name: "机器学习导论", count: 5 }] } : { total: 0, courses: [] },
@@ -129,7 +129,7 @@ describe("ExamPlans", () => {
 
   it("counts down and lists today's lectures from the first unwatched one", async () => {
     // 还剩 7 讲，12 天：留 2 天复习，10 个学习日 → 每天 1 讲。
-    store.push({ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" });
+    store.push({ id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" });
     const onResume = renderPlans();
     const row = (await screen.findByText("期中考试")).closest("li")!;
     expect(within(row).getByText("12")).toBeInTheDocument();
@@ -141,28 +141,28 @@ describe("ExamPlans", () => {
 
   it("opens a mock exam for that exam from its countdown row", async () => {
     store.push(
-      { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
-      { id: "e0", courseId: "c2", name: "上学期期末", date: "2026-11-01" },
+      { id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" },
+      { id: "e0", courseIds: ["c2"], name: "上学期期末", date: "2026-11-01" },
     );
     renderPlans();
     const row = (await screen.findByText("期中考试")).closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
-    expect(await screen.findByRole("dialog", { name: "模拟考 · 期中考试" })).toBeInTheDocument();
-    expect(screen.getByText("机器学习导论")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "模拟考 · 期中考试" });
+    expect(within(dialog).getByText("机器学习导论")).toBeInTheDocument();
   });
 
   it("says how much of the syllabus is mastered, on the exams that have one", async () => {
     store.push(
-      { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
-      { id: "e2", courseId: "c2", name: "期末考试", date: "2026-12-20" },
-      { id: "e3", courseId: "c1", name: "小测", date: "2026-11-01" },
+      { id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" },
+      { id: "e2", courseIds: ["c2"], name: "期末考试", date: "2026-12-20" },
+      { id: "e3", courseIds: ["c1"], name: "小测", date: "2026-11-01" },
     );
     mockIpc.syllabus.briefs.mockResolvedValue(
       ["e1", "e2", "e3"].map((id) => ({ exam_plan_id: id, items: 2 })),
     );
     const item = (id: string, concept: string) => ({
       id, section: "", text: id, level: null, level_in_text: false, topic: id, state: "concepts",
-      partial: false, manual: false, concepts: [{ id: concept, name: concept }], hits: [],
+      partial: false, manual: false, concepts: [{ id: concept, course_id: "c1", name: concept, twins: [] }], hits: [],
     });
     mockIpc.syllabus.get.mockImplementation(async (id: string) => ({
       mapped_at: id === "e2" ? null : 1,
@@ -180,9 +180,9 @@ describe("ExamPlans", () => {
 
   it("offers to import a syllabus, and opens it once there is one", async () => {
     store.push(
-      { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
-      { id: "e2", courseId: "c1", name: "期末考试", date: "2027-01-11" },
-      { id: "e0", courseId: "c1", name: "小测", date: "2026-11-01" },
+      { id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" },
+      { id: "e2", courseIds: ["c1"], name: "期末考试", date: "2027-01-11" },
+      { id: "e0", courseIds: ["c1"], name: "小测", date: "2026-11-01" },
     );
     mockIpc.syllabus.briefs.mockResolvedValue([{ exam_plan_id: "e2", items: 40 }]);
     renderPlans();
@@ -206,12 +206,61 @@ describe("ExamPlans", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(mockIpc.examPlans.save).toHaveBeenCalled());
     // 新建不带 id：由后端发。
-    expect(mockIpc.examPlans.save).toHaveBeenCalledWith({ courseId: "c2", name: "期末考试", date: "2027-01-10" });
+    expect(mockIpc.examPlans.save).toHaveBeenCalledWith({ courseIds: ["c2"], name: "期末考试", date: "2027-01-10" });
     expect(await screen.findByText("期末考试")).toBeInTheDocument();
   });
 
+  it("counts an exam over two courses across both, one course after the other", async () => {
+    store.push({ id: "e1", courseIds: ["c2", "gone", "c1"], name: "考研数学", date: "2026-12-03" });
+    mockIpc.videos.list.mockImplementation(async (courseId: string) =>
+      courseId === "c1" ? lectures : [{ id: "a1", course_id: "c2", title: "行列式.mp4" }],
+    );
+    const onResume = renderPlans();
+    const row = (await screen.findByText("考研数学")).closest("li")!;
+    expect(within(row).getByText("线性代数的本质、机器学习导论")).toBeInTheDocument();
+    // 线代 1 讲 + 机器学习没看完的 7 讲，3 天里分完。
+    expect(await within(row).findByText("还剩 8 讲 · 考前留 1 天复习")).toBeInTheDocument();
+    expect(within(row).getByText("今天看 3 讲：行列式、03 第 3 讲、04 第 4 讲")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "开始" }));
+    expect(onResume).toHaveBeenCalledWith("c2", "a1", 0);
+
+    fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
+    await waitFor(() => expect(mockIpc.mockExam.history).toHaveBeenCalledWith(["c2", "c1"]));
+  });
+
+  it("lets an exam cover more courses, and keeps the ones this device does not have", async () => {
+    store.push({ id: "e1", courseIds: ["c1", "gone"], name: "考研数学", date: "2026-12-11" });
+    renderPlans();
+    fireEvent.click(await screen.findByRole("button", { name: "编辑「考研数学」" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑考试" });
+    expect(within(dialog).queryByRole("button", { name: /^去掉/ })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "再加一门课" }));
+    // 两门都选上了，没有可加的；下拉里也不再列别处选过的那门。
+    expect(within(dialog).queryByRole("button", { name: "再加一门课" })).not.toBeInTheDocument();
+    const second = within(dialog).getByRole("combobox", { name: "第 2 门课" });
+    expect(second).toHaveValue("c2");
+    expect(within(second).getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(mockIpc.examPlans.save).toHaveBeenCalledWith({
+        id: "e1", courseIds: ["c1", "c2", "gone"], name: "考研数学", date: "2026-12-11",
+      }),
+    );
+    // 去掉一门。
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole("button", { name: "编辑「考研数学」" }));
+    const again = await screen.findByRole("dialog", { name: "编辑考试" });
+    fireEvent.click(within(again).getByRole("button", { name: "去掉「机器学习导论」" }));
+    fireEvent.click(within(again).getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(mockIpc.examPlans.save).toHaveBeenLastCalledWith({
+        id: "e1", courseIds: ["c2", "gone"], name: "考研数学", date: "2026-12-11",
+      }),
+    );
+  });
+
   it("deletes an exam from its edit dialog", async () => {
-    store.push({ id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" });
+    store.push({ id: "e1", courseIds: ["c1"], name: "期中考试", date: "2026-12-11" });
     renderPlans();
     fireEvent.click(await screen.findByRole("button", { name: "编辑「期中考试」" }));
     const dialog = await screen.findByRole("dialog", { name: "编辑考试" });

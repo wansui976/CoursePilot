@@ -37,9 +37,9 @@ const {
   rankPrerequisites: vi.fn(),
   conceptMastery: vi.fn(),
   examPlans: vi.fn().mockResolvedValue([
-    { id: "e1", courseId: "c1", name: "期中", date: "2026-01-01" },
-    { id: "e2", courseId: "c1", name: "期末", date: "2026-06-01" },
-    { id: "e3", courseId: "c2", name: "别的课", date: "2026-06-01" },
+    { id: "e1", courseIds: ["c1"], name: "期中", date: "2026-01-01" },
+    { id: "e2", courseIds: ["c1"], name: "期末", date: "2026-06-01" },
+    { id: "e3", courseIds: ["c2"], name: "别的课", date: "2026-06-01" },
   ]),
   syllabusGet: vi.fn().mockResolvedValue(null),
 }));
@@ -374,15 +374,16 @@ describe("ConceptsPanel", () => {
   it("puts what the syllabus asks you to master ahead of the learning order", async () => {
     get.mockReset().mockResolvedValue(routed);
     examPlans.mockResolvedValueOnce([
-      { id: "e1", courseId: "c1", name: "期中", date: "2000-01-01" },
-      { id: "e2", courseId: "c1", name: "期末", date: "2999-06-01" },
+      { id: "e1", courseIds: ["c1"], name: "期中", date: "2000-01-01" },
+      { id: "e2", courseIds: ["c1"], name: "期末", date: "2999-06-01" },
     ]);
     const item = (id: string, level: string, concept: { id: string; name: string }) => ({
       id, section: "", text: concept.name, level, level_in_text: true, topic: concept.name,
-      state: "concepts", partial: false, manual: false, concepts: [concept], hits: [],
+      state: "concepts", partial: false, manual: false, hits: [],
+      concepts: [{ ...concept, course_id: "c1", twins: [] }],
     });
     syllabusGet.mockResolvedValueOnce({
-      course_id: "c1",
+      courses: [{ id: "c1", name: "概率论", concepts: 2 }],
       mapped_at: 1,
       items: [
         item("s1", "know", { id: "k0", name: "条件概率" }),

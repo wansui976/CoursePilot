@@ -156,30 +156,32 @@ export const srs = {
 export const mockExam = {
   // size 只能是 10 / 20 / 30；题不够时全收。给了考试就按它的考纲抽，only 是只抽考纲里的。
   // fresh 是照没赢回来的错题出几道新题，要请模型、得等。
+  // 考几门课就几门课一起抽；成绩只和考同样几门课的比。
   draw: (
-    courseId: string,
+    courseIds: string[],
     size: number,
     syllabus: { examPlanId: string; only: boolean } | null = null,
     fresh = false,
   ): Promise<MockExamPaper> =>
     invoke("cmd_draw_mock_exam", {
-      courseId,
+      courseIds,
       size,
       syllabus: syllabus && { exam_plan_id: syllabus.examPlanId, only: syllabus.only },
       fresh,
     }),
   /** 现在能照几道错题出新题。 */
-  freshCount: (courseId: string): Promise<number> => invoke("cmd_mock_exam_fresh_count", { courseId }),
+  freshCount: (courseIds: string[]): Promise<number> =>
+    invoke("cmd_mock_exam_fresh_count", { courseIds }),
   submit: (
-    courseId: string,
+    courseIds: string[],
     name: string | null,
     startedAt: number,
     timeLimitMs: number,
     answers: MockExamAnswer[],
   ): Promise<MockExamResult> =>
-    invoke("cmd_submit_mock_exam", { courseId, name, startedAt, timeLimitMs, answers }),
-  history: (courseId: string): Promise<MockExamSummary[]> =>
-    invoke("cmd_mock_exam_history", { courseId }),
+    invoke("cmd_submit_mock_exam", { courseIds, name, startedAt, timeLimitMs, answers }),
+  history: (courseIds: string[]): Promise<MockExamSummary[]> =>
+    invoke("cmd_mock_exam_history", { courseIds }),
 };
 
 export const stats = {
@@ -293,10 +295,11 @@ export const concepts = {
 
 /** 费曼复述：录音转文字、评估一次复述、取历次复述、哪些话题已经能讲清。 */
 /** 课程复习资料：整门课的笔记按知识逻辑重排成分章的复习资料。 */
-/** 一门课的一场考试（考试倒数、课桌小黑板）。存在库里，多设备同步。 */
+/** 一场考试（考试倒数、课桌小黑板），考一门课或几门课。存在库里，多设备同步。 */
 export interface ExamPlan {
   id: string;
-  courseId: string;
+  /** 至少一门，先选的在前。可能有本机还没有的课（没同步过来，或在回收站里）。 */
+  courseIds: string[];
   /** 「期中考试」「期末考试」……用户自己起的名字。 */
   name: string;
   /** 本地日期 YYYY-MM-DD。 */
@@ -307,12 +310,12 @@ export const examPlans = {
   /** 按日期先后排好。 */
   list: (): Promise<ExamPlan[]> => invoke("cmd_exam_plans"),
   /** id 不给是新建。名字空、日期不对时后端报错，错误是给人看的一句话。 */
-  save: (plan: { id?: string | null; courseId: string; name: string; date: string }): Promise<ExamPlan> =>
-    invoke("cmd_save_exam_plan", { id: plan.id ?? null, courseId: plan.courseId, name: plan.name, date: plan.date }),
+  save: (plan: { id?: string | null; courseIds: string[]; name: string; date: string }): Promise<ExamPlan> =>
+    invoke("cmd_save_exam_plan", { id: plan.id ?? null, courseIds: plan.courseIds, name: plan.name, date: plan.date }),
   remove: (id: string): Promise<void> => invoke("cmd_delete_exam_plan", { id }),
 };
 
-/** 考纲对照：一场考试一份考纲，对到这门课的知识点上。跟着考试同步、跟着考试删。 */
+/** 考纲对照：一场考试一份考纲，对到它考的几门课的知识点上。跟着考试同步、跟着考试删。 */
 export const syllabus = {
   /** 哪几场考试有考纲。 */
   briefs: (): Promise<SyllabusBrief[]> => invoke("cmd_syllabus_briefs"),

@@ -128,8 +128,11 @@ export const qk = {
     quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
     quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
     reviewForecast: (today: string) => ["review-forecast", today] as const,
-    mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
-    mockExamFresh: (courseId: string) => ["srs-mock-exam-fresh", courseId] as const,
+    mockExamHistory: (courseIds: string[]) => ["srs-mock-exam-history", ...courseIds] as const,
+    mockExamFresh: {
+      all: () => ["srs-mock-exam-fresh"] as const,
+      courses: (courseIds: string[]) => ["srs-mock-exam-fresh", ...courseIds] as const,
+    },
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,

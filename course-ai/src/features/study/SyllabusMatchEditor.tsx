@@ -1,26 +1,45 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { ipc, type SyllabusConcept, type SyllabusEntry } from "@/lib/ipc";
+import { ipc, type CourseConcept, type SyllabusConcept, type SyllabusEntry } from "@/lib/ipc";
+import { conceptIds } from "@/lib/syllabus";
 import { rankByName } from "@/lib/nameMatch";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 
+type Candidate = CourseConcept & { courseId: string };
+
+function namesOf(concept: CourseConcept): string[] {
+  return [concept.name, ...(concept.aliases ?? [])];
+}
+
+/** 几门课的知识点合成一列；后面的课里和前面重名的不再列（选哪个都算同一个）。 */
+function mergeConcepts(lists: { courseId: string; concepts: CourseConcept[] }[]): Candidate[] {
+  const seen = new Set<string>();
+  const key = (name: string) => name.trim().toLowerCase();
+  return lists.flatMap(({ courseId, concepts }) => {
+    const fresh = concepts.filter((concept) => !seen.has(key(concept.name)));
+    for (const name of concepts.flatMap(namesOf)) seen.add(key(name));
+    return fresh.map((concept) => ({ ...concept, courseId }));
+  });
+}
+
 /**
- * 自己改一条考纲对上了哪些知识点：选好的排成小签（点了去掉），打字找知识点（名字、别名都认）。
+ * 自己改一条考纲对上了哪些知识点（考几门课就从几门课里挑）：选好的排成小签（点了去掉），打字找知识点（名字、别名都认）。
  * 一个都不选就是「课里没有对应的知识点」。改过的之后重新对照不动它，想交还给程序就「恢复自动对照」。
  */
 export function SyllabusMatchEditor({
   examPlanId,
-  courseId,
+  courses,
   entry,
   onDone,
 }: {
   examPlanId: string;
-  courseId: string;
+  /** 这场考试考的几门课。 */
+  courses: { id: string; name: string }[];
   entry: SyllabusEntry;
   onDone: () => void;
 }) {
@@ -28,7 +47,11 @@ export function SyllabusMatchEditor({
   const queryClient = useQueryClient();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const concepts = useQuery(queries.courseConcepts(courseId));
+  const lists = useQueries({ queries: courses.map((course) => queries.courseConcepts(course.id)) });
+  const concepts = mergeConcepts(
+    courses.map((course, index) => ({ courseId: course.id, concepts: lists[index].data ?? [] })),
+  );
+  const failed = lists.filter((list) => list.isError);
   const [picked, setPicked] = useState<SyllabusConcept[]>(entry.concepts);
   const [partial, setPartial] = useState(entry.partial);
   const [query, setQuery] = useState("");
@@ -46,9 +69,17 @@ export function SyllabusMatchEditor({
 
   const candidates = rankByName(
     query,
-    (concepts.data ?? []).filter((concept) => picked.every((one) => one.id !== concept.id)),
-    (concept) => [concept.name, ...(concept.aliases ?? [])],
+    concepts.filter((concept) => picked.every((one) => !conceptIds(one).includes(concept.id))),
+    namesOf,
   );
+  // 别名，考几门课时前面写是哪门课的。
+  const hintOf = (concept: Candidate) =>
+    [
+      courses.length > 1 ? courses.find((course) => course.id === concept.courseId)?.name : null,
+      concept.aliases?.slice(0, 3).join("、"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const showList = open && (candidates.length > 0 || query.trim() !== "");
   // 靠近底边的那几条，候选会伸到视野外（手机上还有键盘）：露出来。
   const listRef = useRef<HTMLDivElement>(null);
@@ -60,7 +91,7 @@ export function SyllabusMatchEditor({
   function choose(index: number) {
     const concept = candidates[index];
     if (!concept) return;
-    setPicked((now) => [...now, { id: concept.id, name: concept.name }]);
+    setPicked((now) => [...now, { id: concept.id, course_id: concept.courseId, name: concept.name, twins: [] }]);
     setQuery("");
     setActive(0);
     setOpen(false);
@@ -138,7 +169,7 @@ export function SyllabusMatchEditor({
           <div ref={listRef} className="ca-suggest ca-syllabus-suggest">
             {candidates.length === 0 ? (
               <p id={listId} className="ca-suggest-empty">
-                {concepts.isPending ? t("common.loading") : t("syllabus.match.noResult")}
+                {lists.some((list) => list.isPending) ? t("common.loading") : t("syllabus.match.noResult")}
               </p>
             ) : (
               <ul id={listId} role="listbox" aria-label={t("syllabus.match.search")}>
@@ -158,10 +189,8 @@ export function SyllabusMatchEditor({
                   >
                     <span className="min-w-0 flex-1">
                       <span className="ca-suggest-option-label">{concept.name}</span>
-                      {!!concept.aliases?.length && (
-                        <span className="ca-suggest-option-hint">
-                          {concept.aliases.slice(0, 3).join("、")}
-                        </span>
+                      {hintOf(concept) && (
+                        <span className="ca-suggest-option-hint">{hintOf(concept)}</span>
                       )}
                     </span>
                   </li>
@@ -171,7 +200,13 @@ export function SyllabusMatchEditor({
           </div>
         )}
       </div>
-      {concepts.isError && <ErrorNote className="mt-2" error={concepts.error} onRetry={() => void concepts.refetch()} />}
+      {failed.length > 0 && (
+        <ErrorNote
+          className="mt-2"
+          error={failed[0].error}
+          onRetry={() => failed.forEach((list) => void list.refetch())}
+        />
+      )}
 
       {picked.length > 0 && (
         <label className="mt-2 flex min-h-7 w-fit items-center gap-2 text-xs text-[var(--text-normal)]">

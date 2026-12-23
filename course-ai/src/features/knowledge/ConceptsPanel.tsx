@@ -36,11 +36,12 @@ import {
   type CourseConcept,
 } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
-import { nextRequired, syllabusExam } from "@/lib/syllabus";
+import { conceptIds, nextRequired, syllabusExam } from "@/lib/syllabus";
 import { queries } from "@/lib/queries";
 import { localDay } from "@/stores/focusTimer";
 import { formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
+import { useOptionalShell } from "@/app/shell";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
 import { CollectionBook } from "./CollectionBook";
@@ -53,6 +54,7 @@ import { useContainerWidth } from "@/lib/useContainerWidth";
 import { keyboardOverlap, useKeyboardInset } from "@/lib/useKeyboardInset";
 import { ReviewSession } from "@/features/study/ReviewSession";
 import { SyllabusMap } from "@/features/study/SyllabusMap";
+import { useCoursesMastery } from "@/features/study/useCoursesMastery";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
@@ -71,7 +73,7 @@ import {
   type SummarizeRequest,
 } from "./conceptTasks";
 import { filterGroups, highlightQuery, sourceStats } from "./conceptSearch";
-import { buildRouteIndex, findWeakPrerequisite } from "./conceptRoute";
+import { buildRouteIndex, findWeakPrerequisite, isStarted } from "./conceptRoute";
 import { ConceptRouteLinks, ConceptSources } from "./ConceptDetailParts";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
@@ -169,12 +171,16 @@ export function ConceptsPanel({
   const examPlans = useQuery(queries.examPlans());
   const syllabusBriefs = useQuery(queries.syllabusBriefs());
   const courseExams = useMemo(
-    () => (examPlans.data ?? []).filter((plan) => plan.courseId === courseId),
+    () => (examPlans.data ?? []).filter((plan) => plan.courseIds.includes(courseId)),
     [examPlans.data, courseId],
   );
   // 「下一步」和模拟考照哪场考试的考纲来。
   const syllabusFor = syllabusExam(courseExams, syllabusBriefs.data ?? [], courseId, localDay());
   const syllabusView = useQuery(queries.syllabus(syllabusFor?.id));
+  const examMastery = useCoursesMastery(
+    (syllabusView.data?.courses ?? []).map((course) => course.id).filter((id) => id !== courseId),
+  );
+  const shell = useOptionalShell();
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
@@ -470,12 +476,12 @@ export function ConceptsPanel({
   const hasRoute = (route?.edges.length ?? 0) > 0;
   const showRoute = view === "route" && hasRoute;
   // 学过：讲清过，或者复习过它的卡。
-  const started = (id: string) =>
-    mastered.has(`concept:${id}`) || (masteryById.get(id)?.reviewed ?? 0) > 0;
+  const started = (id: string) => mastered.has(`concept:${id}`) || isStarted(masteryById.get(id));
   // 有考纲先照考纲：要求「掌握」「会用」的里面还没学的。
   const required = nextRequired(syllabusView.data?.items ?? [], {
     canStudy: (id) => !!conceptById.get(id)?.occurrences.length,
-    started,
+    // 考几门课的：同一个知识点在别的课里学过了，这里就不再催。
+    started: (id) => started(id) || isStarted(examMastery.byId.get(id)),
     needs: routeIndex.needs,
     step: routeIndex.step,
   });
@@ -1449,11 +1455,10 @@ export function ConceptsPanel({
 
       {mockExamOpen && (
         <MockExam
-          courseId={courseId}
-          courseName={courseName}
+          courses={[{ id: courseId, name: courseName ?? "" }]}
           syllabus={syllabusFor ?? null}
           onClose={() => setMockExamOpen(false)}
-          onJump={(videoId, startMs) => onJump(videoId, startMs)}
+          onJump={(_, videoId, startMs) => onJump(videoId, startMs)}
         />
       )}
 
@@ -1469,8 +1474,19 @@ export function ConceptsPanel({
           }
           courseName={courseName ?? ""}
           onClose={() => setSyllabusOpen(false)}
-          onJump={(videoId, startMs) => onJump(videoId, startMs)}
-          onOpenConcept={openConcept}
+          onJump={(where, videoId, startMs) => {
+            if (where === courseId) onJump(videoId, startMs);
+            else shell?.openVideoAt(videoId, startMs);
+          }}
+          onOpenConcept={(concept) => {
+            const here = conceptIds(concept).find((id) => conceptById.has(id));
+            if (here) openConcept(here);
+            else shell?.openConcept(concept.course_id, concept.id, concept.name);
+          }}
+          onOpenKnowledge={(where) => {
+            setSyllabusOpen(false);
+            if (where !== courseId) shell?.openKnowledge(where);
+          }}
         />
       )}
 

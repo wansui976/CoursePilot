@@ -2302,7 +2302,7 @@ mod tests {
         let (db_a, _dir_a, incoming_a) = device().await;
 
         // 课程还没同步过来也照收：界面上只是先不显示。
-        let plan = save_plan(&db_b, None, "c1", "期中考试", "2026-12-11")
+        let plan = save_plan(&db_b, None, &["c1".into()], "期中考试", "2026-12-11")
             .await
             .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
@@ -2310,11 +2310,24 @@ mod tests {
         assert_eq!(outbox_count(&db_a).await, 0, "收进来的考试不得回声外发");
 
         // A 上改了日期，再同步回 B。
-        save_plan(&db_a, Some(&plan.id), "c1", "期中考试", "2026-12-18")
+        save_plan(
+            &db_a,
+            Some(&plan.id),
+            &["c1".into()],
+            "期中考试",
+            "2026-12-18",
+        )
+        .await
+        .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(list_plans(&db_b).await.unwrap()[0].date, "2026-12-18");
+        // 又加了一门课，也跟着过去。
+        let both = ["c1".to_string(), "c2".to_string()];
+        save_plan(&db_a, Some(&plan.id), &both, "期中考试", "2026-12-18")
             .await
             .unwrap();
         ship(&db_a, &db_b, &incoming_b).await;
-        assert_eq!(list_plans(&db_b).await.unwrap()[0].date, "2026-12-18");
+        assert_eq!(list_plans(&db_b).await.unwrap()[0].course_ids, both);
 
         // B 上删掉，A 跟着删。
         delete_plan(&db_b, &plan.id).await.unwrap();
@@ -2330,7 +2343,7 @@ mod tests {
         let (db_b, _dir_b, incoming_b) = device().await;
         let (db_a, _dir_a, incoming_a) = device().await;
 
-        let plan = save_plan(&db_b, None, "c1", "期末考试", "2027-01-10")
+        let plan = save_plan(&db_b, None, &["c1".into()], "期末考试", "2027-01-10")
             .await
             .unwrap();
         let items = parse_syllabus("理解极限\n掌握导数").items;

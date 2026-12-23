@@ -16,7 +16,7 @@ const now = new Date(Date.UTC(2026, 11, 12, 3, 4, 5));
 function exam(overrides: Partial<CalendarExam> = {}): CalendarExam {
   return {
     id: "e1",
-    courseId: "ml",
+    courseIds: ["ml"],
     courseName: "机器学习导论",
     name: "期中考试",
     date: "2026-12-26",

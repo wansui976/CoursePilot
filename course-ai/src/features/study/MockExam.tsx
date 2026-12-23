@@ -79,25 +79,24 @@ async function grade(item: Item, response: Response | undefined): Promise<Graded
 }
 
 /**
- * 模拟考（借鉴 unyra 的考试窗口）：从这门课各讲的练习里按知识点抽一套，限时作答，
+ * 模拟考（借鉴 unyra 的考试窗口）：从课程各讲的练习里按知识点抽一套，限时作答，
  * 交卷前不判对错；交卷后给分、逐题对照、每题用时，答错的进错题本，历次成绩留在本机。
  */
 export function MockExam({
-  courseId,
-  courseName,
+  courses,
   examName,
   syllabus = null,
   onClose,
   onJump,
 }: {
-  courseId: string;
-  courseName?: string;
+  /** 考哪几门课：从「考试倒数」进来是那场考试的几门，从课程知识页进来就这一门。 */
+  courses: { id: string; name: string }[];
   /** 从「考试倒数」进来时是那场考试的名字，记进成绩里。 */
   examName?: string | null;
   /** 照哪场考试的考纲抽：要求高的知识点先抽到。没导入过考纲的不给。 */
   syllabus?: { id: string; name: string } | null;
   onClose: () => void;
-  onJump: (videoId: string, startMs: number) => void;
+  onJump: (courseId: string, videoId: string, startMs: number) => void;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -108,15 +107,17 @@ export function MockExam({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardInset();
+  const courseIds = courses.map((course) => course.id);
+  const courseName = courses.map((course) => course.name).join("、");
 
   const history = useQuery({
-    queryKey: qk.srs.mockExamHistory(courseId),
-    queryFn: () => ipc.mockExam.history(courseId),
+    queryKey: qk.srs.mockExamHistory(courseIds),
+    queryFn: () => ipc.mockExam.history(courseIds),
   });
 
   const freshSources = useQuery({
-    queryKey: qk.srs.mockExamFresh(courseId),
-    queryFn: () => ipc.mockExam.freshCount(courseId),
+    queryKey: qk.srs.mockExamFresh.courses(courseIds),
+    queryFn: () => ipc.mockExam.freshCount(courseIds),
   });
   const freshCount = freshLimit(size, freshSources.data ?? 0);
 
@@ -127,7 +128,7 @@ export function MockExam({
 
   const draw = useMutation({
     mutationFn: (withFresh: boolean) =>
-      ipc.mockExam.draw(courseId, size, bySyllabus && { examPlanId: bySyllabus.id, only }, withFresh),
+      ipc.mockExam.draw(courseIds, size, bySyllabus && { examPlanId: bySyllabus.id, only }, withFresh),
   });
   const emptyCourse = draw.isSuccess && phase.kind === "setup";
   const makingFresh = draw.isPending && draw.variables;
@@ -220,21 +221,21 @@ export function MockExam({
                   variant_id: item.meta.variant?.id ?? null,
                 }));
                 const result = await ipc.mockExam.submit(
-                  courseId,
+                  courseIds,
                   examName ?? null,
                   phase.startedAt,
                   phase.limitMs,
                   answers,
                 );
                 for (const key of [
-                  qk.srs.mockExamHistory(courseId),
-                  qk.srs.mockExamFresh(courseId),
+                  qk.srs.mockExamHistory(courseIds),
+                  qk.srs.mockExamFresh.all(),
                   qk.srs.mistakes(null),
-                  qk.srs.mistakes(courseId),
+                  ...courseIds.map((id) => qk.srs.mistakes(id)),
                   qk.srs.countDue(),
                   qk.srs.conceptMastery.all(),
                   qk.srs.quizCalibration(null),
-                  qk.srs.quizCalibration(courseId),
+                  ...courseIds.map((id) => qk.srs.quizCalibration(id)),
                 ]) {
                   void queryClient.invalidateQueries({ queryKey: key });
                 }
@@ -256,7 +257,9 @@ export function MockExam({
                 <span className="min-w-0">
                   <span className="ca-full-title block">{title}</span>
                   {courseName && (
-                    <span className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
+                    <span title={courseName} className="block truncate text-xs text-[var(--text-muted)]">
+                      {courseName}
+                    </span>
                   )}
                 </span>
                 <button
@@ -362,9 +365,9 @@ export function MockExam({
                         setPhase({ kind: "setup" });
                       }}
                       onDone={onClose}
-                      onJump={(videoId, ms) => {
+                      onJump={(courseId, videoId, ms) => {
                         onClose();
-                        onJump(videoId, ms);
+                        onJump(courseId, videoId, ms);
                       }}
                     />
                   )}
@@ -734,7 +737,7 @@ function ExamResult({
   phase: Extract<Phase, { kind: "result" }>;
   onAgain: () => void;
   onDone: () => void;
-  onJump: (videoId: string, ms: number) => void;
+  onJump: (courseId: string, videoId: string, ms: number) => void;
 }) {
   const { t } = useTranslation();
   const { summary, filed, previous_score: previous } = phase.result;
@@ -849,7 +852,7 @@ function ExamResult({
                   {typeof refMs === "number" && (
                     <button
                       type="button"
-                      onClick={() => onJump(item.meta.video_id, refMs)}
+                      onClick={() => onJump(item.meta.course_id, item.meta.video_id, refMs)}
                       className="rounded px-1 font-[family-name:var(--font-mono)] tabular-nums text-[var(--accent-text)] hover:bg-[var(--accent-weak)]"
                       aria-label={t("mockExam.jumpTo", { time: formatMs(refMs) })}
                     >

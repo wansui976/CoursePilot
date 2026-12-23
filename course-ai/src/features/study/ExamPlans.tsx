@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CalendarPlus, PencilLine, Plus } from "lucide-react";
+import { CalendarPlus, PencilLine, Plus, X } from "lucide-react";
 import { ipc, type VideoProgress } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { isWatchedThrough, readPlaybackProgress } from "@/lib/playback";
@@ -17,12 +17,17 @@ import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { useOptionalShell } from "@/app/shell";
 import { MockExam } from "./MockExam";
+import { useCoursesMastery } from "./useCoursesMastery";
 import { SyllabusMap } from "./SyllabusMap";
 import { CalendarExportDialog } from "./CalendarExportDialog";
 
+/** 一场考试最多考几门课（和后端 `exam_plans::MAX_COURSES` 一致）。 */
+const MAX_COURSES = 8;
+
 /**
- * 学习面板上的「考试倒数」：每门设了考试日的课一行——还有几天、今天该看哪几讲、
+ * 学习面板上的「考试倒数」：每场考试一行——还有几天、今天该看哪几讲、
  * 还剩几讲、考前留几天复习。点「开始」从今天该看的第一讲接着看。
+ * 一场考试可以考几门课：没看完的讲按课的先后接起来排。
  */
 export function ExamPlans({
   courses,
@@ -39,10 +44,10 @@ export function ExamPlans({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<ExamPlanEntry | "new" | null>(null);
   // 正在为哪场考试做模拟考。
-  const [mockFor, setMockFor] = useState<ExamPlanEntry | null>(null);
+  const [mockFor, setMockFor] = useState<CoveredExam | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   // 正在看哪场考试的考纲。
-  const [syllabusFor, setSyllabusFor] = useState<{ plan: ExamPlanEntry; importFirst: boolean } | null>(null);
+  const [syllabusFor, setSyllabusFor] = useState<{ exam: CoveredExam; importFirst: boolean } | null>(null);
   const shell = useOptionalShell();
 
   const plansQuery = useQuery(queries.examPlans());
@@ -61,8 +66,22 @@ export function ExamPlans({
     },
   });
 
+  // 考的课删了（或还没从别的设备同步过来）就先不算它；一门都不在的考试先不显示，库里那条留着无害。
+  const exams = useMemo(
+    () =>
+      plans.flatMap((plan) => {
+        const covered = plan.courseIds.flatMap((id) => courses.find((course) => course.id === id) ?? []);
+        return covered.length === 0
+          ? []
+          : [{ plan, courses: covered, courseName: covered.map((course) => course.name).join("、") }];
+      }),
+    [plans, courses],
+  );
   // 每门有考试的课拉一次视频列表（按讲次排好），算出还没看完的那几讲。
-  const courseIds = useMemo(() => [...new Set(plans.map((plan) => plan.courseId))], [plans]);
+  const courseIds = useMemo(
+    () => [...new Set(exams.flatMap((exam) => exam.courses.map((course) => course.id)))],
+    [exams],
+  );
   const videoQueries = useQueries({
     queries: courseIds.map((courseId) => queries.videos(courseId)),
   });
@@ -82,9 +101,8 @@ export function ExamPlans({
     return map;
   }, [courseIds, stored, videoQueries]);
 
-  const courseName = (id: string) => courses.find((course) => course.id === id)?.name ?? "";
-  // 课程删了（或还没从别的设备同步过来），它的考试就先不显示（库里那条留着无害）。
-  const visible = plans.filter((plan) => courses.some((course) => course.id === plan.courseId));
+  const remainingOf = (covered: Course[]) =>
+    covered.flatMap((course) => remainingByCourse.get(course.id) ?? []);
   if (courses.length === 0) return null;
 
   return (
@@ -115,16 +133,18 @@ export function ExamPlans({
       {plansQuery.isError ? (
         // 读不出考试时别写「还没设考试」：用户会以为设过的考试丢了。
         <ErrorNote error={plansQuery.error} onRetry={() => void plansQuery.refetch()} className="mb-4" />
-      ) : visible.length === 0 ? (
+      ) : exams.length === 0 ? (
         <p className="border-b border-[var(--border-faint)] pb-4 text-sm text-[var(--text-muted)]">
           {t("exams.empty")}
         </p>
       ) : (
         <ul className="divide-y divide-[var(--border-faint)] border-b border-[var(--border-faint)]">
-          {visible.map((plan) => {
-            const remaining = remainingByCourse.get(plan.courseId) ?? [];
-            const videoQuery = videoQueries[courseIds.indexOf(plan.courseId)];
-            const loaded = videoQuery?.isSuccess ?? false;
+          {exams.map((exam) => {
+            const { plan } = exam;
+            const remaining = remainingOf(exam.courses);
+            const lists = exam.courses.map((course) => videoQueries[courseIds.indexOf(course.id)]);
+            const loaded = lists.every((list) => list?.isSuccess);
+            const failed = lists.find((list) => list?.isError);
             const daily = planExam(plan.date, today, remaining.length);
             const todays = daily.phase === "learn" ? remaining.slice(0, daily.perDay) : [];
             return (
@@ -135,9 +155,12 @@ export function ExamPlans({
                     {plan.name}
                   </div>
                   {/* 课程名和日期单独一行：窄屏上和考试名挤在一行，两样都会被截掉。 */}
-                  <div className="truncate text-xs text-[var(--text-muted)]">
-                    {courseName(plan.courseId)} ·{" "}
-                    <span className="font-[family-name:var(--font-mono)]">
+                  <div className="flex min-w-0 text-xs text-[var(--text-muted)]">
+                    <span title={exam.courseName} className="min-w-0 truncate">
+                      {exam.courseName}
+                    </span>
+                    <span className="flex-none whitespace-pre"> · </span>
+                    <span className="flex-none font-[family-name:var(--font-mono)]">
                       {/* 今年的考试不写年份，窄屏上省下五个字符。 */}
                       {plan.date.slice(0, 4) === today.slice(0, 4) ? plan.date.slice(5) : plan.date}
                     </span>
@@ -147,8 +170,8 @@ export function ExamPlans({
                     {loaded
                       ? todayLine(daily, todays, t)
                       : // 视频列表读失败时说原因，不一直写「加载中…」。
-                        videoQuery?.isError
-                        ? humanizeError(videoQuery.error, i18n.language)
+                        failed
+                        ? humanizeError(failed.error, i18n.language)
                         : t("common.loading")}
                   </div>
                   {loaded && daily.phase === "learn" && (
@@ -158,7 +181,7 @@ export function ExamPlans({
                     </div>
                   )}
                   {daily.phase !== "past" && withSyllabus.has(plan.id) && (
-                    <SyllabusLine examPlanId={plan.id} courseId={plan.courseId} />
+                    <SyllabusLine examPlanId={plan.id} courseIds={exam.courses.map((course) => course.id)} />
                   )}
                 </div>
                 <div className="ca-exam-row-actions">
@@ -166,7 +189,7 @@ export function ExamPlans({
                     <button
                       type="button"
                       onClick={() =>
-                        onResume(plan.courseId, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
+                        onResume(todays[0].course_id, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
                       }
                       className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                     >
@@ -177,7 +200,7 @@ export function ExamPlans({
                     // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
                     <button
                       type="button"
-                      onClick={() => setMockFor(plan)}
+                      onClick={() => setMockFor(exam)}
                       className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                     >
                       {t("mockExam.entry")}
@@ -188,7 +211,7 @@ export function ExamPlans({
                     <button
                       type="button"
                       onClick={() =>
-                        setSyllabusFor({ plan, importFirst: !withSyllabus.has(plan.id) })
+                        setSyllabusFor({ exam, importFirst: !withSyllabus.has(plan.id) })
                       }
                       className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                     >
@@ -214,10 +237,10 @@ export function ExamPlans({
       {calendarOpen && (
         <CalendarExportDialog
           today={today}
-          exams={visible.map((plan) => ({
-            ...plan,
-            courseName: courseName(plan.courseId),
-            remaining: (remainingByCourse.get(plan.courseId) ?? []).length,
+          exams={exams.map((exam) => ({
+            ...exam.plan,
+            courseName: exam.courseName,
+            remaining: remainingOf(exam.courses).length,
           }))}
           onClose={() => setCalendarOpen(false)}
         />
@@ -225,26 +248,23 @@ export function ExamPlans({
 
       {mockFor && (
         <MockExam
-          courseId={mockFor.courseId}
-          courseName={courseName(mockFor.courseId)}
-          examName={mockFor.name}
-          syllabus={withSyllabus.has(mockFor.id) ? mockFor : null}
+          courses={mockFor.courses}
+          examName={mockFor.plan.name}
+          syllabus={withSyllabus.has(mockFor.plan.id) ? mockFor.plan : null}
           onClose={() => setMockFor(null)}
-          onJump={(videoId, startMs) => onResume(mockFor.courseId, videoId, startMs / 1000)}
+          onJump={(courseId, videoId, startMs) => onResume(courseId, videoId, startMs / 1000)}
         />
       )}
 
       {syllabusFor && (
         <SyllabusMap
-          exams={[syllabusFor.plan]}
-          courseName={courseName(syllabusFor.plan.courseId)}
+          exams={[syllabusFor.exam.plan]}
+          courseName={syllabusFor.exam.courseName}
           importFirst={syllabusFor.importFirst}
           onClose={() => setSyllabusFor(null)}
-          onJump={(videoId, startMs) =>
-            onResume(syllabusFor.plan.courseId, videoId, startMs / 1000)
-          }
-          onOpenConcept={(id, name) => shell?.openConcept(syllabusFor.plan.courseId, id, name)}
-          onOpenKnowledge={() => shell?.openKnowledge(syllabusFor.plan.courseId)}
+          onJump={(courseId, videoId, startMs) => onResume(courseId, videoId, startMs / 1000)}
+          onOpenConcept={(concept) => shell?.openConcept(concept.course_id, concept.id, concept.name)}
+          onOpenKnowledge={(courseId) => shell?.openKnowledge(courseId)}
         />
       )}
 
@@ -265,14 +285,20 @@ export function ExamPlans({
   );
 }
 
+/** 一场考试，和它考的、本机有的几门课。 */
+interface CoveredExam {
+  plan: ExamPlanEntry;
+  courses: Course[];
+  courseName: string;
+}
+
 /** 一行事实：考纲几条、掌握了几条。读出来之前不占地方，读不出也不报错（点「考纲」进去会说原因）。 */
-function SyllabusLine({ examPlanId, courseId }: { examPlanId: string; courseId: string }) {
+function SyllabusLine({ examPlanId, courseIds }: { examPlanId: string; courseIds: string[] }) {
   const { t } = useTranslation();
   const view = useQuery(queries.syllabus(examPlanId));
-  const mastery = useQuery(queries.conceptMastery(courseId));
-  if (!view.data || !mastery.data) return null;
-  const byId = new Map(mastery.data.map((one) => [one.concept_id, one]));
-  const counts = countSyllabus(view.data.items.map((entry) => syllabusStatus(entry, byId)));
+  const mastery = useCoursesMastery(courseIds);
+  if (!view.data || !mastery.ready) return null;
+  const counts = countSyllabus(view.data.items.map((entry) => syllabusStatus(entry, mastery.byId)));
   return (
     <div className="mt-0.5 text-xs text-[var(--text-muted)]">
       {view.data.mapped_at == null
@@ -346,10 +372,16 @@ function ExamDialog({
 }) {
   const { t } = useTranslation();
   const ids = { course: useId(), name: useId(), date: useId() };
-  const [courseId, setCourseId] = useState(entry?.courseId ?? courses[0]?.id ?? "");
+  // 本机没有的课（没同步过来、在回收站里）不摆出来，保存时原样留着。
+  const elsewhere = (entry?.courseIds ?? []).filter((id) => courses.every((course) => course.id !== id));
+  const [picked, setPicked] = useState<string[]>(() => {
+    const known = (entry?.courseIds ?? []).filter((id) => !elsewhere.includes(id));
+    return known.length > 0 ? known : courses.slice(0, 1).map((course) => course.id);
+  });
+  const unpicked = courses.find((course) => !picked.includes(course.id));
   const [name, setName] = useState(entry?.name ?? t("exams.defaultName"));
   const [date, setDate] = useState(entry?.date ?? "");
-  const valid = courseId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const valid = picked.length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date);
   const field =
     "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none transition-colors hover:border-[var(--border-strong)] focus-visible:border-[var(--focus-ring)]";
 
@@ -368,20 +400,63 @@ function ExamDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid) return;
-          const fields = { courseId, name: name.trim() || t("exams.defaultName"), date };
+          const fields = { courseIds: [...picked, ...elsewhere], name: name.trim() || t("exams.defaultName"), date };
           onSave(entry ? { id: entry.id, ...fields } : fields);
         }}
       >
         <label htmlFor={ids.course} className="block text-sm text-[var(--text-strong)]">
           {t("exams.course")}
         </label>
-        <Select id={ids.course} value={courseId} onChange={(event) => setCourseId(event.target.value)}>
-          {courses.map((course) => (
-            <option key={course.id} value={course.id}>
-              {course.name}
-            </option>
+        <div className="space-y-2">
+          {picked.map((courseId, index) => (
+            // 按行号当 key：换一门课时下拉框还是原来那个，焦点不丢。
+            <div key={index} className="flex items-center gap-1">
+              <Select
+                id={index === 0 ? ids.course : undefined}
+                aria-label={index === 0 ? undefined : t("exams.courseN", { n: index + 1 })}
+                className="min-w-0 flex-1"
+                value={courseId}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setPicked((now) => now.map((id) => (id === courseId ? next : id)));
+                }}
+              >
+                {courses
+                  .filter((course) => course.id === courseId || !picked.includes(course.id))
+                  .map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.name}
+                    </option>
+                  ))}
+              </Select>
+              {picked.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={t("exams.removeCourse", {
+                    name: courses.find((course) => course.id === courseId)?.name ?? "",
+                  })}
+                  title={t("exams.removeCourse", {
+                    name: courses.find((course) => course.id === courseId)?.name ?? "",
+                  })}
+                  onClick={() => setPicked((now) => now.filter((id) => id !== courseId))}
+                  className="ca-icon-btn ca-touch-44 flex-none"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           ))}
-        </Select>
+          {unpicked && picked.length + elsewhere.length < MAX_COURSES && (
+            <button
+              type="button"
+              onClick={() => setPicked((now) => [...now, unpicked.id])}
+              className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("exams.addCourse")}
+            </button>
+          )}
+        </div>
         <label htmlFor={ids.name} className="block text-sm text-[var(--text-strong)]">
           {t("exams.name")}
         </label>
