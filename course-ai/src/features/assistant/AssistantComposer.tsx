@@ -237,7 +237,7 @@ export function AssistantComposer({
           id={slashListId}
           role="listbox"
           aria-label={t("assistant.slash.menuLabel")}
-          className="mb-1 max-h-64 overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-pop)]"
+          className="mb-1 max-h-[min(16rem,40dvh)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-pop)]"
         >
           {slashMatches.map((command, index) => (
             <div

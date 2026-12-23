@@ -828,7 +828,7 @@ export function CourseLibraryView({
       <Menu
         aria-label={t("home.videoActionsMenu")}
         data-video-menu
-        className="absolute right-3 top-12 z-10 w-40"
+        className="absolute right-3 top-12 z-20 w-40"
         onClose={() => setOpenMenuVideoId(null)}
         triggerRef={videoMenuTriggerRef}
       >

@@ -166,7 +166,7 @@ export function FolderItem({
         <Menu
           aria-label={t("folders.actions")}
           data-folder-menu
-          className={cn("absolute right-3 z-10 w-48", layout === "grid" ? "top-12" : "top-full")}
+          className={cn("absolute right-3 z-20 w-48", layout === "grid" ? "top-12" : "top-full")}
           onClose={() => setMenuOpen(false)}
           triggerRef={triggerRef}
           onPointerDown={(event) => event.stopPropagation()}

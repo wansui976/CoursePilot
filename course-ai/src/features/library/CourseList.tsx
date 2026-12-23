@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
   useCallback,
-  useEffect,
+  useEffect, useLayoutEffect,
   useRef,
   useState,
   type HTMLAttributes,
@@ -46,6 +46,7 @@ import { folderPath } from "./folderTree";
 import { colorStyle } from "./colorStyle";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
+import { keepMenuOnScreen } from "@/ui/menuPosition";
 import { useOptionalShell } from "@/app/shell";
 import { Skeleton } from "@/ui/skeleton";
 import { isIOS, isMobile, pickDirectoryPath, shareFile } from "@/lib/mobileFiles";
@@ -264,8 +265,10 @@ export function CourseList({
     }
   }, [renamingId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!menuFor || !menuAnchor) return;
+    // 展开方向按估的高度选，实际高一些的（带颜色格）再往上挪到放得下。
+    if (menuRef.current) keepMenuOnScreen(menuRef.current, { overTabs: true });
     menuRef.current
       ?.querySelector<HTMLButtonElement>(MENU_ITEMS)
       ?.focus();

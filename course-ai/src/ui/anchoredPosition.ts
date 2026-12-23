@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
+import { clampLeft, screenInsets } from "@/lib/safeInsets";
 
 /**
  * 贴着按钮弹出的浮层（下拉菜单）该放在哪：挂在 body 上、用 fixed 定位，不会被内容区的
@@ -6,7 +7,7 @@ import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "r
  * - 横向：按钮在窗口左半边就和它左缘对齐、往右展开，在右半边就和右缘对齐、往左展开
  *   （课程页顶部靠左的按钮，菜单不会盖到侧栏上去）；最后夹在窗口里；
  * - 纵向：下面放得下就往下弹；放不下、而上面更宽裕就往上弹；都不够就限高，浮层自己滚动。
- * 窗口缩放、页面滚动时跟着重新算。
+ * 四边都让开屏幕安全区（刘海、手势条）。窗口缩放、页面滚动时跟着重新算。
  */
 export function useAnchoredPosition(
   open: boolean,
@@ -32,11 +33,11 @@ export function useAnchoredPosition(
       const height = panel.scrollHeight;
 
       const leftHalf = trigger.left + trigger.width / 2 < viewportWidth / 2;
-      let left = leftHalf ? trigger.left : trigger.right - width;
-      left = Math.min(Math.max(margin, left), Math.max(margin, viewportWidth - width - margin));
+      const left = clampLeft(leftHalf ? trigger.left : trigger.right - width, width, margin);
 
-      const below = viewportHeight - trigger.bottom - gap - margin;
-      const above = trigger.top - gap - margin;
+      const insets = screenInsets();
+      const below = viewportHeight - insets.bottom - trigger.bottom - gap - margin;
+      const above = trigger.top - insets.top - gap - margin;
       const next: CSSProperties = { position: "fixed", left, visibility: "visible" };
       if (height <= below || below >= above) {
         next.top = trigger.bottom + gap;

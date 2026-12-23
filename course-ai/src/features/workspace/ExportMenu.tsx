@@ -94,13 +94,12 @@ export function ExportMenu({
   // 手机上菜单从屏幕底部升起（ui/menu），下面这些只管展开在按钮旁边的那种。
   const sheet = Boolean(useOptionalShell()?.compactOverlays);
   // 菜单宽度跟着最长的条目走（双语导出的名字带语言），最窄 12rem、最宽不出屏幕；
-  // 条目多、屏幕矮（手机横屏）时不伸出屏幕：按弹出方向量出剩下的高度，超了就在菜单里滚。
+  // 往上弹时量出按钮上面剩下的高度，超了就在菜单里滚；往下弹的由 ui/menu 管。
   const [roomPx, setRoomPx] = useState<number | null>(null);
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || placement !== "up") return;
     const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setRoomPx(placement === "up" ? rect.top - 12 : window.innerHeight - rect.bottom - 12);
+    if (rect) setRoomPx(rect.top - 12);
   }, [open, placement]);
 
   useEffect(() => {
@@ -260,10 +259,10 @@ export function ExportMenu({
             onClose={() => closeMenu()}
             className={`absolute right-0 z-20 w-max min-w-48 max-w-[min(20rem,calc(100vw-24px))] overflow-y-auto overscroll-contain ${popClass}`}
             style={
-              sheet || roomPx === null
+              sheet || !up || roomPx === null
                 ? undefined
                 : {
-                    maxHeight: `max(132px, calc(${Math.round(roomPx)}px - var(${up ? "--safe-top" : "--safe-bottom"}, 0px)))`,
+                    maxHeight: `max(132px, calc(${Math.round(roomPx)}px - var(--safe-top, 0px)))`,
                   }
             }
           >
