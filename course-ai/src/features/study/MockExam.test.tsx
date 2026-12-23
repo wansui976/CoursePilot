@@ -5,16 +5,18 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockExam } from "./MockExam";
 
-const { draw, submit, history, fillEquivalent } = vi.hoisted(() => ({
+const { draw, submit, history, fillEquivalent, getSyllabus } = vi.hoisted(() => ({
   draw: vi.fn(),
   submit: vi.fn(),
   history: vi.fn(),
   fillEquivalent: vi.fn(),
+  getSyllabus: vi.fn(),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     mockExam: { draw, submit, history },
     ai: { fillEquivalent },
+    syllabus: { get: getSyllabus },
   },
 }));
 
@@ -57,6 +59,7 @@ function renderExam(props: Partial<Parameters<typeof MockExam>[0]> = {}) {
 describe("MockExam", () => {
   beforeEach(() => {
     draw.mockReset().mockResolvedValue(paper);
+    getSyllabus.mockReset();
     history.mockReset().mockResolvedValue([]);
     fillEquivalent.mockReset().mockResolvedValue([]);
     submit.mockReset().mockImplementation(async (_course, _name, startedAt, limit, answers) => ({
@@ -85,7 +88,9 @@ describe("MockExam", () => {
     fireEvent.click(screen.getByRole("button", { name: "20 题" }));
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
     expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
-    expect(draw).toHaveBeenCalledWith("c1", 20);
+    // 没有考纲：照知识点轮流抽，也不摆考纲那个开关。
+    expect(draw).toHaveBeenCalledWith("c1", 20, null);
+    expect(getSyllabus).not.toHaveBeenCalled();
     expect(screen.getByText(/单选题/)).toBeInTheDocument();
     expect(screen.getByRole("timer")).toHaveTextContent("03:30");
 
@@ -193,6 +198,35 @@ describe("MockExam", () => {
     expect(screen.getByText(/答对 8\/10/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
     expect(await screen.findByText(/这门课还没有能进卷子的题/)).toBeInTheDocument();
+  });
+
+  it("draws by the syllabus of the exam, and can stay inside it", async () => {
+    getSyllabus.mockResolvedValue({ items: [{ id: "s1", level: "master", concepts: [{ id: "k1", name: "梯度下降" }] }] });
+    draw.mockResolvedValueOnce({ ...paper, questions: [], available: 0 });
+    renderExam({ syllabus: { id: "e1", name: "期末考试" } });
+
+    const only = await screen.findByRole("switch", { name: "只抽考纲里的" });
+    expect(screen.getByText(/要求掌握、会用的先抽到/)).toBeInTheDocument();
+    fireEvent.click(only);
+    expect(screen.getByText("照「期末考试」的考纲抽，考纲没提到的不出现。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    await waitFor(() => expect(draw).toHaveBeenLastCalledWith("c1", 20, { examPlanId: "e1", only: true }));
+    // 范围内没有题：说清楚是考纲范围，关掉开关就收起这句、能再抽。
+    expect(await screen.findByText(/题库里还没有考纲范围内的题/)).toBeInTheDocument();
+    fireEvent.click(only);
+    expect(screen.queryByText(/题库里还没有考纲范围内的题/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
+    expect(draw).toHaveBeenLastCalledWith("c1", 20, { examPlanId: "e1", only: false });
+  });
+
+  it("ignores a syllabus that has not been matched to anything yet", async () => {
+    getSyllabus.mockResolvedValue({ items: [{ id: "s1", level: "master", concepts: [] }] });
+    renderExam({ syllabus: { id: "e1", name: "期末考试" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "开始考试" })).toBeEnabled());
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
+    await waitFor(() => expect(draw).toHaveBeenCalledWith("c1", 20, null));
   });
 });
 

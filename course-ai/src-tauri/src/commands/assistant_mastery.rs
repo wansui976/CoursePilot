@@ -11,7 +11,7 @@
 //!   写最该补的那一个。不合成分数。一条记录都没有的知识点不写，一行都没有就整段不带。
 //! - 这段对话里一字不差带过的那行不再带（还在历史里，模型看得见）；数字变了才带新的。
 
-use crate::commands::study_marks::{concept_mastery, ConceptMastery};
+use crate::commands::study_marks::{concept_mastery, ConceptMastery, WEAK_RETENTION};
 use crate::db::Db;
 use crate::error::AppResult;
 use crate::pipeline::concept_graph::{ConceptGraph, ConceptNode};
@@ -19,8 +19,6 @@ use std::collections::{HashMap, HashSet};
 
 /// 上下文里这一段的开头。
 pub const BLOCK_PREFIX: &str = "（问题里点到的知识点，这位用户自己的学习记录";
-/// 前置知识点的复习卡平均记得不到这么多，就算没掌握牢（和知识点页「先补」同一条线）。
-const WEAK_RETENTION: f64 = 0.7;
 /// 知识点名最多带多少字。
 const NAME_CHARS: usize = 30;
 const DAY_MS: i64 = 86_400_000;

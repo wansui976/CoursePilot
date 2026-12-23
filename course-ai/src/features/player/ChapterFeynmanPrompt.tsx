@@ -60,37 +60,43 @@ export function ChapterFeynmanPrompt({
   chapters: Chapter[] | undefined;
 }) {
   const { t } = useTranslation();
-  const currentMs = usePlayer((state) => state.currentMs);
   const [prompt, setPrompt] = useState<Chapter | null>(null);
-  const lastMsRef = useRef(currentMs);
+  const lastMsRef = useRef(usePlayer.getState().currentMs);
   // 本次挂载是否已经提示过：localStorage 是跨挂载的持久记录，这个 ref 只是兜底。
   const promptedRef = useRef(false);
 
   useEffect(() => {
-    // 切视频时重置记录；用 getState 读一次，避免把 currentMs 放进依赖后每个 tick 清空提示。
+    // 切视频时重置记录。
     lastMsRef.current = usePlayer.getState().currentMs;
     promptedRef.current = false;
     setPrompt(null);
   }, [videoId]);
 
-  useEffect(() => {
-    const previous = lastMsRef.current;
-    lastMsRef.current = currentMs;
-    if (!chapters?.length || currentMs <= previous || currentMs - previous > NATURAL_STEP_MS) {
-      return;
-    }
-    if (promptedRef.current || promptsDisabled() || promptSeen(videoId)) return;
-    for (const chapter of chapters) {
-      const end = chapter.end_ms || 0;
-      if (end > chapter.start_ms && previous < end && currentMs >= end) {
-        promptedRef.current = true;
-        // 一出现就算「这个视频提示过」：用户关掉、等它自动消失，都不再重复。
-        markPromptSeen(videoId);
-        setPrompt(chapter);
-        break;
-      }
-    }
-  }, [chapters, currentMs, videoId]);
+  // 进度每秒变好几次：在订阅里看有没有跨过章末，不让这个组件跟着每一跳重渲染。
+  useEffect(
+    () =>
+      usePlayer.subscribe((state, previousState) => {
+        if (state.currentMs === previousState.currentMs) return;
+        const previous = lastMsRef.current;
+        const currentMs = state.currentMs;
+        lastMsRef.current = currentMs;
+        if (!chapters?.length || currentMs <= previous || currentMs - previous > NATURAL_STEP_MS) {
+          return;
+        }
+        if (promptedRef.current || promptsDisabled() || promptSeen(videoId)) return;
+        for (const chapter of chapters) {
+          const end = chapter.end_ms || 0;
+          if (end > chapter.start_ms && previous < end && currentMs >= end) {
+            promptedRef.current = true;
+            // 一出现就算「这个视频提示过」：用户关掉、等它自动消失，都不再重复。
+            markPromptSeen(videoId);
+            setPrompt(chapter);
+            break;
+          }
+        }
+      }),
+    [chapters, videoId],
+  );
 
   useEffect(() => {
     if (!prompt) return;

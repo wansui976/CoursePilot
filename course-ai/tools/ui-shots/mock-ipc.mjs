@@ -420,6 +420,8 @@ export function installMockIpc({ theme, safeArea }) {
     ["模型与泛化", "理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择", "understand", []],
     ["模型与泛化", "了解早停法", "know", [], "mentioned"],
   ].map(([section, text, level, concepts, extra], index) => ({ id: `s${index + 1}`, section, text, level, concepts, extra }));
+  // 自己改过的对应（条目 id → { concepts, partial }），只在这次打开的页面里记着。
+  const syllabusByHand = new Map();
   const syllabusStage = () => localStorage.getItem("__shot-syllabus") ?? "mapped";
   const syllabusView = () => {
     const mapped = syllabusStage() === "mapped";
@@ -428,8 +430,12 @@ export function installMockIpc({ theme, safeArea }) {
       exam_plan_id: "e1",
       course_id: "c1",
       source_text: syllabusItems.map((item) => item.text).join("\n"),
-      items: syllabusItems.map(({ id, section, text, level, concepts, extra }) => ({
+      items: syllabusItems.map((item) => ({
+        ...item,
+        ...(syllabusByHand.has(item.id) ? { concepts: syllabusByHand.get(item.id).concepts, extra: syllabusByHand.get(item.id).partial ? "partial" : undefined } : {}),
+      })).map(({ id, section, text, level, concepts, extra }) => ({
         id, section, text, level,
+        manual: syllabusByHand.has(id),
         level_in_text: /^(理解|掌握|了解|会用)/.test(text),
         topic: text.replace(/^(理解|掌握|了解|会用)/, "").replace(/，.*$/, ""),
         state: !mapped ? "pending" : concepts.length ? "concepts" : extra === "mentioned" ? "mentioned" : "gap",
@@ -1603,6 +1609,11 @@ export function installMockIpc({ theme, safeArea }) {
       return null;
     },
     cmd_cancel_map_syllabus: () => null,
+    cmd_set_syllabus_match: ({ itemId, conceptIds, partial }) => {
+      if (conceptIds) syllabusByHand.set(itemId, { concepts: conceptIds, partial });
+      else syllabusByHand.delete(itemId);
+      return null;
+    },
     // 设置 → 接入其他 AI 工具（MCP）：开关只在这一会话里记着。
     cmd_mcp_status: () => mcpStatus(),
     cmd_mcp_set_enabled: ({ enabled }) => {

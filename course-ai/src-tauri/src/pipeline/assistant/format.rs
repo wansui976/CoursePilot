@@ -1,6 +1,8 @@
 //! 把查到的东西整理成给模型看的文字：讲稿窗口、课程大纲、评论、列表摘要，以及输出长度上限。
 
 use super::*;
+use crate::commands::exam_syllabi::{Standing, SyllabusEntry};
+use crate::pipeline::syllabus::SyllabusLevel;
 
 pub(super) fn watched_through(progress: &crate::commands::stats::VideoProgress) -> bool {
     progress.duration_ms.is_some_and(|duration_ms| {
@@ -354,4 +356,101 @@ pub(super) fn format_quiz(questions: &[serde_json::Value]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// 一场考试的考纲对照：先写总数，再按「最该补的在前」逐条列。`only` 只列那一种。
+pub(super) fn syllabus_summary(
+    title: &str,
+    rows: &[(SyllabusEntry, Standing)],
+    only: Option<Standing>,
+    max_lines: usize,
+) -> String {
+    const ORDER: [(Standing, &str); 6] = [
+        (Standing::Gap, "课里没讲"),
+        (Standing::Untouched, "讲过、还没学"),
+        (Standing::Practiced, "学过、还没掌握"),
+        (Standing::Mentioned, "讲到过、没整理成知识点"),
+        (Standing::Unmapped, "还没对照"),
+        (Standing::Mastered, "掌握了"),
+    ];
+    let count = |wanted: Standing| rows.iter().filter(|(_, at)| *at == wanted).count();
+    let totals: Vec<String> = ORDER
+        .iter()
+        .filter(|(at, _)| count(*at) > 0)
+        .map(|(at, label)| format!("{label} {} 条", count(*at)))
+        .collect();
+    let mut out = format!("{title}的考纲共 {} 条：{}。", rows.len(), totals.join("，"));
+    let wanted = |at: Standing| match only {
+        Some(one) => at == one,
+        // 掌握了的、还没对照的不逐条列：列了也没什么可补的。
+        None => !matches!(at, Standing::Mastered | Standing::Unmapped),
+    };
+    let total: usize = ORDER
+        .iter()
+        .filter(|(at, _)| wanted(*at))
+        .map(|(at, _)| count(*at))
+        .sum();
+    if total == 0 {
+        if let Some(one) = only {
+            let label = ORDER
+                .iter()
+                .find(|(at, _)| *at == one)
+                .map(|(_, label)| *label)
+                .unwrap_or_default();
+            out.push_str(&format!("\n「{label}」的一条都没有。"));
+        }
+        return out;
+    }
+    let mut left = max_lines;
+    for (at, label) in ORDER.iter().filter(|(at, _)| wanted(*at)) {
+        let listed: Vec<String> = rows
+            .iter()
+            .filter(|(_, one)| one == at)
+            .take(left)
+            .map(|(entry, _)| syllabus_line(entry))
+            .collect();
+        if listed.is_empty() {
+            continue;
+        }
+        left -= listed.len();
+        out.push_str(&format!("\n{label}：\n{}", listed.join("\n")));
+    }
+    if total > max_lines {
+        out.push_str(&format!(
+            "\n（共 {total} 条，只列了 {max_lines} 条；要看别的用 status 单挑一种）"
+        ));
+    }
+    out
+}
+
+fn syllabus_line(entry: &SyllabusEntry) -> String {
+    let level = match entry.level {
+        Some(level) if !entry.level_in_text => match level {
+            SyllabusLevel::Know => "〔了解〕",
+            SyllabusLevel::Understand => "〔理解〕",
+            SyllabusLevel::Master => "〔掌握〕",
+            SyllabusLevel::Apply => "〔会用〕",
+        },
+        _ => "",
+    };
+    let mut line = format!("- {level}{}", entry.text.trim());
+    if !entry.section.trim().is_empty() {
+        line.push_str(&format!("（{}）", entry.section.trim()));
+    }
+    if !entry.concepts.is_empty() {
+        let names: Vec<&str> = entry.concepts.iter().map(|one| one.name.as_str()).collect();
+        line.push_str(&format!("；知识点：{}", names.join("、")));
+        if entry.partial {
+            line.push_str("（只讲到一部分）");
+        }
+    }
+    if let Some(hit) = entry.hits.first() {
+        line.push_str(&format!(
+            "；讲在《{}》[{}] video_id={}",
+            hit.video_title,
+            crate::pipeline::rag::mmss(hit.start_ms),
+            hit.video_id
+        ));
+    }
+    line
 }

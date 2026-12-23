@@ -3253,6 +3253,26 @@ button.ca-syllabus-row:hover {
 .ca-syllabus-hit:hover {
   background: var(--surface-card-hover);
 }
+/* 改对上的知识点：平时一行小字，点了换成小签 + 找知识点的框。 */
+.ca-syllabus-edit-link {
+  min-height: 28px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: color 120ms;
+}
+.ca-syllabus-edit-link:hover {
+  color: var(--text-strong);
+}
+/* 候选跟着输入框排在下面、随列表一起滚（整页对话框里不能挂到 body 上）。 */
+.ca-suggest.ca-syllabus-suggest {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+}
 /* 导入预览：认出来的一条一条，能直接改字。横屏手机太矮，不再套一层滚动，跟着弹层滚。 */
 .ca-syllabus-preview {
   max-height: 38vh;
