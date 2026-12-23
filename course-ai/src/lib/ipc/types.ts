@@ -634,6 +634,8 @@ export interface MockExamAnswer {
   concept_id: string | null;
   /** 答的是什么（没答是空）：出错题变式时看当时想错在哪。 */
   answer: string | null;
+  /** 照错题新出的题是哪道变式。 */
+  variant_id: string | null;
 }
 
 /** 课堂讨论里谁在说：老师、同学甲（提问）、同学乙（说出常见的想错处）。 */

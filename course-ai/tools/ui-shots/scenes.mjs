@@ -1997,7 +1997,7 @@ export const scenes = [
     },
   },
   {
-    // 模拟考：选题数（下面是历次成绩）→ 答卷（不判对错）→ 交卷后的分数和逐题对照。
+    // 模拟考：选题数（下面是历次成绩）→ 等照错题出的新题 → 答卷（不判对错）→ 交卷后的分数和逐题对照。
     name: "mock-exam",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -2006,14 +2006,17 @@ export const scenes = [
       await page.getByRole("button", { name: "模拟考" }).first().click();
       await page.getByText("历次成绩").waitFor();
       await page.getByRole("switch", { name: "只抽考纲里的" }).waitFor();
+      await page.getByRole("switch", { name: "照错题出几道新题" }).click();
       await shot();
       await page.getByRole("button", { name: "开始考试" }).click();
-      await page.getByRole("button", { name: /学习率过大/ }).click();
+      await page.getByText("正在照错题出新题").waitFor();
+      await shot("making");
+      await page.getByRole("button", { name: /把学习率调小/ }).click();
       await shot("sheet");
-      await page.getByRole("button", { name: "第 3 题" }).click();
+      await page.getByRole("button", { name: "第 4 题" }).click();
       await page.getByRole("button", { name: /把学习率调小/ }).click();
       await page.getByRole("button", { name: /使用学习率衰减/ }).click();
-      await page.getByRole("button", { name: "第 5 题" }).click();
+      await page.getByRole("button", { name: "第 6 题" }).click();
       await page.getByRole("button", { name: "正确" }).click();
       await page.getByRole("button", { name: "交卷" }).click();
       await page.getByRole("alertdialog").waitFor();
@@ -2630,6 +2633,24 @@ export const scenes = [
       await page.getByText("变式没做对，这道错题再留一阵。").waitFor();
       await page.waitForTimeout(500);
       await shot("kept");
+      // 错题本里自己要一道：简答题，写完交给模型判。
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "学习面板", "学习");
+      const ask = page.getByRole("button", { name: "来一道变式" });
+      await page.getByRole("button", { name: /翻到下一张/ }).click();
+      await page.waitForTimeout(500);
+      await ask.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await shot("deck");
+      await ask.click();
+      await page.getByText("换了个情境").waitFor();
+      await page.waitForTimeout(400);
+      await shot("asked");
+      await page.getByRole("dialog").getByRole("textbox").fill("每步更便宜，同样的时间走的步数多；噪声还能帮它跳出鞍点。");
+      await page.getByRole("button", { name: "提交批改" }).click();
+      await page.locator(".ca-grade-stamp").waitFor();
+      await page.waitForTimeout(600);
+      await shot("asked-right");
     },
   },
   {
