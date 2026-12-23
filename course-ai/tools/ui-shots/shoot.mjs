@@ -257,6 +257,26 @@ function auditLayout() {
     if (scrollsX(el)) continue;
     issues.push(`${describe(el)} 伸出屏幕右边 ${Math.round(rect.right - vw)}px`);
   }
+  // 第零类之一：上下滚的整栏内容比栏宽——能左右晃，或右边被切掉一截。浏览器把
+  // overflow-y: auto 的横向也算成 auto，上面那条会把整页都当成「在横向滚动容器里」放过，所以单独量。
+  // 只看占了大半个屏宽、真的在上下滚的；代码块、表格这类有意横着滚的不在内。
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.scrollWidth <= el.clientWidth + 1 || el.scrollHeight <= el.clientHeight + 1) continue;
+    const style = getComputedStyle(el);
+    if (style.overflowY !== "auto" && style.overflowY !== "scroll") continue;
+    if (style.overflowX !== "auto" && style.overflowX !== "scroll") continue;
+    if (el.clientWidth < vw * 0.6) continue;
+    const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+    let widest = null;
+    for (const child of el.querySelectorAll("*")) {
+      const right = child.getBoundingClientRect().right;
+      if (right > edge + 1 && (!widest || right >= widest.right)) widest = { child, right };
+    }
+    issues.push(
+      `${describe(el)} 上下滚的一栏能左右拖（多出 ${el.scrollWidth - el.clientWidth}px` +
+        `${widest ? `，撑宽的是 ${describe(widest.child)}` : ""}）`,
+    );
+  }
   // 第零类之二：触屏上的点按目标太小（< 28px 见方），手指点不准。
   if (matchMedia("(pointer: coarse)").matches) {
     for (const el of document.querySelectorAll("button, a[href], [role='button'], [role='tab'], input[type='checkbox']")) {
