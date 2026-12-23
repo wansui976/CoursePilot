@@ -1508,7 +1508,24 @@
       "cleanupTitle": "Clean up storage",
       "cleanupConfirm": "Remove cache files that no video references anymore? Only files older than 10 minutes are removed; imports in progress are not affected.",
       "cleanupDone": "Cleaned up {{size}} ({{count}} items).",
-      "usageError": "Failed to read storage usage: {{error}}"
+      "usageError": "Failed to read storage usage: {{error}}",
+      "cache": {
+        "title": "Cache manager",
+        "footnote": "Course files, slides, notes, models and the recycle bin are never cleared with the cache.",
+        "freeSpace": "Free space on device",
+        "refresh": "Refresh",
+        "shared": "Shared copies",
+        "feynman": "Feynman recording temp files",
+        "old": "Temp files older than 24 hours",
+        "cleanTemp": "Clear temp files",
+        "web": "Web images and resources",
+        "webHint": "Managed by the system WebView",
+        "cleanWeb": "Clear web cache",
+        "confirmWeb": "Clear cached web images and resources? They may need to download again next time. Sign-ins are kept.",
+        "confirmTemp": "Delete shared copies and recording temp files older than 24 hours? Finish any file sharing first.",
+        "webRequested": "Asked the system to clear the web cache",
+        "freed": "Cleared {{size}}"
+      }
     },
     "network": {
       "group": "Proxy",
@@ -2704,7 +2721,24 @@
     "removeConfirm": "Its {{count}} notes will be deleted too.",
     "cancel": "Cancel",
     "cancelEdit": "Cancel editing",
-    "noteCut": "A note holds at most {{max}} characters; the end of the AI draft was left out."
+    "noteCut": "A note holds at most {{max}} characters; the end of the AI draft was left out.",
+    "openExternal": "Open in another app",
+    "prevPart": "Previous part",
+    "nextPart": "Next part",
+    "partOf": "Saved part {{current}} of {{total}}",
+    "setResume": "Resume this part from the time above",
+    "shelf": "Bilibili online",
+    "shelfCount": "Bilibili online · {{count}}",
+    "shareTitle": "Bilibili share · Choose a course",
+    "shareInvalid": "Share a Bilibili video link or BV ID.",
+    "newCourse": "New course",
+    "defaultCourseName": "Bilibili study {{index}}",
+    "offlineSummary": "Linked offline videos · {{count}}",
+    "offlineHint": "First import a video you have the right to use into the same course, then pick the matching part. Linking records the source and doesn't copy the file. You can then play it offline from the library.",
+    "unlink": "Unlink",
+    "localVideo": "Local video",
+    "chooseLocal": "Choose a local video",
+    "confirmLink": "Link"
   },
   "bilibiliImport": {
     "title": "Download Online Video",
@@ -2917,7 +2951,8 @@
     "importCount": "Import {{count}} video parts",
     "doneSummary": "Added {{queued}} items to the download queue; skipped {{skipped}} duplicates.",
     "doneHint": "Check the download queue for progress.",
-    "doneClose": "Done"
+    "doneClose": "Done",
+    "selectNewParts": "Select only videos with new parts (skips saved ones)"
   },
   "dashboard": {
     "back": "Back",
@@ -4558,5 +4593,37 @@
     "title": "This part of the screen ran into a problem",
     "appTitle": "Something went wrong",
     "reload": "Reload"
+  },
+  "biliAccount": {
+    "title": "Bilibili course account",
+    "hint": "Used for favorites and similar features. Newly saved credentials are protected by the system keystore; sign in again for older accounts. The built-in web page signs in and out separately.",
+    "login": "Sign in",
+    "check": "Check status",
+    "logout": "Sign out of course account",
+    "loggedOut": "Signed out of the course account",
+    "unknown": "Not signed in, or the status couldn't be checked",
+    "loggedIn": "Signed in",
+    "expired": "Sign-in has expired",
+    "failed": "That didn't work. Please try again."
+  },
+  "onlineAi": {
+    "panelTitle": "Danmaku and comment AI summary",
+    "enable": "Turn on AI for Bilibili online study",
+    "hint": "Off by default. Only when you tap Generate is the text below sent to your configured notes model, which may cost money. Turning this off doesn't recall a request already sent.",
+    "toggleError": "Couldn't read or save this setting. Please try again.",
+    "preview": "Preview the top 60 comments and first 150 danmaku",
+    "privacy": "Remove personal information before sending. Discussion reflects viewers' opinions only.",
+    "noSource": "No comments or danmaku available",
+    "subtitleFile": "Load subtitles",
+    "tooLarge": "Split the subtitles into files under 500 KB first",
+    "readFailed": "Couldn't read the file. Paste the subtitles instead.",
+    "placeholder": "Paste or load subtitles you have the right to use. You can edit them before sending.",
+    "kindLabel": "What to generate",
+    "kindDiscussion": "Discussion summary and corrections to check",
+    "kindNotes": "Chapter notes",
+    "kindQuiz": "Practice questions with explanations",
+    "generating": "Generating… ({{count}}/{{max}})",
+    "send": "Send and generate ({{count}}/{{max}})",
+    "appendDraft": "Add to note draft"
   }
 }

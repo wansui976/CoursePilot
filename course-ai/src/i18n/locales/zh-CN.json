@@ -1488,7 +1488,24 @@
       "cleanupTitle": "清理存储",
       "cleanupConfirm": "清理不再被任何视频引用的缓存文件？超过 10 分钟的才会删除，正在导入的不会受影响。",
       "cleanupDone": "已清理 {{size}}（{{count}} 项）。",
-      "usageError": "读取存储占用失败：{{error}}"
+      "usageError": "读取存储占用失败：{{error}}",
+      "cache": {
+        "title": "缓存管理中心",
+        "footnote": "课程原件、课件、笔记、模型和回收站不会随缓存清理。",
+        "freeSpace": "设备可用空间",
+        "refresh": "刷新",
+        "shared": "分享副本",
+        "feynman": "费曼复述临时文件",
+        "old": "超过 24 小时的临时文件",
+        "cleanTemp": "清理临时文件",
+        "web": "网页图片与资源",
+        "webHint": "由系统 WebView 管理",
+        "cleanWeb": "清理网页缓存",
+        "confirmWeb": "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。",
+        "confirmTemp": "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。",
+        "webRequested": "已请求清理网页缓存",
+        "freed": "已清理 {{size}}"
+      }
     },
     "network": {
       "group": "代理",
@@ -2683,7 +2700,24 @@
     "removeConfirm": "这个视频下的 {{count}} 条笔记会一起删掉。",
     "cancel": "取消",
     "cancelEdit": "取消编辑",
-    "noteCut": "笔记一条最多 {{max}} 字，AI 写的后面一截没放进来。"
+    "noteCut": "笔记一条最多 {{max}} 字，AI 写的后面一截没放进来。",
+    "openExternal": "外部打开",
+    "prevPart": "上一讲",
+    "nextPart": "下一讲",
+    "partOf": "已保存分 P {{current}} / {{total}}",
+    "setResume": "将上方时间设为本讲续播点",
+    "shelf": "B 站在线",
+    "shelfCount": "B 站在线 · {{count}}",
+    "shareTitle": "B 站分享 · 选择课程",
+    "shareInvalid": "请分享 B 站视频链接或 BV 号。",
+    "newCourse": "新建课程",
+    "defaultCourseName": "B站学习 {{index}}",
+    "offlineSummary": "关联离线视频 · {{count}}",
+    "offlineHint": "先将有权使用的视频导入同一课程，再选择对应分 P。关联会记录来源，不复制文件。可从课程库离线播放。",
+    "unlink": "解除关联",
+    "localVideo": "本地视频",
+    "chooseLocal": "选择本地视频",
+    "confirmLink": "确认关联"
   },
   "bilibiliImport": {
     "title": "下载网络视频",
@@ -2894,7 +2928,8 @@
     "importCount": "导入 {{count}} 个视频分 P",
     "doneSummary": "已加入下载队列 {{queued}} 个，跳过重复 {{skipped}} 个。",
     "doneHint": "可在下载队列查看进度。",
-    "doneClose": "完成"
+    "doneClose": "完成",
+    "selectNewParts": "仅选择含新增分 P 的视频（自动跳过已保存项）"
   },
   "dashboard": {
     "back": "返回",
@@ -4512,5 +4547,37 @@
     "title": "这块界面出错了",
     "appTitle": "界面出错了",
     "reload": "重新载入"
+  },
+  "biliAccount": {
+    "title": "B 站课程账号",
+    "hint": "用于收藏夹等功能。新保存的凭证由系统密钥保护，旧账号请重新登录。内置网页需要单独登录和退出。",
+    "login": "登录",
+    "check": "检查状态",
+    "logout": "退出课程账号",
+    "loggedOut": "已退出课程账号",
+    "unknown": "未登录或无法验证",
+    "loggedIn": "已登录",
+    "expired": "登录已失效",
+    "failed": "操作失败，请重试"
+  },
+  "onlineAi": {
+    "panelTitle": "弹幕与评论 AI 整理",
+    "enable": "启用 B 站在线学习 AI API",
+    "hint": "默认关闭。仅点击生成时向已配置的笔记模型发送下方文本，可能产生费用。关闭不撤回已发送的请求。",
+    "toggleError": "无法读取或保存开关，请重试。",
+    "preview": "预览前 60 条热门评论和前 150 条弹幕",
+    "privacy": "发送前请删除个人信息。讨论内容仅代表网友观点。",
+    "noSource": "没有可用的评论或弹幕",
+    "subtitleFile": "读取字幕",
+    "tooLarge": "请先将字幕拆分至 500 KB 以内",
+    "readFailed": "读取失败，请直接粘贴字幕",
+    "placeholder": "粘贴或导入你有权使用的字幕，发送前可编辑",
+    "kindLabel": "生成内容",
+    "kindDiscussion": "讨论摘要与待核实勘误",
+    "kindNotes": "章节笔记",
+    "kindQuiz": "练习题与解析",
+    "generating": "生成中…（{{count}}/{{max}}）",
+    "send": "发送并生成（{{count}}/{{max}}）",
+    "appendDraft": "追加到笔记草稿"
   }
 }
