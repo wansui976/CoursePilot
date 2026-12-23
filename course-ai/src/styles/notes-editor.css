@@ -13,7 +13,8 @@
 .tiptap-notes h3,
 .tiptap-notes h4 {
   color: var(--text-strong);
-  font-weight: 600;
+  /* 标题一律 500：层级靠字号和墨色，中文衬线再粗就显得笨重。 */
+  font-weight: 500;
   line-height: 1.35;
   margin: 1.1em 0 0.5em;
 }
@@ -93,7 +94,7 @@
 .tiptap-notes th {
   background: var(--surface-card-hover);
   color: var(--text-strong);
-  font-weight: 600;
+  font-weight: 500;
 }
 .tiptap-notes td > p {
   margin: 0;

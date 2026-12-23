@@ -305,7 +305,7 @@ export function ImportDocumentDialog({
           {progress && (
             <div className="h-1 overflow-hidden rounded-full bg-[var(--border-subtle)]" aria-hidden="true">
               <div
-                className="h-full rounded-full bg-[var(--text-faint)] transition-[width]"
+                className="ca-fill-ink h-full rounded-full"
                 style={{ width: `${Math.round((Math.min(progress.done, progress.total) / Math.max(1, progress.total)) * 100)}%` }}
               />
             </div>

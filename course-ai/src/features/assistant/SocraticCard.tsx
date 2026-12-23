@@ -44,9 +44,9 @@ export function SocraticCard({
     return (
       <section
         aria-label={t("assistant.socratic.summaryTitle")}
-        className="mt-2 rounded-xl border border-[var(--accent-weak-2)] bg-[var(--accent-weak)] px-3 py-2.5"
+        className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2.5"
       >
-        <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--accent-text)]">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-strong)]">
           <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
           {t("assistant.socratic.summaryTitle")}
         </p>
@@ -110,7 +110,7 @@ export function SocraticCard({
               className="h-1 max-w-24 flex-1 overflow-hidden rounded-full bg-[var(--surface-card-active)]"
             >
               <span
-                className="block h-full rounded-full bg-[var(--accent)]"
+                className="ca-fill-ink block h-full rounded-full"
                 style={{ width: `${Math.min(100, (block.step / block.total) * 100)}%` }}
               />
             </span>

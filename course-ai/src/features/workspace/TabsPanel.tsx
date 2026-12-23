@@ -190,6 +190,8 @@ function VideoTabsPanel({
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // 上面盖着对话框（课件大图、模拟考……）时不在底下换页签：换了页签，从面板里开的大图会跟着关掉。
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&

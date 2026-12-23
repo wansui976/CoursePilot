@@ -21,6 +21,7 @@ const { mockIpc, player } = vi.hoisted(() => ({
       importPptx: vi.fn(),
       removeDeck: vi.fn(),
     },
+    slideInk: { list: vi.fn(), save: vi.fn() },
     tools: { ocr: vi.fn() },
     export: { handout: vi.fn() },
   },
@@ -61,6 +62,7 @@ function deferred<T>() {
 describe("SlidesPanel", () => {
   beforeEach(() => {
     mockIpc.slides.list.mockReset().mockResolvedValue([]);
+    mockIpc.slideInk.list.mockReset().mockResolvedValue([]);
     mockIpc.slides.screenshots.mockReset().mockResolvedValue([]);
     mockIpc.slides.extract.mockReset();
     mockIpc.slides.capture.mockReset();

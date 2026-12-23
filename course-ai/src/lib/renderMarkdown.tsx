@@ -293,10 +293,12 @@ export function renderMarkdown(
     const tail = trailing && bi === lastIdx ? trailing : null;
     if (block.kind === "h") {
       const HeadingTag = `h${block.level}` as HeadingElement;
+      // 标题靠字号和墨色分层，不加粗：宋体没有 500 这一档的系统会落到常规体，和正文同一个
+      // 字号就分不出来。只比正文大一档，不超过面板自己的标题（15px）。
       return (
         <HeadingTag
           key={key}
-          className="mt-3 mb-1 text-[length:var(--md-size,0.875rem)] font-semibold text-[var(--text-strong)]"
+          className="mt-4 mb-1 text-[length:calc(var(--md-size,0.875rem)*15/14)] font-medium text-[var(--text-strong)]"
         >
           {blockRich(block.text, onSeek, key, tail)}
         </HeadingTag>
@@ -340,7 +342,7 @@ export function renderMarkdown(
               <thead className="bg-[var(--surface-panel)]">
                 <tr>
                   {cells(block.header).map((cell, i) => (
-                    <th key={i} className="border-b border-[var(--border-subtle)] px-3 py-2 align-bottom font-semibold text-[var(--text-strong)]">
+                    <th key={i} className="border-b border-[var(--border-subtle)] px-3 py-2 align-bottom font-medium text-[var(--text-strong)]">
                       <div className="ca-md-cell">{inlineRich(cell, onSeek, `${key}-h${i}`)}</div>
                     </th>
                   ))}

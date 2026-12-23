@@ -23,6 +23,11 @@ pub struct SlideRow {
     pub ocr_text: Option<String>,
     /// 文字换成了导入的 PPT 第几页的原文（从 1 起）；NULL 是 OCR 认的或还没认。
     pub deck_page: Option<i64>,
+    /// 截这张图时裁掉的黑边（原视频画面的四边占比）；NULL 是没裁。手写批注按它换算坐标。
+    pub crop_top: Option<f64>,
+    pub crop_right: Option<f64>,
+    pub crop_bottom: Option<f64>,
+    pub crop_left: Option<f64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -193,7 +198,8 @@ pub async fn extract_slides_for_video(
             return Err(error);
         }
     };
-    match slides::store_slides(&state.db, video_id, &frames).await {
+    let crop = slides::applied_crop(video_crop(&video));
+    match slides::store_slides(&state.db, video_id, &frames, crop).await {
         Ok(count) => {
             remove_files(&previous_paths);
             Ok(count)

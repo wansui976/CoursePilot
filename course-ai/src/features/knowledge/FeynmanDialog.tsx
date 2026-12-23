@@ -9,6 +9,7 @@ import {
   Keyboard,
   LoaderCircle,
   Mic,
+  PencilLine,
   Plus,
   RotateCcw,
   Square,
@@ -37,6 +38,7 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { ProgressRing } from "@/ui/ProgressRing";
 import { isDocumentMs } from "@/lib/documents";
+import { ClassmateExam } from "./ClassmateExam";
 import { MarkedText, TeachClassmate, TeachDialogue } from "./TeachClassmate";
 import { useTeachSession } from "./useTeachSession";
 
@@ -153,8 +155,11 @@ export function FeynmanDialog({
       {attempt ? (
         <FeynmanResultView
           attempt={attempt}
+          topic={topic}
           previous={previous}
           cardVideoId={cardVideoId}
+          // 答完时可能已经点了「再讲一遍」：只换还在看的那一次。
+          onExam={(sat) => setAttempt((current) => (current?.id === sat.id ? sat : current))}
           onOpenAt={(videoId, ms) => {
             onOpenAt(videoId, ms);
             onClose();
@@ -356,15 +361,19 @@ function SpeakInput({
 
 function FeynmanResultView({
   attempt,
+  topic,
   previous,
   cardVideoId,
+  onExam,
   onOpenAt,
   onRetry,
   onGuide,
 }: {
   attempt: FeynmanAttempt;
+  topic: FeynmanTopic;
   previous: FeynmanAttempt | null;
   cardVideoId: string | null;
+  onExam: (attempt: FeynmanAttempt) => void;
   onOpenAt: (videoId: string, ms: number) => void;
   onRetry: () => void;
   onGuide: () => void;
@@ -381,6 +390,22 @@ function FeynmanResultView({
     teach?.corrected != null && t(teach.corrected ? "feynman.teach.corrected" : "feynman.teach.notCorrected"),
   ].filter(Boolean);
   const [cards, setCards] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const queryClient = useQueryClient();
+  // 题库里有没有能考它的题：没有就不放那个钮。
+  const examReady = useQuery({
+    queryKey: qk.feynman.examReady(attempt.topic_key),
+    queryFn: () => ipc.feynman.examReady(topic),
+    enabled: Boolean(teach) && !teach?.exam,
+    // 刚去练习里出了一套题再回来：马上就有得考。
+    staleTime: 0,
+  });
+  const exam = useMutation({
+    mutationFn: () => ipc.feynman.exam(topic, attempt.id),
+    onSuccess: (sat) => {
+      onExam(sat);
+      void queryClient.invalidateQueries({ queryKey: qk.feynman.attempts(attempt.topic_key) });
+    },
+  });
 
   const jump = (videoId: string | null, ms: number | null) =>
     videoId && ms != null ? (
@@ -465,12 +490,25 @@ function FeynmanResultView({
           <TeachDialogue turns={teach.turns} marked={markDialogue(teach.turns, attempt.explanation, result)} />
         </section>
       )}
+      {(teach?.exam || exam.isPending) && <ClassmateExam answers={teach?.exam ?? null} jump={jump} />}
+      {exam.isError && <ErrorNote error={exam.error} onRetry={() => exam.mutate()} />}
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3">
         <Button variant="secondary" className="gap-1.5" onClick={onRetry}>
           <RotateCcw className="h-4 w-4" />
           {t("feynman.retry")}
         </Button>
+        {!teach?.exam && !exam.isPending && !exam.isError && Boolean(examReady.data) && (
+          <Button
+            variant="secondary"
+            className="gap-1.5"
+            title={t("feynman.teach.exam.goHint")}
+            onClick={() => exam.mutate()}
+          >
+            <PencilLine className="h-4 w-4" />
+            {t("feynman.teach.exam.go", { count: examReady.data })}
+          </Button>
+        )}
         {result.missed.length > 0 && cardVideoId && (
           <Button
             variant="secondary"

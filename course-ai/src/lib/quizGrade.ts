@@ -62,6 +62,21 @@ export function givenAnswer(
   return (given.picked ?? []).map((j) => `${optionLetter(j)}. ${question.options?.[j] ?? ""}`).join("；");
 }
 
+/** 正确答案写成一行字：选项带字母，填空每空取第一种写法。 */
+export function correctAnswer(question: QuizQuestion, t: (key: string) => string): string {
+  if (question.type === "fill") return fillGroups(question.answer).map((group) => group[0] ?? "").join("；");
+  if (question.type === "single" || question.type === "multi") {
+    const answers = Array.isArray(question.answer) ? question.answer : [String(question.answer)];
+    return answers
+      .map((answer) => {
+        const j = (question.options ?? []).indexOf(answer);
+        return j >= 0 ? `${optionLetter(j)}. ${answer}` : answer;
+      })
+      .join("；");
+  }
+  return answerText(question.answer, t);
+}
+
 const stringList = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((one) => typeof one === "string") ? (value as string[]) : undefined;
 

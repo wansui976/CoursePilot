@@ -148,7 +148,7 @@ export function DecodeFailureCard({
         role="alert"
         className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
       >
-        <p className="text-sm font-semibold">{t("videoPlayer.fileMissingTitle")}</p>
+        <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.fileMissingTitle")}</p>
         <p className="text-xs leading-relaxed text-white/70">{t("videoPlayer.fileMissingBody")}</p>
       </div>
     );
@@ -158,7 +158,7 @@ export function DecodeFailureCard({
       role="alert"
       className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
     >
-      <p className="text-sm font-semibold">{t("videoPlayer.decodeFailedTitle")}</p>
+      <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.decodeFailedTitle")}</p>
       <p className="text-xs leading-relaxed text-white/70">
         {transcode?.state === "running"
           ? t("videoPlayer.transcoding", { percent: transcode.percent })
@@ -217,7 +217,7 @@ export function StreamStalledCard({
       role="alert"
       className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
     >
-      <p className="text-sm font-semibold">{t("videoPlayer.streamStalledTitle")}</p>
+      <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.streamStalledTitle")}</p>
       <p className="text-xs leading-relaxed text-white/70">
         {kind === "lan" ? t("videoPlayer.streamStalledLan") : t("videoPlayer.streamStalledDrive")}
       </p>

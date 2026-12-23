@@ -259,6 +259,8 @@ export function installMockIpc({ theme, safeArea }) {
     { id: 4, video_id: "v3", title: "随机与小批量梯度下降", summary: "用噪声换速度，以及为什么噪声有时是好事。", start_ms: 660_000, end_ms: 900_000, order_index: 3 },
   ];
   const summary = "## 本讲要点\n\n梯度下降把**最小化损失**变成一个反复迭代的过程：每一步沿负梯度方向移动一小段距离。\n\n- **梯度**：函数在当前点增长最快的方向\n- **学习率**：每一步走多远，过大震荡、过小缓慢\n- **小批量**：用部分样本估计梯度，换取速度与泛化\n\n> 直觉：蒙着眼下山，每一步都朝脚下最陡的方向迈一小步。";
+  const slideInk = new Map(JSON.parse(sessionStorage.getItem("__shot-slide-ink") ?? "[]").map((ink) => [ink.id, ink]));
+  window.__mockSlideInk = slideInk;
   const noteImages = new Map();
   // 长笔记：八个小节，第一节贴了一张截图（左上角夹回形针），用来看分页记号和侧边索引标签。
   const longNotes = [
@@ -684,6 +686,52 @@ export function installMockIpc({ theme, safeArea }) {
         turn: { who: "student", ...line },
         plan: { points: ["沿负梯度方向更新", "学习率决定步长"], misconception: "学习率越大越快到谷底" },
         closed: false,
+      };
+    },
+    // 讲完让同学做两道题：一道照对的答对，一道照讲错的那句答错。
+    cmd_teach_exam_ready: () => 2,
+    cmd_teach_exam: () => {
+      const question = (stem, options, answer, explanation, ref_ms) => ({ type: "single", stem, options, answer, explanation, ref_ms });
+      const me = (text) => ({ who: "me", text });
+      const student = (kind, text) => ({ who: "student", kind, text });
+      const turns = [
+        student("open", "上课走神了，梯度下降到底是往哪儿下降啊？"),
+        me("每一步都沿着负梯度的方向走一小步，就是最陡的下坡方向。"),
+        student("ask", "往下走我懂了，那每一步走多远是谁定的？"),
+        me("走多远由学习率决定。学习率越大收敛越快。"),
+        student("misconception", "那学习率越大，不就越快走到谷底吗？"),
+        me("也不是，太大会冲过头，在谷底两边来回跳。"),
+      ];
+      return {
+        id: "f1",
+        topic_key: "range:x:0",
+        explanation: turns.filter((turn) => turn.who === "me").map((turn) => turn.text).join("\n"),
+        created_at: now,
+        teach: {
+          turns,
+          corrected: true,
+          exam: [
+            {
+              video_id: videos[2].id,
+              question: question("梯度下降每一步朝哪个方向更新参数？", ["梯度方向 $\\nabla L$", "负梯度方向 $-\\nabla L$", "随机方向"], "负梯度方向 $-\\nabla L$", "负梯度是函数值下降最快的方向。", 200_000),
+              outcome: "correct", picked: [1], judged: null, basis: "每一步都沿着负梯度的方向走一小步", source: "me", say: "你说是最陡的下坡方向，那就是负梯度",
+            },
+            {
+              video_id: videos[2].id,
+              question: question("把学习率调小到原来的十分之一，最可能看到什么？", ["收敛变慢", "损失来回震荡", "损失变成负数"], "收敛变慢", "步长变小，走到同一处要更多步。", 450_000),
+              outcome: "untaught", picked: [], judged: null, basis: null, source: null, say: "你只说了太大会怎样，没说太小",
+            },
+          ],
+        },
+        result: {
+          covered: [
+            { point: "沿负梯度方向一步步更新参数", quote: "每一步都沿着负梯度的方向走一小步" },
+            { point: "步长由学习率决定", quote: "走多远由学习率决定" },
+          ],
+          missed: [{ point: "学习率过大会在谷底两侧震荡", video_id: videos[2].id, ref_ms: 430_000 }],
+          wrong: [{ quote: "学习率越大收敛越快", correction: "过大反而会震荡甚至发散，太小才是收敛慢", video_id: videos[2].id, ref_ms: 450_000 }],
+          comment: "更新方向和步长讲清楚了，再补上学习率过大会怎样。",
+        },
       };
     },
     cmd_feynman_evaluate: ({ explanation, turns }) => ({
@@ -1404,6 +1452,15 @@ export function installMockIpc({ theme, safeArea }) {
     // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
     cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],
+    // 课件手写批注：存在页面里，场景 slide-ink 刷新前放进 sessionStorage 带过去。
+    cmd_list_slide_ink: ({ videoId }) => [...slideInk.values()].filter((ink) => ink.video_id === videoId),
+    cmd_slide_ink_marks: ({ videoId }) =>
+      [...slideInk.values()].filter((ink) => ink.video_id === videoId && ink.strokes.length).map((ink) => ink.at_ms),
+    cmd_save_slide_ink: ({ page }) => {
+      if (page.strokes.length) slideInk.set(page.id, page);
+      else slideInk.delete(page.id);
+      return null;
+    },
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
       speech: ["随机梯度下降每一步只拿一小批数据来估计梯度", "w 减去学习率乘这一小批上的梯度", "用一点噪声换来速度，噪声还能帮着跳出浅坑"],

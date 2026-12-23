@@ -1,0 +1,486 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import type { InkColor, InkStroke } from "@/lib/ipc";
+import {
+  drawStrokes,
+  inkPalette,
+  inkPoint,
+  pushInkPoint,
+  strokesTouched,
+  type InkSize,
+  type Insets,
+  type Rect,
+} from "@/lib/ink";
+import { clampView, FIT_VIEW, fitSize, imageRect, zoomAt, type InkView } from "@/lib/inkView";
+
+export type StageTool =
+  | { kind: "eraser" }
+  | { kind: "pen" | "marker"; color: InkColor; size: InkSize };
+
+/** 图四边留的空，图边上的字写得出头。 */
+const PAD = 12;
+/** 画布最多按 2 倍屏画：iPad Pro 3 倍没必要，两张画布要占几十 MB。 */
+const MAX_DPR = 2;
+/** 橡皮半径（CSS 像素）。 */
+const ERASER_RADIUS = 9;
+/** 触控笔离开这么久以内的触摸当手掌。 */
+const PALM_MS = 500;
+/** 单指横着划过这么远翻页。 */
+const SWIPE_PX = 56;
+/** 触控笔的橡皮头按下时 `buttons` 里的那一位。 */
+const ERASER_BUTTON = 32;
+
+type Gesture =
+  | { kind: "draw"; pointer: number; touch: boolean; stroke: InkStroke }
+  | { kind: "erase"; pointer: number; touch: boolean; last: number[]; gone: Set<string> }
+  | { kind: "pan"; pointer: number; x: number; y: number; view: InkView; moved: boolean }
+  | { kind: "pinch"; distance: number; x: number; y: number; view: InkView };
+
+/**
+ * 写字的地方：课件图铺在底下，上面两张画布——下层是写完的笔画，上层只画正在写的这一笔，
+ * 写字时每帧只重画上层。只有触控笔和鼠标落笔；手指翻页、缩放，打开「用手指写」才落笔。
+ */
+export function InkStage({
+  src,
+  alt,
+  crop,
+  strokes,
+  tool,
+  finger,
+  writable,
+  onImage,
+  onStroke,
+  onErase,
+  onSwipe,
+  onPen,
+  onIdleFinger,
+}: {
+  src: string | null;
+  alt: string;
+  crop: Insets;
+  strokes: readonly InkStroke[];
+  tool: StageTool;
+  /** 手指也落笔。 */
+  finger: boolean;
+  /** 笔迹还没读出来时不落笔、不擦。 */
+  writable: boolean;
+  onImage: (image: HTMLImageElement) => void;
+  /** 写完一笔；收下了返回真（写满了就不收）。 */
+  onStroke: (stroke: InkStroke) => boolean;
+  onErase: (ids: string[]) => void;
+  onSwipe: (direction: -1 | 1) => void;
+  /** 用了触控笔。 */
+  onPen: () => void;
+  /** 手指想写字（在图上划了一道，又不是翻页）但没开「用手指写」。 */
+  onIdleFinger: () => void;
+}) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const inkRef = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [aspect, setAspect] = useState<number | null>(null);
+  const view = useRef<InkView>(FIT_VIEW);
+  const gesture = useRef<Gesture | null>(null);
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const lastPen = useRef(-Infinity);
+  const frame = useRef(0);
+  const dirty = useRef({ ink: false, live: false });
+  // 刚写完、刚擦掉的，`strokes` 要晚一拍才更新：先按已经改好的画，中间不闪一下。
+  const settling = useRef({ added: [] as InkStroke[], gone: new Set<string>() });
+
+  const latest = useRef({ strokes, crop, size, aspect });
+  latest.current = { strokes, crop, size, aspect };
+
+  const place = useCallback((): Rect | null => {
+    const { size: stage, aspect: ratio } = latest.current;
+    if (!ratio || stage.w <= 0 || stage.h <= 0) return null;
+    return imageRect(stage, ratio, PAD, view.current);
+  }, []);
+
+  const paint = useCallback(() => {
+    frame.current = 0;
+    const rect = place();
+    const image = imageRef.current;
+    const { crop: insets, strokes: all, size: stage, aspect: ratio } = latest.current;
+    if (!rect || !ratio) return;
+    if (image) {
+      const fit = fitSize(stage, ratio, PAD);
+      image.style.width = `${fit.w}px`;
+      image.style.height = `${fit.h}px`;
+      image.style.transform = `translate(${rect.x}px, ${rect.y}px) scale(${view.current.scale})`;
+      image.style.visibility = "visible";
+    }
+    const scale = pixelRatio();
+    const current = gesture.current;
+    if (dirty.current.ink && inkRef.current) {
+      const context = clear(inkRef.current);
+      const { added, gone } = settling.current;
+      const erasing = current?.kind === "erase" ? current.gone : null;
+      if (context) {
+        const shown = [...all, ...added].filter((stroke) => !gone.has(stroke.id) && !erasing?.has(stroke.id));
+        drawStrokes(context, shown, {
+          image: rect,
+          crop: insets,
+          scale,
+          palette: inkPalette(inkRef.current),
+        });
+      }
+    }
+    if (dirty.current.live && liveRef.current) {
+      const context = clear(liveRef.current);
+      if (context && current?.kind === "draw") {
+        drawStrokes(context, [current.stroke], {
+          image: rect,
+          crop: insets,
+          scale,
+          palette: inkPalette(liveRef.current),
+          live: true,
+        });
+      }
+    }
+    dirty.current = { ink: false, live: false };
+  }, [place]);
+
+  const repaint = useCallback(
+    (what: "ink" | "live" | "both") => {
+      if (what !== "live") dirty.current.ink = true;
+      if (what !== "ink") dirty.current.live = true;
+      if (frame.current === 0) frame.current = requestAnimationFrame(paint);
+    },
+    [paint],
+  );
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      setSize((current) => (current.w === w && current.h === h ? current : { w, h }));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  // 换了底图：回到整张放得下的样子。（换页时整个组件重挂。）
+  useLayoutEffect(() => {
+    view.current = FIT_VIEW;
+    gesture.current = null;
+    setAspect(null);
+  }, [src]);
+
+  // 画布大小跟着舞台走；改大小会清空画布，所以在同一次提交里马上重画，不等下一帧。
+  useLayoutEffect(() => {
+    const scale = pixelRatio();
+    for (const canvas of [inkRef.current, liveRef.current]) {
+      if (!canvas) continue;
+      canvas.width = Math.max(1, Math.round(size.w * scale));
+      canvas.height = Math.max(1, Math.round(size.h * scale));
+    }
+    if (aspect) view.current = clampView(size, aspect, PAD, view.current);
+    dirty.current = { ink: true, live: true };
+    paint();
+  }, [size, aspect, paint]);
+
+  // 写完的笔画变了（写了一笔、擦掉、撤销）：这一帧就画上。
+  useLayoutEffect(() => {
+    const ids = new Set(strokes.map((stroke) => stroke.id));
+    const { added, gone } = settling.current;
+    settling.current = {
+      added: added.filter((stroke) => !ids.has(stroke.id)),
+      gone: new Set([...gone].filter((id) => ids.has(id))),
+    };
+    dirty.current.ink = true;
+    paint();
+  }, [strokes, crop, paint]);
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // 滚轮：按住 Ctrl（触控板双指捏合也是这样报的）缩放，放大以后滚动是平移。
+  // iPad 上触控笔的触摸默认会触发选中、双击放大，要在非 passive 的监听里拦掉。
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const onWheel = (event: WheelEvent) => {
+      const { size: box, aspect: ratio } = latest.current;
+      if (!ratio) return;
+      if (!event.ctrlKey && view.current.scale <= 1) return;
+      event.preventDefault();
+      if (event.ctrlKey) {
+        const bounds = stage.getBoundingClientRect();
+        view.current = zoomAt(
+          box,
+          view.current,
+          view.current.scale * Math.exp(-event.deltaY * 0.01),
+          event.clientX - bounds.left,
+          event.clientY - bounds.top,
+        );
+      } else {
+        view.current = {
+          ...view.current,
+          dx: view.current.dx - event.deltaX,
+          dy: view.current.dy - event.deltaY,
+        };
+      }
+      view.current = clampView(box, ratio, PAD, view.current);
+      repaint("both");
+    };
+    const stop = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    stage.addEventListener("touchstart", stop, { passive: false });
+    stage.addEventListener("touchmove", stop, { passive: false });
+    return () => {
+      stage.removeEventListener("wheel", onWheel);
+      stage.removeEventListener("touchstart", stop);
+      stage.removeEventListener("touchmove", stop);
+    };
+  }, [repaint]);
+
+  function local(event: { clientX: number; clientY: number }) {
+    const bounds = stageRef.current!.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  }
+
+  /** 双指：两指中点跟着手走，两指间距决定倍数。 */
+  function startPinch() {
+    const [a, b] = [...touches.current.values()];
+    gesture.current = {
+      kind: "pinch",
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+      view: view.current,
+    };
+    repaint("both");
+  }
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const at = local(event);
+    const touch = event.pointerType === "touch";
+    if (event.pointerType === "pen") {
+      lastPen.current = event.timeStamp;
+      onPen();
+    }
+    if (touch) {
+      // 正在用笔写、或刚写完：屏幕上的触摸是手掌。
+      const busy = gesture.current != null && "touch" in gesture.current && !gesture.current.touch;
+      if (busy || event.timeStamp - lastPen.current < PALM_MS) return;
+      touches.current.set(event.pointerId, at);
+    }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 测试环境、旧 WebKit 不支持也无妨。
+    }
+    if (touch && touches.current.size === 2) {
+      // 第二根手指放下来是要缩放，刚才那半笔不算。
+      startPinch();
+      return;
+    }
+    if (touch && touches.current.size > 2) return;
+    if (touch && !finger) {
+      gesture.current = { kind: "pan", pointer: event.pointerId, x: at.x, y: at.y, view: view.current, moved: false };
+      return;
+    }
+    // 已经有一支笔在写，另一个指针不插进来；手指（多半是先搭上来的手掌）正写着时让笔接过去，那半笔作废。
+    const writing = gesture.current;
+    if ((writing?.kind === "draw" || writing?.kind === "erase") && (touch || !writing.touch)) return;
+    const rect = place();
+    if (!writable || !rect) return;
+    // 图外面落笔不算（点空白处不留一个点）。
+    if (at.x < rect.x || at.y < rect.y || at.x > rect.x + rect.w || at.y > rect.y + rect.h) return;
+    const point = inkPoint(rect, crop, at.x, at.y, pressureOf(event));
+    if (tool.kind === "eraser" || (event.buttons & ERASER_BUTTON) !== 0) {
+      gesture.current = { kind: "erase", pointer: event.pointerId, touch, last: point, gone: new Set() };
+      repaint("live");
+      eraseTo(point);
+      return;
+    }
+    gesture.current = {
+      kind: "draw",
+      pointer: event.pointerId,
+      touch,
+      stroke: {
+        id: crypto.randomUUID().slice(0, 13),
+        tool: tool.kind,
+        color: tool.color,
+        size: tool.size,
+        pts: [...point],
+      },
+    };
+    repaint("live");
+  }
+
+  function eraseTo(point: number[]) {
+    const current = gesture.current;
+    const rect = place();
+    if (current?.kind !== "erase" || !rect) return;
+    const frameWidth = rect.w / (1 - crop.left - crop.right);
+    const frameAspect = frameWidth / (rect.h / (1 - crop.top - crop.bottom));
+    const hits = strokesTouched(
+      strokes.filter((stroke) => !current.gone.has(stroke.id)),
+      current.last,
+      point,
+      (ERASER_RADIUS / frameWidth) * 1000,
+      frameAspect,
+    );
+    current.last = point;
+    if (hits.length === 0) return;
+    for (const id of hits) current.gone.add(id);
+    repaint("ink");
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "pen") lastPen.current = event.timeStamp;
+    const current = gesture.current;
+    if (touches.current.has(event.pointerId)) touches.current.set(event.pointerId, local(event));
+    if (!current) return;
+    const { size: box, aspect: ratio } = latest.current;
+    if (current.kind === "pinch") {
+      const [a, b] = [...touches.current.values()];
+      if (!a || !b || !ratio) return;
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      const zoomed = zoomAt(box, current.view, current.view.scale * (distance / current.distance), current.x, current.y);
+      view.current = clampView(box, ratio, PAD, {
+        ...zoomed,
+        dx: zoomed.dx + (a.x + b.x) / 2 - current.x,
+        dy: zoomed.dy + (a.y + b.y) / 2 - current.y,
+      });
+      repaint("both");
+      return;
+    }
+    if (current.pointer !== event.pointerId) return;
+    if (current.kind === "pan") {
+      const at = local(event);
+      const dx = at.x - current.x;
+      const dy = at.y - current.y;
+      if (Math.hypot(dx, dy) > 6) current.moved = true;
+      if (current.view.scale > 1 && ratio) {
+        view.current = clampView(box, ratio, PAD, {
+          ...current.view,
+          dx: current.view.dx + dx,
+          dy: current.view.dy + dy,
+        });
+        repaint("both");
+      }
+      return;
+    }
+    const rect = place();
+    if (!rect) return;
+    for (const sample of samplesOf(event)) {
+      const at = local(sample);
+      const point = inkPoint(rect, crop, at.x, at.y, pressureOf(sample));
+      if (current.kind === "erase") eraseTo(point);
+      else pushInkPoint(current.stroke.pts, point);
+    }
+    if (current.kind === "draw") repaint("live");
+  }
+
+  function finish(event: ReactPointerEvent<HTMLDivElement>, canceled: boolean) {
+    touches.current.delete(event.pointerId);
+    const current = gesture.current;
+    if (!current) return;
+    if (current.kind === "pinch") {
+      // 抬起一根手指：剩下那根不接着写、也不翻页，等它也抬起来。
+      if (touches.current.size < 2) gesture.current = null;
+      return;
+    }
+    if (current.pointer !== event.pointerId) return;
+    gesture.current = null;
+    if (current.kind === "pan") {
+      if (canceled || !current.moved || current.view.scale > 1) return;
+      const at = local(event);
+      const dx = at.x - current.x;
+      if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(at.y - current.y) * 1.5) {
+        onSwipe(dx < 0 ? 1 : -1);
+      } else {
+        onIdleFinger();
+      }
+      return;
+    }
+    if (current.kind === "erase") {
+      if (current.gone.size > 0) {
+        for (const id of current.gone) settling.current.gone.add(id);
+        onErase([...current.gone]);
+      }
+      repaint("ink");
+      return;
+    }
+    // 系统把触摸收走（来电话、切 App 的手势）：手指那笔作废；笔写的留下，丢字比多一笔更糟。
+    if (canceled && current.touch) {
+      repaint("live");
+      return;
+    }
+    if (onStroke(current.stroke)) settling.current.added.push(current.stroke);
+    repaint("both");
+  }
+
+  return (
+    <div
+      ref={stageRef}
+      data-testid="ink-stage"
+      data-tool={tool.kind}
+      className="ca-ink-stage"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => finish(event, false)}
+      onPointerCancel={(event) => finish(event, true)}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {src && (
+        <img
+          ref={imageRef}
+          src={src}
+          alt={alt}
+          draggable={false}
+          className="ca-ink-image"
+          onLoad={(event) => {
+            const image = event.currentTarget;
+            if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
+            setAspect(image.naturalWidth / image.naturalHeight);
+            onImage(image);
+          }}
+        />
+      )}
+      <canvas ref={inkRef} aria-hidden="true" className="ca-ink-canvas" data-testid="ink-canvas" />
+      <canvas ref={liveRef} aria-hidden="true" className="ca-ink-canvas" />
+    </div>
+  );
+}
+
+function pixelRatio() {
+  return Math.min(MAX_DPR, window.devicePixelRatio || 1);
+}
+
+function clear(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  return context;
+}
+
+/** 一帧里合并掉的那些点（手写笔一秒 240 个），笔迹才顺；不支持时就这一个点。 */
+function samplesOf(event: ReactPointerEvent): { clientX: number; clientY: number; pressure: number; pointerType: string }[] {
+  const native = event.nativeEvent;
+  const merged = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+  return merged.length > 0 ? merged : [native];
+}
+
+/** 只有触控笔的压力是真的；鼠标、手指一律按中间值，粗细由速度模拟。 */
+function pressureOf(event: { pressure: number; pointerType: string }): number {
+  return event.pointerType === "pen" && event.pressure > 0 ? event.pressure : 0.5;
+}

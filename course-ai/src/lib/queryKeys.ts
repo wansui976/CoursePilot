@@ -64,6 +64,12 @@ export const qk = {
   slides: (videoId: string) => ["slides", videoId] as const,
   /** 导入的 PPT：挂在 slides 键下面，课件页一刷新（提取、认字会重新对页）它跟着刷。 */
   slideDeck: (videoId: string) => ["slides", videoId, "deck"] as const,
+  /** 课件手写批注的全部笔画。不挂在 slides 下面：课件重截不改笔迹。 */
+  slideInk: (videoId: string) => ["slide-ink", videoId] as const,
+  /** 写过字的时刻（进度条记号）。 */
+  slideInkMarks: (videoId: string) => ["slide-ink-marks", videoId] as const,
+  /** 笔迹那一刻的原画面。 */
+  slideInkFrame: (videoId: string, atMs: number) => ["slide-ink-frame", videoId, atMs] as const,
   slideImage: (videoId: string, imagePath: string) =>
     ["slide-image", videoId, imagePath] as const,
   screenshots: (videoId: string) => ["screenshots", videoId] as const,
@@ -140,6 +146,7 @@ export const qk = {
   // —— 费曼复述 ——
   feynman: {
     attempts: (topicKey: string) => ["feynman-attempts", topicKey] as const,
+    examReady: (topicKey: string) => ["feynman-exam-ready", topicKey] as const,
     mastered: {
       all: () => ["feynman-mastered"] as const,
       course: (courseId: string, conceptKeys: readonly string[]) =>
