@@ -308,9 +308,7 @@ export function ResumeSection({
       </div>
       <div className="ca-resume-row" data-single={resumable.length === 1 ? "" : undefined}>
         {resumable.map(({ course, resume }) => {
-          const at = t("home.continueAt", {
-            time: formatMs(resumePositionMs(resume!.video, Math.round(resume!.positionSec * 1000))),
-          });
+          const time = formatMs(resumePositionMs(resume!.video, Math.round(resume!.positionSec * 1000)));
           const percent = `${resume!.ratio * 100}%`;
           return (
           <button
@@ -348,7 +346,7 @@ export function ResumeSection({
               <span className="ca-resume-foot">
                 <span className="ca-resume-pos">
                   <span className="at">
-                    {at}
+                    {t("home.continueAtShort", { time })}
                     {" · "}
                   </span>
                   {t("home.watchedPercentShort", { percent: Math.round(resume!.ratio * 100) })}
@@ -359,7 +357,7 @@ export function ResumeSection({
                 </span>
                 <span className="ca-resume-go" aria-hidden="true">
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  {at}
+                  {t("home.continueAt", { time })}
                 </span>
               </span>
             </span>

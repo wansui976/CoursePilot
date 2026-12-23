@@ -365,6 +365,14 @@ button.ca-time:hover {
   font-weight: 500;
   letter-spacing: -0.006em;
   font-optical-sizing: auto;
+  /* 放不下时先在标点处换行（「讲给同学听：／梯度与最速下降方向」），一段比整行还长才从中间断。 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 标题折行时图标跟着第一行（撑成一行高，图形自己居中），不飘在两行中间。 */
+.ca-dialog-title > svg:first-child {
+  align-self: flex-start;
+  height: 28px;
 }
 
 /* ===================== 分段控件 ===================== */
