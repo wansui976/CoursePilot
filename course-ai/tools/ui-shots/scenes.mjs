@@ -2004,6 +2004,7 @@ export const scenes = [
       await page.getByRole("button", { name: "知识点" }).click();
       await page.getByRole("button", { name: "模拟考" }).first().click();
       await page.getByText("历次成绩").waitFor();
+      await page.getByRole("switch", { name: "只抽考纲里的" }).waitFor();
       await shot();
       await page.getByRole("button", { name: "开始考试" }).click();
       await page.getByRole("button", { name: /学习率过大/ }).click();
@@ -2924,6 +2925,16 @@ export const scenes = [
       await shot("concepts");
       await map.getByRole("button", { name: /了解动量法/ }).click();
       await shot("mentioned");
+      // 对得不对自己改：打别名找知识点 → 存好以后写着是自己改的。
+      await map.getByRole("button", { name: "改对应的知识点" }).click();
+      const find = map.getByRole("combobox", { name: "找知识点" });
+      await find.fill("最速");
+      await map.getByRole("option", { name: /梯度下降/ }).waitFor();
+      await shot("edit");
+      await find.press("Enter");
+      await map.getByRole("button", { name: "保存" }).click();
+      await map.getByText("对应的知识点是你自己改的。").waitFor();
+      await shot("edited");
       await map.getByRole("button", { name: /^课里没讲/ }).click();
       await shot("gap");
       // 还没导入：考试倒数那行写「导入考纲」，边打边拆。

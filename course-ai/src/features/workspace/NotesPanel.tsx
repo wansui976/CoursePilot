@@ -154,9 +154,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     linkVideos.find((video) => video.id === videoId)?.course_id ??
     (selectedVideo?.id === videoId ? selectedVideo.course_id : null);
   const conceptsQuery = useQuery({
-    queryKey: qk.courseConcepts(courseId ?? ""),
-    queryFn: () => ipc.concepts.list(courseId!),
-    enabled: Boolean(courseId),
+    ...queries.courseConcepts(courseId),
     staleTime: 60_000,
   });
   const linkTargetsRef = useRef({ videos: linkVideos, concepts: conceptsQuery.data ?? [] });

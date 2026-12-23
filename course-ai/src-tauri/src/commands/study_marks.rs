@@ -319,6 +319,39 @@ pub struct ConceptMastery {
     pub variants_right: i64,
 }
 
+/// 复习卡现在平均记得不到这个，就算没掌握牢（前端 `lib/mastery` 同一条线）。
+pub const WEAK_RETENTION: f64 = 0.7;
+
+impl ConceptMastery {
+    /// 有没赢回来的错题，或者复习卡平均记得不到七成。
+    pub fn is_weak(&self) -> bool {
+        self.open_mistakes > 0
+            || self
+                .retention
+                .is_some_and(|retention| retention < WEAK_RETENTION)
+    }
+
+    /// 掌握了：复述讲清过，或者复习卡平均记得七成以上；还有没赢回来的错题就不算。
+    /// 和前端 `lib/mastery` 的 `isSolid` 同一套规矩。
+    pub fn is_solid(&self) -> bool {
+        self.open_mistakes == 0
+            && (self.feynman.as_ref().is_some_and(|told| told.clear)
+                || self
+                    .retention
+                    .is_some_and(|retention| retention >= WEAK_RETENTION))
+    }
+
+    /// 练过：复述过、复习过卡，或者做过它的题。和前端 `isPracticed` 同一套规矩。
+    pub fn is_practiced(&self) -> bool {
+        self.feynman.is_some()
+            || self.reviewed > 0
+            || self.open_mistakes > 0
+            || self.guessed_right > 0
+            || self.sure_wrong > 0
+            || self.variants > 0
+    }
+}
+
 #[derive(Debug, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FeynmanEvidence {

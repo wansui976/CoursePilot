@@ -820,6 +820,7 @@ pub fn run() {
             crate::commands::exam_syllabi::cmd_syllabus,
             crate::commands::exam_syllabi::cmd_save_syllabus,
             crate::commands::exam_syllabi::cmd_delete_syllabus,
+            crate::commands::exam_syllabi::cmd_set_syllabus_match,
             crate::commands::exam_syllabi::cmd_map_syllabus,
             crate::commands::exam_syllabi::cmd_cancel_map_syllabus,
             cmd_note_annotations,

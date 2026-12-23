@@ -371,6 +371,30 @@ describe("ConceptsPanel", () => {
     expect(screen.getByText("按学习先后，下一个学「贝叶斯定理」")).toBeInTheDocument();
   });
 
+  it("puts what the syllabus asks you to master ahead of the learning order", async () => {
+    get.mockReset().mockResolvedValue(routed);
+    examPlans.mockResolvedValueOnce([
+      { id: "e1", courseId: "c1", name: "期中", date: "2000-01-01" },
+      { id: "e2", courseId: "c1", name: "期末", date: "2999-06-01" },
+    ]);
+    const item = (id: string, level: string, concept: { id: string; name: string }) => ({
+      id, section: "", text: concept.name, level, level_in_text: true, topic: concept.name,
+      state: "concepts", partial: false, manual: false, concepts: [concept], hits: [],
+    });
+    syllabusGet.mockResolvedValueOnce({
+      course_id: "c1",
+      mapped_at: 1,
+      items: [
+        item("s1", "know", { id: "k0", name: "条件概率" }),
+        item("s2", "master", { id: "k1", name: "贝叶斯定理" }),
+      ],
+    });
+    renderPanel();
+    // 考纲要求掌握的那个，要先懂的还没学：先学前面那个，说清是为了哪个。
+    expect(await screen.findByText("考纲要求掌握「贝叶斯定理」，先学「条件概率」")).toBeInTheDocument();
+    expect(syllabusGet).toHaveBeenLastCalledWith("e2");
+  });
+
   it("offers to put concepts in order for data analyzed before there was a route", async () => {
     get.mockReset().mockResolvedValue({
       ...routed,
