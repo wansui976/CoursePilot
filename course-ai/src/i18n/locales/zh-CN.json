@@ -122,6 +122,10 @@
     }
   },
   "videoPlayer": {
+    "listenOnly": "纯听课",
+    "showVideo": "恢复画面",
+    "nativeFailed": "原生播放失败，已切回网页",
+    "openInExo": "用 ExoPlayer 打开",
     "stage": "课程视频舞台",
     "player": "课程视频播放器",
     "audioOnly": "音频",
@@ -1504,8 +1508,11 @@
         "confirmWeb": "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。",
         "confirmTemp": "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。",
         "webRequested": "已请求清理网页缓存",
-        "freed": "已清理 {{size}}"
-      }
+        "freed": "已清理 {{size}}",
+        "cleanFailed": "清理缓存失败：{{error}}"
+      },
+      "trashFailed": "清空回收站失败：{{error}}",
+      "cleanupFailed": "清理无用文件失败：{{error}}"
     },
     "network": {
       "group": "代理",
@@ -1965,6 +1972,11 @@
       }
     },
     "playback": {
+      "androidEngine": "Android 播放内核",
+      "androidEngineHint": "原生播放器全屏打开，返回后同步进度。学习字幕、弹幕请用网页。纯听课时自动允许后台播放。B 站在线页面始终使用网页。",
+      "androidEngineWeb": "网页（默认）",
+      "androidEngineAuto": "自动（B 站用网页）",
+      "androidEngineForce": "强制 ExoPlayer（含 B 站媒体）",
       "title": "播放",
       "miniPlayer": "离开视频页时小窗接着放",
       "miniPlayerHint": "正在放的视频切到设置、学习面板或课程库时，在角落接着放；点小窗回到视频，从放到的地方接着看。",
@@ -4477,7 +4489,15 @@
     "backToSlide": "回到课件页",
     "open": "在第 {{page}} 页上写字",
     "openTitle": "放大，在课件上写字",
-    "markHover": "这页课件上写过字"
+    "markHover": "这里手写过字",
+    "write": "在画面上写字",
+    "writingOnSlide": "在第 {{page}} 页课件上写字",
+    "writingOnFrame": "在 {{time}} 的画面上写字",
+    "fingerHintBelow": "想用手指写，打开下面的「用手指写」",
+    "insertFrameTitle": "把这一刻的画面连同上面写的字接在笔记末尾",
+    "done": "写好了",
+    "onVideo": "画面上显示我的手写",
+    "onVideoHint": "放到写过的那页课件、那一刻时，笔迹叠在画面上"
   },
   "mockExam": {
     "entry": "模拟考",
@@ -4562,6 +4582,7 @@
     "reload": "重新载入"
   },
   "biliAccount": {
+    "copyOnlineNotes": "打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件",
     "title": "B 站课程账号",
     "hint": "用于收藏夹等功能。新保存的凭证由系统密钥保护，旧账号请重新登录。内置网页需要单独登录和退出。",
     "login": "登录",

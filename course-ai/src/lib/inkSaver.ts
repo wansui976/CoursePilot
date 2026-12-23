@@ -1,27 +1,35 @@
 import { create } from "zustand";
-import { ipc, type SlideInkPage } from "@/lib/ipc";
+import { ipc, type SlideInkChange, type SlideInkPage } from "@/lib/ipc";
+import { applyInkChange, inkChange, mergeInkChanges } from "@/lib/ink";
 
-/** 写完停这么久再存：一笔接一笔写的时候不用每笔都存一次整页。 */
+/** 写完停这么久再存：一笔接一笔写的时候不用每笔都存一次。 */
 const SAVE_DELAY_MS = 600;
 
-type SavePage = (page: SlideInkPage) => Promise<void>;
+type SaveChange = (change: SlideInkChange) => Promise<void>;
 
 /**
  * 手写批注的存盘队列。和界面分开：大图关掉、换了视频，没存完的照样存完。
- * 每页只留最新一份；存失败的留在队列里，界面上给「重试」，再写一笔也会再试。
+ *
+ * 每页攒一份「多了哪几笔、擦了哪几笔」，不交整页：别的设备写的笔画可能已经同步进库、
+ * 界面还没读到，整页一盖就把它们擦了。存失败的留在队列里，界面上给「重试」，再写一笔也会再试。
  */
 export class InkSaver {
-  private readonly pending = new Map<string, SlideInkPage>();
+  private readonly pending = new Map<string, SlideInkChange>();
+  private saving: SlideInkChange | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
+  /** 正在读库的那几次：读的当口存进去的改动记在这里，读出来的可能还没有它们。 */
+  private readonly readers = new Set<SlideInkChange[]>();
 
   constructor(
-    private readonly save: SavePage,
+    private readonly save: SaveChange,
     private readonly onError: (error: unknown | null) => void = () => {},
   ) {}
 
-  schedule(page: SlideInkPage) {
-    this.pending.set(page.id, page);
+  schedule(before: SlideInkPage | undefined, after: SlideInkPage) {
+    const change = inkChange(before, after);
+    const waiting = this.pending.get(after.id);
+    this.pending.set(after.id, waiting ? mergeInkChanges(waiting, change) : change);
     if (this.timer != null) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
   }
@@ -36,25 +44,35 @@ export class InkSaver {
     return this.running;
   }
 
-  /** 从库里读出来的几页，换上还没存进去的那几页。 */
-  withPending(videoId: string, pages: SlideInkPage[]): SlideInkPage[] {
-    const mine = [...this.pending.values()].filter((page) => page.video_id === videoId);
-    if (mine.length === 0) return pages;
-    const ids = new Set(mine.map((page) => page.id));
-    return [...pages.filter((page) => !ids.has(page.id)), ...mine].sort((a, b) => a.at_ms - b.at_ms);
+  /** 读一讲的笔迹，补上还没存进库的改动。 */
+  async read(videoId: string, list: () => Promise<SlideInkPage[]>): Promise<SlideInkPage[]> {
+    const saved: SlideInkChange[] = [];
+    this.readers.add(saved);
+    try {
+      const pages = await list();
+      const changes = [...saved, ...(this.saving ? [this.saving] : []), ...this.pending.values()];
+      return changes.filter((change) => change.video_id === videoId).reduce(applyInkChange, pages);
+    } finally {
+      this.readers.delete(saved);
+    }
   }
 
   private async drain() {
     while (this.pending.size > 0) {
-      const [id, page] = this.pending.entries().next().value!;
+      const [id, change] = this.pending.entries().next().value!;
       this.pending.delete(id);
+      this.saving = change;
       try {
-        await this.save(page);
+        await this.save(change);
+        for (const saved of this.readers) saved.push(change);
       } catch (error) {
-        // 存的时候又写了新的，那份更新，不拿旧的盖回去。
-        if (!this.pending.has(id)) this.pending.set(id, page);
+        // 存的时候又写了新的：接在没存上的这份后面，一笔都不丢。
+        const newer = this.pending.get(id);
+        this.pending.set(id, newer ? mergeInkChanges(change, newer) : change);
         this.onError(error);
         return;
+      } finally {
+        this.saving = null;
       }
     }
     this.onError(null);
@@ -65,6 +83,6 @@ export class InkSaver {
 export const useInkSaveError = create<{ error: unknown | null }>(() => ({ error: null }));
 
 export const inkSaver = new InkSaver(
-  (page) => ipc.slideInk.save(page),
+  (change) => ipc.slideInk.save(change),
   (error) => useInkSaveError.setState({ error }),
 );

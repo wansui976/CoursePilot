@@ -122,6 +122,10 @@
     }
   },
   "videoPlayer": {
+    "listenOnly": "Listen only",
+    "showVideo": "Show video",
+    "nativeFailed": "The native player failed, so playback switched back to the web player",
+    "openInExo": "Open in ExoPlayer",
     "stage": "Course video stage",
     "player": "Course video player",
     "audioOnly": "Audio",
@@ -1524,8 +1528,11 @@
         "confirmWeb": "Clear cached web images and resources? They may need to download again next time. Sign-ins are kept.",
         "confirmTemp": "Delete shared copies and recording temp files older than 24 hours? Finish any file sharing first.",
         "webRequested": "Asked the system to clear the web cache",
-        "freed": "Cleared {{size}}"
-      }
+        "freed": "Cleared {{size}}",
+        "cleanFailed": "Couldn't clear the cache: {{error}}"
+      },
+      "trashFailed": "Couldn't empty the recycle bin: {{error}}",
+      "cleanupFailed": "Couldn't clean up unused files: {{error}}"
     },
     "network": {
       "group": "Proxy",
@@ -1985,6 +1992,11 @@
       }
     },
     "playback": {
+      "androidEngine": "Android player engine",
+      "androidEngineHint": "The native player opens full screen and syncs your position when you come back. Use the web player for study captions and danmaku. Background playback is allowed automatically in listen-only mode. Bilibili online pages always use the web player.",
+      "androidEngineWeb": "Web (default)",
+      "androidEngineAuto": "Auto (web for Bilibili)",
+      "androidEngineForce": "Always ExoPlayer (including Bilibili media)",
       "title": "Playback",
       "miniPlayer": "Keep playing in a mini player",
       "miniPlayerHint": "When you leave a playing video for Settings, Study or the library, it keeps playing in a corner. Tap it to go back and pick up where it is.",
@@ -4521,7 +4533,15 @@
     "backToSlide": "Back to the slide",
     "open": "Write on page {{page}}",
     "openTitle": "Enlarge and write on the slide",
-    "markHover": "You wrote on this slide"
+    "markHover": "You wrote here",
+    "write": "Write on the picture",
+    "writingOnSlide": "Writing on slide {{page}}",
+    "writingOnFrame": "Writing on the picture at {{time}}",
+    "fingerHintBelow": "To write with a finger, turn on “Write with finger” below",
+    "insertFrameTitle": "Add this picture with your writing to the end of the notes",
+    "done": "Done",
+    "onVideo": "Show my handwriting on the video",
+    "onVideoHint": "Your writing appears when the video reaches the slide or moment you wrote on"
   },
   "mockExam": {
     "entry": "Mock exam",
@@ -4609,6 +4629,7 @@
     "reload": "Reload"
   },
   "biliAccount": {
+    "copyOnlineNotes": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals",
     "title": "Bilibili course account",
     "hint": "Used for favorites and similar features. Newly saved credentials are protected by the system keystore; sign in again for older accounts. The built-in web page signs in and out separately.",
     "login": "Sign in",
