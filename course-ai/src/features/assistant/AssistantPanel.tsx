@@ -574,10 +574,12 @@ export function AssistantPanel({
           })
         : pendingInlineAsk.template === "syllabus"
           ? t("assistant.explainSyllabus", { text: pendingInlineAsk.text })
-          : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
-              source,
-              text: pendingInlineAsk.text,
-            });
+          : pendingInlineAsk.template === "region"
+            ? t("assistant.explainRegion", { source })
+            : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
+                source,
+                text: pendingInlineAsk.text,
+              });
     if (guided) setSocratic(true);
     if (pendingInlineAsk.images?.length) {
       setAttachments(

@@ -10,10 +10,13 @@ import { useOptionalShell } from "@/app/shell";
 export function ErrorNote({
   error,
   onRetry,
+  onLeave,
   className,
 }: {
   error: unknown;
   onRetry?: () => void;
+  /** 点「去设置」时先做的事：报错在整屏的层里时，不收起来就把设置页挡住了。 */
+  onLeave?: () => void;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -31,7 +34,10 @@ export function ErrorNote({
       {fix && shell && (
         <button
           type="button"
-          onClick={() => shell.openSettingsCategory(fix)}
+          onClick={() => {
+            onLeave?.();
+            shell.openSettingsCategory(fix);
+          }}
           className="ca-callout-act"
         >
           <Settings className="h-3 w-3" />

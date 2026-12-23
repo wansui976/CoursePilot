@@ -1497,6 +1497,7 @@ export function installMockIpc({ theme, safeArea }) {
       slideInk.set(place.id, { ...place, strokes: [...strokes, ...added] });
       return null;
     },
+    cmd_read_handwriting: () => "步长 $\\eta$ 太大会来回跳",
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
       speech: ["随机梯度下降每一步只拿一小批数据来估计梯度", "w 减去学习率乘这一小批上的梯度", "用一点噪声换来速度，噪声还能帮着跳出浅坑"],

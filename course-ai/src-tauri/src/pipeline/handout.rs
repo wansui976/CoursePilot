@@ -21,6 +21,7 @@ const AUTO_PRINT_WINDOW_MS: i64 = 120_000;
 
 #[derive(Debug, Clone)]
 pub struct HandoutSlide {
+    pub id: i64,
     /// 库里的页码（从 0 起）。
     pub page_no: i64,
     pub start_ms: i64,
@@ -30,6 +31,8 @@ pub struct HandoutSlide {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandoutPage {
+    /// 课件页在库里的 id：手写批注按它对上。
+    pub slide_id: i64,
     /// 展示用页码（从 1 起，与课件面板的 P1、P2 一致）；提示词和模型回填也用它。
     pub page_no: i64,
     pub start_ms: i64,
@@ -60,6 +63,7 @@ pub fn assign_speech(
                 .unwrap_or(video_end_ms)
                 .max(slide.start_ms);
             HandoutPage {
+                slide_id: slide.id,
                 page_no: slide.page_no + 1,
                 start_ms: slide.start_ms,
                 end_ms,
@@ -201,6 +205,56 @@ pub fn image_data_uri(path: &Path) -> Option<String> {
     ))
 }
 
+/// 一页课件上的手写批注，前端已经把笔画算成了轮廓（粗细、压感都在路径里）。
+#[derive(Debug, Clone, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct HandoutInk {
+    #[cfg_attr(test, ts(type = "number"))]
+    pub slide_id: i64,
+    /// 课件图在路径坐标里占的那一块：x、y、宽、高。
+    pub view: [f64; 4],
+    /// 按画的先后，荧光笔在前。
+    pub paths: Vec<HandoutInkPath>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct HandoutInkPath {
+    pub fill: String,
+    pub d: String,
+}
+
+/// 笔迹画成盖在课件图上的一层 SVG。路径和颜色要拼进 HTML，只认画笔迹用得到的那些字符。
+fn ink_svg(ink: &HandoutInk) -> Option<String> {
+    let [x, y, w, h] = ink.view;
+    if !ink.view.iter().all(|n| n.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let path_ok = |d: &str| {
+        !d.is_empty()
+            && d.chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, 'M' | 'Q' | 'Z' | ' ' | '.' | '-'))
+    };
+    let fill_ok = |fill: &str| {
+        !fill.is_empty()
+            && fill.len() <= 64
+            && fill
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "#(),./% ".contains(c))
+    };
+    let paths: String = ink
+        .paths
+        .iter()
+        .filter(|path| path_ok(&path.d) && fill_ok(&path.fill))
+        .map(|path| format!("<path fill=\"{}\" d=\"{}\"/>", path.fill, path.d))
+        .collect();
+    (!paths.is_empty()).then(|| {
+        format!(
+            "<svg viewBox=\"{x:.2} {y:.2} {w:.2} {h:.2}\" preserveAspectRatio=\"none\" aria-hidden=\"true\">{paths}</svg>"
+        )
+    })
+}
+
 pub struct HandoutDoc<'a> {
     pub title: &'a str,
     pub course: &'a str,
@@ -210,6 +264,8 @@ pub struct HandoutDoc<'a> {
     pub pages: &'a [HandoutPage],
     /// 与 pages 一一对应的课件图 data URI。
     pub images: &'a [Option<String>],
+    /// 要带上的手写批注；不带就是空的。
+    pub ink: &'a [HandoutInk],
     /// 页脚与按钮文案用的语言。
     pub english: bool,
 }
@@ -250,6 +306,8 @@ h2.chapter { margin: 28px 0 12px; font-size: 16px; padding-left: 10px; border-le
 h2.chapter span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
 .page { display: grid; grid-template-columns: 58% 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); break-inside: avoid; page-break-inside: avoid; }
 .page img { width: 100%; border-radius: 6px; border: 1px solid var(--line); display: block; }
+.page .shot { position: relative; overflow: hidden; border-radius: 6px; }
+.page .shot svg { position: absolute; inset: 0; width: 100%; height: 100%; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .page .noimg { aspect-ratio: 16/9; border-radius: 6px; background: #f2f2f7; }
 .page .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .page ul { margin: 0; padding-left: 18px; }
@@ -308,7 +366,15 @@ pub fn render_html(doc: &HandoutDoc<'_>) -> String {
             chapter_index += 1;
         }
         let image = match doc.images.get(i).and_then(|v| v.as_deref()) {
-            Some(uri) => format!("<img src=\"{uri}\" alt=\"\">"),
+            Some(uri) => {
+                let ink: String = doc
+                    .ink
+                    .iter()
+                    .filter(|ink| ink.slide_id == page.slide_id)
+                    .filter_map(ink_svg)
+                    .collect();
+                format!("<div class=\"shot\"><img src=\"{uri}\" alt=\"\">{ink}</div>")
+            }
             None => "<div class=\"noimg\"></div>".to_string(),
         };
         let label = if doc.english {
@@ -387,6 +453,7 @@ mod tests {
 
     fn slide(page_no: i64, start_ms: i64) -> HandoutSlide {
         HandoutSlide {
+            id: page_no + 100,
             page_no,
             start_ms,
             end_ms: None,
@@ -482,8 +549,10 @@ mod tests {
             chapters: &chapters,
             pages: &pages,
             images: &images,
+            ink: &[],
             english: false,
         });
+        assert!(!html.contains("<svg"));
         assert!(html.contains("<title>第 1 讲 &lt;导论&gt;</title>"));
         assert!(html.contains("讲 &lt;b&gt;粗体&lt;/b&gt;"));
         assert!(html.contains("<li>A &amp; B</li>"));
@@ -499,5 +568,57 @@ mod tests {
         assert!(order.windows(2).all(|w| w[0] < w[1]));
         assert!(html.contains("3 页课件"));
         assert!(html.contains("由 CoursePilot 生成"));
+    }
+
+    #[test]
+    fn handwriting_is_laid_over_its_own_slide() {
+        let pages = assign_speech(&[slide(0, 0), slide(1, 30_000)], &[], 60_000);
+        let images = vec![Some("data:a".to_string()), Some("data:b".to_string())];
+        let path = |fill: &str, d: &str| HandoutInkPath {
+            fill: fill.into(),
+            d: d.into(),
+        };
+        let ink = [
+            HandoutInk {
+                slide_id: 101,
+                view: [0.0, 12.5, 1000.0, 537.0],
+                paths: vec![
+                    path("rgb(255 214 10 / 0.42)", "M1 2Q3 4 5 6Z"),
+                    path("#cf2f27", "M-1.5 2Q3 4 5 6Z"),
+                    // 拼进 HTML 的东西只认画得出来的：别的一笔不要。
+                    path("red\" onload=\"alert(1)", "M1 2Z"),
+                    path("#000", "M1 2Z\"/><script>"),
+                ],
+            },
+            // 课件重截过、对不上的，和坐标不对的都不画。
+            HandoutInk {
+                slide_id: 7,
+                view: [0.0, 0.0, 1000.0, 562.0],
+                paths: vec![path("#111", "M9 9Z")],
+            },
+            HandoutInk {
+                slide_id: 100,
+                view: [0.0, 0.0, 0.0, 562.0],
+                paths: vec![path("#111", "M9 9Z")],
+            },
+        ];
+        let html = render_html(&HandoutDoc {
+            title: "一",
+            course: "课",
+            generated_at_ms: 0,
+            chapters: &[],
+            pages: &pages,
+            images: &images,
+            ink: &ink,
+            english: false,
+        });
+        assert_eq!(html.matches("<svg").count(), 1);
+        let second = &html[html.find("data:b").unwrap()..];
+        assert!(second.contains(
+            "<svg viewBox=\"0.00 12.50 1000.00 537.00\" preserveAspectRatio=\"none\" aria-hidden=\"true\">\
+             <path fill=\"rgb(255 214 10 / 0.42)\" d=\"M1 2Q3 4 5 6Z\"/>\
+             <path fill=\"#cf2f27\" d=\"M-1.5 2Q3 4 5 6Z\"/></svg>"
+        ));
+        assert!(!html.contains("alert(1)") && !html.contains("M9 9Z"));
     }
 }
