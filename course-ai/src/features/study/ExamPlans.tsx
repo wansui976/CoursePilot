@@ -14,7 +14,9 @@ import { Modal } from "@/ui/dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
+import { useOptionalShell } from "@/app/shell";
 import { MockExam } from "./MockExam";
+import { SyllabusMap } from "./SyllabusMap";
 import { CalendarExportDialog } from "./CalendarExportDialog";
 
 /**
@@ -38,9 +40,14 @@ export function ExamPlans({
   // 正在为哪场考试做模拟考。
   const [mockFor, setMockFor] = useState<ExamPlanEntry | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // 正在看哪场考试的考纲。
+  const [syllabusFor, setSyllabusFor] = useState<{ plan: ExamPlanEntry; importFirst: boolean } | null>(null);
+  const shell = useOptionalShell();
 
   const plansQuery = useQuery(queries.examPlans());
   const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
+  const briefs = useQuery(queries.syllabusBriefs());
+  const withSyllabus = new Set((briefs.data ?? []).map((brief) => brief.exam_plan_id));
   // 存 / 删一场考试；完了重新拉一遍（顺序由后端排，课桌的小黑板也跟着换）。
   const save = useMutation({
     mutationFn: async (change: { save: ExamPlanEntry | Omit<ExamPlanEntry, "id"> } | { remove: string }) => {
@@ -120,10 +127,10 @@ export function ExamPlans({
             const daily = planExam(plan.date, today, remaining.length);
             const todays = daily.phase === "learn" ? remaining.slice(0, daily.perDay) : [];
             return (
-              <li key={plan.id} className="flex items-start gap-4 py-3">
+              <li key={plan.id} className="ca-exam-row">
                 <Countdown plan={daily} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
+                  <div title={plan.name} className="truncate font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
                     {plan.name}
                   </div>
                   {/* 课程名和日期单独一行：窄屏上和考试名挤在一行，两样都会被截掉。 */}
@@ -150,36 +157,50 @@ export function ExamPlans({
                     </div>
                   )}
                 </div>
-                {todays[0] && (
+                <div className="ca-exam-row-actions">
+                  {todays[0] && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onResume(plan.courseId, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
+                      }
+                      className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    >
+                      {t("exams.start")}
+                    </button>
+                  )}
+                  {daily.phase !== "past" && (
+                    // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
+                    <button
+                      type="button"
+                      onClick={() => setMockFor(plan)}
+                      className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    >
+                      {t("mockExam.entry")}
+                    </button>
+                  )}
+                  {/* 考完的也能翻：考纲照样在，只是不再劝人导入。 */}
+                  {briefs.data && (daily.phase !== "past" || withSyllabus.has(plan.id)) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSyllabusFor({ plan, importFirst: !withSyllabus.has(plan.id) })
+                      }
+                      className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    >
+                      {t(withSyllabus.has(plan.id) ? "syllabus.entryShort" : "syllabus.import")}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
-                      onResume(plan.courseId, todays[0].id, readPlaybackProgress(todays[0].id).positionSec)
-                    }
-                    className="ca-hit-expand relative flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+                    onClick={() => setEditing(plan)}
+                    aria-label={t("exams.edit", { name: plan.name })}
+                    title={t("exams.edit", { name: plan.name })}
+                    className="ca-hit-expand relative grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
                   >
-                    {t("exams.start")}
+                    <PencilLine className="h-3.5 w-3.5" />
                   </button>
-                )}
-                {daily.phase !== "past" && (
-                  // 挨着「开始」和编辑钮，不用 .ca-hit-expand（会互相盖住），靠自身高度撑够 28px。
-                  <button
-                    type="button"
-                    onClick={() => setMockFor(plan)}
-                    className="relative min-h-7 flex-none rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                  >
-                    {t("mockExam.entry")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEditing(plan)}
-                  aria-label={t("exams.edit", { name: plan.name })}
-                  title={t("exams.edit", { name: plan.name })}
-                  className="ca-hit-expand relative grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-                >
-                  <PencilLine className="h-3.5 w-3.5" />
-                </button>
+                </div>
               </li>
             );
           })}
@@ -205,6 +226,20 @@ export function ExamPlans({
           examName={mockFor.name}
           onClose={() => setMockFor(null)}
           onJump={(videoId, startMs) => onResume(mockFor.courseId, videoId, startMs / 1000)}
+        />
+      )}
+
+      {syllabusFor && (
+        <SyllabusMap
+          exams={[syllabusFor.plan]}
+          courseName={courseName(syllabusFor.plan.courseId)}
+          importFirst={syllabusFor.importFirst}
+          onClose={() => setSyllabusFor(null)}
+          onJump={(videoId, startMs) =>
+            onResume(syllabusFor.plan.courseId, videoId, startMs / 1000)
+          }
+          onOpenConcept={(id, name) => shell?.openConcept(syllabusFor.plan.courseId, id, name)}
+          onOpenKnowledge={() => shell?.openKnowledge(syllabusFor.plan.courseId)}
         />
       )}
 

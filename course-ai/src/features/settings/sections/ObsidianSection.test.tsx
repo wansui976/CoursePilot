@@ -86,6 +86,8 @@ describe("ObsidianSection", () => {
 
     const toggle = await screen.findByRole("switch", { name: "启用 Obsidian 集成" });
     fireEvent.click(toggle);
+    // 标签和输入框连着：读屏念得出这是哪一项，点标签也能聚焦输入框。
+    expect(screen.getByLabelText("MCP 地址")).toHaveValue("http://127.0.0.1:27123/mcp/");
     fireEvent.change(screen.getByDisplayValue("http://127.0.0.1:27123/mcp/"), {
       target: { value: "http://127.0.0.1:27123/mcp/" },
     });

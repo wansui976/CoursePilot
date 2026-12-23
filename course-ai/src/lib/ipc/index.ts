@@ -33,7 +33,7 @@ import { downloads } from "./downloads";
 import { chaoxing } from "./chaoxing";
 import { courses, folders, videos, trash, subscriptions, onlineStudy } from "./library";
 export type { OnlineNote, OnlineVideo, OnlineNoteHit } from "./library";
-import { srs, stats, concepts, feynman, reviewBook, mockExam, examPlans } from "./study";
+import { srs, stats, concepts, feynman, reviewBook, mockExam, examPlans, syllabus } from "./study";
 export { feynmanTopicKey } from "./study";
 export type { ExamPlan } from "./study";
 import { assistant } from "./assistant";
@@ -70,6 +70,7 @@ export const ipc = {
   concepts,
   reviewBook,
   examPlans,
+  syllabus,
   secrets,
   notify,
   assistant,

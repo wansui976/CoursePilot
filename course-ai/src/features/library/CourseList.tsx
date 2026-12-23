@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { courseTone } from "@/lib/coverKind";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { FileDown, FolderOpen, Image, MoreHorizontal, Pencil, Rss, Trash2 } from "lucide-react";
@@ -605,10 +606,11 @@ export function CourseList({
                       </>
                     ) : (
                       <>
-                        <FolderOpen
-                          className="ic h-4 w-4"
+                        <span
+                          className="ca-nav-swatch"
                           data-color={course.color ?? undefined}
-                          style={colorStyle(course.color)}
+                          style={colorStyle(courseTone(course.color, course.name))}
+                          aria-hidden="true"
                         />
                         <span className="nm">{course.name}</span>
                       </>

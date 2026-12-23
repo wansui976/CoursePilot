@@ -54,7 +54,7 @@ function assetUrl(dir: string): string {
 export class PdfOpenError extends Error {
   constructor(
     message: string,
-    readonly reason: "password" | "invalid" | "other",
+    readonly reason: "password" | "invalid" | "pages" | "other",
   ) {
     super(message);
     this.name = "PdfOpenError";
@@ -313,6 +313,51 @@ export async function extractPdfDraft(
       ocrPages,
       visual,
     };
+  } finally {
+    void doc.loadingTask.destroy();
+  }
+}
+
+/**
+ * 一份 PDF 的文字，照排版一行一行给（考纲用：哪行接哪行由拆条那边按编号判断，
+ * 并成段反而会把两条粘在一起）。扫描件按需 OCR。页数超过 `maxPages` 就不读：
+ * 多半是整本书，读完也没用，扫描的还要认很久的字。
+ */
+export async function extractPdfLines(
+  data: ArrayBuffer | Uint8Array,
+  { maxPages, ocr }: { maxPages: number; ocr?: (jpegDataUrl: string) => Promise<string> },
+): Promise<string> {
+  const pdfjs = await loadPdfJs();
+  const doc = await openPdf(data);
+  try {
+    if (doc.numPages > maxPages) throw new PdfOpenError(`${doc.numPages} pages`, "pages");
+    const pages: TextLine[][] = [];
+    for (let number = 1; number <= doc.numPages; number += 1) {
+      const page = await doc.getPage(number);
+      try {
+        pages.push(runsToLines(await pageRuns(pdfjs, page)));
+      } catch {
+        pages.push([]);
+      } finally {
+        page.cleanup();
+      }
+    }
+    const texts = stripRunningHeaders(pages).map((lines) => lines.map((line) => line.text));
+    const chars = texts.flat().reduce((sum, line) => sum + line.length, 0);
+    if (ocr && chars < doc.numPages * SCANNED_CHARS_PER_PAGE) {
+      for (let index = 0; index < texts.length; index += 1) {
+        const page = await doc.getPage(index + 1);
+        try {
+          const canvas = await renderPage(page, OCR_RENDER_WIDTH);
+          const text = await ocr(canvas.toDataURL("image/jpeg", 0.9));
+          releaseCanvas(canvas);
+          texts[index] = text.split("\n");
+        } finally {
+          page.cleanup();
+        }
+      }
+    }
+    return texts.flat().join("\n");
   } finally {
     void doc.loadingTask.destroy();
   }

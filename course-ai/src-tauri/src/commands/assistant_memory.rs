@@ -829,12 +829,14 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        let left: Vec<String> = list_memories(&db)
+        // 只看留下哪几条，不管先后：紧挨着记的两条时间可能一样（或机器刚往回对过表）。
+        let mut left: Vec<String> = list_memories(&db)
             .await
             .unwrap()
             .into_iter()
             .map(|memory| memory.content)
             .collect();
+        left.sort();
         assert_eq!(left, ["在准备考研", kept.content.as_str()]);
         // 删掉的那条照常进出件箱，别的设备跟着删。
         let queued: i64 = sqlx::query_scalar(

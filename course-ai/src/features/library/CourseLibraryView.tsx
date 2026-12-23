@@ -1106,8 +1106,8 @@ export function CourseLibraryView({
                 aria-hidden="true"
                 className="ca-card-play pointer-events-none absolute inset-0 z-10 grid place-items-center"
               >
-                <span className="ca-card-play-disc flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25">
-                  <Play className="h-6 w-6 fill-current" />
+                <span className="ca-card-play-disc flex h-11 w-11 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25">
+                  <Play className="h-5 w-5 translate-x-px fill-current" />
                 </span>
               </span>
             )}
@@ -1133,7 +1133,7 @@ export function CourseLibraryView({
             <span className="ca-card-title">
               {displayTitle(video.title)}
             </span>
-            {renderVideoMetaLine(video, progress, durationMs)}
+            {renderVideoMetaLine(video, progress)}
           </span>
         </button>
         {selecting ? (
@@ -1147,14 +1147,12 @@ export function CourseLibraryView({
     );
   }
 
-  /** 卡片 body 的学习信息行：时长 · 进度 / ✓ 已看完 / 处理中实时进度 / 失败提示。
-   *  时长未知只显示状态部分，不编假时长。 */
+  /** 卡片 body 的学习信息行：看到哪 / ✓ 已看完 / 处理中实时进度 / 失败提示。
+   *  时长（教材是页码范围）已经写在封面右下角，这里不再重复。 */
   function renderVideoMetaLine(
     video: VideoListItem,
     progress: ReturnType<typeof readPlaybackProgress>,
-    durationMs: number | null,
   ) {
-    const durationText = documentRangeLabel(video) ?? (durationMs != null ? formatMs(durationMs) : null);
     const jobs = jobsByVideo[video.id] ?? {};
     const hasJobs = Object.keys(jobs).length > 0;
     // 处理中：jobs 数据到了才接管 meta 行；没到退回静态「处理中」徽标，不显示空进度条。
@@ -1183,7 +1181,6 @@ export function CourseLibraryView({
     if (progress.ratio >= WATCHED_RATIO) {
       return (
         <span className="ca-card-meta">
-          {durationText != null && <span className="ca-meta-text">{durationText} · </span>}
           <span className="ca-meta-text ok">{`✓ ${t("home.watched")}`}</span>
         </span>
       );
@@ -1192,18 +1189,17 @@ export function CourseLibraryView({
       const percent = Math.round(progress.ratio * 100);
       return (
         <span className="ca-card-meta">
-          {durationText != null && <span className="ca-meta-text">{durationText} · </span>}
           <span className="ca-meta-text accent">
             {t("home.watchedPercentShort", { percent })}
           </span>
         </span>
       );
     }
-    return durationText != null ? (
+    return (
       <span className="ca-card-meta">
-        <span className="ca-meta-text">{durationText}</span>
+        <span className="ca-meta-text idle">{t("home.notWatched")}</span>
       </span>
-    ) : null;
+    );
   }
 
   function renderVideoListRow(video: VideoListItem) {
@@ -1336,14 +1332,14 @@ export function CourseLibraryView({
         </span>
         <span className="min-w-0 flex-1 text-left">
           <span className="ca-continue-label">{t("home.continueLearningLabel")}</span>
-          <span className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
+          <span title={displayTitle(lastVideo.title)} className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
           <span className="ca-continue-pos">
             {t("home.continueAt", { time: formatMs(positionMs) })}
             <span className="ca-continue-pct"> · {t("home.watchedPercentShort", { percent })}</span>
           </span>
         </span>
         <span className="ca-continue-play" aria-hidden="true">
-          <Play className="h-4 w-4 translate-x-px" />
+          <Play className="h-4 w-4 translate-x-px fill-current" />
         </span>
       </button>
     );

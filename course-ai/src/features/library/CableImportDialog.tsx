@@ -312,7 +312,7 @@ export function CableImportDialog({
                           onChange={() => toggle(file.path)}
                           className={CHECKBOX}
                         />
-                        <span
+                        <span title={file.name}
                           className={cn(
                             "min-w-0 flex-1 truncate text-sm",
                             file.settling ? "text-[var(--text-muted)]" : "text-[var(--text-strong)]",

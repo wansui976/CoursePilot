@@ -20,6 +20,8 @@ const {
   exportKnowledge,
   rankPrerequisites,
   conceptMastery,
+  examPlans,
+  syllabusGet,
 } = vi.hoisted(() => ({
   get: vi.fn(),
   analyze: vi.fn(),
@@ -34,12 +36,23 @@ const {
   exportKnowledge: vi.fn(),
   rankPrerequisites: vi.fn(),
   conceptMastery: vi.fn(),
+  examPlans: vi.fn().mockResolvedValue([
+    { id: "e1", courseId: "c1", name: "期中", date: "2026-01-01" },
+    { id: "e2", courseId: "c1", name: "期末", date: "2026-06-01" },
+    { id: "e3", courseId: "c2", name: "别的课", date: "2026-06-01" },
+  ]),
+  syllabusGet: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     concepts: { get, analyze, cancelAnalyze, summarize, rankPrerequisites },
     srs: { conceptDueCounts, dueByConcept, review, generate, generateForConcept, conceptMastery },
     obsidian: { getConfig: obsidianConfig, exportKnowledge },
+    // 复习卡最上面那行出处要课程名和讲次名。
+    courses: { list: vi.fn().mockResolvedValue([]) },
+    videos: { list: vi.fn().mockResolvedValue([]) },
+    examPlans: { list: examPlans },
+    syllabus: { briefs: vi.fn().mockResolvedValue([{ exam_plan_id: "e2", items: 1 }]), get: syllabusGet },
   },
 }));
 
@@ -152,6 +165,18 @@ describe("ConceptsPanel", () => {
     expect(await screen.findByText(/新建 3 篇，更新 1 篇/)).toBeInTheDocument();
     expect(screen.getByText(/这几篇没写：条件概率/)).toBeInTheDocument();
     obsidianConfig.mockResolvedValue({ enabled: false, write_enabled: true });
+  });
+
+  it("页头的考纲对照先开有考纲的那场，几场考试能换着看", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "考纲对照" }));
+    expect(await screen.findByRole("dialog", { name: "考纲对照 · 期末" })).toBeInTheDocument();
+    expect(syllabusGet).toHaveBeenLastCalledWith("e2");
+    const pick = screen.getByRole("group", { name: "看哪场考试的考纲" });
+    expect(within(pick).queryByText("别的课")).not.toBeInTheDocument();
+    fireEvent.click(within(pick).getByRole("button", { name: "期中" }));
+    expect(await screen.findByRole("dialog", { name: "考纲对照 · 期中" })).toBeInTheDocument();
+    expect(syllabusGet).toHaveBeenLastCalledWith("e1");
   });
 
   it("shows a course overview, concept summary, AI explanation, and clickable subtitle evidence", async () => {

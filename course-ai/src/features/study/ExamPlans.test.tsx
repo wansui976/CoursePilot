@@ -30,6 +30,7 @@ const { mockIpc, store } = vi.hoisted(() => {
       mockExam: { history: vi.fn(async () => []), draw: vi.fn(), submit: vi.fn() },
       srs: { reviewForecast: vi.fn() },
       export: { calendar: vi.fn() },
+      syllabus: { briefs: vi.fn(), get: vi.fn(async () => null), preview: vi.fn() },
     },
   };
 });
@@ -69,6 +70,7 @@ describe("ExamPlans", () => {
     store.length = 0;
     localStorage.clear();
     mockIpc.examPlans.save.mockClear();
+    mockIpc.syllabus.briefs.mockReset().mockResolvedValue([]);
     mockIpc.videos.list.mockReset().mockImplementation(async (courseId: string) =>
       courseId === "c1" ? lectures : [],
     );
@@ -145,6 +147,25 @@ describe("ExamPlans", () => {
     fireEvent.click(within(row).getByRole("button", { name: "模拟考" }));
     expect(await screen.findByRole("dialog", { name: "模拟考 · 期中考试" })).toBeInTheDocument();
     expect(screen.getByText("机器学习导论")).toBeInTheDocument();
+  });
+
+  it("offers to import a syllabus, and opens it once there is one", async () => {
+    store.push(
+      { id: "e1", courseId: "c1", name: "期中考试", date: "2026-12-11" },
+      { id: "e2", courseId: "c1", name: "期末考试", date: "2027-01-11" },
+      { id: "e0", courseId: "c1", name: "小测", date: "2026-11-01" },
+    );
+    mockIpc.syllabus.briefs.mockResolvedValue([{ exam_plan_id: "e2", items: 40 }]);
+    renderPlans();
+    const rowOf = async (name: string) => (await screen.findByText(name)).closest("li")!;
+    expect(await within(await rowOf("期末考试")).findByRole("button", { name: "考纲" })).toBeInTheDocument();
+    // 考完又没考纲的不再劝人导入。
+    expect(within(await rowOf("小测")).queryByRole("button", { name: /考纲/ })).not.toBeInTheDocument();
+    fireEvent.click(within(await rowOf("期中考试")).getByRole("button", { name: "导入考纲" }));
+    expect(await screen.findByRole("dialog", { name: "导入考纲" })).toBeInTheDocument();
+    // 没导就关掉：回到考试倒数，不留一张空页面。
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("adds an exam and stores it in the library", async () => {

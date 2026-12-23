@@ -357,7 +357,7 @@ export function ReviewBookPanel({
               </div>
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-panel)]">
                 <div
-                  className="ca-fill-grad h-full rounded-full transition-[width] duration-300 ease-out"
+                  className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>

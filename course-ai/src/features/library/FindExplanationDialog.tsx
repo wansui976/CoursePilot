@@ -439,7 +439,7 @@ function ResultsStep({
                 </span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-[var(--text-strong)]">
+                <span className="ca-name block truncate">
                   {displayTitle(hit.video_title)}
                 </span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-1.5 ca-t-2xs">

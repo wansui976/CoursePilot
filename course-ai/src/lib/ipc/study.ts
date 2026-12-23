@@ -8,6 +8,9 @@ import type {
   ChatMessage,
   FeynmanAttempt,
   FeynmanTopic,
+  TeachPlan,
+  TeachReply,
+  TeachTurn,
 } from "../types";
 import type {
   DueCard,
@@ -44,6 +47,10 @@ import type {
   ManualImportResult,
   SrsParamsInfo,
   SrsOptimizeOutcome,
+  SyllabusBrief,
+  SyllabusItem,
+  SyllabusPreview,
+  SyllabusView,
 } from "./types";
 
 export const srs = {
@@ -289,6 +296,33 @@ export const examPlans = {
   remove: (id: string): Promise<void> => invoke("cmd_delete_exam_plan", { id }),
 };
 
+/** 考纲对照：一场考试一份考纲，对到这门课的知识点上。跟着考试同步、跟着考试删。 */
+export const syllabus = {
+  /** 哪几场考试有考纲。 */
+  briefs: (): Promise<SyllabusBrief[]> => invoke("cmd_syllabus_briefs"),
+  /** 没导入过是 null。 */
+  get: (examPlanId: string): Promise<SyllabusView | null> => invoke("cmd_syllabus", { examPlanId }),
+  /** 拆成一条一条，全在本机。 */
+  preview: (text: string): Promise<SyllabusPreview> => invoke("cmd_preview_syllabus", { text }),
+  /** 读 Word 考纲的文字，标题写成 `#`。 */
+  docxText: async (file: Blob): Promise<string> =>
+    invoke("cmd_syllabus_docx_text", new Uint8Array(await file.arrayBuffer())),
+  /** 字没变的条目，原来对好的结果留着。 */
+  save: (examPlanId: string, source: string, items: SyllabusItem[]): Promise<void> =>
+    invoke("cmd_save_syllabus", { examPlanId, source, items }),
+  remove: (examPlanId: string): Promise<void> => invoke("cmd_delete_syllabus", { examPlanId }),
+  /** 对照（要请模型，几十秒）。离开页面也接着跑，进度走 {@link onProgress}。 */
+  map: (examPlanId: string): Promise<void> => invoke("cmd_map_syllabus", { examPlanId }),
+  cancelMap: (examPlanId: string): Promise<void> => invoke("cmd_cancel_map_syllabus", { examPlanId }),
+  onProgress: (
+    examPlanId: string,
+    onProgress: (progress: { done: number; total: number }) => void,
+  ): Promise<() => void> =>
+    listen<{ done: number; total: number }>(`syllabus-map:${examPlanId}`, (event) =>
+      onProgress(event.payload),
+    ),
+};
+
 export const reviewBook = {
   get: (courseId: string): Promise<ReviewBook> => invoke("cmd_get_review_book", { courseId }),
   /** 后台是否还在生成这门课的复习资料（离开页面再回来时接上进度）。 */
@@ -338,6 +372,16 @@ export const feynman = {
   transcribe: (audio: string): Promise<string> => invoke("cmd_transcribe_clip", { audio }),
   evaluate: (topic: FeynmanTopic, explanation: string): Promise<FeynmanAttempt> =>
     invoke("cmd_feynman_evaluate", { topic, explanation }),
+  /** 讲给同学听的那一场：判分只看里面「我」说的话。 */
+  evaluateLesson: (topic: FeynmanTopic, turns: TeachTurn[]): Promise<FeynmanAttempt> =>
+    invoke("cmd_feynman_evaluate", { topic, explanation: "", turns }),
+  /** 同学的下一句。`plan` 为 null 是开场；`restate` 请它把听到的复述一遍。 */
+  teachTurn: (
+    topic: FeynmanTopic,
+    plan: TeachPlan | null,
+    turns: TeachTurn[],
+    restate: boolean,
+  ): Promise<TeachReply> => invoke("cmd_teach_turn", { topic, plan, turns, restate }),
   attempts: (topicKey: string): Promise<FeynmanAttempt[]> =>
     invoke("cmd_feynman_attempts", { topicKey }),
   mastered: (topicKeys: string[]): Promise<string[]> =>

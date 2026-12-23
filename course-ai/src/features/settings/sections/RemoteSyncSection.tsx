@@ -415,7 +415,7 @@ function UploadProgress({ label, percent }: { label: string; percent: number }) 
         aria-valuenow={percent}
         className="mt-1.5 block h-1 w-full max-w-xs overflow-hidden rounded-full bg-[var(--border-subtle)]"
       >
-        <span className="block h-full rounded-full bg-[var(--accent-text)] transition-[width] duration-500" style={{ width: `${percent}%` }} />
+        <span className="ca-fill-ink block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${percent}%` }} />
       </span>
     </span>
   );

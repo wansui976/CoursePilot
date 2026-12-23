@@ -523,7 +523,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-[var(--surface-app)] text-[var(--text-normal)]">
+    <div className="flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]">
       <ViewHeader
         title={t("dashboard.title")}
         level="root"
@@ -601,7 +601,7 @@ export function Dashboard({
                       >
                         <Play className="h-4 w-4 flex-none text-[var(--text-muted)]" />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium text-[var(--text-strong)]">
+                          <div title={displayTitle(row.video_title)} className="ca-name truncate">
                             {displayTitle(row.video_title)}
                           </div>
                           <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
@@ -838,7 +838,7 @@ export function Dashboard({
                       className={FLAT_ROW}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-[var(--text-strong)]">
+                        <div className="ca-name truncate">
                           {w.name}
                         </div>
                         <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
@@ -988,7 +988,7 @@ export function Dashboard({
                           <span aria-hidden="true" className="h-10 w-10 flex-none" />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium text-[var(--text-strong)]">
+                          <div className="ca-name truncate">
                             {nameOf(c.course_id)}
                           </div>
                           <div className="mt-0.5 text-xs text-[var(--text-muted)]">

@@ -24,6 +24,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   FileText,
+  ListChecks,
   MessageCircle,
   Mic,
   Play,
@@ -43,6 +44,9 @@ import {
   type CourseKnowledgeGroup,
 } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
+import { WEAK_RETENTION } from "@/lib/mastery";
+import { queries } from "@/lib/queries";
+import { localDay } from "@/stores/focusTimer";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import { ViewHeader } from "@/ui/view-header";
@@ -56,6 +60,7 @@ import { renderMarkdown } from "@/lib/renderMarkdown";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { keyboardOverlap, useKeyboardInset } from "@/lib/useKeyboardInset";
 import { ReviewSession } from "@/features/study/ReviewSession";
+import { SyllabusMap } from "@/features/study/SyllabusMap";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
@@ -262,8 +267,6 @@ const SOURCE_PREVIEW_LIMIT = 3;
 const TOPIC_COLOR_COUNT = 6;
 /** 搜索命中的概念自动展开的上限：宽泛词命中一大片时不展开，避免一次性渲染几十个 markdown 详情区。 */
 const SEARCH_AUTO_EXPAND_LIMIT = 8;
-/** 前置知识点的复习保持率低于这个就提醒先补它。 */
-const WEAK_RETENTION = 0.7;
 
 /** 先修关系查起来方便的样子：每个知识点要先懂哪些、学完能接着学哪些（都按学习顺序排），和它在顺序里排第几。 */
 type RouteIndex = {
@@ -512,6 +515,14 @@ export function ConceptsPanel({
   const [reviewing, setReviewing] = useState<{ conceptId: string; name: string } | null>(null);
   const [reviewingMistakes, setReviewingMistakes] = useState(false);
   const [mockExamOpen, setMockExamOpen] = useState(false);
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
+  // 考纲跟着考试走：先开有考纲的那场，都没有就开最近一场没考的。
+  const examPlans = useQuery(queries.examPlans());
+  const syllabusBriefs = useQuery(queries.syllabusBriefs());
+  const courseExams = useMemo(
+    () => (examPlans.data ?? []).filter((plan) => plan.courseId === courseId),
+    [examPlans.data, courseId],
+  );
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
@@ -1128,7 +1139,7 @@ export function ConceptsPanel({
   return (
     <div
       ref={panelRef}
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-normal)]"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden ca-page text-[var(--text-normal)]"
     >
       <ViewHeader
         title={t("concepts.title")}
@@ -1171,6 +1182,18 @@ export function ConceptsPanel({
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t("mockExam.entry")}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSyllabusOpen(true)}
+              aria-label={t("syllabus.entry")}
+              title={t("syllabus.entry")}
+              className="ca-touch-44 gap-1.5"
+            >
+              <ListChecks className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("syllabus.entry")}</span>
             </Button>
             {obsidianWritable && (
               <Button
@@ -1244,7 +1267,7 @@ export function ConceptsPanel({
         onValueChange={(value) =>
           changeSection(value === "review" || value === "book" ? value : "concepts")
         }
-        className="flex min-h-0 flex-1 flex-col"
+        className="ca-knowledge-tabs flex min-h-0 flex-1 flex-col"
       >
       <TabsList aria-label={t("reviewBook.tabsLabel")} className="ca-study-tabs-band block">
         <div className="ca-study-tabs">
@@ -1310,7 +1333,7 @@ export function ConceptsPanel({
               </div>
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-panel)]">
                 <div
-                  className="ca-fill-grad h-full rounded-full transition-[width] duration-300 ease-out"
+                  className="ca-fill-ink h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none"
                   style={{
                     width: `${progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 8}%`,
                   }}
@@ -1713,7 +1736,7 @@ export function ConceptsPanel({
                   chatToggleRef.current?.focus();
                 }}
                 style={chatKeyboardPad ? { paddingBottom: chatKeyboardPad } : undefined}
-                className="absolute inset-0 z-30 flex flex-col bg-[var(--surface-app)] shadow-[var(--shadow-pop)]"
+                className="absolute inset-0 z-30 flex flex-col ca-page shadow-[var(--shadow-pop)]"
               >
                 <Dialog.Title className="sr-only">{t("concepts.chatLabel")}</Dialog.Title>
                 {chatBody}
@@ -1722,7 +1745,7 @@ export function ConceptsPanel({
           ) : (
             <aside
               aria-label={t("concepts.chatLabel")}
-              className="flex w-[380px] flex-none flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-app)]"
+              className="flex w-[380px] flex-none flex-col border-l border-[var(--border-subtle)] ca-page"
             >
               {chatBody}
             </aside>
@@ -1754,6 +1777,23 @@ export function ConceptsPanel({
           courseName={courseName}
           onClose={() => setMockExamOpen(false)}
           onJump={(videoId, startMs) => onJump(videoId, startMs)}
+        />
+      )}
+
+      {syllabusOpen && !examPlans.isPending && !syllabusBriefs.isPending && (
+        <SyllabusMap
+          exams={courseExams}
+          initialExamId={
+            (
+              courseExams.find((plan) =>
+                (syllabusBriefs.data ?? []).some((brief) => brief.exam_plan_id === plan.id),
+              ) ?? courseExams.find((plan) => plan.date >= localDay())
+            )?.id
+          }
+          courseName={courseName ?? ""}
+          onClose={() => setSyllabusOpen(false)}
+          onJump={(videoId, startMs) => onJump(videoId, startMs)}
+          onOpenConcept={openConcept}
         />
       )}
 

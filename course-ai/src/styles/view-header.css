@@ -8,9 +8,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 18px 28px 16px;
+  padding: 16px 28px 15px;
   border-bottom: 1px solid var(--border-faint);
-  background: var(--surface-header);
+  background: transparent;
   flex: none;
 }
 
@@ -18,7 +18,8 @@
    页面底色上，没有白色横条和分隔线，内边距也对齐 .ca-topbar。此前这三页用的是次级
    头部（白条 + 20px），和同为侧栏一级入口的课程库并排切换时像两个应用。 */
 .ca-view-header[data-level="root"] {
-  padding: 24px 34px 16px;
+  align-items: flex-end;
+  padding: 44px 34px 20px;
   border-bottom-color: transparent;
   background: transparent;
 }

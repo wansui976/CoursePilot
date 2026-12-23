@@ -337,7 +337,7 @@ export function ProcessingQueuePanel({
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-[var(--text-strong)]">
+                      <span title={displayTitle(video.title)} className="block truncate text-sm text-[var(--text-strong)]">
                         {displayTitle(video.title)}
                       </span>
                       <span className="block truncate text-xs text-[var(--text-muted)]">
@@ -406,7 +406,7 @@ function QueueRow({
 }) {
   const body = (
     <>
-      <span className="block truncate text-sm font-medium text-[var(--text-strong)]">{title}</span>
+      <span title={title} className="ca-name block truncate">{title}</span>
       <span
         role="progressbar"
         aria-label={progressLabel}

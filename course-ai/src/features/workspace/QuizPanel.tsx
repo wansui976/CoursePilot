@@ -233,7 +233,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   // 加载中和空题库原先共用外壳：右下角「生成」按钮在最需要的空状态下也存在。
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div aria-label={t("quiz.scrollArea")} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 pb-14">
+      <div aria-label={t("quiz.scrollArea")} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-14 pt-4">
         {!isError && generate.isError && <ErrorNote error={generate.error} onRetry={generate.start} />}
         {isLoading ? (
           <div className="space-y-3" role="status" aria-label={t("quiz.loading")}>
@@ -276,11 +276,11 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                     aria-haspopup="menu"
                     aria-expanded={setMenuOpen}
                     onClick={() => setSetMenuOpen((open) => !open)}
-                    className="ca-touch-44 -ml-1.5 flex max-w-full items-baseline gap-2 rounded-md px-1.5 py-1 text-left hover:bg-[var(--surface-card-hover)]"
+                    className="ca-touch-44 -ml-1.5 flex max-w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-[var(--surface-card-hover)]"
                   >
-                    <span className="truncate text-sm font-semibold text-[var(--text-strong)]">{setTitle(current)}</span>
-                    <span className="ca-t-2xs flex-none text-[var(--text-faint)]">{setMeta(current)}</span>
-                    <ChevronDown className="h-3.5 w-3.5 flex-none self-center text-[var(--text-faint)]" aria-hidden="true" />
+                    <span className="ca-name min-w-0 flex-none">{setTitle(current)}</span>
+                    <span className="ca-t-2xs min-w-0 truncate text-[var(--text-faint)]">{setMeta(current)}</span>
+                    <ChevronDown className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" aria-hidden="true" />
                   </button>
                   {setMenuOpen && (
                     <Menu
@@ -386,7 +386,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   aria-label={t("quiz.answeredCount", { count: answeredCount, total })}
                 >
                   <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
+                    className="ca-fill-ink h-full rounded-full"
                     style={{ width: `${(answeredCount / total) * 100}%` }}
                   />
                 </div>

@@ -1133,6 +1133,26 @@ describe("Home selected-video integration", () => {
     );
   });
 
+  it("marks the direction when drilling into a course and back on a compact screen", async () => {
+    mockUseContainerWidth.useContainerWidth.mockReturnValue("compact");
+    const { container } = await renderHome();
+    const step = () => container.querySelector(".ca-view")?.getAttribute("data-enter") ?? null;
+
+    const row = await screen.findByRole("button", { name: /^Downloads/ });
+    expect(step()).toBeNull();
+    fireEvent.click(row);
+    await screen.findByLabelText("搜索本课程视频");
+    expect(step()).toBe("push");
+    fireEvent.click(screen.getByRole("button", { name: /^返回/ }));
+    await screen.findByRole("complementary", { name: "课程侧栏" });
+    expect(step()).toBe("pop");
+
+    // 底栏的页签是平级的，没有方向。
+    fireEvent.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "学习" }));
+    await screen.findByRole("heading", { name: "学习面板" });
+    expect(step()).toBeNull();
+  });
+
   it("uses the phone-style library layout on iPad portrait", async () => {
     mockUseContainerWidth.useContainerWidth.mockReturnValue("medium");
     mockPlatform.isTablet.mockReturnValue(true);

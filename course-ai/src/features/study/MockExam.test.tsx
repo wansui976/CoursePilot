@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockExam } from "./MockExam";
 
 const { draw, submit, history, fillEquivalent } = vi.hoisted(() => ({
@@ -193,5 +193,30 @@ describe("MockExam", () => {
     expect(screen.getByText(/答对 8\/10/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
     expect(await screen.findByText(/这门课还没有能进卷子的题/)).toBeInTheDocument();
+  });
+});
+
+describe("MockExam 让开键盘", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("键盘弹起时底边抬到键盘上方，收起后回到安全区，不清成 0", async () => {
+    history.mockReset().mockResolvedValue([]);
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    const resizeTo = async (height: number) => {
+      await act(async () => {
+        viewport.height = height;
+        viewport.dispatchEvent(new Event("resize"));
+        await new Promise((resolve) => window.setTimeout(resolve, 60));
+      });
+    };
+    renderExam();
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet.style.paddingBottom).toBe("var(--safe-bottom)");
+    await resizeTo(window.innerHeight - 300);
+    expect(sheet.style.paddingBottom).toBe("300px");
+    await resizeTo(window.innerHeight);
+    expect(sheet.style.paddingBottom).toBe("var(--safe-bottom)");
+    expect(sheet.style.paddingTop).toBe("var(--safe-top)");
   });
 });

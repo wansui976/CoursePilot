@@ -207,10 +207,10 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
       data-tour="chapters"
       data-chapters-collapsed={collapsed ? true : undefined}
       className={`relative flex flex-col ${
-        collapsed ? "mt-auto shrink-0 border-t border-[var(--border-subtle)]" : "min-h-0 flex-1"
+        collapsed ? "mt-auto shrink-0 border-t border-[var(--border-faint)]" : "min-h-0 flex-1"
       }`}
     >
-      <div className={`flex shrink-0 items-center pr-2 ${collapsed ? "" : "pt-1"}`}>
+      <div className="ca-panel-head">
       <button
         type="button"
         onClick={() => {
@@ -221,15 +221,10 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
         }}
         aria-expanded={!collapsed}
         title={collapsed ? t("chapters.expand") : t("chapters.collapse")}
-        className={`ca-touch-44 flex shrink-0 items-center gap-1 px-3 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text-normal)] ${
-          "py-2"
-        }`}
+        className="ca-panel-head-toggle ca-touch-44"
       >
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-3.5 w-3.5 transition-transform ${collapsed ? "-rotate-90" : ""}`}
-        />
         {t("chapters.keyChapters")}
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
       {/* 收回成底栏时只留标题，与摘要面板同款。 */}
       {!collapsed && !isError && (
@@ -281,7 +276,7 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
         <div
           ref={scrollerRef}
           onScroll={onScroll}
-          className="ca-panel-scroll-end min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pt-1"
+          className="ca-panel-scroll-end min-h-0 flex-1 space-y-2 overflow-y-auto px-5 pt-1"
         >
           {!isError && generate.isError && (
             <ErrorNote

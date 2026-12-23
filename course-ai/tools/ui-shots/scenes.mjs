@@ -295,6 +295,18 @@ const TEXTBOOK_BOOK_HTML = (() => {
   );
 })();
 
+// 考纲对照场景里导入的 PDF：排版像正式的考试大纲，一行写满会折行，页脚有页码。
+const SYLLABUS_HTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+  body{font-family:serif;font-size:10.5pt;line-height:1.8} h1{font-size:15pt;text-align:center} h2{font-size:12pt}
+</style></head><body><h1>机器学习导论 考试大纲</h1>
+<p>考试形式：闭卷，120 分钟，满分 100 分。</p>
+<h2>一、优化方法</h2><p>考试内容</p><p>梯度&emsp;学习率&emsp;随机梯度下降&emsp;牛顿法&emsp;动量法</p><p>考试要求</p>
+<p>1．理解梯度的概念，掌握梯度下降法的迭代公式。</p><p>2．掌握学习率的选取与学习率衰减。</p>
+<p>3．了解随机梯度下降与小批量梯度下降的区别。</p><p>4．会用牛顿法求无约束优化问题的极值点。</p>
+<h2>二、模型与泛化</h2><p>考试要求</p>
+<p>1．理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择。</p>
+<p>2．了解早停法。</p></body></html>`;
+
 const shotPdfs = new Map();
 
 async function makeShotPdf(page, html) {
@@ -2733,6 +2745,84 @@ export const scenes = [
         .getByLabel("你讲的内容")
         .fill("梯度下降就是每一步都沿着负梯度的方向走一小步，走多远由学习率决定。学习率越大收敛越快。");
       await page.getByRole("button", { name: "对照课程看看" }).click();
+      await page.getByText(/讲到 2 \/ 3 个要点/).waitFor({ timeout: 4000 });
+      await shot("result");
+    },
+  },
+  {
+    name: "syllabus",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const stage = async (value) => {
+        await page.evaluate((next) => localStorage.setItem("__shot-syllabus", next), value);
+        await page.reload({ waitUntil: "networkidle" });
+        await nav(page, "学习面板", "学习");
+      };
+      await stage("mapped");
+      await page.getByRole("button", { name: "考纲", exact: true }).scrollIntoViewIfNeeded();
+      await shot("entry");
+      await page.getByRole("button", { name: "考纲", exact: true }).click();
+      const map = page.getByRole("dialog");
+      await map.getByText("掌握了").first().waitFor();
+      await map.getByRole("button", { name: /牛顿法/ }).click();
+      await shot();
+      await map.getByRole("button", { name: /掌握学习率的选取/ }).click();
+      await shot("concepts");
+      await map.getByRole("button", { name: /了解动量法/ }).click();
+      await shot("mentioned");
+      await map.getByRole("button", { name: /^课里没讲/ }).click();
+      await shot("gap");
+      // 还没导入：考试倒数那行写「导入考纲」，边打边拆。
+      await stage("none");
+      await page.getByRole("button", { name: "导入考纲" }).click();
+      const pdf = await makeShotPdf(page, SYLLABUS_HTML);
+      if (pdf.length > 0) {
+        await page
+          .getByTestId("syllabus-file")
+          .setInputFiles({ name: "考试大纲.pdf", mimeType: "application/pdf", buffer: pdf });
+      } else {
+        await page.getByLabel("考纲原文").fill("一、优化方法\n1. 理解梯度的概念，掌握梯度下降法的迭代公式");
+      }
+      await page.getByText("认出 9 条").waitFor();
+      await shot("import");
+      await page.getByRole("button", { name: "存下 9 条" }).click();
+      await page.getByRole("button", { name: "开始对照" }).waitFor();
+      await shot("fresh");
+      await page.getByRole("button", { name: "开始对照" }).click();
+      await page.getByText("正在对照 5/9 条").waitFor({ timeout: 4000 });
+      await shot("mapping");
+    },
+  },
+  {
+    // 讲给同学听：同学开口 → 一来一回 → 复述 → 要关时问一句 → 判分后整场对话带标记。
+    name: "feynman-teach",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("button", { name: "费曼复述" }).first().click();
+      await page.getByRole("dialog").getByRole("button").filter({ hasText: "梯度与最速下降方向" }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "讲给同学听" }).click();
+      await shot("start");
+      await dialog.getByRole("button", { name: "开始讲" }).click();
+      const input = dialog.getByLabel("讲给同学的话");
+      const tell = async (text, reply) => {
+        await input.fill(text);
+        await input.press("Enter");
+        await dialog.getByText(reply).waitFor({ timeout: 4000 });
+      };
+      await dialog.getByText("上课走神了").waitFor({ timeout: 4000 });
+      await tell("每一步都沿着负梯度的方向走一小步，就是最陡的下坡方向。", "每一步走多远是谁定的");
+      await tell("走多远由学习率决定。学习率越大收敛越快。", "不就越快走到谷底吗");
+      await input.fill("也不是，太大会冲过头，在谷底两边来回跳。");
+      await shot("talk");
+      await dialog.getByRole("button", { name: "让同学复述一遍" }).click();
+      await dialog.getByText("我听懂的是").waitFor({ timeout: 4000 });
+      await page.keyboard.press("Escape");
+      await dialog.getByText("这次的对话不会保存").waitFor({ timeout: 4000 });
+      await shot("leave");
+      await dialog.getByRole("button", { name: "接着讲" }).click();
+      await dialog.getByRole("button", { name: "讲完了" }).click();
       await page.getByText(/讲到 2 \/ 3 个要点/).waitFor({ timeout: 4000 });
       await shot("result");
     },

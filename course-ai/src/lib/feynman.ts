@@ -1,4 +1,4 @@
-import type { FeynmanResult } from "@/lib/types";
+import type { FeynmanResult, TeachTurn } from "@/lib/types";
 
 /**
  * 费曼复述结果的展示逻辑：把用户的原话切成「讲对的 / 讲错的 / 普通」几段，
@@ -52,6 +52,31 @@ export function markExplanation(text: string, result: FeynmanResult): MarkedPiec
   return pieces;
 }
 
+/**
+ * 讲给同学听的那一场：标好的讲解按句切回对话里。讲解是「我」的话用换行接起来的（和后端同一种拼法），
+ * 按长度往回数；同学的话给 null。讲解太长被截掉的那段照原文补上，不带标记。
+ */
+export function markDialogue(turns: TeachTurn[], explanation: string, result: FeynmanResult): (MarkedPiece[] | null)[] {
+  const pieces = markExplanation(explanation, result);
+  let start = 0;
+  return turns.map((turn) => {
+    if (turn.who !== "me") return null;
+    const from = start;
+    const to = from + turn.text.length;
+    start = to + 1;
+    const out: MarkedPiece[] = [];
+    let at = 0;
+    for (const piece of pieces) {
+      const text = piece.text.slice(Math.max(0, from - at), Math.max(0, to - at));
+      if (text) out.push({ ...piece, text });
+      at += piece.text.length;
+    }
+    const kept = Math.min(turn.text.length, Math.max(0, explanation.length - from));
+    if (kept < turn.text.length) out.push({ text: turn.text.slice(kept), kind: "plain" });
+    return out;
+  });
+}
+
 function bigrams(text: string): Set<string> {
   const clean = text.replace(/[\s，。、！？,.!?：:；;（）()]/g, "").toLowerCase();
   const grams = new Set<string>();
@@ -95,6 +120,37 @@ export function coverage(result: FeynmanResult): number {
 export function pointCount(result: FeynmanResult): number {
   return result.covered.length + result.missed.length;
 }
+
+/** 费曼复述的两种讲法：自己一口气讲，或讲给一个 AI 扮的同学听。上次选的记在本机。 */
+export type FeynmanMode = "solo" | "classmate";
+const MODE_KEY = "course-ai-feynman-mode";
+const VOICE_KEY = "course-ai-feynman-voice";
+
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 只是下次不记得，不影响这一次。
+  }
+}
+
+export const readFeynmanMode = (): FeynmanMode => (readLocal(MODE_KEY) === "classmate" ? "classmate" : "solo");
+export const writeFeynmanMode = (mode: FeynmanMode) => writeLocal(MODE_KEY, mode);
+
+/** 同学的话要不要念出来；没选过是 null（用户自己出声讲过才念）。 */
+export function readTeachVoice(): boolean | null {
+  const saved = readLocal(VOICE_KEY);
+  return saved == null ? null : saved === "1";
+}
+export const writeTeachVoice = (on: boolean) => writeLocal(VOICE_KEY, on ? "1" : "0");
 
 /**
  * 复述草稿：讲了两三分钟、评估失败或者中途关掉对话框时，讲的内容不能丢。

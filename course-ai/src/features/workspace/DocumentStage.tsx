@@ -321,7 +321,7 @@ export function DocumentStage({ video }: { video: Video }) {
   const fileMissing = doc.kind === "pdf" && video.file_path === "";
 
   return (
-    <div className="ca-doc-stage" data-mode={mode}>
+    <div className="ca-doc-stage" data-mode={mode} data-vt-stage="">
       <div
         ref={setScroll}
         className="ca-doc-scroll"

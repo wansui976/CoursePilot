@@ -22,6 +22,10 @@ export const queries = {
   examPlans: () =>
     queryOptions({ queryKey: qk.examPlans(), queryFn: () => ipc.examPlans.list() }),
 
+  /** 哪几场考试有考纲（考试倒数每行、课程知识页页头）。 */
+  syllabusBriefs: () =>
+    queryOptions({ queryKey: qk.syllabus.briefs(), queryFn: () => ipc.syllabus.briefs() }),
+
   videos: (courseId: string | null) =>
     queryOptions({
       queryKey: qk.videos.list(courseId),

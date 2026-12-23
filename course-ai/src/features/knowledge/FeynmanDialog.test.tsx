@@ -22,6 +22,7 @@ const attempt = (over: Partial<FeynmanAttempt["result"]> = {}, explanation = "�
   id: "a1",
   topic_key: "concept:k1",
   explanation,
+  teach: null,
   created_at: 1,
   result: {
     covered: [{ point: "沿负梯度方向迭代", quote: "沿负梯度走。" }],

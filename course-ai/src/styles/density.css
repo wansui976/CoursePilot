@@ -28,7 +28,7 @@
     padding-top: 6px;
     padding-bottom: 6px;
   }
-  :root[data-density="compact"] .ca-resume-card {
+  :root[data-density="compact"] .ca-resume-row:not([data-single]) .ca-resume-card {
     padding: 8px;
   }
 

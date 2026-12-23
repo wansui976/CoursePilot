@@ -200,7 +200,7 @@ export function SettingsPanel({
   return (
     <div
       ref={settingsRef}
-      className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--surface-app)] text-[var(--text-normal)]"
+      className="relative flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]"
     >
       <ViewHeader
         title={headerTitle}
@@ -214,12 +214,12 @@ export function SettingsPanel({
         {!compact && (
           <nav
             aria-label={t("settings.category")}
-            className="flex w-52 flex-none flex-col gap-0.5 overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--surface-sidebar)] p-3"
+            className="ca-settings-nav"
           >
             {sections.map((section, index) => (
-              <div key={section.labelKey ?? index} className={index > 0 ? "mt-3" : undefined}>
+              <div key={section.labelKey ?? index} className={index > 0 ? "mt-4" : undefined}>
                 {section.labelKey ? (
-                  <p className="px-2.5 pb-1 ca-t-xs text-[var(--text-faint)]">{t(section.labelKey)}</p>
+                  <p className="ca-settings-nav-label">{t(section.labelKey)}</p>
                 ) : (
                   index > 0 && <div aria-hidden="true" className="mx-2.5 mb-2 border-t border-[var(--border-faint)]" />
                 )}
@@ -232,11 +232,7 @@ export function SettingsPanel({
                         key={key}
                         onClick={() => requestSettingsExit({ kind: "category", category: key })}
                         aria-current={active ? "page" : undefined}
-                        className={`flex w-full items-center rounded-md px-2.5 py-1.5 text-left ca-t-sm transition ${
-                          active
-                            ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
-                            : "text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)]"
-                        }`}
+                        className="ca-settings-nav-item"
                       >
                         {t(meta.i18nKey)}
                       </button>
@@ -279,10 +275,10 @@ export function SettingsPanel({
             </div>
           </nav>
         ) : (
-          <div className={`min-h-0 flex-1 overflow-y-auto ${compact ? "px-4 py-5" : "px-8 py-6"}`}>
+          <div className={`min-h-0 flex-1 overflow-y-auto ${compact ? "px-4 py-5" : "px-8 pb-16 pt-2"}`}>
             <div className="mx-auto max-w-2xl">
               {!compact && (
-                <h2 className="mb-5 ca-t-xl font-semibold tracking-[-0.02em] text-[var(--text-strong)]">
+                <h2 className="ca-settings-title">
                   {t(CATEGORY_META[activeCategory].i18nKey)}
                 </h2>
               )}

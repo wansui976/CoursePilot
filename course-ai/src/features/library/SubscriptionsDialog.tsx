@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { RefreshCw, Rss, Trash2 } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
@@ -40,6 +41,16 @@ export function SubscriptionsDialog({
     mutationFn: (id: string) => ipc.subscriptions.remove(id),
     onSettled: refresh,
   });
+  // 取消后要重新找到合集链接、在导入里勾选订阅才能恢复：先问一句。
+  const unsubscribe = async (id: string, title: string) => {
+    const ok = await confirmDialog(t("subscriptions.unsubscribeConfirm", { title }), {
+      title: t("subscriptions.unsubscribeConfirmTitle"),
+      kind: "warning",
+      okLabel: t("subscriptions.unsubscribe"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (ok) remove.mutate(id);
+  };
   const today = localDay(new Date());
   const subscriptions = query.data ?? [];
 
@@ -109,7 +120,7 @@ export function SubscriptionsDialog({
                   size="sm"
                   variant="ghost"
                   disabled={remove.isPending || checking}
-                  onClick={() => remove.mutate(sub.id)}
+                  onClick={() => void unsubscribe(sub.id, sub.title || sub.url)}
                   aria-label={t("subscriptions.unsubscribeLabel", { title: sub.title })}
                   title={t("subscriptions.unsubscribe")}
                 >

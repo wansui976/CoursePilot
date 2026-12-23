@@ -111,5 +111,8 @@ export function useHomeRoute() {
     [router],
   );
 
-  return { ...location, go };
+  /** 路由器此刻的位置：刚 go() 过、界面还没跟上时，它已经是新的。 */
+  const peek = useCallback(() => toHomeLocation(router.latestLocation), [router]);
+
+  return { ...location, go, peek };
 }

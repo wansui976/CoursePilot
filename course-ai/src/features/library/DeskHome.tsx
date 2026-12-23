@@ -204,17 +204,19 @@ export function DeskHome({
           >
             {open && resume ? (
               <>
-                <LectureCover
-                  videoId={resume.video.id}
-                  title={resume.video.title}
-                  course={open.course}
-                  index={resume.index}
-                  className="ca-notebook-cover"
-                >
-                  <span className="ca-deck-progress" aria-hidden="true">
-                    <i style={{ width: `${resume.ratio * 100}%` }} />
-                  </span>
-                </LectureCover>
+                <span className="ca-notebook-cover" data-vt-video={resume.video.id}>
+                  <LectureCover
+                    videoId={resume.video.id}
+                    title={resume.video.title}
+                    course={open.course}
+                    index={resume.index}
+                    className="absolute inset-0 h-full w-full"
+                  >
+                    <span className="ca-deck-progress" aria-hidden="true">
+                      <i style={{ width: `${resume.ratio * 100}%` }} />
+                    </span>
+                  </LectureCover>
+                </span>
                 <div className="ca-notebook-page">
                   <span className="ca-desk-label">
                     {open.course.name} · {t("desk.openNotebook")}

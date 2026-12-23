@@ -329,7 +329,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onKeyDown}
-                className="h-12 min-w-0 flex-1 bg-transparent font-[family-name:var(--font-app)] text-[length:var(--fs-md)] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
+                className="ca-inner-input h-[52px] min-w-0 flex-1 bg-transparent font-[family-name:var(--font-app)] text-[length:var(--fs-md)] text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
               />
               <kbd className="ca-kbd">Esc</kbd>
             </div>

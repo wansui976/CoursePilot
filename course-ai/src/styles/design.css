@@ -46,10 +46,25 @@ body ::selection {
 }
 
 /* 浮在纹理底上的一张纸（阅读区、复习卡、设置分组）。名字避开对话框底部弹层用的 .ca-sheet。 */
+/* 笔记的纸：在学习面板里面板本身就是纸，不再套一圈边框（同色套同色，看着像画漏了半张卡）；
+   专注阅读时底下换成页面底色，纸才立起来，四边留出真的页边。 */
 .ca-paper-sheet {
   background: var(--surface-panel);
-  border-radius: var(--r-lg);
-  box-shadow: 0 0 0 1px var(--border-faint), var(--shadow-card);
+}
+
+.ca-wb[data-reading-focus] [data-study-tab="notes"] {
+  background: var(--surface-app);
+}
+
+.ca-wb[data-reading-focus] [data-study-tab="notes"] .ca-paper-sheet {
+  min-height: calc(100% - 20px);
+  margin: 20px 2px 0;
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-card-hover);
+}
+
+.ca-wb[data-reading-focus] [data-study-tab="notes"] .tiptap-notes {
+  padding: 44px 56px 72px;
 }
 
 /* 页面里的小节标题：衬线标题 + 一条延伸到边缘的细线，像教科书的章节标题。 */
@@ -385,13 +400,20 @@ button.ca-time:hover {
 .ca-main,
 .ca-main-col,
 .ca-side,
-.ca-rail {
+.ca-rail,
+.ca-page {
   background-image: var(--grain-bg);
 }
 
 .ca-side,
 .ca-rail {
   border-right-color: var(--border-faint);
+}
+
+/* 一整页（学习面板、设置、回收站、课程知识、复习、模拟考）：自己铺一张同样的纸，
+   和课程库是同一种底色，来回切换不闪一档明暗。 */
+.ca-page {
+  background-color: var(--surface-app);
 }
 
 /* 侧栏：应用名用衬线；分组标题是小号衬线，不再全大写加字距。 */
@@ -414,6 +436,23 @@ button.ca-time:hover {
 .ca-nav-item,
 .ca-nav-button {
   min-height: 30px;
+}
+
+/* 课程行首：这门课颜色的一枚小方片（和封面上的彩色粉笔同一个颜色），不是一排文件夹图标。 */
+.ca-nav-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.ca-nav-swatch::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
 }
 
 /* 当前项像一张小白纸片微微浮起，而不是一块灰底。 */
@@ -447,6 +486,78 @@ button.ca-time:hover {
   letter-spacing: -0.006em;
 }
 
+/* 视频名、课名都是「读的内容」，一律衬线；时间、进度、操作仍是无衬线和等宽。 */
+.ca-card-title,
+.ca-continue-title,
+.ca-row .t,
+.ca-name {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-strong);
+}
+
+/* 列表行里的名字（学习面板的视频、知识点、课程，处理队列里的视频）。 */
+.ca-name {
+  font-size: var(--fs-md);
+  line-height: 22px;
+}
+
+/* 设置页左边的分类：和页面同一张纸，不另起一块带边框的底；标题、分类、内容顶边在一条线上。 */
+.ca-settings-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 216px;
+  padding: 0 12px 24px 24px;
+  overflow-y: auto;
+}
+
+.ca-settings-nav-label {
+  margin: 0;
+  padding: 0 10px 4px;
+  font-family: var(--font-display);
+  font-size: var(--fs-section-label);
+  line-height: 18px;
+  color: var(--text-faint);
+}
+
+.ca-settings-nav-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text-normal);
+  transition: background 0.12s, color 0.12s;
+}
+
+.ca-settings-nav-item[aria-current="page"] {
+  background: var(--surface-card-active);
+  font-weight: 550;
+  color: var(--text-strong);
+}
+
+@media (hover: hover) {
+  .ca-settings-nav-item:not([aria-current="page"]):hover {
+    background: var(--surface-card-hover);
+    color: var(--text-strong);
+  }
+}
+
+.ca-settings-title {
+  margin: 0 0 22px;
+  font-family: var(--font-display);
+  font-size: var(--fs-heading);
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  color: var(--text-strong);
+}
+
 .ca-view-header {
   border-bottom-color: var(--border-faint);
 }
@@ -476,15 +587,15 @@ button.ca-time:hover {
 .ca-stats {
   display: flex;
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: 18px;
 }
 
 .ca-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 26px;
-  border-left: 1px solid var(--border-faint);
+  gap: 3px;
+  padding: 0 28px;
+  border-left: 1px solid var(--border-subtle);
 }
 
 .ca-stat:first-child {
@@ -493,6 +604,9 @@ button.ca-time:hover {
 }
 
 .ca-stat .v {
+  display: flex;
+  align-items: baseline;
+  height: 32px;
   font-family: var(--font-display);
   font-size: var(--fs-2xl);
   line-height: 32px;
@@ -504,9 +618,11 @@ button.ca-time:hover {
 
 .ca-stat .v small {
   font-size: 16px;
+  line-height: 1;
   font-weight: 400;
+  letter-spacing: 0;
   color: var(--text-faint);
-  margin-left: 2px;
+  margin-left: 5px;
 }
 
 .ca-stat .k {
@@ -518,28 +634,118 @@ button.ca-time:hover {
 /* 工作台标题：这一讲的名字用衬线。 */
 .wb-title {
   font-family: var(--font-display);
+  font-size: var(--fs-subheading);
+  line-height: 28px;
   font-weight: 500;
   letter-spacing: -0.006em;
   font-optical-sizing: auto;
 }
 
+/* 左右并排时，左栏的标题区和右栏的页签区一样高：两边的下沿连成一条横线。
+   矮窗口把高度让给画面和正文，不凑这条线。 */
+@media (min-height: 640px) {
+  .ca-wb[data-layout="wide"]:not([data-reading-focus]) .ca-wb-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 76px;
+    padding-block: 0;
+  }
+
+  .ca-wb[data-layout="wide"]:not([data-reading-focus]) .ca-study-tabs-band {
+    --band-h: 76px;
+    height: var(--band-h);
+    /* 页签沉在底边：页签自己 42px（触屏 44px）高，底线 1px。 */
+    padding-top: calc(var(--band-h) - var(--study-tab-h) - 1px);
+  }
+}
+
+/* 课程知识页：页签接在页头下面，和页面同一张纸，中间不再隔一道线、换一层底。 */
+.ca-view-header:has(+ .ca-knowledge-tabs) {
+  padding-bottom: 4px;
+  border-bottom-color: transparent;
+}
+
+.ca-knowledge-tabs > .ca-study-tabs-band {
+  padding-inline: 32px;
+  background: transparent;
+}
+
+/* 学习面板里各段的题头（整体摘要、重点章节）：衬线小标题，折叠箭头跟在后面，
+   文字和页签、正文对齐在同一条左边线上。 */
+.ca-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 12px 2px 20px;
+}
+
+.ca-panel-head-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.ca-panel-head-toggle > svg {
+  color: var(--text-faint);
+  transition: transform 0.16s var(--ease), color 0.12s;
+}
+
+.ca-panel-head-toggle[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+
+@media (hover: hover) {
+  .ca-panel-head-toggle:hover > svg {
+    color: var(--text-strong);
+  }
+}
+
 /* ===================== 黑板封面 ===================== */
 
+/* 板面不是一块死黑：左上方来的一片柔光、四周压暗、板边一圈细亮线。
+   插图和数字压在 z-index -1 / -2 的底层，上面盖一层板色细斑（--board-tooth），粉笔字就有了
+   断续的颗粒；叠上来的进度条、时长、播放钮都在细斑之上，不受影响。 */
 .ca-board-cover {
   position: relative;
+  isolation: isolate;
   display: block;
   overflow: hidden;
-  background: var(--board);
+  background:
+    radial-gradient(95% 120% at 24% -8%, var(--board-lit), transparent 72%),
+    radial-gradient(130% 120% at 46% 38%, transparent 48%, var(--board-shade) 100%),
+    var(--board);
   color: var(--chalk);
   container-type: size;
+}
+
+.ca-board-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--board-tooth);
+  box-shadow: inset 0 0 0 1px var(--board-edge);
+  pointer-events: none;
 }
 
 .ca-board-cover > .art {
   position: absolute;
   inset: 0;
+  z-index: -2;
   width: 100%;
   height: 100%;
-  color: var(--chalk-dim);
+  color: var(--chalk-soft);
+  transition: color 0.28s var(--ease);
 }
 
 .ca-board-cover > .art text {
@@ -560,22 +766,47 @@ button.ca-time:hover {
 .ca-board-cover > .art .stroke {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.4;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.ca-board-cover > .art .thin {
+  stroke-width: 1.1;
+  opacity: 0.7;
+}
+
+/* 彩色粉笔：这门课的颜色，只画最要紧的那一笔。比左下的数字淡，数字仍是第一眼看到的。 */
+.ca-board-cover > .art .stroke.hue,
+.ca-board-cover > .art .stroke .hue {
+  stroke: var(--cover-hue);
+  stroke-width: 1.9;
+  opacity: 0.72;
+}
+
+.ca-board-cover > .art .stroke.hue.thin {
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.ca-board-cover > .art text.hue,
+.ca-board-cover > .art tspan.hue {
+  fill: var(--cover-hue);
+  opacity: 0.72;
 }
 
 .ca-board-cover > .cap {
   position: absolute;
   left: 7cqw;
   right: 7cqw;
-  top: 9cqh;
-  padding-bottom: 6cqh;
-  border-bottom: 1px solid rgb(238 242 236 / 0.14);
+  top: 8.5cqh;
+  padding-bottom: 5.5cqh;
+  border-bottom: 1px solid var(--chalk-dim);
   font-family: var(--font-display);
-  font-size: clamp(10px, 5.4cqw, 15px);
+  font-size: clamp(10px, 5cqw, 15px);
   line-height: 1.3;
-  color: rgb(238 242 236 / 0.75);
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--chalk) 82%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -583,55 +814,78 @@ button.ca-time:hover {
 
 .ca-board-cover > .no {
   position: absolute;
-  left: 6cqw;
-  bottom: 6cqh;
+  left: 7cqw;
+  bottom: 7cqh;
+  z-index: -2;
   font-family: var(--font-display);
-  font-size: clamp(16px, 42cqh, 120px);
+  font-size: clamp(16px, 40cqh, 120px);
   line-height: 1;
   font-weight: 400;
   letter-spacing: -0.03em;
   font-feature-settings: "lnum";
 }
 
-.ca-board-cover > .no small {
-  font-size: 0.28em;
-  margin-left: 0.15em;
-  letter-spacing: 0;
-  opacity: 0.7;
+/* 三位数（上百讲的课）收小一档，不压到右边的插图。 */
+.ca-board-cover > .no[data-wide] {
+  font-size: clamp(16px, 29cqh, 88px);
 }
 
-/* 黑板槽：木条 + 一截粉笔 + 一块板擦。默认不画，够大的黑板才有（下面的容器查询）。 */
+.ca-board-cover > .no small {
+  font-size: 0.26em;
+  margin-left: 0.22em;
+  letter-spacing: 0;
+  color: var(--chalk-bright);
+}
+
+/* 黑板槽：木条（上沿一道受光的亮边）+ 一截白粉笔、一截彩色粉笔 + 一块板擦。
+   默认不画，够大的黑板才有（下面的容器查询）。 */
 .ca-board-cover > .ledge {
   display: none;
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: max(7px, 4.2cqh);
-  background: linear-gradient(var(--wood), var(--wood-dark));
-  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.35);
+  height: max(7px, 4.4cqh);
+  background: linear-gradient(var(--wood-lit) 1px, var(--wood) 1px, var(--wood-dark));
+  box-shadow: 0 -5px 9px -3px rgb(0 0 0 / 0.42);
 }
 
 .ca-board-cover > .ledge i,
 .ca-board-cover > .ledge b {
   position: absolute;
-  bottom: 70%;
-  border-radius: 1.5px;
+  bottom: calc(100% - 1px);
 }
 
 .ca-board-cover > .ledge i {
-  left: 58%;
-  width: max(14px, 6cqw);
-  height: max(3px, 1.6cqh);
+  left: 62%;
+  width: max(14px, 6.4cqw);
+  height: max(3px, 1.7cqh);
+  border-radius: 2px 1px 1px 2px;
   background: var(--chalk);
-  opacity: 0.85;
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.18);
 }
 
+.ca-board-cover > .ledge i.hue {
+  left: calc(62% + max(17px, 7.8cqw));
+  width: max(8px, 3.4cqw);
+  background: var(--cover-hue);
+  transform: rotate(-4deg);
+  transform-origin: left bottom;
+}
+
+/* 板擦：上面一截木柄，下面一条毡子。 */
 .ca-board-cover > .ledge b {
-  left: calc(58% + max(22px, 9cqw));
-  width: max(18px, 9cqw);
-  height: max(4px, 2.6cqh);
-  background: var(--eraser);
+  right: 7cqw;
+  width: max(20px, 9.5cqw);
+  height: max(5px, 3.2cqh);
+  border-radius: 2px 2px 1px 1px;
+  background: linear-gradient(var(--wood-lit) 1px, var(--eraser) 1px 52%, var(--wood-dark) 52%);
+}
+
+@media (hover: hover) {
+  :is(.ca-course-card, .ca-deck-card, .ca-card):hover .ca-board-cover > .art {
+    color: var(--chalk-bright);
+  }
 }
 
 @container (min-width: 220px) {
@@ -640,17 +894,17 @@ button.ca-time:hover {
   }
 
   .ca-board-cover > .no {
-    bottom: calc(6cqh + max(7px, 4.2cqh));
+    bottom: calc(6.5cqh + max(7px, 4.4cqh));
   }
 
   /* 叠在封面上的进度条和计数让到木槽上面。 */
   .ca-board-cover > .ca-deck-progress,
   .ca-board-cover > .ov-bar {
-    bottom: max(7px, 4.2cqh);
+    bottom: max(7px, 4.4cqh);
   }
 
   .ca-board-cover > .ca-deck-count {
-    bottom: calc(9px + max(7px, 4.2cqh));
+    bottom: calc(9px + max(7px, 4.4cqh));
   }
 }
 
@@ -919,15 +1173,6 @@ button.ca-time:hover {
 .ca-course-cover > .ca-board-cover {
   position: absolute;
   inset: 0;
-}
-
-/* 总览页的小节标题用衬线。 */
-.ca-overview-heading {
-  font-family: var(--font-display);
-  font-size: var(--fs-xl);
-  line-height: 28px;
-  font-weight: 500;
-  letter-spacing: 0;
 }
 
 /* ===================== 课桌主页 ===================== */
@@ -1245,6 +1490,8 @@ button.ca-time:hover {
 }
 
 .ca-notebook-cover {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 16 / 9;
   min-height: 0;
 }
@@ -1608,6 +1855,28 @@ button.ca-time:hover {
 
 /* ===================== 复习翻卡 ===================== */
 
+/* 整屏页（复习、模拟考）的页头：没有底边线，标题衬线，内容直接落在同一张纸上。 */
+.ca-full-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px 10px 28px;
+}
+
+.ca-full-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--fs-subheading);
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
 .ca-review-pile {
   position: relative;
   margin-top: 8px;
@@ -1621,14 +1890,24 @@ button.ca-time:hover {
   inset: 0;
   border-radius: var(--r-lg);
   background: var(--surface-panel);
-  box-shadow: 0 0 0 1px var(--border-faint);
-  transform: translateY(calc(var(--d) * 10px)) scale(calc(1 - var(--d) * 0.035));
-  opacity: calc(1 - var(--d) * 0.3);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  /* 只横着收窄：竖着也缩的话下沿会缩回卡片底下，看不出还垫着纸。 */
+  transform: translateY(calc(var(--d) * 9px)) scaleX(calc(1 - var(--d) * 0.03));
 }
 
+/* 垫得更深的那张要排在前一张下面。 */
+.ca-review-under[style*="--d: 2"] {
+  z-index: -1;
+}
+
+/* 一张横放的索引卡：上面一行写出处，题目在正中，按钮沉在底边。
+   翻面后内容长了就照常往下长，最小高度只管正面那张不显得瘪。 */
 .ca-review-card {
   position: relative;
-  padding: 32px 36px 28px;
+  display: flex;
+  flex-direction: column;
+  min-height: 352px;
+  padding: 24px 40px 32px;
   border-radius: var(--r-lg);
   background: var(--surface-panel);
   box-shadow:
@@ -1676,6 +1955,59 @@ button.ca-time:hover {
 .ca-review-card .ca-reading {
   font-family: var(--font-display);
   font-weight: 500;
+}
+
+/* 出处那一行：居中、压在一道发丝线上，像索引卡顶上的题头。 */
+.ca-review-origin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-faint);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.ca-review-origin .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-review-origin .at {
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.ca-review-card .ca-review-question {
+  margin-block: auto;
+  padding-block: 28px;
+  white-space: pre-wrap;
+  text-align: center;
+  text-wrap: balance;
+  font-size: calc(26px * var(--reading-scale, 1));
+  line-height: 1.46;
+  letter-spacing: -0.004em;
+  color: var(--text-strong);
+}
+
+/* 翻面后题目让到上面，答案跟在分隔线下。 */
+.ca-review-card[data-revealed] .ca-review-question {
+  margin-block: 0;
+  padding-block: 26px 8px;
+}
+
+.ca-review-show {
+  align-self: center;
+  display: flex;
+  min-width: 176px;
 }
 
 /* 评分按钮：纸片按钮；「良好」是最常见的诚实回答，用强调色。 */
@@ -1806,7 +2138,7 @@ button.ca-time:hover {
 .ca-mistakes-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: 10px;
   max-width: 280px;
 }
 
@@ -1850,6 +2182,30 @@ button.ca-time:hover {
 
 .ca-mistakes--section .ca-mistakes-count {
   order: 2;
+}
+
+/* 考试倒数的一行：倒数天数、考试和今天看什么、操作。窄屏上操作换到下一行，
+   和文字左边对齐；挤在一行里考试名会被截成「期中…」。 */
+.ca-exam-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 16px;
+  padding: 14px 0;
+}
+
+.ca-exam-row-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .ca-exam-row-actions {
+    flex: 0 0 100%;
+    padding-left: 64px;
+  }
 }
 
 /* 学习面板的统计数字：衬线大数字，和收集册、知识点页的统计一个写法。 */
@@ -2787,6 +3143,170 @@ button.ca-time:hover {
   }
 }
 
+/* ===================== 考纲对照 ===================== */
+/* 一条一行：原文在左（衬线，程度小签跟在字后面），状态在右边固定宽的一列里，箭头同一列。 */
+.ca-syllabus-list > li {
+  border-bottom: 1px solid var(--border-faint);
+}
+.ca-syllabus-list > li[data-expanded] {
+  border-bottom-color: transparent;
+  border-radius: var(--r-sm);
+  background: var(--surface-card-active);
+}
+.ca-syllabus-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 8px;
+  text-align: left;
+}
+button.ca-syllabus-row {
+  border-radius: var(--r-sm);
+  transition: background-color 120ms;
+}
+button.ca-syllabus-row:hover {
+  background: var(--surface-card-hover);
+}
+.ca-syllabus-list > li[data-expanded] > button.ca-syllabus-row:hover {
+  background: transparent;
+}
+.ca-syllabus-row > svg {
+  margin-top: 3px;
+}
+.ca-syllabus-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  line-height: 22px;
+  color: var(--text-strong);
+}
+.ca-syllabus-level {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface-panel);
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+  vertical-align: 1px;
+}
+.ca-syllabus-list > li[data-expanded] .ca-syllabus-level {
+  background: var(--surface-card);
+}
+.ca-syllabus-status {
+  flex: none;
+  width: 4.5rem;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  line-height: 22px;
+  text-align: right;
+}
+.ca-syllabus-detail {
+  padding: 2px 8px 14px;
+}
+/* 讲到过的几处：讲名 + 时间，点了跳过去。 */
+.ca-syllabus-hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-normal);
+  transition: background-color 120ms;
+}
+.ca-syllabus-hit:hover {
+  background: var(--surface-card-hover);
+}
+/* 导入预览：认出来的一条一条，能直接改字。横屏手机太矮，不再套一层滚动，跟着弹层滚。 */
+.ca-syllabus-preview {
+  max-height: 38vh;
+  overflow-y: auto;
+}
+@media (max-width: 640px) {
+  .ca-syllabus-preview {
+    max-height: 30vh;
+  }
+}
+@media (max-height: 500px) {
+  .ca-syllabus-preview {
+    max-height: none;
+    overflow: visible;
+  }
+}
+.ca-syllabus-preview h3 {
+  position: sticky;
+  top: 0;
+  padding: 8px 12px 4px;
+  background: var(--surface-card);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.ca-syllabus-preview li {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 4px;
+}
+.ca-syllabus-preview li > input {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  font-family: var(--font-reading);
+  font-size: var(--fs-sm);
+  line-height: 22px;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  outline: none;
+}
+.ca-syllabus-preview li > input:hover {
+  background: var(--surface-card-hover);
+}
+.ca-syllabus-preview li > input:focus {
+  border-color: var(--accent);
+  background: var(--surface-input);
+}
+.ca-syllabus-preview li > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-xs);
+  color: var(--text-faint);
+}
+.ca-syllabus-preview li > button:hover {
+  background: var(--surface-card-hover);
+  color: var(--text-strong);
+}
+@media (max-width: 520px) {
+  .ca-syllabus-row {
+    gap: 10px;
+    padding-inline: 4px;
+  }
+  .ca-syllabus-detail {
+    padding-inline: 4px;
+  }
+  .ca-syllabus-status {
+    width: 3.75rem;
+  }
+}
+
 /* ===================== 模拟考 ===================== */
 /* 题号一排：答过的中性深一档底，当前这道一圈墨色细框；不提示对错，也不用主题色。 */
 .ca-exam-nav {
@@ -2819,22 +3339,76 @@ button.ca-time:hover {
   color: var(--text-strong);
 }
 
+.ca-exam-option,
+.ca-quiz-option {
+  --option-line: var(--border-subtle);
+}
+
+[data-theme="dark"] :is(.ca-exam-option, .ca-quiz-option) {
+  --option-line: var(--border-strong);
+}
+
 /* 选项和对错按钮：选中是中性深底 + 墨色细框，和练习面板作答前一样。 */
 .ca-exam-option {
   display: inline-flex;
   align-items: flex-start;
-  gap: 10px;
-  min-height: 40px;
-  border-radius: var(--r-sm);
-  padding: 9px 12px;
-  background: var(--surface-card-hover);
-  font-size: 14px;
+  gap: 12px;
+  min-height: 46px;
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  background: var(--surface-card);
+  /* 选项靠字母圆圈和正文认，外框只是轻轻圈一下：用 --border-strong，不用控件那档
+     （深色里控件边界会抬到 3:1，四行叠在一起比题目还抢眼）。 */
+  box-shadow: inset 0 0 0 1px var(--option-line);
+  font-size: var(--fs-sm);
   line-height: 22px;
   color: var(--text-normal);
   transition: background-color 120ms, box-shadow 120ms;
 }
 .ca-exam-option:hover {
-  background: var(--surface-card-active);
+  background: var(--surface-card-hover);
+}
+
+/* 题干是读的内容：衬线，比选项大两档。 */
+.ca-exam-stem {
+  font-family: var(--font-display);
+  font-size: calc(var(--fs-subheading) * var(--reading-scale, 1));
+  line-height: 1.6;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+/* 练习面板：像一张印好的卷子，一题一段，靠发丝线分开，不给每题套一张卡片。 */
+.ca-quiz-question {
+  padding-top: 18px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.ca-quiz-question + .ca-quiz-question {
+  margin-top: 22px;
+}
+
+.ca-quiz-stem {
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-size: calc(16px * var(--reading-scale, 1));
+  line-height: 1.65;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.ca-quiz-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--option-line);
+  text-align: left;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  transition: background-color 0.12s, box-shadow 0.12s;
 }
 .ca-exam-option[aria-pressed="true"] {
   background: var(--surface-card-active);
@@ -4715,6 +5289,64 @@ button.ca-podcast-who:focus-visible {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   color: var(--text-strong);
+}
+
+/* ===================== 费曼复述：讲给同学听 ===================== */
+
+/* 每句的写法和播客稿子一样；滚动交给外面那层（底下的操作行钉着不动）。 */
+.ca-podcast-lines.ca-teach-lines {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.ca-teach-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px 14px;
+}
+
+.ca-teach-foot {
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-faint);
+}
+
+/* 手机上的底部弹层撑满（Modal 自己限了最高多少），对话有地方看，操作行落在拇指边。 */
+.ca-teach-dialog[data-presentation="sheet"] {
+  height: 100dvh;
+}
+
+.ca-teach-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 21px;
+  background: var(--surface-input);
+}
+
+.ca-teach-input:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.ca-teach-input textarea {
+  font-family: var(--font-reading);
+  font-size: var(--fs-md);
+  line-height: 24px;
+}
+
+/* 判完分才说破：同学故意想错的那句后面一行小字。 */
+.ca-teach-slip {
+  display: inline-block;
+  margin-left: 8px;
+  white-space: nowrap;
+  font-family: var(--font-app);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 
 /* ===================== Obsidian：笔记改动对比 ===================== */

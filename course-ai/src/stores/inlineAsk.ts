@@ -6,8 +6,11 @@ export interface AskContext {
   startMs: number | null;
   /** 「引导我理解」：带着这段话打开引导模式，而不是直接解释。 */
   mode?: "socratic";
-  /** problem：这是一道题（拍题找讲解交过来的），问法换成「这道题怎么做」。 */
-  template?: "problem";
+  /**
+   * problem：这是一道题（拍题找讲解交过来的），问法换成「这道题怎么做」；
+   * syllabus：考纲里有、课里没讲的一条，请它从头讲。
+   */
+  template?: "problem" | "syllabus";
   /** 随这一问带上的图（题目照片）。 */
   images?: string[];
 }
@@ -19,7 +22,7 @@ interface InlineAskState {
     text: string,
     startMs: number | null,
     mode?: "socratic",
-    extra?: { template?: "problem"; images?: string[] },
+    extra?: { template?: AskContext["template"]; images?: string[] },
   ) => void;
   clear: () => void;
 }

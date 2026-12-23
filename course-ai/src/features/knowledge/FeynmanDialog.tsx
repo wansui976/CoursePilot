@@ -18,11 +18,15 @@ import {
   clearFeynmanDraft,
   coverage,
   filledGaps,
+  markDialogue,
   markExplanation,
   pointCount,
   readFeynmanDraft,
+  readFeynmanMode,
   writeFeynmanDraft,
+  writeFeynmanMode,
 } from "@/lib/feynman";
+import { Segmented } from "@/features/settings/primitives";
 import { qk } from "@/lib/queryKeys";
 import { formatMs } from "@/lib/time";
 import type { FeynmanAttempt, FeynmanTopic } from "@/lib/types";
@@ -33,10 +37,13 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { ProgressRing } from "@/ui/ProgressRing";
 import { isDocumentMs } from "@/lib/documents";
+import { MarkedText, TeachClassmate, TeachDialogue } from "./TeachClassmate";
+import { useTeachSession } from "./useTeachSession";
 
 /**
  * 费曼复述：把一个知识点用自己的话讲一遍（对着麦克风，或者打字），
  * 拿课程原文对照，看讲到了几点、漏了什么、哪里讲错了——漏和错都能一键回看原片。
+ * 两种讲法：自己一口气讲，或者讲给一个 AI 扮的同学听（`TeachClassmate`），最后是同一套判分。
  */
 export function FeynmanDialog({
   topic,
@@ -61,6 +68,10 @@ export function FeynmanDialog({
   useEffect(() => {
     usePlayer.getState().requestPause();
   }, []);
+  const [how, setHow] = useState(readFeynmanMode);
+  const lesson = useTeachSession(topic);
+  /** 讲到一半要关对话框：先问一句，不直接丢掉。 */
+  const [leaving, setLeaving] = useState(false);
   const [mode, setMode] = useState<"speak" | "type">(() => (canRecord() ? "speak" : "type"));
   // 讲完之前关掉对话框 / 评估失败时，讲的内容要还在：按话题存一份草稿。
   const [text, setText] = useState(() => readFeynmanDraft(topicKey));
@@ -96,10 +107,18 @@ export function FeynmanDialog({
     onSuccess: (recognized) => setText((current) => [current.trim(), recognized.trim()].filter(Boolean).join("\n")),
   });
   const evaluate = useMutation({
-    mutationFn: () => ipc.feynman.evaluate(topic, text),
-    onSuccess: (result) => {
+    mutationFn: (by: "solo" | "classmate") =>
+      by === "classmate"
+        ? ipc.feynman.evaluateLesson(topic, lesson.withDraft())
+        : ipc.feynman.evaluate(topic, text),
+    onSuccess: (result, by) => {
       setAttempt(result);
-      clearFeynmanDraft(topicKey);
+      if (by === "classmate") {
+        lesson.reset();
+        setLeaving(false);
+      } else {
+        clearFeynmanDraft(topicKey);
+      }
       void queryClient.invalidateQueries({ queryKey: qk.feynman.attempts(topicKey) });
       void queryClient.invalidateQueries({ queryKey: qk.feynman.mastered.all() });
       // 仪表盘的汇总用的是另一个 key，不复用「mastered」的前缀。
@@ -109,11 +128,25 @@ export function FeynmanDialog({
     },
   });
 
+  // 判分已经发出去的话关掉也会记下来，不用问。
+  const wouldLose = !attempt && lesson.dirty && !evaluate.isPending;
+  const toClassmate = attempt ? Boolean(attempt.teach) : how === "classmate";
+  const talking = !attempt && how === "classmate" && lesson.started;
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("feynman.title", { topic: title })}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (!wouldLose) {
+          onClose();
+          return;
+        }
+        setHow("classmate");
+        setLeaving(true);
+      }}
+      // 对话自己滚，操作行钉在底下；手机上撑满整屏。
+      className={talking ? "ca-teach-dialog flex flex-col overflow-hidden" : undefined}
+      title={t(toClassmate ? "feynman.teach.title" : "feynman.title", { topic: title })}
       icon={<GraduationCap className="h-4 w-4 text-[var(--accent-text)]" />}
       size="lg"
     >
@@ -145,54 +178,94 @@ export function FeynmanDialog({
           {t("common.loading")}
         </div>
       ) : (
-        <div className="mt-3 space-y-3">
-          <p className="text-sm text-[var(--text-normal)]">{t("feynman.prompt", { topic: title })}</p>
-          {mode === "speak" ? (
-            <SpeakInput
-              transcribing={transcribe.isPending}
-              onClip={(audio) => transcribe.mutate(audio)}
-              onTypeInstead={() => setMode("type")}
+        <>
+          <div className="mt-3">
+            <Segmented
+              label={t("feynman.teach.mode")}
+              options={[
+                { key: "solo", label: t("feynman.teach.solo") },
+                { key: "classmate", label: t("feynman.teach.classmate") },
+              ]}
+              value={how}
+              onChange={(next) => {
+                // 正在判分：切走会让「讲完了」又能点，判两遍。
+                if (evaluate.isPending) return;
+                setHow(next);
+                writeFeynmanMode(next);
+                setLeaving(false);
+                evaluate.reset();
+              }}
+            />
+          </div>
+          {how === "classmate" ? (
+            <TeachClassmate
+              title={title}
+              session={{
+                ...lesson,
+                start: () => {
+                  // 讲上了就不再拿晚到的旧结果把这场盖掉。
+                  composingRef.current = true;
+                  lesson.start();
+                },
+              }}
+              evaluating={evaluate.isPending}
+              evaluateError={evaluate.error}
+              onFinish={() => evaluate.mutate("classmate")}
+              leaving={leaving}
+              onStay={() => setLeaving(false)}
+              onLeave={onClose}
             />
           ) : (
-            canRecord() && (
-              <button
-                type="button"
-                onClick={() => setMode("speak")}
-                className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
-              >
-                <Mic className="h-3.5 w-3.5" />
-                {t("feynman.speakInstead")}
-              </button>
-            )
+            <div className="mt-3 space-y-3">
+              <p className="text-sm text-[var(--text-normal)]">{t("feynman.prompt", { topic: title })}</p>
+              {mode === "speak" ? (
+                <SpeakInput
+                  transcribing={transcribe.isPending}
+                  onClip={(audio) => transcribe.mutate(audio)}
+                  onTypeInstead={() => setMode("type")}
+                />
+              ) : (
+                canRecord() && (
+                  <button
+                    type="button"
+                    onClick={() => setMode("speak")}
+                    className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
+                  >
+                    <Mic className="h-3.5 w-3.5" />
+                    {t("feynman.speakInstead")}
+                  </button>
+                )
+              )}
+              {transcribe.isError && <ErrorNote error={transcribe.error} />}
+              {(mode === "type" || text) && (
+                <textarea
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  rows={6}
+                  autoFocus={mode === "type"}
+                  placeholder={t("feynman.placeholder")}
+                  aria-label={t("feynman.yourExplanation")}
+                  className="ca-prose w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--focus-ring)]"
+                />
+              )}
+              {evaluate.isError && <ErrorNote error={evaluate.error} />}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-[var(--text-faint)]">
+                  {previous ? t("feynman.lastTime", { count: previous.result.covered.length, total: previous.result.covered.length + previous.result.missed.length }) : ""}
+                </span>
+                <Button
+                  variant="primary"
+                  disabled={text.trim().length < 4 || evaluate.isPending || transcribe.isPending}
+                  onClick={() => evaluate.mutate("solo")}
+                  className="gap-1.5"
+                >
+                  {evaluate.isPending && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                  {evaluate.isPending ? t("feynman.checking") : t("feynman.check")}
+                </Button>
+              </div>
+            </div>
           )}
-          {transcribe.isError && <ErrorNote error={transcribe.error} />}
-          {(mode === "type" || text) && (
-            <textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              rows={6}
-              autoFocus={mode === "type"}
-              placeholder={t("feynman.placeholder")}
-              aria-label={t("feynman.yourExplanation")}
-              className="ca-prose w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--focus-ring)]"
-            />
-          )}
-          {evaluate.isError && <ErrorNote error={evaluate.error} />}
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-[var(--text-faint)]">
-              {previous ? t("feynman.lastTime", { count: previous.result.covered.length, total: previous.result.covered.length + previous.result.missed.length }) : ""}
-            </span>
-            <Button
-              variant="primary"
-              disabled={text.trim().length < 4 || evaluate.isPending || transcribe.isPending}
-              onClick={() => evaluate.mutate()}
-              className="gap-1.5"
-            >
-              {evaluate.isPending && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {evaluate.isPending ? t("feynman.checking") : t("feynman.check")}
-            </Button>
-          </div>
-        </div>
+        </>
       )}
     </Modal>
   );
@@ -300,7 +373,13 @@ function FeynmanResultView({
   const { result } = attempt;
   const total = pointCount(result);
   const filled = previous ? filledGaps(previous.result, result) : [];
-  const pieces = markExplanation(attempt.explanation, result);
+  const { teach } = attempt;
+  const asked = teach?.turns.filter((turn) => turn.kind === "ask").length ?? 0;
+  // 同学那边发生了什么，一行事实：追问几次、故意想错的那处纠正了没有。
+  const classmate = [
+    asked > 0 && t("feynman.teach.asked", { count: asked }),
+    teach?.corrected != null && t(teach.corrected ? "feynman.teach.corrected" : "feynman.teach.notCorrected"),
+  ].filter(Boolean);
   const [cards, setCards] = useState<"idle" | "saving" | "saved" | "failed">("idle");
 
   const jump = (videoId: string | null, ms: number | null) =>
@@ -332,6 +411,9 @@ function FeynmanResultView({
             </p>
           )}
           {result.comment && <p className="ca-prose text-xs text-[var(--text-muted)]">{result.comment}</p>}
+          {classmate.length > 0 && (
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">{classmate.join(" · ")}</p>
+          )}
           {filled.length > 0 && (
             <p className="mt-0.5 text-xs font-medium text-[var(--status-ok)]">
               {t("feynman.filled", { count: filled.length })}
@@ -340,25 +422,11 @@ function FeynmanResultView({
         </div>
       </div>
 
-      <section aria-label={t("feynman.yourExplanation")} className="ca-prose rounded-lg bg-[var(--surface-card)] px-3 py-2 text-sm leading-relaxed text-[var(--text-normal)]">
-        {pieces.map((piece, index) =>
-          piece.kind === "covered" ? (
-            <mark key={index} className="rounded bg-[var(--status-ok-bg)] px-0.5 text-inherit">
-              {piece.text}
-            </mark>
-          ) : piece.kind === "wrong" ? (
-            <span
-              key={index}
-              title={piece.note}
-              className="underline decoration-[var(--status-err)] decoration-wavy underline-offset-4"
-            >
-              {piece.text}
-            </span>
-          ) : (
-            <span key={index}>{piece.text}</span>
-          ),
-        )}
-      </section>
+      {!teach && (
+        <section aria-label={t("feynman.yourExplanation")} className="ca-prose rounded-lg bg-[var(--surface-card)] px-3 py-2 text-sm leading-relaxed text-[var(--text-normal)]">
+          <MarkedText pieces={markExplanation(attempt.explanation, result)} />
+        </section>
+      )}
 
       {result.wrong.length > 0 && (
         <ul className="space-y-1.5" aria-label={t("feynman.wrongTitle")}>
@@ -390,6 +458,12 @@ function FeynmanResultView({
           <CircleCheck className="h-4 w-4" />
           {t("feynman.allClear")}
         </p>
+      )}
+      {/* 整场对话比一段讲解长得多：放在漏的、错的后面，不把它们挤到底下去。 */}
+      {teach && (
+        <section className="rounded-lg bg-[var(--surface-card)] px-3 py-2.5">
+          <TeachDialogue turns={teach.turns} marked={markDialogue(teach.turns, attempt.explanation, result)} />
+        </section>
       )}
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3">

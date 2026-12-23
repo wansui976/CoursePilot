@@ -126,7 +126,7 @@ export function MockExam({
   return (
     <Dialog.Root open onOpenChange={(open) => !open && requestClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--surface-app)]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 ca-page" />
         <Dialog.Content
           aria-modal="true"
           aria-describedby={undefined}
@@ -143,11 +143,14 @@ export function MockExam({
             }
           }}
           style={{
-            padding: "var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)",
-            // 填空、简答弹出键盘时，把底部(交卷、上下题)抬到键盘上方。
-            paddingBottom: keyboard ? keyboard : undefined,
+            paddingTop: "var(--safe-top)",
+            paddingRight: "var(--safe-right)",
+            paddingLeft: "var(--safe-left)",
+            // 填空弹出键盘时，把底部(交卷、上下题)抬到键盘上方。四边分开写：和 padding 简写混用，
+            // 键盘收起时 React 会把底边清成 0，按钮落到 Home 指示条下面。
+            paddingBottom: keyboard ? `${keyboard}px` : "var(--safe-bottom)",
           }}
-          className="fixed inset-0 z-50 flex flex-col bg-[var(--surface-app)] outline-none"
+          className="fixed inset-0 z-50 flex flex-col ca-page outline-none"
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           {phase.kind === "exam" ? (
@@ -206,9 +209,9 @@ export function MockExam({
             />
           ) : (
             <>
-              <header className="flex flex-none items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
+              <header className="ca-full-head">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-[var(--text-strong)]">{title}</span>
+                  <span className="ca-full-title block">{title}</span>
                   {courseName && (
                     <span className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
                   )}
@@ -377,7 +380,7 @@ function ExamSheet({
 
   return (
     <>
-      <header className="flex flex-none items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-6">
+      <header className="ca-full-head">
         <button
           type="button"
           onClick={onAskLeave}
@@ -386,7 +389,7 @@ function ExamSheet({
         >
           <X className="h-4 w-4" />
         </button>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text-strong)]">{title}</span>
+        <span className="ca-full-title flex-1">{title}</span>
         <span
           role="timer"
           aria-label={t("mockExam.remaining", { time: remainingLabel })}
@@ -453,8 +456,8 @@ function ExamSheet({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto w-full max-w-[720px] space-y-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-5 sm:px-6">
+        <div className="mx-auto w-full max-w-[720px] space-y-8">
           <nav aria-label={t("mockExam.questionNav")} className="ca-exam-nav">
             {items.map((one, i) => (
               <button
@@ -470,7 +473,7 @@ function ExamSheet({
             ))}
           </nav>
 
-          <article aria-labelledby="mock-exam-stem" className="space-y-4">
+          <article aria-labelledby="mock-exam-stem" className="space-y-5">
             <p className="text-xs text-[var(--text-muted)]">
               {t(`mockExam.section.${item.q.type}`)}
               {" · "}
@@ -478,13 +481,13 @@ function ExamSheet({
                 {t("mockExam.progress", { number: index + 1, total: items.length })}
               </span>
             </p>
-            <div id="mock-exam-stem" className="ca-reading text-[length:var(--fs-md)] leading-7 text-[var(--text-strong)]">
+            <div id="mock-exam-stem" className="ca-reading ca-exam-stem">
               <MathText text={item.q.stem} />
             </div>
             <QuestionInput item={item} response={response} onChange={update} />
           </article>
 
-          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-faint)] pt-4">
             <Button
               type="button"
               variant="outline"
@@ -714,7 +717,7 @@ function ExamResult({
 
       <div>
         <h3 className="ca-kn-topic">{t("mockExam.reviewTitle")}</h3>
-        <ol className="mt-2 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+        <ol className="mt-2 divide-y divide-[var(--border-faint)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
           {phase.items.map((item, i) => {
             const outcome = phase.graded[i].outcome;
             const mine = givenAnswer(item.q, phase.responses[i] ?? {}, t);
@@ -723,7 +726,7 @@ function ExamResult({
               <li key={i} className="space-y-1.5 px-3 py-3">
                 <div className="flex items-start gap-2">
                   <span className="ca-kn-step">{i + 1}</span>
-                  <div className="min-w-0 flex-1 text-sm leading-6 text-[var(--text-strong)]">
+                  <div className="ca-name min-w-0 flex-1 !leading-6">
                     <MathText text={item.q.stem} />
                   </div>
                   <OutcomeMark outcome={outcome} />
@@ -785,7 +788,7 @@ function ExamHistory({ rows }: { rows: { id: string; name: string | null; finish
   return (
     <div className="pt-2">
       <h3 className="ca-kn-topic">{t("mockExam.historyTitle")}</h3>
-      <ul className="mt-2 divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+      <ul className="divide-y divide-[var(--border-faint)] border-b border-[var(--border-faint)]">
         {rows.slice(0, 8).map((row) => (
           <li key={row.id} className="flex items-baseline gap-3 py-2">
             <span className="w-12 flex-none text-right font-[family-name:var(--font-display)] text-lg tabular-nums text-[var(--text-strong)]">
