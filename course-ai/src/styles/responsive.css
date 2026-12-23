@@ -142,34 +142,6 @@
   flex-wrap: wrap;
 }
 
-/* 手机上的课程工具条：第一行搜索框 +「导入」（最常用的两样），第二行左边视图切换、右边其余几样。
-   搜索框的基准宽度只给「导入」留出位置，别的东西挤不进这一行。 */
-.ca-app[data-bucket="compact"] .tb-actions > .relative:first-child {
-  flex: 1 1 100%;
-}
-
-.ca-app[data-bucket="compact"] .ca-course-topbar .tb-actions > .ca-course-search {
-  order: -2;
-  flex: 1 1 calc(100% - 7.5rem);
-  min-width: 0;
-}
-
-.ca-app[data-bucket="compact"] .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
-  order: -1;
-}
-
-.ca-app[data-bucket="compact"] .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
-  height: 44px;
-}
-
-.ca-app[data-bucket="compact"] .tb-actions > .relative:first-child .tb-search {
-  width: 100%;
-}
-
-.ca-app[data-bucket="compact"] .tb-actions .ca-seg {
-  margin-right: auto;
-}
-
 .ca-app[data-bucket="compact"] .ca-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
