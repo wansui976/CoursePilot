@@ -237,6 +237,8 @@ export function Row({
   children: ReactNode;
 }) {
   const inline = layout === "inline";
+  // 标签下有一行状态时要更宽才读得顺：留不出 12 个字宽，控件就换到下一行。
+  const labelWidth = status ? "min-w-[12em]" : "min-w-[7em]";
   return (
     <div
       className={
@@ -246,7 +248,7 @@ export function Row({
           : "flex min-h-[44px] flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       }
     >
-      <div className={inline ? "min-w-[7em] flex-1" : "min-w-0"}>
+      <div className={inline ? `${labelWidth} flex-1` : "min-w-0"}>
         <RowLabel label={label} hint={hint} status={status} tag={tag} htmlFor={htmlFor} />
       </div>
       <div className={inline ? "flex-none" : "w-full sm:w-auto sm:flex-none"}>{children}</div>

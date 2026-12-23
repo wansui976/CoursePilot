@@ -1237,15 +1237,6 @@ export function VideoPlayer({
             playbackControlsVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
-          {/* 挂在控制栏正上方、跟着控制栏显隐：右上角是暂停后的「板书」和它滑出来的小黑板，左上角是返回。
-              绝对定位，不撑高控制栏（字幕按控制栏高度常年让开）。 */}
-          {isAndroid() && (
-            <button type="button" aria-pressed={listen}
-              className="absolute bottom-full right-2 mb-2 min-h-11 rounded-full bg-black/70 px-4 text-sm text-white"
-              onClick={() => setListen(!listen)}>
-              {listen ? t("videoPlayer.showVideo") : t("videoPlayer.listenOnly")}
-            </button>
-          )}
           {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">{t("videoPlayer.nativeFailed")}</div>}
           {isAndroid() && decodeFailure && preferNative(readEngine(), source) && (
             <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>{t("videoPlayer.openInExo")}</button>
@@ -1343,6 +1334,8 @@ export function VideoPlayer({
               onMuteToggle={() => setMuted((value) => !value)}
               onFullscreenToggle={toggleFullscreen}
               onPipToggle={togglePip}
+              listen={listen}
+              onListenToggle={isAndroid() ? () => setListen(!listen) : undefined}
             />
           </div>
         </div>

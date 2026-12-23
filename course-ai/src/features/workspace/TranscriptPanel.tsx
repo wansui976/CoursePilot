@@ -927,7 +927,7 @@ export function TranscriptPanel({
             {" · "}
             <TranscriptPosition />
           </span>
-          <div className="ml-auto flex items-center gap-0.5">
+          <div className="ca-transcript-tools ml-auto flex items-center gap-0.5">
             <GhostSelect
               aria-label={t("transcript.translateLang")}
               value={translationLang}

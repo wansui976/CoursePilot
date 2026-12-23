@@ -135,7 +135,7 @@ describe("SlidesPanel", () => {
     try {
       renderPanel();
 
-      fireEvent.click(await screen.findByRole("button", { name: /截图OCR/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /截图 OCR/ }));
       fireEvent.click(await screen.findByText("识别出来的文字"));
 
       await waitFor(() => expect(writeText).toHaveBeenCalledWith("识别出来的文字"));
@@ -152,7 +152,7 @@ describe("SlidesPanel", () => {
     try {
       renderPanel();
 
-      fireEvent.click(await screen.findByRole("button", { name: /截图OCR/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /截图 OCR/ }));
       fireEvent.click(await screen.findByText("识别出来的文字"));
 
       // 无 clipboard（权限受限等）时静默降级，面板不崩、也不显示假的成功。
@@ -260,7 +260,7 @@ describe("SlidesPanel", () => {
     const queryClient = createQueryClient();
     const first = renderPanel(queryClient);
 
-    fireEvent.click(await screen.findByRole("button", { name: "截图OCR" }));
+    fireEvent.click(await screen.findByRole("button", { name: "截图 OCR" }));
     await waitFor(() => expect(mockIpc.tools.ocr).toHaveBeenCalledTimes(1));
     first.unmount();
 
@@ -616,11 +616,11 @@ describe("SlidesPanel toolbar with slides", () => {
     expect(await screen.findByText("1 页")).toBeInTheDocument();
     // 还有页没认过：「识别文字」留在外面，「重认文字」不出现。
     expect(screen.getByRole("button", { name: "识别文字" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /重新提取|导入 PPT|截图OCR/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /重新提取|导入 PPT|截图 OCR/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "更多" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "截图OCR",
+      "截图 OCR",
       "导入 PPT",
       "重新提取",
     ]);

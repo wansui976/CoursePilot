@@ -192,7 +192,7 @@ export function DailyGoalDialog({
           type="button"
           aria-label={t("dailyGoal.editGoal")}
           title={t("dailyGoal.editGoal")}
-          className="ca-touch-44 grid h-7 w-7 flex-none cursor-pointer place-items-center rounded-md text-[var(--text-faint)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="ca-touch-44 grid h-7 w-7 flex-none cursor-pointer place-items-center rounded-md text-[var(--text-faint)] transition-colors pointer-coarse:-my-2 hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           <PencilLine className="h-3.5 w-3.5" />
         </button>

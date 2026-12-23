@@ -302,7 +302,7 @@ export function ReviewBookPanel({
       : progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 88) + 8 : 8;
 
   return (
-    <div ref={rootRef} className="relative flex min-h-0 flex-1">
+    <div ref={rootRef} className="relative flex min-h-0 min-w-0 flex-1">
       {wide && chapters.length > 0 && (
         <nav
           aria-label={t("reviewBook.toc")}
@@ -434,14 +434,16 @@ export function ReviewBookPanel({
                       : [
                           staleCount > 0 ? t("reviewBook.staleChapters", { count: staleCount }) : "",
                           failedCount > 0 ? t("reviewBook.failedChapters", { count: failedCount }) : "",
-                        ].join("")}
+                        ]
+                          .filter(Boolean)
+                          .join(t("common.sentenceSep"))}
                   </p>
                 )}
                 {(book?.videos_without_notes.length ?? 0) > 0 && (
                   <p className="mt-3 text-xs leading-5 text-[var(--text-faint)]">
                     {t("reviewBook.missingNotes", {
                       count: book!.videos_without_notes.length,
-                      titles: book!.videos_without_notes.join("、"),
+                      titles: book!.videos_without_notes.join(t("common.listSep")),
                     })}
                   </p>
                 )}

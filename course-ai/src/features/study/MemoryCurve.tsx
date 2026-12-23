@@ -36,7 +36,7 @@ export function MemoryCurve({ cardId }: { cardId: string }) {
   for (let d = 0; d <= span; d += tickStep) ticks.push(d);
   const summary = t("memoryCurve.summary", {
     now: Math.round(nowR * 100),
-    days: Math.max(0, Math.round(dueDay - nowDay)),
+    count: Math.max(0, Math.round(dueDay - nowDay)),
   });
 
   return (

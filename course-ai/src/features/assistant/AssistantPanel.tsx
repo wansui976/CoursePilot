@@ -1181,7 +1181,7 @@ export function AssistantPanel({
     ? `${keyboard}px`
     : bottomNavigationVisible
       ? "calc(var(--bottom-tab-h) + var(--safe-bottom))"
-      : "var(--safe-bottom)";
+      : "0px";
 
   return (
     <>
@@ -1275,6 +1275,8 @@ export function AssistantPanel({
               // 底部抽屉铺满整宽：横屏时内容让开左右两侧的刘海 / 挖孔。
               paddingLeft: "var(--safe-left)",
               paddingRight: "var(--safe-right)",
+              // 没有底栏时抽屉一直铺到屏幕底边，内容让开指示条；悬在指示条上面会漏出一条底下的页面。
+              paddingBottom: !keyboard && !bottomNavigationVisible ? "var(--safe-bottom)" : undefined,
               transform: sheetDragY != null ? `translateY(${sheetDragY}px)` : undefined,
             }
           : { left: position.x, top: position.y, width: panelWidth }

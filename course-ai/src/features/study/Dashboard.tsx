@@ -55,6 +55,8 @@ const HEATMAP_WEEKS = {
   medium: 18,
   wide: 26,
 } as const;
+// 量得到容器宽度、窄得放不下 12 周时（344 宽的手机）按放得下的来，不横向滚：滚起来最近那一列会被裁掉。
+const HEATMAP_MIN_FITTED_WEEKS = 8;
 // 量得到容器宽度时铺满整行，最多一年（与 GitHub 贡献图同一尺度）。
 const HEATMAP_MAX_WEEKS = 53;
 // 每列 = 方块 w-3（12px）+ 列间 gap-1（4px）。
@@ -134,7 +136,7 @@ function useHeatmapWeeks(container: HTMLElement | null): number {
 
   return fitted == null
     ? fallback
-    : Math.min(HEATMAP_MAX_WEEKS, Math.max(HEATMAP_WEEKS.compact, fitted));
+    : Math.min(HEATMAP_MAX_WEEKS, Math.max(HEATMAP_MIN_FITTED_WEEKS, fitted));
 }
 
 function heatCellLabel(cell: NonNullable<HeatCell>, reached: boolean, t: TFunction): string {
@@ -763,7 +765,7 @@ export function Dashboard({
             >
               <div className="min-h-7 text-xs leading-7 text-[var(--text-muted)]">{t("dashboard.streak")}</div>
               <div className="ca-dashboard-stat-value mt-1 flex items-center gap-1.5">
-                {t("dashboard.streakDays", { days: streak })}
+                {t("dashboard.streakDays", { count: streak })}
               </div>
               <div className="mt-1 text-xs text-[var(--text-muted)]">
                 {todayWatched > 0 || todayReviews > 0 || focusToday.count > 0
@@ -979,9 +981,10 @@ export function Dashboard({
                       >
                         {total > 0 ? (
                           <ProgressRing value={watched / total}>
-                            <span className="ca-t-2xs font-semibold tabular-nums text-[var(--text-strong)]">
+                            <span aria-hidden="true" className="ca-t-2xs font-semibold tabular-nums text-[var(--text-strong)]">
                               {watched}/{total}
                             </span>
+                            <span className="sr-only">{t("dashboard.courseCompletion", { watched, total })}</span>
                           </ProgressRing>
                         ) : (
                           // 还数不出讲数的课也留出圆环的位置，课程名和上下几行对齐。
@@ -992,9 +995,10 @@ export function Dashboard({
                             {nameOf(c.course_id)}
                           </div>
                           <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                            {t("dashboard.courseWatched", { duration: formatDuration(c.watched_ms) })}
-                            {relativeDay(c.last_ts, today)}
-                            {total > 0 && t("dashboard.courseCompletion", { watched, total })}
+                            {t("dashboard.courseWatched", {
+                              duration: formatDuration(c.watched_ms),
+                              when: relativeDay(c.last_ts, today),
+                            })}
                           </div>
                         </div>
                         {due > 0 && (

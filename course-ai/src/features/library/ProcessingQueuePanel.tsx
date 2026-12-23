@@ -20,7 +20,7 @@ export type QueueItem = {
   failure?: { stage: string; error: string | null };
   /** 下载时没拿到字幕：说明这一条在用语音识别生成文稿。 */
   note?: string | null;
-  /** 走到第几步（「第 3 步，共 10 步」）；失败或还没有阶段时为空。 */
+  /** 走到第几步（「第 3/10 步」）；失败或还没有阶段时为空。 */
   step?: string | null;
   /** 还在排队、且不在队首：可以「优先处理」。 */
   canPrioritize?: boolean;
@@ -394,7 +394,7 @@ function QueueRow({
   percent: number;
   failed: boolean;
   message: string | null;
-  /** 跟在状态后面的补充（「第 3 步，共 10 步」）。 */
+  /** 跟在状态后面的补充（「第 3/10 步」）。 */
   detail?: string | null;
   note?: string | null;
   progressLabel: string;
@@ -428,7 +428,7 @@ function QueueRow({
         className={
           failed
             ? "mt-1.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--status-err)]"
-            : "mt-1.5 block truncate text-xs text-[var(--text-muted)]"
+            : "mt-1.5 block text-xs leading-relaxed text-[var(--text-muted)]"
         }
       >
         {message}

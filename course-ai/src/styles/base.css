@@ -75,6 +75,13 @@ select:focus-visible {
   box-shadow: none;
 }
 
+/* 占位字比框长时用省略号收尾，不从半个字中间切断。 */
+@layer base {
+  input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+}
+
 /* 数字输入框去掉原生步进箭头：WebKit（macOS / iOS）里是一对系统旧式小箭头，与应用的输入框
    不搭。仍可直接输入，键盘上下键照常增减。放在 base 层，调用方的工具类可以覆盖。 */
 @layer base {

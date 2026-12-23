@@ -291,7 +291,7 @@ function todayLine(
     case "learn":
       return t("exams.todayLectures", {
         count: todays.length,
-        titles: todays.map((video) => displayTitle(video.title)).join("、"),
+        titles: todays.map((video) => displayTitle(video.title)).join(t("common.listSep")),
       });
     case "review":
       return t("exams.allWatched");
