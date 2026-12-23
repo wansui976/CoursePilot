@@ -1229,7 +1229,7 @@ export const scenes = [
   },
   {
     // 暂停即板书：停稳后右上角出现「板书」，点了滑出一块小黑板；「讲一遍」标出正在念的那行；
-    // 「听同学讨论」换成老师和两个同学的几句话。
+    // 「听同学讨论」换成老师和两个同学的几句话；「换我来讲」就这一段去讲给同学听。
     name: "pause-board",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -1247,6 +1247,9 @@ export const scenes = [
       await page.locator(".ca-pause-board-talk").waitFor();
       await page.waitForTimeout(2600);
       await shot("discussion");
+      await page.getByRole("button", { name: "换我来讲" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "开始讲" }).waitFor();
+      await shot("teach");
     },
   },
   {

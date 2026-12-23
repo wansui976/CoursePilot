@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, PenLine, Square, Users, Volume2, X } from "lucide-react";
+import { ChevronLeft, GraduationCap, PenLine, Square, Users, Volume2, X } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import type { BoardDiscussion, BoardNote, BoardSpeaker } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { speechLang, useSpeech, useVoices, type SpeechItem } from "@/lib/speech";
+import { useFeynman } from "@/stores/feynman";
 import { usePlayer } from "@/stores/player";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
@@ -33,6 +34,7 @@ function boardSpeech(board: BoardNote): string[] {
  * AI 读这一刻前后的字幕，像老师那样用粉笔一行一行写下要点（公式照样排）。
  * 「讲一遍」用系统语音把每行念出来，念到哪行哪行底下浮一层粉笔灰；
  * 「听同学讨论」（借鉴 OpenMAIC 的多角色课堂）换成老师和两个同学就这一段说的几句话。
+ * 听完可以「换我来讲」：黑板收起，就这一段去讲给同学听。
  * 继续播放就收起、停止朗读。每次点才请求，同一格按 30 秒缓存，不在每次暂停时花钱。
  *
  * 「板书」左边还有一支笔：在停着的画面上写字（`StageInkWriter`）；没有画面（纯音频）时不传 `onWrite`。
@@ -133,6 +135,14 @@ export function PauseBoard({
   function switchView(next: "board" | "discussion") {
     stop();
     setView(next);
+  }
+
+  /** 就这一段讲给同学听。黑板先收起来：上面正写着答案，手机上还会盖住对话框。 */
+  function teach({ topic: title, start_ms, end_ms }: BoardDiscussion) {
+    setOpen(false);
+    useFeynman
+      .getState()
+      .open({ kind: "passage", video_id: videoId, start_ms, end_ms, title }, title, videoId, "classmate");
   }
 
   function readAloud() {
@@ -273,6 +283,16 @@ export function PauseBoard({
             {discussion.data ? range(discussion.data) : <span />}
             <span className="ca-pause-board-actions">
               {discussion.data && speakButton}
+              {discussion.data && discussion.data.turns.length > 0 && (
+                <button
+                  type="button"
+                  className="ca-pause-board-action"
+                  onClick={() => teach(discussion.data)}
+                >
+                  <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("videoPlayer.boardTeach")}
+                </button>
+              )}
               <button
                 type="button"
                 className="ca-pause-board-action"

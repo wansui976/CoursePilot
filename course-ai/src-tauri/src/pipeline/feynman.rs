@@ -17,6 +17,8 @@ const OCCURRENCE_WINDOW_MS: i64 = 90_000;
 const MAX_OCCURRENCES: usize = 3;
 const MAX_MATERIAL_CHARS: usize = 12_000;
 const MAX_EXPLANATION_CHARS: usize = 6_000;
+/// 暂停处那一小段按这么长一格归在一起。
+const PASSAGE_SLOT_MS: i64 = 30_000;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -24,8 +26,16 @@ const MAX_EXPLANATION_CHARS: usize = 6_000;
 pub enum FeynmanTopic {
     /// 课程知识点。
     Concept { concept_id: String },
-    /// 视频里的一章（或任意一段）。
+    /// 视频里的一章。
     Range {
+        video_id: String,
+        start_ms: i64,
+        end_ms: i64,
+        title: String,
+    },
+    /// 暂停处的那一小段（小黑板上「换我来讲」）。单独一种：视频开头那段和第一章起点一样，
+    /// 混在一起的话，讲清一分钟就算讲清了一章。
+    Passage {
         video_id: String,
         start_ms: i64,
         end_ms: i64,
@@ -98,6 +108,10 @@ impl FeynmanTopic {
             FeynmanTopic::Range {
                 video_id, start_ms, ..
             } => format!("range:{video_id}:{start_ms}"),
+            // 起点跟着停在哪儿走，隔几秒再停一次还是那一段：按半分钟一格认。
+            FeynmanTopic::Passage {
+                video_id, start_ms, ..
+            } => format!("passage:{video_id}:{}", start_ms / PASSAGE_SLOT_MS),
         }
     }
 }
@@ -162,6 +176,12 @@ async fn load_material(db: &Db, topic: &FeynmanTopic) -> AppResult<Material> {
             start_ms,
             end_ms,
             title,
+        }
+        | FeynmanTopic::Passage {
+            video_id,
+            start_ms,
+            end_ms,
+            title,
         } => Ok(Material {
             title: title.clone(),
             lines: lines_between(db, video_id, *start_ms, *end_ms).await?,
@@ -215,7 +235,7 @@ pub(crate) async fn load_grounding(db: &Db, topic: &FeynmanTopic) -> AppResult<G
     })
 }
 
-/// 话题的名字（知识点名 / 章节名）。
+/// 话题的名字（知识点名 / 章节名 / 那一小段在讲什么）。
 pub(crate) async fn topic_title(db: &Db, topic: &FeynmanTopic) -> AppResult<String> {
     match topic {
         FeynmanTopic::Concept { concept_id } => {
@@ -225,7 +245,9 @@ pub(crate) async fn topic_title(db: &Db, topic: &FeynmanTopic) -> AppResult<Stri
                 .await?
                 .ok_or_else(|| AppError::NotFound(format!("concept {concept_id}")))
         }
-        FeynmanTopic::Range { title, .. } => Ok(title.clone()),
+        FeynmanTopic::Range { title, .. } | FeynmanTopic::Passage { title, .. } => {
+            Ok(title.clone())
+        }
     }
 }
 
@@ -288,7 +310,7 @@ pub fn feynman_request(
          \"missed\":[{{\"point\":\"漏掉的要点\",\"ref\":\"v编号 mm:ss\"}}],\
          \"wrong\":[{{\"quote\":\"学生讲错的原话（照抄）\",\"correction\":\"正确说法\",\"ref\":\"v编号 mm:ss\"}}],\
          \"comment\":\"一句话评价：先肯定讲对的，再指出最该补的一点\"{corrected}}}。要求：\
-         1. 要点从课程原文里提炼，3–6 个，粒度一致；学生用自己的话讲对了就算讲到，不要求用词一致。\
+         1. 要点从课程原文里提炼，3–6 个，原文短、讲的少就少列几个，不凑数；粒度一致；学生用自己的话讲对了就算讲到，不要求用词一致。\
          2. ref 照抄原文里讲这一点那行的编号和时间，不要编造；找不到就留空字符串。\
          3. 学生没讲错就给空数组，不要为了挑错而挑错；口语、啰嗦不算错。\
          4. 用学生提问的语言输出。{corrected_rule}"
@@ -692,7 +714,10 @@ pub async fn prune_orphan_attempts(db: &Db) -> AppResult<u64> {
                 AND substr(topic_key, 9) NOT IN (SELECT id FROM concepts))
             OR (topic_key LIKE 'range:%'
                 AND instr(substr(topic_key, 7), ':') > 0
-                AND substr(topic_key, 7, instr(substr(topic_key, 7), ':') - 1) NOT IN (SELECT id FROM videos))",
+                AND substr(topic_key, 7, instr(substr(topic_key, 7), ':') - 1) NOT IN (SELECT id FROM videos))
+            OR (topic_key LIKE 'passage:%'
+                AND instr(substr(topic_key, 9), ':') > 0
+                AND substr(topic_key, 9, instr(substr(topic_key, 9), ':') - 1) NOT IN (SELECT id FROM videos))",
     )
     .execute(&db.pool)
     .await?;
@@ -888,7 +913,29 @@ mod tests {
             .key(),
             "range:v:5"
         );
+        let passage = |start_ms| {
+            FeynmanTopic::Passage {
+                video_id: "v".into(),
+                start_ms,
+                end_ms: start_ms + 87_000,
+                title: "t".into(),
+            }
+            .key()
+        };
+        assert_eq!(passage(0), "passage:v:0", "和从 0 开始的那一章分开记");
+        assert_eq!(passage(61_000), passage(88_000));
+        assert_ne!(passage(61_000), passage(91_000));
     }
+
+    #[test]
+    fn a_passage_topic_reads_from_the_frontend() {
+        let topic: FeynmanTopic = serde_json::from_str(
+            r#"{"kind":"passage","video_id":"v","start_ms":1,"end_ms":2,"title":"学习率"}"#,
+        )
+        .unwrap();
+        assert!(matches!(topic, FeynmanTopic::Passage { title, .. } if title == "学习率"));
+    }
+
     #[tokio::test]
     async fn mastery_summary_counts_only_attempts_that_explain_clearly() {
         let dir = tempfile::tempdir().unwrap();
@@ -956,13 +1003,15 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        // 两个话题还在（知识点 k1、视频 v1），两个已经不存在。
+        // 三个话题还在（知识点 k1、视频 v1 的一章和一小段），三个已经不存在。
         let now = chrono::Utc::now().timestamp_millis();
         for (id, key) in [
             ("a1", "concept:k1"),
             ("a2", "concept:gone"),
             ("a3", "range:v1:0"),
             ("a4", "range:gone:0"),
+            ("a5", "passage:v1:0"),
+            ("a6", "passage:gone:0"),
         ] {
             sqlx::query(
                 "INSERT INTO feynman_attempts(id,topic_key,explanation,result_json,created_at)
@@ -976,12 +1025,12 @@ mod tests {
             .unwrap();
         }
 
-        assert_eq!(prune_orphan_attempts(&db).await.unwrap(), 2);
+        assert_eq!(prune_orphan_attempts(&db).await.unwrap(), 3);
         let left: Vec<String> =
             sqlx::query_scalar("SELECT topic_key FROM feynman_attempts ORDER BY id")
                 .fetch_all(&db.pool)
                 .await
                 .unwrap();
-        assert_eq!(left, ["concept:k1", "range:v1:0"]);
+        assert_eq!(left, ["concept:k1", "range:v1:0", "passage:v1:0"]);
     }
 }

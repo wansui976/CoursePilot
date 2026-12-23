@@ -6,6 +6,7 @@
 
 use crate::commands::courses::AppState;
 use crate::commands::transcripts::{list_segments, TranscriptSegment};
+use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::llm::{ChatMessage, ChatRequest, Provider};
 use crate::pipeline::review_podcast::speakable;
@@ -23,6 +24,7 @@ const MAX_LINE_CHARS: usize = 40;
 const MAX_SAY_CHARS: usize = 80;
 const MAX_TURNS: usize = 8;
 const MAX_TURN_CHARS: usize = 90;
+const MAX_TOPIC_CHARS: usize = 20;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -68,6 +70,8 @@ pub struct DiscussionTurn {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BoardDiscussion {
+    /// 这一段在讲什么：「换我来讲」拿它当话题的名字。模型没给就用所在的章节名、讲名。
+    pub topic: String,
     pub turns: Vec<DiscussionTurn>,
     pub start_ms: i64,
     pub end_ms: i64,
@@ -75,6 +79,8 @@ pub struct BoardDiscussion {
 
 #[derive(Deserialize)]
 struct RawDiscussion {
+    #[serde(default)]
+    topic: String,
     turns: Vec<RawTurn>,
 }
 
@@ -140,11 +146,12 @@ fn discussion_request(model: &str, title: &str, transcript: &str) -> ChatRequest
          - asker：同学甲，问一个听到这里最自然会有的问题\n\
          - doubter：同学乙，说出一个常见的想错的地方（要像真会有人这么想）\n\
          只输出 JSON，不要代码围栏：\n\
-         {{\"turns\": [{{\"who\": \"asker\", \"text\": \"写出来的样子\", \"say\": \"嘴上怎么说\"}}]}}\n\
+         {{\"topic\": \"这一段在讲什么\", \"turns\": [{{\"who\": \"asker\", \"text\": \"写出来的样子\", \"say\": \"嘴上怎么说\"}}]}}\n\
          1. 4 到 6 句。第一句是同学说的，最后一句是老师的小结，用陈述句。\n\
          2. 老师纠正同学乙时说清楚错在哪、对的是什么。\n\
          3. 每句不超过 60 个字。text 里公式用 $…$；say 是嘴上怎么说，公式念成话，不念符号名和美元符号。\n\
-         4. 只依据上面这段话，没讲到的不要补。这段话太少、编不出讨论就输出 {{\"turns\": []}}。"
+         4. 只依据上面这段话，没讲到的不要补。这段话太少、编不出讨论就输出 {{\"turns\": []}}。\n\
+         5. topic 是这一段讲的那一个东西的名字，像小标题，不超过 12 个字，公式念成话。"
     );
     ChatRequest {
         model: model.to_string(),
@@ -198,8 +205,8 @@ pub fn parse_board(content: &str) -> AppResult<(Vec<String>, Vec<String>)> {
 }
 
 /// 解析课堂讨论：认不出是谁说的、没内容的句子丢掉；最后要落在老师的话上（结尾挂着的同学的话丢掉），
-/// 一句老师的话都没有就当编不出来。
-pub fn parse_discussion(content: &str) -> AppResult<Vec<DiscussionTurn>> {
+/// 一句老师的话都没有就当编不出来。一并给出这一段的名字，模型没写就是空的。
+pub fn parse_discussion(content: &str) -> AppResult<(String, Vec<DiscussionTurn>)> {
     let bad = || AppError::Other("讨论格式不对".into());
     let raw: RawDiscussion =
         serde_json::from_str(json_slice(content).ok_or_else(bad)?).map_err(|_| bad())?;
@@ -231,7 +238,21 @@ pub fn parse_discussion(content: &str) -> AppResult<Vec<DiscussionTurn>> {
     {
         turns.pop();
     }
-    Ok(turns)
+    let topic = speakable(raw.topic.trim());
+    let topic =
+        topic.trim_matches(|c: char| "「」《》“”\"。.，,：:".contains(c) || c.is_whitespace());
+    Ok((clip(topic, MAX_TOPIC_CHARS), turns))
+}
+
+/// 停在哪一章里：讨论没给这一段起名字时拿来用。
+async fn chapter_title(db: &Db, video_id: &str, at_ms: i64) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT title FROM chapters WHERE video_id=? AND start_ms<=? ORDER BY start_ms DESC LIMIT 1",
+    )
+    .bind(video_id)
+    .bind(at_ms)
+    .fetch_optional(&db.pool)
+    .await?)
 }
 
 /// 这一刻前后的字幕、讲名和「笔记」那一档的模型：板书和讨论共用。
@@ -291,8 +312,16 @@ pub async fn cmd_board_discussion(
     let content = crate::usage_log::scoped(scope, provider.complete(&req))
         .await?
         .content;
+    let (mut topic, turns) = parse_discussion(&content)?;
+    if topic.is_empty() {
+        topic = chapter_title(&state.db, &video_id, at_ms)
+            .await?
+            .filter(|chapter| !chapter.trim().is_empty())
+            .unwrap_or(title);
+    }
     Ok(BoardDiscussion {
-        turns: parse_discussion(&content)?,
+        topic,
+        turns,
         start_ms,
         end_ms,
     })
@@ -369,9 +398,9 @@ mod tests {
 
     #[test]
     fn discussion_keeps_known_speakers_and_ends_on_the_teacher() {
-        let turns = parse_discussion(
+        let (topic, turns) = parse_discussion(
             r#"```json
-            {"turns": [
+            {"topic": " 「学习率 $\\eta$ 的大小」。", "turns": [
               {"who": "asker", "text": "学习率越大越快吗？", "say": "学习率越大越快吗"},
               {"who": "doubter", "text": "那就设成 $10$ 吧", "say": ""},
               {"who": "narrator", "text": "（旁白）"},
@@ -388,11 +417,52 @@ mod tests {
             vec![Speaker::Asker, Speaker::Doubter, Speaker::Teacher]
         );
         assert_eq!(turns[1].say, "那就设成 10 吧");
+        assert_eq!(topic, "学习率 eta 的大小");
 
-        let no_teacher =
+        let (topic, no_teacher) =
             parse_discussion(r#"{"turns": [{"who": "asker", "text": "嗯？"}]}"#).unwrap();
         assert!(no_teacher.is_empty());
+        assert!(topic.is_empty(), "没起名字就空着，换成章节名");
         assert!(parse_discussion("编不出来").is_err());
+    }
+
+    #[tokio::test]
+    async fn an_unnamed_passage_takes_the_chapter_it_is_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = crate::commands::courses::create_course(
+            &db,
+            "c".into(),
+            dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO videos(id,course_id,title,source_type,file_path,data_dir,created_at)
+             VALUES('v',?,'t','local','/v.mp4','/d',0)",
+        )
+        .bind(&course.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        for (i, (start, title)) in [(5_000, "回顾"), (180_000, "梯度")].iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO chapters(video_id,start_ms,end_ms,title,order_index) VALUES('v',?,?,?,?)",
+            )
+            .bind(start)
+            .bind(start + 170_000)
+            .bind(title)
+            .bind(i as i64)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        let at = |ms| chapter_title(&db, "v", ms);
+        assert_eq!(at(179_000).await.unwrap().as_deref(), Some("回顾"));
+        assert_eq!(at(180_000).await.unwrap().as_deref(), Some("梯度"));
+        assert_eq!(at(1_000).await.unwrap(), None);
     }
 
     #[test]
@@ -405,6 +475,7 @@ mod tests {
             assert!(prompt.contains("只依据上面这段话"), "{prompt}");
         }
         assert!(discussion.messages[0].content.contains("doubter"));
+        assert!(discussion.messages[0].content.contains("topic 是这一段"));
         assert_eq!(discussion.label, "board_discussion");
     }
 }

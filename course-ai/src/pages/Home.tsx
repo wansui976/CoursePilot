@@ -911,6 +911,7 @@ export function Home() {
             topic={feynmanRequest.topic}
             title={feynmanRequest.title}
             cardVideoId={feynmanRequest.cardVideoId}
+            startWith={feynmanRequest.how}
             onClose={() => useFeynman.getState().close()}
             onOpenAt={openVideoAt}
             onGuide={(text) => useInlineAsk.getState().askAbout(text, null, "socratic")}
