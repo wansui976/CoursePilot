@@ -447,7 +447,7 @@ pub(crate) fn quoted_share(quote: &str, said: &str) -> f64 {
 }
 
 /// 引语至少这么多对得上，才算是用户说的。
-const SAID_SHARE: f64 = 0.5;
+pub(crate) const SAID_SHARE: f64 = 0.5;
 
 /// 用户没说过的不算讲到：模型会把课程原文、同学复述的话当成用户的话来引，讲到的要点就虚高了。
 /// 引语对不上的要点挪到「漏了」；拿同学的话来挑错的那条去掉。没给引语的没法核对，照模型说的算。
@@ -559,9 +559,25 @@ pub async fn evaluate(
     Ok(attempt)
 }
 
+type AttemptRow = (String, String, String, String, Option<String>, i64);
+
+fn attempt_from_row(
+    (id, topic_key, explanation, json, dialogue, created_at): AttemptRow,
+) -> Option<FeynmanAttempt> {
+    Some(FeynmanAttempt {
+        id,
+        topic_key,
+        explanation,
+        result: serde_json::from_str(&json).ok()?,
+        // 对话读不出来只是少了那一场的过程，判分结果照样能看。
+        teach: dialogue.and_then(|json| serde_json::from_str(&json).ok()),
+        created_at,
+    })
+}
+
 /// 某个话题最近几次复述（新的在前）。
 pub async fn attempts(db: &Db, topic_key: &str, limit: i64) -> AppResult<Vec<FeynmanAttempt>> {
-    let rows: Vec<(String, String, String, String, Option<String>, i64)> = sqlx::query_as(
+    let rows: Vec<AttemptRow> = sqlx::query_as(
         "SELECT id,topic_key,explanation,result_json,dialogue_json,created_at FROM feynman_attempts
          WHERE topic_key=? ORDER BY created_at DESC LIMIT ?",
     )
@@ -569,20 +585,19 @@ pub async fn attempts(db: &Db, topic_key: &str, limit: i64) -> AppResult<Vec<Fey
     .bind(limit)
     .fetch_all(&db.pool)
     .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(id, topic_key, explanation, json, dialogue, created_at)| {
-            Some(FeynmanAttempt {
-                id,
-                topic_key,
-                explanation,
-                result: serde_json::from_str(&json).ok()?,
-                // 对话读不出来只是少了那一场的过程，判分结果照样能看。
-                teach: dialogue.and_then(|json| serde_json::from_str(&json).ok()),
-                created_at,
-            })
-        })
-        .collect())
+    Ok(rows.into_iter().filter_map(attempt_from_row).collect())
+}
+
+/// 某一次复述。
+pub async fn attempt(db: &Db, id: &str) -> AppResult<Option<FeynmanAttempt>> {
+    let row: Option<AttemptRow> = sqlx::query_as(
+        "SELECT id,topic_key,explanation,result_json,dialogue_json,created_at FROM feynman_attempts
+         WHERE id=?",
+    )
+    .bind(id)
+    .fetch_optional(&db.pool)
+    .await?;
+    Ok(row.and_then(attempt_from_row))
 }
 
 /// 一次复述算不算「已经能讲清」：没讲错，且讲到了至少八成要点。

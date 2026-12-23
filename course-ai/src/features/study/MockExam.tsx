@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronLeft, ChevronRight, CircleDashed, Minus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   ipc,
   type MockExamAnswer,
@@ -14,7 +14,7 @@ import { qk } from "@/lib/queryKeys";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import {
-  answerText,
+  correctAnswer,
   fillGroups,
   givenAnswer,
   gradeChoice,
@@ -27,6 +27,7 @@ import type { QuizQuestion } from "@/lib/types";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { MathText } from "@/ui/MathText";
+import { OutcomeMark } from "./OutcomeMark";
 
 /** 一套卷子能选的题数，和后端 PAPER_SIZES 一致。 */
 const SIZES = [10, 20, 30] as const;
@@ -606,39 +607,6 @@ function QuestionInput({
   );
 }
 
-function correctText(item: Item, t: (key: string) => string): string {
-  const q = item.q;
-  if (q.type === "fill") return fillGroups(q.answer).map((group) => group[0] ?? "").join("；");
-  if (q.type === "single" || q.type === "multi") {
-    const answers = Array.isArray(q.answer) ? q.answer : [String(q.answer)];
-    return answers
-      .map((answer) => {
-        const j = (q.options ?? []).indexOf(answer);
-        return j >= 0 ? `${optionLetter(j)}. ${answer}` : answer;
-      })
-      .join("；");
-  }
-  return answerText(q.answer, t);
-}
-
-/** 对错标签：状态色配图标和字，不只靠颜色。 */
-function OutcomeMark({ outcome }: { outcome: Outcome }) {
-  const { t } = useTranslation();
-  const look = {
-    correct: { icon: Check, color: "text-[var(--status-ok)]" },
-    partial: { icon: CircleDashed, color: "text-[var(--status-warn)]" },
-    wrong: { icon: X, color: "text-[var(--status-err)]" },
-    blank: { icon: Minus, color: "text-[var(--text-muted)]" },
-  }[outcome];
-  const Icon = look.icon;
-  return (
-    <span className={`inline-flex flex-none items-center gap-0.5 text-xs font-medium ${look.color}`}>
-      <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-      {t(`mockExam.outcome.${outcome}`)}
-    </span>
-  );
-}
-
 /** 交卷后：分数、和上次比、丢分最多的知识点，逐题对照（你的答案、正确答案、用时、回看出处）。 */
 function ExamResult({
   phase,
@@ -740,7 +708,7 @@ function ExamResult({
                     <>
                       <dt className="text-[var(--text-muted)]">{t("mockExam.rightAnswer")}</dt>
                       <dd className="min-w-0 text-[var(--text-normal)]">
-                        <MathText text={correctText(item, t)} />
+                        <MathText text={correctAnswer(item.q, t)} />
                       </dd>
                     </>
                   )}

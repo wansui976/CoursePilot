@@ -3635,7 +3635,21 @@
       "asked_other": "Your classmate asked {{count}} questions",
       "corrected": "you corrected their mistake",
       "notCorrected": "their mistake wasn't corrected",
-      "slip": "This one was wrong on purpose"
+      "slip": "This one was wrong on purpose",
+      "exam": {
+        "title": "Your classmate takes a quiz",
+        "go_one": "Give them {{count}} question",
+        "go_other": "Give them {{count}} questions",
+        "goHint": "They can only use what you taught them. Sends one more request to the model.",
+        "sitting": "Your classmate is working on it…",
+        "tally": "{{right}} of {{total}} right",
+        "answered": "Answered",
+        "thought": "Thinking",
+        "basis": "Based on",
+        "fromMe": "You said “{{quote}}”",
+        "fromSlip": "Their own mix-up “{{quote}}”, which you didn’t correct",
+        "untaught": "Left blank: you didn’t get to this"
+      }
     },
     "entry": "Explain it to me",
     "entryChapter": "Explain it: {{title}}",

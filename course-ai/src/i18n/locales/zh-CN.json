@@ -3603,7 +3603,20 @@
       "asked": "同学追问了 {{count}} 次",
       "corrected": "同学想错的那处，你纠正了",
       "notCorrected": "同学想错的那处没有纠正过来",
-      "slip": "这是故意想错的"
+      "slip": "这是故意想错的",
+      "exam": {
+        "title": "同学去考试",
+        "go": "让同学做 {{count}} 道题",
+        "goHint": "同学只能靠你教过的来答，会再请求一次大模型",
+        "sitting": "同学在做题…",
+        "tally": "做了 {{total}} 道，答对 {{right}} 道",
+        "answered": "同学答",
+        "thought": "它想的",
+        "basis": "照哪句",
+        "fromMe": "你说的「{{quote}}」",
+        "fromSlip": "它自己想错的「{{quote}}」，你没有纠正",
+        "untaught": "没听你讲到这儿，空着没答"
+      }
     },
     "entry": "讲给我听",
     "entryChapter": "讲给我听：{{title}}",
