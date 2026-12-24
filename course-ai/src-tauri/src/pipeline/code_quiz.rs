@@ -181,7 +181,93 @@ pub trait Judge: Sync {
     ) -> impl Future<Output = AppResult<Judged>> + Send;
 }
 
-/// 没过的原因；写给模型看，让它照着改。
+/// 验一道题：能用的原样还回来（起点写成了答案的换一个），不能用的说出原因，
+/// 写给模型看，让它照着改。
+async fn checked(
+    judge: &impl Judge,
+    question: &QuizQuestion,
+    pieces: &[Piece],
+) -> AppResult<Result<QuizQuestion, String>> {
+    if let Some(reason) = problem(judge, question).await? {
+        return Ok(Err(reason));
+    }
+    let (Some(task), QuizAnswer::One(solution)) = (&question.code, &question.answer) else {
+        return Ok(Err("缺 solution".into()));
+    };
+    if task.starter.trim().is_empty() || !passes(judge, task, solution, &task.starter).await? {
+        return Ok(Ok(question.clone()));
+    }
+    // 一个字不改就全过的，不算题。题和参考写法都是好的，不必为起点再请一次模型。
+    let piece = pieces
+        .iter()
+        .find(|piece| Some(piece.start_ms) == question.ref_ms);
+    for starter in starters(task, solution, piece) {
+        if starter.is_empty() || !passes(judge, task, solution, &starter).await? {
+            let mut question = question.clone();
+            question.code = Some(CodeTask {
+                starter,
+                ..task.clone()
+            });
+            return Ok(Ok(question));
+        }
+    }
+    Ok(Err("starter 不用改就过了全部测试".into()))
+}
+
+async fn passes(
+    judge: &impl Judge,
+    task: &CodeTask,
+    solution: &str,
+    code: &str,
+) -> AppResult<bool> {
+    let check = task.check(solution);
+    let count = check.count(task.lang);
+    let judged = judge.judge(task.lang, code, check).await?;
+    Ok(judged.checks.len() == count && judged.checks.iter().all(|one| one.ok))
+}
+
+/// 可以换上的起点：老师那段代码里就有这个函数的，用老师的；不然只留函数头。
+/// 查询和读输入的程序从空白写起；拆不出函数头的（写成类、箭头函数的）没有。
+fn starters(task: &CodeTask, solution: &str, piece: Option<&Piece>) -> Vec<String> {
+    let calls: Vec<&str> = task
+        .tests
+        .iter()
+        .filter_map(|test| test.call.as_deref())
+        .collect();
+    if calls.is_empty() {
+        return vec![String::new()];
+    }
+    let (word, end, body) = match task.lang {
+        CodeLang::Python => ("def ", ':', "\n    # 在这里写\n    pass"),
+        _ => ("function ", '{', "\n  // 在这里写\n}"),
+    };
+    // 测试里用到的那几个；参考写法里自己加的小帮手不露出来。
+    let heads: Vec<&str> = solution
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| line.ends_with(end))
+        .filter(|line| {
+            line.strip_prefix(word)
+                .and_then(|rest| rest.split_once('('))
+                .is_some_and(|(name, _)| calls.iter().any(|call| call.contains(name.trim())))
+        })
+        .collect();
+    if heads.is_empty() {
+        return Vec::new();
+    }
+    let name = |head: &str| head.split('(').next().unwrap_or(head).to_string() + "(";
+    let mut found = Vec::new();
+    if let Some(piece) = piece {
+        if piece.lang == task.lang && heads.iter().all(|head| piece.code.contains(&name(head))) {
+            found.push(piece.code.clone());
+        }
+    }
+    let stubs: Vec<String> = heads.iter().map(|head| format!("{head}{body}")).collect();
+    found.push(stubs.join("\n\n"));
+    found
+}
+
+/// 没过的原因。
 async fn problem(judge: &impl Judge, question: &QuizQuestion) -> AppResult<Option<String>> {
     let ran = failed_run(judge, question).await?;
     let words = wavers(&question.stem)
@@ -208,14 +294,14 @@ fn wavers(stem: &str) -> bool {
     .any(|words| stem.contains(words))
 }
 
-/// 在本机跑一遍，看参考写法过不过、起点是不是本来就对。
+/// 在本机跑一遍，看参考写法过不过。
 async fn failed_run(judge: &impl Judge, question: &QuizQuestion) -> AppResult<Option<String>> {
     let (Some(task), QuizAnswer::One(solution)) = (&question.code, &question.answer) else {
         return Ok(Some("缺 solution".into()));
     };
     let check = task.check(solution);
     let count = check.count(task.lang);
-    let judged = judge.judge(task.lang, solution, check.clone()).await?;
+    let judged = judge.judge(task.lang, solution, check).await?;
     if let Some(error) = &judged.result.error {
         return Ok(Some(format!("solution 跑起来报错：{}", last_line(error))));
     }
@@ -251,13 +337,7 @@ async fn failed_run(judge: &impl Judge, question: &QuizQuestion) -> AppResult<Op
     {
         return Ok(Some("solution 查出来是空的，看不出写得对不对".into()));
     }
-    if task.starter.trim().is_empty() {
-        return Ok(None);
-    }
-    // 一个字不改就全过的，不算题。
-    let untouched = judge.judge(task.lang, &task.starter, check).await?;
-    let passes = untouched.checks.len() == count && untouched.checks.iter().all(|one| one.ok);
-    Ok(passes.then(|| "starter 不用改就过了全部测试".into()))
+    Ok(None)
 }
 
 fn last_line(error: &str) -> &str {
@@ -510,9 +590,9 @@ pub async fn generate(
     let mut kept: Vec<(usize, QuizQuestion)> = Vec::new();
     let mut failed: Vec<(usize, &QuizQuestion, String)> = Vec::new();
     for (i, question) in drafts.iter().enumerate() {
-        match problem(judge, question).await? {
-            None => kept.push((i, question.clone())),
-            Some(reason) => {
+        match checked(judge, question, pieces).await? {
+            Ok(question) => kept.push((i, question)),
+            Err(reason) => {
                 tracing::info!(%reason, "编程题没过验题");
                 failed.push((i, question, reason));
             }
@@ -557,7 +637,7 @@ async fn repaired(
             ref_ms: question.ref_ms.or(before.ref_ms),
             ..question
         };
-        if problem(judge, &question).await?.is_none() {
+        if let Ok(question) = checked(judge, &question, pieces).await? {
             fixed.push((*i, question));
         }
     }
@@ -648,10 +728,7 @@ mod tests {
         let fake = Fake(Mutex::default());
         let mut broken = draft("bad");
         broken["solution"] = json!("def bad(xs):\n    return boom(xs)");
-        let mut given = draft("easy");
-        // 起点本来就是对的，不算题。
-        given["starter"] = json!("def easy(xs):\n    return sorted(xs, reverse=True)");
-        let provider = canned(json!([draft("down"), broken, given]));
+        let provider = canned(json!([draft("down"), broken]));
         let pieces = [piece(CodeLang::Python, "def bubble(xs): ...")];
         let questions = generate(&provider, "m", &pieces, "", &fake).await.unwrap();
         assert_eq!(questions.len(), 1);
@@ -665,6 +742,56 @@ mod tests {
         // 参考写法先跑，过了再看起点是不是本来就对。
         let ran = fake.0.lock().unwrap();
         assert!(ran[0].contains("sorted") && ran[1].contains("..."));
+    }
+
+    #[tokio::test]
+    async fn a_starter_that_gives_the_answer_away_is_swapped() {
+        let mut given = draft("easy");
+        given["starter"] = given["solution"].clone();
+        let pieces = |code| [piece(CodeLang::Python, code)];
+        let starter = |questions: Vec<QuizQuestion>| {
+            assert_eq!(questions.len(), 1);
+            questions[0].code.as_ref().unwrap().starter.clone()
+        };
+        let fake = Fake(Mutex::default());
+        // 老师那段里就有这个函数：用老师的。
+        let teacher = "def easy(xs):\n    return xs";
+        let provider = canned(json!([given]));
+        let got = generate(&provider, "m", &pieces(teacher), "", &fake).await;
+        assert_eq!(starter(got.unwrap()), teacher);
+        // 没有、或老师那段本来就是答案：只留函数头。
+        for code in [
+            "def bubble(xs): ...",
+            "def easy(xs):\n    return sorted(xs)",
+        ] {
+            let got = generate(&provider, "m", &pieces(code), "", &fake).await;
+            assert_eq!(
+                starter(got.unwrap()),
+                "def easy(xs):\n    # 在这里写\n    pass"
+            );
+        }
+    }
+
+    #[test]
+    fn stubs_keep_only_the_functions_the_tests_call() {
+        let task = |lang: &str, tests: Value, solution: &str| {
+            let raw = json!({"lang": lang, "setup": "CREATE TABLE t(a);", "tests": tests});
+            starters(&parse_task(&raw, solution).unwrap(), solution, None)
+        };
+        let js =
+            "function helper(x) {\n  return x;\n}\nfunction top(text) {\n  return helper(text);\n}";
+        assert_eq!(
+            task("js", json!([{"call": "top('a')", "expect": "'a'"}]), js),
+            ["function top(text) {\n  // 在这里写\n}"]
+        );
+        let arrow = "const top = (text) => text;";
+        assert!(task("js", json!([{"call": "top('a')", "expect": "'a'"}]), arrow).is_empty());
+        let program = "print(input())";
+        assert_eq!(
+            task("python", json!([{"input": "1", "expect": "1"}]), program),
+            [""]
+        );
+        assert_eq!(task("sql", json!([]), "SELECT a FROM t"), [""]);
     }
 
     #[tokio::test]
