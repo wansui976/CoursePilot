@@ -5128,7 +5128,8 @@ button[data-tour="assistant"][data-tucked] {
 
 .ca-find-input {
   flex: 1;
-  min-width: 6rem;
+  /* 横屏小手机的面板只有 312px：再宽一点，右边的「×」就被挤出屏幕。 */
+  min-width: 4.5rem;
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border-subtle);

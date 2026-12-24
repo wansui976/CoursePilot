@@ -530,6 +530,24 @@ function auditLayout() {
       issues.push(`${describe(el)} 这行字被压扁到 ${el.clientHeight}px`);
     }
   }
+  // 第十一类：按钮、输入框伸出了裁掉它的那一层（窄面板里一行放不下，最右边的「×」被挤出去一截）。
+  // 能左右滑的一排不算——滑过去就看得到。
+  for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role=button]")) {
+    if (el.closest(".sr-only, [aria-hidden=true]")) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8 || getComputedStyle(el).visibility === "hidden") continue;
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowX;
+      if (overflow === "visible") continue;
+      if (/auto|scroll/.test(overflow) && node.scrollWidth > node.clientWidth + 1) break;
+      const clip = node.getBoundingClientRect();
+      const out = Math.max(rect.right - clip.right, clip.left - rect.left);
+      if (out > 2 && rect.left < clip.right && rect.right > clip.left) {
+        issues.push(`${describe(el)} 被 ${describe(node)} 裁掉 ${Math.round(out)}px`);
+        break;
+      }
+    }
+  }
   for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);
