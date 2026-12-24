@@ -143,10 +143,14 @@ fn test(raw: &Value, lang: CodeLang) -> Option<CodeTest> {
     let expect = text("expect")?;
     let call = text("call").filter(|call| !call.trim().is_empty());
     match call {
-        Some(call) => (!expect.trim().is_empty()).then(|| CodeTest {
+        Some(call) => Some(CodeTest {
             call: Some(call.trim().to_string()),
             input: None,
-            expect: expect.trim().to_string(),
+            // 算出来是空字符串的，常忘了写那对引号。
+            expect: match expect.trim() {
+                "" => "''".into(),
+                expect => expect.to_string(),
+            },
         }),
         None if lang == CodeLang::Python => Some(CodeTest {
             call: None,
@@ -329,7 +333,7 @@ fn rules(langs: &[CodeLang]) -> String {
         text.push_str(
             "- tests：3～5 条，至少一条边界情况。题面里写清函数名、参数、返回什么（返回，不是打印）。\
              每条写 {\"call\": \"count([3, 1, 3], 3)\", \"expect\": \"2\"}：call 是一个能算出值的式子，\
-             expect 是它应该等于的值，都用这种语言写；小数在 call 里先取整到两位。\n",
+             expect 是它应该等于的值，都用这种语言写，字符串自己带引号（\"expect\": \"'abc'\"）；小数在 call 里先取整到两位。\n",
         );
     }
     if langs.contains(&CodeLang::Python) {
@@ -400,7 +404,10 @@ fn parse(content: &str, pieces: &[Piece]) -> AppResult<Vec<QuizQuestion>> {
     let body = crate::pipeline::ai::strip_code_fence(content);
     let value: Value = match serde_json::from_str(body) {
         Ok(value) => value,
-        Err(_) => crate::pipeline::ai::parse_lenient_json(content)?,
+        Err(_) => match crate::pipeline::ai::from_unclosed(body) {
+            Some(value) => value,
+            None => crate::pipeline::ai::parse_lenient_json(content)?,
+        },
     };
     let items = value
         .as_array()
@@ -743,6 +750,11 @@ mod tests {
             panic!()
         };
         assert_eq!(solution.lines().count(), 4);
+        // 漏写了最外层的右方括号，写全了的题照收，代码也不能动。
+        let unclosed = json!([item, draft("up")]).to_string();
+        let again = parse(unclosed.trim_end_matches(']'), &pieces).unwrap();
+        assert_eq!(again.len(), 2);
+        assert_eq!(json!(again[0]), json!(questions[0]));
     }
 
     #[test]
@@ -764,6 +776,8 @@ mod tests {
             assert!(parse_task(&bad, "x").is_none(), "{bad}");
         }
         assert!(parse_task(&ok, "  ").is_none());
+        let empty = json!({"lang": "js", "tests": [{"call": "f(\"\")", "expect": ""}]});
+        assert_eq!(parse_task(&empty, "x").unwrap().tests[0].expect, "''");
         let sql =
             json!({"lang": "mysql", "setup": "```sql\nCREATE TABLE t(a INT);\n```", "tests": [1]});
         let task = parse_task(&sql, "SELECT a FROM t").unwrap();

@@ -497,6 +497,14 @@ fn fix_number_token(token: &str, millis_key: bool) -> String {
     format!("{sign}{int_part}{rest}")
 }
 
+/// 小模型常漏写最外层收尾的那个括号，里面每一项都是全的：补上再读。只补一个，
+/// 写到一半断掉的补不成。
+pub(crate) fn from_unclosed<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
+    [']', '}']
+        .iter()
+        .find_map(|end| serde_json::from_str(&format!("{text}{end}")).ok())
+}
+
 /// 宽松解析 LLM 返回的 JSON：先严格解析；失败再修 LaTeX 反斜杠转义和写坏的数字；
 /// 还不行，就当 JSON 前后夹着说明文字（「以下是章节划分：[…] 希望有帮助」），从每个
 /// `{` / `[` 起试着读出**一个**完整的值、后面的文字不管。适用于章节/出题等结构化输出。
@@ -510,6 +518,9 @@ pub fn parse_lenient_json<T: serde::de::DeserializeOwned>(content: &str) -> AppR
         Ok(value) => return Ok(value),
         Err(err) => err,
     };
+    if let Some(value) = from_unclosed(&repaired) {
+        return Ok(value);
+    }
     // 起点最多试 32 个：LaTeX 里的花括号很多，逐个试到底在长文本上是平方级。
     for (index, _) in repaired.match_indices(['{', '[']).take(32) {
         let mut values = serde_json::Deserializer::from_str(&repaired[index..]).into_iter::<T>();
@@ -2778,6 +2789,18 @@ mod tests {
         assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
         assert!(normalize_markdown_output("###", "笔记").is_err());
     }
+    #[test]
+    fn puts_back_a_missing_closing_bracket() {
+        let value: serde_json::Value =
+            parse_lenient_json("```json\n[{\"a\": 1}, {\"a\": 2}\n```").unwrap();
+        assert_eq!(value, serde_json::json!([{"a": 1}, {"a": 2}]));
+        let value: serde_json::Value = parse_lenient_json(r#"{"a": [1, 2]"#).unwrap();
+        assert_eq!(value, serde_json::json!({"a": [1, 2]}));
+        // 断在一项中间的不算。
+        assert!(from_unclosed::<serde_json::Value>(r#"[{"a": 1}, {"a""#).is_none());
+        assert!(from_unclosed::<serde_json::Value>(r#"[{"a": 1}, {"a": 2"#).is_none());
+    }
+
     #[test]
     fn repairs_broken_numbers_outside_strings() {
         // 线上见过「json error: invalid number」：前导零、+号、全角、mm:ss 写进 *_ms。
