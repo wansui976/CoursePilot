@@ -420,6 +420,19 @@ export function installMockIpc({ theme, safeArea }) {
     ["模型与泛化", "理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择", "understand", []],
     ["模型与泛化", "了解早停法", "know", [], "mentioned"],
   ].map(([section, text, level, concepts, extra], index) => ({ id: `s${index + 1}`, section, text, level, concepts, extra }));
+  // 考两门课的那场（localStorage 里 `__shot-two-courses`）：线性代数的几条，知识点在 c2。
+  const twoCourses = () => localStorage.getItem("__shot-two-courses") === "1";
+  const algebra = [
+    { id: "la1", name: "行列式", aliases: ["determinant"], summary: null, explanation: null, occurrences: [] },
+    { id: "la2", name: "特征值与特征向量", aliases: [], summary: null, explanation: null, occurrences: [] },
+    { id: "la3", name: "梯度下降", aliases: [], summary: null, explanation: null, occurrences: [] },
+  ];
+  const algebraItems = [
+    ["线性代数", "掌握行列式的几何意义和计算", "master", ["la1"]],
+    ["线性代数", "理解特征值与特征向量，会求二阶矩阵的特征值", "understand", ["la2"], "partial"],
+    ["线性代数", "了解奇异值分解", "know", [], "mentioned"],
+  ].map(([section, text, level, concepts, extra], index) => ({ id: `t${index + 1}`, section, text, level, concepts, extra }));
+  const itemsOfExam = () => (twoCourses() ? [...syllabusItems, ...algebraItems] : syllabusItems);
   // 自己改过的对应（条目 id → { concepts, partial }），只在这次打开的页面里记着。
   const syllabusByHand = new Map();
   const syllabusStage = () => localStorage.getItem("__shot-syllabus") ?? "mapped";
@@ -428,9 +441,12 @@ export function installMockIpc({ theme, safeArea }) {
     const names = new Map(knowledge.groups.flatMap((group) => group.concepts.map((concept) => [concept.id, concept.name])));
     return {
       exam_plan_id: "e1",
-      course_id: "c1",
-      source_text: syllabusItems.map((item) => item.text).join("\n"),
-      items: syllabusItems.map((item) => ({
+      courses: [
+        { id: "c1", name: courses[0].name, concepts: names.size },
+        ...(twoCourses() ? [{ id: "c2", name: courses[1].name, concepts: algebra.length }] : []),
+      ],
+      source_text: itemsOfExam().map((item) => item.text).join("\n"),
+      items: itemsOfExam().map((item) => ({
         ...item,
         ...(syllabusByHand.has(item.id) ? { concepts: syllabusByHand.get(item.id).concepts, extra: syllabusByHand.get(item.id).partial ? "partial" : undefined } : {}),
       })).map(({ id, section, text, level, concepts, extra }) => ({
@@ -440,14 +456,22 @@ export function installMockIpc({ theme, safeArea }) {
         topic: text.replace(/^(理解|掌握|了解|会用)/, "").replace(/，.*$/, ""),
         state: !mapped ? "pending" : concepts.length ? "concepts" : extra === "mentioned" ? "mentioned" : "gap",
         partial: extra === "partial",
-        concepts: mapped ? concepts.map((concept) => ({ id: concept, name: names.get(concept) })) : [],
+        concepts: mapped
+          ? concepts.map((concept) => ({
+              id: concept,
+              course_id: names.has(concept) ? "c1" : "c2",
+              name: names.get(concept) ?? algebra.find((one) => one.id === concept)?.name,
+              twins: concept === "k1" && twoCourses() ? [{ id: "la3", course_id: "c2" }] : [],
+            }))
+          : [],
         hits: mapped && extra === "mentioned"
-          ? [{ video_id: "v3", video_title: "03 梯度下降的直觉.mp4", start_ms: 512_000 }, { video_id: "v7", video_title: "07 反向传播推导.mp4", start_ms: 1_284_000 }]
+          ? id.startsWith("t")
+            ? [{ course_id: "c2", video_id: "la-v4", video_title: "14 特征向量与特征值.mp4", start_ms: 655_000 }]
+            : [{ course_id: "c1", video_id: "v3", video_title: "03 梯度下降的直觉.mp4", start_ms: 512_000 }, { course_id: "c1", video_id: "v7", video_title: "07 反向传播推导.mp4", start_ms: 1_284_000 }]
           : [],
       })),
       mapped_at: mapped ? now - DAY : null,
-      to_map: mapped ? 0 : syllabusItems.length,
-      concept_count: names.size,
+      to_map: mapped ? 0 : itemsOfExam().length,
       running: false,
     };
   };
@@ -855,14 +879,14 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_draw_mock_exam: async ({ fresh }) => {
       if (fresh) await new Promise((resolve) => setTimeout(resolve, 2_000));
       const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
-        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
+        course_id: "c1", video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
         question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
       });
       const gd = ["k1", "梯度下降"];
       const decay = ["k2", "学习率衰减"];
       const reg = ["k4", "正则化"];
       return {
-        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
+        available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
         questions: [
           ...(fresh ? [{
             ...q({ type: "single", stem: "把学习率从 0.01 调到 1 以后，损失在 2.1 和 3.4 之间来回跳。下一步先试：", options: ["把学习率调小", "再多训练几轮", "换一个更大的模型", "减少训练数据"], answer: "把学习率调小", explanation: "07:10 学习率过大会在谷底两侧来回越过。", ref_ms: 430_000 }, gd),
@@ -1607,12 +1631,12 @@ export function installMockIpc({ theme, safeArea }) {
       const day = new Date(now + 12 * DAY);
       const pad = (n) => String(n).padStart(2, "0");
       const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-      return [{ id: "e1", courseId: "c1", name: "期中考试", date }];
+      return [{ id: "e1", courseIds: twoCourses() ? ["c1", "c2"] : ["c1"], name: twoCourses() ? "AI 专业课考试" : "期中考试", date }];
     },
-    cmd_save_exam_plan: ({ id, courseId, name, date }) => ({ id: id ?? "e2", courseId, name, date }),
+    cmd_save_exam_plan: ({ id, courseIds, name, date }) => ({ id: id ?? "e2", courseIds, name, date }),
     cmd_delete_exam_plan: () => null,
     // 考纲对照：默认期中考试已经对照好；localStorage 里 `__shot-syllabus` = none 时没导入，new 时导入了还没对照。
-    cmd_syllabus_briefs: () => (syllabusStage() === "none" ? [] : [{ exam_plan_id: "e1", items: syllabusItems.length }]),
+    cmd_syllabus_briefs: () => (syllabusStage() === "none" ? [] : [{ exam_plan_id: "e1", items: itemsOfExam().length }]),
     cmd_syllabus: ({ examPlanId }) => (examPlanId === "e1" && syllabusStage() !== "none" ? syllabusView() : null),
     cmd_preview_syllabus: ({ text }) => ({
       items: text.trim() ? syllabusItems.map(({ id, section, text: line, level }) => ({ id, section, text: line, level })) : [],
@@ -1804,7 +1828,8 @@ export function installMockIpc({ theme, safeArea }) {
         { speaker: "host", text: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍。", say: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍" },
       ],
     }),
-    cmd_list_course_concepts: ({ courseId }) => (courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : []),
+    cmd_list_course_concepts: ({ courseId }) =>
+      courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : courseId === "c2" && twoCourses() ? algebra : [],
     cmd_concept_due_counts: () => [{ concept_id: "k1", due: 2 }, { concept_id: "k3", due: 1 }],
     cmd_due_cards: () => dueCards,
     cmd_daily_totals: () => daily,

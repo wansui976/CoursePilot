@@ -23,6 +23,11 @@ export function buildRouteIndex(route: ConceptRoute | undefined): RouteIndex {
   return { needs, unlocks, step };
 }
 
+/** 复述讲清过，或者复习过它的卡。 */
+export function isStarted(mastery: ConceptMastery | undefined): boolean {
+  return mastery?.feynman?.clear === true || (mastery?.reviewed ?? 0) > 0;
+}
+
 export type WeakPrerequisite =
   | { id: string; kind: "mistakes"; count: number }
   | { id: string; kind: "recall"; percent: number };

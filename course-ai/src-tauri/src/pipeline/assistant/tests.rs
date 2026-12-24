@@ -2393,10 +2393,16 @@ async fn syllabus_coverage_lists_what_is_still_missing_first() {
         empty.content
     );
 
-    let exam = save_plan(&db, None, &course_id, "期末考试", "2027-01-10")
-        .await
-        .unwrap()
-        .id;
+    let exam = save_plan(
+        &db,
+        None,
+        std::slice::from_ref(&course_id),
+        "期末考试",
+        "2027-01-10",
+    )
+    .await
+    .unwrap()
+    .id;
     for (id, name) in [("k1", "行列式"), ("k2", "矩阵的秩")] {
         sqlx::query("INSERT INTO concepts(id,course_id,name,created_at) VALUES (?,?,?,0)")
             .bind(id)

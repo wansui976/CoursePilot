@@ -26,6 +26,7 @@ const meta = (question: unknown, extra: Record<string, unknown> = {}) => ({
   video_title: "第一讲",
   concept_id: "k1",
   concept_name: "梯度下降",
+  course_id: "c1",
   question,
   time_ms: 60_000,
   variant: null,
@@ -33,7 +34,6 @@ const meta = (question: unknown, extra: Record<string, unknown> = {}) => ({
 });
 
 const paper = {
-  course_id: "c1",
   available: 3,
   time_limit_ms: 210_000,
   fresh_error: null,
@@ -53,7 +53,7 @@ function renderExam(props: Partial<Parameters<typeof MockExam>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MockExam courseId="c1" courseName="机器学习" onClose={onClose} onJump={onJump} {...props} />
+      <MockExam courses={[{ id: "c1", name: "机器学习" }]} onClose={onClose} onJump={onJump} {...props} />
     </QueryClientProvider>,
   );
   return { onClose, onJump };
@@ -93,7 +93,7 @@ describe("MockExam", () => {
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
     expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
     // 没有考纲：照知识点轮流抽，也不摆考纲那个开关。
-    expect(draw).toHaveBeenCalledWith("c1", 20, null, false);
+    expect(draw).toHaveBeenCalledWith(["c1"], 20, null, false);
     expect(getSyllabus).not.toHaveBeenCalled();
     expect(screen.getByText(/单选题/)).toBeInTheDocument();
     expect(screen.getByRole("timer")).toHaveTextContent("03:30");
@@ -119,7 +119,7 @@ describe("MockExam", () => {
 
     await waitFor(() => expect(submit).toHaveBeenCalled());
     const [course, name, , limit, answers] = submit.mock.calls[0];
-    expect(course).toBe("c1");
+    expect(course).toEqual(["c1"]);
     expect(name).toBe("期中考试");
     expect(limit).toBe(210_000);
     expect(answers.map((a: { outcome: string }) => a.outcome)).toEqual(["correct", "wrong", "blank"]);
@@ -138,7 +138,7 @@ describe("MockExam", () => {
     expect(screen.getAllByText("正确答案").length).toBe(2);
     fireEvent.click(screen.getByRole("button", { name: "回看原片 00:40" }));
     expect(onClose).toHaveBeenCalled();
-    expect(onJump).toHaveBeenCalledWith("v1", 40_000);
+    expect(onJump).toHaveBeenCalledWith("c1", "v1", 40_000);
   });
 
   it("grades fill-in blanks with the same rules as practice, asking the math engine when needed", async () => {
@@ -201,7 +201,7 @@ describe("MockExam", () => {
     expect(screen.getByText("85")).toBeInTheDocument();
     expect(screen.getByText(/答对 8\/10/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
-    expect(await screen.findByText(/这门课还没有能进卷子的题/)).toBeInTheDocument();
+    expect(await screen.findByText(/课里还没有能进卷子的题/)).toBeInTheDocument();
   });
 
   it("draws by the syllabus of the exam, and can stay inside it", async () => {
@@ -214,14 +214,14 @@ describe("MockExam", () => {
     fireEvent.click(only);
     expect(screen.getByText("照「期末考试」的考纲抽，考纲没提到的不出现。")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
-    await waitFor(() => expect(draw).toHaveBeenLastCalledWith("c1", 20, { examPlanId: "e1", only: true }, false));
+    await waitFor(() => expect(draw).toHaveBeenLastCalledWith(["c1"], 20, { examPlanId: "e1", only: true }, false));
     // 范围内没有题：说清楚是考纲范围，关掉开关就收起这句、能再抽。
     expect(await screen.findByText(/题库里还没有考纲范围内的题/)).toBeInTheDocument();
     fireEvent.click(only);
     expect(screen.queryByText(/题库里还没有考纲范围内的题/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
     expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
-    expect(draw).toHaveBeenLastCalledWith("c1", 20, { examPlanId: "e1", only: false }, false);
+    expect(draw).toHaveBeenLastCalledWith(["c1"], 20, { examPlanId: "e1", only: false }, false);
   });
 
   it("ignores a syllabus that has not been matched to anything yet", async () => {
@@ -230,7 +230,7 @@ describe("MockExam", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "开始考试" })).toBeEnabled());
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始考试" }));
-    await waitFor(() => expect(draw).toHaveBeenCalledWith("c1", 20, null, false));
+    await waitFor(() => expect(draw).toHaveBeenCalledWith(["c1"], 20, null, false));
   });
 });
 
@@ -271,7 +271,7 @@ describe("MockExam 照错题出新题", () => {
     fireEvent.click(fresh);
     start();
     expect(await screen.findByText("把学习率从 0.1 调到 10，损失会怎样？")).toBeInTheDocument();
-    expect(draw).toHaveBeenCalledWith("c1", 10, null, true);
+    expect(draw).toHaveBeenCalledWith(["c1"], 10, null, true);
     expect(screen.getByText("有 1 道是照你的错题新出的，混在卷子里。")).toBeInTheDocument();
     expect(screen.getByText(/照错题新出的$/)).toBeInTheDocument();
 
@@ -299,7 +299,7 @@ describe("MockExam 照错题出新题", () => {
     expect(await screen.findByText("正在照错题出新题")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "不等了，直接开考" }));
     expect(await screen.findByText("学习率太大会怎样？")).toBeInTheDocument();
-    expect(draw).toHaveBeenLastCalledWith("c1", 20, null, false);
+    expect(draw).toHaveBeenLastCalledWith(["c1"], 20, null, false);
     fireEvent.click(screen.getByRole("button", { name: /震荡/ }));
     await act(async () => finish(withFresh));
     expect(screen.getByText("学习率太大会怎样？")).toBeInTheDocument();

@@ -1,4 +1,10 @@
-import type { ConceptMastery, ExamPlan, SyllabusBrief, SyllabusEntry } from "@/lib/ipc";
+import type {
+  ConceptMastery,
+  ExamPlan,
+  SyllabusBrief,
+  SyllabusConcept,
+  SyllabusEntry,
+} from "@/lib/ipc";
 import { isPracticed, isSolid } from "@/lib/mastery";
 
 /** 一条考纲写在行尾的状态。 */
@@ -12,6 +18,20 @@ export type SyllabusStatus =
   | "unmapped";
 
 export type SyllabusFilter = "all" | "open" | "gap";
+
+/** 这个知识点在各门课里的 id：一场考试的几门课里重名的算一个。 */
+export function conceptIds(concept: SyllabusConcept): string[] {
+  return [concept.id, ...concept.twins.map((twin) => twin.id)];
+}
+
+/** 一个知识点的学习记录。几门课里都有它时按学得最好的那门算：在哪门课里学会的都算会。 */
+export function bestRecord(
+  concept: SyllabusConcept,
+  masteryById: ReadonlyMap<string, ConceptMastery>,
+): ConceptMastery | undefined {
+  const records = conceptIds(concept).map((id) => masteryById.get(id));
+  return records.find(isSolid) ?? records.find(isPracticed) ?? records.find(Boolean);
+}
 
 /**
  * 只看事实、不合成分数。对上的知识点都掌握了、而且把这一条讲全了才算「掌握了」：
@@ -30,7 +50,7 @@ export function syllabusStatus(
     case "mentioned":
       return "mentioned";
     case "concepts": {
-      const records = entry.concepts.map((concept) => masteryById.get(concept.id));
+      const records = entry.concepts.map((concept) => bestRecord(concept, masteryById));
       if (!entry.partial && records.every(isSolid)) return "mastered";
       return records.some(isPracticed) ? "practiced" : "untouched";
     }
@@ -74,9 +94,9 @@ export function groupBySection<T extends { section: string }>(
   return groups;
 }
 
-/** 在 B 站搜这一条的网址。带上课程名，免得搜「极限」出来一堆极限运动。 */
-export function bilibiliSearchUrl(courseName: string, topic: string): string {
-  const keyword = `${courseName} ${topic}`.trim();
+/** 在 B 站搜这一条的网址。带上课程名（考几门课的带考试名），免得搜「极限」出来一堆极限运动。 */
+export function bilibiliSearchUrl(about: string, topic: string): string {
+  const keyword = `${about} ${topic}`.trim();
   return `https://search.bilibili.com/all?keyword=${encodeURIComponent(keyword)}`;
 }
 
@@ -89,7 +109,7 @@ export function syllabusExam(
 ): ExamPlan | undefined {
   const withSyllabus = new Set(briefs.map((brief) => brief.exam_plan_id));
   return plans.find(
-    (plan) => plan.courseId === courseId && plan.date >= today && withSyllabus.has(plan.id),
+    (plan) => plan.courseIds.includes(courseId) && plan.date >= today && withSyllabus.has(plan.id),
   );
 }
 
@@ -100,6 +120,7 @@ export function hasMatches(items: readonly SyllabusEntry[]): boolean {
 
 /**
  * 考纲要求「掌握」「会用」、还没开始学的知识点里先学哪个，照考纲的先后。
+ * 考几门课的考纲只说眼前这门课里有的；同一个知识点在别的课里学过了也算学过。
  * 排过学习先后的话，它要先懂的还没学就先学那个（`target` 是考纲要求的那个）。
  */
 export function nextRequired(
@@ -121,8 +142,10 @@ export function nextRequired(
 ): { id: string; target: string } | null {
   for (const entry of items) {
     if (entry.level !== "master" && entry.level !== "apply") continue;
-    for (const { id: target } of entry.concepts) {
-      if (started(target) || !canStudy(target)) continue;
+    for (const concept of entry.concepts) {
+      const ids = conceptIds(concept);
+      const target = ids.find(canStudy);
+      if (target === undefined || ids.some(started)) continue;
       // 往回找还没学的前置，挑学习先后里最靠前的那个。
       const seen = new Set([target]);
       const queue = [target];

@@ -484,16 +484,10 @@ pub async fn payload(
             payload
         }
         EXAM_PLAN => {
-            let row: Option<(String, String, String, i64)> = sqlx::query_as(
-                "SELECT course_id, name, exam_date, created_at FROM exam_plans WHERE id=?",
-            )
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
-            let Some((course_id, name, date, created_at)) = row else {
+            let Some(payload) = crate::commands::exam_plans::synced_payload(tx, id).await? else {
                 return Ok(None);
             };
-            json!({"examID": id, "courseID": course_id, "name": name, "date": date, "createdAt": created_at})
+            payload
         }
         EXAM_SYLLABUS => {
             let Some(payload) = crate::commands::exam_syllabi::synced_payload(tx, id).await? else {
@@ -876,24 +870,11 @@ pub async fn save(
             .await?;
         }
         EXAM_PLAN => {
-            let Some((course_id, name, date, created_at)) =
-                crate::commands::exam_plans::validate_synced(payload)
-            else {
+            if !crate::commands::exam_plans::apply_synced(tx, id, payload, envelope.updated_at)
+                .await?
+            {
                 return Ok(ContentOutcome::Skipped);
-            };
-            sqlx::query(
-                "INSERT INTO exam_plans(id,course_id,name,exam_date,created_at,updated_at) VALUES (?,?,?,?,?,?)
-                 ON CONFLICT(id) DO UPDATE SET course_id=excluded.course_id, name=excluded.name,
-                   exam_date=excluded.exam_date, created_at=excluded.created_at, updated_at=excluded.updated_at",
-            )
-            .bind(id)
-            .bind(&course_id)
-            .bind(&name)
-            .bind(&date)
-            .bind(created_at)
-            .bind(envelope.updated_at)
-            .execute(&mut **tx)
-            .await?;
+            }
         }
         EXAM_SYLLABUS => {
             if !crate::commands::exam_syllabi::apply_synced(tx, id, payload, envelope.updated_at)
