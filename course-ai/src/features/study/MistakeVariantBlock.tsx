@@ -149,7 +149,7 @@ export function MistakeVariantBlock({
               <p role="status" className="min-w-0 text-sm text-[var(--text-muted)]">
                 {record.data &&
                   (record.data.won ? (
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
                       <span className="ca-grade-stamp" data-inline>
                         {t(streakLeft > 0 ? "review.variant.right" : "review.variant.won")}
                       </span>

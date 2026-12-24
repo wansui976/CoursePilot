@@ -376,7 +376,7 @@
   },
   "recycleBin": {
     "title": "Recycle Bin",
-    "description": "Deleted videos are kept for 30 days before permanent removal; you can restore them anytime.",
+    "description": "Deleted videos are kept for 30 days, then removed for good.",
     "empty": "Recycle bin is empty",
     "loading": "Loading…",
     "daysLeft_one": "{{count}} day left",

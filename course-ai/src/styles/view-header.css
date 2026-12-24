@@ -58,6 +58,8 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
   color: var(--text-3);
+  /* 手机上折成两行时两行差不多长，不在一个词中间只甩下几个字。 */
+  text-wrap: balance;
 }
 
 .ca-view-header-actions {

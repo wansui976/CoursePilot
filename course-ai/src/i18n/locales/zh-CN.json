@@ -366,7 +366,7 @@
   },
   "recycleBin": {
     "title": "回收站",
-    "description": "删除的视频保留 30 天，到期自动清除；期间可恢复",
+    "description": "视频保留 30 天，之后自动清除",
     "empty": "回收站是空的",
     "loading": "加载中…",
     "daysLeft": "剩余 {{count}} 天",
