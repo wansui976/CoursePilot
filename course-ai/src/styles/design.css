@@ -3122,6 +3122,11 @@ button.ca-time:hover {
   color: var(--text-strong);
 }
 
+/* 焦点框画在行里面：外层卡片裁掉溢出，画在外面左边会缺一条。 */
+.ca-kn-row:focus-visible {
+  outline-offset: -2px;
+}
+
 /* 按先后排时行首的序号：计数用等宽，淡色，固定宽度让名字对齐成一列。 */
 .ca-kn-step {
   flex: none;

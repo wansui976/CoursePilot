@@ -622,7 +622,7 @@ export function ConceptsPanel({
             onClick={() => toggleConcept(concept.id)}
             aria-expanded={isExpanded}
             aria-controls={detailId}
-            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
+            className="ca-kn-row flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
           >
             {step != null && (
               <span aria-hidden="true" className="ca-kn-step">

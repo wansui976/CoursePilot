@@ -137,25 +137,39 @@
 
 /* 再窄一档（手机、折叠屏、约 1000px 带侧栏的窗口）：一整条放不下，排成两行。
    第一行搜索框 +「导入」（最常用的两样），第二行左边视图切换、右边其余几样。
-   搜索框的基准宽度只给「导入」留出位置，别的东西挤不进这一行。 */
-@container course-topbar (max-width: 760px) {
-  .ca-course-topbar .tb-actions > .ca-course-search {
-    order: -2;
-    flex: 1 1 calc(100% - 7.5rem);
-    min-width: 0;
-  }
+   搜索框的基准宽度只给「导入」留出位置，别的东西挤不进这一行。
+   横屏手机不排两行：宽度够一整条，屏幕又矮，第二行就占掉小半屏的列表。 */
+@media not all and (orientation: landscape) and (max-height: 500px) {
+  @container course-topbar (max-width: 760px) {
+    .ca-course-topbar .tb-actions > .ca-course-search {
+      order: -2;
+      flex: 1 1 calc(100% - 7.5rem);
+      min-width: 0;
+    }
 
+    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
+      order: -1;
+      align-self: stretch;
+    }
+
+    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
+      height: 100%;
+    }
+
+    .ca-course-topbar .tb-actions .ca-seg {
+      margin-right: auto;
+    }
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* 触屏上搜索框 44px 高，「导入」跟着一样高。 */
   .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
-    order: -1;
     align-self: stretch;
   }
 
   .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
     height: 100%;
-  }
-
-  .ca-course-topbar .tb-actions .ca-seg {
-    margin-right: auto;
   }
 }
 
