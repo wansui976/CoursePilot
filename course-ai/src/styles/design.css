@@ -2088,6 +2088,8 @@ button.ca-time:hover {
 /* ===================== 记忆曲线 ===================== */
 
 .ca-curve {
+  /* 滚进视野时让开钉在底边的评分按钮。 */
+  scroll-margin-block: 16px 100px;
   margin: 14px 0 0;
   padding: 12px 12px 8px;
   border-radius: var(--r-md);
@@ -2108,8 +2110,10 @@ button.ca-time:hover {
 }
 
 .ca-curve .axis {
+  /* 「7 天」这类数字 + 单位不用等宽字体，空格会占一整个字宽。 */
   fill: var(--text-faint);
-  font-family: var(--font-mono);
+  font-family: var(--font-app);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-2xs);
 }
 
@@ -2130,8 +2134,8 @@ button.ca-time:hover {
 }
 
 .ca-curve .thr {
-  stroke: var(--status-warn);
-  stroke-width: 1.5;
+  stroke: var(--border-strong);
+  stroke-width: 1;
   stroke-dasharray: 5 4;
 }
 
@@ -2141,7 +2145,7 @@ button.ca-time:hover {
 }
 
 .ca-curve .rv {
-  fill: var(--marker-strong);
+  fill: var(--text-strong);
   stroke: var(--surface-panel);
   stroke-width: 2;
 }
@@ -2153,7 +2157,7 @@ button.ca-time:hover {
 
 .ca-curve .nx {
   fill: var(--surface-panel);
-  stroke: var(--accent);
+  stroke: var(--text-strong);
   stroke-width: 2;
 }
 
@@ -4423,15 +4427,8 @@ button[data-tour="assistant"][data-tucked] {
     padding-bottom: 0;
   }
 
-  /* 翻面后答案可能比一屏长：评分那一行钉在底边，不用滚到底才能评。 */
   .ca-grade-row {
-    position: sticky;
     bottom: -12px;
-    z-index: 1;
-    margin-inline: -8px;
-    padding: 8px 8px 10px;
-    border-top: 1px solid var(--border-faint);
-    background: var(--surface-panel);
   }
 
   .ca-cardbox-dock {
@@ -5511,7 +5508,19 @@ button[data-tour="assistant"][data-tucked] {
   outline-offset: 2px;
 }
 
-/* 小黑板：从右边滑进来，下沿木槽；粉笔一行一行写出来。 */
+/* 画面右上角的「板书」和小黑板摆在这一层里：和画面同宽、从画面顶边一直到舞台底边（含画面下面的黑边），
+   自己不接点击。 */
+.ca-pause-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ca-pause-layer > * {
+  pointer-events: auto;
+}
+
+/* 小黑板：从右边滑进来，下沿木槽；粉笔一行一行写出来。最高到控制栏上面。 */
 .ca-pause-board {
   position: absolute;
   top: 14px;
@@ -5520,7 +5529,8 @@ button[data-tour="assistant"][data-tucked] {
   /* 只让板书 / 讨论那一段滚，底下「讲一遍」「回到板书」那行一直看得见。 */
   display: flex;
   flex-direction: column;
-  width: min(340px, 48%);
+  /* 窄画面里至少 280px：再窄一条公式就要折成两行。 */
+  width: min(340px, 100% - 28px, max(48%, 280px));
   max-height: calc(100% - 96px);
   overflow: hidden;
   padding: 16px 20px 22px;
@@ -5545,12 +5555,14 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 .ca-pause-board-lines {
-  /* 黑板再矮也至少露两行，剩下的在里面滚。 */
+  /* 黑板再矮也至少露两行，剩下的在里面滚：底部 14px 淡出，看得出下面还有（滚到底时淡的是留白）。 */
   min-height: 2.9em;
   overflow-y: auto;
   /* 右上角让开关闭按钮；左边留出念到那行的粉笔灰往外探的 6px，滚动容器不裁掉它。 */
-  margin: 0 0 0 -6px;
-  padding: 0 18px 0 6px;
+  margin: 0 0 -8px -6px;
+  padding: 0 18px 14px 6px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
   list-style: none;
   font-size: var(--fs-lg);
   line-height: 1.6;
@@ -5675,7 +5687,7 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 讨论比板书长：画面里的黑板放宽一些，少折行、少滚。手机上本来就横满屏幕。 */
 .ca-pause-board[data-view="discussion"] {
-  width: min(420px, 58%);
+  width: min(420px, 100% - 28px, max(58%, 320px));
 }
 
 /* 谁说的那一列所有句子共用（subgrid），「老师」「同学甲」后面的话左边对齐；
@@ -5687,8 +5699,10 @@ button[data-tour="assistant"][data-tucked] {
   row-gap: 8px;
   min-height: 2.9em;
   overflow-y: auto;
-  margin: 0 0 0 -6px;
-  padding: 0 18px 0 6px;
+  margin: 0 0 -8px -6px;
+  padding: 0 18px 14px 6px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
   list-style: none;
   font-size: var(--fs-md);
   line-height: 1.55;
@@ -5784,7 +5798,8 @@ button[data-tour="assistant"][data-tucked] {
   .ca-pause-board,
   .ca-pause-board[data-view="discussion"] {
     width: min(440px, 64%);
-    max-height: calc(100% - 28px);
+    /* 画面下面有黑边就长到控制栏上面；没有黑边时占满画面的高（盖住收起来的控制栏）。 */
+    max-height: max(calc(var(--frame-h, 100%) - 28px), calc(100% - 82px));
     padding: 12px 16px 16px;
   }
 

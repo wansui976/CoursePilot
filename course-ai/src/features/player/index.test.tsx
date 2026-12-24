@@ -387,6 +387,27 @@ describe("VideoPlayer iOS gestures", () => {
     await waitFor(() => expect(setFullscreen).toHaveBeenCalledWith(true));
   });
 
+  it("小黑板不在裁画面的框里（窄窗口能往下长到黑边上），点黑板上的字不会继续播放", async () => {
+    vi.useFakeTimers();
+    try {
+      act(() => usePlayer.setState({ currentMs: 60_000 }));
+      renderPlayer(false);
+      const video = screen.getByLabelText("课程视频播放器") as HTMLVideoElement;
+      const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+      act(() => vi.advanceTimersByTime(1000));
+
+      fireEvent.click(screen.getByRole("button", { name: "板书" }));
+      const board = screen.getByRole("complementary", { name: "板书" });
+      expect(video.parentElement).not.toContainElement(board);
+      expect(screen.getByLabelText("课程视频舞台")).toContainElement(board);
+
+      fireEvent.click(board);
+      expect(play).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("restores and persists the selected base playback rate", () => {
     localStorage.setItem("course-ai-playback-rate", "1.25");
     renderPlayer();

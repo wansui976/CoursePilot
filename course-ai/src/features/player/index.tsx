@@ -738,7 +738,7 @@ export function VideoPlayer({
   // 字幕框、弹幕高峰点等自己就是按钮，点它们不算点画面。
   function isStageSurface(target: EventTarget | null) {
     const el = target as HTMLElement | null;
-    return !el?.closest("button, input, [role='menu'], a");
+    return !el?.closest("button, input, [role='menu'], a, .ca-pause-board");
   }
   function handleDesktopStageClick(event: React.MouseEvent<HTMLDivElement>) {
     if (!isStageSurface(event.target)) return;
@@ -1126,20 +1126,6 @@ export function VideoPlayer({
               }}
             />
           )}
-          {!writing && (
-            <PauseBoard
-              videoId={videoId}
-              playing={playing}
-              onWrite={
-                audioOnly || listen || pip.active || decodeFailure !== null
-                  ? undefined
-                  : () => {
-                      const video = ref.current;
-                      if (video?.paused) setWritingAt({ key: mediaKey, ms: Math.floor(video.currentTime * 1000) });
-                    }
-              }
-            />
-          )}
           {pip.active && <PipStage onReturn={togglePip} />}
           {pipError && <StageNotice align="center">{t("videoPlayer.pipFailed")}</StageNotice>}
           {!listen && !writing && danmakuOn && danmaku.length > 0 && (
@@ -1192,6 +1178,36 @@ export function VideoPlayer({
           )}
           <ChapterFeynmanPrompt videoId={videoId} chapters={chapters} />
         </div>
+        {/* 「板书」按钮和小黑板贴着画面的右上角，但不放进上面那个框里：框裁掉超出画面的东西（去黑边要用），
+            而窄窗口里画面矮、下面空着一大片黑边，黑板得能往下长。 */}
+        {!writing && (
+          <div
+            className="ca-pause-layer"
+            style={
+              stageBox
+                ? ({
+                    top: `calc(50% - ${stageBox.height / 2}px)`,
+                    left: `calc(50% - ${stageBox.width / 2}px)`,
+                    width: stageBox.width,
+                    "--frame-h": `${stageBox.height}px`,
+                  } as React.CSSProperties)
+                : undefined
+            }
+          >
+            <PauseBoard
+              videoId={videoId}
+              playing={playing}
+              onWrite={
+                audioOnly || listen || pip.active || decodeFailure !== null
+                  ? undefined
+                  : () => {
+                      const video = ref.current;
+                      if (video?.paused) setWritingAt({ key: mediaKey, ms: Math.floor(video.currentTime * 1000) });
+                    }
+              }
+            />
+          </div>
+        )}
         {/* 字幕定位相对「舞台」区域（含黑边），因此可拖到整个舞台内任意处，不限于视频画面框。
             控制栏悬浮遮住舞台底部 controlsHeight 像素：字幕**常年**避开该占位区，
             而不是等控制栏可见才躲——否则每次唤出控制栏都先盖住字幕、等过渡完才让开，

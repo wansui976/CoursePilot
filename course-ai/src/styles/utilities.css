@@ -229,6 +229,32 @@
   transition: background var(--dur-fast), border-color var(--dur-fast);
 }
 
+/* 翻面后的卡片可能比窗口高（长答案、摊开的记忆曲线、矮窗口）：评分那一行贴着滚动区的底边，
+   不用滚到底才能评。放得下时它就在原来的位置，上面那段渐隐正好落在留白里，看不出来。
+   bottom 抵掉滚动区自己的下内边距（.ca-review-stage：手机 16，宽屏 24，矮屏 12）。 */
+.ca-grade-row {
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  margin-bottom: -12px;
+  padding-bottom: 12px;
+  background: var(--surface-panel);
+}
+
+.ca-grade-row::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 20px;
+  background: linear-gradient(to top, var(--surface-panel), transparent);
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .ca-grade-row { bottom: -24px; }
+}
+
 /* 手机上四个钮分一行：左右留白让给「1 minute」这样的长间隔，不截成「1 min…」。 */
 @media (max-width: 639px) {
   .ca-grade-row { gap: 6px; }

@@ -1248,12 +1248,15 @@ export const scenes = [
     devices: ["desktop", "phone"],
     run: async ({ page, shot }) => {
       await openVideo(page);
+      // 控制栏要鼠标在画面上才出来：小窗口里打开视频时点的那张卡不一定压在画面上。
+      await page.locator(".ca-stage").hover();
       const bar = page.getByRole("slider", { name: /进度/ });
       await bar.hover({ position: { x: 300, y: 8 } });
       await shot();
       await page.evaluate(() => localStorage.setItem("course-ai-progress-style", "plain"));
       await page.reload({ waitUntil: "networkidle" });
       await openVideo(page);
+      await page.locator(".ca-stage").hover();
       await page.getByRole("slider", { name: /进度/ }).hover({ position: { x: 300, y: 8 } });
       await shot("plain");
     },
