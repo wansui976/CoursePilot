@@ -36,4 +36,15 @@ describe("书架", () => {
     fireEvent.click(books[1]);
     expect(onOpen).toHaveBeenCalledWith("c2");
   });
+
+  it("截断处落在标点上时，省略号前不留标点", () => {
+    // 书脊有高有矮，截在第几个字各不相同，多摆几本总有一本正好截在冒号后面。
+    const courses = Array.from({ length: 12 }, (_, i) => course(`k${i}`, "操作系统：三个简单部分", 12));
+    render(<CourseShelf courses={courses} onOpenCourse={vi.fn()} />);
+    const titles = screen
+      .getAllByRole("button")
+      .map((book) => book.querySelector(".ca-shelf-book-title")?.textContent);
+    expect(titles).toContain("操作系统︙");
+    expect(titles.some((title) => title?.includes("：︙"))).toBe(false);
+  });
 });
