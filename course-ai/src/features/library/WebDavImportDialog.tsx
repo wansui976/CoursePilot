@@ -667,7 +667,8 @@ export function WebDavImportDialog({
       )}
 
       {!noSources && !editing && active && (
-        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+        // 矮屏（横屏手机）上不压缩：不然文件列表被别的行挤到一点高度都没有，改成整个弹层一起滚。
+        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none">
           <div className="flex items-center gap-2">
             <Select
               aria-label={t("webdavImport.source")}

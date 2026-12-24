@@ -204,7 +204,8 @@ export function CableImportDialog({
       overlayTestId="cable-import-overlay"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+      {/* 矮屏（横屏手机）上不压缩文件列表，整个弹层一起滚。 */}
+      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none">
         {android && folder && (
           <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] py-1.5 pl-3 pr-1.5">
             <code className="min-w-0 flex-1 break-words font-mono text-xs text-[var(--text-strong)]">

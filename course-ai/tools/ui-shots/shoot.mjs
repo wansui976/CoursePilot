@@ -503,6 +503,33 @@ function auditLayout() {
       if (!node) issues.push(`${describe(el)} 被助手浮球压住，又滚不开`);
     }
   }
+  // 第十类：能滚的列表被挤得几乎看不见（矮屏上弹层里的列表被别的行压到 0 高，或被外层裁掉），
+  // 单行省略的字被压扁成半行。外面还有能滚的一层时不算——往下滚就看得到。
+  const visibleHeight = (el) => {
+    const rect = el.getBoundingClientRect();
+    let [top, bottom] = [rect.top, rect.bottom];
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if (/auto|scroll/.test(overflow) && node.scrollHeight > node.clientHeight + 4) return null;
+      if (overflow === "visible") continue;
+      const clip = node.getBoundingClientRect();
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    return bottom - top;
+  };
+  for (const el of document.querySelectorAll("body *")) {
+    if (el instanceof SVGElement || el.matches("textarea, [contenteditable]") || el.closest(".sr-only, [aria-hidden=true]")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden") continue;
+    if (/auto|scroll/.test(style.overflowY) && el.clientWidth > 80 && el.scrollHeight > el.clientHeight + 40) {
+      const seen = visibleHeight(el);
+      if (seen !== null && seen < 64) issues.push(`${describe(el)} 能滚的一块只露出 ${Math.max(0, Math.round(seen))}px`);
+    }
+    if (style.textOverflow === "ellipsis" && el.clientWidth > 24 && el.textContent.trim() && el.clientHeight > 0 && el.clientHeight < parseFloat(style.fontSize) * 0.9) {
+      issues.push(`${describe(el)} 这行字被压扁到 ${el.clientHeight}px`);
+    }
+  }
   for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);
