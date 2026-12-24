@@ -548,7 +548,7 @@ function auditLayout() {
       }
     }
   }
-  for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
+  for (const icon of document.querySelectorAll("svg.lucide-sparkles, svg.lucide-wand-sparkles, svg.lucide-wand-2")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);
   }

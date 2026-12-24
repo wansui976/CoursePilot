@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Sparkles } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { DRAWN_KINDS, type CourseCover, type CoverKind } from "@/lib/coverKind";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
@@ -87,7 +87,7 @@ export function CoverPickerDialog({ course, onClose }: { course: Course; onClose
       </ul>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
         <Button variant="default" size="sm" disabled={rejudge.isPending} onClick={() => rejudge.mutate()}>
-          <Sparkles />
+          <RefreshCw />
           {rejudge.isPending ? t("cover.judging") : t("cover.rejudge")}
         </Button>
       </div>

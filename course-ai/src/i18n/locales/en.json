@@ -2729,7 +2729,7 @@
     "cookiePlaceholder": "Paste the whole Cookie here",
     "cookieKeep": "Leave empty to keep the cookie",
     "openlistGuide": {
-      "title": "How to mount Baidu Netdisk with OpenList (5 steps, once)",
+      "title": "How to mount Baidu Netdisk with OpenList (5 steps)",
       "install": "Download and install OpenList Desktop (Windows and Mac) on your computer. On first launch, follow the guide to install the OpenList service, open the admin page at http://127.0.0.1:5244 and note the admin user name and password.",
       "storage": "Admin page → Storages → Add → choose \"Baidu Netdisk\". To get the refresh token: open the address below, choose Baidu Netdisk, tick using OpenList's parameters, sign in to Baidu, paste the token back, and turn on \"use online api\" in the storage.",
       "policy": "In the same storage, set \"WebDAV policy\" to \"Local proxy\" (most compatible; large files aren't blocked by Baidu). Any mount path works, e.g. /Baidu.",

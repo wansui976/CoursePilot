@@ -28,7 +28,7 @@ import {
   Route,
   Search,
   Send,
-  Wand2,
+  Layers,
   X,
 } from "lucide-react";
 import {
@@ -761,7 +761,7 @@ export function ConceptsPanel({
                     disabled={makeCards.isPending}
                     className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
                   >
-                    <Wand2 className="h-3.5 w-3.5" />
+                    <Layers className="h-3.5 w-3.5" />
                     {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
                   </Button>
                   {/* 结果只贴在发起的那个知识点下，换知识点后不跟着走。 */}

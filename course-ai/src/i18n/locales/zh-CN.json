@@ -2649,7 +2649,7 @@
     "cookiePlaceholder": "把复制的整段 Cookie 粘在这里",
     "cookieKeep": "留空 = 不改 Cookie",
     "openlistGuide": {
-      "title": "怎么用 OpenList 挂百度网盘（5 步，一次就好）",
+      "title": "怎么用 OpenList 挂百度网盘（5 步）",
       "install": "在电脑上下载安装 OpenList Desktop（Windows / Mac 都有），第一次打开按引导装好 OpenList 服务，打开管理页 http://127.0.0.1:5244，记下管理员账号和密码。",
       "storage": "管理页 → 存储 → 添加 → 选「百度网盘」。刷新令牌这样拿：打开下面的网址，选百度网盘、勾上使用 OpenList 提供的参数，登录百度后复制令牌粘回去，并在存储里打开「使用 online api」。",
       "policy": "同一个存储里把「WebDAV 策略」选成「本地代理」（兼容性最好，大文件也不会被百度挡）。挂载路径随意，比如 /百度网盘。",

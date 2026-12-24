@@ -28,7 +28,7 @@ import {
   Pencil,
   Trash2,
   Undo2,
-  Wand2,
+  SpellCheck,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
@@ -885,7 +885,7 @@ export function CourseLibraryView({
           }}
         >
           {canRecorrect(video) ? (
-            <Wand2 aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
+            <SpellCheck aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
           ) : (
             <Play aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
           )}

@@ -320,7 +320,8 @@ function SourceForm({
       </Field>
 
       {error != null && <ErrorNote error={error} />}
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-faint)] pt-4">
+      {/* 表单比窗口高时这一行贴着底边，不用滚下去找「保存」；横屏手机太矮，照旧跟着滚。 */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-faint)] pt-4 [@media(min-height:501px)]:sticky [@media(min-height:501px)]:bottom-0 [@media(min-height:501px)]:z-10 [@media(min-height:501px)]:bg-[var(--surface-panel)] [@media(min-height:501px)]:pb-1">
         {onDelete ? (
           <Button
             size="sm"

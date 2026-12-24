@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Wrench } from "lucide-react";
 import { useOptionalShell } from "@/app/shell";
 import { humanizeError } from "@/lib/errors";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -53,7 +53,7 @@ export function ImportRepair(task: RepairTask) {
         </button>
       ) : (
         <button type="button" className={button} disabled={pending} onClick={() => void run()}>
-          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />}
+          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Wrench aria-hidden="true" className="h-3.5 w-3.5" />}
           {t("importRepair.start")}
         </button>
       )}
