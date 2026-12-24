@@ -148,7 +148,7 @@ export function ProcessingQueuePanel({
         }
       />
       {/* 限宽居中，与学习面板同宽：大屏上进度条不再拉满一千多像素，百分比和「取消」贴着标题。 */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+      <div className="ca-column-body min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl">
         {error && (
           <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />

@@ -156,9 +156,21 @@
   height: 44px;
 }
 
-.ca-app[data-bucket="compact"] .ca-row .row-button,
-.ca-app[data-bucket="medium"] .ca-row .row-button {
+/* 表头跟着行走同一套两列（时长那列收起了），「进度」靠右，和下面的数字对齐。 */
+.ca-app[data-bucket="compact"] :is(.ca-row .row-button, .ca-list-head),
+.ca-app[data-bucket="medium"] :is(.ca-row .row-button, .ca-list-head) {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* 手机上名字只剩九个字宽：放两行（两行正好是缩略图的高，行不变高），长讲名分得出是哪一讲。 */
+.ca-app[data-bucket="compact"] .ca-row .t {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 22px;
+  white-space: normal;
+  /* 两行差不多长，不留一个字挂在第二行。 */
+  text-wrap: balance;
 }
 
 .ca-app[data-bucket="compact"] .ca-list-head .h-dur,
