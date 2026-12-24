@@ -22,6 +22,12 @@ async function sidebarShell(page) {
   return (await page.locator(".ca-app").first().getAttribute("data-shell")) === "sidebar";
 }
 
+/** 竖着拿的平板首页是课程列表（和手机一样），没有牌堆、书架和课桌可拍。 */
+function homeIsList(page) {
+  const { width, height } = page.viewportSize();
+  return width < height;
+}
+
 async function openCourse(page) {
   await page.getByRole("button", { name: COURSE }).first().click();
 }
@@ -464,6 +470,7 @@ export const scenes = [
     name: "home-deck",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => localStorage.setItem("__shot-many-courses", "1"));
       await page.reload({ waitUntil: "networkidle" });
       await page.locator(".ca-deck-stack").first().waitFor();
@@ -493,6 +500,7 @@ export const scenes = [
     name: "home-shelf",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => {
         localStorage.setItem("__shot-many-courses", "1");
         localStorage.setItem("course-ai-course-shelf", "shelf");
@@ -516,6 +524,7 @@ export const scenes = [
     // 手机首页是课程列表，不摆课桌。
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
       await page.reload({ waitUntil: "networkidle" });
       await page.locator(".ca-exam-board").waitFor();
@@ -528,6 +537,7 @@ export const scenes = [
     name: "home-desk",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => {
         localStorage.setItem("__shot-many-courses", "1");
         localStorage.setItem("course-ai-home-layout", "desk");

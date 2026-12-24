@@ -172,7 +172,6 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
             aria-label={t("recycleBin.selectItem", { title: item.title })}
             checked={selected.has(item.id)}
             onChange={() => toggleOne(item.id)}
-            className="h-4 w-4 accent-[var(--accent,#888)]"
           />
         </label>
         <span className="row-thumb">
@@ -248,7 +247,6 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
                 if (el) el.indeterminate = selectedCount > 0 && !allSelected;
               }}
               onChange={() => toggleGroup(group)}
-              className="h-4 w-4 accent-[var(--accent,#888)]"
             />
           </label>
           <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">

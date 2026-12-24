@@ -2499,9 +2499,11 @@ button.ca-time:hover {
     min-height: 96px;
   }
 
-  /* 两张一排时卡窄了，「该复习了」小签会压到知识点名上：名字给它让出位置，换行。 */
-  .ca-kcard:has(.tab) .k {
-    padding-right: 58px;
+  /* 两张一排时卡窄了，「该复习了」小签放右上角会把知识点名挤成两行：挪到进度条上面。 */
+  .ca-book-grid .ca-kcard .tab {
+    position: static;
+    align-self: flex-start;
+    margin: auto 0 -3px;
   }
 }
 
@@ -5114,10 +5116,6 @@ button[data-tour="assistant"][data-tucked] {
   min-height: 28px;
   color: var(--text-muted);
   cursor: pointer;
-}
-
-.ca-math-editor-display input {
-  accent-color: var(--accent);
 }
 
 /* ===================== 笔记查找 / 替换 ===================== */

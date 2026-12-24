@@ -474,7 +474,6 @@ export function BilibiliImportDialog({
                   type="checkbox"
                   checked={autocorrect}
                   onChange={(e) => setAutocorrect(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--accent,#888)]"
                 />
                 {t("bilibiliImport.aiCorrection")}
               </label>

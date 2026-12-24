@@ -82,6 +82,21 @@ select:focus-visible {
   }
 }
 
+/* 原生勾选框：全应用一种大小、勾上都是主题色，各处不再自己写。 */
+@layer base {
+  input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+  }
+}
+
 /* 数字输入框去掉原生步进箭头：WebKit（macOS / iOS）里是一对系统旧式小箭头，与应用的输入框
    不搭。仍可直接输入，键盘上下键照常增减。放在 base 层，调用方的工具类可以覆盖。 */
 @layer base {

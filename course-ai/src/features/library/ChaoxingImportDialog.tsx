@@ -389,7 +389,6 @@ export function ChaoxingImportDialog({
                             type="checkbox"
                             checked={groupOn}
                             onChange={() => toggle(urls, !groupOn)}
-                            className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
                           />
                           <span className="truncate">{group.chapter}</span>
                         </label>
@@ -403,7 +402,6 @@ export function ChaoxingImportDialog({
                             type="checkbox"
                             checked={selected.has(video.url)}
                             onChange={() => toggle([video.url], !selected.has(video.url))}
-                            className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
                           />
                           <span title={video.title} className="truncate text-[var(--text-normal)]">
                             {video.title}

@@ -143,7 +143,7 @@ export function SyllabusMap({
             </span>
           </header>
           {exams.length > 1 && (
-            <div className="flex-none overflow-x-auto px-4 pb-1 sm:px-6">
+            <div className="flex-none overflow-x-auto px-4 pb-1 sm:px-7">
               <div className="mx-auto w-full max-w-[860px]">
                 <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
                   {exams.map((one) => (
@@ -183,12 +183,12 @@ export function SyllabusMap({
               />
             </div>
           ) : view.isPending ? (
-            <div className="mx-auto w-full max-w-[860px] flex-1 space-y-4 px-4 py-6 sm:px-6" aria-label={t("common.loading")}>
+            <div className="mx-auto w-full max-w-[860px] flex-1 space-y-4 px-4 py-6 sm:px-7" aria-label={t("common.loading")}>
               <Skeleton className="h-12 w-72" />
               <Skeleton className="h-64 w-full" />
             </div>
           ) : view.isError ? (
-            <div className="mx-auto w-full max-w-[860px] flex-1 px-4 py-6 sm:px-6">
+            <div className="mx-auto w-full max-w-[860px] flex-1 px-4 py-6 sm:px-7">
               <ErrorNote error={view.error} onRetry={() => void view.refetch()} />
             </div>
           ) : view.data ? (
@@ -320,7 +320,7 @@ function SyllabusBody({
         const saved = remembered.get(examPlanId);
         if (saved) saved.scrollTop = position.current;
       }}
-      className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3 sm:px-6"
+      className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3 sm:px-7"
     >
       <div className="mx-auto w-full max-w-[860px] space-y-5">
         {mapped && (

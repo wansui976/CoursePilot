@@ -23,7 +23,6 @@ import { formatFileSize } from "@/lib/fileSize";
 // 按「人看的顺序」排：第 2 讲在第 10 讲前面。导入也按这个顺序，课程里的集数才对。
 const byLectureOrder = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" });
 // 勾选框用墨色：选中是中性状态，绿色只留给「导入」这一个主操作。
-const CHECKBOX = "h-[18px] w-[18px] flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed";
 // 文字按钮（刷新、全选）：中性色，不和主操作抢绿色。
 const TEXT_ACTION =
   "ca-touch-44 inline-flex items-center gap-1 rounded-md px-1.5 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)] disabled:opacity-50";
@@ -311,7 +310,6 @@ export function CableImportDialog({
                           checked={checked}
                           disabled={file.settling || importSelected.isPending}
                           onChange={() => toggle(file.path)}
-                          className={CHECKBOX}
                         />
                         <span title={file.name}
                           className={cn(

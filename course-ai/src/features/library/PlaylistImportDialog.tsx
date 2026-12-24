@@ -336,7 +336,6 @@ export function PlaylistImportDialog({
                     type="checkbox"
                     checked={selected.has(ep.url)}
                     onChange={() => toggle(ep.url)}
-                    className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
                   />
                   <span title={ep.title} className="text-[var(--text-normal)]">
                     {ep.title}
@@ -378,7 +377,6 @@ export function PlaylistImportDialog({
                 type="checkbox"
                 checked={useSub}
                 onChange={(e) => setUseSub(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--accent-text)]"
               />
               {t("playlistImport.preferSubtitle")}
             </label>
@@ -388,7 +386,6 @@ export function PlaylistImportDialog({
                   type="checkbox"
                   checked={autocorrect}
                   onChange={(e) => setAutocorrect(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--accent-text)]"
                 />
                 {t("playlistImport.aiCorrection")}
               </label>
@@ -398,7 +395,6 @@ export function PlaylistImportDialog({
                 type="checkbox"
                 checked={subscribe}
                 onChange={(e) => setSubscribe(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--accent-text)]"
               />
               {t("subscriptions.subscribeOption")}
             </label>

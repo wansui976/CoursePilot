@@ -66,7 +66,6 @@ const FIELD =
   "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none transition-colors placeholder:text-[var(--text-faint)] hover:border-[var(--border-strong)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-ring)_22%,transparent)]";
 
 // 勾选框用墨色：选中是中性状态，绿色只留给「导入」这一个主操作。
-const CHECKBOX = "h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed";
 
 
 const titleOf = (name: string) => name.replace(/\.[^.]+$/, "");
@@ -740,7 +739,6 @@ export function WebDavImportDialog({
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                     <input
                       type="checkbox"
-                      className={CHECKBOX}
                       checked={allChosen}
                       ref={(node) => {
                         if (node) node.indeterminate = chosen.length > 0 && !allChosen;
@@ -796,7 +794,6 @@ export function WebDavImportDialog({
                       >
                         <input
                           type="checkbox"
-                          className={CHECKBOX}
                           checked={checked}
                           disabled={state != null}
                           onChange={() => toggle(entry)}

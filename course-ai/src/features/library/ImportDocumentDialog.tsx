@@ -394,7 +394,6 @@ export function ImportDocumentDialog({
                     disabled={commit.isPending}
                     onChange={() => toggle(index)}
                     aria-label={section.title}
-                    className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                   />
                   <span
                     className={cn(
@@ -426,7 +425,6 @@ export function ImportDocumentDialog({
                   checked={readImages}
                   disabled={commit.isPending}
                   onChange={(event) => setReadImages(event.target.checked)}
-                  className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                 />
                 <span className="min-w-0 flex-1 text-sm text-[var(--text-strong)]">
                   {draft.kind === "pdf"

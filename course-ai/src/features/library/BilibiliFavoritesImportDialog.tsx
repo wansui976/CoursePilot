@@ -222,7 +222,6 @@ export function BilibiliFavoritesImportDialog({
         type="checkbox"
         checked={selected.has(item.bvid)}
         onChange={() => toggle(item.bvid)}
-        className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
       />
       <span title={item.title} className="text-[var(--text-normal)]">{item.title}</span>
       {item.uploader && (
