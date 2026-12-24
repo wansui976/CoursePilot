@@ -14,6 +14,7 @@ import {
   linesToBlocks,
   looksScanned,
   ocrTextToBlocks,
+  ocrTextToLines,
   runsToLines,
   stripRunningHeaders,
   SCANNED_CHARS_PER_PAGE,
@@ -351,7 +352,7 @@ export async function extractPdfLines(
           const canvas = await renderPage(page, OCR_RENDER_WIDTH);
           const text = await ocr(canvas.toDataURL("image/jpeg", 0.9));
           releaseCanvas(canvas);
-          texts[index] = text.split("\n");
+          texts[index] = ocrTextToLines(text);
         } finally {
           page.cleanup();
         }

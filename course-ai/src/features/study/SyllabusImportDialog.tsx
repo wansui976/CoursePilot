@@ -6,17 +6,23 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ipc, type SyllabusItem, type SyllabusView } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
+import { AssistantImageError, imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
 import { decodeTextFile } from "@/lib/manualImport";
+import { ocrTextToLines } from "@/lib/pdfText";
 import { groupBySection } from "@/lib/syllabus";
 import { humanizeError } from "@/lib/errors";
 
 /** 考纲再长也不过几十页，再多就是整本书了。 */
 const MAX_PDF_PAGES = 80;
+/** 一次最多认几张图：一份考纲拍下来也就几张。 */
+const MAX_IMAGES = 12;
+/** Windows 上 HEIC 没有类型，按后缀认：打不开也照图说，不拿去当文本读。 */
+const IMAGE_NAME = /\.(jpe?g|png|webp|gif|bmp|hei[cf])$/i;
 /** 和后端 MAX_SOURCE_CHARS 一致。 */
 const MAX_SOURCE_CHARS = 60_000;
 
 /**
- * 导入考纲：粘贴，或从 PDF / Word / 文本文件读；边打边在本机拆成一条一条，
+ * 导入考纲：粘贴，或从 PDF / Word / 文本文件、照片和截图读；边打边在本机拆成一条一条，
  * 能删、能改字，确认后存到这场考试上。
  */
 export function SyllabusImportDialog({
@@ -38,9 +44,20 @@ export function SyllabusImportDialog({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [edits, setEdits] = useState<ReadonlyMap<string, string>>(new Map());
   const [reading, setReading] = useState(false);
+  /** 正在认第几张图；读文件时是 null。 */
+  const [page, setPage] = useState<{ now: number; total: number } | null>(null);
+  /** 有字是从图里认出来的：提醒对一遍。 */
+  const [recognized, setRecognized] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const openRef = useRef(true);
+  useEffect(() => {
+    openRef.current = true;
+    return () => {
+      openRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(text), 250);
@@ -96,7 +113,41 @@ export function SyllabusImportDialog({
   });
   const busy = save.isPending || remove.isPending;
 
+  /** 照片、截图：一张张认，认出的接在已有的字后面——手机上多半一页一页拍。 */
+  async function readImages(images: File[]) {
+    setFileError(null);
+    setReading(true);
+    const wanted = images.slice(0, MAX_IMAGES);
+    let empty = 0;
+    try {
+      for (const [index, image] of wanted.entries()) {
+        // 关了对话框，剩下的就不认了（云端识字按张计费）。
+        if (!openRef.current) return;
+        setPage({ now: index + 1, total: wanted.length });
+        const read = ocrTextToLines(await ipc.tools.ocrImage(await prepareAssistantImage(image))).join("\n");
+        if (!read) {
+          empty += 1;
+          continue;
+        }
+        setText((before) => (before.trim() ? `${before.trimEnd()}\n${read}` : read));
+        setRecognized(true);
+      }
+      if (empty > 0) setFileError(t("syllabus.emptyImages", { count: empty }));
+      else if (images.length > MAX_IMAGES) setFileError(t("syllabus.tooManyImages", { max: MAX_IMAGES }));
+    } catch (error) {
+      setFileError(error instanceof AssistantImageError ? t("syllabus.badImage") : humanizeError(error));
+    } finally {
+      setReading(false);
+      setPage(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   async function readFile(files: FileList | null) {
+    const images = Array.from(files ?? []).filter(
+      (one) => one.type.startsWith("image/") || IMAGE_NAME.test(one.name),
+    );
+    if (images.length > 0) return readImages(images);
     const file = files?.[0];
     if (!file) return;
     setFileError(null);
@@ -119,6 +170,7 @@ export function SyllabusImportDialog({
       }
       if (!read.trim()) throw new Error(t("syllabus.emptyFile"));
       setText(read);
+      setRecognized(false);
     } catch (error) {
       const reason = (error as { reason?: string } | null)?.reason;
       setFileError(
@@ -158,6 +210,13 @@ export function SyllabusImportDialog({
         placeholder={t("syllabus.placeholder")}
         spellCheck={false}
         onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          // 从 Word、网页复制时文字和图都在，照常粘贴文字。
+          const images = imageFilesFromClipboard(event.clipboardData);
+          if (reading || images.length === 0 || event.clipboardData.getData("text/plain")) return;
+          event.preventDefault();
+          void readImages(images);
+        }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button
@@ -169,20 +228,28 @@ export function SyllabusImportDialog({
           onClick={() => fileRef.current?.click()}
         >
           <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
-          {reading ? t("syllabus.readingFile") : t("syllabus.fromFile")}
+          {page && page.total > 1
+            ? t("syllabus.readingImage", page)
+            : reading
+              ? t("syllabus.readingFile")
+              : t("syllabus.fromFile")}
         </Button>
         <input
           ref={fileRef}
           type="file"
           hidden
+          multiple
           data-testid="syllabus-file"
-          accept=".pdf,.docx,.txt,.md,application/pdf,text/plain"
+          accept=".pdf,.docx,.txt,.md,application/pdf,text/plain,image/*"
           onChange={(event) => void readFile(event.target.files)}
         />
         {fileError && (
           <span role="alert" className="ca-t-xs text-[var(--status-err)]">
             {fileError}
           </span>
+        )}
+        {recognized && !reading && !fileError && (
+          <span className="ca-t-xs text-[var(--text-muted)]">{t("syllabus.checkRecognized")}</span>
         )}
       </div>
 

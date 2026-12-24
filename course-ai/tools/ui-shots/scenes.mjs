@@ -3201,6 +3201,16 @@ export const scenes = [
       // 还没导入：考试倒数那行写「导入考纲」，边打边拆。
       await stage("none");
       await page.getByRole("button", { name: "导入考纲" }).click();
+      // 拍两张照片：认出的字接在一起，提醒对一遍。
+      await page.evaluate(() =>
+        localStorage.setItem("__shot-ocr", "一、优化方法\n\n1 . 理解梯度的概念，掌握梯度下降法的迭代公式 ."),
+      );
+      const photo = { name: "考纲.png", mimeType: "image/png", buffer: await page.screenshot() };
+      await page.getByTestId("syllabus-file").setInputFiles([photo, photo]);
+      await page.getByText("从图里认出来的").waitFor();
+      await page.getByText(/认出 \d+ 条/).waitFor();
+      await shot("photo");
+      await page.evaluate(() => localStorage.removeItem("__shot-ocr"));
       const pdf = await makeShotPdf(page, SYLLABUS_HTML);
       if (pdf.length > 0) {
         await page

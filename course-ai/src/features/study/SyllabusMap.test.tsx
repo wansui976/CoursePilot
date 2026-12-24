@@ -7,10 +7,11 @@ import type { SyllabusEntry, SyllabusView } from "@/lib/ipc";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { SyllabusMap } from "./SyllabusMap";
 
-const { syllabus, conceptMastery, listConcepts, openUrl, progress } = vi.hoisted(() => {
+const { syllabus, conceptMastery, listConcepts, ocrImage, openUrl, progress } = vi.hoisted(() => {
   const progress: { report: ((next: { done: number; total: number }) => void) | null } = { report: null };
   return {
     progress,
+    ocrImage: vi.fn(async (_image: string) => ""),
     syllabus: {
       get: vi.fn(),
       preview: vi.fn(),
@@ -34,7 +35,11 @@ const { syllabus, conceptMastery, listConcepts, openUrl, progress } = vi.hoisted
     openUrl: vi.fn(async () => undefined),
   };
 });
-vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage: vi.fn() } } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage } } }));
+vi.mock("@/lib/assistantImages", async (original) => ({
+  ...(await original<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: async () => "data:image/jpeg;base64,PHOTO",
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const row = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
@@ -314,6 +319,34 @@ describe("考纲对照", () => {
       target: { files: [new File(["x"], "考纲.doc")] },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("另存为 .docx");
+  });
+
+  it("照片一张张认，接在后面；没认出字的说一声，提醒对一遍", async () => {
+    syllabus.preview.mockResolvedValue({ items: [], skipped: 0, truncated: false });
+    ocrImage.mockResolvedValueOnce("一、极限\n\n1. 理解极限的概念\n").mockResolvedValueOnce("  ").mockResolvedValueOnce("二、导数");
+    renderMap(null, { importFirst: true });
+    const source = await screen.findByLabelText("考纲原文");
+    const photo = (name: string) => new File(["x"], name, { type: "image/jpeg" });
+    fireEvent.change(screen.getByTestId("syllabus-file"), {
+      target: { files: [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")] },
+    });
+    await waitFor(() => expect(source).toHaveValue("一、极限\n1. 理解极限的概念\n二、导数"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("有 1 张图没认出文字");
+
+    // 截图直接贴进来；带着文字的（从 Word 复制）照常粘贴文字。
+    ocrImage.mockResolvedValueOnce("三、积分");
+    const paste = (text: string) =>
+      fireEvent.paste(source, {
+        clipboardData: {
+          items: [{ kind: "file", type: "image/png", getAsFile: () => photo("shot.png") }],
+          getData: () => text,
+        },
+      });
+    paste("三、积分");
+    expect(ocrImage).toHaveBeenCalledTimes(3);
+    paste("");
+    await waitFor(() => expect(source).toHaveValue("一、极限\n1. 理解极限的概念\n二、导数\n三、积分"));
+    expect(await screen.findByText("从图里认出来的，可能有错字，存之前对一遍")).toBeInTheDocument();
   });
 
   it("这门课没设考试时说先去设一场", async () => {
