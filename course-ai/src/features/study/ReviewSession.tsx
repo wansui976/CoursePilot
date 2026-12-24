@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { qk } from "@/lib/queryKeys";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { ipc, type DueCard, type MistakeCard } from "@/lib/ipc";
 import { formatStudyInterval } from "@/lib/time";
 import { ReviewOrigin } from "./ReviewOrigin";
 import { cn } from "@/lib/utils";
+import { useClauseBreak } from "@/lib/clauseBreak";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { haptic, playSound } from "@/lib/feedback";
 import { sanitizeQuestion } from "@/lib/quizGrade";
@@ -91,6 +92,17 @@ function mistakeToDueCard(card: MistakeCard): DueCard {
     correct_options: card.correct_options,
     preview_ms: [],
   };
+}
+
+/** 居中的题面和短答案：折两行时在标点后面断。 */
+function CenteredText({ text, className, children }: { text: string; className: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useClauseBreak(ref, text);
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
 }
 
 /** 全屏、纯键盘的复习会话：空格翻面，1–4 打分，答错可回看出处。
@@ -511,9 +523,9 @@ export function ReviewSession({
                 </>
               )}
               <ReviewOrigin card={card} />
-              <div className="ca-reading ca-review-question">
+              <CenteredText text={card.front} className="ca-reading ca-review-question">
                 {renderInlineMarkdown(card.front)}
-              </div>
+              </CenteredText>
 
               {variantRating != null && (
                 <MistakeVariantBlock
@@ -631,7 +643,10 @@ export function ReviewSession({
                         {t(GRADES[verdict - 1].labelKey)}
                       </span>
                     )}
-                    <div className="ca-reading whitespace-pre-wrap text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]">
+                    <CenteredText
+                      text={card.back}
+                      className="ca-reading whitespace-pre-wrap text-balance text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]"
+                    >
                       <span className="relative inline-block max-w-full">
                       {renderInlineMarkdown(card.back)}
                       {/* 评了「重来」：红笔把答案圈起来，像老师批改时圈出要记的地方。 */}
@@ -644,7 +659,7 @@ export function ReviewSession({
                         </svg>
                       )}
                       </span>
-                    </div>
+                    </CenteredText>
                     {card.source_ms != null && card.video_id && (
                       <SourceClip key={card.id} videoId={card.video_id} sourceMs={card.source_ms} />
                     )}

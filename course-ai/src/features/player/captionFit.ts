@@ -1,3 +1,5 @@
+import { breaksAtPunctuation as clauseBreak, emWidth } from "@/lib/clauseBreak";
+
 /** 字幕字号拟合：先按框高给出上限，再按框宽估算折行，放不下就逐步缩小。 */
 
 export const CAPTION_SAFE_LINES = 2;
@@ -10,16 +12,6 @@ const PADDING_X = 24;
 /** 逐行字幕底左右各 0.32em 的内边距（见 .ca-caption-line）。 */
 const LINE_PADDING_EM = 0.64;
 const MAX_FONT = 120;
-
-// 全角范围：谚文字母、中日韩部首至彝文、谚文音节、兼容汉字、竖排标点、全角形式。
-const WIDE_CHAR = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
-
-/** 一段文字以 1em 为单位的估算宽度：中日韩全角字约 1em，其余（拉丁、数字、空格）约 0.55em。 */
-function emWidth(text: string): number {
-  let width = 0;
-  for (const ch of text) width += WIDE_CHAR.test(ch) ? 1 : 0.55;
-  return width;
-}
 
 function estimatedLines(text: string, fontSize: number, widthPx: number): number {
   const width = widthPx - LINE_PADDING_EM * fontSize;
@@ -65,27 +57,9 @@ export function fitCaptionFontSize({
   return Math.max(min, fontSize);
 }
 
-/** 句中可以断开的标点（西文的要后面跟空格，免得拆开「3.14」「10:20」）。 */
-const CLAUSE_END = /[，。；：、！？]|[,.;:!?](?=\s)/g;
-/** 标点断出来的短行至少占全句这么多，不然「好，」单独一行还不如照字数折。 */
-const MIN_CLAUSE_SHARE = 0.3;
-
-/**
- * 这句字幕要折成两行时，能不能就在标点后面断（「接下来看随机梯度下降：／每次只用一个小批量…」）。
- * 能就给这一行加 `break-keep`，浏览器只在标点处折；不能就照字数折，免得多折出一行。
- */
+/** 这句字幕折成两行时能不能在标点后面断（见 lib/clauseBreak）；字幕框和逐行字幕底的内边距先扣掉。 */
 export function breaksAtPunctuation(text: string, fontSize: number, boxWidthPx: number): boolean {
-  const widthPx = boxWidthPx - PADDING_X;
-  if (widthPx <= 0 || estimatedLines(text, fontSize, widthPx) !== 2) return false;
-  const total = emWidth(text);
-  for (const match of text.matchAll(CLAUSE_END)) {
-    const at = match.index + 1;
-    const head = text.slice(0, at);
-    const tail = text.slice(at).trim();
-    if (Math.min(emWidth(head), emWidth(tail)) < total * MIN_CLAUSE_SHARE) continue;
-    if (estimatedLines(head, fontSize, widthPx) === 1 && estimatedLines(tail, fontSize, widthPx) === 1) return true;
-  }
-  return false;
+  return clauseBreak(text, fontSize, boxWidthPx - PADDING_X - LINE_PADDING_EM * fontSize);
 }
 
 /**
