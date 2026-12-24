@@ -163,6 +163,12 @@
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  /* 只排一行：挤的时候（英文界面又有排序按钮）先让搜索框再收一点，别把「导入」挤下去。 */
+  .ca-course-topbar .tb-actions > .ca-course-search {
+    flex-basis: 110px;
+    min-width: 110px;
+  }
+
   /* 触屏上搜索框 44px 高，「导入」跟着一样高。 */
   .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
     align-self: stretch;

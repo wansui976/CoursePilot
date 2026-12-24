@@ -487,11 +487,15 @@ export function CourseLibraryView({
   const canSortByLecture = lectureSorted !== null && !sameOrder(lectureSorted, levelVideoIds);
   const canUndoSort = sortUndo !== null && sameOrder(sortUndo.after, levelVideoIds);
   // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、
-  // 界面不是中文（字长一倍）、或屏幕很窄时只留图标。
+  // 界面不是中文（字长一倍）、或屏幕很窄时只留图标。横屏手机工具条只排一行，窄的那种（SE）同样处理。
+  const sortShown = canSortByLecture || canUndoSort;
+  const longLabels = !i18n.language.startsWith("zh");
   const toolLabelClass =
-    isAndroid() || canSortByLecture || canUndoSort || !i18n.language.startsWith("zh")
-      ? "max-sm:sr-only"
-      : "max-[369px]:sr-only";
+    sortShown && longLabels
+      ? "max-sm:sr-only [@media(max-height:500px)]:sr-only"
+      : isAndroid() || sortShown || longLabels
+        ? "max-sm:sr-only [@media(max-height:500px)_and_(max-width:760px)]:sr-only"
+        : "max-[369px]:sr-only";
   function sortByLecture() {
     if (!lectureSorted) return;
     setSortUndo({ before: levelVideoIds, after: lectureSorted });
