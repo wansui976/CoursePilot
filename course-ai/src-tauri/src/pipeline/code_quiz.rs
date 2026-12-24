@@ -179,6 +179,33 @@ pub trait Judge: Sync {
 
 /// 没过的原因；写给模型看，让它照着改。
 async fn problem(judge: &impl Judge, question: &QuizQuestion) -> AppResult<Option<String>> {
+    let ran = failed_run(judge, question).await?;
+    let words = wavers(&question.stem)
+        .then(|| "题面里留着自己跟自己改口的话，重写题面：只写最后定下来的要求和例子".to_string());
+    Ok(match (ran, words) {
+        (Some(ran), Some(words)) => Some(format!("{ran}；{words}")),
+        (ran, words) => ran.or(words),
+    })
+}
+
+/// 小模型边写边算例子，算错了会在题面里接着改口：「……结果为空？不对，修正例子：……」。
+fn wavers(stem: &str) -> bool {
+    [
+        "修正例子",
+        "更正例子",
+        "重新举例",
+        "例子有误",
+        "例子不对",
+        "？不对",
+        "?不对",
+        "等等，",
+    ]
+    .iter()
+    .any(|words| stem.contains(words))
+}
+
+/// 在本机跑一遍，看参考写法过不过、起点是不是本来就对。
+async fn failed_run(judge: &impl Judge, question: &QuizQuestion) -> AppResult<Option<String>> {
     let (Some(task), QuizAnswer::One(solution)) = (&question.code, &question.answer) else {
         return Ok(Some("缺 solution".into()));
     };
@@ -288,10 +315,12 @@ fn rules(langs: &[CodeLang]) -> String {
     let mut text = String::from(
         "照上面这些代码出 2～4 道编程题，先易后难：第一道在老师的代码上改一处（改条件、改顺序、\
          补一个功能），后面的换一个课上没出现过的小问题，但用的还是课上这几段的写法。\
+         几道各考一样，不要换个条件又来一道；每道单独看得懂，不提「上一题」。\
          代码少、撑不起的就少出，不要硬凑。每道是一个对象：\n\
          - piece：照第几段出的，写编号。\n\
          - lang：和那一段一样。\n\
-         - stem：中文题面。写清要做什么，举一个例子；代码、名字用反引号括起来。不要透露写法。\n\
+         - stem：中文题面。写清要做什么，举一个例子（先算好再写，不留推敲的过程）；\
+         代码、名字用反引号括起来。不要透露写法。\n\
          - starter：给学生的起点：函数头加一行注释，或者要改的那段老师的代码。不能本来就是对的。\n\
          - solution：参考写法，完整、能直接跑，包括 starter 里已经有的部分；写法和老师的一个路子。\n\
          - explanation：一两句，关键在哪一步、最容易错在哪。\n",
@@ -426,7 +455,7 @@ fn from_model(item: &Value, pieces: &[Piece]) -> Option<QuizQuestion> {
 fn repair_request(first: &ChatRequest, failed: &[(usize, &QuizQuestion, String)]) -> ChatRequest {
     let mut text = String::from(
         "下面几道在本机一跑就露馅了，照原因改好再给一遍：是 solution 错就改 solution，\
-         是 expect 算错就改 expect。只输出改好的这几道，还是同样的 JSON 数组，顺序不变。\n",
+         是 expect 算错就改 expect，说题面的就重写 stem。只输出改好的这几道，还是同样的 JSON 数组，顺序不变。\n",
     );
     for (_, question, reason) in failed {
         let task = question.code.as_ref();
@@ -617,6 +646,27 @@ mod tests {
         // 参考写法先跑，过了再看起点是不是本来就对。
         let ran = fake.0.lock().unwrap();
         assert!(ran[0].contains("sorted") && ran[1].contains("..."));
+    }
+
+    #[tokio::test]
+    async fn a_stem_that_argues_with_itself_is_sent_back() {
+        let fake = Fake(Mutex::default());
+        let mut muddled = draft("muddled");
+        // 真的小模型写过这样的题面。
+        muddled["stem"] = json!("输入 `'a b a c'`，应返回 `{ a: 2 }`（因为 2 是偶数，所以 a 被排除，结果为空？不对，例子中 2 是偶数。修正例子：……");
+        let provider = canned(json!([muddled, draft("clear")]));
+        let pieces = [piece(CodeLang::Python, "def bubble(xs): ...")];
+        let questions = generate(&provider, "m", &pieces, "", &fake).await.unwrap();
+        assert_eq!(questions.len(), 1);
+        assert!(questions[0].stem.contains("clear"));
+        assert!(!wavers(
+            "这段代码的结果不对，请改正：`total` 应该从 0 开始。"
+        ));
+        let mut both = questions[0].clone();
+        both.answer = QuizAnswer::One("def x(xs):\n    return boom(xs)".into());
+        both.stem = "等等，换一个例子".into();
+        let reason = problem(&fake, &both).await.unwrap().unwrap();
+        assert!(reason.contains("boom") && reason.contains("重写题面"));
     }
 
     #[tokio::test]

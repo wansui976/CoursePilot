@@ -75,42 +75,97 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
   }
   const sameRow = (got, want) => got.length === want.length && got.every((value, i) => sameCell(value, want[i]));
 
-  /** 列名不管；参考写法排了序才讲究先后。 */
-  function sameTable(got, want, ordered) {
+  /** 列名不管；一段段比，段里不论先后（`ends`：每段到第几行为止）。 */
+  function sameTable(got, want) {
     if (!got || got.columns.length !== want.columns.length) return false;
     if (got.values.length !== want.values.length || got.more !== want.more) return false;
-    if (ordered) return got.values.every((row, i) => sameRow(row, want.values[i]));
-    const left = [...want.values];
-    return got.values.every((row) => {
-      const at = left.findIndex((other) => sameRow(row, other));
-      if (at >= 0) left.splice(at, 1);
-      return at >= 0;
+    let from = 0;
+    return want.ends.every((end) => {
+      const left = want.values.slice(from, end);
+      const same = got.values.slice(from, end).every((row) => {
+        const at = left.findIndex((other) => sameRow(row, other));
+        if (at >= 0) left.splice(at, 1);
+        return at >= 0;
+      });
+      from = end;
+      return same;
     });
   }
 
-  /** 最外层有没有 ORDER BY：括号里（子查询、窗口）的不算。 */
-  function ordered({ tokens }) {
+  /** 最外层的 ORDER BY 写到第几个词为止，和后面有没有 LIMIT；括号里（子查询、窗口）的不算。没排序就没有。 */
+  function ordering({ tokens }) {
     let depth = 0;
-    return sql.solid(tokens).some((token) => {
+    let end = null;
+    for (const [i, token] of tokens.entries()) {
+      if (token.space) continue;
       if (token.text === "(") depth += 1;
       else if (token.text === ")") depth -= 1;
-      return depth === 0 && token.word === "ORDER";
-    });
+      if (end !== null && depth === 0 && token.word === "LIMIT") return { end, limit: true };
+      if (end !== null || (depth === 0 && token.word === "ORDER")) end = i;
+    }
+    return end === null ? null : { end, limit: false };
   }
 
-  /** 题目给的表和数据、参考写法：一句句跑，返回最后一句查询的结果。 */
-  function follow(db, code) {
-    let last = null;
-    for (const statement of sql.split(code)) {
-      const adapted = sql.adapt(statement);
-      if (adapted === null) continue;
-      const made = db.prepare(adapted);
+  /**
+   * 参考写法排了序还有并列的，那几行谁先谁后题目没说，怎么排都算对。
+   * 在 ORDER BY 后面补上各列，正着、倒着各查一遍：到某一行为止两遍出来的是同一批，那里才真分得出先后。
+   */
+  function groups(db, statement, table) {
+    const order = ordering(statement);
+    const each = table.values.map((_, i) => i + 1);
+    if (!order) return [table.values.length];
+    if (table.more) return each;
+    const query = (way) => {
+      const more = table.columns.map((_, i) => `, ${i + 1}${way}`).join("");
+      const code = statement.tokens.map((token, i) => (i === order.end ? token.text + more : token.text)).join("");
+      const made = db.prepare(sql.adapt(sql.split(code)[0]));
       try {
-        const table = step(made);
-        if (table) last = { ...table, ordered: ordered(statement) };
+        return step(made).values.map((row) => JSON.stringify(row.map((value) => [typeof value, cell(value)])));
       } finally {
         made.free();
       }
+    };
+    let up;
+    let down;
+    try {
+      [up, down] = [query(""), query(" DESC")];
+    } catch {
+      // 补不上就照参考写法的先后。
+      return each;
+    }
+    const ends = [];
+    const apart = new Map();
+    const count = (row, by) => {
+      const now = (apart.get(row) ?? 0) + by;
+      if (now === 0) apart.delete(row);
+      else apart.set(row, now);
+    };
+    up.forEach((row, i) => {
+      count(row, 1);
+      count(down[i], -1);
+      if (apart.size === 0) ends.push(i + 1);
+    });
+    if (apart.size === 0) return ends;
+    if (order.limit) throw new Error("LIMIT 正好切在并列的几行上，取哪几行说不准：ORDER BY 再加一列分出先后");
+    return each;
+  }
+
+  /** 题目给的表和数据、参考写法：一句句跑，返回最后一句查询的结果；参考写法（`judging`）再看哪些行有先后。 */
+  function follow(db, code, judging = false) {
+    let last = null;
+    for (const statement of sql.split(code)) {
+      // 改成 SQLite 的写法会动这一句，先留一份原样的。
+      const original = { tokens: statement.tokens.map((token) => ({ ...token })) };
+      const adapted = sql.adapt(statement);
+      if (adapted === null) continue;
+      const made = db.prepare(adapted);
+      let table;
+      try {
+        table = step(made);
+      } finally {
+        made.free();
+      }
+      if (table) last = { ...table, ends: judging ? groups(db, original, table) : [] };
     }
     return last;
   }
@@ -196,7 +251,7 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
     let want;
     try {
       db = open();
-      if (check) want = follow(open(), check.solution);
+      if (check) want = follow(open(), check.solution, true);
     } catch (error) {
       io.end({ error: `题目自己带的 SQL 跑不通：${error?.message ?? error}` });
       return;
@@ -228,7 +283,7 @@ importScripts("/io.js", "/sql-mysql.js", "/sqlite/sql-wasm.js");
       }
     }
     if (check && !detail.error) {
-      const ok = want != null && sameTable(got, want, want.ordered);
+      const ok = want != null && sameTable(got, want);
       io.check({ ok, want: ok || !want ? null : { columns: want.columns, rows: want.rows, more: want.more } });
     }
     io.end({ ...detail, prepared });
