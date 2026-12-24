@@ -1010,77 +1010,78 @@ export function NotesPanel({ videoId }: { videoId: string }) {
             ) : (
               <span className="flex-1" />
             )}
-            <span
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className={`ca-notes-status flex-none text-xs ${
-                writeState.status === "error"
-                  ? "text-[var(--status-err)]"
-                  : "text-[var(--text-faint)]"
-              }`}
-            >
-              {t(SAVE_STATUS_I18N[writeState.status])}
-            </span>
-            <NoteWordCount editor={editor} />
-            {/* 记一笔、历史、铅笔批注、时间戳、导出、重新生成：放在格式条最右边，
-                不再悬浮在右下角压住正文和侧边索引标签。 */}
-            <span aria-hidden="true" className="ca-notes-bar-rule h-4 w-px flex-none bg-[var(--border-subtle)]" />
-            <PanelActions
-              inline
-              leading={
-                <>
-                  <button
-                    type="button"
-                    aria-label={t("notes.takeNote")}
-                    title={t("notes.takeNoteTitle", { key: keyLabel(takeNoteKey, t) })}
-                    onClick={() => useNoteCapture.getState().capture(videoId, usePlayer.getState().currentMs)}
-                    className={inlineActionButtonClass}
-                  >
-                    <NotebookPen className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("notes.history")}
-                    title={t("notes.history")}
-                    onClick={() => setHistoryOpen(true)}
-                    className={inlineActionButtonClass}
-                  >
-                    <ArchiveRestore className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
-                    title={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
-                    disabled={annotating || !editor}
-                    onClick={() => annotate.mutate()}
-                    className={inlineActionButtonClass}
-                  >
-                    {annotating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
-                  </button>
-                  {readVoices.length > 0 && (
+            <div className="ca-notes-bar-end flex items-center gap-2">
+              <span
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={`ca-notes-status flex-none text-xs ${
+                  writeState.status === "error"
+                    ? "text-[var(--status-err)]"
+                    : "text-[var(--text-faint)]"
+                }`}
+              >
+                {t(SAVE_STATUS_I18N[writeState.status])}
+              </span>
+              <NoteWordCount editor={editor} />
+              {/* 记一笔、历史、铅笔批注、时间戳、导出、重新生成：放在格式条最右边，
+                  不再悬浮在右下角压住正文和侧边索引标签。 */}
+              <PanelActions
+                inline
+                leading={
+                  <>
                     <button
                       type="button"
-                      aria-pressed={reading.speaking}
-                      aria-label={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.start")}
-                      title={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.hint")}
-                      disabled={!editor}
-                      onClick={() => (reading.speaking ? reading.stop() : reading.start())}
-                      className={`${inlineActionButtonClass} aria-pressed:bg-[var(--accent-weak)] aria-pressed:text-[var(--accent-text)]`}
+                      aria-label={t("notes.takeNote")}
+                      title={t("notes.takeNoteTitle", { key: keyLabel(takeNoteKey, t) })}
+                      onClick={() => useNoteCapture.getState().capture(videoId, usePlayer.getState().currentMs)}
+                      className={inlineActionButtonClass}
                     >
-                      {reading.speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
+                      <NotebookPen className="h-4 w-4" />
                     </button>
-                  )}
-                  <TimestampToggle />
-                </>
-              }
-              onRegenerate={() => setRegenerateOpen(true)}
-              regenerating={generating}
-              hasContent={Boolean(localDraft ?? notesContent) || hasLocalEdits}
-              exportItems={
-                (notesQuery.isPending || notesQuery.isError) && !localDraft ? [] : exportItems
-              }
-            />
+                    <button
+                      type="button"
+                      aria-label={t("notes.history")}
+                      title={t("notes.history")}
+                      onClick={() => setHistoryOpen(true)}
+                      className={inlineActionButtonClass}
+                    >
+                      <ArchiveRestore className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
+                      title={annotationCount > 0 ? t("notes.pencil.again") : t("notes.pencil.ask")}
+                      disabled={annotating || !editor}
+                      onClick={() => annotate.mutate()}
+                      className={inlineActionButtonClass}
+                    >
+                      {annotating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PencilLine className="h-4 w-4" />}
+                    </button>
+                    {readVoices.length > 0 && (
+                      <button
+                        type="button"
+                        aria-pressed={reading.speaking}
+                        aria-label={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.start")}
+                        title={reading.speaking ? t("notes.readAloud.stop") : t("notes.readAloud.hint")}
+                        disabled={!editor}
+                        onClick={() => (reading.speaking ? reading.stop() : reading.start())}
+                        className={`${inlineActionButtonClass} aria-pressed:bg-[var(--accent-weak)] aria-pressed:text-[var(--accent-text)]`}
+                      >
+                        {reading.speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
+                      </button>
+                    )}
+                    <TimestampToggle />
+                  </>
+                }
+                onRegenerate={() => setRegenerateOpen(true)}
+                regenerating={generating}
+                hasContent={Boolean(localDraft ?? notesContent) || hasLocalEdits}
+                exportItems={
+                  (notesQuery.isPending || notesQuery.isError) && !localDraft ? [] : exportItems
+                }
+              />
+            </div>
           </div>
           {findOpen && editor && (
             <FindBar

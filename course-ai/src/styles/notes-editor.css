@@ -299,85 +299,52 @@
   margin: 0;
 }
 
-/* 笔记面板窄（手机竖屏、桌面上被拉窄的学习面板）时，格式条和右边那排操作挤不进一行：
-   操作有六七个，格式条被压成 0 宽，按钮叠在一起点不到，导出菜单也被裁掉。
-   窄时拆成两行：上行是格式条（放不下照旧横滑），下行左边保存状态、右边操作。 */
+/* 左边格式条、右边一组（保存状态、字数、操作）：一行放得下就排一行，放不下整组换到下一行，
+   保存状态在左、操作在右。按内容自己换行，不按宽度猜：字数多几位、换成英文、触屏的钮宽一倍，
+   需要的宽度都不一样，猜不准时格式条被压短，最后一个图标只露半个。
+   格式条一行都放不下时（手机竖屏）照旧横滑。 */
 .ca-notes-root {
   container: notes / inline-size;
 }
 
 .ca-notes-bar {
-  flex-wrap: var(--bar-wrap, nowrap);
+  flex-wrap: wrap;
   row-gap: 0;
 }
 
+/* 同在一行时多出来的宽度几乎都给格式条（右边那组贴右）；各占一行时各自撑满。 */
 .ca-notes-bar > :is(.ca-notes-format, .ca-notes-source-bar) {
-  flex: var(--bar-format, 1 1 0%);
+  flex: 999 0 auto;
+  max-width: 100%;
 }
 
-.ca-notes-bar > .ca-notes-source-bar {
-  padding-left: var(--bar-indent, 0);
+.ca-notes-bar-end {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 
-.ca-notes-bar > .ca-notes-bar-rule {
-  display: var(--bar-rule, block);
-}
-
-@container notes (max-width: 520px) {
-  .ca-notes-bar {
-    --bar-wrap: wrap;
-    --bar-format: 1 0 100%;
-    --bar-rule: none;
-    --bar-push: auto;
-    --bar-indent: 6px;
-  }
-}
-
-/* 触屏的钮宽一倍多：平板竖屏、折叠屏上挤成一行时，格式条只露得出两三个钮，也拆成两行。 */
-@media (pointer: coarse) {
-  @container notes (max-width: 900px) {
-    .ca-notes-bar {
-      --bar-wrap: wrap;
-      --bar-format: 1 0 100%;
-      --bar-rule: none;
-      --bar-push: auto;
-      --bar-indent: 6px;
-    }
-  }
-}
-
-/* 拆成两行时，保存状态（和紧跟着的字数）后面的空白把操作推到右边：
-   空白只能放在两者中最后那个后面，否则字数被推到最右，把操作挤到第三行。 */
-.ca-notes-bar > .ca-notes-status {
-  margin-right: var(--bar-push, 0);
-  padding-left: var(--bar-indent, 0);
-}
-
-.ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
-  margin-right: 0;
-}
-
-.ca-notes-bar > .ca-notes-wordcount {
-  margin-right: var(--bar-push, 0);
+.ca-notes-bar > .ca-notes-source-bar,
+.ca-notes-bar-end > .ca-notes-status {
+  padding-left: 6px;
 }
 
 /* 触屏上每个钮 44px 宽，七个加上空隙比手机的笔记面板还宽，保存状态会被挤成单独一行。
    窄时不留空隙、平分剩下的宽度（不窄于 34px，高度照旧 44），保存状态和操作排在同一行。 */
 @media (pointer: coarse) {
   @container notes (max-width: 520px) {
-    .ca-notes-bar > .ca-panel-actions-inline {
+    .ca-notes-bar-end > .ca-panel-actions-inline {
       flex: 1 1 0;
       justify-content: flex-end;
       gap: 0;
       min-width: min-content;
     }
 
-    .ca-notes-bar > .ca-panel-actions-inline > * {
+    .ca-notes-bar-end > .ca-panel-actions-inline > * {
       flex: 0 1 44px;
       min-width: 34px;
     }
 
-    .ca-notes-bar > .ca-panel-actions-inline > * > .ca-touch-44 {
+    .ca-notes-bar-end > .ca-panel-actions-inline > * > .ca-touch-44 {
       width: 100%;
       min-width: 0;
     }
@@ -386,7 +353,7 @@
 
 /* 再窄（折叠屏外屏这类）连字数也放不下：藏起来，保证操作还在一行。 */
 @container notes (max-width: 400px) {
-  .ca-notes-bar > .ca-notes-wordcount {
+  .ca-notes-bar-end > .ca-notes-wordcount {
     display: none;
   }
 }
