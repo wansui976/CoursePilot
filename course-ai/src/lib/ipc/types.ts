@@ -46,6 +46,7 @@ import type { MockExamResult } from "./bindings/MockExamResult";
 import type { MockExamSummary } from "./bindings/MockExamSummary";
 import type { SyllabusBrief } from "./bindings/SyllabusBrief";
 import type { SyllabusConcept } from "./bindings/SyllabusConcept";
+import type { SyllabusCourse } from "./bindings/SyllabusCourse";
 import type { SyllabusEntry } from "./bindings/SyllabusEntry";
 import type { SyllabusHit } from "./bindings/SyllabusHit";
 import type { SyllabusItem } from "./bindings/SyllabusItem";
@@ -163,6 +164,7 @@ export type {
   MockExamSummary,
   SyllabusBrief,
   SyllabusConcept,
+  SyllabusCourse,
   SyllabusEntry,
   SyllabusHit,
   SyllabusItem,

@@ -3004,6 +3004,25 @@ export const scenes = [
       await shot("edited");
       await map.getByRole("button", { name: /^课里没讲/ }).click();
       await shot("gap");
+      // 一场考试考两门课：考试倒数写两门课名，表单里一门一行，对照页写明是哪门课的。
+      await page.evaluate(() => localStorage.setItem("__shot-two-courses", "1"));
+      await stage("mapped");
+      await page.getByRole("button", { name: "编辑「AI 专业课考试」" }).scrollIntoViewIfNeeded();
+      await shot("two-entry");
+      await page.getByRole("button", { name: "编辑「AI 专业课考试」" }).click();
+      await page.getByRole("dialog").getByRole("combobox", { name: "第 2 门课" }).waitFor();
+      await shot("two-form");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "考纲", exact: true }).click();
+      await map.getByRole("button", { name: /理解梯度的概念/ }).click();
+      await shot("two");
+      await map.getByRole("button", { name: /了解奇异值分解/ }).click();
+      await shot("two-mentioned");
+      await map.getByRole("button", { name: "改对应的知识点" }).click();
+      await map.getByRole("combobox", { name: "找知识点" }).click();
+      await map.getByRole("option", { name: /行列式/ }).waitFor();
+      await shot("two-edit");
+      await page.evaluate(() => localStorage.removeItem("__shot-two-courses"));
       // 还没导入：考试倒数那行写「导入考纲」，边打边拆。
       await stage("none");
       await page.getByRole("button", { name: "导入考纲" }).click();

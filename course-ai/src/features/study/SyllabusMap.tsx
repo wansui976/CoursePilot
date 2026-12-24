@@ -4,7 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ipc, type ConceptMastery, type SyllabusEntry, type SyllabusView } from "@/lib/ipc";
+import {
+  ipc,
+  type ConceptMastery,
+  type SyllabusConcept,
+  type SyllabusEntry,
+  type SyllabusView,
+} from "@/lib/ipc";
 import { useOptionalShell } from "@/app/shell";
 import { isAppError } from "@/lib/ipc/error";
 import { queries } from "@/lib/queries";
@@ -12,6 +18,7 @@ import { qk } from "@/lib/queryKeys";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import {
+  bestRecord,
   bilibiliSearchUrl,
   countSyllabus,
   groupBySection,
@@ -29,6 +36,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 import { SyllabusMatchEditor } from "./SyllabusMatchEditor";
+import { useCoursesMastery } from "./useCoursesMastery";
 
 type Remembered = { filter: SyllabusFilter; expanded: string | null; scrollTop: number };
 /** 点知识点、点时间戳会离开这一页；回来时还停在刚才那一条。只在这次打开应用里记着。 */
@@ -48,18 +56,19 @@ export function SyllabusMap({
   onOpenConcept,
   onOpenKnowledge,
 }: {
-  /** 这门课的考试；一场以上时页头下面选哪一场。 */
+  /** 考到这门课的考试；一场以上时页头下面选哪一场。 */
   exams: { id: string; name: string }[];
   /** 先开哪一场；不给就第一场。 */
   initialExamId?: string;
+  /** 考纲读出来之前页头先写的课程名；读出来以后照它考的几门课写。 */
   courseName: string;
   /** 打开就弹导入框（考试倒数里点的是「导入考纲」）。 */
   importFirst?: boolean;
   onClose: () => void;
-  onJump: (videoId: string, startMs: number) => void;
-  onOpenConcept: (conceptId: string, name: string) => void;
-  /** 去课程知识页分析课程；已经在那一页时不给。 */
-  onOpenKnowledge?: () => void;
+  onJump: (courseId: string, videoId: string, startMs: number) => void;
+  onOpenConcept: (concept: SyllabusConcept) => void;
+  /** 去一门课的课程知识页分析课程。 */
+  onOpenKnowledge: (courseId: string) => void;
 }) {
   const { t } = useTranslation();
   const [examId, setExamId] = useState(initialExamId ?? exams[0]?.id ?? "");
@@ -72,6 +81,7 @@ export function SyllabusMap({
     // 正在对照（可能是上次打开时点的）：隔两秒看一眼好了没有。
     refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
   });
+  const courseNames = view.data?.courses.map((course) => course.name).join(t("common.listSep")) ?? courseName;
   const title = exam ? t("syllabus.titleFor", { name: exam.name }) : t("syllabus.entry");
 
   return (
@@ -106,8 +116,8 @@ export function SyllabusMap({
               <Dialog.Title className="ca-full-title block" title={title}>
                 {title}
               </Dialog.Title>
-              {courseName && (
-                <span title={courseName} className="block truncate text-xs text-[var(--text-muted)]">{courseName}</span>
+              {courseNames && (
+                <span title={courseNames} className="block truncate text-xs text-[var(--text-muted)]">{courseNames}</span>
               )}
             </span>
             <span className="flex flex-none items-center gap-1">
@@ -185,7 +195,7 @@ export function SyllabusMap({
             <SyllabusBody
               key={examId}
               view={view.data}
-              courseName={courseName}
+              examName={exam.name}
               onLeave={onClose}
               onJump={onJump}
               onOpenConcept={onOpenConcept}
@@ -225,18 +235,18 @@ export function SyllabusMap({
 
 function SyllabusBody({
   view,
-  courseName,
+  examName,
   onLeave,
   onJump,
   onOpenConcept,
   onOpenKnowledge,
 }: {
   view: SyllabusView;
-  courseName: string;
+  examName: string;
   onLeave: () => void;
-  onJump: (videoId: string, startMs: number) => void;
-  onOpenConcept: (conceptId: string, name: string) => void;
-  onOpenKnowledge?: () => void;
+  onJump: (courseId: string, videoId: string, startMs: number) => void;
+  onOpenConcept: (concept: SyllabusConcept) => void;
+  onOpenKnowledge: (courseId: string) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -258,11 +268,13 @@ function SyllabusBody({
     if (scrollRef.current && position.current > 0) scrollRef.current.scrollTop = position.current;
   }, []);
 
-  const mastery = useQuery(queries.conceptMastery(view.course_id));
-  const masteryById = useMemo(
-    () => new Map((mastery.data ?? []).map((one) => [one.concept_id, one])),
-    [mastery.data],
-  );
+  const mastery = useCoursesMastery(view.courses.map((course) => course.id));
+  const masteryById = mastery.byId;
+  const many = view.courses.length > 1;
+  // 课里没讲的，拿去问助手、上 B 站搜时说清是哪门课的；考几门课的说不准是哪门，就说哪场考试。
+  const about = many ? examName : (view.courses[0]?.name ?? "");
+  const unanalyzed = view.courses.filter((course) => course.concepts === 0);
+  const analyzed = view.courses.length > unanalyzed.length;
   const rows = useMemo(
     () => view.items.map((entry) => ({ ...entry, status: syllabusStatus(entry, masteryById) })),
     [view.items, masteryById],
@@ -344,13 +356,17 @@ function SyllabusBody({
               />
             </div>
           </div>
-        ) : view.concept_count === 0 ? (
+        ) : !analyzed ? (
           <Notice text={t("syllabus.noConcepts")}>
-            {onOpenKnowledge && (
-              <Button type="button" variant="primary" size="sm" className="ca-touch-44" onClick={onOpenKnowledge}>
-                {t("syllabus.goAnalyze")}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="ca-touch-44"
+              onClick={() => unanalyzed[0] && onOpenKnowledge(unanalyzed[0].id)}
+            >
+              {t("syllabus.goAnalyze")}
+            </Button>
           </Notice>
         ) : view.to_map > 0 ? (
           <Notice text={t(mapped ? "syllabus.remapHint" : "syllabus.mapHint", { count: view.to_map })}>
@@ -365,8 +381,25 @@ function SyllabusBody({
             </Button>
           </Notice>
         ) : null}
+        {analyzed && !running && unanalyzed.length > 0 && (
+          <Notice
+            text={t("syllabus.someUnanalyzed", {
+              courses: unanalyzed.map((course) => `「${course.name}」`).join(t("common.listSep")),
+            })}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="ca-touch-44"
+              onClick={() => onOpenKnowledge(unanalyzed[0].id)}
+            >
+              {t("syllabus.goAnalyze")}
+            </Button>
+          </Notice>
+        )}
         {map.isError && !running && !isAppError(map.error, "cancelled") && <ErrorNote error={map.error} onRetry={() => map.mutate()} />}
-        {mastery.isError && <ErrorNote error={mastery.error} onRetry={() => void mastery.refetch()} />}
+        {mastery.error != null && <ErrorNote error={mastery.error} onRetry={mastery.retry} />}
 
         {mapped && (
           <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-kn-view">
@@ -400,40 +433,41 @@ function SyllabusBody({
                     // 一条都没对过时不用每行都写「还没对照」：上面那句已经说了。
                     quiet={!mapped}
                     masteryById={masteryById}
+                    courses={many ? view.courses : []}
                     expanded={expanded === row.id}
                     onToggle={() => {
                       setEditing(null);
                       setExpanded((now) => (now === row.id ? null : row.id));
                     }}
-                    onEdit={view.concept_count > 0 ? () => setEditing(row.id) : undefined}
+                    onEdit={analyzed ? () => setEditing(row.id) : undefined}
                     editor={
                       editing === row.id ? (
                         <SyllabusMatchEditor
                           examPlanId={examPlanId}
-                          courseId={view.course_id}
+                          courses={view.courses}
                           entry={row}
                           onDone={() => setEditing(null)}
                         />
                       ) : null
                     }
-                    onJump={(videoId, ms) => {
+                    onJump={(courseId, videoId, ms) => {
                       onLeave();
-                      onJump(videoId, ms);
+                      onJump(courseId, videoId, ms);
                     }}
-                    onOpenConcept={(id, name) => {
+                    onOpenConcept={(concept) => {
                       onLeave();
-                      onOpenConcept(id, name);
+                      onOpenConcept(concept);
                     }}
                     onAsk={() => {
                       onLeave();
-                      const where = [courseName, row.section].filter(Boolean).join(" · ");
+                      const where = [about, row.section].filter(Boolean).join(" · ");
                       useInlineAsk
                         .getState()
                         .askAbout(where ? `${where}：${row.text}` : row.text, null, undefined, {
                           template: "syllabus",
                         });
                     }}
-                    onSearch={() => void openUrl(bilibiliSearchUrl(courseName, row.topic))}
+                    onSearch={() => void openUrl(bilibiliSearchUrl(about, row.topic))}
                   />
                 ))}
               </ul>
@@ -472,6 +506,7 @@ function SyllabusRow({
   status,
   quiet,
   masteryById,
+  courses,
   expanded,
   onToggle,
   onEdit,
@@ -485,29 +520,37 @@ function SyllabusRow({
   status: SyllabusStatus;
   quiet: boolean;
   masteryById: ReadonlyMap<string, ConceptMastery>;
+  /** 考几门课时给：知识点、出处旁边写是哪门课的。 */
+  courses: { id: string; name: string }[];
   expanded: boolean;
   onToggle: () => void;
-  /** 改对上的知识点；这门课还没有知识点时不给。 */
+  /** 改对上的知识点；课程还没有知识点时不给。 */
   onEdit?: () => void;
   /** 正在改：换掉原来列的知识点。 */
   editor: ReactNode;
-  onJump: (videoId: string, startMs: number) => void;
-  onOpenConcept: (conceptId: string, name: string) => void;
+  onJump: (courseId: string, videoId: string, startMs: number) => void;
+  onOpenConcept: (concept: SyllabusConcept) => void;
   onAsk: () => void;
   onSearch: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const detailId = `syllabus-detail-${entry.id}`;
-  const facts = (conceptId: string) =>
-    evidenceRows(masteryById.get(conceptId), t, i18n.language)
+  const facts = (concept: SyllabusConcept) =>
+    evidenceRows(bestRecord(concept, masteryById), t, i18n.language)
       .map((row) => `${row.label} ${row.value}`)
-      .join(" · ");
+      .join(" · ") || t("syllabus.noEvidence");
+  /** 在哪几门课里；只考一门课时是空的。 */
+  const where = (...ids: string[]) =>
+    courses
+      .filter((course) => ids.includes(course.id))
+      .map((course) => course.name)
+      .join(t("common.listSep"));
   // 整份都还没对照：没什么可展开。
   const inert = quiet && status === "unmapped";
   const hover =
     entry.state === "concepts"
       ? entry.concepts
-          .map((concept) => `${concept.name}：${facts(concept.id) || t("syllabus.noEvidence")}`)
+          .map((concept) => `${concept.name}：${facts(concept)}`)
           .join("\n")
       : undefined;
   const line = (
@@ -559,15 +602,20 @@ function SyllabusRow({
               <ul className="space-y-3">
                 {entry.concepts.map((concept) => (
                   <li key={concept.id}>
-                    <button
-                      type="button"
-                      className="ca-kn-chip"
-                      onClick={() => onOpenConcept(concept.id, concept.name)}
-                    >
-                      {concept.name}
-                    </button>
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <button
+                        type="button"
+                        className="ca-kn-chip"
+                        onClick={() => onOpenConcept(concept)}
+                      >
+                        {concept.name}
+                      </button>
+                      <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
+                        {where(concept.course_id, ...concept.twins.map((twin) => twin.course_id))}
+                      </span>
+                    </div>
                     <EvidenceRows
-                      rows={evidenceRows(masteryById.get(concept.id), t, i18n.language)}
+                      rows={evidenceRows(bestRecord(concept, masteryById), t, i18n.language)}
                       none={t("syllabus.noEvidence")}
                     />
                   </li>
@@ -586,10 +634,12 @@ function SyllabusRow({
                   <li key={`${hit.video_id}-${hit.start_ms}`}>
                     <button
                       type="button"
-                      onClick={() => onJump(hit.video_id, hit.start_ms)}
+                      onClick={() => onJump(hit.course_id, hit.video_id, hit.start_ms)}
                       className="ca-syllabus-hit"
                     >
-                      <span title={displayTitle(hit.video_title)} className="min-w-0 truncate">{displayTitle(hit.video_title)}</span>
+                      <span title={displayTitle(hit.video_title)} className="min-w-0 truncate">
+                        {[where(hit.course_id), displayTitle(hit.video_title)].filter(Boolean).join(" · ")}
+                      </span>
                       <span className="flex-none font-[family-name:var(--font-mono)] text-[var(--accent-text)]">
                         {formatMs(hit.start_ms)}
                       </span>

@@ -69,43 +69,82 @@ pub struct Mapped {
 /// 条目 id → 对到了什么。没有这一项就是还没对过。
 pub type Mapping = BTreeMap<String, Mapped>;
 
-/// 这门课的一个知识点：对条目只要名字、别名和一句简介。
+/// 另一门课里的同一个知识点。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct ConceptTwin {
+    pub id: String,
+    pub course_id: String,
+}
+
+/// 一个知识点：对条目只要名字、别名和一句简介。
 #[derive(Debug, Clone)]
 pub struct CourseConceptName {
     pub id: String,
+    pub course_id: String,
     pub name: String,
     pub aliases: Vec<String>,
     pub hint: String,
+    /// 课上讲到几处。
+    pub mentions: i64,
+    /// 另外几门课里也有它（名字对得上）。
+    pub twins: Vec<ConceptTwin>,
 }
 
-/// 这门课的知识点，出现得多的在前。
-pub async fn course_concepts(db: &Db, course_id: &str) -> AppResult<Vec<CourseConceptName>> {
-    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT c.id, c.name, c.aliases, c.explanation
-         FROM concepts c LEFT JOIN concept_occurrences o ON o.concept_id = c.id
-         WHERE c.course_id = ?
-         GROUP BY c.id
-         ORDER BY COUNT(o.concept_id) DESC, c.name",
-    )
-    .bind(course_id)
-    .fetch_all(&db.pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, aliases, explanation)| CourseConceptName {
-            id,
-            name,
-            aliases: parse_aliases(&aliases),
-            hint: explanation
-                .unwrap_or_default()
-                .split(['\n', '。'])
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .take(HINT_CHARS)
-                .collect(),
-        })
-        .collect())
+/// 这几门课的知识点，讲到得多的在前。后面的课里和前面重名的（对得上名字或别名）不再列一遍，
+/// 记进前面那个的 `twins`；同一门课里的分析课程时已经合并过，不再合。
+pub async fn course_concepts(db: &Db, course_ids: &[String]) -> AppResult<Vec<CourseConceptName>> {
+    let mut concepts: Vec<CourseConceptName> = Vec::new();
+    for course_id in course_ids {
+        let rows: Vec<(String, String, String, Option<String>, i64)> = sqlx::query_as(
+            "SELECT c.id, c.name, c.aliases, c.explanation, COUNT(o.concept_id)
+             FROM concepts c LEFT JOIN concept_occurrences o ON o.concept_id = c.id
+             WHERE c.course_id = ?
+             GROUP BY c.id",
+        )
+        .bind(course_id)
+        .fetch_all(&db.pool)
+        .await?;
+        let earlier = name_index(&concepts);
+        for (id, name, aliases, explanation, mentions) in rows {
+            if let Some(&at) = earlier.get(&normalize_name(&name)) {
+                let same = &mut concepts[at];
+                same.twins.push(ConceptTwin {
+                    id,
+                    course_id: course_id.clone(),
+                });
+                same.mentions += mentions;
+                for alias in parse_aliases(&aliases) {
+                    if !same.aliases.contains(&alias) {
+                        same.aliases.push(alias);
+                    }
+                }
+                continue;
+            }
+            concepts.push(CourseConceptName {
+                id,
+                course_id: course_id.clone(),
+                name,
+                aliases: parse_aliases(&aliases),
+                hint: explanation
+                    .unwrap_or_default()
+                    .split(['\n', '。'])
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(HINT_CHARS)
+                    .collect(),
+                mentions,
+                twins: Vec::new(),
+            });
+        }
+    }
+    concepts.sort_by(|a, b| {
+        b.mentions
+            .cmp(&a.mentions)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(concepts)
 }
 
 /// 名字和别名（规范化过）→ 第几个知识点。名字压过别名。
@@ -303,12 +342,12 @@ async fn ask_batch(
 pub async fn map_items(
     db: &Db,
     provider: Option<&(Provider, String)>,
-    course_id: &str,
+    course_ids: &[String],
     items: &[SyllabusItem],
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(usize, usize) + Send),
 ) -> AppResult<Vec<(String, Mapped)>> {
-    let concepts = course_concepts(db, course_id).await?;
+    let concepts = course_concepts(db, course_ids).await?;
     let index = name_index(&concepts);
     let graph = ConceptGraph::build(
         concepts
@@ -404,7 +443,7 @@ pub async fn map_items(
         return Err(error);
     }
 
-    let videos = course_videos(db, course_id).await?;
+    let videos = course_videos(db, course_ids).await?;
     let texts: HashMap<&str, &str> = items
         .iter()
         .map(|item| (item.id.as_str(), item.text.as_str()))
@@ -419,18 +458,24 @@ pub async fn map_items(
     Ok(done)
 }
 
-async fn course_videos(db: &Db, course_id: &str) -> AppResult<Vec<(String, String)>> {
-    Ok(sqlx::query_as(
-        "SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL ORDER BY order_index",
-    )
-    .bind(course_id)
-    .fetch_all(&db.pool)
-    .await?)
+async fn course_videos(db: &Db, course_ids: &[String]) -> AppResult<Vec<(String, String)>> {
+    let mut videos = Vec::new();
+    for course_id in course_ids {
+        videos.extend(
+            sqlx::query_as::<_, (String, String)>(
+                "SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL ORDER BY order_index",
+            )
+            .bind(course_id)
+            .fetch_all(&db.pool)
+            .await?,
+        );
+    }
+    Ok(videos)
 }
 
 /// 单独找一条讲在哪（用户说「哪个知识点都不对」的时候）。只在本机找，不请模型。
-pub async fn find_item(db: &Db, course_id: &str, text: &str) -> AppResult<Vec<Hit>> {
-    find_in_course(db, &course_videos(db, course_id).await?, text).await
+pub async fn find_item(db: &Db, course_ids: &[String], text: &str) -> AppResult<Vec<Hit>> {
+    find_in_course(db, &course_videos(db, course_ids).await?, text).await
 }
 
 /// 到讲稿和课件里找这一条讲在哪，最多三处；找不到就是空的。
@@ -519,13 +564,17 @@ mod tests {
     use super::*;
     use crate::commands::courses::create_course;
     use crate::pipeline::syllabus::parse_syllabus;
+    use std::slice::from_ref;
 
     fn concept(id: &str, name: &str, aliases: &[&str]) -> CourseConceptName {
         CourseConceptName {
             id: id.into(),
+            course_id: "c".into(),
             name: name.into(),
             aliases: aliases.iter().map(|alias| alias.to_string()).collect(),
             hint: String::new(),
+            mentions: 0,
+            twins: Vec::new(),
         }
     }
 
@@ -716,7 +765,7 @@ mod tests {
         let mapped: HashMap<String, Mapped> = map_items(
             &db,
             Some(&provider),
-            &course,
+            from_ref(&course),
             &items,
             &AtomicBool::new(false),
             &mut |done, total| progress.push((done, total)),
@@ -746,13 +795,13 @@ mod tests {
         let (db, course) = seed().await;
         let idle = AtomicBool::new(false);
         let simple = parse_syllabus("理解极限的概念").items;
-        let mapped = map_items(&db, None, &course, &simple, &idle, &mut |_, _| {})
+        let mapped = map_items(&db, None, from_ref(&course), &simple, &idle, &mut |_, _| {})
             .await
             .unwrap();
         assert_eq!(mapped[0].1.coverage, Coverage::Full);
 
         let hard = parse_syllabus("掌握等价代换").items;
-        let error = map_items(&db, None, &course, &hard, &idle, &mut |_, _| {})
+        let error = map_items(&db, None, from_ref(&course), &hard, &idle, &mut |_, _| {})
             .await
             .unwrap_err();
         assert!(matches!(error, AppError::Config(_)));
@@ -764,10 +813,15 @@ mod tests {
             },
             "m".to_string(),
         );
-        assert!(
-            map_items(&db, Some(&broken), &course, &hard, &idle, &mut |_, _| {})
-                .await
-                .is_err()
-        );
+        assert!(map_items(
+            &db,
+            Some(&broken),
+            from_ref(&course),
+            &hard,
+            &idle,
+            &mut |_, _| {}
+        )
+        .await
+        .is_err());
     }
 }

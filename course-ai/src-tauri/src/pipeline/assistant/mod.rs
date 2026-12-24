@@ -1884,32 +1884,29 @@ impl AssistantTools<'_> {
             Some(id) => Some(self.find_course(id).await?),
             None => None,
         };
-        let names: HashMap<String, String> = match &course {
-            Some(course) => HashMap::from([(course.id.clone(), course.name.clone())]),
-            None => crate::commands::courses::list_courses(self.db)
-                .await
-                .map_err(ToolOutcome::failed)?
-                .into_iter()
-                .map(|course| (course.id, course.name))
-                .collect(),
-        };
         let now = chrono::Utc::now().timestamp_millis();
         let mut found = Vec::new();
         for exam in crate::commands::exam_plans::list_plans(self.db)
             .await
             .map_err(ToolOutcome::failed)?
         {
-            let Some(name) = names.get(&exam.course_id) else {
+            // 考几门课的，只要考到这门就算；标题上几门课都写。
+            let courses = crate::commands::exam_plans::live_courses(self.db, &exam.id)
+                .await
+                .map_err(ToolOutcome::failed)?;
+            let wanted = |id: &String| course.as_ref().is_none_or(|course| course.id == *id);
+            if !courses.iter().any(|(id, _)| wanted(id)) {
                 continue;
-            };
+            }
+            let names: String = courses
+                .iter()
+                .map(|(_, name)| format!("《{name}》"))
+                .collect();
             let rows = crate::commands::exam_syllabi::coverage(self.db, &exam.id, now)
                 .await
                 .map_err(ToolOutcome::failed)?;
             if let Some(rows) = rows {
-                found.push((
-                    format!("《{name}》「{}」（{}）", exam.name, exam.date),
-                    rows,
-                ));
+                found.push((format!("{names}「{}」（{}）", exam.name, exam.date), rows));
             }
         }
         if found.is_empty() {
