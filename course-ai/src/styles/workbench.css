@@ -706,6 +706,29 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   bottom: calc(0.75rem + var(--safe-bottom));
 }
 
+/* 横屏手机：助手浮球贴着面板右下角（--fab-workbench-gap），脑图不能滚、浮球也就不会收起，
+   这排操作放右边会被它压住一颗。挪到左下角——脑图的根在左边正中，那里本来就空着；
+   缩放那三颗改成横排，不再竖着压住右边的叶子。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ca-app[data-shell="stacked"] .ca-workbench-panel-actions {
+    right: auto;
+    left: 0.75rem;
+    /* 和浮球齐平，少压一枝。 */
+    bottom: calc(0.25rem + var(--safe-bottom));
+  }
+
+  /* 导出后的提示跟着往右展开，不伸到左边的视频上。 */
+  .ca-app[data-shell="stacked"] .ca-workbench-panel-actions .ca-export-msg {
+    right: auto;
+    left: 0;
+    max-width: 17rem;
+  }
+
+  .ca-app[data-shell="stacked"] .ca-mindmap-zoom {
+    flex-direction: row;
+  }
+}
+
 .ca-panel-scroll-end {
   padding-bottom: 1rem;
 }

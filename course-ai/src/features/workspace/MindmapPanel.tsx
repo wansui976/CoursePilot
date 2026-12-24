@@ -208,7 +208,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
       }`}
     >
       {!isError && md && !editing && (
-        <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
+        <div className="ca-mindmap-zoom absolute right-2 top-2 z-10 flex flex-col gap-1">
           {(
             [
               [ZoomIn, t("mindmap.zoomIn"), () => zoom(1.25)],

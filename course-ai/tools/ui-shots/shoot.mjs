@@ -483,6 +483,26 @@ function auditLayout() {
     );
     if (escaped) issues.push(`${describe(el)} 被里面绝对定位的 ${describe(escaped)} 撑高（${el.scrollHeight}/${el.clientHeight}），会被连带滚走：滚动区 ${describe(scroller)} 加 relative`);
   }
+  // 第九类：手机上浮着的助手按钮压住了别的按钮，而那块内容又滚不动——浮球只在往下读时收起，
+  // 这时用户怎么都点不到（横屏的脑图「重新生成」就这样过）。
+  for (const launcher of document.querySelectorAll('[data-tour="assistant"]')) {
+    const ball = launcher.getBoundingClientRect();
+    if (getComputedStyle(launcher).position !== "fixed" || ball.width === 0 || launcher.dataset.tucked) continue;
+    for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role=button]")) {
+      if (el === launcher) continue;
+      const rect = el.getBoundingClientRect();
+      const [x, y] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+      if (rect.width <= 1 || x < ball.left || x > ball.right || y < ball.top || y > ball.bottom) continue;
+      // 只算确实被它盖着的（不是被别的层遮住、或压根没显示的）。
+      const stack = document.elementsFromPoint(x, y);
+      const under = stack.findIndex((node) => el.contains(node));
+      const over = stack.findIndex((node) => launcher.contains(node));
+      if (over < 0 || under < 0 || under > over + 6) continue;
+      let node = el.parentElement;
+      while (node && !(/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 24)) node = node.parentElement;
+      if (!node) issues.push(`${describe(el)} 被助手浮球压住，又滚不开`);
+    }
+  }
   for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);
