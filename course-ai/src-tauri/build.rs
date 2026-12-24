@@ -13,8 +13,14 @@ fn main() {
     link_ios_plugin();
     #[cfg(target_os = "macos")]
     build_macos_cloud_sync();
+    let windows = if embed_windows_manifest() {
+        tauri_build::WindowsAttributes::new_without_app_manifest()
+    } else {
+        tauri_build::WindowsAttributes::new()
+    };
     tauri_build::try_build(
         tauri_build::Attributes::new()
+            .windows_attributes(windows)
             .plugin(
                 "mobile-files",
                 tauri_build::InlinedPlugin::new()
@@ -54,6 +60,36 @@ fn main() {
             ),
     )
     .expect("tauri build");
+}
+
+/// 让链接器给应用、单测、例子都嵌上同一份清单（内容和 tauri-build 默认的一样）。
+/// tauri-build 自己只嵌给应用本体：单测一旦碰到 Tauri 开窗口的代码，没有清单的测试程序拿到的是
+/// 旧版通用控件，里面没有 TaskDialogIndirect，一启动就退出（0xc0000139）。
+/// 嵌了返回 true，这时不能再让 tauri-build 嵌一次（清单资源重复，链接会失败）。
+fn embed_windows_manifest() -> bool {
+    let target = |name: &str| std::env::var(format!("CARGO_CFG_TARGET_{name}")).unwrap_or_default();
+    if target("OS") != "windows" || target("ENV") != "msvc" {
+        return false;
+    }
+    let path = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("windows.manifest");
+    std::fs::write(
+        &path,
+        r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+        processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+    </dependentAssembly>
+  </dependency>
+</assembly>
+"#,
+    )
+    .expect("write windows manifest");
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", path.display());
+    // 不要链接器自作主张加上权限声明，和原来的清单保持一致。
+    println!("cargo:rustc-link-arg=/MANIFESTUAC:NO");
+    true
 }
 
 #[cfg(target_os = "macos")]

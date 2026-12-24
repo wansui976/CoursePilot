@@ -88,6 +88,14 @@ jobs:
             course-ai/src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
           retention-days: 7
+      # 清单由 build.rs 交给链接器嵌（见 embed_windows_manifest）。丢了的话应用一打开就退出，
+      # 而这里不会真把应用开起来，所以直接看文件里有没有。
+      - name: The app carries its manifest (Common Controls v6)
+        working-directory: course-ai/src-tauri
+        shell: pwsh
+        run: |
+          $exe = [IO.File]::ReadAllText("$PWD\target\release\course-ai.exe", [Text.Encoding]::Latin1)
+          if (-not $exe.Contains("Microsoft.Windows.Common-Controls")) { throw "course-ai.exe has no Common Controls v6 manifest" }
       # 我们没有 Windows 机器：Rust 单测和几个原生组件在这里真跑一遍，别等用户撞上。
       # 放在上传安装包之后：测试没过时安装包照样留着，方便下载下来查。
       # release 模式复用上面 tauri build 编好的依赖；DLL（sherpa-onnx / onnxruntime / llama.cpp）
