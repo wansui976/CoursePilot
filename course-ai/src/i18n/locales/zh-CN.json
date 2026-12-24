@@ -2962,7 +2962,8 @@
     "doneSummary": "已加入下载队列 {{queued}} 个，跳过重复 {{skipped}} 个。",
     "doneHint": "可在下载队列查看进度。",
     "doneClose": "完成",
-    "selectNewParts": "仅选择含新增分 P 的视频（自动跳过已保存项）"
+    "selectNewParts": "只选有新增的",
+    "selectNewPartsHint": "只勾上有新增分 P 的视频，已保存过的跳过"
   },
   "dashboard": {
     "back": "返回",

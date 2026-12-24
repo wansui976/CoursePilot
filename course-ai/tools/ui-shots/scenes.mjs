@@ -2193,7 +2193,7 @@ export const scenes = [
         .getByRole("navigation", { name: "设置分类" })
         .getByRole("button", { name: "大模型", exact: true })
         .click();
-      const row = page.locator("button[aria-expanded]", { hasText: "WorkBuddy 积分（非官方）" });
+      const row = page.locator("button[aria-expanded]", { hasText: "WorkBuddy 积分" });
       await row.click();
       const logout = page.getByRole("button", { name: "退出登录" });
       await logout.waitFor();
@@ -2273,12 +2273,12 @@ export const scenes = [
         .getByRole("navigation", { name: "设置分类" })
         .getByRole("button", { name: "大模型", exact: true })
         .click();
-      await page.locator("button[aria-expanded]", { hasText: "Qoder 积分（非官方）" }).click();
+      await page.locator("button[aria-expanded]", { hasText: "Qoder 积分" }).click();
       const pat = page.getByLabel("PAT", { exact: true });
       await pat.waitFor();
       await pat.scrollIntoViewIfNeeded();
       await shot("qoder");
-      await page.locator("button[aria-expanded]", { hasText: "Trae 积分（非官方）" }).click();
+      await page.locator("button[aria-expanded]", { hasText: "Trae 积分" }).click();
       const logout = page.getByRole("button", { name: "退出" });
       await logout.waitFor();
       await logout.scrollIntoViewIfNeeded();

@@ -478,7 +478,7 @@ export function ReviewBookPanel({
                     <div className="mt-1 flex items-center gap-2">
                       <h2
                         id={`review-chapter-title-${chapter.idx}`}
-                        className="min-w-0 flex-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
+                        className="min-w-0 flex-1 text-balance break-keep [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
                       >
                         {chapter.title}
                         {chapter.stale && (

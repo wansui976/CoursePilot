@@ -3054,7 +3054,8 @@
     "doneSummary": "Added {{queued}} items to the download queue; skipped {{skipped}} duplicates.",
     "doneHint": "Check the download queue for progress.",
     "doneClose": "Done",
-    "selectNewParts": "Select only videos with new parts (skips saved ones)"
+    "selectNewParts": "Only new",
+    "selectNewPartsHint": "Tick only videos with new parts; saved ones are skipped"
   },
   "dashboard": {
     "back": "Back",

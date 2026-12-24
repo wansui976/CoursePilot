@@ -16,6 +16,7 @@ import {
   isUnofficialChannel,
   newProfileId,
   requiresKey,
+  rowName,
   ROUTING_TASKS,
   sameConnection,
   sameProfile,
@@ -522,7 +523,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
                 >
                   {/* 窄屏放不下时先让模型名省略，名字留着。 */}
                   <span className="max-w-[60%] flex-none truncate text-sm font-medium text-[var(--text-strong)]">
-                    {shown.name || t("llmSettings.unnamed")}
+                    {rowName(shown) || t("llmSettings.unnamed")}
                   </span>
                   <span className="min-w-0 truncate font-[family-name:var(--font-mono)] text-xs text-[var(--text-muted)]">
                     {local?.fileName ?? shown.model}
