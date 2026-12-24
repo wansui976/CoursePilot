@@ -59,7 +59,7 @@ export function MoreStudyPanel({
     <div className="flex h-full min-h-0 flex-col">
       {/* 二级切换用轻量胶囊，与上方一级的分段控件拉开层级（原先的下划线页签和分段控件
           叠在一起，两层导航长得像两套设计）。 */}
-      <div className="flex-none border-b border-[var(--border-faint)] px-3 py-2">
+      <div className="ca-more-tabs flex-none border-b border-[var(--border-faint)] px-3 py-2">
         <div
           role="group"
           aria-label={t("morePanel.label")}

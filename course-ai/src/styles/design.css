@@ -6094,6 +6094,19 @@ button.ca-podcast-who:focus-visible {
   --keyboard-padding-bottom: max(8px, var(--safe-bottom, 0px));
 }
 
+/* 横屏手机上公式键盘占掉大半屏：键帽收矮一点，学习面板的两排页签先收起来，
+   不然正在填的那一空只露出半截，看不见自己打了什么。 */
+@media (max-height: 500px) {
+  .ML__keyboard {
+    --keycap-height: 34px;
+  }
+
+  body[data-math-keyboard] .ca-study-tabs-band,
+  body[data-math-keyboard] .ca-more-tabs {
+    display: none;
+  }
+}
+
 /* 朗读笔记时正在念的那句：主题色淡底，和文稿里正在播放的那句同一写法（CSS 自定义高亮，逐行画）。
    挂在纸张下面（念的句子都在编辑器里）：裸的 ::highlight 会让 <html> 一重算就连带整页。 */
 .ca-paper-sheet ::highlight(ca-read-aloud) {

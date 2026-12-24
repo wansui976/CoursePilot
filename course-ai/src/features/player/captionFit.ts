@@ -65,6 +65,29 @@ export function fitCaptionFontSize({
   return Math.max(min, fontSize);
 }
 
+/** 句中可以断开的标点（西文的要后面跟空格，免得拆开「3.14」「10:20」）。 */
+const CLAUSE_END = /[，。；：、！？]|[,.;:!?](?=\s)/g;
+/** 标点断出来的短行至少占全句这么多，不然「好，」单独一行还不如照字数折。 */
+const MIN_CLAUSE_SHARE = 0.3;
+
+/**
+ * 这句字幕要折成两行时，能不能就在标点后面断（「接下来看随机梯度下降：／每次只用一个小批量…」）。
+ * 能就给这一行加 `break-keep`，浏览器只在标点处折；不能就照字数折，免得多折出一行。
+ */
+export function breaksAtPunctuation(text: string, fontSize: number, boxWidthPx: number): boolean {
+  const widthPx = boxWidthPx - PADDING_X;
+  if (widthPx <= 0 || estimatedLines(text, fontSize, widthPx) !== 2) return false;
+  const total = emWidth(text);
+  for (const match of text.matchAll(CLAUSE_END)) {
+    const at = match.index + 1;
+    const head = text.slice(0, at);
+    const tail = text.slice(at).trim();
+    if (Math.min(emWidth(head), emWidth(tail)) < total * MIN_CLAUSE_SHARE) continue;
+    if (estimatedLines(head, fontSize, widthPx) === 1 && estimatedLines(tail, fontSize, widthPx) === 1) return true;
+  }
+  return false;
+}
+
 /**
  * 按给定字号估算字幕内容需要的框高（像素，含安全余量）。字号已到下限仍放不下时
  * （手机竖屏的矮舞台），字幕框据此向上长高，而不是把字裁掉。量不到宽度时返回 0。

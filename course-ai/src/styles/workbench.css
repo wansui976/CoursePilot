@@ -277,6 +277,8 @@
 .ca-caption-strip {
   padding-bottom: var(--strip-safe-bottom, 0px);
   color: var(--on-stage);
+  /* 折成两行时两行差不多长，不甩一两个字到第二行。 */
+  text-wrap: balance;
   background: color-mix(in srgb, var(--on-stage) 6%, var(--surface-stage));
 }
 
