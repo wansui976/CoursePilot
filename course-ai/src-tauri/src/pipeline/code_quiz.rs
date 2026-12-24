@@ -194,7 +194,9 @@ async fn checked(
     let (Some(task), QuizAnswer::One(solution)) = (&question.code, &question.answer) else {
         return Ok(Err("缺 solution".into()));
     };
-    if task.starter.trim().is_empty() || !passes(judge, task, solution, &task.starter).await? {
+    if task.starter.trim().is_empty()
+        || starts(judge, task, solution, &task.starter).await? != Start::Answer
+    {
         return Ok(Ok(question.clone()));
     }
     // 一个字不改就全过的，不算题。题和参考写法都是好的，不必为起点再请一次模型。
@@ -202,7 +204,8 @@ async fn checked(
         .iter()
         .find(|piece| Some(piece.start_ms) == question.ref_ms);
     for starter in starters(task, solution, piece) {
-        if starter.is_empty() || !passes(judge, task, solution, &starter).await? {
+        if starter.is_empty() || starts(judge, task, solution, &starter).await? == Start::Unfinished
+        {
             let mut question = question.clone();
             question.code = Some(CodeTask {
                 starter,
@@ -214,16 +217,34 @@ async fn checked(
     Ok(Err("starter 不用改就过了全部测试".into()))
 }
 
-async fn passes(
+#[derive(Debug, PartialEq)]
+enum Start {
+    /// 跑得起来，测试没全过：正好是道题。
+    Unfinished,
+    /// 一个字不改就全过。
+    Answer,
+    /// 自己就跑不起来（课件上认来的，缩进可能不对）。
+    Broken,
+}
+
+async fn starts(
     judge: &impl Judge,
     task: &CodeTask,
     solution: &str,
     code: &str,
-) -> AppResult<bool> {
+) -> AppResult<Start> {
     let check = task.check(solution);
     let count = check.count(task.lang);
     let judged = judge.judge(task.lang, code, check).await?;
-    Ok(judged.checks.len() == count && judged.checks.iter().all(|one| one.ok))
+    Ok(
+        if judged.checks.len() == count && judged.checks.iter().all(|one| one.ok) {
+            Start::Answer
+        } else if judged.result.error.is_some() {
+            Start::Broken
+        } else {
+            Start::Unfinished
+        },
+    )
 }
 
 /// 可以换上的起点：老师那段代码里就有这个函数的，用老师的；不然只留函数头。
@@ -258,7 +279,12 @@ fn starters(task: &CodeTask, solution: &str, piece: Option<&Piece>) -> Vec<Strin
     let name = |head: &str| head.split('(').next().unwrap_or(head).to_string() + "(";
     let mut found = Vec::new();
     if let Some(piece) = piece {
-        if piece.lang == task.lang && heads.iter().all(|head| piece.code.contains(&name(head))) {
+        // 太长截断过的不用。
+        let whole = piece.code.chars().count() < MAX_PIECE_CHARS;
+        if whole
+            && piece.lang == task.lang
+            && heads.iter().all(|head| piece.code.contains(&name(head)))
+        {
             found.push(piece.code.clone());
         }
     }
@@ -759,10 +785,16 @@ mod tests {
         let provider = canned(json!([given]));
         let got = generate(&provider, "m", &pieces(teacher), "", &fake).await;
         assert_eq!(starter(got.unwrap()), teacher);
-        // 没有、或老师那段本来就是答案：只留函数头。
+        // 没有、本来就是答案、自己跑不起来、太长截断过的：只留函数头。
+        let long = format!(
+            "def easy(xs):\n    return xs\n{}",
+            "#".repeat(MAX_PIECE_CHARS)
+        );
         for code in [
             "def bubble(xs): ...",
             "def easy(xs):\n    return sorted(xs)",
+            "def easy(xs):\n    return boom(xs)",
+            &long,
         ] {
             let got = generate(&provider, "m", &pieces(code), "", &fake).await;
             assert_eq!(
