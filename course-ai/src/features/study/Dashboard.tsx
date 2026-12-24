@@ -840,7 +840,7 @@ export function Dashboard({
                       className={FLAT_ROW}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="ca-name truncate">
+                        <div className="ca-name truncate" title={w.name}>
                           {w.name}
                         </div>
                         <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
@@ -991,7 +991,7 @@ export function Dashboard({
                           <span aria-hidden="true" className="h-10 w-10 flex-none" />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="ca-name truncate">
+                          <div className="ca-name truncate" title={nameOf(c.course_id)}>
                             {nameOf(c.course_id)}
                           </div>
                           <div className="mt-0.5 text-xs text-[var(--text-muted)]">

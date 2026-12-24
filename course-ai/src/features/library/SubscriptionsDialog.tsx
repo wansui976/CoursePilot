@@ -84,7 +84,7 @@ export function SubscriptionsDialog({
               {/* 手机上两个按钮换到下一行：和标题并排会把标题、网址都截掉一半。 */}
               <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
                 <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-                  <div className="truncate text-sm font-medium text-[var(--text-strong)]">{sub.title || sub.url}</div>
+                  <div className="truncate text-sm font-medium text-[var(--text-strong)]" title={sub.title || sub.url}>{sub.title || sub.url}</div>
                   <div className="truncate text-xs text-[var(--text-faint)]" title={sub.url}>
                     {sub.url}
                   </div>
