@@ -217,11 +217,22 @@ importScripts("/io.js");
     ended = true;
     io.end(detail);
   };
-  const settle = () => {
+  const idle = () => started && live.size === 0;
+  const reject = Promise.reject.bind(Promise);
+  const SENTINEL = {};
+  /** `threw`：刚报过错。错误由外面的 onerror 收尾，等它一会儿；用户自己接住了的才轮到这里。 */
+  const settle = (threw = false) => {
     // 隔一轮再看：刚排进来的 Promise 回调可能又设了定时器。
-    native.setTimeout(() => {
-      if (started && live.size === 0) end();
-    }, 0);
+    native.setTimeout(
+      () => {
+        if (ended || !idle()) return;
+        // 没接住的 Promise 几时报，各家不一样（Chromium 比这个定时器还晚）。它们按先后报，
+        // 所以自己也扔一个排在后面：轮到它了，前面的就都报过了。
+        void reject(SENTINEL);
+        native.setTimeout(() => idle() && end(), 1000);
+      },
+      threw ? 300 : 0,
+    );
   };
   const call = (task, args) => {
     if (typeof task === "function") task(...args);
@@ -229,13 +240,15 @@ importScripts("/io.js");
   };
   self.setTimeout = (task, ms, ...args) => {
     const id = native.setTimeout(() => {
+      let threw = true;
       try {
         call(task, args);
+        threw = false;
       } finally {
         // 回调里报错的话，还攒着的那点输出先发出去。
         io.flush();
         live.delete(id);
-        settle();
+        settle(threw);
       }
     }, ms);
     live.add(id);
@@ -260,6 +273,11 @@ importScripts("/io.js");
 
   self.addEventListener("unhandledrejection", (event) => {
     event.preventDefault();
+    if (event.reason === SENTINEL) {
+      event.stopImmediatePropagation();
+      if (idle()) end();
+      return;
+    }
     const reason = event.reason;
     end({ error: reason instanceof Error ? `Uncaught (in promise) ${errorText(reason)}` : `Uncaught (in promise) ${show(reason, 0, [])}` });
   });

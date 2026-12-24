@@ -250,28 +250,30 @@ mod check {
             format!("{ran:?}"),
         );
 
-        let ran = run(
-            app,
-            js,
-            "async function f() { throw new TypeError('坏了'); }\nf();",
-            "",
-            5000,
-            &none,
-        )
-        .await;
-        t.check(
-            "js 没接住的 Promise 报错",
-            status(&ran) == Some(CodeStatus::Error)
-                && ran
-                    .0
-                    .as_ref()
-                    .unwrap()
-                    .error
-                    .as_deref()
-                    .unwrap_or("")
-                    .contains("TypeError: 坏了"),
-            format!("{ran:?}"),
-        );
+        // 各家报「没接住的 Promise」的早晚不一样：Chromium 要等一轮，跑完的话不能抢在它前面说。
+        for (name, code) in [
+            (
+                "js 没接住的 Promise 报错",
+                "async function f() { throw new TypeError('坏了'); }\nf();",
+            ),
+            (
+                "js 定时器里没接住的 Promise 也报",
+                "setTimeout(async () => { await null; throw new TypeError('坏了'); }, 5);",
+            ),
+            (
+                "js 定时器里报错",
+                "setTimeout(() => { throw new TypeError('坏了'); }, 5);",
+            ),
+        ] {
+            let ran = run(app, js, code, "", 5000, &none).await;
+            let error = ran.0.as_ref().ok().and_then(|end| end.error.clone());
+            t.check(
+                name,
+                status(&ran) == Some(CodeStatus::Error)
+                    && error.is_some_and(|error| error.contains("TypeError: 坏了")),
+                format!("{ran:?}"),
+            );
+        }
 
         // ---- 停得下来 ----
         let at = Instant::now();
