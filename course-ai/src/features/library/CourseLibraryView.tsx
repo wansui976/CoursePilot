@@ -1474,7 +1474,7 @@ export function CourseLibraryView({
       ];
       return (
         <nav aria-label={t("folders.breadcrumb")} className="ca-crumbs">
-          {ancestors.map((crumb) => (
+          {ancestors.map((crumb, index) => (
             <span key={crumb.id ?? "root"} className="ca-crumb">
               <DroppableCrumb
                 id={crumbKey(crumb.id)}
@@ -1484,13 +1484,16 @@ export function CourseLibraryView({
                   {crumb.name}
                 </button>
               </DroppableCrumb>
-              <ChevronRight aria-hidden="true" className="h-3 w-3 flex-none" />
+              {index < ancestors.length - 1 && (
+                <ChevronRight aria-hidden="true" className="h-3 w-3 flex-none" />
+              )}
             </span>
           ))}
-          <span aria-current="page" className="ca-crumb-current">
+          {/* 当前文件夹的名字就是上面的标题，这里只念给读屏听。 */}
+          <span aria-current="page" className="sr-only">
             {currentFolder.name}
           </span>
-          <span aria-hidden="true"> · </span>
+          <span aria-hidden="true" className="mr-0.5">·</span>
           <span>{t("folders.videoCount", { count: videoCountIn(folders, videos, currentFolder.id) })}</span>
         </nav>
       );
@@ -1539,18 +1542,22 @@ export function CourseLibraryView({
                 {currentFolder ? (
                   renderCrumbs()
                 ) : selectedCourse ? (
-                  <>
-                    {t("home.videoCount", { count: videos.length })}
+                  <span className="ca-sub-watched">
+                    <span className="min-w-0 truncate">
+                      {t("home.videoCount", { count: videos.length })}
+                      {watchedCount > 0 && (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          <span>{t("home.watchedCount", { count: watchedCount })}</span>
+                        </>
+                      )}
+                    </span>
                     {watchedCount > 0 && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span>{t("home.watchedCount", { count: watchedCount })}</span>
-                        <span className="ca-sub-progress" aria-hidden="true">
-                          <i style={{ width: `${(watchedCount / videos.length) * 100}%` }} />
-                        </span>
-                      </>
+                      <span className="ca-sub-progress" aria-hidden="true">
+                        <i style={{ width: `${(watchedCount / videos.length) * 100}%` }} />
+                      </span>
                     )}
-                  </>
+                  </span>
                 ) : (
                   t("home.selectCourseHint")
                 )}

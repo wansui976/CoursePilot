@@ -282,6 +282,23 @@ describe("Controls narrow-screen menu", () => {
     expect(time(long.container)).toBe("01:02:15");
   });
 
+  it("触屏上连当前时间也写不全时收起喇叭；静音着就留着", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("coarse") })) as typeof window.matchMedia;
+    try {
+      controlsWidth = 320;
+      const seven = { pipAvailable: true, onPipToggle: vi.fn(), listen: false, onListenToggle: vi.fn() };
+      const loud = renderControls({ ...seven, muted: false, volume: 1 });
+      expect(screen.queryByRole("button", { name: "静音" })).not.toBeInTheDocument();
+      expect(loud.container.querySelector(".ca-player-controls-time")).toHaveTextContent("00:12");
+      loud.unmount();
+      renderControls({ ...seven, muted: true, volume: 1 });
+      expect(screen.getByRole("button", { name: "取消静音" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("restores the full row when the same controls container becomes wide", () => {
     const { container } = renderControls({ danmakuAvailable: true });
     resizeControls(1_000);

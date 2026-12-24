@@ -10,7 +10,7 @@ import type { Chapter } from "@/lib/types";
 import { formatInsetsText } from "./useVideoCrop";
 import { useInkPrefs } from "@/stores/inkPrefs";
 import { usePlayer } from "@/stores/player";
-import { useContainerPixelWidth, useContainerWidth } from "@/lib/useContainerWidth";
+import { coarsePointer, useContainerPixelWidth, useContainerWidth } from "@/lib/useContainerWidth";
 import {
   CAPTION_BACKGROUNDS,
   CAPTION_SIZES,
@@ -570,6 +570,12 @@ export function Controls({
   const playbackTweaked =
     smartRate || skipSilence || (cropOn && hasCrop) || loop != null || sleep != null || sentencePause;
   const audible = !muted && volume > 0;
+  // 折叠屏外屏上再多一颗画中画，连当前时间也写不全：手机有实体音量键，先把喇叭收起。
+  // 正静音着就留着它，不然找不到地方取消。
+  const showVolume =
+    !audible ||
+    !coarsePointer() ||
+    controlsPx >= buttonCount * 42 + formatMs(currentMs).length * 7.5 + 14;
   const volumeMax = maxVolume();
   const volumePercent = audible ? Math.min(100, Math.max(0, (volume / volumeMax) * 100)) : 0;
 
@@ -907,7 +913,7 @@ export function Controls({
       </button>
 
       {/* 音量：喇叭常显，滑块在悬停 / 键盘聚焦时向右展开（YouTube 式）。 */}
-      <div className="ca-player-volume group/volume flex flex-none items-center">
+      {showVolume && <div className="ca-player-volume group/volume flex flex-none items-center">
         <button
           type="button"
           onClick={onMuteToggle}
@@ -943,7 +949,7 @@ export function Controls({
             }
           />
         </div>
-      </div>
+      </div>}
 
       <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[length:var(--fs-sm)] font-medium tabular-nums text-white/90">
         {formatMs(currentMs)}

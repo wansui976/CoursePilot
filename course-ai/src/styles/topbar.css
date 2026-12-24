@@ -82,13 +82,19 @@
   text-overflow: ellipsis;
 }
 
-/* 副标里的完成度迷你进度条（80×4，accent 值）。 */
+/* 「9 个视频 · 已看完 2 个」和后面的进度条：放不下折到第二行时，进度条从行首起、不带缩进。 */
+.ca-sub-watched {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+/* 副标里的完成度迷你进度条（80×3，墨色）。 */
 .ca-sub-progress {
-  display: inline-block;
-  vertical-align: 1px;
+  flex: none;
   width: 80px;
   height: 3px;
-  margin-left: 12px;
   border-radius: 2px;
   background: var(--border-subtle);
   overflow: hidden;
