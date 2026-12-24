@@ -1183,11 +1183,11 @@
       "imported": "Imported"
     },
     "styleHints": {
-      "recall": "Definitions, conclusions and steps from the lecture",
-      "apply": "New situations not shown in class, judged with what you learned",
-      "correct": "A statement with one mistake: find it and fix it",
-      "contrast": "Concepts that are easy to mix up, side by side",
-      "reason": "Compare, what-if, diagnose, predict, spot missing evidence: only understanding gets you there"
+      "recall": "Definitions, conclusions, steps",
+      "apply": "Apply what you learned to new cases",
+      "correct": "Find the mistake and fix it",
+      "contrast": "Easily confused ideas, side by side",
+      "reason": "Compare, what-if, diagnose, predict: tests understanding"
     },
     "types": {
       "single": "Single",

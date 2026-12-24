@@ -104,7 +104,7 @@ export function QuizSetDialog({
                   <span className="text-sm font-medium text-[var(--text-strong)]">{t(`quiz.styles.${value}`)}</span>
                   {on && <Check className="ml-auto h-3.5 w-3.5 text-[var(--text-strong)]" aria-hidden="true" />}
                 </span>
-                <span className="ca-t-xs leading-snug text-[var(--text-muted)]">{t(`quiz.styleHints.${value}`)}</span>
+                <span className="ca-t-xs text-pretty leading-snug text-[var(--text-muted)]">{t(`quiz.styleHints.${value}`)}</span>
               </label>
             );
           })}
