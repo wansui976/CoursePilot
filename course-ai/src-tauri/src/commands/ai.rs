@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use tauri::State;
 
-fn register_ai_generation(
+pub(crate) fn register_ai_generation(
     state: &AppState,
     video_id: &str,
     task: &str,
@@ -261,20 +261,25 @@ pub async fn cmd_set_api_key(
 
 #[tauri::command]
 pub async fn cmd_has_api_key(state: State<'_, AppState>, profile_id: String) -> AppResult<bool> {
+    has_key(&state.db, &profile_id).await
+}
+
+/// 这份配置的 Key 填好了没有（不发请求、不续期）。
+pub(crate) async fn has_key(db: &crate::db::Db, profile_id: &str) -> AppResult<bool> {
     // Ollama 这类不需要 Key 的协议，界面上就该显示「已配置」；登录了 Hugging Face 的那份也是。
-    if let Ok(profiles) = parse_profiles(get_setting(&state.db, "llm_profiles").await?.as_deref()) {
+    if let Ok(profiles) = parse_profiles(get_setting(db, "llm_profiles").await?.as_deref()) {
         if let Some(profile) = profiles.iter().find(|profile| profile.id == profile_id) {
             if !profile.requires_key() {
                 return Ok(true);
             }
             if crate::llm::huggingface::is_huggingface_profile(profile)
-                && crate::llm::huggingface::signed_in(&state.db).await
+                && crate::llm::huggingface::signed_in(db).await
             {
                 return Ok(true);
             }
         }
     }
-    keychain::has_api_key(&state.db, &profile_id).await
+    keychain::has_api_key(db, profile_id).await
 }
 
 /// 获取某个配置可用的模型列表（带目录元数据与缓存）。
@@ -602,19 +607,36 @@ pub async fn cmd_save_mindmap(
     video_id: String,
     markmap_md: String,
 ) -> AppResult<()> {
+    save_mindmap(&state.db, &video_id, &markmap_md).await
+}
+
+pub(crate) async fn save_mindmap(
+    db: &crate::db::Db,
+    video_id: &str,
+    markmap_md: &str,
+) -> AppResult<()> {
     let markmap_md = markmap_md.trim();
     if markmap_md.is_empty() {
         return Err(AppError::Other("脑图内容不能为空".into()));
     }
+    let mut tx = db.begin_write().await?;
+    // 用户动过手，就不再算本机小模型写的：换了在线模型也不提议重写它（见 `local_rewrite`）。
+    sqlx::query(
+        "UPDATE ai_artifact_sources SET model=NULL WHERE video_id=? AND artifact='mindmap'",
+    )
+    .bind(video_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
     )
-    .bind(&video_id)
+    .bind(video_id)
     .bind(markmap_md)
     .bind(chrono::Utc::now().timestamp_millis())
-    .execute(&state.db.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 

@@ -102,6 +102,10 @@ use crate::commands::lan_share::{
 use crate::commands::local_llm::{
     cmd_local_llm_delete, cmd_local_llm_download, cmd_local_llm_speed_test, cmd_local_llm_status,
 };
+use crate::commands::local_rewrite::{
+    cmd_cancel_local_rewrite, cmd_dismiss_local_rewrite, cmd_local_rewrite_offer,
+    cmd_rewrite_local_artifacts,
+};
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
 use crate::commands::mistake_variants::{
@@ -728,6 +732,10 @@ pub fn run() {
             cmd_local_llm_download,
             cmd_local_llm_delete,
             cmd_local_llm_speed_test,
+            cmd_local_rewrite_offer,
+            cmd_rewrite_local_artifacts,
+            cmd_cancel_local_rewrite,
+            cmd_dismiss_local_rewrite,
             cmd_semantic_status,
             cmd_semantic_save,
             cmd_semantic_download_model,

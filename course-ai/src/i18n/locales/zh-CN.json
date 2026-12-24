@@ -3568,6 +3568,7 @@
       "concepts-analyze": "分析知识点",
       "concepts-summarize": "生成课程总览",
       "review-book": "生成复习资料",
+      "local-rewrite": "重写章节和摘要",
       "highlights": "生成精华版"
     }
   },
@@ -3790,6 +3791,24 @@
       "mindmap": "脑图"
     },
     "listSeparator": "、"
+  },
+  "localRewrite": {
+    "offer_one": "有 {{count}} 讲是本机小模型整理的，用「{{name}}」重写一遍？",
+    "offer_other": "有 {{count}} 讲是本机小模型整理的，用「{{name}}」重写一遍？",
+    "hintLabel": "重写本机小模型整理的内容",
+    "hint": "只重写本机小模型写的章节、摘要和脑图，会用掉这个模型的额度。新的写好才换掉旧的；笔记、练习题和你改过的脑图不动。",
+    "scope": "重写哪门课",
+    "allCourses": "全部课程",
+    "course": "{{name}}（{{count}} 讲）",
+    "rewrite": "重写",
+    "dismiss": "不用",
+    "starting": "正在重写…",
+    "running": "正在重写 {{done}} / {{total}} 讲",
+    "stop": "停止",
+    "done_one": "重写好了 {{count}} 讲",
+    "done_other": "重写好了 {{count}} 讲",
+    "someFailed_one": "{{count}} 讲没写成：{{error}}",
+    "someFailed_other": "{{count}} 讲没写成：{{error}}"
   },
   "huggingface": {
     "account": "账号",

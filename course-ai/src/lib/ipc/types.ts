@@ -108,6 +108,9 @@ import type { IndexProgress } from "./bindings/IndexProgress";
 import type { LocalLlmModel } from "./bindings/LocalLlmModel";
 import type { LocalLlmSpeed } from "./bindings/LocalLlmSpeed";
 import type { LocalLlmStatus } from "./bindings/LocalLlmStatus";
+import type { LocalRewriteOffer } from "./bindings/LocalRewriteOffer";
+import type { LocalRewriteProgress } from "./bindings/LocalRewriteProgress";
+import type { LocalRewriteReport } from "./bindings/LocalRewriteReport";
 import type { LocalModelInfo } from "./bindings/LocalModelInfo";
 import type { MediaState } from "./bindings/MediaState";
 import type { PaperQuestion } from "./bindings/PaperQuestion";
@@ -156,6 +159,9 @@ export type {
   LocalLlmModel,
   LocalLlmSpeed,
   LocalLlmStatus,
+  LocalRewriteOffer,
+  LocalRewriteProgress,
+  LocalRewriteReport,
   MistakeCard,
   MistakeVariant,
   VariantAnswered,

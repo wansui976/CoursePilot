@@ -21,7 +21,8 @@ export type TaskKind =
   | "handout"
   | "concepts-analyze"
   | "concepts-summarize"
-  | "review-book";
+  | "review-book"
+  | "local-rewrite";
 
 export type TaskMeta = {
   kind: TaskKind;
@@ -49,7 +50,7 @@ export function readTaskMeta(meta: unknown): TaskMeta | null {
   return task && typeof task.kind === "string" ? task : null;
 }
 
-/** 任务结果在学习面板的哪一页；课程级任务（知识点）返回 null，由调用方去知识点页。 */
+/** 任务结果在学习面板的哪一页；课程级任务（知识点）、在设置里发起的返回 null，由调用方决定去哪。 */
 export function studyTargetFor(kind: TaskKind): StudyTarget | null {
   switch (kind) {
     case "summary":
@@ -69,6 +70,7 @@ export function studyTargetFor(kind: TaskKind): StudyTarget | null {
     case "concepts-analyze":
     case "concepts-summarize":
     case "review-book":
+    case "local-rewrite":
       return null;
   }
 }

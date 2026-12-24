@@ -3677,6 +3677,7 @@
       "concepts-analyze": "Concept analysis",
       "concepts-summarize": "Course overview",
       "review-book": "Review book",
+      "local-rewrite": "Rewriting summaries",
       "highlights": "Highlights"
     }
   },
@@ -3905,6 +3906,24 @@
       "mindmap": "mind maps"
     },
     "listSeparator": ", "
+  },
+  "localRewrite": {
+    "offer_one": "{{count}} lecture was written up by the on-device model. Rewrite it with {{name}}?",
+    "offer_other": "{{count}} lectures were written up by the on-device model. Rewrite them with {{name}}?",
+    "hintLabel": "Rewrite what the on-device model wrote",
+    "hint": "Only chapters, summaries and mind maps written by the on-device model are rewritten, using this model's quota. The old text stays until the new one is ready; notes, quizzes and mind maps you edited aren't touched.",
+    "scope": "Course to rewrite",
+    "allCourses": "All courses",
+    "course": "{{name}} ({{count}})",
+    "rewrite": "Rewrite",
+    "dismiss": "No thanks",
+    "starting": "Rewriting…",
+    "running": "Rewriting {{done}} of {{total}}",
+    "stop": "Stop",
+    "done_one": "Rewrote {{count}} lecture",
+    "done_other": "Rewrote {{count}} lectures",
+    "someFailed_one": "{{count}} lecture failed: {{error}}",
+    "someFailed_other": "{{count}} lectures failed: {{error}}"
   },
   "huggingface": {
     "account": "Account",
