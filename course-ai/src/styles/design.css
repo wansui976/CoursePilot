@@ -3526,9 +3526,27 @@ button[data-tour="assistant"][data-tucked] {
   pointer-events: none;
 }
 
+/* 多选时底部是操作条，浮球让开（横屏手机上它在底栏里，不挡，照旧露着）。 */
+@media (orientation: portrait), (min-height: 501px) {
+  body[data-picking] button[data-tour="assistant"] {
+    transform: translateY(calc(100% + 40px));
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 0.22s var(--ease-out),
+      opacity 0.18s var(--ease-out),
+      visibility 0s 0.22s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   button[data-tour="assistant"] {
     transition: opacity 0.12s;
+  }
+
+  body[data-picking] button[data-tour="assistant"] {
+    transform: none;
+    transition: none;
   }
 
   button[data-tour="assistant"][data-tucked] {

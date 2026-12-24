@@ -603,6 +603,12 @@ export function CourseLibraryView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exitSelection, selecting]);
+  // 手机 / 平板上多选时收起助手浮球（design.css）：它压着底部的操作条，「已选 N 项」会被挤没。
+  useEffect(() => {
+    if (!isPhoneDevice || !selecting) return;
+    document.body.toggleAttribute("data-picking", true);
+    return () => document.body.removeAttribute("data-picking");
+  }, [isPhoneDevice, selecting]);
 
   /** 卡片点击：选择模式下、或按着 ⌘/Ctrl/Shift 时是勾选（Shift 选一段），否则执行默认动作。 */
   function clickItem(
