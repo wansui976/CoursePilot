@@ -1127,22 +1127,28 @@ pub fn context_fingerprint(context: &str) -> Fingerprint {
 ///
 /// 传的是**原始讲稿**的指纹，不是实际送进模型的那份：长视频送的是提要稿，
 /// 但「已过期」判断要跟着字幕和课件文字走，不能跟着我们内部的压缩结果走。
+///
+/// `model` 是哪个模型写的，换成在线模型后按它提议重写（`commands::local_rewrite`）；
+/// 不是模型写的（教材按小标题分的章）给 `None`。
 pub async fn record_artifact_source(
     db: &Db,
     video_id: &str,
     artifact: &str,
     fingerprint: &Fingerprint,
+    model: Option<&str>,
 ) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at)
-         VALUES (?,?,?,?)
+        "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at,model)
+         VALUES (?,?,?,?,?)
          ON CONFLICT(video_id,artifact) DO UPDATE SET
-           fingerprint=excluded.fingerprint, generated_at=excluded.generated_at",
+           fingerprint=excluded.fingerprint, generated_at=excluded.generated_at,
+           model=excluded.model",
     )
     .bind(video_id)
     .bind(artifact)
     .bind(&fingerprint.0)
     .bind(chrono::Utc::now().timestamp_millis())
+    .bind(model)
     .execute(&db.pool)
     .await?;
     Ok(())
@@ -1694,7 +1700,7 @@ pub async fn generate_chapters(
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
-    record_artifact_source(db, video_id, "chapters", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "chapters", &input.fingerprint, Some(model)).await?;
     Ok(count)
 }
 
@@ -1722,7 +1728,7 @@ pub async fn store_document_heading_chapters(db: &Db, video_id: &str) -> AppResu
     let drafts = validate_chapter_drafts(&drafts, Some(end_ms))?;
     let count = store_chapters(db, video_id, &drafts).await?;
     let fingerprint = context_fingerprint(&lecture_context(db, video_id).await?);
-    record_artifact_source(db, video_id, "chapters", &fingerprint).await?;
+    record_artifact_source(db, video_id, "chapters", &fingerprint, None).await?;
     Ok(Some(count))
 }
 
@@ -1803,7 +1809,43 @@ pub async fn generate_quiz_with(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    record_artifact_source(db, video_id, "quiz", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "quiz", &input.fingerprint, Some(model)).await?;
+    Ok(())
+}
+
+/// 这张脑图是什么时候存的；还没有就是 `None`。
+async fn mindmap_stamp(db: &Db, video_id: &str) -> AppResult<Option<i64>> {
+    Ok(
+        sqlx::query_scalar("SELECT generated_at FROM mindmaps WHERE video_id=?")
+            .bind(video_id)
+            .fetch_optional(&db.pool)
+            .await?,
+    )
+}
+
+/// 写入刚生成的脑图；等模型的这会儿用户存了自己改的（批量重写时他多半不知道这张在写），改过的留着。
+async fn store_mindmap_if_unchanged(
+    db: &Db,
+    video_id: &str,
+    markdown: &str,
+    before: Option<i64>,
+) -> AppResult<()> {
+    let stored = sqlx::query(
+        "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
+         ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at
+         WHERE mindmaps.generated_at=?",
+    )
+    .bind(video_id)
+    .bind(markdown)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(before)
+    .execute(&db.pool)
+    .await?;
+    if stored.rows_affected() == 0 {
+        return Err(AppError::Other(
+            "脑图在生成期间改过，已保留你改的，这次生成的没有写入".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -1814,6 +1856,7 @@ pub async fn generate_mindmap(
     video_id: &str,
     progress: Progress<'_>,
 ) -> AppResult<()> {
+    let before = mindmap_stamp(db, video_id).await?;
     report(progress, AT_CONTEXT, "准备讲稿");
     // 提要占进度条的前半截；短讲稿不压提要，这一段会一闪而过。
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
@@ -1828,16 +1871,8 @@ pub async fn generate_mindmap(
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
     let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
-    sqlx::query(
-        "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
-         ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
-    )
-    .bind(video_id)
-    .bind(md)
-    .bind(chrono::Utc::now().timestamp_millis())
-    .execute(&db.pool)
-    .await?;
-    record_artifact_source(db, video_id, "mindmap", &input.fingerprint).await?;
+    store_mindmap_if_unchanged(db, video_id, &md, before).await?;
+    record_artifact_source(db, video_id, "mindmap", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -1871,7 +1906,7 @@ pub async fn generate_summary(
     .bind(chrono::Utc::now().timestamp_millis())
     .execute(&db.pool)
     .await?;
-    record_artifact_source(db, video_id, "summary", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "summary", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -1999,7 +2034,7 @@ pub async fn generate_notes_with(
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md
     //（cmd_get_notes 优先返回 content_json），表现为「点了生成却没变化」。
     store_generated_notes_if_unchanged(db, video_id, &md, &edit_snapshot, now).await?;
-    record_artifact_source(db, video_id, "notes", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "notes", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -2269,10 +2304,10 @@ mod tests {
         }
         // 模拟升级前的记录：一份按第 1 版口径（未合并）算，一份按第 2 版（一律 45 秒合并）。
         let [v1, v2] = legacy_lecture_contexts(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&v1))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&v1), None)
             .await
             .unwrap();
-        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&v2))
+        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&v2), None)
             .await
             .unwrap();
         // 新口径下它们对不上，所以升级后本来会被标成过期。
@@ -2295,9 +2330,15 @@ mod tests {
         let (db, vid, _d) = seed_video_with_transcript().await;
         seed_long_transcript(&db, &vid, 20).await;
         // 记录一份「既不是旧口径也不是新口径」的指纹：代表产物生成之后字幕真的改过。
-        record_artifact_source(&db, &vid, "notes", &Fingerprint("stale0000000000".into()))
-            .await
-            .unwrap();
+        record_artifact_source(
+            &db,
+            &vid,
+            "notes",
+            &Fingerprint("stale0000000000".into()),
+            None,
+        )
+        .await
+        .unwrap();
 
         migrate_context_fingerprints(&db).await.unwrap();
 
@@ -2603,10 +2644,10 @@ mod tests {
     async fn editing_the_transcript_marks_the_products_stale() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let context = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&context), None)
             .await
             .unwrap();
-        record_artifact_source(&db, &vid, "quiz", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "quiz", &context_fingerprint(&context), None)
             .await
             .unwrap();
 
@@ -2628,7 +2669,7 @@ mod tests {
 
         // 重新生成其中一份：它回到最新，另一份仍然过期。
         let fresh = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&fresh))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&fresh), None)
             .await
             .unwrap();
         assert_eq!(
@@ -2638,10 +2679,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_mindmap_edited_while_the_model_was_writing_is_kept() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        // 还没有脑图：直接写进去。
+        let before = mindmap_stamp(&db, &vid).await.unwrap();
+        store_mindmap_if_unchanged(&db, &vid, "# 第一版", before)
+            .await
+            .unwrap();
+        // 没人动过：新的换掉旧的。
+        sqlx::query("UPDATE mindmaps SET generated_at=5 WHERE video_id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let before = mindmap_stamp(&db, &vid).await.unwrap();
+        store_mindmap_if_unchanged(&db, &vid, "# 第二版", before)
+            .await
+            .unwrap();
+        // 请求发出去以后用户存了自己改的：留着用户的，报出来。
+        for stale in [Some(5), None] {
+            crate::commands::ai::save_mindmap(&db, &vid, "# 我改的")
+                .await
+                .unwrap();
+            let error = store_mindmap_if_unchanged(&db, &vid, "# 第三版", stale)
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("已保留你改的"), "{error}");
+            let kept: String =
+                sqlx::query_scalar("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+                    .bind(&vid)
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(kept, "# 我改的");
+        }
+    }
+
+    #[tokio::test]
     async fn slide_text_changes_also_make_the_products_stale() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let context = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&context), None)
             .await
             .unwrap();
 

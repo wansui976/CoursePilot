@@ -1,7 +1,9 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { act, cleanup, fireEvent, render as renderPlain, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { LocalLlmModel } from "@/lib/ipc";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
 
@@ -41,6 +43,7 @@ const { mockIpc } = vi.hoisted(() => ({
       remove: vi.fn(),
       speedTest: vi.fn(),
     },
+    localRewrite: { offer: vi.fn() },
   },
 }));
 const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
@@ -55,6 +58,11 @@ vi.mock("@tauri-apps/api/event", () => ({
     return () => undefined;
   }),
 }));
+
+/** 「重写本机小模型写的」那一行走 Query 缓存。 */
+function render(ui: ReactElement) {
+  return renderPlain(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+}
 
 const profile = {
   id: "p1",
@@ -133,6 +141,7 @@ function openConnection() {
 
 describe("LlmSettingsPanel", () => {
   beforeEach(() => {
+    mockIpc.localRewrite.offer.mockReset().mockResolvedValue(null);
     mockIpc.ai.getProfiles.mockReset().mockResolvedValue([profile]);
     mockIpc.ai.saveProfiles.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.setApiKey.mockReset().mockResolvedValue(undefined);
@@ -603,6 +612,23 @@ describe("LlmSettingsPanel", () => {
     expect(routing.assistant).toBe("p2");
     expect(routing.digest).toBeUndefined();
     await waitFor(() => expect(cheap).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("asks about rewriting the local model's work once an online model becomes the default", async () => {
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, deepseek]);
+    mockIpc.settings.get.mockResolvedValue(JSON.stringify({ notes: "p1" }));
+    render(<LlmSettingsPanel />);
+    const online = await screen.findByRole("button", { name: "设为默认：DeepSeek" });
+    await waitFor(() => expect(mockIpc.localRewrite.offer).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "重写" })).not.toBeInTheDocument();
+
+    mockIpc.localRewrite.offer.mockResolvedValue({
+      profileName: "DeepSeek",
+      videos: 3,
+      courses: [{ id: "c1", name: "高等数学", videos: 3 }],
+    });
+    fireEvent.click(online);
+    expect(await screen.findByText(/有 3 讲是本机小模型整理的/)).toBeInTheDocument();
   });
 
   it("offers deep thinking only for the official DeepSeek API, off by default, and saves it", async () => {

@@ -1674,7 +1674,9 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_mcp_reset_token: () => mcpStatus(),
     cmd_has_secret: () => false,
     // 登录了 Hugging Face 就不算缺 Key（和后端 `cmd_has_api_key` 一样）。
-    cmd_has_api_key: ({ profileId }) => profileId === "p6" && localStorage.getItem("__shot-hf") === "1",
+    cmd_has_api_key: ({ profileId }) =>
+      (profileId === "p6" && localStorage.getItem("__shot-hf") === "1") ||
+      (profileId === "p1" && !!localStorage.getItem("__shot-rewrite")),
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
     // __shot-chatgpt：再配一份 ChatGPT 套餐（官方的「使用 ChatGPT 登录」），已登录；__shot-chatgpt-out 时还没登录。
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
@@ -1788,6 +1790,26 @@ export function installMockIpc({ theme, safeArea }) {
         },
       ],
     }),
+    // __shot-rewrite：默认模型换成了 DeepSeek，还有 12 讲是本机小模型写的；=done 写好了。
+    cmd_local_rewrite_offer: () =>
+      localStorage.getItem("__shot-rewrite") === "1"
+        ? {
+            profileName: "DeepSeek",
+            videos: 12,
+            courses: [
+              { id: "c1", name: "机器学习导论", videos: 8 },
+              { id: "c2", name: "线性代数", videos: 4 },
+            ],
+          }
+        : null,
+    cmd_rewrite_local_artifacts: async () => {
+      setTimeout(() => window.__emit("local-rewrite:progress", { done: 5, total: 12, videoId: null }), 50);
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      localStorage.setItem("__shot-rewrite", "done");
+      return { rewritten: 12, failed: 0, error: null };
+    },
+    cmd_cancel_local_rewrite: () => null,
+    cmd_dismiss_local_rewrite: () => null,
     cmd_local_llm_download: () => null,
     cmd_local_llm_delete: () => null,
     cmd_local_llm_speed_test: () => ({ modelId: "local:qwen3.5-4b", tokensPerSecond: 21.4, promptTokensPerSecond: 512, loadMs: 0, device: "GPU：Apple M2", measuredAt: now }),

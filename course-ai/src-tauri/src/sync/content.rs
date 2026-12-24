@@ -239,15 +239,18 @@ async fn source_of(
     let Some(artifact) = artifact else {
         return Ok(Value::Null);
     };
-    let row: Option<(String, i64)> = sqlx::query_as(
-        "SELECT fingerprint, generated_at FROM ai_artifact_sources WHERE video_id=? AND artifact=?",
+    // 哪个模型写的（`model`）是后加的：老版本不认识、也不会发，没有就当在线模型写的。
+    let row: Option<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT fingerprint, generated_at, model FROM ai_artifact_sources WHERE video_id=? AND artifact=?",
     )
     .bind(video_id)
     .bind(artifact)
     .fetch_optional(&mut **tx)
     .await?;
     Ok(row
-        .map(|(fingerprint, generated_at)| json!({"fingerprint": fingerprint, "generatedAt": generated_at}))
+        .map(|(fingerprint, generated_at, model)| {
+            json!({"fingerprint": fingerprint, "generatedAt": generated_at, "model": model})
+        })
         .unwrap_or(Value::Null))
 }
 
@@ -639,13 +642,15 @@ async fn write_source(
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
             sqlx::query(
-                "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at) VALUES (?,?,?,?)
-                 ON CONFLICT(video_id,artifact) DO UPDATE SET fingerprint=excluded.fingerprint, generated_at=excluded.generated_at",
+                "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at,model) VALUES (?,?,?,?,?)
+                 ON CONFLICT(video_id,artifact) DO UPDATE SET fingerprint=excluded.fingerprint,
+                   generated_at=excluded.generated_at, model=excluded.model",
             )
             .bind(video_id)
             .bind(artifact)
             .bind(fingerprint)
             .bind(generated_at)
+            .bind(source.get("model").and_then(Value::as_str))
             .execute(&mut **tx)
             .await?;
         }
