@@ -52,6 +52,31 @@ The upstream license text is included in the published package as `node_modules/
 The upstream license text is included in the published package as `node_modules/perfect-freehand/LICENSE` and is reproduced in:
 - course-ai/src-tauri/licenses/perfect-freehand/LICENSE
 
+## Pyodide 314.0.8
+
+- Project: Pyodide, CPython compiled to WebAssembly
+- Source: https://github.com/pyodide/pyodide (tag 314.0.8)
+- Package: https://www.npmjs.com/package/pyodide/v/314.0.8
+- License: MPL-2.0. It contains CPython 3.14 and its standard library (PSF License Agreement); the corresponding sources are at the links above and at https://github.com/python/cpython
+- Usage: runs the Python code blocks in notes and assistant answers inside a window that has no permissions (`src-tauri/src/code_runner/`). Not shipped in the installer: the published npm package is downloaded on first use, checked against a pinned SHA-256, and five of its files are kept
+- Local changes: none; the files are used as published
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/pyodide/LICENSE
+
+## tar 0.4.46
+
+- Project: tar, a library to read and write TAR archives
+- Source: https://github.com/alexcrichton/tar-rs
+- Crate: https://crates.io/crates/tar/0.4.46
+- License: MIT OR Apache-2.0
+- Usage: unpacking the downloaded Pyodide package (`code_runner/python.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/tar/LICENSE-MIT
+- course-ai/src-tauri/licenses/tar/LICENSE-APACHE
+
 ## pdf.js (pdfjs-dist) 6.5.438
 
 - Project: PDF.js, a PDF reader in JavaScript

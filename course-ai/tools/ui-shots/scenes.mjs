@@ -1750,6 +1750,84 @@ export const scenes = [
     },
   },
   {
+    // 跟着敲：笔记里的代码块点「运行」——先问要不要下 Python 环境，再看输出、填输入、报错、到点停；
+    // 手机上没有「运行」。助手回答里的代码块、设置里那一行各一张。
+    name: "code-along",
+    devices: ALL,
+    run: async ({ page, shot, device }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-note-code", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      const blocks = page.locator(".tiptap-notes pre");
+      await blocks.first().waitFor();
+      await page.waitForTimeout(400);
+      if ((await page.locator(".ca-note-code").count()) === 0) {
+        await blocks.first().scrollIntoViewIfNeeded();
+        await shot("no-run");
+        return;
+      }
+      const code = (n) => page.locator(".ca-note-code").nth(n);
+      const run = async (n) => {
+        await code(n).scrollIntoViewIfNeeded();
+        await code(n).hover();
+        await code(n).getByRole("button", { name: "运行", exact: true }).first().click();
+      };
+      await run(0);
+      await code(0).getByText("要先下载运行环境").waitFor();
+      await shot("download");
+      await code(0).getByRole("button", { name: "下载并运行" }).click();
+      await code(0).getByText(/正在下载/).waitFor();
+      await shot("downloading");
+      await code(0).getByText(/用时/).waitFor();
+      await code(0).scrollIntoViewIfNeeded();
+      await shot("output");
+      await code(0).getByRole("button", { name: "插进笔记" }).click();
+      await page.waitForTimeout(300);
+      await shot("inserted");
+      await run(1);
+      await code(1).getByLabel("输入").fill("小明\n17");
+      await shot("input");
+      await code(1).getByRole("button", { name: "运行", exact: true }).last().click();
+      await code(1).getByText("小明，明年 18 岁").waitFor();
+      await run(2);
+      await code(2).getByText("第 2 行出错").waitFor();
+      await code(2).locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("error");
+      await run(3);
+      await code(3).getByText("运行中…").waitFor();
+      await code(3).locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("running");
+      await code(3).getByText("还没完，停了").waitFor();
+      await code(3).locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("timeout");
+      // 叠放的窄窗口里助手浮球这时收着，助手那张只在有侧栏的窗口里拍。
+      if (!(await sidebarShell(page))) return;
+      if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false)))
+        await page.getByRole("button", { name: "切换 AI 助手" }).click();
+      await page.getByLabel("对 AI 助手说").fill("写段代码演示一下");
+      await page.getByLabel("发送").click();
+      const answer = page.locator(".ca-code");
+      await answer.waitFor({ timeout: 4000 });
+      await answer.hover();
+      await answer.getByRole("button", { name: "运行", exact: true }).click();
+      await answer.getByText(/用时/).waitFor();
+      await page.waitForTimeout(400);
+      await shot("assistant");
+      await page.evaluate(() => localStorage.removeItem("__shot-note-code"));
+      if (device !== "desktop") return;
+      await page.evaluate(() => localStorage.setItem("assistant_open", "0"));
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "设置", "设置");
+      await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "学习", exact: true }).click();
+      const row = page.getByText("Python 运行环境", { exact: true });
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot("settings");
+      await page.evaluate(() => localStorage.removeItem("__shot-code-python"));
+    },
+  },
+  {
     // 示意图块：助手回答里五种图各一张（流程带回线、对比、时间线、层级、几方来回）；笔记里存进来的那张，再点进去露出源码。
     name: "assistant-diagram",
     devices: ALL,

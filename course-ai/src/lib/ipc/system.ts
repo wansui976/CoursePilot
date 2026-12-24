@@ -28,6 +28,9 @@ import type {
   ChatGptLogoutResult,
   ChatGptOverview,
   BrowserLoginStart,
+  CodeRunEvent,
+  CodeRunInput,
+  CodeRuntimeStatus,
   HuggingFaceAccount,
   LocalLlmSpeed,
   LocalLlmStatus,
@@ -415,6 +418,18 @@ export const network = {
   /** 用表单里（还没存）的设置试连境外网站、B 站和配过的大模型。 */
   test: (settings: ProxySettings, password?: string): Promise<ProxyProbe[]> =>
     invoke("cmd_network_proxy_test", { settings, password: password ?? null }),
+};
+
+/** 「跟着敲」：在本机跑代码块，和 Python 运行环境。下载进度见 `code-python:download` 事件。 */
+export const code = {
+  status: (): Promise<CodeRuntimeStatus> => invoke("cmd_code_runtime_status"),
+  /** 马上返回；输出和结果经 `onRun` 送来，所以要先听再跑。 */
+  run: (input: CodeRunInput): Promise<void> => invoke("cmd_code_run", { input }),
+  stop: (runId: string): Promise<void> => invoke("cmd_code_stop", { runId }),
+  onRun: (runId: string, onEvent: (event: CodeRunEvent) => void): Promise<() => void> =>
+    listen<CodeRunEvent>(`code-run:${runId}`, (event) => onEvent(event.payload)),
+  downloadPython: (): Promise<void> => invoke("cmd_code_python_download"),
+  removePython: (): Promise<void> => invoke("cmd_code_python_delete"),
 };
 
 /** 设置 → 大模型里的「本机小模型」：下模型文件、测速、删文件。进度见 `local-llm:download` 事件。 */

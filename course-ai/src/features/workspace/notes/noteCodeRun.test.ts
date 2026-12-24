@@ -1,0 +1,109 @@
+import "@/i18n";
+import { Editor } from "@tiptap/core";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
+import type { CodeRunEvent, CodeRunInput } from "@/lib/ipc";
+import * as platform from "@/lib/platform";
+import { markdownToTiptap } from "@/lib/markdownToTiptap";
+import { tiptapToMarkdown } from "@/lib/tiptapToMarkdown";
+import { useCodeRuntime } from "@/stores/codeRuntime";
+import { notesExtensions } from "./extensions";
+
+const mocks = vi.hoisted(() => ({ status: vi.fn(), run: vi.fn(), stop: vi.fn(), onRun: vi.fn() }));
+vi.mock("@/lib/ipc", () => ({ ipc: { ai: { readNoteImage: vi.fn() }, code: mocks } }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+
+let editor: Editor | null = null;
+
+function mount(markdown: string, editable = true) {
+  const element = document.createElement("div");
+  document.body.append(element);
+  editor = new Editor({ element, editable, extensions: notesExtensions(), content: markdownToTiptap(markdown) });
+  return editor;
+}
+const block = () => editor!.view.dom.querySelector<HTMLElement>(".ca-note-code")!;
+const toMarkdown = () => tiptapToMarkdown(editor!.getJSON()).trim();
+
+/** 点「运行」，假装打印了这些。 */
+async function runPrinting(text: string) {
+  fireEvent.click(await within(block()).findByRole("button", { name: "运行" }));
+  await waitFor(() => expect(mocks.run).toHaveBeenCalled());
+  const emit = mocks.onRun.mock.calls[mocks.onRun.mock.calls.length - 1][1] as (event: CodeRunEvent) => void;
+  emit({ kind: "output", chunks: [{ err: false, text }] });
+  emit({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, ms: 5 } });
+  await within(block()).findByText(/用时/);
+}
+
+describe("笔记里能跑的代码块", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("zh-CN");
+    vi.clearAllMocks();
+    mocks.run.mockResolvedValue(undefined);
+    mocks.stop.mockResolvedValue(undefined);
+    mocks.onRun.mockResolvedValue(() => {});
+    const status = {
+      supported: true,
+      pythonInstalled: true,
+      pythonVersion: "3.14",
+      pythonDownloadSize: 1,
+      pythonSizeOnDisk: 1,
+      pythonDownloading: false,
+    };
+    mocks.status.mockResolvedValue(status);
+    useCodeRuntime.setState({ status });
+  });
+  afterEach(() => {
+    editor?.destroy();
+    editor = null;
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+
+  it("跑的是现在写着的代码，输出不写进笔记", async () => {
+    const current = mount("```python\nprint(1)\n```\n\n后面。");
+    current.commands.insertContentAt(1, "x = 2\n");
+    const before = toMarkdown();
+    await runPrinting("1\n");
+    expect((mocks.run.mock.calls[0][0] as CodeRunInput).code).toBe("x = 2\nprint(1)");
+    expect(block().hasAttribute("data-open")).toBe(true);
+    expect(toMarkdown()).toBe(before);
+  });
+
+  it("「插进笔记」接一块 output；再插一次换掉旧的，能撤销", async () => {
+    const current = mount("```python\nprint(1)\n```\n\n后面。");
+    await runPrinting("1\n");
+    fireEvent.click(within(block()).getByRole("button", { name: "插进笔记" }));
+    expect(toMarkdown()).toBe("```python\nprint(1)\n```\n\n```output\n1\n```\n\n后面。");
+    await runPrinting("2\n");
+    fireEvent.click(within(block()).getByRole("button", { name: "插进笔记" }));
+    expect(toMarkdown()).toBe("```python\nprint(1)\n```\n\n```output\n2\n```\n\n后面。");
+    current.commands.undo();
+    expect(toMarkdown()).toContain("```output\n1\n```");
+  });
+
+  it("别的语言、手机上照旧是普通代码块；只读的能跑、不能插", async () => {
+    mount("```json\n{}\n```");
+    expect(block()).toBeNull();
+    editor!.destroy();
+    mount("```js\n1\n```", false);
+    await runPrinting("1\n");
+    expect(within(block()).queryByRole("button", { name: "插进笔记" })).toBeNull();
+    editor!.destroy();
+    vi.spyOn(platform, "isMobile").mockReturnValue(true);
+    mount("```js\n1\n```");
+    expect(block()).toBeNull();
+    expect(editor!.view.dom.querySelector("pre > code")?.className).toBe("language-js");
+  });
+
+  it("把语言改成能跑的就换上「运行」，改走就收掉", async () => {
+    const current = mount("```\nprint(1)\n```");
+    expect(block()).toBeNull();
+    current.commands.setTextSelection(2);
+    current.commands.updateAttributes("codeBlock", { language: "python" });
+    expect(await within(block()).findByRole("button", { name: "运行" })).toBeTruthy();
+    expect(current.view.dom.querySelector("pre > code")?.textContent).toBe("print(1)");
+    current.commands.updateAttributes("codeBlock", { language: "sql" });
+    expect(block()).toBeNull();
+  });
+});

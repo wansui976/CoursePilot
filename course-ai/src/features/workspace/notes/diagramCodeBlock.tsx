@@ -1,13 +1,19 @@
 import CodeBlock from "@tiptap/extension-code-block";
+import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { createRoot, type Root } from "react-dom/client";
 import i18n from "@/i18n";
 import { parseDiagram } from "@/lib/diagram";
+import { isMobile } from "@/lib/platform";
+import { runnableLang } from "@/lib/runnableCode";
 import { DiagramBlock } from "@/ui/DiagramBlock";
+import { NoteCodeRun } from "./NoteCodeRun";
 
 const DIAGRAM = "diagram";
+/** 「插进笔记」插的那种代码块：上面那段代码的输出。 */
+const OUTPUT = "output";
 const editingKey = new PluginKey("noteDiagramEditing");
 
 function isDiagram(node: PMNode) {
@@ -17,7 +23,7 @@ function isDiagram(node: PMNode) {
 /**
  * 笔记里的代码块。语言是 diagram（助手回答存进来的示意图）时上面画图、源码收起来；
  * 光标进了这一块才把 JSON 源码露在图下面，改完离开就只剩图。点图把光标放进源码。
- * 别的语言照旧是 <pre><code>。
+ * Python、JavaScript 在电脑上多一个「运行」，输出接在代码下面（`NoteCodeRun`）；别的语言照旧是 <pre><code>。
  */
 export const NoteCodeBlock = CodeBlock.extend({
   addProseMirrorPlugins() {
@@ -60,14 +66,82 @@ export const NoteCodeBlock = CodeBlock.extend({
       };
       setLanguage(initial);
 
-      if (!diagram) {
+      const runs = diagram || isMobile() ? null : runnableLang(initial.attrs.language as string | null);
+      const runsAs = (node: PMNode) => (isMobile() ? null : runnableLang(node.attrs.language as string | null));
+
+      if (!diagram && !runs) {
         return {
           dom: pre,
           contentDOM: code,
           update(node) {
-            if (node.type !== initial.type || isDiagram(node)) return false;
+            // 改成了能跑的语言：换成带「运行」的那种视图。
+            if (node.type !== initial.type || isDiagram(node) || runsAs(node)) return false;
             setLanguage(node);
             return true;
+          },
+        };
+      }
+
+      if (runs) {
+        const dom = document.createElement("div");
+        dom.className = "ca-note-code";
+        const host = document.createElement("div");
+        host.contentEditable = "false";
+        host.className = "ca-note-code-run";
+        dom.append(pre, host);
+        let root: Root | null = createRoot(host);
+        let current = initial;
+
+        /** 输出接在这块后面；已经接过一块就换成新的（能撤销）。 */
+        const insert = (output: string) => {
+          const pos = typeof getPos === "function" ? getPos() : undefined;
+          if (typeof pos !== "number") return;
+          const from = pos + current.nodeSize;
+          const next = editor.state.doc.nodeAt(from);
+          const replaces = next?.type === current.type && next.attrs.language === OUTPUT;
+          editor
+            .chain()
+            // 单独算一步，不和刚打的字并在一起撤销。
+            .command(({ tr }) => {
+              closeHistory(tr);
+              return true;
+            })
+            .insertContentAt(
+              { from, to: replaces ? from + next.nodeSize : from },
+              { type: current.type.name, attrs: { language: OUTPUT }, content: [{ type: "text", text: output }] },
+            )
+            .run();
+        };
+        root.render(
+          <NoteCodeRun
+            lang={runs}
+            getCode={() => current.textContent}
+            onInsert={editor.isEditable ? insert : undefined}
+            onOpenChange={(open) => {
+              if (open) dom.dataset.open = "";
+              else dom.removeAttribute("data-open");
+            }}
+          />,
+        );
+        return {
+          dom,
+          contentDOM: code,
+          update(node) {
+            if (node.type !== initial.type || isDiagram(node) || runsAs(node) !== runs) return false;
+            current = node;
+            setLanguage(node);
+            return true;
+          },
+          // 按钮、输入框里的点按和打字不归编辑器管。
+          stopEvent: (event) => event.target instanceof globalThis.Node && host.contains(event.target),
+          ignoreMutation(mutation) {
+            if (mutation.type === "selection") return host.contains(mutation.target);
+            return !code.contains(mutation.target);
+          },
+          destroy() {
+            const last = root;
+            root = null;
+            window.setTimeout(() => last?.unmount(), 0);
           },
         };
       }
