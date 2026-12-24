@@ -33,6 +33,13 @@ async function openVideo(page) {
   await page.locator("[data-video-player]").first().waitFor({ timeout: 5000 });
 }
 
+/** 设置里的一个分类。只在分类列表里找：侧栏、底栏也有「AI 助手」「学习」，点到那颗会弹出助手面板、把后面的都挡住。 */
+function settingsCategory(page, label) {
+  return page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("button", { name: label, exact: true });
+}
+
 /** 在课件大图、暂停的画面上用触控笔画一笔。`points` 是画面上的相对位置（0～1），中间补成平滑的一串点。 */
 async function penStroke(page, points) {
   await page.evaluate((path) => {
@@ -1738,6 +1745,11 @@ export const scenes = [
         if (font === "hand" && !(await sidebarShell(page))) {
           await page.locator("button.fixed[aria-label='关闭 AI 助手']").evaluate((mask) => mask.click());
         }
+        // 小窗口里浮着的助手面板会盖住「继续学习」：先收起，进了视频再打开。
+        if (font === "hand" && (await sidebarShell(page))) {
+          const close = page.getByRole("button", { name: "收起 AI 助手", exact: true });
+          await page.getByLabel("对 AI 助手说").waitFor({ timeout: 3000 }).then(() => close.click(), () => {});
+        }
         await openVideo(page);
         // 助手面板开着会被记住：重新载入后已经开着就别再点（再点就关上了）。
         if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
@@ -2148,7 +2160,7 @@ export const scenes = [
         ["AI 助手", "assistant"],
         ["存储", "storage"],
       ]) {
-        const category = page.getByRole("button", { name: label }).first();
+        const category = settingsCategory(page, label);
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
         }
@@ -2163,13 +2175,7 @@ export const scenes = [
     devices: ["phone", "tablet"],
     run: async ({ page, shot }) => {
       await nav(page, "设置", "设置");
-      // 底栏也有个「学习」：只点设置分类列表里、和「外观」同一组的那个。
-      await page
-        .locator("section")
-        .filter({ has: page.getByRole("button", { name: "外观" }) })
-        .getByRole("button", { name: "学习" })
-        .first()
-        .click();
+      await settingsCategory(page, "学习").click();
       const row = page.getByRole("switch", { name: "后台播放" });
       await row.scrollIntoViewIfNeeded();
       await shot();
@@ -3377,7 +3383,7 @@ export const scenes = [
       await shot("root");
       const pages = [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]];
       for (const [label, suffix] of kind === "desktop" ? pages : pages.slice(0, 1)) {
-        const category = page.getByRole("button", { name: label }).first();
+        const category = settingsCategory(page, label);
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
         }
@@ -3492,8 +3498,9 @@ export const scenes = [
       await openVideo(page);
       await page.waitForTimeout(500);
       const settings = page.getByRole("button", { name: "播放设置" }).first();
+      // 指到画面中间把控制栏叫出来：贴着底边的话，小窗口里指到的是画面下面那条字幕。
       const stage = await page.locator(".ca-stage").first().boundingBox();
-      if (stage) await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height - 12);
+      if (stage) await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
       await settings.click();
       await page.getByRole("menuitem", { name: "复读这句" }).click();
       await page.getByRole("menuitemradio", { name: "30 分" }).click();
