@@ -522,7 +522,8 @@ function ExamSheet({
           size="sm"
           disabled={submitting}
           onClick={() => (unanswered > 0 ? setConfirmSubmit(true) : void submit())}
-          className="ca-touch-44 flex-none"
+          // 底下那行正问着「确定交卷？」时，这里先藏起来（占着位置，倒计时不跳）：两个一样的主按钮叠着，分不清该点哪个。
+          className={`ca-touch-44 flex-none${confirmLeave || confirmSubmit ? " invisible" : ""}`}
         >
           {submitting ? t("mockExam.submitting") : t("mockExam.submit")}
         </Button>
@@ -544,6 +545,8 @@ function ExamSheet({
               type="button"
               variant="outline"
               size="sm"
+              // 刚按的「交卷」藏起来了，键盘焦点接到这里，不掉回页面开头。
+              autoFocus
               onClick={() => (confirmLeave ? onStay() : setConfirmSubmit(false))}
               className="ca-touch-44"
             >

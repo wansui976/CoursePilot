@@ -463,6 +463,26 @@ function auditLayout() {
       );
     }
   }
+  // 第八类：外层裁切容器（overflow: hidden）比自己的框高，里面又有滚动区。多半是滚动区没有定位，
+  // 里面绝对定位的东西（sr-only 这类）挂到了外层、把它撑高：看不出来，但 scrollIntoView 会连外层
+  // 一起滚走，页头被推出屏幕、底下空一截，用户还滚不回来。滚动区加 relative 就好。
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.clientHeight < 200 || el.scrollHeight - el.clientHeight < 40) continue;
+    if (getComputedStyle(el).overflowY !== "hidden") continue;
+    const scroller = [...el.querySelectorAll("*")].find(
+      (child) => /auto|scroll/.test(getComputedStyle(child).overflowY) && child.scrollHeight > child.clientHeight + 40,
+    );
+    if (!scroller) continue;
+    const bottom = el.getBoundingClientRect().bottom + 40;
+    const escaped = [...scroller.querySelectorAll("*")].find(
+      (child) =>
+        getComputedStyle(child).position === "absolute" &&
+        child.offsetParent &&
+        !scroller.contains(child.offsetParent) &&
+        child.getBoundingClientRect().bottom > bottom,
+    );
+    if (escaped) issues.push(`${describe(el)} 被里面绝对定位的 ${describe(escaped)} 撑高（${el.scrollHeight}/${el.clientHeight}），会被连带滚走：滚动区 ${describe(scroller)} 加 relative`);
+  }
   for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);

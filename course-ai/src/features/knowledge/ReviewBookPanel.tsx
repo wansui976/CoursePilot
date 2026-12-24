@@ -334,7 +334,7 @@ export function ReviewBookPanel({
         </nav>
       )}
 
-      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
+      <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
         <main className="mx-auto max-w-3xl space-y-6">
           <p className="sr-only" aria-live="polite">
             {announcement}
