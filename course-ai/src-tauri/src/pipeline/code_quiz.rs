@@ -324,7 +324,7 @@ fn rules(langs: &[CodeLang]) -> String {
          - piece：照第几段出的，写编号。\n\
          - lang：和那一段一样。\n\
          - stem：中文题面。写清要做什么，举一个例子（先算好再写，不留推敲的过程）；\
-         代码、名字用反引号括起来。不要透露写法。\n\
+         代码、名字用反引号括起来，里面的字符串用单引号。不要透露写法。\n\
          - starter：给学生的起点：函数头加一行注释，或者要改的那段老师的代码。不能本来就是对的。\n\
          - solution：参考写法，完整、能直接跑，包括 starter 里已经有的部分；写法和老师的一个路子。\n\
          - explanation：一两句，关键在哪一步、最容易错在哪。\n",
@@ -333,7 +333,8 @@ fn rules(langs: &[CodeLang]) -> String {
         text.push_str(
             "- tests：3～5 条，至少一条边界情况。题面里写清函数名、参数、返回什么（返回，不是打印）。\
              每条写 {\"call\": \"count([3, 1, 3], 3)\", \"expect\": \"2\"}：call 是一个能算出值的式子，\
-             expect 是它应该等于的值，都用这种语言写，字符串自己带引号（\"expect\": \"'abc'\"）；小数在 call 里先取整到两位。\n",
+             expect 是它应该等于的值，都是能直接跑的代码。返回数写 \"2\"，返回数组写 \"[1, 2]\"，\
+             返回字符串才带引号写 \"'abc'\"；小数在 call 里先取整到两位。\n",
         );
     }
     if langs.contains(&CodeLang::Python) {
@@ -404,10 +405,21 @@ fn parse(content: &str, pieces: &[Piece]) -> AppResult<Vec<QuizQuestion>> {
     let body = crate::pipeline::ai::strip_code_fence(content);
     let value: Value = match serde_json::from_str(body) {
         Ok(value) => value,
-        Err(_) => match crate::pipeline::ai::from_unclosed(body) {
-            Some(value) => value,
-            None => crate::pipeline::ai::parse_lenient_json(content)?,
-        },
+        Err(error) => crate::pipeline::ai::from_unclosed(body)
+            .or_else(|| {
+                // 宽松那套读不全时会从里头挑出一小块来，不是一道道题的不要。
+                crate::pipeline::ai::parse_lenient_json(content)
+                    .ok()
+                    .filter(|value: &Value| {
+                        value.get(0).is_some_and(|one| one.get("stem").is_some())
+                    })
+            })
+            // 原话说得出坏在第几行第几列，模型才知道改哪儿。
+            .ok_or_else(|| {
+                AppError::Other(format!(
+                    "JSON 写坏了（{error}），多半是字符串里的双引号没写成 \\\""
+                ))
+            })?,
     };
     let items = value
         .as_array()
@@ -755,6 +767,13 @@ mod tests {
         let again = parse(unclosed.trim_end_matches(']'), &pieces).unwrap();
         assert_eq!(again.len(), 2);
         assert_eq!(json!(again[0]), json!(questions[0]));
+        // 题面里的双引号没转义：说得出坏在哪，不从里头随便挑一块当答案。
+        let quoted = json!([item]).to_string().replace("down(xs)", "down(\"a\")");
+        let error = parse(&quoted, &pieces).unwrap_err().to_string();
+        assert!(
+            error.contains("column") && error.contains("双引号"),
+            "{error}"
+        );
     }
 
     #[test]
