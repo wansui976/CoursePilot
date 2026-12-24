@@ -61,7 +61,34 @@ fn is_cjk(ch: char) -> bool {
     ('\u{3400}'..='\u{9FFF}').contains(&ch)
 }
 
-/// 识别出的一行收拾一下：全角标点换半角，去掉编辑器的行号和 `>>>`。
+/// 命令行里一句 SQL 接着写的那几行：前面的 `->` 常被认成一横。
+fn sql_continues(text: &str) -> Option<&str> {
+    let rest = ["->", "—>", "—", "一"]
+        .iter()
+        .find_map(|arrow| text.strip_prefix(arrow))?
+        .trim_start();
+    let word = rest
+        .split(|ch: char| !ch.is_ascii_alphabetic())
+        .next()?
+        .to_ascii_lowercase();
+    [
+        "from", "where", "group", "order", "having", "limit", "join", "left", "inner", "on", "and",
+        "set", "values",
+    ]
+    .contains(&word.as_str())
+    .then_some(rest)
+}
+
+/// 交互式命令行里敲的那一行：`>>> f(1)`、`mysql> SELECT …`；返回提示符后面的。
+fn typed_at_prompt(text: &str) -> Option<&str> {
+    let text = text.trim_start();
+    [">>>", "mysql>", "sqlite>"]
+        .iter()
+        .find_map(|prompt| text.strip_prefix(prompt))
+        .map(str::trim_start)
+}
+
+/// 识别出的一行收拾一下：全角标点换半角，去掉编辑器的行号和 `>>>` 这类提示符。
 fn tidy(line: &str) -> String {
     let half: String = line
         .chars()
@@ -81,13 +108,21 @@ fn tidy(line: &str) -> String {
             other => other,
         })
         .collect();
-    let text = half.trim().trim_start_matches(">>>").trim_start();
+    let text = half.trim();
+    let text = typed_at_prompt(text)
+        .or_else(|| sql_continues(text))
+        .unwrap_or(text);
     let rest = text.trim_start_matches(|ch: char| ch.is_ascii_digit());
     let digits = text.len() - rest.len();
     // 「12  def f(x):」去掉 12；「1. 导入模块」「3 + 4」不动。
     if (1..=4).contains(&digits) && rest.starts_with([' ', '\t', '|']) {
         let code = rest.trim_start_matches([' ', '\t', '|']);
-        if code.starts_with(|ch: char| ch.is_ascii_alphabetic() || "_#/@}{)]\"'".contains(ch)) {
+        let tag = code.strip_prefix('<').is_some_and(|rest| {
+            rest.starts_with(|ch: char| ch.is_ascii_alphabetic() || "/!".contains(ch))
+        });
+        if tag
+            || code.starts_with(|ch: char| ch.is_ascii_alphabetic() || "_#/@}{)]\"'".contains(ch))
+        {
             return code.to_string();
         }
     }
@@ -161,13 +196,53 @@ fn starts_with_any(text: &str, heads: &[&str]) -> bool {
     heads.iter().any(|head| text.starts_with(head))
 }
 
+/// `return x`、单独一个 `break`：英文句子也会用这几个词开头，后面得像代码。
+fn is_jump(code: &str) -> bool {
+    let line = code.trim_end_matches(';').trim_end();
+    if ["return", "break", "continue", "pass"].contains(&line) {
+        return true;
+    }
+    ["return ", "yield ", "raise "]
+        .iter()
+        .find_map(|word| line.strip_prefix(word))
+        .is_some_and(|rest| {
+            !rest.trim().contains(' ') || rest.contains(|ch: char| "()[]{}<>=+*/%_\"'".contains(ch))
+        })
+}
+
+/// `<div class="box">你好</div>`：整行是标签。只有开头或收尾一个标签的算「像」。
+fn markup_kind(code: &str) -> Option<LineKind> {
+    let inner = code.strip_prefix('<')?.strip_suffix('>')?;
+    if !inner.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '/' || ch == '!') {
+        return None;
+    }
+    let sure = inner.to_ascii_lowercase().starts_with("!doctype")
+        || inner.contains("</")
+        || inner.contains("=\"")
+        || inner.contains("='");
+    Some(if sure {
+        LineKind::Strong
+    } else {
+        LineKind::Weak
+    })
+}
+
 fn line_kind(line: &str) -> LineKind {
     let code = bare(&tidy(line));
+    if let Some(kind) = markup_kind(&code) {
+        return kind;
+    }
     if code.is_empty() || code.chars().any(is_cjk) {
         return LineKind::Other;
     }
+    if typed_at_prompt(line).is_some() {
+        return LineKind::Strong;
+    }
     let lower = code.to_ascii_lowercase();
     let words = code.split_whitespace().count();
+    let continued = sql_continues(line.trim()).is_some();
+    // 光一句 `import os`：讲贸易的课也写 import quotas，只能算「像」。
+    let bare_import = code.starts_with("import ") && words == 2 && !code.contains(['.', '/', ';']);
 
     let block_head = code.ends_with(':') && !code.ends_with("::");
     let python = (starts_with_any(&code, &["def ", "async def ", "class "])
@@ -177,7 +252,7 @@ fn line_kind(line: &str) -> LineKind {
                 || starts_with_any(&code, &["while ", "if ", "elif ", "with ", "except"])
                     && code.contains(|ch: char| "=<>()._[]".contains(ch))
                 || ["else:", "try:", "finally:"].contains(&code.as_str())))
-        || (code.starts_with("import ") && words <= 4 && !code.ends_with('.'))
+        || (code.starts_with("import ") && words <= 4 && !code.ends_with('.') && !bare_import)
         || (code.starts_with("from ") && code.contains(" import "));
     let braces = starts_with_any(
         &code,
@@ -213,8 +288,11 @@ fn line_kind(line: &str) -> LineKind {
     ]
     .iter()
     .any(|call| code.contains(call));
+    // 小写的 select … from … 英文句子也有：得有逗号、星号这类，或者短得只剩列名和表名。
     let sql = (lower.starts_with("select ")
-        && (lower.contains(" from ") || words >= 2 && code.starts_with("SELECT")))
+        && (code.starts_with("SELECT") && words >= 2
+            || lower.contains(" from ")
+                && (words <= 4 || code.contains(|ch: char| "*,()=;".contains(ch)))))
         || starts_with_any(
             &lower,
             &[
@@ -254,12 +332,10 @@ fn line_kind(line: &str) -> LineKind {
     let weak = code.ends_with([';', '{', '}'])
         || code.ends_with("):")
         || code.chars().all(|ch| "(){}[];,".contains(ch))
-        || starts_with_any(
-            &code,
-            &[
-                "return", "break", "continue", "pass", "yield ", "raise ", "@",
-            ],
-        )
+        || is_jump(&code)
+        || code.starts_with('@')
+        || bare_import
+        || continued
         || assigns
         || is_call(&code)
         || sql_part;
@@ -273,14 +349,19 @@ fn line_kind(line: &str) -> LineKind {
 /// 识别出的文字里有没有一段代码。
 pub fn looks_like_code(text: &str) -> bool {
     let (mut strong, mut weak) = (0, 0);
+    // 样式表、没有框架的 C 片段：一句「一看就是」的都没有，但几行都以分号、花括号收尾。
+    let (mut closed, mut braces) = (0, 0);
     for line in text.lines() {
         match line_kind(line) {
             LineKind::Strong => strong += 1,
             LineKind::Weak => weak += 1,
-            LineKind::Other => {}
+            LineKind::Other => continue,
         }
+        let end = line.trim_end();
+        braces += usize::from(end.ends_with(['{', '}']));
+        closed += usize::from(end.ends_with([';', '{', '}']));
     }
-    strong >= 2 || (strong == 1 && weak >= 2)
+    strong >= 1 && strong + weak >= 2 || closed >= 4 && braces >= 1
 }
 
 /// 一行去掉空白、统一大小写，拿来比是不是同一行。
@@ -376,7 +457,7 @@ fn request(model: &str, image: String) -> ChatRequest {
                  1. 每段代码放进一个 Markdown 代码块，围栏后面写语言（```python、```java、```sql……）。\
                  图里有几段互不相干的代码，就写几个代码块。\n\
                  2. 缩进、空行、大小写、符号、注释都照图里的来，一个字也不改：不补全、不改错、不加注释。\n\
-                 3. 编辑器的行号、提示符（>>>、$）、菜单、文件名、运行出来的结果和报错不抄。\n\
+                 3. 编辑器的行号、提示符（>>>、mysql>、$）、菜单、文件名、运行出来的结果和报错不抄。\n\
                  4. 被挡住、看不清的行跳过，不要猜。\n\
                  5. 图里没有源代码，就只输出「{NOTHING}」。"
             ),
@@ -426,6 +507,7 @@ fn guess_lang(code: &str) -> &'static str {
         ("sql", 0),
         ("go", 0),
         ("rust", 0),
+        ("html", 0),
     ];
     let mut vote = |lang: &str, weight: i32| {
         if let Some(entry) = votes.iter_mut().find(|(name, _)| *name == lang) {
@@ -494,6 +576,9 @@ fn guess_lang(code: &str) -> &'static str {
         }
         if starts_with_any(&line, &["fn ", "let mut ", "impl "]) || line.contains("println!") {
             vote("rust", 3);
+        }
+        if markup_kind(&line).is_some() {
+            vote("html", 2);
         }
     }
     // 一样多时取排在前面的。
@@ -824,6 +909,12 @@ mod tests {
             "const xs = [3, 1, 2];\nconsole.log(xs.sort((a, b) => a - b));",
             "import numpy as np\nx = np.linspace(0, 1, 100)\ny = np.sin(x)",
             "for i in range(10):\nprint(i)",
+            // PPT 上只有两行的小段；命令行里敲的；`->` 被认成一横；网页和样式。
+            "列表推导式\nsquares = [x * x for x in range(10)]\nprint(squares)\n可读性好",
+            ">>> nums = [3, 1, 2]\n>>> sorted(nums)\n[1, 2, 3]",
+            "mysql> select name, score from student\n一 where score > 80\n— order by score desc;\n| Alice | 92.5 |",
+            "1 <!DOCTYPE html>\n2 <html>\n3 <head><title>你好</title></head>\n4 </html>",
+            ".box {\ncolor: red;\npadding: 8px;\n}",
         ] {
             assert!(looks_like_code(code), "{code}");
         }
@@ -833,6 +924,10 @@ mod tests {
             "If the learning rate is too large, the loss will diverge.\nFor each epoch we return to the first batch.\nImport duties are taxes; they raise prices.",
             "第二章 概率论基础\n条件概率与独立性\nP(A|B) = P(AB) / P(B)\nP(AB) = P(A)P(B)",
             "Outline:\nClass of functions\nFrom theory to practice\nWith great power:",
+            "select a topic from the list\nbreak for lunch (30 min)\nreturn to the main hall",
+            "import quotas\nimport tariffs\nY = C + I + G",
+            "[1] Deep Learning. MIT Press;\n[2] Gradient-based learning;\n[3] Attention;\n[4] BERT;",
+            "一 从定义出发\n二 证明\n<重点>",
             "",
         ] {
             assert!(!looks_like_code(other), "{other}");
@@ -917,6 +1012,15 @@ mod tests {
             "def bubble(xs):\n# 从头到尾比一遍\nfor i in range(len(xs)):\nprint(xs)"
         );
         assert_eq!(from_ocr("第二章 概率论"), None);
+        assert_eq!(
+            from_ocr(
+                "mysql> select name from student\n一 where score > 80\n— order by score desc;"
+            ),
+            Some((
+                "sql".to_string(),
+                "select name from student\nwhere score > 80\norder by score desc;".to_string()
+            ))
+        );
     }
 
     #[test]
