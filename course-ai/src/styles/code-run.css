@@ -43,6 +43,57 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
+/* SQL 的查询结果：一句一张，发丝线排的表；数靠右，空值淡一点。
+   选择器多写一层：笔记里压过 `.tiptap-notes table / th / td` 的格子线和边距。 */
+.ca-code-run .ca-code-run-tables {
+  display: grid;
+  gap: 0.875rem;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+.ca-code-run-tables:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table {
+  width: max-content;
+  margin: 0;
+  overflow: visible;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.ca-code-run-table caption {
+  caption-side: bottom;
+  padding: 0.25rem 0 0;
+  color: var(--text-muted);
+  text-align: left;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table :is(th, td) {
+  max-width: 24rem;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: none;
+  padding: 0.25rem 1.25rem 0.25rem 0;
+  color: var(--text-strong);
+  text-align: left;
+  white-space: pre-wrap;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table [data-numeric] {
+  text-align: right;
+}
+.ca-code-run .ca-code-run-tables .ca-code-run-table [data-null] {
+  color: var(--text-faint);
+}
 .ca-code-run [data-err] {
   color: var(--status-err);
 }
@@ -57,6 +108,8 @@
   color: var(--text-muted);
 }
 .ca-code-run-output + .ca-code-run-foot,
+.ca-code-run-tables + .ca-code-run-output,
+.ca-code-run-tables + .ca-code-run-foot,
 .ca-code-run-input + .ca-code-run-output,
 .ca-code-run-input + .ca-code-run-foot {
   border-top: 1px solid var(--border-subtle);
@@ -116,7 +169,7 @@
   font-size: 1rem;
   user-select: none;
 }
-.tiptap-notes .ca-note-code-run .ca-code-run-output {
+.tiptap-notes .ca-note-code-run :is(.ca-code-run-output, .ca-code-run-tables) {
   user-select: text;
 }
 .tiptap-notes .ca-note-code .ca-code-run {

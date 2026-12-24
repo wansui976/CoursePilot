@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Play, Square, X } from "lucide-react";
-import type { CodeResult } from "@/lib/ipc";
+import type { CodeLang, CodeResult, CodeTable } from "@/lib/ipc";
 import { formatFileSize } from "@/lib/fileSize";
+import { isNumeric } from "@/lib/runnableCode";
 import { cn } from "@/lib/utils";
 import { useCodeRuntime } from "@/stores/codeRuntime";
 import { Button } from "@/ui/button";
@@ -38,20 +39,26 @@ export function CodeRunButton({ run, className }: { run: CodeRun; className?: st
   );
 }
 
-const seconds = (ms: number) => (ms < 1000 ? (ms / 1000).toFixed(2) : (ms / 1000).toFixed(1));
+/** 再快也写 0.01，不写 0.00。 */
+const seconds = (ms: number) => (ms < 1000 ? (Math.max(ms, 10) / 1000).toFixed(2) : (ms / 1000).toFixed(1));
 
 /** JavaScript 引擎自己在前面加的「Uncaught」不给看。 */
 const errorBody = (error: string) => error.replace(/^Uncaught (?!\()/, "").trimEnd();
 
-/** 「插进笔记」的那段字：打印的和报错的接在一起。 */
-export function runOutputText(run: CodeRun): string {
+/** 「插进笔记」要插的：打印的和报错的接成一段字，SQL 的结果是几张表。 */
+export interface RunOutput {
+  text: string;
+  tables: CodeTable[];
+}
+
+function runOutputText(run: CodeRun): string {
   const printed = run.chunks.map((chunk) => chunk.text).join("");
   const error = run.step.kind === "done" && run.step.result.error ? errorBody(run.step.result.error) : "";
   return [printed.trimEnd(), error].filter(Boolean).join("\n");
 }
 
 /** 接在代码块下面的一截：问要不要下运行环境、填输入、看输出。没跑过时不占地方。 */
-export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (output: string) => void }) {
+export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (output: RunOutput) => void }) {
   const { t } = useTranslation();
   const { step } = run;
   const inputId = useId();
@@ -95,6 +102,14 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
         </div>
       )}
 
+      {run.tables.length > 0 && (
+        <div className="ca-code-run-tables" tabIndex={0} role="group" aria-label={t("codeRun.tables")}>
+          {run.tables.map((table, i) => (
+            <ResultTable key={i} table={table} />
+          ))}
+        </div>
+      )}
+
       {(run.chunks.length > 0 || error) && (
         <pre className="ca-code-run-output" tabIndex={0} aria-label={t("codeRun.output")}>
           {run.chunks.map((chunk, i) => (
@@ -118,7 +133,7 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
               ? t("codeRun.running")
               : step.kind === "failed"
                 ? step.message
-                : resultText(t, step.result, output)}
+                : resultText(t, run.lang, step.result, output !== "" || run.tables.length > 0)}
           </p>
           {over && (
             <div className="ca-code-run-actions">
@@ -127,8 +142,8 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
                   {t("codeRun.runLonger")}
                 </Button>
               )}
-              {onInsert && output && (
-                <Button size="sm" variant="ghost" onClick={() => onInsert(output)}>
+              {onInsert && (output || run.tables.length > 0) && (
+                <Button size="sm" variant="ghost" onClick={() => onInsert({ text: output, tables: run.tables })}>
                   {t("codeRun.insert")}
                 </Button>
               )}
@@ -143,12 +158,50 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
   );
 }
 
-function resultText(t: ReturnType<typeof useTranslation>["t"], result: CodeResult, output: string): string {
+/** 一句查询的结果：数靠右，空值写 NULL、淡一点。 */
+function ResultTable({ table }: { table: CodeTable }) {
+  const { t } = useTranslation();
+  const { columns, rows, more } = table;
+  const numeric = useMemo(() => columns.map((_, i) => isNumeric(rows.map((row) => row[i]))), [columns, rows]);
+  return (
+    <table className="ca-code-run-table">
+      <caption>{more ? t("codeRun.moreRows", { count: rows.length }) : t("codeRun.rows", { count: rows.length })}</caption>
+      <thead>
+        <tr>
+          {columns.map((name, i) => (
+            <th key={i} scope="col" data-numeric={numeric[i] || undefined}>
+              {name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, y) => (
+          <tr key={y}>
+            {row.map((cell, x) => (
+              <td key={x} data-numeric={numeric[x] || undefined} data-null={cell == null || undefined}>
+                {cell ?? "NULL"}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function resultText(t: ReturnType<typeof useTranslation>["t"], lang: CodeLang, result: CodeResult, shown: boolean): string {
+  const text = statusText(t, lang, result, shown);
+  if (result.prepared.length === 0) return text;
+  const names = result.prepared.join(t("common.listSep"));
+  return [text, t("codeRun.prepared", { names })].join(t("common.clauseSep"));
+}
+
+function statusText(t: ReturnType<typeof useTranslation>["t"], lang: CodeLang, result: CodeResult, shown: boolean): string {
   switch (result.status) {
     case "ok":
-      return output
-        ? t("codeRun.took", { seconds: seconds(result.ms) })
-        : t("codeRun.noOutput", { seconds: seconds(result.ms) });
+      if (shown) return t("codeRun.took", { seconds: seconds(result.ms) });
+      return t(lang === "sql" ? "codeRun.noTable" : "codeRun.noOutput", { seconds: seconds(result.ms) });
     case "timeout":
       return t("codeRun.timeout", { seconds: Math.round(result.ms / 1000) });
     case "stopped":
@@ -156,7 +209,15 @@ function resultText(t: ReturnType<typeof useTranslation>["t"], result: CodeResul
     case "full":
       return t("codeRun.full");
     default:
-      if (result.missing) return t("codeRun.missing", { name: result.missing });
+      if (result.missing) {
+        return t(lang === "sql" ? "codeRun.missingTable" : "codeRun.missing", { name: result.missing });
+      }
+      if (lang === "sql") {
+        return [
+          result.line ? t("codeRun.errorLine", { line: result.line }) : t("codeRun.error"),
+          t("codeRun.sqlite"),
+        ].join(t("common.clauseSep"));
+      }
       if (result.error?.includes("EOFError")) return t("codeRun.needsInput");
       return result.line ? t("codeRun.errorLine", { line: result.line }) : t("codeRun.error");
   }

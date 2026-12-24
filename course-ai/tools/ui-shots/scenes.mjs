@@ -1801,6 +1801,16 @@ export const scenes = [
       await code(3).getByText("还没完，停了").waitFor();
       await code(3).locator(".ca-code-run").scrollIntoViewIfNeeded();
       await shot("timeout");
+      // SQL 不用下载：一句查询一张表，插进笔记也是表格。
+      await run(4);
+      await code(4).getByText("85.25").waitFor();
+      await run(5);
+      await code(5).getByText(/第 2 行出错/).waitFor();
+      await code(5).locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("sql");
+      await code(4).getByRole("button", { name: "插进笔记" }).click();
+      await page.waitForTimeout(300);
+      await shot("sql-inserted");
       // 叠放的窄窗口里助手浮球这时收着，助手那张只在有侧栏的窗口里拍。
       if (!(await sidebarShell(page))) return;
       if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false)))
@@ -1825,6 +1835,74 @@ export const scenes = [
       await row.scrollIntoViewIfNeeded();
       await shot("settings");
       await page.evaluate(() => localStorage.removeItem("__shot-code-python"));
+    },
+  },
+  {
+    // 跟着敲：「更多 → 代码」——课件里有代码的讲才有这一页；抄出来、自己敲、跑一遍、和老师的对一对。
+    name: "code-typing",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-lecture-code", "1");
+        localStorage.setItem("__shot-code-python", "1");
+      });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "代码", exact: true }).first().click();
+      await page.getByRole("button", { name: "抄出代码" }).waitFor();
+      await shot("empty");
+      await page.getByRole("button", { name: "抄出代码" }).click();
+      await page.getByText("正在抄 2/4").waitFor();
+      await shot("scanning");
+      const rows = page.locator(".ca-code-list > li");
+      await rows.first().waitFor();
+      await shot("list");
+      await rows.first().getByRole("button", { name: /def gradient_descent/ }).click();
+      const mine = page.getByLabel("你敲的代码");
+      await mine.scrollIntoViewIfNeeded();
+      await shot("open");
+      // 真的一个键一个键敲：回车跟着缩进，冒号后面再进一格。
+      await mine.click();
+      for (const line of ["def gradient_descent(x, y, lr=0.1):", "w, b = 0, 0", "for step in range(100):", "w -= lr * dw"]) {
+        await page.keyboard.type(line);
+        await page.keyboard.press("Enter");
+      }
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type("return w, b");
+      const typed = await mine.inputValue();
+      const expected =
+        "def gradient_descent(x, y, lr=0.1):\n    w, b = 0, 0\n    for step in range(100):\n        w -= lr * dw\n    return w, b";
+      if (typed !== expected) throw new Error(`缩进不对：\n${typed}`);
+      await page.keyboard.press("ControlOrMeta+z");
+      if ((await mine.inputValue()) === expected) throw new Error("撤销没接上");
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      const run = rows.first().getByRole("button", { name: "运行", exact: true });
+      if (await run.count()) {
+        await run.click();
+        await rows.first().getByText(/用时/).waitFor();
+        await shot("ran");
+      }
+      await rows.first().getByRole("button", { name: "看老师的" }).click();
+      await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
+      await shot("compared");
+      const query = rows.nth(3);
+      await query.getByRole("button", { name: /SELECT epoch/ }).click();
+      await mine.fill("SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1");
+      const queryRun = query.getByRole("button", { name: "运行", exact: true });
+      if (await queryRun.count()) {
+        await queryRun.click();
+        await query.getByText(/先建好了/).waitFor();
+        await query.locator(".ca-code-run").scrollIntoViewIfNeeded();
+        await shot("query");
+      }
+      await rows.nth(4).getByRole("button", { name: /class SGD/ }).click();
+      await rows.nth(4).getByRole("button", { name: "看老师的" }).click();
+      await page.getByLabel("老师写的代码").scrollIntoViewIfNeeded();
+      await shot("from-ocr");
+      await page.evaluate(() => {
+        localStorage.removeItem("__shot-lecture-code");
+        localStorage.removeItem("__shot-code-python");
+      });
     },
   },
   {

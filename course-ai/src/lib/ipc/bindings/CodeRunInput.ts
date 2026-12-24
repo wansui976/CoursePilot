@@ -11,6 +11,10 @@ runId: string, lang: CodeLang, code: string,
  */
 stdin: string, 
 /**
+ * SQL：同一篇笔记、同一段对话、同一讲里前面的几段，按先后排。别的语言是空的。
+ */
+before: Array<string>, 
+/**
  * 最多跑多久；不给就是 10 秒。
  */
 limitMs: number | null, };

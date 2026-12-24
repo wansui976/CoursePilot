@@ -11,9 +11,13 @@ error: string | null,
  */
 line: number | null, 
 /**
- * Python 缺哪个模块（`import` 的顶层名字）。
+ * Python 缺哪个模块（`import` 的顶层名字）；SQL 缺哪张表。
  */
 missing: string | null, 
+/**
+ * SQL：这几张表是照前面几段（[`CodeRequest::before`]）先建好的。
+ */
+prepared: Array<string>, 
 /**
  * 跑了多久（毫秒，不算装环境的时间）。
  */

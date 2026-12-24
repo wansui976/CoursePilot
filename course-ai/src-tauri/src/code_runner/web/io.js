@@ -1,5 +1,5 @@
-// 两种 Worker 共用：接上专用通道、攒着往外发输出、够数就停。
-// 都关在闭包里；两种 Worker 取走 `self.__io` 就删掉，用户的代码碰不到。
+// 几种 Worker 共用：接上专用通道、攒着往外发输出、够数就停。
+// 都关在闭包里；它们取走 `self.__io` 就删掉，用户的代码碰不到。
 self.__io = (() => {
   "use strict";
   let port = null;
@@ -66,6 +66,19 @@ self.__io = (() => {
     else if (!timer) timer = later(flush, 40);
   }
 
+  /** 一张结果表（SQL）：行数、字数和打印的一起算。 */
+  function table(columns, rows, more) {
+    if (full) return;
+    flush();
+    lines += rows.length + 1;
+    for (const row of [columns, ...rows]) for (const text of row) chars += text?.length ?? 0;
+    send({ t: "table", columns, rows, more });
+    if (lines >= maxLines || chars >= maxChars) {
+      full = true;
+      send({ t: "full" });
+    }
+  }
+
   self.addEventListener("message", (event) => {
     if (event.data?.t !== "init" || port) return;
     port = event.ports[0];
@@ -81,6 +94,7 @@ self.__io = (() => {
 
   return {
     write,
+    table,
     flush,
     onRun(handler) {
       onrun = handler;

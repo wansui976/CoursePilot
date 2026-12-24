@@ -23,7 +23,7 @@ mod check {
     use std::time::{Duration, Instant};
 
     use course_ai_lib::code_runner::{
-        self, python, CodeChunk, CodeLang, CodeRequest, CodeResult, CodeRunner, CodeStatus,
+        self, python, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeRunner, CodeStatus,
     };
     use tauri::{AppHandle, Manager};
 
@@ -62,12 +62,26 @@ mod check {
         limit_ms: u64,
         py: &Option<PathBuf>,
     ) -> Ran {
+        run_after(app, lang, code, stdin, limit_ms, py, &[]).await
+    }
+
+    /// 结果表写成一行一行：列名用 `,` 隔开，后面每行前面一个 `|`。
+    async fn run_after(
+        app: &AppHandle,
+        lang: CodeLang,
+        code: &str,
+        stdin: &str,
+        limit_ms: u64,
+        py: &Option<PathBuf>,
+        before: &[&str],
+    ) -> Ran {
         let mut out = String::new();
         let mut err = String::new();
         let request = CodeRequest {
             lang,
             code: code.into(),
             stdin: stdin.into(),
+            before: before.iter().map(|code| code.to_string()).collect(),
             limit_ms,
         };
         let result = code_runner::run(
@@ -75,13 +89,26 @@ mod check {
             code_runner::begin(app, "check"),
             request,
             py.clone(),
-            |chunks: Vec<CodeChunk>| {
-                for chunk in chunks {
-                    if chunk.err {
-                        err.push_str(&chunk.text);
-                    } else {
-                        out.push_str(&chunk.text);
+            |output| match output {
+                CodeOutput::Chunks(chunks) => {
+                    for chunk in chunks {
+                        if chunk.err {
+                            err.push_str(&chunk.text);
+                        } else {
+                            out.push_str(&chunk.text);
+                        }
                     }
+                }
+                CodeOutput::Table(table) => {
+                    out.push_str(&table.columns.join(","));
+                    for row in table.rows {
+                        let cells: Vec<String> = row
+                            .into_iter()
+                            .map(|cell| cell.unwrap_or("NULL".into()))
+                            .collect();
+                        out.push_str(&format!("|{}", cells.join(",")));
+                    }
+                    out.push_str(if table.more { "|…\n" } else { "\n" });
                 }
             },
         )
@@ -512,10 +539,115 @@ if (typeof __io !== 'undefined') console.log('REACHED __io');
             format!("{ran:?}"),
         );
 
+        sql_checks(app, &mut t).await;
         if std::env::var_os("SKIP_PYTHON").is_none() {
             python_checks(app, &mut t, port, &hits).await;
         }
         t.failed
+    }
+
+    async fn sql_checks(app: &AppHandle, t: &mut Checks) {
+        let none = None;
+        let sql = CodeLang::Sql;
+        let ddl = "CREATE TABLE `student` (\n  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT '学号',\n  \
+                   `name` varchar(20) NOT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\
+                   INSERT INTO student(name) VALUES ('张三'), ('李四');";
+
+        let ran = run(
+            app,
+            sql,
+            &format!("{ddl}\nSELECT * FROM student;\nSELECT count(*) AS n, NULL AS x FROM student"),
+            "",
+            5000,
+            &none,
+        )
+        .await;
+        t.check(
+            "sql 建表（MySQL 写法）、插入、查询",
+            status(&ran) == Some(CodeStatus::Ok) && ran.1 == "id,name|1,张三|2,李四\nn,x|2,NULL\n",
+            format!("{ran:?}"),
+        );
+
+        let ran = run(
+            app,
+            sql,
+            "SELECT 1;\nSELECT id\nFORM t\nWHERE id = 1;",
+            "",
+            5000,
+            &none,
+        )
+        .await;
+        let line = ran.0.as_ref().ok().and_then(|result| result.line);
+        t.check(
+            "sql 语法错带行号，前面的结果还在",
+            status(&ran) == Some(CodeStatus::Error) && line == Some(3) && ran.1 == "1|1\n",
+            format!("{ran:?}"),
+        );
+
+        let ran = run(app, sql, "SELECT * FROM student", "", 5000, &none).await;
+        let missing = ran
+            .0
+            .as_ref()
+            .ok()
+            .and_then(|result| result.missing.clone());
+        t.check(
+            "sql 每次都是新的数据库",
+            status(&ran) == Some(CodeStatus::Error) && missing.as_deref() == Some("student"),
+            format!("{ran:?}"),
+        );
+
+        let ran = run_after(
+            app,
+            sql,
+            "SELECT name FROM student WHERE id = 2",
+            "",
+            5000,
+            &none,
+            &[ddl],
+        )
+        .await;
+        let prepared = ran
+            .0
+            .as_ref()
+            .ok()
+            .map(|result| result.prepared.clone())
+            .unwrap_or_default();
+        t.check(
+            "sql 用得上前面几段建的表",
+            ran.1 == "name|李四\n" && prepared == ["student"],
+            format!("{ran:?}"),
+        );
+
+        let endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) ";
+        let ran = run(
+            app,
+            sql,
+            &format!("{endless}SELECT i FROM n"),
+            "",
+            5000,
+            &none,
+        )
+        .await;
+        t.check(
+            "sql 没完没了的查询只列前两百行",
+            status(&ran) == Some(CodeStatus::Ok) && ran.1.ends_with("|200|…\n"),
+            format!("{:?}", ran.0),
+        );
+        let at = Instant::now();
+        let ran = run(
+            app,
+            sql,
+            &format!("{endless}SELECT count(*) FROM n"),
+            "",
+            500,
+            &none,
+        )
+        .await;
+        t.check(
+            "sql 死循环到点停",
+            status(&ran) == Some(CodeStatus::Timeout) && at.elapsed() < Duration::from_secs(10),
+            format!("{ran:?}"),
+        );
     }
 
     async fn python_checks(app: &AppHandle, t: &mut Checks, port: u16, hits: &AtomicUsize) {

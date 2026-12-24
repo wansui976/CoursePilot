@@ -6,7 +6,7 @@ export type CodeRuntimeStatus = {
  */
 supported: boolean, 
 /**
- * Python 环境装好了没有；JavaScript 不用装。
+ * Python 环境装好了没有；JavaScript、SQL 不用装。
  */
 pythonInstalled: boolean, 
 /**

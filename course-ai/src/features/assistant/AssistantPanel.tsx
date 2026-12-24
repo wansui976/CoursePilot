@@ -1378,6 +1378,7 @@ export function AssistantPanel({
           setScrolledAway(!atEnd);
         }}
         className="flex-1 space-y-4 overflow-y-auto px-3 py-3"
+        data-code-scope
       >
         {turns.length === 0 && !busy && !error && (
           <AssistantEmptyState

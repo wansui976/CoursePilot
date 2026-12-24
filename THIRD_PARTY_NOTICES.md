@@ -64,6 +64,18 @@ The upstream license text is included in the published package as `node_modules/
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/pyodide/LICENSE
 
+## sql.js 1.17.0
+
+- Project: sql.js, SQLite compiled to WebAssembly
+- Source: https://github.com/sql-js/sql.js (tag v1.17.0); SQLite itself is in the public domain (https://www.sqlite.org/copyright.html)
+- Package: https://www.npmjs.com/package/sql.js/v/1.17.0
+- License: MIT
+- Usage: runs the SQL code blocks in notes, assistant answers and the Code tab inside a window that has no permissions. The published `dist/sql-wasm-browser.js` and `dist/sql-wasm-browser.wasm` are kept in `src-tauri/src/code_runner/web/sqlite/` and ship with the desktop app
+- Local changes: none to the files (renamed to `sql-wasm.js` and `sql-wasm.wasm`)
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/sql.js/LICENSE
+
 ## tar 0.4.46
 
 - Project: tar, a library to read and write TAR archives

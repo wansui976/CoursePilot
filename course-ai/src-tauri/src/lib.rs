@@ -70,6 +70,9 @@ use crate::commands::code_run::{
     cmd_code_python_delete, cmd_code_python_download, cmd_code_run, cmd_code_runtime_status,
     cmd_code_stop,
 };
+use crate::commands::code_snippets::{
+    cmd_cancel_code_scan, cmd_lecture_code, cmd_scan_lecture_code,
+};
 use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
@@ -740,6 +743,9 @@ pub fn run() {
             cmd_local_llm_download,
             cmd_local_llm_delete,
             cmd_local_llm_speed_test,
+            cmd_lecture_code,
+            cmd_scan_lecture_code,
+            cmd_cancel_code_scan,
             cmd_code_runtime_status,
             cmd_code_run,
             cmd_code_stop,

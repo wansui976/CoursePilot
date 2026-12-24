@@ -9,11 +9,11 @@ import { parseDiagram } from "@/lib/diagram";
 import { isMobile } from "@/lib/platform";
 import { runnableLang } from "@/lib/runnableCode";
 import { DiagramBlock } from "@/ui/DiagramBlock";
+import type { RunOutput } from "@/ui/CodeRun";
 import { NoteCodeRun } from "./NoteCodeRun";
+import { insertAfterCode } from "./runOutput";
 
 const DIAGRAM = "diagram";
-/** 「插进笔记」插的那种代码块：上面那段代码的输出。 */
-const OUTPUT = "output";
 const editingKey = new PluginKey("noteDiagramEditing");
 
 function isDiagram(node: PMNode) {
@@ -23,7 +23,7 @@ function isDiagram(node: PMNode) {
 /**
  * 笔记里的代码块。语言是 diagram（助手回答存进来的示意图）时上面画图、源码收起来；
  * 光标进了这一块才把 JSON 源码露在图下面，改完离开就只剩图。点图把光标放进源码。
- * Python、JavaScript 在电脑上多一个「运行」，输出接在代码下面（`NoteCodeRun`）；别的语言照旧是 <pre><code>。
+ * Python、JavaScript、SQL 在电脑上多一个「运行」，输出接在代码下面（`NoteCodeRun`）；别的语言照旧是 <pre><code>。
  */
 export const NoteCodeBlock = CodeBlock.extend({
   addProseMirrorPlugins() {
@@ -92,13 +92,12 @@ export const NoteCodeBlock = CodeBlock.extend({
         let root: Root | null = createRoot(host);
         let current = initial;
 
-        /** 输出接在这块后面；已经接过一块就换成新的（能撤销）。 */
-        const insert = (output: string) => {
-          const pos = typeof getPos === "function" ? getPos() : undefined;
+        const at = () => (typeof getPos === "function" ? getPos() : undefined);
+        /** 输出接在这块后面；已经接过就换成新的（能撤销）。 */
+        const insert = (output: RunOutput) => {
+          const pos = at();
           if (typeof pos !== "number") return;
-          const from = pos + current.nodeSize;
-          const next = editor.state.doc.nodeAt(from);
-          const replaces = next?.type === current.type && next.attrs.language === OUTPUT;
+          const { from, to, content } = insertAfterCode(editor.state.doc, pos + current.nodeSize, output);
           editor
             .chain()
             // 单独算一步，不和刚打的字并在一起撤销。
@@ -106,16 +105,25 @@ export const NoteCodeBlock = CodeBlock.extend({
               closeHistory(tr);
               return true;
             })
-            .insertContentAt(
-              { from, to: replaces ? from + next.nodeSize : from },
-              { type: current.type.name, attrs: { language: OUTPUT }, content: [{ type: "text", text: output }] },
-            )
+            .insertContentAt({ from, to }, content)
             .run();
+        };
+        const before = () => {
+          const pos = at() ?? 0;
+          const codes: string[] = [];
+          editor.state.doc.descendants((node, where) => {
+            if (where >= pos) return false;
+            if (node.type === current.type && runnableLang(node.attrs.language as string | null) === "sql")
+              codes.push(node.textContent);
+            return true;
+          });
+          return codes;
         };
         root.render(
           <NoteCodeRun
             lang={runs}
             getCode={() => current.textContent}
+            getBefore={before}
             onInsert={editor.isEditable ? insert : undefined}
             onOpenChange={(open) => {
               if (open) dom.dataset.open = "";

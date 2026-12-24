@@ -56,6 +56,10 @@ export const queries = {
       enabled: !!courseId,
     }),
 
+  /** 这一讲的代码（「更多 → 代码」）：有没有这个页签、页面本身都看它。 */
+  lectureCode: (videoId: string) =>
+    queryOptions({ queryKey: qk.lectureCode(videoId), queryFn: () => ipc.code.lecture(videoId) }),
+
   /** 讲稿在 ASR 跑完前是空的：空时每 2 秒轮询，拿到内容就停。 */
   transcripts: (videoId: string) =>
     queryOptions({

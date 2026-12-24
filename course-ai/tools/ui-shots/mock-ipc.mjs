@@ -263,6 +263,17 @@ export function installMockIpc({ theme, safeArea }) {
   window.__mockSlideInk = slideInk;
   const noteImages = new Map();
   // 长笔记：八个小节，第一节贴了一张截图（左上角夹回形针），用来看分页记号和侧边索引标签。
+  // 「更多 → 代码」：一段长行、一段不能跑的 SQL、一段识别文字来的。
+  const lectureCode = [
+    {
+      id: "0-0", startMs: 0, endMs: 600_000, lang: "python", fromOcr: false,
+      code: 'def gradient_descent(x, y, lr=0.1, steps=100):\n    w, b = 0.0, 0.0\n    for step in range(steps):\n        error = [w * xi + b - yi for xi, yi in zip(x, y)]  # 预测减真实\n        dw = 2 * sum(e * xi for e, xi in zip(error, x)) / len(x)\n        db = 2 * sum(error) / len(x)\n        w -= lr * dw\n        b -= lr * db\n    return w, b\n\nprint(gradient_descent([1, 2, 3], [2, 4, 6]))',
+    },
+    { id: "640000-0", startMs: 640_000, endMs: 700_000, lang: "javascript", fromOcr: false, code: "const lr = 0.1;\nlet w = 0;\nfor (let i = 0; i < 10; i++) {\n  w -= lr * (w - 3) * 2;\n}\nconsole.log(w.toFixed(3));" },
+    { id: "1500000-0", startMs: 1_500_000, endMs: 1_560_000, lang: "sql", fromOcr: false, code: "CREATE TABLE training_log (\n  epoch INT PRIMARY KEY,\n  loss DECIMAL(6, 4)\n) ENGINE=InnoDB;" },
+    { id: "1560000-0", startMs: 1_560_000, endMs: 1_620_000, lang: "sql", fromOcr: false, code: "SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1\nORDER BY epoch;" },
+    { id: "2700000-0", startMs: 2_700_000, endMs: 2_760_000, lang: "python", fromOcr: true, code: "class SGD:\ndef step(self):\nfor p in self.params:\np.data -= self.lr * p.grad" },
+  ];
   const noteCode = [
     "# 梯度下降",
     "",
@@ -304,6 +315,20 @@ export function installMockIpc({ theme, safeArea }) {
     "  if (n < 10) console.log(\"n =\", n);",
     "  n *= 2;",
     "}",
+    "```",
+    "",
+    "成绩查出来是一张表：",
+    "",
+    "```sql",
+    "SELECT * FROM student ORDER BY id;",
+    "SELECT avg(score) AS 平均分 FROM student;",
+    "```",
+    "",
+    "关键词写错了：",
+    "",
+    "```sql",
+    "SELECT name",
+    "FORM course;",
     "```",
   ].join("\n");
   const longNotes = [
@@ -1823,6 +1848,21 @@ export function installMockIpc({ theme, safeArea }) {
           resolve(null);
         }, 1500);
       }),
+    // __shot-lecture-code：这一讲的课件里有代码（code-typing）；点了「抄出代码」才有几段。
+    cmd_lecture_code: () => {
+      if (localStorage.getItem("__shot-lecture-code") !== "1") return { snippets: [], spots: 0, scanned: false };
+      const scanned = window.__codeScanned === true;
+      return { snippets: scanned ? lectureCode : [], spots: 4, scanned };
+    },
+    cmd_scan_lecture_code: ({ videoId }) =>
+      new Promise((resolve) => {
+        for (const done of [0, 1, 2]) setTimeout(() => window.__emit(`code-scan:${videoId}`, { done, total: 4 }), 50 + done * 60);
+        setTimeout(() => {
+          window.__codeScanned = true;
+          resolve({ failed: 1, error: "这页课件的截图读不出来" });
+        }, 1500);
+      }),
+    cmd_cancel_code_scan: () => null,
     cmd_code_python_delete: () => {
       localStorage.removeItem("__shot-code-python");
       return null;
@@ -1831,9 +1871,21 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_code_run: ({ input }) => {
       const send = (event, at = 50) => setTimeout(() => window.__emit(`code-run:${input.runId}`, event), at);
       const done = (result, at) =>
-        send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, ms: 12, ...result } }, at);
+        send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12, ...result } }, at);
       const print = (text, err = false) => send({ kind: "output", chunks: [{ err, text }] });
-      if (input.code.includes("while")) {
+      if (input.lang === "sql") {
+        const table = (columns, rows, more = false) => send({ kind: "table", table: { columns, rows, more } });
+        if (input.code.includes("FORM")) {
+          done({ status: "error", line: 2, ms: 1, error: 'near "FORM": syntax error' }, 80);
+        } else if (input.code.includes("student")) {
+          table(["id", "name", "born", "score"], [["1", "张三", "2004-03-05", "92.5"], ["2", "李四", null, "78.0"], ["3", "王小明", "2005-11-20", null]]);
+          table(["平均分"], [["85.25"]]);
+          done({ ms: 2 }, 80);
+        } else {
+          table(["epoch", "loss"], [["7", "0.0931"], ["8", "0.0702"], ["9", "0.0588"], ["10", "0.0514"]]);
+          done({ ms: 1, prepared: input.before.length > 0 ? ["training_log"] : [] }, 80);
+        }
+      } else if (input.code.includes("while")) {
         print("n = 1\nn = 2\nn = 4\nn = 8\n");
         done({ status: "timeout", ms: 10_000 }, 1200);
       } else if (input.code.includes("input(")) {

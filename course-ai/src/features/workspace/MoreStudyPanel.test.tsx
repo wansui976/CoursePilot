@@ -1,8 +1,21 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render as renderBare, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MoreStudyPanel } from "./MoreStudyPanel";
+
+const lecture = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ipc", () => ({ ipc: { code: { lecture } } }));
+vi.mock("./CodePanel", () => ({
+  CodePanel: () => <div>代码内容</div>,
+}));
+
+const render = (ui: ReactElement) =>
+  renderBare(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+
+beforeEach(() => lecture.mockResolvedValue({ snippets: [], spots: 0, scanned: false }));
 
 vi.mock("./QuizPanel", () => ({
   QuizPanel: () => <div>练习内容</div>,
@@ -44,6 +57,18 @@ describe("MoreStudyPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "搜索" }));
     expect(await screen.findByText("搜索内容 search")).toBeInTheDocument();
+  });
+
+  it("the code view only shows up for lectures with code in the slides", async () => {
+    const { unmount } = render(<MoreStudyPanel videoId="video-1" />);
+    await screen.findByText("练习内容");
+    expect(screen.queryByRole("button", { name: "代码" })).not.toBeInTheDocument();
+    unmount();
+
+    lecture.mockResolvedValue({ snippets: [], spots: 3, scanned: false });
+    render(<MoreStudyPanel videoId="video-2" />);
+    fireEvent.click(await screen.findByRole("button", { name: "代码" }));
+    expect(await screen.findByText("代码内容")).toBeInTheDocument();
   });
 
   it("opens directly on the given initial view (legacy quiz tab migration)", async () => {
