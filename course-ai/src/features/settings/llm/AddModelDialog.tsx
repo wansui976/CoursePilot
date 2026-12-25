@@ -109,7 +109,7 @@ export function AddModelDialog({
       initialFocusRef={coarsePointer() ? startRef : searchRef}
     >
       <div ref={startRef} tabIndex={-1} className="ca-focus-start mt-4 space-y-3">
-        <label className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm focus-within:border-[var(--focus-ring)]">
+        <label className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] ca-input-shell px-3 text-sm">
           <Search aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-faint)]" />
           <input
             ref={searchRef}

@@ -809,14 +809,25 @@ export function installMockIpc({ theme, safeArea }) {
           : wantsCode
           ? "用学习率 1.2 跑五步，看参数怎么跳 [07:10]：\n\n```python\ndef step(w, lr):\n    return w - lr * 2 * (w - 3)\n\nw = 0\nfor i in range(5):\n    w = step(w, 1.2)\n    print(i + 1, round(w, 3))\n```\n\n每一步都越过谷底，而且越跳越远。"
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
+      // 问「确认卡」：几种要点一下才算数的提案一起摆出来（改名、改设置、改 Obsidian、记住、删除）。
+      const proposals = query.includes("确认卡")
+        ? [
+            { kind: "propose_rename", video_id: videos[0].id, course_name: courses[0].name, current_title: "01 什么是机器学习.mp4", new_title: "第 1 讲 什么是机器学习" },
+            { kind: "propose_rename", video_id: videos[1].id, course_name: courses[0].name, current_title: "02 线性回归与最小二乘.mp4", new_title: "第 2 讲 线性回归与最小二乘" },
+            { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
+            { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
+            { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
+          ]
+        : null;
       const actions = guided
         ? []
-        : wantsCard
+        : proposals ?? (wantsCard
           ? [
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太大会怎样？", back: "每步越过谷底，在两侧来回震荡，甚至发散。", at_ms: 430_000 },
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太小会怎样？", back: "收敛很慢，要走很多步。", at_ms: 400_000 },
             ]
-          : [{ kind: "seek_to", at_ms: 430_000 }];
+          : [{ kind: "seek_to", at_ms: 430_000 }]);
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
         window.__emit(`assistant-stream:${requestId}`, {
@@ -1778,6 +1789,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
+    cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
     // 手动导入的预览：截图只看对话框长什么样，按「答案：」粗数题数，没有答案的那块报一处。
     cmd_preview_quiz_import: ({ text }) => {

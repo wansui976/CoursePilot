@@ -4886,6 +4886,8 @@
     "reload": "Reload"
   },
   "biliAccount": {
+    "notLoggedIn": "Not logged in",
+    "saved": "Logged in",
     "copyOnlineNotes": "Copy online notes automatically",
     "copyOnlineNotesHint": "When you open notes for a processed local lesson, copy the online notes for the same Bilibili part the first time, keeping the originals.",
     "title": "Bilibili course account",
@@ -4895,7 +4897,7 @@
     "logout": "Sign out",
     "loggedOut": "Signed out of the course account",
     "unknown": "Not signed in, or the status couldn't be checked",
-    "loggedIn": "Signed in",
+    "loggedIn": "Login still valid",
     "expired": "Sign-in has expired",
     "failed": "That didn't work. Please try again."
   },

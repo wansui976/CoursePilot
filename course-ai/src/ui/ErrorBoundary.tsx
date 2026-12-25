@@ -99,7 +99,7 @@ function CrashNote({
       <p className="ca-empty-state-title">{title}</p>
       <p className="ca-empty-state-description">{description}</p>
       <div className="ca-empty-state-action flex-wrap gap-2">{children}</div>
-      <p className="mt-5 select-text text-xs leading-relaxed text-[var(--text-faint)] [overflow-wrap:anywhere]">
+      <p className="mt-5 max-w-[34ch] select-text text-xs leading-relaxed text-[var(--text-faint)] [overflow-wrap:anywhere]">
         {humanizeError(error, i18n.language)}
       </p>
     </div>

@@ -75,6 +75,12 @@ select:focus-visible {
   box-shadow: none;
 }
 
+/* 带图标的搜索框：边框在外层，聚焦时外层画和普通输入框一样的蓝边、蓝晕。 */
+.ca-input-shell:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 28%, transparent);
+}
+
 /* 占位字比框长时用省略号收尾，不从半个字中间切断。 */
 @layer base {
   input:placeholder-shown {

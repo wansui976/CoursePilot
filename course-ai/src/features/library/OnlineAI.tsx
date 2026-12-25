@@ -81,11 +81,11 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
         <div className="grid gap-3 border-t border-[var(--border-faint)] px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-center gap-2">
             {videoId && (
-              <Button size="sm" variant="outline" className="ca-touch-44" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
+              <Button size="sm" variant="outline" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
                 {t("onlineAi.preview")}
               </Button>
             )}
-            <Button size="sm" variant="outline" className="ca-touch-44" onClick={() => fileRef.current?.click()}>
+            <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
               <FileUp aria-hidden="true" />
               {t("onlineAi.subtitleFile")}
             </Button>
@@ -158,7 +158,7 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
             <div className="border-t border-[var(--border-faint)] pt-3">
               <p className="whitespace-pre-wrap leading-relaxed text-[var(--text-normal)]">{generate.data}</p>
               {draft && (
-                <Button size="sm" variant="outline" className="ca-touch-44 mt-2" onClick={() => draft(generate.data)}>
+                <Button size="sm" variant="outline" className="mt-2" onClick={() => draft(generate.data)}>
                   {t("onlineAi.appendDraft")}
                 </Button>
               )}

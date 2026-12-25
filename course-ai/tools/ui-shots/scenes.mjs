@@ -1815,6 +1815,61 @@ export const scenes = [
     },
   },
   {
+    // 要点一下才算数的提案各来一张，点一张成功的；再看历史会话那一页。
+    name: "assistant-cards",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        const ago = (days) => Date.now() - days * 86_400_000;
+        const context = { course_id: "c1", video_id: "v3", position_ms: 1_000 };
+        const turn = (id, question, answer) => ({
+          id, question, answer, mode: "ask", actions: [], tools: [], canceled: false, actionResults: [], context,
+        });
+        const past = [
+          ["a", "学习率衰减和动量是一回事吗", 1, true],
+          ["b", "最小二乘的几何意义", 3, false],
+          ["c", "把第三讲整理成考前要点，再按重要程度排一排顺序，最后给我三道题", 9, false],
+        ];
+        const entry = (key, value) => [key, JSON.stringify(value)];
+        localStorage.setItem("__shot-client-store", JSON.stringify([
+          entry("course-ai-assistant-conversations:v1", {
+            version: 1,
+            activeId: "blank",
+            conversations: [
+              { id: "blank", title: "", updatedAt: Date.now() },
+              ...past.map(([id, title, days, socratic]) => ({
+                id, title, updatedAt: ago(days), socratic, sources: [{ course_id: "c1", video_id: "v3" }],
+              })),
+            ],
+          }),
+          entry("course-ai-assistant-conversation:v1:blank", { turns: [], history: [], draft: "" }),
+          ...past.map(([id, title]) =>
+            entry(`course-ai-assistant-conversation:v1:${id}`, { turns: [turn(id, title, "……")], history: [], draft: "" }),
+          ),
+        ]));
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page
+        .getByRole("button", { name: (await sidebarShell(page)) ? "切换 AI 助手" : "打开 AI 助手" })
+        .click();
+      await page.getByLabel("对 AI 助手说").fill("把该改的都列成确认卡");
+      await page.getByLabel("发送").click();
+      const rename = page.getByRole("button", { name: /^确认改名|改名/ }).first();
+      await rename.waitFor({ timeout: 4000 });
+      await rename.scrollIntoViewIfNeeded();
+      await shot("proposals");
+      await page.getByRole("button", { name: "看改动" }).click();
+      await page.getByRole("region", { name: /改前/ }).scrollIntoViewIfNeeded();
+      await shot("changes");
+      await page.getByText(/进回收站/).last().scrollIntoViewIfNeeded();
+      await shot("delete");
+      await page.getByRole("button", { name: "会话历史" }).click();
+      await page.getByText("最小二乘的几何意义").waitFor();
+      await shot("history");
+    },
+  },
+  {
     // 多步推导画在方格草稿纸上；再拍一张手写字的。
     name: "assistant-scratch",
     devices: ["desktop", "phone"],
@@ -2964,6 +3019,17 @@ export const scenes = [
     },
   },
   {
+    // 加一场考试的表单。
+    name: "exam-form",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: /添加考试|加一场|设置考试/ }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await shot();
+    },
+  },
+  {
     // 考试倒数「导出到日历」：两项开关（考试日和复习安排、每天要复习的卡），底下写会加进几条。
     name: "calendar-export",
     devices: ALL,
@@ -3309,6 +3375,25 @@ export const scenes = [
       await openCourse(page);
       await page.getByRole("button", { name: "找讲解" }).first().click();
       await shot("pick");
+      // 选了图先框出题目那一块。图用画布现画一张，不进仓库。
+      const picture = await page.evaluate(() => {
+        const canvas = Object.assign(document.createElement("canvas"), { width: 900, height: 1200 });
+        const g = canvas.getContext("2d");
+        g.fillStyle = "#fbfaf5";
+        g.fillRect(0, 0, 900, 1200);
+        g.fillStyle = "#222";
+        g.font = "30px serif";
+        ["5. 设损失函数 L(w)=(w-3)²，学习率 η=1.2，", "   从 w=0 开始做梯度下降，参数会怎样变化？", "", "6. 写出小批量梯度下降的更新式，", "   并说明批量大小的影响。"].forEach((line, i) =>
+          g.fillText(line, 70, 220 + i * 70),
+        );
+        return canvas.toDataURL("image/png").split(",")[1];
+      });
+      await page.getByTestId("find-image-input").setInputFiles({
+        name: "question.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64"),
+      });
+      await page.waitForTimeout(500);
+      await shot("crop");
+      await page.getByRole("dialog").getByRole("button", { name: "上一步" }).click();
       await page.getByRole("button", { name: "没有图？直接输入题目" }).click();
       await page.getByPlaceholder("输入或粘贴题目文字").fill("学习率 η=1.2 时梯度下降会怎样？");
       await page.getByRole("dialog").getByRole("button", { name: "找讲解" }).click();
@@ -3549,7 +3634,7 @@ export const scenes = [
     // B 站在线学习：存了链接和时间笔记，不下载视频。
     name: "bilibili-online",
     devices: ALL,
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, device }) => {
       await page.evaluate(() => localStorage.setItem("__shot-bili-online", "1"));
       await page.reload({ waitUntil: "networkidle" });
       await openCourse(page);
@@ -3557,6 +3642,18 @@ export const scenes = [
       await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
       await page.getByText("虚线表示看不见的轮廓，别漏画。").waitFor({ timeout: 4000 });
       await shot();
+      // 安卓上还能关联本机的离线视频、用 AI 整理字幕：都展开看一眼。
+      if (device.startsWith("android")) {
+        await page.getByText("关联离线视频").click();
+        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
+        await page.waitForTimeout(400);
+        await page.locator("section", { has: page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }) }).locator("textarea").fill("主视图反映形体特征，俯视图和左视图宽相等。");
+        await page.getByRole("button", { name: "发送并生成" }).click();
+        await page.getByText("三视图的对应关系").waitFor({ timeout: 4000 });
+        await shot("ai");
+        await page.getByText("关联离线视频").click();
+        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
+      }
       await page.getByRole("button", { name: "移除这个视频" }).click();
       await page.getByText(/条笔记会一起删掉/).waitFor();
       await shot("confirm-remove");

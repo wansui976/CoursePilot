@@ -4738,6 +4738,8 @@
     "reload": "重新载入"
   },
   "biliAccount": {
+    "notLoggedIn": "没登录",
+    "saved": "已登录",
     "copyOnlineNotes": "自动复制在线笔记",
     "copyOnlineNotesHint": "打开处理完成的本地课程笔记时，首次自动复制同一分 P 的在线笔记，保留原件。",
     "title": "B 站课程账号",
@@ -4747,7 +4749,7 @@
     "logout": "退出",
     "loggedOut": "已退出课程账号",
     "unknown": "未登录或无法验证",
-    "loggedIn": "已登录",
+    "loggedIn": "登录还有效",
     "expired": "登录已失效",
     "failed": "操作失败，请重试"
   },

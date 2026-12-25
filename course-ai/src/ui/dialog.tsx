@@ -45,6 +45,7 @@ export function Modal({
   titleClassName,
   descriptionClassName,
   headerAction,
+  headerBack,
   presentation = "auto",
   children,
 }: {
@@ -72,6 +73,8 @@ export function Modal({
   descriptionClassName?: string;
   /** 标题行右侧（如关闭按钮）。 */
   headerAction?: ReactNode;
+  /** 标题左边（多步对话框的「上一步」）：不放右边，那是大家找「关闭」的地方。 */
+  headerBack?: ReactNode;
   /** auto：叠放布局（手机）用底部弹层，其余居中。 */
   presentation?: "auto" | "center" | "sheet";
   children: ReactNode;
@@ -188,9 +191,10 @@ export function Modal({
                 <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" />
               </div>
             )}
-            {headerAction ? (
-              <div className="mb-3 flex items-center justify-between gap-3">
-                {heading}
+            {headerAction || headerBack ? (
+              <div className={`mb-3 flex items-center ${headerBack ? "gap-1.5" : "gap-3"}`}>
+                {headerBack}
+                <div className="mr-auto min-w-0">{heading}</div>
                 {headerAction}
               </div>
             ) : (
