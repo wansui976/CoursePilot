@@ -21,13 +21,14 @@ import { ProgressRing } from "@/ui/ProgressRing";
 import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
 import { Button } from "@/ui/button";
+import { MoreMenu } from "@/ui/MoreMenu";
 import { renderWeeklyCard } from "@/lib/shareCard/render";
 import { buildWeeklyReport } from "@/lib/shareCard/weekly";
 import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShareCard";
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
 import { useObsidianWritable } from "@/lib/useObsidian";
-import { coarsePointer } from "@/lib/useContainerWidth";
+import { coarsePointer, useContainerWidth } from "@/lib/useContainerWidth";
 import { localDay as focusLocalDay, useFocusTimer } from "@/stores/focusTimer";
 import { MistakeDeck } from "./MistakeDeck";
 import { QuizCalibration } from "./QuizCalibration";
@@ -531,6 +532,10 @@ export function Dashboard({
     return (id: string) => map.get(id) ?? t("dashboard.deletedCourse");
   }, [courses, t]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const compact = useContainerWidth(rootRef) === "compact";
+  const writeDailyLabel = writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily");
+
   function retryCourseStats() {
     void Promise.all([
       courseTotalsQuery.refetch(),
@@ -542,7 +547,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]">
       <ViewHeader
         title={t("dashboard.title")}
         level="root"
@@ -551,7 +556,7 @@ export function Dashboard({
         backLabel={t("dashboard.back")}
         actions={
           <>
-          {obsidianWritable && (
+          {obsidianWritable && !compact && (
             <Button
               size="sm"
               variant="ghost"
@@ -560,7 +565,7 @@ export function Dashboard({
               title={t("dashboard.writeDailyTitle")}
             >
               <NotebookPen className="h-3.5 w-3.5" />
-              {writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily")}
+              {writeDailyLabel}
             </Button>
           )}
           <Button
@@ -573,6 +578,22 @@ export function Dashboard({
             <Share2 className="h-3.5 w-3.5" />
             {shareWeekly.isPending ? t("dashboard.shareWeeklyBusy") : t("dashboard.shareWeekly")}
           </Button>
+          {/* 手机上两个带字的按钮会把标题挤成两行。 */}
+          {obsidianWritable && compact && (
+            <MoreMenu
+              label={t("slides.more")}
+              className="ca-icon-btn ca-touch-44"
+              items={[
+                {
+                  icon: NotebookPen,
+                  label: writeDailyLabel,
+                  title: t("dashboard.writeDailyTitle"),
+                  disabled: writeDaily.isPending,
+                  onSelect: () => writeDaily.mutate(),
+                },
+              ]}
+            />
+          )}
           </>
         }
       />

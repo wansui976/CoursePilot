@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     onRun: vi.fn(),
     downloadPython: vi.fn(),
     lecture: vi.fn(),
+    missing: vi.fn(),
   },
   ai: { getQuiz: vi.fn(), generate: vi.fn(), getQuizCourseRules: vi.fn(), setQuizCourseRules: vi.fn() },
   srs: { recordQuizAnswer: vi.fn() },
@@ -30,6 +31,13 @@ const READY: CodeRuntimeStatus = {
   pythonDownloadSize: 6_487_361,
   pythonSizeOnDisk: 13_000_000,
   pythonDownloading: false,
+  packages: [
+    { name: "numpy", version: "2.4.6", installed: true },
+    { name: "pandas", version: "3.0.2", installed: true },
+    { name: "matplotlib", version: "3.10.8", installed: true },
+  ],
+  packagesDownloadSize: 0,
+  packagesSizeOnDisk: 17_000_000,
 };
 const OK: CodeResult = { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12 };
 const CHECK: CodeCheckResult = { ok: true, got: null, error: null, line: null, want: null };
@@ -215,15 +223,16 @@ describe("编程题", () => {
   });
 
   it("没装 Python 先问一句，下完接着交", async () => {
-    useCodeRuntime.setState({ status: { ...READY, pythonInstalled: false } });
+    mocks.code.run.mockResolvedValueOnce({ python: true, packages: [], size: 6_487_361 });
     mocks.code.downloadPython.mockResolvedValue(undefined);
     open([PYTHON]);
     await editor();
     fireEvent.click(screen.getByRole("button", { name: "提交" }));
-    expect(mocks.code.run).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "下载并运行" }));
-    await waitFor(() => expect(mocks.code.run).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "下载并运行" }));
+    await waitFor(() => expect(mocks.code.run).toHaveBeenCalledTimes(2));
     expect(lastRun().check?.tests).toHaveLength(3);
+    // 没跑起来的那次不算交卷。
+    expect(mocks.srs.recordQuizAnswer).not.toHaveBeenCalled();
   });
 });
 
@@ -279,13 +288,16 @@ describe("再出一套里的「写代码」", () => {
     expect(screen.queryByRole("radio", { name: /写代码/ })).not.toBeInTheDocument();
   });
 
-  it("没装 Python 时先下载", async () => {
-    useCodeRuntime.setState({ status: { ...READY, pythonInstalled: false } });
-    mocks.code.downloadPython.mockResolvedValue(undefined);
-    await openDialog({ snippets: [snippet], spots: 1, scanned: true });
+  it("没装 Python、差用到的包时先一起下载", async () => {
+    mocks.code.missing.mockResolvedValue({ python: true, packages: ["numpy"], size: 9_447_929 });
+    mocks.code.downloadPython.mockImplementation(async () => mocks.code.missing.mockResolvedValue(null));
+    await openDialog({ snippets: [{ ...snippet, code: "import numpy" }, { ...snippet, id: "c2", lang: "sql" }], spots: 1, scanned: true });
     fireEvent.click(await screen.findByRole("radio", { name: /写代码/ }));
+    expect(await screen.findByText(/先下载 Python 运行环境和 numpy，约 9 MB/)).toBeInTheDocument();
+    expect(mocks.code.missing).toHaveBeenCalledWith(["import numpy"]);
     expect(screen.getByRole("button", { name: "出题" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /^下载/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "出题" })).toBeEnabled());
+    expect(mocks.code.downloadPython).toHaveBeenCalledWith(["numpy"]);
   });
 });

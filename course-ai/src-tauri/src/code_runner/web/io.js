@@ -4,6 +4,7 @@ self.__io = (() => {
   "use strict";
   let port = null;
   let onrun = null;
+  let onprepare = null;
   let ready = false;
   let items = [];
   let size = 0;
@@ -13,6 +14,8 @@ self.__io = (() => {
   let lines = 0;
   let maxChars = Infinity;
   let maxLines = Infinity;
+  let images = 0;
+  let maxImages = Infinity;
   let full = false;
   /** 已经发了几条：开头这么多条一写就发，后面死循环也丢不了；再多才攒着发。 */
   let sent = 0;
@@ -66,7 +69,7 @@ self.__io = (() => {
     else if (!timer) timer = later(flush, 40);
   }
 
-  /** 一张结果表（SQL）：行数、字数和打印的一起算。 */
+  /** 一张结果表（SQL、pandas）：行数、字数和打印的一起算。 */
   function table(columns, rows, more) {
     if (full) return;
     flush();
@@ -74,6 +77,18 @@ self.__io = (() => {
     for (const row of [columns, ...rows]) for (const text of row) chars += text?.length ?? 0;
     send({ t: "table", columns, rows, more });
     if (lines >= maxLines || chars >= maxChars) {
+      full = true;
+      send({ t: "full" });
+    }
+  }
+
+  /** 一张图：PNG 的 base64。 */
+  function image(png) {
+    if (full) return;
+    flush();
+    images += 1;
+    send({ t: "image", png });
+    if (images >= maxImages) {
       full = true;
       send({ t: "full" });
     }
@@ -90,9 +105,14 @@ self.__io = (() => {
     if (event.data?.t !== "init" || port) return;
     port = event.ports[0];
     port.onmessage = ({ data }) => {
+      if (data?.t === "prepare") {
+        void Promise.resolve(onprepare?.(data)).then(() => send({ t: "prepared" }));
+        return;
+      }
       if (data?.t !== "run") return;
       maxChars = data.maxChars;
       maxLines = data.maxLines;
+      maxImages = data.maxImages;
       last = now();
       onrun?.(data);
     };
@@ -102,10 +122,15 @@ self.__io = (() => {
   return {
     write,
     table,
+    image,
     check,
     flush,
     onRun(handler) {
       onrun = handler;
+    },
+    /** 跑之前先载入几个包（Python）：它做完才开始算时间。 */
+    onPrepare(handler) {
+      onprepare = handler;
     },
     /** 环境装好了：从这时起才开始算时间。 */
     ready() {

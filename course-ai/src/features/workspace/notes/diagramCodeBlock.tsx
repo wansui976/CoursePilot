@@ -1,4 +1,4 @@
-import CodeBlock from "@tiptap/extension-code-block";
+import CodeBlock, { type CodeBlockOptions } from "@tiptap/extension-code-block";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -11,7 +11,7 @@ import { runnableLang } from "@/lib/runnableCode";
 import { DiagramBlock } from "@/ui/DiagramBlock";
 import type { RunOutput } from "@/ui/CodeRun";
 import { NoteCodeRun } from "./NoteCodeRun";
-import { insertAfterCode } from "./runOutput";
+import { hasNoImages, insertAfterCode, storeOutputImages } from "./runOutput";
 
 const DIAGRAM = "diagram";
 const editingKey = new PluginKey("noteDiagramEditing");
@@ -20,12 +20,21 @@ function isDiagram(node: PMNode) {
   return node.attrs.language === DIAGRAM;
 }
 
+export interface NoteCodeBlockOptions extends CodeBlockOptions {
+  /** 现在编辑的是哪一讲的笔记：代码画出来的图插进笔记时，记到这一讲名下。 */
+  getVideoId: () => string;
+}
+
 /**
  * 笔记里的代码块。语言是 diagram（助手回答存进来的示意图）时上面画图、源码收起来；
  * 光标进了这一块才把 JSON 源码露在图下面，改完离开就只剩图。点图把光标放进源码。
  * Python、JavaScript、SQL 在电脑上多一个「运行」，输出接在代码下面（`NoteCodeRun`）；别的语言照旧是 <pre><code>。
  */
-export const NoteCodeBlock = CodeBlock.extend({
+export const NoteCodeBlock = CodeBlock.extend<NoteCodeBlockOptions>({
+  addOptions() {
+    return { ...this.parent!(), getVideoId: () => "" };
+  },
+
   addProseMirrorPlugins() {
     const name = this.name;
     return [
@@ -54,6 +63,7 @@ export const NoteCodeBlock = CodeBlock.extend({
 
   addNodeView() {
     const prefix = this.options.languageClassPrefix ?? "language-";
+    const getVideoId = this.options.getVideoId;
     return ({ node: initial, editor, getPos, decorations: initialDecorations }) => {
       const diagram = isDiagram(initial);
       const pre = document.createElement("pre");
@@ -94,10 +104,14 @@ export const NoteCodeBlock = CodeBlock.extend({
 
         const at = () => (typeof getPos === "function" ? getPos() : undefined);
         /** 输出接在这块后面；已经接过就换成新的（能撤销）。 */
-        const insert = (output: RunOutput) => {
+        const insert = async (output: RunOutput) => {
+          const videoId = getVideoId();
+          const stored = hasNoImages(output) ? output : await storeOutputImages(videoId, output);
+          // 存图的时候换了一讲、删了这块代码：不插了，免得进了别的视频的笔记。
+          if (!root || editor.isDestroyed || getVideoId() !== videoId) return;
           const pos = at();
           if (typeof pos !== "number") return;
-          const { from, to, content } = insertAfterCode(editor.state.doc, pos + current.nodeSize, output);
+          const { from, to, content } = insertAfterCode(editor.state.doc, pos + current.nodeSize, stored);
           editor
             .chain()
             // 单独算一步，不和刚打的字并在一起撤销。

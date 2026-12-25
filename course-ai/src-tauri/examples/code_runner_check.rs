@@ -23,12 +23,13 @@ mod check {
     use std::time::{Duration, Instant};
 
     use course_ai_lib::code_runner::{
-        self, python, CodeCheck, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeRunner,
-        CodeStatus, CodeTest,
+        self, packages, python, CodeCheck, CodeLang, CodeOutput, CodeRequest, CodeResult,
+        CodeRunner, CodeStatus, CodeTest,
     };
     use tauri::{AppHandle, Manager};
 
     static PROBE_CALLS: AtomicUsize = AtomicUsize::new(0);
+    static SAVED: AtomicUsize = AtomicUsize::new(0);
     static ALL_PASSED: AtomicBool = AtomicBool::new(false);
 
     /// 代替应用自己的命令：跑代码的窗口一次都不该调得到它。
@@ -111,6 +112,17 @@ mod check {
                         out.push_str(&format!("|{}", cells.join(",")));
                     }
                     out.push_str(if table.more { "|…\n" } else { "\n" });
+                }
+                CodeOutput::Image(image) => {
+                    if let Some(dir) = std::env::var_os("CODE_RUNNER_IMAGES") {
+                        use base64::Engine;
+                        let png = base64::engine::general_purpose::STANDARD
+                            .decode(&image.data_base64)
+                            .unwrap();
+                        let name = format!("{}.png", SAVED.fetch_add(1, Ordering::SeqCst));
+                        std::fs::write(PathBuf::from(dir).join(name), png).unwrap();
+                    }
+                    out.push_str(&format!("<图 {}x{}>\n", image.width, image.height));
                 }
                 CodeOutput::Check(_) => err.push_str("没要判分却报了一条"),
             },
@@ -890,7 +902,7 @@ if (typeof __io !== 'undefined') console.log('REACHED __io');
             python::is_installed(&root),
             root.display(),
         );
-        let dir = Some(python::dir(&root));
+        let dir = Some(root.clone());
         let py = CodeLang::Python;
 
         for round in ["第一次", "第二次"] {
@@ -974,11 +986,11 @@ if (typeof __io !== 'undefined') console.log('REACHED __io');
             format!("{ran:?}"),
         );
 
-        let ran = run(app, py, "import numpy as np", "", 10_000, &dir).await;
+        let ran = run(app, py, "import scipy", "", 10_000, &dir).await;
         let result = ran.0.clone().unwrap();
         t.check(
             "python 说得出缺哪个包",
-            result.missing.as_deref() == Some("numpy"),
+            result.missing.as_deref() == Some("scipy"),
             format!("{ran:?}"),
         );
 
@@ -1053,5 +1065,158 @@ for name in ['__TAURI_INTERNALS__', 'webkit', 'document', 'window', '__io']:
                 && hits.load(Ordering::SeqCst) == 0,
             format!("{ran:?}"),
         );
+        package_checks(app, t, &root).await;
+    }
+
+    /// numpy、pandas、matplotlib：载得进来、不算进限时、图和表交得出来、中文不是方框。
+    async fn package_checks(app: &AppHandle, t: &mut Checks, root: &std::path::Path) {
+        let names = ["numpy", "pandas", "matplotlib"];
+        if let Err(error) = packages::install(root, &names, |_| {}).await {
+            t.check("下载几个包", false, error);
+            return;
+        }
+        let dir = Some(root.to_path_buf());
+        let py = CodeLang::Python;
+
+        for round in ["第一次", "第二次"] {
+            let at = Instant::now();
+            let ran = run(
+                app,
+                py,
+                "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\
+                 print(np.arange(6).reshape(2, 3).sum(axis=0))\n\
+                 plt.plot([1, 2, 3])\nplt.show()\n\
+                 pd.DataFrame({'姓名': ['张三', '李四'], '分数': [92.5, None]})",
+                "",
+                10_000,
+                &dir,
+            )
+            .await;
+            let ms = ran.0.as_ref().map(|r| r.ms).unwrap_or(0);
+            println!(
+                "      三个包 {round} {} ms（其中跑代码 {ms} ms）",
+                at.elapsed().as_millis()
+            );
+            let (sum, rest) = ran.1.split_once('\n').unwrap_or_default();
+            let (image, table) = rest.split_once('\n').unwrap_or_default();
+            t.check(
+                &format!("数组、图、表都交得出来（{round}）"),
+                status(&ran) == Some(CodeStatus::Ok)
+                    && sum == "[3 5 7]"
+                    && image.starts_with("<图 ")
+                    && table == ",姓名,分数|0,张三,92.5|1,李四,NaN\n"
+                    && ran.2.is_empty(),
+                format!("{ran:?}"),
+            );
+            // 等备用的那个连同几个包一起载好。
+            tokio::time::sleep(Duration::from_secs(12)).await;
+        }
+
+        // 从教程里抄来的常见写法：点名要黑体、要一个 Windows 上的字体文件、换后端、没写 show()。
+        let ran = run(
+            app,
+            py,
+            r#"%matplotlib inline
+import matplotlib
+matplotlib.use("TkAgg")
+import matplotlib.pyplot as plt
+from matplotlib.font_manager import FontProperties
+plt.rcParams["font.sans-serif"] = ["SimHei"]
+plt.rcParams["axes.unicode_minus"] = True
+plt.title("正弦曲线")
+plt.xlabel("角度", fontproperties=FontProperties(fname=r"C:\Windows\Fonts\simhei.ttf"))
+plt.plot([-1, 0, 1])
+"#,
+            "",
+            10_000,
+            &dir,
+        )
+        .await;
+        let font = packages::has_chinese_font();
+        t.check(
+            "图上的中文写得出来，画图的返回值不打印",
+            status(&ran) == Some(CodeStatus::Ok)
+                && ran.1.starts_with("<图 ")
+                && ran.1.lines().count() == 1
+                && (!font || ran.2.is_empty()),
+            format!("有中文字体：{font}；{ran:?}"),
+        );
+        t.check("这台电脑找得到中文字体", font, "一样都没找到");
+
+        let ran = run(
+            app,
+            py,
+            "import matplotlib.pyplot as plt\nplt.plot([1])\nraise ValueError('坏了')",
+            "",
+            10_000,
+            &dir,
+        )
+        .await;
+        t.check(
+            "画到一半出错，画好的还给看，行号对得上",
+            status(&ran) == Some(CodeStatus::Error)
+                && ran.0.as_ref().ok().and_then(|end| end.line) == Some(3)
+                && ran.1.starts_with("<图 "),
+            format!("{ran:?}"),
+        );
+
+        let ran = run(
+            app,
+            py,
+            "import matplotlib.pyplot as plt\nfor i in range(100):\n    plt.figure(figsize=(1, 1))\n    plt.plot([i])\n    plt.show()",
+            "",
+            30_000,
+            &dir,
+        )
+        .await;
+        t.check(
+            "图太多就停",
+            status(&ran) == Some(CodeStatus::Full)
+                && ran.1.lines().count() == code_runner::MAX_IMAGES,
+            format!("{:?} {}", ran.0, ran.1.lines().count()),
+        );
+
+        let got = judge(
+            app,
+            py,
+            "import numpy as np\nimport pandas as pd\n\
+             def scale(xs):\n    xs = np.array(xs, dtype=float)\n    return xs / xs.max()\n\
+             def top(rows):\n    df = pd.DataFrame(rows)\n    return df[df.score > 60]",
+            calls(&[
+                ("scale([1, 2, 3])", "np.array([0.33333333, 0.66666667, 1])"),
+                ("scale([1, 2])", "[0.5, 1]"),
+                ("scale([1, 2]).mean()", "0.75"),
+                ("(scale([1, 2]) > 0).all()", "True"),
+                ("scale([1, 2])", "[0.5, 1, 1]"),
+                (
+                    "top({'name': ['a', 'b'], 'score': [59, 61]})",
+                    "pd.DataFrame({'name': ['b'], 'score': [61.0]}, index=[1])",
+                ),
+            ]),
+            &dir,
+        )
+        .await;
+        t.check(
+            "数组和表格判得了对错",
+            got.starts_with("对 array([")
+                && got.contains("; 对 0.75; 对 True; 错 array([0.5, 1. ]); 对 ")
+                && got.ends_with("; Ok"),
+            &got,
+        );
+
+        // 学生没写 import：测试里的 np 照样认得，对错只看返回的值。
+        let got = judge(
+            app,
+            py,
+            "def scale(xs):\n    return [x / max(xs) for x in xs]",
+            CodeCheck {
+                solution: "import numpy as np\ndef scale(xs):\n    return np.array(xs) / max(xs)"
+                    .into(),
+                ..calls(&[("scale([1, 2])", "np.array([0.5, 1])")])
+            },
+            &dir,
+        )
+        .await;
+        t.check("没导入 numpy 也判得了", got == "对 [0.5, 1.0]; Ok", &got);
     }
 }

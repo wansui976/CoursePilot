@@ -99,6 +99,32 @@
 .ca-code-run .ca-code-run-tables .ca-code-run-table [data-null] {
   color: var(--text-faint);
 }
+/* 画出来的图：matplotlib 的图是白底的，黑板主题下也照原样，加一道发丝线收边。 */
+.ca-code-run .ca-code-run-figures {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem 0.75rem;
+}
+.ca-code-run-figures > button {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--r-sm);
+  cursor: zoom-in;
+}
+.ca-code-run-figures > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.ca-code-run .ca-code-run-figures img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  border-radius: var(--r-sm);
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
+}
 .ca-code-run [data-err] {
   color: var(--status-err);
 }
@@ -112,11 +138,8 @@
   padding: 0.25rem 0.375rem 0.25rem 0.75rem;
   color: var(--text-muted);
 }
-.ca-code-run-output + .ca-code-run-foot,
-.ca-code-run-tables + .ca-code-run-output,
-.ca-code-run-tables + .ca-code-run-foot,
-.ca-code-run-input + .ca-code-run-output,
-.ca-code-run-input + .ca-code-run-foot {
+:is(.ca-code-run-input, .ca-code-run-output, .ca-code-run-tables, .ca-code-run-figures)
+  + :is(.ca-code-run-output, .ca-code-run-tables, .ca-code-run-figures, .ca-code-run-foot) {
   border-top: 1px solid var(--border-subtle);
 }
 .ca-code-run-foot p {

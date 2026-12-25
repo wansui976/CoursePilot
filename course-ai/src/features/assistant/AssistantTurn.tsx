@@ -38,7 +38,7 @@ import { queries } from "@/lib/queries";
 import { displayTitle } from "@/lib/videoTitle";
 import { formatRelativeTime } from "@/lib/time";
 import { loadTurnImages } from "@/lib/assistantImageStore";
-import { ImageLightbox } from "./ImageLightbox";
+import { ImageLightbox } from "@/ui/ImageLightbox";
 import { SocraticCard } from "./SocraticCard";
 import { splitSocratic, type SocraticBlock } from "./socratic";
 import { splitFollowups } from "./followups";

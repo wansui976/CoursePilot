@@ -9,6 +9,7 @@ importScripts("/io.js", "/pyodide/pyodide.js");
   const OFFLINE = "这里的代码不能联网";
   // 用户那段代码在哪个文件：报错里只留它自己的几层。
   const FILE = "main.py";
+  const FONT = "/chinese-font";
   const SETUP = `
 import ast, asyncio, sys
 import js
@@ -38,7 +39,13 @@ def __block_network():
     socket.getaddrinfo = socket.create_connection = socket.gethostbyname = __offline
     socket.socket.connect = socket.socket.connect_ex = socket.socket.sendto = __offline
 
+def __notebook(source):
+    # 从 Jupyter 里抄来的「%matplotlib inline」：这里用不上，换掉，行号不变。
+    import re
+    return re.sub(r"(?m)^([ \\t]*)%(matplotlib|config)\\b.*$", r"\\1pass", source)
+
 async def __coursepilot_run(source, scope, echo=True):
+    source = __notebook(source)
     # 一行一行地给：死循环停掉时，前面打印的都还在。
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -47,21 +54,31 @@ async def __coursepilot_run(source, scope, echo=True):
         __block_network()
     runner = CodeRunner(source, filename=${JSON.stringify(FILE)}, flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
     runner.ast = ast.fix_missing_locations(__Await().visit(runner.ast))
-    value = await runner.compile().run_async(scope)
-    # 只排上队、没人等的任务，等它们做完再算跑完。
-    me = asyncio.current_task()
-    while True:
-        rest = [task for task in asyncio.all_tasks() if task is not me and not task.done()]
-        if not rest:
-            break
-        await asyncio.wait(rest)
-    if echo and value is not None:
-        print(repr(value))
+    packages = sys.modules.get("coursepilot_packages")
+    try:
+        value = await runner.compile().run_async(scope)
+        # 只排上队、没人等的任务，等它们做完再算跑完。
+        me = asyncio.current_task()
+        while True:
+            rest = [task for task in asyncio.all_tasks() if task is not me and not task.done()]
+            if not rest:
+                break
+            await asyncio.wait(rest)
+        if echo and value is not None and not (packages and packages.show(value)):
+            print(repr(value))
+    finally:
+        # 没写 plt.show() 的、画到一半出错的，图也给看。
+        if packages:
+            packages.show_figures()
 
 # ---- 编程题：跑完再一条条对 ----
 
 def __same(got, want):
     import math
+    packages = sys.modules.get("coursepilot_packages")
+    verdict = packages.same(got, want) if packages else None
+    if verdict is not None:
+        return verdict
     if isinstance(got, float) or isinstance(want, float):
         try:
             return bool(got == want) or math.isclose(got, want, rel_tol=1e-6, abs_tol=1e-9)
@@ -103,12 +120,14 @@ async def __coursepilot_judge(source, scope, tests, report):
     tests = json.loads(tests)
     if any(test.get("input") is not None for test in tests):
         # 写错了语法就别一条条报了。
-        compile(source, ${JSON.stringify(FILE)}, "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        compile(__notebook(source), ${JSON.stringify(FILE)}, "exec", ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
     else:
         try:
             await __coursepilot_run(source, scope, False)
         except SystemExit:
             pass
+    # 应该等于的那一半是出题时写的，认得 np、pd；学生的代码里没导入也算得出来。
+    known = {short: sys.modules[name] for short, name in (("np", "numpy"), ("pd", "pandas")) if name in sys.modules}
     for test in tests:
         result = {"ok": False}
         try:
@@ -117,11 +136,12 @@ async def __coursepilot_judge(source, scope, tests, report):
                 tidy = lambda text: [line.rstrip() for line in text.rstrip().splitlines()]
                 result = {"ok": tidy(got) == tidy(test["expect"]), "got": got}
             else:
-                want = eval(test["expect"], dict(scope))
+                want = eval(test["expect"], {**known, **scope})
                 got = eval(test["call"], scope)
                 if inspect.isawaitable(got):
                     got = await got
-                result = {"ok": __same(got, want), "got": repr(got)}
+                packages = sys.modules.get("coursepilot_packages")
+                result = {"ok": __same(got, want), "got": packages.written(got) if packages else repr(got)}
         except (Exception, SystemExit) as error:
             lines = [at.lineno for at in traceback.extract_tb(error.__traceback__) if at.filename == ${JSON.stringify(FILE)}]
             result["error"] = traceback.format_exception_only(error)[-1].strip()
@@ -142,15 +162,55 @@ async def __coursepilot_judge(source, scope, tests, report):
 
   const boot = (async () => {
     const indexURL = new URL("/pyodide/", self.location.href).href;
-    const py = await loadPyodide({ indexURL, env: { HOME: "/home/pyodide", MPLBACKEND: "AGG" } });
+    const py = await loadPyodide({ indexURL, env: { HOME: "/home/pyodide", MPLBACKEND: "module://coursepilot_mpl" } });
     py.runPython(SETUP);
     // 用户的代码用它自己的一份全局变量，看不到上面这些准备。
     const run = py.globals.get("__coursepilot_run");
     const judge = py.globals.get("__coursepilot_judge");
     const scope = py.runPython("{'__name__': '__main__', '__builtins__': __builtins__}");
+    const online = self.fetch.bind(self);
     self.fetch = () => Promise.reject(new Error(OFFLINE));
-    return { py, run, judge, scope };
+    return { py, run, judge, scope, online };
   })();
+
+  /** 载入几个包（文件都在本机，见 packages.rs），连同我们自己那点接头（packages.py）。这时用户的代码还没开始。 */
+  async function load(names) {
+    const { py, scope, online } = await boot;
+    const offline = self.fetch;
+    self.fetch = online;
+    try {
+      const loaded = await py.loadPackage(names, { messageCallback() {}, checkIntegrity: false });
+      if (names.some((name) => !(name in py.loadedPackages))) throw new Error(`只载入了 ${loaded.map((one) => one.name).join("、")}`);
+      if (!py.runPython("'coursepilot_packages' in sys.modules")) {
+        const source = await (await online("/packages.py")).text();
+        const font = await online("/chinese-font").catch(() => null);
+        if (font?.ok) py.FS.writeFile(FONT, new Uint8Array(await font.arrayBuffer()));
+        const setUp = py.runPython(`
+def __set_up(source, image, table):
+    import base64, types
+    packages = types.ModuleType("coursepilot_packages")
+    exec(compile(source, "packages.py", "exec"), packages.__dict__)
+    sys.modules[packages.__name__] = packages
+    packages.connect(
+        lambda png: image(base64.b64encode(png).decode()),
+        lambda columns, rows, more: table(pyodide.ffi.to_js(columns), pyodide.ffi.to_js(rows), more),
+    )
+    return packages.display
+import pyodide.ffi
+__set_up`);
+        scope.set("display", setUp(source, io.image, io.table));
+      }
+      py.globals.get("sys").modules.get("coursepilot_packages").load(py.toPy(names), py.FS.analyzePath(FONT).exists ? FONT : null);
+    } finally {
+      self.fetch = offline;
+    }
+  }
+  let failed = null;
+  io.onPrepare(({ packages }) =>
+    load(packages).catch((error) => {
+      failed = `${packages.join("、")} 没能载入：${error?.message ?? error}`;
+    }),
+  );
 
   boot.then(
     () => io.ready(),
@@ -164,6 +224,10 @@ async def __coursepilot_judge(source, scope, tests, report):
 
   io.onRun(async ({ code, stdin, check }) => {
     const { py, run, judge, scope } = await boot;
+    if (failed) {
+      io.end({ error: failed });
+      return;
+    }
     const input = stdin ? stdin.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n") : [];
     const text = { out: new TextDecoder(), err: new TextDecoder() };
     const sink = (stream) => ({

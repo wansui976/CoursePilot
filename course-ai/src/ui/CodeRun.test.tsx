@@ -24,6 +24,13 @@ const READY: CodeRuntimeStatus = {
   pythonDownloadSize: 6_487_361,
   pythonSizeOnDisk: 13_000_000,
   pythonDownloading: false,
+  packages: [
+    { name: "numpy", version: "2.4.6", installed: true },
+    { name: "pandas", version: "3.0.2", installed: true },
+    { name: "matplotlib", version: "3.10.8", installed: true },
+  ],
+  packagesDownloadSize: 0,
+  packagesSizeOnDisk: 17_000_000,
 };
 const OK: CodeResult = { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12 };
 
@@ -48,7 +55,7 @@ describe("代码块的「运行」", () => {
     sinks = new Map();
     off = vi.fn();
     mocks.status.mockResolvedValue(READY);
-    mocks.run.mockResolvedValue(undefined);
+    mocks.run.mockResolvedValue(null);
     mocks.stop.mockResolvedValue(undefined);
     mocks.onRun.mockImplementation(async (id: string, onEvent: (event: CodeRunEvent) => void) => {
       sinks.set(id, onEvent);
@@ -92,10 +99,39 @@ describe("代码块的「运行」", () => {
     expect(screen.getByText("第 3 行出错")).toBeInTheDocument();
   });
 
-  it("缺包时说清楚只有自带的库", async () => {
-    await start("import numpy");
-    done({ status: "error", error: "ModuleNotFoundError: No module named 'numpy'", line: 1, missing: "numpy" });
-    expect(screen.getByText("没有 numpy 这个包：现在只能用 Python 自带的库")).toBeInTheDocument();
+  it("缺包时说清楚有哪些", async () => {
+    await start("import scipy");
+    done({ status: "error", error: "ModuleNotFoundError: No module named 'scipy'", line: 1, missing: "scipy" });
+    expect(screen.getByText("没有 scipy 这个包：这里只有 Python 自带的库和 numpy、pandas、matplotlib")).toBeInTheDocument();
+  });
+
+  it("打印的字、图、表按出来的先后排；图点开看大图", async () => {
+    await start("plt.show()");
+    send({ kind: "output", chunks: [{ err: false, text: "先\n" }] });
+    send({ kind: "image", image: { dataBase64: "iVBORw0KGgo=", width: 1280, height: 960 } });
+    send({ kind: "output", chunks: [{ err: false, text: "后" }] });
+    send({ kind: "output", chunks: [{ err: false, text: "面\n" }] });
+    send({ kind: "table", table: { columns: ["", "分数"], rows: [["张三", "92.5"], ["李四", "NaN"]], more: false } });
+    done();
+    const panel = screen.getByRole("group", { name: "运行结果" });
+    const order = Array.from(panel.querySelectorAll("pre, img, table"), (one) => one.tagName);
+    expect(order).toEqual(["PRE", "IMG", "PRE", "TABLE"]);
+    expect(screen.getAllByLabelText("输出")[1]).toHaveTextContent("后面");
+    // 像素是显示大小的两倍。
+    const figure = screen.getByRole("img", { name: "画出来的图 1" });
+    expect(figure).toHaveAttribute("width", "640");
+    expect(figure).toHaveAttribute("src", "data:image/png;base64,iVBORw0KGgo=");
+    expect(screen.getByRole("columnheader", { name: "分数" })).toHaveAttribute("data-numeric");
+    fireEvent.click(screen.getByRole("button", { name: "画出来的图 1" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("画了图又出错的，报错另起一段写在最后", async () => {
+    await start("plt.show(); 1/0");
+    send({ kind: "image", image: { dataBase64: "iVBORw0KGgo=", width: 2, height: 2 } });
+    done({ status: "error", error: "ZeroDivisionError: division by zero", line: 1 });
+    expect(screen.getByRole("alert")).toHaveTextContent("ZeroDivisionError");
+    expect(screen.getByRole("img")).toBeInTheDocument();
   });
 
   it("到点停了可以从头再跑久一点，再到点就不给了", async () => {
@@ -123,22 +159,40 @@ describe("代码块的「运行」", () => {
   });
 
   it("头一回跑 Python 先问要不要下载，下完接着跑", async () => {
-    useCodeRuntime.setState({ status: { ...READY, pythonInstalled: false } });
+    mocks.run.mockResolvedValue({ python: true, packages: [], size: 6_487_361 });
     render(<CodeBlock code="print(1)" lang="python" />);
     fireEvent.click(runButton());
-    expect(screen.getByText(/要先下载运行环境，约 6 MB/)).toBeInTheDocument();
-    expect(mocks.run).not.toHaveBeenCalled();
+    expect(await screen.findByText(/要先下载运行环境，约 6 MB/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "暂不" }));
     expect(mocks.downloadPython).not.toHaveBeenCalled();
     // 下载失败：写原因，还能再点。
     mocks.downloadPython.mockRejectedValueOnce(new Error("连不上"));
     fireEvent.click(runButton());
-    fireEvent.click(screen.getByRole("button", { name: "下载并运行" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下载并运行" }));
     expect(await screen.findByText("连不上")).toBeInTheDocument();
-    expect(mocks.run).not.toHaveBeenCalled();
+    expect(mocks.run).toHaveBeenCalledTimes(2);
     mocks.downloadPython.mockResolvedValueOnce(undefined);
+    mocks.run.mockResolvedValue(null);
     fireEvent.click(screen.getByRole("button", { name: "下载并运行" }));
-    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(3));
+    done();
+    expect(screen.getByText(/用时 0.01 秒/)).toBeInTheDocument();
+  });
+
+  it("用到的包和环境一起问，只问一次", async () => {
+    mocks.run.mockResolvedValueOnce({ python: true, packages: ["numpy", "pandas"], size: 13_600_000 });
+    render(<CodeBlock code="import pandas" lang="python" />);
+    fireEvent.click(runButton());
+    expect(await screen.findByText(/要先下载 Python 运行环境和 numpy、pandas，约 13 MB/)).toBeInTheDocument();
+    mocks.downloadPython.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "下载并运行" }));
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(2));
+    expect(mocks.downloadPython).toHaveBeenCalledWith(["numpy", "pandas"]);
+    done();
+    // 环境有了、只差一个包：只说这个包。
+    mocks.run.mockResolvedValueOnce({ python: false, packages: ["matplotlib"], size: 9_800_000 });
+    fireEvent.click(runButton());
+    expect(await screen.findByText(/这段代码用到 matplotlib，要先下载，约 9 MB/)).toBeInTheDocument();
   });
 
   it("JavaScript 不用下载", async () => {
@@ -190,7 +244,7 @@ describe("代码块的「运行」", () => {
 
   it("停止只叫停这一次；后端排上号之前点的也算", async () => {
     let accepted = () => {};
-    mocks.run.mockImplementation(() => new Promise<void>((resolve) => (accepted = resolve)));
+    mocks.run.mockImplementation(() => new Promise<null>((resolve) => (accepted = () => resolve(null))));
     await start("while True: pass");
     fireEvent.click(screen.getByRole("button", { name: "停止" }));
     expect(mocks.stop).not.toHaveBeenCalled();

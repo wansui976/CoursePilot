@@ -64,6 +64,9 @@ beforeEach(() => {
     pythonDownloadSize: 1,
     pythonSizeOnDisk: 1,
     pythonDownloading: false,
+    packages: [],
+    packagesDownloadSize: 0,
+    packagesSizeOnDisk: 0,
   };
   api.status.mockResolvedValue(status);
   useCodeRuntime.setState({ status });

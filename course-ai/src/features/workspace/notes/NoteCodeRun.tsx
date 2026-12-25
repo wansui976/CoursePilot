@@ -5,7 +5,7 @@ import { useCodeRun } from "@/ui/useCodeRun";
 
 /**
  * 笔记里 Python / JavaScript / SQL 代码块上的「运行」和下面的输出（挂在代码块的节点视图里，有自己的 React 根）。
- * 输出不写进笔记；点「插进笔记」才在这块后面接一块 `output`（SQL 的结果接成表格）。
+ * 输出不写进笔记；点「插进笔记」才接在这块后面：打印的字是一块 `output`，表接成表格，图存进笔记图片库。
  */
 export function NoteCodeRun({
   lang,
@@ -20,7 +20,7 @@ export function NoteCodeRun({
   /** 这篇笔记里前面的 SQL 代码块。 */
   getBefore: () => string[];
   /** 只读的笔记（历史版本）不给。 */
-  onInsert?: (output: RunOutput) => void;
+  onInsert?: (output: RunOutput) => void | Promise<void>;
   onOpenChange: (open: boolean) => void;
 }) {
   const canRun = useCanRunCode(true);
