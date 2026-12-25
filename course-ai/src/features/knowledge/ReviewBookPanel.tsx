@@ -9,6 +9,7 @@ import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { Button } from "@/ui/button";
+import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Select } from "@/ui/select";
 import { ReviewPodcastPlayer } from "./ReviewPodcastPlayer";
@@ -379,21 +380,23 @@ export function ReviewBookPanel({
             <ErrorNote error={error} onRetry={() => void refetch()} />
           ) : chapters.length === 0 ? (
             !running && (
-              <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-                <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium text-[var(--text-strong)]">{t("reviewBook.emptyTitle")}</h2>
-                <p className="max-w-[360px] text-sm leading-relaxed text-[var(--text-muted)]">
-                  {book && book.videos_with_notes === 0 ? t("reviewBook.noNotesDesc") : t("reviewBook.emptyDesc")}
-                </p>
-                {book && book.videos_with_notes > 0 && (
-                  <>
-                    <Button type="button" variant="primary" onClick={() => start()} className="ca-touch-44">
-                      {t("reviewBook.generate")}
-                    </Button>
-                    <p className="max-w-[360px] text-xs leading-relaxed text-[var(--text-faint)]">
-                      {t("reviewBook.costHint")}
-                    </p>
-                  </>
-                )}
+              <div className="flex min-h-[320px] items-center justify-center">
+                <EmptyState
+                  title={t("reviewBook.emptyTitle")}
+                  description={
+                    book && book.videos_with_notes === 0 ? t("reviewBook.noNotesDesc") : t("reviewBook.emptyDesc")
+                  }
+                  action={
+                    book && book.videos_with_notes > 0 ? (
+                      <div className="flex flex-col items-center gap-3">
+                        <Button type="button" variant="primary" onClick={() => start()} className="ca-touch-44">
+                          {t("reviewBook.generate")}
+                        </Button>
+                        <p className="text-xs leading-relaxed text-[var(--text-faint)]">{t("reviewBook.costHint")}</p>
+                      </div>
+                    ) : undefined
+                  }
+                />
               </div>
             )
           ) : (

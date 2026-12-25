@@ -556,11 +556,11 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       </div>
 
       {pptxState?.status === "error" && (
-        <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
+        <ErrorNote className="mx-4 mt-3 flex-none" error={pptxState.error} />
       )}
       {removeDeck.isError && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={removeDeck.error}
           onRetry={() => removeDeck.mutate()}
         />
@@ -589,7 +589,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {pagesOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={pagesOcrState.error}
           onRetry={() => startPagesOcr(pagesOcrState.variables?.force ?? false)}
         />
@@ -612,49 +612,46 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {handoutState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={handoutState.error}
           onRetry={() => startHandout(handoutState.variables ?? false)}
         />
       )}
       {extractState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={extractState.error}
           onRetry={startExtract}
         />
       )}
       {ink.error != null && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={ink.error}
           onRetry={() => void ink.refetch()}
         />
       )}
-      {slidesQuery.isError && (
+      {(slidesQuery.isError || shotsQuery.isError) && (
+        // 课件页和截图一起没读出来时只说一次。
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
-          error={slidesQuery.error}
-          onRetry={() => void slidesQuery.refetch()}
-        />
-      )}
-      {shotsQuery.isError && (
-        <ErrorNote
-          className="mx-3 mb-2 flex-none"
-          error={shotsQuery.error}
-          onRetry={() => void shotsQuery.refetch()}
+          className="mx-4 mt-3 flex-none"
+          error={slidesQuery.error ?? shotsQuery.error}
+          onRetry={() => {
+            if (slidesQuery.isError) void slidesQuery.refetch();
+            if (shotsQuery.isError) void shotsQuery.refetch();
+          }}
         />
       )}
       {captureState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={captureState.error}
           onRetry={startCapture}
         />
       )}
       {frameOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={frameOcrState.error}
           onRetry={startFrameOcr}
         />

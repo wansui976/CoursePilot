@@ -5,7 +5,7 @@ import { humanizeError } from "@/lib/errors";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/ui/button";
 import { DatabaseBackupAction } from "@/features/settings/DatabaseBackupAction";
-import { FIELD, Group, Row, StackRow } from "@/features/settings/primitives";
+import { FIELD, Group, GroupError, Row, StackRow } from "@/features/settings/primitives";
 import type { SettingsForm } from "@/features/settings/useSettingsForm";
 import { ipc } from "@/lib/ipc";
 import { isAndroid, isMobile } from "@/lib/platform";
@@ -262,12 +262,10 @@ function MobileStorage() {
         </p>
       )}
       {error && (
-        <p
-          role="alert"
-          className="px-4 py-3 text-xs leading-relaxed text-[var(--status-err)]"
-        >
-          {t(error.key, { error: error.detail })}
-        </p>
+        <GroupError
+          error={t(error.key, { error: error.detail })}
+          onRetry={error.key === "settings.storage.usageError" ? () => setReloadToken((n) => n + 1) : undefined}
+        />
       )}
     </Group>
     </>

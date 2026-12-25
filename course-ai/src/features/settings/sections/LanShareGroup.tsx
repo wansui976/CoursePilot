@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
 import { ipc, type LanShareStatus } from "@/lib/ipc";
-import { Group, Row, StackRow } from "@/features/settings/primitives";
+import { Group, GroupError, Row, StackRow } from "@/features/settings/primitives";
 
 /**
  * 多设备同步 → 局域网直连播放。电脑上是开关；手机上只说明怎么用（手机当不了服务器）。
@@ -41,7 +40,11 @@ export function LanShareGroup() {
   }
 
   if (!status) {
-    return error != null ? <ErrorNote className="mx-4 mb-3" error={error} /> : null;
+    return error != null ? (
+      <Group header={t("settings.lanShare.group")}>
+        <GroupError error={error} />
+      </Group>
+    ) : null;
   }
 
   if (!status.supported) {
@@ -84,7 +87,7 @@ export function LanShareGroup() {
         </div>
       </Row>
       {(error != null || (status.enabled && status.error)) && (
-        <ErrorNote className="mx-4 mb-3" error={error ?? status.error} />
+        <GroupError error={error ?? status.error} />
       )}
     </Group>
   );

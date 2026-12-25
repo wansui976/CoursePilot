@@ -185,7 +185,7 @@ function ReplyItem({
 
 export function CommentsPanel({ videoId }: { videoId: string }) {
   const { t } = useTranslation();
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: qk.comments(videoId),
     queryFn: () => ipc.danmaku.comments(videoId),
     staleTime: Infinity,
@@ -248,7 +248,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
             </p>
           </div>
         ) : error ? (
-          <ErrorNote error={error} />
+          <ErrorNote error={error} onRetry={() => void refetch()} />
         ) : comments.length === 0 ? (
           <PanelEmptyState
             title={t("commentsPanel.emptyTitle")}

@@ -146,6 +146,29 @@
   margin-inline: auto;
 }
 
+/* 首屏正中的一块（第一次打开的黑板、课程没读出来）：铺到屏幕边上，黑板的影子才不会被滚动区裁出两道直边；
+   横屏手机放不下时从头滚起（用 margin: auto 居中，不用 align-items，否则顶上那截滚不回来）。 */
+.ca-course-screen > .ca-course-screen-center {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: auto;
+  max-width: none;
+  margin-inline: -16px;
+  padding: 0 0 12vh;
+  overflow-y: auto;
+}
+
+.ca-course-screen-center > * {
+  margin: auto;
+}
+
+@media (max-height: 500px) {
+  .ca-course-screen > .ca-course-screen-center {
+    padding-bottom: 0;
+  }
+}
+
 /* 平板竖屏首屏的「继续学习」：标题和下面「我的课程」同一档分组小标题，卡片和分组卡同宽对齐。 */
 .ca-course-screen .ca-overview-section {
   margin-bottom: 24px;

@@ -13,6 +13,7 @@ import { countSyllabus, syllabusStatus } from "@/lib/syllabus";
 import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { useOptionalShell } from "@/app/shell";
@@ -34,11 +35,14 @@ export function ExamPlans({
   progressRows,
   today,
   onResume,
+  errorShownAbove = false,
 }: {
   courses: Course[];
   progressRows: VideoProgress[];
   today: string;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
+  /** 页面最上面已经说了为什么读不出来：这一节也没读出来就整节不出现，不再说一遍。 */
+  errorShownAbove?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -103,7 +107,7 @@ export function ExamPlans({
 
   const remainingOf = (covered: Course[]) =>
     covered.flatMap((course) => remainingByCourse.get(course.id) ?? []);
-  if (courses.length === 0) return null;
+  if (courses.length === 0 || (errorShownAbove && plansQuery.isError)) return null;
 
   return (
     <section aria-labelledby="dashboard-exams-title">
@@ -134,6 +138,9 @@ export function ExamPlans({
       {plansQuery.isError ? (
         // 读不出考试时别写「还没设考试」：用户会以为设过的考试丢了。
         <ErrorNote error={plansQuery.error} onRetry={() => void plansQuery.refetch()} className="mb-4" />
+      ) : plansQuery.isPending ? (
+        // 还没读出来先不说「设一个考试日」：设过的人会看见它闪一下。
+        <Skeleton aria-label={t("common.loading")} className="h-14 w-full" />
       ) : exams.length === 0 ? (
         <p className="border-b border-[var(--border-faint)] pb-4 text-sm text-[var(--text-muted)]">
           {t("exams.empty")}

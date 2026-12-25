@@ -1,7 +1,8 @@
 import { OnlineShelf } from "./OnlineShelf";
-import { isAndroid } from "@/lib/platform";
+import { isAndroid, isMobile } from "@/lib/platform";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
+import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import {
@@ -17,6 +18,7 @@ import {
   Loader2,
   MoreHorizontal,
   Play,
+  RefreshCw,
   Search,
   Shrink,
   X,
@@ -33,6 +35,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
 import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
+import { useMovable } from "@/lib/useMovable";
 import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -247,7 +250,11 @@ export function CourseLibraryView({
     error: videosErrorObj,
     refetch: refetchVideos,
   } = useQuery(queries.videos(selectedCourseId));
-  const { data: courses = [] } = useQuery(queries.courses());
+  // 整页只有一份「导入」：空课程时摆在黑板下面，有了视频就搬到页头。换位置不重挂，
+  // 否则第一个视频一导进来、黑板撤掉，开着的导入对话框和失败提示会跟着没了。
+  const importButton = useMovable();
+  const coursesQuery = useQuery(queries.courses());
+  const { data: courses = [] } = coursesQuery;
   const selectedCourse = courses.find((course) => course.id === selectedCourseId);
   const { data: folders = [], isPending: foldersPending } = useQuery(
     queries.folders(selectedCourseId),
@@ -1414,6 +1421,8 @@ export function CourseLibraryView({
     }
 
     const courseEmpty = videos.length === 0 && folders.length === 0 && !hasCourseDownloads;
+    // 空课程正中摆黑板：「导入」就在黑板下面，页头不再放一份。
+    const emptyBoard = Boolean(selectedCourseId) && !videosPending && !videosError && courseEmpty;
     const levelEmpty =
       !normalizedQuery &&
       visibleFolders.length === 0 &&
@@ -1536,7 +1545,9 @@ export function CourseLibraryView({
                   ? currentFolder.name
                   : selectedCourse
                     ? selectedCourse.name
-                    : t("home.courseVideos")}
+                    : selectedCourseId
+                      ? t("home.courseVideos")
+                      : t("nav.courseLibrary")}
               </h1>
               <div className="sub">
                 {currentFolder ? (
@@ -1558,9 +1569,7 @@ export function CourseLibraryView({
                       </span>
                     )}
                   </span>
-                ) : (
-                  t("home.selectCourseHint")
-                )}
+                ) : null}
               </div>
             </div>
             {/* 手机：「选择」放在标题行右端（iOS 的习惯位置），选择中变成「取消」。 */}
@@ -1575,7 +1584,7 @@ export function CourseLibraryView({
               </button>
             )}
           </div>
-          {selectedCourseId && (
+          {selectedCourseId && (!emptyBoard || isAndroid()) && (
             <div className="tb-actions">
               {(videos.length > 0 || hasCourseDownloads) && (
                 <div className="ca-course-search relative">
@@ -1702,12 +1711,13 @@ export function CourseLibraryView({
                 </Button>
               )}
               {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} />}
-              <ImportVideoButton
-                courseId={selectedCourseId}
-                onCreateFolder={() => createFolder.mutate()}
-              />
+              {!emptyBoard && <div ref={importButton.slot} className="ca-course-import-slot contents" />}
             </div>
           )}
+          {selectedCourseId &&
+            importButton.render(
+              <ImportVideoButton courseId={selectedCourseId} onCreateFolder={() => createFolder.mutate()} />,
+            )}
         </header>
         <div className="ca-scroll" ref={libraryScrollRef}>
           {recorrectError && (
@@ -1722,11 +1732,31 @@ export function CourseLibraryView({
             />
           )}
           {!videosError && renderContinueBanner()}
-          {selectedCourseId && videosPending ? (
+          {!selectedCourseId && coursesQuery.isPending ? (
+            // 课程还没读出来：先摆几张空卡，别让有课的人看见「把第一门课放上来」。
+            <div className="ca-course-grid" role="status" aria-label={t("common.loading")}>
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-52 w-full" />
+              ))}
+            </div>
+          ) : !selectedCourseId && coursesQuery.isError ? (
+            <div className="flex min-h-full items-center justify-center p-4">
+              <EmptyState
+                title={t("courseList.loadFailed")}
+                description={humanizeError(coursesQuery.error, i18n.language)}
+                action={
+                  <Button type="button" onClick={() => void coursesQuery.refetch()}>
+                    <RefreshCw className="h-4 w-4" />
+                    {t("common.retry")}
+                  </Button>
+                }
+              />
+            </div>
+          ) : selectedCourseId && videosPending ? (
             renderLibrarySkeleton()
           ) : selectedCourseId && videosError ? (
             // 加载失败不再静默留空：显示错误 + 重试，用户能看到问题也能自助恢复。
-            <div className="flex h-full min-h-[320px] items-center justify-center p-4">
+            <div className="flex min-h-full items-center justify-center p-4">
               <ErrorNote
                 error={videosErrorObj}
                 onRetry={() => refetchVideos()}
@@ -1734,10 +1764,10 @@ export function CourseLibraryView({
               />
             </div>
           ) : !selectedCourseId || courseEmpty ? (
-            <div className="flex h-full min-h-[320px] items-center justify-center">
+            <div className="flex min-h-full items-center justify-center">
               <ChalkboardEmpty
                 title={selectedCourseId ? t("home.noVideos") : t("onboarding.title")}
-                hint={selectedCourseId ? t("home.noVideosHint") : t("onboarding.hint")}
+                hint={t(selectedCourseId ? (isMobile() ? "home.noVideosHintMobile" : "home.noVideosHint") : "onboarding.hint")}
                 steps={
                   selectedCourseId
                     ? undefined
@@ -1745,10 +1775,7 @@ export function CourseLibraryView({
                 }
                 action={
                   selectedCourseId ? (
-                    <ImportVideoButton
-                      courseId={selectedCourseId}
-                      onCreateFolder={() => createFolder.mutate()}
-                    />
+                    <div ref={importButton.slot} className="contents" />
                   ) : (
                     <div className="flex flex-col items-center gap-2">
                       <Button

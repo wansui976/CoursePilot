@@ -44,10 +44,11 @@ import { displayTitle } from "@/lib/videoTitle";
 import { useOptionalShell } from "@/app/shell";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
-import { CollectionBook } from "./CollectionBook";
+import { CollectionBook, CollectionSkeleton } from "./CollectionBook";
 import { ConceptEvidence } from "./ConceptEvidence";
 import { Button } from "@/ui/button";
 import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
+import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
@@ -449,6 +450,29 @@ export function ConceptsPanel({
   );
   const busy = analyzePending || summarizePending;
   const hasKnowledge = allConcepts.length > 0;
+  // 还没分析过：知识点和收集册两页写同一句。从收集册点「分析」就转到知识点页看进度。
+  const noKnowledge = (
+    <div className="flex min-h-[320px] items-center justify-center">
+      <EmptyState
+        title={t("concepts.noKnowledge")}
+        description={t("concepts.noKnowledgeDesc")}
+        action={
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              changeSection("concepts");
+              startAnalyze();
+            }}
+            disabled={busy}
+            className="ca-touch-44"
+          >
+            {analyzePending ? t("concepts.analyzing") : t("concepts.analyzeCourse")}
+          </Button>
+        }
+      />
+    </div>
+  );
   // 过滤后仍在列的知识点数：搜索时告诉用户命中了多少，而不是只剩下一堆卡片。
   const matchedCount = groups.reduce((total, { group }) => total + group.concepts.length, 0);
   // 知识点实际覆盖到的视频数。它小于「有字幕的视频数」说明有视频还没被分析过 ——
@@ -972,6 +996,15 @@ export function ConceptsPanel({
         <CollectionBook
           courseId={courseId}
           groups={knowledge?.groups ?? []}
+          placeholder={
+            isLoading ? (
+              <CollectionSkeleton />
+            ) : isError ? (
+              <ErrorNote error={error} onRetry={() => refetch()} />
+            ) : !hasKnowledge ? (
+              noKnowledge
+            ) : undefined
+          }
           onOpenConcept={(conceptId) => {
             setExpanded((prev) => new Set(prev).add(conceptId));
             changeSection("concepts");
@@ -1060,21 +1093,7 @@ export function ConceptsPanel({
           ) : isError ? (
             <ErrorNote error={error} onRetry={() => refetch()} />
           ) : !hasKnowledge ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-              <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
-              <p className="max-w-[340px] text-sm leading-relaxed text-[var(--text-muted)]">
-                {t("concepts.noKnowledgeDesc")}
-              </p>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={startAnalyze}
-                disabled={busy}
-                className="ca-touch-44"
-              >
-                {analyzePending ? t("concepts.analyzing") : t("concepts.analyzeCourse")}
-              </Button>
-            </div>
+            noKnowledge
           ) : (
             <>
               <section

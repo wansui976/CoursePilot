@@ -9,7 +9,7 @@ import type { LocalLlmStatus } from "@/lib/ipc";
 import { isLocalLlm, presetFor } from "@/lib/llmPresets";
 import { qk } from "@/lib/queryKeys";
 import type { LlmProfile } from "@/lib/types";
-import { Group, HintButton } from "./primitives";
+import { Group, GroupError, GroupLoading, HintButton } from "./primitives";
 import { AddModelDialog } from "./llm/AddModelDialog";
 import { LocalRewriteRow } from "./llm/LocalRewriteRow";
 import type { ModelState } from "./llm/ModelPicker";
@@ -481,17 +481,10 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
   return (
     <Group header={t("settings.llm.profilesGroup")}>
       {loading && (
-        <p role="status" className="px-4 py-3 text-sm text-[var(--text-muted)]">
-          {t("llmSettings.loading")}
-        </p>
+        <GroupLoading label={t("llmSettings.loading")} />
       )}
       {loadError && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-[var(--status-err)]">
-          <span className="min-w-0 flex-1 break-words">{loadError}</span>
-          <Button size="sm" variant="outline" onClick={() => setReloadToken((n) => n + 1)}>
-            {t("llmSettings.retry")}
-          </Button>
-        </div>
+        <GroupError error={loadError} onRetry={() => setReloadToken((n) => n + 1)} />
       )}
       {ready && rows.length === 0 && (
         <p className="px-4 py-3 text-sm text-[var(--text-muted)]">{t("llmSettings.empty")}</p>

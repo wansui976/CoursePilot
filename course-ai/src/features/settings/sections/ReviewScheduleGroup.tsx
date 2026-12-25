@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/button";
+import { humanizeError } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { formatRelativeTime } from "@/lib/time";
 import type { SrsOptimizeOutcome, SrsParamsInfo } from "@/lib/ipc";
@@ -27,9 +28,9 @@ export function ReviewScheduleGroup() {
     try {
       setInfo(await ipc.srs.paramsInfo());
     } catch (error) {
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: humanizeError(error, i18n.language), error: true });
     }
-  }, []);
+  }, [i18n.language]);
 
   useEffect(() => {
     void refresh();
@@ -59,7 +60,7 @@ export function ReviewScheduleGroup() {
       setStatus({ text: describe(outcome), error: false });
       await refresh();
     } catch (error) {
-      setStatus({ text: t("settings.reviewSchedule.failed", { error: String(error) }), error: true });
+      setStatus({ text: t("settings.reviewSchedule.failed", { error: humanizeError(error, i18n.language) }), error: true });
     } finally {
       setBusy(null);
     }
@@ -73,7 +74,7 @@ export function ReviewScheduleGroup() {
       setStatus({ text: t("settings.reviewSchedule.resetDone"), error: false });
       await refresh();
     } catch (error) {
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: humanizeError(error, i18n.language), error: true });
     } finally {
       setBusy(null);
     }

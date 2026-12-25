@@ -1097,7 +1097,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       )}
       {generate.isError && (
         <ErrorNote
-          className="mx-3 mb-2"
+          className="mx-4 mt-3"
           error={generate.error}
           // 冲突说明首次确认后又有了新编辑；重试必须重新走覆盖确认，
           // 不能从错误条直接开始另一次会清掉新内容的生成。
@@ -1113,24 +1113,24 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       />
       {writeState.error != null && (
         <ErrorNote
-          className="mx-3 mb-2"
+          className="mx-4 mt-3"
           error={writeState.error}
           onRetry={() => {
             void notesCoordinator.flush(videoId).catch(() => {});
           }}
         />
       )}
-      {imageError != null && <ErrorNote className="mx-3 mt-2" error={imageError} />}
+      {imageError != null && <ErrorNote className="mx-4 mt-3" error={imageError} />}
       <FrameCropDialog
         image={cropDraft?.image ?? null}
         busy={imageBusy}
         onCancel={() => setCropDraft(null)}
         onInsert={insertCrop}
       />
-      {annotate.isError && <ErrorNote className="mx-3 mt-2" error={annotate.error} onRetry={() => annotate.mutate()} />}
+      {annotate.isError && <ErrorNote className="mx-4 mt-3" error={annotate.error} onRetry={() => annotate.mutate()} />}
       {notesQuery.isError && (
         <ErrorNote
-          className="mx-3 mb-2"
+          className="mx-4 mt-3"
           error={notesQuery.error}
           onRetry={() => void notesQuery.refetch()}
         />
@@ -1138,7 +1138,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       {dropAlert && (
         <div
           role="status"
-          className="mx-3 mt-2 flex flex-none items-center gap-2 rounded-lg border border-[var(--status-warn,#d97706)]/40 bg-[var(--status-warn,#d97706)]/10 px-3 py-2 text-xs text-[var(--text-strong)]"
+          className="mx-4 mt-3 flex flex-none items-center gap-2 rounded-lg border border-[var(--status-warn,#d97706)]/40 bg-[var(--status-warn,#d97706)]/10 px-3 py-2 text-xs text-[var(--text-strong)]"
         >
           <span className="min-w-0 flex-1">{t("notes.dropAlert")}</span>
           <button

@@ -626,6 +626,21 @@ describe("ConceptsPanel", () => {
     await waitFor(() => expect(summarize).toHaveBeenCalledWith("c1"));
   });
 
+  it("收集册在分析课程之前不摆一排 0，给的是同一个「分析本课程」", async () => {
+    get.mockResolvedValue({ ...knowledge, groups: [], generated_at: null });
+    conceptMastery.mockResolvedValue([]);
+    renderPanel();
+
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "收集册" }));
+    const book = await screen.findByRole("tabpanel", { name: "收集册" });
+    expect(await within(book).findByRole("heading", { name: "还没有课程知识" })).toBeInTheDocument();
+    expect(within(book).queryByText(/0 \/ 0/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(book).getByRole("button", { name: "分析本课程" }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("tab", { name: "知识点" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("shows an analyze CTA when empty and reloads after analyzing", async () => {
     get
       .mockReset()

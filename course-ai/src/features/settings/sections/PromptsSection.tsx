@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 import { ipc, type AiPromptTemplate } from "@/lib/ipc";
-import { Button } from "@/ui/button";
-import { FIELD, Group, SavedBadge } from "@/features/settings/primitives";
+import { FIELD, Group, GroupError, GroupLoading, SavedBadge } from "@/features/settings/primitives";
 import { humanizeError } from "@/lib/errors";
 
 /** 自定义提示词在整个提示词映射里的存储键（JSON 对象：任务 id -> 整段任务说明）。 */
@@ -160,22 +159,10 @@ export function PromptsSection() {
       footnote={<SavedBadge text={status.text} isError={status.error} />}
     >
       {loading && (
-        <p role="status" className="px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
-          {t("settings.prompts.loading")}
-        </p>
+        <GroupLoading label={t("settings.prompts.loading")} />
       )}
       {loadError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-2 px-4 py-3 text-xs leading-relaxed text-[var(--status-err)]"
-        >
-          <span className="min-w-0 flex-1">
-            {t("settings.prompts.loadError", { error: loadError })}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => setReloadToken((n) => n + 1)}>
-            {t("llmSettings.retry")}
-          </Button>
-        </div>
+        <GroupError error={loadError} onRetry={() => setReloadToken((n) => n + 1)} />
       )}
       {!loading &&
         !loadError &&

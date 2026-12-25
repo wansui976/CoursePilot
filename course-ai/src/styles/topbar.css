@@ -153,12 +153,12 @@
       min-width: 0;
     }
 
-    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
+    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import-slot .ca-course-import {
       order: -1;
       align-self: stretch;
     }
 
-    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
+    .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import-slot .ca-course-import > .ca-btn {
       height: 100%;
     }
 
@@ -176,11 +176,11 @@
   }
 
   /* 触屏上搜索框 44px 高，「导入」跟着一样高。 */
-  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import {
+  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import-slot .ca-course-import {
     align-self: stretch;
   }
 
-  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import > .ca-btn {
+  .ca-course-topbar .tb-actions > .ca-course-search ~ .ca-course-import-slot .ca-course-import > .ca-btn {
     height: 100%;
   }
 }

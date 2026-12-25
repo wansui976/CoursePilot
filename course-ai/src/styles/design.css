@@ -2619,6 +2619,7 @@ button.ca-time:hover {
   gap: 22px;
   width: min(560px, 100%);
   padding: 24px 16px;
+  container: chalk-empty / inline-size;
 }
 
 .ca-chalk-board {
@@ -2666,12 +2667,68 @@ button.ca-time:hover {
   font-style: normal;
 }
 
+/* 手机上一行放不下三步，折到第二行的那步会带着箭头开头：改成一步一行，前面写序号。 */
+@container chalk-empty (max-width: 420px) {
+  .ca-chalk-board {
+    padding: 34px 26px 46px;
+  }
+
+  .ca-chalk-title {
+    font-size: 27px;
+    line-height: 36px;
+  }
+
+  .ca-chalk-steps {
+    display: grid;
+    width: fit-content;
+    gap: 5px;
+    margin-inline: auto;
+    counter-reset: chalk-step;
+    text-align: left;
+  }
+
+  .ca-chalk-steps li::before,
+  .ca-chalk-steps li + li::before {
+    content: counter(chalk-step);
+    counter-increment: chalk-step;
+    display: inline-block;
+    width: 1.5em;
+    margin-right: 0;
+    color: color-mix(in srgb, var(--chalk) 55%, transparent);
+    font-style: normal;
+  }
+}
+
+/* 横屏手机矮：黑板和按钮左右摆，按钮不会被挤到折线下面。 */
+@media (max-height: 500px) {
+  .ca-chalk-empty {
+    flex-direction: row;
+    width: min(680px, 100%);
+    padding-block: 8px;
+  }
+
+  .ca-chalk-board {
+    flex: 1;
+    padding: 28px 28px 40px;
+  }
+
+  .ca-chalk-title {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .ca-chalk-action {
+    flex: none;
+  }
+}
+
 .ca-chalk-hint {
   margin: 14px auto 0;
   max-width: 34em;
   font-size: var(--fs-sm);
   line-height: 20px;
   color: rgb(238 242 236 / 0.55);
+  text-wrap: balance;
 }
 
 /* 黑板底边的粉笔槽：一截粉笔、一块板擦。 */

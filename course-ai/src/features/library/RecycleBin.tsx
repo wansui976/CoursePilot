@@ -11,6 +11,7 @@ import { LectureCover } from "./LectureCover";
 import { EmptyState } from "@/ui/empty-state";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
 import type { TrashedVideo } from "@/lib/types";
 
@@ -298,9 +299,22 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
         <div>
           {opError && <ErrorNote error={opError} className="mb-4" />}
           {isLoading ? (
-            <p role="status" className="p-4 text-sm text-[var(--text-faint)]">
-              {t("recycleBin.loading")}
-            </p>
+            // 骨架行和真的行同一套尺寸：读出来时不跳。
+            <div role="status" aria-label={t("recycleBin.loading")}>
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} aria-hidden="true" className="ca-row flex items-center gap-x-3 px-2 py-2 sm:px-3">
+                  <span className="h-11 w-8 flex-none" />
+                  {/* 缩略图自己的底是黑的（给竖屏画面垫边），骨架上会露出四个黑角。 */}
+                  <span className="row-thumb" style={{ background: "none" }}>
+                    <Skeleton className="absolute inset-0 h-full w-full" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-2/5" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : isError ? (
             <ErrorNote
               error={loadError}
