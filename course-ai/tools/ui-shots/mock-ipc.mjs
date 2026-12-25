@@ -1198,7 +1198,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_videos: ({ courseId }) => {
       if (courseId !== "c1") return [];
       // __shot-remote / __shot-drive：「03 梯度下降的直觉」这台设备上没有文件（从别的设备同步来 / 网盘在线看）。
-      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1";
+      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1" || localStorage.getItem("__shot-lan") === "1";
       const list = videos
         .map((video) => (withFolders() ? video : { ...video, folder_id: null }))
         .map((video) =>
@@ -1360,7 +1360,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_remote_sync_e2ee_unlock: () => null,
     cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
-    cmd_lan_stream_url: () => null,
+    cmd_lan_stream_url: ({ videoId }) => (localStorage.getItem("__shot-lan") === "1" ? mediaUrl(videoId) : null),
     cmd_remote_stream_problem: () => null,
     cmd_remote_sync_media_size: () => 734 * 1024 * 1024,
     cmd_webdav_stream_url: ({ videoId }) => (localStorage.getItem("__shot-drive") === "1" ? mediaUrl(videoId) : null),

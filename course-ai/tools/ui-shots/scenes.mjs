@@ -2994,6 +2994,13 @@ export const scenes = [
       await page.getByRole("button", { name: "下载到本机" }).waitFor();
       await shot();
       await page.evaluate(() => localStorage.removeItem("__shot-drive"));
+      // 从局域网里那台电脑在播：同一条提示。
+      await page.evaluate(() => localStorage.setItem("__shot-lan", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("button", { name: /下载到本机|存到本机/ }).waitFor();
+      await shot("lan");
+      await page.evaluate(() => localStorage.removeItem("__shot-lan"));
     },
   },
   {

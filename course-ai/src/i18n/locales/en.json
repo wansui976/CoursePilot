@@ -4140,9 +4140,10 @@
     }
   },
   "lanShare": {
-    "downloadHint": "Streaming from your computer. Save it here to keep it offline, without using your drive's quota.",
-    "downloadLocal": "Save to this device",
-    "downloading": "Saving to this device… {{percent}}%",
+    "streaming": "Streaming from your computer",
+    "downloadHint": "Keeps it available offline, without using your drive's quota",
+    "downloadLocal": "Download to this device",
+    "downloading": "Downloading {{percent}}%",
     "preparing": "Preparing…"
   },
   "remoteMedia": {

@@ -4021,9 +4021,10 @@
     }
   },
   "lanShare": {
-    "downloadHint": "正在从电脑上边看边传。存到本机之后，断网也能看，也不占网盘额度。",
-    "downloadLocal": "存到本机",
-    "downloading": "正在存到本机 {{percent}}%",
+    "streaming": "正在从电脑在线播放",
+    "downloadHint": "下载之后断网也能看，也不占网盘额度",
+    "downloadLocal": "下载到本机",
+    "downloading": "正在下载 {{percent}}%",
     "preparing": "正在准备…"
   },
   "remoteMedia": {
