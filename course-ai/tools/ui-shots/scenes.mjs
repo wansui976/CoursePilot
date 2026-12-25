@@ -1067,6 +1067,25 @@ export const scenes = [
         await page.waitForTimeout(1200);
         await shot(name);
       }
+      await reject("cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides", "cmd_list_clips", "cmd_get_comments");
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      const views = page.getByRole("group", { name: "更多学习资料" });
+      for (const [label, name] of [["练习", "quiz"], ["脑图", "mindmap"], ["课件", "slides"], ["评论", "comments"]]) {
+        await views.getByRole("button", { name: label }).first().click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+      }
+      await reject("cmd_list_trash", "cmd_get_llm_profiles", "cmd_storage_usage");
+      await nav(page, "设置", "设置");
+      await page.waitForTimeout(800);
+      const phone = !(await sidebarShell(page));
+      for (const [label, name] of [["大模型", "llm"], ["存储", "storage"]]) {
+        await settingsCategory(page, label).click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+        if (phone) await page.getByRole("button", { name: /^返回|设置$/ }).first().click();
+      }
       await page.evaluate(() => localStorage.removeItem("__shot-reject"));
     },
   },
