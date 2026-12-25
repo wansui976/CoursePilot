@@ -3,9 +3,10 @@ import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
-import { Play, Trash2, X } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Play, Trash2, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
+import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TextSkeleton } from "@/ui/skeleton";
 import { ipc } from "@/lib/ipc";
@@ -189,7 +190,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
   );
 
   return (
-    <div className="flex h-full flex-col p-3 text-[var(--text-normal)]">
+    <div className="flex h-full flex-col px-4 py-3 text-[var(--text-normal)]">
       {!isError && (
         <div className="flex items-center gap-2">
           <Button
@@ -235,7 +236,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
             description={t("clips.emptyDescription")}
           />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="ca-clips">
             {clips.map((clip) => {
               const draftKey = noteKey(clip);
               const noteMutation = latestNoteMutations.get(draftKey);
@@ -247,63 +248,87 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
               const dirty = note !== savedNote;
               const notePending = noteMutation?.status === "pending";
               const noteError = noteMutation?.status === "error";
+              // 夹到另一头：播放头越过终点（或早于起点）时不产生 start > end 的倒置区间。
+              const actions: MoreAction[] = [
+                {
+                  icon: ArrowLeftToLine,
+                  label: t("clips.resetStart"),
+                  onSelect: () =>
+                    update.mutate({
+                      id: clip.id,
+                      start_ms: Math.min(nowMs(), clip.end_ms),
+                      end_ms: clip.end_ms,
+                      note,
+                    }),
+                },
+                {
+                  icon: ArrowRightToLine,
+                  label: t("clips.resetEnd"),
+                  onSelect: () =>
+                    update.mutate({
+                      id: clip.id,
+                      start_ms: clip.start_ms,
+                      end_ms: Math.max(nowMs(), clip.start_ms),
+                      note,
+                    }),
+                },
+              ];
               return (
                 <li
                   key={clip.id}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2.5"
+                  className="ca-clip"
                 >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 whitespace-nowrap">
                   <button
                     type="button"
                     // 读屏要连时间一起念，只念「跳转」不知道跳到哪。
                     aria-label={`${t("clips.jump")} ${formatMs(clip.start_ms)} – ${formatMs(clip.end_ms)}`}
-                    className="flex items-center gap-1 rounded-md px-2 py-1 pointer-coarse:min-h-7 text-sm font-medium text-[var(--text-strong)] hover:bg-[var(--bg-sunken)]"
+                    className="ca-clip-range"
                     onClick={() => requestSeek(clip.start_ms)}
                   >
-                    <Play className="h-3.5 w-3.5" />
+                    <Play className="h-3 w-3" fill="currentColor" aria-hidden="true" />
                     {formatMs(clip.start_ms)} – {formatMs(clip.end_ms)}
                   </button>
-                  <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                  <span className="font-mono text-xs text-[var(--text-faint)]">
                     {formatMs(Math.max(0, clip.end_ms - clip.start_ms))}
                   </span>
                   <div className="flex-1" />
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 pointer-coarse:min-h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
-                    onClick={() =>
-                      update.mutate({
-                        id: clip.id,
-                        // 夹到终点：播放头越过终点时不产生 start > end 的倒置区间。
-                        start_ms: Math.min(nowMs(), clip.end_ms),
-                        end_ms: clip.end_ms,
-                        note,
-                      })
-                    }
-                  >
-                    {t("clips.resetStart")}
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 pointer-coarse:min-h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
-                    onClick={() =>
-                      update.mutate({
-                        id: clip.id,
-                        start_ms: clip.start_ms,
-                        end_ms: Math.max(nowMs(), clip.start_ms),
-                        note,
-                      })
-                    }
-                  >
-                    {t("clips.resetEnd")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("clips.deleteClip")}
-                    className="grid place-items-center rounded-md p-1 pointer-coarse:min-h-7 pointer-coarse:min-w-7 text-[var(--text-muted)] hover:text-[var(--status-err)]"
-                    onClick={() => void confirmRemove(clip)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="ca-clip-acts">
+                    {actions.map(({ label, onSelect }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        className="rounded-md px-2 py-1 pointer-coarse:min-h-7 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+                        onClick={() => onSelect(false)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      aria-label={t("clips.deleteClip")}
+                      title={t("clips.deleteClip")}
+                      className="grid place-items-center rounded-md p-1 pointer-coarse:min-h-7 pointer-coarse:min-w-7 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      onClick={() => void confirmRemove(clip)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {/* 面板窄时（手机）这一行放不下三个操作，收进「⋯」。 */}
+                  <div className="ca-clip-more">
+                    <MoreMenu
+                      label={t("slides.more")}
+                      className="ca-icon-btn ca-touch-44"
+                      items={[
+                        ...actions,
+                        {
+                          icon: Trash2,
+                          label: t("clips.deleteClip"),
+                          onSelect: () => void confirmRemove(clip),
+                        },
+                      ]}
+                    />
+                  </div>
                 </div>
                 <div
                   data-system-back-layer={dirty || notePending ? "" : undefined}
@@ -313,13 +338,13 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
                     event.stopPropagation();
                     if (dirty) saveNote(clip, note);
                   }}
-                  className="mt-2"
+                  className="mt-1"
                 >
                   <input
                     aria-label={t("clips.clipNote")}
                     value={note}
                     placeholder={t("clips.addNote")}
-                    className="w-full rounded-md border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-sm outline-none focus:border-[var(--focus-ring)]"
+                    className="ca-clip-note focus:border-[var(--focus-ring)]"
                     onChange={(event) => {
                       const nextNote = event.target.value;
                       noteDraftsRef.current[draftKey] = nextNote;

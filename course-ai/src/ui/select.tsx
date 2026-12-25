@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  */
 
 const FIELD =
-  "w-full cursor-pointer appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-3 pr-9 text-sm text-[var(--text-strong)] outline-none transition focus-visible:border-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full cursor-pointer appearance-none text-ellipsis rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-3 pr-9 text-sm text-[var(--text-strong)] outline-none transition focus-visible:border-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** 表单里的下拉框：与输入框同款外观，占满一行。 */
 export function Select({
@@ -89,7 +89,7 @@ export function GhostSelect<T extends string>({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value as T)}
         // 只铺满外框：触控放大加在外框上，免得透明层伸出去抢走旁边按钮的点击。
-        className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-ellipsis opacity-0"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

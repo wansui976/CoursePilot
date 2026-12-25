@@ -83,13 +83,15 @@ body ::selection {
   line-height: 28px;
   font-weight: 500;
   color: var(--text-strong);
-  white-space: nowrap;
+  /* 名字长（AI 起的主题名）就折行，不把页面撑宽。 */
+  min-width: 0;
 }
 
 .ca-section-head::after {
   content: "";
   order: 1;
-  flex: 1;
+  flex: 1 1 24px;
+  min-width: 24px;
   height: 1px;
   background: var(--border-faint);
   transform: translateY(-5px);
@@ -2498,13 +2500,6 @@ button.ca-time:hover {
   .ca-kcard {
     min-height: 96px;
   }
-
-  /* 两张一排时卡窄了，「该复习了」小签放右上角会把知识点名挤成两行：挪到进度条上面。 */
-  .ca-book-grid .ca-kcard .tab {
-    position: static;
-    align-self: flex-start;
-    margin: auto 0 -3px;
-  }
 }
 
 /* 一个知识点是一张小黑板卡。粉笔字的亮度跟着记忆走（--r 0..1）。 */
@@ -2535,6 +2530,10 @@ button.ca-time:hover {
 }
 
 .ca-kcard .k {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   font-family: var(--font-display);
   font-size: var(--fs-md);
   line-height: 21px;
@@ -2567,15 +2566,14 @@ button.ca-time:hover {
   background: var(--chalk);
 }
 
-/* 褪色：去饱和，贴一张「该复习了」小标签。 */
+/* 褪色：去饱和，进度条上面贴一张「该复习了」小标签（放右上角会压住长名字）。 */
 .ca-kcard.fading {
   filter: saturate(0.4);
 }
 
 .ca-kcard .tab {
-  position: absolute;
-  right: 8px;
-  top: 8px;
+  align-self: flex-start;
+  margin: auto 0 -3px;
   padding: 1px 6px;
   border-radius: 3px;
   /* 一小条粉笔白的纸签（不用荧光黄：黄色只给用户自己的高亮和播放头）。 */
@@ -2608,6 +2606,74 @@ button.ca-time:hover {
 
 .ca-book-mistakes {
   margin-top: 8px;
+}
+
+/* ===================== 收藏的片段 ===================== */
+
+/* 一段一行，段与段之间一道发丝线（不套框）：时间是跳转，下面直接写备注。 */
+.ca-clips {
+  container: clips / inline-size;
+}
+
+.ca-clip {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-faint);
+}
+
+.ca-clip-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--accent-weak);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.ca-clip-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ca-clip-more {
+  display: none;
+}
+
+@container clips (max-width: 400px) {
+  .ca-clip-acts {
+    display: none;
+  }
+
+  .ca-clip-more {
+    display: block;
+  }
+}
+
+/* 备注写在纸上，不画输入框；悬停、聚焦时才露出边。 */
+.ca-clip-note {
+  width: 100%;
+  padding: 4px 8px;
+  border-width: 1px;
+  border-color: transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-family: var(--font-reading);
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+  outline: none;
+}
+
+.ca-clip-note::placeholder {
+  color: var(--text-faint);
+}
+
+.ca-clip-note:hover:not(:focus) {
+  border-color: var(--border-subtle);
 }
 
 /* ===================== 黑板空状态（第一次打开） ===================== */

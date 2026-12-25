@@ -7,6 +7,7 @@ import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
 import { formatMs, formatRelativeTime } from "@/lib/time";
+import { useClauseBreak } from "@/lib/clauseBreak";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
@@ -133,6 +134,22 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
   );
 }
 
+
+/** 章名：折成两行时尽量在标点后面断；更长的照字数折，不逐个标点断成五六行。 */
+function ChapterTitle({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useClauseBreak(ref, title);
+  return (
+    <h2
+      ref={ref}
+      id={id}
+      className="min-w-0 flex-1 text-balance [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
+    >
+      {title}
+      {children}
+    </h2>
+  );
+}
 
 /**
  * 课程知识页的「复习资料」：整门课的笔记按知识逻辑重排成的分章复习资料。
@@ -479,17 +496,13 @@ export function ReviewBookPanel({
                       {t("reviewBook.chapterLabel", { n: index + 1 })}
                     </p>
                     <div className="mt-1 flex items-center gap-2">
-                      <h2
-                        id={`review-chapter-title-${chapter.idx}`}
-                        className="min-w-0 flex-1 text-balance break-keep [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
-                      >
-                        {chapter.title}
+                      <ChapterTitle id={`review-chapter-title-${chapter.idx}`} title={chapter.title}>
                         {chapter.stale && (
                           <span className="ml-2 inline-block rounded-full border border-[var(--status-warn)]/40 px-2 align-middle text-[length:var(--fs-2xs)] font-medium leading-5 text-[var(--status-warn)]">
                             {t("reviewBook.staleBadge")}
                           </span>
                         )}
-                      </h2>
+                      </ChapterTitle>
                       {chapter.content_md && (
                         <button
                           type="button"

@@ -340,7 +340,7 @@ export function ResumeSection({
                   style={colorStyle(courseTone(course.color, course.name))}
                   aria-hidden="true"
                 />
-                {course.name}
+                <span className="min-w-0 truncate">{course.name}</span>
               </span>
               <span className="ca-resume-title">{displayTitle(resume!.video.title)}</span>
               <span className="ca-resume-foot">
