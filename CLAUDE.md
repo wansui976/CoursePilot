@@ -32,7 +32,9 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 动效：打开视频一律一步到位（`pages/Home` 的 `enterVideo`，课程和视频一起换、要跳到哪一刻也一起给），不先切课程再开视频——中间会闪一下空的课程页，封面放大也认不到点的那张。能点开视频的封面在外层标 `data-vt-video`（课程页卡片、首页「继续学习」、课桌笔记本），播放器和教材阅读器标 `data-vt-stage`（没标的话过渡要干等 0.4 秒超时）。手机 / 平板竖屏上课程列表 → 课程 → 知识点有方向：往里走新页面从右边来，往回退从左边来（`app/viewDepth`，`.ca-view[data-enter]`，纯 CSS，iOS 17 也有）；平级的页签照旧淡入上浮。进度条（`ca-fill-ink`）数值变了就滑过去，不用各处自己写过渡。菜单、知识点收起不播退场：关闭要比打开利落。
 - 结果小结（练习做完、引导模式走到底）是中性的发丝线卡片，不铺主题色底。
 - 脑图（`MindmapPanel`、`lib/mindmapTimestamps` 的 `markMindmapBranches` / `branchColor`）：每根主枝一个标签色、枝上的叶子同色，根和它的线中性；字用阅读字体，时间等宽。markmap 自己的颜色变量在 `.ca-mindmap svg.markmap` 上换成 token；外面包一层 `.ca-mindmap`、svg 的 className 恒定——React 改 svg 的类会把 markmap 写上去的类抹掉。
-- 分享图（笔记 / 脑图 / 周报，`lib/shareCard`）和界面同一种写法：衬线标题和正文、发丝线小节、中性底的小签和表头，黄色只有用户自己划的高亮（照 `--hl-*` 画成字下半部一道笔）。笔记里的 Markdown 先过 `richInline`：公式写成读得懂的字（`v²`、`(a+b)/√x₁`），代码块画成等宽的一张卡，示意图换成文字大纲，不把原始记号画出来。
+- 分享图（笔记 / 脑图 / 周报，`lib/shareCard`）和界面同一种写法：衬线标题和正文、发丝线小节、中性底的小签、三线表，黄色只有用户自己划的高亮（照 `--hl-*` 画成字下半部一道笔）。笔记里的 Markdown 先过 `richInline`：公式写成读得懂的字（`v²`、`(a+b)/√x₁`），代码块画成等宽的一张卡，示意图换成文字大纲，不把原始记号画出来。
+- 读的内容里的表格是教科书式的三线表：上下两道实线（`--text-faint`）、表头下一道细线、行间最淡的发丝线，不画竖线、不铺底；笔记（`notes-editor.css`）、助手和复习资料（`.ca-md-table`）、分享图、打印的笔记同一种。代码块在笔记和助手里也同一种：`--surface-card-hover` 底加一道 `--border-faint`，不用 `--surface-input`（浅色主题下它是白的，叠在白纸上看不见）。
+- 输入框聚焦一律蓝边加蓝晕（`--focus-ring`，`base.css` 统一画），不写成主题色的边。横着滑、放不下的一排（格式条、二级页签、锚点）写 `ref={edgeFade}`（`lib/edgeFade`）：还有内容的那一边淡出去，不切出半个图标。
 - 界面上写讲名一律过 `displayTitle`（去掉 `.mp4` 这类后缀），笔记互链写出来的名字也是（`lib/videoTitle` 的 `noteLinkText`，后端 `export::display_title`），认名字时带不带后缀都认。
 - 概览面板矮于 360px（手机读教材、横屏手机）时，摘要和重点章节不再各滚各的，整页一起滚（`.ca-ai-view-box` 的 `overview` 容器查询），这时不摆「跟随」。
 - 课件面板工具条一行放完：左边写共几页，右边两三个常用的，其余收进「⋯」（`SlidesMoreMenu`）；一页都没有时「提取课件」是空状态正中的主操作，工具条上不再放一份。

@@ -77,26 +77,35 @@
   padding: 0.1em 0.35em;
   font-size: 0.85em;
 }
+/* 表格照教科书的三线表：上下两道实线、表头下一道细线，行间只留最淡的发丝线，不画竖线、不铺底。
+   助手回答（.ca-md-table）、分享图、打印的笔记同一种写法。 */
 .tiptap-notes table {
   width: 100%;
-  margin: 0.8em 0;
+  margin: 1em 0;
   border-collapse: collapse;
+  border-top: 1px solid var(--text-faint);
   font-size: 0.85rem;
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
-.tiptap-notes th,
-.tiptap-notes td {
-  border: 1px solid var(--border-subtle);
+.tiptap-notes :is(th, td) {
+  border-bottom: 1px solid var(--border-faint);
   padding: 0.45em 0.7em;
   text-align: left;
   vertical-align: top;
 }
+.tiptap-notes :is(th, td):first-child {
+  padding-left: 0.15em;
+}
 .tiptap-notes th {
-  background: var(--surface-card-hover);
+  border-bottom-color: var(--border-strong);
   color: var(--text-strong);
   font-weight: 500;
 }
-.tiptap-notes td > p {
+/* 收尾那道画在最后一行的格子上：边框合并时格子的压过表格的。 */
+.tiptap-notes tbody > tr:last-child > :is(th, td) {
+  border-bottom-color: var(--text-faint);
+}
+.tiptap-notes :is(th, td) > p {
   margin: 0;
 }
 

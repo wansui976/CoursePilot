@@ -65,7 +65,7 @@
 .ca-code-run .ca-code-run-tables .ca-code-run-table {
   width: max-content;
   margin: 0;
-  overflow: visible;
+  border: 0;
   border-collapse: collapse;
   font-size: var(--fs-sm);
   line-height: 1.5;

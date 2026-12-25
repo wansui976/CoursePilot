@@ -4,6 +4,7 @@ import { DiagramFence } from "@/ui/DiagramFence";
 import { CodeBlock } from "@/ui/CodeBlock";
 import { MathText } from "@/ui/MathText";
 import i18n from "@/i18n";
+import { edgeFade } from "@/lib/edgeFade";
 import { withClickableTimestamps } from "@/lib/clickableTimestamps";
 import { formatMs } from "@/lib/time";
 import {
@@ -340,12 +341,12 @@ export function renderMarkdown(
       const cells = (row: string[]) => Array.from({ length: width }, (_, i) => row[i] ?? "");
       return (
         <Fragment key={key}>
-          <div className="ca-md-table my-3 overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
+          <div ref={edgeFade} className="ca-md-table my-3 overflow-x-auto">
             <table className="w-full border-collapse text-left text-[length:var(--md-size,0.875rem)] leading-relaxed">
-              <thead className="bg-[var(--surface-panel)]">
+              <thead>
                 <tr>
                   {cells(block.header).map((cell, i) => (
-                    <th key={i} className="border-b border-[var(--border-subtle)] px-3 py-2 align-bottom font-medium text-[var(--text-strong)]">
+                    <th key={i} className="align-bottom">
                       <div className="ca-md-cell">{inlineRich(cell, onSeek, `${key}-h${i}`)}</div>
                     </th>
                   ))}
@@ -353,9 +354,9 @@ export function renderMarkdown(
               </thead>
               <tbody>
                 {block.rows.map((row, r) => (
-                  <tr key={r} className="border-b border-[var(--border-faint)] last:border-b-0">
+                  <tr key={r}>
                     {cells(row).map((cell, i) => (
-                      <td key={i} className="px-3 py-2 align-top text-[var(--text-normal)]">
+                      <td key={i} className="align-top text-[var(--text-normal)]">
                         <div className="ca-md-cell">{inlineRich(cell, onSeek, `${key}-${r}-${i}`)}</div>
                       </td>
                     ))}

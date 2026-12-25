@@ -417,6 +417,26 @@
 .ca-md-cell {
   min-width: 6em;
 }
+/* 三线表，和笔记里的表格同一种写法（notes-editor.css）。 */
+.ca-md-table > table {
+  border-top: 1px solid var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.ca-md-table :is(th, td) {
+  border-bottom: 1px solid var(--border-faint);
+  padding: 0.45em 0.7em;
+}
+.ca-md-table :is(th, td):first-child {
+  padding-left: 0.15em;
+}
+.ca-md-table th {
+  border-bottom-color: var(--border-strong);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.ca-md-table tbody > tr:last-child > td {
+  border-bottom-color: var(--text-faint);
+}
 
 /* 复习资料的「## 小节」比界面标题大一档：一章里层次要分得清。 */
 .ca-review-chapter h2 {

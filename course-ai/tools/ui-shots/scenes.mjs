@@ -2324,6 +2324,8 @@ export const scenes = [
       await page.getByRole("tab", { name: "复习资料" }).click();
       await page.getByRole("heading", { name: "梯度下降：让损失一步步变小" }).waitFor();
       await shot();
+      await page.getByRole("heading", { name: "本章速查" }).scrollIntoViewIfNeeded();
+      await shot("table");
       await page.getByRole("heading", { name: "过拟合与正则化" }).scrollIntoViewIfNeeded();
       await shot("later");
       // 复习播客：第一章的两人对谈稿，点播放后念到的那句标出来。
