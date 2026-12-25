@@ -497,7 +497,7 @@ function FeynmanResultView({
       {(teach?.exam || exam.isPending) && <ClassmateExam answers={teach?.exam ?? null} jump={jump} />}
       {exam.isError && <ErrorNote error={exam.error} onRetry={() => exam.mutate()} />}
 
-      <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3">
+      <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3 max-sm:gap-1.5 max-sm:[&>button]:px-2">
         <Button variant="secondary" className="gap-1.5" onClick={onRetry}>
           <RotateCcw className="h-4 w-4" />
           {t("feynman.retry")}
