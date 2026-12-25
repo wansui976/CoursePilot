@@ -82,6 +82,7 @@ export function PaddleOcrModelRow({
       <Row
         label={t("settings.ocr.paddleModel")}
         hint={t("settings.ocr.paddleModelHint")}
+        layout="inline"
         tag={
           status.installed
             ? { text: t("settings.ocr.paddleInstalled", { size: formatMb(status.sizeOnDisk) }), tone: "ok" }

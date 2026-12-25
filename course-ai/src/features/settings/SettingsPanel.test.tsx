@@ -270,7 +270,7 @@ describe("SettingsPanel", () => {
     await waitFor(() => expect(confirmMock).toHaveBeenCalled());
     await waitFor(() => expect(mockIpc.trash.purgeAll).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "清理" }));
+    fireEvent.click(screen.getByRole("button", { name: "清理：未引用的缓存" }));
     await waitFor(() => expect(mockIpc.app.cleanupOrphanMedia).toHaveBeenCalled());
     expect(await screen.findByText(/已清理 1.0 MB/)).toBeInTheDocument();
   });

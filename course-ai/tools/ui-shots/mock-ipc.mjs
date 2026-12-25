@@ -489,6 +489,28 @@ export function installMockIpc({ theme, safeArea }) {
     outline_stale: false,
     videos_with_notes: 6,
     videos_without_notes: ["08 注意力机制", "09 课程总结"],
+    appendix: {
+      overview: "这门课围绕一件事：给定数据，怎么找到让损失最小的参数。前半讲怎么找（梯度下降、反向传播），后半讲找到的参数在新数据上还管不管用（过拟合、正则化）。",
+      usage_guide: [
+        { name: "第一轮", goal: "按章读一遍正文，公式自己推一遍，不会的回看原片。", duration: "3 天" },
+        { name: "第二轮", goal: "只看公式速查和术语表，合上资料复述每章的主线。", duration: "1 天" },
+        { name: "第三轮", goal: "做错题和闪卡，把还没赢回来的错题清掉。", duration: "半天" },
+      ],
+      formula_sheet: [
+        { name: "梯度下降更新式", latex: "w_{t+1}=w_t-\\eta\\,\\nabla L(w_t)", scene: "每一步沿负梯度方向挪一小步。", chapter: "梯度下降：让损失一步步变小" },
+        { name: "L2 正则化的损失", latex: "L_{reg}(w)=L(w)+\\frac{\\lambda}{2}\\lVert w\\rVert^2", scene: "权重太大时加罚，压住过拟合。", chapter: "过拟合与正则化" },
+      ],
+      glossary: [
+        { term: "学习率", definition: "每一步迈多大；太大会来回震荡，太小收敛很慢。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "小批量", definition: "每步只用一部分样本估计梯度，换来速度和泛化。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "偏差与方差", definition: "偏差是模型太简单学不会，方差是模型太敏感记住了噪声。", chapter: "过拟合与正则化" },
+      ],
+      flash_cards: [
+        { front: "学习率 1.2 时，在 L(w)=(w−3)² 上会怎样？", back: "每步都越过谷底，离 3 越来越远，发散。", chapter: "梯度下降：让损失一步步变小" },
+        { front: "验证集损失开始上升说明什么？", back: "开始过拟合，该停下来或加强正则化。", chapter: "过拟合与正则化" },
+        { front: "L1 和 L2 正则化的效果有什么不同？", back: "L1 会把一部分权重压成 0，L2 只是整体变小。", chapter: "过拟合与正则化" },
+      ],
+    },
     chapters: [
       {
         idx: 0, title: "梯度下降：让损失一步步变小", intro: "从损失函数的几何意义出发，弄清梯度下降每一步在做什么、步子该迈多大。",
@@ -849,6 +871,22 @@ export function installMockIpc({ theme, safeArea }) {
       return null;
     },
     // 拍题找讲解：识字给一段题目文字，检索给两段最相关 + 一段可能相关。
+    // 手机上的存储占用（设置 → 存储）。
+    cmd_storage_usage: () => ({
+      total_bytes: 3_865_470_566,
+      video_bytes: 2_254_857_830,
+      derived_bytes: 612_368_384,
+      trash_video_bytes: 322_122_547,
+      trash_derived_bytes: 41_943_040,
+      trashed_count: 2,
+      other_bytes: 634_178_765,
+    }),
+    cmd_paddle_ocr_status: () => ({
+      available: true,
+      installed: localStorage.getItem("__shot-paddle") === "installed",
+      downloadSize: 31_114_837,
+      sizeOnDisk: localStorage.getItem("__shot-paddle") === "installed" ? 31_114_837 : 0,
+    }),
     cmd_ocr_image: () => localStorage.getItem("__shot-ocr") ?? "设损失函数 L(w)=(w-3)²，学习率 η=1.2，从 w=0 开始做梯度下降，参数会怎样变化？",
     cmd_find_explanations: () => ({
       hits: [
@@ -951,8 +989,11 @@ export function installMockIpc({ theme, safeArea }) {
       },
     }),
     // __shot-slow-ai：生成一直不返回，用来拍「后台任务」进行中的样子。
+    // __shot-ai-ms：过这么多毫秒才写完；写成 "-3000" 是过 3 秒后失败，用来拍完成提示。
     cmd_generate_ai: () => {
       try {
+        const ms = Number(localStorage.getItem("__shot-ai-ms") ?? 0);
+        if (ms) return new Promise((resolve, reject) => setTimeout(() => (ms > 0 ? resolve(null) : reject(new Error("timeout"))), Math.abs(ms)));
         if (localStorage.getItem("__shot-slow-ai") === "1") return new Promise(() => {});
       } catch {
         // 存储不可用：按立即完成处理
@@ -1361,7 +1402,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: ({ videoId }) => (localStorage.getItem("__shot-lan") === "1" ? mediaUrl(videoId) : null),
-    cmd_remote_stream_problem: () => null,
+    cmd_remote_stream_problem: () => localStorage.getItem("__shot-stream-problem"),
     cmd_remote_sync_media_size: () => 734 * 1024 * 1024,
     cmd_webdav_stream_url: ({ videoId }) => (localStorage.getItem("__shot-drive") === "1" ? mediaUrl(videoId) : null),
     cmd_webdav_sources: () => [
@@ -2275,6 +2316,8 @@ export function installMockIpc({ theme, safeArea }) {
         const path = localStorage.getItem("__shot-folder");
         return path ? { path, durationMs: null } : null;
       }
+      if (cmd === "plugin:mobile-files|cache_report")
+        return { "shared-files": 18_874_368, feynman: 7_340_032, eligible: 12_582_912, free: 13_314_398_617, freed: 0 };
       if (cmd === "plugin:mobile-files|persist_picked_file") return args?.sourceUri ?? null;
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {

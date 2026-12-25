@@ -467,7 +467,8 @@ export function VideoPlayer({
   const captionVisible = captionsOn && segments.length > 0;
   const translated = activeSegment ? translationByIdx.get(activeSegment.segment_idx) : undefined;
   const mode = translationByIdx.size || english.enabled ? captionMode : "original";
-  const captionHeight = captionVisible && below ? stripHeight(CAPTION_SIZE_SCALE[captionSize], mode === "bilingual") : undefined;
+  // 画面放不出来时没有字幕可看，条也收起：手机上舞台矮，说明和「重新连接」要用上那几十像素。
+  const captionHeight = captionVisible && below && !failed ? stripHeight(CAPTION_SIZE_SCALE[captionSize], mode === "bilingual") : undefined;
   const caption = mode === "translation" ? translated ?? "" : activeSegment?.text ?? "";
 
   const syncCaption = useCallback(

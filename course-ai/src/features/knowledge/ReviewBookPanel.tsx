@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Headphones, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Headphones, RefreshCw, X } from "lucide-react";
 import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
@@ -38,15 +38,18 @@ function AppendixHeading({ children }: { children: ReactNode }) {
 
 /** 出自哪一章：小字淡色，跟在条目后面。 */
 function ChapterNote({ chapter }: { chapter: string }) {
-  return chapter ? <span className="ca-t-2xs text-[var(--text-faint)]">{chapter}</span> : null;
+  return chapter ? (
+    <span className="ca-t-2xs !leading-6 inline-block max-w-full truncate align-bottom text-[var(--text-faint)]" title={chapter}>
+      {chapter}
+    </span>
+  ) : null;
 }
 
 /** 全课程附录：总览、三轮复习安排、公式速查、术语表、记忆闪卡。各章写完后由后端统一汇总。 */
 function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: string) => string }) {
   return (
     <section aria-labelledby="review-appendix-title" className="@container scroll-mt-4 border-t border-[var(--border-subtle)] pt-6">
-      <p className="text-xs font-medium text-[var(--text-faint)]">{t("reviewBook.appendixLabel")}</p>
-      <h2 id="review-appendix-title" className="mt-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]">
+      <h2 id="review-appendix-title" className="font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]">
         {t("reviewBook.appendixTitle")}
       </h2>
       {appendix.overview && (
@@ -61,10 +64,10 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
           <ol className="mt-2 divide-y divide-[var(--border-faint)]">
             {appendix.usage_guide.map((round, index) => (
               <li key={round.name || index} className="flex items-baseline gap-3 py-2">
-                <span className="w-12 flex-none text-sm font-medium text-[var(--text-strong)]">{round.name}</span>
-                <span className="min-w-0 flex-1 text-sm leading-6 text-[var(--text-normal)]">{round.goal}</span>
+                <span className="min-w-12 flex-none font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">{round.name}</span>
+                <span className="min-w-0 flex-1 font-[family-name:var(--font-reading)] text-sm leading-6 text-[var(--text-normal)]">{round.goal}</span>
                 {round.duration && (
-                  <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+                  <span className="flex-none text-xs tabular-nums text-[var(--text-faint)]">
                     {round.duration}
                   </span>
                 )}
@@ -81,7 +84,7 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
             {appendix.formula_sheet.map((formula, index) => (
               <li key={formula.latex || index} className="py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-medium text-[var(--text-strong)]">{formula.name}</span>
+                  <span className="font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">{formula.name}</span>
                   <ChapterNote chapter={formula.chapter} />
                 </div>
                 <div className="ca-reading">{renderMarkdown(`$$\n${formula.latex}\n$$`, NO_SEEK)}</div>
@@ -97,12 +100,13 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
           <AppendixHeading>{t("reviewBook.glossary")}</AppendixHeading>
           <dl className="mt-2 divide-y divide-[var(--border-faint)]">
             {appendix.glossary.map((entry, index) => (
-              <div key={entry.term || index} className="grid gap-x-4 gap-y-0.5 py-2 @md:grid-cols-[minmax(6rem,1fr)_3fr]">
+              <div key={entry.term || index} className="grid items-baseline gap-x-4 gap-y-0.5 py-2 @md:grid-cols-[minmax(6rem,1fr)_3fr]">
                 <dt className="font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">
                   {entry.term}
                 </dt>
-                <dd className="text-sm leading-6 text-[var(--text-normal)]">
-                  {entry.definition} <ChapterNote chapter={entry.chapter} />
+                <dd className="font-[family-name:var(--font-reading)] text-sm leading-6 text-[var(--text-normal)]">
+                  {entry.definition}{" "}
+                  <ChapterNote chapter={entry.chapter} />
                 </dd>
               </div>
             ))}
@@ -113,17 +117,21 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
       {appendix.flash_cards.length > 0 && (
         <>
           <AppendixHeading>{t("reviewBook.flashCards")}</AppendixHeading>
-          <div className="mt-2 grid gap-2 @md:grid-cols-2">
+          <div className="mt-3 grid items-start gap-2 @md:grid-cols-2">
             {appendix.flash_cards.map((card, index) => (
               <details
                 key={card.front || index}
-                className="group rounded-lg border border-[var(--border-subtle)] px-3 py-2 open:bg-[var(--surface-card-active)]"
+                className="group rounded-[var(--r-md)] border border-[var(--border-subtle)] font-[family-name:var(--font-reading)] text-sm leading-6 open:bg-[var(--surface-card)]"
               >
-                <summary className="ca-touch-44 cursor-pointer list-none text-sm font-medium leading-6 text-[var(--text-strong)]">
-                  {card.front}
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{card.front}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 flex-none text-[var(--text-faint)] transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                  />
                 </summary>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-normal)]">{card.back}</p>
-                <div className="mt-1 text-right">
+                <div className="mx-3 border-t border-[var(--border-faint)] pb-2.5 pt-2">
+                  <p className="whitespace-pre-wrap text-[var(--text-normal)] [overflow-wrap:anywhere]">{card.back}</p>
                   <ChapterNote chapter={card.chapter} />
                 </div>
               </details>

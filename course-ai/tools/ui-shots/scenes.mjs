@@ -2454,6 +2454,12 @@ export const scenes = [
       await shot("table");
       await page.getByRole("heading", { name: "过拟合与正则化" }).scrollIntoViewIfNeeded();
       await shot("later");
+      // 书末附录：三轮复习安排、公式速查、术语表、闪卡（翻开一张）。
+      await page.getByRole("heading", { name: "公式速查表" }).scrollIntoViewIfNeeded();
+      await shot("appendix");
+      await page.getByText("验证集损失开始上升说明什么？").click();
+      await page.getByText("L1 和 L2 正则化的效果有什么不同？").scrollIntoViewIfNeeded();
+      await shot("cards");
       // 复习播客：第一章的两人对谈稿，点播放后念到的那句标出来。
       await page.getByRole("heading", { name: "梯度下降：让损失一步步变小" }).scrollIntoViewIfNeeded();
       await page.getByRole("button", { name: "听这一章（复习播客）" }).first().click();
@@ -2564,6 +2570,7 @@ export const scenes = [
         ["外观", "appearance"],
         ["学习", "study"],
         ["快捷键", "shortcuts"],
+        ["存储", "storage"],
         ["AI 提示词", "prompts"],
         ["语义检索", "semantic"],
         ["知识库 / Obsidian", "obsidian"],
@@ -2826,6 +2833,13 @@ export const scenes = [
       await row.waitFor();
       await row.scrollIntoViewIfNeeded();
       await shot();
+      // 换成本机的识字模型：多出一行下载；云端引擎多几行 Key。
+      for (const engine of ["paddle", "aliyun"]) {
+        if (!(await page.locator(`#ocr-backend option[value="${engine}"]`).count())) continue;
+        await page.locator("#ocr-backend").selectOption(engine);
+        await page.waitForTimeout(300);
+        await shot(engine);
+      }
     },
   },
   {
@@ -3000,6 +3014,16 @@ export const scenes = [
       await openVideo(page);
       await page.getByRole("button", { name: /下载到本机|存到本机/ }).waitFor();
       await shot("lan");
+      // 传不过来了：画面上写原因，给「重新连接」。
+      await page.evaluate(() => localStorage.setItem("__shot-stream-problem", "连不上 192.168.1.20:8765（连接被拒绝）"));
+      await page.evaluate(() => {
+        const video = document.querySelector(".ca-stage video");
+        video.src = "/__shot-no-such-video.mp4";
+        video.load();
+      });
+      await page.getByRole("button", { name: /重新连接/ }).waitFor();
+      await shot("stalled");
+      await page.evaluate(() => localStorage.removeItem("__shot-stream-problem"));
       await page.evaluate(() => localStorage.removeItem("__shot-lan"));
     },
   },
@@ -3352,6 +3376,20 @@ export const scenes = [
       await shot("library");
       await page.getByRole("button", { name: /后台任务|个任务进行中/ }).first().click();
       await shot("list");
+      // 跑完了的提示：一条写好了，一条没写成。
+      await page.evaluate(() => {
+        localStorage.removeItem("__shot-slow-ai");
+        localStorage.setItem("__shot-ai-ms", "4000");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("button", { name: "重新生成" }).first().click();
+      await page.evaluate(() => localStorage.setItem("__shot-ai-ms", "-3000"));
+      await page.getByRole("button", { name: "重新生成" }).last().click();
+      await nav(page, "返回课程库", "返回");
+      await page.locator(".ca-task-notice").nth(1).waitFor({ timeout: 6000 });
+      await shot("notice");
+      await page.evaluate(() => localStorage.removeItem("__shot-ai-ms"));
     },
   },
   {
