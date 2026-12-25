@@ -1,0 +1,195 @@
+/* 写代码的框（ui/CodeEditor）和「更多 → 代码」那一页（workspace/CodePanel）。
+   行高写死成整数：行号、字、标出来的那几行淡底要对得上。 */
+.ca-code-editor {
+  --code-line: 21px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-input);
+  color: var(--text-strong);
+}
+.ca-code-editor[data-readonly] {
+  border-color: var(--border-faint);
+  background: var(--surface-card-hover);
+}
+.ca-code-editor:not([data-readonly]):focus-within {
+  border-color: var(--border-strong);
+}
+.ca-code-editor-body {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 8px 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--code-line);
+  text-autospace: no-autospace;
+}
+.ca-code-gutter {
+  min-width: 2.75em;
+  padding: 0 0.75em 0 0.5em;
+  color: var(--text-faint);
+  text-align: right;
+  user-select: none;
+}
+.ca-code-gutter > span {
+  display: block;
+  height: var(--code-line);
+}
+.ca-code-gutter > span[data-mark] {
+  color: var(--text-strong);
+}
+/* 淡底横贯整行：竖向落在行号自己的位置，左右撑满外框。 */
+.ca-code-gutter > span[data-mark]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  left: 0;
+  height: var(--code-line);
+  background: var(--surface-card-active);
+}
+/* 老师那块本来就是灰底，标行的再深一档才看得出来。 */
+.ca-code-editor[data-readonly] .ca-code-gutter > span[data-mark]::before {
+  background: var(--border-subtle);
+}
+.ca-code-editor-body > textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 0.75em 0 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  tab-size: 4;
+  white-space: pre;
+}
+.ca-code-editor-body > textarea::placeholder {
+  font-family: var(--font-app);
+  color: var(--text-faint);
+}
+/* 触屏上输入框的字小于 16px 时 iOS 会放大整页。 */
+@media (hover: none) and (pointer: coarse) {
+  .ca-code-editor:not([data-readonly]) .ca-code-editor-body {
+    --code-line: 24px;
+    font-size: 16px;
+  }
+}
+.ca-code-symbols {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--surface-card-hover);
+  scrollbar-width: none;
+}
+.ca-code-symbols > button {
+  display: grid;
+  min-width: 38px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  padding: 0 8px;
+  color: var(--text-normal);
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+}
+.ca-code-symbols > button:active {
+  background: var(--surface-card-active);
+}
+
+/* 「更多 → 代码」：一串发丝线隔开的段落，展开哪段就在原处敲。 */
+.ca-code-list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border-faint);
+  list-style: none;
+}
+.ca-code-list > li {
+  border-top: 1px solid var(--border-faint);
+}
+.ca-code-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  margin: 0 -8px;
+  border-radius: var(--r-sm);
+}
+.ca-code-list > li[data-playing] > .ca-code-row {
+  background: var(--surface-card-hover);
+}
+.ca-code-row-time {
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+.ca-code-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: left;
+}
+.ca-code-row-main > code {
+  flex: 1;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-autospace: no-autospace;
+}
+.ca-code-row-main > span {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.ca-code-row-main > svg {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform var(--dur-fast);
+}
+.ca-code-row-main[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.ca-code-body {
+  padding: 4px 0 16px;
+}
+.ca-code-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-top: 8px;
+}
+.ca-code-difference {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+/* 下面接着输出：和代码块一样，两截拼成一张。 */
+.ca-code[data-open] > .ca-code-editor {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ca-code-editor + .ca-code-run {
+  border-color: var(--border-subtle);
+  border-top: 0;
+}
+@media (hover: hover) {
+  .ca-code-row:hover {
+    background: var(--surface-card-hover);
+  }
+}

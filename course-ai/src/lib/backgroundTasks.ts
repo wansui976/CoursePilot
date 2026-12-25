@@ -18,6 +18,7 @@ export type TaskKind =
   | "notes"
   | "slides-extract"
   | "slides-ocr"
+  | "code-scan"
   | "handout"
   | "concepts-analyze"
   | "concepts-summarize"
@@ -38,7 +39,7 @@ export type BackgroundTask = TaskMeta & {
 /** 学习面板里能直达的位置。 */
 export type StudyTarget =
   | { tab: "overview" | "transcript" | "notes" }
-  | { tab: "more"; moreView: "quiz" | "slides" | "mindmap" };
+  | { tab: "more"; moreView: "quiz" | "slides" | "code" | "mindmap" };
 
 /** useMutation 的 meta：`meta: taskMeta("summary", { videoId })`。 */
 export function taskMeta(kind: TaskKind, scope: { videoId?: string; courseId?: string }) {
@@ -67,6 +68,8 @@ export function studyTargetFor(kind: TaskKind): StudyTarget | null {
     case "slides-ocr":
     case "handout":
       return { tab: "more", moreView: "slides" };
+    case "code-scan":
+      return { tab: "more", moreView: "code" };
     case "concepts-analyze":
     case "concepts-summarize":
     case "review-book":

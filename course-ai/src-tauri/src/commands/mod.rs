@@ -15,6 +15,8 @@ pub mod chaoxing;
 pub mod chatgpt;
 pub mod client_store;
 pub mod clips;
+pub mod code_run;
+pub mod code_snippets;
 pub mod concepts;
 pub mod course_covers;
 pub mod courses;

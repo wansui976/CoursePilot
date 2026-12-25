@@ -588,7 +588,7 @@ fn comparable(text: &str) -> Vec<char> {
         .collect()
 }
 
-fn edit_distance(a: &[char], b: &[char]) -> usize {
+pub(crate) fn edit_distance(a: &[char], b: &[char]) -> usize {
     let mut previous: Vec<usize> = (0..=b.len()).collect();
     let mut current = vec![0; b.len() + 1];
     for (i, left) in a.iter().enumerate() {

@@ -263,6 +263,74 @@ export function installMockIpc({ theme, safeArea }) {
   window.__mockSlideInk = slideInk;
   const noteImages = new Map();
   // 长笔记：八个小节，第一节贴了一张截图（左上角夹回形针），用来看分页记号和侧边索引标签。
+  // 「更多 → 代码」：一段长行、一段不能跑的 SQL、一段识别文字来的。
+  const lectureCode = [
+    {
+      id: "0-0", startMs: 0, endMs: 600_000, lang: "python", fromOcr: false,
+      code: 'def gradient_descent(x, y, lr=0.1, steps=100):\n    w, b = 0.0, 0.0\n    for step in range(steps):\n        error = [w * xi + b - yi for xi, yi in zip(x, y)]  # 预测减真实\n        dw = 2 * sum(e * xi for e, xi in zip(error, x)) / len(x)\n        db = 2 * sum(error) / len(x)\n        w -= lr * dw\n        b -= lr * db\n    return w, b\n\nprint(gradient_descent([1, 2, 3], [2, 4, 6]))',
+    },
+    { id: "640000-0", startMs: 640_000, endMs: 700_000, lang: "javascript", fromOcr: false, code: "const lr = 0.1;\nlet w = 0;\nfor (let i = 0; i < 10; i++) {\n  w -= lr * (w - 3) * 2;\n}\nconsole.log(w.toFixed(3));" },
+    { id: "1500000-0", startMs: 1_500_000, endMs: 1_560_000, lang: "sql", fromOcr: false, code: "CREATE TABLE training_log (\n  epoch INT PRIMARY KEY,\n  loss DECIMAL(6, 4)\n) ENGINE=InnoDB;" },
+    { id: "1560000-0", startMs: 1_560_000, endMs: 1_620_000, lang: "sql", fromOcr: false, code: "SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1\nORDER BY epoch;" },
+    { id: "2700000-0", startMs: 2_700_000, endMs: 2_760_000, lang: "python", fromOcr: true, code: "class SGD:\ndef step(self):\nfor p in self.params:\np.data -= self.lr * p.grad" },
+  ];
+  const noteCode = [
+    "# 梯度下降",
+    "",
+    "学习率太大时参数会来回跳，跑一遍就看得见：",
+    "",
+    "```python",
+    "def step(w, lr):",
+    "    return w - lr * 2 * (w - 3)",
+    "",
+    "w = 0",
+    "for i in range(5):",
+    "    w = step(w, 1.2)",
+    "    print(i + 1, round(w, 3))",
+    "```",
+    "",
+    "步子小一点就稳了。[03:00] 输入也能读：",
+    "",
+    "```python",
+    "name = input(\"你的名字：\")",
+    "age = int(input(\"几岁：\"))",
+    "print(f\"{name}，明年 {age + 1} 岁\")",
+    "```",
+    "",
+    "空列表求平均会出错：",
+    "",
+    "```python",
+    "def mean(xs):",
+    "    return sum(xs) / len(xs) + 0.0",
+    "",
+    "print(\"开始\")",
+    "mean([])",
+    "```",
+    "",
+    "写错停止条件就跑不完：",
+    "",
+    "```js",
+    "let n = 1;",
+    "while (n !== 0) {",
+    "  if (n < 10) console.log(\"n =\", n);",
+    "  n *= 2;",
+    "}",
+    "```",
+    "",
+    "成绩查出来是一张表：",
+    "",
+    "```sql",
+    "SELECT * FROM student ORDER BY id;",
+    "SELECT avg(score) AS 平均分 FROM student;",
+    "```",
+    "",
+    "关键词写错了：",
+    "",
+    "```sql",
+    "SELECT name",
+    "FORM course;",
+    "```",
+  ].join("\n");
   const longNotes = [
     "# 梯度下降笔记",
     ...["一、核心思想", "二、学习率", "三、小批量", "四、动量", "五、Adam", "六、正则化", "七、早停", "八、总结"].map(
@@ -628,6 +696,7 @@ export function installMockIpc({ theme, safeArea }) {
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
       const wantsSteps = query.includes("推导");
+      const wantsCode = query.includes("代码");
       // 示意图：问「流程 / 对比 / 顺序 / 分类 / 来回」各画一种。
       const diagramAnswers = {
         流程: "一轮训练就是前向、反向、更新三步，没收敛就回到前向再来一遍 [02:15]。\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```\n\n学习率决定每次更新迈多大一步 [06:30]。",
@@ -649,6 +718,8 @@ export function installMockIpc({ theme, safeArea }) {
           ? "沿用课上 [07:10] 的例子，学习率取 1.2，看前几步参数怎么走。\n\n```scratch\n$L(w)=(w-3)^2$，所以 $L'(w)=2(w-3)$\n更新式：$w_{t+1}=w_t-\\eta\\,L'(w_t)=w_t-2.4(w_t-3)$\n~~化简得 $w_{t+1}-3=1.4(w_t-3)$~~\n化简得 $w_{t+1}-3=-1.4\\,(w_t-3)$\n从 $w_0=0$：$w_1=7.2$，$w_2=-2.88$，$w_3=11.23$\n$|{-1.4}|>1$，离最优点越来越远\n答：学习率 1.2 时参数在 3 两侧来回跳且越跳越远，发散。\n```"
           : wantsCard
           ? "按老师讲的两种情况，准备了两张卡，确认一下就加进复习。"
+          : wantsCode
+          ? "用学习率 1.2 跑五步，看参数怎么跳 [07:10]：\n\n```python\ndef step(w, lr):\n    return w - lr * 2 * (w - 3)\n\nw = 0\nfor i in range(5):\n    w = step(w, 1.2)\n    print(i + 1, round(w, 3))\n```\n\n每一步都越过谷底，而且越跳越远。"
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
       const actions = guided
         ? []
@@ -1355,6 +1426,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_summary: ({ videoId } = {}) => (videoId === "b1" ? textbookSummary : summary),
     // __shot-long-notes：把笔记重复十遍，看分页记号。
     // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
+    // __shot-note-code：几块能跑的代码（code-along）。
     cmd_get_notes: ({ videoId } = {}) =>
       videoId === "b1"
         ? textbookNotes
@@ -1362,6 +1434,8 @@ export function installMockIpc({ theme, safeArea }) {
         ? longNotes
         : localStorage.getItem("__shot-note-links") === "1"
           ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
+        : localStorage.getItem("__shot-note-code") === "1"
+          ? noteCode
         : localStorage.getItem("__shot-note-diagram") === "1"
           ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
           : notes,
@@ -1757,6 +1831,76 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
+    // 跟着敲：__shot-code-python 是 1 时 Python 环境装好了。
+    cmd_code_runtime_status: () => ({
+      supported: true,
+      pythonInstalled: localStorage.getItem("__shot-code-python") === "1",
+      pythonVersion: "3.14",
+      pythonDownloadSize: 6_487_361,
+      pythonSizeOnDisk: localStorage.getItem("__shot-code-python") === "1" ? 13_400_000 : 0,
+      pythonDownloading: false,
+    }),
+    cmd_code_python_download: () =>
+      new Promise((resolve) => {
+        setTimeout(() => window.__emit("code-python:download", { id: "python", received: 2_400_000, total: 6_487_361, done: false, error: null }), 50);
+        setTimeout(() => {
+          localStorage.setItem("__shot-code-python", "1");
+          resolve(null);
+        }, 1500);
+      }),
+    // __shot-lecture-code：这一讲的课件里有代码（code-typing）；点了「抄出代码」才有几段。
+    cmd_lecture_code: () => {
+      if (localStorage.getItem("__shot-lecture-code") !== "1") return { snippets: [], spots: 0, scanned: false };
+      const scanned = window.__codeScanned === true;
+      return { snippets: scanned ? lectureCode : [], spots: 4, scanned };
+    },
+    cmd_scan_lecture_code: ({ videoId }) =>
+      new Promise((resolve) => {
+        for (const done of [0, 1, 2]) setTimeout(() => window.__emit(`code-scan:${videoId}`, { done, total: 4 }), 50 + done * 60);
+        setTimeout(() => {
+          window.__codeScanned = true;
+          resolve({ failed: 1, error: "这页课件的截图读不出来" });
+        }, 1500);
+      }),
+    cmd_cancel_code_scan: () => null,
+    cmd_code_python_delete: () => {
+      localStorage.removeItem("__shot-code-python");
+      return null;
+    },
+    cmd_code_stop: () => null,
+    cmd_code_run: ({ input }) => {
+      const send = (event, at = 50) => setTimeout(() => window.__emit(`code-run:${input.runId}`, event), at);
+      const done = (result, at) =>
+        send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12, ...result } }, at);
+      const print = (text, err = false) => send({ kind: "output", chunks: [{ err, text }] });
+      if (input.lang === "sql") {
+        const table = (columns, rows, more = false) => send({ kind: "table", table: { columns, rows, more } });
+        if (input.code.includes("FORM")) {
+          done({ status: "error", line: 2, ms: 1, error: 'near "FORM": syntax error' }, 80);
+        } else if (input.code.includes("student")) {
+          table(["id", "name", "born", "score"], [["1", "张三", "2004-03-05", "92.5"], ["2", "李四", null, "78.0"], ["3", "王小明", "2005-11-20", null]]);
+          table(["平均分"], [["85.25"]]);
+          done({ ms: 2 }, 80);
+        } else {
+          table(["epoch", "loss"], [["7", "0.0931"], ["8", "0.0702"], ["9", "0.0588"], ["10", "0.0514"]]);
+          done({ ms: 1, prepared: input.before.length > 0 ? ["training_log"] : [] }, 80);
+        }
+      } else if (input.code.includes("while")) {
+        print("n = 1\nn = 2\nn = 4\nn = 8\n");
+        done({ status: "timeout", ms: 10_000 }, 1200);
+      } else if (input.code.includes("input(")) {
+        const [name = "", age = "0"] = input.stdin.split("\n");
+        print(`你的名字：${name}\n几岁：${age}\n${name}，明年 ${Number(age) + 1} 岁\n`);
+        done({ ms: 18 }, 80);
+      } else if (input.code.includes("0.0")) {
+        print("开始\n");
+        done({ status: "error", line: 2, ms: 9, error: 'Traceback (most recent call last):\n  File "main.py", line 5, in <module>\n    mean([])\n    ~~~~^^^^\n  File "main.py", line 2, in mean\n    return sum(xs) / len(xs) + 0.0\n           ~~~~~~~~^~~~~~~~~\nZeroDivisionError: division by zero' }, 80);
+      } else {
+        print("1 7.2\n2 -2.88\n3 11.232\n4 -8.525\n5 19.135\n");
+        done({}, 80);
+      }
+      return null;
+    },
     // 本机小模型：16 GB 内存的电脑，推荐标准档；标准档下好了、测过速，轻档还没下载。
     cmd_local_llm_status: () => ({
       supported: true,

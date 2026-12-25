@@ -562,7 +562,7 @@ pub async fn cmd_read_handwriting(
 }
 
 /// 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图，说清楚去哪换。
-fn refuse_images<T>(result: AppResult<T>, model: &str, tested: bool, fix: &str) -> AppResult<T> {
+pub(crate) fn refuse_images<T>(result: AppResult<T>, model: &str, tested: bool, fix: &str) -> AppResult<T> {
     match result {
         Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
             "{model} 可能看不了图（{error}）。到设置 → 大模型给「{fix}」换一个能看图的模型。"

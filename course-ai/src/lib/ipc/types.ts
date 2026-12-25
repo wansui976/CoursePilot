@@ -105,6 +105,17 @@ import type { VideoProgress } from "./bindings/VideoProgress";
 import type { WeakConcept } from "./bindings/WeakConcept";
 
 import type { IndexProgress } from "./bindings/IndexProgress";
+import type { CodeChunk } from "./bindings/CodeChunk";
+import type { CodeLang } from "./bindings/CodeLang";
+import type { CodeResult } from "./bindings/CodeResult";
+import type { CodeTable } from "./bindings/CodeTable";
+import type { CodeRunEvent } from "./bindings/CodeRunEvent";
+import type { CodeRunInput } from "./bindings/CodeRunInput";
+import type { CodeRuntimeStatus } from "./bindings/CodeRuntimeStatus";
+import type { CodeScanProgress } from "./bindings/CodeScanProgress";
+import type { CodeScanReport } from "./bindings/CodeScanReport";
+import type { CodeSnippet } from "./bindings/CodeSnippet";
+import type { LectureCode } from "./bindings/LectureCode";
 import type { LocalLlmModel } from "./bindings/LocalLlmModel";
 import type { LocalLlmSpeed } from "./bindings/LocalLlmSpeed";
 import type { LocalLlmStatus } from "./bindings/LocalLlmStatus";
@@ -133,6 +144,16 @@ export type {
   CardMark,
   ChaoxingCourse,
   ChaoxingVideo,
+  CodeChunk,
+  CodeLang,
+  CodeResult,
+  CodeTable,
+  CodeRunEvent,
+  CodeRunInput,
+  CodeRuntimeStatus,
+  CodeScanProgress,
+  CodeScanReport,
+  CodeSnippet,
   ConceptDue,
   ConceptMastery,
   ConceptOccurrence,
@@ -155,6 +176,7 @@ export type {
   ImportFailure,
   ImportProblem,
   ImportStages,
+  LectureCode,
   LectureEstimate,
   LocalLlmModel,
   LocalLlmSpeed,
