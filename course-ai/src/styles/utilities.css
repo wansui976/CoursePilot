@@ -458,6 +458,19 @@
   font-size: var(--fs-md);
 }
 
+/* 导入菜单项数多：横屏手机排两列，一屏看得全。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ca-import-menu.ca-menu-sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+
+  .ca-import-menu.ca-menu-sheet > :is(.ca-menu-sep, .ca-import-stages, [aria-expanded]) {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ca-menu-scrim {
     animation: ca-overlay-in 0.18s ease;
