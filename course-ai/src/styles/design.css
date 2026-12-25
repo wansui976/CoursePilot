@@ -3726,9 +3726,9 @@ button[data-tour="assistant"][data-tucked] {
   pointer-events: none;
 }
 
-/* 多选时底部是操作条，浮球让开（横屏手机上它在底栏里，不挡，照旧露着）。 */
+/* 多选时底部是操作条、课程问答时是输入框，浮球让开（横屏手机上它在底栏里，不挡，照旧露着）。 */
 @media (orientation: portrait), (min-height: 501px) {
-  body[data-picking] button[data-tour="assistant"] {
+  body[data-bottom-bar] button[data-tour="assistant"] {
     transform: translateY(calc(100% + 40px));
     opacity: 0;
     visibility: hidden;
@@ -3744,7 +3744,7 @@ button[data-tour="assistant"][data-tucked] {
     transition: opacity 0.12s;
   }
 
-  body[data-picking] button[data-tour="assistant"] {
+  body[data-bottom-bar] button[data-tour="assistant"] {
     transform: none;
     transition: none;
   }

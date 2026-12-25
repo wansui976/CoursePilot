@@ -716,7 +716,7 @@
     "closeChat": "关闭问答",
     "chatLabel": "课程问答",
     "chatTitle": "问答",
-    "chatSubtitle": "· 基于本课程知识",
+    "chatSubtitle": "只看这门课的内容",
     "closeChatButton": "关闭",
     "updatedConcepts": "已更新 {{count}} 个知识点和课程总结。",
     "noConceptsFound": "未发现可用知识点，请先确认课程已有文稿。",
@@ -771,7 +771,7 @@
   },
   "courseChat": {
     "askCourse": "向这门课程提问",
-    "courseQaHint": "根据这门课的总览和知识点回答，可以继续追问。",
+    "courseQaHint": "根据课程总览和知识点回答，可以接着追问",
     "myQuestion": "我的提问",
     "aiReply": "回答",
     "thinking": "思考过程",

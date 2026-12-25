@@ -774,6 +774,8 @@ export function installMockIpc({ theme, safeArea }) {
       localStorage.setItem("__shot-skills-data", JSON.stringify(readShotSkills().filter((one) => one.id !== id)));
       return null;
     },
+    // 课程问答：停在等回答那一刻。
+    cmd_course_knowledge_chat_stream: () => new Promise(() => {}),
     cmd_assistant_ask: ({ requestId, query, skill }) => {
       // __shot-no-llm：没配大模型，提问直接被命令拒掉（失败的一轮给「去设置」）。
       if (localStorage.getItem("__shot-no-llm") === "1") {

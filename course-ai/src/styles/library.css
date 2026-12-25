@@ -1415,7 +1415,7 @@ article.ca-card[data-selected] {
   box-shadow: var(--shadow-pop);
 }
 
-/* 手机：多选时助手浮球收起（design.css 的 body[data-picking]），操作条铺满一行。 */
+/* 手机：多选时助手浮球收起（design.css 的 body[data-bottom-bar]），操作条铺满一行。 */
 .ca-app[data-shell="stacked"] .ca-select-bar {
   flex-wrap: nowrap;
 }

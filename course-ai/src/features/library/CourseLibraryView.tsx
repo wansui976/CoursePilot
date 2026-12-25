@@ -36,6 +36,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
 import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
 import { useMovable } from "@/lib/useMovable";
+import { useBottomBar } from "@/lib/useBottomBar";
 import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -611,11 +612,7 @@ export function CourseLibraryView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exitSelection, selecting]);
   // 手机 / 平板上多选时收起助手浮球（design.css）：它压着底部的操作条，「已选 N 项」会被挤没。
-  useEffect(() => {
-    if (!isPhoneDevice || !selecting) return;
-    document.body.toggleAttribute("data-picking", true);
-    return () => document.body.removeAttribute("data-picking");
-  }, [isPhoneDevice, selecting]);
+  useBottomBar(isPhoneDevice && selecting);
 
   /** 卡片点击：选择模式下、或按着 ⌘/Ctrl/Shift 时是勾选（Shift 选一段），否则执行默认动作。 */
   function clickItem(

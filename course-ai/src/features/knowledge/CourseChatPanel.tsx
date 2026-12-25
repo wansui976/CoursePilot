@@ -12,6 +12,7 @@ import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-q
 import { ArrowUpRight, ChevronRight, Send, Square, Trash2 } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { WritingPencil } from "@/features/assistant/WritingPencil";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { formatMs } from "@/lib/time";
 import { Timestamp } from "@/ui/marks";
@@ -396,12 +397,12 @@ export function CourseChatPanel({
         aria-live="polite"
         aria-relevant="additions"
         aria-busy={busy}
-        className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3"
       >
         {history.length === 0 && inFlightQuery === undefined && (
-          <div className="flex flex-col items-center gap-3 px-2 pt-6 text-center">
+          <div className="flex flex-col items-center gap-4 pt-8 text-center">
             <div>
-              <div className="text-sm font-medium text-[var(--text-strong)]">{t("courseChat.askCourse")}</div>
+              <div className="font-[family-name:var(--font-display)] text-[length:var(--fs-lg)] font-medium text-[var(--text-strong)]">{t("courseChat.askCourse")}</div>
               <p className="mx-auto mt-1 max-w-[260px] text-xs leading-relaxed text-[var(--text-faint)]">
                 {t("courseChat.courseQaHint")}
               </p>
@@ -428,9 +429,9 @@ export function CourseChatPanel({
               <div
                 role="article"
                 aria-label={t("courseChat.myQuestion")}
-                className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[var(--accent-weak-2)] px-3 py-2"
+                className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent-weak-2)] px-3 py-1.5"
               >
-                <p className="ca-prose whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-strong)]">
+                <p className="ca-prose whitespace-pre-wrap text-sm text-[var(--accent-text)]">
                   {turn.query}
                 </p>
               </div>
@@ -470,9 +471,9 @@ export function CourseChatPanel({
               <div
                 role="article"
                 aria-label={t("courseChat.myQuestion")}
-                className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[var(--accent-weak-2)] px-3 py-2"
+                className="max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--accent-weak-2)] px-3 py-1.5"
               >
-                <p className="ca-prose whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-strong)]">
+                <p className="ca-prose whitespace-pre-wrap text-sm text-[var(--accent-text)]">
                   {inFlightQuery}
                 </p>
               </div>
@@ -507,12 +508,11 @@ export function CourseChatPanel({
                     </div>
                   ) : streaming?.reasoning ? null : (
                     <span
-                      className="ca-typing inline-flex items-center gap-1 text-[var(--text-muted)]"
+                      className="flex items-center gap-2 text-xs text-[var(--text-faint)]"
                       aria-label={t("courseChat.thinkingLabel")}
                     >
-                      <i className="ca-typing-dot" />
-                      <i className="ca-typing-dot" style={{ animationDelay: "0.15s" }} />
-                      <i className="ca-typing-dot" style={{ animationDelay: "0.3s" }} />
+                      <WritingPencil />
+                      <span aria-hidden="true">{t("courseChat.thinkingLabel")}</span>
                     </span>
                   )}
                 </div>

@@ -53,6 +53,8 @@ import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
+import { cn } from "@/lib/utils";
+import { useBottomBar } from "@/lib/useBottomBar";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { keyboardOverlap, useKeyboardInset } from "@/lib/useKeyboardInset";
 import { ReviewSession } from "@/features/study/ReviewSession";
@@ -208,6 +210,8 @@ export function ConceptsPanel({
   }
   const panelBucket = useContainerWidth(panelRef);
   const compactPanel = panelBucket === "compact";
+  // 问答的输入框在底边，右下角的助手浮球会盖住「发送」。
+  useBottomBar(chatOpen && section === "concepts");
   // 窄屏全屏的问答层：键盘弹起时只让出真正盖住面板底部的那截(面板下面可能还有底栏)。
   const keyboard = useKeyboardInset();
   const [chatKeyboardPad, setChatKeyboardPad] = useState(0);
@@ -818,9 +822,19 @@ export function ConceptsPanel({
 
   const chatBody = (
     <>
-      <div className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 py-2.5">
-        <span className="text-sm font-semibold text-[var(--text-strong)]">{t("concepts.chatTitle")}</span>
-        <span className="truncate text-xs text-[var(--text-faint)]">{t("concepts.chatSubtitle")}</span>
+      {/* 横屏手机上太矮，并排的问答不再摆这一行：页头的「问答」再点一下就收起。 */}
+      <div
+        className={cn(
+          "flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] py-1.5 pl-4 pr-2",
+          !compactPanel && "[@media(max-height:500px)]:hidden",
+        )}
+      >
+        <p className="flex min-w-0 items-baseline gap-2">
+          <span className="flex-none font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
+            {t("concepts.chatTitle")}
+          </span>
+          <span className="truncate text-xs text-[var(--text-faint)]">{t("concepts.chatSubtitle")}</span>
+        </p>
         <button
           ref={chatCloseRef}
           type="button"

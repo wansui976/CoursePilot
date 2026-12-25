@@ -752,7 +752,7 @@
     "closeChat": "Close Q&A",
     "chatLabel": "Course Q&A",
     "chatTitle": "Q&A",
-    "chatSubtitle": "· Based on this course's knowledge",
+    "chatSubtitle": "This course only",
     "closeChatButton": "Close",
     "updatedConcepts_one": "Updated {{count}} concept and course summary.",
     "updatedConcepts": "Updated {{count}} concepts and course summary.",
@@ -816,7 +816,7 @@
   },
   "courseChat": {
     "askCourse": "Ask about this course",
-    "courseQaHint": "Answers draw on this course's overview and concepts. Ask follow-ups any time.",
+    "courseQaHint": "Answers come from its overview and concepts",
     "myQuestion": "My question",
     "aiReply": "Answer",
     "thinking": "Thinking process",

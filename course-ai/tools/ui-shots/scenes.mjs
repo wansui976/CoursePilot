@@ -2339,6 +2339,47 @@ export const scenes = [
     },
   },
   {
+    // 课程问答：空状态、答完的一轮（表格、出处），再问一句停在等回答。
+    name: "course-chat",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await openCourse(page);
+        await page.getByRole("button", { name: "知识点" }).click();
+        await page.getByRole("button", { name: "课程问答", exact: true }).click();
+        await page.getByRole("textbox", { name: "课程问答输入" }).waitFor();
+        await page.waitForTimeout(300);
+      };
+      await open();
+      await shot("empty");
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "course-ai-course-chat:c1",
+          JSON.stringify([
+            {
+              id: "t1",
+              query: "三种梯度下降有什么区别？",
+              answer:
+                "区别只在**每一步看多少样本**：\n\n| 方法 | 每步样本 | 特点 |\n| --- | --- | --- |\n| 批量 | 全部 | 稳，但每步慢 |\n| 随机 | 一个 | 快，抖动大 |\n| 小批量 | 32～256 | 两边折中 |\n\n更新公式都一样：$\\theta \\leftarrow \\theta - \\eta \\nabla L$。",
+              reasoning: "先找课里讲到三种下降的地方，再按每步样本数排。",
+              citations: [
+                { video_id: "v3", video_title: "03 梯度下降的直觉", start_ms: 660000, end_ms: 700000, text: "接下来看随机梯度下降" },
+              ],
+            },
+          ]),
+        ),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await shot();
+      await page.getByRole("textbox", { name: "课程问答输入" }).fill("学习率怎么选？");
+      await page.getByRole("button", { name: "发送" }).click();
+      await page.waitForTimeout(400);
+      await shot("waiting");
+      await page.evaluate(() => localStorage.removeItem("course-ai-course-chat:c1"));
+    },
+  },
+  {
     // 黑板主题下「视频画面：自动」（设置 → 外观，lib/videoTone）：白底课件那段明暗反过来、
     // 颜色不变，拍人的那段原样；设成「原样」再拍一张白底课件对照。浅色主题下两张都是原画面。
     name: "workbench-video-tone",
