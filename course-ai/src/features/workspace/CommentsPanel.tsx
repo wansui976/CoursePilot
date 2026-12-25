@@ -5,7 +5,7 @@ import { qk } from "@/lib/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ChevronUp, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { TextSkeleton } from "@/ui/skeleton";
 import { buildReplyTree, groupComments, splitEmoteText, type ReplyNode } from "@/lib/comments";
@@ -257,7 +257,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
             </p>
           </div>
         ) : error ? (
-          <ErrorNote error={error} onRetry={() => void refetch()} />
+          <LoadFailed error={error} onRetry={() => void refetch()} />
         ) : comments.length === 0 ? (
           <PanelEmptyState
             title={t("commentsPanel.emptyTitle")}

@@ -124,6 +124,10 @@ export function humanizeError(error: unknown, language?: string): string {
   if (s.includes("rate") && s.includes("limit")) {
     return translated("rateLimit", locale);
   }
+  // SQLite 被别的写入占着（同步、批量处理、另开了一个窗口）：等一下就好。
+  if (s.includes("database is locked") || s.includes("database table is locked")) {
+    return translated("databaseBusy", locale);
+  }
   if (s.includes("no space") || s.includes("磁盘") || s.includes("disk full")) {
     return translated("disk", locale);
   }

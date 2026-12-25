@@ -1031,6 +1031,46 @@ export const scenes = [
     },
   },
   {
+    // 没读成的时候：各页写原因、给「重试」。
+    name: "load-failed",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      const reject = async (...commands) => {
+        await page.evaluate((list) => localStorage.setItem("__shot-reject", list), commands.join(","));
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".ca-app").first().waitFor();
+      };
+      await reject("cmd_list_videos");
+      await openCourse(page);
+      await page.waitForTimeout(1500);
+      await shot("course");
+      await reject("cmd_concept_mastery");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "收集册" }).click();
+      await page.waitForTimeout(800);
+      await shot("collection");
+      await reject("cmd_get_course_knowledge");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "知识点" }).click();
+      await page.waitForTimeout(1500);
+      await shot("concepts");
+      await reject("cmd_list_processing_videos", "cmd_list_recent_processed_videos");
+      await nav(page, "处理队列", "队列");
+      await page.waitForTimeout(1500);
+      await shot("queue");
+      await reject("cmd_get_summary", "cmd_get_chapters", "cmd_get_notes", "cmd_list_transcripts", "cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides");
+      await openVideo(page);
+      for (const [tab, name] of [[/概览|摘要/, "overview"], ["笔记", "notes"], ["文稿", "transcript"]]) {
+        await page.getByRole("tab", { name: tab }).first().click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-reject"));
+    },
+  },
+  {
     name: "downloads",
     devices: ALL,
     run: async ({ page, shot }) => {

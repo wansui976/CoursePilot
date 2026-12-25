@@ -2369,6 +2369,8 @@ export function installMockIpc({ theme, safeArea }) {
       if (cmd.startsWith("plugin:")) return null;
       // __shot-hang：这几条命令（逗号分隔）一直不返回，用来拍「还在读」的样子。
       if (localStorage.getItem("__shot-hang")?.split(",").includes(cmd)) return new Promise(() => {});
+      // __shot-reject：这几条命令一读就报错，用来拍「没读成」的样子。
+      if (localStorage.getItem("__shot-reject")?.split(",").includes(cmd)) throw "database is locked";
       const handler = handlers[cmd];
       if (handler) return handler(args ?? {});
       unknown.add(cmd);

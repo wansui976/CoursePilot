@@ -30,6 +30,11 @@ describe("humanizeError", () => {
     expect(humanizeError(raw, "en")).toContain("Convert it to MP4");
   });
 
+  it("说清资料库正忙，不把 SQLite 的英文原话摆出来", () => {
+    expect(humanizeError("database error: database is locked")).toBe("资料库正忙，稍等几秒再试。");
+    expect(humanizeError("database is locked", "en")).toBe("The library is busy. Wait a few seconds and retry.");
+  });
+
   it("maps API key / auth errors", () => {
     expect(humanizeError("HTTP 401 Unauthorized")).toContain("API Key");
     expect(humanizeError("未配置大模型")).toContain("API Key");

@@ -2,7 +2,6 @@ import { OnlineShelf } from "./OnlineShelf";
 import { isAndroid, isMobile } from "@/lib/platform";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
-import { humanizeError } from "@/lib/errors";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,7 +17,6 @@ import {
   Loader2,
   MoreHorizontal,
   Play,
-  RefreshCw,
   Search,
   Shrink,
   X,
@@ -48,6 +46,7 @@ import { Badge, type BadgeTone } from "@/ui/badge";
 import { EmptyState } from "@/ui/empty-state";
 import { ChalkboardEmpty } from "@/ui/ChalkboardEmpty";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { IconButton } from "@/ui/icon-button";
 import { Button } from "@/ui/button";
 import { Skeleton } from "@/ui/skeleton";
@@ -1722,29 +1721,17 @@ export function CourseLibraryView({
               ))}
             </div>
           ) : !selectedCourseId && coursesQuery.isError ? (
-            <div className="flex min-h-full items-center justify-center p-4">
-              <EmptyState
-                title={t("courseList.loadFailed")}
-                description={humanizeError(coursesQuery.error, i18n.language)}
-                action={
-                  <Button type="button" onClick={() => void coursesQuery.refetch()}>
-                    <RefreshCw className="h-4 w-4" />
-                    {t("common.retry")}
-                  </Button>
-                }
-              />
-            </div>
+            <LoadFailed
+              className="min-h-full"
+              title={t("courseList.loadFailed")}
+              error={coursesQuery.error}
+              onRetry={() => void coursesQuery.refetch()}
+            />
           ) : selectedCourseId && videosPending ? (
             renderLibrarySkeleton()
           ) : selectedCourseId && videosError ? (
             // 加载失败不再静默留空：显示错误 + 重试，用户能看到问题也能自助恢复。
-            <div className="flex min-h-full items-center justify-center p-4">
-              <ErrorNote
-                error={videosErrorObj}
-                onRetry={() => refetchVideos()}
-                className="max-w-md"
-              />
-            </div>
+            <LoadFailed className="min-h-full" error={videosErrorObj} onRetry={() => void refetchVideos()} />
           ) : !selectedCourseId || courseEmpty ? (
             <div className="flex min-h-full items-center justify-center">
               <ChalkboardEmpty

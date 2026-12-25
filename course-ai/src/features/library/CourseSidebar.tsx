@@ -1,13 +1,12 @@
-import { FolderPlus, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FolderPlus, Loader2, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { queries } from "@/lib/queries";
 import { isMobile } from "@/lib/platform";
 import { Button } from "@/ui/button";
 import { ChalkboardEmpty } from "@/ui/ChalkboardEmpty";
-import { EmptyState } from "@/ui/empty-state";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { humanizeError } from "@/lib/errors";
 import { CourseList, useCreateCourse } from "./CourseList";
 import { ResumeSection } from "./LibraryOverview";
 import { cn } from "@/lib/utils";
@@ -35,7 +34,7 @@ export function CourseSidebar({
   onResume?: (courseId: string, videoId: string, positionSec: number) => void;
   className?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { createCourse, creatingCourse, createError } = useCreateCourse();
   const { data: courses = [], isSuccess, isError, error, refetch } = useQuery(queries.courses());
   // 手机上不选文件夹，点一下就建好一门课：不写「文件夹」。
@@ -101,16 +100,7 @@ export function CourseSidebar({
         </div>
       ) : isError && courses.length === 0 ? (
         <div className="ca-course-screen-center">
-          <EmptyState
-            title={t("courseList.loadFailed")}
-            description={humanizeError(error, i18n.language)}
-            action={
-              <Button type="button" className="ca-touch-44" onClick={() => void refetch()}>
-                <RefreshCw className="h-4 w-4" />
-                {t("common.retry")}
-              </Button>
-            }
-          />
+          <LoadFailed title={t("courseList.loadFailed")} error={error} onRetry={() => void refetch()} />
         </div>
       ) : (
         <>

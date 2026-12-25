@@ -11,6 +11,7 @@ import type { QuizQuestion, QuizSetStyle } from "@/lib/types";
 import type { QuizConfidence } from "@/lib/ipc";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Skeleton } from "@/ui/skeleton";
 import { Button } from "@/ui/button";
 import { questionDraftId, writeCodeDraft } from "@/lib/codeDrafts";
@@ -252,7 +253,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
             ))}
           </div>
         ) : isError ? (
-          <ErrorNote error={error} onRetry={() => void refetch()} />
+          <LoadFailed error={error} onRetry={() => void refetch()} />
         ) : !current ? (
           <PanelEmptyState
             title={t("quiz.emptyTitle")}

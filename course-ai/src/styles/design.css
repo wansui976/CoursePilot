@@ -315,6 +315,8 @@ button.ca-time:hover {
     justify-content: center;
     min-width: 28px;
     min-height: 28px;
+    /* 撑高的 8px 收回来：操作和第一行字还是齐的。 */
+    margin-block: -4px;
   }
 }
 

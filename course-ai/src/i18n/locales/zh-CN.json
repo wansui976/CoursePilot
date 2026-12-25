@@ -3323,6 +3323,8 @@
     "codeCopied": "已复制"
   },
   "errors": {
+    "loadFailed": "没读出来",
+    "databaseBusy": "资料库正忙，稍等几秒再试。",
     "unknown": "发生未知错误。",
     "bilibiliLogin": "B 站需要登录才能下载（还没登录、登录态已失效，或触发了风控）：请在导入对话框里扫码登录 B 站，或用 Get cookies.txt LOCALLY 扩展导出 cookies.txt 并导入。",
     "precondition": "服务器拒绝了请求（HTTP 412）：登录态可能已失效，请重新登录 B 站后重试。",

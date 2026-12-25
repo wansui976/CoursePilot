@@ -11,6 +11,7 @@ import { LectureCover } from "./LectureCover";
 import { EmptyState } from "@/ui/empty-state";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
 import type { TrashedVideo } from "@/lib/types";
@@ -316,10 +317,7 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           ) : isError ? (
-            <ErrorNote
-              error={loadError}
-              onRetry={() => void refetch()}
-            />
+            <LoadFailed className="min-h-[320px]" error={loadError} onRetry={() => void refetch()} />
           ) : items.length === 0 ? (
             <div className="flex min-h-[320px] items-center justify-center">
               <EmptyState

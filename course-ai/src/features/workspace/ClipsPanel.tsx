@@ -8,6 +8,7 @@ import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
@@ -224,7 +225,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
 
       <div className="mt-3 min-h-0 flex-1 overflow-auto">
         {isError ? (
-          <ErrorNote error={error} onRetry={() => void refetch()} />
+          <LoadFailed error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           // 还在读：先不说「还没有片段」，免得列表到了之前空状态闪一下。
           <div className="p-1">

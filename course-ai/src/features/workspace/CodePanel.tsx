@@ -21,6 +21,7 @@ import { Button } from "@/ui/button";
 import { CodeEditor } from "@/ui/CodeEditor";
 import { CodeRunPanel, useCanRunCode } from "@/ui/CodeRun";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { TextSkeleton } from "@/ui/skeleton";
 import { useCodeRun, type CodeRun } from "@/ui/useCodeRun";
@@ -116,7 +117,7 @@ export function CodePanel({ videoId }: { videoId: string }) {
       </div>
     );
   }
-  if (code.isError) return <ErrorNote className="m-4" error={code.error} onRetry={() => void code.refetch()} />;
+  if (code.isError) return <LoadFailed error={code.error} onRetry={() => void code.refetch()} />;
 
   const failure = scan.error != null && <ErrorNote error={scan.error} onRetry={scan.start} />;
   const { done = 0, total = 0 } = scan.progress ?? {};

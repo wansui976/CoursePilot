@@ -30,6 +30,7 @@ import type { NoteAnnotation } from "@/lib/ipc/media";
 import { Button } from "@/ui/button";
 import { TextSkeleton } from "@/ui/skeleton";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { useNoteCapture } from "@/stores/noteCapture";
 import { keyLabel, useShortcuts } from "@/stores/shortcuts";
 import { usePlayer } from "@/stores/player";
@@ -1128,7 +1129,8 @@ export function NotesPanel({ videoId }: { videoId: string }) {
         onInsert={insertCrop}
       />
       {annotate.isError && <ErrorNote className="mx-4 mt-3" error={annotate.error} onRetry={() => annotate.mutate()} />}
-      {notesQuery.isError && (
+      {/* 有没存的草稿照样能写，只在上面说一句；什么都没有时写在正中（见下面）。 */}
+      {notesQuery.isError && localDraft && (
         <ErrorNote
           className="mx-4 mt-3"
           error={notesQuery.error}
@@ -1182,7 +1184,9 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           <div className="p-4">
             <TextSkeleton lines={5} />
           </div>
-        ) : notesQuery.isError && !localDraft ? null : (
+        ) : notesQuery.isError && !localDraft ? (
+          <LoadFailed error={notesQuery.error} onRetry={() => void notesQuery.refetch()} />
+        ) : (
           <>
             {/* 空态引导：没有已存笔记、也没开始写时，提示可让 AI 生成。开始打字即消失。 */}
             {!localDraft && !hasLocalEdits && !notesContent?.trim() && (

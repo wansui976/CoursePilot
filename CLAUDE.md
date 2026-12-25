@@ -26,7 +26,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 复习和模拟考的整屏页头是 `.ca-full-head` / `.ca-full-title`。复习卡是一张索引卡（`.ca-review-card`，后面露出一张下面的卡），最上面一行出处：色片 + 课程 · 讲名 + 时间（`study/ReviewOrigin`，课程不在时不显示）。
 - 练习像印在纸上的卷子：题目不装框，题与题之间一道发丝线，题干衬线，选项是发丝线描边（`--option-line`，深色主题用 `--border-strong`）。
 - 笔记在学习面板里直接写在面板上，专注阅读时才是一张有边、有影的纸（`.ca-paper-sheet`）。
-- 还没读出来、没读成、真的没有，是三种样子，不混用：读的时候画骨架（`ui/skeleton`，尺寸照着真内容），不先画 0、「¥0.00」或「还没有」；没读成写原因、给「重试」（`ErrorNote`；整页都靠它的用 `EmptyState` 摆在正中），原始报错过 `humanizeError`；设置的分组用 `GroupLoading` / `GroupError`（`settings/primitives`）。学习面板几节因为同一个原因读不出来时只在最上面说一次。截图场景 `loading`（mock 的 `__shot-hang` 让指定的几条命令一直不返回）。
+- 还没读出来、没读成、真的没有，是三种样子，不混用：读的时候画骨架（`ui/skeleton`，尺寸照着真内容），不先画 0、「¥0.00」或「还没有」；没读成写原因、给「重试」（只是其中一节用 `ErrorNote`；整页、整块面板都靠它的用 `ui/LoadFailed` 摆在正中，和空状态同一种摆法），原始报错过 `humanizeError`；设置的分组用 `GroupLoading` / `GroupError`（`settings/primitives`）。学习面板几节因为同一个原因读不出来时只在最上面说一次。截图场景 `loading`、`load-failed`（mock 的 `__shot-hang` / `__shot-reject` 让指定的几条命令一直不返回 / 一读就报错）。
 - 处理队列、课程卡片和列表：只有正在跑的那个画进度条、写百分比；排队的只写排到第几位（不转圈、不写 0%，封面上不挂「处理中」），失败的写原因。下载失败的原因过 `humanizeError`，原文放悬停提示。手机上页头同时有「全部重试」「全部取消」时后者进「⋯」。
 - 界面渲染出错（`ui/ErrorBoundary`）只换掉出错的那一块：说明和空状态同一种摆法，原始报错压成最下面一行小字；「更多」里按节包，一节出错时上面那排页签还在、切得走。视频放不出来 / 卡住的说明（`player/StageOverlays` 的 `StageFailure`）是盖满舞台的一层实底，这时不摆控制栏、「板书」，字幕条也收起（手机上说明和「重新连接」要用上那几十像素），只留手机左上角的返回键。
 - 导入对话框里选清晰度一律用 `library/QualityField`（一行：名字 + 中性分段）；登录失效那一步，原因写在最上面、只说一遍。

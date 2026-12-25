@@ -10,6 +10,7 @@ import { Markmap } from "markmap-view";
 import { ipc } from "@/lib/ipc";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { Skeleton } from "@/ui/skeleton";
 import { useTheme } from "@/stores/theme";
@@ -239,9 +240,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
         </div>
       )}
       {!isLoading && isError && (
-        <div className="min-h-0 flex-1 p-4">
-          <ErrorNote error={error} onRetry={() => void refetch()} />
-        </div>
+        <LoadFailed className="min-h-0 flex-1" error={error} onRetry={() => void refetch()} />
       )}
       {!isLoading && !isError && !md && (
         <PanelEmptyState

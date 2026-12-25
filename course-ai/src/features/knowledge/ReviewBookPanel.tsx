@@ -13,6 +13,7 @@ import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Select } from "@/ui/select";
 import { ReviewPodcastPlayer } from "./ReviewPodcastPlayer";
 import { Skeleton } from "@/ui/skeleton";
@@ -403,7 +404,7 @@ export function ReviewBookPanel({
               <Skeleton className="h-4 w-5/6" />
             </div>
           ) : isError ? (
-            <ErrorNote error={error} onRetry={() => void refetch()} />
+            <LoadFailed className="min-h-[320px]" error={error} onRetry={() => void refetch()} />
           ) : chapters.length === 0 ? (
             !running && (
               <div className="flex min-h-[320px] items-center justify-center">

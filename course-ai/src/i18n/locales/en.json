@@ -3430,6 +3430,8 @@
     "codeCopied": "Copied"
   },
   "errors": {
+    "loadFailed": "Couldn't load this",
+    "databaseBusy": "The library is busy. Wait a few seconds and retry.",
     "unknown": "Something went wrong.",
     "bilibiliLogin": "Bilibili requires a sign-in to download (not logged in, the sign-in expired, or risk control was triggered). Scan the QR code in the import dialog, or export cookies.txt with the Get cookies.txt LOCALLY extension and import it.",
     "precondition": "The server rejected the request (HTTP 412). Your login state may have expired; log in to Bilibili again and retry.",

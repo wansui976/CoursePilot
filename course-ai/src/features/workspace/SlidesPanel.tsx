@@ -21,6 +21,7 @@ import { Menu, MenuItem } from "@/ui/menu";
 import { MoreMenu } from "@/ui/MoreMenu";
 import { useToolMenu } from "@/ui/useToolMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
@@ -631,15 +632,12 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           onRetry={() => void ink.refetch()}
         />
       )}
-      {(slidesQuery.isError || shotsQuery.isError) && (
-        // 课件页和截图一起没读出来时只说一次。
+      {shotsQuery.isError && !slidesQuery.isError && (
+        // 课件页也没读出来时只在正中说一次（见下面）。
         <ErrorNote
           className="mx-4 mt-3 flex-none"
-          error={slidesQuery.error ?? shotsQuery.error}
-          onRetry={() => {
-            if (slidesQuery.isError) void slidesQuery.refetch();
-            if (shotsQuery.isError) void shotsQuery.refetch();
-          }}
+          error={shotsQuery.error}
+          onRetry={() => void shotsQuery.refetch()}
         />
       )}
       {captureState?.status === "error" && (
@@ -691,7 +689,15 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           <div className="p-1">
             <TextSkeleton lines={5} />
           </div>
-        ) : slidesQuery.isError ? null : slides.length === 0 ? (
+        ) : slidesQuery.isError ? (
+          <LoadFailed
+            error={slidesQuery.error}
+            onRetry={() => {
+              void slidesQuery.refetch();
+              if (shotsQuery.isError) void shotsQuery.refetch();
+            }}
+          />
+        ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
             description={t("slides.emptyDescription")}

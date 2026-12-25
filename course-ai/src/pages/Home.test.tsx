@@ -356,7 +356,7 @@ describe("Home", () => {
     await renderHome();
 
     const failed = (await screen.findByRole("heading", { name: "课程没读出来" }))
-      .closest<HTMLElement>('[role="status"]')!;
+      .closest<HTMLElement>('[role="alert"]')!;
     expect(screen.queryByRole("heading", { name: "把第一门课放上来" })).not.toBeInTheDocument();
     fireEvent.click(within(failed).getByRole("button", { name: "重试" }));
     expect(await screen.findByRole("heading", { name: "把第一门课放上来" })).toBeInTheDocument();

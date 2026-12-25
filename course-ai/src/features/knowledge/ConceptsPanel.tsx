@@ -51,6 +51,7 @@ import { Button } from "@/ui/button";
 import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Skeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { cn } from "@/lib/utils";
@@ -1020,7 +1021,7 @@ export function ConceptsPanel({
             isLoading ? (
               <CollectionSkeleton />
             ) : isError ? (
-              <ErrorNote error={error} onRetry={() => refetch()} />
+              <LoadFailed error={error} onRetry={() => void refetch()} />
             ) : !hasKnowledge ? (
               noKnowledge
             ) : undefined
@@ -1111,7 +1112,7 @@ export function ConceptsPanel({
               </div>
             </div>
           ) : isError ? (
-            <ErrorNote error={error} onRetry={() => refetch()} />
+            <LoadFailed className="min-h-[320px]" error={error} onRetry={() => void refetch()} />
           ) : !hasKnowledge ? (
             noKnowledge
           ) : (

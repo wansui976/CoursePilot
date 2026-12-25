@@ -7,6 +7,7 @@ import { useContainerWidth } from "@/lib/useContainerWidth";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { MoreMenu } from "@/ui/MoreMenu";
 import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
@@ -169,9 +170,12 @@ export function ProcessingQueuePanel({
       {/* 限宽居中，与学习面板同宽：大屏上进度条不再拉满一千多像素，百分比和「取消」贴着标题。 */}
       <div className="ca-column-body min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl">
-        {error && (
-          <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />
-        )}
+        {error &&
+          (totalCount === 0 && recent.length === 0 ? (
+            <LoadFailed className="min-h-[320px]" error={errorObj} onRetry={onRetryLoad} />
+          ) : (
+            <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />
+          ))}
         {notice}
         {loading && items.length === 0 ? (
           <div role="status" aria-label={t("home.queueLoading")}>
