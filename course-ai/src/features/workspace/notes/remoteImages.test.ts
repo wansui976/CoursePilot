@@ -1,7 +1,8 @@
 import { Editor, type JSONContent } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { notesExtensions } from "./extensions";
-import { LOCALIZE_IMAGES_META, RemoteImages, sniffImageType } from "./remoteImages";
+import { sniffImageType } from "./imageType";
+import { LOCALIZE_IMAGES_META, RemoteImages } from "./remoteImages";
 
 vi.mock("@/lib/ipc", () => ({ ipc: { ai: { readNoteImage: () => new Promise(() => {}) } } }));
 

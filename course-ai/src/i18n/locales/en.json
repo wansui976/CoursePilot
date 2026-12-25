@@ -1302,7 +1302,9 @@
       "solution": "Reference solution",
       "showSolution": "Show the reference solution",
       "copyFirst": "The slides have code: copy it out in More → Code first",
-      "needsPython": "Every question is run on this computer first, so it needs the Python runtime, about {{size}}"
+      "needsPython": "Every question is run on this computer first, so it needs the Python runtime, about {{size}}",
+      "needsPythonWith": "Every question is run on this computer first, so it needs the Python runtime and {{names}}, about {{size}}",
+      "needsPackages": "The code in this lecture uses {{names}} and every question is run on this computer first, so they need downloading, about {{size}}"
     }
   },
   "summary": {
@@ -2189,13 +2191,18 @@
       "title": "Running code",
       "python": "Python runtime",
       "pythonHint": "Python, JavaScript and SQL in notes, assistant answers and the Code tab can run on this computer. Code runs in a separate hidden window with no network and no access to your files or courses. JavaScript and SQL (SQLite) need no download.",
+      "packages": "numpy, pandas, matplotlib",
+      "packagesHint": "Three packages for arrays, tables and plots. When code needs one, you are asked before it downloads; you can also get them all here. Chinese text in plots uses a font already on this computer.",
+      "packagesInstalled": "{{names}} · {{size}}",
+      "packagesDeleteTitle": "Delete the packages",
+      "packagesDeleteConfirm": "Delete {{names}}? You'd have to download them again to use them.",
       "notInstalled": "Not downloaded",
       "installed": "Python {{version}} · {{size}}",
       "download": "Download {{size}}",
       "downloading": "Downloading {{percent}}%",
       "delete": "Delete",
       "deleteTitle": "Delete the Python runtime",
-      "deleteConfirm": "Delete the Python runtime? You'd have to download it again to use it."
+      "deleteConfirm": "Delete the Python runtime and the packages downloaded for it? You'd have to download them again to use them."
     }
   },
   "assistant": {
@@ -4913,7 +4920,9 @@
     "running": "Running…",
     "took": "Took {{seconds}} s",
     "noOutput": "Finished without printing anything ({{seconds}} s)",
-    "tables": "Query results",
+    "tables": "Tables",
+    "figure": "Figure {{index}}",
+    "enlarge": "View larger",
     "rows_one": "{{count}} row",
     "rows_other": "{{count}} rows",
     "moreRows_one": "First row only",
@@ -4928,13 +4937,15 @@
     "full": "Too much output, stopped here",
     "error": "It raised an error",
     "errorLine": "Error on line {{line}}",
-    "missing": "The {{name}} package isn't available: only Python's standard library works for now",
+    "missing": "The {{name}} package isn't available: only the standard library, numpy, pandas and matplotlib are",
     "needsInput": "The code wants to read another line; the input above ran out",
     "stdin": "Input",
     "stdinPlaceholder": "What the code reads, one per line",
     "insert": "Insert into notes",
     "close": "Close",
     "askDownload": "Running Python needs a one-time download of about {{size}}. Code runs on this computer, offline.",
+    "askDownloadWith": "This code needs the Python runtime plus {{names}}, a one-time download of about {{size}}. Code runs on this computer, offline.",
+    "askPackages": "This code uses {{names}}, a one-time download of about {{size}}.",
     "download": "Download and run",
     "notNow": "Not now",
     "downloading": "Downloading {{percent}}%"

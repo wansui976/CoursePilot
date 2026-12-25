@@ -5,7 +5,7 @@ use tauri::AppHandle;
 use crate::code_runner::{
     self, CodeCheck, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeTable,
 };
-use crate::commands::code_run::python_dir;
+use crate::commands::code_run::{ensure_python, python_root};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::llm::Provider;
@@ -28,7 +28,7 @@ impl Judge for AppJudge<'_> {
             check: Some(check),
             limit_ms: VERIFY_LIMIT_MS,
         };
-        let python = python_dir(self.app, self.db, lang).await?;
+        let python = python_root(self.app, self.db, lang).await?;
         let (result, output) = code_runner::run_quiet(self.app, request, python).await?;
         Ok(collect(result, output))
     }
@@ -41,7 +41,7 @@ fn collect(result: CodeResult, output: Vec<CodeOutput>) -> Judged {
         match one {
             CodeOutput::Check(check) => checks.push(check),
             CodeOutput::Table(table) => tables.push(table),
-            CodeOutput::Chunks(_) => {}
+            CodeOutput::Chunks(_) | CodeOutput::Image(_) => {}
         }
     }
     Judged {
@@ -71,9 +71,14 @@ pub async fn generate(
             "这一讲还没有能运行的代码：先到「更多 → 代码」里把课件上的代码抄出来".into(),
         ));
     }
-    // 没装 Python 就别先花钱问模型。
-    for piece in &pieces {
-        python_dir(app, db, piece.lang).await?;
+    // 没装 Python、没下用到的包，就别先花钱问模型。
+    let python: Vec<&str> = pieces
+        .iter()
+        .filter(|piece| piece.lang == CodeLang::Python)
+        .map(|piece| piece.code.as_str())
+        .collect();
+    if !python.is_empty() {
+        ensure_python(app, db, &python).await?;
     }
     let prefs = quiz::load_prefs(db, video_id, Some(QuizStyle::Code.id())).await?;
     let judge = AppJudge { app, db };

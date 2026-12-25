@@ -67,8 +67,8 @@ use crate::commands::chatgpt::{
 use crate::commands::client_store::{cmd_client_store_load, cmd_client_store_put};
 use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_update_clip};
 use crate::commands::code_run::{
-    cmd_code_python_delete, cmd_code_python_download, cmd_code_run, cmd_code_runtime_status,
-    cmd_code_stop,
+    cmd_code_missing, cmd_code_python_delete, cmd_code_python_download, cmd_code_run,
+    cmd_code_runtime_status, cmd_code_stop,
 };
 use crate::commands::code_snippets::{
     cmd_cancel_code_scan, cmd_lecture_code, cmd_scan_lecture_code,
@@ -749,6 +749,7 @@ pub fn run() {
             cmd_code_runtime_status,
             cmd_code_run,
             cmd_code_stop,
+            cmd_code_missing,
             cmd_code_python_download,
             cmd_code_python_delete,
             cmd_local_rewrite_offer,

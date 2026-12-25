@@ -1,4 +1,4 @@
-import type { CodeChunk, CodeLang } from "@/lib/ipc";
+import type { CodeChunk, CodeImage, CodeLang, CodeTable } from "@/lib/ipc";
 
 const LANGS: Record<string, CodeLang> = {
   python: "python",
@@ -26,10 +26,10 @@ export function readsInput(lang: CodeLang, code: string): boolean {
     : /(?<![\w.])prompt\s*\(/.test(body);
 }
 
-/** 这一列都是数：靠右排。空值不算。 */
+/** 这一列都是数：靠右排。空值（SQL 的 NULL、pandas 的 NaN）不算。 */
 export function isNumeric(cells: readonly (string | null)[]): boolean {
-  const filled = cells.filter((cell) => cell != null);
-  return filled.length > 0 && filled.every((cell) => /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(cell));
+  const filled = cells.filter((cell) => cell != null && cell !== "NaN" && cell !== "<NA>");
+  return filled.length > 0 && filled.every((cell) => /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(cell!));
 }
 
 /** 新来的接在后面；和上一段是同一路（都是打印、都是报错）就并成一段。 */
@@ -41,4 +41,17 @@ export function appendChunks(chunks: readonly CodeChunk[], more: readonly CodeCh
     else out.push(chunk);
   }
   return out;
+}
+
+/** 跑出来的一样东西，按出来的先后排：打印的字、一张表（SQL 的查询、pandas 的表）、一张图。 */
+export type RunPiece =
+  | { kind: "text"; chunks: CodeChunk[] }
+  | { kind: "table"; table: CodeTable }
+  | { kind: "image"; image: CodeImage };
+
+/** 打印的字接着上一段字写；中间隔着图或表的另起一段。 */
+export function appendText(pieces: readonly RunPiece[], more: readonly CodeChunk[]): RunPiece[] {
+  const last = pieces[pieces.length - 1];
+  if (last?.kind !== "text") return [...pieces, { kind: "text", chunks: appendChunks([], more) }];
+  return [...pieces.slice(0, -1), { kind: "text", chunks: appendChunks(last.chunks, more) }];
 }

@@ -64,6 +64,28 @@ The upstream license text is included in the published package as `node_modules/
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/pyodide/LICENSE
 
+## Python packages for running code (NumPy, pandas, Matplotlib and what they need)
+
+- Source of the files: the WebAssembly builds published with Pyodide 314.0.8 (https://github.com/pyodide/pyodide-recipes), served by jsDelivr
+- Usage: Python code blocks can import them (`src-tauri/src/code_runner/packages.rs`). Not shipped in the installer: each wheel is downloaded only when a code block needs it and the user agrees, and is checked against a pinned SHA-256
+- Local changes: none; the files are used as published
+
+| Package | License | Source | License text in `course-ai/src-tauri/licenses/<package>/` |
+| --- | --- | --- | --- |
+| numpy 2.4.6 | BSD-3-Clause | https://github.com/numpy/numpy | LICENSE.txt |
+| pandas 3.0.2 | BSD-3-Clause | https://github.com/pandas-dev/pandas | LICENSE |
+| matplotlib 3.10.8 | Matplotlib License (PSF-based); its bundled DejaVu and STIX fonts have their own licenses | https://github.com/matplotlib/matplotlib | LICENSE, LICENSE_DEJAVU, LICENSE_STIX |
+| contourpy 1.3.3 | BSD-3-Clause | https://github.com/contourpy/contourpy | LICENSE |
+| cycler 0.12.1 | BSD-3-Clause | https://github.com/matplotlib/cycler | LICENSE |
+| fonttools 4.62.1 | MIT | https://github.com/fonttools/fonttools | LICENSE, LICENSE.external |
+| kiwisolver 1.5.0 | BSD-3-Clause | https://github.com/nucleic/kiwi | LICENSE |
+| packaging 26.1 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging | LICENSE, LICENSE.APACHE, LICENSE.BSD |
+| pillow 12.2.0 | MIT-CMU | https://github.com/python-pillow/Pillow | LICENSE |
+| pyparsing 3.3.2 | MIT | https://github.com/pyparsing/pyparsing | LICENSE |
+| python-dateutil 2.9.0.post0 | Apache-2.0 AND BSD-3-Clause | https://github.com/dateutil/dateutil | LICENSE |
+| pytz 2026.1.post1 | MIT | https://github.com/stub42/pytz | LICENSE.txt |
+| six 1.17.0 | MIT | https://github.com/benjaminp/six | LICENSE |
+
 ## sql.js 1.17.0
 
 - Project: sql.js, SQLite compiled to WebAssembly

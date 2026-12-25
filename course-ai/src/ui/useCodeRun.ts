@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ipc } from "@/lib/ipc";
-import type { CodeCheck, CodeCheckResult, CodeChunk, CodeLang, CodeResult, CodeTable } from "@/lib/ipc";
-import { appendChunks, readsInput } from "@/lib/runnableCode";
+import type { CodeCheck, CodeCheckResult, CodeLang, CodeMissing, CodeResult } from "@/lib/ipc";
+import { appendText, readsInput, type RunPiece } from "@/lib/runnableCode";
 import { useCodeRuntime } from "@/stores/codeRuntime";
 
 /** 平时最多跑 10 秒；到点停了可以从头再跑，最多 1 分钟。 */
@@ -10,8 +10,8 @@ export const LONG_RUN_LIMIT_MS = 60_000;
 
 export type CodeRunStep =
   | { kind: "closed" }
-  /** 头一回跑 Python：先问要不要下运行环境。 */
-  | { kind: "download" }
+  /** 还差 Python 环境、或者用到的包：先问要不要下。 */
+  | { kind: "download"; missing: CodeMissing }
   /** 代码要读输入：先让人写好。 */
   | { kind: "input" }
   | { kind: "running" }
@@ -22,9 +22,8 @@ export type CodeRunStep =
 export interface CodeRun {
   lang: CodeLang;
   step: CodeRunStep;
-  chunks: CodeChunk[];
-  /** SQL 的查询结果，一句一张。 */
-  tables: CodeTable[];
+  /** 跑出来的东西，按先后排。 */
+  pieces: RunPiece[];
   /** 编程题交卷：这一次对的是哪些测试；普通运行是 null。 */
   judging: CodeCheck | null;
   /** 已经对完的那几条，按 `judging.tests` 的先后。 */
@@ -63,8 +62,7 @@ export function useCodeRun(
   sampleStdin = "",
 ): CodeRun {
   const [step, setStep] = useState<CodeRunStep>({ kind: "closed" });
-  const [chunks, setChunks] = useState<CodeChunk[]>([]);
-  const [tables, setTables] = useState<CodeTable[]>([]);
+  const [pieces, setPieces] = useState<RunPiece[]>([]);
   const [judging, setJudging] = useState<CodeCheck | null>(null);
   const [checks, setChecks] = useState<CodeCheckResult[]>([]);
   const [stdin, setStdin] = useState(sampleStdin);
@@ -95,11 +93,12 @@ export function useCodeRun(
     };
   }, [release]);
 
+  /** 等下好了接着做的：交卷，或者（null）普通运行。 */
+  const waiting = useRef<Judging | null>(null);
   const launch = useCallback(
     (limitMs: number, job: Judging | null) => {
       release(true);
-      setChunks([]);
-      setTables([]);
+      setPieces([]);
       setJudging(job?.check ?? null);
       setChecks([]);
       setStep({ kind: "running" });
@@ -128,8 +127,9 @@ export function useCodeRun(
           // 先听再跑：很短的代码几毫秒就跑完了。
           off = await ipc.code.onRun(id, (event) => {
             if (over) return;
-            if (event.kind === "output") setChunks((current) => appendChunks(current, event.chunks));
-            else if (event.kind === "table") setTables((current) => [...current, event.table]);
+            if (event.kind === "output") setPieces((current) => appendText(current, event.chunks));
+            else if (event.kind === "table") setPieces((current) => [...current, { kind: "table", table: event.table }]);
+            else if (event.kind === "image") setPieces((current) => [...current, { kind: "image", image: event.image }]);
             else if (event.kind === "check") {
               judged.push(event.check);
               setChecks([...judged]);
@@ -142,7 +142,7 @@ export function useCodeRun(
           });
           // 等监听挂上的工夫里已经换了一次、或者关掉了。
           if (over) return off();
-          launched = ipc.code.run({
+          const asked = ipc.code.run({
             runId: id,
             lang,
             code: code.current(),
@@ -151,7 +151,13 @@ export function useCodeRun(
             ...(job && { check: job.check }),
             limitMs,
           });
-          await launched;
+          launched = asked;
+          const missing = await asked;
+          if (missing && !over) {
+            waiting.current = job;
+            setJudging(null);
+            settle({ kind: "download", missing });
+          }
         } catch (error) {
           settle({ kind: "failed", message: errorText(error) });
         }
@@ -162,66 +168,51 @@ export function useCodeRun(
 
   const go = useCallback((limitMs = RUN_LIMIT_MS) => launch(limitMs, null), [launch]);
 
-  /** 等 Python 下好了接着做的：交卷，或者（null）普通运行。 */
-  const waiting = useRef<Judging | null>(null);
-  const needsPython = useCallback(
-    (job: Judging | null) => {
-      if (lang !== "python" || useCodeRuntime.getState().status?.pythonInstalled) return false;
-      waiting.current = job;
-      setJudging(null);
-      setStep({ kind: "download" });
-      return true;
-    },
-    [lang],
-  );
-
   const submit = useCallback(
     (check: CodeCheck, onJudged: OnJudged) => {
-      const job = { check, onJudged };
-      if (needsPython(job)) return;
       setWantsInput(false);
-      launch(RUN_LIMIT_MS, job);
+      launch(RUN_LIMIT_MS, { check, onJudged });
     },
-    [launch, needsPython],
+    [launch],
   );
 
   const start = useCallback(() => {
-    if (needsPython(null)) return;
     setJudging(null);
     const reads = readsInput(lang, code.current());
-    // 写过输入的直接跑；头一回要读输入的，先把那一栏摆出来。
-    if (reads && !wantsInput) {
+    // 写过输入的直接跑；头一回要读输入的，先把那一栏摆出来。Python 都还没下的，先问下载。
+    const ready = lang !== "python" || useCodeRuntime.getState().status?.pythonInstalled;
+    if (reads && !wantsInput && ready) {
       setWantsInput(true);
-      setChunks([]);
+      setPieces([]);
       setStep({ kind: "input" });
       return;
     }
     if (!reads) setWantsInput(false);
     go();
-  }, [go, lang, needsPython, wantsInput]);
+  }, [go, lang, wantsInput]);
 
   const latest = useRef({ start, submit });
   useEffect(() => {
     latest.current = { start, submit };
   }, [start, submit]);
+  const packages = step.kind === "download" ? step.missing.packages : undefined;
   const downloadAndRun = useCallback(() => {
     void useCodeRuntime
       .getState()
-      .download()
+      .download(packages)
       .then((ok) => {
         if (!ok || !mounted.current) return;
         const job = waiting.current;
         if (job) latest.current.submit(job.check, job.onJudged);
         else latest.current.start();
       });
-  }, []);
+  }, [packages]);
 
   const stop = useCallback(() => live.current?.stop(), []);
 
   const close = useCallback(() => {
     release(true);
-    setChunks([]);
-    setTables([]);
+    setPieces([]);
     setJudging(null);
     setChecks([]);
     setWantsInput(false);
@@ -231,8 +222,7 @@ export function useCodeRun(
   return {
     lang,
     step,
-    chunks,
-    tables,
+    pieces,
     judging,
     checks,
     stdin,

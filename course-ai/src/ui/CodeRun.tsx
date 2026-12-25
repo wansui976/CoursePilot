@@ -1,12 +1,13 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Play, Square, X } from "lucide-react";
-import type { CodeLang, CodeResult, CodeTable } from "@/lib/ipc";
+import type { CodeImage, CodeLang, CodeMissing, CodeResult, CodeTable } from "@/lib/ipc";
 import { formatFileSize } from "@/lib/fileSize";
-import { isNumeric } from "@/lib/runnableCode";
+import { isNumeric, type RunPiece } from "@/lib/runnableCode";
 import { cn } from "@/lib/utils";
 import { useCodeRuntime } from "@/stores/codeRuntime";
 import { Button } from "@/ui/button";
+import { ImageLightbox } from "@/ui/ImageLightbox";
 import { LONG_RUN_LIMIT_MS, type CodeRun } from "@/ui/useCodeRun";
 
 /** 这台设备能不能跑代码；第一次用到时问后端一次。 */
@@ -45,20 +46,61 @@ const seconds = (ms: number) => (ms < 1000 ? (Math.max(ms, 10) / 1000).toFixed(2
 /** JavaScript 引擎自己在前面加的「Uncaught」不给看。 */
 const errorBody = (error: string) => error.replace(/^Uncaught (?!\()/, "").trimEnd();
 
-/** 「插进笔记」要插的：打印的和报错的接成一段字，SQL 的结果是几张表。 */
-export interface RunOutput {
-  text: string;
-  tables: CodeTable[];
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** 「插进笔记」要插的，按跑出来的先后：打印的和报错的字、表、图。 */
+export type RunOutput = (
+  | { kind: "text"; text: string }
+  | { kind: "table"; table: CodeTable }
+  | { kind: "image"; image: CodeImage }
+)[];
+
+function runOutput(run: CodeRun): RunOutput {
+  const error = run.step.kind === "done" ? run.step.result.error : null;
+  const pieces: RunPiece[] = error ? withError(run.pieces, error) : run.pieces;
+  return pieces.flatMap((piece): RunOutput => {
+    if (piece.kind !== "text") return [piece];
+    const text = piece.chunks.map((chunk) => chunk.text).join("").trimEnd();
+    return text ? [{ kind: "text", text }] : [];
+  });
 }
 
-function runOutputText(run: CodeRun): string {
-  const printed = run.chunks.map((chunk) => chunk.text).join("");
-  const error = run.step.kind === "done" && run.step.result.error ? errorBody(run.step.result.error) : "";
-  return [printed.trimEnd(), error].filter(Boolean).join("\n");
+/** 报错接在最后那段打印的字后面；最后是图或表就另起一段。 */
+function withError(pieces: readonly RunPiece[], error: string): RunPiece[] {
+  const last = pieces[pieces.length - 1];
+  const printed = last?.kind === "text" ? last.chunks : [];
+  const tail = printed[printed.length - 1]?.text;
+  const chunk = { err: true, text: `${tail == null || tail.endsWith("\n") ? "" : "\n"}${errorBody(error)}` };
+  return [...(last?.kind === "text" ? pieces.slice(0, -1) : pieces), { kind: "text", chunks: [...printed, chunk] }];
+}
+
+type Block = { kind: "text"; chunks: RunText } | { kind: "tables"; tables: CodeTable[] } | { kind: "images"; images: CodeImage[] };
+type RunText = Extract<RunPiece, { kind: "text" }>["chunks"];
+
+/** 挨着的几张表摆进一个框里滚，挨着的几张图一起看大图。 */
+function blocksOf(pieces: readonly RunPiece[]): Block[] {
+  const blocks: Block[] = [];
+  for (const piece of pieces) {
+    const last = blocks[blocks.length - 1];
+    if (piece.kind === "text") blocks.push(piece);
+    else if (piece.kind === "table") {
+      if (last?.kind === "tables") last.tables.push(piece.table);
+      else blocks.push({ kind: "tables", tables: [piece.table] });
+    } else if (last?.kind === "images") last.images.push(piece.image);
+    else blocks.push({ kind: "images", images: [piece.image] });
+  }
+  return blocks;
 }
 
 /** 接在代码块下面的一截：问要不要下运行环境、填输入、看输出。没跑过时不占地方。 */
-export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (output: RunOutput) => void }) {
+export function CodeRunPanel({
+  run,
+  onInsert,
+}: {
+  run: CodeRun;
+  /** 有图的要先存进笔记图片库，所以可能要等一下；没插成就在这里说原因。 */
+  onInsert?: (output: RunOutput) => void | Promise<void>;
+}) {
   const { t } = useTranslation();
   const { step } = run;
   const inputId = useId();
@@ -66,14 +108,30 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
   useEffect(() => {
     if (step.kind === "input") input.current?.focus();
   }, [step.kind]);
-  if (step.kind === "closed") return null;
-  const output = runOutputText(run);
-  const over = step.kind === "done" || step.kind === "failed";
+  const [inserting, setInserting] = useState(false);
+  const [insertError, setInsertError] = useState<string | null>(null);
   const error = step.kind === "done" ? step.result.error : null;
+  const blocks = useMemo(() => blocksOf(run.pieces), [run.pieces]);
+  useEffect(() => setInsertError(null), [step]);
+  if (step.kind === "closed") return null;
+  const over = step.kind === "done" || step.kind === "failed";
+  const shown = run.pieces.length > 0 || error != null;
+
+  async function insert() {
+    setInserting(true);
+    setInsertError(null);
+    try {
+      await onInsert?.(runOutput(run));
+    } catch (reason) {
+      setInsertError(errorText(reason));
+    } finally {
+      setInserting(false);
+    }
+  }
 
   return (
     <div className="ca-code-run" role="group" aria-label={t("codeRun.panel")}>
-      {step.kind === "download" && <DownloadPrompt run={run} />}
+      {step.kind === "download" && <DownloadPrompt run={run} missing={step.missing} />}
 
       {run.wantsInput && step.kind !== "download" && (
         <div className="ca-code-run-input">
@@ -102,38 +160,32 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
         </div>
       )}
 
-      {run.tables.length > 0 && (
-        <div className="ca-code-run-tables" tabIndex={0} role="group" aria-label={t("codeRun.tables")}>
-          {run.tables.map((table, i) => (
-            <ResultTable key={i} table={table} />
-          ))}
-        </div>
+      {blocks.map((block, i) =>
+        block.kind === "text" ? (
+          <OutputText key={i} chunks={block.chunks} error={i === blocks.length - 1 ? error : null} />
+        ) : block.kind === "tables" ? (
+          <div key={i} className="ca-code-run-tables" tabIndex={0} role="group" aria-label={t("codeRun.tables")}>
+            {block.tables.map((table, at) => (
+              <ResultTable key={at} table={table} />
+            ))}
+          </div>
+        ) : (
+          <Figures key={i} images={block.images} />
+        ),
       )}
-
-      {(run.chunks.length > 0 || error) && (
-        <pre className="ca-code-run-output" tabIndex={0} aria-label={t("codeRun.output")}>
-          {run.chunks.map((chunk, i) => (
-            <span key={i} data-err={chunk.err || undefined}>
-              {chunk.text}
-            </span>
-          ))}
-          {error && (
-            <span data-err role="alert">
-              {run.chunks.length > 0 && !run.chunks[run.chunks.length - 1].text.endsWith("\n") ? "\n" : ""}
-              {errorBody(error)}
-            </span>
-          )}
-        </pre>
-      )}
+      {error && blocks[blocks.length - 1]?.kind !== "text" && <OutputText chunks={[]} error={error} />}
 
       {(over || step.kind === "running") && (
         <div className="ca-code-run-foot">
-          <p role={step.kind === "failed" ? "alert" : "status"} data-err={step.kind === "failed" || undefined}>
-            {step.kind === "running"
+          <p
+            role={step.kind === "failed" || insertError ? "alert" : "status"}
+            data-err={step.kind === "failed" || insertError != null || undefined}
+          >
+            {insertError ?? (step.kind === "running"
               ? t("codeRun.running")
               : step.kind === "failed"
                 ? step.message
-                : resultText(t, run.lang, step.result, output !== "" || run.tables.length > 0)}
+                : resultText(t, run.lang, step.result, shown))}
           </p>
           {over && (
             <div className="ca-code-run-actions">
@@ -142,8 +194,8 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
                   {t("codeRun.runLonger")}
                 </Button>
               )}
-              {onInsert && (output || run.tables.length > 0) && (
-                <Button size="sm" variant="ghost" onClick={() => onInsert({ text: output, tables: run.tables })}>
+              {onInsert && shown && (
+                <Button size="sm" variant="ghost" disabled={inserting} onClick={() => void insert()}>
                   {t("codeRun.insert")}
                 </Button>
               )}
@@ -158,7 +210,49 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
   );
 }
 
-/** 一句查询的结果：数靠右，空值写 NULL、淡一点。 */
+/** 打印的字，报错的那几段是红的；最后接上报错的原文。 */
+function OutputText({ chunks, error }: { chunks: RunText; error: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <pre className="ca-code-run-output" tabIndex={0} aria-label={t("codeRun.output")}>
+      {chunks.map((chunk, i) => (
+        <span key={i} data-err={chunk.err || undefined}>
+          {chunk.text}
+        </span>
+      ))}
+      {error && (
+        <span data-err role="alert">
+          {chunks.length > 0 && !chunks[chunks.length - 1].text.endsWith("\n") ? "\n" : ""}
+          {errorBody(error)}
+        </span>
+      )}
+    </pre>
+  );
+}
+
+/** 画出来的图：像素是显示大小的两倍，按一半摆、放不下就缩；点开看大图。 */
+function Figures({ images }: { images: CodeImage[] }) {
+  const { t } = useTranslation();
+  const [large, setLarge] = useState<number | null>(null);
+  const urls = useMemo(() => images.map((image) => `data:image/png;base64,${image.dataBase64}`), [images]);
+  return (
+    <div className="ca-code-run-figures">
+      {images.map((image, i) => (
+        <button key={i} type="button" title={t("codeRun.enlarge")} onClick={() => setLarge(i)}>
+          <img
+            src={urls[i]}
+            alt={t("codeRun.figure", { index: i + 1 })}
+            width={Math.round(image.width / 2)}
+            height={Math.round(image.height / 2)}
+          />
+        </button>
+      ))}
+      <ImageLightbox images={urls} index={large} onClose={() => setLarge(null)} />
+    </div>
+  );
+}
+
+/** 一句查询的结果、pandas 的一张表：数靠右，空值写 NULL、淡一点。 */
 export function ResultTable({ table }: { table: CodeTable }) {
   const { t } = useTranslation();
   const { columns, rows, more } = table;
@@ -223,17 +317,21 @@ function statusText(t: ReturnType<typeof useTranslation>["t"], lang: CodeLang, r
   }
 }
 
-function DownloadPrompt({ run }: { run: CodeRun }) {
+/** 差什么就说什么，一次问清：环境和用到的包一起下。 */
+function DownloadPrompt({ run, missing }: { run: CodeRun; missing: CodeMissing }) {
   const { t } = useTranslation();
-  const { status, progress, error } = useCodeRuntime();
+  const { progress, error } = useCodeRuntime();
   const downloading = progress != null;
+  const names = missing.packages.join(t("common.listSep"));
+  const size = formatFileSize(missing.size);
+  const ask = !missing.python ? "codeRun.askPackages" : names ? "codeRun.askDownloadWith" : "codeRun.askDownload";
   return (
     <div className="ca-code-run-foot">
       <div className="min-w-0">
         <p role="status">
           {downloading
             ? t("codeRun.downloading", { percent: Math.floor(progress * 100) })
-            : t("codeRun.askDownload", { size: formatFileSize(status?.pythonDownloadSize ?? 0) })}
+            : t(ask, { size, names })}
         </p>
         {error && !downloading && (
           <p role="alert" data-err>

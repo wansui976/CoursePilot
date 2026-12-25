@@ -507,7 +507,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
 
   const editor = useEditor({
     extensions: [
-      ...notesExtensions(),
+      ...notesExtensions(() => activeVideoIdRef.current),
       NoteLinkSuggestion.configure({ handlers: linkMenu.handlersRef }),
       SlashCommands.configure({ handlers: slashMenu.handlersRef }),
       FindReplace.configure({ onOpen: (replace) => openFindRef.current(replace) }),

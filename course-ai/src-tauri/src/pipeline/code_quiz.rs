@@ -421,7 +421,20 @@ const SYSTEM: &str = "你是编程课的出题助手。你出的题会在学生�
      测试先拿你的 solution 真跑一遍，过不了的题就作废，所以 solution 和 expect 都要自己算准。\
      只输出 JSON 数组，不要解释或代码围栏。";
 
-fn rules(langs: &[CodeLang]) -> String {
+/// 老师的代码用到的包，题里也能用；画图的不出（没法判）。
+fn packages_used(pieces: &[Piece]) -> Vec<&'static str> {
+    let mut used = Vec::new();
+    for piece in pieces.iter().filter(|piece| piece.lang == CodeLang::Python) {
+        for package in crate::code_runner::packages::imported(&piece.code) {
+            if package.name != "matplotlib" && !used.contains(&package.name) {
+                used.push(package.name);
+            }
+        }
+    }
+    used
+}
+
+fn rules(langs: &[CodeLang], packages: &[&str]) -> String {
     let mut text = String::from(
         "照上面这些代码出 2～4 道编程题，先易后难：第一道在老师的代码上改一处（改条件、改顺序、\
          补一个功能），后面的换一个课上没出现过的小问题，但用的还是课上这几段的写法。\
@@ -458,9 +471,19 @@ fn rules(langs: &[CodeLang]) -> String {
              排出来的先后只能有一种。\n",
         );
     }
-    text.push_str(
-        "规则：只用语言自带的功能和标准库；不读写文件、不联网、不用随机数和现在的时间；几秒内跑得完。",
-    );
+    if !packages.is_empty() {
+        text.push_str(&format!(
+            "- 课上用到了 {names}，python 的题可以用（别的第三方包不行），starter 和 solution 开头都写好 import。\
+             返回数组、表格的，expect 也写成同样的数组、表格（「np.array([1, 2])」），或者在 call 里先 .tolist() 再和列表比。\n",
+            names = packages.join("、")
+        ));
+    }
+    text.push_str(if packages.is_empty() {
+        "规则：只用语言自带的功能和标准库；"
+    } else {
+        "规则：除了上面说的包，只用语言自带的功能和标准库；"
+    });
+    text.push_str("不画图；不读写文件、不联网、不用随机数和现在的时间；几秒内跑得完。");
     text
 }
 
@@ -487,7 +510,11 @@ fn request(model: &str, pieces: &[Piece], extra: &str) -> ChatRequest {
             langs.push(piece.lang);
         }
     }
-    let mut user = format!("{}\n{}", material(pieces), rules(&langs));
+    let mut user = format!(
+        "{}\n{}",
+        material(pieces),
+        rules(&langs, &packages_used(pieces))
+    );
     if !extra.trim().is_empty() {
         user.push_str(&format!(
             "\n\n用户的出题要求（优先满足，但不能违反上面的格式和规则）：\n{}",

@@ -7,7 +7,7 @@
   "use strict";
   const WORKERS = { js: "/js-worker.js", python: "/py-worker.js", sql: "/sql-worker.js" };
   let current = null;
-  /** 提前起好的 Python（加载要一两秒）：跑完一次就备一个，下次点了就能跑。 */
+  /** 提前起好的 Python（加载要一两秒，带上几个包要好几秒）：跑完一次就备一个，下次点了就能跑。 */
   let spare = null;
   let queue = Promise.resolve();
 
@@ -20,9 +20,10 @@
   function spawn(lang) {
     const worker = new Worker(WORKERS[lang]);
     const { port1, port2 } = new MessageChannel();
-    const made = { lang, worker, port: port1, ready: false, failed: null, onevent: null };
+    const made = { lang, worker, port: port1, ready: false, failed: null, onevent: null, packages: new Set(), loading: 0 };
     port1.onmessage = ({ data }) => {
       if (data?.t === "ready") made.ready = true;
+      if (data?.t === "prepared") made.loading -= 1;
       made.onevent?.(data);
     };
     worker.onerror = (event) => {
@@ -37,6 +38,15 @@
     };
     worker.postMessage({ t: "init" }, [port2]);
     return made;
+  }
+
+  /** 让 Python 先载入这几个包；载入过的不再说。 */
+  function prepare(made, packages) {
+    const lacking = packages.filter((name) => !made.packages.has(name));
+    if (lacking.length === 0) return;
+    for (const name of lacking) made.packages.add(name);
+    made.loading += 1;
+    made.port.postMessage({ t: "prepare", packages: lacking });
   }
 
   function discard(made) {
@@ -63,7 +73,11 @@
     discard(run.made);
     report(run.id, { t: "end", ms: run.startedAt ? Math.round(performance.now() - run.startedAt) : 0, ...end });
     // 停掉的、超时的都换新的；Worker 每次用完就丢，两次运行之间不共用变量。
-    if (run.lang === "python" && !spare) spare = spawn("python");
+    if (run.lang === "python" && !spare) {
+      spare = spawn("python");
+      // 多半还是改两笔再跑同一段：用到的包也先载好。
+      prepare(spare, run.packages);
+    }
   }
 
   /** Worker 给的表收拾成规矩的样子，不信它给的形状。 */
@@ -72,7 +86,7 @@
     return { columns: row(columns).map((name) => name ?? ""), rows: Array.from(rows ?? [], row), more: more === true };
   }
 
-  function run({ id, lang, code, stdin, before, check, limitMs, maxChars, maxLines }) {
+  function run({ id, lang, code, stdin, before, check, packages, limitMs, maxChars, maxLines, maxImages }) {
     if (current) finish(current, { status: "stopped" });
     let made = null;
     if (lang === "python" && spare) {
@@ -81,17 +95,21 @@
       spare = null;
     }
     made ??= spawn(lang);
-    const one = { id, lang, made, timer: 0, startedAt: 0, pending: [], flushing: 0 };
+    prepare(made, packages);
+    const one = { id, lang, made, packages, timer: 0, startedAt: 0, pending: [], flushing: 0 };
     current = one;
     // Worker 自己会在够数时停下；这里再数一遍，不靠它自觉。
     let messages = 0;
     let chars = 0;
+    let images = 0;
 
+    /** 环境和包都载入了才开始算时间。 */
     const begin = () => {
+      if (one.startedAt || !made.ready || made.loading > 0) return;
       one.startedAt = performance.now();
       report(id, { t: "start" });
       one.timer = setTimeout(() => finish(one, { status: "timeout" }), limitMs);
-      made.port.postMessage({ t: "run", code, stdin, before, check, maxChars, maxLines });
+      made.port.postMessage({ t: "run", code, stdin, before, check, maxChars, maxLines, maxImages });
     };
 
     made.onevent = (data) => {
@@ -103,7 +121,8 @@
       }
       switch (data.t) {
         case "ready":
-          if (!one.startedAt) begin();
+        case "prepared":
+          begin();
           break;
         case "out": {
           const items = Array.isArray(data.items) ? data.items : [];
@@ -130,6 +149,15 @@
           report(id, { t: "table", ...table });
           break;
         }
+        case "image":
+          images += 1;
+          if (images > maxImages) {
+            finish(one, { status: "full" });
+            break;
+          }
+          flush(one);
+          report(id, { t: "image", png: String(data.png) });
+          break;
         case "check": {
           const short = (text) => (text == null ? null : String(text).slice(0, 2000));
           flush(one);
@@ -158,8 +186,8 @@
         default:
       }
     };
-    if (made.ready) begin();
-    else if (made.failed) made.onevent(made.failed);
+    if (made.failed) made.onevent(made.failed);
+    else begin();
   }
 
   window.__code = {

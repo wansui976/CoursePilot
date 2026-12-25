@@ -11,15 +11,18 @@ import { useCodeRuntime } from "@/stores/codeRuntime";
 import { notesExtensions } from "./extensions";
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(), run: vi.fn(), stop: vi.fn(), onRun: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: { ai: { readNoteImage: vi.fn() }, code: mocks } }));
+const store = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ipc", () => ({ ipc: { ai: { readNoteImage: vi.fn(async () => new ArrayBuffer(0)) }, code: mocks } }));
+vi.mock("./insertImages", () => ({ storeNoteImage: store }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 
 let editor: Editor | null = null;
+let videoId = "v1";
 
 function mount(markdown: string, editable = true) {
   const element = document.createElement("div");
   document.body.append(element);
-  editor = new Editor({ element, editable, extensions: notesExtensions(), content: markdownToTiptap(markdown) });
+  editor = new Editor({ element, editable, extensions: notesExtensions(() => videoId), content: markdownToTiptap(markdown) });
   return editor;
 }
 const block = () => editor!.view.dom.querySelector<HTMLElement>(".ca-note-code")!;
@@ -50,9 +53,10 @@ async function runQuerying(tables: CodeTable[], error: string | null = null) {
 
 describe("笔记里能跑的代码块", () => {
   beforeEach(async () => {
+    videoId = "v1";
     await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
-    mocks.run.mockResolvedValue(undefined);
+    mocks.run.mockResolvedValue(null);
     mocks.stop.mockResolvedValue(undefined);
     mocks.onRun.mockResolvedValue(() => {});
     const status = {
@@ -62,6 +66,9 @@ describe("笔记里能跑的代码块", () => {
       pythonDownloadSize: 1,
       pythonSizeOnDisk: 1,
       pythonDownloading: false,
+      packages: [],
+      packagesDownloadSize: 0,
+      packagesSizeOnDisk: 0,
     };
     mocks.status.mockResolvedValue(status);
     useCodeRuntime.setState({ status });
@@ -107,6 +114,45 @@ describe("笔记里能跑的代码块", () => {
     expect(toMarkdown()).toContain("| 2 |  |\n| … | … |\n\n```output\nno such column: b\n```\n\n后面。");
     current.commands.undo();
     expect(toMarkdown()).toContain(`${inserted}\n\n后面。`);
+  });
+
+  it("图存进这一讲的图片库，和打印的字按先后插；再插换掉上次的", async () => {
+    const current = mount("```python\nplt.show()\n```\n\n后面。");
+    store.mockImplementation(async (id: string, blob: Blob) => ({ src: `note-image:${id}-${blob.type}`, width: 4, height: 3 }));
+    const image = { dataBase64: btoa("\x89PNG\r\n"), width: 4, height: 3 };
+    const plot = async (after: string) => {
+      mocks.run.mockClear();
+      fireEvent.click(await within(block()).findByRole("button", { name: "运行" }));
+      await waitFor(() => expect(mocks.run).toHaveBeenCalled());
+      const emit = mocks.onRun.mock.calls[mocks.onRun.mock.calls.length - 1][1] as (event: CodeRunEvent) => void;
+      emit({ kind: "output", chunks: [{ err: false, text: "先\n" }] });
+      emit({ kind: "image", image });
+      emit({ kind: "output", chunks: [{ err: false, text: after }] });
+      emit({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 5 } });
+      fireEvent.click(await within(block()).findByRole("button", { name: "插进笔记" }));
+    };
+    const inserted = (after: string) =>
+      `\`\`\`python\nplt.show()\n\`\`\`\n\n\`\`\`output\n先\n\`\`\`\n\n![output](note-image:v1-image/png)\n\n\`\`\`output\n${after}\n\`\`\`\n\n后面。`;
+    await plot("后");
+    await waitFor(() => expect(toMarkdown()).toBe(inserted("后")));
+    await plot("新");
+    await waitFor(() => expect(toMarkdown()).toBe(inserted("新")));
+
+    // 存图的时候换了一讲：不插进别的笔记。
+    let saved = () => {};
+    store.mockImplementation(() => new Promise((resolve) => (saved = () => resolve({ src: "note-image:x", width: 4, height: 3 }))));
+    await plot("晚");
+    videoId = "v2";
+    saved();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(toMarkdown()).toBe(inserted("新"));
+
+    // 没存成：在输出那里说原因，笔记不动。
+    store.mockRejectedValue(new Error("磁盘满了"));
+    await plot("坏");
+    expect(await within(block()).findByText("磁盘满了")).toBeTruthy();
+    expect(toMarkdown()).toBe(inserted("新"));
+    expect(current.isDestroyed).toBe(false);
   });
 
   it("别的语言、手机上照旧是普通代码块；只读的能跑、不能插", async () => {

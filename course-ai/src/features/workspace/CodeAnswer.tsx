@@ -72,8 +72,7 @@ function Desk({
     run?.judging != null &&
     run.step.kind === "done" &&
     run.step.result.status === "ok" &&
-    run.chunks.length === 0 &&
-    run.tables.length === 0;
+    run.pieces.length === 0;
 
   return (
     <div className="mt-3">

@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Invoke;
 use tauri::{AppHandle, Manager, Runtime};
@@ -24,6 +25,7 @@ use tokio::sync::{mpsc, watch, Notify};
 
 use crate::error::{AppError, AppResult};
 
+pub mod packages;
 pub mod python;
 
 /// 跑代码的窗口的标签：每开一次换一个号（`code-runner-3`）。关窗口不是马上的事，
@@ -46,12 +48,15 @@ const CSP: &str = "default-src 'none'; \
 /// 一次运行最多留多少输出，再多就停。
 pub const MAX_CHARS: usize = 200_000;
 pub const MAX_LINES: usize = 2_000;
+/// 一次运行最多交出几张图，每张图的 PNG 最多多大。
+pub const MAX_IMAGES: usize = 20;
+const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
 /// 默认跑多久（毫秒）；用户可以选再跑久一点。
 pub const DEFAULT_LIMIT_MS: u64 = 10_000;
 pub const MAX_LIMIT_MS: u64 = 120_000;
 /// 一段代码最多多长。
 const MAX_CODE_CHARS: usize = 200_000;
-/// 等页面起来、等 Python 环境装进内存最多多久。
+/// 等页面起来、等 Python 环境和用到的包装进内存最多多久。
 const BOOT_TIMEOUT: Duration = Duration::from_secs(60);
 /// 到点以后再等页面这么久；还没动静就是页面自己卡死了，把窗口整个关掉。
 const GRACE: Duration = Duration::from_secs(5);
@@ -77,7 +82,7 @@ pub struct CodeChunk {
     pub text: String,
 }
 
-/// 一句查询的结果。
+/// 一句查询的结果，或者 pandas 的一张表。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct CodeTable {
@@ -86,6 +91,39 @@ pub struct CodeTable {
     pub rows: Vec<Vec<Option<String>>>,
     /// 后面还有，没列完。
     pub more: bool,
+}
+
+/// 画出来的一张图（matplotlib）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CodeImage {
+    /// PNG。
+    pub data_base64: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl CodeImage {
+    /// 页面报上来的东西不信它的话：不是 PNG、太大的不要，宽高从文件头里读。
+    fn from_report(data_base64: String) -> Option<Self> {
+        if data_base64.len() > MAX_IMAGE_BYTES / 3 * 4 + 4 {
+            return None;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(&data_base64)
+            .ok()?;
+        let head = bytes.get(..24)?;
+        if !head.starts_with(b"\x89PNG\r\n\x1a\n") || &head[12..16] != b"IHDR" {
+            return None;
+        }
+        let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
+        Some(Self {
+            data_base64,
+            width: number(16),
+            height: number(20),
+        })
+    }
 }
 
 /// 编程题的一条测试，两种写法选一种：算一个式子（`call`），或者给一段输入、看打印了什么（`input`）。
@@ -150,6 +188,7 @@ pub struct CodeCheckResult {
 pub enum CodeOutput {
     Chunks(Vec<CodeChunk>),
     Table(CodeTable),
+    Image(CodeImage),
     Check(CodeCheckResult),
 }
 
@@ -223,8 +262,12 @@ enum Event {
     Out {
         items: Vec<(String, String)>,
     },
-    /// 一张结果表（SQL）。
+    /// 一张结果表（SQL 的查询、pandas 的表）。
     Table(CodeTable),
+    /// 一张图：PNG 的 base64（matplotlib）。
+    Image {
+        png: String,
+    },
     /// 一条测试的结果（编程题）。
     Check(CodeCheckResult),
     End {
@@ -279,8 +322,8 @@ pub struct CodeRunner {
     current: Mutex<Option<Current>>,
     /// 排队：后一段先叫停前一段，等它收完尾再上。
     turn: tokio::sync::Mutex<()>,
-    /// Python 环境装在哪；没装就没有。
-    python_dir: Mutex<Option<PathBuf>>,
+    /// Python 环境和几个包装在哪个模型存放目录下；这次不跑 Python 就没有。
+    python_root: Mutex<Option<PathBuf>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -377,13 +420,8 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
                 responder.respond(reply(200, mime, body.to_vec()));
                 return;
             }
-            let file = path
-                .strip_prefix("/pyodide/")
-                .and_then(python::served_file)
-                .and_then(|(name, mime)| {
-                    let dir = lock(&runner.python_dir).clone()?;
-                    Some((dir.join(name), mime))
-                });
+            let root = lock(&runner.python_root).clone();
+            let file = root.and_then(|root| python_file(&root, &path));
             let Some((file, mime)) = file else {
                 responder.respond(reply(404, "text/plain", Vec::new()));
                 return;
@@ -401,6 +439,19 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         })
 }
 
+/// Python 环境、几个包和中文字体在本机的哪个文件：只认得这几样。
+fn python_file(root: &std::path::Path, path: &str) -> Option<(PathBuf, &'static str)> {
+    if path == "/chinese-font" {
+        return packages::chinese_font().map(|font| (font, "application/octet-stream"));
+    }
+    let name = path.strip_prefix("/pyodide/")?;
+    if let Some((name, mime)) = python::served_file(name) {
+        return Some((python::dir(root).join(name), mime));
+    }
+    let name = packages::served_file(name)?;
+    Some((packages::dir(root).join(name), "application/zip"))
+}
+
 fn page_file(path: &str) -> Option<(&'static str, &'static [u8])> {
     const SCRIPT: &str = "text/javascript; charset=utf-8";
     Some(match path {
@@ -409,6 +460,10 @@ fn page_file(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/io.js" => (SCRIPT, include_bytes!("web/io.js")),
         "/js-worker.js" => (SCRIPT, include_bytes!("web/js-worker.js")),
         "/py-worker.js" => (SCRIPT, include_bytes!("web/py-worker.js")),
+        "/packages.py" => (
+            "text/plain; charset=utf-8",
+            include_bytes!("web/packages.py"),
+        ),
         "/sql-worker.js" => (SCRIPT, include_bytes!("web/sql-worker.js")),
         "/sql-mysql.js" => (SCRIPT, include_bytes!("web/sql-mysql.js")),
         // sql.js 1.17.0（SQLite，MIT）：`dist/sql-wasm-browser.{js,wasm}` 原样放在这里，手机上用不到就不带。
@@ -548,7 +603,7 @@ pub fn begin<R: Runtime>(app: &AppHandle<R>, run_id: &str) -> Ticket {
 pub async fn run_quiet<R: Runtime>(
     app: &AppHandle<R>,
     request: CodeRequest,
-    python_dir: Option<PathBuf>,
+    python_root: Option<PathBuf>,
 ) -> AppResult<(CodeResult, Vec<CodeOutput>)> {
     let runner = app.state::<CodeRunner>();
     for _ in 0..QUIET_TRIES {
@@ -566,7 +621,7 @@ pub async fn run_quiet<R: Runtime>(
             continue;
         };
         let mut output = Vec::new();
-        let result = run_in_turn(app, ticket, request.clone(), python_dir.clone(), |one| {
+        let result = run_in_turn(app, ticket, request.clone(), python_root.clone(), |one| {
             output.push(one)
         })
         .await?;
@@ -584,12 +639,12 @@ pub async fn run<R: Runtime>(
     app: &AppHandle<R>,
     ticket: Ticket,
     request: CodeRequest,
-    python_dir: Option<PathBuf>,
+    python_root: Option<PathBuf>,
     on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     let runner = app.state::<CodeRunner>();
     let _turn = runner.turn.lock().await;
-    run_in_turn(app, ticket, request, python_dir, on_output).await
+    run_in_turn(app, ticket, request, python_root, on_output).await
 }
 
 /// 轮到了（拿着 `turn`）才调。
@@ -598,7 +653,7 @@ async fn run_in_turn<R: Runtime>(
     app: &AppHandle<R>,
     ticket: Ticket,
     request: CodeRequest,
-    python_dir: Option<PathBuf>,
+    python_root: Option<PathBuf>,
     mut on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     let runner = app.state::<CodeRunner>();
@@ -609,7 +664,7 @@ async fn run_in_turn<R: Runtime>(
     {
         Err(AppError::Config("代码太长了，分成几段跑".into()))
     } else {
-        run_now(app, id, request, python_dir, &mut stopped, &mut on_output).await
+        run_now(app, id, request, python_root, &mut stopped, &mut on_output).await
     };
     *lock(&runner.active) = None;
     if outcome.is_err() {
@@ -629,7 +684,7 @@ async fn run_now<R: Runtime>(
     app: &AppHandle<R>,
     id: u64,
     request: CodeRequest,
-    python_dir: Option<PathBuf>,
+    python_root: Option<PathBuf>,
     stopped: &mut watch::Receiver<bool>,
     on_output: &mut impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
@@ -638,7 +693,25 @@ async fn run_now<R: Runtime>(
     if *stopped.borrow() {
         return Ok(CodeResult::ended(CodeStatus::Stopped, 0));
     }
-    *lock(&runner.python_dir) = python_dir;
+    // 用到的包（编程题连同参考写法用到的）先载入再开始算时间；没下的不管，跑到 `import` 那行照常报错。
+    let packages: Vec<&str> = match &python_root {
+        Some(root) if request.lang == CodeLang::Python => {
+            let ready = packages::installed(root);
+            packages::imported(&request.code)
+                .into_iter()
+                .chain(
+                    request
+                        .check
+                        .iter()
+                        .flat_map(|check| packages::imported(&check.solution)),
+                )
+                .map(|package| package.name)
+                .filter(|name| ready.iter().any(|package| package.name == *name))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    *lock(&runner.python_root) = python_root;
     let window = open(app).await?;
     let limit_ms = request.limit_ms.clamp(100, MAX_LIMIT_MS);
     let (sender, mut events) = mpsc::unbounded_channel();
@@ -650,9 +723,11 @@ async fn run_now<R: Runtime>(
         "stdin": request.stdin,
         "before": request.before,
         "check": request.check,
+        "packages": packages,
         "limitMs": limit_ms,
         "maxChars": MAX_CHARS,
         "maxLines": MAX_LINES,
+        "maxImages": MAX_IMAGES,
     });
     window
         .eval(format!("window.__code.run({payload})"))
@@ -664,7 +739,7 @@ async fn run_now<R: Runtime>(
 pub async fn run_quiet<R: Runtime>(
     _app: &AppHandle<R>,
     _request: CodeRequest,
-    _python_dir: Option<PathBuf>,
+    _python_root: Option<PathBuf>,
 ) -> AppResult<(CodeResult, Vec<CodeOutput>)> {
     Err(AppError::Config("现在只有电脑上能运行代码".into()))
 }
@@ -675,7 +750,7 @@ pub async fn run<R: Runtime>(
     _app: &AppHandle<R>,
     _ticket: Ticket,
     _request: CodeRequest,
-    _python_dir: Option<PathBuf>,
+    _python_root: Option<PathBuf>,
     _on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
     Err(AppError::Config("现在只有电脑上能运行代码".into()))
@@ -695,6 +770,7 @@ async fn watch_run<R: Runtime>(
     let mut started = None;
     let mut stopping = false;
     let mut chars = 0;
+    let mut images = 0;
     loop {
         let event = tokio::select! {
             event = events.recv() => event,
@@ -752,6 +828,13 @@ async fn watch_run<R: Runtime>(
                 if chars < MAX_CHARS * 2 {
                     chars += table_chars(&table);
                     on_output(CodeOutput::Table(table));
+                }
+            }
+            Some(Event::Image { png }) => {
+                images += 1;
+                match CodeImage::from_report(png) {
+                    Some(image) if images <= MAX_IMAGES => on_output(CodeOutput::Image(image)),
+                    _ => tracing::warn!("跑代码的窗口报上来的图不能要"),
                 }
             }
             Some(Event::Check(check)) => on_output(CodeOutput::Check(check)),
@@ -831,6 +914,7 @@ mod tests {
             "/io.js",
             "/js-worker.js",
             "/py-worker.js",
+            "/packages.py",
             "/sql-worker.js",
             "/sql-mysql.js",
             "/sqlite/sql-wasm.js",
@@ -899,7 +983,45 @@ mod tests {
                 })
             )
         );
+        assert_eq!(
+            read(r#"{"id":3,"t":"image","png":"AAAA"}"#).unwrap(),
+            (3, Event::Image { png: "AAAA".into() })
+        );
         assert!(read(r#"{"id":3,"t":"invoke","cmd":"cmd_list_courses"}"#).is_err());
+    }
+
+    #[test]
+    fn only_a_real_png_is_shown() {
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgb8(3, 2)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let shown = CodeImage::from_report(encode(&png)).unwrap();
+        assert_eq!((shown.width, shown.height), (3, 2));
+        assert!(CodeImage::from_report(encode(b"<svg onload='alert(1)'/>")).is_none());
+        assert!(CodeImage::from_report(encode(&png[..20])).is_none());
+        assert!(CodeImage::from_report("not base64!".into()).is_none());
+        png.resize(MAX_IMAGE_BYTES + 10, 0);
+        assert!(CodeImage::from_report(encode(&png)).is_none());
+    }
+
+    #[test]
+    fn python_files_come_from_a_fixed_list() {
+        let root = std::path::Path::new("/models");
+        let (file, _) = python_file(root, "/pyodide/pyodide.js").unwrap();
+        assert_eq!(file, python::dir(root).join("pyodide.js"));
+        let wheel = "six-1.17.0-py2.py3-none-any.whl";
+        let (file, _) = python_file(root, &format!("/pyodide/{wheel}")).unwrap();
+        assert_eq!(file, packages::dir(root).join(wheel));
+        for path in [
+            "/pyodide/",
+            "/pyodide/../courseai.db",
+            "/chinese-font/x",
+            "/six",
+        ] {
+            assert!(python_file(root, path).is_none(), "{path}");
+        }
     }
 
     #[test]

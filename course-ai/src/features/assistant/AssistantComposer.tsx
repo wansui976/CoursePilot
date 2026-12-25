@@ -12,7 +12,7 @@ import type { AssistantSkillRef } from "@/lib/ipc";
 import { imageFilesFromClipboard, type AssistantImage } from "@/lib/assistantImages";
 import { AssistantModelPicker } from "./AssistantModelPicker";
 import { matchSlashCommands, slashQuery, type SlashCommand } from "./slashCommands";
-import { ImageLightbox } from "./ImageLightbox";
+import { ImageLightbox } from "@/ui/ImageLightbox";
 import { isImeComposing } from "@/lib/ime";
 
 /** 提问范围的用户选择。auto 跟随界面当前选中项，其余三档显式覆盖。 */

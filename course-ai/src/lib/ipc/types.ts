@@ -108,7 +108,10 @@ import type { IndexProgress } from "./bindings/IndexProgress";
 import type { CodeCheck } from "./bindings/CodeCheck";
 import type { CodeCheckResult } from "./bindings/CodeCheckResult";
 import type { CodeChunk } from "./bindings/CodeChunk";
+import type { CodeImage } from "./bindings/CodeImage";
 import type { CodeLang } from "./bindings/CodeLang";
+import type { CodeMissing } from "./bindings/CodeMissing";
+import type { CodePackage } from "./bindings/CodePackage";
 import type { CodeResult } from "./bindings/CodeResult";
 import type { CodeStatus } from "./bindings/CodeStatus";
 import type { CodeTable } from "./bindings/CodeTable";
@@ -152,7 +155,10 @@ export type {
   CodeCheck,
   CodeCheckResult,
   CodeChunk,
+  CodeImage,
   CodeLang,
+  CodeMissing,
+  CodePackage,
   CodeResult,
   CodeStatus,
   CodeTable,

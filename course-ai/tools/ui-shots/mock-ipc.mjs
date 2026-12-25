@@ -308,6 +308,58 @@ export function installMockIpc({ theme, safeArea }) {
     { id: "1560000-0", startMs: 1_560_000, endMs: 1_620_000, lang: "sql", fromOcr: false, code: "SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1\nORDER BY epoch;" },
     { id: "2700000-0", startMs: 2_700_000, endMs: 2_760_000, lang: "python", fromOcr: true, code: "class SGD:\ndef step(self):\nfor p in self.params:\np.data -= self.lr * p.grad" },
   ];
+  const codePackages = { numpy: "2.4.6", pandas: "3.0.2", matplotlib: "3.10.8" };
+  const codeReady = () => (localStorage.getItem("__shot-code-python") ?? "").split(" ").filter(Boolean);
+  /** 跑这段 Python 还差什么没下；和后端一样，都有了是 null。 */
+  const codeMissing = (code) => {
+    const python = codeReady().length === 0;
+    const packages = Object.keys(codePackages).filter((name) => code.includes(`import ${name}`) && !codeReady().includes(name));
+    return python || packages.length > 0 ? { python, packages, size: packages.length * 5_800_000 + (python ? 6_487_361 : 0) } : null;
+  };
+  /** 假装是 matplotlib 画的：白底、两条损失曲线。 */
+  const plotImage = () => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [1160, 860];
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 1160, 860);
+    g.strokeStyle = g.fillStyle = "#000";
+    g.lineWidth = 2;
+    g.strokeRect(110, 70, 1010, 680);
+    g.font = "28px sans-serif";
+    g.textAlign = "center";
+    g.fillText("学习率对损失的影响", 615, 48);
+    g.fillText("迭代次数", 615, 830);
+    for (const [color, rate] of [["#1f77b4", 0.06], ["#ff7f0e", 0.012]]) {
+      g.strokeStyle = color;
+      g.lineWidth = 5;
+      g.beginPath();
+      for (let x = 0; x <= 100; x += 1) g.lineTo(150 + x * 9.3, 720 - 600 * Math.exp(-rate * x));
+      g.stroke();
+    }
+    return { dataBase64: canvas.toDataURL("image/png").split(",")[1], width: 1160, height: 860 };
+  };
+  const notePlot = [
+    "# 梯度下降",
+    "",
+    "把两种学习率的损失画在一张图上：",
+    "",
+    "```python",
+    "import numpy as np",
+    "import pandas as pd",
+    "import matplotlib.pyplot as plt",
+    "",
+    "rates = np.array([0.1, 0.01])",
+    "print(rates)",
+    "for lr in rates:",
+    "    plt.plot(train(lr))",
+    'plt.title("学习率对损失的影响")',
+    "plt.show()",
+    "pd.DataFrame(results)",
+    "```",
+    "",
+    "大的那条先到底，再大就发散了。",
+  ].join("\n");
   const noteCode = [
     "# 梯度下降",
     "",
@@ -1460,7 +1512,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_summary: ({ videoId } = {}) => (videoId === "b1" ? textbookSummary : summary),
     // __shot-long-notes：把笔记重复十遍，看分页记号。
     // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
-    // __shot-note-code：几块能跑的代码（code-along）。
+    // __shot-note-code：1 是几块能跑的代码（code-along），plot 是用 pandas、matplotlib 的一块（code-plot）。
     cmd_get_notes: ({ videoId } = {}) =>
       videoId === "b1"
         ? textbookNotes
@@ -1470,6 +1522,8 @@ export function installMockIpc({ theme, safeArea }) {
           ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
         : localStorage.getItem("__shot-note-code") === "1"
           ? noteCode
+        : localStorage.getItem("__shot-note-code") === "plot"
+          ? notePlot
         : localStorage.getItem("__shot-note-diagram") === "1"
           ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
           : notes,
@@ -1868,20 +1922,27 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
-    // 跟着敲：__shot-code-python 是 1 时 Python 环境装好了。
-    cmd_code_runtime_status: () => ({
-      supported: true,
-      pythonInstalled: localStorage.getItem("__shot-code-python") === "1",
-      pythonVersion: "3.14",
-      pythonDownloadSize: 6_487_361,
-      pythonSizeOnDisk: localStorage.getItem("__shot-code-python") === "1" ? 13_400_000 : 0,
-      pythonDownloading: false,
-    }),
-    cmd_code_python_download: () =>
+    // 跟着敲：__shot-code-python 有就是 Python 环境装好了，里面写的名字是下好了的包（「1」是一个包都没下）。
+    cmd_code_runtime_status: () => {
+      const packages = Object.entries(codePackages).map(([name, version]) => ({ name, version, installed: codeReady().includes(name) }));
+      return {
+        supported: true,
+        pythonInstalled: codeReady().length > 0,
+        pythonVersion: "3.14",
+        pythonDownloadSize: 6_487_361,
+        pythonSizeOnDisk: codeReady().length > 0 ? 13_400_000 : 0,
+        pythonDownloading: false,
+        packages,
+        packagesDownloadSize: 5_800_000 * packages.filter((one) => !one.installed).length,
+        packagesSizeOnDisk: 5_800_000 * packages.filter((one) => one.installed).length,
+      };
+    },
+    cmd_code_missing: ({ codes }) => codeMissing(codes.join("\n")),
+    cmd_code_python_download: ({ packages }) =>
       new Promise((resolve) => {
         setTimeout(() => window.__emit("code-python:download", { id: "python", received: 2_400_000, total: 6_487_361, done: false, error: null }), 50);
         setTimeout(() => {
-          localStorage.setItem("__shot-code-python", "1");
+          localStorage.setItem("__shot-code-python", ["1", ...codeReady(), ...packages].join(" "));
           resolve(null);
         }, 1500);
       }),
@@ -1900,12 +1961,15 @@ export function installMockIpc({ theme, safeArea }) {
         }, 1500);
       }),
     cmd_cancel_code_scan: () => null,
-    cmd_code_python_delete: () => {
-      localStorage.removeItem("__shot-code-python");
+    cmd_code_python_delete: ({ packagesOnly }) => {
+      if (packagesOnly) localStorage.setItem("__shot-code-python", "1");
+      else localStorage.removeItem("__shot-code-python");
       return null;
     },
     cmd_code_stop: () => null,
     cmd_code_run: ({ input }) => {
+      const missing = input.lang === "python" ? codeMissing(input.code) : null;
+      if (missing) return missing;
       const send = (event, at = 50) => setTimeout(() => window.__emit(`code-run:${input.runId}`, event), at);
       const done = (result, at) =>
         send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12, ...result } }, at);
@@ -1936,6 +2000,12 @@ export function installMockIpc({ theme, safeArea }) {
           table(["epoch", "loss"], [["7", "0.0931"], ["8", "0.0702"], ["9", "0.0588"], ["10", "0.0514"]]);
           done({ ms: 1, prepared: input.before.length > 0 ? ["training_log"] : [] }, 80);
         }
+      } else if (input.code.includes("plt")) {
+        print("[0.1  0.01]\n");
+        send({ kind: "image", image: plotImage() });
+        const rows = [["0", "0.1", "0.0514", "收敛"], ["1", "0.01", "0.4120", "太慢"], ["2", "1.5", "NaN", "发散"]];
+        send({ kind: "table", table: { columns: ["", "学习率", "损失", "结果"], rows, more: false } });
+        done({ ms: 640 }, 80);
       } else if (input.code.includes("while")) {
         print("n = 1\nn = 2\nn = 4\nn = 8\n");
         done({ status: "timeout", ms: 10_000 }, 1200);

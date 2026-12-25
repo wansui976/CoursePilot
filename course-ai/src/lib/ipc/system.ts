@@ -28,6 +28,7 @@ import type {
   ChatGptLogoutResult,
   ChatGptOverview,
   BrowserLoginStart,
+  CodeMissing,
   CodeRunEvent,
   CodeRunInput,
   CodeRuntimeStatus,
@@ -426,13 +427,17 @@ export const network = {
 /** 「跟着敲」：在本机跑代码块，和 Python 运行环境。下载进度见 `code-python:download` 事件。 */
 export const code = {
   status: (): Promise<CodeRuntimeStatus> => invoke("cmd_code_runtime_status"),
-  /** 马上返回；输出和结果经 `onRun` 送来，所以要先听再跑。 */
-  run: (input: CodeRunInput): Promise<void> => invoke("cmd_code_run", { input }),
+  /** 马上返回；输出和结果经 `onRun` 送来，所以要先听再跑。还差环境或者包没下就不跑，返回差什么。 */
+  run: (input: CodeRunInput): Promise<CodeMissing | null> => invoke("cmd_code_run", { input }),
+  /** 这几段 Python 跑起来还差什么没下；都有了是 null。 */
+  missing: (codes: string[]): Promise<CodeMissing | null> => invoke("cmd_code_missing", { codes }),
   stop: (runId: string): Promise<void> => invoke("cmd_code_stop", { runId }),
   onRun: (runId: string, onEvent: (event: CodeRunEvent) => void): Promise<() => void> =>
     listen<CodeRunEvent>(`code-run:${runId}`, (event) => onEvent(event.payload)),
-  downloadPython: (): Promise<void> => invoke("cmd_code_python_download"),
-  removePython: (): Promise<void> => invoke("cmd_code_python_delete"),
+  /** 下 Python 环境（装过就跳过）和点了名的几个包。 */
+  downloadPython: (packages: string[]): Promise<void> => invoke("cmd_code_python_download", { packages }),
+  /** `packagesOnly`：只删那几个包，Python 环境留着。 */
+  removePython: (packagesOnly: boolean): Promise<void> => invoke("cmd_code_python_delete", { packagesOnly }),
   /** 这一讲认出来的代码；`spots` 是课件里有几处像代码。 */
   lecture: (videoId: string): Promise<LectureCode> => invoke("cmd_lecture_code", { videoId }),
   /** 认一遍，写好才换掉旧的。离开页面也接着认，认完才 resolve。 */
