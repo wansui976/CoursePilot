@@ -97,6 +97,20 @@ select:focus-visible {
   }
 }
 
+/* 横着滑、放不下的一排（lib/edgeFade）：还有内容的那一边淡出去。 */
+[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
 /* 数字输入框去掉原生步进箭头：WebKit（macOS / iOS）里是一对系统旧式小箭头，与应用的输入框
    不搭。仍可直接输入，键盘上下键照常增减。放在 base 层，调用方的工具类可以覆盖。 */
 @layer base {

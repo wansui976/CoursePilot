@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  */
 
 const FIELD =
-  "w-full cursor-pointer appearance-none text-ellipsis rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-3 pr-9 text-sm text-[var(--text-strong)] outline-none transition focus-visible:border-[var(--accent-text)] disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full cursor-pointer appearance-none text-ellipsis rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-3 pr-9 text-sm text-[var(--text-strong)] outline-none transition focus-visible:border-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** 表单里的下拉框：与输入框同款外观，占满一行。 */
 export function Select({

@@ -3550,7 +3550,7 @@ button.ca-syllabus-row:hover {
   background: var(--surface-card-hover);
 }
 .ca-syllabus-preview li > input:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
   background: var(--surface-input);
 }
 .ca-syllabus-preview li > button {
@@ -5262,10 +5262,6 @@ button[data-tour="assistant"][data-tucked] {
   outline: none;
 }
 
-.ca-math-editor-source:focus-visible {
-  border-color: var(--accent-text);
-}
-
 .ca-math-editor-preview {
   min-height: 36px;
   max-height: 160px;
@@ -5348,10 +5344,6 @@ button[data-tour="assistant"][data-tucked] {
   color: var(--text-strong);
   font-size: var(--fs-sm);
   outline: none;
-}
-
-.ca-find-input:focus-visible {
-  border-color: var(--accent-text);
 }
 
 .ca-find-count {

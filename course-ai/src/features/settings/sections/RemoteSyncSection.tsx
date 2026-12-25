@@ -453,7 +453,7 @@ function DeviceRow({
   const Icon = mobile ? Smartphone : Laptop;
   return (
     <div className="flex min-h-[44px] items-center gap-3 px-4 py-3">
-      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-[var(--surface-input)] text-[var(--text-muted)]">
+      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-[var(--surface-card-hover)] text-[var(--text-muted)]">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">

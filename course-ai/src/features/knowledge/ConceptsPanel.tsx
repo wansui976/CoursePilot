@@ -1,4 +1,5 @@
 import { useFeynman } from "@/stores/feynman";
+import { edgeFade } from "@/lib/edgeFade";
 import { taskMeta } from "@/lib/backgroundTasks";
 import {
   useDeferredValue,
@@ -1346,6 +1347,7 @@ export function ConceptsPanel({
               {/* 主题锚点：主题多了一屏看不全时一键跳转；搜索时列表已按命中过滤，锚点隐藏。 */}
               {!query && !showRoute && groups.length > 1 && (
                 <nav
+                  ref={edgeFade}
                   aria-label={t("concepts.topicNav")}
                   className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >

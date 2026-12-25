@@ -12,6 +12,7 @@ import {
   type SyllabusView,
 } from "@/lib/ipc";
 import { useOptionalShell } from "@/app/shell";
+import { edgeFade } from "@/lib/edgeFade";
 import { isAppError } from "@/lib/ipc/error";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -143,7 +144,7 @@ export function SyllabusMap({
             </span>
           </header>
           {exams.length > 1 && (
-            <div className="flex-none overflow-x-auto px-4 pb-1 sm:px-7">
+            <div ref={edgeFade} className="flex-none overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto w-full max-w-[860px]">
                 <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
                   {exams.map((one) => (

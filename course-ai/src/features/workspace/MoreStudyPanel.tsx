@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
+import { edgeFade } from "@/lib/edgeFade";
 import { queries } from "@/lib/queries";
 import { TextSkeleton } from "@/ui/skeleton";
 
@@ -72,6 +73,7 @@ export function MoreStudyPanel({
         <div
           role="group"
           aria-label={t("morePanel.label")}
+          ref={edgeFade}
           className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {MORE_VIEW_KEYS.filter((key) => key !== "code" || hasCode).map((key) => {

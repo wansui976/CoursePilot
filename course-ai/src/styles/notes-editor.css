@@ -72,7 +72,7 @@
   margin-bottom: 0;
 }
 .tiptap-notes code {
-  background: var(--surface-input);
+  background: var(--surface-card-hover);
   border-radius: var(--r-xs);
   padding: 0.1em 0.35em;
   font-size: 0.85em;
@@ -135,15 +135,17 @@
   outline: none;
 }
 
-/* 代码块：等宽、不换行、横向滚动；与行内代码同一块底色。 */
+/* 代码块：等宽、不换行、横向滚动；和助手回答里的（ui/CodeBlock）同一块底、同一道边，与行内代码同色。 */
 .tiptap-notes pre {
   margin: 0.8em 0;
   padding: 0.75em 1em;
-  border-radius: var(--r-sm);
-  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-md);
+  background: var(--surface-card-hover);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.82em;
+  /* 面板里和下面跑出来的输出一样大；专注阅读时跟着正文放大。 */
+  font-size: max(0.82em, var(--fs-sm));
   line-height: 1.6;
   white-space: pre;
   /* 中文排版规则（悬挂标点、自动间距）只属于正文，代码里一律关掉。 */
@@ -250,7 +252,7 @@
   outline-offset: -1px;
 }
 .tiptap-notes .ca-note-image[data-state="loading"] img {
-  background: var(--surface-input);
+  background: var(--surface-card-hover);
 }
 .tiptap-notes .ca-note-image.ProseMirror-selectednode img {
   outline: 2px solid var(--text-muted);

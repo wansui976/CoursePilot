@@ -6,7 +6,8 @@
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-.ca-code[data-open] > pre {
+.ca-code[data-open] > pre,
+.tiptap-notes .ca-note-code[data-open] > pre {
   border-bottom: 0;
 }
 .ca-code-run {
@@ -142,6 +143,11 @@
   + :is(.ca-code-run-output, .ca-code-run-tables, .ca-code-run-figures, .ca-code-run-foot) {
   border-top: 1px solid var(--border-subtle);
 }
+/* 问要不要下运行环境：两三行字，上下多留一点。 */
+.ca-code-run-foot[data-ask] {
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  row-gap: 0.5rem;
+}
 .ca-code-run-foot p {
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -199,12 +205,6 @@
 }
 .tiptap-notes .ca-note-code-run :is(.ca-code-run-output, .ca-code-run-tables) {
   user-select: text;
-}
-.tiptap-notes .ca-note-code .ca-code-run {
-  border-width: 1px 0 0;
-  border-bottom-left-radius: var(--r-sm);
-  border-bottom-right-radius: var(--r-sm);
-  background: var(--surface-input);
 }
 .tiptap-notes .ca-note-code-button {
   position: absolute;

@@ -4631,7 +4631,7 @@
     "pickExam": "Which exam's syllabus",
     "importTitle": "Import syllabus",
     "reimportTitle": "Edit syllabus",
-    "importHint": "Paste the exam syllabus as text or a screenshot, or read it from a PDF, Word file or photo. It's split into items on this device.",
+    "importHint": "Paste text or a screenshot, or read a PDF, Word file or photo. Split into items on this device.",
     "sourceLabel": "Syllabus text",
     "placeholder": "1. Limits and continuity\n1.1 Understand the definition of a limit\n1.2 Master the squeeze theorem",
     "fromFile": "Read from file or photo…",

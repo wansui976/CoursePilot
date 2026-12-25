@@ -4491,7 +4491,7 @@
     "pickExam": "看哪场考试的考纲",
     "importTitle": "导入考纲",
     "reimportTitle": "改考纲",
-    "importHint": "粘贴考试大纲的文字或截图，或从 PDF、Word、照片读。拆条在本机做，不请模型。",
+    "importHint": "粘贴文字或截图，也可从 PDF、Word、照片读。只在本机拆条。",
     "sourceLabel": "考纲原文",
     "placeholder": "一、函数、极限、连续\n考试要求\n1. 理解函数的概念，掌握函数的表示法。\n2. 了解函数的有界性、单调性、周期性和奇偶性。",
     "fromFile": "从文件或照片读…",

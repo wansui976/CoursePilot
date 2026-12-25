@@ -326,7 +326,7 @@ function DownloadPrompt({ run, missing }: { run: CodeRun; missing: CodeMissing }
   const size = formatFileSize(missing.size);
   const ask = !missing.python ? "codeRun.askPackages" : names ? "codeRun.askDownloadWith" : "codeRun.askDownload";
   return (
-    <div className="ca-code-run-foot">
+    <div className="ca-code-run-foot" data-ask>
       <div className="min-w-0">
         <p role="status">
           {downloading
