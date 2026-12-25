@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Brain, Check, Code, Lightbulb, ListPlus, Microscope, PenLine, Scale, type LucideIcon } from "lucide-react";
@@ -32,18 +32,29 @@ const STYLE_ICONS: Record<QuizStyle, LucideIcon> = {
 function useCodeStyle(videoId: string, open: boolean) {
   const canRun = useCanRunCode(open);
   const lecture = useQuery({ ...queries.lectureCode(videoId), enabled: open && canRun }).data;
-  const { status, progress, error, download } = useCodeRuntime();
+  const { progress, error, download } = useCodeRuntime();
+  const python = useMemo(
+    () => (lecture?.snippets ?? []).flatMap((one) => (runnableLang(one.lang) === "python" ? [one.code] : [])),
+    [lecture],
+  );
+  // 每道题都要先在本机跑一遍：有 Python 代码就得先有 Python 和这几段用到的包。
+  const missing = useQuery({
+    queryKey: qk.codeMissing(python),
+    queryFn: () => ipc.code.missing(python),
+    enabled: open && canRun && python.length > 0,
+  });
   if (!canRun || !lecture) return null;
   const langs = lecture.snippets.map((snippet) => runnableLang(snippet.lang)).filter((lang) => lang != null);
   if (langs.length === 0 && (lecture.scanned || lecture.spots === 0)) return null;
   return {
     ready: langs.length > 0,
-    /** 每道题都要先在本机跑一遍，有 Python 代码就得先有 Python。 */
-    needsPython: langs.includes("python") && !status?.pythonInstalled,
-    size: formatFileSize(status?.pythonDownloadSize ?? 0),
+    missing: python.length > 0 ? (missing.data ?? null) : null,
     progress,
     error,
-    download,
+    download: async (packages: string[]) => {
+      await download(packages);
+      await missing.refetch();
+    },
   };
 }
 
@@ -66,7 +77,10 @@ export function QuizSetDialog({
   const code = useCodeStyle(videoId, open);
   // 换到没有代码的讲：上次选的「写代码」不作数。
   const style = picked === "code" && !code?.ready ? "apply" : picked;
-  const missingPython = style === "code" && code?.needsPython;
+  const missing = style === "code" ? code?.missing : null;
+  const size = formatFileSize(missing?.size ?? 0);
+  const names = missing?.packages.join(t("common.listSep"));
+  const needs = !missing?.python ? "quiz.code.needsPackages" : names ? "quiz.code.needsPythonWith" : "quiz.code.needsPython";
   const [replace, setReplace] = useState(false);
   const [rules, setRules] = useState("");
   const [saving, setSaving] = useState(false);
@@ -148,16 +162,16 @@ export function QuizSetDialog({
           })}
         </div>
       </fieldset>
-      {missingPython && (
+      {code && missing && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
           <p role="status" className="min-w-0">
             {code.progress != null
               ? t("codeRun.downloading", { percent: Math.floor(code.progress * 100) })
-              : t("quiz.code.needsPython", { size: code.size })}
+              : t(needs, { size, names })}
           </p>
           {code.progress == null && (
-            <Button type="button" size="sm" variant="outline" onClick={() => void code.download()}>
-              {t("settings.codeRun.download", { size: code.size })}
+            <Button type="button" size="sm" variant="outline" onClick={() => void code.download(missing.packages)}>
+              {t("settings.codeRun.download", { size })}
             </Button>
           )}
           {code.error && code.progress == null && (
@@ -190,7 +204,7 @@ export function QuizSetDialog({
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("quiz.dialog.cancel")}
         </Button>
-        <Button type="button" variant="primary" size="sm" onClick={() => void start()} disabled={saving || missingPython}>
+        <Button type="button" variant="primary" size="sm" onClick={() => void start()} disabled={saving || missing != null}>
           {t("quiz.dialog.start")}
         </Button>
       </div>

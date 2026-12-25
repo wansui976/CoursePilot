@@ -1774,7 +1774,7 @@ export const scenes = [
         await code(n).getByRole("button", { name: "运行", exact: true }).first().click();
       };
       await run(0);
-      await code(0).getByText("要先下载运行环境").waitFor();
+      await code(0).getByText(/要先下载运行环境/).waitFor();
       await shot("download");
       await code(0).getByRole("button", { name: "下载并运行" }).click();
       await code(0).getByText(/正在下载/).waitFor();
@@ -1834,6 +1834,55 @@ export const scenes = [
       await row.waitFor();
       await row.scrollIntoViewIfNeeded();
       await shot("settings");
+      await page.evaluate(() => localStorage.removeItem("__shot-code-python"));
+    },
+  },
+  {
+    // 用 numpy、pandas、matplotlib 的一块：一次问清要下什么，图和表按先后排，插进笔记，看大图，设置里的两行。
+    name: "code-plot",
+    devices: ALL,
+    run: async ({ page, shot, device }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-note-code", "plot"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await openNotes(page);
+      await page.locator(".tiptap-notes pre").first().waitFor();
+      await page.waitForTimeout(400);
+      const code = page.locator(".ca-note-code");
+      if ((await code.count()) === 0) return;
+      await code.hover();
+      await code.getByRole("button", { name: "运行", exact: true }).click();
+      await code.getByText(/numpy、pandas、matplotlib/).waitFor();
+      await code.locator(".ca-code-run").scrollIntoViewIfNeeded();
+      await shot("download");
+      await code.getByRole("button", { name: "下载并运行" }).click();
+      const figure = code.getByRole("button", { name: "画出来的图 1" });
+      await figure.waitFor();
+      await figure.scrollIntoViewIfNeeded();
+      await shot("figure");
+      await figure.click();
+      await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(300);
+      await shot("large");
+      await page.keyboard.press("Escape");
+      await code.getByRole("table").scrollIntoViewIfNeeded();
+      await shot("table");
+      await code.getByRole("button", { name: "插进笔记" }).click();
+      const inserted = page.locator(".tiptap-notes .ca-note-image[data-state=ready]");
+      await inserted.waitFor();
+      await code.getByRole("button", { name: "收起" }).click();
+      await inserted.scrollIntoViewIfNeeded();
+      await shot("inserted");
+      await page.evaluate(() => localStorage.removeItem("__shot-note-code"));
+      if (device === "desktop") {
+        await page.reload({ waitUntil: "networkidle" });
+        await nav(page, "设置", "设置");
+        await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "学习", exact: true }).click();
+        const row = page.getByText("numpy、pandas、matplotlib", { exact: true });
+        await row.waitFor();
+        await row.scrollIntoViewIfNeeded();
+        await shot("settings");
+      }
       await page.evaluate(() => localStorage.removeItem("__shot-code-python"));
     },
   },

@@ -74,6 +74,8 @@ export const qk = {
   slideDeck: (videoId: string) => ["slides", videoId, "deck"] as const,
   /** 这一讲的代码：从课件里认的，课件页一变就重看有几处。 */
   lectureCode: (videoId: string) => ["slides", videoId, "code"] as const,
+  /** 几段 Python 跑起来还差什么没下。 */
+  codeMissing: (codes: string[]) => ["code-missing", codes] as const,
   /** 课件手写批注的全部笔画。不挂在 slides 下面：课件重截不改笔迹。 */
   slideInk: (videoId: string) => ["slide-ink", videoId] as const,
   /** 写过字的时刻（进度条记号）。 */
