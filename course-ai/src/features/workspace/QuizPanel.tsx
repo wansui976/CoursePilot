@@ -13,6 +13,7 @@ import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Skeleton } from "@/ui/skeleton";
 import { Button } from "@/ui/button";
+import { questionDraftId, writeCodeDraft } from "@/lib/codeDrafts";
 import { givenAnswer, sanitizeQuestion } from "@/lib/quizGrade";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { ProgressRing } from "@/ui/ProgressRing";
@@ -54,6 +55,8 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     raw: string | null | undefined;
     values: Record<string, AnswerState>;
   }>({ videoId, raw, values: {} });
+  /** 「重做这套」一次加一：题卡重新挂，选到一半的、写着的代码都从头来。 */
+  const [round, setRound] = useState(0);
   const answers =
     answersState.videoId === videoId && answersState.raw === raw ? answersState.values : {};
   const [pickedSet, setPickedSet] = useState<{ raw: string | null | undefined; id: string } | null>(null);
@@ -90,7 +93,14 @@ export function QuizPanel({ videoId }: { videoId: string }) {
       return { videoId, raw, values: { ...values, [key]: { ...values[key], ...patch } } };
     });
   }
+  function forgetCode(set: QuizSet) {
+    for (const question of set.questions) {
+      if (question.type === "code") writeCodeDraft(videoId, questionDraftId(question.stem), "");
+    }
+  }
   function resetSet(set: QuizSet) {
+    forgetCode(set);
+    setRound((n) => n + 1);
     setAnswersState((state) => {
       const values = { ...(state.videoId === videoId && state.raw === raw ? state.values : {}) };
       set.questions.forEach((_q, i) => delete values[keyOf(set.id, i)]);
@@ -200,7 +210,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
     const ok = await confirmDialog(t("quiz.deleteSetConfirm", { count: set.questions.length }), {
       kind: "warning",
     });
-    if (ok) removeSet.mutate(set.id);
+    if (ok) removeSet.mutate(set.id, { onSuccess: () => forgetCode(set) });
   }
 
   // 套名：风格（旧题库那批叫「最初的一套」）；副标题：题数 · 生成时间。
@@ -426,8 +436,9 @@ export function QuizPanel({ videoId }: { videoId: string }) {
               const key = keyOf(current.id, i);
               return (
                 <QuestionCard
-                  key={key}
+                  key={`${key}:${round}`}
                   index={i}
+                  videoId={videoId}
                   question={q}
                   state={answers[key] ?? {}}
                   grading={grade.isPending && grade.variables?.key === key}

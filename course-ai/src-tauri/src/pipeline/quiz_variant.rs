@@ -52,6 +52,11 @@ fn is_written(kind: QuizKind) -> bool {
     matches!(kind, QuizKind::Correct | QuizKind::Short)
 }
 
+/// 写代码的题不出变式：换出来的题要重新在本机验，也没有「换数字」这种小改。
+pub(crate) fn has_variants(kind: QuizKind) -> bool {
+    kind != QuizKind::Code
+}
+
 /// 出一道变式。两次都没过校验返回 None。
 pub async fn generate(
     provider: &Provider,
@@ -191,6 +196,7 @@ fn kind_name(kind: QuizKind) -> &'static str {
         QuizKind::Fill => "填空",
         QuizKind::Correct => "改错",
         QuizKind::Short => "简答",
+        QuizKind::Code => "写代码",
     }
 }
 

@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
 
 use crate::code_runner::{
-    self, python, CodeChunk, CodeLang, CodeOutput, CodeRequest, CodeResult, CodeTable,
-    DEFAULT_LIMIT_MS,
+    self, python, CodeCheck, CodeCheckResult, CodeChunk, CodeLang, CodeOutput, CodeRequest,
+    CodeResult, CodeTable, DEFAULT_LIMIT_MS,
 };
 use crate::commands::courses::AppState;
 use crate::commands::whisper::{app_data, DownloadEvent};
@@ -47,6 +47,10 @@ pub struct CodeRunInput {
     pub stdin: String,
     /// SQL：同一篇笔记、同一段对话、同一讲里前面的几段，按先后排。别的语言是空的。
     pub before: Vec<String>,
+    /// 编程题交卷：跑完再对一遍测试。
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub check: Option<CodeCheck>,
     /// 最多跑多久；不给就是 10 秒。
     pub limit_ms: Option<u32>,
 }
@@ -62,6 +66,10 @@ pub enum CodeRunEvent {
     /// SQL 一句查询的结果。
     Table {
         table: CodeTable,
+    },
+    /// 一条测试的结果，按先后来。
+    Check {
+        check: CodeCheckResult,
     },
     Done {
         result: CodeResult,
@@ -91,6 +99,25 @@ pub async fn cmd_code_runtime_status(
     })
 }
 
+/// 要跑 Python 时它装在哪；别的语言不用。没装就报错。
+pub(crate) async fn python_dir(
+    app: &tauri::AppHandle,
+    db: &crate::db::Db,
+    lang: CodeLang,
+) -> AppResult<Option<std::path::PathBuf>> {
+    if lang != CodeLang::Python {
+        return Ok(None);
+    }
+    let root = model_store::models_root(db, &app_data(app)?).await?;
+    if !python::is_installed(&root) {
+        return Err(AppError::Config(format!(
+            "还没下载{}",
+            python::DISPLAY_NAME
+        )));
+    }
+    Ok(Some(python::dir(&root)))
+}
+
 /// 跑一段。马上返回，输出和结果经事件送（命令没返回之前发的事件会被攒到最后一起到）。
 #[tauri::command]
 pub async fn cmd_code_run(
@@ -110,24 +137,14 @@ pub async fn cmd_code_run(
     {
         return Err(AppError::Config("运行的编号不对".into()));
     }
-    let python_dir = if input.lang == CodeLang::Python {
-        let root = model_store::models_root(&state.db, &app_data(&app)?).await?;
-        if !python::is_installed(&root) {
-            return Err(AppError::Config(format!(
-                "还没下载{}",
-                python::DISPLAY_NAME
-            )));
-        }
-        Some(python::dir(&root))
-    } else {
-        None
-    };
+    let python_dir = python_dir(&app, &state.db, input.lang).await?;
     let event_name = format!("code-run:{}", input.run_id);
     let request = CodeRequest {
         lang: input.lang,
         code: input.code,
         stdin: input.stdin,
         before: input.before,
+        check: input.check,
         limit_ms: input.limit_ms.map_or(DEFAULT_LIMIT_MS, u64::from),
     };
     let ticket = code_runner::begin(&app, &input.run_id);
@@ -136,6 +153,7 @@ pub async fn cmd_code_run(
             let event = match output {
                 CodeOutput::Chunks(chunks) => CodeRunEvent::Output { chunks },
                 CodeOutput::Table(table) => CodeRunEvent::Table { table },
+                CodeOutput::Check(check) => CodeRunEvent::Check { check },
             };
             let _ = app.emit(&event_name, event);
         })

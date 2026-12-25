@@ -562,7 +562,12 @@ pub async fn cmd_read_handwriting(
 }
 
 /// 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图，说清楚去哪换。
-pub(crate) fn refuse_images<T>(result: AppResult<T>, model: &str, tested: bool, fix: &str) -> AppResult<T> {
+pub(crate) fn refuse_images<T>(
+    result: AppResult<T>,
+    model: &str,
+    tested: bool,
+    fix: &str,
+) -> AppResult<T> {
     match result {
         Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
             "{model} 可能看不了图（{error}）。到设置 → 大模型给「{fix}」换一个能看图的模型。"
@@ -865,6 +870,7 @@ pub struct GenerateOptions {
 
 #[tauri::command]
 pub async fn cmd_generate_ai(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     task: String, // "chapters" | "notes" | "summary" | "quiz" | "mindmap" | "highlights"
@@ -872,10 +878,11 @@ pub async fn cmd_generate_ai(
 ) -> AppResult<()> {
     // 手动生成的用量也记到这个视频上。
     let scope = crate::usage_log::UsageScope::video(&video_id);
-    crate::usage_log::scoped(scope, generate_ai(state, video_id, task, options)).await
+    crate::usage_log::scoped(scope, generate_ai(app, state, video_id, task, options)).await
 }
 
 async fn generate_ai(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     task: String,
@@ -919,6 +926,19 @@ async fn generate_ai(
             .await?
         }
         AiTask::Summary => ai::generate_summary(&db, &provider, &model, &video_id, None).await?,
+        AiTask::Quiz
+            if options.style.as_deref() == Some(crate::pipeline::quiz::QuizStyle::Code.id()) =>
+        {
+            crate::commands::code_quiz::generate(
+                &app,
+                &db,
+                &provider,
+                &model,
+                &video_id,
+                options.append,
+            )
+            .await?
+        }
         AiTask::Quiz => {
             ai::generate_quiz_with(
                 &db,

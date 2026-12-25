@@ -6,11 +6,15 @@ import type { QuizGrade, QuizQuestion } from "@/lib/types";
 import type { QuizConfidence } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Button } from "@/ui/button";
+import { CodeEditor } from "@/ui/CodeEditor";
 import { MathText } from "@/ui/MathText";
 import { MathField } from "@/ui/MathField";
 import { looksMathematical } from "@/lib/mathAnswer";
 import { answerText, fillGroups, gradeChoice, gradeFillBlanks, gradeJudge } from "@/lib/quizGrade";
+import { questionDraftId, readCodeDraft, writeCodeDraft } from "@/lib/codeDrafts";
+import { renderInlineMarkdown } from "@/lib/renderMarkdown";
 import { useFillFormula } from "@/stores/fillFormula";
+import { CodeAnswer } from "./CodeAnswer";
 import { PhotoAnswerButton, PhotoAnswerPreview } from "./PhotoAnswer";
 import { imageFilesFromClipboard, prepareAssistantImage } from "@/lib/assistantImages";
 import { isImeComposing } from "@/lib/ime";
@@ -23,6 +27,7 @@ export type AnswerState = {
   picked?: number[];
   /** 判断题选的是「正确」还是「错误」。 */
   judged?: boolean;
+  /** 改错、简答写的字；编程题写的代码。 */
   text?: string;
   /** 改错 / 简答题拍的手写解答（data URL，只在这次打开时留着）。 */
   photo?: string;
@@ -115,6 +120,7 @@ const ROW = "ca-quiz-option ca-touch-44";
  */
 export function QuestionCard({
   index,
+  videoId,
   question: q,
   state,
   grading = false,
@@ -127,6 +133,8 @@ export function QuestionCard({
 }: {
   /** 第几题；不给就不写题号。 */
   index?: number;
+  /** 哪一讲的题：编程题写到一半的代码按它存在本机。 */
+  videoId?: string;
   question: QuizQuestion;
   state: AnswerState;
   grading?: boolean;
@@ -159,6 +167,13 @@ export function QuestionCard({
   // 作答过或者看过答案都算这道题结束了：先看答案再点选项不能算答对。
   const answered = Boolean(state.outcome);
   const written = q.type === "correct" || q.type === "short";
+  const task = q.type === "code" ? q.code : null;
+  /** 上次写到一半的代码；这次一动就跟着 `state.text` 走。 */
+  const [savedCode] = useState(() => (task && videoId ? readCodeDraft(videoId, questionDraftId(q.stem)) : ""));
+  const code = state.text ?? (savedCode || task?.starter || "");
+  /** 编程题没做对时先不亮参考写法，要看自己点。 */
+  const [showSolution, setShowSolution] = useState(false);
+  const solutionShown = showSolution || state.outcome === "skip";
   const groups = q.type === "fill" ? fillGroups(q.answer) : [];
   const blanks = state.blanks ?? [];
   const formulaOn = useFillFormula((store) => store.on);
@@ -224,6 +239,12 @@ export function QuestionCard({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  function writeCode(next: string) {
+    onChange({ text: next });
+    // 和起点一样就不用存。
+    if (videoId) writeCodeDraft(videoId, questionDraftId(q.stem), next === task?.starter ? "" : next);
+  }
+
   const isAnswer = (opt: string) => (Array.isArray(q.answer) ? q.answer.includes(opt) : q.answer === opt);
   const rowLook = (picked: boolean, right: boolean) =>
     answered
@@ -270,8 +291,20 @@ export function QuestionCard({
         )}
       </div>
       <div className="ca-quiz-stem ca-prose">
-        <MathText text={q.stem} />
+        {task ? renderInlineMarkdown(q.stem) : <MathText text={q.stem} />}
       </div>
+
+      {task && (
+        <CodeAnswer
+          task={task}
+          solution={String(q.answer)}
+          code={code}
+          onCode={writeCode}
+          outcome={state.outcome}
+          // 第一次交的算数：判过以后再交，只看这次过了几条。
+          onJudged={(outcome) => !answered && onChange({ text: code, outcome })}
+        />
+      )}
 
       {q.options && (
         <ul className="mt-3 space-y-1.5" aria-label={t("quiz.optionsLabel")}>
@@ -516,7 +549,24 @@ export function QuestionCard({
               {t("quiz.fillResult", { correct: state.fillResults.filter(Boolean).length, total: state.fillResults.length })}
             </p>
           )}
-          {!q.options && (
+          {task && !solutionShown && (
+            <div className="flex items-center justify-between gap-2">
+              <Button type="button" size="sm" variant="ghost" className="-ml-2.5" onClick={() => setShowSolution(true)}>
+                {t("quiz.code.showSolution")}
+              </Button>
+              {state.outcome !== "correct" && seekLink}
+            </div>
+          )}
+          {task && solutionShown && (
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="ca-t-2xs font-medium text-[var(--text-faint)]">{t("quiz.code.solution")}</span>
+                {!q.explanation && seekLink}
+              </div>
+              <CodeEditor readOnly value={String(q.answer)} lang={task.lang} label={t("quiz.code.solution")} />
+            </div>
+          )}
+          {!q.options && !task && (
             <Labeled label={written ? t("quiz.referenceLabel") : t("quiz.answerLabel")} action={q.explanation ? null : seekLink}>
               {q.type === "fill" && groups.length > 1 ? (
                 <ol className="space-y-0.5">
@@ -532,9 +582,9 @@ export function QuestionCard({
               )}
             </Labeled>
           )}
-          {q.explanation && (
+          {q.explanation && (!task || solutionShown || state.outcome === "correct") && (
             <Labeled label={t("quiz.explanationLabel")} action={seekLink}>
-              <MathText text={q.explanation} />
+              {task ? renderInlineMarkdown(q.explanation) : <MathText text={q.explanation} />}
             </Labeled>
           )}
           {!q.explanation && q.options && seekLink && <div className="flex justify-end">{seekLink}</div>}

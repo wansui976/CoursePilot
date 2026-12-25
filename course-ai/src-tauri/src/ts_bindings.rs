@@ -38,7 +38,7 @@ fn quiz_skill_matches_quiz_skills() {
 #[test]
 fn quiz_style_names_are_what_the_backend_parses() {
     use crate::pipeline::quiz::QuizStyle;
-    let names = ["recall", "apply", "correct", "contrast", "reason"];
+    let names = ["recall", "apply", "correct", "contrast", "reason", "code"];
     assert_eq!(inline::<QuizStyle>(), union_of(&names));
     for name in names {
         let style = QuizStyle::parse(name).expect(name);
@@ -50,6 +50,6 @@ fn quiz_style_names_are_what_the_backend_parses() {
 fn quiz_set_style_is_quiz_style_plus_imported() {
     assert_eq!(
         inline::<crate::pipeline::ai::QuizSetStyle>(),
-        union_of(&["recall", "apply", "correct", "contrast", "reason", "imported"])
+        union_of(&["recall", "apply", "correct", "contrast", "reason", "code", "imported"])
     );
 }

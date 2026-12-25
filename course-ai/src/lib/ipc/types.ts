@@ -105,10 +105,15 @@ import type { VideoProgress } from "./bindings/VideoProgress";
 import type { WeakConcept } from "./bindings/WeakConcept";
 
 import type { IndexProgress } from "./bindings/IndexProgress";
+import type { CodeCheck } from "./bindings/CodeCheck";
+import type { CodeCheckResult } from "./bindings/CodeCheckResult";
 import type { CodeChunk } from "./bindings/CodeChunk";
 import type { CodeLang } from "./bindings/CodeLang";
 import type { CodeResult } from "./bindings/CodeResult";
+import type { CodeStatus } from "./bindings/CodeStatus";
 import type { CodeTable } from "./bindings/CodeTable";
+import type { CodeTask } from "./bindings/CodeTask";
+import type { CodeTest } from "./bindings/CodeTest";
 import type { CodeRunEvent } from "./bindings/CodeRunEvent";
 import type { CodeRunInput } from "./bindings/CodeRunInput";
 import type { CodeRuntimeStatus } from "./bindings/CodeRuntimeStatus";
@@ -144,10 +149,15 @@ export type {
   CardMark,
   ChaoxingCourse,
   ChaoxingVideo,
+  CodeCheck,
+  CodeCheckResult,
   CodeChunk,
   CodeLang,
   CodeResult,
+  CodeStatus,
   CodeTable,
+  CodeTask,
+  CodeTest,
   CodeRunEvent,
   CodeRunInput,
   CodeRuntimeStatus,

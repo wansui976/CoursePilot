@@ -13,7 +13,7 @@ import { prefersReducedMotion } from "@/lib/viewTransition";
 import { haptic, playSound } from "@/lib/feedback";
 import { sanitizeQuestion } from "@/lib/quizGrade";
 import { MathText } from "@/ui/MathText";
-import { renderInlineMarkdown } from "@/lib/renderMarkdown";
+import { CardText } from "./CardText";
 import { MemoryCurve } from "./MemoryCurve";
 import { MistakeVariantBlock, type ReadyVariant } from "./MistakeVariantBlock";
 import { SourceClip } from "./SourceClip";
@@ -512,7 +512,7 @@ export function ReviewSession({
               )}
               <ReviewOrigin card={card} />
               <div className="ca-reading ca-review-question">
-                {renderInlineMarkdown(card.front)}
+                <CardText text={card.front} />
               </div>
 
               {variantRating != null && (
@@ -633,7 +633,7 @@ export function ReviewSession({
                     )}
                     <div className="ca-reading whitespace-pre-wrap text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]">
                       <span className="relative inline-block max-w-full">
-                      {renderInlineMarkdown(card.back)}
+                      <CardText text={card.back} />
                       {/* 评了「重来」：红笔把答案圈起来，像老师批改时圈出要记的地方。 */}
                       {verdict === 1 && (
                         <svg className="ca-red-circle" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
