@@ -78,6 +78,7 @@ import type { ProcessingQueue } from "./useProcessingQueue";
 import type { Recorrection } from "./useRecorrection";
 import { LibraryOverview } from "./LibraryOverview";
 import { FolderItem, SelectMark } from "./FolderItem";
+import { RenameField } from "./RenameField";
 import { MoveDialog, type MoveTarget } from "./MoveDialog";
 import { DroppableCrumb, LibraryDnd } from "./LibraryDnd";
 import { SearchResults } from "./SearchResults";
@@ -93,7 +94,6 @@ import {
   videoCountIn,
   videoKey,
 } from "./folderTree";
-import { isImeComposing } from "@/lib/ime";
 
 const statusLabelKey = {
   pending: "home.statusPending",
@@ -317,13 +317,10 @@ export function CourseLibraryView({
   // 网格卡片密度（舒适/紧凑）：只影响网格列宽，切到列表视图无意义但保留记忆。
   const [gridDensity, setGridDensity] = useState<GridDensity>(readGridDensity);
   const [openMenuVideoId, setOpenMenuVideoId] = useState<string | null>(null);
-  const [renamingVideo, setRenamingVideo] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
+  const [renamingVideoId, setRenamingVideoId] = useState<string | null>(null);
   const videoMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const renameOriginTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const renameDialogRef = useRef<HTMLDivElement | null>(null);
+  const renameBoxRef = useRef<HTMLDivElement | null>(null);
   const { createCourse, creatingCourse, createError } = useCreateCourse();
 
   // 顶栏副标「已看完 N 个」：本地按播放进度聚合，零后端改动。
@@ -543,6 +540,10 @@ export function CourseLibraryView({
       await refreshCourse([selectedCourseId]);
       setRenamingFolderId(folder.id);
     },
+  });
+  // 没存成：原因写在页头下面，改名框还开着、字也还在。
+  const renameVideo = useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => ipc.videos.updateTitle(id, title),
   });
   const folderEdit = useMutation({
     mutationFn: async (
@@ -764,28 +765,19 @@ export function CourseLibraryView({
 
   const cancelVideoRename = useCallback(() => {
     const trigger = renameOriginTriggerRef.current;
-    setRenamingVideo(null);
+    setRenamingVideoId(null);
     restoreFocus(trigger);
   }, [restoreFocus]);
 
-  async function saveRenamedVideo() {
-    if (!renamingVideo) return;
-    const videoId = renamingVideo.id;
+  async function saveRenamedVideo(video: Video, title: string) {
     const originTrigger = renameOriginTriggerRef.current;
-    const title = renamingVideo.title.trim();
-    if (!title) return;
-    const current = videos.find((video) => video.id === videoId);
-    if (current && current.title === title) {
-      const shouldRestoreFocus = renameDialogRef.current?.contains(document.activeElement) ?? false;
-      setRenamingVideo(null);
-      if (shouldRestoreFocus) restoreFocus(originTrigger);
-      return;
-    }
-    await ipc.videos.updateTitle(videoId, title);
-    const shouldRestoreFocus = renameDialogRef.current?.contains(document.activeElement) ?? false;
-    setRenamingVideo(null);
+    if (title !== displayTitle(video.title)) await renameVideo.mutateAsync({ id: video.id, title });
+    // 存的时候人已经去做别的了（焦点不在框里），不把焦点抢回来。
+    const shouldRestoreFocus = renameBoxRef.current?.contains(document.activeElement) ?? false;
+    setRenamingVideoId(null);
     if (shouldRestoreFocus) restoreFocus(originTrigger);
-    await queryClient.invalidateQueries({ queryKey: qk.videos.list(selectedCourseId) });
+    if (title !== displayTitle(video.title))
+      await queryClient.invalidateQueries({ queryKey: qk.videos.list(selectedCourseId) });
   }
 
   async function deleteVideo(videoId: string) {
@@ -851,7 +843,7 @@ export function CourseLibraryView({
           onClick={() => {
             renameOriginTriggerRef.current = videoMenuTriggerRef.current;
             setOpenMenuVideoId(null);
-            setRenamingVideo({ id: video.id, title: displayTitle(video.title) });
+            setRenamingVideoId(video.id);
           }}
         >
           <Pencil aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
@@ -923,56 +915,15 @@ export function CourseLibraryView({
   }
 
   function videoRenameBox(video: Video) {
-    if (renamingVideo?.id !== video.id) return null;
+    if (renamingVideoId !== video.id) return null;
     return (
-      <div
-        ref={renameDialogRef}
-        role="dialog"
-        aria-label={t("home.editTitle")}
-        className="absolute inset-x-3 top-12 z-20 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-pop)]"
-      >
-        <label className="sr-only" htmlFor={`rename-${video.id}`}>
-          {t("home.videoTitle")}
-        </label>
-        <input
-          id={`rename-${video.id}`}
-          aria-label={t("home.videoTitle")}
-          autoFocus
-          onFocus={(event) => event.currentTarget.select()}
-          className="min-h-11 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1.5 text-xs text-[var(--text-strong)] outline-none"
-          value={renamingVideo.title}
-          onChange={(event) =>
-            setRenamingVideo({ id: video.id, title: event.target.value })
-          }
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !isImeComposing(event)) void saveRenamedVideo();
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              cancelVideoRename();
-            }
-          }}
-        />
-        <div className="mt-2 flex justify-end gap-1">
-          <button
-            type="button"
-            aria-label={t("home.cancelEdit")}
-            className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
-            onClick={cancelVideoRename}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label={t("home.saveTitle")}
-            className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
-            disabled={!renamingVideo.title.trim()}
-            onClick={() => void saveRenamedVideo()}
-          >
-            <Check className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <RenameField
+        ref={renameBoxRef}
+        title={t("home.editTitle")}
+        label={t("home.videoTitle")}
+        initial={displayTitle(video.title)}
+        onDone={(title) => (title ? saveRenamedVideo(video, title) : cancelVideoRename())}
+      />
     );
   }
 
@@ -1097,6 +1048,7 @@ export function CourseLibraryView({
         key={video.id}
         className="ca-card group relative"
         data-selected={selectedKeys.has(videoKey(video.id)) || undefined}
+        data-renaming={renamingVideoId === video.id || undefined}
       >
         <button
           className="w-full text-left"
@@ -1233,6 +1185,7 @@ export function CourseLibraryView({
         key={video.id}
         className="ca-row group relative"
         data-selected={selectedKeys.has(videoKey(video.id)) || undefined}
+        data-renaming={renamingVideoId === video.id || undefined}
       >
         <button
           className="row-button"
@@ -1427,7 +1380,7 @@ export function CourseLibraryView({
       courseDownloads.length === 0;
     const canSelect = !normalizedQuery && (visibleFolders.length > 0 || visibleVideos.length > 0);
     const dragDisabled =
-      selecting || renamingVideo !== null || renamingFolderId !== null || normalizedQuery !== "";
+      selecting || renamingVideoId !== null || renamingFolderId !== null || normalizedQuery !== "";
 
     // 文件夹卡的封面：它里面（含子文件夹）按教材顺序的前 4 个视频。
     function folderCovers(folderId: string) {
@@ -1879,11 +1832,21 @@ export function CourseLibraryView({
               />
             </div>
           )}
-          {(moveItems.isError || reorderLevel.isError || folderEdit.isError || createFolder.isError) &&
+          {(moveItems.isError ||
+            reorderLevel.isError ||
+            folderEdit.isError ||
+            createFolder.isError ||
+            renameVideo.isError) &&
             !moveRequest && (
               <ErrorNote
                 className="mx-4 my-3"
-                error={moveItems.error ?? reorderLevel.error ?? folderEdit.error ?? createFolder.error}
+                error={
+                  moveItems.error ??
+                  reorderLevel.error ??
+                  folderEdit.error ??
+                  createFolder.error ??
+                  renameVideo.error
+                }
               />
             )}
         </div>
@@ -1975,7 +1938,7 @@ export function CourseLibraryView({
     );
   }
 
-  const renaming = renamingVideo !== null;
+  const renaming = renamingVideoId !== null;
   useEffect(() => {
     if (!onTransientCloseChange) return;
     onTransientCloseChange(
@@ -1987,7 +1950,7 @@ export function CourseLibraryView({
           }
         : renaming
           ? () => {
-              const box = renameDialogRef.current;
+              const box = renameBoxRef.current;
               cancelVideoRename();
               return box;
             }

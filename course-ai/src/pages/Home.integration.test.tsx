@@ -829,7 +829,7 @@ describe("Home selected-video integration", () => {
 
     expect(preventDefault).toHaveBeenCalledOnce();
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "修改标题" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveFocus();
     expect(screen.getByRole("heading", { name: "Downloads" })).toBeInTheDocument();

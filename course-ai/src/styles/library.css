@@ -181,8 +181,8 @@
    打开课程那一帧光这两条就要 2ms 上下（styles/listSelectors.test.ts 会查）。 */
 .ca-grid > :not(.ca-slot):is(:hover, :focus-within),
 .ca-list > :not(.ca-list-head, .ca-slot):is(:hover, :focus-within),
-.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]),
-.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], [role="dialog"]) {
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], .ca-rename),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="menu"], .ca-rename) {
   content-visibility: visible;
 }
 
@@ -1161,11 +1161,11 @@
   }
 }
 
-/* 打开了「⋯」菜单或改名框的那一项要压过后面的卡片：卡片悬停上浮和拖拽包裹层的
+/* 打开了「⋯」菜单的那一项要压过后面的卡片：卡片悬停上浮和拖拽包裹层的
    transform 都会各自建层叠上下文，菜单的 z-index 出不了自己那张卡，否则会被
    下一行的卡片盖住（最后的「删除」首当其冲）。 */
-.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]),
-.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"], [role="dialog"]) {
+.ca-grid > .ca-cell:has([data-video-menu][aria-expanded="true"]),
+.ca-list > .ca-cell:has([data-video-menu][aria-expanded="true"]) {
   position: relative;
   z-index: 30;
 }
@@ -1266,8 +1266,117 @@ article.ca-card[data-selected]::after,
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-.ca-folder-rename {
-  padding: 10px;
+/* ---------- 就地改名（library/RenameField） ----------
+   输入框盖在原来写名字的地方，字的起点也对齐；封面留着，看得见在改哪一个。 */
+.ca-card[data-renaming] .ca-card-body,
+.ca-row[data-renaming] :is(.row-name, .c-progress, .c-dur) {
+  visibility: hidden;
+}
+
+/* 封面底边那一排（时长、进度线）在矮卡上会被输入框压住半截，和播放钮一起先收起。 */
+.ca-card[data-renaming] :is(.dur, .ov-bar, .ca-card-play-disc) {
+  visibility: hidden;
+}
+
+/* 行尾的「⋯」只藏起来、不 display:none：改完焦点还要回到它上面。 */
+.ca-row[data-renaming] .ca-card-more {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ca-rename {
+  position: absolute;
+  z-index: 13;
+  display: flex;
+  pointer-events: none;
+}
+
+.ca-rename-box {
+  pointer-events: auto;
+}
+
+.ca-rename-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-input);
+  outline: none;
+}
+
+.ca-rename-acts {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ca-rename-acts > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+}
+
+.ca-rename-acts > button:last-child {
+  color: var(--text-strong);
+}
+
+.ca-rename-acts > button:disabled {
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .ca-rename-acts > button:not(:disabled):hover {
+    background: var(--surface-card-hover);
+  }
+}
+
+/* 卡片：封面是 16:9，上内边距按宽度算正好让开它；放不下就往上长、压住封面底边一点。 */
+.ca-card > .ca-rename {
+  inset: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: 56.25%;
+}
+
+.ca-card > .ca-rename > .ca-rename-box {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 6px 6px 4px;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--surface-card);
+}
+
+/* 列表行：从名字那一格开始，到行尾为止。 */
+.ca-row > .ca-rename {
+  inset: 0 10px 0 102px;
+  align-items: center;
+}
+
+.ca-row > .ca-rename > .ca-rename-box {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 480px;
+}
+
+@media (pointer: coarse) {
+  .ca-rename-input {
+    height: 40px;
+  }
+
+  .ca-rename-acts > button {
+    width: 44px;
+    height: 36px;
+  }
 }
 
 /* 文件夹里的副标题：课程名 › 第2章 · 3 个视频（打开的那个文件夹就是上面的标题，不再写）。 */
@@ -1280,6 +1389,10 @@ article.ca-card[data-selected]::after,
   /* 按钮左边有 3px 内边距（悬停底色用），往回收一点，字和标题对齐。 */
   margin-left: -3px;
   overflow: hidden;
+}
+/* 截断由面包屑自己管；外面那层再裁一刀，会把往回收的 3px（悬停底色的左边）削掉。 */
+.tb-titles .sub:has(.ca-crumbs) {
+  overflow: visible;
 }
 
 /* 窄屏副标题本来就允许折行：面包屑也跟着折，别截掉。 */

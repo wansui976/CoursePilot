@@ -1402,7 +1402,7 @@ describe("Home", () => {
     await waitFor(() =>
       expect(mockIpc.videos.updateTitle).toHaveBeenCalledWith(video.id, "重命名.mp4"),
     );
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "修改标题" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
 
@@ -1426,12 +1426,45 @@ describe("Home", () => {
     const search = screen.getByLabelText("搜索本课程视频");
     search.focus();
     expect(search).toHaveFocus();
+    // 点了保存又失焦，只存一次。
+    await waitFor(() => expect(mockIpc.videos.updateTitle).toHaveBeenCalledTimes(1));
     await act(async () => {
       finishSave({ ...video, title: "异步重命名.mp4" });
     });
 
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "修改标题" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
     expect(search).toHaveFocus();
+  });
+
+  it("keeps the rename box open with the reason when saving fails, and lets you try again", async () => {
+    mockIpc.videos.updateTitle.mockRejectedValueOnce(new Error("名字没写进去"));
+    await renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /视频操作/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "修改标题" }));
+    const input = screen.getByRole("textbox", { name: "视频标题" });
+    fireEvent.change(input, { target: { value: "新名字" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText(/名字没写进去/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "视频标题" })).toHaveValue("新名字");
+    fireEvent.click(screen.getByRole("button", { name: "保存标题" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
+    expect(screen.queryByText(/名字没写进去/)).not.toBeInTheDocument();
+  });
+
+  it("does not save when the name is unchanged, even if the stored title carries an extension", async () => {
+    mockIpc.videos.updateTitle.mockClear();
+    await renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /视频操作/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "修改标题" }));
+    fireEvent.blur(screen.getByRole("textbox", { name: "视频标题" }));
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
+    expect(mockIpc.videos.updateTitle).not.toHaveBeenCalled();
   });
 
   describe("folders inside a course", () => {

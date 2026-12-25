@@ -564,7 +564,7 @@ export function CourseList({
                         cancelRenameAndRestoreFocus();
                       }
                     }}
-                    className="w-full rounded-md border border-[var(--accent-text)] bg-[var(--surface-input)] px-2.5 py-2 text-sm text-[var(--text-strong)] outline-none"
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2.5 py-2 text-sm text-[var(--text-strong)] outline-none"
                   />
                   {rename.isError && rename.variables?.id === course.id && (
                     <ErrorNote className="mx-1 mt-1" error={rename.error} />

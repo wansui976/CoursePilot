@@ -770,6 +770,9 @@ export const scenes = [
       await card.hover();
       await card.getByRole("button", { name: "文件夹操作" }).click();
       await shot("menu");
+      await page.getByRole("menuitem", { name: "重命名" }).click();
+      await page.getByRole("group", { name: "重命名" }).waitFor();
+      await shot("rename");
       await page.keyboard.press("Escape");
       const video = page.locator("article.ca-card:not(.ca-folder)").first();
       await video.hover();
@@ -877,6 +880,16 @@ export const scenes = [
       await shot("hover");
       await card.getByRole("button", { name: "视频操作" }).click();
       await shot("menu");
+      await page.getByRole("menuitem", { name: "修改标题" }).click();
+      await page.getByRole("textbox", { name: "视频标题" }).waitFor();
+      await shot("rename");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "列表视图" }).click();
+      const row = page.locator("article.ca-row").nth(2);
+      await row.hover();
+      await row.getByRole("button", { name: "视频操作" }).click();
+      await page.getByRole("menuitem", { name: "修改标题" }).click();
+      await shot("rename-list");
     },
   },
   {
