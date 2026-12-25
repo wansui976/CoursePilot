@@ -396,7 +396,7 @@ function ExamDialog({
       description={t("exams.dialogHint")}
     >
       <form
-        className="space-y-3"
+        className="mt-4 space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid) return;
