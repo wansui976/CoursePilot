@@ -13,6 +13,8 @@
  *   pnpm shots --update-baseline            # 拍完把这批图存为基准（ui-shots-baseline/，已忽略）
  *   pnpm shots --compare [--threshold 0.5]  # 拍完与基准逐像素比对，变化超过 0.5% 的列出并出差异图
  *   pnpm shots --audit                      # 顺带做布局审计（如图标被挤成独占一行），问题列在最后
+ *   pnpm shots --audit --long-names         # 课名、讲名、知识点名都换成特别长的，看哪里被挤坏
+ *                                           #   （按原名找东西的几个场景会失败，不用管）
  *   pnpm shots --lecture-video              # 示例课放一段现场生成的课件视频（要 ffmpeg），官网 / README 的图这样拍
  *
  * 端口 1420 已有 dev server 就复用，否则自己起一个、结束时关掉。
@@ -24,7 +26,7 @@ import { compareWithBaseline, updateBaseline } from "./compare.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
-import { installMockIpc } from "./mock-ipc.mjs";
+import { installLongNames, installMockIpc } from "./mock-ipc.mjs";
 import { scenes, useLectureVideo } from "./scenes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -122,6 +124,10 @@ function parseArgs(argv) {
     }
     if (key === "--compare") {
       opts.compare = true;
+      continue;
+    }
+    if (key === "--long-names") {
+      opts.longNames = true;
       continue;
     }
     if (key === "--lecture-video") {
@@ -721,6 +727,7 @@ try {
         delete contextOptions.kind; // 只是给场景用的分类，不是 Playwright 的上下文选项
         const context = await browser.newContext({ ...contextOptions, locale: "zh-CN" });
         await context.addInitScript(installMockIpc, { theme, safeArea: SAFE_AREAS[device] ?? null });
+        if (opts.longNames) await context.addInitScript(installLongNames);
         const page = await context.newPage();
         page.on("pageerror", (error) => pageErrors.add(String(error)));
         page.on("console", (msg) => {

@@ -23,6 +23,7 @@ import { usePlayer } from "@/stores/player";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { MathText } from "@/ui/MathText";
 import { cn } from "@/lib/utils";
+import { displayTitle } from "@/lib/videoTitle";
 
 type Mode = "pages" | "text";
 const MODE_KEY = "document-reader-mode";
@@ -329,7 +330,7 @@ export function DocumentStage({ video }: { video: Video }) {
         onKeyDown={onKeyDown}
         tabIndex={0}
         role="document"
-        aria-label={t("documentReader.label", { title: video.title })}
+        aria-label={t("documentReader.label", { title: displayTitle(video.title) })}
       >
         {segmentsQuery.isError && mode === "text" ? (
           <ErrorNote className="m-4" error={segmentsQuery.error} onRetry={() => void segmentsQuery.refetch()} />

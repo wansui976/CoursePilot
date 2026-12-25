@@ -16,6 +16,7 @@ import { useInlineAsk } from "@/stores/inlineAsk";
 import type { AskEvent, ChatMessage, Citation, RagAnswer, TranscriptSearch } from "@/lib/types";
 import { MathText } from "@/ui/MathText";
 import { isImeComposing } from "@/lib/ime";
+import { displayTitle } from "@/lib/videoTitle";
 
 /**
  * 渲染回答：解析 Markdown（标题/列表/加粗）+ KaTeX 公式 + [mm:ss] 可点击跳转。
@@ -71,7 +72,7 @@ function CitationSources({
             className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-[var(--surface-card-hover)]"
           >
             {c.video_id && c.video_id !== currentVideoId && c.video_title && (
-              <span className="mr-1.5 text-[var(--text-faint)]">{c.video_title} ·</span>
+              <span className="mr-1.5 text-[var(--text-faint)]">{displayTitle(c.video_title)} ·</span>
             )}
             <Timestamp ms={c.start_ms} className="mr-1.5" />
             {/* 这条出处来自课件画面而不是老师念的话——不标一下，读者会以为是原话。 */}
@@ -920,7 +921,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
                       {/* 跨视频结果标注来源视频（本视频结果不标）。 */}
                       {c.video_id && c.video_id !== videoId && c.video_title && (
                         <span className="mr-1.5 text-[var(--text-faint)]">
-                          {c.video_title} ·
+                          {displayTitle(c.video_title)} ·
                         </span>
                       )}
                       {c.slide_image && (

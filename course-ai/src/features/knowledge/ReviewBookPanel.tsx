@@ -9,6 +9,7 @@ import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
 import { formatMs, formatRelativeTime } from "@/lib/time";
 import { useClauseBreak } from "@/lib/clauseBreak";
 import { useContainerWidth } from "@/lib/useContainerWidth";
+import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -285,7 +286,7 @@ export function ReviewBookPanel({
           if (!source) return null;
           const ms = ref.ms ?? source.start_ms;
           const time = ms != null ? formatMs(ms) : "";
-          const label = t("reviewBook.jumpToSource", { title: source.video_title, time });
+          const label = t("reviewBook.jumpToSource", { title: displayTitle(source.video_title), time });
           const showTitle = source.video_id !== lastVideo || !time;
           lastVideo = source.video_id;
           return (
@@ -297,7 +298,7 @@ export function ReviewBookPanel({
               aria-label={label}
               title={label}
             >
-              {showTitle && <span className="ca-review-source-title">{source.video_title}</span>}
+              {showTitle && <span className="ca-review-source-title">{displayTitle(source.video_title)}</span>}
               {time && <span className="tabular-nums">{time}</span>}
             </button>
           );

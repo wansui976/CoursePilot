@@ -2102,3 +2102,33 @@ export function installMockIpc({ theme, safeArea }) {
     },
   };
 }
+
+/**
+ * 把后端回来的名字、标题都接上一截很长的尾巴（中英混排、带一个不断开的长词），
+ * 用来找出哪里没有省略号、被撑出屏幕。接在 installMockIpc 后面注入，同样必须自包含。
+ */
+export function installLongNames() {
+  const tail = "：从直觉到推导的完整一讲，附三个例题和 Gradient-Descent-Convergence-Analysis-Part-1";
+  const keys = new Set([
+    "name", "title", "video_title", "videoTitle", "course_name", "courseName", "chapter_title", "lecture_title",
+  ]);
+  // 后缀留在最后：界面按它认文件类型，显示时会去掉。
+  const lengthen = (text) =>
+    text && !text.includes(tail) ? text.replace(/(\.[a-z0-9]{2,4})?$/i, (extension) => tail + extension) : text;
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        typeof item === "string" && keys.has(key) ? lengthen(item) : walk(item),
+      ]),
+    );
+  };
+  const internals = window.__TAURI_INTERNALS__;
+  const invoke = internals.invoke;
+  internals.invoke = async (cmd, args) => {
+    const result = await invoke(cmd, args);
+    return cmd.startsWith("cmd_") ? walk(result) : result;
+  };
+}

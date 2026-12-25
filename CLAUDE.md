@@ -154,6 +154,9 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 英文界面：带 `{{count}}` 的英文文案要同时写 `_one`（`i18n/locales.test.ts` 会查）；拼一串名字用 `common.listSep`（分句 `clauseSep`、整句 `sentenceSep`），不写死「、」「；」；英文比中文长一倍，标题旁的操作用一个词（Export、Feynman），手机上课程工具条的「知识点」「找讲解」只留图标。
 - 页头（ViewHeader）右边的操作一律是无边框的轻按钮（`variant="ghost"`）：学习面板「周报图」、队列「全部取消 / 全部重试」、回收站「清空」、课程知识「问答 / 重新分析」。开着的开关（问答打开）才用主题色。
 - 提示框（Callout / 报错）正文至少占 14 个字宽，放不下时操作自动换到下一行靠右，不把正文挤成半宽。
+- 课名、讲名、知识点名、账号名可能特别长：一行放不下就省略号收尾、悬停给全名，标题类最多三行，不撑宽页面。`truncate` 要写在放字的那层上（写在 `flex` / `grid` 容器上不出省略号），外层一路 `min-w-0`；右边放控件的那格写 `min-w-0 max-w-full`，不写 `flex-none`（设置里的 `Row`、`EditorRow`）。
+- 片段（`ClipsPanel`）一段一行：时间是可点的跳转片，备注直接写在下面（衬线，不画框），「重设起点 / 终点 / 删除」在行尾，面板窄于 400px 收进「⋯」。
+- 手机上点「添加课程」直接建好一门课、不选文件夹，所以不写「添加课程文件夹」（`nav.addCourseMobile`）。
 - 列表行尾有时有、有时没有的操作（知识点的「复习 N」）：同一组里只要有一行有，其余行留同宽空位，展开箭头保持同一列。
 
 - 答题时标把握（借鉴 learnharness 的信心选择，AGPL 只借思路；LogiNote 的「蒙对不算会」；`commands/quiz_answers.rs`）：练习每题右上角三个小签「有把握 / 不太确定 / 猜的」，可不标、再点取消，选中是中性深一档底（不用主题色），挨着排所以触屏上靠自身高度撑够 28px（`.ca-quiz-confidence`，不用 `.ca-hit-expand`）；答完换成标过的那档写在对错旁边，不能再改。每次判出对错（看答案不算）记一条 `study_events`（kind `quiz`，meta 里有题的卡 id、对错、把握、出处时间），随学习事件同步。答错、对一部分、标了「猜的」却答对的题按题干在题库里认出来，做成（或找回）它的测验卡、记一次「重来」，进错题本（十分钟内已经记过就不重复记）；有把握答对的不建卡、不动排期。答完那道题底下写一行「收进了错题本」（猜对、有把握却没答对各有说法）。学习面板在薄弱主题下面有「把握和实际」（`QuizCalibration`）：每档一行、一道中性细条画答对的比例，数字在固定宽的一列里，底下一行只写事实（有把握却没答对几次、猜对几次）；一题都没标过就不显示。掌握依据按出处时间归到知识点，同一道题只数一次。
@@ -251,6 +254,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 - `pnpm test`、`pnpm lint`、`pnpm exec tsc --noEmit`
 - `pnpm shots --scenes home,workbench`：界面截图（没装 Chrome 时设 `CHROME_PATH` 指向任意 Chromium）。
+- `pnpm shots --audit --long-names --device iphone,desktop-small`：把课名、讲名、知识点名都接上很长的尾巴再拍，看哪里没有省略号、被撑出屏幕（按原名找东西的几个场景会失败，不用管）。
 - 性能：`pnpm build && node tools/ui-shots/perf.mjs`（界面，400 讲的大课，量各步耗时和 50ms 以上的长任务，滚轮一格格滚课程页时另记超过 20ms 的慢帧，并查从第 300 讲回来那张卡在不在视野里；假 IPC 的视频首帧在 Worker 里画，别挪回主线程，否则画图会算进点击任务里）；`cargo test --release --lib perf_bench -- --ignored --nocapture`（后端，大资料库）。
 - B 站接口冒烟（联网，默认不跑）：`cargo test --lib live_bilibili -- --ignored --nocapture --test-threads=1`。查 view、弹幕、评论（不登录）、nav 登录态、搜索，有 yt-dlp 再查解析（412 在这里冒出来），设了 `COURSEPILOT_BILIBILI_COOKIES` 再查收藏夹。B 站改接口或开始拦请求时这里先红；改了 `bilibili_extra.rs` / `download.rs` 里的请求就跑一遍。
 - 新加依赖或借了别的项目的思路，写进根目录 `THIRD_PARTY_NOTICES.md`：用到的库带许可证原文（`src-tauri/licenses/<名字>/`），只借思路的列进表里写清借了什么；AGPL 的项目（Readest、asbplayer、learnharness）只借思路，不抄代码和文字。

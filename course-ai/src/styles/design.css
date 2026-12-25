@@ -1424,7 +1424,19 @@ button.ca-time:hover {
   font-weight: 500;
 }
 
-/* 摊开的笔记本：左页黑板封面，右页这一讲。 */
+/* 讲名、课名、考试名很长时最多三行，物件不会被撑成一长条。 */
+.ca-sticky > span:not(.ca-sticky-title),
+.ca-notebook-title,
+.ca-exam-name,
+.ca-exam-today {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 /* 摊开的笔记本：左页封面保持 16:9，右页这一讲；一行的高度取两页里高的那个，封面跟着拉伸、裁边。 */
 .ca-notebook {
   display: grid;
@@ -1438,6 +1450,7 @@ button.ca-time:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0; /* 章节名不折行：不写这句，长名字会把这一页撑出窗口 */
   padding: 18px 20px 14px;
   transform: rotate(-0.3deg);
 }
@@ -1516,6 +1529,8 @@ button.ca-time:hover {
   position: relative;
   overflow: hidden;
   aspect-ratio: 16 / 9;
+  /* 带比例的格子默认不拉伸：右页更高时下面会露出一截白纸。 */
+  place-self: stretch;
   min-height: 0;
 }
 
@@ -1756,9 +1771,8 @@ button.ca-time:hover {
 }
 
 .ca-fold-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
+  display: block; /* 理由可能很长：写成 flex 时文字截不出省略号 */
+  line-height: 24px;
   padding: 0 10px;
   border-radius: var(--r-pill);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
@@ -5574,11 +5588,14 @@ button[data-tour="assistant"][data-tucked] {
   transform: rotate(-1deg);
 }
 
-.ca-exam-line,
-.ca-exam-today {
+.ca-exam-line {
   display: flex;
   align-items: baseline;
   gap: 8px;
+}
+
+.ca-exam-line,
+.ca-exam-today {
   margin: 0;
   font-family: var(--font-display);
   letter-spacing: 0.04em;
@@ -5588,6 +5605,11 @@ button[data-tour="assistant"][data-tucked] {
 .ca-exam-unit {
   font-size: var(--fs-md);
   color: color-mix(in srgb, var(--chalk) 78%, transparent);
+}
+
+.ca-exam-days,
+.ca-exam-unit {
+  flex: none;
 }
 
 .ca-exam-days {
