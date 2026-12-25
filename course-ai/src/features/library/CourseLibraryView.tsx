@@ -56,7 +56,7 @@ import { ipc } from "@/lib/ipc";
 import { lectureOrder } from "@/lib/lectureOrder";
 import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
-import { stageMessage } from "@/lib/pipelineProgress";
+import { stageMessage, waitingPosition } from "@/lib/pipelineProgress";
 import { canRecorrect } from "@/lib/videoActions";
 import type { CourseColor, Folder, ItemRef, Video, VideoListItem } from "@/lib/types";
 import { formatMs } from "@/lib/time";
@@ -81,7 +81,7 @@ import { FolderItem, SelectMark } from "./FolderItem";
 import { RenameField } from "./RenameField";
 import { MoveDialog, type MoveTarget } from "./MoveDialog";
 import { DroppableCrumb, LibraryDnd } from "./LibraryDnd";
-import { SearchResults } from "./SearchResults";
+import { SearchResults, SearchSkeleton } from "./SearchResults";
 import {
   childFolders,
   childVideos,
@@ -927,6 +927,11 @@ export function CourseLibraryView({
     );
   }
 
+  /** 登记进了处理队列、还没轮到它。 */
+  function isWaiting(video: VideoListItem) {
+    return displayStatus(video) === "processing" && waitingPosition(activeJobFor(video.id)) != null;
+  }
+
   function statusBadge(video: Video) {
     const status = displayStatus(video);
     return (
@@ -1082,7 +1087,10 @@ export function CourseLibraryView({
               </span>
             )}
             {/* 「已处理」是常态，不再每张卡都挂徽标；只有待处理/处理中/失败才提示。 */}
-            {displayStatus(video) !== "done" && <span className="st">{statusBadge(video)}</span>}
+            {/* 排队的那几个在信息行里写排到第几位，封面上不再挂「处理中」。 */}
+            {displayStatus(video) !== "done" && !isWaiting(video) && (
+              <span className="st">{statusBadge(video)}</span>
+            )}
             {/* 时长未知就不显示角标：假的「00:00」会让人以为视频是空的。 */}
             {pageRange ? (
               <span className="dur">{pageRange}</span>
@@ -1128,6 +1136,13 @@ export function CourseLibraryView({
     // 处理中：jobs 数据到了才接管 meta 行；没到退回静态「处理中」徽标，不显示空进度条。
     if (displayStatus(video) === "processing" && hasJobs) {
       const stage = activeJobFor(video.id);
+      if (isWaiting(video)) {
+        return (
+          <span className="ca-card-meta">
+            <span className="ca-meta-text">{stageMessage(stage, t)}</span>
+          </span>
+        );
+      }
       return (
         <span className="ca-card-meta">
           <span className="ca-meta-progress" aria-hidden="true">
@@ -1248,10 +1263,13 @@ export function CourseLibraryView({
     const jobs = jobsByVideo[video.id] ?? {};
     const hasJobs = Object.keys(jobs).length > 0;
     if (displayStatus(video) === "processing" && hasJobs) {
+      const message = stageMessage(activeJobFor(video.id), t);
+      // 还在排队的没有进度可说：只写排到第几位，不转圈、不写 0%。
+      if (isWaiting(video)) return <span className="c-progress">{message}</span>;
       return (
-        <span className="c-progress processing">
+        <span className="c-progress processing" title={message}>
           <Loader2 className="h-3 w-3 flex-none animate-spin" aria-hidden="true" />
-          <span className="min-w-0 truncate">{stageMessage(activeJobFor(video.id), t)}</span>
+          <span className="min-w-0 truncate">{message}</span>
           <span className="accent flex-none">{Math.round(pipelineProgressFor(video.id) * 100)}%</span>
         </span>
       );
@@ -1357,7 +1375,7 @@ export function CourseLibraryView({
         <div className="ca-grid" role="status" aria-label={t("home.loadingVideos")}>
           {Array.from({ length: 8 }).map((_, index) => (
             <div key={index} className="ca-card pointer-events-none" aria-hidden="true">
-              <div className="ca-thumb">
+              <div className="ca-thumb !bg-transparent">
                 <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
               </div>
               <div className="ca-card-body">
@@ -1502,7 +1520,10 @@ export function CourseLibraryView({
               <div className="sub">
                 {currentFolder ? (
                   renderCrumbs()
-                ) : selectedCourse ? (
+                ) : selectedCourse && videosPending ? (
+                  // 还没读出来，不写「0 个视频」。占住这一行的高，读完标题不跳。
+                  <Skeleton className="my-1 h-3 w-24" />
+                ) : selectedCourse && !videosError ? (
                   <span className="ca-sub-watched">
                     <span className="min-w-0 truncate">
                       {t("home.videoCount", { count: videos.length })}
@@ -1536,6 +1557,17 @@ export function CourseLibraryView({
           </div>
           {selectedCourseId && (!emptyBoard || isAndroid()) && (
             <div className="tb-actions">
+              {/* 还没读出来：搜索框和视图切换先占着位置，「导入」一开始就在它该在的地方。 */}
+              {videosPending && !hasCourseDownloads && (
+                <>
+                  <div className="ca-course-search" aria-hidden="true">
+                    <Skeleton className="tb-search h-9 rounded-lg pointer-coarse:h-11" />
+                  </div>
+                  <div className="ca-seg" aria-hidden="true">
+                    <Skeleton className="h-7 w-20 pointer-coarse:h-9" />
+                  </div>
+                </>
+              )}
               {(videos.length > 0 || hasCourseDownloads) && (
                 <div className="ca-course-search relative">
                   <Search
@@ -1753,9 +1785,7 @@ export function CourseLibraryView({
             search.isError ? (
               <ErrorNote className="mx-4 my-3" error={search.error} onRetry={() => void search.refetch()} />
             ) : !search.data ? (
-              <div className="flex justify-center py-10" role="status" aria-label={t("search.searching")}>
-                <Loader2 className="h-5 w-5 animate-spin text-[var(--text-faint)]" />
-              </div>
+              <SearchSkeleton />
             ) : search.data.hits.length === 0 ? (
               <div className="flex h-full min-h-[320px] items-center justify-center">
                 <EmptyState

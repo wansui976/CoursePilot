@@ -3297,6 +3297,7 @@
     "queueStep": "第 {{index}}/{{total}} 步",
     "cancelTask": "取消处理「{{title}}」",
     "queuePrioritize": "优先处理",
+    "queuePrioritizeShort": "优先",
     "queuePrioritizeHint": "排到队首，前面的视频处理完就轮到它",
     "resizeStage": "调整视频高度",
     "resizeStageHint": "拖动或使用上下方向键调整视频高度，双击或按 Enter 复原"

@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { humanizeError } from "@/lib/errors";
 import type { DownloadJob, DownloadSubtitleState } from "@/lib/ipc";
 
 function formatBytes(bytes: number) {
@@ -28,7 +29,7 @@ export function jobPercent(job: DownloadJob): number {
 
 /** 把一条队列任务写成一行给人看的进度：「下载中 42% · 3.1 MB/s」。 */
 export function describeDownloadJob(job: DownloadJob, t: TFunction): string {
-  if (job.status === "failed") return job.error ?? t("downloads.failed");
+  if (job.status === "failed") return job.error ? humanizeError(job.error) : t("downloads.failed");
   if (job.status === "queued") return t("downloads.queued");
   if (job.retryHeight != null) return t("urlImport.retrying", { height: job.retryHeight });
   // 视频下完后单独下字幕：从这一步起视频已经下好，下载中 / 合并中都只说字幕的情况

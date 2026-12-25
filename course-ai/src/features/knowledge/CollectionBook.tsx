@@ -132,12 +132,19 @@ export function CollectionSkeleton() {
   const { t } = useTranslation();
   return (
     <div role="status" aria-label={t("common.loading")}>
-      <div className="flex gap-10">
+      <div className="ca-stats" aria-hidden="true">
         {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-12 w-16" />
+          <div key={index} className="ca-stat">
+            <span className="v items-center">
+              <Skeleton className="h-6 w-10" />
+            </span>
+            <span className="k flex items-center">
+              <Skeleton className="h-3 w-12" />
+            </span>
+          </div>
         ))}
       </div>
-      <Skeleton className="mt-9 h-5 w-32" />
+      <Skeleton className="mt-7 h-5 w-24" />
       <div className="ca-book-grid mt-4">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} className="h-28 w-full" />

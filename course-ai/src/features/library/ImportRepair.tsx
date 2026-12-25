@@ -42,26 +42,29 @@ export function ImportRepair(task: RepairTask) {
   const action = result?.action;
   const settings = action === "storage" || action === "network" || action === "llm" || action === "asr" ? action : null;
   return (
-    <div className="my-1 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-[var(--text-normal)]">
+    <div className="my-1 flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-[var(--text-muted)]">
       <span role="status" className="break-words">
         {pending ? t("importRepair.working") : failure || (action ? t(`importRepair.${action}`) : t("importRepair.ask"))}
         {result?.bytes != null && t("importRepair.usage", { mb: Math.ceil(result.bytes / 1048576) })}
       </span>
-      {settings && shell ? (
-        <button type="button" className={button} onClick={() => shell.openSettingsCategory(settings)}>
-          {t("importRepair.settings")}
-        </button>
-      ) : (
-        <button type="button" className={button} disabled={pending} onClick={() => void run()}>
-          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Wrench aria-hidden="true" className="h-3.5 w-3.5" />}
-          {t("importRepair.start")}
-        </button>
-      )}
-      {!pending && (
-        <button type="button" className="ca-touch-44 px-2 text-[var(--text-muted)]" onClick={() => setHidden(true)}>
-          {t("importRepair.skip")}
-        </button>
-      )}
+      {/* 两个按钮一起换行；换到下一行时，图标和上面的字左边对齐。 */}
+      <span className="-ml-2 flex flex-none items-center gap-1">
+        {settings && shell ? (
+          <button type="button" className={button} onClick={() => shell.openSettingsCategory(settings)}>
+            {t("importRepair.settings")}
+          </button>
+        ) : (
+          <button type="button" className={button} disabled={pending} onClick={() => void run()}>
+            {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Wrench aria-hidden="true" className="h-3.5 w-3.5" />}
+            {t("importRepair.start")}
+          </button>
+        )}
+        {!pending && (
+          <button type="button" className="ca-touch-44 px-2 text-[var(--text-muted)]" onClick={() => setHidden(true)}>
+            {t("importRepair.skip")}
+          </button>
+        )}
+      </span>
     </div>
   );
 }

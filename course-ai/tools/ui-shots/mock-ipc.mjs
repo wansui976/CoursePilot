@@ -1427,7 +1427,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     // __shot-downloads 时再排两个等着处理的视频（同时最多处理 1 个），看排队名次和「优先处理」。
     cmd_list_processing_videos: () =>
-      localStorage.getItem("__shot-downloads") === "1" ? [videos[6], videos[7], videos[8]] : [videos[6]],
+      ["1", "failed"].includes(localStorage.getItem("__shot-downloads")) ? [videos[6], videos[7], videos[8]] : [videos[6]],
     cmd_ai_usage_summary: () => {
       const row = (key, name, cost, calls = 6, prompt = 182_000, cached = 141_000, out = 9_800) => ({
         key, name, calls, promptTokens: prompt, cachedTokens: cached, completionTokens: out, costUsd: cost, unpricedCalls: 0,
@@ -1478,6 +1478,20 @@ export function installMockIpc({ theme, safeArea }) {
     // 下载占位只在专门场景里打开，避免改动其他截图的基准。
     cmd_list_downloads: () => {
       try {
+        // failed：一条登录失效、一条网断了，看失败原因和「AI 修复」。
+        if (localStorage.getItem("__shot-downloads") === "failed")
+          return [
+            {
+              id: "d1", batchId: "b1", courseId: "c1", url: "https://www.bilibili.com/video/BV1xx411c7mD",
+              title: "10 强化学习入门.mp4", status: "failed", downloaded: 42, total: 100,
+              speed: null, eta: null, message: null, error: "HTTP Error 412: Precondition Failed", videoId: null, attempt: 1,
+            },
+            {
+              id: "d2", batchId: "b1", courseId: "c1", url: "https://example.com/lecture11.mp4",
+              title: "11 生成模型与变分推断.mp4", status: "failed", downloaded: 0, total: null,
+              speed: null, eta: null, message: null, error: "connection reset by peer", videoId: null, attempt: 1,
+            },
+          ];
         if (localStorage.getItem("__shot-downloads") !== "1") return [];
       } catch {
         return [];
@@ -1496,7 +1510,18 @@ export function installMockIpc({ theme, safeArea }) {
       ];
     },
     cmd_list_jobs: ({ videoId }) =>
-      videoId === "v8" || videoId === "v9"
+      videoId === "v8" && localStorage.getItem("__shot-downloads") === "failed"
+        ? ["crop", "audio", "asr", "slides"].map((stage, i) => ({
+            id: `v8-j${i}`,
+            video_id: "v8",
+            stage,
+            status: i < 2 ? "done" : i === 2 ? "failed" : "pending",
+            progress: i < 2 ? 1 : 0,
+            message: i === 2 ? "语音识别服务返回 401：Key 无效或已过期" : null,
+            created_at: now,
+            updated_at: now,
+          }))
+        : videoId === "v8" || videoId === "v9"
         ? ["crop", "audio", "asr", "slides", "slides_ocr", "chapters", "summary", "notes", "quiz", "mindmap"].map(
             (stage, i) => ({
               id: `${videoId}-j${i}`,
@@ -2342,6 +2367,8 @@ export function installMockIpc({ theme, safeArea }) {
       }
       if (cmd === "plugin:app|version") return "0.4.1";
       if (cmd.startsWith("plugin:")) return null;
+      // __shot-hang：这几条命令（逗号分隔）一直不返回，用来拍「还在读」的样子。
+      if (localStorage.getItem("__shot-hang")?.split(",").includes(cmd)) return new Promise(() => {});
       const handler = handlers[cmd];
       if (handler) return handler(args ?? {});
       unknown.add(cmd);

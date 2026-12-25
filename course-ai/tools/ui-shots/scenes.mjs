@@ -977,6 +977,60 @@ export const scenes = [
     },
   },
   {
+    // 还没读出来的时候：各页的骨架。每一步只卡住这一页要用的那几条命令。
+    name: "loading",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      const hang = async (...commands) => {
+        await page.evaluate((list) => localStorage.setItem("__shot-hang", list), commands.join(","));
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".ca-app").first().waitFor();
+      };
+      const lectureTab = async (tab) => {
+        await page.getByRole("tab", { name: tab }).first().click();
+        await page.waitForTimeout(300);
+      };
+      await hang("cmd_list_videos");
+      await openCourse(page);
+      await page.waitForTimeout(300);
+      await shot("course");
+      await hang("cmd_search_all", "cmd_search_course");
+      await openCourse(page);
+      await page.getByRole("searchbox").or(page.getByPlaceholder(/搜索标题/)).first().fill("梯度");
+      await page.waitForTimeout(600);
+      await shot("search");
+      await hang("cmd_concept_mastery");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "收集册" }).click();
+      await page.waitForTimeout(300);
+      await shot("collection");
+      await hang("cmd_get_course_knowledge", "cmd_get_review_book");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "知识点" }).click();
+      await page.waitForTimeout(300);
+      await shot("concepts");
+      await hang("cmd_list_processing_videos");
+      await nav(page, "处理队列", "队列");
+      await page.waitForTimeout(300);
+      await shot("queue");
+      await hang("cmd_daily_totals", "cmd_course_totals", "cmd_due_by_course", "cmd_count_due", "cmd_weak_concepts", "cmd_exam_plans");
+      await nav(page, "学习面板", "学习");
+      await page.waitForTimeout(300);
+      await shot("dashboard");
+      await hang("cmd_get_summary", "cmd_get_chapters", "cmd_get_notes", "cmd_list_transcripts", "cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides");
+      await openVideo(page);
+      await lectureTab(/概览|摘要/);
+      await shot("overview");
+      await lectureTab("笔记");
+      await shot("notes");
+      await lectureTab("文稿");
+      await shot("transcript");
+      await page.evaluate(() => localStorage.removeItem("__shot-hang"));
+    },
+  },
+  {
     name: "downloads",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -987,6 +1041,16 @@ export const scenes = [
       await shot("course");
       await nav(page, "处理队列", "队列");
       await shot("queue");
+      // 失败的几行：原因、重试 / 移除、「让 AI 试着修复」。
+      await page.evaluate(() => localStorage.setItem("__shot-downloads", "failed"));
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "处理队列", "队列");
+      await page.getByText("让 AI 试着修复").first().waitFor();
+      await shot("failed");
+      await openCourse(page);
+      await shot("course-failed");
+      await page.getByRole("button", { name: "列表视图" }).click();
+      await shot("list-failed");
       await page.evaluate(() => localStorage.removeItem("__shot-downloads"));
     },
   },

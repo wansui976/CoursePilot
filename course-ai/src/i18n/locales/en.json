@@ -3400,6 +3400,7 @@
     "queueStep": "step {{index}} of {{total}}",
     "cancelTask": "Cancel processing “{{title}}”",
     "queuePrioritize": "Process next",
+    "queuePrioritizeShort": "Next",
     "queuePrioritizeHint": "Move to the front of the line",
     "resizeStage": "Adjust video height",
     "resizeStageHint": "Drag or use up and down arrow keys to adjust video height, double-click or press Enter to reset"

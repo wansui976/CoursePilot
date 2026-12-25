@@ -565,7 +565,7 @@
 
 .ca-list-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 80px;
+  grid-template-columns: minmax(0, 1fr) 132px 80px;
   gap: 16px;
   /* 右侧留出与行内一致的空间（行尾有绝对定位的「操作」按钮），让表头列与行内列对齐。 */
   padding: 0 54px 10px 14px;
@@ -597,7 +597,7 @@
 .ca-row .row-button {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 80px;
+  grid-template-columns: minmax(0, 1fr) 132px 80px;
   gap: 16px;
   align-items: center;
   /* 右内边距要盖过行尾绝对定位的「操作」按钮（right:12px + 宽 32px = 44px）再留出间隙，

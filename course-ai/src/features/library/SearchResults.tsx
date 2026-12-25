@@ -4,6 +4,7 @@ import { Folder as FolderIcon } from "lucide-react";
 import type { Folder, SearchHit } from "@/lib/types";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
+import { Skeleton } from "@/ui/skeleton";
 import { VideoCover } from "./VideoCover";
 import { folderPath } from "./folderTree";
 
@@ -23,6 +24,29 @@ function highlight(text: string, query: string): ReactNode {
   }
   if (from < text.length) parts.push(text.slice(from));
   return parts.map((part, index) => <Fragment key={index}>{part}</Fragment>);
+}
+
+/** 还在找的时候：和结果同一种行，先占住位置。 */
+export function SearchSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div className="ca-search-results" role="status" aria-label={t("search.searching")}>
+      {["w-2/5", "w-1/3", "w-1/2"].map((width) => (
+        <div key={width} className="ca-search-hit" aria-hidden="true">
+          <div className="ca-search-head">
+            <span className="row-thumb !bg-transparent">
+              <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
+            </span>
+            <Skeleton className={`h-3.5 ${width}`} />
+          </div>
+          <div className="space-y-2.5 py-2 pl-2 pr-6">
+            <Skeleton className="h-3 w-11/12" />
+            <Skeleton className="h-3 w-3/4" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**

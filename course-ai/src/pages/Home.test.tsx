@@ -1347,11 +1347,10 @@ describe("Home", () => {
 
     const error = screen.getByText(fullError);
     expect(error).toHaveClass("whitespace-pre-wrap", "break-words");
+    // 失败的不再画进度条，写原因就够了。
     expect(
-      screen.getByRole("progressbar", {
-        name: `${displayTitle(video.title)} 的处理进度`,
-      }),
-    ).toHaveAttribute("aria-valuenow");
+      screen.queryByRole("progressbar", { name: `${displayTitle(video.title)} 的处理进度` }),
+    ).not.toBeInTheDocument();
     const processCalls = mockIpc.pipeline.process.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() =>

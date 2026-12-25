@@ -635,7 +635,12 @@ export function WebDavImportDialog({
       className="flex max-h-[85vh] flex-col"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      {sources.isPending && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin text-[var(--text-muted)]" />}
+      {sources.isPending && (
+        <div className="mt-4 space-y-2" role="status" aria-label={t("common.loading")}>
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      )}
       {sources.error && <ImportErrorNote source="remote" retry={() => sources.refetch()} error={sources.error} onRetry={() => void sources.refetch()} />}
 
       {(noSources || editing) && (
