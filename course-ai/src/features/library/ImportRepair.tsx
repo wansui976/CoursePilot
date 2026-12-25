@@ -68,9 +68,10 @@ export function ImportRepair(task: RepairTask) {
 
 export function ImportErrorNote({ className, onRetry, ...task }: RepairTask & { className?: string; onRetry?: () => void }) {
   return (
-    <>
-      <ErrorNote className={className} error={task.error} onRetry={onRetry} />
+    // 报错和「让 AI 试着修复」是一件事：包在一起，外面按钮离它们的间距才统一。
+    <div className={className}>
+      <ErrorNote error={task.error} onRetry={onRetry} />
       <ImportRepair key={String(task.error)} {...task} />
-    </>
+    </div>
   );
 }

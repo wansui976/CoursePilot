@@ -252,7 +252,7 @@ describe("VideoPlayer iOS gestures", () => {
     });
 
     const alert = await screen.findByRole("alert");
-    await waitFor(() => expect(alert).toHaveTextContent("播放器还是没能打开"));
+    await waitFor(() => expect(alert).toHaveTextContent("还是没能打开"));
     fireEvent.click(within(alert).getByRole("button", { name: "重新加载" }));
     await waitFor(() => expect(onTranscoded).toHaveBeenCalledTimes(2));
   });

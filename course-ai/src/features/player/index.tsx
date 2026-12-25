@@ -373,6 +373,10 @@ export function VideoPlayer({
   const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
   // 暂停画面上写：停在哪一刻。换源、重挂之后不作数，继续播放、跳转就收起。
   const [writingAt, setWritingAt] = useState<{ key: string; ms: number } | null>(null);
+  const streamStalled =
+    remote && streamProblem !== null && decodeFailure === null ? { kind: remote.kind, problem: streamProblem } : null;
+  /** 画面放不出来（解码不了、文件不在、传不过来）：说明盖满舞台，控制栏和「板书」都收起。 */
+  const failed = decodeFailure !== null || streamStalled !== null;
   const writing = writingAt?.key === mediaKey && stageBox && !audioOnly && !listen ? writingAt : null;
   // 工具那一条（画面下面，字幕条的位置），写字的那层把工具放进去。
   const [inkBar, setInkBar] = useState<HTMLElement | null>(null);
@@ -1155,19 +1159,6 @@ export function VideoPlayer({
             />
           )}
           {gestureHint && <GestureHintOverlay hint={gestureHint} />}
-          {remote && streamProblem !== null && decodeFailure === null && (
-            <StreamStalledCard kind={remote.kind} problem={streamProblem} onReconnect={reconnect} />
-          )}
-          {decodeFailure !== null && (
-            <DecodeFailureCard
-              codec={decodeFailure}
-              transcode={transcode}
-              onRetryTranscode={() => {
-                void ipc.videos.startTranscode(videoId).then(setTranscode).catch(() => undefined);
-              }}
-              onReopen={reopenSource}
-            />
-          )}
           {playFlash && (
             <PlayFlash key={playFlash.key} kind={playFlash.kind} onDone={() => setPlayFlash(null)} />
           )}
@@ -1178,9 +1169,28 @@ export function VideoPlayer({
           )}
           <ChapterFeynmanPrompt videoId={videoId} chapters={chapters} />
         </div>
+        {decodeFailure !== null ? (
+          <DecodeFailureCard
+            codec={decodeFailure}
+            transcode={transcode}
+            onRetryTranscode={() => {
+              void ipc.videos.startTranscode(videoId).then(setTranscode).catch(() => undefined);
+            }}
+            onReopen={reopenSource}
+            onOpenNative={
+              isAndroid() && decodeFailure && decodeFailure !== MISSING_VIDEO_FILE && preferNative(readEngine(), source)
+                ? () => {
+                    if (ref.current) openNative(ref.current);
+                  }
+                : undefined
+            }
+          />
+        ) : streamStalled ? (
+          <StreamStalledCard kind={streamStalled.kind} problem={streamStalled.problem} onReconnect={reconnect} />
+        ) : null}
         {/* 「板书」按钮和小黑板贴着画面的右上角，但不放进上面那个框里：框裁掉超出画面的东西（去黑边要用），
             而窄窗口里画面矮、下面空着一大片黑边，黑板得能往下长。 */}
-        {!writing && (
+        {!writing && !failed && (
           <div
             className="ca-pause-layer"
             style={
@@ -1198,7 +1208,7 @@ export function VideoPlayer({
               videoId={videoId}
               playing={playing}
               onWrite={
-                audioOnly || listen || pip.active || decodeFailure !== null
+                audioOnly || listen || pip.active
                   ? undefined
                   : () => {
                       const video = ref.current;
@@ -1228,8 +1238,9 @@ export function VideoPlayer({
         ref={controlsRef}
         style={{ bottom: captionHeight && `calc(${captionHeight} + var(--strip-safe-bottom, 0px))` }}
         // 写字时整块拿掉：收起来的控制栏也占着画面下沿，那里就写不上字。
+        // 放不出来时也拿掉，把地方让给说明；全屏时留着，不然退不出来。
         // 菜单打开时抬高一层，免得被画面上的「板书」按钮压住。
-        className={writing ? "hidden" : "absolute inset-x-0 bottom-0 z-10 has-[[data-player-menu]]:z-30 has-[[data-player-tip]]:z-30"}
+        className={writing || (failed && !fullscreen) ? "hidden" : "absolute inset-x-0 bottom-0 z-10 has-[[data-player-menu]]:z-30 has-[[data-player-tip]]:z-30"}
         onMouseEnter={!immersive ? revealDesktopControls : undefined}
         onMouseLeave={!immersive ? scheduleDesktopHideControls : undefined}
         onPointerDown={immersive ? () => revealControls() : undefined}
@@ -1255,9 +1266,6 @@ export function VideoPlayer({
           }`}
         >
           {isAndroid() && failedNative === src && <div role="status" className="text-center text-xs text-white">{t("videoPlayer.nativeFailed")}</div>}
-          {isAndroid() && decodeFailure && preferNative(readEngine(), source) && (
-            <button className="p-2 text-white" onClick={() => ref.current && openNative(ref.current)}>{t("videoPlayer.openInExo")}</button>
-          )}
           <ProgressBar
             videoId={videoId}
             skipRanges={silenceSkip.ranges}

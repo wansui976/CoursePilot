@@ -1,4 +1,6 @@
 import { ImportErrorNote } from "./ImportRepair";
+import { QualityField } from "./QualityField";
+import { useQualityPresets } from "./useQualityPresets";
 import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
@@ -57,6 +59,7 @@ export function BilibiliFavoritesImportDialog({
       ? document.activeElement
       : null,
   );
+  const qualityPresets = useQualityPresets();
   const [step, setStep] = useState<Step>("loading");
   const [folders, setFolders] = useState<BilibiliFavoriteFolder[]>([]);
   const [info, setInfo] = useState<BilibiliFavoriteInfo | null>(null);
@@ -376,7 +379,10 @@ export function BilibiliFavoritesImportDialog({
 
       {step === "cookie" && (
         <div className="space-y-3 text-sm text-[var(--text-muted)]">
-          {cookieReason === "expired" ? (
+          {/* 读不出来的原因放最上面，写了原因就不再另说一遍「登录可能失效」。 */}
+          {error ? (
+            <ImportErrorNote source="bilibili" error={error} retry={loadFolders} login={() => setStep("cookie")} onRetry={() => void loadFolders()} />
+          ) : cookieReason === "expired" ? (
             <p dangerouslySetInnerHTML={{ __html: t("bilibiliFavorites.cookieExpired") }} />
           ) : (
             <p>{t("bilibiliFavorites.cookieNeeded")}</p>
@@ -395,7 +401,6 @@ export function BilibiliFavoritesImportDialog({
             <li>{t("bilibiliFavorites.cookieStep1")}</li>
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
           </ol>}
-          {error && <ImportErrorNote source="bilibili" error={error} retry={loadFolders} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
@@ -520,20 +525,13 @@ export function BilibiliFavoritesImportDialog({
           </div>
 
           {!onlineOnly && <div className="mb-3 flex-none space-y-2">
-            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <span className="w-20 flex-none">{t("bilibiliFavorites.qualityLimit")}</span>
-              <select
-                aria-label={t("bilibiliFavorites.qualityLimit")}
-                value={maxHeight ?? ""}
-                onChange={(event) => setMaxHeight(event.target.value ? Number(event.target.value) : undefined)}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1.5 text-xs text-[var(--text-normal)]"
-              >
-                <option value="">{t("bilibiliFavorites.best")}</option>
-                <option value="1080">1080P</option>
-                <option value="720">720P</option>
-                <option value="480">480P</option>
-              </select>
-            </label>
+            <QualityField
+              name="favorites-quality"
+              label={t("bilibiliFavorites.qualityLimit")}
+              options={qualityPresets}
+              value={maxHeight}
+              onChange={setMaxHeight}
+            />
             <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <input type="checkbox" checked={useSub} onChange={(event) => setUseSub(event.target.checked)} />
               {t("bilibiliFavorites.preferSubtitle")}

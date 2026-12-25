@@ -895,6 +895,26 @@ export const scenes = [
     },
   },
   {
+    // 导入合集：勾各集；读不出来时的报错和「让 AI 试着修复」。
+    name: "import-playlist",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /合集|播放列表/ }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("https://www.bilibili.com/video/BV1bad");
+      await dialog.getByRole("button", { name: "列出各集" }).click();
+      await dialog.getByRole("alert").first().waitFor({ timeout: 5000 });
+      await shot("failed");
+      await dialog.getByRole("button", { name: "返回" }).click();
+      await dialog.getByRole("textbox").fill("https://www.bilibili.com/video/BV1Et411j72N");
+      await dialog.getByRole("button", { name: "列出各集" }).click();
+      await page.getByText("多元线性回归").waitFor({ timeout: 5000 });
+      await shot();
+    },
+  },
+  {
     // 新手引导：空课程库 → 空课程 → 第一次进工作台，每组逐步拍下来。
     name: "tour",
     devices: ALL,
@@ -1492,6 +1512,57 @@ export const scenes = [
         await tab.click();
         await shot(suffix);
       }
+    },
+  },
+  {
+    // 「更多」里平时不常点的三页：片段、搜索（有结果）、评论（楼中楼）。
+    name: "workbench-more",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      const views = page.getByRole("group", { name: "更多学习资料" });
+      await views.getByRole("button", { name: "片段" }).click();
+      await page.waitForTimeout(500);
+      await shot("clips");
+      await views.getByRole("button", { name: "搜索" }).click();
+      await page.getByRole("textbox", { name: "搜索文稿内容" }).fill("学习率");
+      await page.keyboard.press("Enter");
+      await page.getByText(/决定每一步迈多大/).waitFor();
+      await shot("search");
+      await views.getByRole("button", { name: "评论" }).click();
+      await page.getByText("小满同学").first().waitFor();
+      await shot("comments");
+    },
+  },
+  {
+    // 压在画面上的说明：视频文件不见了、编码放不了。
+    name: "stage-notice",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      for (const codec of ["missing", "av1"]) {
+        await page.evaluate((value) => localStorage.setItem("__shot-codec", value), codec);
+        await page.reload({ waitUntil: "networkidle" });
+        await openVideo(page);
+        await page.evaluate(() => document.querySelector("[data-video-player] video")?.dispatchEvent(new Event("error")));
+        await page.locator("[data-video-player] [role=alert]").waitFor();
+        await shot(codec);
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-codec"));
+    },
+  },
+  {
+    // 一块界面渲染出错：只有这一块换成说明，别的照旧。
+    name: "section-crash",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-crash", "1"));
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("group", { name: "更多学习资料" }).getByRole("button", { name: "评论" }).click();
+      await page.locator("[data-error-boundary]").waitFor();
+      await shot();
+      await page.evaluate(() => localStorage.removeItem("__shot-crash"));
     },
   },
   {
@@ -2422,6 +2493,33 @@ export const scenes = [
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
         }
+        await category.click();
+        await shot(suffix);
+      }
+    },
+  },
+  {
+    // 设置里其余的分类，一页一张（只看最上面一屏）。
+    name: "settings-rest",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.waitForTimeout(500);
+      for (const [label, suffix] of [
+        ["外观", "appearance"],
+        ["学习", "study"],
+        ["快捷键", "shortcuts"],
+        ["AI 提示词", "prompts"],
+        ["语义检索", "semantic"],
+        ["知识库 / Obsidian", "obsidian"],
+        ["关于", "about"],
+      ]) {
+        const category = settingsCategory(page, label);
+        if (!(await category.isVisible())) {
+          const back = page.getByRole("button", { name: "返回", exact: true }).first();
+          if (await back.isVisible()) await back.click();
+        }
+        if (!(await category.count())) continue;
         await category.click();
         await shot(suffix);
       }
@@ -3462,6 +3560,43 @@ export const scenes = [
       await page.getByRole("button", { name: "移除这个视频" }).click();
       await page.getByText(/条笔记会一起删掉/).waitFor();
       await shot("confirm-remove");
+    },
+  },
+  {
+    // Android 从 B 站分享进来：先选存进哪门课，再接着在线学习那个对话框。
+    name: "bili-share",
+    devices: ["phone", "tablet"],
+    run: async ({ page, shot, device }) => {
+      if (!device.startsWith("android")) return;
+      await page.evaluate(() =>
+        localStorage.setItem("__shot-share", "【梯度下降的直觉】 https://www.bilibili.com/video/BV1Et411j72N?p=3"),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByRole("dialog").waitFor();
+      await shot();
+    },
+  },
+  {
+    // B 站收藏夹（电脑上）：还没登录先扫码；登录了选收藏夹、勾视频。再看一眼合集导入。
+    name: "bili-favorites",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await openCourse(page);
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /导入 B 站收藏夹/ }).click();
+      };
+      await page.evaluate(() => localStorage.setItem("__shot-bili-logout", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await page.waitForTimeout(400);
+      await shot("login");
+      await page.evaluate(() => localStorage.removeItem("__shot-bili-logout"));
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await page.getByText("机械制图").first().click();
+      await page.getByText("轴测图的画法").waitFor({ timeout: 4000 });
+      await shot();
     },
   },
   {

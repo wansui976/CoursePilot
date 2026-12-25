@@ -93,6 +93,17 @@ function LikeCount({ count }: { count: number }) {
   );
 }
 
+/** 日期跟在名字后面，淡淡一小行，不单占一行。 */
+function CommentDate({ ctime, className = "" }: { ctime: number; className?: string }) {
+  const { i18n } = useTranslation();
+  if (!ctime) return null;
+  return (
+    <span className={`flex-none whitespace-nowrap text-xs tabular-nums text-[var(--text-faint)] ${className}`}>
+      {new Date(ctime * 1000).toLocaleDateString(i18n.language)}
+    </span>
+  );
+}
+
 function CommentBody({
   comment,
   avatarSize,
@@ -108,16 +119,16 @@ function CommentBody({
       <Avatar src={comment.avatar} name={comment.author} size={avatarSize} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="min-w-0 truncate text-sm font-medium text-[var(--text-strong)]">
-            {comment.author || t("commentsPanel.anonymous")}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-sm font-medium text-[var(--text-strong)]">
+              {comment.author || t("commentsPanel.anonymous")}
+            </span>
+            <CommentDate ctime={comment.ctime} />
           </span>
           <LikeCount count={comment.like_count} />
         </div>
         <p className="ca-prose whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-normal)]">
           <EmoteText text={comment.text} emotes={emotes} />
-        </p>
-        <p className="mt-0.5 text-xs text-[var(--text-faint)]">
-          {comment.ctime ? new Date(comment.ctime * 1000).toLocaleDateString() : ""}
         </p>
       </div>
     </div>
@@ -155,15 +166,13 @@ function ReplyItem({
                 <span className="ml-1.5 text-xs font-normal text-[var(--text-faint)]">
                   {t("commentsPanel.replyTo", { name: replyToName })}
                 </span>
-              )}
+              )}{" "}
+              <CommentDate ctime={node.reply.ctime} className="ml-1 font-normal" />
             </span>
             <LikeCount count={node.reply.like_count} />
           </div>
           <p className="ca-prose whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-normal)]">
             <EmoteText text={node.reply.text} emotes={emotes} />
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--text-faint)]">
-            {node.reply.ctime ? new Date(node.reply.ctime * 1000).toLocaleDateString() : ""}
           </p>
         </div>
       </div>
@@ -225,7 +234,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
       className="flex h-full min-h-0 flex-col"
       aria-label={t("commentsPanel.title")}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {isAndroid() && (
           <details className="group mb-3">
             <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 px-1 text-sm text-[var(--text-normal)] [&::-webkit-details-marker]:hidden">
@@ -259,7 +268,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
             <p className="mb-3 text-xs text-[var(--text-faint)] tabular-nums">
               {t("commentsPanel.summary", { total: comments.length, replies: replyTotal })}
             </p>
-            <ul className="flex flex-col gap-4">
+            <ul className="flex flex-col gap-5">
               {roots.map((root) => {
                 const replies = repliesByRoot.get(root.rpid ?? "") ?? [];
                 const tops = buildReplyTree(replies, root.rpid ?? "");
@@ -275,7 +284,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
                     {tops.length > 0 && (
                       <div
                         data-testid="replies-group"
-                        className="mt-2 space-y-3 border-l-2 border-[var(--border-subtle)] pl-3"
+                        className="mt-2 space-y-3 border-l border-[var(--border-subtle)] pl-3"
                       >
                         <p className="ca-t-2xs font-medium text-[var(--text-faint)]">
                           {t("commentsPanel.replies", { count: root.reply_count || replies.length })}
@@ -293,7 +302,7 @@ export function CommentsPanel({ videoId }: { videoId: string }) {
                             type="button"
                             data-testid="expand-replies"
                             onClick={() => toggleRoot(root.rpid!)}
-                            className="flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] transition hover:opacity-80"
+                            className="-ml-1 flex items-center gap-1 rounded px-1 py-0.5 text-xs pointer-coarse:min-h-8 text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)]"
                           >
                             {expanded ? (
                               <>

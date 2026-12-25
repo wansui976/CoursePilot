@@ -1,4 +1,6 @@
 import { ImportErrorNote } from "./ImportRepair";
+import { QualityField } from "./QualityField";
+import { useQualityPresets } from "./useQualityPresets";
 import { useImportActions } from "./importStages";
 import { open } from "@tauri-apps/plugin-dialog";
 import { qk } from "@/lib/queryKeys";
@@ -18,13 +20,6 @@ import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
 
 type Step = "url" | "cookie" | "probing" | "confirm";
-
-const QUALITY_PRESETS: { labelKey?: string; label: string; value: number | undefined }[] = [
-  { labelKey: "playlistImport.best", label: "最高", value: undefined },
-  { label: "1080P", value: 1080 },
-  { label: "720P", value: 720 },
-  { label: "480P", value: 480 },
-];
 
 /** 网络播放列表/合集批量导入：枚举各集 → 勾选 + 批量默认项 → 逐集下载入库并处理。 */
 export function PlaylistImportDialog({
@@ -57,6 +52,7 @@ export function PlaylistImportDialog({
   const [error, setError] = useState<string | null>(null);
   // 订阅没建成的说明。单独存、单独显示：它是写好的整句话，ErrorNote 会把含「下载」
   // 字样的文本整个替换成「视频下载失败」的通用提示。
+  const qualityPresets = useQualityPresets();
   const [subscribeNote, setSubscribeNote] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [enqueueing, setEnqueueing] = useState(false);
@@ -269,7 +265,10 @@ export function PlaylistImportDialog({
 
       {step === "cookie" && (
         <div className="space-y-3 text-sm text-[var(--text-muted)]">
-          {cookieReason === "expired" ? (
+          {/* 读不出来的原因放最上面，写了原因就不再另说一遍「登录可能失效」。 */}
+          {error ? (
+            <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void startUrl()} />
+          ) : cookieReason === "expired" ? (
             <p>
               <Trans i18nKey="playlistImport.cookieExpired" components={{ b: <b /> }} />
             </p>
@@ -290,7 +289,6 @@ export function PlaylistImportDialog({
             <li>{t("playlistImport.cookieStep1")}</li>
             <li>{t("playlistImport.cookieStep2")}</li>
           </ol>
-          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -351,27 +349,13 @@ export function PlaylistImportDialog({
           </div>
 
           <div className="flex-none space-y-2">
-            <fieldset>
-              <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">{t("playlistImport.qualityLimit")}</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {QUALITY_PRESETS.map((q) => (
-                  <label
-                    key={q.label}
-                    className={`ca-touch-44 inline-flex cursor-pointer items-center rounded px-2 py-1 text-xs focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--focus-ring)] ${maxHeight === q.value ? "bg-[var(--accent-weak-2)] text-[var(--accent-text)]" : "bg-[var(--surface-card-hover)]"}`}
-                  >
-                    <input
-                      type="radio"
-                      name="playlist-quality"
-                      value={q.value ?? "best"}
-                      checked={maxHeight === q.value}
-                      onChange={() => setMaxHeight(q.value)}
-                      className="sr-only"
-                    />
-                    {q.labelKey ? t(q.labelKey) : q.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <QualityField
+              name="playlist-quality"
+              label={t("playlistImport.qualityLimit")}
+              options={qualityPresets}
+              value={maxHeight}
+              onChange={setMaxHeight}
+            />
             <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
               <input
                 type="checkbox"

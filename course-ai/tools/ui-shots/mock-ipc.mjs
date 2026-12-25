@@ -1712,6 +1712,43 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
     ],
     cmd_video_skips: () => [],
+    cmd_video_codec: () => localStorage.getItem("__shot-codec"),
+    // 「更多 → 评论」：两条热评，第一条底下有楼中楼（还有一层「回复 @谁」）、折着两条。
+    cmd_get_comments: () => {
+      // __shot-crash：给回一个不是评论的东西，看「这块界面出错了」长什么样。
+      if (localStorage.getItem("__shot-crash") === "1") return { comments: [null], emotes: [] };
+      const at = (days) => Math.floor((now - days * DAY) / 1000);
+      const row = (rpid, author, text, like, days, extra = {}) => ({
+        rpid, author, text, like_count: like, ctime: at(days), parent_rpid: null, reply_count: 0,
+        direct_parent_rpid: null, avatar: null, ...extra,
+      });
+      return {
+        emotes: [],
+        comments: [
+          row("1", "小满同学", "17 分那个下山的比喻太妙了，看了三遍才反应过来梯度是「最陡的上坡」，所以要取负号。", 1284, 40, { reply_count: 5 }),
+          row("2", "不想早八", "老师讲得很清楚！建议配着课件第 6 页一起看。", 326, 32),
+          row("3", "Lin_2003", "学习率那段有没有推荐的调参顺序？", 57, 20),
+          row("11", "阿澈", "同感，第一遍以为梯度就是往下走的方向。", 88, 39, { parent_rpid: "1" }),
+          row("12", "小满同学", "对，我也是被这个绕晕的。", 21, 39, { parent_rpid: "1", direct_parent_rpid: "11" }),
+          row("13", "课代表", "补充：沿负梯度走只保证局部下降最快，不保证到全局最低点。", 64, 38, { parent_rpid: "1" }),
+          row("14", "木子", "收藏了，期末再看。", 3, 30, { parent_rpid: "1" }),
+          row("15", "momo", "感谢楼主。", 1, 28, { parent_rpid: "1" }),
+        ],
+      };
+    },
+    cmd_search_transcript: ({ scope, query }) => {
+      const hit = (index, start_ms, text, extra = {}) => ({ index, start_ms, end_ms: start_ms + 8000, text, ...extra });
+      const from = scope === "video" ? {} : { video_id: "v3", video_title: "03 梯度下降的直觉.mp4" };
+      return {
+        citations: [
+          hit(1, 252_000, `${query}决定每一步迈多大：太大会来回震荡，太小又走得很慢。`, from),
+          hit(2, 431_000, `所以一般先从 0.01 试起，看损失曲线再调${query}。`, from),
+          hit(3, 660_000, `随机梯度下降里，${query}往往要随训练慢慢变小。`, scope === "video" ? {} : { video_id: "v2", video_title: "02 线性回归.mp4" }),
+        ],
+        related: false,
+        truncated: true,
+      };
+    },
     // B 站在线学习：__shot-bili-online 时这门课存了两个视频，第一个带三条时间笔记；
     // __shot-online-merge 时第 3 讲（下载过的 B 站视频）在线学习时记过两条笔记。
     cmd_online_study_list: ({ courseId }) => {
@@ -1766,7 +1803,25 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_import_quiz: () => ({ added: 0, skipped: 0, problems: [] }),
     cmd_import_cards: ({ text }) => ({ added: text.split("\n").filter((one) => one.includes("::")).length, skipped: 0, problems: [] }),
     // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
-    cmd_has_bilibili_cookies: () => true,
+    cmd_has_bilibili_cookies: () => localStorage.getItem("__shot-bili-logout") !== "1",
+    cmd_bilibili_qr_start: () => ({
+      qrcodeKey: "k", expiresInSecs: 180,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/>${Array.from(
+        { length: 21 * 21 },
+        (_, i) => ((i * 7919) % 13 < 6 ? `<rect x="${4 + (i % 21)}" y="${4 + Math.floor(i / 21)}" width="1" height="1"/>` : ""),
+      ).join("")}</svg>`,
+    }),
+    cmd_bilibili_qr_poll: () => "waiting",
+    // 链接里带 bad 的当作读不出来，拍失败和「AI 修复」那几行。
+    cmd_probe_playlist: async ({ url }) => {
+      if (/bad/.test(url)) throw "yt-dlp 退出：HTTP Error 412: Precondition Failed";
+      return {
+      title: "吴恩达机器学习（中英字幕）",
+      episodes: ["什么是机器学习", "监督学习与非监督学习", "单变量线性回归", "梯度下降的直觉", "多元线性回归"].map((title, i) => ({
+        url: `https://www.bilibili.com/video/BV1Et411j72N?p=${i + 1}`, title, duration_ms: 600_000 + i * 97_000,
+      })),
+      };
+    },
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
       { id: "102", title: "稍后再看的公开课", media_count: 12, is_private: true },
@@ -2223,6 +2278,12 @@ export function installMockIpc({ theme, safeArea }) {
           scanned: 4,
           folder: android ? "Android/media/dev.courseai.app/导入" : null,
         };
+      }
+      // 从 B 站分享进来（Android）：__shot-share 里放分享的文字，取一次就没了。
+      if (cmd === "plugin:mobile-files|take_launch") {
+        const text = localStorage.getItem("__shot-share");
+        localStorage.removeItem("__shot-share");
+        return { target: "", text: text ?? undefined };
       }
       if (cmd === "plugin:app|version") return "0.4.1";
       if (cmd.startsWith("plugin:")) return null;
