@@ -288,7 +288,9 @@ pub async fn mistake_cards(db: &Db, course_id: Option<&str>) -> AppResult<Vec<Mi
                     && question
                         .as_ref()
                         .and_then(|raw| crate::pipeline::ai::validate_question(raw, None))
-                        .is_some(),
+                        .is_some_and(|question| {
+                            crate::pipeline::quiz_variant::has_variants(question.kind)
+                        }),
                 question_type: choice.as_ref().map(|(kind, _, _)| kind.clone()),
                 options: choice.as_ref().map(|(_, options, _)| options.clone()),
                 correct_options: choice.map(|(_, _, correct)| correct),

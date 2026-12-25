@@ -232,15 +232,18 @@ pub fn quiz_to_anki(questions_json: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::Other("quiz json is not an array".into()))?;
     let mut out = String::new();
     for q in arr {
-        let stem = q["stem"].as_str().unwrap_or("").trim();
-        if stem.is_empty() {
+        if q["stem"].as_str().unwrap_or("").trim().is_empty() {
             continue;
         }
-        let mut front = if q["type"].as_str() == Some("correct") {
-            format!("找出这句话的错误并改正：{stem}")
-        } else {
-            stem.to_string()
+        let Some(mut front) = crate::commands::srs::card_front(q) else {
+            continue;
         };
+        if q.get("code").is_some() {
+            let back = crate::commands::srs::card_back(q);
+            let html = crate::anki::html_text;
+            out.push_str(&format!("{}\t{}\n", html(&front), html(&back)));
+            continue;
+        }
         if let Some(options) = q["options"].as_array() {
             for (i, opt) in options.iter().enumerate() {
                 if let Some(text) = opt.as_str() {

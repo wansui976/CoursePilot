@@ -39,9 +39,9 @@ export function useClauseBreak(ref: RefObject<HTMLElement | null>, text: string)
     const el = ref.current;
     if (!el) return;
     const fit = () => {
-      // 公式的字宽估不出来，照浏览器自己折。
+      // 公式的字宽估不出来、代码自己分行，都照浏览器自己折。
       const keep =
-        !el.querySelector(".katex") &&
+        !el.querySelector(".katex, .ca-card-code") &&
         breaksAtPunctuation(el.textContent?.trim() ?? "", parseFloat(getComputedStyle(el).fontSize), el.clientWidth);
       el.classList.toggle("break-keep", keep);
     };

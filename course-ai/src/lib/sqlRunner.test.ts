@@ -13,7 +13,8 @@ const text = (file: string) => fs.readFileSync(path.join(WEB, file), "utf8");
 const wasm = fs.readFileSync(path.join(WEB, "sqlite/sql-wasm.wasm"));
 
 interface Message {
-  t: "table" | "end" | "ready" | "full";
+  t: "table" | "end" | "ready" | "full" | "check";
+  ok?: boolean;
   columns?: string[];
   rows?: (string | null)[][];
   more?: boolean;
@@ -24,7 +25,11 @@ interface Message {
 }
 
 /** 跑一段，返回一张张结果表（`列|行|行`，格子用逗号隔开）和收尾。 */
-function run(code: string, before: string[] = []): Promise<{ tables: string[]; raw: Message[]; end: Message }> {
+function run(
+  code: string,
+  before: string[] = [],
+  check?: { setup: string; solution: string },
+): Promise<{ tables: string[]; raw: Message[]; end: Message }> {
   return new Promise((resolve) => {
     const raw: Message[] = [];
     const listeners: ((event: unknown) => void)[] = [];
@@ -48,7 +53,7 @@ function run(code: string, before: string[] = []): Promise<{ tables: string[]; r
       onmessage: (_event: unknown) => {},
       postMessage(message: Message) {
         if (message.t === "ready") {
-          port.onmessage({ data: { t: "run", code, stdin: "", before, maxChars: 200_000, maxLines: 2_000 } });
+          port.onmessage({ data: { t: "run", code, stdin: "", before, check, maxChars: 200_000, maxLines: 2_000 } });
           return;
         }
         raw.push(message);
@@ -164,5 +169,45 @@ describe("跑 SQL", () => {
     expect(own.end.prepared).toEqual(["sc"]);
     // 一张都没用到：不动，也不提。
     expect((await run("SELECT 1", [more])).end.prepared).toEqual([]);
+  });
+});
+
+describe("判 SQL 题", () => {
+  const setup =
+    "CREATE TABLE emp(name TEXT, dept TEXT, pay INT);\nINSERT INTO emp VALUES ('甲','技术',5), ('乙','技术',4), ('丙','技术',3), ('丁','销售',9), ('戊','销售',2), ('己','人事',7), ('庚','人事',6), ('辛','市场',1);";
+  const judge = async (solution: string, code: string) => {
+    const { raw, end } = await run(code, [], { setup, solution });
+    return end.error ?? raw.find((one) => one.t === "check")?.ok;
+  };
+  const byCount = "SELECT dept, COUNT(*) AS n FROM emp GROUP BY dept ORDER BY n DESC;";
+
+  it("没排序的不论先后，列名不管；少一行、多一列都不对", async () => {
+    const solution = "SELECT name, pay FROM emp WHERE pay > 5";
+    expect(await judge(solution, "SELECT name AS 姓名, pay FROM emp WHERE pay >= 6 ORDER BY pay")).toBe(true);
+    expect(await judge(solution, "SELECT name, pay FROM emp WHERE pay > 6")).toBe(false);
+    expect(await judge(solution, "SELECT name, pay, dept FROM emp WHERE pay > 5")).toBe(false);
+  });
+
+  it("排了序的讲究先后，并列的几行谁先谁后都行", async () => {
+    expect(await judge(byCount, "SELECT dept, COUNT(*) FROM emp GROUP BY dept ORDER BY 2 DESC, dept")).toBe(true);
+    expect(await judge(byCount, "SELECT dept, COUNT(*) FROM emp GROUP BY dept ORDER BY 2 DESC, dept DESC")).toBe(true);
+    expect(await judge(byCount, "SELECT dept, COUNT(*) FROM emp GROUP BY dept ORDER BY 2")).toBe(false);
+    expect(await judge(byCount, "SELECT dept, COUNT(*) FROM emp GROUP BY dept ORDER BY dept")).toBe(false);
+    // 分得出先后的，一行都不能换。
+    const strict = "SELECT dept, COUNT(*) AS n FROM emp GROUP BY dept ORDER BY n DESC, dept -- 按名字\n;";
+    expect(await judge(strict, "SELECT dept, COUNT(*) FROM emp GROUP BY dept ORDER BY 2 DESC, dept DESC")).toBe(false);
+    expect(await judge(strict, strict)).toBe(true);
+    // 子查询、窗口里的排序不算。
+    const inner = "SELECT dept, ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, dept) AS k FROM emp GROUP BY dept";
+    expect(await judge(inner, `SELECT * FROM (${inner}) ORDER BY k DESC`)).toBe(true);
+  });
+
+  it("取前几名正好切在并列上，题目自己就说不准", async () => {
+    const top = (limit: string) => byCount.replace(";", ` ${limit};`);
+    expect(await judge(top("LIMIT 2"), byCount)).toMatch(/^题目自己带的 SQL 跑不通：LIMIT 正好切在并列/);
+    expect(await judge(top("LIMIT 1"), "SELECT dept, COUNT(*) FROM emp GROUP BY dept HAVING COUNT(*) > 2")).toBe(true);
+    expect(await judge(top("LIMIT 3"), "SELECT dept, COUNT(*) FROM emp GROUP BY dept HAVING COUNT(*) > 1 ORDER BY 2 DESC, 1")).toBe(true);
+    // MySQL 写法的 LIMIT 起点, 条数。
+    expect(await judge(top("LIMIT 1, 2"), "SELECT dept, 2 FROM emp WHERE dept IN ('销售','人事') GROUP BY dept")).toBe(true);
   });
 });

@@ -66,7 +66,13 @@
     if (run.lang === "python" && !spare) spare = spawn("python");
   }
 
-  function run({ id, lang, code, stdin, before, limitMs, maxChars, maxLines }) {
+  /** Worker 给的表收拾成规矩的样子，不信它给的形状。 */
+  function tableOf({ columns, rows, more }) {
+    const row = (cells) => Array.from(cells ?? [], (cell) => (cell == null ? null : String(cell)));
+    return { columns: row(columns).map((name) => name ?? ""), rows: Array.from(rows ?? [], row), more: more === true };
+  }
+
+  function run({ id, lang, code, stdin, before, check, limitMs, maxChars, maxLines }) {
     if (current) finish(current, { status: "stopped" });
     let made = null;
     if (lang === "python" && spare) {
@@ -85,7 +91,7 @@
       one.startedAt = performance.now();
       report(id, { t: "start" });
       one.timer = setTimeout(() => finish(one, { status: "timeout" }), limitMs);
-      made.port.postMessage({ t: "run", code, stdin, before, maxChars, maxLines });
+      made.port.postMessage({ t: "run", code, stdin, before, check, maxChars, maxLines });
     };
 
     made.onevent = (data) => {
@@ -114,16 +120,27 @@
           break;
         }
         case "table": {
-          const row = (cells) => Array.from(cells ?? [], (cell) => (cell == null ? null : String(cell)));
-          const columns = row(data.columns).map((name) => name ?? "");
-          const rows = Array.from(data.rows ?? [], row);
-          for (const cells of [columns, ...rows]) for (const cell of cells) chars += cell?.length ?? 0;
+          const table = tableOf(data);
+          for (const cells of [table.columns, ...table.rows]) for (const cell of cells) chars += cell?.length ?? 0;
           if (chars > maxChars * 2) {
             finish(one, { status: "full" });
             break;
           }
           flush(one);
-          report(id, { t: "table", columns, rows, more: data.more === true });
+          report(id, { t: "table", ...table });
+          break;
+        }
+        case "check": {
+          const short = (text) => (text == null ? null : String(text).slice(0, 2000));
+          flush(one);
+          report(id, {
+            t: "check",
+            ok: data.ok === true,
+            got: short(data.got),
+            error: short(data.error),
+            line: Number(data.line) || null,
+            want: data.want ? tableOf(data.want) : null,
+          });
           break;
         }
         case "full":

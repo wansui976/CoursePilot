@@ -1127,6 +1127,7 @@
       "correct": "找错改错",
       "contrast": "易混辨析",
       "reason": "考理解",
+      "code": "写代码",
       "imported": "自己导入的"
     },
     "styleHints": {
@@ -1134,7 +1135,8 @@
       "apply": "用学过的原理判断新情境",
       "correct": "找出一句话里的错并改正",
       "contrast": "把易混的概念放一起分辨",
-      "reason": "比较、反事实、诊断、预测，懂原理才答得出"
+      "reason": "比较、反事实、诊断、预测，懂原理才答得出",
+        "code": "改老师的代码，在本机跑测试判对错"
     },
     "types": {
       "single": "单选",
@@ -1142,7 +1144,8 @@
       "judge": "判断",
       "correct": "找错改错",
       "short": "简答",
-      "fill": "填空"
+      "fill": "填空",
+      "code": "写代码"
     },
     "skills": {
       "compare": "比较",
@@ -1212,6 +1215,38 @@
       "remove": "去掉照片",
       "read": "从照片认出的",
       "unreadableFile": "这张图打不开，换一张试试。"
+    },
+    "code": {
+      "mine": "你写的代码",
+      "placeholder": "在这里写",
+      "setup": "先建好的表和数据",
+      "showSetup": "看表和数据",
+      "hideSetup": "收起表和数据",
+      "restart": "恢复起点",
+      "again": "再交一次",
+      "onComputer": "在电脑上打开这道题，能运行、能判分",
+      "allPassed": "{{count}} 条测试都过了",
+      "somePassed": "{{count}} 条测试过了 {{passed}} 条",
+      "sameTable": "查出来的和参考写法一样",
+      "otherTable": "查出来的和参考写法不一样",
+      "wantTable": "应该查出",
+      "firstCounts": "记的是第一次交的",
+      "notCounted": "代码没跑起来，这次不算，改好再交",
+      "didNotRun": "代码没跑起来",
+      "passed": "过了",
+      "failed": "没过",
+      "notReached": "没跑到这一条",
+      "nothing": "（空的）",
+      "input": "输入",
+      "got": "得到",
+      "want": "应该是",
+      "printed": "打印了",
+      "shouldPrint": "应该打印",
+      "raised": "报错",
+      "solution": "参考写法",
+      "showSolution": "看参考写法",
+      "copyFirst": "课件里有代码，先到「更多 → 代码」抄出来",
+      "needsPython": "每道题都要先在本机跑一遍，先下载 Python 运行环境，约 {{size}}"
     }
   },
   "summary": {

@@ -55,6 +55,8 @@ const MAX_CODE_CHARS: usize = 200_000;
 const BOOT_TIMEOUT: Duration = Duration::from_secs(60);
 /// 到点以后再等页面这么久；还没动静就是页面自己卡死了，把窗口整个关掉。
 const GRACE: Duration = Duration::from_secs(5);
+/// 后台要跑的让开几次就算了。
+const QUIET_TRIES: usize = 600;
 /// 这么久没再跑就把窗口关掉，还内存。
 const IDLE: Duration = Duration::from_secs(120);
 
@@ -86,11 +88,69 @@ pub struct CodeTable {
     pub more: bool,
 }
 
+/// 编程题的一条测试，两种写法选一种：算一个式子（`call`），或者给一段输入、看打印了什么（`input`）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CodeTest {
+    /// 「bubble([3, 1, 2])」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub call: Option<String>,
+    /// 一行行交进去的输入（只有 Python）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub input: Option<String>,
+    /// `call` 应该等于的值，写成这种语言的式子；`input` 时是应该打印的全部内容。
+    pub expect: String,
+}
+
+/// 跑完再对一遍：编程题判分、出题时验题。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CodeCheck {
+    pub tests: Vec<CodeTest>,
+    /// SQL：先建好的表和数据。
+    pub setup: String,
+    /// SQL：参考写法，和它查出来的比。别的语言不看。
+    pub solution: String,
+}
+
+impl CodeCheck {
+    /// 跑到底会报回来几条结果：SQL 只有「查得对不对」这一条。
+    pub fn count(&self, lang: CodeLang) -> usize {
+        if lang == CodeLang::Sql {
+            1
+        } else {
+            self.tests.len()
+        }
+    }
+}
+
+/// 一条测试的结果，按 [`CodeCheck::tests`] 的先后一条条报。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CodeCheckResult {
+    pub ok: bool,
+    /// 实际得到的（打印内容、或者值的写法）；报错了就没有。
+    #[serde(default)]
+    pub got: Option<String>,
+    /// 这一条报的错，一行。
+    #[serde(default)]
+    pub error: Option<String>,
+    /// 错在代码的第几行；不知道就没有。
+    #[serde(default)]
+    pub line: Option<u32>,
+    /// SQL：应该查出来的，没对上才给。
+    #[serde(default)]
+    pub want: Option<CodeTable>,
+}
+
 /// 跑着的时候一样样送出来的东西。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodeOutput {
     Chunks(Vec<CodeChunk>),
     Table(CodeTable),
+    Check(CodeCheckResult),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +207,8 @@ pub struct CodeRequest {
     pub stdin: String,
     /// SQL：同一处前面的几段。这段用到它们建的表，就先照着建好。
     pub before: Vec<String>,
+    /// 跑完再对一遍测试（编程题）。
+    pub check: Option<CodeCheck>,
     pub limit_ms: u64,
 }
 
@@ -163,6 +225,8 @@ enum Event {
     },
     /// 一张结果表（SQL）。
     Table(CodeTable),
+    /// 一条测试的结果（编程题）。
+    Check(CodeCheckResult),
     End {
         status: CodeStatus,
         #[serde(default)]
@@ -229,6 +293,21 @@ impl CodeRunner {
     /// 现在用的那个窗口的标签（自检要进它的页面里试）。
     pub fn window_label(&self) -> Option<String> {
         lock(&self.page).as_ref().map(|page| page.label.clone())
+    }
+
+    /// 发一个号，换掉（叫停）原来那段。
+    fn issue(&self, current: &mut Option<Current>, run_id: &str) -> Ticket {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let (stop, stopped) = watch::channel(false);
+        let earlier = current.replace(Current {
+            run_id: run_id.to_string(),
+            id,
+            stop,
+        });
+        if let Some(earlier) = earlier {
+            let _ = earlier.stop.send(true);
+        }
+        Ticket { id, stopped }
     }
 
     fn is_page_ready(&self, label: &str) -> bool {
@@ -459,17 +538,44 @@ pub struct Ticket {
 /// 排上号：从这时起 [`stop`] 就认得它。正在跑别的就先叫停那一段。
 pub fn begin<R: Runtime>(app: &AppHandle<R>, run_id: &str) -> Ticket {
     let runner = app.state::<CodeRunner>();
-    let id = runner.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-    let (stop, stopped) = watch::channel(false);
-    let earlier = lock(&runner.current).replace(Current {
-        run_id: run_id.to_string(),
-        id,
-        stop,
-    });
-    if let Some(earlier) = earlier {
-        let _ = earlier.stop.send(true);
+    let mut current = lock(&runner.current);
+    runner.issue(&mut current, run_id)
+}
+
+/// 没人点、后台自己要跑的（出题时验题）：不打断正在跑的，轮到了才上；
+/// 跑着的时候用户点了「运行」就让开，回头从头再跑。
+#[cfg(desktop)]
+pub async fn run_quiet<R: Runtime>(
+    app: &AppHandle<R>,
+    request: CodeRequest,
+    python_dir: Option<PathBuf>,
+) -> AppResult<(CodeResult, Vec<CodeOutput>)> {
+    let runner = app.state::<CodeRunner>();
+    for _ in 0..QUIET_TRIES {
+        let turn = runner.turn.lock().await;
+        let ticket = {
+            let mut current = lock(&runner.current);
+            // 用户的那段排着号就先让它上。
+            current
+                .is_none()
+                .then(|| runner.issue(&mut current, "quiet"))
+        };
+        let Some(ticket) = ticket else {
+            drop(turn);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        };
+        let mut output = Vec::new();
+        let result = run_in_turn(app, ticket, request.clone(), python_dir.clone(), |one| {
+            output.push(one)
+        })
+        .await?;
+        drop(turn);
+        if result.status != CodeStatus::Stopped {
+            return Ok((result, output));
+        }
     }
-    Ticket { id, stopped }
+    Err(AppError::Other("一直在跑别的代码，没轮上".into()))
 }
 
 /// 跑一段代码，`on_output` 一段段收输出，跑完（或停掉）返回结果。
@@ -479,16 +585,32 @@ pub async fn run<R: Runtime>(
     ticket: Ticket,
     request: CodeRequest,
     python_dir: Option<PathBuf>,
+    on_output: impl FnMut(CodeOutput),
+) -> AppResult<CodeResult> {
+    let runner = app.state::<CodeRunner>();
+    let _turn = runner.turn.lock().await;
+    run_in_turn(app, ticket, request, python_dir, on_output).await
+}
+
+/// 轮到了（拿着 `turn`）才调。
+#[cfg(desktop)]
+async fn run_in_turn<R: Runtime>(
+    app: &AppHandle<R>,
+    ticket: Ticket,
+    request: CodeRequest,
+    python_dir: Option<PathBuf>,
     mut on_output: impl FnMut(CodeOutput),
 ) -> AppResult<CodeResult> {
-    let chars = |code: &String| code.chars().count();
-    if chars(&request.code) + request.before.iter().map(chars).sum::<usize>() > MAX_CODE_CHARS {
-        return Err(AppError::Config("代码太长了，分成几段跑".into()));
-    }
     let runner = app.state::<CodeRunner>();
     let Ticket { id, mut stopped } = ticket;
-    let _turn = runner.turn.lock().await;
-    let outcome = run_now(app, id, request, python_dir, &mut stopped, &mut on_output).await;
+    let chars = |code: &String| code.chars().count();
+    let outcome = if chars(&request.code) + request.before.iter().map(chars).sum::<usize>()
+        > MAX_CODE_CHARS
+    {
+        Err(AppError::Config("代码太长了，分成几段跑".into()))
+    } else {
+        run_now(app, id, request, python_dir, &mut stopped, &mut on_output).await
+    };
     *lock(&runner.active) = None;
     if outcome.is_err() {
         close(app);
@@ -527,6 +649,7 @@ async fn run_now<R: Runtime>(
         "code": request.code,
         "stdin": request.stdin,
         "before": request.before,
+        "check": request.check,
         "limitMs": limit_ms,
         "maxChars": MAX_CHARS,
         "maxLines": MAX_LINES,
@@ -535,6 +658,15 @@ async fn run_now<R: Runtime>(
         .eval(format!("window.__code.run({payload})"))
         .map_err(|error| AppError::Other(format!("代码没能交给窗口：{error}")))?;
     watch_run(app, &window, id, limit_ms, &mut events, stopped, on_output).await
+}
+
+#[cfg(not(desktop))]
+pub async fn run_quiet<R: Runtime>(
+    _app: &AppHandle<R>,
+    _request: CodeRequest,
+    _python_dir: Option<PathBuf>,
+) -> AppResult<(CodeResult, Vec<CodeOutput>)> {
+    Err(AppError::Config("现在只有电脑上能运行代码".into()))
 }
 
 /// 手机上还没有：Tauri 的第二个窗口在手机上藏不起来。
@@ -622,6 +754,7 @@ async fn watch_run<R: Runtime>(
                     on_output(CodeOutput::Table(table));
                 }
             }
+            Some(Event::Check(check)) => on_output(CodeOutput::Check(check)),
             Some(Event::End {
                 status,
                 error,

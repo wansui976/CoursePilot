@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ipc, type MistakeCard } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { renderInlineMarkdown } from "@/lib/renderMarkdown";
+import { cardHeadline } from "@/lib/cardText";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
@@ -163,7 +164,7 @@ function CardRing({
         >
           <span className="ca-ring-hole" aria-hidden="true" />
           <span className="lbl">{t("mistakes.missed", { count: top.lapses })}</span>
-          <span className="q">{renderInlineMarkdown(top.front)}</span>
+          <span className="q">{renderInlineMarkdown(cardHeadline(top.front))}</span>
           <span
             className="streak"
             role="img"

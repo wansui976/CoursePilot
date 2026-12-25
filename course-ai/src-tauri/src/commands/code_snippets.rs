@@ -341,7 +341,7 @@ mod tests {
 
     #[tokio::test]
     async fn copies_replace_the_old_ones_and_keep_their_ids() {
-        let (db, _dir) = lecture(&[
+        let (db, dir) = lecture(&[
             (60, TYPED),
             (200, "SELECT a\nFROM t\nWHERE a > 1;\nSELECT b FROM t;"),
         ])
@@ -352,20 +352,24 @@ mod tests {
         assert!(before.scanned && before.snippets.iter().all(|s| s.from_ocr));
         assert_eq!(before.snippets.len(), 2);
 
+        // 几页是同时问的，谁先拿到剧本里的哪一句不一定；第二页的图读不出来，就只有第一页会问到模型。
+        std::fs::remove_file(dir.path().join("1.jpg")).unwrap();
         let model = Provider::Scripted {
-            steps: std::sync::Mutex::new(vec![
-                says("```python\ndef f(x):\n    return x + 1\nprint(f(1))\n```\n```python\nimport os\nos.getcwd()\n```"),
-                says("```sql\nSELECT a\nFROM t\nWHERE a > 1;\n```"),
-            ]),
+            steps: std::sync::Mutex::new(vec![says(
+                "```python\ndef f(x):\n    return x + 1\nprint(f(1))\n```\n```python\nimport os\nos.getcwd()\n```",
+            )]),
         };
         let report = run(&db, Some(&model)).await.unwrap();
-        assert_eq!(report.failed, 0);
+        assert_eq!(report.failed, 1);
         let after = lecture_code(&db, "v").await.unwrap().snippets;
         let ids: Vec<&str> = after.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["60000-0", "60000-1", "200000-0"]);
         assert_eq!(ids[0], before.snippets[0].id);
         assert_eq!(after[0].code, "def f(x):\n    return x + 1\nprint(f(1))");
-        assert!(after.iter().all(|s| !s.from_ocr));
+        assert_eq!(
+            after.iter().map(|s| s.from_ocr).collect::<Vec<_>>(),
+            [false, false, true]
+        );
     }
 
     #[tokio::test]

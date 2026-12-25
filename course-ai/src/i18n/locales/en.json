@@ -1183,6 +1183,7 @@
       "correct": "Find the error",
       "contrast": "Tell apart",
       "reason": "Reasoning",
+      "code": "Write code",
       "imported": "Imported"
     },
     "styleHints": {
@@ -1190,7 +1191,8 @@
       "apply": "Apply what you learned to new cases",
       "correct": "Find the mistake and fix it",
       "contrast": "Easily confused ideas, side by side",
-      "reason": "Compare, what-if, diagnose, predict: tests understanding"
+      "reason": "Compare, what-if, diagnose, predict: tests understanding",
+        "code": "Change the teacher's code; tests check it"
     },
     "types": {
       "single": "Single",
@@ -1198,7 +1200,8 @@
       "judge": "True/False",
       "correct": "Fix the error",
       "short": "Short answer",
-      "fill": "Fill in"
+      "fill": "Fill in",
+      "code": "Write code"
     },
     "skills": {
       "compare": "Compare",
@@ -1270,6 +1273,40 @@
       "remove": "Remove photo",
       "read": "Read from your photo",
       "unreadableFile": "This image can't be opened. Try another one."
+    },
+    "code": {
+      "mine": "Your code",
+      "placeholder": "Write here",
+      "setup": "Tables and data",
+      "showSetup": "Show tables and data",
+      "hideSetup": "Hide tables and data",
+      "restart": "Start over",
+      "again": "Submit again",
+      "onComputer": "Open this question on a computer to run and grade it",
+      "allPassed_one": "The test passed",
+      "allPassed_other": "All {{count}} tests passed",
+      "somePassed_one": "The test did not pass",
+      "somePassed_other": "{{passed}} of {{count}} tests passed",
+      "sameTable": "Same result as the reference",
+      "otherTable": "The result differs from the reference",
+      "wantTable": "Expected result",
+      "firstCounts": "the first submission is the one that counts",
+      "notCounted": "The code did not run, so this doesn't count. Fix it and submit again",
+      "didNotRun": "The code did not run",
+      "passed": "Passed",
+      "failed": "Failed",
+      "notReached": "Not reached",
+      "nothing": "(empty)",
+      "input": "Input",
+      "got": "Got",
+      "want": "Expected",
+      "printed": "Printed",
+      "shouldPrint": "Expected",
+      "raised": "Error",
+      "solution": "Reference solution",
+      "showSolution": "Show the reference solution",
+      "copyFirst": "The slides have code: copy it out in More → Code first",
+      "needsPython": "Every question is run on this computer first, so it needs the Python runtime, about {{size}}"
     }
   },
   "summary": {
@@ -4529,14 +4566,12 @@
       "placeholder": "1. Question\nA. Option one   B. Option two\nAnswer: A\nExplanation: …",
       "example": "1. Which formula is Newton's second law?\nA. F=ma   B. F=mv   C. E=mc²\nAnswer: A\nExplanation: force equals mass times acceleration.\n\n2. Which of these are vectors?\nA. velocity  B. mass  C. force\nAnswer: AC\n\n3. Light speed can be exceeded.\nAnswer: false\n\n4. Speed is measured in ____ and acceleration in ____.\nAnswer: m/s; m/s²\n\n5. When is momentum conserved?\nAnswer: when no net external force acts on the system.\n时间: 12:05",
       "rules": "One question per block: start with a number, or leave a blank line after the answer. With options, one letter means single choice and several mean multiple choice; true / false answers make a true-or-false question; ____ in the question makes a fill-in (separate blanks with “;”, alternatives with “ / ”); anything else is a short answer. JSON works too.",
-      "found_one": "Found {{count}} question",
+      "found_one": "Found 1 question",
       "found": "Found {{count}} questions",
       "noneFound": "No questions recognized yet. See the formats below.",
       "import": "Import",
-      "importCount_one": "Import {{count}} question",
-      "importCount": "Import {{count}} questions",
-      "found_one": "Found 1 question",
-      "importCount_one": "Import 1 question"
+      "importCount_one": "Import 1 question",
+      "importCount": "Import {{count}} questions"
     },
     "cards": {
       "title": "Import review cards",
@@ -4545,19 +4580,16 @@
       "placeholder": "Question::Answer\none per line",
       "example": "Gradient::the direction of steepest increase\n\nQ: What is the learning rate?\nA: how far each step moves along the gradient\n\nWhat is overfitting?\n?\nGreat on the training set, poor on the test set\n\n(Anki \"Export → Notes in Plain Text\": one card per line, front and back separated by a tab)",
       "rules": "Recognizes “question::answer” (“:::” makes both directions), “Q: … A: …”, a line with just “?” between question and answer, and Anki plain-text exports (tab-separated; HTML is removed).",
-      "found_one": "Found {{count}} card",
+      "found_one": "Found 1 card",
       "found": "Found {{count}} cards",
       "noneFound": "No cards recognized yet. See the formats below.",
       "import": "Import",
-      "importCount_one": "Import {{count}} card",
+      "importCount_one": "Import 1 card",
       "importCount": "Import {{count}} cards",
-      "done_one": "Imported {{count}} card. It's due today.",
+      "done_one": "Imported 1 card. It's due today.",
       "done": "Imported {{count}} cards. They're due today.",
       "doneWithSkipped_one": "Imported {{count}} card; {{skipped}} were already imported and skipped.",
-      "doneWithSkipped": "Imported {{count}} cards; {{skipped}} were already imported and skipped.",
-      "found_one": "Found 1 card",
-      "importCount_one": "Import 1 card",
-      "done_one": "Imported 1 card. It's due today."
+      "doneWithSkipped": "Imported {{count}} cards; {{skipped}} were already imported and skipped."
     },
     "problemsTitle_one": "1 not recognized and will be skipped:"
   },

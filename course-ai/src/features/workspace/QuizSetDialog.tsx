@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { Brain, Check, Lightbulb, ListPlus, Microscope, PenLine, Scale, type LucideIcon } from "lucide-react";
+import { Brain, Check, Code, Lightbulb, ListPlus, Microscope, PenLine, Scale, type LucideIcon } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
 import type { QuizStyle } from "@/lib/types";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
+import { queries } from "@/lib/queries";
+import { runnableLang } from "@/lib/runnableCode";
+import { formatFileSize } from "@/lib/fileSize";
+import { useCanRunCode } from "@/ui/CodeRun";
+import { useCodeRuntime } from "@/stores/codeRuntime";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
 
@@ -17,7 +22,30 @@ const STYLE_ICONS: Record<QuizStyle, LucideIcon> = {
   correct: PenLine,
   contrast: Scale,
   reason: Microscope,
+  code: Code,
 };
+
+/**
+ * 「写代码」给不给选：这一讲抄出过能在本机跑的代码才行；课件里像有代码、还没抄的先灰着，
+ * 说明去哪抄；没有代码的课、跑不了代码的设备上不出现。
+ */
+function useCodeStyle(videoId: string, open: boolean) {
+  const canRun = useCanRunCode(open);
+  const lecture = useQuery({ ...queries.lectureCode(videoId), enabled: open && canRun }).data;
+  const { status, progress, error, download } = useCodeRuntime();
+  if (!canRun || !lecture) return null;
+  const langs = lecture.snippets.map((snippet) => runnableLang(snippet.lang)).filter((lang) => lang != null);
+  if (langs.length === 0 && (lecture.scanned || lecture.spots === 0)) return null;
+  return {
+    ready: langs.length > 0,
+    /** 每道题都要先在本机跑一遍，有 Python 代码就得先有 Python。 */
+    needsPython: langs.includes("python") && !status?.pythonInstalled,
+    size: formatFileSize(status?.pythonDownloadSize ?? 0),
+    progress,
+    error,
+    download,
+  };
+}
 
 /**
  * 「再出一套」：选风格、写本课程的出题要求（同一门课的视频共用），默认追加为新的一套。
@@ -34,7 +62,11 @@ export function QuizSetDialog({
   onStart: (options: { style: QuizStyle; append: boolean }) => void;
 }) {
   const { t } = useTranslation();
-  const [style, setStyle] = useState<QuizStyle>("apply");
+  const [picked, setStyle] = useState<QuizStyle>("apply");
+  const code = useCodeStyle(videoId, open);
+  // 换到没有代码的讲：上次选的「写代码」不作数。
+  const style = picked === "code" && !code?.ready ? "apply" : picked;
+  const missingPython = style === "code" && code?.needsPython;
   const [replace, setReplace] = useState(false);
   const [rules, setRules] = useState("");
   const [saving, setSaving] = useState(false);
@@ -79,16 +111,19 @@ export function QuizSetDialog({
       <fieldset className="mt-2">
         <legend className="ca-t-2xs mb-2 font-medium text-[var(--text-faint)]">{t("quiz.dialog.styleLabel")}</legend>
         <div className="grid grid-cols-2 gap-2">
-          {QUIZ_STYLES.map((value) => {
+          {[...QUIZ_STYLES, ...(code ? (["code"] as const) : [])].map((value) => {
             const Icon = STYLE_ICONS[value];
             const on = style === value;
+            const off = value === "code" && !code?.ready;
             return (
               <label
                 key={value}
-                className={`ca-touch-44 relative flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors [&:last-child:nth-child(odd)]:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)] ${
-                  on
-                    ? "border-[var(--text-strong)] bg-[var(--surface-card-active)]"
-                    : "border-[var(--border-subtle)] hover:bg-[var(--surface-card-hover)]"
+                className={`ca-touch-44 relative flex flex-col gap-1 rounded-xl border p-3 transition-colors [&:last-child:nth-child(odd)]:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--focus-ring)] ${
+                  off
+                    ? "border-[var(--border-subtle)]"
+                    : on
+                      ? "cursor-pointer border-[var(--text-strong)] bg-[var(--surface-card-active)]"
+                      : "cursor-pointer border-[var(--border-subtle)] hover:bg-[var(--surface-card-hover)]"
                 }`}
               >
                 <input
@@ -96,20 +131,44 @@ export function QuizSetDialog({
                   name="quiz-style"
                   value={value}
                   checked={on}
+                  disabled={off}
                   onChange={() => setStyle(value)}
                   className="sr-only"
                 />
                 <span className="flex items-center gap-2">
                   <Icon className={`h-4 w-4 ${on ? "text-[var(--text-strong)]" : "text-[var(--text-muted)]"}`} aria-hidden="true" />
-                  <span className="text-sm font-medium text-[var(--text-strong)]">{t(`quiz.styles.${value}`)}</span>
+                  <span className={`text-sm font-medium ${off ? "text-[var(--text-muted)]" : "text-[var(--text-strong)]"}`}>
+                    {t(`quiz.styles.${value}`)}
+                  </span>
                   {on && <Check className="ml-auto h-3.5 w-3.5 text-[var(--text-strong)]" aria-hidden="true" />}
                 </span>
-                <span className="ca-t-xs text-pretty leading-snug text-[var(--text-muted)]">{t(`quiz.styleHints.${value}`)}</span>
+                <span className="ca-t-xs text-pretty leading-snug text-[var(--text-muted)]">
+                  {off ? t("quiz.code.copyFirst") : t(`quiz.styleHints.${value}`)}
+                </span>
               </label>
             );
           })}
         </div>
       </fieldset>
+      {missingPython && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+          <p role="status" className="min-w-0">
+            {code.progress != null
+              ? t("codeRun.downloading", { percent: Math.floor(code.progress * 100) })
+              : t("quiz.code.needsPython", { size: code.size })}
+          </p>
+          {code.progress == null && (
+            <Button type="button" size="sm" variant="outline" onClick={() => void code.download()}>
+              {t("settings.codeRun.download", { size: code.size })}
+            </Button>
+          )}
+          {code.error && code.progress == null && (
+            <p role="alert" className="w-full text-[var(--status-err)]">
+              {code.error}
+            </p>
+          )}
+        </div>
+      )}
       <label className="ca-t-2xs mt-4 block font-medium text-[var(--text-faint)]" htmlFor="quiz-course-rules">
         {t("quiz.dialog.courseRules")}
       </label>
@@ -133,7 +192,7 @@ export function QuizSetDialog({
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("quiz.dialog.cancel")}
         </Button>
-        <Button type="button" variant="primary" size="sm" onClick={() => void start()} disabled={saving}>
+        <Button type="button" variant="primary" size="sm" onClick={() => void start()} disabled={saving || missingPython}>
           {t("quiz.dialog.start")}
         </Button>
       </div>

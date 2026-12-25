@@ -282,7 +282,35 @@ importScripts("/io.js");
     end({ error: reason instanceof Error ? `Uncaught (in promise) ${errorText(reason)}` : `Uncaught (in promise) ${show(reason, 0, [])}` });
   });
 
-  io.onRun(({ code, stdin }) => {
+  // ---- 编程题：跑完再一条条对 ----
+  const evaluate = self.eval;
+
+  function same(got, want) {
+    if (Object.is(got, want) || got === want) return true;
+    if (typeof got === "number" && typeof want === "number") {
+      return Math.abs(got - want) <= 1e-9 + 1e-6 * Math.max(Math.abs(got), Math.abs(want));
+    }
+    if (typeof got !== "object" || typeof want !== "object" || !got || !want) return false;
+    if (Object.getPrototypeOf(got) !== Object.getPrototypeOf(want)) return false;
+    if (got instanceof Date) return got.getTime() === want.getTime();
+    if (got instanceof Map || got instanceof Set) return got.size === want.size && same([...got], [...want]);
+    const keys = Object.keys(want);
+    return Object.keys(got).length === keys.length && keys.every((k) => Object.hasOwn(got, k) && same(got[k], want[k]));
+  }
+
+  async function judge(tests) {
+    for (const { call, expect } of tests) {
+      try {
+        const want = await evaluate(`(${expect}\n)`);
+        const got = await evaluate(`(${call}\n)`);
+        io.check({ ok: same(got, want), got: show(got, 0, []) });
+      } catch (error) {
+        io.check({ ok: false, error: error instanceof Error ? errorText(error) : show(error, 0, []) });
+      }
+    }
+  }
+
+  io.onRun(({ code, stdin, check }) => {
     const input = stdin ? stdin.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n") : [];
     self.prompt = (question = "") => {
       const answer = input.length ? input.shift() : null;
@@ -298,8 +326,12 @@ importScripts("/io.js");
       URL.revokeObjectURL(url);
       io.flush();
     }
-    started = true;
-    settle();
+    const finish = () => {
+      started = true;
+      settle();
+    };
+    if (check) void judge(check.tests).then(finish);
+    else finish();
   });
   io.ready();
 })();

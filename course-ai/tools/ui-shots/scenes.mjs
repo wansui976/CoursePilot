@@ -3443,6 +3443,67 @@ export const scenes = [
     },
   },
   {
+    // 编程题：从老师的代码改起，交卷在本机对测试；SQL 比查出来的表；「再出一套」里的「写代码」；错题卡。
+    name: "code-quiz",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-code-quiz", "1");
+        localStorage.setItem("__shot-lecture-code", "1");
+        localStorage.setItem("__shot-code-python", "1");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      const [first, second] = [page.locator("article").first(), page.locator("article").nth(1)];
+      await first.waitFor({ timeout: 5000 });
+      await shot();
+      const mine = first.getByLabel("你写的代码");
+      const submit = first.getByRole("button", { name: "提交", exact: true });
+      if (await submit.count()) {
+        await submit.click();
+        await first.getByText(/条测试过了/).waitFor();
+        await first.locator(".ca-code-checks").scrollIntoViewIfNeeded();
+        await shot("wrong");
+        await first.getByRole("button", { name: "看参考写法" }).click();
+        await mine.fill("def bubble(xs):\n    return sorted(xs, reverse=True)");
+        await first.getByRole("button", { name: "再交一次" }).click();
+        await first.getByText(/条测试都过了/).waitFor();
+        await first.locator(".ca-code-checks").scrollIntoViewIfNeeded();
+        await shot("fixed");
+        await second.getByRole("button", { name: "看表和数据" }).click();
+        await second.getByLabel("你写的代码").fill("SELECT name, score\nFROM student\nORDER BY score DESC, name");
+        await second.getByRole("button", { name: "提交", exact: true }).click();
+        await second.getByText("查出来的和参考写法不一样").waitFor();
+        await second.getByRole("group", { name: "应该查出" }).scrollIntoViewIfNeeded();
+        await shot("table");
+      } else {
+        await first.getByRole("button", { name: "显示答案" }).click();
+        await first.getByLabel("参考写法").scrollIntoViewIfNeeded();
+        await shot("phone-answer");
+      }
+      await page.evaluate(() => (window.__codeScanned = true));
+      await page.getByRole("button", { name: "再出一套" }).click();
+      await page.getByRole("dialog").waitFor();
+      const style = page.getByRole("dialog").locator("label", { hasText: "写代码" });
+      if (await style.count()) await style.click();
+      await page.waitForTimeout(300);
+      await shot("new-set");
+      await page.keyboard.press("Escape");
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: "开始复习" }).first().click();
+      await page.locator(".ca-card-code").first().waitFor();
+      await shot("card");
+      await page.getByRole("button", { name: /显示答案/ }).first().click();
+      await page.waitForTimeout(600);
+      await shot("card-answer");
+      await page.evaluate(() => {
+        for (const key of ["__shot-code-quiz", "__shot-lecture-code", "__shot-code-python"]) localStorage.removeItem(key);
+      });
+    },
+  },
+  {
     // 拍手写解答交卷：简答题附一张纸上写的解答照片，交给能看图的模型判，写出从照片认出的字。
     name: "quiz-photo",
     devices: ALL,

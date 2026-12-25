@@ -2064,6 +2064,41 @@ button.ca-time:hover {
 }
 
 /* 翻面后题目让到上面，答案跟在分隔线下。 */
+/* 编程题卡上的代码：靠左、等宽，太长的折行（卡片能左右划，不让它自己横着滚）。 */
+.ca-card-code {
+  display: block;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-md);
+  background: var(--surface-card-hover);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-align: left;
+  text-wrap: wrap;
+  text-autospace: no-autospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ca-card-code > span {
+  display: block;
+}
+@media (max-width: 520px) {
+  .ca-card-code {
+    padding: 8px 10px;
+    font-size: var(--fs-2xs);
+  }
+}
+.ca-card-code:first-child {
+  margin-top: 0;
+}
+.ca-card-code + span {
+  display: block;
+  margin-top: 12px;
+}
+
 .ca-review-card[data-revealed] .ca-review-question {
   margin-block: 0;
   padding-block: 26px 8px;

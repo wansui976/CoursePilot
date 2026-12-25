@@ -137,7 +137,7 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
           </p>
           {over && (
             <div className="ca-code-run-actions">
-              {step.kind === "done" && step.result.status === "timeout" && step.limitMs < LONG_RUN_LIMIT_MS && (
+              {step.kind === "done" && step.result.status === "timeout" && !run.judging && step.limitMs < LONG_RUN_LIMIT_MS && (
                 <Button size="sm" variant="ghost" onClick={() => run.go(LONG_RUN_LIMIT_MS)}>
                   {t("codeRun.runLonger")}
                 </Button>
@@ -159,7 +159,7 @@ export function CodeRunPanel({ run, onInsert }: { run: CodeRun; onInsert?: (outp
 }
 
 /** 一句查询的结果：数靠右，空值写 NULL、淡一点。 */
-function ResultTable({ table }: { table: CodeTable }) {
+export function ResultTable({ table }: { table: CodeTable }) {
   const { t } = useTranslation();
   const { columns, rows, more } = table;
   const numeric = useMemo(() => columns.map((_, i) => isNumeric(rows.map((row) => row[i]))), [columns, rows]);
