@@ -205,7 +205,8 @@ export function ConceptsPanel({
       // 存不了就只在这次挂载里记着。
     }
   }
-  const compactPanel = useContainerWidth(panelRef) === "compact";
+  const panelBucket = useContainerWidth(panelRef);
+  const compactPanel = panelBucket === "compact";
   // 窄屏全屏的问答层：键盘弹起时只让出真正盖住面板底部的那截(面板下面可能还有底栏)。
   const keyboard = useKeyboardInset();
   const [chatKeyboardPad, setChatKeyboardPad] = useState(0);
@@ -875,6 +876,10 @@ export function ConceptsPanel({
     },
   ];
 
+  // 五样全摆出来要 900 宽：窄一点先收偶尔才用的（导出、重新分析），手机上只留「问答」——
+  // 一排光图标认不出是什么，带字又会把标题和课程名挤没。
+  const shownActions = compactPanel ? 0 : panelBucket === "medium" ? 2 : headerActions.length;
+
   return (
     <div
       ref={panelRef}
@@ -910,15 +915,9 @@ export function ConceptsPanel({
               <MessageCircle className="h-3.5 w-3.5" />
               {t("concepts.aiChat")}
             </Button>
-            {compactPanel ? (
-              // 手机上只留「问答」，其余收进「⋯」：四颗图标排开会把标题挤成两行，光看图标也认不出是什么。
-              <MoreMenu
-                label={t("slides.more")}
-                className="ca-icon-btn ca-touch-44"
-                items={headerActions}
-              />
-            ) : (
-              headerActions.map(({ icon: Icon, spinning, label, short, title, disabled, onSelect }) => (
+            {headerActions
+              .slice(0, shownActions)
+              .map(({ icon: Icon, spinning, label, short, title, disabled, onSelect }) => (
                 <Button
                   key={label}
                   type="button"
@@ -933,7 +932,13 @@ export function ConceptsPanel({
                   <Icon className={`h-3.5 w-3.5 ${spinning ? "animate-spin" : ""}`} />
                   <span>{short}</span>
                 </Button>
-              ))
+              ))}
+            {shownActions < headerActions.length && (
+              <MoreMenu
+                label={t("slides.more")}
+                className="ca-icon-btn ca-touch-44"
+                items={headerActions.slice(shownActions)}
+              />
             )}
             </>
           ) : undefined
