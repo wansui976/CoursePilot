@@ -374,6 +374,7 @@ button.ca-time:hover {
 /* 标题折行时图标跟着第一行（撑成一行高，图形自己居中），不飘在两行中间。 */
 .ca-dialog-title > svg:first-child {
   align-self: flex-start;
+  flex-shrink: 0; /* 标题很长时别把图标挤扁 */
   height: 28px;
 }
 
@@ -3308,9 +3309,7 @@ button.ca-time:hover {
 .ca-kn-chip {
   display: inline-flex;
   align-items: center;
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: 14rem; /* 再长的名字由里面那层 span 截成省略号（flex 容器自己截不了） */
   white-space: nowrap;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;

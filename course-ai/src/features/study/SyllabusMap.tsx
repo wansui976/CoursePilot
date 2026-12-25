@@ -605,10 +605,11 @@ function SyllabusRow({
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <button
                         type="button"
+                        title={concept.name}
                         className="ca-kn-chip"
                         onClick={() => onOpenConcept(concept)}
                       >
-                        {concept.name}
+                        <span className="truncate">{concept.name}</span>
                       </button>
                       <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
                         {where(concept.course_id, ...concept.twins.map((twin) => twin.course_id))}

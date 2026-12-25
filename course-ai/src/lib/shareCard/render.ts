@@ -3,6 +3,8 @@
 // 排版逻辑（拆块、折行、树布局）在 ./layout.ts，这里只负责坐标和样式。
 
 import {
+  clampLines,
+  ellipsize,
   layoutTree,
   parseNoteBlocks,
   wrapLines,
@@ -103,8 +105,9 @@ interface HeaderLayout {
 }
 
 function layoutHeader(header: CardHeader, measure: Measure, width = CONTENT): HeaderLayout {
-  const titleLines = wrapLines(header.title, width, serif(22), measure).slice(0, 3);
-  const courseLine = header.course.trim() ? header.course.trim() : null;
+  const titleLines = clampLines(wrapLines(header.title, width, serif(22), measure), 3, width, serif(22), measure);
+  const course = header.course.trim();
+  const courseLine = course ? ellipsize(course, width, serif(13, 400), measure) : null;
   const height = 6 + 28 + (courseLine ? 22 : 0) + titleLines.length * 31 + 26 + 18;
   return { height, courseLine, titleLines, kind: header.kind };
 }
@@ -600,7 +603,7 @@ export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HT
     }
     ctx.font = reading(16);
     ctx.fillStyle = empty ? MUTED : INK;
-    ctx.fillText(wrapLines(topic, CONTENT - 20, reading(16), measure)[0] ?? "", empty ? PAD : PAD + 18, y);
+    ctx.fillText(ellipsize(topic, CONTENT - 20, reading(16), measure), empty ? PAD : PAD + 18, y);
   });
   drawFooter(ctx, weakTop + 34 + weakLines.length * 30 + 4, PAD, CONTENT, labels);
   return canvas;

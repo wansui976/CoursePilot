@@ -34,6 +34,7 @@
     "backToLibrary": "Back to courses",
     "libraryHome": "Back to course hub",
     "addCourseFolder": "New Course Folder",
+    "addCourseMobile": "Add Course",
     "addingCourse": "Adding…",
     "mainNav": "Main navigation",
     "toolbar": "Toolbar",
@@ -3616,6 +3617,7 @@
       "addCourse": {
         "title": "Finally, create a course and import videos",
         "step1": "Click “New Course Folder” and pick the folder that holds your lecture videos — they’re imported automatically",
+        "step1Mobile": "Tap “Add Course” to create one; rename it from its ⋯ menu",
         "step2": "Inside a course, Import also takes local videos or Bilibili / YouTube links (the first Bilibili download asks for cookies.txt)",
         "step2Mobile": "Inside a course, Import lets you pick videos from Photos or Files",
         "step3": "Videos are transcribed, slides captured and notes written automatically — follow along in the processing queue"
@@ -3624,7 +3626,8 @@
     "course": {
       "import": {
         "title": "Bring in your videos",
-        "body": "Upload local video or audio, or paste a Bilibili / YouTube link. Imports are transcribed and slides are captured automatically; with an LLM they become notes too."
+        "body": "Upload local video or audio, or paste a Bilibili / YouTube link. Imports are transcribed and slides are captured automatically; with an LLM they become notes too.",
+        "bodyMobile": "Pick video or audio from Photos or Files. Imports are transcribed and slides are captured automatically; with an LLM they become notes too."
       }
     },
     "courseFeatures": {

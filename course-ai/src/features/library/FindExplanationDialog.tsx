@@ -403,9 +403,10 @@ function ResultsStep({
                 key={concept.concept_id}
                 type="button"
                 onClick={() => onOpenConcept(concept.video_id!, concept.start_ms!)}
+                title={concept.name}
                 className="ca-kn-chip"
               >
-                {concept.name}
+                <span className="truncate">{concept.name}</span>
               </button>
             ) : (
               <span key={concept.concept_id} className="ca-prose px-1 text-[length:var(--fs-sm)] text-[var(--text-normal)]">

@@ -253,7 +253,7 @@ export function Row({
       <div className={inline ? `${labelWidth} flex-1` : "min-w-0"}>
         <RowLabel label={label} hint={hint} status={status} tag={tag} htmlFor={htmlFor} />
       </div>
-      <div className={inline ? "flex-none" : "w-full sm:w-auto sm:flex-none"}>{children}</div>
+      <div className={inline ? "min-w-0 max-w-full" : "w-full sm:w-auto sm:flex-none"}>{children}</div>
     </div>
   );
 }

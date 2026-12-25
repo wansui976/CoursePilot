@@ -257,7 +257,7 @@ export function AssistantComposer({
                   : "text-[var(--text-normal)]"
               }`}
             >
-              <span className="flex-none font-medium">/{command.keyword}</span>
+              <span className="max-w-[70%] flex-none truncate font-medium">/{command.keyword}</span>
               <span className="min-w-0 truncate text-[var(--text-muted)]">{command.description}</span>
             </div>
           ))}
@@ -291,7 +291,7 @@ export function AssistantComposer({
             className="flex items-center gap-1.5 border-b border-[var(--border-faint)] px-2.5 py-1.5 ca-t-2xs text-[var(--text-muted)]"
           >
             <SquareSlash className="h-3 w-3 flex-none" aria-hidden="true" />
-            <span className="flex-none font-medium text-[var(--text-strong)]">{skill.name}</span>
+            <span className="max-w-[60%] flex-none truncate font-medium text-[var(--text-strong)]">{skill.name}</span>
             <span className="min-w-0 flex-1 truncate">{skill.instruction}</span>
             <button
               type="button"

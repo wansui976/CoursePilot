@@ -89,9 +89,17 @@ describe("CourseSidebar", () => {
       platform: "MacIntel",
       maxTouchPoints: 5,
     });
+    // 认 iPad 桌面模式还要看触摸事件和「没有悬停」（lib/platform）。
+    vi.stubGlobal("ontouchstart", null);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     renderSidebar();
 
-    fireEvent.click(screen.getByRole("button", { name: "添加课程文件夹" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加课程" }));
 
     await waitFor(() =>
       expect(mockIpc.courses.create).toHaveBeenCalledWith(

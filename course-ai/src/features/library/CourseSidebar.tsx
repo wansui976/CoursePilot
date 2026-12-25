@@ -12,7 +12,7 @@ import { CourseList, useCreateCourse } from "./CourseList";
 import { ResumeSection } from "./LibraryOverview";
 import { cn } from "@/lib/utils";
 
-/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程文件夹、回收站）+ CourseList。 */
+/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程、回收站）+ CourseList。 */
 export function CourseSidebar({
   selectedCourseId,
   onSelect,
@@ -38,18 +38,20 @@ export function CourseSidebar({
   const { t, i18n } = useTranslation();
   const { createCourse, creatingCourse, createError } = useCreateCourse();
   const { data: courses = [], isSuccess, isError, error, refetch } = useQuery(queries.courses());
+  // 手机上不选文件夹，点一下就建好一门课：不写「文件夹」。
+  const addLabel = t(isMobile() ? "nav.addCourseMobile" : "nav.addCourseFolder");
   // 一门课都没有：和电脑上一样，把第一步写在黑板上，添加按钮也挪到黑板下面，标题行不再放一份。
   const firstRun = isSuccess && courses.length === 0;
 
   return (
     <aside aria-label={t("nav.courseSidebar")} className={cn("ca-course-screen", className)}>
-      {/* 一行装下：左边大标题，右边「添加课程文件夹」与回收站。 */}
+      {/* 一行装下：左边大标题，右边「添加课程」与回收站。 */}
       <div className="ca-course-screen-head">
         <h1>{t("nav.courseLibrary")}</h1>
         {!firstRun && (
           <button
             type="button"
-            aria-label={t("nav.addCourseFolder")}
+            aria-label={addLabel}
             className="ca-course-screen-add"
             data-tour="add-course"
             disabled={creatingCourse}
@@ -60,7 +62,7 @@ export function CourseSidebar({
             ) : (
               <Plus className="h-4 w-4" />
             )}
-            {creatingCourse ? t("nav.addingCourse") : t("nav.addCourseFolder")}
+            {creatingCourse ? t("nav.addingCourse") : addLabel}
           </button>
         )}
         {onOpenRecycleBin && (
@@ -85,14 +87,14 @@ export function CourseSidebar({
             action={
               <Button
                 type="button"
-                aria-label={t("nav.addCourseFolder")}
+                aria-label={addLabel}
                 className="ca-touch-44"
                 data-tour="add-course"
                 disabled={creatingCourse}
                 onClick={() => void createCourse()}
               >
                 {creatingCourse ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderPlus className="h-4 w-4" />}
-                {creatingCourse ? t("nav.addingCourse") : t("nav.addCourseFolder")}
+                {creatingCourse ? t("nav.addingCourse") : addLabel}
               </Button>
             }
           />

@@ -69,7 +69,7 @@ export function SearchResults({
                 {path.length > 0 && (
                   <span className="ca-search-path">
                     <FolderIcon aria-hidden="true" className="h-3 w-3 flex-none" />
-                    {path.map((folder) => folder.name).join(" › ")}
+                    <span className="truncate">{path.map((folder) => folder.name).join(" › ")}</span>
                   </span>
                 )}
               </span>

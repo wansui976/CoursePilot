@@ -156,7 +156,7 @@ export function WorkBuddyAccount() {
               {account.nickname ?? t("workbuddy.unnamed")}
             </span>
             {account.uidHint && (
-              <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+              <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
                 {account.uidHint}…
               </span>
             )}
