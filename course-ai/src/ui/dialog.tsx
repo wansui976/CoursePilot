@@ -91,7 +91,14 @@ export function Modal({
       )}
     >
       {icon}
-      {title}
+      {typeof title === "string" ? (
+        // 标题里常带讲名、知识点名：再长也只占三行，全名在悬停提示里。
+        <span className="line-clamp-3 min-w-0" title={title}>
+          {title}
+        </span>
+      ) : (
+        title
+      )}
     </Dialog.Title>
   );
 
