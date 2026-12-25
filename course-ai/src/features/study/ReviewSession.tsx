@@ -647,7 +647,7 @@ export function ReviewSession({
                       text={card.back}
                       className="ca-reading whitespace-pre-wrap text-balance text-[length:calc(1rem*var(--reading-scale,1))] text-[var(--text-normal)]"
                     >
-                      <span className="relative inline-block max-w-full">
+                      <span className="relative inline-block max-w-full has-[.ca-card-code]:w-full">
                       <CardText text={card.back} />
                       {/* 评了「重来」：红笔把答案圈起来，像老师批改时圈出要记的地方。 */}
                       {verdict === 1 && (

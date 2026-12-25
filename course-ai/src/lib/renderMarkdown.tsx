@@ -99,7 +99,10 @@ function inlineRich(text: string, onSeek: Seek, key: string): ReactNode {
     part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
       <code
         key={`${key}-c-${i}`}
-        className="rounded bg-[var(--surface-card-hover)] px-1 py-px font-[family-name:var(--mono)] text-[0.9em] text-[var(--text-strong)]"
+        // 短的（`[9, 4, 2]`）整段不折，长的折行时两截各有圆角和底色。
+        className={`rounded bg-[var(--surface-card-hover)] box-decoration-clone px-1 py-px font-[family-name:var(--mono)] text-[0.9em] text-[var(--text-strong)] ${
+          part.length <= 22 ? "whitespace-nowrap" : ""
+        }`}
       >
         {part.slice(1, -1)}
       </code>

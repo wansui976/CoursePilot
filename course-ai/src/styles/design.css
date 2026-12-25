@@ -2063,7 +2063,6 @@ button.ca-time:hover {
   }
 }
 
-/* 翻面后题目让到上面，答案跟在分隔线下。 */
 /* 编程题卡上的代码：靠左、等宽，太长的折行（卡片能左右划，不让它自己横着滚）。 */
 .ca-card-code {
   display: block;
@@ -2098,7 +2097,17 @@ button.ca-time:hover {
   display: block;
   margin-top: 12px;
 }
+/* 带代码的卡，字跟着代码靠左、收一档：一两句要求居中摆成大字，会断成一条一条。 */
+.ca-review-card .ca-reading:has(.ca-card-code) {
+  text-align: left;
+  text-wrap: pretty;
+}
+.ca-review-card .ca-review-question:has(.ca-card-code) {
+  font-size: calc(18px * var(--reading-scale, 1));
+  line-height: 1.65;
+}
 
+/* 翻面后题目让到上面，答案跟在分隔线下。 */
 .ca-review-card[data-revealed] .ca-review-question {
   margin-block: 0;
   padding-block: 26px 8px;
