@@ -4960,7 +4960,7 @@
     "someFailed_other": "{{count}} pieces could not be copied, so the recognized text is used: {{error}}",
     "fromOcr": "From the recognized text; the indentation may be off",
     "mine": "Your code",
-    "placeholder": "Type it yourself first, then look at the teacher's",
+    "placeholder": "Type it yourself first",
     "run": "Run",
     "stopRun": "Stop",
     "show": "Show the teacher's",
