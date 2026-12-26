@@ -857,7 +857,7 @@ function ExamResult({
                       {formatMs(phase.times[i] ?? 0)}
                     </span>
                   </span>
-                  {item.meta.concept_name && <span className="truncate">{item.meta.concept_name}</span>}
+                  {item.meta.concept_name && <span className="truncate" title={item.meta.concept_name}>{item.meta.concept_name}</span>}
                   {typeof refMs === "number" && (
                     <button
                       type="button"

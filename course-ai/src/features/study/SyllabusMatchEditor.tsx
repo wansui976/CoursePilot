@@ -113,7 +113,7 @@ export function SyllabusMatchEditor({
                   inputRef.current?.focus({ preventScroll: true });
                 }}
               >
-                <span className="min-w-0 truncate">{concept.name}</span>
+                <span className="min-w-0 truncate" title={concept.name}>{concept.name}</span>
                 <X aria-hidden="true" className="h-3 w-3 flex-none text-[var(--text-faint)]" />
               </button>
             </li>

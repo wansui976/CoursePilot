@@ -1388,7 +1388,7 @@ export function ConceptsPanel({
                       onClick={() => scrollToTopic(index)}
                       className="inline-flex flex-none items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-strong)]"
                     >
-                      <span className="max-w-36 truncate">{group.title}</span>
+                      <span className="max-w-36 truncate" title={group.title}>{group.title}</span>
                       <span className="tabular-nums text-[var(--text-faint)]">{group.concepts.length}</span>
                     </button>
                   ))}
