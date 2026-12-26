@@ -979,7 +979,7 @@ export const scenes = [
   {
     // 还没读出来的时候：各页的骨架。每一步只卡住这一页要用的那几条命令。
     name: "loading",
-    devices: ["desktop", "phone"],
+    devices: ALL,
     run: async ({ page, shot }) => {
       const hang = async (...commands) => {
         await page.evaluate((list) => localStorage.setItem("__shot-hang", list), commands.join(","));
@@ -987,7 +987,10 @@ export const scenes = [
         await page.locator(".ca-app").first().waitFor();
       };
       const lectureTab = async (tab) => {
-        await page.getByRole("tab", { name: tab }).first().click();
+        // 竖着拿的平板上笔记一直摆在右边一栏，没有「笔记」页签。
+        const button = page.getByRole("tab", { name: tab }).first();
+        if (!(await button.isVisible())) return;
+        await button.click();
         await page.waitForTimeout(300);
       };
       await hang("cmd_list_videos");
@@ -1033,7 +1036,7 @@ export const scenes = [
   {
     // 没读成的时候：各页写原因、给「重试」。
     name: "load-failed",
-    devices: ["desktop", "phone"],
+    devices: ALL,
     run: async ({ page, shot }) => {
       const reject = async (...commands) => {
         await page.evaluate((list) => localStorage.setItem("__shot-reject", list), commands.join(","));
@@ -1063,7 +1066,9 @@ export const scenes = [
       await reject("cmd_get_summary", "cmd_get_chapters", "cmd_get_notes", "cmd_list_transcripts", "cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides");
       await openVideo(page);
       for (const [tab, name] of [[/概览|摘要/, "overview"], ["笔记", "notes"], ["文稿", "transcript"]]) {
-        await page.getByRole("tab", { name: tab }).first().click();
+        const button = page.getByRole("tab", { name: tab }).first();
+        if (!(await button.isVisible())) continue;
+        await button.click();
         await page.waitForTimeout(1200);
         await shot(name);
       }
@@ -1106,6 +1111,8 @@ export const scenes = [
       await nav(page, "处理队列", "队列");
       await page.getByText("让 AI 试着修复").first().waitFor();
       await shot("failed");
+      // 手机上处理队列是单独一屏，先回课程列表。
+      if (!(await sidebarShell(page))) await page.getByRole("button", { name: "课程", exact: true }).first().click();
       await openCourse(page);
       await shot("course-failed");
       await page.getByRole("button", { name: "列表视图" }).click();
