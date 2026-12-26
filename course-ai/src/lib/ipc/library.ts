@@ -23,16 +23,23 @@ import type {
   Subscription,
 } from "./types";
 
+/** 导入本地文件时的两样选择：处理步骤（不给就按设置）、放进课程的哪个文件夹（不给就是根目录）。 */
+export type ImportOptions = { importStages?: ImportStages; folderId?: string | null };
+
 export const subscriptions = {
-  /** 订阅一个合集 / 播放列表：`baseline` 是订阅时已有各集的地址，之后只导入新出现的。 */
+  /**
+   * 订阅一个合集 / 播放列表：`baseline` 是订阅时已有各集的地址，之后只导入新出现的，
+   * 放进 `folderId` 那个文件夹（不给就是课程根目录）。
+   */
   create: (
     courseId: string,
     url: string,
     title: string,
     baseline: string[],
+    folderId?: string | null,
     autoProcess = true,
   ): Promise<Subscription> =>
-    invoke("cmd_create_subscription", { courseId, url, title, baseline, autoProcess }),
+    invoke("cmd_create_subscription", { courseId, folderId, url, title, baseline, autoProcess }),
   list: (courseId: string): Promise<Subscription[]> =>
     invoke("cmd_list_subscriptions", { courseId }),
   remove: (id: string): Promise<void> => invoke("cmd_delete_subscription", { id }),
@@ -93,14 +100,14 @@ export const videos = {
     courseId: string,
     filePath: string,
     durationMs?: number | null,
-    importStages?: ImportStages,
-  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs, importStages }),
+    options: ImportOptions = {},
+  ): Promise<Video> => invoke("cmd_add_local_video", { courseId, filePath, durationMs, ...options }),
   // 枚举目录顶层的视频文件（自然序）。
   scanFolder: (dir: string): Promise<FolderVideo[]> =>
     invoke("cmd_scan_folder", { dir }),
   // 批量导入本地视频（幂等：已导入的文件跳过）。返回新增/既有的视频，以及没导进来的文件和原因。
-  addLocalBatch: (courseId: string, paths: string[], importStages?: ImportStages): Promise<BatchImport> =>
-    invoke("cmd_add_local_batch", { courseId, paths, importStages }),
+  addLocalBatch: (courseId: string, paths: string[], options: ImportOptions = {}): Promise<BatchImport> =>
+    invoke("cmd_add_local_batch", { courseId, paths, ...options }),
   ensurePlayable: (videoId: string): Promise<string> =>
     invoke("cmd_ensure_playable", { videoId }),
   // 查询黑边探测结果：已测过返回 insets；没测过后台起任务并返回 detecting=true（轮询等结果）。
@@ -204,8 +211,9 @@ export const onlineStudy = {
     courseId: string,
     link: { url: string; title: string },
     subtitle?: Blob,
+    folderId?: string | null,
   ): Promise<OnlineLectureResult> => {
     const bytes = subtitle ? Array.from(new Uint8Array(await subtitle.arrayBuffer())) : null;
-    return invoke("cmd_create_online_lecture", { courseId, ...link, subtitle: bytes });
+    return invoke("cmd_create_online_lecture", { courseId, folderId, ...link, subtitle: bytes });
   },
 };

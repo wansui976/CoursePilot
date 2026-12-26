@@ -235,7 +235,10 @@ async fn renumber_course(
     Ok(())
 }
 
-async fn ensure_active_course(tx: &mut Transaction<'_, Sqlite>, course_id: &str) -> AppResult<()> {
+pub(crate) async fn ensure_active_course(
+    tx: &mut Transaction<'_, Sqlite>,
+    course_id: &str,
+) -> AppResult<()> {
     let active: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM courses WHERE id=? AND deleted_at IS NULL)",
     )
@@ -254,6 +257,54 @@ async fn folder_course(tx: &mut Transaction<'_, Sqlite>, id: &str) -> AppResult<
         .fetch_optional(&mut **tx)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("folder {id}")))
+}
+
+/// 导入时新视频落在哪一层：点「导入」时所在的文件夹。没给、或那个文件夹已经不在这门课里了
+/// （下载还没完就被删掉），就放课程根目录——视频照样要导进来，不为这个报错。
+pub(crate) async fn import_folder(
+    tx: &mut Transaction<'_, Sqlite>,
+    course_id: &str,
+    folder_id: Option<&str>,
+) -> AppResult<Option<String>> {
+    let Some(folder_id) = folder_id else {
+        return Ok(None);
+    };
+    Ok(
+        sqlx::query_scalar("SELECT id FROM folders WHERE id=? AND course_id=?")
+            .bind(folder_id)
+            .bind(course_id)
+            .fetch_optional(&mut **tx)
+            .await?,
+    )
+}
+
+/// 导入写完以后理顺编号。新视频的号都接在全课最后，放在根目录时正好就是教材顺序；
+/// 放进文件夹的要整课重编号，把排在这个文件夹后面的让开（同 [`move_items`]）。
+pub(crate) async fn settle_imports(
+    tx: &mut Transaction<'_, Sqlite>,
+    course_id: &str,
+    folder: Option<&str>,
+) -> AppResult<()> {
+    if folder.is_none() {
+        return Ok(());
+    }
+    let now = Utc::now().timestamp_millis();
+    renumber_course(tx, course_id, &HashMap::new(), now).await
+}
+
+/// 新来的一项（视频或文件夹）在全课里排最后的号。两者共用一条序列，所以两边都要看。
+pub(crate) async fn next_order(
+    tx: &mut Transaction<'_, Sqlite>,
+    course_id: &str,
+) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(MAX(order_index),0)+1 FROM (
+           SELECT order_index FROM videos WHERE course_id=?1
+           UNION ALL SELECT order_index FROM folders WHERE course_id=?1)",
+    )
+    .bind(course_id)
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 pub async fn list_folders(db: &Db, course_id: &str) -> AppResult<Vec<Folder>> {
@@ -734,7 +785,9 @@ pub async fn cmd_reorder_container(
 mod tests {
     use super::*;
     use crate::commands::courses::create_course;
-    use crate::commands::videos::list_videos_for_ui;
+    use crate::commands::videos::{
+        add_local_batch, add_local_video, add_local_video_in, list_videos_for_ui,
+    };
 
     async fn fresh_db() -> Db {
         Db::connect_and_migrate(&crate::db::test_db_path("folders"))
@@ -1196,5 +1249,88 @@ mod tests {
         assert!(create_folder(&db, &other, Some(folder.id.clone()), "x")
             .await
             .is_err());
+    }
+
+    /// 导入用的三个本地文件，和一门已经有「第一章 / 第二章」的课。
+    async fn course_to_import_into(db: &Db) -> (tempfile::TempDir, String, String, Vec<String>) {
+        let course = create_course(db, "C".into(), "/c".into()).await.unwrap().id;
+        let first = create_folder(db, &course, None, "第一章").await.unwrap().id;
+        let second = create_folder(db, &course, None, "第二章").await.unwrap().id;
+        for (title, folder) in [("旧一", &first), ("旧二", &second)] {
+            let id = video(db, &course, title).await;
+            move_items(db, &course, Some(folder.clone()), vec![v(&id)])
+                .await
+                .unwrap();
+        }
+        video(db, &course, "散").await;
+        let dir = tempfile::tempdir().unwrap();
+        let files = ["新一.mp4", "新二.mp4", "新三.mp4"]
+            .iter()
+            .map(|name| {
+                let path = dir.path().join(name);
+                std::fs::write(&path, b"x").unwrap();
+                path.to_string_lossy().into_owned()
+            })
+            .collect();
+        (dir, course, first, files)
+    }
+
+    #[tokio::test]
+    async fn imports_land_in_the_open_folder_after_what_is_already_there() {
+        let db = fresh_db().await;
+        let (_dir, course, first, files) = course_to_import_into(&db).await;
+        // 单个文件和一批文件都放进当前文件夹，后面的「第二章」和散着的视频让开。
+        add_local_video_in(&db, &course, Some(&first), files[0].clone().into(), None)
+            .await
+            .unwrap();
+        let batch = add_local_batch(&db, &course, Some(&first), files[1..].to_vec(), |_| None)
+            .await
+            .unwrap();
+        assert_eq!((batch.videos.len(), batch.failed.len()), (2, 0));
+        assert_eq!(
+            outline(&db, &course).await,
+            [
+                "第一章/",
+                "  旧一",
+                "  新一.mp4",
+                "  新二.mp4",
+                "  新三.mp4",
+                "第二章/",
+                "  旧二",
+                "散",
+            ]
+        );
+        // 早就导过的文件：在别的地方再导一次，不建第二条，也不挪走原来那条。
+        let again = add_local_video(&db, &course, files[0].clone().into(), None)
+            .await
+            .unwrap();
+        assert_eq!(again.folder_id.as_deref(), Some(first.as_str()));
+        assert_eq!(outline(&db, &course).await.len(), 8);
+    }
+
+    #[tokio::test]
+    async fn imports_fall_back_to_the_root_when_the_folder_is_gone() {
+        let db = fresh_db().await;
+        let (_dir, course, first, files) = course_to_import_into(&db).await;
+        // 下载途中文件夹被删了：视频照样导进来，放课程根目录。
+        delete_folder(&db, &first).await.unwrap();
+        let added = add_local_video_in(&db, &course, Some(&first), files[0].clone().into(), None)
+            .await
+            .unwrap();
+        assert_eq!(added.folder_id, None);
+        // 别的课的文件夹也不认。
+        let other = create_course(&db, "D".into(), "/d".into())
+            .await
+            .unwrap()
+            .id;
+        let foreign = create_folder(&db, &other, None, "x").await.unwrap().id;
+        let added = add_local_video_in(&db, &course, Some(&foreign), files[1].clone().into(), None)
+            .await
+            .unwrap();
+        assert_eq!(added.folder_id, None);
+        assert_eq!(
+            outline(&db, &course).await,
+            ["第二章/", "  旧二", "散", "新一.mp4", "新二.mp4"]
+        );
     }
 }

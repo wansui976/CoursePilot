@@ -84,6 +84,8 @@ export const qk = {
   slideInkFrame: (videoId: string, atMs: number) => ["slide-ink-frame", videoId, atMs] as const,
   slideImage: (videoId: string, imagePath: string) =>
     ["slide-image", videoId, imagePath] as const,
+  /** 补齐课件图这件事（`missing` 是还缺几页）；不挂在 slides 下面，补好了刷新课件页时不会又跑一遍。 */
+  slideImages: (videoId: string, missing: number) => ["slide-images", videoId, missing] as const,
   screenshots: (videoId: string) => ["screenshots", videoId] as const,
   clips: (videoId: string) => ["clips", videoId] as const,
   comments: (videoId: string) => ["videoComments", videoId] as const,

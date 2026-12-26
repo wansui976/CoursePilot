@@ -19,4 +19,8 @@ autoProcess?: boolean | null, importStages?: ImportStages | null,
 /**
  * 只取 B 站字幕、不下载视频：建一讲「在线看」的（见 `commands::online_lecture`）。
  */
-subtitleOnly?: boolean, };
+subtitleOnly?: boolean, 
+/**
+ * 下完放进课程的哪个文件夹（点「导入」时所在的那个）；不给就放课程根目录。
+ */
+folderId?: string | null, };

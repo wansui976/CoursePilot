@@ -1,6 +1,6 @@
 use crate::commands::courses::AppState;
 use crate::commands::settings::get_setting;
-use crate::commands::videos::{add_local_video, Video};
+use crate::commands::videos::{add_local_video_in, Video};
 use crate::error::{AppError, AppResult};
 use crate::pipeline::{aliyun_ocr, bilibili_favorites, deepseek_ocr, download, ocr};
 use serde::Serialize;
@@ -282,6 +282,7 @@ pub async fn cmd_import_bilibili(
             auto_process: Some(false),
             import_stages: None,
             subtitle_only: false,
+            folder_id: None,
         },
         request_id.map(|id| format!("url-import:{id}")),
     )
@@ -289,10 +290,12 @@ pub async fn cmd_import_bilibili(
 }
 
 /// 下载队列里的一集网盘视频：下到课程目录（课程没有目录时放应用数据目录），登记成本地视频。
+#[allow(clippy::too_many_arguments)]
 async fn import_webdav_file(
     app: &tauri::AppHandle,
     state: &AppState,
     course_id: &str,
+    folder_id: Option<&str>,
     url: String,
     staging: Option<PathBuf>,
     on_event: &(dyn Fn(download::DownloadEvent) + Send + Sync),
@@ -309,7 +312,7 @@ async fn import_webdav_file(
     let file =
         crate::webdav_import::download(&state.db, &url, &out_dir, &staging, on_event, begin_import)
             .await?;
-    let mut video = add_local_video(&state.db, course_id, file, None).await?;
+    let mut video = add_local_video_in(&state.db, course_id, folder_id, file, None).await?;
     sqlx::query("UPDATE videos SET source_type=?, source_uri=?, app_owned_file=1 WHERE id=?")
         .bind(crate::webdav_import::SOURCE_TYPE)
         .bind(&url)
@@ -321,10 +324,12 @@ async fn import_webdav_file(
     Ok(video)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn import_chaoxing_video(
     app: &tauri::AppHandle,
     state: &AppState,
     course_id: &str,
+    folder_id: Option<&str>,
     url: String,
     staging: Option<PathBuf>,
     on_event: &(dyn Fn(download::DownloadEvent) + Send + Sync),
@@ -354,7 +359,7 @@ async fn import_chaoxing_video(
         begin_import,
     )
     .await?;
-    let mut video = add_local_video(&state.db, course_id, file, None).await?;
+    let mut video = add_local_video_in(&state.db, course_id, folder_id, file, None).await?;
     sqlx::query("UPDATE videos SET source_type='url', source_uri=?, app_owned_file=1 WHERE id=?")
         .bind(&url)
         .bind(&video.id)
@@ -402,11 +407,13 @@ fn download_staging(staging: Option<PathBuf>, out_dir: &Path) -> PathBuf {
 /// 固定目录，取消任务时据此清理半成品。进度事件一律走 `on_event`。
 /// `begin_import` 见 [`download::download`]：它返回 true 之后才开始挪文件、写库，
 /// 这一段不会被取消打断，不会留下只登记了一半的视频。
+/// `folder_id` 是要放进的文件夹（None = 课程根目录；下完时它已经不在了也放根目录）。
 #[allow(clippy::too_many_arguments)]
 pub async fn import_url_with(
     app: tauri::AppHandle,
     state: &AppState,
     course_id: String,
+    folder_id: Option<String>,
     url: String,
     title: String,
     max_height: Option<u32>,
@@ -424,6 +431,7 @@ pub async fn import_url_with(
             &app,
             state,
             &course_id,
+            folder_id.as_deref(),
             url,
             staging,
             on_event,
@@ -442,6 +450,7 @@ pub async fn import_url_with(
             &app,
             state,
             &course_id,
+            folder_id.as_deref(),
             url,
             staging,
             on_event,
@@ -499,7 +508,14 @@ pub async fn import_url_with(
         crate::pipeline::spawn_crop_detection(app, video.id.clone());
         return Ok(video);
     }
-    let mut video = add_local_video(&state.db, &course_id, result.video, None).await?;
+    let mut video = add_local_video_in(
+        &state.db,
+        &course_id,
+        folder_id.as_deref(),
+        result.video,
+        None,
+    )
+    .await?;
     let source_type = if download::is_bilibili_url(&url) {
         "bilibili"
     } else {

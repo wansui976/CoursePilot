@@ -7,6 +7,7 @@
 //! 取字幕只发 HTTP 请求（[`crate::pipeline::bilibili_subtitle`]），手机上也能用。
 
 use crate::commands::courses::AppState;
+use crate::commands::folders;
 use crate::commands::online_study::canonical_url;
 use crate::commands::videos::Video;
 use crate::db::Db;
@@ -68,6 +69,8 @@ impl OnlineLectureResult {
 #[derive(Debug, Clone, Default)]
 pub struct OnlineLectureRequest {
     pub course_id: String,
+    /// 放进课程的哪个文件夹（None = 根目录）。
+    pub folder_id: Option<String>,
     pub url: String,
     pub title: String,
     pub prefer_lang: Option<String>,
@@ -147,6 +150,7 @@ async fn insert_lecture(
     db: &Db,
     video_root: &Path,
     course_id: &str,
+    folder_id: Option<&str>,
     lecture: NewLecture,
 ) -> AppResult<OnlineLectureResult> {
     let id = uuid::Uuid::new_v4().to_string();
@@ -159,14 +163,7 @@ async fn insert_lecture(
     }
     let inserted = async {
         let mut tx = db.begin_write().await?;
-        let order_index: i64 = sqlx::query_scalar(
-            "SELECT COALESCE((SELECT MAX(order_index) FROM videos WHERE course_id=c.id),0)+1
-             FROM courses c WHERE c.id=? AND c.deleted_at IS NULL",
-        )
-        .bind(course_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::NotFound(format!("course {course_id}")))?;
+        folders::ensure_active_course(&mut tx, course_id).await?;
         // 取字幕要好几秒，这期间可能已经建过了（点了两次、批量里有重复）。
         if let Some(video) =
             find_same_source(&mut *tx, course_id, &lecture.canonical, "1").await?
@@ -176,11 +173,13 @@ async fn insert_lecture(
                 video: Some(video),
             });
         }
+        let folder = folders::import_folder(&mut tx, course_id, folder_id).await?;
+        let order_index = folders::next_order(&mut tx, course_id).await?;
         sqlx::query(
             "INSERT INTO videos(id,course_id,title,source_type,source_uri,file_path,duration_ms,
                                 order_index,data_dir,processed_status,subtitle_path,subtitle_lang,
-                                subtitle_autocorrect,bilibili_cid,created_at)
-             VALUES (?,?,?,'bilibili',?,'',?,?,?,'pending',?,?,?,?,?)",
+                                subtitle_autocorrect,bilibili_cid,created_at,folder_id)
+             VALUES (?,?,?,'bilibili',?,'',?,?,?,'pending',?,?,?,?,?,?)",
         )
         .bind(&id)
         .bind(course_id)
@@ -194,8 +193,10 @@ async fn insert_lecture(
         .bind(lecture.autocorrect)
         .bind(lecture.page.as_ref().map(|page| page.cid.to_string()))
         .bind(chrono::Utc::now().timestamp_millis())
+        .bind(&folder)
         .execute(&mut *tx)
         .await?;
+        folders::settle_imports(&mut tx, course_id, folder.as_deref()).await?;
         tx.commit().await?;
         let video: Video = sqlx::query_as("SELECT * FROM videos WHERE id=?")
             .bind(&id)
@@ -288,6 +289,7 @@ pub async fn create(
         db,
         video_root,
         &request.course_id,
+        request.folder_id.as_deref(),
         NewLecture {
             canonical,
             title,
@@ -347,6 +349,7 @@ pub async fn cmd_create_online_lecture(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     url: String,
     title: String,
     subtitle: Option<Vec<u8>>,
@@ -356,6 +359,7 @@ pub async fn cmd_create_online_lecture(
         &video_root(&app)?,
         OnlineLectureRequest {
             course_id,
+            folder_id,
             url,
             title,
             subtitle,
@@ -484,7 +488,7 @@ mod tests {
     async fn a_lecture_without_a_file_keeps_its_subtitle_and_cover_ready() {
         let (dir, db, course) = setup().await;
         let root = dir.path().join("online");
-        let result = insert_lecture(&db, &root, &course, lecture(URL))
+        let result = insert_lecture(&db, &root, &course, None, lecture(URL))
             .await
             .unwrap();
         assert_eq!(result.status, OnlineLectureStatus::Created);
@@ -501,7 +505,7 @@ mod tests {
         assert!(Path::new(&video.data_dir).join("cover.jpg").is_file());
 
         // 同一 P 再来一次：给回原来那讲，不留下空目录。
-        let again = insert_lecture(&db, &root, &course, lecture(URL))
+        let again = insert_lecture(&db, &root, &course, None, lecture(URL))
             .await
             .unwrap();
         assert_eq!(again.status, OnlineLectureStatus::Exists);
@@ -512,6 +516,7 @@ mod tests {
             &db,
             &root,
             &course,
+            None,
             lecture("https://www.bilibili.com/video/BV1ys411472E"),
         )
         .await
@@ -520,10 +525,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_lecture_goes_into_the_folder_it_was_made_from() {
+        let (dir, db, course) = setup().await;
+        let root = dir.path().join("online");
+        let first = folders::create_folder(&db, &course, None, "第一章")
+            .await
+            .unwrap();
+        let second = folders::create_folder(&db, &course, None, "第二章")
+            .await
+            .unwrap();
+        let video = insert_lecture(&db, &root, &course, Some(&first.id), lecture(URL))
+            .await
+            .unwrap()
+            .video
+            .unwrap();
+        assert_eq!(video.folder_id.as_deref(), Some(first.id.as_str()));
+        // 排在它后面的「第二章」让开。
+        let after: i64 = sqlx::query_scalar("SELECT order_index FROM folders WHERE id=?")
+            .bind(&second.id)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert!(video.order_index < after);
+        // 早就有的那一讲不挪地方。
+        let again = insert_lecture(&db, &root, &course, Some(&second.id), lecture(URL))
+            .await
+            .unwrap();
+        assert_eq!(again.status, OnlineLectureStatus::Exists);
+        assert_eq!(again.video.unwrap().folder_id, video.folder_id);
+        // 排队取字幕期间文件夹被删了：照样建，放课程根目录。
+        folders::delete_folder(&db, &second.id).await.unwrap();
+        let orphan = insert_lecture(
+            &db,
+            &root,
+            &course,
+            Some(&second.id),
+            lecture("https://www.bilibili.com/video/BV1ys411472E"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(orphan.video.unwrap().folder_id, None);
+    }
+
+    #[tokio::test]
     async fn a_missing_course_leaves_nothing_behind() {
         let (dir, db, _) = setup().await;
         let root = dir.path().join("online");
-        assert!(insert_lecture(&db, &root, "没有这门课", lecture(URL))
+        assert!(insert_lecture(&db, &root, "没有这门课", None, lecture(URL))
             .await
             .is_err());
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
@@ -532,7 +580,7 @@ mod tests {
     #[tokio::test]
     async fn media_steps_are_not_needed_until_the_file_arrives() {
         let (dir, db, course) = setup().await;
-        let video = insert_lecture(&db, &dir.path().join("online"), &course, lecture(URL))
+        let video = insert_lecture(&db, &dir.path().join("online"), &course, None, lecture(URL))
             .await
             .unwrap()
             .video
@@ -589,7 +637,7 @@ mod tests {
     #[tokio::test]
     async fn a_video_downloaded_on_another_device_is_left_to_sync() {
         let (dir, db, course) = setup().await;
-        let video = insert_lecture(&db, &dir.path().join("online"), &course, lecture(URL))
+        let video = insert_lecture(&db, &dir.path().join("online"), &course, None, lecture(URL))
             .await
             .unwrap()
             .video

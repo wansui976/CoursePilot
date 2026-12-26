@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import type { OnlineVideo } from "@/lib/ipc";
 import { usePlayer } from "@/stores/player";
+import { ImportOptionsContext } from "./importStages";
 import { OnlineLectureCard } from "./OnlineLectureCard";
 
 const { mockIpc, login } = vi.hoisted(() => ({
@@ -48,7 +49,9 @@ function renderCard(entry = part(1), parts = [entry], onOpen = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <OnlineLectureCard courseId="c1" entry={entry} parts={parts} onOpen={onOpen} />
+      <ImportOptionsContext.Provider value={{ folderId: "ch1" }}>
+        <OnlineLectureCard courseId="c1" entry={entry} parts={parts} onOpen={onOpen} />
+      </ImportOptionsContext.Provider>
     </QueryClientProvider>,
   );
   return { onOpen };
@@ -76,6 +79,7 @@ describe("OnlineLectureCard", () => {
         "c1",
         { url: part(1).url, title: "三视图" },
         undefined,
+        "ch1",
       ),
     );
     fireEvent.click(await screen.findByRole("button", { name: "打开这一讲" }));
@@ -102,7 +106,12 @@ describe("OnlineLectureCard", () => {
     const file = new File(["1\n00:00:01,000 --> 00:00:02,000\n你好\n"], "课.srt");
     fireEvent.change(screen.getByLabelText("用字幕文件…", { selector: "input" }), { target: { files: [file] } });
     await waitFor(() =>
-      expect(mockIpc.onlineStudy.createLecture).toHaveBeenLastCalledWith("c1", { url: part(1).url, title: "" }, file),
+      expect(mockIpc.onlineStudy.createLecture).toHaveBeenLastCalledWith(
+        "c1",
+        { url: part(1).url, title: "" },
+        file,
+        "ch1",
+      ),
     );
   });
 

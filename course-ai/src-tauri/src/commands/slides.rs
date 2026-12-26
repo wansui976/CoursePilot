@@ -307,6 +307,12 @@ pub async fn ocr_slides_for_video(
     cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     on_progress: &mut (dyn FnMut(usize, usize) + Send),
 ) -> AppResult<OcrBatchOutcome> {
+    // 课件从别的设备同步来时没带图：先补上（都在的话只查一遍）。补不上的那几页下面照实报失败。
+    if let Err(error) =
+        crate::sync::slide_images::ensure_with_saved_config(&state.db, video_id, &|_, _| {}).await
+    {
+        tracing::warn!(%video_id, %error, "课件图没取全");
+    }
     let pages: Vec<(i64, String, Option<String>)> = sqlx::query_as(
         // 文字来自导入的 PPT 的页不再认：原文比 OCR 准，「重新识别」也不该盖掉它。
         "SELECT id,image_path,ocr_text FROM slides WHERE video_id=? AND deck_page IS NULL ORDER BY page_no",
@@ -370,6 +376,9 @@ pub async fn ocr_slides_for_video(
             let formula_model = formula_model.as_ref();
             async move {
                 let recognize = async {
+                    if path.is_empty() {
+                        return Err(AppError::Pipeline("这页的课件图不在这台设备上".into()));
+                    }
                     if let Some(config) = deepseek {
                         match tokio::fs::read(path).await {
                             Ok(bytes) => {

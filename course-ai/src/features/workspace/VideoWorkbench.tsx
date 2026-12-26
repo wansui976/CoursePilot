@@ -21,6 +21,7 @@ import { LanDownloadBar } from "./LanDownloadBar";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 import { allowsNotesSplit } from "./workbenchLayout";
 import { useStudyLayout } from "@/stores/studyLayout";
+import { useSlideImages } from "./useSlideImages";
 
 /** 单个视频的学习工作台：标题条 + 播放舞台 + 右侧（窄屏下方）学习面板。 */
 export function VideoWorkbench({
@@ -58,6 +59,8 @@ export function VideoWorkbench({
   const isDocument = isDocumentVideo(video);
   // 在线看的 B 站讲次：没有文件是正常的，画面从 B 站来。
   const isOnline = isOnlineLecture(video);
+  // 课件是从别的设备同步来的：一打开这一讲就把课件图取到这台设备上，看课件、在画面上写字时已经有了。
+  useSlideImages(video.id, !isDocument);
   // asset 协议在 macOS WKWebView 下放大文件会「有画面没声音」；改用本地 HTTP
   // 媒体服务（带 Range）提供视频，拿到 http://127.0.0.1 的 URL 再播。
   const {

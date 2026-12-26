@@ -19,7 +19,7 @@ function highlightText(text: string, q: string): ReactNode {
   while (at !== -1) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={key++} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
+      <mark key={key++} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--line-quiet)]">
         {text.slice(at, at + q.length)}
       </mark>,
     );

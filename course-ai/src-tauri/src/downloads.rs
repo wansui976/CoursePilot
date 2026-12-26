@@ -66,6 +66,8 @@ pub struct DownloadJob {
     pub id: String,
     pub batch_id: String,
     pub course_id: String,
+    /// 下完放进课程的哪个文件夹（None = 根目录），占位卡也画在那一层。
+    pub folder_id: Option<String>,
     pub url: String,
     pub title: String,
     /// queued | downloading | merging | importing | done | failed | canceled
@@ -122,6 +124,9 @@ pub struct DownloadRequest {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub subtitle_only: bool,
+    /// 下完放进课程的哪个文件夹（点「导入」时所在的那个）；不给就放课程根目录。
+    #[serde(default)]
+    pub folder_id: Option<String>,
 }
 
 /// 设置「导入后立刻处理」：导入视频后马上跑流水线。没设置过算开。
@@ -324,6 +329,7 @@ impl DownloadQueue {
                 id: id.clone(),
                 batch_id: batch_id.clone(),
                 course_id: course_id.to_string(),
+                folder_id: item.folder_id,
                 url: item.url,
                 title,
                 status: "queued".into(),
@@ -544,6 +550,7 @@ async fn run_job(app: AppHandle, job_id: String) {
             &app,
             crate::commands::online_lecture::OnlineLectureRequest {
                 course_id: job.course_id.clone(),
+                folder_id: job.folder_id.clone(),
                 url: job.url.clone(),
                 title: spec.requested_title.clone(),
                 prefer_lang: spec.sub_lang.clone(),
@@ -557,6 +564,7 @@ async fn run_job(app: AppHandle, job_id: String) {
             app.clone(),
             &state,
             job.course_id.clone(),
+            job.folder_id.clone(),
             job.url.clone(),
             spec.requested_title.clone(),
             spec.max_height,
@@ -997,6 +1005,7 @@ mod tests {
             id: id.into(),
             batch_id: "b1".into(),
             course_id: "c1".into(),
+            folder_id: None,
             url: "u".into(),
             title: "t".into(),
             status: "queued".into(),
@@ -1076,6 +1085,7 @@ mod tests {
             auto_process: None,
             import_stages: None,
             subtitle_only: false,
+            folder_id: None,
         }
     }
 
@@ -1129,11 +1139,14 @@ mod tests {
             referer: None,
         });
         item.user_id = Some("u1".into());
+        item.folder_id = Some("f1".into());
         let jobs = queue.register(
             "c1",
             std::path::Path::new("/tmp/course"),
             vec![(item, None)],
         );
+        // 要放进的文件夹跟着任务走，界面据此把占位卡画在那一层。
+        assert_eq!(jobs[0].folder_id.as_deref(), Some("f1"));
         let inner = queue.inner.lock().unwrap();
         let spec = &inner.specs[&jobs[0].id];
         assert_eq!(spec.user_id.as_deref(), Some("u1"));

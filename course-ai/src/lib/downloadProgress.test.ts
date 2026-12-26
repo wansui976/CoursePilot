@@ -8,6 +8,7 @@ function job(overrides: Partial<DownloadJob> = {}): DownloadJob {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "u",
     title: "第一讲",
     status: "downloading",

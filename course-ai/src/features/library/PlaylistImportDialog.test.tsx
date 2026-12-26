@@ -31,6 +31,7 @@ function downloadJob(id: string, title: string): DownloadJob {
     id,
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: `u-${id}`,
     title,
     status: "queued",
@@ -341,6 +342,7 @@ describe("PlaylistImportDialog", () => {
         "https://www.bilibili.com/list/1",
         "我的合集",
         ["u1", "u2"],
+        undefined,
       ),
     );
     expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();

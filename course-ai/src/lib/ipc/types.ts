@@ -60,6 +60,8 @@ import type { InkStroke } from "./bindings/InkStroke";
 import type { HandoutInk } from "./bindings/HandoutInk";
 import type { SlideInkChange } from "./bindings/SlideInkChange";
 import type { SlideInkPage } from "./bindings/SlideInkPage";
+import type { SlideImages } from "./bindings/SlideImages";
+import type { SlideImagesProgress } from "./bindings/SlideImagesProgress";
 import type { SyllabusView } from "./bindings/SyllabusView";
 import type { ModelsDir } from "./bindings/ModelsDir";
 import type { NativeCloudSyncStatus } from "./bindings/NativeCloudSyncStatus";
@@ -136,6 +138,7 @@ import type { MediaState } from "./bindings/MediaState";
 import type { PaperQuestion } from "./bindings/PaperQuestion";
 import type { RemoteDevice } from "./bindings/RemoteDevice";
 import type { RunState } from "./bindings/RunState";
+import type { UploadKind } from "./bindings/UploadKind";
 import type { Speaker } from "./bindings/Speaker";
 export type {
   AiPromptTemplate,
@@ -223,6 +226,9 @@ export type {
   HandoutInk,
   SlideInkChange,
   SlideInkPage,
+  SlideImages,
+  SlideImagesProgress,
+  UploadKind,
   SyllabusView,
   ModelsDir,
   NativeCloudSyncStatus,
@@ -601,7 +607,7 @@ export type RemoteSyncE2eeStatus = {
   error: string | null;
 };
 
-/** 视频上传进度（`remote-sync:media` 事件也是这个形状）。 */
+/** 视频和课件图的上传进度（`remote-sync:media` 事件也是这个形状）。 */
 export type RemoteSyncMediaState = MediaState;
 
 /** 从网盘（WebDAV）导入：一个网盘来源。 */

@@ -91,6 +91,9 @@ pub async fn apply_incoming(
     // 父先子后能少驻留几轮；但到达顺序本来就不可假设，排序只是优化，驻留才是正确性。
     batch.sort_by_key(|(_, envelope)| type_rank(&envelope.record_type));
 
+    // 课件页或 PPT 换了的那几讲：全落地以后再对一遍，见 [`match_decks`]。
+    let mut decks = std::collections::BTreeSet::new();
+
     // 驻留重试：每一整轮有进展就再来一轮，直到不动点。批内「子先于父」由此消化；
     // 父在批外（还没送到）的，文件留在进件目录，下次 apply 再试。
     loop {
@@ -119,7 +122,15 @@ pub async fn apply_incoming(
                 outcome => {
                     progressed = true;
                     match outcome {
-                        Outcome::Applied => report.applied += 1,
+                        Outcome::Applied => {
+                            report.applied += 1;
+                            if matches!(
+                                envelope.record_type.as_str(),
+                                crate::sync::slides::SLIDES | crate::sync::slides::SLIDE_DECK
+                            ) {
+                                decks.insert(envelope.record_id.clone());
+                            }
+                        }
                         _ => report.skipped += 1,
                     }
                     match fs::remove_file(&path) {
@@ -133,7 +144,19 @@ pub async fn apply_incoming(
         batch = still_parked;
         if batch.is_empty() || !progressed {
             report.parked = batch.len();
-            return Ok(report);
+            break;
+        }
+    }
+    match_decks(db, decks).await;
+    Ok(report)
+}
+
+/// 一台设备导入了 PPT，另一台认了课件页的字：两样到齐才对得上。对上的是本机的新改动（触发器照常
+/// 入队），已经对好的不会再动，所以两台设备都来对一遍也不会来回发。
+async fn match_decks(db: &Db, videos: std::collections::BTreeSet<String>) {
+    for video_id in videos {
+        if let Err(error) = crate::pipeline::pptx::apply_deck(db, &video_id).await {
+            tracing::warn!(%video_id, %error, "同步来的 PPT 和课件页没对成");
         }
     }
 }
@@ -159,6 +182,8 @@ fn type_rank(record_type: &str) -> u8 {
         "Folder" | "Video" => 1,
         // 知识点的出处指向视频：排在其它内容后面，同一批里视频先落地。
         crate::sync::content::COURSE_KNOWLEDGE => 3,
+        // 课件页要看这一讲的 PPT 还在不在（见 sync/slides.rs）：PPT 先落地。
+        crate::sync::slides::SLIDES => 3,
         _ => 2,
     }
 }

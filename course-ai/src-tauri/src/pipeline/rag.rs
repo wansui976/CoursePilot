@@ -1234,7 +1234,7 @@ fn retrieved_citations(retrieved: &Retrieved) -> Vec<Citation> {
         end_ms: slide.end_ms,
         video_id: None,
         video_title: None,
-        slide_image: Some(slide.image_path.clone()),
+        slide_image: page_image(slide.image_path.clone()),
         slide_page: Some(slide.page_no),
     });
     renumber(windows.chain(slides).collect())
@@ -1348,7 +1348,7 @@ async fn literal_hits(
                 end_ms: end_ms.unwrap_or(start_ms),
                 video_title: Some(title.to_string()),
                 video_id: Some(vid),
-                slide_image: Some(image_path),
+                slide_image: page_image(image_path),
                 slide_page: Some(page_no),
             },
         ));
@@ -1742,7 +1742,7 @@ pub fn assemble_scope_slides(
             end_ms: page.end_ms.unwrap_or(page.start_ms),
             video_id: Some(vid),
             video_title: Some(title),
-            slide_image: Some(page.image_path),
+            slide_image: page_image(page.image_path),
             slide_page: Some(page.page_no),
         });
     }
@@ -1897,6 +1897,11 @@ pub struct SlidePage {
     pub ocr_text: String,
 }
 
+/// 课件页的图。从别的设备同步来、还没截也没下的是空串，结果里就不摆图。
+fn page_image(path: String) -> Option<String> {
+    (!path.is_empty()).then_some(path)
+}
+
 /// 结果列表里一页课件最多显示多少字。整页 OCR 文本太长，直接铺出来没法读。
 const SLIDE_SNIPPET_CHARS: usize = 120;
 
@@ -2023,7 +2028,7 @@ fn to_citations(hits: Vec<Hit>, limit: usize) -> Vec<Citation> {
                 None => (None, None),
             };
             let (slide_image, slide_page) = match hit.slide {
-                Some((image, page)) => (Some(image), Some(page)),
+                Some((image, page)) => (page_image(image), Some(page)),
                 None => (None, None),
             };
             Citation {

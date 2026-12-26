@@ -13,6 +13,7 @@ const { mockIpc } = vi.hoisted(() => ({
     webdavImport: { streamUrl: vi.fn() },
     lanShare: { streamUrl: vi.fn() },
     remoteSync: { mediaSize: vi.fn() },
+    slides: { list: vi.fn(), ensureImages: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -49,14 +50,14 @@ const online = {
   source_uri: "https://www.bilibili.com/video/BV1xx411c7mD",
 } as unknown as Video;
 
-function renderWorkbench(target: Video = video) {
+function renderWorkbench(shown: Video = video) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <VideoWorkbench
-        video={target}
+        video={shown}
         course={undefined}
-        courseVideos={[target]}
+        courseVideos={[shown]}
         isPhoneDevice
         shellWide={false}
         availableWidth={400}
@@ -77,6 +78,8 @@ describe("VideoWorkbench", () => {
     mockIpc.webdavImport.streamUrl.mockReset().mockResolvedValue(null);
     mockIpc.lanShare.streamUrl.mockReset().mockResolvedValue(null);
     mockIpc.remoteSync.mediaSize.mockReset().mockRejectedValue(new Error("还没设置多设备同步"));
+    mockIpc.slides.list.mockReset().mockResolvedValue([]);
+    mockIpc.slides.ensureImages.mockReset();
   });
 
   it("在线看的 B 站讲次：不等找局域网，直接给 B 站的画面", async () => {
@@ -93,6 +96,18 @@ describe("VideoWorkbench", () => {
     expect(await screen.findByTestId("remote-stage")).toBeInTheDocument();
     expect(screen.queryByTestId("online-stage")).not.toBeInTheDocument();
     expect(screen.queryByTestId("online-bar")).not.toBeInTheDocument();
+  });
+
+  it("同步来的课件缺图：一打开这一讲就去取，教材不取", async () => {
+    mockIpc.slides.list.mockResolvedValue([{ id: 1, image_path: "" }]);
+    mockIpc.slides.ensureImages.mockResolvedValue({ total: 1, missing: 1, cloud: "notUploaded", captureError: null });
+    const view = renderWorkbench();
+    await waitFor(() => expect(mockIpc.slides.ensureImages).toHaveBeenCalledExactlyOnceWith("v1"));
+    view.unmount();
+
+    mockIpc.slides.list.mockClear();
+    renderWorkbench({ ...video, source_uri: "document:pdf:1-9:书.pdf" });
+    expect(mockIpc.slides.list).not.toHaveBeenCalled();
   });
 
   it("本机文件在：直接播本机，不去局域网找", async () => {

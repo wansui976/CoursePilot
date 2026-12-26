@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { FileUp, Loader2, ScrollText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ipc, type OnlineVideo } from "@/lib/ipc";
+import type { OnlineVideo } from "@/lib/ipc";
 import { bilibiliVideoKey } from "@/lib/bilibiliOnlineStudy";
 import { lectureOf, SUBTITLE_ACCEPT } from "@/lib/onlineLecture";
 import { readPlaybackProgress } from "@/lib/playback";
@@ -53,7 +53,7 @@ export function OnlineLectureCard({
 
   const create = useMutation({
     mutationFn: (file?: File) =>
-      ipc.onlineStudy.createLecture(courseId, { url: entry.url, title: lectureTitle(entry) }, file),
+      imports.createLecture(courseId, { url: entry.url, title: lectureTitle(entry) }, file),
     onSuccess: (result) => {
       if (result.video) void client.invalidateQueries({ queryKey: qk.videos.all() });
     },

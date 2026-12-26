@@ -1,19 +1,31 @@
 import { createContext, useContext } from "react";
 import { ipc } from "@/lib/ipc";
+import type { DocumentDraft, SectionPlan } from "@/lib/documents";
+import type { ImportOptions } from "@/lib/ipc/library";
 import type { DownloadRequest, ImportStages } from "@/lib/ipc/types";
 
-export const ImportStageContext = createContext<ImportStages | undefined>(undefined);
+/** 这次导入带着的两样：选过的处理步骤，和点「导入」时所在的文件夹（null = 课程根目录）。 */
+export const ImportOptionsContext = createContext<ImportOptions>({});
 
 // 只给当前导入的任务带上选择，排队、重试、切换课程都不需要临时改全局设置。
+// 导入对话框一律从这里发请求，不直接调 ipc：漏带文件夹的话，导进来的会落到课程根目录。
 export function useImportActions() {
-  const stages = useContext(ImportStageContext);
+  const options = useContext(ImportOptionsContext);
+  const { folderId } = options;
   return {
     enqueue: (courseId: string, items: DownloadRequest[]) =>
-      ipc.downloads.enqueue(courseId, stages ? items.map((item) => ({ ...item, importStages: stages })) : items),
+      ipc.downloads.enqueue(courseId, items.map((item) => ({ ...item, ...options }))),
     addLocal: (courseId: string, path: string, duration?: number | null) =>
-      stages ? ipc.videos.addLocal(courseId, path, duration, stages) : ipc.videos.addLocal(courseId, path, duration),
-    addBatch: (courseId: string, paths: string[]) =>
-      stages ? ipc.videos.addLocalBatch(courseId, paths, stages) : ipc.videos.addLocalBatch(courseId, paths),
+      ipc.videos.addLocal(courseId, path, duration, options),
+    addBatch: (courseId: string, paths: string[]) => ipc.videos.addLocalBatch(courseId, paths, options),
+    importStream: (courseId: string, items: { url: string; title: string }[]) =>
+      ipc.webdavImport.importStream(courseId, items, folderId),
+    importDocument: (courseId: string, path: string, draft: DocumentDraft, plans: SectionPlan[], defer: boolean) =>
+      ipc.documents.import(courseId, path, draft, plans, defer, folderId),
+    subscribe: (courseId: string, url: string, title: string, baseline: string[]) =>
+      ipc.subscriptions.create(courseId, url, title, baseline, folderId),
+    createLecture: (courseId: string, link: { url: string; title: string }, subtitle?: Blob) =>
+      ipc.onlineStudy.createLecture(courseId, link, subtitle, folderId),
   };
 }
 

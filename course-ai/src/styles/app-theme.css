@@ -153,7 +153,8 @@
   --grad-video-progress: var(--video-accent);
 }
 
-/* 仅把交互控件的边界抬到 3:1；分区线继续使用较安静的 subtle/faint 层级。 */
+/* 仅把交互控件的边界抬到 3:1；分区线继续使用较安静的 subtle/faint 层级。
+   两档一起抬：只抬 subtle 的话，悬停和选中用的 strong 反倒比平时更暗。 */
 [data-theme="dark"] :where(
   button,
   input,
@@ -164,6 +165,7 @@
   [role="slider"]
 ) {
   --border-subtle: var(--border-control);
+  --border-strong: var(--border-control-strong);
   --line: var(--border-control);
 }
 

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExternalLink, HardDriveDownload, Loader2 } from "lucide-react";
+import { ImportOptionsContext } from "@/features/library/importStages";
 import { bilibiliVideoKey } from "@/lib/bilibiliOnlineStudy";
 import { describeDownloadJob } from "@/lib/downloadProgress";
 import { parseTimestamp } from "@/lib/markdownToTiptap";
@@ -66,14 +67,17 @@ export function OnlineLectureBar({ video }: { video: Video }) {
       )}
       {error != null && <ErrorNote className="w-full" error={error} onRetry={openOutside} />}
       {downloading && (
-        <Suspense fallback={null}>
-          <BilibiliImportDialog
-            courseId={video.course_id}
-            initialUrl={video.source_uri ?? ""}
-            onClose={() => setDownloading(false)}
-            returnFocusRef={downloadRef}
-          />
-        </Suspense>
+        // 文件会挂回这一讲：下载中的占位卡、连带下的别的分 P 也放在它所在的文件夹里。
+        <ImportOptionsContext.Provider value={{ folderId: video.folder_id }}>
+          <Suspense fallback={null}>
+            <BilibiliImportDialog
+              courseId={video.course_id}
+              initialUrl={video.source_uri ?? ""}
+              onClose={() => setDownloading(false)}
+              returnFocusRef={downloadRef}
+            />
+          </Suspense>
+        </ImportOptionsContext.Provider>
       )}
     </div>
   );
