@@ -29,8 +29,8 @@ export function ConceptRouteLinks({
   const { t } = useTranslation();
   const chips = (ids: string[]) =>
     ids.map((id) => (
-      <button key={id} type="button" onClick={() => onOpen(id)} className="ca-kn-chip">
-        {nameOf(id)}
+      <button key={id} type="button" onClick={() => onOpen(id)} title={nameOf(id)} className="ca-kn-chip">
+        <span className="truncate">{nameOf(id)}</span>
       </button>
     ));
   return (

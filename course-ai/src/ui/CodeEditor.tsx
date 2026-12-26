@@ -56,7 +56,8 @@ export function CodeEditor({
   const { t } = useTranslation();
   const field = useRef<HTMLTextAreaElement>(null);
   const leaving = useRef(false);
-  const lines = useMemo(() => Math.max(minLines, value.split("\n").length), [minLines, value]);
+  const written = useMemo(() => value.split("\n").length, [value]);
+  const lines = Math.max(minLines, written);
   const unit = indentUnit(lang);
 
   function edit(make: (text: string, start: number, end: number) => CodeEdit | null): boolean {
@@ -106,7 +107,8 @@ export function CodeEditor({
         <div className="ca-code-gutter" aria-hidden="true">
           {Array.from({ length: lines }, (_, index) => (
             <span key={index} data-mark={marks?.includes(index) || undefined}>
-              {index + 1}
+              {/* 只给写到的行标号，下面空着的只占地方。 */}
+              {index < written ? index + 1 : null}
             </span>
           ))}
         </div>

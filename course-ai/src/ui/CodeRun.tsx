@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Play, Square, X } from "lucide-react";
+import { errorText } from "@/lib/errors";
 import type { CodeImage, CodeLang, CodeMissing, CodeResult, CodeTable } from "@/lib/ipc";
 import { formatFileSize } from "@/lib/fileSize";
 import { isNumeric, type RunPiece } from "@/lib/runnableCode";
@@ -45,8 +46,6 @@ const seconds = (ms: number) => (ms < 1000 ? (Math.max(ms, 10) / 1000).toFixed(2
 
 /** JavaScript 引擎自己在前面加的「Uncaught」不给看。 */
 const errorBody = (error: string) => error.replace(/^Uncaught (?!\()/, "").trimEnd();
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** 「插进笔记」要插的，按跑出来的先后：打印的和报错的字、表、图。 */
 export type RunOutput = (
@@ -326,7 +325,7 @@ function DownloadPrompt({ run, missing }: { run: CodeRun; missing: CodeMissing }
   const size = formatFileSize(missing.size);
   const ask = !missing.python ? "codeRun.askPackages" : names ? "codeRun.askDownloadWith" : "codeRun.askDownload";
   return (
-    <div className="ca-code-run-foot">
+    <div className="ca-code-run-foot" data-ask>
       <div className="min-w-0">
         <p role="status">
           {downloading

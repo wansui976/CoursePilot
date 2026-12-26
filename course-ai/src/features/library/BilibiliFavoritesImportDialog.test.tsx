@@ -287,7 +287,7 @@ describe("BilibiliFavoritesImportDialog", () => {
   it("shows the cookie import step when no Bilibili cookies are configured", async () => {
     mockIpc.tools.hasBilibiliCookies.mockResolvedValue(false);
     renderDialog();
-    expect(await screen.findByText("读取收藏夹需要 B 站登录态，请先登录 B 站。")).toBeInTheDocument();
+    expect(await screen.findByText("读收藏夹要先登录 B 站。")).toBeInTheDocument();
     expect(mockIpc.tools.listBilibiliFavorites).not.toHaveBeenCalled();
   });
 

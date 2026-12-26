@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useOptionalShell } from "@/app/shell";
 import { cn } from "@/lib/utils";
+import { keepMenuOnScreen } from "./menuPosition";
 
 type MenuProps = React.HTMLAttributes<HTMLDivElement> & {
   onClose?: () => void;
@@ -17,6 +18,8 @@ export function Menu({
   ...props
 }: MenuProps) {
   const menuRef = React.useRef<HTMLDivElement>(null);
+  // 叠放布局（手机）：菜单改成贴底的操作弹层，见下。
+  const sheet = Boolean(useOptionalShell()?.compactOverlays);
 
   const enabledItems = React.useCallback(() => {
     if (!menuRef.current) return [];
@@ -27,6 +30,11 @@ export function Menu({
       ),
     );
   }, []);
+
+  // 要在聚焦第一项之前量好。
+  React.useLayoutEffect(() => {
+    if (menuRef.current && !sheet) keepMenuOnScreen(menuRef.current);
+  }, [sheet]);
 
   React.useLayoutEffect(() => {
     enabledItems()[0]?.focus();
@@ -75,7 +83,6 @@ export function Menu({
   // 叠放布局（手机）：菜单改成贴底的操作弹层，挂到 body 上，避免被卡片的 overflow 裁掉。
   // 调用方都按「点在菜单外」收起菜单（document 上的 pointerdown）；挂出去以后菜单不再是
   // 调用方容器的子孙，所以在菜单根上截住 pointerdown，点菜单项不会被当成点外面。
-  const sheet = Boolean(useOptionalShell()?.compactOverlays);
   const menu = (
     <div
       ref={menuRef}

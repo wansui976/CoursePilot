@@ -237,7 +237,7 @@ export function AssistantComposer({
           id={slashListId}
           role="listbox"
           aria-label={t("assistant.slash.menuLabel")}
-          className="mb-1 max-h-64 overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-pop)]"
+          className="mb-1 max-h-[min(16rem,40dvh)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-pop)]"
         >
           {slashMatches.map((command, index) => (
             <div
@@ -257,19 +257,14 @@ export function AssistantComposer({
                   : "text-[var(--text-normal)]"
               }`}
             >
-              <span className="flex-none font-medium">/{command.keyword}</span>
+              <span className="max-w-[70%] flex-none truncate font-medium">/{command.keyword}</span>
               <span className="min-w-0 truncate text-[var(--text-muted)]">{command.description}</span>
             </div>
           ))}
         </div>
       )}
       <div
-        data-socratic={socratic || undefined}
-        className={`rounded-xl border bg-[var(--surface-input)] transition-colors motion-reduce:transition-none ${
-          socratic
-            ? "border-[var(--accent)] focus-within:border-[var(--accent)]"
-            : "border-[var(--border-subtle)] focus-within:border-[var(--border-strong)]"
-        }`}
+        className="ca-ask-shell rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-input)] transition motion-reduce:transition-none"
       >
         {editing && (
           <div className="flex items-center gap-1.5 border-b border-[var(--border-faint)] px-2.5 py-1.5 ca-t-2xs text-[var(--text-muted)]">
@@ -291,7 +286,7 @@ export function AssistantComposer({
             className="flex items-center gap-1.5 border-b border-[var(--border-faint)] px-2.5 py-1.5 ca-t-2xs text-[var(--text-muted)]"
           >
             <SquareSlash className="h-3 w-3 flex-none" aria-hidden="true" />
-            <span className="flex-none font-medium text-[var(--text-strong)]">{skill.name}</span>
+            <span className="max-w-[60%] flex-none truncate font-medium text-[var(--text-strong)]">{skill.name}</span>
             <span className="min-w-0 flex-1 truncate">{skill.instruction}</span>
             <button
               type="button"

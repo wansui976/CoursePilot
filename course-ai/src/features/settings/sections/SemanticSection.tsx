@@ -5,7 +5,6 @@ import { listen } from "@tauri-apps/api/event";
 import { Download, Loader2, RefreshCw, Trash2, Zap } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { TextSkeleton } from "@/ui/skeleton";
 import {
   ipc,
   type SemanticBackend,
@@ -15,7 +14,16 @@ import {
   type RerankTest,
 } from "@/lib/ipc";
 import type { LlmProfile } from "@/lib/types";
-import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  Row,
+  SavedBadge,
+  Select,
+  StackRow,
+} from "@/features/settings/primitives";
 
 const MB = 1024 * 1024;
 const formatMb = (bytes: number) => `${(bytes / MB).toFixed(bytes < 10 * MB ? 1 : 0)} MB`;
@@ -231,13 +239,9 @@ export function SemanticSection() {
 
   if (!status) {
     // 状态可能要查本机模型目录，慢的时候别让整页空着（只剩外面的分类标题）。
-    return loadError ? (
-      <ErrorNote error={loadError} onRetry={() => void refresh()} />
-    ) : (
+    return (
       <Group header={t("settings.semantic.sourceGroup")}>
-        <StackRow>
-          <TextSkeleton lines={2} className="p-0" label={t("common.loading")} />
-        </StackRow>
+        {loadError ? <GroupError error={loadError} onRetry={() => void refresh()} /> : <GroupLoading lines={2} />}
       </Group>
     );
   }

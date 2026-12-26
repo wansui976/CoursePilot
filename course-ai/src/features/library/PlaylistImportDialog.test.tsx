@@ -92,7 +92,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://b.com/list" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
 
     // 确认步：合集标题 + 3 集，默认全选 → 「导入 3 个」。
     expect(await screen.findByText("我的合集")).toBeInTheDocument();
@@ -141,12 +141,12 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://www.bilibili.com/video/BV1xx411c7mD" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     // 订阅来的新视频会整个下载，和只要字幕合不到一起：勾上以后不摆，勾过的也取消。
     fireEvent.click(await screen.findByRole("checkbox", { name: /订阅这个合集/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "只要字幕，不下载视频" }));
     expect(screen.queryByRole("checkbox", { name: /订阅这个合集/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("画质上限")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "清晰度上限" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "导入 2 个" }));
     await waitFor(() => expect(mockIpc.downloads.enqueue).toHaveBeenCalled());
     expect(mockIpc.downloads.enqueue.mock.calls[0][1]).toEqual([
@@ -167,7 +167,7 @@ describe("PlaylistImportDialog", () => {
     });
     renderDialog();
     fireEvent.change(screen.getByLabelText("播放列表链接"), { target: { value: "u" } });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     await screen.findByText("合集");
 
     expect(screen.queryByRole("checkbox", { name: "只要字幕，不下载视频" })).not.toBeInTheDocument();
@@ -192,7 +192,7 @@ describe("PlaylistImportDialog", () => {
     });
     renderDialog();
     fireEvent.change(screen.getByLabelText("播放列表链接"), { target: { value: "u" } });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
 
     const qualityGroup = await screen.findByRole("group", { name: "清晰度上限" });
     const best = within(qualityGroup).getByRole("radio", { name: "最高" });
@@ -213,7 +213,7 @@ describe("PlaylistImportDialog", () => {
     renderDialog();
 
     fireEvent.change(screen.getByLabelText("播放列表链接"), { target: { value: "u" } });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     await screen.findByText("合集");
 
     // 取消勾选第二讲 → 只入队 1 个。
@@ -273,7 +273,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "u" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     await screen.findByText("合集");
     fireEvent.click(screen.getByRole("button", { name: "导入 1 个" }));
 
@@ -293,7 +293,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://www.bilibili.com/list/1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("cookie check failed");
     expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
@@ -310,7 +310,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://www.youtube.com/playlist?list=PL1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
 
     expect(await screen.findByText("Lecture series")).toBeInTheDocument();
     expect(mockIpc.tools.hasBilibiliCookies).not.toHaveBeenCalled();
@@ -328,7 +328,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://www.bilibili.com/list/1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     expect(await screen.findByText("我的合集")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "全不选" }));
@@ -359,7 +359,7 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), {
       target: { value: "https://www.bilibili.com/list/1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "枚举各集" }));
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     await screen.findByText("我的合集");
     fireEvent.click(screen.getByLabelText(/订阅这个合集/));
     return result;

@@ -99,7 +99,7 @@ export function AppTours({
             wide: true,
             title: t("tour.library.addCourse.title"),
             items: [
-              t("tour.library.addCourse.step1"),
+              t(mobile ? "tour.library.addCourse.step1Mobile" : "tour.library.addCourse.step1"),
               mobile ? t("tour.library.addCourse.step2Mobile") : t("tour.library.addCourse.step2"),
               t("tour.library.addCourse.step3"),
             ],
@@ -113,7 +113,7 @@ export function AppTours({
           {
             anchor: "import",
             title: t("tour.course.import.title"),
-            body: t("tour.course.import.body"),
+            body: t(mobile ? "tour.course.import.bodyMobile" : "tour.course.import.body"),
           },
         ]}
       />

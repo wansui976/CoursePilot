@@ -1,8 +1,14 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ipc, type AiUsageRow, type AiUsageSummary, type BalanceVendor, type ProviderBalance } from "@/lib/ipc";
-import { ErrorNote } from "@/ui/ErrorNote";
-import { FIELD, Group, HintButton, Segmented } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  HintButton,
+  Segmented,
+} from "@/features/settings/primitives";
 import { GhostSelect } from "@/ui/select";
 import { currencyFor, formatCost, formatCredits, formatTokens, fromUsd, toUsd, USD_TO_CNY } from "@/lib/aiUsageFormat";
 import { isImeComposing } from "@/lib/ime";
@@ -159,154 +165,156 @@ export function AiUsageSection() {
         />
       }
     >
-      {error != null && (
-        <div className="px-4 py-3">
-          <ErrorNote error={error} onRetry={() => void refetch()} />
-        </div>
-      )}
-      <div className="flex flex-wrap items-start gap-x-8 gap-y-4 px-4 py-4">
-        <div className="min-w-[12rem] flex-1">
-          <p className="ca-t-xs text-[var(--text-muted)]">{t("aiUsage.month")}</p>
-          <p className="mt-1 flex items-baseline gap-1.5">
-            <span className="font-[family-name:var(--font-display)] text-[28px] leading-none tabular-nums text-[var(--text-strong)]">
-              {money(monthCost)}
-            </span>
-            {budgetValue != null && (
-              <span className="text-sm tabular-nums text-[var(--text-muted)]">
-                {t("aiUsage.ofBudget", { budget: money(budgetValue) })}
-              </span>
-            )}
-          </p>
-          {budgetValue != null && (
-            <div
-              role="progressbar"
-              aria-label={t("aiUsage.month")}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(ratio * 100)}
-              className="mt-3 h-1 w-full max-w-[240px] overflow-hidden rounded-full bg-[var(--surface-card-active)]"
-            >
-              <div
-                className={`h-full rounded-full ${ratio >= 1 ? "bg-[var(--status-err)]" : "bg-[var(--text-strong)]"}`}
-                style={{ width: `${ratio * 100}%` }}
-              />
-            </div>
-          )}
-        </div>
-        {(balances.length > 0 || balanceError) && (
-          <dl
-            aria-label={t("aiUsage.balanceGroup")}
-            className="grid grid-cols-[auto_auto] items-baseline gap-x-5 gap-y-1.5 text-sm"
-          >
-            {balances.map((balance) => {
-              const vendor = VENDOR_NAME[balance.vendor];
-              // WorkBuddy 给的是积分不是钱，「用完了」另写。
-              const credits = balance.vendor === "workbuddy";
-              const amount = (currency: string, value: string) =>
-                currency === "credits" && Number.isFinite(Number(value))
-                  ? t("aiUsage.creditsAmount", { amount: formatCredits(Number(value), i18n.language) })
-                  : balanceMoney(currency, value);
-              // 同一家配了几个账号：后面写是哪个模型配置的，好分辨。
-              const several = balances.filter((other) => other.vendor === balance.vendor).length > 1;
-              const granted = balance.balances
-                .filter((info) => Number(info.granted) > 0)
-                .map((info) => t("aiUsage.balanceGranted", { amount: amount(info.currency, info.granted ?? "0") }))
-                .join(" · ");
-              return (
-                <Fragment key={`${balance.vendor}:${balance.profileName}`}>
-                  <dt className="text-[var(--text-muted)]">
-                    {several ? t("aiUsage.vendorOf", { vendor, profile: balance.profileName }) : vendor}
-                  </dt>
-                  <dd
-                    title={granted || undefined}
-                    className={`text-right tabular-nums ${
-                      balance.error || !balance.isAvailable ? "text-[var(--status-err)]" : "text-[var(--text-strong)]"
-                    }`}
-                  >
-                    {balance.error
-                      ? balance.error
-                      : !balance.isAvailable
-                        ? t(credits ? "aiUsage.creditsUsedUp" : "aiUsage.balanceUnavailable")
-                        : balance.balances.length > 0
-                          ? balance.balances.map((info) => amount(info.currency, info.total)).join(" · ")
-                          : "—"}
-                  </dd>
-                </Fragment>
-              );
-            })}
-            {balanceError && (
-              <>
-                <dt className="text-[var(--text-muted)]">{t("aiUsage.balanceGroup")}</dt>
-                <dd className="text-right text-[var(--status-err)]">{balanceError}</dd>
-              </>
-            )}
-          </dl>
-        )}
-      </div>
-      <div className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Segmented
-            label={t("aiUsage.breakdown")}
-            value={breakdown}
-            onChange={setBreakdown}
-            options={[
-              { key: "label", label: t("aiUsage.byLabel") },
-              { key: "course", label: t("aiUsage.byCourse") },
-              { key: "model", label: t("aiUsage.byModel") },
-            ]}
-          />
-          <div className="ml-auto flex items-center gap-1.5">
-            <label htmlFor="ai-monthly-budget" className="whitespace-nowrap text-xs text-[var(--text-muted)]">
-              {t("aiUsage.budget")}
-            </label>
-            <HintButton label={t("aiUsage.budget")} hint={t("aiUsage.budgetHint")} />
-            <input
-              id="ai-monthly-budget"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step={0.5}
-              className={`${FIELD.replace("w-full", "w-24")} h-8 py-1 text-right tabular-nums`}
-              value={budget}
-              placeholder={t("aiUsage.budgetPlaceholder")}
-              onChange={(event) => setBudget(event.target.value)}
-              onBlur={() => void saveBudget()}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !isImeComposing(event)) event.currentTarget.blur();
-              }}
-            />
-          </div>
-        </div>
-        {data && data.total.calls === 0 ? (
-          <p className="pt-3 text-sm text-[var(--text-muted)]">{t("aiUsage.empty")}</p>
-        ) : (
-          shownRows.length > 0 && (
-            <ul className="mt-2 flex flex-col">
-              {shownRows.map((row) => (
-                <li
-                  key={row.key}
-                  title={tokens(row)}
-                  className="grid grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_5rem] items-center gap-3 py-1.5 text-sm"
-                >
-                  <span className="min-w-0 truncate text-[var(--text-strong)]">{rowName(row)}</span>
-                  <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-[var(--surface-card-active)]">
-                    <span
-                      className="block h-full rounded-full bg-[var(--text-faint)]"
-                      style={{ width: `${maxCost > 0 ? (row.costUsd / maxCost) * 100 : 0}%` }}
-                    />
+      {error != null && <GroupError error={error} onRetry={() => void refetch()} />}
+      {/* 还没读出来：不先写「¥0.00」，看着像这个月一分没花。 */}
+      {error == null && !data && <GroupLoading />}
+      {data && (
+        <>
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-4 px-4 py-4">
+            <div className="min-w-[12rem] flex-1">
+              <p className="ca-t-xs text-[var(--text-muted)]">{t("aiUsage.month")}</p>
+              <p className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-[family-name:var(--font-display)] text-[28px] leading-none tabular-nums text-[var(--text-strong)]">
+                  {money(monthCost)}
+                </span>
+                {budgetValue != null && (
+                  <span className="text-sm tabular-nums text-[var(--text-muted)]">
+                    {t("aiUsage.ofBudget", { budget: money(budgetValue) })}
                   </span>
-                  <span className="text-right tabular-nums text-[var(--text-strong)]">{money(row.costUsd)}</span>
-                </li>
-              ))}
-            </ul>
-          )
-        )}
-        {data && data.total.unpricedCalls > 0 && (
-          <p className="pt-2 text-xs text-[var(--text-muted)]">
-            {t("aiUsage.unpriced", { count: data.total.unpricedCalls })}
-          </p>
-        )}
-      </div>
+                )}
+              </p>
+              {budgetValue != null && (
+                <div
+                  role="progressbar"
+                  aria-label={t("aiUsage.month")}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(ratio * 100)}
+                  className="mt-3 h-1 w-full max-w-[240px] overflow-hidden rounded-full bg-[var(--surface-card-active)]"
+                >
+                  <div
+                    className={`h-full rounded-full ${ratio >= 1 ? "bg-[var(--status-err)]" : "bg-[var(--text-strong)]"}`}
+                    style={{ width: `${ratio * 100}%` }}
+                  />
+                </div>
+              )}
+            </div>
+            {(balances.length > 0 || balanceError) && (
+              <dl
+                aria-label={t("aiUsage.balanceGroup")}
+                className="grid grid-cols-[auto_auto] items-baseline gap-x-5 gap-y-1.5 text-sm"
+              >
+                {balances.map((balance) => {
+                  const vendor = VENDOR_NAME[balance.vendor];
+                  // WorkBuddy 给的是积分不是钱，「用完了」另写。
+                  const credits = balance.vendor === "workbuddy";
+                  const amount = (currency: string, value: string) =>
+                    currency === "credits" && Number.isFinite(Number(value))
+                      ? t("aiUsage.creditsAmount", { amount: formatCredits(Number(value), i18n.language) })
+                      : balanceMoney(currency, value);
+                  // 同一家配了几个账号：后面写是哪个模型配置的，好分辨。
+                  const several = balances.filter((other) => other.vendor === balance.vendor).length > 1;
+                  const granted = balance.balances
+                    .filter((info) => Number(info.granted) > 0)
+                    .map((info) => t("aiUsage.balanceGranted", { amount: amount(info.currency, info.granted ?? "0") }))
+                    .join(" · ");
+                  return (
+                    <Fragment key={`${balance.vendor}:${balance.profileName}`}>
+                      <dt className="text-[var(--text-muted)]">
+                        {several ? t("aiUsage.vendorOf", { vendor, profile: balance.profileName }) : vendor}
+                      </dt>
+                      <dd
+                        title={granted || undefined}
+                        className={`text-right tabular-nums ${
+                          balance.error || !balance.isAvailable ? "text-[var(--status-err)]" : "text-[var(--text-strong)]"
+                        }`}
+                      >
+                        {balance.error
+                          ? balance.error
+                          : !balance.isAvailable
+                            ? t(credits ? "aiUsage.creditsUsedUp" : "aiUsage.balanceUnavailable")
+                            : balance.balances.length > 0
+                              ? balance.balances.map((info) => amount(info.currency, info.total)).join(" · ")
+                              : "—"}
+                      </dd>
+                    </Fragment>
+                  );
+                })}
+                {balanceError && (
+                  <>
+                    <dt className="text-[var(--text-muted)]">{t("aiUsage.balanceGroup")}</dt>
+                    <dd className="text-right text-[var(--status-err)]">{balanceError}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+          </div>
+          <div className="px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Segmented
+                label={t("aiUsage.breakdown")}
+                value={breakdown}
+                onChange={setBreakdown}
+                options={[
+                  { key: "label", label: t("aiUsage.byLabel") },
+                  { key: "course", label: t("aiUsage.byCourse") },
+                  { key: "model", label: t("aiUsage.byModel") },
+                ]}
+              />
+              <div className="ml-auto flex items-center gap-1.5">
+                <label htmlFor="ai-monthly-budget" className="whitespace-nowrap text-xs text-[var(--text-muted)]">
+                  {t("aiUsage.budget")}
+                </label>
+                <HintButton label={t("aiUsage.budget")} hint={t("aiUsage.budgetHint")} />
+                <input
+                  id="ai-monthly-budget"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={0.5}
+                  className={`${FIELD.replace("w-full", "w-24")} h-8 py-1 text-right tabular-nums`}
+                  value={budget}
+                  placeholder={t("aiUsage.budgetPlaceholder")}
+                  onChange={(event) => setBudget(event.target.value)}
+                  onBlur={() => void saveBudget()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !isImeComposing(event)) event.currentTarget.blur();
+                  }}
+                />
+              </div>
+            </div>
+            {data.total.calls === 0 ? (
+              <p className="pt-3 text-sm text-[var(--text-muted)]">{t("aiUsage.empty")}</p>
+            ) : (
+              shownRows.length > 0 && (
+                <ul className="mt-2 flex flex-col">
+                  {shownRows.map((row) => (
+                    <li
+                      key={row.key}
+                      title={tokens(row)}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(3rem,32%)_5rem] items-center gap-3 py-1.5 text-sm"
+                    >
+                      <span className="min-w-0 truncate text-[var(--text-strong)]">{rowName(row)}</span>
+                      <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-[var(--surface-card-active)]">
+                        <span
+                          className="block h-full rounded-full bg-[var(--text-faint)]"
+                          style={{ width: `${maxCost > 0 ? (row.costUsd / maxCost) * 100 : 0}%` }}
+                        />
+                      </span>
+                      <span className="text-right tabular-nums text-[var(--text-strong)]">{money(row.costUsd)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            )}
+            {data.total.unpricedCalls > 0 && (
+              <p className="pt-2 text-xs text-[var(--text-muted)]">
+                {t("aiUsage.unpriced", { count: data.total.unpricedCalls })}
+              </p>
+            )}
+          </div>
+        </>
+      )}
     </Group>
   );
 }

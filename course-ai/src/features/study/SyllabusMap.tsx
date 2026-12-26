@@ -12,6 +12,7 @@ import {
   type SyllabusView,
 } from "@/lib/ipc";
 import { useOptionalShell } from "@/app/shell";
+import { edgeFade } from "@/lib/edgeFade";
 import { isAppError } from "@/lib/ipc/error";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -33,6 +34,7 @@ import { useInlineAsk } from "@/stores/inlineAsk";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Skeleton } from "@/ui/skeleton";
 import { SyllabusImportDialog } from "./SyllabusImportDialog";
 import { SyllabusMatchEditor } from "./SyllabusMatchEditor";
@@ -143,7 +145,7 @@ export function SyllabusMap({
             </span>
           </header>
           {exams.length > 1 && (
-            <div className="flex-none overflow-x-auto px-4 pb-1 sm:px-6">
+            <div ref={edgeFade} className="flex-none overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto w-full max-w-[860px]">
                 <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
                   {exams.map((one) => (
@@ -183,14 +185,33 @@ export function SyllabusMap({
               />
             </div>
           ) : view.isPending ? (
-            <div className="mx-auto w-full max-w-[860px] flex-1 space-y-4 px-4 py-6 sm:px-6" aria-label={t("common.loading")}>
-              <Skeleton className="h-12 w-72" />
-              <Skeleton className="h-64 w-full" />
+            <div className="flex-1 px-4 pt-4 sm:px-7" role="status" aria-label={t("common.loading")}>
+              <div className="mx-auto w-full max-w-[860px] space-y-5">
+                {/* 照着真内容画：三个数、一组条目，读出来不跳。 */}
+                <div className="flex gap-7">
+                  {[0, 1, 2].map((index) => (
+                    <div key={index} className="space-y-2.5">
+                      <Skeleton className="h-6 w-9" />
+                      <Skeleton className="h-3 w-12" />
+                    </div>
+                  ))}
+                </div>
+                <Skeleton className="h-8 w-52" />
+                <div className="pt-2">
+                  <Skeleton className="h-4 w-24" />
+                  <div className="mt-2 divide-y divide-[var(--border-faint)] border-b border-[var(--border-faint)]">
+                    {["w-1/2", "w-2/5", "w-1/2", "w-1/3", "w-3/5", "w-2/5"].map((width, index) => (
+                      <div key={index} className="flex h-[43px] items-center justify-between px-2">
+                        <Skeleton className={`h-3.5 ${width}`} />
+                        <Skeleton className="h-3 w-8" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           ) : view.isError ? (
-            <div className="mx-auto w-full max-w-[860px] flex-1 px-4 py-6 sm:px-6">
-              <ErrorNote error={view.error} onRetry={() => void view.refetch()} />
-            </div>
+            <LoadFailed className="flex-1" error={view.error} onRetry={() => void view.refetch()} />
           ) : view.data ? (
             <SyllabusBody
               key={examId}
@@ -320,7 +341,7 @@ function SyllabusBody({
         const saved = remembered.get(examPlanId);
         if (saved) saved.scrollTop = position.current;
       }}
-      className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3 sm:px-6"
+      className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3 sm:px-7"
     >
       <div className="mx-auto w-full max-w-[860px] space-y-5">
         {mapped && (
@@ -605,10 +626,11 @@ function SyllabusRow({
                     <div className="flex flex-wrap items-baseline gap-x-3">
                       <button
                         type="button"
+                        title={concept.name}
                         className="ca-kn-chip"
                         onClick={() => onOpenConcept(concept)}
                       >
-                        {concept.name}
+                        <span className="truncate">{concept.name}</span>
                       </button>
                       <span className="min-w-0 text-xs leading-5 text-[var(--text-muted)]">
                         {where(concept.course_id, ...concept.twins.map((twin) => twin.course_id))}

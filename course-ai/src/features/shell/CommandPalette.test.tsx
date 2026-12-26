@@ -172,6 +172,17 @@ describe("CommandPalette", () => {
     );
   });
 
+  it("says when notes and transcripts could not be searched instead of showing nothing found", async () => {
+    mockIpc.folders.searchAll.mockRejectedValueOnce(new Error("database is locked")).mockResolvedValue([]);
+    renderPalette();
+    fireEvent.change(openPalette(), { target: { value: "没有这个词" } });
+    expect(await screen.findByText(/笔记和文稿没搜成：资料库正忙/)).toBeInTheDocument();
+    expect(screen.queryByText("没有找到")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("没有找到")).toBeInTheDocument();
+    expect(screen.queryByText(/没搜成/)).not.toBeInTheDocument();
+  });
+
   it("does not run a content search for a single character or a time", async () => {
     renderPalette({ selectedVideo: video("v1", "01 梯度下降") as unknown as Shell["selectedVideo"] });
     const input = openPalette();

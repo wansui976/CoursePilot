@@ -97,7 +97,11 @@ async function open(pages: SlideInkPage[], slides = [slide(1, 0, 60_000), slide(
     duration: { configurable: true, value: 120 },
   });
   fireEvent.loadedMetadata(video);
-  await settle();
+  // 笔迹、课件一个接一个地读（先问有没有写过字）：连着几拍都没有在读的才算读完，机器忙时一拍不够。
+  for (let quiet = 0; quiet < 3; ) {
+    await settle();
+    quiet = client.isFetching() === 0 ? quiet + 1 : 0;
+  }
   return view;
 }
 

@@ -24,6 +24,7 @@ import {
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { Modal } from "@/ui/dialog";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
@@ -807,14 +808,8 @@ export function TranscriptPanel({
     return <TextSkeleton lines={6} label={t("transcript.loading")} />;
   }
 
-  if (transcriptQuery.isError) {
-    return (
-      <ErrorNote
-        className="m-4"
-        error={transcriptQuery.error}
-        onRetry={() => void transcriptQuery.refetch()}
-      />
-    );
+  if (transcriptQuery.isLoadingError) {
+    return <LoadFailed error={transcriptQuery.error} onRetry={() => void transcriptQuery.refetch()} />;
   }
 
   if (rows.length === 0) {

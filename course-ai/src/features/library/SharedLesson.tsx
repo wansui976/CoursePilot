@@ -1,26 +1,36 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Plus } from "lucide-react";
 import { Modal } from "@/ui/dialog";
-import { Button } from "@/ui/button";
+import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
-import { humanizeError } from "@/lib/errors";
 import { pickDirectoryPath } from "@/lib/mobileFiles";
 import { bilibiliShare } from "@/lib/sourceUrl";
+import { courseTone } from "@/lib/coverKind";
+import type { Course } from "@/lib/types";
+import { colorStyle } from "./colorStyle";
 import { BilibiliOnlineDialog } from "./BilibiliOnlineDialog";
 
+const ROW =
+  "flex min-h-[48px] w-full items-center gap-2.5 px-3 text-left transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-[var(--surface-card-hover)] disabled:opacity-60";
+
+/** Android 从 B 站分享进来：选存进哪门课（或新建一门），再接着打开在线学习。 */
 export default function SharedLesson({ text, courses, close }: {
-  text: string; courses: { id: string; name: string }[]; close: () => void;
+  text: string;
+  courses: (Pick<Course, "id" | "name"> & { color?: Course["color"] })[];
+  close: () => void;
 }) {
   const { t } = useTranslation();
   const [id, select] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const ref = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
   async function create() {
     setBusy(true);
+    setError(null);
     try {
       // 名字要避开已有的课：Android 上课程文件夹按名字建，同名就会和那门课共用一个文件夹。
       const taken = new Set(courses.map((course) => course.name));
@@ -32,16 +42,48 @@ export default function SharedLesson({ text, courses, close }: {
       const course = await ipc.courses.create(name, dir);
       await client.invalidateQueries({ queryKey: qk.courses() });
       select(course.id);
-    } catch (e) { setError(humanizeError(e)); } finally { setBusy(false); }
+    } catch (e) { setError(e); } finally { setBusy(false); }
   }
   if (id) return <BilibiliOnlineDialog courseId={id} initialLink={text} onClose={close} returnFocusRef={ref} />;
-  const valid = bilibiliShare(text) || /https?:\/\/b23\.tv\/[a-z0-9]+/i.test(text);
-  return <Modal open locked={busy} title={t("bilibiliOnline.shareTitle")} onOpenChange={(open) => { if (!open) close(); }}>
-    {!valid ? <p>{t("bilibiliOnline.shareInvalid")}</p> : <div className="grid gap-2">
-      <p className="line-clamp-3 break-all">{text}</p>
-      {courses.map((c) => <Button key={c.id} disabled={busy} onClick={() => select(c.id)}>{c.name}</Button>)}
-      <Button disabled={busy} onClick={() => void create()}>{t("bilibiliOnline.newCourse")}</Button>
-      {error && <p role="alert">{error}</p>}
-    </div>}
-  </Modal>;
+  const share = bilibiliShare(text);
+  const valid = share || /https?:\/\/b23\.tv\/[a-z0-9]+/i.test(text);
+  return (
+    <Modal
+      open
+      locked={busy}
+      title={t("bilibiliOnline.shareTitle")}
+      description={
+        valid ? (
+          <span className="line-clamp-2 [overflow-wrap:anywhere]">{share?.title || text}</span>
+        ) : (
+          t("bilibiliOnline.shareInvalid")
+        )
+      }
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      {valid && (
+        <div className="mt-4 divide-y divide-[var(--border-faint)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+          {courses.map((course) => (
+            <button key={course.id} type="button" disabled={busy} className={ROW} onClick={() => select(course.id)}>
+              <span
+                className="ca-nav-swatch"
+                data-color={course.color ?? undefined}
+                style={colorStyle(courseTone(course.color ?? null, course.name))}
+                aria-hidden="true"
+              />
+              <span className="ca-name min-w-0 flex-1 truncate" title={course.name}>{course.name}</span>
+              <ChevronRight className="h-4 w-4 flex-none text-[var(--text-faint)]" aria-hidden="true" />
+            </button>
+          ))}
+          <button type="button" disabled={busy} className={ROW} onClick={() => void create()}>
+            <Plus className="h-4 w-4 flex-none text-[var(--text-faint)]" aria-hidden="true" />
+            <span className="text-sm text-[var(--text-normal)]">{t("bilibiliOnline.newCourse")}</span>
+          </button>
+        </div>
+      )}
+      {error != null && <ErrorNote className="mt-3" error={error} />}
+    </Modal>
+  );
 }
