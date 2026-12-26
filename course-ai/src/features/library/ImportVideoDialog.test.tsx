@@ -14,8 +14,6 @@ const {
   isMobileMock,
   getSettingMock,
   setSettingMock,
-  openUrlMock,
-  online,
 } = vi.hoisted(() => ({
   addLocalMock: vi.fn(),
   scanFolderMock: vi.fn(),
@@ -25,38 +23,11 @@ const {
   isMobileMock: vi.fn(),
   getSettingMock: vi.fn(),
   setSettingMock: vi.fn(),
-  openUrlMock: vi.fn(),
-  // B 站在线学习：内存里的一张表，按「课程:BV:分 P」存，和后端一样整条写。
-  online: (() => {
-    type Row = { id: string; course_id: string; url: string; title: string; start_ms: number | null; notes: { ms: number; text: string }[]; created_at: number; updated_at: number };
-    const rows = new Map<string, Row>();
-    const key = (courseId: string, url: string) => {
-      const parsed = new URL(url);
-      return `${courseId}:${parsed.pathname.slice(7)}:${parsed.searchParams.get("p") ?? "1"}`;
-    };
-    return {
-      rows,
-      list: vi.fn(async (courseId: string) => [...rows.values()].filter((row) => row.course_id === courseId)),
-      save: vi.fn(async (input: { courseId: string; url: string; title: string; startMs: number | null; notes: { ms: number; text: string }[] }) => {
-        const id = key(input.courseId, input.url);
-        const row = { id, course_id: input.courseId, url: input.url, title: input.title || "BV", start_ms: input.startMs, notes: input.notes, created_at: rows.get(id)?.created_at ?? rows.size, updated_at: 0 };
-        rows.set(id, row);
-        return row;
-      }),
-      remove: vi.fn(async (id: string) => {
-        rows.delete(id);
-      }),
-      resolveShort: vi.fn(),
-      addLinks: vi.fn(),
-      search: vi.fn(),
-    };
-  })(),
 }));
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     settings: { get: getSettingMock, set: setSettingMock },
-    onlineStudy: online,
     videos: {
       addLocal: addLocalMock,
       scanFolder: scanFolderMock,
@@ -77,7 +48,6 @@ vi.mock("@/lib/platform", () => ({
   isIOS: () => false,
   isTablet: () => false,
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 function renderButton(onCreateFolder?: () => void, folderId: string | null = null) {
@@ -104,11 +74,7 @@ describe("ImportVideoButton", () => {
     pickDirectoryPathMock.mockReset();
     isMobileMock.mockReturnValue(true);
     getSettingMock.mockReset().mockResolvedValue(null);
-    online.rows.clear();
-    online.save.mockClear();
-    online.remove.mockClear();
     setSettingMock.mockReset().mockResolvedValue(undefined);
-    openUrlMock.mockReset().mockResolvedValue(undefined);
     addLocalMock.mockResolvedValue(undefined);
   });
 
@@ -150,126 +116,6 @@ describe("ImportVideoButton", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
-  });
-
-  it("expands a Bilibili short link on save, keeping the part and timestamp", async () => {
-    online.resolveShort.mockResolvedValue("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=45");
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
-    fireEvent.change(await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号"), {
-      target: { value: "【导论】https://b23.tv/ABc123?token=private" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
-    expect(screen.queryByRole("button", { name: "AI 修复" })).toBeNull();
-    await waitFor(() => expect(online.save).toHaveBeenCalledWith(expect.objectContaining({
-      title: "导论", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", startMs: 45000,
-    })));
-    expect(online.resolveShort).toHaveBeenCalledWith("ABc123");
-  });
-
-  it("saves a Bilibili episode and opens timestamped notes online on mobile", async () => {
-    const url = "https://www.bilibili.com/video/BV1xx411c7mD?p=2";
-    renderButton();
-
-    async function openOnlineStudy() {
-      fireEvent.click(screen.getByRole("button", { name: "导入" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
-      await screen.findByRole("dialog", { name: "B 站在线学习" });
-    }
-
-    await openOnlineStudy();
-    const input = await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号");
-    expect(screen.getByText("分享文案里的 b23.tv 短链会自动展开。")).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "https://bilibili.com.invalid/video/BV1xx411c7mD" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
-    expect(screen.getByText(/请输入 B 站视频的完整地址/)).toBeInTheDocument();
-    expect(online.save).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: `【组合体三视图】\n${url}&spm_id_from=333.999&t=30` } });
-    fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
-    const play = await screen.findByRole("button", { name: "从 00:30 打开 B 站" });
-    expect(screen.queryByRole("button", { name: "下载并处理" })).not.toBeInTheDocument();
-    fireEvent.click(play);
-    expect(openUrlMock).toHaveBeenLastCalledWith(`${url}&t=30`);
-    fireEvent.change(screen.getByLabelText("播放时间（分:秒或时:分:秒）"), { target: { value: "07:10" } });
-    fireEvent.change(screen.getByLabelText("笔记"), { target: { value: "从这一条线引投影" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存笔记" }));
-    expect(await screen.findByText("从这一条线引投影")).toBeInTheDocument();
-    expect(online.save).toHaveBeenLastCalledWith({
-      courseId: "course-1",
-      url,
-      title: "组合体三视图",
-      startMs: 30000,
-      notes: [{ ms: 430000, text: "从这一条线引投影" }],
-    });
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    await openOnlineStudy();
-    fireEvent.click(await screen.findByRole("button", { name: "07:10" }));
-    expect(openUrlMock).toHaveBeenLastCalledWith(`${url}&t=430`);
-
-    fireEvent.click(screen.getByRole("button", { name: "编辑 07:10 的笔记" }));
-    expect(screen.getByLabelText("笔记")).toHaveValue("从这一条线引投影");
-    fireEvent.change(screen.getByLabelText("播放时间（分:秒或时:分:秒）"), { target: { value: "07:12" } });
-    fireEvent.change(screen.getByLabelText("笔记"), { target: { value: "从主视图引投影" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
-    expect(await screen.findByText("从主视图引投影")).toBeInTheDocument();
-    expect(screen.queryByText("从这一条线引投影")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "07:12" }));
-    expect(openUrlMock).toHaveBeenLastCalledWith(`${url}&t=432`);
-  });
-
-  it("deletes a note, then removes the video only after confirming", async () => {
-    const url = "https://www.bilibili.com/video/BV1xx411c7mD";
-    await online.save({
-      courseId: "course-1",
-      url,
-      title: "三视图",
-      startMs: null,
-      notes: [{ ms: 10000, text: "第一条" }, { ms: 20000, text: "第二条" }],
-    });
-    online.save.mockClear();
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "删除 00:10 的笔记" }));
-    await waitFor(() => expect(screen.queryByText("第一条")).not.toBeInTheDocument());
-    expect(online.save).toHaveBeenLastCalledWith({
-      courseId: "course-1",
-      url,
-      title: "三视图",
-      startMs: null,
-      notes: [{ ms: 20000, text: "第二条" }],
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "移除这个视频" }));
-    expect(screen.getByText("这个视频下的 1 条笔记会一起删掉。")).toBeInTheDocument();
-    expect(online.remove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "移除" }));
-    await waitFor(() => expect(online.remove).toHaveBeenCalledWith("course-1:BV1xx411c7mD:1"));
-    expect(screen.queryByRole("button", { name: "打开 B 站" })).not.toBeInTheDocument();
-  });
-
-  it.each(["01:99", "01:60:00"])("rejects out-of-range timestamp %s", async (clock) => {
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "导入" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /B 站在线学习/ }));
-    await screen.findByRole("dialog", { name: "B 站在线学习" });
-
-    fireEvent.change(await screen.findByLabelText("B 站分享文案、视频长链接或 BV 号"), {
-      target: { value: "https://www.bilibili.com/video/BV1xx411c7mD" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "保存视频链接" }));
-    await screen.findByRole("button", { name: "打开 B 站" });
-
-    fireEvent.change(screen.getByLabelText("播放时间（分:秒或时:分:秒）"), { target: { value: clock } });
-    fireEvent.change(screen.getByLabelText("笔记"), { target: { value: "时间校验测试" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存笔记" }));
-
-    expect(await screen.findByText("请输入有效的播放时间，例如 07:10 或 01:02:03。")).toBeInTheDocument();
-    // 只写入了视频条目；无效时间没有写入笔记。
-    expect(online.save).toHaveBeenCalledTimes(1);
   });
 
   it("exposes online favorite import on mobile without exposing desktop download", () => {

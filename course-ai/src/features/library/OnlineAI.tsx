@@ -15,15 +15,15 @@ const key = "bili_online_ai_opt_in";
 const queryKey = [key];
 const MAX_CHARS = 24000;
 
-/** B 站在线学习的 AI 整理：开关一行，打开后贴字幕或取弹幕评论，点了才发给模型。设置里只有开关。 */
-export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void; videoId?: string }) {
+/** 弹幕评论的 AI 整理：开关一行，打开后取弹幕评论或贴字幕，点了才发给模型。设置里（不给 videoId）只有开关。 */
+export function OnlineAI({ videoId }: { videoId?: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const enabled = useQuery({ queryKey, queryFn: () => ipc.settings.get(key) });
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState(videoId ? "discussion" : "notes");
+  const [kind, setKind] = useState("discussion");
   const prepare = useMutation({
     mutationFn: async () => {
       if (!videoId) return;
@@ -51,7 +51,6 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
     },
   });
   const on = enabled.data === "1";
-  const canRun = Boolean(draft || videoId);
   const switchRow = (
     <Row
       label={t("onlineAi.enable")}
@@ -72,7 +71,7 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
     </Row>
   );
   // 设置里只有这一个开关，跟着那一组的行排。
-  if (!canRun) return switchRow;
+  if (!videoId) return switchRow;
 
   return (
     <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-sm">
@@ -80,11 +79,9 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
       {on && (
         <div className="grid gap-3 border-t border-[var(--border-faint)] px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            {videoId && (
-              <Button size="sm" variant="outline" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
-                {t("onlineAi.preview")}
-              </Button>
-            )}
+            <Button size="sm" variant="outline" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
+              {t("onlineAi.preview")}
+            </Button>
             <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
               <FileUp aria-hidden="true" />
               {t("onlineAi.subtitleFile")}
@@ -125,7 +122,7 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
               onChange={(event) => setText(event.target.value)}
             />
             <p className="mt-1.5 flex items-baseline gap-3 text-xs leading-5 text-[var(--text-muted)]">
-              <span className="min-w-0 flex-1">{videoId && t("onlineAi.privacy")}</span>
+              <span className="min-w-0 flex-1">{t("onlineAi.privacy")}</span>
               {text && (
                 <span className={`flex-none tabular-nums ${text.length > MAX_CHARS ? "text-[var(--status-err)]" : "text-[var(--text-faint)]"}`}>
                   {text.length} / {MAX_CHARS}
@@ -140,7 +137,7 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
               value={kind}
               onChange={(event) => setKind(event.target.value)}
             >
-              {videoId && <option value="discussion">{t("onlineAi.kindDiscussion")}</option>}
+              <option value="discussion">{t("onlineAi.kindDiscussion")}</option>
               <option value="notes">{t("onlineAi.kindNotes")}</option>
               <option value="quiz">{t("onlineAi.kindQuiz")}</option>
             </Select>
@@ -157,11 +154,6 @@ export function OnlineAI({ draft, videoId }: { draft?: (result: string) => void;
           {generate.data && (
             <div className="border-t border-[var(--border-faint)] pt-3">
               <p className="whitespace-pre-wrap leading-relaxed text-[var(--text-normal)]">{generate.data}</p>
-              {draft && (
-                <Button size="sm" variant="outline" className="mt-2" onClick={() => draft(generate.data)}>
-                  {t("onlineAi.appendDraft")}
-                </Button>
-              )}
             </div>
           )}
         </div>

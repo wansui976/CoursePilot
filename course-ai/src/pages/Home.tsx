@@ -1011,7 +1011,7 @@ export function Home() {
         navigate={(patch) => runAfterSettingsExit(() => go(patch))}
       />
     </div>
-    {shared && <Suspense fallback={null}><SharedLesson key={shared} text={shared} courses={courses} close={() => setShared("")} /></Suspense>}
+    {shared && <Suspense fallback={null}><SharedLesson key={shared} text={shared} courses={courses} openCourse={selectCourse} close={() => setShared("")} /></Suspense>}
     </ShellContext.Provider>
   );
 }
