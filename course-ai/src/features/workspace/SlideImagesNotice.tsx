@@ -5,7 +5,7 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { useSlideImages, useSlideImagesProgress } from "./useSlideImages";
 
 const BOX =
-  "mx-3 mb-2 mt-2 flex flex-none flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs text-[var(--text-muted)]";
+  "mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs text-[var(--text-muted)]";
 
 /** 课件是同步来的、图还没在这台设备上时，课件面板上面那一行：取到第几页、取不到是为什么。 */
 export function SlideImagesNotice({ videoId }: { videoId: string }) {
@@ -40,7 +40,7 @@ export function SlideImagesNotice({ videoId }: { videoId: string }) {
 
   const failure = error ?? data?.captureError ?? null;
   if (failure != null) {
-    return <ErrorNote className="mx-3 mb-2 mt-2 flex-none" error={failure} onRetry={() => void refetch()} />;
+    return <ErrorNote className="mb-3" error={failure} onRetry={() => void refetch()} />;
   }
   const notConnected = data?.cloud === "notConnected";
   return (

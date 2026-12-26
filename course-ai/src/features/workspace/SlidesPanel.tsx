@@ -43,6 +43,7 @@ import { panelActionButtonClass } from "./PanelActions";
 import { SlideImage } from "./SlideImage";
 import { SlideImagesNotice } from "./SlideImagesNotice";
 import { MathText } from "@/ui/MathText";
+import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
 import { usePlayer } from "@/stores/player";
@@ -557,7 +558,6 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       </div>
 
-      <SlideImagesNotice videoId={videoId} />
       {pptxState?.status === "error" && (
         <ErrorNote className="mx-4 mt-3 flex-none" error={pptxState.error} />
       )}
@@ -686,7 +686,15 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-14 pt-3">
+      {/* 手机上底部留到浮球上面：课件刚好放满一屏时也滚得动，最后一页的笔不会一直被浮球压着。 */}
+      <div
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-3 pt-3",
+          isMobile() ? "pb-[calc(var(--safe-bottom,0px)+var(--fab-workbench-gap,88px)+64px)]" : "pb-14",
+        )}
+      >
+        {/* 跟着课件一起滚：横屏手机上钉在上面会把课件挤得看不见。 */}
+        <SlideImagesNotice videoId={videoId} />
         {slidesQuery.isPending ? (
           <div className="p-1">
             <TextSkeleton lines={5} />
