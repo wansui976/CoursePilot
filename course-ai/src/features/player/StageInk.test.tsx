@@ -261,6 +261,16 @@ describe("在暂停的画面上写", () => {
     expect(inked()).toMatchObject([{ anchor: "slide", at_ms: 63_000, frame_hash: COURSEWARE }]);
   });
 
+  it("那页课件是同步来的、图还没到：没有图可比，按时段写进那一页", async () => {
+    await open([], [slide(1, 0, 60_000), { ...slide(2, 60_000, 120_000), image_path: "" }]);
+    await moveTo(75, TEACHER);
+    mockIpc.slides.image.mockClear();
+    expect(await startWriting()).toHaveAccessibleName("在第 2 页课件上写字");
+    draw([0.1, 0.1], [0.2, 0.1]);
+    expect(inked()).toMatchObject([{ anchor: "slide", at_ms: 63_000 }]);
+    expect(mockIpc.slides.image).not.toHaveBeenCalled();
+  });
+
   it("画面不是课件（切到讲课的人、实拍的黑板）：写在这一刻的画面上，不动那页课件", async () => {
     await open([page("p", "slide", 63_000)]);
     await moveTo(75.4, TEACHER);

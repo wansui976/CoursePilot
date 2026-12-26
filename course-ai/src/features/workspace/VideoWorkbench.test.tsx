@@ -12,6 +12,7 @@ const { mockIpc } = vi.hoisted(() => ({
     videos: { mediaUrl: vi.fn(), filePresent: vi.fn() },
     webdavImport: { streamUrl: vi.fn() },
     lanShare: { streamUrl: vi.fn() },
+    slides: { list: vi.fn(), ensureImages: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -39,14 +40,14 @@ const video = {
   source_uri: null,
 } as unknown as Video;
 
-function renderWorkbench() {
+function renderWorkbench(shown: Video = video) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <VideoWorkbench
-        video={video}
+        video={shown}
         course={undefined}
-        courseVideos={[video]}
+        courseVideos={[shown]}
         isPhoneDevice
         shellWide={false}
         availableWidth={400}
@@ -66,6 +67,20 @@ describe("VideoWorkbench", () => {
     mockIpc.videos.filePresent.mockReset().mockResolvedValue(true);
     mockIpc.webdavImport.streamUrl.mockReset().mockResolvedValue(null);
     mockIpc.lanShare.streamUrl.mockReset().mockResolvedValue(null);
+    mockIpc.slides.list.mockReset().mockResolvedValue([]);
+    mockIpc.slides.ensureImages.mockReset();
+  });
+
+  it("同步来的课件缺图：一打开这一讲就去取，教材不取", async () => {
+    mockIpc.slides.list.mockResolvedValue([{ id: 1, image_path: "" }]);
+    mockIpc.slides.ensureImages.mockResolvedValue({ total: 1, missing: 1, cloud: "notUploaded", captureError: null });
+    const view = renderWorkbench();
+    await waitFor(() => expect(mockIpc.slides.ensureImages).toHaveBeenCalledExactlyOnceWith("v1"));
+    view.unmount();
+
+    mockIpc.slides.list.mockClear();
+    renderWorkbench({ ...video, source_uri: "document:pdf:1-9:书.pdf" });
+    expect(mockIpc.slides.list).not.toHaveBeenCalled();
   });
 
   it("本机文件在：直接播本机，不去局域网找", async () => {

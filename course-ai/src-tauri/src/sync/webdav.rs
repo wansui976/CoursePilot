@@ -316,7 +316,7 @@ impl WebDav {
         ))
     }
 
-    /// 大块上传（视频分块）：慢网络上一块要传好几分钟，单独放宽超时。
+    /// 大块上传（视频分块、课件图包）：慢网络上一块要传好几分钟，单独放宽超时。
     pub async fn put_large(&self, path: &str, bytes: Vec<u8>) -> AppResult<()> {
         let bytes = self.outgoing(path, bytes)?;
         let response = self
@@ -327,10 +327,10 @@ impl WebDav {
             .send()
             .await
             .map_err(network_error)?;
-        check(response.status(), "上传视频")
+        check(response.status(), "上传文件")
     }
 
-    /// 大块下载（视频分块），顺带告诉调用方这一块在网盘上是不是加了密。
+    /// 大块下载（视频分块、课件图包），顺带告诉调用方这一块在网盘上是不是加了密。
     pub async fn get_large(&self, path: &str) -> AppResult<(Vec<u8>, bool)> {
         let response = self
             .request(Method::GET, path)
@@ -338,7 +338,7 @@ impl WebDav {
             .send()
             .await
             .map_err(network_error)?;
-        check(response.status(), "下载视频")?;
+        check(response.status(), "下载文件")?;
         let bytes = response.bytes().await.map_err(network_error)?.to_vec();
         let sealed = crypt::is_sealed(&bytes);
         Ok((self.incoming(bytes)?, sealed))

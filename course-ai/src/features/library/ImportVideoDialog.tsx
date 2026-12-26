@@ -1,7 +1,8 @@
 import { ImportRepair } from "./ImportRepair";
 import type { RepairTask } from "./repairImport";
 import type { PickPersistedFileResult } from "@/lib/mobileFiles";
-import { importDefaults, ImportStageContext } from "./importStages";
+import { importDefaults, ImportOptionsContext } from "./importStages";
+import type { ImportOptions } from "@/lib/ipc/library";
 import type { ImportStages } from "@/lib/ipc/types";
 import {
   AlertCircle,
@@ -101,9 +102,12 @@ function ImportMenuItem({
 /** 单一「导入」入口：点开后可选「上传本地视频」或「下载网络视频（B 站 / 链接）」。 */
 export function ImportVideoButton({
   courseId,
+  folderId,
   onCreateFolder,
 }: {
   courseId: string;
+  /** 现在开着的文件夹（null = 课程根目录）：导进来的都放这一层。 */
+  folderId: string | null;
   /** 给了就在菜单最后加一项「新建文件夹」：往课程里「添加」的入口都收在这一个按钮里。 */
   onCreateFolder?: () => void;
 }) {
@@ -114,7 +118,10 @@ export function ImportVideoButton({
   const [defaults, setDefaults] = useState<ImportStages>();
   const [chosen, setChosen] = useState<ImportStages>();
   const stages = chosen ?? defaults;
-  const selected = chosen && { ...chosen, slidesOcr: chosen.slides && chosen.slidesOcr };
+  const importOptions: ImportOptions = {
+    importStages: chosen && { ...chosen, slidesOcr: chosen.slides && chosen.slidesOcr },
+    folderId,
+  };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -229,9 +236,9 @@ export function ImportVideoButton({
   });
 
   const local = useMutation({
-    mutationFn: async ({ resume, stages }: {
+    mutationFn: async ({ resume, options }: {
       resume?: () => Promise<PickPersistedFileResult>;
-      stages?: ImportStages;
+      options: ImportOptions;
     }) => {
       setImportError(null);
       resumeLocal.current = resume;
@@ -250,22 +257,20 @@ export function ImportVideoButton({
       if (!persisted) return null;
       // 复制完成后只重试入库。大视频不重新打开、不再占一份空间。
       resumeLocal.current = async () => persisted;
-      return stages
-        ? ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, stages)
-        : ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs);
+      return ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, options);
     },
     onSuccess: () => {
       resumeLocal.current = undefined;
       setImportError(null);
       invalidate();
     },
-    onError: (error, { stages }) => {
+    onError: (error, { options }) => {
       const resume = resumeLocal.current;
       resumeLocal.current = undefined;
       setImportError({
         courseId, source: "local", error,
-        retry: () => local.mutate({ resume, stages }),
-        repick: () => local.mutate({ stages }),
+        retry: () => local.mutate({ resume, options }),
+        repick: () => local.mutate({ options }),
       });
     },
   });
@@ -363,7 +368,7 @@ export function ImportVideoButton({
                       onClick={() => stages && setChosen({ ...stages, [key]: !checked })}
                       className="ca-touch-44 flex min-h-11 w-full items-center gap-2 rounded-md px-1 text-left text-sm disabled:opacity-50"
                     >
-                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-strong)]"}`}>
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-control)]"}`}>
                         {checked && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
                       </span>
                       {t(`pipelineProgress.stages.${key}`)}
@@ -378,7 +383,7 @@ export function ImportVideoButton({
               icon={FileVideo}
               title={t("import.uploadLocal")}
               hint={t(mobile ? "import.uploadHintMobile" : "import.uploadHint")}
-              onClick={() => pick(() => local.mutate({ stages: selected }))}
+              onClick={() => pick(() => local.mutate({ options: importOptions }))}
             />
             <ImportMenuItem
               icon={BookOpen}
@@ -459,7 +464,7 @@ export function ImportVideoButton({
         </>,
         document.body,
       )}
-      <ImportStageContext.Provider value={selected}>
+      <ImportOptionsContext.Provider value={importOptions}>
         {showCable && (
           <Suspense fallback={null}>
             <CableImportDialog
@@ -554,7 +559,7 @@ export function ImportVideoButton({
             />
           </Suspense>
         )}
-      </ImportStageContext.Provider>
+      </ImportOptionsContext.Provider>
       {importError && importError.courseId === courseId && (
         <div
           className={`absolute ${alignLeft ? "left-0" : "right-0"} top-full z-20 mt-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] shadow-[var(--shadow-pop)]`}

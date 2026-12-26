@@ -27,6 +27,7 @@ import type {
   BoardNote,
   NoteBacklink,
   NoteVersion,
+  SlideImages,
   SavedNoteImage,
   SlidesProgress,
   SlidesExtractEvent,
@@ -404,6 +405,8 @@ export const slides = {
   // 原始二进制（后端 ipc::Response），不是 JSON 数字数组。
   image: (videoId: string, imagePath: string): Promise<ArrayBuffer> =>
     invoke("cmd_read_slide_image", { videoId, imagePath }),
+  /** 补齐同步过来、图还不在这台设备上的课件图（进度见 `slide-images:progress` 事件）。 */
+  ensureImages: (videoId: string): Promise<SlideImages> => invoke("cmd_ensure_slide_images", { videoId }),
 };
 
 /** 课件手写批注：一页课件一份笔画，锚在视频的某一刻。 */

@@ -11,6 +11,8 @@ pub mod outbox;
 pub mod placement;
 pub mod probe;
 pub mod remote;
+pub mod slide_images;
+pub mod slides;
 pub mod spool;
 pub mod webdav;
 

@@ -1449,14 +1449,19 @@ async fn run_slides_stage(
 
     let state = app.state::<AppState>();
 
-    // 断点续跑：已提取过就不重复通读整段视频，直接数库里的页数进 OCR。
-    let pages = if extract_job.status == "done" {
+    let existing = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM slides WHERE video_id=?")
+        .bind(video_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap_or(0) as usize;
+    // 断点续跑：已提取过就不重复通读整段视频，直接拿库里的页进 OCR。这台设备上没提取过、课件页
+    // 却已经在了，是从别的设备同步来的：也不重截，缺的图认字之前照着补（见 sync/slide_images.rs）。
+    let pages = if extract_job.status == "done" || existing > 0 {
+        if extract_job.status != "done" {
+            let _ = jobs::finish(db, &extract_job.id).await;
+        }
         emit_stage(app, video_id, &extract_job.id, "slides", "done", 1.0, None);
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM slides WHERE video_id=?")
-            .bind(video_id)
-            .fetch_one(&db.pool)
-            .await
-            .unwrap_or(0) as usize
+        existing
     } else {
         let _ = jobs::start(db, &extract_job.id).await;
         emit_stage(

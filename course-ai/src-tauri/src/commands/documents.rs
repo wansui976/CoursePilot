@@ -142,6 +142,7 @@ pub async fn cmd_import_document(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     path: String,
     draft: DocumentDraft,
     sections: Vec<SectionPlan>,
@@ -151,8 +152,16 @@ pub async fn cmd_import_document(
     let data_root = crate::commands::videos::DataRoots::load(&app, &state.db)
         .await?
         .for_video(&path);
-    let imported =
-        import_document(&state.db, &course_id, &path, draft, &sections, data_root).await?;
+    let imported = import_document(
+        &state.db,
+        &course_id,
+        folder_id.as_deref(),
+        &path,
+        draft,
+        &sections,
+        data_root,
+    )
+    .await?;
     let fresh: Vec<String> = imported
         .iter()
         .filter(|item| item.created)
@@ -233,10 +242,11 @@ pub struct ImportedLecture {
 }
 
 /// 导入的主体（不碰 AppHandle，方便测试）。所有讲次和文稿在一个事务里写完：
-/// 要么整本书都进来，要么一讲也不进。
+/// 要么整本书都进来，要么一讲也不进。新的几讲放进 `folder_id` 那个文件夹（None = 课程根目录）。
 pub async fn import_document(
     db: &Db,
     course_id: &str,
+    folder_id: Option<&str>,
     path: &Path,
     draft: DocumentDraft,
     sections: &[SectionPlan],
@@ -270,11 +280,8 @@ pub async fn import_document(
     if !active {
         return Err(AppError::NotFound(format!("course {course_id}")));
     }
-    let mut order_index: i64 =
-        sqlx::query_scalar("SELECT COALESCE(MAX(order_index),0)+1 FROM videos WHERE course_id=?")
-            .bind(course_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let folder = crate::commands::folders::import_folder(&mut tx, course_id, folder_id).await?;
+    let mut order_index = crate::commands::folders::next_order(&mut tx, course_id).await?;
     let now = Utc::now().timestamp_millis();
     let mut out = Vec::with_capacity(plans.len());
     // Word 里嵌的图：每讲取哪几张、存到哪儿。事务提交后再取（解图慢，别占着写锁）。
@@ -330,12 +337,12 @@ pub async fn import_document(
             crop_bottom: None,
             crop_left: None,
             created_at: now,
-            folder_id: None,
+            folder_id: folder.clone(),
         };
         sqlx::query(
             "INSERT INTO videos (id,course_id,title,source_type,source_uri,file_path,
-             duration_ms,order_index,data_dir,processed_status,created_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+             duration_ms,order_index,data_dir,processed_status,created_at,folder_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .bind(&video.id)
         .bind(&video.course_id)
@@ -348,6 +355,7 @@ pub async fn import_document(
         .bind(&video.data_dir)
         .bind(&video.processed_status)
         .bind(video.created_at)
+        .bind(&video.folder_id)
         .execute(&mut *tx)
         .await?;
         for (index, row) in document::section_segments(&draft, plan.first_page, plan.last_page)
@@ -383,6 +391,7 @@ pub async fn import_document(
             created: true,
         });
     }
+    crate::commands::folders::settle_imports(&mut tx, course_id, folder.as_deref()).await?;
     tx.commit().await?;
     if !figure_jobs.is_empty() {
         let docx = path.to_path_buf();
@@ -529,7 +538,7 @@ mod tests {
     #[tokio::test]
     async fn each_section_becomes_a_lecture_with_page_timed_transcript() {
         let (db, course_id, pdf, _dir) = setup().await;
-        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+        let imported = import_document(&db, &course_id, None, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
         assert_eq!(imported.len(), 2);
@@ -575,10 +584,10 @@ mod tests {
     #[tokio::test]
     async fn importing_the_same_section_twice_returns_the_existing_lecture() {
         let (db, course_id, pdf, _dir) = setup().await;
-        let first = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+        let first = import_document(&db, &course_id, None, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
-        let again = import_document(&db, &course_id, &pdf, draft(), &sections()[..1], None)
+        let again = import_document(&db, &course_id, None, &pdf, draft(), &sections()[..1], None)
             .await
             .unwrap();
         assert_eq!(again.len(), 1);
@@ -597,7 +606,7 @@ mod tests {
         let docx = dir.path().join("讲义.docx");
         std::fs::write(&docx, b"PK").unwrap();
         assert!(
-            import_document(&db, &course_id, &docx, draft(), &sections(), None)
+            import_document(&db, &course_id, None, &docx, draft(), &sections(), None)
                 .await
                 .is_err()
         );
@@ -607,9 +616,11 @@ mod tests {
             first_page: 4,
             last_page: 9,
         });
-        assert!(import_document(&db, &course_id, &pdf, draft(), &bad, None)
-            .await
-            .is_err());
+        assert!(
+            import_document(&db, &course_id, None, &pdf, draft(), &bad, None)
+                .await
+                .is_err()
+        );
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM videos")
             .fetch_one(&db.pool)
             .await
@@ -620,7 +631,7 @@ mod tests {
     #[tokio::test]
     async fn document_stages_skip_media_work_and_finish_recognition() {
         let (db, course_id, pdf, _dir) = setup().await;
-        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+        let imported = import_document(&db, &course_id, None, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
         let jobs_list = mark_document_stages(&db, &imported[0].video.id)
@@ -658,7 +669,7 @@ mod tests {
     #[tokio::test]
     async fn saved_page_images_reopen_the_image_stage() {
         let (db, course_id, pdf, _dir) = setup().await;
-        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+        let imported = import_document(&db, &course_id, None, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
         let video = &imported[0].video;
@@ -697,7 +708,7 @@ mod tests {
     #[tokio::test]
     async fn reading_page_images_rewrites_those_pages_and_can_rerun() {
         let (db, course_id, pdf, _dir) = setup().await;
-        let imported = import_document(&db, &course_id, &pdf, draft(), &sections(), None)
+        let imported = import_document(&db, &course_id, None, &pdf, draft(), &sections(), None)
             .await
             .unwrap();
         let video = &imported[0].video;
@@ -826,7 +837,7 @@ mod tests {
                 last_page: 2,
             },
         ];
-        let imported = import_document(&db, &course.id, &path, parsed, &plans, None)
+        let imported = import_document(&db, &course.id, None, &path, parsed, &plans, None)
             .await
             .unwrap();
         for (lecture, page) in imported.iter().zip([1u32, 2]) {
@@ -839,5 +850,31 @@ mod tests {
                 .image_path(dir)
                 .is_file());
         }
+    }
+
+    #[tokio::test]
+    async fn a_book_goes_into_the_folder_it_was_imported_from() {
+        let (db, course_id, pdf, _dir) = setup().await;
+        let folder = crate::commands::folders::create_folder(&db, &course_id, None, "教材")
+            .await
+            .unwrap();
+        import_document(
+            &db,
+            &course_id,
+            Some(&folder.id),
+            &pdf,
+            draft(),
+            &sections(),
+            None,
+        )
+        .await
+        .unwrap();
+        let videos = crate::commands::videos::list_videos(&db, &course_id)
+            .await
+            .unwrap();
+        assert_eq!(videos.len(), 2);
+        assert!(videos
+            .iter()
+            .all(|video| video.folder_id.as_deref() == Some(folder.id.as_str())));
     }
 }

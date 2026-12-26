@@ -1,0 +1,15 @@
+/* 中点「·」：Newsreader 按小写字母的高度放它，夹在汉字中间就掉到半腰以下
+   （「考纲对照 · 期中考试」看着像句点）。只把这一个字符换成界面无衬线字体的，
+   和界面其他地方的中点一样高。
+
+   同一个字体名、同样的字重和样式再声明一次：unicode-range 重叠时后声明的优先，所以这份要在
+   main.tsx 里排在 Newsreader 后面。这样标题、阅读字体、分享图凡是用到它的地方都跟着改。 */
+@font-face {
+  font-family: "Newsreader Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+00B7;
+}

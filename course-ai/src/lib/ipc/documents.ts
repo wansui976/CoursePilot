@@ -13,6 +13,7 @@ export const documents = {
   /**
    * 按选好的拆法导入成几讲；同一本书同一段再导返回已有的那讲。
    * `deferProcessing`：先别开始处理（前端还要存公式、插图页的图），存完调 `processImports`。
+   * `folderId`：放进课程的哪个文件夹，不给就是根目录。
    */
   import: (
     courseId: string,
@@ -20,8 +21,9 @@ export const documents = {
     draft: DocumentDraft,
     sections: SectionPlan[],
     deferProcessing = false,
+    folderId?: string | null,
   ): Promise<Video[]> =>
-    invoke("cmd_import_document", { courseId, path, draft, sections, deferProcessing }),
+    invoke("cmd_import_document", { courseId, folderId, path, draft, sections, deferProcessing }),
   /** 存一页的整页图（排了公式、插图的页画成的 JPEG，base64），处理时让模型看图重写这一页。 */
   savePageImage: (videoId: string, page: number, jpegBase64: string): Promise<void> =>
     invoke("cmd_save_document_page_image", { videoId, page, jpegBase64 }),

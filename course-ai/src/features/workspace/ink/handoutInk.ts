@@ -19,7 +19,7 @@ export async function handoutInk(
   const out: HandoutInk[] = [];
   for (const slide of slides) {
     const strokes = (bySlide.get(slide.id) ?? []).flatMap((page) => page.strokes);
-    if (strokes.length === 0) continue;
+    if (strokes.length === 0 || slide.image_path === "") continue;
     const image = await slidePicture(client, videoId, slide.image_path).catch(() => null);
     if (!image || image.naturalWidth <= 0 || image.naturalHeight <= 0) continue;
     const size = { w: image.naturalWidth, h: image.naturalHeight };

@@ -15,4 +15,8 @@ userId?: string | null,
  * 这一集下完后是否自动跑流水线。不给（None）就按设置「导入后立刻处理」；
  * 订阅、助手这类自己决定要不要处理的调用方给明确的值。
  */
-autoProcess?: boolean | null, importStages?: ImportStages | null, };
+autoProcess?: boolean | null, importStages?: ImportStages | null, 
+/**
+ * 下完放进课程的哪个文件夹（点「导入」时所在的那个）；不给就放课程根目录。
+ */
+folderId?: string | null, };

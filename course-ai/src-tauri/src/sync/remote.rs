@@ -46,11 +46,13 @@ pub const SETTING_FOLDER: &str = "remote_sync_folder";
 pub const SETTING_USER: &str = "remote_sync_user";
 pub const SECRET_PASSWORD: &str = "remote_sync_password";
 const SETTING_NEXT_SEQ: &str = "remote_sync_next_seq";
-const SETTING_LAST_SUCCESS: &str = "remote_sync_last_success";
+pub(crate) const SETTING_LAST_SUCCESS: &str = "remote_sync_last_success";
 const SETTING_LAST_ERROR: &str = "remote_sync_last_error";
 /// 字幕和生成内容是后来才纳入同步的：已经开过同步的设备也要把这部分补推一次。
 const SETTING_CONTENT_SNAPSHOT: &str = "remote_sync_content_snapshot";
 const SETTING_COVER_SNAPSHOT: &str = "remote_sync_cover_snapshot";
+/// 课件页和导入的 PPT 更晚才纳入同步，同样补推一次。
+const SETTING_SLIDES_SNAPSHOT: &str = "remote_sync_slides_snapshot";
 /// 自己的批次最近一次压缩到第几批；还有旧文件没删完时记一个「待清理」。
 const SETTING_BASE_UPTO: &str = "remote_sync_base_upto";
 const SETTING_TIDY_PENDING: &str = "remote_sync_tidy_pending";
@@ -377,6 +379,10 @@ async fn run_round(
     if get_setting(db, SETTING_COVER_SNAPSHOT).await?.as_deref() != Some("1") {
         crate::sync::content::enqueue_cover_snapshot(db).await?;
         set_setting(db, SETTING_COVER_SNAPSHOT, "1").await?;
+    }
+    if get_setting(db, SETTING_SLIDES_SNAPSHOT).await?.as_deref() != Some("1") {
+        crate::sync::slides::enqueue_snapshot(db).await?;
+        set_setting(db, SETTING_SLIDES_SNAPSHOT, "1").await?;
     }
 
     let own_cache = compact::Cache {
@@ -1012,12 +1018,12 @@ async fn collect_media_garbage(
 static UPLOADED: Mutex<Option<(String, std::collections::BTreeSet<String>)>> = Mutex::new(None);
 const SETTING_MEDIA_UPLOADED: &str = "remote_sync_media_uploaded";
 
-fn media_key(config: &RemoteConfig) -> String {
+pub(crate) fn media_key(config: &RemoteConfig) -> String {
     format!("{}\0{}\0{}", config.url, config.folder, config.user)
 }
 
 /// 确认过的集合（只认同一个网盘的）；这个进程里还没读过就从设置里读。
-async fn uploaded_set(db: &Db, key: &str) -> std::collections::BTreeSet<String> {
+pub(crate) async fn uploaded_set(db: &Db, key: &str) -> std::collections::BTreeSet<String> {
     if let Some((cached_key, set)) = UPLOADED.lock().unwrap().as_ref() {
         if cached_key == key {
             return set.clone();
@@ -1037,7 +1043,7 @@ async fn uploaded_set(db: &Db, key: &str) -> std::collections::BTreeSet<String> 
     set
 }
 
-async fn remember_uploaded(
+pub(crate) async fn remember_uploaded(
     db: &Db,
     key: &str,
     change: impl FnOnce(&mut std::collections::BTreeSet<String>),
@@ -1128,7 +1134,7 @@ pub struct RunState {
     pub last_report: Option<RunReport>,
 }
 
-/// 视频上传的进度（设置页显示）。
+/// 视频和课件图上传的进度（设置页显示）。
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -1141,10 +1147,20 @@ pub struct MediaState {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MediaProgress {
+    /// 传的是视频文件还是课件图。
+    pub kind: UploadKind,
     pub video_id: String,
     pub title: String,
     pub sent: u64,
     pub total: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub enum UploadKind {
+    Video,
+    Slides,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1261,6 +1277,7 @@ pub async fn forget_server_progress(db: &Db) -> AppResult<()> {
     for key in [
         SETTING_CONTENT_SNAPSHOT,
         SETTING_COVER_SNAPSHOT,
+        SETTING_SLIDES_SNAPSHOT,
         SETTING_NEXT_SEQ,
         SETTING_BASE_UPTO,
         SETTING_TIDY_PENDING,
@@ -1311,6 +1328,13 @@ static UPLOAD_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 
 pub fn stop_media_upload() {
     UPLOAD_ALLOWED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// 关掉课件图上传时置 false：传完手上这一份就停。和视频各管各的，关一个不影响另一个。
+static SLIDES_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn stop_slides_upload() {
+    SLIDES_ALLOWED.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// 设置改了（开 / 关视频上传）：上传任务马上看一眼。
@@ -1389,26 +1413,28 @@ impl Engine {
         .await
     }
 
-    /// 上传一轮视频文件。返回这一轮是不是被网盘限流了。
+    /// 上传一轮课件图和视频文件（各看各的开关）。返回这一轮是不是被网盘限流了。
     async fn upload_media_if_enabled(&self) -> bool {
-        let enabled = is_enabled(&self.db).await.unwrap_or(false)
-            && get_setting(&self.db, SETTING_UPLOAD_MEDIA)
-                .await
-                .ok()
-                .flatten()
-                .as_deref()
-                == Some("true");
-        if !enabled {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !is_enabled(&self.db).await.unwrap_or(false) {
+            return false;
+        }
+        let on = |key: &'static str| async move {
+            get_setting(&self.db, key).await.ok().flatten().as_deref() == Some("true")
+        };
+        let slides = on(crate::sync::slide_images::SETTING_UPLOAD_SLIDES).await;
+        let videos = on(SETTING_UPLOAD_MEDIA).await;
+        if !slides && !videos {
             return false;
         }
         let Ok(Some(config)) = saved_config(&self.db).await else {
             return false;
         };
-        let db = self.db.clone();
-        UPLOAD_ALLOWED.store(true, std::sync::atomic::Ordering::SeqCst);
-        let keep_going = || UPLOAD_ALLOWED.load(std::sync::atomic::Ordering::SeqCst);
-        let report = |video_id: &str, title: &str, sent: u64, total: u64| {
+        SLIDES_ALLOWED.store(true, SeqCst);
+        UPLOAD_ALLOWED.store(true, SeqCst);
+        let report = |kind: UploadKind, video_id: &str, title: &str, sent: u64, total: u64| {
             self.media_state.lock().unwrap().uploading = Some(MediaProgress {
+                kind,
                 video_id: video_id.into(),
                 title: title.into(),
                 sent,
@@ -1418,7 +1444,35 @@ impl Engine {
                 .emit(MEDIA_EVENT, self.media_state.lock().unwrap().clone())
                 .ok();
         };
-        let result = upload_pass(&db, &config, &report, &keep_going).await;
+        let result = async {
+            // 网盘开了加密、这台设备还没输同步密码：和数据同步一样，一个文件都不写。
+            crate::sync::e2ee::gate(&self.db, &config.client()?).await?;
+            // 课件图小、别的设备打开就要看，排在视频前面；它出了错不耽误视频（限流除外）。
+            let mut failed = None;
+            if slides {
+                let report = |id: &str, title: &str, sent: u64, total: u64| {
+                    report(UploadKind::Slides, id, title, sent, total)
+                };
+                let pass =
+                    crate::sync::slide_images::upload_pass(&self.db, &config, &report, &|| {
+                        SLIDES_ALLOWED.load(SeqCst)
+                    });
+                match pass.await {
+                    Err(error) if crate::sync::webdav::is_rate_limited(&error) => {
+                        return Err(error)
+                    }
+                    other => failed = other.err(),
+                }
+            }
+            if videos {
+                let report = |id: &str, title: &str, sent: u64, total: u64| {
+                    report(UploadKind::Video, id, title, sent, total)
+                };
+                upload_pass(&self.db, &config, &report, &|| UPLOAD_ALLOWED.load(SeqCst)).await?;
+            }
+            failed.map_or(Ok(()), Err)
+        }
+        .await;
         {
             let mut state = self.media_state.lock().unwrap();
             state.uploading = None;
@@ -1781,16 +1835,16 @@ pub(crate) mod test_server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    struct Device {
-        db: Db,
-        dir: tempfile::TempDir,
+    pub(crate) struct Device {
+        pub(crate) db: Db,
+        pub(crate) dir: tempfile::TempDir,
     }
 
     impl Device {
-        async fn new(name: &str) -> Self {
+        pub(crate) async fn new(name: &str) -> Self {
             let dir = tempfile::tempdir().unwrap();
             let db = Db::connect_and_migrate(&dir.path().join(format!("{name}.db")))
                 .await
@@ -1798,7 +1852,7 @@ mod tests {
             Self { db, dir }
         }
 
-        async fn sync(&self, config: &RemoteConfig) -> AppResult<RunReport> {
+        pub(crate) async fn sync(&self, config: &RemoteConfig) -> AppResult<RunReport> {
             run_once(
                 &self.db,
                 config,
@@ -1809,7 +1863,7 @@ mod tests {
         }
     }
 
-    fn config(url: &str) -> RemoteConfig {
+    pub(crate) fn config(url: &str) -> RemoteConfig {
         RemoteConfig {
             url: url.into(),
             folder: "学习/CoursePilot".into(),

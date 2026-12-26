@@ -18,6 +18,7 @@ const { mockIpc, mockConfirm } = vi.hoisted(() => ({
       nudge: vi.fn(),
       retireDevice: vi.fn(),
       e2eeStatus: vi.fn(),
+      setUploadSlides: vi.fn(),
     },
     lanShare: {
       status: vi.fn(() =>
@@ -44,6 +45,7 @@ function status(overrides: Partial<RemoteSyncStatus> = {}): RemoteSyncStatus {
     devices: [],
     state: { running: false, lastSuccessAt: null, lastError: null, lastReport: null },
     uploadMedia: false,
+    uploadSlides: false,
     media: { uploading: null, lastError: null },
     ...overrides,
   };
@@ -201,6 +203,39 @@ describe("RemoteSyncSection", () => {
     expect(screen.getByText("安卓")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "立即同步" }));
     await waitFor(() => expect(mockIpc.remoteSync.now).toHaveBeenCalled());
+  });
+
+  it("课件图和视频各有开关，进度写在正在传的那一行", async () => {
+    const on = {
+      enabled: true,
+      url: "https://dav.jianguoyun.com/dav/",
+      user: "me",
+      hasPassword: true,
+      uploadMedia: true,
+    };
+    mockIpc.remoteSync.status.mockResolvedValue(status(on));
+    const view = render(<RemoteSyncSection />);
+    const slides = await screen.findByRole("switch", { name: "上传课件图" });
+    expect(slides).not.toBeChecked();
+    fireEvent.click(slides);
+    await waitFor(() => expect(mockIpc.remoteSync.setUploadSlides).toHaveBeenCalledWith(true));
+    view.unmount();
+
+    mockIpc.remoteSync.status.mockResolvedValue(
+      status({
+        ...on,
+        uploadSlides: true,
+        media: {
+          uploading: { kind: "slides", videoId: "v1", title: "01 栈.mp4", sent: 3, total: 12 },
+          lastError: null,
+        },
+      }),
+    );
+    render(<RemoteSyncSection />);
+    expect(await screen.findAllByRole("progressbar")).toHaveLength(1);
+    expect(screen.getByRole("progressbar", { name: "正在上传：01 栈（25%）" })).toBeInTheDocument();
+    // 视频那一行没在传，照旧写它自己的那句。
+    expect(screen.getByText("网盘上已有的不会重传；断了会从缺的那一块接着传")).toBeInTheDocument();
   });
 
   it("移除另一台设备前先确认，取消就什么都不做", async () => {

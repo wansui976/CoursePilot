@@ -189,7 +189,7 @@ export function SlideInkViewer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={insert.state === "busy"}
+                  disabled={insert.state === "busy" || slide.image_path === ""}
                   onClick={insertIntoNotes}
                   title={t("slideInk.insertTitle")}
                   aria-label={insert.state === "done" ? t("slideInk.inserted") : t("slideInk.insert")}
@@ -225,7 +225,13 @@ export function SlideInkViewer({
             title={title}
             ready={ready}
             note={
-              editor.full ? t("slideInk.full") : fingerHint.hint ? t("slideInk.fingerHint") : null
+              slide.image_path === ""
+                ? t("slideInk.imageMissing")
+                : editor.full
+                  ? t("slideInk.full")
+                  : fingerHint.hint
+                    ? t("slideInk.fingerHint")
+                    : null
             }
             onBase={(image, crop) => {
               base.current = { image, crop };

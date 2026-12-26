@@ -206,6 +206,7 @@ export type AiTask = "chapters" | "notes" | "quiz" | "mindmap";
 export interface Slide {
   id: number;
   video_id: string;
+  /** 空的是从别的设备同步来、图还没取到这台设备上。 */
   image_path: string;
   composed_path: string | null;
   start_ms: number;

@@ -1518,7 +1518,8 @@ article.ca-card[data-selected]::after,
   left: auto;
   right: 18px;
   transform: translateY(-50%);
-  border-color: var(--border-strong);
+  /* 没勾上时全靠这圈边认出能勾，用控件那档描边。 */
+  border-color: var(--border-control);
   background: var(--surface-input);
 }
 
@@ -1657,7 +1658,7 @@ article.ca-card[data-selected] {
   border-radius: 2px;
   padding: 0 1px;
   background: var(--surface-card-active);
-  box-shadow: 0 0 0 1px var(--border-strong);
+  box-shadow: 0 0 0 1px var(--line-quiet);
   color: var(--text-strong);
   font-weight: 600;
 }

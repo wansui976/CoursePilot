@@ -73,6 +73,8 @@ async function findPlace(
     active.filter((span) => hashDistance(span.hash, hashOf(span.crop)) >= HASH_OTHER).map((span) => span.page.id),
   );
   if (slide) {
+    // 课件是同步来的、图还没到这台设备上：没有图可比，和读不出像素一样只看时段。
+    if (slide.image_path === "") return { slide, hash: hashOf(slideInsets(slide)), hidden };
     const picture = await slidePicture(client, videoId, slide.image_path).catch(() => null);
     const hash = picture ? imageHash(picture) : "";
     // 和「该不该叠出来」同一个门槛：要点一条条放出来的课件，停在半页也算这一页。
