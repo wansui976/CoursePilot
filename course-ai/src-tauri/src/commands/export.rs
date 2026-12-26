@@ -373,6 +373,12 @@ pub async fn cmd_export_handout(
         assign_speech, image_data_uri, render_html, summarize_pages, HandoutDoc, HandoutSlide,
     };
     let video = load_video(&state, &video_id).await?;
+    // 从别的设备同步来的课件没带图：先补上，补不上的页照旧只印文字。
+    if let Err(error) =
+        crate::sync::slide_images::ensure_with_saved_config(&state.db, &video_id, &|_, _| {}).await
+    {
+        tracing::warn!(%video_id, %error, "课件图没取全");
+    }
     let slides: Vec<(i64, i64, i64, Option<i64>, String)> = sqlx::query_as(
         "SELECT id, page_no, start_ms, end_ms, image_path FROM slides WHERE video_id=? ORDER BY start_ms, page_no",
     )

@@ -10,6 +10,8 @@ pub mod note_merge;
 pub mod outbox;
 pub mod probe;
 pub mod remote;
+pub mod slide_images;
+pub mod slides;
 pub mod spool;
 pub mod webdav;
 

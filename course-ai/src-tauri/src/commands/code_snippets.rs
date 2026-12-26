@@ -153,6 +153,14 @@ async fn scan(
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(CodeScanProgress) + Send),
 ) -> AppResult<CodeScanReport> {
+    if vision.is_some() {
+        // 课件从别的设备同步来时没带图，看图抄之前先补上；补不上的那处退回识别出的文字。
+        if let Err(error) =
+            crate::sync::slide_images::ensure_with_saved_config(db, video_id, &|_, _| {}).await
+        {
+            tracing::warn!(%video_id, %error, "课件图没取全");
+        }
+    }
     let spots = spots(db, video_id).await?;
     let mut report = CodeScanReport {
         failed: 0,
@@ -164,12 +172,18 @@ async fn scan(
         return Ok(report);
     };
 
-    let total = spots.len();
+    // 图不在这台设备上的（从别的设备同步来，还没取到）没法请模型看，用识别出的文字，不算失败。
+    let seen: Vec<(usize, &code::Spot)> = spots
+        .iter()
+        .enumerate()
+        .filter(|(_, spot)| !spot.page.image_path.is_empty())
+        .collect();
+    let total = seen.len();
     on_progress(CodeScanProgress { done: 0, total });
-    let mut read: Vec<Option<Vec<Snippet>>> = vec![None; total];
+    let mut read: Vec<Option<Vec<Snippet>>> = vec![None; spots.len()];
     {
         let mut jobs = Vec::with_capacity(total);
-        for (i, spot) in spots.iter().enumerate() {
+        for (i, spot) in seen {
             jobs.push(async move { (i, code::vision_snippets(provider, model, spot).await) });
         }
         let mut stream = futures_util::stream::iter(jobs).buffer_unordered(CONCURRENCY);

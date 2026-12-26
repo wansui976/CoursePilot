@@ -14,6 +14,8 @@ pub struct SlideFrame {
     pub page_no: i64,
     pub image_path: String,
     pub start_ms: i64,
+    /// 图截的是哪一刻（画面稳住以后，见 [`SlidePage::capture_index`]）。
+    pub capture_ms: i64,
 }
 
 /// 提取参数。分开成一个结构而不是继续加参数，是因为这几项来源不同：门槛来自设置、
@@ -781,6 +783,7 @@ pub async fn extract_slides(
             page_no: 0,
             image_path: fallback.to_string_lossy().to_string(),
             start_ms: 0,
+            capture_ms: 0,
         }]);
     }
 
@@ -796,12 +799,14 @@ pub async fn extract_slides(
             return Err(cancelled());
         }
         let start_ms = spec.start_index as i64 * interval_ms;
+        let capture_ms = spec.capture_index as i64 * interval_ms;
         let image = slides_dir.join(format!("{:04}.jpg", page + 1));
-        match capture_jpeg_at(video, &image, spec.capture_index as i64 * interval_ms, None).await {
+        match capture_jpeg_at(video, &image, capture_ms, None).await {
             Ok(()) => captured.push(SlideFrame {
                 page_no: page as i64,
                 image_path: image.to_string_lossy().to_string(),
                 start_ms,
+                capture_ms,
             }),
             Err(error) => {
                 tracing::warn!(page_no = page, %error, "移动端课件页截图失败，跳过这一页");
@@ -845,6 +850,7 @@ pub async fn extract_slides(
             page_no: 0,
             image_path: fallback.to_string_lossy().to_string(),
             start_ms: 0,
+            capture_ms: 0,
         }]);
     }
 
@@ -855,19 +861,17 @@ pub async fn extract_slides(
 
     // 页号/文件名/截图时间点先算好，截图本身只是各自独立的 I/O，因此可以并发而不动页序。
     // 截的是稳定后那一帧，而 start_ms 仍是这一页出现的时刻（点缩略图要跳到讲它的开头）。
-    let planned: Vec<(SlideFrame, i64)> = pages
+    let planned: Vec<SlideFrame> = pages
         .iter()
         .enumerate()
         .map(|(page, spec)| {
             let image = slides_dir.join(format!("{:04}.jpg", page + 1));
-            (
-                SlideFrame {
-                    page_no: page as i64,
-                    image_path: image.to_string_lossy().to_string(),
-                    start_ms: spec.start_index as i64 * SAMPLE_INTERVAL_MS,
-                },
-                capture_at_ms(spec.capture_index),
-            )
+            SlideFrame {
+                page_no: page as i64,
+                image_path: image.to_string_lossy().to_string(),
+                start_ms: spec.start_index as i64 * SAMPLE_INTERVAL_MS,
+                capture_ms: capture_at_ms(spec.capture_index),
+            }
         })
         .collect();
 
@@ -879,13 +883,18 @@ pub async fn extract_slides(
         if cancel.load(Ordering::SeqCst) {
             return Err(cancelled());
         }
-        let shots = chunk.iter().map(|(frame, at_ms)| {
-            capture_jpeg_at(video, Path::new(&frame.image_path), *at_ms, crop.as_deref())
+        let shots = chunk.iter().map(|frame| {
+            capture_jpeg_at(
+                video,
+                Path::new(&frame.image_path),
+                frame.capture_ms,
+                crop.as_deref(),
+            )
         });
         // 单页截失败不再让整次提取作废。走到这里，通读整段视频的采样已经跑完了——
         // 那是整个流程的时间大头，为了一帧坏图把它连同其余几十页一起扔掉，代价完全
         // 不成比例。缺页是看得见的：页号会断在那里，用户知道少了哪一张。
-        for (result, (frame, _)) in futures_util::future::join_all(shots)
+        for (result, frame) in futures_util::future::join_all(shots)
             .await
             .into_iter()
             .zip(chunk)
@@ -904,6 +913,65 @@ pub async fn extract_slides(
         on_progress(ExtractProgress::capture(done, total));
     }
     keep_captured(captured, total, first_error)
+}
+
+/// 照着同步来的一页（从别的设备来，没带图）从本机的视频里再截一张同样的。
+/// `crop` 是那台设备截图时裁掉的黑边：图要和记着的一样，手写批注才对得上。
+pub async fn recapture_page(
+    video: &Path,
+    out: &Path,
+    at_ms: i64,
+    crop: Option<CropInsets>,
+) -> AppResult<()> {
+    // 先写临时名：截到一半的图不能被当成截好了。
+    let partial = out.with_extension("part.jpg");
+    let _ = std::fs::remove_file(&partial);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let captured = capture_jpeg_at(video, &partial, at_ms, crop_filter(crop).as_deref()).await;
+    // 移动端的原生截帧不裁黑边，截完自己裁。
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let captured = match capture_jpeg_at(video, &partial, at_ms, None).await {
+        Ok(()) => crop_image_file(partial.clone(), crop).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = captured {
+        let _ = std::fs::remove_file(&partial);
+        return Err(error);
+    }
+    // 时刻落在片尾之后时 ffmpeg 不报错、也不出图。
+    if !partial.is_file() {
+        return Err(AppError::Pipeline(format!("{at_ms} 毫秒处截不到画面")));
+    }
+    std::fs::rename(&partial, out)?;
+    Ok(())
+}
+
+/// 按四边占比裁一张 JPEG，写回原处。
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+async fn crop_image_file(path: PathBuf, crop: Option<CropInsets>) -> AppResult<()> {
+    let Some(crop) = crop else {
+        return Ok(());
+    };
+    tokio::task::spawn_blocking(move || -> AppResult<()> {
+        let failed = |error: image::ImageError| AppError::Pipeline(format!("裁课件图：{error}"));
+        let picture = image::open(&path).map_err(failed)?;
+        let (width, height) = (picture.width() as f64, picture.height() as f64);
+        let x = (width * crop.left).round() as u32;
+        let y = (height * crop.top).round() as u32;
+        let w = (width * (1.0 - crop.left - crop.right)).round().max(1.0) as u32;
+        let h = (height * (1.0 - crop.top - crop.bottom)).round().max(1.0) as u32;
+        let mut bytes = Vec::new();
+        picture
+            .crop_imm(x, y, w, h)
+            .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
+                &mut bytes, 92,
+            ))
+            .map_err(failed)?;
+        std::fs::write(&path, bytes)?;
+        Ok(())
+    })
+    .await
+    .map_err(|error| AppError::Other(error.to_string()))?
 }
 
 /// 截图收尾：留下成功的页，大面积失败则整次作废。
@@ -943,15 +1011,16 @@ pub async fn store_slides(
     for (idx, f) in frames.iter().enumerate() {
         let end_ms = frames.get(idx + 1).map(|n| n.start_ms);
         sqlx::query(
-            "INSERT INTO slides(video_id,image_path,start_ms,end_ms,page_no,
+            "INSERT INTO slides(video_id,image_path,start_ms,end_ms,page_no,capture_ms,
                                 crop_top,crop_right,crop_bottom,crop_left)
-             VALUES (?,?,?,?,?,?,?,?,?)",
+             VALUES (?,?,?,?,?,?,?,?,?,?)",
         )
         .bind(video_id)
         .bind(&f.image_path)
         .bind(f.start_ms)
         .bind(end_ms)
         .bind(f.page_no)
+        .bind(f.capture_ms)
         .bind(crop.map(|c| c.top))
         .bind(crop.map(|c| c.right))
         .bind(crop.map(|c| c.bottom))
@@ -1326,7 +1395,33 @@ mod tests {
             page_no,
             image_path: format!("{page_no}.jpg"),
             start_ms: page_no * 1000,
+            capture_ms: page_no * 1000 + 500,
         }
+    }
+
+    #[tokio::test]
+    async fn a_phone_crops_the_black_bars_off_its_own_shot() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("shot.jpg");
+        image::RgbImage::from_fn(200, 100, |x, _| {
+            image::Rgb(if (50..150).contains(&x) {
+                [250, 250, 250]
+            } else {
+                [0, 0, 0]
+            })
+        })
+        .save(&path)
+        .unwrap();
+        let bars = CropInsets {
+            top: 0.0,
+            right: 0.25,
+            bottom: 0.0,
+            left: 0.25,
+        };
+        crop_image_file(path.clone(), Some(bars)).await.unwrap();
+        let cropped = image::open(&path).unwrap().to_rgb8();
+        assert_eq!(cropped.dimensions(), (100, 100));
+        assert!(cropped.get_pixel(50, 50).0[0] > 200);
     }
 
     #[test]
@@ -1711,11 +1806,13 @@ mod tests {
                 page_no: 0,
                 image_path: "new-1.jpg".into(),
                 start_ms: 0,
+                capture_ms: 500,
             },
             SlideFrame {
                 page_no: 1,
                 image_path: "new-2.jpg".into(),
                 start_ms: 1_000,
+                capture_ms: 1_500,
             },
         ];
 
