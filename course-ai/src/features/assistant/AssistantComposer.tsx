@@ -264,12 +264,7 @@ export function AssistantComposer({
         </div>
       )}
       <div
-        data-socratic={socratic || undefined}
-        className={`rounded-xl border bg-[var(--surface-input)] transition-colors motion-reduce:transition-none ${
-          socratic
-            ? "border-[var(--accent)] focus-within:border-[var(--accent)]"
-            : "border-[var(--border-subtle)] focus-within:border-[var(--border-strong)]"
-        }`}
+        className="ca-ask-shell rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-input)] transition motion-reduce:transition-none"
       >
         {editing && (
           <div className="flex items-center gap-1.5 border-b border-[var(--border-faint)] px-2.5 py-1.5 ca-t-2xs text-[var(--text-muted)]">

@@ -3715,14 +3715,14 @@ button.ca-syllabus-row:hover {
 /* ===================== 手机上的助手浮球：往下读时收起 ===================== */
 /* 浮球固定在右下角，正文、按钮滚过去总有一截被它压着。往下滚时沉到底栏后面，
    往回滚或滚到顶再浮上来（useTuckOnScroll）。只动 transform / opacity。 */
-button[data-tour="assistant"] {
+.ca-assistant-launcher {
   transition:
     transform 0.22s var(--ease-out),
     opacity 0.18s var(--ease-out),
     border-color var(--dur-fast);
 }
 
-button[data-tour="assistant"][data-tucked] {
+.ca-assistant-launcher[data-tucked] {
   transform: translateY(calc(100% + 40px));
   opacity: 0;
   pointer-events: none;
@@ -3730,7 +3730,7 @@ button[data-tour="assistant"][data-tucked] {
 
 /* 多选时底部是操作条、课程问答时是输入框，浮球让开（横屏手机上它在底栏里，不挡，照旧露着）。 */
 @media (orientation: portrait), (min-height: 501px) {
-  body[data-bottom-bar] button[data-tour="assistant"] {
+  body[data-bottom-bar] .ca-assistant-launcher {
     transform: translateY(calc(100% + 40px));
     opacity: 0;
     visibility: hidden;
@@ -3742,16 +3742,16 @@ button[data-tour="assistant"][data-tucked] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button[data-tour="assistant"] {
+  .ca-assistant-launcher {
     transition: opacity 0.12s;
   }
 
-  body[data-bottom-bar] button[data-tour="assistant"] {
+  body[data-bottom-bar] .ca-assistant-launcher {
     transform: none;
     transition: none;
   }
 
-  button[data-tour="assistant"][data-tucked] {
+  .ca-assistant-launcher[data-tucked] {
     transform: none;
   }
 }
@@ -3760,12 +3760,12 @@ button[data-tour="assistant"][data-tucked] {
    叠在底栏之上、和底栏一样高，不要浮起的投影；不压内容，也就不用随滚动收起。
    视频页没有底栏，浮球压在学习面板上，照旧往下读就收起。 */
 @media (orientation: landscape) and (max-height: 500px) {
-  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher) {
+  .ca-assistant-launcher:not(.ca-workbench-assistant-launcher) {
     z-index: calc(var(--z-bottom-tab) + 1);
     box-shadow: none;
   }
 
-  button[data-tour="assistant"]:not(.ca-workbench-assistant-launcher)[data-tucked] {
+  .ca-assistant-launcher:not(.ca-workbench-assistant-launcher)[data-tucked] {
     transform: none;
     opacity: 1;
     pointer-events: auto;
@@ -6195,10 +6195,6 @@ button.ca-podcast-who:focus-visible {
   border: 1px solid var(--border-subtle);
   border-radius: 21px;
   background: var(--surface-input);
-}
-
-.ca-teach-input:focus-within {
-  border-color: var(--focus-ring);
 }
 
 .ca-teach-input textarea {

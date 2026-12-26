@@ -722,7 +722,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
             </button>
           </div>
         )}
-        <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition focus-within:border-[var(--focus-ring)]">
+        <div className="ca-ask-shell flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition motion-reduce:transition-none">
           {history.length > 0 && (
             <button
               type="button"

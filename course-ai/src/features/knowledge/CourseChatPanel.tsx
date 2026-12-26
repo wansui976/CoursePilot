@@ -548,7 +548,7 @@ export function CourseChatPanel({
       </p>
 
       <div className="flex-none border-t border-[var(--border-subtle)] p-2.5">
-        <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition-colors focus-within:border-[var(--border-strong)] motion-reduce:transition-none">
+        <div className="ca-ask-shell flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition motion-reduce:transition-none">
           {history.length > 0 && (
             <button
               type="button"

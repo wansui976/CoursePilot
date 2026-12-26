@@ -104,7 +104,7 @@ describe("RagSearchPanel", () => {
 
     const input = screen.getByLabelText("聊天内容");
     expect(input.parentElement).toHaveClass(
-      "focus-within:border-[var(--focus-ring)]",
+      "ca-ask-shell",
     );
     fireEvent.change(input, { target: { value: "这是什么意思" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
