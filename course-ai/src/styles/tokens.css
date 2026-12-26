@@ -111,6 +111,10 @@
   --border-faint: #eeefec;
   --border-strong: #d3d6d1;
   --border-control: #8a918c;
+  --border-control-strong: #6f7771;
+  /* 按钮、输入框里也要保持安静的线（选项框、字母圈、命中的字）：深色主题会把控件里的
+     --border-subtle / --border-strong 抬亮（见 app-theme.css），这个不跟着抬。 */
+  --line-quiet: var(--border-strong);
   --border-titlebar: rgb(16 24 20 / 0.06);
 
   /* 四级墨色在所有底色上都不低于 4.5:1。 */
@@ -252,6 +256,8 @@
   --border-faint: #28312c;
   --border-strong: #3f4a44;
   --border-control: #6b7871;
+  --border-control-strong: #8a978f;
+  --line-quiet: var(--border-strong);
   --border-titlebar: rgb(255 255 255 / 0.06);
 
   --text-strong: #edf1ee;

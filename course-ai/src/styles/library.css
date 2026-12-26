@@ -1657,7 +1657,7 @@ article.ca-card[data-selected] {
   border-radius: 2px;
   padding: 0 1px;
   background: var(--surface-card-active);
-  box-shadow: 0 0 0 1px var(--border-strong);
+  box-shadow: 0 0 0 1px var(--line-quiet);
   color: var(--text-strong);
   font-weight: 600;
 }
