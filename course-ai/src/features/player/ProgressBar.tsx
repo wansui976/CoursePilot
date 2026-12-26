@@ -418,6 +418,7 @@ export function ProgressBar({
         {hoverMs != null && (
           <div
             ref={tooltipRef}
+            data-player-tip
             className="pointer-events-none absolute bottom-full z-10 mb-2 flex max-w-[min(320px,100%)] flex-col items-center rounded-md bg-black/80 px-2 py-1 text-center text-white shadow-lg ring-1 ring-white/10 backdrop-blur-sm"
           >
             {hoverChapter && (

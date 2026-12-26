@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { edgeFade } from "@/lib/edgeFade";
 import { coarsePointer } from "@/lib/useContainerWidth";
 import { cn } from "@/lib/utils";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
@@ -237,7 +238,7 @@ export function NotesToolbar({
     <>
       <div role="toolbar" aria-label={t("notesToolbar.label")} className="ca-notes-format flex min-w-0 flex-1 items-center">
       {/* 放不下时（手机竖屏）横向滑动；「更多」菜单在滑动区外面，弹出时不会被裁掉。 */}
-      <div className="ca-notes-toolbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      <div ref={edgeFade} className="ca-notes-toolbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
         <GhostSelect
           aria-label={t("notesToolbar.blockType")}
           value={state.block}
@@ -371,7 +372,7 @@ export function NotesToolbar({
                 editor.commands.focus();
               }
             }}
-            className="min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1 text-sm text-[var(--text-strong)] outline-none focus-visible:border-[var(--accent-text)]"
+            className="min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1 text-sm text-[var(--text-strong)] outline-none focus-visible:border-[var(--focus-ring)]"
           />
           <button
             type="submit"

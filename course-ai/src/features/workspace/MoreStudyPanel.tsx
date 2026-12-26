@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
+import { edgeFade } from "@/lib/edgeFade";
 import { queries } from "@/lib/queries";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { TextSkeleton } from "@/ui/skeleton";
 
 const QuizPanel = lazy(() =>
@@ -68,10 +70,11 @@ export function MoreStudyPanel({
     <div className="flex h-full min-h-0 flex-col">
       {/* 二级切换用轻量胶囊，与上方一级的分段控件拉开层级（原先的下划线页签和分段控件
           叠在一起，两层导航长得像两套设计）。 */}
-      <div className="flex-none border-b border-[var(--border-faint)] px-3 py-2">
+      <div className="ca-more-tabs flex-none border-b border-[var(--border-faint)] px-3 py-2">
         <div
           role="group"
           aria-label={t("morePanel.label")}
+          ref={edgeFade}
           className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {MORE_VIEW_KEYS.filter((key) => key !== "code" || hasCode).map((key) => {
@@ -94,23 +97,26 @@ export function MoreStudyPanel({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        <Suspense
-          fallback={
-            <div className="p-4">
-              <TextSkeleton lines={6} />
-            </div>
-          }
-        >
-          {view === "quiz" && <QuizPanel videoId={videoId} />}
-          {view === "slides" && <SlidesPanel videoId={videoId} />}
-          {view === "code" && <CodePanel key={videoId} videoId={videoId} />}
-          {view === "mindmap" && <MindmapPanel videoId={videoId} />}
-          {view === "clips" && <ClipsPanel videoId={videoId} />}
-          {view === "search" && (
-            <RagSearchPanel videoId={videoId} mode="search" />
-          )}
-          {view === "comments" && <CommentsPanel videoId={videoId} />}
-        </Suspense>
+        {/* 出错只换掉这一节：上面那排页签还在，切到别的照常用。 */}
+        <ErrorBoundary scope={`more-${view}`} resetKey={`${videoId}:${view}`}>
+          <Suspense
+            fallback={
+              <div className="p-4">
+                <TextSkeleton lines={6} />
+              </div>
+            }
+          >
+            {view === "quiz" && <QuizPanel videoId={videoId} />}
+            {view === "slides" && <SlidesPanel videoId={videoId} />}
+            {view === "code" && <CodePanel key={videoId} videoId={videoId} />}
+            {view === "mindmap" && <MindmapPanel videoId={videoId} />}
+            {view === "clips" && <ClipsPanel videoId={videoId} />}
+            {view === "search" && (
+              <RagSearchPanel videoId={videoId} mode="search" />
+            )}
+            {view === "comments" && <CommentsPanel videoId={videoId} />}
+          </Suspense>
+        </ErrorBoundary>
       </div>
     </div>
   );

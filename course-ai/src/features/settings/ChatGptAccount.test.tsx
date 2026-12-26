@@ -36,6 +36,20 @@ describe("ChatGptAccount", () => {
     vi.useRealTimers();
   });
 
+  it("says why the account could not be read and lets the user retry", async () => {
+    mockIpc.chatgpt.overview.mockRejectedValueOnce(new Error("database is locked")).mockResolvedValue(signedIn);
+    render(<ChatGptAccount />);
+    // 还没读出来先占一行，不说「没登录」。
+    expect(screen.getByRole("status", { name: "加载中…" })).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("资料库正忙");
+    expect(alert).not.toHaveTextContent("database is locked");
+    expect(screen.queryByRole("button", { name: "使用 ChatGPT 登录" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByText("student@example.com")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("signs in through the browser without a risk note and says the plan is in use", async () => {
     mockIpc.chatgpt.overview.mockResolvedValueOnce(signedOut).mockResolvedValue(signedIn);
     mockIpc.chatgpt.loginStart.mockResolvedValue({ id: "L1", url: AUTH_URL });

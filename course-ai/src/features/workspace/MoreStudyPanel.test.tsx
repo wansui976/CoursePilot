@@ -33,7 +33,24 @@ vi.mock("./RagSearchPanel", () => ({
   RagSearchPanel: ({ mode }: { mode: string }) => <div>搜索内容 {mode}</div>,
 }));
 
+vi.mock("./CommentsPanel", () => ({
+  CommentsPanel: () => {
+    throw new Error("评论炸了");
+  },
+}));
+
 describe("MoreStudyPanel", () => {
+  it("a crash in one section keeps the selector, so the others stay reachable", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<MoreStudyPanel videoId="video-1" initialView="comments" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("这块界面出错了");
+
+    fireEvent.click(screen.getByRole("button", { name: "课件" }));
+    expect(await screen.findByText("课件内容")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    quiet.mockRestore();
+  });
+
   it("groups low-frequency study tools behind one compact selector", async () => {
     render(<MoreStudyPanel videoId="video-1" />);
 

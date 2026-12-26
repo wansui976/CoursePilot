@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { ViewHeader } from "@/ui/view-header";
 import { Button } from "@/ui/button";
+import { ErrorNote } from "@/ui/ErrorNote";
+import { humanizeError } from "@/lib/errors";
 import { UnsavedGuardContext, type UnsavedEntry, type UnsavedRegistry } from "./unsavedGuard";
 import { Modal } from "@/ui/dialog";
 import { LlmSettingsPanel, type LlmSettingsActions } from "./LlmSettingsPanel";
@@ -58,7 +60,7 @@ export function SettingsPanel({
   ) => void;
   onRegisterBackRequest?: (request: (() => void) | null) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const form = useSettingsForm();
   const [localCategory, setLocalCategory] = useState<SettingsCategory | null>(null);
   const routeCategory = controlledCategory !== undefined ? controlledCategory : localCategory;
@@ -284,21 +286,17 @@ export function SettingsPanel({
               )}
 
               {form.loadError && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-lg border border-[var(--status-err)] bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)]"
-                >
-                  {t("settings.loadError", { error: form.loadError })}
-                </div>
+                <ErrorNote
+                  className="mb-4"
+                  error={t("settings.loadError", { error: humanizeError(form.loadError, i18n.language) })}
+                />
               )}
 
               {form.saveError && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-lg border border-[var(--status-err)] bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)]"
-                >
-                  {t("settings.saveError", { error: form.saveError })}
-                </div>
+                <ErrorNote
+                  className="mb-4"
+                  error={t("settings.saveError", { error: humanizeError(form.saveError, i18n.language) })}
+                />
               )}
 
               <UnsavedGuardContext.Provider value={guardRegistry}>

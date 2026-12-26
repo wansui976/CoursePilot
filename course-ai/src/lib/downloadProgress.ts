@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { humanizeError } from "@/lib/errors";
 import type { DownloadJob, DownloadSubtitleState } from "@/lib/ipc";
 
 function formatBytes(bytes: number) {
@@ -26,9 +27,21 @@ export function jobPercent(job: DownloadJob): number {
   return Math.max(0, Math.min(100, Math.floor((job.downloaded / job.total) * 100)));
 }
 
+/**
+ * 课程页占位卡 / 占位行上的一小句。只有真在下、知道总大小的才有百分比（和进度条）；
+ * 还在排队的不写「0%」，下完在合并、下字幕、入库的也不写停住的 100%。
+ */
+export function downloadBrief(job: DownloadJob, t: TFunction): { percent: number | null; text: string } {
+  if (job.status === "queued") return { percent: null, text: t("downloads.queued") };
+  if (job.status !== "downloading" || job.subtitle) return { percent: null, text: t("downloads.finishing") };
+  if (!job.total || job.total <= 0) return { percent: null, text: formatBytes(job.downloaded) };
+  const percent = jobPercent(job);
+  return { percent, text: `${percent}%` };
+}
+
 /** 把一条队列任务写成一行给人看的进度：「下载中 42% · 3.1 MB/s」。 */
 export function describeDownloadJob(job: DownloadJob, t: TFunction): string {
-  if (job.status === "failed") return job.error ?? t("downloads.failed");
+  if (job.status === "failed") return job.error ? humanizeError(job.error) : t("downloads.failed");
   if (job.status === "queued") return t("downloads.queued");
   if (job.retryHeight != null) return t("urlImport.retrying", { height: job.retryHeight });
   // 视频下完后单独下字幕：从这一步起视频已经下好，下载中 / 合并中都只说字幕的情况

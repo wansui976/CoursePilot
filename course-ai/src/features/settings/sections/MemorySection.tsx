@@ -11,7 +11,16 @@ import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
 import { formatDay, formatRelativeTime } from "@/lib/time";
 import { localDay } from "@/lib/studyStats";
-import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  Row,
+  SavedBadge,
+  Select,
+  StackRow,
+} from "@/features/settings/primitives";
 
 /** 与后端 commands/assistant_memory.rs 一致：一条是一句话。 */
 const CONTENT_MAX = 200;
@@ -201,6 +210,18 @@ export function MemorySection() {
       </form>
     </StackRow>
   );
+
+  if (!query.data) {
+    return (
+      <Group header={t("settings.memory.title")}>
+        {query.isError ? (
+          <GroupError error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <GroupLoading />
+        )}
+      </Group>
+    );
+  }
 
   return (
     <Group

@@ -42,18 +42,26 @@ export function LanDownloadBar({ video }: { video: Video }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[var(--text-muted)]">
       <Wifi className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-      <span className="ca-t-xs min-w-0 flex-1 truncate">{t("lanShare.downloadHint")}</span>
-      <Button size="sm" variant="ghost" disabled={download.isPending} onClick={() => download.mutate()}>
+      <span className="ca-t-xs min-w-0 flex-1 truncate">{t("lanShare.streaming")}</span>
+      <Button
+        size="sm"
+        variant="ghost"
+        title={t("lanShare.downloadHint")}
+        disabled={download.isPending}
+        onClick={() => download.mutate()}
+      >
         {download.isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
           <HardDriveDownload className="h-3.5 w-3.5" />
         )}
-        {download.isPending
-          ? progress
-            ? t("lanShare.downloading", { percent })
-            : t("lanShare.preparing")
-          : t("lanShare.downloadLocal")}
+        <span className="tabular-nums">
+          {download.isPending
+            ? progress
+              ? t("lanShare.downloading", { percent })
+              : t("lanShare.preparing")
+            : t("lanShare.downloadLocal")}
+        </span>
       </Button>
       {download.error != null && <ErrorNote className="w-full" error={download.error} />}
     </div>

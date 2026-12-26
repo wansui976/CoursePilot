@@ -12,7 +12,9 @@ import {
 } from "@/lib/backgroundTasks";
 import { noticeBottom } from "@/lib/floatingBottom";
 import { NOTICE_MS, useTaskNotices } from "@/lib/taskNotices";
+import { isMobile } from "@/lib/platform";
 import { formatMs } from "@/lib/time";
+import { useBottomBar } from "@/lib/useBottomBar";
 import { displayTitle } from "@/lib/videoTitle";
 import { Menu, MenuItem } from "@/ui/menu";
 
@@ -181,6 +183,9 @@ export function TaskCompletionNotices({
     // 完成的提示一会儿自己收起；失败的留着等人看见再关（6 秒一过就没了，容易漏掉）。
     if (notice.ok) window.setTimeout(() => dismiss(notice.id), NOTICE_MS);
   });
+
+  // 手机上提示和助手浮球在同一处：有提示时浮球先收起。
+  useBottomBar(isMobile() && notices.length > 0);
 
   if (notices.length === 0) return null;
   return (

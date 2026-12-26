@@ -156,7 +156,9 @@ export function QuizSetDialog({
                   </span>
                   {on && <Check className="ml-auto h-3.5 w-3.5 text-[var(--text-strong)]" aria-hidden="true" />}
                 </span>
-                <span className="ca-t-xs leading-snug text-[var(--text-muted)]">{off ? t("quiz.code.copyFirst") : t(`quiz.styleHints.${value}`)}</span>
+                <span className="ca-t-xs text-pretty leading-snug text-[var(--text-muted)]">
+                  {off ? t("quiz.code.copyFirst") : t(`quiz.styleHints.${value}`)}
+                </span>
               </label>
             );
           })}
@@ -186,7 +188,7 @@ export function QuizSetDialog({
       </label>
       <textarea
         id="quiz-course-rules"
-        className="mt-1.5 min-h-[76px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+        className="mt-1.5 min-h-[76px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
         value={rules}
         placeholder={t("quiz.dialog.courseRulesPlaceholder")}
         onChange={(event) => setRules(event.target.value)}

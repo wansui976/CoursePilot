@@ -15,7 +15,9 @@ import { usePlayer } from "@/stores/player";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import type { AskEvent, ChatMessage, Citation, RagAnswer, TranscriptSearch } from "@/lib/types";
 import { MathText } from "@/ui/MathText";
+import { highlightQuery } from "@/features/knowledge/conceptSearch";
 import { isImeComposing } from "@/lib/ime";
+import { displayTitle } from "@/lib/videoTitle";
 
 /**
  * 渲染回答：解析 Markdown（标题/列表/加粗）+ KaTeX 公式 + [mm:ss] 可点击跳转。
@@ -71,7 +73,7 @@ function CitationSources({
             className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-[var(--surface-card-hover)]"
           >
             {c.video_id && c.video_id !== currentVideoId && c.video_title && (
-              <span className="mr-1.5 text-[var(--text-faint)]">{c.video_title} ·</span>
+              <span className="mr-1.5 text-[var(--text-faint)]">{displayTitle(c.video_title)} ·</span>
             )}
             <Timestamp ms={c.start_ms} className="mr-1.5" />
             {/* 这条出处来自课件画面而不是老师念的话——不标一下，读者会以为是原话。 */}
@@ -720,7 +722,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
             </button>
           </div>
         )}
-        <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition focus-within:border-[var(--focus-ring)]">
+        <div className="ca-ask-shell flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition motion-reduce:transition-none">
           {history.length > 0 && (
             <button
               type="button"
@@ -807,6 +809,8 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
     else requestOpenAt(c.video_id, c.start_ms);
   };
 
+  const fromOther = (c: Citation) => Boolean(c.video_id && c.video_id !== videoId && c.video_title);
+
   const search = useMutation<TranscriptSearch, unknown, string>({
     mutationFn: (q: string) => ipc.ai.searchTranscript(videoId, scope, q),
     onSuccess: ({ citations, related, truncated }, q) => {
@@ -831,11 +835,11 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-none flex-col gap-2 border-b border-[var(--border-subtle)] p-3">
+      <div className="flex flex-none flex-col gap-2 px-4 pb-2 pt-3">
         <div
           role="group"
           aria-label={t("ragSearch.searchScope")}
-          className="inline-flex items-center gap-0.5 self-start rounded-lg bg-[var(--surface-card)] p-0.5"
+          className="inline-flex items-center gap-0.5 self-start rounded-lg bg-[var(--surface-card-hover)] p-0.5"
         >
           {SEARCH_SCOPE_KEYS.map((s) => (
             <button
@@ -855,7 +859,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
         <div className="flex items-center gap-2">
           <input
             aria-label={t("ragSearch.searchInput")}
-            className="min-w-0 flex-1 rounded border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)]"
+            className="min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)]"
             placeholder={
               scope === "course" ? t("ragSearch.searchPlaceholderCourse") : t("ragSearch.searchPlaceholderVideo")
             }
@@ -880,7 +884,7 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
       )}
       <div
         aria-label={t("ragSearch.searchResults")}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pb-6 pt-2"
       >
         {history.length === 0 && (
           <p className="text-sm text-[var(--text-faint)]">{t("ragSearch.noSearchHistory")}</p>
@@ -888,16 +892,19 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
         {history.map((entry) => (
           <div
             key={entry.id}
-            className="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3"
+            data-search-entry=""
           >
-            <div className="mb-2 text-xs font-medium text-[var(--text-strong)]">{entry.query}</div>
+            {/* 搜过的词当小节标题，后面一道发丝线拉到边。 */}
+            <h3 className="mb-1 flex items-center gap-3 font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)] after:h-px after:min-w-6 after:flex-1 after:bg-[var(--border-faint)]">
+              <span className="min-w-0 truncate" title={entry.query}>{entry.query}</span>
+            </h3>
             {entry.mode !== "search" || entry.citations.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)]">{t("ragSearch.noSearchResults")}</p>
             ) : (
-              <div className="space-y-1">
+              <div>
                 {entry.related && (
                   // 字面上没找到：说清楚下面不是命中，免得把意思沾边的段落当成「搜到了」。
-                  <p className="px-1.5 pb-1 text-xs text-[var(--text-muted)]">
+                  <p className="pb-1 text-xs text-[var(--text-muted)]">
                     {t("ragSearch.relatedNote", { query: entry.query })}
                   </p>
                 )}
@@ -905,8 +912,29 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
                   <button
                     key={`${entry.id}-${c.video_id ?? ""}-${c.start_ms}-${c.index}`}
                     onClick={() => jumpTo(c)}
-                    className="flex w-full items-start gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-[var(--surface-card-hover)]"
+                    className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--surface-card-hover)]"
                   >
+                    {/* 时间单独一列：长句折下来的第二行跟正文对齐，不钻到时间底下。 */}
+                    <Timestamp ms={c.start_ms} className="mt-px flex-none" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-normal)]">
+                        <MathText
+                          text={c.text}
+                          renderText={(segment) => highlightQuery(segment, entry.query.toLocaleLowerCase())}
+                        />
+                      </span>
+                      {/* 跨视频结果标注来源视频（本视频结果不标）；命中课件页的写第几页。 */}
+                      {(fromOther(c) || c.slide_image) && (
+                        <span className="block truncate text-xs text-[var(--text-faint)]">
+                          {[
+                            fromOther(c) ? displayTitle(c.video_title ?? "") : "",
+                            c.slide_image ? t("ragSearch.slidePage", { page: (c.slide_page ?? 0) + 1 }) : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </span>
                     {/* 命中课件页时配一张缩略图：公式和板书看图比看 OCR 文本快得多。 */}
                     {c.slide_image && (
                       <SlideImage
@@ -916,25 +944,10 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
                         className="h-10 w-16 flex-none rounded object-cover"
                       />
                     )}
-                    <span className="min-w-0 flex-1">
-                      {/* 跨视频结果标注来源视频（本视频结果不标）。 */}
-                      {c.video_id && c.video_id !== videoId && c.video_title && (
-                        <span className="mr-1.5 text-[var(--text-faint)]">
-                          {c.video_title} ·
-                        </span>
-                      )}
-                      {c.slide_image && (
-                        <span className="mr-1.5 rounded bg-[var(--surface-card-hover)] px-1 text-[var(--text-muted)]">
-                          {t("ragSearch.slidePage", { page: (c.slide_page ?? 0) + 1 })}
-                        </span>
-                      )}
-                      <Timestamp ms={c.start_ms} className="mr-1.5" />
-                      <span className="text-[var(--text-normal)]"><MathText text={c.text} /></span>
-                    </span>
                   </button>
                 ))}
                 {entry.truncated && (
-                  <p className="px-1.5 pt-1 text-xs text-[var(--text-muted)]">
+                  <p className="pt-1 text-xs text-[var(--text-faint)]">
                     {t("ragSearch.truncatedNote", { count: entry.citations.length })}
                   </p>
                 )}

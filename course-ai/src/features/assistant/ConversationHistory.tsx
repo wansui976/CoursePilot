@@ -2,7 +2,7 @@ import { useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Check, LoaderCircle, PenLine, PlayCircle, Search, Trash2 } from "lucide-react";
+import { Check, LoaderCircle, PenLine, Search, Trash2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import type {
   AssistantConversationSource,
@@ -143,15 +143,15 @@ export function ConversationHistory({
       aria-labelledby="assistant-conversation-history-title"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="border-b border-[var(--border-subtle)] px-3 py-2.5">
+      <div className="border-b border-[var(--border-faint)] px-3 py-2.5">
         <h2
           id="assistant-conversation-history-title"
-          className="text-sm font-medium text-[var(--text-strong)]"
+          className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]"
         >
           {t("assistant.conversationHistory")}
         </h2>
         {conversations.conversations.length > 1 && (
-          <label className="mt-2 flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1 focus-within:border-[var(--border-strong)]">
+          <label className="mt-2 flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] ca-input-shell px-2 py-1">
             <Search className="h-3.5 w-3.5 flex-none text-[var(--text-faint)]" aria-hidden="true" />
             <input
               type="search"
@@ -159,7 +159,7 @@ export function ConversationHistory({
               onChange={(event) => setQuery(event.target.value)}
               aria-label={t("assistant.searchConversations")}
               placeholder={t("assistant.searchConversations")}
-              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
+              className="ca-inner-input min-w-0 flex-1 bg-transparent text-xs text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
             />
           </label>
         )}
@@ -196,7 +196,9 @@ export function ConversationHistory({
               <div
                 key={conversation.id}
                 role="listitem"
-                className="flex items-center border-b border-[var(--border-subtle)]"
+                className={`flex items-center border-b border-[var(--border-faint)] pr-1 ${
+                  current ? "bg-[var(--surface-card-hover)]" : ""
+                }`}
               >
                 {renamingId === conversation.id ? (
                   <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 px-3 py-2">
@@ -249,33 +251,31 @@ export function ConversationHistory({
                           {conversationTitle}
                         </span>
                         {conversation.socratic && (
-                          <span className="flex-none rounded-full bg-[var(--accent-weak)] px-1.5 ca-t-2xs font-medium text-[var(--accent-text)]">
+                          <span className="flex-none rounded-[var(--r-xs)] border border-[var(--border-subtle)] px-1 ca-t-2xs text-[var(--text-muted)]">
                             {t("assistant.socratic.badge")}
                           </span>
                         )}
                       </span>
-                      {source && (
-                        <span
-                          className="mt-0.5 flex min-w-0 items-center gap-1 ca-t-2xs text-[var(--text-muted)]"
-                          title={source}
-                        >
-                          <PlayCircle className="h-3 w-3 flex-none" aria-hidden="true" />
-                          <span className="sr-only">{t("assistant.conversationSource")}</span>
-                          <span className="truncate">{source}</span>
-                        </span>
-                      )}
-                      {updatedAt && (
-                        <time
-                          dateTime={new Date(conversation.updatedAt).toISOString()}
-                          className="mt-0.5 block ca-t-2xs text-[var(--text-faint)]"
-                        >
-                          {updatedAt}
-                        </time>
-                      )}
+                      {/* 出自哪一讲、什么时候：一行写完。 */}
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 ca-t-2xs text-[var(--text-faint)]">
+                        {source && (
+                          <span className="min-w-0 truncate text-[var(--text-muted)]" title={source}>
+                            <span className="sr-only">{t("assistant.conversationSource")}</span>
+                            <span>{source}</span>
+                          </span>
+                        )}
+                        {updatedAt && (
+                          <time
+                            dateTime={new Date(conversation.updatedAt).toISOString()}
+                            className="flex-none tabular-nums"
+                          >
+                            {updatedAt}
+                          </time>
+                        )}
+                      </span>
                     </span>
                     {current && (
-                      <span className="flex flex-none items-center gap-1 ca-t-2xs text-[var(--accent-text)]">
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="flex-none ca-t-2xs text-[var(--text-muted)]">
                         {t("assistant.currentConversation")}
                       </span>
                     )}

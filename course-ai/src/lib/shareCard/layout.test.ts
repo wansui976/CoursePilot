@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ellipsize, layoutTree, parseNoteBlocks, plainInline, wrapLines, type Measure } from "./layout";
+import { clampLines, ellipsize, layoutTree, parseNoteBlocks, plainInline, wrapLines, type Measure } from "./layout";
 
 // 测宽近似：每个字符 10px（中英一致，方便断言）。
 const measure: Measure = (text) => [...text].length * 10;
@@ -61,6 +61,14 @@ describe("wrapLines", () => {
   it("wraps latin text by word and hard-splits overlong words", () => {
     expect(wrapLines("hello big world", 100, "f", measure)).toEqual(["hello big", "world"]);
     expect(wrapLines("abcdefghijkl", 50, "f", measure)).toEqual(["abcde", "fghij", "kl"]);
+  });
+});
+
+describe("clampLines", () => {
+  it("行数超了，最后一行以省略号结尾、不超宽；没超就原样", () => {
+    const lines = wrapLines("一二三四五六七八九十甲乙丙", 50, "f", measure);
+    expect(clampLines(lines, 2, 50, "f", measure)).toEqual(["一二三四五", "六七八九…"]);
+    expect(clampLines(lines, 3, 50, "f", measure)).toEqual(lines);
   });
 });
 

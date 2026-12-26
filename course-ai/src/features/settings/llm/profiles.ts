@@ -31,6 +31,12 @@ export function isUnofficialChannel(profile: Pick<LlmProfile, "kind" | "base_url
   return isWorkBuddy(profile) || isQoder(profile) || isTrae(profile);
 }
 
+/** 列表里显示的名字：旁边已经挂着「非官方」小签的，名字末尾那个「（非官方）」不再写一遍，给模型名让地方。 */
+export function rowName(profile: Pick<LlmProfile, "kind" | "base_url" | "name">): string {
+  if (!isUnofficialChannel(profile)) return profile.name;
+  return profile.name.replace(/\s*[（(]非官方[)）]\s*$/, "") || profile.name;
+}
+
 /** 和后端 `requires_key` 一致：Ollama、本机小模型没有鉴权通道，积分通道在配置里登录。 */
 export function requiresKey(profile: LlmProfile): boolean {
   if (profile.kind === "ollama") return false;

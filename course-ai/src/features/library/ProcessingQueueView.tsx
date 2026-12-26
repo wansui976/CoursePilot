@@ -49,7 +49,9 @@ export function ProcessingQueueView({
           return {
             job,
             percent: jobPercent(job),
-            message: cookieExpired ? `${t("downloads.cookieExpired")}\n${message}` : message,
+            message: cookieExpired ? t("downloads.cookieExpired") : message,
+            rawError: failed ? job.error : null,
+            waiting: job.status === "queued",
             failed,
             cookieExpired,
             canCancel: isCancelableDownload(job.status),
@@ -96,6 +98,8 @@ export function ProcessingQueueView({
       message,
       // 只登记了一个阶段（老数据、或还没初始化完）时「第 1/1 步」没有意义。
       step: position && position.total > 1 ? t("home.queueStep", position) : null,
+      // 一步都没开始：排着队，或者阶段还没登记好。
+      waiting: active?.status !== "running" && queue.pipelineProgressFor(video.id) === 0,
       // 排在第二位及以后才给「优先处理」：队首的不用再挪。
       canPrioritize: (queuedAt ?? 0) > 1,
       note: video.subtitle_missing ? t("home.queueSubtitleMissing") : null,

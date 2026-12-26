@@ -3,6 +3,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Check, Info, X } from "lucide-react";
+import { ErrorNote } from "@/ui/ErrorNote";
+import { TextSkeleton } from "@/ui/skeleton";
 
 export const FIELD =
   "w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)]";
@@ -251,7 +253,7 @@ export function Row({
       <div className={inline ? `${labelWidth} flex-1` : "min-w-0"}>
         <RowLabel label={label} hint={hint} status={status} tag={tag} htmlFor={htmlFor} />
       </div>
-      <div className={inline ? "flex-none" : "w-full sm:w-auto sm:flex-none"}>{children}</div>
+      <div className={inline ? "min-w-0 max-w-full" : "w-full sm:w-auto sm:flex-none"}>{children}</div>
     </div>
   );
 }
@@ -279,6 +281,20 @@ export function StackRow({
         hint && <p className="text-xs leading-relaxed text-[var(--text-muted)]">{hint}</p>
       )}
       <div className={label || hint ? "mt-2" : ""}>{children}</div>
+    </div>
+  );
+}
+
+/** 一组的内容还没读出来：几条骨架。不先按默认值画（开关、0、「还没有」都会被当成真的）。 */
+export function GroupLoading({ label, lines = 3 }: { label?: string; lines?: number }) {
+  return <TextSkeleton lines={lines} className="p-4" label={label} />;
+}
+
+/** 一组的内容没读出来、或这组里的操作没成：原因和重试，和别处的报错同一种写法。 */
+export function GroupError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  return (
+    <div className="px-4 py-3">
+      <ErrorNote error={error} onRetry={onRetry} />
     </div>
   );
 }

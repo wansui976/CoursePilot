@@ -27,6 +27,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useOptionalShell } from "@/app/shell";
 import { CATEGORY_META, SETTINGS_CATEGORIES } from "@/features/settings/categories";
 import { isPaletteShortcut, parseTimeQuery, rankEntries, splitHighlight, type PaletteEntry, type PaletteGroup } from "@/lib/commandPalette";
+import { humanizeError } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import { formatMs } from "@/lib/time";
@@ -79,7 +80,7 @@ export function CommandPalette({ nav }: { nav: ShellNav }) {
 }
 
 function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const shell = useOptionalShell();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -100,7 +101,13 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
     );
     return () => window.clearTimeout(timer);
   }, [query]);
-  const { data: contentHits = [], isFetching: contentSearching } = useQuery({
+  const {
+    data: contentHits = [],
+    isFetching: contentSearching,
+    isError: contentFailed,
+    error: contentError,
+    refetch: searchAgain,
+  } = useQuery({
     queryKey: qk.palette.contentSearch(contentQuery),
     queryFn: () => ipc.folders.searchAll(contentQuery),
     enabled: contentQuery.length >= 2,
@@ -345,7 +352,7 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                   {t("palette.searching")}
                 </p>
               )}
-              {results.length === 0 && !(contentSearching || onlineSearching) && (
+              {results.length === 0 && !(contentSearching || onlineSearching) && !contentFailed && (
                 <p className="px-3 py-6 text-center text-[length:var(--fs-sm)] text-[var(--text-muted)]">
                   {t("palette.empty")}
                 </p>
@@ -410,6 +417,22 @@ function PaletteDialog({ nav, onClose }: { nav: ShellNav; onClose: () => void })
                   </div>
                 );
               })}
+              {/* 课程、视频照样搜得到，只是笔记和文稿那一半没搜成：在最后说一句，别当成没有。 */}
+              {contentFailed && !contentSearching && (
+                <p
+                  role="status"
+                  className="flex flex-wrap items-center gap-x-2 px-2.5 py-2 text-[length:var(--fs-xs)] text-[var(--text-muted)]"
+                >
+                  {t("palette.contentFailed", { error: humanizeError(contentError, i18n.language) })}
+                  <button
+                    type="button"
+                    className="ca-hit-expand relative font-medium text-[var(--text-strong)] underline underline-offset-2"
+                    onClick={() => void searchAgain()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-3 border-t border-[var(--border-faint)] px-4 py-2 text-[length:var(--fs-xs)] text-[var(--text-faint)]">
               <span className="flex items-center gap-1">

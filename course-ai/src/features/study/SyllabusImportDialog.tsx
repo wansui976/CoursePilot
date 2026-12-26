@@ -204,7 +204,7 @@ export function SyllabusImportDialog({
       <p className="ca-t-xs mt-1 text-[var(--text-muted)]">{t("syllabus.importHint")}</p>
       <textarea
         aria-label={t("syllabus.sourceLabel")}
-        className="mt-3 h-28 w-full sm:h-36 resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+        className="mt-3 h-28 w-full sm:h-36 resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
         value={text}
         maxLength={MAX_SOURCE_CHARS}
         placeholder={t("syllabus.placeholder")}

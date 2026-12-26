@@ -61,7 +61,6 @@ export function RegenerateNotesDialog({
       onOpenChange={onOpenChange}
       title={replacing ? t("notes.regenerate.titleReplace") : t("notes.regenerate.titleNew")}
       description={replacing ? t("notes.regenerateConfirm") : undefined}
-      tone={replacing ? "warning" : "default"}
       size="lg"
       initialFocusRef={inputRef}
     >
