@@ -12,6 +12,7 @@ const { mockIpc } = vi.hoisted(() => ({
     videos: { mediaUrl: vi.fn(), filePresent: vi.fn() },
     webdavImport: { streamUrl: vi.fn() },
     lanShare: { streamUrl: vi.fn() },
+    remoteSync: { mediaSize: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -28,6 +29,8 @@ vi.mock("./ClipQueueBar", () => ({ ClipQueueBar: () => null }));
 vi.mock("./DriveDownloadBar", () => ({ DriveDownloadBar: () => null }));
 vi.mock("./LanDownloadBar", () => ({ LanDownloadBar: () => null }));
 vi.mock("./DocumentStage", () => ({ DocumentStage: () => null }));
+vi.mock("./OnlineLectureBar", () => ({ OnlineLectureBar: () => <div data-testid="online-bar" /> }));
+vi.mock("./OnlineVideoStage", () => ({ OnlineVideoStage: () => <div data-testid="online-stage" /> }));
 vi.mock("./RemoteMediaStage", () => ({ RemoteMediaStage: () => <div data-testid="remote-stage" /> }));
 
 const video = {
@@ -39,14 +42,21 @@ const video = {
   source_uri: null,
 } as unknown as Video;
 
-function renderWorkbench() {
+const online = {
+  ...video,
+  file_path: "",
+  source_type: "bilibili",
+  source_uri: "https://www.bilibili.com/video/BV1xx411c7mD",
+} as unknown as Video;
+
+function renderWorkbench(target: Video = video) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <VideoWorkbench
-        video={video}
+        video={target}
         course={undefined}
-        courseVideos={[video]}
+        courseVideos={[target]}
         isPhoneDevice
         shellWide={false}
         availableWidth={400}
@@ -66,6 +76,23 @@ describe("VideoWorkbench", () => {
     mockIpc.videos.filePresent.mockReset().mockResolvedValue(true);
     mockIpc.webdavImport.streamUrl.mockReset().mockResolvedValue(null);
     mockIpc.lanShare.streamUrl.mockReset().mockResolvedValue(null);
+    mockIpc.remoteSync.mediaSize.mockReset().mockRejectedValue(new Error("还没设置多设备同步"));
+  });
+
+  it("在线看的 B 站讲次：不等找局域网，直接给 B 站的画面", async () => {
+    mockIpc.lanShare.streamUrl.mockReturnValue(new Promise(() => {}));
+    renderWorkbench(online);
+    expect(screen.getByTestId("online-stage")).toBeInTheDocument();
+    expect(screen.getByTestId("online-bar")).toBeInTheDocument();
+    expect(mockIpc.videos.mediaUrl).not.toHaveBeenCalled();
+  });
+
+  it("B 站讲次的文件在网盘上（别的设备下载过）：给从网盘下载", async () => {
+    mockIpc.remoteSync.mediaSize.mockResolvedValue(700);
+    renderWorkbench(online);
+    expect(await screen.findByTestId("remote-stage")).toBeInTheDocument();
+    expect(screen.queryByTestId("online-stage")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("online-bar")).not.toBeInTheDocument();
   });
 
   it("本机文件在：直接播本机，不去局域网找", async () => {

@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SlidesPanel } from "./SlidesPanel";
 import type { SlidesOcrOutcome } from "@/lib/ipc";
+import { OnlineLectureContext } from "@/lib/onlineLecture";
 
 const { mockIpc, player } = vi.hoisted(() => ({
   mockIpc: {
@@ -74,6 +75,20 @@ describe("SlidesPanel", () => {
     mockIpc.slides.deckStatus.mockReset().mockResolvedValue(null);
     mockIpc.slides.importPptx.mockReset();
     mockIpc.slides.removeDeck.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("在线看的讲次没有视频文件：不摆截图和提取课件，还能导入 PPT", async () => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <OnlineLectureContext.Provider value={true}>
+          <SlidesPanel videoId="video-1" />
+        </OnlineLectureContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/这一讲在线看/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /提取课件/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /截图/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /导入 PPT/ })).toBeInTheDocument();
   });
 
   it("shows extraction progress per phase and can stop it", async () => {

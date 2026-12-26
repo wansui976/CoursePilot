@@ -10,9 +10,12 @@ import { displayTitle } from "@/lib/videoTitle";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { TabsPanel } from "./TabsPanel";
 import { ClipQueueBar } from "./ClipQueueBar";
+import { OnlineLectureBar } from "./OnlineLectureBar";
+import { OnlineVideoStage } from "./OnlineVideoStage";
 import { RemoteMediaStage } from "./RemoteMediaStage";
 import { DocumentStage } from "./DocumentStage";
 import { isDocumentVideo } from "@/lib/documents";
+import { isOnlineLecture, OnlineLectureContext } from "@/lib/onlineLecture";
 import { DriveDownloadBar } from "./DriveDownloadBar";
 import { LanDownloadBar } from "./LanDownloadBar";
 import { WorkspaceLayout } from "./WorkspaceLayout";
@@ -53,6 +56,8 @@ export function VideoWorkbench({
   const hasLocalFile = video.file_path !== "";
   // 文字教材（PDF / Word）：舞台上是阅读器，不要播放地址、不找网盘和局域网。
   const isDocument = isDocumentVideo(video);
+  // 在线看的 B 站讲次：没有文件是正常的，画面从 B 站来。
+  const isOnline = isOnlineLecture(video);
   // asset 协议在 macOS WKWebView 下放大文件会「有画面没声音」；改用本地 HTTP
   // 媒体服务（带 Range）提供视频，拿到 http://127.0.0.1 的 URL 再播。
   const {
@@ -95,6 +100,16 @@ export function VideoWorkbench({
     retry: false,
     staleTime: 5 * 60_000,
   });
+  // 在别的设备上下载过、又传到了网盘的：给「从网盘下载」，不走在线那套。
+  const cloudCopy = useQuery({
+    queryKey: qk.remoteMediaSize(video.id),
+    queryFn: () => ipc.remoteSync.mediaSize(video.id),
+    enabled: isOnline,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const watchOnline =
+    isOnline && remoteStream.data?.stream == null && typeof cloudCopy.data !== "number";
   // 本机文件不在、网盘或局域网里有：直接播那一份。
   const missingFileStream = localMissing ? (remoteStream.data?.stream ?? null) : null;
   // 还在确认本机文件、或者文件不在而正在网盘和局域网里找：先别挂本机播放器，免得闪一下「文件不见了」。
@@ -112,11 +127,13 @@ export function VideoWorkbench({
       shellWide={shellWide}
       availableWidth={availableWidth}
       panel={
-        <TabsPanel
-          videoId={video.id}
-          subtitleMissing={video.subtitle_missing ?? null}
-          allowSplit={allowsNotesSplit(shellWide, availableWidth, studyPanelSide)}
-        />
+        <OnlineLectureContext.Provider value={isOnline}>
+          <TabsPanel
+            videoId={video.id}
+            subtitleMissing={video.subtitle_missing ?? null}
+            allowSplit={allowsNotesSplit(shellWide, availableWidth, studyPanelSide)}
+          />
+        </OnlineLectureContext.Provider>
       }
       player={
         <section aria-label={t("home.workbench")} className="ca-player-col">
@@ -178,6 +195,7 @@ export function VideoWorkbench({
           {/* 存到本机之后文件就有了，这条不用再留着（下载完成会立刻刷新 video.file_path）。 */}
           {!hasLocalFile && remoteStream.data?.stream?.kind === "drive" && <DriveDownloadBar video={video} />}
           {!hasLocalFile && remoteStream.data?.stream?.kind === "lan" && <LanDownloadBar video={video} />}
+          {watchOnline && <OnlineLectureBar key={video.id} video={video} />}
           <div className="ca-stage-wrap">
             {isPhoneDevice && (
               <button
@@ -193,6 +211,8 @@ export function VideoWorkbench({
             <div className="ca-stage">
               {isDocument ? (
                 <DocumentStage video={video} />
+              ) : watchOnline ? (
+                <OnlineVideoStage key={video.id} video={video} course={course} />
               ) : !hasLocalFile ? (
                 remoteStream.data?.stream ? (
                   <VideoPlayer

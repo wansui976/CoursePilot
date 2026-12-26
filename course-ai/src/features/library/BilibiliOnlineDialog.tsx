@@ -1,16 +1,16 @@
 import { OfflineLesson } from "./OfflineLesson";
 import { OnlineAI } from "./OnlineAI";
+import { OnlineLectureCard } from "./OnlineLectureCard";
 import { isAndroid } from "@/lib/platform";
-import { invoke } from "@tauri-apps/api/core";
 import { ImportRepair } from "./ImportRepair";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import { ipc, type OnlineNote, type OnlineVideo } from "@/lib/ipc";
 import { parseTimestamp } from "@/lib/markdownToTiptap";
-import { bilibiliShare, bilibiliVideoUrl } from "@/lib/sourceUrl";
+import { bilibiliShare } from "@/lib/sourceUrl";
 import { onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
+import { bilibiliWatchUrl, openBilibili } from "@/lib/onlineLecture";
 import { formatMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
@@ -238,13 +238,10 @@ export function BilibiliOnlineDialog({
 
   function play(ms?: number, external = false) {
     if (!video) return;
-    const url = bilibiliVideoUrl(video.url);
-    if (!url) return;
-    const startMs = ms ?? video.start_ms;
-    if (startMs != null) url.searchParams.set("t", String(Math.floor(startMs / 1000)));
+    const href = bilibiliWatchUrl(video.url, ms ?? video.start_ms ?? 0);
+    if (!href) return;
     setError(undefined);
-    const launch = isAndroid() && !external ? invoke("plugin:mobile-files|open_bili", { url: url.href }) : openUrl(url.href);
-    void launch.catch((failure: unknown) => setError(String(failure)));
+    void openBilibili(href, external).catch((failure: unknown) => setError(String(failure)));
   }
 
   return (
@@ -323,6 +320,14 @@ export function BilibiliOnlineDialog({
                 {t("bilibiliOnline.partOf", { current: partIndex + 1, total: parts.length })}
                 <Button size="sm" disabled={save.isPending || !!note || partIndex >= parts.length - 1} onClick={() => movePart(1)}>{t("bilibiliOnline.nextPart")}</Button>
               </div>}
+              <OnlineLectureCard
+                key={"lecture" + video.id}
+                courseId={courseId}
+                entry={video}
+                parts={parts}
+                disabled={save.isPending}
+                onOpen={onClose}
+              />
               {isAndroid() && <OfflineLesson key={"local" + video.id} entry={video} />}
               {isAndroid() && <OnlineAI key={video.id} draft={appendDraft} />}
               <form onSubmit={saveNote} className="ca-online-note-form">

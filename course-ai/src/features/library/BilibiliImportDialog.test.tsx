@@ -133,6 +133,36 @@ describe("BilibiliImportDialog", () => {
     expect(await screen.findByText("示例视频")).toBeInTheDocument();
   }, 10000);
 
+  it("有字幕的视频可以只要字幕、不下载；认不出是哪个视频的短链不给", async () => {
+    mockTools.hasBilibiliCookies.mockResolvedValue(true);
+    mockTools.probeBilibili.mockResolvedValue({
+      title: "三视图",
+      qualities: [1080],
+      tracks: [{ lang: "zh-Hans", name: "中文", auto: false }],
+    });
+    const onClose = vi.fn();
+    const { unmount } = renderDialog(onClose);
+    fireEvent.change(screen.getByLabelText("视频链接"), {
+      target: { value: "https://www.bilibili.com/video/BV1xx411c7mD" },
+    });
+    fireEvent.click(screen.getByText("下一步"));
+    fireEvent.click(await screen.findByRole("button", { name: "只要字幕，不下载" }));
+    await waitFor(() => expect(mockDownloads.enqueue).toHaveBeenCalled());
+    expect(mockDownloads.enqueue.mock.calls[0][1][0]).toMatchObject({
+      url: "https://www.bilibili.com/video/BV1xx411c7mD",
+      title: "三视图",
+      subtitleOnly: true,
+      subLang: "zh-Hans",
+    });
+    unmount();
+
+    renderDialog();
+    fireEvent.change(screen.getByLabelText("视频链接"), { target: { value: "https://b23.tv/abc" } });
+    fireEvent.click(screen.getByText("下一步"));
+    await screen.findByText("三视图");
+    expect(screen.queryByRole("button", { name: "只要字幕，不下载" })).not.toBeInTheDocument();
+  });
+
   it("probes directly when cookies are already imported", async () => {
     mockTools.hasBilibiliCookies.mockResolvedValue(true);
     mockTools.probeBilibili.mockResolvedValue({

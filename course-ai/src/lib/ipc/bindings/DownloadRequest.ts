@@ -15,4 +15,8 @@ userId?: string | null,
  * 这一集下完后是否自动跑流水线。不给（None）就按设置「导入后立刻处理」；
  * 订阅、助手这类自己决定要不要处理的调用方给明确的值。
  */
-autoProcess?: boolean | null, importStages?: ImportStages | null, };
+autoProcess?: boolean | null, importStages?: ImportStages | null, 
+/**
+ * 只取 B 站字幕、不下载视频：建一讲「在线看」的（见 `commands::online_lecture`）。
+ */
+subtitleOnly?: boolean, };

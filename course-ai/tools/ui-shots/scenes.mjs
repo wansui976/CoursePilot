@@ -3395,6 +3395,82 @@ export const scenes = [
     },
   },
   {
+    // 在线整理的 B 站讲次：没播时是封面，点了载入 B 站的外链播放器（这里换成一块假画面）；没有文件，截图、提取课件都不摆。
+    // 完整版 Chromium 无头模式下，两倍像素的页面里跨站 iframe 只画出四分之一：是浏览器的毛病，不是布局。
+    name: "online-lecture",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.route("https://player.bilibili.com/**", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<body style='margin:0;height:100vh;display:grid;place-items:center;background:#123;color:#fff;font:16px sans-serif'>B 站播放器</body>",
+        }),
+      );
+      await page.evaluate(() => localStorage.setItem("__shot-online-lecture", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openCourse(page);
+      await page.getByRole("button", { name: VIDEO }).first().click();
+      const stage = page.locator(".ca-online-stage");
+      await stage.waitFor({ timeout: 5000 });
+      await page.waitForTimeout(600);
+      await shot();
+      const play = stage.getByRole("button", { name: /播放$/ });
+      if (await play.count()) {
+        await play.click();
+        await stage.locator("iframe").waitFor();
+        await page.waitForTimeout(500);
+        await shot("playing");
+      }
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "课件", exact: true }).first().click();
+      await page.waitForTimeout(300);
+      await shot("slides");
+    },
+  },
+  {
+    // 从链接导入时「只要字幕，不下载」：单个视频的确认步，和整个合集。
+    name: "subtitle-only-import",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      const link = "https://www.bilibili.com/video/BV1xx411c7mD";
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /下载网络视频/ }).click();
+      await page.getByRole("dialog").getByRole("textbox").first().fill(link);
+      await page.getByRole("button", { name: "下一步" }).click();
+      await page.getByRole("button", { name: "只要字幕，不下载" }).waitFor({ timeout: 4000 });
+      await shot();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /播放列表/ }).click();
+      await page.getByLabel("播放列表链接").fill(link);
+      await page.getByRole("button", { name: "枚举各集" }).click();
+      await page.getByRole("checkbox", { name: "只要字幕，不下载视频" }).check();
+      await shot("playlist");
+    },
+  },
+  {
+    // 在线学习里「整理成一讲」：没登录要扫码、没有字幕、多 P 都整理。
+    name: "online-lecture-create",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      for (const status of ["needLogin", "noSubtitle"]) {
+        await page.evaluate((next) => {
+          localStorage.setItem("__shot-bili-online", "1");
+          localStorage.setItem("__shot-lecture-status", next);
+        }, status);
+        await page.reload({ waitUntil: "networkidle" });
+        await openCourse(page);
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
+        await page.getByRole("button", { name: "取字幕整理" }).click();
+        await page.getByText(status === "needLogin" ? /登录后才给/ : /没有字幕/).first().waitFor({ timeout: 4000 });
+        await page.waitForTimeout(400);
+        await shot(status);
+      }
+    },
+  },
+  {
     // 手机上的 B 站收藏夹：不下载，只把选中的视频（多 P 逐 P）存成在线学习链接。
     name: "bilibili-favorites-online",
     devices: ["phone"],

@@ -228,37 +228,56 @@ pub fn parse_danmaku_xml(xml: &str) -> Vec<DanmakuEntry> {
 }
 
 /// 请求 B 站开放接口；尽量带浏览器 UA / Referer，转发用户已保存的 cookies。
-async fn http_get(url: &str, cookies: Option<&str>) -> AppResult<(reqwest::StatusCode, String)> {
+pub(crate) async fn http_get(
+    url: &str,
+    cookies: Option<&str>,
+) -> AppResult<(reqwest::StatusCode, String)> {
     let (status, body) = http_get_bytes(url, cookies).await?;
     Ok((status, String::from_utf8_lossy(&body).into_owned()))
 }
 
-/// 通过 `view` 接口拿到视频的 aid 与 cid。
-async fn bilibili_view(bvid: &str, cookies: Option<&str>) -> AppResult<(String, String)> {
-    let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
-    let (status, body) = http_get(&url, cookies).await?;
-    // 412 回的是一张「出错啦」网页，不是 JSON：先按状态说清楚，别报成「解码失败」。
+/// B 站接口的应答：先认 412 风控（回的是一张「出错啦」网页，不是 JSON，别报成「解码失败」），
+/// 再看 `code`，正常时返回 `data`。`what` 写进报错，`hint` 是 `code` 不为 0 时补的一句。
+pub(crate) fn api_data(
+    what: &str,
+    status: reqwest::StatusCode,
+    body: &str,
+    hint: &str,
+) -> AppResult<serde_json::Value> {
     if status == reqwest::StatusCode::PRECONDITION_FAILED {
         return Err(AppError::Pipeline(
             "B 站拦下了这次请求（HTTP 412 风控，短时间请求太多或网络环境被限制）：过一会儿再试，或在设置里配上登录的 cookies"
                 .into(),
         ));
     }
-    let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| {
+    let mut v: serde_json::Value = serde_json::from_str(body).map_err(|e| {
         AppError::Pipeline(format!(
-            "bilibili view decode: {e}；响应：{}",
-            truncate(&body, 300)
+            "bilibili {what} decode: {e}；响应：{}",
+            truncate(body, 300)
         ))
     })?;
     let code = v["code"].as_i64().unwrap_or(-1);
     let message = v["message"].as_str().unwrap_or("");
     if !status.is_success() || code != 0 {
         return Err(AppError::Pipeline(format!(
-            "bilibili view 失败：{code} {message}（请检查视频是否为公开可见）"
+            "bilibili {what} 失败：{code} {message}{hint}"
         )));
     }
-    let cid = v["data"]["cid"].as_i64().unwrap_or(0);
-    let aid = v["data"]["aid"].as_i64().unwrap_or(0);
+    Ok(v["data"].take())
+}
+
+/// `view` 接口的 `data`：标题、封面、分 P（每 P 的 cid、时长）。
+pub(crate) async fn view_data(bvid: &str, cookies: Option<&str>) -> AppResult<serde_json::Value> {
+    let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
+    let (status, body) = http_get(&url, cookies).await?;
+    api_data("view", status, &body, "（请检查视频是否为公开可见）")
+}
+
+/// 通过 `view` 接口拿到视频的 aid 与 cid。
+async fn bilibili_view(bvid: &str, cookies: Option<&str>) -> AppResult<(String, String)> {
+    let data = view_data(bvid, cookies).await?;
+    let cid = data["cid"].as_i64().unwrap_or(0);
+    let aid = data["aid"].as_i64().unwrap_or(0);
     if cid == 0 {
         return Err(AppError::Pipeline("bilibili view 响应缺少 cid".into()));
     }
@@ -348,7 +367,7 @@ pub async fn fetch_danmaku_xml(cid: &str, cookies: Option<&str>) -> AppResult<St
 /// 底层请求：带浏览器 UA / Referer；cookies 为空时兜底一个 buvid3，
 /// 否则评论接口会被 -352 风控拦下（其余接口忽略该 cookie，无副作用）。
 /// 返回原始字节——弹幕响应是压缩数据，`text()` 会损坏。
-async fn http_get_bytes(
+pub(crate) async fn http_get_bytes(
     url: &str,
     cookies: Option<&str>,
 ) -> AppResult<(reqwest::StatusCode, Vec<u8>)> {

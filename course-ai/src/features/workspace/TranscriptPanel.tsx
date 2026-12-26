@@ -11,6 +11,7 @@ import {
   Languages,
   ChevronDown,
   ChevronUp,
+  CloudDownload,
   FileUp,
   Info,
   Locate,
@@ -48,6 +49,7 @@ import { isDocumentMs } from "@/lib/documents";
 import { isImeComposing } from "@/lib/ime";
 import { clampLeft, screenInsets } from "@/lib/safeInsets";
 import { humanizeError } from "@/lib/errors";
+import { SUBTITLE_ACCEPT, useIsOnlineLecture } from "@/lib/onlineLecture";
 import { TranscriptPosition, TranscriptRow } from "./TranscriptRow";
 import { useTranscriptTranslation } from "./useTranscriptTranslation";
 
@@ -558,7 +560,13 @@ export function TranscriptPanel({
   const importTriggerRef = useRef<HTMLButtonElement>(null);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState<"file" | "screen" | "resegment" | null>(null);
-  const canReadScreen = !isMobile();
+  // 在线看的讲次没有画面可读：给「取 B 站字幕」，不给「从画面读字幕」。
+  const online = useIsOnlineLecture();
+  const canReadScreen = !isMobile() && !online;
+  const fetchOnline = useMutation({
+    mutationFn: () => ipc.pipeline.process(videoId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.pipelineJobs(videoId) }),
+  });
   const importSubtitle = useMutation({
     mutationFn: (file: File) => ipc.transcripts.importSubtitle(videoId, file),
     onSuccess: (count) => {
@@ -677,7 +685,7 @@ export function TranscriptPanel({
         ref={subtitleInputRef}
         type="file"
         // iOS 按 UTI 过滤，不认识 .srt / .vtt 会把文件全置灰；手机上不限类型，交给后端判断。
-        accept={isMobile() ? undefined : ".srt,.vtt,.ass,.ssa"}
+        accept={isMobile() ? undefined : SUBTITLE_ACCEPT}
         className="hidden"
         tabIndex={-1}
         aria-hidden="true"
@@ -814,10 +822,13 @@ export function TranscriptPanel({
       <div className="flex h-full flex-col">
         {screenStrip}
         {importErrorNote}
+        {fetchOnline.isError && (
+          <ErrorNote className="mx-3 my-2" error={fetchOnline.error} onRetry={() => fetchOnline.mutate()} />
+        )}
         <div className="min-h-0 flex-1">
           <PanelEmptyState
             title={t("transcript.emptyTitle")}
-            description={missingNote ?? t("transcript.emptyDescription")}
+            description={missingNote ?? t(online ? "transcript.onlineEmpty" : "transcript.emptyDescription")}
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
@@ -831,6 +842,17 @@ export function TranscriptPanel({
                     ? t("transcript.importingSubtitle")
                     : t("transcript.importSubtitle")}
                 </Button>
+                {online && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => fetchOnline.mutate()}
+                    disabled={subtitleBusy || fetchOnline.isPending}
+                  >
+                    <CloudDownload aria-hidden="true" className="h-4 w-4" />
+                    {t("transcript.fetchOnline")}
+                  </Button>
+                )}
                 {canReadScreen && (
                   <Button
                     variant="ghost"

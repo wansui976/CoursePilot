@@ -41,6 +41,7 @@ import type { LectureEstimate } from "./bindings/LectureEstimate";
 import type { MistakeCard } from "./bindings/MistakeCard";
 import type { MistakeVariant } from "./bindings/MistakeVariant";
 import type { VariantAnswered } from "./bindings/VariantAnswered";
+import type { OnlineLectureResult } from "./bindings/OnlineLectureResult";
 import type { MockExamPaper } from "./bindings/MockExamPaper";
 import type { MockExamResult } from "./bindings/MockExamResult";
 import type { MockExamSummary } from "./bindings/MockExamSummary";
@@ -200,6 +201,7 @@ export type {
   LocalRewriteOffer,
   LocalRewriteProgress,
   LocalRewriteReport,
+  OnlineLectureResult,
   MistakeCard,
   MistakeVariant,
   VariantAnswered,

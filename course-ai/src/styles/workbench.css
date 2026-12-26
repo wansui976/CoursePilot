@@ -1267,3 +1267,141 @@ li[data-active] > .ca-chapter .ca-chapter-time {
     line-height: 28px;
   }
 }
+
+/* ---- 在线看的 B 站讲次：没播时是封面，播了是 B 站官方的外链播放器 ---- */
+.ca-online-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface-stage);
+  color: var(--on-stage);
+}
+
+.ca-online-stage > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* 播放器载入前垫在下面的一句话，载好就被盖住。 */
+.ca-online-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  color: var(--on-stage-muted);
+}
+
+.ca-online-cover {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.ca-online-cover:focus-visible {
+  outline: 2px solid var(--on-stage);
+  outline-offset: -4px;
+}
+
+.ca-online-cover > .ca-online-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 整张摆进画面，和播起来时的画面同一个位置；舞台高出来的地方是舞台色。 */
+.ca-online-cover > .ca-video-cover {
+  background: var(--surface-stage);
+}
+
+.ca-online-cover > .ca-video-cover > img {
+  object-fit: contain;
+}
+
+/* 封面压暗一层，按钮上的字在亮图上也看得清。 */
+.ca-online-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--surface-stage-scrim);
+}
+
+.ca-online-play {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ca-online-disc {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface-stage-overlay);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+@media (hover: hover) {
+  .ca-online-cover:hover .ca-online-disc {
+    transform: scale(1.06);
+  }
+}
+
+.ca-online-label {
+  padding: 4px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-stage-overlay);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 「现在看到 07:10」：平时像一行字，指上去、点进去才像一个框。 */
+.ca-online-position {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+.ca-online-position > input {
+  width: 8ch;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-strong);
+  text-align: center;
+  outline: none;
+}
+
+.ca-online-position > input:hover {
+  border-color: var(--border-strong);
+}
+
+.ca-online-position > input:focus-visible {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
+}
+
+.ca-online-position > input[aria-invalid] {
+  border-color: var(--status-err);
+}

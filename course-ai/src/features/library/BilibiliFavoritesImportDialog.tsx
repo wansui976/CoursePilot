@@ -66,6 +66,9 @@ export function BilibiliFavoritesImportDialog({
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [useSub, setUseSub] = useState(true);
   const [autocorrect, setAutocorrect] = useState(true);
+  // 只取字幕、不下载视频；只存链接时（手机）是「顺便整理成讲次」。
+  const [subtitleOnly, setSubtitleOnly] = useState(false);
+  const [lectures, setLectures] = useState<number | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [enqueueing, setEnqueueing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -255,8 +258,10 @@ export function BilibiliFavoritesImportDialog({
         const saved = await ipc.onlineStudy.addLinks(courseId, links);
         if (saved.added > 0) await queryClient.invalidateQueries({ queryKey: onlineStudyQuery(courseId) });
         setResult({ queued: saved.added, skipped: saved.skipped + selectedPages - links.length });
-        setStep("done");
-        return;
+        if (!subtitleOnly) {
+          setStep("done");
+          return;
+        }
       }
       // 同时检查已入库视频和仍在下载的任务；重复收藏不会再创建第二份下载任务。
       const videos = await ipc.videos.list(courseId);
@@ -298,15 +303,24 @@ export function BilibiliFavoritesImportDialog({
           requests.push({
             url,
             title: pageCount > 1 ? `${item.title} · P${page}` : item.title,
-            maxHeight,
-            subLang: useSub ? "ai-zh" : undefined,
-            subtitleAutocorrect: useSub ? autocorrect : undefined,
+            ...(subtitleOnly
+              ? { subtitleOnly: true, subtitleAutocorrect: autocorrect }
+              : {
+                  maxHeight,
+                  subLang: useSub ? "ai-zh" : undefined,
+                  subtitleAutocorrect: useSub ? autocorrect : undefined,
+                }),
           });
           // 小批次入队，避免大收藏夹一次性向 Tauri IPC 传递数万条请求。
           if (requests.length >= batchSize) await flushBatch();
         }
       }
       await flushBatch();
+      if (onlineOnly) {
+        setLectures(queued);
+        setStep("done");
+        return;
+      }
 
       if (queued === 0) {
         setResult({ queued: 0, skipped });
@@ -510,8 +524,15 @@ export function BilibiliFavoritesImportDialog({
             )}
           </div>
 
+          <label
+            className="mb-2 flex flex-none items-center gap-2 text-xs text-[var(--text-muted)]"
+            title={t("onlineLecture.subtitleOnlyHint")}
+          >
+            <input type="checkbox" checked={subtitleOnly} onChange={(event) => setSubtitleOnly(event.target.checked)} />
+            {t(onlineOnly ? "onlineLecture.alsoLectures" : "onlineLecture.subtitleOnly")}
+          </label>
           {!onlineOnly && <div className="mb-3 flex-none space-y-2">
-            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            {!subtitleOnly && <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span className="w-20 flex-none">{t("bilibiliFavorites.qualityLimit")}</span>
               <select
                 aria-label={t("bilibiliFavorites.qualityLimit")}
@@ -524,17 +545,17 @@ export function BilibiliFavoritesImportDialog({
                 <option value="720">720P</option>
                 <option value="480">480P</option>
               </select>
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            </label>}
+            {!subtitleOnly && <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <input type="checkbox" checked={useSub} onChange={(event) => setUseSub(event.target.checked)} />
               {t("bilibiliFavorites.preferSubtitle")}
-            </label>
+            </label>}
             <label className="flex items-center gap-2 pl-5 text-xs text-[var(--text-muted)]">
-              <input type="checkbox" checked={autocorrect} disabled={!useSub} onChange={(event) => setAutocorrect(event.target.checked)} />
+              <input type="checkbox" checked={autocorrect} disabled={!useSub && !subtitleOnly} onChange={(event) => setAutocorrect(event.target.checked)} />
               {t("bilibiliFavorites.aiCorrection")}
             </label>
           </div>}
-          {onlineOnly && <p className="mb-3 text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.onlineHint")}</p>}
+          {onlineOnly && !subtitleOnly && <p className="mb-3 text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.onlineHint")}</p>}
 
           <div className="flex flex-none justify-between gap-2">
             <Button size="sm" variant="outline" onClick={() => {
@@ -570,7 +591,12 @@ export function BilibiliFavoritesImportDialog({
               { queued: result.queued, skipped: result.skipped },
             )}
           </p>
-          <p className="text-xs text-[var(--text-muted)]">{t(onlineOnly ? "bilibiliFavorites.onlineHint" : "bilibiliFavorites.doneHint")}</p>
+          {lectures !== null && lectures > 0 && (
+            <p className="text-sm text-[var(--text-normal)]">{t("onlineLecture.lecturesQueued", { count: lectures })}</p>
+          )}
+          {lectures === null && (
+            <p className="text-xs text-[var(--text-muted)]">{t(onlineOnly ? "bilibiliFavorites.onlineHint" : "bilibiliFavorites.doneHint")}</p>
+          )}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant={onlineOnly && onOpenOnline ? "default" : "primary"} onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
             {onlineOnly && onOpenOnline && <Button size="sm" variant="primary" onClick={onOpenOnline}>{t("bilibiliFavorites.openOnline")}</Button>}

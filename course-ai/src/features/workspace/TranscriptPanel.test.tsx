@@ -11,6 +11,7 @@ import { usePlayer } from "@/stores/player";
 import { useCaptionPrefs } from "@/stores/captionPrefs";
 import type { SubtitleMissing, TranscriptSegment } from "@/lib/types";
 import type { TranslateProgress } from "@/lib/ipc";
+import { OnlineLectureContext } from "@/lib/onlineLecture";
 
 const { mockIpc } = vi.hoisted(() => ({
   mockIpc: {
@@ -42,6 +43,7 @@ const { mockIpc } = vi.hoisted(() => ({
     videos: {
       dismissSubtitleMissing: vi.fn(),
     },
+    pipeline: { process: vi.fn() },
   },
 }));
 
@@ -59,7 +61,11 @@ function makeSegments(count: number): TranscriptSegment[] {
 }
 
 // 原生滚动列表：直接渲染即可（不再需要虚拟列表的视口/行高注入）。
-function renderTranscriptPanel(instanceKey = "one", subtitleMissing: SubtitleMissing | null = null) {
+function renderTranscriptPanel(
+  instanceKey = "one",
+  subtitleMissing: SubtitleMissing | null = null,
+  online = false,
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -70,7 +76,9 @@ function renderTranscriptPanel(instanceKey = "one", subtitleMissing: SubtitleMis
   const ui = (videoId: string) => (
     <QueryClientProvider client={queryClient}>
       <div data-theme="light">
-        <TranscriptPanel key={instanceKey} videoId={videoId} subtitleMissing={subtitleMissing} />
+        <OnlineLectureContext.Provider value={online}>
+          <TranscriptPanel key={instanceKey} videoId={videoId} subtitleMissing={subtitleMissing} />
+        </OnlineLectureContext.Provider>
       </div>
     </QueryClientProvider>
   );
@@ -208,6 +216,19 @@ describe("TranscriptPanel", () => {
     );
     expect(await screen.findByText("第 1 句文稿内容")).toBeInTheDocument();
     expect(await screen.findByText("已导入 2 句字幕")).toBeInTheDocument();
+  });
+
+  it("在线看的讲次没有文稿时：给「取 B 站字幕」和导入字幕，不给从画面读", async () => {
+    mockIpc.transcripts.list.mockResolvedValue([]);
+    mockIpc.pipeline.process.mockRejectedValueOnce(new Error("B 站登录后才给这个视频的字幕"));
+    renderTranscriptPanel("online-empty", null, true);
+
+    fireEvent.click(await screen.findByRole("button", { name: "取 B 站字幕" }));
+    await waitFor(() => expect(mockIpc.pipeline.process).toHaveBeenCalledWith("video-1"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("登录后才给");
+    expect(screen.getByRole("button", { name: "导入字幕" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "从画面读字幕" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("subtitle-file-input")).toHaveAttribute("accept", expect.stringContaining(".json"));
   });
 
   it("已有文稿时导入字幕先确认会替换；导入失败原地说明并保留文稿", async () => {

@@ -19,6 +19,7 @@ import type {
   BatchImport,
   ImportStages,
   FolderVideo,
+  OnlineLectureResult,
   Subscription,
 } from "./types";
 
@@ -195,4 +196,16 @@ export const onlineStudy = {
     invoke("cmd_online_study_add_links", { courseId, links }),
   search: (query: string): Promise<OnlineNoteHit[]> =>
     invoke("cmd_online_study_search", { query }),
+  /**
+   * 不下载视频，整理成一讲：取 B 站字幕（给了 subtitle 就用这份字幕文件），接着生成章节、摘要、笔记。
+   * 登录才给字幕、没有字幕时不算出错，看返回的 status。
+   */
+  createLecture: async (
+    courseId: string,
+    link: { url: string; title: string },
+    subtitle?: Blob,
+  ): Promise<OnlineLectureResult> => {
+    const bytes = subtitle ? Array.from(new Uint8Array(await subtitle.arrayBuffer())) : null;
+    return invoke("cmd_create_online_lecture", { courseId, ...link, subtitle: bytes });
+  },
 };

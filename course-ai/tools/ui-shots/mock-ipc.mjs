@@ -1201,6 +1201,10 @@ export function installMockIpc({ theme, safeArea }) {
       if (localStorage.getItem("__shot-online-merge") === "1") {
         list[2] = { ...list[2], source_type: "bilibili", source_uri: "https://www.bilibili.com/video/BV1Et411j72N" };
       }
+      // __shot-online-lecture：第 3 讲是在线整理的 B 站视频（没有文件，画面在 B 站看）。
+      if (localStorage.getItem("__shot-online-lecture") === "1") {
+        list[2] = { ...list[2], file_path: "", source_type: "bilibili", source_uri: "https://www.bilibili.com/video/BV1Et411j72N?p=3", bilibili_cid: "279786" };
+      }
       if (textbookOn()) list.push(textbookVideo());
       if (localStorage.getItem("__shot-shuffled") !== "1") return list;
       return [7, 2, 0, 5, 1, 8, 3, 6, 4].map((i, order_index) => ({ ...list[i], order_index }));
@@ -1349,7 +1353,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
     cmd_lan_stream_url: () => null,
     cmd_remote_stream_problem: () => null,
-    cmd_remote_sync_media_size: () => 734 * 1024 * 1024,
+    cmd_remote_sync_media_size: () => (localStorage.getItem("__shot-online-lecture") === "1" ? null : 734 * 1024 * 1024),
     cmd_webdav_stream_url: ({ videoId }) => (localStorage.getItem("__shot-drive") === "1" ? mediaUrl(videoId) : null),
     cmd_webdav_sources: () => [
       { id: "sync", kind: "webdav", name: "", url: "https://dav.jianguoyun.com/dav/", user: "me@example.com", hasPassword: true, isSync: true },
@@ -1739,6 +1743,30 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
+    cmd_probe_bilibili: () => ({
+      title: "组合体三视图",
+      qualities: [1080, 720, 480],
+      tracks: [{ lang: "ai-zh", name: "中文（自动生成）", auto: true }],
+    }),
+    cmd_bilibili_login_state: () => true,
+    cmd_probe_playlist: () => ({
+      title: "机械制图 全 6 讲",
+      episodes: ["投影法", "点线面的投影", "组合体三视图", "截交线", "相贯线", "剖视图"].map((title, i) => ({
+        url: `https://www.bilibili.com/video/BV1xx411c7mD${i ? `?p=${i + 1}` : ""}`, title, duration_ms: (12 + i * 3) * 60_000,
+      })),
+    }),
+    // 扫码登录：一张假二维码，一直等着扫。
+    cmd_bilibili_qr_start: () => ({
+      qrcodeKey: "shot",
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 25 25"><rect x="-2" y="-2" width="25" height="25" fill="#fff"/>${Array.from({ length: 441 }, (_, i) => ((i * 7919) % 13) % 2 ? `<rect x="${i % 21}" y="${Math.floor(i / 21)}" width="1" height="1"/>` : "").join("")}</svg>`,
+      expiresInSecs: 180,
+    }),
+    cmd_bilibili_qr_poll: () => "waiting",
+    // 整理成一讲：__shot-lecture-status 指定结果（needLogin / noSubtitle），默认建好。
+    cmd_create_online_lecture: () => {
+      const status = localStorage.getItem("__shot-lecture-status") || "created";
+      return { status, video: status === "created" ? videos[2] : null };
+    },
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
     // 手动导入的预览：截图只看对话框长什么样，按「答案：」粗数题数，没有答案的那块报一处。
     cmd_preview_quiz_import: ({ text }) => {
