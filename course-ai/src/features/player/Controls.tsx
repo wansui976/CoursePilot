@@ -10,7 +10,7 @@ import type { Chapter } from "@/lib/types";
 import { formatInsetsText } from "./useVideoCrop";
 import { useInkPrefs } from "@/stores/inkPrefs";
 import { usePlayer } from "@/stores/player";
-import { useContainerPixelWidth, useContainerWidth } from "@/lib/useContainerWidth";
+import { coarsePointer, useContainerPixelWidth, useContainerWidth } from "@/lib/useContainerWidth";
 import {
   CAPTION_BACKGROUNDS,
   CAPTION_SIZES,
@@ -19,6 +19,7 @@ import {
 } from "@/stores/captionPrefs";
 import {
   Captions,
+  Headphones,
   Check,
   Maximize,
   MessageSquareOff,
@@ -102,6 +103,18 @@ function SectionLabel({ children }: { children: ReactNode }) {
     >
       {children}
     </div>
+  );
+}
+
+/** 开着的开关（字幕、纯听课）图标下面一道白短线（YouTube 的 CC 就是这么标的）。 */
+function ActiveLine({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
+        on ? "w-4 opacity-100" : "w-0 opacity-0"
+      }`}
+    />
   );
 }
 
@@ -327,7 +340,7 @@ function LoopSleepSection({
               role="menuitemradio"
               aria-checked={sleepOptionOf(sleep) === option}
               tabIndex={-1}
-              className={`${chipClass(sleepOptionOf(sleep) === option)} whitespace-nowrap`}
+              className={`${chipClass(sleepOptionOf(sleep) === option)} min-w-fit! whitespace-nowrap`}
               onClick={() =>
                 onSleep(option === "off" || option === "chapter" ? option : Number(option))
               }
@@ -439,6 +452,8 @@ export function Controls({
   onMuteToggle,
   onFullscreenToggle,
   onPipToggle,
+  listen = false,
+  onListenToggle,
 }: {
   playing: boolean;
   /** 常态实际播放速度；智能倍速开启时可能高于用户选择的基础倍速。 */
@@ -496,6 +511,9 @@ export function Controls({
   onMuteToggle: () => void;
   onFullscreenToggle: () => void;
   onPipToggle?: () => void;
+  /** 纯听课：不显示画面只放声音（只有安卓给）。 */
+  listen?: boolean;
+  onListenToggle?: () => void;
 }) {
   const { t } = useTranslation();
   // 只让这个小组件订阅进度（每秒约 4 次重渲染），不波及整个播放器。
@@ -522,10 +540,15 @@ export function Controls({
   // 只有真正窄（compact <600px，手机分栏/极窄）才把倍速、弹幕也收进设置菜单；
   // medium（600–899）在工作台分栏下完全放得下整排按钮，应继续平铺。
   const compactControls = useContainerWidth(controlsRootRef) === "compact";
-  // 横屏手机分栏后控制栏只剩 ~310px：整段「11:04 / 26:23」放不下，末尾会截成「11:04 / …」。
-  // 这种情况下只留当前时间（YouTube / B 站手机端同样处理），别把总时长切一半。
+  // 一排几颗按钮、时间写多长（过一小时是「01:02:15 / 01:26:23」）决定要多宽。放不下时先把
+  // 触屏上的按钮从 44px 收到 40px；还不够就只留当前时间（YouTube / B 站手机端同样处理），
+  // 别把总时长切一半，更别把当前时间截成「0…」。
   const controlsPx = useContainerPixelWidth(controlsRootRef);
-  const showTotalTime = controlsPx >= 360;
+  const buttonCount = 5 + (onListenToggle ? 1 : 0) + (pipAvailable && onPipToggle ? 1 : 0);
+  const timeChars = formatMs(durationMs).length * 2 + 3;
+  const roomNeeded = (buttonPx: number) => buttonCount * (buttonPx + 2) + timeChars * 6.5 + 24;
+  const tightControls = controlsPx < roomNeeded(44);
+  const showTotalTime = controlsPx >= roomNeeded(tightControls ? 40 : 44);
   // 首次开启要扫一遍音轨，几秒内还跳不了；直说，别让人以为已经在跳了。
   const skipSilenceStatus = skipSilence
     ? skipSilenceLoading
@@ -547,6 +570,12 @@ export function Controls({
   const playbackTweaked =
     smartRate || skipSilence || (cropOn && hasCrop) || loop != null || sleep != null || sentencePause;
   const audible = !muted && volume > 0;
+  // 折叠屏外屏上再多一颗画中画，连当前时间也写不全：手机有实体音量键，先把喇叭收起。
+  // 正静音着就留着它，不然找不到地方取消。
+  const showVolume =
+    !audible ||
+    !coarsePointer() ||
+    controlsPx >= buttonCount * 42 + formatMs(currentMs).length * 7.5 + 14;
   const volumeMax = maxVolume();
   const volumePercent = audible ? Math.min(100, Math.max(0, (volume / volumeMax) * 100)) : 0;
 
@@ -866,6 +895,7 @@ export function Controls({
     <div
       ref={controlsRootRef}
       data-controls-layout={compactControls ? "compact" : "full"}
+      data-tight={tightControls || undefined}
       className="ca-player-controls flex items-center gap-0.5 text-sm text-white"
     >
       <button
@@ -883,7 +913,7 @@ export function Controls({
       </button>
 
       {/* 音量：喇叭常显，滑块在悬停 / 键盘聚焦时向右展开（YouTube 式）。 */}
-      <div className="ca-player-volume group/volume flex flex-none items-center">
+      {showVolume && <div className="ca-player-volume group/volume flex flex-none items-center">
         <button
           type="button"
           onClick={onMuteToggle}
@@ -919,7 +949,7 @@ export function Controls({
             }
           />
         </div>
-      </div>
+      </div>}
 
       <span className="ca-player-controls-time ml-1.5 whitespace-nowrap text-[length:var(--fs-sm)] font-medium tabular-nums text-white/90">
         {formatMs(currentMs)}
@@ -1005,14 +1035,22 @@ export function Controls({
         className={iconButtonClass}
       >
         <Captions className={`h-5 w-5 ${captionsOn ? "" : "opacity-70"}`} />
-        {/* 开着时图标下面一道强调色短线（YouTube 的 CC 就是这么标的）。 */}
-        <span
-          aria-hidden="true"
-          className={`absolute bottom-1 left-1/2 h-[3px] -translate-x-1/2 rounded-full bg-white transition-[width,opacity] duration-150 ${
-            captionsOn ? "w-4 opacity-100" : "w-0 opacity-0"
-          }`}
-        />
+        <ActiveLine on={captionsOn} />
       </button>
+
+      {onListenToggle && (
+        <button
+          type="button"
+          onClick={onListenToggle}
+          aria-label={t("videoPlayer.listenOnly")}
+          aria-pressed={listen}
+          title={listen ? t("videoPlayer.showVideo") : t("videoPlayer.listenOnly")}
+          className={iconButtonClass}
+        >
+          <Headphones className={`h-5 w-5 ${listen ? "" : "opacity-70"}`} />
+          <ActiveLine on={listen} />
+        </button>
+      )}
 
       {!compactControls && danmakuAvailable && (
         <button

@@ -176,6 +176,21 @@ export function ellipsize(text: string, maxWidth: number, font: string, measure:
   return out + "…";
 }
 
+/** 最多留几行；后面还有字时，最后一行以省略号结尾。 */
+export function clampLines(
+  lines: string[],
+  max: number,
+  maxWidth: number,
+  font: string,
+  measure: Measure,
+): string[] {
+  if (lines.length <= max) return lines;
+  const kept = lines.slice(0, max);
+  // 加上下一行再截，省略号正好落在这一行的行尾。
+  kept[max - 1] = ellipsize(kept[max - 1] + lines[max], maxWidth, font, measure);
+  return kept;
+}
+
 export interface TreeInput {
   text: string;
   children: TreeInput[];

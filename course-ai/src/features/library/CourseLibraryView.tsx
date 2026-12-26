@@ -1,5 +1,5 @@
 import { OnlineShelf } from "./OnlineShelf";
-import { isAndroid } from "@/lib/platform";
+import { isAndroid, isMobile } from "@/lib/platform";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -28,11 +28,13 @@ import {
   Pencil,
   Trash2,
   Undo2,
-  Wand2,
+  SpellCheck,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { firstScreenCount, firstScreenGridCount, type GridGeometry } from "@/lib/useProgressiveCount";
 import { useStaggerEntrance } from "@/lib/useStaggerEntrance";
+import { useMovable } from "@/lib/useMovable";
+import { useBottomBar } from "@/lib/useBottomBar";
 import { revealInScroller } from "@/lib/revealInScroller";
 import { ProgressiveItems } from "@/ui/ProgressiveItems";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -44,6 +46,7 @@ import { Badge, type BadgeTone } from "@/ui/badge";
 import { EmptyState } from "@/ui/empty-state";
 import { ChalkboardEmpty } from "@/ui/ChalkboardEmpty";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { IconButton } from "@/ui/icon-button";
 import { Button } from "@/ui/button";
 import { Skeleton } from "@/ui/skeleton";
@@ -52,7 +55,7 @@ import { ipc } from "@/lib/ipc";
 import { lectureOrder } from "@/lib/lectureOrder";
 import { clearTasksForScope } from "@/lib/backgroundTasks";
 import { useTaskNotices } from "@/lib/taskNotices";
-import { stageMessage } from "@/lib/pipelineProgress";
+import { stageMessage, waitingPosition } from "@/lib/pipelineProgress";
 import { canRecorrect } from "@/lib/videoActions";
 import type { CourseColor, Folder, ItemRef, Video, VideoListItem } from "@/lib/types";
 import { formatMs } from "@/lib/time";
@@ -67,16 +70,17 @@ import {
   usePlaybackRevision,
 } from "@/lib/playback";
 import { useJobs } from "@/stores/jobs";
-import { isActiveDownload, useDownloads } from "@/stores/downloads";
-import { jobPercent } from "@/lib/downloadProgress";
+import { isActiveDownload, isCancelableDownload, useDownloads } from "@/stores/downloads";
+import { downloadBrief } from "@/lib/downloadProgress";
 import type { DownloadJob } from "@/lib/ipc";
 import type { ProcessingQueue } from "./useProcessingQueue";
 import type { Recorrection } from "./useRecorrection";
 import { LibraryOverview } from "./LibraryOverview";
 import { FolderItem, SelectMark } from "./FolderItem";
+import { RenameField } from "./RenameField";
 import { MoveDialog, type MoveTarget } from "./MoveDialog";
 import { DroppableCrumb, LibraryDnd } from "./LibraryDnd";
-import { SearchResults } from "./SearchResults";
+import { SearchResults, SearchSkeleton } from "./SearchResults";
 import {
   childFolders,
   childVideos,
@@ -89,7 +93,6 @@ import {
   videoCountIn,
   videoKey,
 } from "./folderTree";
-import { isImeComposing } from "@/lib/ime";
 
 const statusLabelKey = {
   pending: "home.statusPending",
@@ -213,7 +216,7 @@ export function CourseLibraryView({
 }) {
   // 进度从库里回填（换设备、同步下来）后重新渲染：进度是渲染期直接读本地缓存的。
   usePlaybackRevision((state) => state.revision);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const selectedCourseId = courseId;
   const setVideoQuery = onVideoQueryChange;
@@ -243,11 +246,15 @@ export function CourseLibraryView({
   const {
     data: videos = [],
     isPending: videosPending,
-    isError: videosError,
+    isLoadingError: videosError,
     error: videosErrorObj,
     refetch: refetchVideos,
   } = useQuery(queries.videos(selectedCourseId));
-  const { data: courses = [] } = useQuery(queries.courses());
+  // 整页只有一份「导入」：空课程时摆在黑板下面，有了视频就搬到页头。换位置不重挂，
+  // 否则第一个视频一导进来、黑板撤掉，开着的导入对话框和失败提示会跟着没了。
+  const importButton = useMovable();
+  const coursesQuery = useQuery(queries.courses());
+  const { data: courses = [] } = coursesQuery;
   const selectedCourse = courses.find((course) => course.id === selectedCourseId);
   const { data: folders = [], isPending: foldersPending } = useQuery(
     queries.folders(selectedCourseId),
@@ -309,13 +316,10 @@ export function CourseLibraryView({
   // 网格卡片密度（舒适/紧凑）：只影响网格列宽，切到列表视图无意义但保留记忆。
   const [gridDensity, setGridDensity] = useState<GridDensity>(readGridDensity);
   const [openMenuVideoId, setOpenMenuVideoId] = useState<string | null>(null);
-  const [renamingVideo, setRenamingVideo] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
+  const [renamingVideoId, setRenamingVideoId] = useState<string | null>(null);
   const videoMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const renameOriginTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const renameDialogRef = useRef<HTMLDivElement | null>(null);
+  const renameBoxRef = useRef<HTMLDivElement | null>(null);
   const { createCourse, creatingCourse, createError } = useCreateCourse();
 
   // 顶栏副标「已看完 N 个」：本地按播放进度聚合，零后端改动。
@@ -425,8 +429,9 @@ export function CourseLibraryView({
     enabled: !!selectedCourseId,
   });
 
-  // 下载中的占位行：属于当前课程、仍在下载，且匹配搜索词。完成后后端把视频登记进
-  // 课程，占位行随之消失（done/canceled 不再算 active）。
+  // 下载中的占位行：属于当前课程、仍在下载，摆在下完要放进的那个文件夹里（文件夹没了就放
+  // 根目录，和后端一样），搜索时按标题匹配。完成后后端把视频登记进课程，占位行随之消失
+  // （done/canceled 不再算 active）。
   const courseDownloads = useMemo(() => {
     if (!selectedCourseId) return [];
     return downloadOrder
@@ -434,10 +439,13 @@ export function CourseLibraryView({
       .filter((job): job is DownloadJob => {
         if (!job || job.courseId !== selectedCourseId) return false;
         if (!isActiveDownload(job.status)) return false;
-        if (!normalizedQuery) return currentFolderId === null;
+        if (!normalizedQuery) {
+          const home = folders.some((folder) => folder.id === job.folderId) ? job.folderId : null;
+          return home === currentFolderId;
+        }
         return job.title.toLowerCase().includes(normalizedQuery);
       });
-  }, [currentFolderId, downloadOrder, downloadsById, normalizedQuery, selectedCourseId]);
+  }, [currentFolderId, downloadOrder, downloadsById, folders, normalizedQuery, selectedCourseId]);
 
   const refreshCourse = useCallback(
     (courseIds: (string | null)[]) =>
@@ -486,6 +494,16 @@ export function CourseLibraryView({
   const [sortUndo, setSortUndo] = useState<{ before: string[]; after: string[] } | null>(null);
   const canSortByLecture = lectureSorted !== null && !sameOrder(lectureSorted, levelVideoIds);
   const canUndoSort = sortUndo !== null && sameOrder(sortUndo.after, levelVideoIds);
+  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、
+  // 界面不是中文（字长一倍）、或屏幕很窄时只留图标。横屏手机工具条只排一行，窄的那种（SE）同样处理。
+  const sortShown = canSortByLecture || canUndoSort;
+  const longLabels = !i18n.language.startsWith("zh");
+  const toolLabelClass =
+    sortShown && longLabels
+      ? "max-sm:sr-only [@media(max-height:500px)]:sr-only"
+      : isAndroid() || sortShown || longLabels
+        ? "max-sm:sr-only [@media(max-height:500px)_and_(max-width:760px)]:sr-only"
+        : "max-[369px]:sr-only";
   function sortByLecture() {
     if (!lectureSorted) return;
     setSortUndo({ before: levelVideoIds, after: lectureSorted });
@@ -525,6 +543,10 @@ export function CourseLibraryView({
       await refreshCourse([selectedCourseId]);
       setRenamingFolderId(folder.id);
     },
+  });
+  // 没存成：原因写在页头下面，改名框还开着、字也还在。
+  const renameVideo = useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => ipc.videos.updateTitle(id, title),
   });
   const folderEdit = useMutation({
     mutationFn: async (
@@ -593,6 +615,8 @@ export function CourseLibraryView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exitSelection, selecting]);
+  // 手机 / 平板上多选时收起助手浮球（design.css）：它压着底部的操作条，「已选 N 项」会被挤没。
+  useBottomBar(isPhoneDevice && selecting);
 
   /** 卡片点击：选择模式下、或按着 ⌘/Ctrl/Shift 时是勾选（Shift 选一段），否则执行默认动作。 */
   function clickItem(
@@ -744,28 +768,19 @@ export function CourseLibraryView({
 
   const cancelVideoRename = useCallback(() => {
     const trigger = renameOriginTriggerRef.current;
-    setRenamingVideo(null);
+    setRenamingVideoId(null);
     restoreFocus(trigger);
   }, [restoreFocus]);
 
-  async function saveRenamedVideo() {
-    if (!renamingVideo) return;
-    const videoId = renamingVideo.id;
+  async function saveRenamedVideo(video: Video, title: string) {
     const originTrigger = renameOriginTriggerRef.current;
-    const title = renamingVideo.title.trim();
-    if (!title) return;
-    const current = videos.find((video) => video.id === videoId);
-    if (current && current.title === title) {
-      const shouldRestoreFocus = renameDialogRef.current?.contains(document.activeElement) ?? false;
-      setRenamingVideo(null);
-      if (shouldRestoreFocus) restoreFocus(originTrigger);
-      return;
-    }
-    await ipc.videos.updateTitle(videoId, title);
-    const shouldRestoreFocus = renameDialogRef.current?.contains(document.activeElement) ?? false;
-    setRenamingVideo(null);
+    if (title !== displayTitle(video.title)) await renameVideo.mutateAsync({ id: video.id, title });
+    // 存的时候人已经去做别的了（焦点不在框里），不把焦点抢回来。
+    const shouldRestoreFocus = renameBoxRef.current?.contains(document.activeElement) ?? false;
+    setRenamingVideoId(null);
     if (shouldRestoreFocus) restoreFocus(originTrigger);
-    await queryClient.invalidateQueries({ queryKey: qk.videos.list(selectedCourseId) });
+    if (title !== displayTitle(video.title))
+      await queryClient.invalidateQueries({ queryKey: qk.videos.list(selectedCourseId) });
   }
 
   async function deleteVideo(videoId: string) {
@@ -822,7 +837,7 @@ export function CourseLibraryView({
       <Menu
         aria-label={t("home.videoActionsMenu")}
         data-video-menu
-        className="absolute right-3 top-12 z-10 w-40"
+        className="absolute right-3 top-12 z-20 w-40"
         onClose={() => setOpenMenuVideoId(null)}
         triggerRef={videoMenuTriggerRef}
       >
@@ -831,7 +846,7 @@ export function CourseLibraryView({
           onClick={() => {
             renameOriginTriggerRef.current = videoMenuTriggerRef.current;
             setOpenMenuVideoId(null);
-            setRenamingVideo({ id: video.id, title: displayTitle(video.title) });
+            setRenamingVideoId(video.id);
           }}
         >
           <Pencil aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
@@ -875,7 +890,7 @@ export function CourseLibraryView({
           }}
         >
           {canRecorrect(video) ? (
-            <Wand2 aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
+            <SpellCheck aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
           ) : (
             <Play aria-hidden="true" className="h-4 w-4 flex-none text-[var(--text-3)]" />
           )}
@@ -903,57 +918,21 @@ export function CourseLibraryView({
   }
 
   function videoRenameBox(video: Video) {
-    if (renamingVideo?.id !== video.id) return null;
+    if (renamingVideoId !== video.id) return null;
     return (
-      <div
-        ref={renameDialogRef}
-        role="dialog"
-        aria-label={t("home.editTitle")}
-        className="absolute inset-x-3 top-12 z-20 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-pop)]"
-      >
-        <label className="sr-only" htmlFor={`rename-${video.id}`}>
-          {t("home.videoTitle")}
-        </label>
-        <input
-          id={`rename-${video.id}`}
-          aria-label={t("home.videoTitle")}
-          autoFocus
-          onFocus={(event) => event.currentTarget.select()}
-          className="min-h-11 w-full rounded border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1.5 text-xs text-[var(--text-strong)] outline-none"
-          value={renamingVideo.title}
-          onChange={(event) =>
-            setRenamingVideo({ id: video.id, title: event.target.value })
-          }
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !isImeComposing(event)) void saveRenamedVideo();
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              cancelVideoRename();
-            }
-          }}
-        />
-        <div className="mt-2 flex justify-end gap-1">
-          <button
-            type="button"
-            aria-label={t("home.cancelEdit")}
-            className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
-            onClick={cancelVideoRename}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label={t("home.saveTitle")}
-            className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
-            disabled={!renamingVideo.title.trim()}
-            onClick={() => void saveRenamedVideo()}
-          >
-            <Check className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <RenameField
+        ref={renameBoxRef}
+        title={t("home.editTitle")}
+        label={t("home.videoTitle")}
+        initial={displayTitle(video.title)}
+        onDone={(title) => (title ? saveRenamedVideo(video, title) : cancelVideoRename())}
+      />
     );
+  }
+
+  /** 登记进了处理队列、还没轮到它。 */
+  function isWaiting(video: VideoListItem) {
+    return displayStatus(video) === "processing" && waitingPosition(activeJobFor(video.id)) != null;
   }
 
   function statusBadge(video: Video) {
@@ -970,7 +949,7 @@ export function CourseLibraryView({
 
   // 下载中占位卡：真实视频要等下载完成才登记，先用一张卡把进度摆出来。
   function renderDownloadGridCard(job: DownloadJob) {
-    const percent = jobPercent(job);
+    const { percent, text } = downloadBrief(job, t);
     return (
       <article
         key={job.id}
@@ -984,40 +963,50 @@ export function CourseLibraryView({
               aria-hidden="true"
             />
           </span>
-          <span className="st">
-            <Badge tone="processing">{t("downloads.downloading")}</Badge>
-          </span>
+          {job.status !== "queued" && (
+            <span className="st">
+              <Badge tone="processing">{t("downloads.downloading")}</Badge>
+            </span>
+          )}
         </div>
         <div className="ca-card-body">
           <span className="ca-card-title">{displayTitle(job.title)}</span>
           {/* 右边让开取消钮；「下载中」封面角上已经写着。 */}
           <span className="ca-card-meta pr-7">
-            <span className="ca-meta-progress" aria-hidden="true">
-              <i style={{ width: `${percent}%` }} />
-            </span>
-            <span className="ca-meta-text accent" aria-label={t("downloads.placeholder", { percent })}>
-              {percent}%
+            {percent != null && (
+              <span className="ca-meta-progress" aria-hidden="true">
+                <i style={{ width: `${percent}%` }} />
+              </span>
+            )}
+            <span
+              className="ca-meta-text accent"
+              aria-label={percent != null ? t("downloads.placeholder", { percent }) : undefined}
+            >
+              {text}
             </span>
           </span>
         </div>
-        <button
-          type="button"
-          aria-label={t("downloads.cancel")}
-          title={t("downloads.cancel")}
-          onClick={() => {
-            void ipc.downloads.cancel(job.id).catch(() => {});
-          }}
-          className="ca-touch-44 absolute bottom-2 right-2 pointer-coarse:bottom-0 pointer-coarse:right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        {isCancelableDownload(job.status) && (
+          <button
+            type="button"
+            aria-label={t("downloads.cancel")}
+            title={t("downloads.cancel")}
+            onClick={() => {
+              void ipc.downloads.cancel(job.id).catch(() => {});
+            }}
+            className="ca-touch-44 absolute bottom-2 right-2 pointer-coarse:bottom-0 pointer-coarse:right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </article>
     );
   }
 
-  // 列表占位行：与真实行同列宽，进度列显示「下载中 N%」。
+  // 列表占位行：与真实行同列宽，进度列显示「下载中 N%」；还在排队的不转圈。
   function renderDownloadListRow(job: DownloadJob) {
-    const percent = jobPercent(job);
+    const waiting = job.status === "queued";
+    const { percent, text } = downloadBrief(job, t);
     return (
       <article
         key={job.id}
@@ -1036,31 +1025,30 @@ export function CourseLibraryView({
             </span>
             <span className="row-name">
               <span className="t">{displayTitle(job.title)}</span>
-              <span className="s">{t("downloads.downloading")}</span>
+              <span className="s">{t(waiting ? "downloads.queued" : "downloads.downloading")}</span>
             </span>
           </span>
-          <span className="c-progress processing">
-            <Loader2
-              className="h-3 w-3 flex-none animate-spin"
-              aria-hidden="true"
-            />
+          <span className={waiting ? "c-progress" : "c-progress processing"}>
+            {!waiting && <Loader2 className="h-3 w-3 flex-none animate-spin" aria-hidden="true" />}
             <span className="min-w-0 truncate">
-              {t("downloads.placeholder", { percent })}
+              {percent != null ? t("downloads.placeholder", { percent }) : text}
             </span>
           </span>
           <span className="c-dur">--:--</span>
         </div>
-        <button
-          type="button"
-          aria-label={t("downloads.cancel")}
-          title={t("downloads.cancel")}
-          onClick={() => {
-            void ipc.downloads.cancel(job.id).catch(() => {});
-          }}
-          className="ca-touch-44 absolute right-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        {isCancelableDownload(job.status) && (
+          <button
+            type="button"
+            aria-label={t("downloads.cancel")}
+            title={t("downloads.cancel")}
+            onClick={() => {
+              void ipc.downloads.cancel(job.id).catch(() => {});
+            }}
+            className="ca-touch-44 absolute right-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </article>
     );
   }
@@ -1077,6 +1065,7 @@ export function CourseLibraryView({
         key={video.id}
         className="ca-card group relative"
         data-selected={selectedKeys.has(videoKey(video.id)) || undefined}
+        data-renaming={renamingVideoId === video.id || undefined}
       >
         <button
           className="w-full text-left"
@@ -1110,7 +1099,10 @@ export function CourseLibraryView({
               </span>
             )}
             {/* 「已处理」是常态，不再每张卡都挂徽标；只有待处理/处理中/失败才提示。 */}
-            {displayStatus(video) !== "done" && <span className="st">{statusBadge(video)}</span>}
+            {/* 排队的那几个在信息行里写排到第几位，封面上不再挂「处理中」。 */}
+            {displayStatus(video) !== "done" && !isWaiting(video) && (
+              <span className="st">{statusBadge(video)}</span>
+            )}
             {/* 时长未知就不显示角标：假的「00:00」会让人以为视频是空的。 */}
             {pageRange ? (
               <span className="dur">{pageRange}</span>
@@ -1156,6 +1148,13 @@ export function CourseLibraryView({
     // 处理中：jobs 数据到了才接管 meta 行；没到退回静态「处理中」徽标，不显示空进度条。
     if (displayStatus(video) === "processing" && hasJobs) {
       const stage = activeJobFor(video.id);
+      if (isWaiting(video)) {
+        return (
+          <span className="ca-card-meta">
+            <span className="ca-meta-text">{stageMessage(stage, t)}</span>
+          </span>
+        );
+      }
       return (
         <span className="ca-card-meta">
           <span className="ca-meta-progress" aria-hidden="true">
@@ -1213,6 +1212,7 @@ export function CourseLibraryView({
         key={video.id}
         className="ca-row group relative"
         data-selected={selectedKeys.has(videoKey(video.id)) || undefined}
+        data-renaming={renamingVideoId === video.id || undefined}
       >
         <button
           className="row-button"
@@ -1275,10 +1275,13 @@ export function CourseLibraryView({
     const jobs = jobsByVideo[video.id] ?? {};
     const hasJobs = Object.keys(jobs).length > 0;
     if (displayStatus(video) === "processing" && hasJobs) {
+      const message = stageMessage(activeJobFor(video.id), t);
+      // 还在排队的没有进度可说：只写排到第几位，不转圈、不写 0%。
+      if (isWaiting(video)) return <span className="c-progress">{message}</span>;
       return (
-        <span className="c-progress processing">
+        <span className="c-progress processing" title={message}>
           <Loader2 className="h-3 w-3 flex-none animate-spin" aria-hidden="true" />
-          <span className="min-w-0 truncate">{stageMessage(activeJobFor(video.id), t)}</span>
+          <span className="min-w-0 truncate">{message}</span>
           <span className="accent flex-none">{Math.round(pipelineProgressFor(video.id) * 100)}%</span>
         </span>
       );
@@ -1331,8 +1334,8 @@ export function CourseLibraryView({
         <span className="min-w-0 flex-1 text-left">
           <span className="ca-continue-label">{t("home.continueLearningLabel")}</span>
           <span title={displayTitle(lastVideo.title)} className="ca-continue-title truncate">{displayTitle(lastVideo.title)}</span>
-          <span className="ca-continue-pos">
-            {t("home.continueAt", { time: formatMs(positionMs) })}
+          <span className="ca-continue-pos truncate">
+            {t("home.continueAtShort", { time: formatMs(positionMs) })}
             <span className="ca-continue-pct"> · {t("home.watchedPercentShort", { percent })}</span>
           </span>
         </span>
@@ -1384,7 +1387,7 @@ export function CourseLibraryView({
         <div className="ca-grid" role="status" aria-label={t("home.loadingVideos")}>
           {Array.from({ length: 8 }).map((_, index) => (
             <div key={index} className="ca-card pointer-events-none" aria-hidden="true">
-              <div className="ca-thumb">
+              <div className="ca-thumb !bg-transparent">
                 <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
               </div>
               <div className="ca-card-body">
@@ -1398,6 +1401,8 @@ export function CourseLibraryView({
     }
 
     const courseEmpty = videos.length === 0 && folders.length === 0 && !hasCourseDownloads;
+    // 空课程正中摆黑板：「导入」就在黑板下面，页头不再放一份。
+    const emptyBoard = Boolean(selectedCourseId) && !videosPending && !videosError && courseEmpty;
     const levelEmpty =
       !normalizedQuery &&
       visibleFolders.length === 0 &&
@@ -1405,7 +1410,7 @@ export function CourseLibraryView({
       courseDownloads.length === 0;
     const canSelect = !normalizedQuery && (visibleFolders.length > 0 || visibleVideos.length > 0);
     const dragDisabled =
-      selecting || renamingVideo !== null || renamingFolderId !== null || normalizedQuery !== "";
+      selecting || renamingVideoId !== null || renamingFolderId !== null || normalizedQuery !== "";
 
     // 文件夹卡的封面：它里面（含子文件夹）按教材顺序的前 4 个视频。
     function folderCovers(folderId: string) {
@@ -1458,7 +1463,7 @@ export function CourseLibraryView({
       ];
       return (
         <nav aria-label={t("folders.breadcrumb")} className="ca-crumbs">
-          {ancestors.map((crumb) => (
+          {ancestors.map((crumb, index) => (
             <span key={crumb.id ?? "root"} className="ca-crumb">
               <DroppableCrumb
                 id={crumbKey(crumb.id)}
@@ -1468,13 +1473,16 @@ export function CourseLibraryView({
                   {crumb.name}
                 </button>
               </DroppableCrumb>
-              <ChevronRight aria-hidden="true" className="h-3 w-3 flex-none" />
+              {index < ancestors.length - 1 && (
+                <ChevronRight aria-hidden="true" className="h-3 w-3 flex-none" />
+              )}
             </span>
           ))}
-          <span aria-current="page" className="ca-crumb-current">
+          {/* 当前文件夹的名字就是上面的标题，这里只念给读屏听。 */}
+          <span aria-current="page" className="sr-only">
             {currentFolder.name}
           </span>
-          <span aria-hidden="true"> · </span>
+          <span aria-hidden="true" className="mr-0.5">·</span>
           <span>{t("folders.videoCount", { count: videoCountIn(folders, videos, currentFolder.id) })}</span>
         </nav>
       );
@@ -1517,27 +1525,34 @@ export function CourseLibraryView({
                   ? currentFolder.name
                   : selectedCourse
                     ? selectedCourse.name
-                    : t("home.courseVideos")}
+                    : selectedCourseId
+                      ? t("home.courseVideos")
+                      : t("nav.courseLibrary")}
               </h1>
               <div className="sub">
                 {currentFolder ? (
                   renderCrumbs()
-                ) : selectedCourse ? (
-                  <>
-                    {t("home.videoCount", { count: videos.length })}
+                ) : selectedCourse && videosPending ? (
+                  // 还没读出来，不写「0 个视频」。占住这一行的高，读完标题不跳。
+                  <Skeleton className="my-1 h-3 w-24" />
+                ) : selectedCourse && !videosError ? (
+                  <span className="ca-sub-watched">
+                    <span className="min-w-0 truncate">
+                      {t("home.videoCount", { count: videos.length })}
+                      {watchedCount > 0 && (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          <span>{t("home.watchedCount", { count: watchedCount })}</span>
+                        </>
+                      )}
+                    </span>
                     {watchedCount > 0 && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span>{t("home.watchedCount", { count: watchedCount })}</span>
-                        <span className="ca-sub-progress" aria-hidden="true">
-                          <i style={{ width: `${(watchedCount / videos.length) * 100}%` }} />
-                        </span>
-                      </>
+                      <span className="ca-sub-progress" aria-hidden="true">
+                        <i style={{ width: `${(watchedCount / videos.length) * 100}%` }} />
+                      </span>
                     )}
-                  </>
-                ) : (
-                  t("home.selectCourseHint")
-                )}
+                  </span>
+                ) : null}
               </div>
             </div>
             {/* 手机：「选择」放在标题行右端（iOS 的习惯位置），选择中变成「取消」。 */}
@@ -1552,10 +1567,21 @@ export function CourseLibraryView({
               </button>
             )}
           </div>
-          {selectedCourseId && (
+          {selectedCourseId && !videosError && (!emptyBoard || isAndroid()) && (
             <div className="tb-actions">
+              {/* 还没读出来：搜索框和视图切换先占着位置，「导入」一开始就在它该在的地方。 */}
+              {videosPending && !hasCourseDownloads && (
+                <>
+                  <div className="ca-course-search" aria-hidden="true">
+                    <Skeleton className="tb-search h-9 rounded-lg pointer-coarse:h-11" />
+                  </div>
+                  <div className="ca-seg" aria-hidden="true">
+                    <Skeleton className="h-7 w-20 pointer-coarse:h-9" />
+                  </div>
+                </>
+              )}
               {(videos.length > 0 || hasCourseDownloads) && (
-                <div className="relative">
+                <div className="ca-course-search relative">
                   <Search
                     className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
                     aria-hidden="true"
@@ -1649,8 +1675,7 @@ export function CourseLibraryView({
                   className="ca-touch-44"
                 >
                   <Lightbulb className="h-4 w-4" />
-                  {/* 窄屏只留图标：顶栏放不下三段文字，「导入」会被挤到第二行。 */}
-                  <span className="max-sm:sr-only">{t("home.knowledgePoints")}</span>
+                  <span className={toolLabelClass}>{t("home.knowledgePoints")}</span>
                 </Button>
               )}
               {videos.length > 0 && selectedCourseId && (
@@ -1663,7 +1688,7 @@ export function CourseLibraryView({
                   className="ca-touch-44"
                 >
                   <ScanSearch className="h-4 w-4" />
-                  <span className="max-sm:sr-only">{t("findExplanation.entry")}</span>
+                  <span className={toolLabelClass}>{t("findExplanation.entry")}</span>
                 </Button>
               )}
               {!isPhoneDevice && canSelect && (
@@ -1680,12 +1705,17 @@ export function CourseLibraryView({
                 </Button>
               )}
               {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} />}
-              <ImportVideoButton
-                courseId={selectedCourseId}
-                onCreateFolder={() => createFolder.mutate()}
-              />
+              {!emptyBoard && <div ref={importButton.slot} className="ca-course-import-slot contents" />}
             </div>
           )}
+          {selectedCourseId &&
+            importButton.render(
+              <ImportVideoButton
+                courseId={selectedCourseId}
+                folderId={currentFolderId}
+                onCreateFolder={() => createFolder.mutate()}
+              />,
+            )}
         </header>
         <div className="ca-scroll" ref={libraryScrollRef}>
           {recorrectError && (
@@ -1700,22 +1730,30 @@ export function CourseLibraryView({
             />
           )}
           {!videosError && renderContinueBanner()}
-          {selectedCourseId && videosPending ? (
+          {!selectedCourseId && coursesQuery.isPending ? (
+            // 课程还没读出来：先摆几张空卡，别让有课的人看见「把第一门课放上来」。
+            <div className="ca-course-grid" role="status" aria-label={t("common.loading")}>
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-52 w-full" />
+              ))}
+            </div>
+          ) : !selectedCourseId && coursesQuery.isLoadingError ? (
+            <LoadFailed
+              className="min-h-full"
+              title={t("courseList.loadFailed")}
+              error={coursesQuery.error}
+              onRetry={() => void coursesQuery.refetch()}
+            />
+          ) : selectedCourseId && videosPending ? (
             renderLibrarySkeleton()
           ) : selectedCourseId && videosError ? (
             // 加载失败不再静默留空：显示错误 + 重试，用户能看到问题也能自助恢复。
-            <div className="flex h-full min-h-[320px] items-center justify-center p-4">
-              <ErrorNote
-                error={videosErrorObj}
-                onRetry={() => refetchVideos()}
-                className="max-w-md"
-              />
-            </div>
+            <LoadFailed className="min-h-full" error={videosErrorObj} onRetry={() => void refetchVideos()} />
           ) : !selectedCourseId || courseEmpty ? (
-            <div className="flex h-full min-h-[320px] items-center justify-center">
+            <div className="flex min-h-full items-center justify-center">
               <ChalkboardEmpty
                 title={selectedCourseId ? t("home.noVideos") : t("onboarding.title")}
-                hint={selectedCourseId ? t("home.noVideosHint") : t("onboarding.hint")}
+                hint={t(selectedCourseId ? (isMobile() ? "home.noVideosHintMobile" : "home.noVideosHint") : "onboarding.hint")}
                 steps={
                   selectedCourseId
                     ? undefined
@@ -1723,10 +1761,7 @@ export function CourseLibraryView({
                 }
                 action={
                   selectedCourseId ? (
-                    <ImportVideoButton
-                      courseId={selectedCourseId}
-                      onCreateFolder={() => createFolder.mutate()}
-                    />
+                    <div ref={importButton.slot} className="contents" />
                   ) : (
                     <div className="flex flex-col items-center gap-2">
                       <Button
@@ -1754,9 +1789,7 @@ export function CourseLibraryView({
             search.isError ? (
               <ErrorNote className="mx-4 my-3" error={search.error} onRetry={() => void search.refetch()} />
             ) : !search.data ? (
-              <div className="flex justify-center py-10" role="status" aria-label={t("search.searching")}>
-                <Loader2 className="h-5 w-5 animate-spin text-[var(--text-faint)]" />
-              </div>
+              <SearchSkeleton />
             ) : search.data.hits.length === 0 ? (
               <div className="flex h-full min-h-[320px] items-center justify-center">
                 <EmptyState
@@ -1833,11 +1866,21 @@ export function CourseLibraryView({
               />
             </div>
           )}
-          {(moveItems.isError || reorderLevel.isError || folderEdit.isError || createFolder.isError) &&
+          {(moveItems.isError ||
+            reorderLevel.isError ||
+            folderEdit.isError ||
+            createFolder.isError ||
+            renameVideo.isError) &&
             !moveRequest && (
               <ErrorNote
                 className="mx-4 my-3"
-                error={moveItems.error ?? reorderLevel.error ?? folderEdit.error ?? createFolder.error}
+                error={
+                  moveItems.error ??
+                  reorderLevel.error ??
+                  folderEdit.error ??
+                  createFolder.error ??
+                  renameVideo.error
+                }
               />
             )}
         </div>
@@ -1929,7 +1972,7 @@ export function CourseLibraryView({
     );
   }
 
-  const renaming = renamingVideo !== null;
+  const renaming = renamingVideoId !== null;
   useEffect(() => {
     if (!onTransientCloseChange) return;
     onTransientCloseChange(
@@ -1941,7 +1984,7 @@ export function CourseLibraryView({
           }
         : renaming
           ? () => {
-              const box = renameDialogRef.current;
+              const box = renameBoxRef.current;
               cancelVideoRename();
               return box;
             }

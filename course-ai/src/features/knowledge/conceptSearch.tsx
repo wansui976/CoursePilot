@@ -6,7 +6,10 @@ import type { CourseConcept, CourseKnowledgeGroup } from "@/lib/ipc";
 
 export function sourceStats(concept: CourseConcept, t: TFunction) {
   const videos = new Set(concept.occurrences.map((occurrence) => occurrence.video_id)).size;
-  return t("concepts.videoSources", { count: videos, occurrences: concept.occurrences.length });
+  return [
+    t("concepts.videoSpread", { count: videos }),
+    t("concepts.occurrenceCount", { count: concept.occurrences.length }),
+  ].join(" · ");
 }
 
 export function containsQuery(value: string | null | undefined, query: string) {
@@ -26,7 +29,7 @@ export function highlightQuery(text: string, query: string): ReactNode {
   for (let at = lowered.indexOf(query); at !== -1; at = lowered.indexOf(query, cursor)) {
     if (at > cursor) parts.push(text.slice(cursor, at));
     parts.push(
-      <mark key={at} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--border-strong)]">
+      <mark key={at} className="rounded-sm bg-[var(--surface-card-active)] text-[var(--text-strong)] shadow-[0_0_0_1px_var(--line-quiet)]">
         {text.slice(at, at + query.length)}
       </mark>,
     );

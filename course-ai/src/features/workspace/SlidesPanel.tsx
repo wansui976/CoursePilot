@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { qk } from "@/lib/queryKeys";
 import { useTranslation } from "react-i18next";
@@ -9,8 +9,6 @@ import {
   FileText,
   FileUp,
   Images,
-  type LucideIcon,
-  MoreHorizontal,
   PenLine,
   RotateCw,
   ScanText,
@@ -20,7 +18,10 @@ import {
 import { Button } from "@/ui/button";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { Menu, MenuItem } from "@/ui/menu";
+import { MoreMenu } from "@/ui/MoreMenu";
+import { useToolMenu } from "@/ui/useToolMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
@@ -34,12 +35,15 @@ import {
 import type { InkStroke } from "@/lib/ipc";
 import { inkBySlide, slideInsets } from "@/lib/ink";
 import type { Slide } from "@/lib/types";
+import { handoutInk } from "./ink/handoutInk";
 import { InkLayer } from "./ink/InkLayer";
 import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
 import { panelActionButtonClass } from "./PanelActions";
 import { SlideImage } from "./SlideImage";
+import { SlideImagesNotice } from "./SlideImagesNotice";
 import { MathText } from "@/ui/MathText";
+import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
 import { usePlayer } from "@/stores/player";
@@ -86,7 +90,7 @@ function deckDetails(deck: SlideDeckStatus, justImported: boolean, t: TFunction)
     deck.totalSlides === 0
       ? t("slides.deckNoSlides")
       : deck.matchedSlides > 0
-        ? t("slides.deckMatched", { matched: deck.matchedPages })
+        ? t("slides.deckMatched", { count: deck.matchedPages })
         : t("slides.deckNoneMatched"),
   ];
   if (deck.slidesWaitingOcr > 0) parts.push(t("slides.deckWaiting", { count: deck.slidesWaitingOcr }));
@@ -239,15 +243,18 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   });
   // 讲义：每页课件配这一页的讲解要点。桌面端导出后直接在浏览器里打开（自动弹打印框，
   // 存成 PDF 一步到位）；移动端走系统分享。没配大模型时后端自动退回讲稿摘录。
-  const handout = useMutation<string, unknown, void>({
+  // 写过字的课件可以连手写一起印（`withInk`），按钮就变成一个两项的小菜单。
+  const handoutMenu = useToolMenu();
+  const handout = useMutation<string, unknown, boolean>({
     mutationKey: handoutKey,
     meta: taskMeta("handout", { videoId }),
-    mutationFn: async () => {
+    mutationFn: async (withInk) => {
       const mobile = isMobile();
       const path = await ipc.export.handout(videoId, {
         useAi: true,
         english: i18n.language.startsWith("en"),
         open: !mobile,
+        ink: withInk ? await handoutInk(qc, videoId, slides, ink.read()) : [],
       });
       if (mobile) await shareFile(path, "text/html");
       return path;
@@ -289,7 +296,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 按「有没有文字」来数的话，纯图页、封面页会永远算在「还没认」里，重认按钮永远出不来，
   // 而且每次重跑都要把它们再认一遍（云端 OCR 就是重复付费）。
   const pending = slides.filter((slide) => slide.ocr_text === null).length;
-  const listReady = !slidesQuery.isPending && !slidesQuery.isError;
+  const listReady = !slidesQuery.isPending && !slidesQuery.isLoadingError;
   const hasSlides = listReady && slides.length > 0;
   // OCR 结果复制成功的短暂反馈（1.5s）。
   const [copied, setCopied] = useState(false);
@@ -324,9 +331,10 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
     );
   }
 
-  function startHandout() {
+  function startHandout(withInk: boolean) {
+    handoutMenu.setOpen(false);
     if (handoutPending) return;
-    startOnce("handout", () => handout.mutate(undefined, { onSettled: () => releaseStart("handout") }));
+    startOnce("handout", () => handout.mutate(withInk, { onSettled: () => releaseStart("handout") }));
   }
 
   function startPagesOcr(force: boolean) {
@@ -415,16 +423,31 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
             )
           )}
           {hasSlides && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={handoutPending || extractPending}
-              onClick={startHandout}
-              title={t("slides.handoutTitle")}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              {handoutPending ? t("slides.handoutBusy") : t("slides.handout")}
-            </Button>
+            <div ref={handoutMenu.rootRef} className="relative">
+              <Button
+                ref={handoutMenu.triggerRef}
+                size="sm"
+                variant="ghost"
+                disabled={handoutPending || extractPending}
+                onClick={() => (inkStrokes.size > 0 ? handoutMenu.setOpen((open) => !open) : startHandout(false))}
+                title={t("slides.handoutTitle")}
+                {...(inkStrokes.size > 0 ? { "aria-haspopup": "menu", "aria-expanded": handoutMenu.open } : {})}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {handoutPending ? t("slides.handoutBusy") : t("slides.handout")}
+              </Button>
+              {handoutMenu.open && (
+                <Menu
+                  aria-label={t("slides.handout")}
+                  onClose={() => handoutMenu.setOpen(false)}
+                  triggerRef={handoutMenu.triggerRef}
+                  className="absolute right-0 top-full z-30 mt-1 w-max min-w-[180px]"
+                >
+                  <MenuItem onClick={() => startHandout(true)}>{t("slides.handoutWithInk")}</MenuItem>
+                  <MenuItem onClick={() => startHandout(false)}>{t("slides.handoutPlain")}</MenuItem>
+                </Menu>
+              )}
+            </div>
           )}
           <input
             ref={pptxInput}
@@ -493,7 +516,9 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
             </Button>
           )}
           {hasSlides && (
-            <SlidesMoreMenu
+            <MoreMenu
+              label={t("slides.more")}
+              className={panelActionButtonClass}
               items={[
                 {
                   icon: ScanText,
@@ -534,11 +559,11 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       </div>
 
       {pptxState?.status === "error" && (
-        <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
+        <ErrorNote className="mx-4 mt-3 flex-none" error={pptxState.error} />
       )}
       {removeDeck.isError && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={removeDeck.error}
           onRetry={() => removeDeck.mutate()}
         />
@@ -550,7 +575,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         >
           <span className="min-w-[14em] flex-1">
             <span className="text-[var(--text-normal)]">
-              {t("slides.deckSummary", { name: deck.fileName, pages: deck.pages })}
+              {t("slides.deckSummary", { name: deck.fileName, count: deck.pages })}
             </span>
             {deckDetails(deck, pptxState?.status === "success", t)}
           </span>
@@ -567,7 +592,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {pagesOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={pagesOcrState.error}
           onRetry={() => startPagesOcr(pagesOcrState.variables?.force ?? false)}
         />
@@ -590,49 +615,43 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {handoutState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={handoutState.error}
-          onRetry={startHandout}
+          onRetry={() => startHandout(handoutState.variables ?? false)}
         />
       )}
       {extractState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={extractState.error}
           onRetry={startExtract}
         />
       )}
       {ink.error != null && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={ink.error}
           onRetry={() => void ink.refetch()}
         />
       )}
-      {slidesQuery.isError && (
+      {shotsQuery.isError && !slidesQuery.isLoadingError && (
+        // 课件页也没读出来时只在正中说一次（见下面）。
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
-          error={slidesQuery.error}
-          onRetry={() => void slidesQuery.refetch()}
-        />
-      )}
-      {shotsQuery.isError && (
-        <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={shotsQuery.error}
           onRetry={() => void shotsQuery.refetch()}
         />
       )}
       {captureState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={captureState.error}
           onRetry={startCapture}
         />
       )}
       {frameOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={frameOcrState.error}
           onRetry={startFrameOcr}
         />
@@ -667,12 +686,28 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-14 pt-3">
+      {/* 手机上底部留到浮球上面：课件刚好放满一屏时也滚得动，最后一页的笔不会一直被浮球压着。 */}
+      <div
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-3 pt-3",
+          isMobile() ? "pb-[calc(var(--safe-bottom,0px)+var(--fab-workbench-gap,88px)+64px)]" : "pb-14",
+        )}
+      >
+        {/* 跟着课件一起滚：横屏手机上钉在上面会把课件挤得看不见。 */}
+        <SlideImagesNotice videoId={videoId} />
         {slidesQuery.isPending ? (
           <div className="p-1">
             <TextSkeleton lines={5} />
           </div>
-        ) : slidesQuery.isError ? null : slides.length === 0 ? (
+        ) : slidesQuery.isLoadingError ? (
+          <LoadFailed
+            error={slidesQuery.error}
+            onRetry={() => {
+              void slidesQuery.refetch();
+              if (shotsQuery.isError) void shotsQuery.refetch();
+            }}
+          />
+        ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
             description={t("slides.emptyDescription")}
@@ -747,71 +782,6 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   );
 }
 
-type MoreAction = {
-  icon: LucideIcon;
-  label: string;
-  title: string;
-  disabled: boolean;
-  /** 「重认文字」要看有没有按住 Shift，所以把它带过去。 */
-  onSelect: (shiftKey: boolean) => void;
-};
-
-/** 工具条最右边的「⋯」：偶尔才用一次的操作。 */
-function SlidesMoreMenu({ items }: { items: MoreAction[] }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
-  return (
-    <div ref={rootRef} className="relative flex-none">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={t("slides.more")}
-        title={t("slides.more")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className={panelActionButtonClass}
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </button>
-      {open && (
-        <Menu
-          aria-label={t("slides.more")}
-          triggerRef={triggerRef}
-          onClose={() => setOpen(false)}
-          className="absolute right-0 top-full z-30 mt-1 w-max min-w-[160px]"
-        >
-          {items.map(({ icon: Icon, label, title, disabled, onSelect }) => (
-            <MenuItem
-              key={label}
-              disabled={disabled}
-              title={title}
-              className="flex items-center gap-2"
-              onClick={(event) => {
-                setOpen(false);
-                onSelect(event.shiftKey);
-              }}
-            >
-              <Icon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-              {label}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
-    </div>
-  );
-}
-
 /** 一页课件：点图跳到这页讲的时候，右下角的笔打开大图写批注；写过的页叠着笔迹。 */
 function SlideCard({
   videoId,
@@ -843,6 +813,14 @@ function SlideCard({
             imagePath={slide.image_path}
             alt={`P${page}`}
             className="aspect-video w-full object-cover"
+            fallback={
+              // 图还没取到：先摆这一页认出的字，照样看得出是哪一页。
+              slide.ocr_text && (
+                <span className="line-clamp-5 whitespace-pre-line px-2.5 pt-2 text-xs leading-5 text-[var(--text-muted)]">
+                  <MathText text={slide.ocr_text} />
+                </span>
+              )
+            }
             onAspect={setAspect}
           />
           {strokes && aspect != null && (

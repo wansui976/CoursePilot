@@ -8,10 +8,11 @@ export interface AskContext {
   mode?: "socratic";
   /**
    * problem：这是一道题（拍题找讲解交过来的），问法换成「这道题怎么做」；
-   * syllabus：考纲里有、课里没讲的一条，请它从头讲。
+   * syllabus：考纲里有、课里没讲的一条，请它从头讲；
+   * region：课件、画面上圈出来的一块（图在 `images` 里，`text` 是空的）。
    */
-  template?: "problem" | "syllabus";
-  /** 随这一问带上的图（题目照片）。 */
+  template?: "problem" | "syllabus" | "region";
+  /** 随这一问带上的图（题目照片、圈出来的一块）。 */
   images?: string[];
 }
 

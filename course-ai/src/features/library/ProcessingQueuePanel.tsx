@@ -1,11 +1,15 @@
 import { ImportRepair } from "./ImportRepair";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpToLine, CheckCircle2, ChevronRight, KeyRound, Loader2, RotateCcw, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronRight, KeyRound, RotateCcw, Trash2, X } from "lucide-react";
+import { useContainerWidth } from "@/lib/useContainerWidth";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
+import { MoreMenu } from "@/ui/MoreMenu";
+import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
 import { displayTitle } from "@/lib/videoTitle";
 import { formatRelativeTime } from "@/lib/time";
@@ -20,8 +24,10 @@ export type QueueItem = {
   failure?: { stage: string; error: string | null };
   /** 下载时没拿到字幕：说明这一条在用语音识别生成文稿。 */
   note?: string | null;
-  /** 走到第几步（「第 3 步，共 10 步」）；失败或还没有阶段时为空。 */
+  /** 走到第几步（「第 3/10 步」）；失败或还没有阶段时为空。 */
   step?: string | null;
+  /** 还没轮到它：没有进度可画，只写排到第几位。 */
+  waiting?: boolean;
   /** 还在排队、且不在队首：可以「优先处理」。 */
   canPrioritize?: boolean;
   failed: boolean;
@@ -37,6 +43,9 @@ export type DownloadQueueItem = {
   job: DownloadJob;
   percent: number;
   message: string;
+  /** 失败的原始报错：界面上写说得懂的那句，悬停看这句。 */
+  rawError?: string | null;
+  waiting?: boolean;
   failed: boolean;
   /** 失败原因像是 B 站登录凭证过期：给「重新导入 cookies 并重试」。 */
   cookieExpired?: boolean;
@@ -110,6 +119,8 @@ export function ProcessingQueuePanel({
   notice?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const compact = useContainerWidth(rootRef) === "compact";
   const hasCancellable =
     items.some((item) => item.canCancel) || downloads.some((item) => item.canCancel);
   const hasFailed = items.some((item) => item.failed);
@@ -117,6 +128,7 @@ export function ProcessingQueuePanel({
 
   return (
     <div
+      ref={rootRef}
       aria-label={t("home.queueTitle")}
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
@@ -138,32 +150,48 @@ export function ProcessingQueuePanel({
                 {t("home.retryAll")}
               </Button>
             )}
-            {hasCancellable && (
-              <Button variant="ghost" size="sm" onClick={onCancelAll} className="ca-touch-44">
-                <X className="h-3.5 w-3.5" />
-                {t("home.cancelAll")}
-              </Button>
-            )}
+            {hasCancellable &&
+              (hasFailed && compact ? (
+                // 手机上两个带字的按钮会把标题挤成两行。
+                <MoreMenu
+                  label={t("slides.more")}
+                  className="ca-icon-btn ca-touch-44"
+                  items={[{ icon: X, label: t("home.cancelAll"), onSelect: onCancelAll }]}
+                />
+              ) : (
+                <Button variant="ghost" size="sm" onClick={onCancelAll} className="ca-touch-44">
+                  <X className="h-3.5 w-3.5" />
+                  {t("home.cancelAll")}
+                </Button>
+              ))}
           </>
         }
       />
       {/* 限宽居中，与学习面板同宽：大屏上进度条不再拉满一千多像素，百分比和「取消」贴着标题。 */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+      <div className="ca-column-body min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl">
-        {error && (
-          <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />
-        )}
+        {error &&
+          (totalCount === 0 && recent.length === 0 ? (
+            <LoadFailed className="ca-page-center" error={errorObj} onRetry={onRetryLoad} />
+          ) : (
+            <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />
+          ))}
         {notice}
         {loading && items.length === 0 ? (
-          <div
-            role="status"
-            className="flex h-full min-h-[240px] items-center justify-center gap-2 text-sm text-[var(--text-faint)]"
-          >
-            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-            {t("home.queueLoading")}
+          <div role="status" aria-label={t("home.queueLoading")}>
+            <Skeleton className="mb-3 h-4 w-20" />
+            {["w-2/5", "w-1/3", "w-1/2"].map((width) => (
+              <div
+                key={width}
+                className="flex flex-col gap-2.5 border-b border-[var(--border-faint)] px-4 py-3.5"
+              >
+                <Skeleton className={`h-3.5 ${width}`} />
+                <Skeleton className="h-3 w-1/4" />
+              </div>
+            ))}
           </div>
         ) : totalCount === 0 && !error && recent.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center">
+          <div className="ca-page-center">
             <EmptyState
               title={t("home.queueEmpty")}
             />
@@ -186,15 +214,27 @@ export function ProcessingQueuePanel({
                           title={title}
                           percent={percent}
                           failed={failed}
+                          waiting={item.waiting}
                           message={message}
                           detail={item.step}
                           note={!failed ? item.note : null}
                           progressLabel={t("home.queueTaskProgress", { title })}
                           progressValue={t("home.queueTaskProgressValue", { percent, message })}
                           onOpen={() => onOpenVideo(video)}
+                          extraAction={
+                            !failed && item.canPrioritize && onPrioritize ? (
+                              <RowAction
+                                label={t("home.queuePrioritizeShort")}
+                                ariaLabel={t("home.queuePrioritize")}
+                                title={t("home.queuePrioritizeHint")}
+                                onClick={() => onPrioritize(video.id)}
+                              />
+                            ) : null
+                          }
                           action={
                             canCancel ? (
                               <RowAction
+                                danger
                                 label={t("home.cancel")}
                                 ariaLabel={t("home.cancelTask", { title })}
                                 onClick={() => onCancelVideo(video.id)}
@@ -202,15 +242,7 @@ export function ProcessingQueuePanel({
                             ) : null
                           }
                           footer={
-                            !failed && item.canPrioritize && onPrioritize ? (
-                              <FooterButton
-                                onClick={() => onPrioritize(video.id)}
-                                title={t("home.queuePrioritizeHint")}
-                              >
-                                <ArrowUpToLine className="h-3.5 w-3.5" />
-                                {t("home.queuePrioritize")}
-                              </FooterButton>
-                            ) : failed ? (
+                            failed ? (
                               <>
                                 <FooterButton onClick={() => onRetryProcessing(video)}>
                                   <RotateCcw className="h-3.5 w-3.5" />
@@ -227,16 +259,18 @@ export function ProcessingQueuePanel({
                               </>
                             ) : null
                           }
+                          repair={
+                            failed ? (
+                              <ImportRepair
+                                key={item.failure?.stage}
+                                source="processing"
+                                stage={item.failure?.stage}
+                                error={item.failure?.error ?? message}
+                                retry={() => onRetryProcessing(video)}
+                              />
+                            ) : null
+                          }
                         />
-                        {failed && (
-                          <ImportRepair
-                            key={item.failure?.stage}
-                            source="processing"
-                            stage={item.failure?.stage}
-                            error={item.failure?.error ?? message}
-                            retry={() => onRetryProcessing(video)}
-                          />
-                        )}
                         {item.jobLoadError != null && (
                           <div className="border-t border-[var(--border-faint)] px-4 py-2">
                             <ErrorNote error={item.jobLoadError} onRetry={() => onRetryJobs(video.id)} />
@@ -261,7 +295,7 @@ export function ProcessingQueuePanel({
                 <SectionHead id="queue-downloads" title={t("downloads.sectionTitle")} count={downloads.length} />
                 <ul className="flex w-full flex-col">
                   {downloads.map((item) => {
-                    const { job, percent, message, failed, cookieExpired, canCancel } = item;
+                    const { job, percent, message, rawError, waiting, failed, cookieExpired, canCancel } = item;
                     // 下载任务的标题常带着文件扩展名（「第 10 讲.mp4」），和课程里的写法对齐。
                     const title = displayTitle(job.title);
                     return (
@@ -270,12 +304,15 @@ export function ProcessingQueuePanel({
                           title={title}
                           percent={percent}
                           failed={failed}
+                          waiting={waiting}
                           message={message}
+                          messageTitle={rawError ?? undefined}
                           progressLabel={t("downloads.progressAria", { title })}
                           progressValue={t("downloads.progressAriaValue", { percent, message })}
                           action={
                             canCancel ? (
                               <RowAction
+                                danger
                                 label={t("home.cancel")}
                                 ariaLabel={t("downloads.cancelTask", { title })}
                                 onClick={() => onCancelDownload(job.id)}
@@ -303,16 +340,18 @@ export function ProcessingQueuePanel({
                               </>
                             ) : null
                           }
+                          repair={
+                            failed ? (
+                              <ImportRepair
+                                key={job.attempt}
+                                source={isBilibiliUrl(job.url) ? "bilibili" : "remote"}
+                                error={job.error ?? message}
+                                retry={() => (onRepairDownload ?? onRetryDownload)(job.id)}
+                                login={isBilibiliUrl(job.url) ? () => onReimportCookies(job.id) : undefined}
+                              />
+                            ) : null
+                          }
                         />
-                        {failed && (
-                          <ImportRepair
-                            key={job.attempt}
-                            source={isBilibiliUrl(job.url) ? "bilibili" : "remote"}
-                            error={job.error ?? message}
-                            retry={() => (onRepairDownload ?? onRetryDownload)(job.id)}
-                            login={isBilibiliUrl(job.url) ? () => onReimportCookies(job.id) : undefined}
-                          />
-                        )}
                       </li>
                     );
                   })}
@@ -337,7 +376,7 @@ export function ProcessingQueuePanel({
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1">
-                      <span title={displayTitle(video.title)} className="block truncate text-sm text-[var(--text-strong)]">
+                      <span title={displayTitle(video.title)} className="ca-name block truncate">
                         {displayTitle(video.title)}
                       </span>
                       <span className="block truncate text-xs text-[var(--text-muted)]">
@@ -375,64 +414,81 @@ function SectionHead({ id, title, count }: { id: string; title: string; count?: 
 
 /**
  * 队列里的一行：左边标题、进度条、状态；右边百分比和这一行的操作，排成固定的两列，
- * 下载和处理两个区上下对得齐。失败时进度条和状态换成错误色，操作挪到状态下面一排。
+ * 下载和处理两个区上下对得齐。还在排队的没有进度可画，只写排到第几位；失败的也不画，
+ * 写原因（错误色），操作在原因下面一排，再下面是「让 AI 试着修复」。
  */
 function QueueRow({
   title,
   percent,
   failed,
+  waiting = false,
   message,
+  messageTitle,
   detail,
   note,
   progressLabel,
   progressValue,
   onOpen,
+  extraAction,
   action,
   footer,
+  repair,
 }: {
   title: string;
   percent: number;
   failed: boolean;
+  waiting?: boolean;
   message: string | null;
-  /** 跟在状态后面的补充（「第 3 步，共 10 步」）。 */
+  /** 悬停在状态上看的原始报错。 */
+  messageTitle?: string;
+  /** 跟在状态后面的补充（「第 3/10 步」）。 */
   detail?: string | null;
   note?: string | null;
   progressLabel: string;
   progressValue: string;
   /** 整行可点（打开视频）。 */
   onOpen?: () => void;
+  /** 摆在「取消」左边（「优先处理」）。 */
+  extraAction?: ReactNode;
   action: ReactNode;
   footer: ReactNode;
+  repair?: ReactNode;
 }) {
+  const running = !failed && !waiting;
   const body = (
     <>
       <span title={title} className="ca-name block truncate">{title}</span>
-      <span
-        role="progressbar"
-        aria-label={progressLabel}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        aria-valuetext={progressValue}
-        className="mt-2 block h-1.5 overflow-hidden rounded bg-[var(--surface-card-hover)]"
-      >
+      {running && (
         <span
-          className={`block h-full ${failed ? "bg-[var(--status-err)]" : "ca-fill-ink"}`}
-          style={{ width: `${percent}%` }}
-        />
-      </span>
+          role="progressbar"
+          aria-label={progressLabel}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={progressValue}
+          className="mt-2 block h-1.5 overflow-hidden rounded bg-[var(--surface-card-hover)]"
+        >
+          <span className="ca-fill-ink block h-full" style={{ width: `${percent}%` }} />
+        </span>
+      )}
       <span
+        title={messageTitle}
         role={failed ? "alert" : "status"}
         aria-live={failed ? "assertive" : "polite"}
         aria-atomic="true"
         className={
           failed
-            ? "mt-1.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--status-err)]"
-            : "mt-1.5 block truncate text-xs text-[var(--text-muted)]"
+            ? "mt-0.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--status-err)]"
+            : `${running ? "mt-1.5" : "mt-0.5"} block text-xs leading-relaxed text-[var(--text-muted)]`
         }
       >
         {message}
-        {detail ? <span className="text-[var(--text-faint)]">{` · ${detail}`}</span> : null}
+        {detail ? (
+          <span className="text-[var(--text-faint)]">
+            {" · "}
+            <span className="inline-block">{detail}</span>
+          </span>
+        ) : null}
       </span>
       {note && <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-faint)]">{note}</span>}
     </>
@@ -452,11 +508,15 @@ function QueueRow({
           body
         )}
         {footer && <div className="mt-2 flex flex-wrap items-center gap-2">{footer}</div>}
+        {repair && <div className="mt-1">{repair}</div>}
       </div>
-      <span className="w-10 flex-none pt-px text-right font-[family-name:var(--font-mono)] text-xs tabular-nums text-[var(--text-muted)]">
-        {percent}%
-      </span>
-      <span className="flex w-12 flex-none justify-end">{action}</span>
+      {running && (
+        <span className="w-10 flex-none pt-0.5 text-right text-xs tabular-nums text-[var(--text-muted)]">
+          {percent}%
+        </span>
+      )}
+      {extraAction}
+      {!failed && <span className="flex w-12 flex-none justify-end">{action}</span>}
     </div>
   );
 }
@@ -464,10 +524,15 @@ function QueueRow({
 function RowAction({
   label,
   ariaLabel,
+  title,
+  danger = false,
   onClick,
 }: {
   label: string;
-  ariaLabel: string;
+  ariaLabel?: string;
+  title?: string;
+  /** 悬停时换成错误色（取消）。 */
+  danger?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -475,7 +540,10 @@ function RowAction({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className="ca-hit-expand relative -my-1 rounded-md px-2 py-1 text-xs text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+      title={title}
+      className={`ca-hit-expand relative -my-1 flex-none rounded-md px-2 py-1 text-xs text-[var(--text-muted)] transition hover:bg-[var(--surface-card-hover)] ${
+        danger ? "hover:text-[var(--status-err)]" : "hover:text-[var(--text-strong)]"
+      }`}
     >
       {label}
     </button>
@@ -501,8 +569,10 @@ function FooterButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`ca-touch-44 inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2 py-1 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-50 ${
-        danger ? "text-[var(--status-err)]" : "text-[var(--text-strong)]"
+      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--surface-card-hover)] disabled:opacity-50 pointer-coarse:h-9 ${
+        danger
+          ? "text-[var(--status-err)]"
+          : "border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-strong)]"
       }`}
     >
       {children}

@@ -452,13 +452,38 @@ fn answer_text(answer: &Value) -> String {
             })
             .collect::<Vec<_>>()
             .join("、"),
+        Value::Null => String::new(),
         other => other.to_string(),
     }
 }
 
+/// 写代码的题：把一段代码包成 Markdown 代码块；别的题没有。
+fn code_fence(question: &Value, code: Option<&Value>) -> Option<String> {
+    let lang = question.get("code")?.get("lang")?.as_str()?;
+    let code = code?.as_str().filter(|code| !code.trim().is_empty())?;
+    Some(format!("```{lang}\n{code}\n```"))
+}
+
+/// 卡面：题干。改错题的题干本身是一句错话，不点明的话复习时会把它当成结论记住；
+/// 写代码的题带上一开始给的那段。
+pub(crate) fn card_front(question: &Value) -> Option<String> {
+    let stem = question.get("stem")?.as_str()?;
+    if question.get("type").and_then(Value::as_str) == Some("correct") {
+        return Some(format!("找出这句话的错误并改正：{stem}"));
+    }
+    let starter = question.get("code").and_then(|code| code.get("starter"));
+    Some(match code_fence(question, starter) {
+        Some(starter) => format!("{stem}\n{starter}"),
+        None => stem.to_string(),
+    })
+}
+
 /// 卡背：第一行答案，后面接解析。
 pub(crate) fn card_back(question: &Value) -> String {
-    let mut back = question.get("answer").map(answer_text).unwrap_or_default();
+    let answer = question.get("answer");
+    let mut back = code_fence(question, answer)
+        .or_else(|| answer.map(answer_text))
+        .unwrap_or_default();
     if let Some(explanation) = question.get("explanation").and_then(|value| value.as_str()) {
         if !explanation.trim().is_empty() {
             back.push('\n');
@@ -468,12 +493,12 @@ pub(crate) fn card_back(question: &Value) -> String {
     back
 }
 
-/// 在这一讲的题库里按题干找出这张卡对应的题。
+/// 在这一讲的题库里按卡面找出这张卡对应的题。
 pub(crate) fn question_for_card(bank: &str, front: &str) -> Option<Value> {
     let questions: Vec<Value> = serde_json::from_str(bank).ok()?;
     questions
         .into_iter()
-        .find(|item| item.get("stem").and_then(Value::as_str).map(str::trim) == Some(front.trim()))
+        .find(|item| card_front(item).is_some_and(|known| known.trim() == front.trim()))
 }
 
 /// 从 quiz 卡找回原题：按**题干**在题库里定位。
@@ -627,12 +652,7 @@ pub(crate) async fn upsert_quiz_card(
     let source_ms = question.get("ref_ms").and_then(|value| value.as_i64());
     // 卡片 id 仍按题干算（改了说明文字不该变成新卡）。
     let card_id = quiz_card_id(video_id, stem);
-    // 改错题的题干本身是一句错话：卡片正面不点明的话，复习时会把它当成结论记住。
-    let front = if question.get("type").and_then(Value::as_str) == Some("correct") {
-        format!("找出这句话的错误并改正：{stem}")
-    } else {
-        stem.to_string()
-    };
+    let front = card_front(question).unwrap_or_else(|| stem.to_string());
 
     sqlx::query(
         "INSERT INTO cards(id,video_id,course_id,kind,front,back,source_ms,created_at)
@@ -1448,6 +1468,39 @@ mod tests {
             judge.correct_options.as_ref().unwrap(),
             &vec!["错误".to_string()]
         );
+    }
+
+    #[test]
+    fn a_card_finds_its_question_by_the_front_it_was_given() {
+        use serde_json::json;
+        let correct =
+            json!({"type": "correct", "stem": "栈是先进先出的。", "answer": "栈是后进先出的。"});
+        let code = json!({
+            "type": "code", "stem": "改成从大到小排。", "answer": "def f(xs):\n    return sorted(xs)[::-1]",
+            "explanation": "切片倒过来。",
+            "code": {"lang": "python", "starter": "def f(xs):\n    ...", "setup": "", "tests": []},
+        });
+        let blank = json!({
+            "type": "code", "stem": "写一句查询。", "answer": "SELECT 1",
+            "code": {"lang": "sql", "starter": "", "setup": "CREATE TABLE t(a);", "tests": []},
+        });
+        let bank = json!([correct, code, blank]).to_string();
+        for question in [&correct, &code, &blank] {
+            let front = card_front(question).unwrap();
+            assert_eq!(question_for_card(&bank, &front).as_ref(), Some(question));
+        }
+        assert!(card_front(&correct)
+            .unwrap()
+            .starts_with("找出这句话的错误"));
+        assert_eq!(
+            card_front(&code).unwrap(),
+            "改成从大到小排。\n```python\ndef f(xs):\n    ...\n```"
+        );
+        assert_eq!(
+            card_back(&code),
+            "```python\ndef f(xs):\n    return sorted(xs)[::-1]\n```\n切片倒过来。"
+        );
+        assert_eq!(card_front(&blank).unwrap(), "写一句查询。");
     }
 
     #[tokio::test]

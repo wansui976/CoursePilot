@@ -17,8 +17,10 @@ import { HighlightMark } from "./highlightMark";
  *
  * 链接不在点击时直接打开：编辑时点链接是为了把光标放进去改字；在 Tauri 里 window.open
  * 也不会交给系统浏览器。打开走链接浮条上的按钮（openUrl）。
+ *
+ * `getVideoId`：现在编辑的是哪一讲的笔记（代码画出来的图插进笔记时要存到这一讲名下）；只读的不用给。
  */
-export function notesExtensions(): Extensions {
+export function notesExtensions(getVideoId: () => string = () => ""): Extensions {
   return [
     StarterKit.configure({
       // 代码块换成认得示意图的那个（NoteCodeBlock）。
@@ -33,7 +35,7 @@ export function notesExtensions(): Extensions {
         HTMLAttributes: { target: null, rel: "noopener noreferrer nofollow" },
       },
     }),
-    NoteCodeBlock,
+    NoteCodeBlock.configure({ getVideoId }),
     HighlightMark,
     TaskList,
     TaskItem.configure({ nested: true }),

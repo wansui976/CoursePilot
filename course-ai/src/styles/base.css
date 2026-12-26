@@ -68,11 +68,64 @@ select:focus-visible {
   background: var(--bg-sunken);
 }
 
-/* 提问输入框、带图标的搜索框：外层已用 focus-within 显示聚焦，内层 input 不再叠加主色焦点环/描边。 */
+/* 提问输入框、带图标的搜索框：聚焦画在外层，内层 input 不再叠一圈。 */
 .ca-ask-input:focus-visible,
 .ca-inner-input:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+/* 带图标的搜索框：边框在外层，聚焦时外层画和普通输入框一样的蓝边、蓝晕。 */
+.ca-input-shell:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 28%, transparent);
+}
+
+/* 深色主题里输入框、按钮的描边整体抬亮（见 app-theme.css），外层不是控件，跟着一起抬。 */
+[data-theme="dark"] .ca-input-shell {
+  --border-subtle: var(--border-control);
+}
+
+/* 提问框（助手、课程问答、片段问答、讲给同学听）：面板一打开就聚焦，套一圈蓝太跳，只把边加深一档。
+   里面还有附图、模型这些按钮，它们自己有焦点环，所以只认光标进了输入框。 */
+.ca-ask-shell:has(.ca-ask-input:focus) {
+  border-color: var(--border-strong);
+}
+
+/* 占位字比框长时用省略号收尾，不从半个字中间切断。 */
+@layer base {
+  input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+}
+
+/* 原生勾选框：全应用一种大小、勾上都是主题色，各处不再自己写。 */
+@layer base {
+  input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* 横着滑、放不下的一排（lib/edgeFade）：还有内容的那一边淡出去。 */
+[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 
 /* 数字输入框去掉原生步进箭头：WebKit（macOS / iOS）里是一对系统旧式小箭头，与应用的输入框

@@ -4,18 +4,8 @@ import { qk } from "@/lib/queryKeys";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  Brain,
-  BrainCog,
   Check,
   ChevronRight,
-  Download,
-  FileText,
-  FolderPlus,
-  Layers,
-  NotebookPen,
-  PenLine,
-  Settings2,
-  Trash2,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -384,8 +374,8 @@ function describe(
   switch (action.kind) {
     case "propose_rename":
       return {
-        primary: action.new_title,
-        secondary: action.current_title,
+        primary: displayTitle(action.new_title),
+        secondary: displayTitle(action.current_title),
         context: action.course_name
           ? i18n.t("assistantActions.courseContext", { course: action.course_name })
           : undefined,
@@ -476,57 +466,57 @@ function describe(
 
 const META: Record<
   Proposal["kind"],
-  { icon: React.ReactNode; titleKey: string; confirmKey: string; danger?: boolean }
+  { titleKey: string; confirmKey: string; danger?: boolean }
 > = {
-  propose_rename: { icon: <PenLine className="h-3.5 w-3.5" />, titleKey: "assistantActions.renameTitle", confirmKey: "assistantActions.renameConfirm" },
+  propose_rename: { titleKey: "assistantActions.renameTitle", confirmKey: "assistantActions.renameConfirm" },
   propose_delete: {
-    icon: <Trash2 className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.deleteTitle",
     confirmKey: "assistantActions.deleteConfirm",
     danger: true,
   },
   propose_setting: {
-    icon: <Settings2 className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.settingTitle",
     confirmKey: "assistantActions.settingConfirm",
   },
   propose_import: {
-    icon: <Download className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.importTitle",
     confirmKey: "assistantActions.importConfirm",
   },
   propose_create_course: {
-    icon: <FolderPlus className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.createTitle",
     confirmKey: "assistantActions.createConfirm",
   },
   propose_rename_course: {
-    icon: <PenLine className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.courseRenameTitle",
     confirmKey: "assistantActions.courseRenameConfirm",
   },
   propose_create_note: {
-    icon: <NotebookPen className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.noteTitle",
     confirmKey: "assistantActions.noteConfirm",
   },
   propose_create_card: {
-    icon: <Layers className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.cardTitle",
     confirmKey: "assistantActions.cardConfirm",
   },
   propose_obsidian_edit: {
-    icon: <FileText className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.obsidianTitle",
     confirmKey: "assistantActions.obsidianConfirm",
   },
   propose_remember: {
-    icon: <Brain className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.rememberTitle",
     confirmKey: "assistantActions.rememberConfirm",
   },
   propose_forget: {
-    icon: <BrainCog className="h-3.5 w-3.5" />,
+    
     titleKey: "assistantActions.forgetTitle",
     confirmKey: "assistantActions.forgetConfirm",
     danger: true,
@@ -896,7 +886,7 @@ function ProposalGroup({
       resultMessages.push(
         t("assistantActions.completeResult", {
           title,
-          details: succeeded.map((index) => labelOf(actions[index])).join("、"),
+          details: succeeded.map((index) => labelOf(actions[index])).join(t("common.listSep")),
         }),
       );
     }
@@ -907,20 +897,20 @@ function ProposalGroup({
       resultMessages.push(
         t("assistantActions.canceledResult", {
           title,
-          details: unfinishedAfter.map(({ action }) => labelOf(action)).join("、"),
+          details: unfinishedAfter.map(({ action }) => labelOf(action)).join(t("common.listSep")),
         }),
       );
     } else if (failures.length > 0) {
       // 批量里失败几项时必须说清是哪几项。只报一条错，用户无从知道该重做什么。
       const failureMessage = t("assistantActions.executionError", {
-        error: failures.map(({ message }) => message).join("；"),
+        error: failures.map(({ message }) => message).join(t("common.clauseSep")),
       });
       resultMessages.push(failureMessage);
       setError(
         t("assistantActions.partialResult", {
           succeeded: succeeded.length,
           failed: failures.length,
-          details: failures.map(({ message }) => message).join("；"),
+          details: failures.map(({ message }) => message).join(t("common.clauseSep")),
         }),
       );
     }
@@ -960,7 +950,7 @@ function ProposalGroup({
       resultMessages: [
         t("assistantActions.canceledResult", {
           title,
-          details: remaining.map(({ action }) => labelOf(action)).join("、"),
+          details: remaining.map(({ action }) => labelOf(action)).join(t("common.listSep")),
         }),
       ],
     });
@@ -986,41 +976,34 @@ function ProposalGroup({
   const obsidianCard = obsidianFirst !== null;
   const obsidianTitleText =
     obsidianFirst && !batch ? obsidianTitle(obsidianFirst) : title;
+  const contexts = new Set(chosen.map(({ action }) => describe(action).context));
+  const sharedContext =
+    batch && !obsidianCard && first.kind !== "propose_create_card" && contexts.size === 1
+      ? [...contexts][0]
+      : undefined;
   const excerpt =
     obsidianFirst && !batch ? obsidianExcerpt(obsidianFirst.content) : null;
 
   return (
     <div
-      className={`text-xs ${
-        obsidianCard
-          ? "rounded-[var(--r-lg)] border border-[var(--border-faint)] bg-[var(--surface-card)] p-3 shadow-[var(--shadow-card)]"
-          : `rounded-xl border p-2.5 ${
-              meta.danger
-                ? "border-[var(--status-err)] bg-[var(--status-err-bg)]"
-                : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
-            }`
-      }`}
+      className="rounded-[var(--r-lg)] border border-[var(--border-faint)] bg-[var(--surface-card)] p-3 text-xs shadow-[var(--shadow-card)]"
     >
-      {obsidianCard ? (
-        <div className="mb-2 flex items-baseline justify-between gap-2">
+      <div className="mb-2">
+        <div className="flex items-baseline justify-between gap-2">
           <h4 className="font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium leading-[22px] tracking-[-0.01em] text-[var(--text-strong)]">
             {obsidianTitleText}
           </h4>
           {batch && (
-            <span className="font-[family-name:var(--font-app)] text-[length:var(--fs-2xs)] leading-4 text-[var(--text-faint)]">
+            <span className="flex-none font-[family-name:var(--font-app)] text-[length:var(--fs-2xs)] leading-4 text-[var(--text-faint)]">
               {t("assistantActions.items", { count: chosen.length })}
             </span>
           )}
         </div>
-      ) : (
-        <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-strong)]">
-          {meta.icon}
-          {title}
-          {batch && <span className="text-[var(--text-muted)]">{t("assistantActions.items", { count: chosen.length })}</span>}
-        </div>
-      )}
+        {/* 一批都在同一门课里：课程只在标题下写一次，不每行重复。 */}
+        {sharedContext && <p className="ca-t-2xs text-[var(--text-faint)] [overflow-wrap:anywhere]">{sharedContext}</p>}
+      </div>
 
-      <ul className={`mb-2 ${chosen[0]?.action.kind === "propose_create_card" ? "space-y-2" : "space-y-1"}`}>
+      <ul className="mb-2.5 divide-y divide-[var(--border-faint)] [&>li]:py-2 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {chosen.map(({ action, i }) => {
           const resolvedTitle =
             action.kind === "propose_import" ? importTitles[action.url] : undefined;
@@ -1056,25 +1039,23 @@ function ProposalGroup({
                 // 复习卡按卡片自己的读法排：先题面，再答案，出处垫底。改名那套「旧 → 新」的
                 // 上下顺序放在这里会变成先看答案再看题。
                 <div className="min-w-0 flex-1">
-                  <p className="break-words font-medium text-[var(--text-strong)]">{primary}</p>
-                  <p className="break-words text-[var(--text-normal)]">{secondary}</p>
+                  <p className="break-words text-[length:var(--fs-sm)] font-medium leading-5 text-[var(--text-strong)]">{primary}</p>
+                  <p className="break-words text-[length:var(--fs-sm)] leading-5 text-[var(--text-normal)]">{secondary}</p>
                   {context && (
                     <p className="break-words ca-t-2xs text-[var(--text-faint)]">{context}</p>
                   )}
                 </div>
               ) : (
-                <div className="min-w-0 flex-1">
-                  {context && (
-                    <p className="break-all text-[var(--text-muted)]">{context}</p>
+                // 改名照「旧 → 新」的先后；别的先写对象，再写补充（链接、路径、改成什么）。
+                <div className="min-w-0 flex-1 leading-[18px] [overflow-wrap:anywhere]">
+                  {struck && shownSecondary && (
+                    <p className="text-[var(--text-muted)] line-through">{shownSecondary}</p>
                   )}
-                  {shownSecondary && (
-                    <p
-                      className={`break-all text-[var(--text-muted)] ${struck ? "line-through" : ""}`}
-                    >
-                      {shownSecondary}
-                    </p>
+                  <p className="text-[length:var(--fs-sm)] leading-5 text-[var(--text-strong)]">{shownPrimary}</p>
+                  {!struck && shownSecondary && <p className="text-[var(--text-muted)]">{shownSecondary}</p>}
+                  {context && context !== sharedContext && (
+                    <p className="ca-t-2xs text-[var(--text-faint)]">{context}</p>
                   )}
-                  <p className="break-all text-[var(--text-strong)]">{shownPrimary}</p>
                 </div>
               )}
               {(!obsidianCard || batch) && completed.has(i) && (

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AudioLines, Pause, PictureInPicture2, Play } from "lucide-react";
 import type { GestureHint } from "./playerPrefs";
@@ -121,15 +122,39 @@ export function GestureHintOverlay({ hint }: { hint: GestureHint }) {
 
 export type TranscodeStatus = { state: string; percent: number };
 
-/** 解码失败：说清原因（哪种编码），本机能转码时显示进度与重试。 */
+/**
+ * 画面放不出来时的说明：不透明地盖满整个舞台。底下的封面、「板书」和控制栏这时都用不上，
+ * 半透明叠着会糊成一团（手机上舞台只有 160px 高）。
+ */
+function StageFailure({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      // 手机左上角的返回键压在它上面（所以层级不能高过 .ca-back-fab）：文字从返回键右边起。
+      className="absolute inset-0 z-10 flex overflow-y-auto bg-[var(--surface-stage)] py-3 pl-14 pr-5 text-left text-white sm:px-6"
+    >
+      <div className="m-auto flex w-full max-w-md flex-col gap-2">
+        <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{title}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const failureTextClass = "text-xs leading-relaxed text-white/70";
+const failureActionClass =
+  "ca-touch-44 self-start rounded-md bg-white/15 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20";
+
 /** `ipc.videos.codec` 的特殊返回值：库里记着本机文件，文件却不在了（不是编码问题）。 */
 export const MISSING_VIDEO_FILE = "missing";
 
+/** 解码失败：说清原因（哪种编码），本机能转码时显示进度与重试。 */
 export function DecodeFailureCard({
   codec,
   transcode,
   onRetryTranscode,
   onReopen,
+  onOpenNative,
 }: {
   /** 空串 = 还在查编码；"unknown" = 查不到。 */
   codec: string;
@@ -137,29 +162,23 @@ export function DecodeFailureCard({
   onRetryTranscode: () => void;
   /** 转码已完成但播放器还是没打开：重挂 <video> 再试一次。 */
   onReopen: () => void;
+  /** Android：换系统播放器打开。 */
+  onOpenNative?: () => void;
 }) {
   const { t } = useTranslation();
+  if (codec === MISSING_VIDEO_FILE) {
+    return (
+      <StageFailure title={t("videoPlayer.fileMissingTitle")}>
+        <p className={failureTextClass}>{t("videoPlayer.fileMissingBody")}</p>
+      </StageFailure>
+    );
+  }
   // 转码完成 → 换源；换过还是打不开就落到 stuck，给一个能点的出口，
   // 不能只留一句「正在打开」把人晾在那儿。
   const reopenable = transcode?.state === "stuck";
-  if (codec === MISSING_VIDEO_FILE) {
-    return (
-      <div
-        role="alert"
-        className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
-      >
-        <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.fileMissingTitle")}</p>
-        <p className="text-xs leading-relaxed text-white/70">{t("videoPlayer.fileMissingBody")}</p>
-      </div>
-    );
-  }
   return (
-    <div
-      role="alert"
-      className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
-    >
-      <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.decodeFailedTitle")}</p>
-      <p className="text-xs leading-relaxed text-white/70">
+    <StageFailure title={t("videoPlayer.decodeFailedTitle")}>
+      <p className={failureTextClass}>
         {transcode?.state === "running"
           ? t("videoPlayer.transcoding", { percent: transcode.percent })
           : transcode?.state === "done"
@@ -187,15 +206,16 @@ export function DecodeFailureCard({
         </div>
       )}
       {(transcode?.state === "failed" || reopenable) && (
-        <button
-          type="button"
-          onClick={reopenable ? onReopen : onRetryTranscode}
-          className="ca-touch-44 self-start rounded-md bg-white/15 px-2.5 py-1 text-xs font-medium text-white"
-        >
+        <button type="button" onClick={reopenable ? onReopen : onRetryTranscode} className={failureActionClass}>
           {reopenable ? t("videoPlayer.transcodeReopen") : t("videoPlayer.transcodeRetry")}
         </button>
       )}
-    </div>
+      {onOpenNative && (
+        <button type="button" onClick={onOpenNative} className={failureActionClass}>
+          {t("videoPlayer.openInExo")}
+        </button>
+      )}
+    </StageFailure>
   );
 }
 
@@ -213,12 +233,8 @@ export function StreamStalledCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      role="alert"
-      className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
-    >
-      <p className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium">{t("videoPlayer.streamStalledTitle")}</p>
-      <p className="text-xs leading-relaxed text-white/70">
+    <StageFailure title={t("videoPlayer.streamStalledTitle")}>
+      <p className={failureTextClass}>
         {kind === "lan" ? t("videoPlayer.streamStalledLan") : t("videoPlayer.streamStalledDrive")}
       </p>
       {problem && (
@@ -226,14 +242,10 @@ export function StreamStalledCard({
           {t("videoPlayer.streamStalledDetail", { problem })}
         </p>
       )}
-      <button
-        type="button"
-        onClick={onReconnect}
-        className="ca-touch-44 self-start rounded-md bg-white/15 px-2.5 py-1 text-xs font-medium text-white"
-      >
+      <button type="button" onClick={onReconnect} className={failureActionClass}>
         {t("videoPlayer.streamReconnect")}
       </button>
-    </div>
+    </StageFailure>
   );
 }
 

@@ -20,6 +20,11 @@ export const qk = {
     one: (examPlanId: string) => ["syllabus", examPlanId] as const,
     preview: (text: string) => ["syllabus-preview", text] as const,
   },
+  /** 设置 → 大模型：提议把本机小模型写的重写一遍，和正在重写时的进度。 */
+  localRewrite: {
+    offer: () => ["local-rewrite", "offer"] as const,
+    progress: () => ["local-rewrite", "progress"] as const,
+  },
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
   assistantMemories: () => ["assistant-memories"] as const,
@@ -61,10 +66,16 @@ export const qk = {
   // —— 单个视频的资料 ——
   /** AI 产物键。流水线完成事件按阶段名失效，所以产物名必须与阶段名一致。 */
   artifact: (kind: ArtifactKind, videoId: string) => [kind, videoId] as const,
+  /** 这种产物、所有视频的（批量重写停下后整批失效）。 */
+  artifacts: (kind: ArtifactKind) => [kind] as const,
   transcripts: (videoId: string) => ["transcripts", videoId] as const,
   slides: (videoId: string) => ["slides", videoId] as const,
   /** 导入的 PPT：挂在 slides 键下面，课件页一刷新（提取、认字会重新对页）它跟着刷。 */
   slideDeck: (videoId: string) => ["slides", videoId, "deck"] as const,
+  /** 这一讲的代码：从课件里认的，课件页一变就重看有几处。 */
+  lectureCode: (videoId: string) => ["slides", videoId, "code"] as const,
+  /** 几段 Python 跑起来还差什么没下。 */
+  codeMissing: (codes: string[]) => ["code-missing", codes] as const,
   /** 课件手写批注的全部笔画。不挂在 slides 下面：课件重截不改笔迹。 */
   slideInk: (videoId: string) => ["slide-ink", videoId] as const,
   /** 写过字的时刻（进度条记号）。 */
@@ -73,6 +84,8 @@ export const qk = {
   slideInkFrame: (videoId: string, atMs: number) => ["slide-ink-frame", videoId, atMs] as const,
   slideImage: (videoId: string, imagePath: string) =>
     ["slide-image", videoId, imagePath] as const,
+  /** 补齐课件图这件事（`missing` 是还缺几页）；不挂在 slides 下面，补好了刷新课件页时不会又跑一遍。 */
+  slideImages: (videoId: string, missing: number) => ["slide-images", videoId, missing] as const,
   screenshots: (videoId: string) => ["screenshots", videoId] as const,
   clips: (videoId: string) => ["clips", videoId] as const,
   comments: (videoId: string) => ["videoComments", videoId] as const,
@@ -128,8 +141,11 @@ export const qk = {
     quizCalibration: (courseId: string | null) => ["srs-quiz-calibration", courseId] as const,
     quizCalibrationAll: () => ["srs-quiz-calibration"] as const,
     reviewForecast: (today: string) => ["review-forecast", today] as const,
-    mockExamHistory: (courseId: string) => ["srs-mock-exam-history", courseId] as const,
-    mockExamFresh: (courseId: string) => ["srs-mock-exam-fresh", courseId] as const,
+    mockExamHistory: (courseIds: string[]) => ["srs-mock-exam-history", ...courseIds] as const,
+    mockExamFresh: {
+      all: () => ["srs-mock-exam-fresh"] as const,
+      courses: (courseIds: string[]) => ["srs-mock-exam-fresh", ...courseIds] as const,
+    },
     conceptMastery: {
       all: () => ["srs-concept-mastery"] as const,
       course: (courseId: string) => ["srs-concept-mastery", courseId] as const,

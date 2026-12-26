@@ -20,9 +20,9 @@ it("requires opting in and explicitly submitting before contacting the model", a
   set.mockResolvedValue(undefined);
   invoke.mockResolvedValue("摘要");
   mount();
-  const toggle = screen.getByRole("checkbox") as HTMLInputElement;
+  const toggle = screen.getByRole("switch") as HTMLButtonElement;
   await waitFor(() => expect(toggle.disabled).toBe(false));
-  expect(toggle.checked).toBe(false);
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
   expect(screen.queryByRole("textbox")).toBeNull();
   fireEvent.click(toggle);
   fireEvent.change(await screen.findByRole("textbox"), {target:{value:"课程字幕"}});

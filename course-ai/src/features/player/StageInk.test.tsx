@@ -9,6 +9,7 @@ import { inkSaver, useInkSaveError } from "@/lib/inkSaver";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { qk } from "@/lib/queryKeys";
 import { useInkPrefs } from "@/stores/inkPrefs";
+import { useInlineAsk } from "@/stores/inlineAsk";
 import { usePlayer } from "@/stores/player";
 import { VideoPlayer } from ".";
 
@@ -48,6 +49,11 @@ vi.mock("@/lib/ink", async (original) => ({
 }));
 vi.mock("../workspace/ink/composeInk", () => ({
   composeInk: vi.fn(async () => new Blob(["x"], { type: "image/jpeg" })),
+  composeHandwriting: vi.fn(async () => new Blob(["x"], { type: "image/png" })),
+}));
+vi.mock("@/lib/assistantImages", async (original) => ({
+  ...(await original<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: vi.fn(async (blob: Blob) => `data:${blob.type};base64,AA==`),
 }));
 vi.mock("../workspace/notes/insertImages", async (original) => ({
   ...(await original<typeof import("../workspace/notes/insertImages")>()),
@@ -91,7 +97,11 @@ async function open(pages: SlideInkPage[], slides = [slide(1, 0, 60_000), slide(
     duration: { configurable: true, value: 120 },
   });
   fireEvent.loadedMetadata(video);
-  await settle();
+  // 笔迹、课件一个接一个地读（先问有没有写过字）：连着几拍都没有在读的才算读完，机器忙时一拍不够。
+  for (let quiet = 0; quiet < 3; ) {
+    await settle();
+    quiet = client.isFetching() === 0 ? quiet + 1 : 0;
+  }
   return view;
 }
 
@@ -251,6 +261,16 @@ describe("在暂停的画面上写", () => {
     expect(inked()).toMatchObject([{ anchor: "slide", at_ms: 63_000, frame_hash: COURSEWARE }]);
   });
 
+  it("那页课件是同步来的、图还没到：没有图可比，按时段写进那一页", async () => {
+    await open([], [slide(1, 0, 60_000), { ...slide(2, 60_000, 120_000), image_path: "" }]);
+    await moveTo(75, TEACHER);
+    mockIpc.slides.image.mockClear();
+    expect(await startWriting()).toHaveAccessibleName("在第 2 页课件上写字");
+    draw([0.1, 0.1], [0.2, 0.1]);
+    expect(inked()).toMatchObject([{ anchor: "slide", at_ms: 63_000 }]);
+    expect(mockIpc.slides.image).not.toHaveBeenCalled();
+  });
+
   it("画面不是课件（切到讲课的人、实拍的黑板）：写在这一刻的画面上，不动那页课件", async () => {
     await open([page("p", "slide", 63_000)]);
     await moveTo(75.4, TEACHER);
@@ -312,6 +332,38 @@ describe("在暂停的画面上写", () => {
     fireEvent.keyDown(layer, { key: "Escape" });
     expect(screen.queryByTestId("ink-stage")).toBeNull();
     expect(document.querySelector("[data-video-fullscreen]")).toBeInTheDocument();
+  });
+
+  it("圈一块问 AI：交出这一刻的画面，收起写字、退出全屏，好看得到助手", async () => {
+    useInlineAsk.setState({ pending: null });
+    await open([]);
+    await moveTo(75);
+    fireEvent.click(screen.getByRole("button", { name: "全屏", hidden: true }));
+    const layer = await startWriting();
+    fireEvent.click(screen.getByRole("button", { name: /^圈一块/ }));
+    const circleIt = () => {
+      const stage = screen.getByTestId("ink-stage");
+      const fire = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number) =>
+        fireEvent[type](stage, { pointerType: "touch", pointerId: 3, button: 0, clientX: x * 1600, clientY: y * 900 });
+      fire("pointerDown", 0.2, 0.2);
+      fire("pointerMove", 0.6, 0.2);
+      fire("pointerMove", 0.6, 0.6);
+      fire("pointerUp", 0.2, 0.6);
+    };
+    circleIt();
+    // Esc 先取消圈，写字还开着。
+    fireEvent.keyDown(layer, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "对圈住的这一块" })).toBeNull();
+    expect(screen.getByTestId("ink-stage")).toBeInTheDocument();
+    circleIt();
+    expect(inked() ?? []).toEqual([]);
+    fireEvent.click(within(screen.getByRole("group", { name: "对圈住的这一块" })).getByRole("button", { name: "问 AI" }));
+    await waitFor(() => expect(screen.queryByTestId("ink-stage")).toBeNull());
+    expect(mockIpc.slides.captureImage).toHaveBeenCalledWith("v1", 75_000);
+    expect(useInlineAsk.getState().pending).toMatchObject({
+      startMs: 75_000, template: "region", images: ["data:image/jpeg;base64,AA=="],
+    });
+    expect(document.querySelector("[data-video-fullscreen]")).toBeNull();
   });
 
   it("双指放大：视频跟着放大，收起时放回去", async () => {

@@ -3,6 +3,8 @@
 // 排版逻辑（拆块、折行、树布局）在 ./layout.ts，这里只负责坐标和样式。
 
 import {
+  clampLines,
+  ellipsize,
   layoutTree,
   parseNoteBlocks,
   wrapLines,
@@ -43,7 +45,7 @@ const MUTED = "#5f6762";
 const FAINT = "#949c97";
 const LINE = "#e4e6e2";
 const LINE_STRONG = "#c9cec9";
-/** 表头、代码块、类型签的中性淡底。 */
+/** 代码块、类型签的中性淡底。 */
 const SOFT = "#f1f2ef";
 const BOARD = "#17211c";
 const ACCENT = "#1d6b52";
@@ -106,8 +108,9 @@ interface HeaderLayout {
 }
 
 function layoutHeader(header: CardHeader, measure: Measure, width = CONTENT): HeaderLayout {
-  const titleLines = wrapLines(header.title, width, serif(22), measure).slice(0, 3);
-  const courseLine = header.course.trim() ? header.course.trim() : null;
+  const titleLines = clampLines(wrapLines(header.title, width, serif(22), measure), 3, width, serif(22), measure);
+  const course = header.course.trim();
+  const courseLine = course ? ellipsize(course, width, serif(13, 400), measure) : null;
   const height = 6 + 28 + (courseLine ? 22 : 0) + titleLines.length * 31 + 26 + 18;
   return { height, courseLine, titleLines, kind: header.kind };
 }
@@ -339,31 +342,27 @@ function placeBlock(block: NoteBlock, measure: Measure): PlacedBlock {
         height: total + 16,
         draw: (ctx, top) => {
           let y = top + 8;
-          roundRect(ctx, PAD, y, CONTENT, total, 6);
-          ctx.save();
-          ctx.clip();
+          // 三线表：上下两道实线、表头下一道细线，行间最淡的发丝线。
+          const rule = (at: number, color: string) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(PAD, at + 0.5);
+            ctx.lineTo(PAD + CONTENT, at + 0.5);
+            ctx.stroke();
+          };
+          rule(y, FAINT);
           rows.forEach((cells, r) => {
-            ctx.fillStyle = r === 0 ? SOFT : PAPER;
-            ctx.fillRect(PAD, y, CONTENT, heights[r]);
             ctx.font = r === 0 ? headerFont : cellFont;
             ctx.fillStyle = INK;
             cells.forEach((lines, c) =>
               lines.forEach((line, i) =>
-                ctx.fillText(line, PAD + c * colWidth + cellPad, y + cellPad + 15 + i * lineH),
+                ctx.fillText(line, PAD + c * colWidth + (c === 0 ? 2 : cellPad), y + cellPad + 15 + i * lineH),
               ),
             );
             y += heights[r];
-            ctx.strokeStyle = LINE;
-            ctx.beginPath();
-            ctx.moveTo(PAD, y + 0.5);
-            ctx.lineTo(PAD + CONTENT, y + 0.5);
-            ctx.stroke();
+            rule(y, r === rows.length - 1 ? FAINT : r === 0 ? LINE_STRONG : LINE);
           });
-          ctx.restore();
-          roundRect(ctx, PAD, top + 8, CONTENT, total, 6);
-          ctx.strokeStyle = LINE;
-          ctx.lineWidth = 1;
-          ctx.stroke();
         },
       };
     }
@@ -616,7 +615,7 @@ export function renderWeeklyCard(report: WeeklyReport, labels: WeeklyLabels): HT
     }
     ctx.font = reading(16);
     ctx.fillStyle = empty ? MUTED : INK;
-    ctx.fillText(wrapLines(topic, CONTENT - 20, reading(16), measure)[0] ?? "", empty ? PAD : PAD + 18, y);
+    ctx.fillText(ellipsize(topic, CONTENT - 20, reading(16), measure), empty ? PAD : PAD + 18, y);
   });
   drawFooter(ctx, weakTop + 34 + weakLines.length * 30 + 4, PAD, CONTENT, labels);
   return canvas;

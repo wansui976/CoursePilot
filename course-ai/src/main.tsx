@@ -6,6 +6,8 @@ import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/newsreader/opsz.css";
 import "@fontsource-variable/newsreader/opsz-italic.css";
 import "@fontsource-variable/jetbrains-mono";
+// 排在 Newsreader 后面才盖得住它的中点。
+import "./styles/middot.css";
 import "./globals.css";
 import "./i18n";
 import { startJobListener } from "@/stores/jobs";

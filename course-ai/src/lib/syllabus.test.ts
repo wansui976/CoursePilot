@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConceptMastery, SyllabusEntry } from "@/lib/ipc";
+import type { ConceptMastery, SyllabusConcept, SyllabusEntry } from "@/lib/ipc";
 import {
   bilibiliSearchUrl,
   countSyllabus,
@@ -25,6 +25,12 @@ const mastery = (id: string, patch: Partial<ConceptMastery>): ConceptMastery => 
   variants_right: 0,
   ...patch,
 });
+const concept = (id: string, ...twins: string[]): SyllabusConcept => ({
+  id,
+  course_id: "c1",
+  name: id,
+  twins: twins.map((twin) => ({ id: twin, course_id: "c2" })),
+});
 const entry = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
   id: "s1",
   section: "",
@@ -34,7 +40,7 @@ const entry = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
   topic: "极限",
   state: "concepts",
   partial: false,
-  concepts: [{ id: "a", name: "极限" }],
+  concepts: [concept("a")],
   manual: false,
   hits: [],
   ...patch,
@@ -58,10 +64,18 @@ describe("考纲条目的状态", () => {
   });
 
   it("对上几个知识点就要几个都掌握，只讲到一部分的不算掌握", () => {
-    const two = entry({ concepts: [{ id: "a", name: "极限" }, { id: "b", name: "连续" }] });
+    const two = entry({ concepts: [concept("a"), concept("b")] });
     expect(status(two, mastery("a", { feynman: clear }))).toBe("practiced");
     expect(status(two, mastery("a", { feynman: clear }), mastery("b", { feynman: clear }))).toBe("mastered");
     expect(status(entry({ partial: true }), mastery("a", { feynman: clear }))).toBe("practiced");
+  });
+
+  it("几门课里都有的知识点，在哪门课里学会的都算", () => {
+    const shared = entry({ concepts: [concept("a", "a2")] });
+    const weak = mastery("a", { reviewed: 3, retention: 0.4 });
+    expect(status(shared, weak, mastery("a2", { feynman: clear }))).toBe("mastered");
+    expect(status(shared, mastery("a2", { reviewed: 1, retention: 0.4 }))).toBe("practiced");
+    expect(status(shared, mastery("a", { cards: 2 }))).toBe("untouched");
   });
 
   it("没对上知识点的照后端给的写", () => {
@@ -103,7 +117,12 @@ describe("考纲对照的统计和筛选", () => {
 });
 
 describe("照哪场考试的考纲", () => {
-  const plan = (id: string, date: string, courseId = "c1") => ({ id, courseId, name: id, date });
+  const plan = (id: string, date: string, ...courseIds: string[]) => ({
+    id,
+    courseIds: courseIds.length > 0 ? courseIds : ["c1"],
+    name: id,
+    date,
+  });
   const brief = (id: string) => ({ exam_plan_id: id, items: 3 });
 
   it("最近一场没考的、导入过考纲的", () => {
@@ -114,6 +133,9 @@ describe("照哪场考试的考纲", () => {
     expect(syllabusExam(plans, briefs, "c1", "2026-02-10")?.id).toBe("mid");
     expect(syllabusExam(plans, briefs, "c1", "2026-07-01")).toBeUndefined();
     expect(syllabusExam(plans, briefs, "c2", "2026-01-20")).toBeUndefined();
+    // 考几门课的，每门课都照它。
+    const joint = [plan("joint", "2026-02-10", "c1", "c2")];
+    expect(syllabusExam(joint, [brief("joint")], "c2", "2026-01-20")?.id).toBe("joint");
   });
 
   it("一条都没对上知识点，就没法照它抽题", () => {
@@ -124,7 +146,7 @@ describe("照哪场考试的考纲", () => {
 
 describe("下一步先学考纲要求掌握的", () => {
   const must = (id: string, level: SyllabusEntry["level"] = "master") =>
-    entry({ id: `s-${id}`, level, concepts: [{ id, name: id }] });
+    entry({ id: `s-${id}`, level, concepts: [concept(id)] });
   const plain = { canStudy: () => true, started: () => false, needs: new Map(), step: new Map() };
 
   it("照考纲的先后挑第一个还没学的，只看掌握和会用", () => {
@@ -134,6 +156,13 @@ describe("下一步先学考纲要求掌握的", () => {
     expect(nextRequired(items.slice(0, 2), plain)).toBeNull();
     // 没有出处的点了也没地方去，跳过。
     expect(nextRequired(items, { ...plain, canStudy: (id) => id !== "c" })?.id).toBe("d");
+  });
+
+  it("考几门课时只说眼前这门课里有的，在别的课里学过的也算学过", () => {
+    const joint = entry({ level: "master", concepts: [concept("x", "here")] });
+    const here = { ...plain, canStudy: (id: string) => id === "here" };
+    expect(nextRequired([must("elsewhere"), joint], here)).toEqual({ id: "here", target: "here" });
+    expect(nextRequired([joint], { ...here, started: (id) => id === "x" })).toBeNull();
   });
 
   it("它要先懂的还没学，就先学最靠前的那个", () => {

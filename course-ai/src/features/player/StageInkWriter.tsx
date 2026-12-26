@@ -25,11 +25,14 @@ import type { Slide } from "@/lib/types";
 import { stageTool, useInkPrefs } from "@/stores/inkPrefs";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { composeInk } from "../workspace/ink/composeInk";
+import { InkLassoMenu } from "../workspace/ink/InkLassoMenu";
 import { InkStage } from "../workspace/ink/InkStage";
 import { InkToolbar } from "../workspace/ink/InkToolbar";
+import { decodePicture, slidePicture } from "../workspace/ink/loadPicture";
 import { useFingerHint } from "../workspace/ink/useFingerHint";
 import { useInkEditor } from "../workspace/ink/useInkEditor";
 import { useInkInsert } from "../workspace/ink/useInkInsert";
+import { useLasso } from "../workspace/ink/useLasso";
 import { useSlideInk } from "../workspace/ink/useSlideInk";
 import { StageNotice } from "./StageOverlays";
 import { videoHash } from "./videoHash";
@@ -43,18 +46,6 @@ interface Place {
   hash: string;
   /** 时段里有、但画面上放的已经不是它的那几份：不显示，也擦不到。 */
   hidden: Set<string>;
-}
-
-async function loadImage(bytes: ArrayBuffer): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }));
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return image;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 const frameQuery = (videoId: string, atMs: number) => ({
@@ -75,22 +66,16 @@ async function findPlace(
   let hashOf = (crop: Insets) => videoHash(video, crop);
   // iPad、Mac 上视频的像素读不出来：请后端截这一帧来比。截不到（边看边传）就只看时段。
   if (!hashOf(NO_INSETS) && (slide || active.length > 0)) {
-    const frame = await client.fetchQuery(frameQuery(videoId, atMs)).then(loadImage).catch(() => null);
+    const frame = await client.fetchQuery(frameQuery(videoId, atMs)).then(decodePicture).catch(() => null);
     if (frame) hashOf = (crop) => imageHash(frame, insideInsets(frame.naturalWidth, frame.naturalHeight, crop));
   }
   const hidden = new Set(
     active.filter((span) => hashDistance(span.hash, hashOf(span.crop)) >= HASH_OTHER).map((span) => span.page.id),
   );
   if (slide) {
-    const picture = await client
-      .fetchQuery({
-        queryKey: qk.slideImage(videoId, slide.image_path),
-        queryFn: () => ipc.slides.image(videoId, slide.image_path),
-        staleTime: Infinity,
-        retry: false,
-      })
-      .then(loadImage)
-      .catch(() => null);
+    // 课件是同步来的、图还没到这台设备上：没有图可比，和读不出像素一样只看时段。
+    if (slide.image_path === "") return { slide, hash: hashOf(slideInsets(slide)), hidden };
+    const picture = await slidePicture(client, videoId, slide.image_path).catch(() => null);
     const hash = picture ? imageHash(picture) : "";
     // 和「该不该叠出来」同一个门槛：要点一条条放出来的课件，停在半页也算这一页。
     if (picture && hashDistance(hash, hashOf(slideInsets(slide))) < HASH_OTHER) return { slide, hash, hidden };
@@ -100,7 +85,7 @@ async function findPlace(
 
 /**
  * 暂停画面上写：视频停着不动，笔迹直接写在画面上；工具在画面下面那一条里（字幕条的位置），不压画面。
- * 继续播放、拖动就收起。双指放大时后面的视频跟着放大。
+ * 继续播放、拖动就收起。双指放大时后面的视频跟着放大。圈一块可以问 AI、把写的字转成文字。
  */
 export function StageInkWriter({
   videoRef,
@@ -110,6 +95,7 @@ export function StageInkWriter({
   crop,
   filter,
   bar,
+  onLeave,
   onDone,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -121,6 +107,8 @@ export function StageInkWriter({
   filter?: string;
   /** 画面下面那一条，工具放进去。 */
   bar: HTMLElement | null;
+  /** 圈的那块问出去了、要去设置：全屏时得先退出来，不然看不见。 */
+  onLeave: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -136,6 +124,7 @@ export function StageInkWriter({
   const slides = slidesQuery.data ?? NO_SLIDES;
   const loaded = ready && !slidesQuery.isPending;
   const [place, setPlace] = useState<Place | null>(null);
+  const [loop, setLoop] = useLasso();
 
   useEffect(() => {
     layerRef.current?.focus({ preventScroll: true });
@@ -203,11 +192,11 @@ export function StageInkWriter({
     [box.width, box.height, videoRef],
   );
 
+  /** 视频的像素在 iPad、Mac 上读不出来，要图时一律请后端截这一帧。 */
+  const frame = async () => decodePicture(await client.fetchQuery(frameQuery(videoId, atMs)));
+
   function insertIntoNotes() {
-    void insert.insert(atMs, async () => {
-      const frame = await loadImage(await client.fetchQuery(frameQuery(videoId, atMs)));
-      return composeInk(frame, strokes, NO_INSETS);
-    });
+    void insert.insert(atMs, async () => composeInk(await frame(), strokes, NO_INSETS));
   }
 
   const note = editor.full ? t("slideInk.full") : fingerHint.hint ? t("slideInk.fingerHintBelow") : null;
@@ -234,7 +223,8 @@ export function StageInkWriter({
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        onDone();
+        if (loop) setLoop(null);
+        else onDone();
       }}
     >
       <InkStage
@@ -245,6 +235,21 @@ export function StageInkWriter({
         tool={stageTool(prefs)}
         finger={prefs.finger}
         writable={place != null}
+        loop={loop}
+        menu={
+          loop && (
+            <InkLassoMenu
+              key={loop.join()}
+              videoId={videoId}
+              ms={atMs}
+              loop={loop}
+              strokes={strokes}
+              picture={async () => ({ image: await frame(), crop: NO_INSETS })}
+              onLeave={onLeave}
+            />
+          )
+        }
+        onLoop={setLoop}
         onStroke={editor.addStroke}
         onErase={editor.erase}
         onSwipe={fingerHint.onIdleFinger}

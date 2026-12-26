@@ -561,6 +561,10 @@ export function Home() {
   // 后台任务列表 / 完成提示里点一项：视频任务打开那个视频并落在结果所在的页签，
   // 知识点任务去这门课的知识点页。
   function openTask(task: TaskMeta) {
+    if (task.kind === "local-rewrite") {
+      openSettingsCategory("llm");
+      return;
+    }
     const target = studyTargetFor(task.kind);
     if (task.videoId && target) {
       useStudyNav.getState().open(task.videoId, target);
@@ -575,6 +579,7 @@ export function Home() {
 
   /** 用户此刻已经看着这项任务的结果：在那个视频的工作台里，或在那门课的知识点页。 */
   function isWatchingTask(task: TaskMeta) {
+    if (task.kind === "local-rewrite") return mainView === "settings";
     if (task.videoId) return task.videoId === selectedVideoId && mainView === "library";
     return mainView === "concepts" && task.courseId === selectedCourseId;
   }

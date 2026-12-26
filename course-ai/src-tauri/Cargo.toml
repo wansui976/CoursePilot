@@ -28,6 +28,8 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1.1.9"
+# 解开 Python 运行环境的 npm 包（.tgz，见 code_runner/python.rs）。
+tar = { version = "0.4", default-features = false }
 futures-util = "0.3"
 # socks：自定义代理可以填 socks5。
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "multipart", "socks"] }

@@ -1,5 +1,5 @@
 /**
- * 界面层要长期留存的数据（目前是助手的对话记录）的存放处：库里的 client_store 表。
+ * 界面层要长期留存的数据（助手的对话记录、「跟着敲」的草稿）的存放处：库里的 client_store 表。
  *
  * 此前它们在 localStorage：WKWebView 约 5MB 的配额，几段长对话就能占满，满了以后
  * 别的数据（播放进度等）也写不进去；而且不在备份里。
@@ -23,6 +23,8 @@ export const DURABLE_PREFIXES = [
   "course-ai-assistant-conversation:",
   "course-ai-assistant-recent-questions:",
   "course-ai-assistant-session:",
+  // 「跟着敲」里自己敲的代码（lib/codeDrafts）。
+  "course-ai-code-draft:",
 ] as const;
 
 /** 写库的合并窗口。 */

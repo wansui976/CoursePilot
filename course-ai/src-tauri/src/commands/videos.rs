@@ -228,9 +228,23 @@ async fn stabilize_mobile_video_file(
     Ok(file_path.to_string())
 }
 
+/// 导入一个本地文件，放在课程根目录（测试里建一讲用）。
+#[cfg(test)]
 pub async fn add_local_video(
     db: &Db,
     course_id: &str,
+    file_path: PathBuf,
+    override_root: Option<PathBuf>,
+) -> AppResult<Video> {
+    add_local_video_in(db, course_id, None, file_path, override_root).await
+}
+
+/// 导入一个本地文件，放进课程的某个文件夹（None = 根目录；文件夹已经不在了也放根目录）。
+/// 这个文件早就在课程里时返回原来那条，不挪地方。
+pub async fn add_local_video_in(
+    db: &Db,
+    course_id: &str,
+    folder_id: Option<&str>,
     file_path: PathBuf,
     override_root: Option<PathBuf>,
 ) -> AppResult<Video> {
@@ -245,7 +259,7 @@ pub async fn add_local_video(
         root: override_root,
         subtitle: crate::pipeline::subtitle::find_sibling_subtitle(&file_path),
     }];
-    import_chunk(db, course_id, &files)
+    import_chunk(db, course_id, folder_id, &files)
         .await?
         .pop()
         .expect("one input file")
@@ -271,23 +285,19 @@ impl<'a> LocalFile<'a> {
     }
 }
 
-// 一个输入对应一个结果，包含重复项和失败项。单次最多 64 行 × 11 个绑定参数，
+// 一个输入对应一个结果，包含重复项和失败项。单次最多 64 行 × 12 个绑定参数，
 // 也适用于只允许 999 个参数的 SQLite。
 async fn import_chunk(
     db: &Db,
     course_id: &str,
+    folder_id: Option<&str>,
     files: &[LocalFile<'_>],
 ) -> AppResult<Vec<AppResult<Video>>> {
     // 先拿写锁，再查重和分配序号，避免两个同时导入的任务都通过查重。
     let mut tx = db.begin_write().await?;
-    let mut order: i64 = sqlx::query_scalar(
-        "SELECT COALESCE((SELECT MAX(order_index) FROM videos WHERE course_id=c.id),0)
-         FROM courses c WHERE c.id=? AND c.deleted_at IS NULL",
-    )
-    .bind(course_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound(format!("course {course_id}")))?;
+    crate::commands::folders::ensure_active_course(&mut tx, course_id).await?;
+    let folder = crate::commands::folders::import_folder(&mut tx, course_id, folder_id).await?;
+    let mut order = crate::commands::folders::next_order(&mut tx, course_id).await?;
 
     let mut lookup = sqlx::QueryBuilder::new("SELECT * FROM videos WHERE course_id=");
     lookup
@@ -314,7 +324,7 @@ async fn import_chunk(
         } else if let Some(video) = known.get(file.path.to_string_lossy().as_ref()) {
             results.push(Ok(video.clone()));
         } else {
-            let result = new_local_video(course_id, file, order + 1);
+            let result = new_local_video(course_id, folder.clone(), file, order);
             if let Ok(video) = &result {
                 order += 1;
                 known.insert(video.file_path.clone(), video.clone());
@@ -326,7 +336,7 @@ async fn import_chunk(
     if !added.is_empty() {
         let mut insert = sqlx::QueryBuilder::new(
             "INSERT INTO videos (id,course_id,title,source_type,file_path,order_index,
-             data_dir,processed_status,subtitle_path,subtitle_lang,created_at) ",
+             data_dir,processed_status,subtitle_path,subtitle_lang,created_at,folder_id) ",
         );
         insert.push_values(added.iter().map(|path| &known[path]), |mut row, video| {
             row.push_bind(&video.id)
@@ -339,22 +349,35 @@ async fn import_chunk(
                 .push_bind(&video.processed_status)
                 .push_bind(&video.subtitle_path)
                 .push_bind(&video.subtitle_lang)
-                .push_bind(video.created_at);
+                .push_bind(video.created_at)
+                .push_bind(&video.folder_id);
         });
-        if let Err(error) = insert.build().execute(&mut *tx).await {
+        let written = match insert.build().execute(&mut *tx).await {
+            Ok(_) => {
+                crate::commands::folders::settle_imports(&mut tx, course_id, folder.as_deref())
+                    .await
+            }
+            Err(error) => Err(error.into()),
+        };
+        if let Err(error) = written {
             tx.rollback().await?;
             for path in &added {
                 // 只清掉这次新建的空目录，重试时不留孤儿目录。
                 let _ = std::fs::remove_dir(&known[path].data_dir);
             }
-            return Err(error.into());
+            return Err(error);
         }
     }
     tx.commit().await?;
     Ok(results)
 }
 
-fn new_local_video(course_id: &str, file: &LocalFile<'_>, order_index: i64) -> AppResult<Video> {
+fn new_local_video(
+    course_id: &str,
+    folder_id: Option<String>,
+    file: &LocalFile<'_>,
+    order_index: i64,
+) -> AppResult<Video> {
     let file_path = file.path;
     let sibling_subtitle = &file.subtitle;
     let id = Uuid::new_v4().to_string();
@@ -389,7 +412,7 @@ fn new_local_video(course_id: &str, file: &LocalFile<'_>, order_index: i64) -> A
         crop_bottom: None,
         crop_left: None,
         created_at: now,
-        folder_id: None,
+        folder_id,
     };
 
     Ok(video)
@@ -513,6 +536,7 @@ pub struct ImportFailure {
 pub async fn add_local_batch(
     db: &Db,
     course_id: &str,
+    folder_id: Option<&str>,
     paths: Vec<String>,
     data_root: impl Fn(&Path) -> Option<PathBuf>,
 ) -> AppResult<BatchImport> {
@@ -531,7 +555,7 @@ pub async fn add_local_batch(
                 LocalFile::new(file, data_root(file), &mut subtitles)
             })
             .collect();
-        let results = match import_chunk(db, course_id, &prepared).await {
+        let results = match import_chunk(db, course_id, folder_id, &prepared).await {
             Ok(results) => results,
             // 某一行触发约束时，整块已回滚。逐个重试，其他文件仍然能导入。
             Err(AppError::Database(error))
@@ -539,7 +563,8 @@ pub async fn add_local_batch(
             {
                 let mut results = Vec::with_capacity(prepared.len());
                 for file in &prepared {
-                    let result = import_chunk(db, course_id, std::slice::from_ref(file)).await;
+                    let result =
+                        import_chunk(db, course_id, folder_id, std::slice::from_ref(file)).await;
                     results.push(result.and_then(|mut one| one.pop().expect("one input file")));
                 }
                 results
@@ -1002,6 +1027,7 @@ pub async fn cmd_add_local_video(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     file_path: String,
     duration_ms: Option<i64>,
     import_stages: Option<crate::pipeline::import_stages::ImportStages>,
@@ -1010,7 +1036,14 @@ pub async fn cmd_add_local_video(
     let override_root = DataRoots::load(&app, &state.db)
         .await?
         .for_video(&file_path);
-    let mut video = add_local_video(&state.db, &course_id, file_path, override_root).await?;
+    let mut video = add_local_video_in(
+        &state.db,
+        &course_id,
+        folder_id.as_deref(),
+        file_path,
+        override_root,
+    )
+    .await?;
     crate::pipeline::import_stages::save(&state.db, std::slice::from_ref(&video), import_stages)
         .await?;
     if duration_ms.is_some() {
@@ -1045,6 +1078,7 @@ pub async fn cmd_add_local_batch(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     paths: Vec<String>,
     import_stages: Option<crate::pipeline::import_stages::ImportStages>,
 ) -> AppResult<BatchImport> {
@@ -1055,8 +1089,14 @@ pub async fn cmd_add_local_batch(
         .clone()
         .unwrap_or_else(|| roots.fallback.clone());
     let (paths, cache_failures) = resolve_bilibili_caches(paths, &cache_root).await;
-    let mut imported =
-        add_local_batch(&state.db, &course_id, paths, |video| roots.for_video(video)).await?;
+    let mut imported = add_local_batch(
+        &state.db,
+        &course_id,
+        folder_id.as_deref(),
+        paths,
+        |video| roots.for_video(video),
+    )
+    .await?;
     crate::pipeline::import_stages::save(&state.db, &imported.videos, import_stages).await?;
     imported.failed.splice(0..0, cache_failures);
     // 批量导入同样在后台触发黑边探测（并发由 crop_detect 的信号量限住）。
@@ -2081,13 +2121,13 @@ mod tests {
             })
             .collect();
 
-        let added = add_local_batch(&db, &course.id, paths.clone(), |_| None)
+        let added = add_local_batch(&db, &course.id, None, paths.clone(), |_| None)
             .await
             .unwrap();
         assert_eq!(added.videos.len(), 2);
         assert!(added.failed.is_empty());
         // 再导一次：幂等，不产生重复行。
-        add_local_batch(&db, &course.id, paths, |_| None)
+        add_local_batch(&db, &course.id, None, paths, |_| None)
             .await
             .unwrap();
         assert_eq!(list_videos(&db, &course.id).await.unwrap().len(), 2);
@@ -2109,6 +2149,7 @@ mod tests {
         let imported = add_local_batch(
             &db,
             &course.id,
+            None,
             vec![missing.clone(), good.to_string_lossy().to_string()],
             |_| None,
         )
@@ -2142,7 +2183,7 @@ mod tests {
         }
         files.insert(1, files[0].clone());
         files.push(files[0].clone());
-        let batch = add_local_batch(&db, &course.id, files, |_| None)
+        let batch = add_local_batch(&db, &course.id, None, files, |_| None)
             .await
             .unwrap();
         assert!(batch.failed.is_empty());
@@ -2174,7 +2215,7 @@ mod tests {
             std::fs::write(&path, b"x").unwrap();
             path.to_string_lossy().into_owned()
         });
-        let batch = add_local_batch(&db, &course.id, files.to_vec(), |_| None)
+        let batch = add_local_batch(&db, &course.id, None, files.to_vec(), |_| None)
             .await
             .unwrap();
         assert_eq!(batch.failed.len(), 1);
@@ -2231,6 +2272,7 @@ mod tests {
         let imported = add_local_batch(
             &db,
             &course.id,
+            None,
             vec![video.to_string_lossy().to_string()],
             |file| roots.for_video(file),
         )

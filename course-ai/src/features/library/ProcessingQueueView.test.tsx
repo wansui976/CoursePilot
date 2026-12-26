@@ -57,6 +57,7 @@ function downloadJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "u1",
     title: "第 7 集",
     status: "downloading",
@@ -260,7 +261,7 @@ describe("ProcessingQueueView", () => {
 
     expect(screen.getByRole("heading", { name: "正在处理" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "正在下载" })).toBeInTheDocument();
-    expect(screen.getByText(/第 3 步，共 10 步/)).toBeInTheDocument();
+    expect(screen.getByText(/第 3\/10 步/)).toBeInTheDocument();
     // 下载标题和课程里一样去掉扩展名；两种取消都叫「取消」，读屏能听出取消的是哪一个。
     expect(screen.getByText("10 强化学习入门")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消下载「10 强化学习入门」" }));
@@ -269,7 +270,7 @@ describe("ProcessingQueueView", () => {
     expect(mockIpc.pipeline.cancel).toHaveBeenCalledWith("v7");
   });
 
-  it("只登记了一个阶段时不写「第 1 步，共 1 步」", () => {
+  it("只登记了一个阶段时不写「第 1/1 步」", () => {
     const queue = {
       ...fakeQueue(),
       queuedVideos: [{ id: "v7", course_id: "c1", title: "07" }],
@@ -300,6 +301,9 @@ describe("ProcessingQueueView", () => {
     render(<ProcessingQueueView queue={queue} onBack={vi.fn()} onOpenVideo={vi.fn()} />);
 
     expect(screen.getByText("排队中，第 2 位")).toBeInTheDocument();
+    // 还没轮到的没有进度可画：不摆空进度条，也不写 0%。
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
     const buttons = screen.getAllByRole("button", { name: /优先处理/ });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);

@@ -28,9 +28,19 @@ import type {
   ChatGptLogoutResult,
   ChatGptOverview,
   BrowserLoginStart,
+  CodeMissing,
+  CodeRunEvent,
+  CodeRunInput,
+  CodeRuntimeStatus,
+  CodeScanProgress,
+  CodeScanReport,
+  LectureCode,
   HuggingFaceAccount,
   LocalLlmSpeed,
   LocalLlmStatus,
+  LocalRewriteOffer,
+  LocalRewriteProgress,
+  LocalRewriteReport,
   OpenRouterLoginKey,
   WorkBuddyAccount,
   WorkBuddyCheckinResult,
@@ -414,12 +424,53 @@ export const network = {
     invoke("cmd_network_proxy_test", { settings, password: password ?? null }),
 };
 
+/** 「跟着敲」：在本机跑代码块，和 Python 运行环境。下载进度见 `code-python:download` 事件。 */
+export const code = {
+  status: (): Promise<CodeRuntimeStatus> => invoke("cmd_code_runtime_status"),
+  /** 马上返回；输出和结果经 `onRun` 送来，所以要先听再跑。还差环境或者包没下就不跑，返回差什么。 */
+  run: (input: CodeRunInput): Promise<CodeMissing | null> => invoke("cmd_code_run", { input }),
+  /** 这几段 Python 跑起来还差什么没下；都有了是 null。 */
+  missing: (codes: string[]): Promise<CodeMissing | null> => invoke("cmd_code_missing", { codes }),
+  stop: (runId: string): Promise<void> => invoke("cmd_code_stop", { runId }),
+  onRun: (runId: string, onEvent: (event: CodeRunEvent) => void): Promise<() => void> =>
+    listen<CodeRunEvent>(`code-run:${runId}`, (event) => onEvent(event.payload)),
+  /** 下 Python 环境（装过就跳过）和点了名的几个包。 */
+  downloadPython: (packages: string[]): Promise<void> => invoke("cmd_code_python_download", { packages }),
+  /** `packagesOnly`：只删那几个包，Python 环境留着。 */
+  removePython: (packagesOnly: boolean): Promise<void> => invoke("cmd_code_python_delete", { packagesOnly }),
+  /** 这一讲认出来的代码；`spots` 是课件里有几处像代码。 */
+  lecture: (videoId: string): Promise<LectureCode> => invoke("cmd_lecture_code", { videoId }),
+  /** 认一遍，写好才换掉旧的。离开页面也接着认，认完才 resolve。 */
+  scan: async (videoId: string, onProgress: (progress: CodeScanProgress) => void): Promise<CodeScanReport> => {
+    const unlisten = await listen<CodeScanProgress>(`code-scan:${videoId}`, (event) => onProgress(event.payload));
+    try {
+      return await invoke<CodeScanReport>("cmd_scan_lecture_code", { videoId });
+    } finally {
+      unlisten();
+    }
+  },
+  cancelScan: (videoId: string): Promise<void> => invoke("cmd_cancel_code_scan", { videoId }),
+};
+
 /** 设置 → 大模型里的「本机小模型」：下模型文件、测速、删文件。进度见 `local-llm:download` 事件。 */
 export const localLlm = {
   status: (): Promise<LocalLlmStatus> => invoke("cmd_local_llm_status"),
   download: (id: string): Promise<void> => invoke("cmd_local_llm_download", { id }),
   remove: (id: string): Promise<void> => invoke("cmd_local_llm_delete", { id }),
   speedTest: (id: string): Promise<LocalLlmSpeed> => invoke("cmd_local_llm_speed_test", { id }),
+};
+
+/** 换成在线模型后，把本机小模型写的章节、摘要、脑图重写一遍。 */
+export const localRewrite = {
+  /** 没有要重写的、默认模型还是本机的、点过「不用」都是 null。 */
+  offer: (): Promise<LocalRewriteOffer | null> => invoke("cmd_local_rewrite_offer"),
+  /** courseId 传 null 就是所有课程。离开页面也接着跑，写完才 resolve。 */
+  run: (courseId: string | null): Promise<LocalRewriteReport> =>
+    invoke("cmd_rewrite_local_artifacts", { courseId }),
+  cancel: (): Promise<void> => invoke("cmd_cancel_local_rewrite"),
+  dismiss: (): Promise<void> => invoke("cmd_dismiss_local_rewrite"),
+  onProgress: (onProgress: (progress: LocalRewriteProgress) => void): Promise<() => void> =>
+    listen<LocalRewriteProgress>("local-rewrite:progress", (event) => onProgress(event.payload)),
 };
 
 /** 设置 → 语义检索（按意思找）。 */
@@ -457,6 +508,7 @@ export const remoteSync = {
   now: (): Promise<RemoteSyncReport> => invoke("cmd_remote_sync_now"),
   nudge: (): Promise<void> => invoke("cmd_remote_sync_nudge"),
   setUploadMedia: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_upload_media", { enabled }),
+  setUploadSlides: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_upload_slides", { enabled }),
   /** 网盘上这个视频的文件大小；还没传上去返回 null。 */
   mediaSize: (videoId: string): Promise<number | null> => invoke("cmd_remote_sync_media_size", { videoId }),
   /** 下载到本机，返回文件路径（进度见 `remote-sync:download` 事件）。 */
@@ -505,9 +557,12 @@ export const webdavImport = {
   }): Promise<number> =>
     invoke("cmd_webdav_source_test", source),
   browse: (sourceId: string, path: string): Promise<WebDavEntry[]> => invoke("cmd_webdav_browse", { sourceId, path }),
-  /** 「在线看」导入：只建视频条目，返回新建的视频 id。 */
-  importStream: (courseId: string, items: { url: string; title: string }[]): Promise<string[]> =>
-    invoke("cmd_webdav_import_stream", { courseId, items }),
+  /** 「在线看」导入：只建视频条目，返回新建的视频 id。`folderId` 不给就放课程根目录。 */
+  importStream: (
+    courseId: string,
+    items: { url: string; title: string }[],
+    folderId?: string | null,
+  ): Promise<string[]> => invoke("cmd_webdav_import_stream", { courseId, folderId, items }),
   /** 在线看的视频的播放地址（本机转发）；不是网盘视频或没有来源时为 null。 */
   streamUrl: (videoId: string): Promise<string | null> => invoke("cmd_webdav_stream_url", { videoId }),
   /** 在线看的视频下载到本机（进度见 `webdav-import:download` 事件）。 */

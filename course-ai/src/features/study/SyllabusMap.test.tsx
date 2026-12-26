@@ -7,10 +7,11 @@ import type { SyllabusEntry, SyllabusView } from "@/lib/ipc";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { SyllabusMap } from "./SyllabusMap";
 
-const { syllabus, conceptMastery, listConcepts, openUrl, progress } = vi.hoisted(() => {
+const { syllabus, conceptMastery, listConcepts, ocrImage, openUrl, progress } = vi.hoisted(() => {
   const progress: { report: ((next: { done: number; total: number }) => void) | null } = { report: null };
   return {
     progress,
+    ocrImage: vi.fn(async (_image: string) => ""),
     syllabus: {
       get: vi.fn(),
       preview: vi.fn(),
@@ -34,7 +35,11 @@ const { syllabus, conceptMastery, listConcepts, openUrl, progress } = vi.hoisted
     openUrl: vi.fn(async () => undefined),
   };
 });
-vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage: vi.fn() } } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage } } }));
+vi.mock("@/lib/assistantImages", async (original) => ({
+  ...(await original<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: async () => "data:image/jpeg;base64,PHOTO",
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 const row = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
@@ -46,14 +51,14 @@ const row = (patch: Partial<SyllabusEntry>): SyllabusEntry => ({
   topic: "极限",
   state: "concepts",
   partial: false,
-  concepts: [{ id: "k1", name: "极限" }],
+  concepts: [{ id: "k1", course_id: "c1", name: "极限", twins: [] }],
   manual: false,
   hits: [],
   ...patch,
 });
 const mapped: SyllabusView = {
   exam_plan_id: "",
-  course_id: "c1",
+  courses: [{ id: "c1", name: "高等数学", concepts: 3 }],
   source_text: "一、极限\n1. 理解极限的概念",
   items: [
     row({}),
@@ -64,13 +69,12 @@ const mapped: SyllabusView = {
       level_in_text: false,
       state: "mentioned",
       concepts: [],
-      hits: [{ video_id: "v2", video_title: "02 极限.mp4", start_ms: 135_000 }],
+      hits: [{ course_id: "c1", video_id: "v2", video_title: "02 极限.mp4", start_ms: 135_000 }],
     }),
     row({ id: "s3", section: "二、导数", text: "会求渐近线", topic: "渐近线", state: "gap", concepts: [] }),
   ],
   mapped_at: 1,
   to_map: 0,
-  concept_count: 3,
   running: false,
 };
 
@@ -118,14 +122,14 @@ describe("考纲对照", () => {
     expect(detail).toHaveTextContent("90%");
     fireEvent.click(within(detail).getByRole("button", { name: "极限" }));
     expect(onClose).toHaveBeenCalled();
-    expect(onOpenConcept).toHaveBeenCalledWith("k1", "极限");
+    expect(onOpenConcept).toHaveBeenCalledWith(expect.objectContaining({ id: "k1", course_id: "c1", name: "极限" }));
   });
 
   it("讲到过的能跳到那一刻", async () => {
     const { onJump } = renderMap(mapped);
     fireEvent.click(await screen.findByRole("button", { name: /夹逼准则/ }));
     fireEvent.click(screen.getByRole("button", { name: /02 极限.*02:15/ }));
-    expect(onJump).toHaveBeenCalledWith("v2", 135_000);
+    expect(onJump).toHaveBeenCalledWith("c1", "v2", 135_000);
   });
 
   it("课里没讲的：带着这一条去问助手，或者去 B 站搜", async () => {
@@ -193,10 +197,84 @@ describe("考纲对照", () => {
   });
 
   it("这门课还没分析过就先去分析，不给对照", async () => {
-    const { onOpenKnowledge } = renderMap({ ...mapped, mapped_at: null, to_map: 3, concept_count: 0 });
+    const { onOpenKnowledge } = renderMap({ ...mapped, mapped_at: null, to_map: 3, courses: [{ id: "c1", name: "高等数学", concepts: 0 }] });
     fireEvent.click(await screen.findByRole("button", { name: "去分析课程" }));
-    expect(onOpenKnowledge).toHaveBeenCalled();
+    expect(onOpenKnowledge).toHaveBeenCalledWith("c1");
     expect(screen.queryByRole("button", { name: "开始对照" })).not.toBeInTheDocument();
+  });
+
+  it("考几门课：写明是哪门课的，在哪门课里学会的都算，还没分析的那门单说一句", async () => {
+    conceptMastery.mockImplementation((async (courseId: string) =>
+      courseId === "c2"
+        ? [
+            {
+              concept_id: "la1", cards: 2, reviewed: 2, retention: 0.9, last_reviewed: null, open_mistakes: 0,
+              feynman: null, guessed_right: 0, sure_wrong: 0, variants: 0, variants_right: 0,
+            },
+          ]
+        : []) as never);
+    const { onJump, onOpenKnowledge } = renderMap({
+      ...mapped,
+      courses: [
+        { id: "c1", name: "高等数学", concepts: 3 },
+        { id: "c2", name: "线性代数", concepts: 5 },
+        { id: "c3", name: "概率论", concepts: 0 },
+      ],
+      items: [
+        row({ concepts: [{ id: "k1", course_id: "c1", name: "极限", twins: [{ id: "la1", course_id: "c2" }] }] }),
+        row({
+          id: "s2", text: "特征值", state: "mentioned", concepts: [],
+          hits: [{ course_id: "c2", video_id: "la-v2", video_title: "02 特征值.mp4", start_ms: 60_000 }],
+        }),
+        row({ id: "s3", text: "会求渐近线", topic: "渐近线", state: "gap", concepts: [] }),
+      ],
+    });
+    expect(await screen.findByText("高等数学、线性代数、概率论")).toBeInTheDocument();
+    // 高数里没练过，线代里记得牢：算掌握了。
+    fireEvent.click(await screen.findByRole("button", { name: /理解极限的概念.*掌握了/ }));
+    expect(screen.getByRole("region", { name: "理解极限的概念" })).toHaveTextContent(/高等数学、线性代数.*90%/);
+    fireEvent.click(screen.getByRole("button", { name: /会求渐近线/ }));
+    fireEvent.click(screen.getByRole("button", { name: "在 B 站找" }));
+    // 说不准是哪门课的，就带上考试的名字。
+    expect(openUrl).toHaveBeenCalledWith(
+      `https://search.bilibili.com/all?keyword=${encodeURIComponent("期末考试 渐近线")}`,
+    );
+    expect(screen.getByText(/^「概率论」还没分析过/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "去分析课程" }));
+    expect(onOpenKnowledge).toHaveBeenCalledWith("c3");
+    fireEvent.click(screen.getByRole("button", { name: /特征值.*讲到过/ }));
+    fireEvent.click(screen.getByRole("button", { name: /线性代数 · 02 特征值.*01:00/ }));
+    expect(onJump).toHaveBeenCalledWith("c2", "la-v2", 60_000);
+  });
+
+  it("考几门课：改对应时从几门课里挑，重名的只列一个、写是哪门课的", async () => {
+    const named = (courseId: string, ...names: string[]) =>
+      names.map((name, index) => ({
+        id: `${courseId}-${index}`, name, aliases: [], summary: null, explanation: null, occurrences: [],
+      }));
+    listConcepts
+      .mockResolvedValueOnce(named("c1", "极限", "无穷小"))
+      .mockResolvedValueOnce(named("c2", "极限", "行列式"));
+    const { id } = renderMap({
+      ...mapped,
+      courses: [
+        { id: "c1", name: "高等数学", concepts: 2 },
+        { id: "c2", name: "线性代数", concepts: 2 },
+      ],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /会求渐近线/ }));
+    fireEvent.click(screen.getByRole("button", { name: "改对应的知识点" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "找知识点" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("option").map((one) => one.textContent)).toEqual([
+        "极限高等数学",
+        "无穷小高等数学",
+        "行列式线性代数",
+      ]),
+    );
+    fireEvent.mouseDown(screen.getByRole("option", { name: /行列式/ }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(syllabus.setMatch).toHaveBeenCalledWith(id, "s3", ["c2-1"], false));
   });
 
   it("导入：边打边拆，能删能改，存的是改过的", async () => {
@@ -241,6 +319,34 @@ describe("考纲对照", () => {
       target: { files: [new File(["x"], "考纲.doc")] },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("另存为 .docx");
+  });
+
+  it("照片一张张认，接在后面；没认出字的说一声，提醒对一遍", async () => {
+    syllabus.preview.mockResolvedValue({ items: [], skipped: 0, truncated: false });
+    ocrImage.mockResolvedValueOnce("一、极限\n\n1. 理解极限的概念\n").mockResolvedValueOnce("  ").mockResolvedValueOnce("二、导数");
+    renderMap(null, { importFirst: true });
+    const source = await screen.findByLabelText("考纲原文");
+    const photo = (name: string) => new File(["x"], name, { type: "image/jpeg" });
+    fireEvent.change(screen.getByTestId("syllabus-file"), {
+      target: { files: [photo("1.jpg"), photo("2.jpg"), photo("3.jpg")] },
+    });
+    await waitFor(() => expect(source).toHaveValue("一、极限\n1. 理解极限的概念\n二、导数"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("有 1 张图没认出文字");
+
+    // 截图直接贴进来；带着文字的（从 Word 复制）照常粘贴文字。
+    ocrImage.mockResolvedValueOnce("三、积分");
+    const paste = (text: string) =>
+      fireEvent.paste(source, {
+        clipboardData: {
+          items: [{ kind: "file", type: "image/png", getAsFile: () => photo("shot.png") }],
+          getData: () => text,
+        },
+      });
+    paste("三、积分");
+    expect(ocrImage).toHaveBeenCalledTimes(3);
+    paste("");
+    await waitFor(() => expect(source).toHaveValue("一、极限\n1. 理解极限的概念\n二、导数\n三、积分"));
+    expect(await screen.findByText("从图里认出来的，可能有错字，存之前对一遍")).toBeInTheDocument();
   });
 
   it("这门课没设考试时说先去设一场", async () => {

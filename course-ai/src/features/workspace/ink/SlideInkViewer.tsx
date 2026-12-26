@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import {
   NO_INSETS,
   slideAt,
   slideInsets,
+  type InkLoop,
 } from "@/lib/ink";
 import { inkSaver, useInkSaveError } from "@/lib/inkSaver";
 import { qk } from "@/lib/queryKeys";
@@ -23,14 +24,16 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { useImageBytesUrl, useSlideImageUrl } from "../slideImageUrl";
 import { composeInk } from "./composeInk";
+import { InkLassoMenu } from "./InkLassoMenu";
 import { InkStage } from "./InkStage";
 import { InkToolbar } from "./InkToolbar";
 import { useFingerHint } from "./useFingerHint";
 import { useInkEditor } from "./useInkEditor";
 import { useInkInsert } from "./useInkInsert";
+import { useLasso } from "./useLasso";
 import type { SlideInk } from "./useSlideInk";
 
-/** 课件页大图：在课件上用笔写、划重点，← / → 翻页，写完可以连图带字插进笔记。 */
+/** 课件页大图：在课件上用笔写、划重点，← / → 翻页，写完可以连图带字插进笔记；圈一块可以问 AI、转成文字。 */
 export function SlideInkViewer({
   videoId,
   slides,
@@ -63,6 +66,7 @@ export function SlideInkViewer({
   const mine = useMemo(() => bySlide.get(slide?.id ?? -1) ?? [], [bySlide, slide?.id]);
   const strokes = useMemo(() => mine.flatMap((page) => page.strokes), [mine]);
   // 底图：平时是课件图；课件重截过、对不上时可以换成写的那一刻的原画面。
+  const [loop, setLoop] = useLasso();
   const base = useRef<{ image: HTMLImageElement; crop: ReturnType<typeof slideInsets> } | null>(null);
   const editor = useInkEditor(ink, {
     key: slide?.id ?? -1,
@@ -82,6 +86,7 @@ export function SlideInkViewer({
     if (!next) return;
     base.current = null;
     setAt({ id: next.id, ms: next.start_ms });
+    setLoop(null);
     editor.clearFull();
     insert.reset();
   }
@@ -121,6 +126,12 @@ export function SlideInkViewer({
             contentRef.current?.focus();
           }}
           onKeyDown={onKeyDown}
+          onEscapeKeyDown={(event) => {
+            // 圈着一块时 Esc（和 Android 的返回键）先取消圈，再按才关大图。
+            if (!loop) return;
+            event.preventDefault();
+            setLoop(null);
+          }}
           style={{
             paddingTop: "var(--safe-top)",
             paddingRight: "var(--safe-right)",
@@ -178,7 +189,7 @@ export function SlideInkViewer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={insert.state === "busy"}
+                  disabled={insert.state === "busy" || slide.image_path === ""}
                   onClick={insertIntoNotes}
                   title={t("slideInk.insertTitle")}
                   aria-label={insert.state === "done" ? t("slideInk.inserted") : t("slideInk.insert")}
@@ -214,11 +225,36 @@ export function SlideInkViewer({
             title={title}
             ready={ready}
             note={
-              editor.full ? t("slideInk.full") : fingerHint.hint ? t("slideInk.fingerHint") : null
+              slide.image_path === ""
+                ? t("slideInk.imageMissing")
+                : editor.full
+                  ? t("slideInk.full")
+                  : fingerHint.hint
+                    ? t("slideInk.fingerHint")
+                    : null
             }
             onBase={(image, crop) => {
               base.current = { image, crop };
             }}
+            loop={loop}
+            menu={
+              loop && (
+                <InkLassoMenu
+                  // 重新圈了一块：上一块认出来的字不留着。
+                  key={loop.join()}
+                  videoId={videoId}
+                  ms={slide.start_ms}
+                  loop={loop}
+                  strokes={strokes}
+                  picture={async () => {
+                    if (!base.current) throw new Error(t("slideInk.noPicture"));
+                    return base.current;
+                  }}
+                  onLeave={onClose}
+                />
+              )
+            }
+            onLoop={setLoop}
             onStroke={editor.addStroke}
             onErase={editor.erase}
             onSwipe={go}
@@ -240,7 +276,10 @@ function InkPage({
   title,
   ready,
   note,
+  loop,
+  menu,
   onBase,
+  onLoop,
   onStroke,
   onErase,
   onSwipe,
@@ -255,7 +294,10 @@ function InkPage({
   ready: boolean;
   /** 图下面那一行要说的话。 */
   note: string | null;
+  loop: InkLoop | null;
+  menu: ReactNode;
   onBase: (image: HTMLImageElement, crop: ReturnType<typeof slideInsets>) => void;
+  onLoop: (loop: InkLoop | null) => void;
   onStroke: (stroke: InkStroke) => boolean;
   onErase: (ids: string[]) => void;
   onSwipe: (direction: -1 | 1) => void;
@@ -318,6 +360,9 @@ function InkPage({
         tool={stageTool(prefs)}
         finger={prefs.finger}
         writable={ready}
+        loop={loop}
+        menu={menu}
+        onLoop={onLoop}
         onStroke={onStroke}
         onErase={onErase}
         onSwipe={onSwipe}

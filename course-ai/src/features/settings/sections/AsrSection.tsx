@@ -142,7 +142,7 @@ export function AsrSection({ form }: { form: SettingsForm }) {
             htmlFor="whisper-model"
             hint={t(mobile ? "settings.asr.localModelHintMobile" : "settings.asr.localModelHint")}
           >
-            <div className="w-full sm:w-56">
+            <div className="w-full sm:w-72">
               <Select
                 id="whisper-model"
                 value={model}

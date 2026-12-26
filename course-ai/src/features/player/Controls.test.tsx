@@ -261,6 +261,44 @@ describe("Controls narrow-screen menu", () => {
     expect(time).not.toHaveTextContent("/");
   });
 
+  it("一排放不下先把按钮收窄，再不够才收起总时长：多一颗画中画、时间过一小时都算进去", () => {
+    const tight = (container: HTMLElement) => container.querySelector("[data-tight]") !== null;
+    const time = (container: HTMLElement) =>
+      container.querySelector(".ca-player-controls-time")!.textContent;
+    // iPhone 竖屏：没有画中画时按钮不用收。
+    controlsWidth = 378;
+    const plain = renderControls();
+    expect(tight(plain.container)).toBe(false);
+    expect(time(plain.container)).toBe("00:12 / 01:00");
+    plain.unmount();
+    // 多一颗画中画：按钮收窄，总时长还在。
+    const pip = renderControls({ pipAvailable: true, onPipToggle: vi.fn() });
+    expect(tight(pip.container)).toBe(true);
+    expect(time(pip.container)).toBe("00:12 / 01:00");
+    pip.unmount();
+    // 再过一小时：只写当前时间。
+    usePlayer.setState({ currentMs: 3_735_000, durationMs: 5_183_000 });
+    const long = renderControls({ pipAvailable: true, onPipToggle: vi.fn() });
+    expect(time(long.container)).toBe("01:02:15");
+  });
+
+  it("触屏上连当前时间也写不全时收起喇叭；静音着就留着", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("coarse") })) as typeof window.matchMedia;
+    try {
+      controlsWidth = 320;
+      const seven = { pipAvailable: true, onPipToggle: vi.fn(), listen: false, onListenToggle: vi.fn() };
+      const loud = renderControls({ ...seven, muted: false, volume: 1 });
+      expect(screen.queryByRole("button", { name: "静音" })).not.toBeInTheDocument();
+      expect(loud.container.querySelector(".ca-player-controls-time")).toHaveTextContent("00:12");
+      loud.unmount();
+      renderControls({ ...seven, muted: true, volume: 1 });
+      expect(screen.getByRole("button", { name: "取消静音" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("restores the full row when the same controls container becomes wide", () => {
     const { container } = renderControls({ danmakuAvailable: true });
     resizeControls(1_000);
@@ -627,5 +665,21 @@ describe("Controls loop & sleep section", () => {
     fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
     expect(screen.getByText("01:01 – 01:15")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "取消" })).toBeInTheDocument();
+  });
+
+  it("纯听课只在给了回调时有一颗，开着时按下；手机宽度下按钮收窄、总时长让出来", () => {
+    const { unmount } = renderControls();
+    expect(screen.queryByRole("button", { name: "纯听课" })).toBeNull();
+    unmount();
+
+    controlsWidth = 380;
+    const onListenToggle = vi.fn();
+    const { container } = renderControls({ listen: true, onListenToggle });
+    const button = screen.getByRole("button", { name: "纯听课" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAttribute("title", "恢复画面");
+    expect(container.querySelector("[data-tight]")).not.toBeNull();
+    fireEvent.click(button);
+    expect(onListenToggle).toHaveBeenCalledOnce();
   });
 });

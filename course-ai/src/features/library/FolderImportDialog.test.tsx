@@ -44,7 +44,7 @@ describe("FolderImportDialog", () => {
         "/f/part1.mp4",
         "/f/part2.mp4",
         "/f/part10.mp4",
-      ]),
+      ], {}),
     );
     expect(onClose).toHaveBeenCalled();
   });
@@ -59,7 +59,7 @@ describe("FolderImportDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "导入 (2)" }));
 
     await waitFor(() =>
-      expect(addLocalBatch).toHaveBeenCalledWith("c1", ["/f/part1.mp4", "/bili/111"]),
+      expect(addLocalBatch).toHaveBeenCalledWith("c1", ["/f/part1.mp4", "/bili/111"], {}),
     );
   });
 
@@ -92,7 +92,7 @@ describe("FolderImportDialog", () => {
       expect(addLocalBatch).toHaveBeenCalledWith("c1", [
         "/f/part1.mp4",
         "/f/part10.mp4",
-      ]),
+      ], {}),
     );
   });
 

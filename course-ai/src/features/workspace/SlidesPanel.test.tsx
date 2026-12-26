@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SlidesPanel } from "./SlidesPanel";
 import type { SlidesOcrOutcome } from "@/lib/ipc";
 
-const { mockIpc, player } = vi.hoisted(() => ({
+const { mockIpc, player, events } = vi.hoisted(() => ({
+  events: new Map<string, (event: { payload: unknown }) => void>(),
   mockIpc: {
     slides: {
       list: vi.fn(),
@@ -20,6 +21,7 @@ const { mockIpc, player } = vi.hoisted(() => ({
       deckStatus: vi.fn(),
       importPptx: vi.fn(),
       removeDeck: vi.fn(),
+      ensureImages: vi.fn(),
     },
     slideInk: { list: vi.fn(), save: vi.fn() },
     tools: { ocr: vi.fn() },
@@ -29,6 +31,12 @@ const { mockIpc, player } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (name: string, handler: (event: { payload: unknown }) => void) => {
+    events.set(name, handler);
+    return Promise.resolve(() => events.delete(name));
+  },
+}));
 vi.mock("@/stores/player", () => {
   const usePlayer = (selector: (s: typeof player) => unknown) => selector(player);
   usePlayer.getState = () => player;
@@ -74,6 +82,71 @@ describe("SlidesPanel", () => {
     mockIpc.slides.deckStatus.mockReset().mockResolvedValue(null);
     mockIpc.slides.importPptx.mockReset();
     mockIpc.slides.removeDeck.mockReset().mockResolvedValue(undefined);
+    mockIpc.slides.ensureImages.mockReset();
+  });
+
+  /** 从别的设备同步来的两页：有字，图可能还没到。 */
+  const syncedSlides = (images: [string, string]) =>
+    images.map((image_path, k) => ({
+      id: k + 1,
+      video_id: "video-1",
+      image_path,
+      composed_path: null,
+      start_ms: k * 60_000,
+      end_ms: null,
+      page_no: k,
+      ocr_text: k === 0 ? "栈是后进先出" : null,
+      deck_page: null,
+    }));
+
+  it("同步来的课件缺图时自动去取，写到第几页，取到就换上", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    mockIpc.slides.image.mockResolvedValue(new ArrayBuffer(4));
+    mockIpc.slides.list.mockResolvedValue(syncedSlides(["", ""]));
+    const pending = deferred<unknown>();
+    mockIpc.slides.ensureImages.mockReturnValue(pending.promise);
+    renderPanel();
+
+    // 图还没到，先摆认出的字；空路径不去读图。
+    expect(await screen.findByText("栈是后进先出")).toBeInTheDocument();
+    expect(await screen.findByText("正在取课件图…")).toBeInTheDocument();
+    expect(mockIpc.slides.image).not.toHaveBeenCalled();
+    await waitFor(() => expect(events.has("slide-images:progress")).toBe(true));
+    act(() => events.get("slide-images:progress")?.({ payload: { videoId: "别的讲", done: 9, total: 9 } }));
+    act(() => events.get("slide-images:progress")?.({ payload: { videoId: "video-1", done: 1, total: 2 } }));
+    expect(screen.getByText("正在取课件图 1/2")).toBeInTheDocument();
+
+    mockIpc.slides.list.mockResolvedValue(syncedSlides(["/a/1.jpg", "/a/2.jpg"]));
+    await act(async () => {
+      pending.resolve({ total: 2, missing: 0, cloud: "downloaded", captureError: null });
+      await pending.promise;
+    });
+    expect(await screen.findByRole("img", { name: "P1" })).toBeInTheDocument();
+    expect(screen.queryByText(/取课件图/)).not.toBeInTheDocument();
+    expect(mockIpc.slides.ensureImages).toHaveBeenCalledTimes(1);
+  });
+
+  it("取不到图时说清楚该去哪台设备上打开上传，出错给重试", async () => {
+    mockIpc.slides.list.mockResolvedValue(syncedSlides(["", ""]));
+    mockIpc.slides.ensureImages.mockResolvedValueOnce({ total: 2, missing: 2, cloud: "notUploaded", captureError: null });
+    const view = renderPanel();
+    expect(await screen.findByText(/2 页课件图还不在这台设备上/)).toBeInTheDocument();
+    expect(screen.getByText(/上传课件图/)).toBeInTheDocument();
+    mockIpc.slides.ensureImages.mockRejectedValueOnce("连不上网盘");
+    fireEvent.click(screen.getByRole("button", { name: "再看一次" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("连不上网盘");
+    mockIpc.slides.ensureImages.mockResolvedValueOnce({ total: 2, missing: 2, cloud: "notConnected", captureError: null });
+    fireEvent.click(screen.getByRole("button", { name: /重试/ }));
+    expect(await screen.findByText(/连上同步用的网盘/)).toBeInTheDocument();
+    view.unmount();
+  });
+
+  it("图都在本机时不去取", async () => {
+    mockIpc.slides.image.mockResolvedValue(new ArrayBuffer(4));
+    mockIpc.slides.list.mockResolvedValue(syncedSlides(["/a/1.jpg", "/a/2.jpg"]));
+    renderPanel();
+    expect(await screen.findByText("P2")).toBeInTheDocument();
+    expect(mockIpc.slides.ensureImages).not.toHaveBeenCalled();
   });
 
   it("shows extraction progress per phase and can stop it", async () => {
@@ -135,7 +208,7 @@ describe("SlidesPanel", () => {
     try {
       renderPanel();
 
-      fireEvent.click(await screen.findByRole("button", { name: /截图OCR/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /截图 OCR/ }));
       fireEvent.click(await screen.findByText("识别出来的文字"));
 
       await waitFor(() => expect(writeText).toHaveBeenCalledWith("识别出来的文字"));
@@ -152,7 +225,7 @@ describe("SlidesPanel", () => {
     try {
       renderPanel();
 
-      fireEvent.click(await screen.findByRole("button", { name: /截图OCR/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /截图 OCR/ }));
       fireEvent.click(await screen.findByText("识别出来的文字"));
 
       // 无 clipboard（权限受限等）时静默降级，面板不崩、也不显示假的成功。
@@ -260,7 +333,7 @@ describe("SlidesPanel", () => {
     const queryClient = createQueryClient();
     const first = renderPanel(queryClient);
 
-    fireEvent.click(await screen.findByRole("button", { name: "截图OCR" }));
+    fireEvent.click(await screen.findByRole("button", { name: "截图 OCR" }));
     await waitFor(() => expect(mockIpc.tools.ocr).toHaveBeenCalledTimes(1));
     first.unmount();
 
@@ -616,11 +689,11 @@ describe("SlidesPanel toolbar with slides", () => {
     expect(await screen.findByText("1 页")).toBeInTheDocument();
     // 还有页没认过：「识别文字」留在外面，「重认文字」不出现。
     expect(screen.getByRole("button", { name: "识别文字" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /重新提取|导入 PPT|截图OCR/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /重新提取|导入 PPT|截图 OCR/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "更多" }));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "截图OCR",
+      "截图 OCR",
       "导入 PPT",
       "重新提取",
     ]);
@@ -666,8 +739,47 @@ describe("SlidesPanel handout", () => {
         useAi: true,
         english: false,
         open: true,
+        ink: [],
       }),
     );
+  });
+
+  it("写过字时先问要不要带上手写：带上就把笔迹算成轮廓交过去", async () => {
+    mockIpc.export.handout.mockResolvedValue("/exports/video-1/handout.html");
+    mockIpc.slideInk.list.mockResolvedValue([
+      {
+        id: "i1",
+        video_id: "video-1",
+        anchor: "slide",
+        at_ms: 500,
+        frame_hash: "",
+        strokes: [{ id: "s1", tool: "pen", color: "red", size: 2, pts: [4000, 4000, 128, 8000, 8000, 128] }],
+      },
+    ]);
+    // jsdom 不解码图片：给个 1600×900。
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:p1", revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1600);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(900);
+    HTMLImageElement.prototype.decode = () => Promise.resolve();
+    renderPanel();
+
+    const button = await screen.findByRole("button", { name: "讲义" });
+    await waitFor(() => expect(button).toHaveAttribute("aria-haspopup", "menu"));
+    fireEvent.click(button);
+    expect(mockIpc.export.handout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "带上我的手写" }));
+    await waitFor(() => expect(mockIpc.export.handout).toHaveBeenCalledTimes(1));
+    const [, options] = mockIpc.export.handout.mock.calls[0];
+    expect(options.ink).toEqual([
+      { slide_id: 1, view: [0, 0, 1000, 562.5], paths: [{ fill: expect.any(String), d: expect.stringMatching(/^M/) }] },
+    ]);
+
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("menuitem", { name: "只要课件" }));
+    await waitFor(() => expect(mockIpc.export.handout).toHaveBeenCalledTimes(2));
+    expect(mockIpc.export.handout.mock.calls[1][1].ink).toEqual([]);
+    Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
   });
 
   it("shows a retryable error when the export fails", async () => {

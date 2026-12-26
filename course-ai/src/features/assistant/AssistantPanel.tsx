@@ -574,10 +574,12 @@ export function AssistantPanel({
           })
         : pendingInlineAsk.template === "syllabus"
           ? t("assistant.explainSyllabus", { text: pendingInlineAsk.text })
-          : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
-              source,
-              text: pendingInlineAsk.text,
-            });
+          : pendingInlineAsk.template === "region"
+            ? t("assistant.explainRegion", { source })
+            : t(guided ? "assistant.socratic.guideTranscript" : "assistant.explainTranscript", {
+                source,
+                text: pendingInlineAsk.text,
+              });
     if (guided) setSocratic(true);
     if (pendingInlineAsk.images?.length) {
       setAttachments(
@@ -1172,14 +1174,14 @@ export function AssistantPanel({
   // 桌面端只有浮动一种形态：覆盖在内容上、可拖动，不挤占播放器与学习面板的空间。
   const panelShown = open;
   const shell = mobile
-    ? "fixed inset-x-0 z-[47] h-[70dvh] max-h-[calc(100dvh-var(--bottom-tab-h))] rounded-t-2xl border-t"
+    ? "ca-assistant-sheet fixed inset-x-0 z-[47] h-[70dvh] max-h-[calc(100dvh-var(--bottom-tab-h))] rounded-t-2xl border-t"
     : "fixed z-40 h-[min(720px,calc(100dvh-2rem))] max-w-[calc(100vw-2rem)] rounded-2xl border";
   // iOS 弹键盘不缩布局视口：抽屉贴在键盘上沿，底栏这时本就被键盘盖住。
   const panelBottom = keyboard
     ? `${keyboard}px`
     : bottomNavigationVisible
       ? "calc(var(--bottom-tab-h) + var(--safe-bottom))"
-      : "var(--safe-bottom)";
+      : "0px";
 
   return (
     <>
@@ -1265,6 +1267,7 @@ export function AssistantPanel({
       }}
       data-dragging={mobile ? undefined : dragging}
       data-snap-side={mobile ? undefined : snapSide ?? undefined}
+      data-above-nav={mobile && !keyboard && bottomNavigationVisible ? "" : undefined}
       style={
         mobile
           ? {
@@ -1273,6 +1276,8 @@ export function AssistantPanel({
               // 底部抽屉铺满整宽：横屏时内容让开左右两侧的刘海 / 挖孔。
               paddingLeft: "var(--safe-left)",
               paddingRight: "var(--safe-right)",
+              // 没有底栏时抽屉一直铺到屏幕底边，内容让开指示条；悬在指示条上面会漏出一条底下的页面。
+              paddingBottom: !keyboard && !bottomNavigationVisible ? "var(--safe-bottom)" : undefined,
               transform: sheetDragY != null ? `translateY(${sheetDragY}px)` : undefined,
             }
           : { left: position.x, top: position.y, width: panelWidth }
@@ -1284,7 +1289,7 @@ export function AssistantPanel({
       {mobile && (
         <div
           // touch-none：不然浏览器把下拉当成滚动，中途发 pointercancel，抽屉拖不下去。
-          className="flex h-6 flex-none touch-none items-center justify-center"
+          className="ca-assistant-sheet-grip flex h-6 flex-none touch-none items-center justify-center"
           onPointerDown={beginSheetCloseDrag}
         >
           <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" aria-hidden="true" />
@@ -1374,6 +1379,7 @@ export function AssistantPanel({
           setScrolledAway(!atEnd);
         }}
         className="flex-1 space-y-4 overflow-y-auto px-3 py-3"
+        data-code-scope
       >
         {turns.length === 0 && !busy && !error && (
           <AssistantEmptyState

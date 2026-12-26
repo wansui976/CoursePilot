@@ -33,6 +33,7 @@ export function noteLinkCandidates(
   currentVideoId: string | null,
   lectureHint: (index: number) => string,
   conceptHint: string,
+  aliasSep = "、",
 ): NoteLinkItem[] {
   const lectures: (NoteLinkItem & { names: string[] })[] = videos
     .map((video, index) => ({
@@ -47,7 +48,7 @@ export function noteLinkCandidates(
     kind: "concept" as const,
     id: concept.id,
     label: concept.name,
-    hint: concept.aliases?.length ? `${conceptHint} · ${concept.aliases.slice(0, 2).join("、")}` : conceptHint,
+    hint: concept.aliases?.length ? `${conceptHint} · ${concept.aliases.slice(0, 2).join(aliasSep)}` : conceptHint,
     names: [concept.name, ...(concept.aliases ?? [])],
   }));
   return rankByName(query, [...lectures, ...ideas], (item) => item.names, MAX_ITEMS).map(

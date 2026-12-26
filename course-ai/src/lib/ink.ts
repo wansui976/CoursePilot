@@ -255,6 +255,125 @@ export function strokesTouched(
   return hits;
 }
 
+/** 圈出来的一圈：存下来的坐标，[x, y, x, y, …]，首尾不用重合。 */
+export type InkLoop = readonly number[];
+
+/** 圈小到这个程度（占画面宽的比例）就当成点了一下。 */
+const LOOP_MIN = 0.015;
+
+/** 挨得太近的点不记：圈只要看得出围住了什么，点多了判断笔画在不在里面就慢。 */
+export function pushLoopPoint(loop: number[], [x, y]: readonly number[]) {
+  const dx = x - loop[loop.length - 2];
+  const dy = y - loop[loop.length - 1];
+  if (Math.hypot(dx, dy) < COORD_MAX * 0.003) return;
+  loop.push(x, y);
+}
+
+/** 这一圈在屏幕上的位置。 */
+export function loopPoints(image: Rect, crop: Insets, loop: InkLoop): [number, number][] {
+  const frame = frameRect(image, crop);
+  const points: [number, number][] = [];
+  for (let i = 0; i + 1 < loop.length; i += 2) {
+    points.push([frame.x + (loop[i] / COORD_MAX) * frame.w, frame.y + (loop[i + 1] / COORD_MAX) * frame.h]);
+  }
+  return points;
+}
+
+function boundsOf(points: readonly (readonly number[])[]) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export function pointsRect(points: readonly (readonly number[])[]): Rect | null {
+  return points.length > 0 ? boundsOf(points) : null;
+}
+
+/** 点一下、画一道短线都不算圈。`aspect` 是原视频画面的宽高比。 */
+export function isLoop(loop: InkLoop, aspect: number): boolean {
+  if (loop.length < 6) return false;
+  const { w, h } = boundsOf(loopPoints({ x: 0, y: 0, w: 1, h: 1 / aspect }, NO_INSETS, loop));
+  return w >= LOOP_MIN && h >= LOOP_MIN;
+}
+
+/** 圈的外接矩形落在图上的哪一块（图自己的像素），四边多留一点，压着线的字不切掉。 */
+export function loopRegion(image: { w: number; h: number }, crop: Insets, loop: InkLoop): Rect {
+  const box = boundsOf(loopPoints({ x: 0, y: 0, ...image }, crop, loop));
+  const pad = image.w * 0.012;
+  const x = clamp(box.x - pad, 0, image.w - 1);
+  const y = clamp(box.y - pad, 0, image.h - 1);
+  return {
+    x,
+    y,
+    w: clamp(box.x + box.w + pad, x + 1, image.w) - x,
+    h: clamp(box.y + box.h + pad, y + 1, image.h) - y,
+  };
+}
+
+function inLoop(loop: InkLoop, x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = loop.length - 2; i + 1 < loop.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [loop[i], loop[i + 1], loop[j], loop[j + 1]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** 圈住了哪几笔：一笔有一半以上在圈里才算，擦着边的不算。 */
+export function strokesInLoop(strokes: readonly InkStroke[], loop: InkLoop): InkStroke[] {
+  return strokes.filter((stroke) => {
+    let inside = 0;
+    for (let i = 0; i + 2 < stroke.pts.length; i += 3) {
+      if (inLoop(loop, stroke.pts[i], stroke.pts[i + 1])) inside += 1;
+    }
+    return inside > 0 && inside * 2 >= Math.floor(stroke.pts.length / 3);
+  });
+}
+
+/** 这几笔占的那一块（占画面的比例，连笔的粗细一起）。 */
+export function strokesBox(strokes: readonly InkStroke[], aspect: number): Rect | null {
+  const points = strokes.flatMap((stroke) => {
+    const half = strokeWidth(stroke) / 2;
+    const height = UNITS / aspect;
+    return unitPoints(stroke, aspect).flatMap(([x, y]) => [
+      [(x - half) / UNITS, (y - half) / height],
+      [(x + half) / UNITS, (y + half) / height],
+    ]);
+  });
+  return pointsRect(points);
+}
+
+/** 笔画的轮廓连同颜色，拿去画 SVG（讲义）。`view` 是课件图在这套坐标里占的那一块。 */
+export function inkOutlines(
+  strokes: readonly InkStroke[],
+  image: { w: number; h: number },
+  crop: Insets,
+  palette: InkPalette,
+): { view: [number, number, number, number]; paths: { fill: string; d: string }[] } {
+  const frame = frameRect({ x: 0, y: 0, ...image }, crop);
+  const aspect = frame.w / frame.h;
+  const height = UNITS / aspect;
+  return {
+    view: [
+      crop.left * UNITS,
+      crop.top * height,
+      (1 - crop.left - crop.right) * UNITS,
+      (1 - crop.top - crop.bottom) * height,
+    ],
+    paths: (["marker", "pen"] as const).flatMap((tool) =>
+      strokes
+        .filter((stroke) => stroke.tool === tool)
+        .map((stroke) => ({ fill: palette(stroke), d: strokePath(stroke, aspect) }))
+        .filter((path) => path.d !== ""),
+    ),
+  };
+}
+
 /**
  * 这一页的笔迹锚在哪一刻：这页课件出现后 3 秒（页很短就取正中）。不取开头那一刻——
  * 重截以后分页的边界常常差一两秒，锚在边上就归到前一页去了；也避开换页动画。

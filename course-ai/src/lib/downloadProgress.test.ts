@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import type { DownloadJob } from "@/lib/ipc";
-import { describeDownloadJob, jobPercent } from "./downloadProgress";
+import { describeDownloadJob, downloadBrief, jobPercent } from "./downloadProgress";
 
 function job(overrides: Partial<DownloadJob> = {}): DownloadJob {
   return {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "u",
     title: "第一讲",
     status: "downloading",
@@ -24,6 +25,17 @@ function job(overrides: Partial<DownloadJob> = {}): DownloadJob {
     ...overrides,
   };
 }
+
+describe("downloadBrief", () => {
+  it("只有知道总大小、真在下的才写百分比", () => {
+    const t = i18n.getFixedT("zh-CN");
+    expect(downloadBrief(job({ downloaded: 42, total: 100 }), t)).toEqual({ percent: 42, text: "42%" });
+    expect(downloadBrief(job({ downloaded: 3 * 1024 ** 2 }), t)).toEqual({ percent: null, text: "3.0 MB" });
+    expect(downloadBrief(job({ status: "queued" }), t)).toEqual({ percent: null, text: "排队中" });
+    expect(downloadBrief(job({ status: "merging", total: 100 }), t)).toEqual({ percent: null, text: "收尾中" });
+    expect(downloadBrief(job({ downloaded: 100, total: 100, subtitle: "fetching" }), t).text).toBe("收尾中");
+  });
+});
 
 describe("jobPercent", () => {
   it("reports 0 without a total and clamps to 100", () => {
@@ -65,7 +77,7 @@ describe("describeDownloadJob", () => {
   });
 
   it("distinguishes queued and failed jobs", () => {
-    expect(describeDownloadJob(job({ status: "queued" }), t)).toBe("排队中…");
+    expect(describeDownloadJob(job({ status: "queued" }), t)).toBe("排队中");
     expect(
       describeDownloadJob(job({ status: "failed", error: "会员专享" }), t),
     ).toBe("会员专享");

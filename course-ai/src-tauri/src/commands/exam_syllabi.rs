@@ -1,9 +1,12 @@
-//! 考纲对照：给一场考试导入考纲，对到这门课的知识点上，看哪些讲过、哪些课里没讲。
+//! 考纲对照：给一场考试导入考纲，对到它考的课的知识点上，看哪些讲过、哪些课里没讲。
 //!
 //! 拆条在 `pipeline::syllabus`，对知识点在 `pipeline::syllabus_map`；这里管存取、同步和命令。
 //! 一场考试一份（表 exam_syllabi，主键就是考试 id），作为 ExamSyllabus 记录整条后写胜；
 //! 考试删掉时一起删（`exam_plans::delete_plan`）。学会没学会按掌握依据现算，不在这里存：
 //! 页面上前端算（`lib/syllabus`），助手的 `get_syllabus_coverage` 用这里的 `standing`，同一套规矩。
+//!
+//! 一场考试可以考几门课：几门课里重名的知识点算一个（`SyllabusConcept::twins`），
+//! 在哪门课里学会的都算会。
 //!
 //! 对得不对的地方可以手动改（`set_match`）：改过的标 `manual`，重新对照时不动它。
 //! 模拟考按考纲抽题也从这里拿每个知识点要求到什么程度（`concept_ranks`）。
@@ -16,6 +19,7 @@ use sqlx::{Sqlite, Transaction};
 use tauri::{Emitter, State};
 
 use crate::commands::courses::AppState;
+use crate::commands::exam_plans::live_courses;
 use crate::commands::study_marks::{concept_mastery, ConceptMastery};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -24,11 +28,13 @@ use crate::pipeline::syllabus::{
     clean_items, core_phrases, parse_syllabus, says_level, SyllabusItem, SyllabusLevel,
     SyllabusPreview, MAX_SOURCE_CHARS,
 };
-use crate::pipeline::syllabus_map::{self, Coverage, Mapped, Mapping, MAX_HITS};
+use crate::pipeline::syllabus_map::{self, ConceptTwin, Coverage, Mapped, Mapping, MAX_HITS};
 
 /// 收进来的对应关系里，一条最多几个知识点、名字最长多少。
 const MAX_SYNCED_CONCEPTS: usize = 20;
 const MAX_NAME_CHARS: usize = 120;
+/// 考试后来又加了课：`mapped_at` 写成 0，当时没对上、只对上一部分的重新对一遍。
+const COURSES_ADDED: i64 = 0;
 
 /// 一条考纲现在的情形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -51,12 +57,17 @@ pub enum SyllabusState {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SyllabusConcept {
     pub id: String,
+    /// 在哪门课里。
+    pub course_id: String,
     pub name: String,
+    /// 这场考试的另外几门课里也有它。
+    pub twins: Vec<ConceptTwin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SyllabusHit {
+    pub course_id: String,
     pub video_id: String,
     pub video_title: String,
     pub start_ms: i64,
@@ -82,18 +93,26 @@ pub struct SyllabusEntry {
     pub manual: bool,
 }
 
+/// 这场考试考的一门课。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct SyllabusCourse {
+    pub id: String,
+    pub name: String,
+    /// 分析出了几个知识点；0 时先去分析这门课。
+    pub concepts: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SyllabusView {
     pub exam_plan_id: String,
-    pub course_id: String,
+    pub courses: Vec<SyllabusCourse>,
     pub source_text: String,
     pub items: Vec<SyllabusEntry>,
     pub mapped_at: Option<i64>,
     /// 点「开始对照 / 重新对一遍」会对几条。
     pub to_map: usize,
-    /// 这门课分析出了几个知识点；0 时先去分析课程。
-    pub concept_count: usize,
     /// 正在对照。
     pub running: bool,
 }
@@ -186,6 +205,28 @@ async fn load_mapping(tx: &mut Transaction<'_, Sqlite>, exam_plan_id: &str) -> A
         .unwrap_or_default())
 }
 
+fn course_ids(courses: &[SyllabusCourse]) -> Vec<String> {
+    courses.iter().map(|course| course.id.clone()).collect()
+}
+
+/// 这场考试又加了课：对照过的考纲里没对上的，该到新加的那门里再找一遍。
+pub(crate) async fn courses_added(
+    tx: &mut Transaction<'_, Sqlite>,
+    exam_plan_id: &str,
+    now: i64,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE exam_syllabi SET mapped_at=?, updated_at=?
+         WHERE exam_plan_id=? AND mapped_at IS NOT NULL",
+    )
+    .bind(COURSES_ADDED)
+    .bind(now)
+    .bind(exam_plan_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// 读出来的一份：给界面的样子，加上「重新对」该对哪几条。
 struct Loaded {
     view: SyllabusView,
@@ -193,36 +234,49 @@ struct Loaded {
 }
 
 async fn load(db: &Db, exam_plan_id: &str) -> AppResult<Option<Loaded>> {
-    let row: Option<(String, String, String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT e.course_id, s.source_text, s.items_json, s.mapping_json, s.mapped_at
+    let row: Option<(String, String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT s.source_text, s.items_json, s.mapping_json, s.mapped_at
          FROM exam_syllabi s JOIN exam_plans e ON e.id = s.exam_plan_id
          WHERE s.exam_plan_id=?",
     )
     .bind(exam_plan_id)
     .fetch_optional(&db.pool)
     .await?;
-    let Some((course_id, source_text, items, mapping, mapped_at)) = row else {
+    let Some((source_text, items, mapping, mapped_at)) = row else {
         return Ok(None);
     };
     let items: Vec<SyllabusItem> = serde_json::from_str(&items).unwrap_or_default();
     let mapping: Mapping = serde_json::from_str(&mapping).unwrap_or_default();
 
-    let concepts = syllabus_map::course_concepts(db, &course_id).await?;
+    let mut courses = Vec::new();
+    let mut videos: HashMap<String, SyllabusHit> = HashMap::new();
+    let mut analyzed_at: Option<i64> = None;
+    for (id, name) in live_courses(db, exam_plan_id).await? {
+        let (concepts, at): (i64, Option<i64>) =
+            sqlx::query_as("SELECT COUNT(*), MAX(created_at) FROM concepts WHERE course_id=?")
+                .bind(&id)
+                .fetch_one(&db.pool)
+                .await?;
+        analyzed_at = analyzed_at.max(at);
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL")
+                .bind(&id)
+                .fetch_all(&db.pool)
+                .await?;
+        videos.extend(rows.into_iter().map(|(video_id, video_title)| {
+            let hit = SyllabusHit {
+                course_id: id.clone(),
+                video_id: video_id.clone(),
+                video_title,
+                start_ms: 0,
+            };
+            (video_id, hit)
+        }));
+        courses.push(SyllabusCourse { id, name, concepts });
+    }
+    let concepts = syllabus_map::course_concepts(db, &course_ids(&courses)).await?;
     let index = syllabus_map::name_index(&concepts);
-    let videos: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-        "SELECT id, title FROM videos WHERE course_id=? AND deleted_at IS NULL",
-    )
-    .bind(&course_id)
-    .fetch_all(&db.pool)
-    .await?
-    .into_iter()
-    .collect();
     // 上次对完以后课程重新分析过：当时没对上的，现在可能有知识点了。
-    let analyzed_at: Option<i64> =
-        sqlx::query_scalar("SELECT MAX(created_at) FROM concepts WHERE course_id=?")
-            .bind(&course_id)
-            .fetch_one(&db.pool)
-            .await?;
     let newer = matches!((analyzed_at, mapped_at), (Some(at), Some(mapped)) if at > mapped);
 
     let mut to_map = Vec::new();
@@ -240,16 +294,17 @@ async fn load(db: &Db, exam_plan_id: &str) -> AppResult<Option<Loaded>> {
                         if found.iter().all(|kept| kept.id != concept.id) {
                             found.push(SyllabusConcept {
                                 id: concept.id.clone(),
+                                course_id: concept.course_id.clone(),
                                 name: concept.name.clone(),
+                                twins: concept.twins.clone(),
                             });
                         }
                     }
                 }
                 hits.extend(mapped.hits.iter().filter_map(|hit| {
                     Some(SyllabusHit {
-                        video_id: hit.video_id.clone(),
-                        video_title: videos.get(&hit.video_id)?.clone(),
                         start_ms: hit.ms,
+                        ..videos.get(&hit.video_id)?.clone()
                     })
                 }));
                 if !found.is_empty() {
@@ -266,18 +321,18 @@ async fn load(db: &Db, exam_plan_id: &str) -> AppResult<Option<Loaded>> {
             }
         };
         let manual = mapped.is_some_and(|mapped| mapped.manual);
-        let again = match state {
-            SyllabusState::Pending | SyllabusState::Lost => true,
-            SyllabusState::Mentioned | SyllabusState::Gap => newer,
-            SyllabusState::Concepts => false,
-        };
-        if again && !manual {
-            to_map.push(item.clone());
-        }
         let partial = state == SyllabusState::Concepts
             && mapped.is_some_and(|mapped| {
                 mapped.coverage != Coverage::Full || found.len() < mapped.concepts.len()
             });
+        let again = match state {
+            SyllabusState::Pending | SyllabusState::Lost => true,
+            SyllabusState::Mentioned | SyllabusState::Gap => newer,
+            SyllabusState::Concepts => partial && newer && mapped_at == Some(COURSES_ADDED),
+        };
+        if again && !manual {
+            to_map.push(item.clone());
+        }
         let topic = core_phrases(&item.text).join(" ");
         entries.push(SyllabusEntry {
             level_in_text: says_level(&item.text),
@@ -300,12 +355,11 @@ async fn load(db: &Db, exam_plan_id: &str) -> AppResult<Option<Loaded>> {
     Ok(Some(Loaded {
         view: SyllabusView {
             exam_plan_id: exam_plan_id.to_string(),
-            course_id,
+            courses,
             source_text,
             items: entries,
             mapped_at,
             to_map: to_map.len(),
-            concept_count: concepts.len(),
             running: false,
         },
         to_map,
@@ -368,29 +422,32 @@ pub async fn set_match(
     concept_ids: Option<Vec<String>>,
     partial: bool,
 ) -> AppResult<()> {
-    let course_id: Option<String> = sqlx::query_scalar(
-        "SELECT e.course_id FROM exam_syllabi s JOIN exam_plans e ON e.id = s.exam_plan_id
-         WHERE s.exam_plan_id=?",
-    )
-    .bind(exam_plan_id)
-    .fetch_optional(&db.pool)
-    .await?;
-    let course_id = course_id.ok_or_else(|| AppError::NotFound("这场考试还没有考纲".into()))?;
     let gone = || AppError::NotFound("这一条已经不在考纲里了".into());
 
     let picked = match concept_ids {
         None => None,
         Some(ids) => {
             // 界面交的是 id，存的是名字：重新分析过的课，这个 id 可能已经没了。
-            let by_id: HashMap<String, String> = syllabus_map::course_concepts(db, &course_id)
+            let courses: Vec<String> = live_courses(db, exam_plan_id)
                 .await?
                 .into_iter()
-                .map(|concept| (concept.id, concept.name))
+                .map(|(id, _)| id)
+                .collect();
+            let by_id: HashMap<String, String> = syllabus_map::course_concepts(db, &courses)
+                .await?
+                .into_iter()
+                .flat_map(|concept| {
+                    // 挑的是另一门课里重名的那个也认，存的都是同一个名字。
+                    let name = concept.name;
+                    std::iter::once(concept.id)
+                        .chain(concept.twins.into_iter().map(|twin| twin.id))
+                        .map(move |id| (id, name.clone()))
+                })
                 .collect();
             let mut names: Vec<String> = Vec::new();
             for id in ids.iter().take(MAX_SYNCED_CONCEPTS) {
                 let name = by_id.get(id).ok_or_else(|| {
-                    AppError::NotFound("这门课刚重新分析过，知识点变了，重新选一次".into())
+                    AppError::NotFound("课程刚重新分析过，知识点变了，重新选一次".into())
                 })?;
                 if !names.contains(name) {
                     names.push(name.clone());
@@ -400,7 +457,7 @@ pub async fn set_match(
                 let text = item_text(db, exam_plan_id, item_id)
                     .await?
                     .ok_or_else(gone)?;
-                syllabus_map::find_item(db, &course_id, &text).await?
+                syllabus_map::find_item(db, &courses, &text).await?
             } else {
                 Vec::new()
             };
@@ -459,19 +516,24 @@ async fn item_text(db: &Db, exam_plan_id: &str, item_id: &str) -> AppResult<Opti
         .map(|item| item.text))
 }
 
-/// 考纲对这门课的每个知识点要求到什么程度，数字小的先考：0 掌握 / 会用，1 理解（没写程度的
+/// 考纲对这几门课的每个知识点要求到什么程度，数字小的先考：0 掌握 / 会用，1 理解（没写程度的
 /// 也算这档），2 了解。一个知识点出现在几条里取要求最高的；考纲没提到的不在表里。
-/// 考试不是这门课的，或者还没对照过，是空表。
+/// 考试不考这几门课，或者还没对照过，是空表。
 pub async fn concept_ranks(
     db: &Db,
     exam_plan_id: &str,
-    course_id: &str,
+    courses: &[String],
 ) -> AppResult<HashMap<String, u8>> {
     let mut ranks: HashMap<String, u8> = HashMap::new();
     let Some(loaded) = load(db, exam_plan_id).await? else {
         return Ok(ranks);
     };
-    if loaded.view.course_id != course_id {
+    if !loaded
+        .view
+        .courses
+        .iter()
+        .any(|course| courses.contains(&course.id))
+    {
         return Ok(ranks);
     }
     for entry in loaded.view.items {
@@ -481,10 +543,12 @@ pub async fn concept_ranks(
             Some(SyllabusLevel::Know) => 2,
         };
         for concept in entry.concepts {
-            ranks
-                .entry(concept.id)
-                .and_modify(|kept| *kept = rank.min(*kept))
-                .or_insert(rank);
+            for id in concept_ids(&concept) {
+                ranks
+                    .entry(id.clone())
+                    .and_modify(|kept| *kept = rank.min(*kept))
+                    .or_insert(rank);
+            }
         }
     }
     Ok(ranks)
@@ -503,6 +567,23 @@ pub enum Standing {
     Unmapped,
 }
 
+/// 这个知识点在各门课里的 id。
+fn concept_ids(concept: &SyllabusConcept) -> impl Iterator<Item = &String> + Clone {
+    std::iter::once(&concept.id).chain(concept.twins.iter().map(|twin| &twin.id))
+}
+
+/// 一个知识点的学习记录。几门课里都有它时按学得最好的那门算；都没学过是 None。
+fn best_record<'a>(
+    concept: &SyllabusConcept,
+    mastery: &'a HashMap<String, ConceptMastery>,
+) -> Option<&'a ConceptMastery> {
+    let mut records = concept_ids(concept).filter_map(|id| mastery.get(id));
+    records
+        .clone()
+        .find(|record| record.is_solid())
+        .or_else(|| records.find(|record| record.is_practiced()))
+}
+
 /// 对上的知识点都掌握了、而且把这一条讲全了才算「掌握了」。
 fn standing(entry: &SyllabusEntry, mastery: &HashMap<String, ConceptMastery>) -> Standing {
     match entry.state {
@@ -510,7 +591,10 @@ fn standing(entry: &SyllabusEntry, mastery: &HashMap<String, ConceptMastery>) ->
         SyllabusState::Gap => Standing::Gap,
         SyllabusState::Mentioned => Standing::Mentioned,
         SyllabusState::Concepts => {
-            let mut records = entry.concepts.iter().map(|one| mastery.get(&one.id));
+            let mut records = entry
+                .concepts
+                .iter()
+                .map(|concept| best_record(concept, mastery));
             if !entry.partial
                 && records
                     .clone()
@@ -535,11 +619,11 @@ pub async fn coverage(
     let Some(loaded) = load(db, exam_plan_id).await? else {
         return Ok(None);
     };
-    let mastery: HashMap<String, ConceptMastery> = concept_mastery(db, &loaded.view.course_id, now)
-        .await?
-        .into_iter()
-        .map(|one| (one.concept_id.clone(), one))
-        .collect();
+    let mut mastery: HashMap<String, ConceptMastery> = HashMap::new();
+    for course in &loaded.view.courses {
+        let records = concept_mastery(db, &course.id, now).await?;
+        mastery.extend(records.into_iter().map(|one| (one.concept_id.clone(), one)));
+    }
     Ok(Some(
         loaded
             .view
@@ -748,23 +832,24 @@ pub async fn cmd_map_syllabus(
     if loaded.to_map.is_empty() {
         return Ok(());
     }
-    if loaded.view.concept_count == 0 {
+    let courses = &loaded.view.courses;
+    let Some(first) = courses.iter().find(|course| course.concepts > 0) else {
         return Err(AppError::Other(
-            "这门课还没有知识点，先在课程知识页分析课程".into(),
+            "课程里还没有知识点，先在课程知识页分析课程".into(),
         ));
-    }
+    };
     // 名字全对得上时用不着模型，没配也不拦；真要用时 map_items 会报「尚未配置」。
     let provider =
         crate::commands::ai::provider_for_db(&state.db, crate::llm::profiles::AiTask::Analysis)
             .await?;
     let event = format!("syllabus-map:{exam_plan_id}");
-    let course_id = loaded.view.course_id;
     let mapped = crate::usage_log::scoped(
-        crate::usage_log::UsageScope::course(&course_id),
+        // 用量按课程记：考几门课的记在第一门有知识点的课上。
+        crate::usage_log::UsageScope::course(&first.id),
         syllabus_map::map_items(
             &state.db,
             provider.as_ref(),
-            &course_id,
+            &course_ids(courses),
             &loaded.to_map,
             &cancel,
             &mut |done, total| {
@@ -795,6 +880,7 @@ mod tests {
     use crate::commands::courses::create_course;
     use crate::commands::exam_plans::{delete_plan, save_plan};
     use crate::pipeline::syllabus_map::Hit;
+    use std::slice::from_ref;
 
     async fn seed() -> (Db, String, String) {
         let db = Db::connect_and_migrate(&crate::db::test_db_path("exam_syllabi"))
@@ -804,7 +890,7 @@ mod tests {
             .await
             .unwrap()
             .id;
-        let exam = save_plan(&db, None, &course, "期末考试", "2027-01-10")
+        let exam = save_plan(&db, None, from_ref(&course), "期末考试", "2027-01-10")
             .await
             .unwrap()
             .id;
@@ -1098,7 +1184,10 @@ mod tests {
         let items = parse_syllabus("了解极限\n会求极限\n理解连续\n了解导数").items;
         save_syllabus(&db, &exam, "", items.clone()).await.unwrap();
         assert!(
-            concept_ranks(&db, &exam, &course).await.unwrap().is_empty(),
+            concept_ranks(&db, &exam, from_ref(&course))
+                .await
+                .unwrap()
+                .is_empty(),
             "还没对照"
         );
         let names = ["极限", "极限", "连续", "导数"];
@@ -1113,20 +1202,136 @@ mod tests {
         )
         .await
         .unwrap();
-        let ranks = concept_ranks(&db, &exam, &course).await.unwrap();
+        let ranks = concept_ranks(&db, &exam, from_ref(&course)).await.unwrap();
         let expected = [("k1", 0), ("k2", 1), ("k3", 2)];
         assert_eq!(
             ranks,
             HashMap::from(expected.map(|(id, rank)| (id.to_string(), rank)))
         );
-        assert!(concept_ranks(&db, &exam, "别的课")
+        assert!(concept_ranks(&db, &exam, &["别的课".into()])
             .await
             .unwrap()
             .is_empty());
-        assert!(concept_ranks(&db, "没这场", &course)
+        assert!(concept_ranks(&db, "没这场", from_ref(&course))
             .await
             .unwrap()
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_exam_over_two_courses_is_read_across_both() {
+        use SyllabusState::*;
+        let (db, calculus, exam) = seed().await;
+        let algebra = create_course(&db, "线性代数".into(), "/tmp".into())
+            .await
+            .unwrap()
+            .id;
+        sqlx::query(
+            "INSERT INTO videos(id,course_id,title,file_path,source_type,data_dir,order_index,processed_status,created_at)
+             VALUES ('v2',?,'行列式','','local','',0,'done',0)",
+        )
+        .bind(&algebra)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        concept(&db, &calculus, "k1", "极限", "[]", 10).await;
+        concept(&db, &calculus, "k2", "方程组", r#"["线性方程组"]"#, 10).await;
+        concept(&db, &algebra, "k3", "线性方程组", "[]", 10).await;
+        concept(&db, &algebra, "k4", "行列式", "[]", 10).await;
+        let items = parse_syllabus("理解极限\n掌握线性方程组\n掌握行列式\n了解特征值").items;
+        save_syllabus(&db, &exam, "", items.clone()).await.unwrap();
+        let id = |index: usize| items[index].id.clone();
+        let mut half = to(&["方程组"], &[]);
+        half.coverage = Coverage::Partial;
+        stored(
+            &db,
+            &exam,
+            vec![
+                (id(0), to(&["极限"], &[])),
+                (id(1), half),
+                (id(2), to(&[], &[])),
+                (id(3), to(&[], &[])),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            states(&db, &exam).await,
+            (vec![Concepts, Concepts, Gap, Gap], 0)
+        );
+
+        // 加了一门课：当时没对上的、只对上一部分的要到新课里再找一遍，对全了的不动。
+        let both = [calculus.clone(), algebra.clone()];
+        save_plan(&db, Some(&exam), &both, "考研数学", "2027-01-10")
+            .await
+            .unwrap();
+        assert_eq!(states(&db, &exam).await.1, 3);
+        let mut matched = to(&["行列式"], &[]);
+        matched.hits.clear();
+        stored(
+            &db,
+            &exam,
+            vec![
+                (id(1), to(&["方程组"], &[])),
+                (id(2), matched),
+                (id(3), to(&[], &[("v2", 5_000)])),
+            ],
+        )
+        .await
+        .unwrap();
+        let view = load(&db, &exam).await.unwrap().unwrap().view;
+        assert_eq!(view.to_map, 0);
+        assert_eq!(
+            view.courses
+                .iter()
+                .map(|course| (course.name.as_str(), course.concepts))
+                .collect::<Vec<_>>(),
+            [("高等数学", 2), ("线性代数", 2)]
+        );
+        // 两门课里都有的只列一个，另一门课里的 id 跟着它。
+        let shared = &view.items[1].concepts;
+        assert_eq!(shared.len(), 1);
+        assert_eq!(
+            (shared[0].id.as_str(), &shared[0].course_id),
+            ("k2", &calculus)
+        );
+        let twin = ConceptTwin {
+            id: "k3".into(),
+            course_id: algebra.clone(),
+        };
+        assert_eq!(shared[0].twins, [twin]);
+        // 自己改时挑了线代里重名的那个，存的还是同一个。
+        set_match(&db, &exam, &id(3), Some(vec!["k3".into()]), false)
+            .await
+            .unwrap();
+        let by_hand = load(&db, &exam).await.unwrap().unwrap().view;
+        assert_eq!(&by_hand.items[3].concepts, shared);
+        set_match(&db, &exam, &id(3), None, false).await.unwrap();
+        stored(&db, &exam, vec![(id(3), to(&[], &[("v2", 5_000)]))])
+            .await
+            .unwrap();
+        assert_eq!(view.items[2].concepts[0].course_id, algebra);
+        assert_eq!(view.items[3].hits[0].course_id, algebra);
+
+        // 只抽线代的卷子也认得那个重名的。
+        let ranks = concept_ranks(&db, &exam, from_ref(&algebra)).await.unwrap();
+        assert_eq!((ranks["k2"], ranks["k3"], ranks["k4"]), (0, 0, 0));
+
+        // 只改名字、改日期不用重新对。
+        save_plan(&db, Some(&exam), &both, "考研数学一", "2027-01-11")
+            .await
+            .unwrap();
+        assert_eq!(states(&db, &exam).await.1, 0);
+        // 线代进了回收站：它的知识点、出处都不算了。
+        sqlx::query("UPDATE courses SET deleted_at=1 WHERE id=?")
+            .bind(&algebra)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            states(&db, &exam).await,
+            (vec![Concepts, Concepts, Lost, Lost], 2)
+        );
     }
 
     #[test]
@@ -1145,7 +1350,12 @@ mod tests {
                 .iter()
                 .map(|id| SyllabusConcept {
                     id: id.to_string(),
+                    course_id: "c".into(),
                     name: id.to_string(),
+                    twins: vec![ConceptTwin {
+                        id: format!("{id}2"),
+                        course_id: "c2".into(),
+                    }],
                 })
                 .collect(),
             hits: Vec::new(),
@@ -1200,6 +1410,21 @@ mod tests {
         assert_eq!(at(one(), Vec::new()), Standing::Untouched);
         assert_eq!(
             at(one(), vec![record("a", true, None, 1)]),
+            Standing::Practiced
+        );
+        // 另一门课里的同一个知识点：在哪门课里学会的都算会。
+        assert_eq!(
+            at(
+                one(),
+                vec![
+                    record("a", false, Some(0.4), 0),
+                    record("a2", true, None, 0)
+                ]
+            ),
+            Standing::Mastered
+        );
+        assert_eq!(
+            at(one(), vec![record("a2", false, Some(0.4), 0)]),
             Standing::Practiced
         );
         let partly = entry(Concepts, &["a"], true);

@@ -38,7 +38,7 @@ import { queries } from "@/lib/queries";
 import { displayTitle } from "@/lib/videoTitle";
 import { formatRelativeTime } from "@/lib/time";
 import { loadTurnImages } from "@/lib/assistantImageStore";
-import { ImageLightbox } from "./ImageLightbox";
+import { ImageLightbox } from "@/ui/ImageLightbox";
 import { SocraticCard } from "./SocraticCard";
 import { splitSocratic, type SocraticBlock } from "./socratic";
 import { splitFollowups } from "./followups";
@@ -579,7 +579,7 @@ export function AssistantTurn({
                       })
                     : undefined
                 }
-                className="ml-1 min-w-0 truncate ca-t-2xs tabular-nums text-[var(--text-faint)]"
+                className="ml-1 min-w-0 truncate ca-t-2xs tabular-nums text-[var(--text-faint)] pointer-coarse:-ml-2"
               >
                 {[
                   turn.durationMs ? formatElapsed(turn.durationMs, t) : null,

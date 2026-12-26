@@ -9,7 +9,9 @@ import { inkSaver, useInkSaveError } from "@/lib/inkSaver";
 import { notesCoordinator } from "@/lib/notesCoordinator";
 import { qk } from "@/lib/queryKeys";
 import { useInkPrefs } from "@/stores/inkPrefs";
+import { useInlineAsk } from "@/stores/inlineAsk";
 import { SlidesPanel } from "../SlidesPanel";
+import { composeHandwriting, composeInk } from "./composeInk";
 
 const { mockIpc, player, hash } = vi.hoisted(() => ({
   mockIpc: {
@@ -20,7 +22,7 @@ const { mockIpc, player, hash } = vi.hoisted(() => ({
       deckStatus: vi.fn(),
       captureImage: vi.fn(),
     },
-    slideInk: { list: vi.fn(), save: vi.fn(), marks: vi.fn() },
+    slideInk: { list: vi.fn(), save: vi.fn(), marks: vi.fn(), readHandwriting: vi.fn() },
     ai: { getNotes: vi.fn(), saveNotes: vi.fn() },
   },
   player: { currentMs: 0, requestSeek: vi.fn() },
@@ -38,7 +40,14 @@ vi.mock("@/lib/ink", async (original) => ({
   ...(await original<typeof import("@/lib/ink")>()),
   imageHash: () => hash.value,
 }));
-vi.mock("./composeInk", () => ({ composeInk: vi.fn(async () => new Blob(["x"], { type: "image/jpeg" })) }));
+vi.mock("./composeInk", () => ({
+  composeInk: vi.fn(async () => new Blob(["x"], { type: "image/jpeg" })),
+  composeHandwriting: vi.fn(async () => new Blob(["x"], { type: "image/png" })),
+}));
+vi.mock("@/lib/assistantImages", async (original) => ({
+  ...(await original<typeof import("@/lib/assistantImages")>()),
+  prepareAssistantImage: vi.fn(async (blob: Blob) => `data:${blob.type};base64,AA==`),
+}));
 vi.mock("../notes/insertImages", async (original) => ({
   ...(await original<typeof import("../notes/insertImages")>()),
   storeNoteImage: vi.fn(async () => ({ id: "img1", src: "note-image:img1", width: 800, height: 450 })),
@@ -80,6 +89,15 @@ function draw(from: ReturnType<typeof at>, to: ReturnType<typeof at>, pointerTyp
   fireEvent.pointerUp(stage, { ...base, ...to, buttons: 0 });
 }
 
+/** 拿「圈一块」圈出一个方框。 */
+function circleAround(x0: number, y0: number, x1: number, y1: number, pointerType = "pen") {
+  const stage = screen.getByTestId("ink-stage");
+  const base = { pointerType, pointerId: 5, button: 0, pressure: 0.5 };
+  fireEvent.pointerDown(stage, { ...base, ...at(x0, y0), buttons: 1 });
+  for (const point of [at(x1, y0), at(x1, y1), at(x0, y1)]) fireEvent.pointerMove(stage, { ...base, ...point, buttons: 1 });
+  fireEvent.pointerUp(stage, { ...base, ...at(x0, y1), buttons: 0 });
+}
+
 /** 缓存改了，界面要等一拍才跟上（Query 按批通知）。 */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
@@ -100,6 +118,10 @@ describe("课件手写批注", () => {
     mockIpc.slides.captureImage.mockReset().mockResolvedValue(new ArrayBuffer(1));
     mockIpc.slideInk.list.mockReset().mockResolvedValue([]);
     mockIpc.slideInk.save.mockReset().mockResolvedValue(undefined);
+    mockIpc.slideInk.readHandwriting.mockReset();
+    vi.mocked(composeInk).mockClear();
+    vi.mocked(composeHandwriting).mockClear();
+    useInlineAsk.setState({ pending: null });
     mockIpc.ai.getNotes.mockReset().mockResolvedValue(null);
     mockIpc.ai.saveNotes.mockReset().mockResolvedValue(undefined);
     player.requestSeek.mockReset();
@@ -284,5 +306,109 @@ describe("课件手写批注", () => {
     expect(within(dialog).getByRole("button", { name: "下一页" })).toBeDisabled();
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     expect(within(dialog).getByRole("button", { name: "撤销" })).toBeEnabled();
+  });
+
+  describe("圈一块", () => {
+    const menu = () => screen.queryByRole("group", { name: "对圈住的这一块" });
+    const pickLasso = (dialog: HTMLElement) =>
+      fireEvent.click(within(dialog).getByRole("button", { name: /^圈一块/ }));
+
+    it("圈完不留墨；没写字的地方不给「转成文字」，点一下空处就取消", async () => {
+      const dialog = await openPage(1);
+      pickLasso(dialog);
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      expect(menu()).toBeInTheDocument();
+      expect(within(menu()!).queryByRole("button", { name: "转成文字" })).toBeNull();
+      expect(inked()).toEqual([]);
+
+      draw(at(0.9, 0.9), at(0.9, 0.9));
+      expect(menu()).toBeNull();
+    });
+
+    it("手指也能圈，不会当成翻页", async () => {
+      const dialog = await openPage(1);
+      pickLasso(dialog);
+      circleAround(0.7, 0.2, 0.2, 0.6, "touch");
+      expect(menu()).toBeInTheDocument();
+      expect(within(dialog).getByRole("img", { name: "第 1 页" })).toBeInTheDocument();
+    });
+
+    it("拿着「圈一块」时，触控笔的橡皮头照样擦", async () => {
+      const dialog = await openPage(1);
+      draw(at(0.3, 0.3), at(0.4, 0.3));
+      await settle();
+      pickLasso(dialog);
+      const stage = screen.getByTestId("ink-stage");
+      const base = { pointerType: "pen", pointerId: 9, button: 5, buttons: 32, pressure: 0.5 };
+      fireEvent.pointerDown(stage, { ...base, ...at(0.35, 0.2) });
+      fireEvent.pointerMove(stage, { ...base, ...at(0.35, 0.4) });
+      fireEvent.pointerUp(stage, { ...base, ...at(0.35, 0.4), buttons: 0 });
+      expect(inked()[0].strokes).toEqual([]);
+      expect(menu()).toBeNull();
+    });
+
+    it("Esc 先取消圈，再按才关大图；换了工具就不算圈着", async () => {
+      const dialog = await openPage(1);
+      pickLasso(dialog);
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(menu()).toBeNull();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      fireEvent.click(within(dialog).getByRole("button", { name: "橡皮（碰到的整笔擦掉）" }));
+      expect(menu()).toBeNull();
+      pickLasso(dialog);
+      expect(menu()).toBeNull();
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("问 AI：圈的那块图连同时间交给助手，关掉大图", async () => {
+      const dialog = await openPage(2);
+      pickLasso(dialog);
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      fireEvent.click(within(menu()!).getByRole("button", { name: "问 AI" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(vi.mocked(composeInk).mock.calls[0][3]).toHaveLength(8);
+      expect(useInlineAsk.getState().pending).toMatchObject({
+        text: "", startMs: 60_000, template: "region", images: ["data:image/jpeg;base64,AA=="],
+      });
+    });
+
+    it("转成文字：只交圈里笔写的字，认出来能带着时间插进笔记", async () => {
+      mockIpc.slideInk.readHandwriting.mockResolvedValue("步长太大会来回跳");
+      const dialog = await openPage(2);
+      draw(at(0.3, 0.3), at(0.4, 0.4));
+      draw(at(0.8, 0.8), at(0.9, 0.9));
+      fireEvent.click(within(dialog).getByRole("button", { name: "荧光笔" }));
+      draw(at(0.3, 0.5), at(0.5, 0.5));
+      pickLasso(dialog);
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      fireEvent.click(await within(menu()!).findByRole("button", { name: "转成文字" }));
+      expect(await within(menu()!).findByText("步长太大会来回跳")).toBeInTheDocument();
+      expect(mockIpc.slideInk.readHandwriting).toHaveBeenCalledWith("v1", 60_000, "data:image/png;base64,AA==");
+      expect(vi.mocked(composeHandwriting).mock.calls[0][0].map((s) => s.id)).toEqual([inked()[0].strokes[0].id]);
+
+      const append = vi.spyOn(notesCoordinator, "appendBlocks").mockResolvedValue({} as never);
+      fireEvent.click(within(menu()!).getByRole("button", { name: "插进笔记" }));
+      expect(await within(menu()!).findByRole("button", { name: "已插进笔记" })).toBeInTheDocument();
+      const [video, blocks] = append.mock.calls[0];
+      expect(video).toBe("v1");
+      expect(blocks).toHaveLength(1);
+      expect(JSON.stringify(blocks[0])).toMatch(/timestamp.*步长太大会来回跳/s);
+    });
+
+    it("认不出来就在旁边说原因，重新圈一块又是新的", async () => {
+      mockIpc.slideInk.readHandwriting.mockRejectedValue(new Error("没认出字来"));
+      const dialog = await openPage(1);
+      draw(at(0.3, 0.3), at(0.4, 0.4));
+      pickLasso(dialog);
+      circleAround(0.2, 0.2, 0.6, 0.6);
+      fireEvent.click(await within(menu()!).findByRole("button", { name: "转成文字" }));
+      expect(await within(menu()!).findByText(/没认出字来/)).toBeInTheDocument();
+      circleAround(0.25, 0.25, 0.65, 0.65);
+      expect(within(menu()!).queryByText(/没认出字来/)).toBeNull();
+      expect(within(menu()!).getByRole("button", { name: "转成文字" })).toBeEnabled();
+    });
   });
 });

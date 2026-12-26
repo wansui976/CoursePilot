@@ -72,31 +72,40 @@
   margin-bottom: 0;
 }
 .tiptap-notes code {
-  background: var(--surface-input);
+  background: var(--surface-card-hover);
   border-radius: var(--r-xs);
   padding: 0.1em 0.35em;
   font-size: 0.85em;
 }
+/* 表格照教科书的三线表：上下两道实线、表头下一道细线，行间只留最淡的发丝线，不画竖线、不铺底。
+   助手回答（.ca-md-table）、分享图、打印的笔记同一种写法。 */
 .tiptap-notes table {
   width: 100%;
-  margin: 0.8em 0;
+  margin: 1em 0;
   border-collapse: collapse;
+  border-top: 1px solid var(--text-faint);
   font-size: 0.85rem;
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
-.tiptap-notes th,
-.tiptap-notes td {
-  border: 1px solid var(--border-subtle);
+.tiptap-notes :is(th, td) {
+  border-bottom: 1px solid var(--border-faint);
   padding: 0.45em 0.7em;
   text-align: left;
   vertical-align: top;
 }
+.tiptap-notes :is(th, td):first-child {
+  padding-left: 0.15em;
+}
 .tiptap-notes th {
-  background: var(--surface-card-hover);
+  border-bottom-color: var(--border-strong);
   color: var(--text-strong);
   font-weight: 500;
 }
-.tiptap-notes td > p {
+/* 收尾那道画在最后一行的格子上：边框合并时格子的压过表格的。 */
+.tiptap-notes tbody > tr:last-child > :is(th, td) {
+  border-bottom-color: var(--text-faint);
+}
+.tiptap-notes :is(th, td) > p {
   margin: 0;
 }
 
@@ -135,15 +144,17 @@
   outline: none;
 }
 
-/* 代码块：等宽、不换行、横向滚动；与行内代码同一块底色。 */
+/* 代码块：等宽、不换行、横向滚动；和助手回答里的（ui/CodeBlock）同一块底、同一道边，与行内代码同色。 */
 .tiptap-notes pre {
   margin: 0.8em 0;
   padding: 0.75em 1em;
-  border-radius: var(--r-sm);
-  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-md);
+  background: var(--surface-card-hover);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.82em;
+  /* 面板里和下面跑出来的输出一样大；专注阅读时跟着正文放大。 */
+  font-size: max(0.82em, var(--fs-sm));
   line-height: 1.6;
   white-space: pre;
   /* 中文排版规则（悬挂标点、自动间距）只属于正文，代码里一律关掉。 */
@@ -250,7 +261,7 @@
   outline-offset: -1px;
 }
 .tiptap-notes .ca-note-image[data-state="loading"] img {
-  background: var(--surface-input);
+  background: var(--surface-card-hover);
 }
 .tiptap-notes .ca-note-image.ProseMirror-selectednode img {
   outline: 2px solid var(--text-muted);
@@ -299,61 +310,52 @@
   margin: 0;
 }
 
-/* 笔记面板窄（手机竖屏、桌面上被拉窄的学习面板）时，格式条和右边那排操作挤不进一行：
-   操作有六七个，格式条被压成 0 宽，按钮叠在一起点不到，导出菜单也被裁掉。
-   窄时拆成两行：上行是格式条（放不下照旧横滑），下行左边保存状态、右边操作。 */
+/* 左边格式条、右边一组（保存状态、字数、操作）：一行放得下就排一行，放不下整组换到下一行，
+   保存状态在左、操作在右。按内容自己换行，不按宽度猜：字数多几位、换成英文、触屏的钮宽一倍，
+   需要的宽度都不一样，猜不准时格式条被压短，最后一个图标只露半个。
+   格式条一行都放不下时（手机竖屏）照旧横滑。 */
 .ca-notes-root {
   container: notes / inline-size;
 }
 
-@container notes (max-width: 520px) {
-  .ca-notes-bar {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
+.ca-notes-bar {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 
-  .ca-notes-bar > .ca-notes-format {
-    flex: 1 0 100%;
-  }
+/* 同在一行时多出来的宽度几乎都给格式条（右边那组贴右）；各占一行时各自撑满。 */
+.ca-notes-bar > :is(.ca-notes-format, .ca-notes-source-bar) {
+  flex: 999 0 auto;
+  max-width: 100%;
+}
 
-  .ca-notes-bar > .ca-notes-status {
-    margin-right: auto;
-    padding-left: 6px;
-  }
+.ca-notes-bar-end {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 
-  .ca-notes-bar > .ca-notes-bar-rule {
-    display: none;
-  }
-
-  /* 字数紧跟在保存状态后面，把「往右推」的空白让给它之后：否则字数被推到最右，
-     把那排操作挤到第三行。 */
-  .ca-notes-bar > .ca-notes-status:has(+ .ca-notes-wordcount) {
-    margin-right: 0;
-  }
-
-  .ca-notes-bar > .ca-notes-wordcount {
-    margin-right: auto;
-    padding-left: 8px;
-  }
+.ca-notes-bar > .ca-notes-source-bar,
+.ca-notes-bar-end > .ca-notes-status {
+  padding-left: 6px;
 }
 
 /* 触屏上每个钮 44px 宽，七个加上空隙比手机的笔记面板还宽，保存状态会被挤成单独一行。
    窄时不留空隙、平分剩下的宽度（不窄于 34px，高度照旧 44），保存状态和操作排在同一行。 */
 @media (pointer: coarse) {
   @container notes (max-width: 520px) {
-    .ca-notes-bar > .ca-panel-actions-inline {
+    .ca-notes-bar-end > .ca-panel-actions-inline {
       flex: 1 1 0;
       justify-content: flex-end;
       gap: 0;
       min-width: min-content;
     }
 
-    .ca-notes-bar > .ca-panel-actions-inline > * {
+    .ca-notes-bar-end > .ca-panel-actions-inline > * {
       flex: 0 1 44px;
       min-width: 34px;
     }
 
-    .ca-notes-bar > .ca-panel-actions-inline > * > .ca-touch-44 {
+    .ca-notes-bar-end > .ca-panel-actions-inline > * > .ca-touch-44 {
       width: 100%;
       min-width: 0;
     }
@@ -362,7 +364,7 @@
 
 /* 再窄（折叠屏外屏这类）连字数也放不下：藏起来，保证操作还在一行。 */
 @container notes (max-width: 400px) {
-  .ca-notes-bar > .ca-notes-wordcount {
+  .ca-notes-bar-end > .ca-notes-wordcount {
     display: none;
   }
 }

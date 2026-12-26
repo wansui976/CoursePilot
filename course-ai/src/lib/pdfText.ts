@@ -348,6 +348,14 @@ export function looksScanned(pages: DraftPage[]): boolean {
   return chars / pages.length < SCANNED_CHARS_PER_PAGE;
 }
 
+/** 认出来的字一行一行给，去掉空行：识别会在行与行之间随手加，折成两行的一句就接不回去了。 */
+export function ocrTextToLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 /**
  * OCR 认出来的一页字（一行一行）排成段：上一行以句末标点结尾、或者明显没写满，就另起一段；
  * 「第X章」这类短行单独成段并标成标题。

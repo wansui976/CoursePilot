@@ -5,6 +5,7 @@ import { engineKey, readEngine } from "@/features/player/androidEngine";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui/switch";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { readReminderEnabled, writeReminderEnabled } from "@/lib/studyReminder";
 import { loadMiniPlayerEnabled, persistMiniPlayerEnabled } from "@/features/player/playerPrefs";
@@ -13,6 +14,7 @@ import { backgroundPlaybackSupported, persistBackgroundPlayback } from "@/lib/ba
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { ReviewScheduleGroup } from "@/features/settings/sections/ReviewScheduleGroup";
+import { CodeRuntimeGroup } from "@/features/settings/sections/CodeRuntimeGroup";
 import { NoteStampGroup } from "@/features/settings/sections/NoteStampGroup";
 import type { QuizStyle } from "@/lib/types";
 
@@ -32,11 +34,12 @@ export function StudySection() {
       await ipc.settings.set(SEARCH_TRANSCRIPTS_KEY, on ? "true" : "false");
     } catch (error) {
       setSearchTranscripts(!on);
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: errorText(error), error: true });
     }
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
   const [miniPlayerOn, setMiniPlayerOn] = useState(() => loadMiniPlayerEnabled());
+  const [copyOnline, setCopyOnline] = useState(() => localStorage.getItem("bili.copyOnline") === "1");
   const [engine, setEngine] = useState(() => isAndroid() ? readEngine() : "web");
   const backgroundPlaybackOn = useBackgroundPlaybackEnabled();
   const [style, setStyle] = useState<QuizStyle>("recall");
@@ -81,7 +84,7 @@ export function StudySection() {
       await ipc.settings.set(key, value);
       setStatus({ text: t("settings.quiz.saved"), error: false });
     } catch (error) {
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: errorText(error), error: true });
     }
   }
 
@@ -97,13 +100,28 @@ export function StudySection() {
           />
         </Row>
       </Group>
-      {isAndroid() && <OnlineAI />}
-      {isAndroid() && <BiliAccount />}
-      {isAndroid() && <label className="block p-3 text-sm">
-        <input type="checkbox" defaultChecked={localStorage.getItem("bili.copyOnline") === "1"}
-          onChange={e => localStorage.setItem("bili.copyOnline", e.target.checked ? "1" : "0")} />
-        {t("biliAccount.copyOnlineNotes")}
-      </label>}
+      {isAndroid() && (
+        <Group header={t("bilibiliOnline.title")}>
+          <BiliAccount />
+          <Row
+            label={t("biliAccount.copyOnlineNotes")}
+            hint={t("biliAccount.copyOnlineNotesHint")}
+            htmlFor="bili-copy-online"
+            layout="inline"
+          >
+            <Switch
+              id="bili-copy-online"
+              aria-label={t("biliAccount.copyOnlineNotes")}
+              checked={copyOnline}
+              onCheckedChange={(next) => {
+                setCopyOnline(next);
+                localStorage.setItem("bili.copyOnline", next ? "1" : "0");
+              }}
+            />
+          </Row>
+          <OnlineAI />
+        </Group>
+      )}
       <ReviewScheduleGroup />
       <Group header={t("settings.playback.title")}>
         <Row
@@ -150,6 +168,7 @@ export function StudySection() {
         )}
       </Group>
       <NoteStampGroup />
+      <CodeRuntimeGroup />
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>
         <Row
           label={t("settings.search.transcripts")}

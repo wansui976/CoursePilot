@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import i18n from "@/i18n";
-import { errorFixFor, humanizeError, isChatGptUsageLimit } from "./errors";
+import { errorText, errorFixFor, humanizeError, isChatGptUsageLimit } from "./errors";
 
 describe("humanizeError", () => {
   beforeEach(async () => {
@@ -28,6 +28,11 @@ describe("humanizeError", () => {
     const raw = "course_ai.MobileFilesError (6): unsupported_media_format: mkv";
     expect(humanizeError(raw)).toContain("转成 MP4");
     expect(humanizeError(raw, "en")).toContain("Convert it to MP4");
+  });
+
+  it("说清资料库正忙，不把 SQLite 的英文原话摆出来", () => {
+    expect(humanizeError("database error: database is locked")).toBe("资料库正忙，稍等几秒再试。");
+    expect(humanizeError("database is locked", "en")).toBe("The library is busy. Wait a few seconds and retry.");
   });
 
   it("maps API key / auth errors", () => {
@@ -168,5 +173,22 @@ describe("errorFixFor", () => {
   it("does not call a failed model download a broken video link", () => {
     const message = "SenseVoice 的 model.int8.onnx 所有下载源都失败了：timeout";
     expect(humanizeError(message, "zh-CN")).not.toContain("链接");
+  });
+});
+
+describe("errorText", () => {
+  it("keeps the backend's own Chinese sentence and drops the technical prefix", () => {
+    expect(errorText(new Error("config error: 还没有登录 ChatGPT：在这份配置里点「使用 ChatGPT 登录」"), "zh-CN")).toBe(
+      "还没有登录 ChatGPT：在这份配置里点「使用 ChatGPT 登录」",
+    );
+    // 已经说清楚的不再归类：归成「网络异常」就看不出是哪一步了。
+    expect(errorText("下载 Python 失败：connect timeout", "zh-CN")).toBe("下载 Python 失败：connect timeout");
+  });
+
+  it("explains raw database, file and English errors", () => {
+    expect(errorText(new Error("database error: database is locked"), "zh-CN")).toContain("资料库正忙");
+    expect(errorText("io error: 拒绝访问。 (os error 5)", "zh-CN")).not.toContain("os error");
+    expect(errorText(new Error("error sending request: connection refused"), "zh-CN")).toContain("网络");
+    expect(errorText(null, "zh-CN")).not.toBe("");
   });
 });

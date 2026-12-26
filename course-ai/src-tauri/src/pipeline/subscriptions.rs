@@ -16,6 +16,8 @@ pub const MAX_IMPORTS_PER_CHECK: usize = 3;
 pub struct Subscription {
     pub id: String,
     pub course_id: String,
+    /// 新的一集放进课程的哪个文件夹（订阅时所在的那个）；None = 根目录。
+    pub folder_id: Option<String>,
     pub url: String,
     pub title: String,
     pub auto_process: bool,
@@ -27,6 +29,7 @@ pub struct Subscription {
 pub async fn create(
     db: &Db,
     course_id: &str,
+    folder_id: Option<&str>,
     url: &str,
     title: &str,
     baseline: &[String],
@@ -34,7 +37,7 @@ pub async fn create(
 ) -> AppResult<Subscription> {
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.begin_write().await?;
-    // 同一课程重复订阅同一个地址：沿用原来那条，只补记存量。
+    // 同一课程重复订阅同一个地址：沿用原来那条，只补记存量、以后放进这次所在的文件夹。
     let existing: Option<String> =
         sqlx::query_scalar("SELECT id FROM subscriptions WHERE course_id=? AND url=?")
             .bind(course_id)
@@ -42,14 +45,23 @@ pub async fn create(
             .fetch_optional(&mut *tx)
             .await?;
     let id = match existing {
-        Some(id) => id,
+        Some(id) => {
+            sqlx::query("UPDATE subscriptions SET folder_id=? WHERE id=?")
+                .bind(folder_id)
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+            id
+        }
         None => {
             let id = uuid::Uuid::new_v4().to_string();
             sqlx::query(
-                "INSERT INTO subscriptions(id,course_id,url,title,auto_process,created_at) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO subscriptions(id,course_id,folder_id,url,title,auto_process,created_at)
+                 VALUES (?,?,?,?,?,?,?)",
             )
             .bind(&id)
             .bind(course_id)
+            .bind(folder_id)
             .bind(url)
             .bind(title)
             .bind(auto_process)
@@ -187,6 +199,7 @@ mod tests {
         let sub = create(
             &db,
             &course.id,
+            Some("f1"),
             "https://x/list",
             "合集",
             &["u1".into(), "u2".into()],
@@ -195,10 +208,12 @@ mod tests {
         .await
         .unwrap();
         assert!(sub.auto_process);
-        // 重复订阅：同一条，补记存量。
+        assert_eq!(sub.folder_id.as_deref(), Some("f1"));
+        // 重复订阅：同一条，补记存量，新的一集改放这次所在的文件夹。
         let again = create(
             &db,
             &course.id,
+            Some("f2"),
             "https://x/list",
             "合集",
             &["u3".into()],
@@ -207,6 +222,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(again.id, sub.id);
+        assert_eq!(again.folder_id.as_deref(), Some("f2"));
 
         sqlx::query(
             "INSERT INTO videos(id,course_id,title,source_type,source_uri,file_path,data_dir,created_at,order_index)

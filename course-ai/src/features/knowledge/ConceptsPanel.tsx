@@ -1,4 +1,5 @@
 import { useFeynman } from "@/stores/feynman";
+import { edgeFade } from "@/lib/edgeFade";
 import { taskMeta } from "@/lib/backgroundTasks";
 import {
   useDeferredValue,
@@ -28,7 +29,7 @@ import {
   Route,
   Search,
   Send,
-  Wand2,
+  Layers,
   X,
 } from "lucide-react";
 import {
@@ -36,23 +37,30 @@ import {
   type CourseConcept,
 } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
-import { nextRequired, syllabusExam } from "@/lib/syllabus";
+import { conceptIds, nextRequired, syllabusExam } from "@/lib/syllabus";
 import { queries } from "@/lib/queries";
 import { localDay } from "@/stores/focusTimer";
 import { formatRelativeTime } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
+import { useOptionalShell } from "@/app/shell";
 import { ViewHeader } from "@/ui/view-header";
 import { useObsidianWritable } from "@/lib/useObsidian";
-import { CollectionBook } from "./CollectionBook";
+import { CollectionBook, CollectionSkeleton } from "./CollectionBook";
 import { ConceptEvidence } from "./ConceptEvidence";
 import { Button } from "@/ui/button";
+import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
+import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { Skeleton } from "@/ui/skeleton";
+import { LoadFailed } from "@/ui/LoadFailed";
+import { Skeleton, TextSkeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
+import { cn } from "@/lib/utils";
+import { useBottomBar } from "@/lib/useBottomBar";
 import { useContainerWidth } from "@/lib/useContainerWidth";
 import { keyboardOverlap, useKeyboardInset } from "@/lib/useKeyboardInset";
 import { ReviewSession } from "@/features/study/ReviewSession";
 import { SyllabusMap } from "@/features/study/SyllabusMap";
+import { useCoursesMastery } from "@/features/study/useCoursesMastery";
 import { CourseChatPanel } from "./CourseChatPanel";
 import { ReviewBookPanel } from "./ReviewBookPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
@@ -71,7 +79,7 @@ import {
   type SummarizeRequest,
 } from "./conceptTasks";
 import { filterGroups, highlightQuery, sourceStats } from "./conceptSearch";
-import { buildRouteIndex, findWeakPrerequisite } from "./conceptRoute";
+import { buildRouteIndex, findWeakPrerequisite, isStarted } from "./conceptRoute";
 import { ConceptRouteLinks, ConceptSources } from "./ConceptDetailParts";
 
 // 知识点解释跨多个视频，没有单一当前视频可跳转；解释里也不含 [mm:ss]，故用空 seek。
@@ -169,12 +177,16 @@ export function ConceptsPanel({
   const examPlans = useQuery(queries.examPlans());
   const syllabusBriefs = useQuery(queries.syllabusBriefs());
   const courseExams = useMemo(
-    () => (examPlans.data ?? []).filter((plan) => plan.courseId === courseId),
+    () => (examPlans.data ?? []).filter((plan) => plan.courseIds.includes(courseId)),
     [examPlans.data, courseId],
   );
   // 「下一步」和模拟考照哪场考试的考纲来。
   const syllabusFor = syllabusExam(courseExams, syllabusBriefs.data ?? [], courseId, localDay());
   const syllabusView = useQuery(queries.syllabus(syllabusFor?.id));
+  const examMastery = useCoursesMastery(
+    (syllabusView.data?.courses ?? []).map((course) => course.id).filter((id) => id !== courseId),
+  );
+  const shell = useOptionalShell();
   // 课程 AI 问答抽屉是否展开（背景为整门课的总览+知识点）。
   const [chatOpen, setChatOpen] = useState(false);
   const [section, setSection] = useState<KnowledgeSection>(() => readSection(courseId));
@@ -197,7 +209,10 @@ export function ConceptsPanel({
       // 存不了就只在这次挂载里记着。
     }
   }
-  const compactChat = useContainerWidth(panelRef) === "compact";
+  const panelBucket = useContainerWidth(panelRef);
+  const compactPanel = panelBucket === "compact";
+  // 问答的输入框在底边，右下角的助手浮球会盖住「发送」。
+  useBottomBar(chatOpen && section === "concepts");
   // 窄屏全屏的问答层：键盘弹起时只让出真正盖住面板底部的那截(面板下面可能还有底栏)。
   const keyboard = useKeyboardInset();
   const [chatKeyboardPad, setChatKeyboardPad] = useState(0);
@@ -213,7 +228,7 @@ export function ConceptsPanel({
   const {
     data: knowledge,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({
@@ -442,6 +457,29 @@ export function ConceptsPanel({
   );
   const busy = analyzePending || summarizePending;
   const hasKnowledge = allConcepts.length > 0;
+  // 还没分析过：知识点和收集册两页写同一句。从收集册点「分析」就转到知识点页看进度。
+  const noKnowledge = (
+    <div className="ca-page-center">
+      <EmptyState
+        title={t("concepts.noKnowledge")}
+        description={t("concepts.noKnowledgeDesc")}
+        action={
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              changeSection("concepts");
+              startAnalyze();
+            }}
+            disabled={busy}
+            className="ca-touch-44"
+          >
+            {analyzePending ? t("concepts.analyzing") : t("concepts.analyzeCourse")}
+          </Button>
+        }
+      />
+    </div>
+  );
   // 过滤后仍在列的知识点数：搜索时告诉用户命中了多少，而不是只剩下一堆卡片。
   const matchedCount = groups.reduce((total, { group }) => total + group.concepts.length, 0);
   // 知识点实际覆盖到的视频数。它小于「有字幕的视频数」说明有视频还没被分析过 ——
@@ -470,12 +508,12 @@ export function ConceptsPanel({
   const hasRoute = (route?.edges.length ?? 0) > 0;
   const showRoute = view === "route" && hasRoute;
   // 学过：讲清过，或者复习过它的卡。
-  const started = (id: string) =>
-    mastered.has(`concept:${id}`) || (masteryById.get(id)?.reviewed ?? 0) > 0;
+  const started = (id: string) => mastered.has(`concept:${id}`) || isStarted(masteryById.get(id));
   // 有考纲先照考纲：要求「掌握」「会用」的里面还没学的。
   const required = nextRequired(syllabusView.data?.items ?? [], {
     canStudy: (id) => !!conceptById.get(id)?.occurrences.length,
-    started,
+    // 考几门课的：同一个知识点在别的课里学过了，这里就不再催。
+    started: (id) => started(id) || isStarted(examMastery.byId.get(id)),
     needs: routeIndex.needs,
     step: routeIndex.step,
   });
@@ -615,7 +653,7 @@ export function ConceptsPanel({
             onClick={() => toggleConcept(concept.id)}
             aria-expanded={isExpanded}
             aria-controls={detailId}
-            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
+            className="ca-kn-row flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
           >
             {step != null && (
               <span aria-hidden="true" className="ca-kn-step">
@@ -754,7 +792,7 @@ export function ConceptsPanel({
                     disabled={makeCards.isPending}
                     className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
                   >
-                    <Wand2 className="h-3.5 w-3.5" />
+                    <Layers className="h-3.5 w-3.5" />
                     {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
                   </Button>
                   {/* 结果只贴在发起的那个知识点下，换知识点后不跟着走。 */}
@@ -785,9 +823,19 @@ export function ConceptsPanel({
 
   const chatBody = (
     <>
-      <div className="flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 py-2.5">
-        <span className="text-sm font-semibold text-[var(--text-strong)]">{t("concepts.chatTitle")}</span>
-        <span className="truncate text-xs text-[var(--text-faint)]">{t("concepts.chatSubtitle")}</span>
+      {/* 横屏手机上太矮，并排的问答不再摆这一行：页头的「问答」再点一下就收起。 */}
+      <div
+        className={cn(
+          "flex flex-none items-center gap-2 border-b border-[var(--border-subtle)] py-1.5 pl-4 pr-2",
+          !compactPanel && "[@media(max-height:500px)]:hidden",
+        )}
+      >
+        <p className="flex min-w-0 items-baseline gap-2">
+          <span className="flex-none font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)]">
+            {t("concepts.chatTitle")}
+          </span>
+          <span className="truncate text-xs text-[var(--text-faint)]">{t("concepts.chatSubtitle")}</span>
+        </p>
         <button
           ref={chatCloseRef}
           type="button"
@@ -804,6 +852,49 @@ export function ConceptsPanel({
       </div>
     </>
   );
+
+  // 页头「问答」后面的几样。
+  const headerActions: (MoreAction & { short: string })[] = [
+    {
+      icon: ClipboardCheck,
+      label: t("mockExam.entry"),
+      short: t("mockExam.entry"),
+      title: t("mockExam.entry"),
+      onSelect: () => setMockExamOpen(true),
+    },
+    {
+      icon: ListChecks,
+      label: t("syllabus.entry"),
+      short: t("syllabus.entry"),
+      title: t("syllabus.entry"),
+      onSelect: () => setSyllabusOpen(true),
+    },
+    ...(obsidianWritable
+      ? [
+          {
+            icon: Send,
+            label: t("concepts.exportObsidian"),
+            short: exportToObsidian.isPending ? t("concepts.exportingObsidian") : t("concepts.exportObsidianShort"),
+            title: t("concepts.exportObsidianTitle"),
+            disabled: exportToObsidian.isPending,
+            onSelect: () => exportToObsidian.mutate(),
+          },
+        ]
+      : []),
+    {
+      icon: RefreshCw,
+      spinning: analyzePending,
+      label: analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze"),
+      short: analyzePending ? t("concepts.analyzing") : t("concepts.reanalyzeShort"),
+      title: analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze"),
+      disabled: busy,
+      onSelect: startAnalyze,
+    },
+  ];
+
+  // 五样全摆出来要 900 宽：窄一点先收偶尔才用的（导出、重新分析），手机上只留「问答」——
+  // 一排光图标认不出是什么，带字又会把标题和课程名挤没。
+  const shownActions = compactPanel ? 0 : panelBucket === "medium" ? 2 : headerActions.length;
 
   return (
     <div
@@ -838,62 +929,33 @@ export function ConceptsPanel({
               className="ca-touch-44 gap-1.5"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("concepts.aiChat")}</span>
+              {t("concepts.aiChat")}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMockExamOpen(true)}
-              aria-label={t("mockExam.entry")}
-              title={t("mockExam.entry")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("mockExam.entry")}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSyllabusOpen(true)}
-              aria-label={t("syllabus.entry")}
-              title={t("syllabus.entry")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <ListChecks className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("syllabus.entry")}</span>
-            </Button>
-            {obsidianWritable && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => exportToObsidian.mutate()}
-                disabled={exportToObsidian.isPending}
-                aria-label={t("concepts.exportObsidian")}
-                title={t("concepts.exportObsidianTitle")}
-                className="ca-touch-44 gap-1.5"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {exportToObsidian.isPending ? t("concepts.exportingObsidian") : t("concepts.exportObsidianShort")}
-                </span>
-              </Button>
+            {headerActions
+              .slice(0, shownActions)
+              .map(({ icon: Icon, spinning, label, short, title, disabled, onSelect }) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onSelect(false)}
+                  disabled={disabled}
+                  aria-label={label}
+                  title={title}
+                  className="ca-touch-44 gap-1.5"
+                >
+                  <Icon className={`h-3.5 w-3.5 ${spinning ? "animate-spin" : ""}`} />
+                  <span>{short}</span>
+                </Button>
+              ))}
+            {shownActions < headerActions.length && (
+              <MoreMenu
+                label={t("slides.more")}
+                className="ca-icon-btn ca-touch-44"
+                items={headerActions.slice(shownActions)}
+              />
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={startAnalyze}
-              disabled={busy}
-              aria-label={analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze")}
-              title={analyzePending ? t("concepts.reanalyzing") : t("concepts.reanalyze")}
-              className="ca-touch-44 gap-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${analyzePending ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{analyzePending ? t("concepts.analyzing") : t("concepts.reanalyzeShort")}</span>
-            </Button>
             </>
           ) : undefined
         }
@@ -915,7 +977,7 @@ export function ConceptsPanel({
             {exportToObsidian.data && exportToObsidian.data.failed.length > 0 && (
               <span className="block text-[var(--text-muted)]">
                 {t("concepts.exportObsidianSkipped", {
-                  names: exportToObsidian.data.failed.map(([name]) => name).join("、"),
+                  names: exportToObsidian.data.failed.map(([name]) => name).join(t("common.listSep")),
                 })}
               </span>
             )}
@@ -955,6 +1017,15 @@ export function ConceptsPanel({
         <CollectionBook
           courseId={courseId}
           groups={knowledge?.groups ?? []}
+          placeholder={
+            isLoading ? (
+              <CollectionSkeleton />
+            ) : isError ? (
+              <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
+            ) : !hasKnowledge ? (
+              noKnowledge
+            ) : undefined
+          }
           onOpenConcept={(conceptId) => {
             setExpanded((prev) => new Set(prev).add(conceptId));
             changeSection("concepts");
@@ -968,7 +1039,7 @@ export function ConceptsPanel({
       <TabsContent value="concepts" className="relative flex min-h-0 flex-1 focus-visible:outline-none">
         <div
           ref={mainScrollRef}
-          className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6"
+          className="relative min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6"
         >
         <main className="mx-auto w-full max-w-[860px] space-y-6">
           <p className="sr-only" aria-live="polite">
@@ -1019,45 +1090,46 @@ export function ConceptsPanel({
 
           {isLoading ? (
             <div className="space-y-6" aria-label={t("concepts.loadingKnowledge")}>
-              {/* 骨架对齐真实布局（概览卡 + 搜索框 + 主题列表），加载完成内容不跳。 */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 sm:p-5">
-                <Skeleton className="h-5 w-24" />
-                <Skeleton className="mt-3 h-3.5 w-full" />
-                <Skeleton className="mt-2 h-3.5 w-3/4" />
-                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[var(--border-subtle)] pt-4">
-                  <Skeleton className="h-9" />
-                  <Skeleton className="h-9" />
-                  <Skeleton className="h-9" />
+              {/* 骨架照着真内容画（概览卡、下一步、搜索框、一组知识点），读出来不跳。 */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+                <div className="p-4 sm:p-5">
+                  <Skeleton className="h-5 w-24" />
+                  <Skeleton className="mt-4 h-3.5 w-full" />
+                  <Skeleton className="mt-2.5 h-3.5 w-3/4" />
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                  {[0, 1, 2].map((index) => (
+                    <div key={index} className="px-4 py-4">
+                      <Skeleton className="h-6 w-8" />
+                      <Skeleton className="mt-2.5 h-3 w-14" />
+                    </div>
+                  ))}
                 </div>
               </div>
-              <Skeleton className="h-11 w-full rounded-lg" />
+              <div className="flex items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+                <div className="min-w-0 flex-1 space-y-2.5 py-0.5">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3.5 w-1/2" />
+                </div>
+                <Skeleton className="h-8 w-24 flex-none" />
+              </div>
+              <Skeleton className="h-[38px] w-full rounded-lg" />
               <div>
-                <Skeleton className="h-4 w-36" />
-                <div className="mt-2.5 space-y-2">
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-4 w-28" />
+                <div className="mt-4 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+                  {["w-1/4", "w-1/3", "w-1/5"].map((width) => (
+                    <div key={width} className="space-y-2.5 px-3 py-4">
+                      <Skeleton className={`h-4 ${width}`} />
+                      <Skeleton className="h-3 w-2/5" />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           ) : isError ? (
-            <ErrorNote error={error} onRetry={() => refetch()} />
+            <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
           ) : !hasKnowledge ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-              <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium text-[var(--text-strong)]">{t("concepts.noKnowledge")}</h2>
-              <p className="max-w-[340px] text-sm leading-relaxed text-[var(--text-muted)]">
-                {t("concepts.noKnowledgeDesc")}
-              </p>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={startAnalyze}
-                disabled={busy}
-                className="ca-touch-44"
-              >
-                {analyzePending ? t("concepts.analyzing") : t("concepts.analyzeCourse")}
-              </Button>
-            </div>
+            noKnowledge
           ) : (
             <>
               <section
@@ -1160,7 +1232,7 @@ export function ConceptsPanel({
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-[var(--text-muted)]">{t("concepts.nextStep")}</p>
                   {nextStepPending ? (
-                    <p className="mt-1 text-sm text-[var(--text-faint)]">{t("concepts.loadingReviewPlan")}</p>
+                    <TextSkeleton lines={1} className="mt-1 p-0 py-[3px]" label={t("concepts.loadingReviewPlan")} />
                   ) : nextReview ? (
                     <p className="mt-1 text-sm text-[var(--text-strong)] sm:truncate">
                       {t("concepts.reviewFirst", { name: nextReview.concept.name })}
@@ -1305,6 +1377,7 @@ export function ConceptsPanel({
               {/* 主题锚点：主题多了一屏看不全时一键跳转；搜索时列表已按命中过滤，锚点隐藏。 */}
               {!query && !showRoute && groups.length > 1 && (
                 <nav
+                  ref={edgeFade}
                   aria-label={t("concepts.topicNav")}
                   className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
@@ -1397,7 +1470,7 @@ export function ConceptsPanel({
         </div>
 
         {hasKnowledge && chatOpen &&
-          (compactChat ? (
+          (compactPanel ? (
             <Dialog.Root open onOpenChange={setChatOpen}>
               <Dialog.Overlay className="absolute inset-0 z-20 bg-black/30" />
               <Dialog.Content
@@ -1449,11 +1522,10 @@ export function ConceptsPanel({
 
       {mockExamOpen && (
         <MockExam
-          courseId={courseId}
-          courseName={courseName}
+          courses={[{ id: courseId, name: courseName ?? "" }]}
           syllabus={syllabusFor ?? null}
           onClose={() => setMockExamOpen(false)}
-          onJump={(videoId, startMs) => onJump(videoId, startMs)}
+          onJump={(_, videoId, startMs) => onJump(videoId, startMs)}
         />
       )}
 
@@ -1469,8 +1541,19 @@ export function ConceptsPanel({
           }
           courseName={courseName ?? ""}
           onClose={() => setSyllabusOpen(false)}
-          onJump={(videoId, startMs) => onJump(videoId, startMs)}
-          onOpenConcept={openConcept}
+          onJump={(where, videoId, startMs) => {
+            if (where === courseId) onJump(videoId, startMs);
+            else shell?.openVideoAt(videoId, startMs);
+          }}
+          onOpenConcept={(concept) => {
+            const here = conceptIds(concept).find((id) => conceptById.has(id));
+            if (here) openConcept(here);
+            else shell?.openConcept(concept.course_id, concept.id, concept.name);
+          }}
+          onOpenKnowledge={(where) => {
+            setSyllabusOpen(false);
+            if (where !== courseId) shell?.openKnowledge(where);
+          }}
         />
       )}
 

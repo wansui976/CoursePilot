@@ -23,7 +23,7 @@ function renderBoard() {
 // 后端按日期排好再给。
 const plans = (...entries: Array<[string, string]>) =>
   entries
-    .map(([name, date], i) => ({ id: `e${i}`, courseId: "c1", name, date }))
+    .map(([name, date], i) => ({ id: `e${i}`, courseIds: ["c1"], name, date }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
 describe("课桌上的考试倒计时", () => {

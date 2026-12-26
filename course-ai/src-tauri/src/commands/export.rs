@@ -357,9 +357,12 @@ pub(crate) fn notes_print_html(title: &str, course: &str, body: &str) -> String 
   blockquote {{ margin: 3mm 0; padding-left: 4mm; border-left: 2px solid var(--line); color: var(--muted); }}
   mark {{ background: var(--mark); color: inherit; padding: 0 1px; }}
   code {{ font: 9.5pt "JetBrains Mono", ui-monospace, monospace; }}
+  pre {{ margin: 3mm 0; padding: 2.5mm 3mm; line-height: 1.55; border: 1px solid var(--line); border-radius: 1mm; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; }}
   img {{ max-width: 100%; break-inside: avoid; }}
-  table {{ border-collapse: collapse; width: 100%; font-size: 10pt; }}
-  th, td {{ border: 1px solid var(--line); padding: 1.5mm 2mm; text-align: left; }}
+  table {{ border-collapse: collapse; border-top: 1.2px solid var(--ink); width: 100%; font-size: 10pt; font-variant-numeric: tabular-nums; }}
+  th, td {{ border-bottom: 1px solid var(--line); padding: 1.5mm 2mm; text-align: left; }}
+  th {{ border-bottom-color: var(--muted); font-weight: 600; }}
+  tbody > tr:last-child > * {{ border-bottom: 1.2px solid var(--ink); }}
   [data-timestamp], .ca-ts-chip {{ font: 9pt "JetBrains Mono", ui-monospace, monospace; color: var(--accent); }}
   button {{ all: unset; }}
   footer {{ margin-top: 10mm; padding-top: 3mm; border-top: 1px solid var(--line); font-size: 8.5pt; color: var(--muted); }}
@@ -435,6 +438,7 @@ pub async fn cmd_export_mindmap(
 ///
 /// `use_ai`：用大模型把每页讲稿提炼成要点（走笔记任务的模型）；没配模型时自动退回讲稿摘录。
 /// `open`：桌面端导出后直接用系统浏览器打开（页面会自动弹出打印框）。
+/// `ink`：要带上的手写批注，按课件页对；空的就只有课件。
 #[tauri::command]
 pub async fn cmd_export_handout(
     app: tauri::AppHandle,
@@ -443,13 +447,20 @@ pub async fn cmd_export_handout(
     use_ai: bool,
     english: bool,
     open: bool,
+    ink: Vec<crate::pipeline::handout::HandoutInk>,
 ) -> AppResult<String> {
     use crate::pipeline::handout::{
         assign_speech, image_data_uri, render_html, summarize_pages, HandoutDoc, HandoutSlide,
     };
     let video = load_video(&state, &video_id).await?;
-    let slides: Vec<(i64, i64, Option<i64>, String)> = sqlx::query_as(
-        "SELECT page_no, start_ms, end_ms, image_path FROM slides WHERE video_id=? ORDER BY start_ms, page_no",
+    // 从别的设备同步来的课件没带图：先补上，补不上的页照旧只印文字。
+    if let Err(error) =
+        crate::sync::slide_images::ensure_with_saved_config(&state.db, &video_id, &|_, _| {}).await
+    {
+        tracing::warn!(%video_id, %error, "课件图没取全");
+    }
+    let slides: Vec<(i64, i64, i64, Option<i64>, String)> = sqlx::query_as(
+        "SELECT id, page_no, start_ms, end_ms, image_path FROM slides WHERE video_id=? ORDER BY start_ms, page_no",
     )
     .bind(&video_id)
     .fetch_all(&state.db.pool)
@@ -459,7 +470,8 @@ pub async fn cmd_export_handout(
     }
     let slides: Vec<HandoutSlide> = slides
         .into_iter()
-        .map(|(page_no, start_ms, end_ms, image_path)| HandoutSlide {
+        .map(|(id, page_no, start_ms, end_ms, image_path)| HandoutSlide {
+            id,
             page_no,
             start_ms,
             end_ms,
@@ -510,6 +522,7 @@ pub async fn cmd_export_handout(
         chapters: &chapters,
         pages: &pages,
         images: &images,
+        ink: &ink,
         english,
     });
     let dir = export_dir(&video, &app)?;

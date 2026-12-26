@@ -263,6 +263,160 @@ export function installMockIpc({ theme, safeArea }) {
   window.__mockSlideInk = slideInk;
   const noteImages = new Map();
   // 长笔记：八个小节，第一节贴了一张截图（左上角夹回形针），用来看分页记号和侧边索引标签。
+  // 「更多 → 代码」：一段长行、一段不能跑的 SQL、一段识别文字来的。
+  const codeQuizSet = { type: "code", set_id: "s3", style: "code", set_at: now - 600_000 };
+  const codeQuiz = [
+    {
+      ...codeQuizSet,
+      stem: "老师的 `bubble(xs)` 是从小到大排的。改成从大到小，返回排好的列表：`bubble([2, 9, 4])` 应该是 `[9, 4, 2]`。",
+      answer: "def bubble(xs):\n    xs = list(xs)\n    for i in range(len(xs)):\n        for j in range(len(xs) - 1 - i):\n            if xs[j] < xs[j + 1]:\n                xs[j], xs[j + 1] = xs[j + 1], xs[j]\n    return xs",
+      explanation: "只有比较的方向变了：前一个比后一个小就交换。最容易漏的是先 `list(xs)` 抄一份，不改调用的人手里那个。",
+      ref_ms: 430000,
+      code: {
+        lang: "python",
+        starter: "def bubble(xs):\n    xs = list(xs)\n    for i in range(len(xs)):\n        for j in range(len(xs) - 1 - i):\n            if xs[j] > xs[j + 1]:\n                xs[j], xs[j + 1] = xs[j + 1], xs[j]\n    return xs",
+        setup: "",
+        tests: [
+          { call: "bubble([2, 9, 4])", expect: "[9, 4, 2]" },
+          { call: "bubble([])", expect: "[]" },
+          { call: "bubble([5, 5])", expect: "[5, 5]" },
+          { call: "bubble([1, 3])", expect: "[3, 1]" },
+        ],
+      },
+    },
+    {
+      ...codeQuizSet,
+      stem: "从 `student` 表查出有成绩的学生：`name` 和 `score` 两列，成绩从高到低排，一样的按 `name` 排。",
+      answer: "SELECT name, score\nFROM student\nWHERE score IS NOT NULL\nORDER BY score DESC, name",
+      explanation: "空值不能用 `= NULL` 比，要写 `IS NOT NULL`。",
+      ref_ms: 610000,
+      code: {
+        lang: "sql",
+        starter: "",
+        setup: "CREATE TABLE student (id INT PRIMARY KEY, name VARCHAR(20), score DECIMAL(4, 1));\nINSERT INTO student VALUES\n  (1, '张三', 92.5),\n  (2, '李四', 78.0),\n  (3, '王小明', NULL);",
+        tests: [],
+      },
+    },
+  ];
+  const lectureCode = [
+    {
+      id: "0-0", startMs: 0, endMs: 600_000, lang: "python", fromOcr: false,
+      code: 'def gradient_descent(x, y, lr=0.1, steps=100):\n    w, b = 0.0, 0.0\n    for step in range(steps):\n        error = [w * xi + b - yi for xi, yi in zip(x, y)]  # 预测减真实\n        dw = 2 * sum(e * xi for e, xi in zip(error, x)) / len(x)\n        db = 2 * sum(error) / len(x)\n        w -= lr * dw\n        b -= lr * db\n    return w, b\n\nprint(gradient_descent([1, 2, 3], [2, 4, 6]))',
+    },
+    { id: "640000-0", startMs: 640_000, endMs: 700_000, lang: "javascript", fromOcr: false, code: "const lr = 0.1;\nlet w = 0;\nfor (let i = 0; i < 10; i++) {\n  w -= lr * (w - 3) * 2;\n}\nconsole.log(w.toFixed(3));" },
+    { id: "1500000-0", startMs: 1_500_000, endMs: 1_560_000, lang: "sql", fromOcr: false, code: "CREATE TABLE training_log (\n  epoch INT PRIMARY KEY,\n  loss DECIMAL(6, 4)\n) ENGINE=InnoDB;" },
+    { id: "1560000-0", startMs: 1_560_000, endMs: 1_620_000, lang: "sql", fromOcr: false, code: "SELECT epoch, loss\nFROM training_log\nWHERE loss < 0.1\nORDER BY epoch;" },
+    { id: "2700000-0", startMs: 2_700_000, endMs: 2_760_000, lang: "python", fromOcr: true, code: "class SGD:\ndef step(self):\nfor p in self.params:\np.data -= self.lr * p.grad" },
+  ];
+  const codePackages = { numpy: "2.4.6", pandas: "3.0.2", matplotlib: "3.10.8" };
+  const codeReady = () => (localStorage.getItem("__shot-code-python") ?? "").split(" ").filter(Boolean);
+  /** 跑这段 Python 还差什么没下；和后端一样，都有了是 null。 */
+  const codeMissing = (code) => {
+    const python = codeReady().length === 0;
+    const packages = Object.keys(codePackages).filter((name) => code.includes(`import ${name}`) && !codeReady().includes(name));
+    return python || packages.length > 0 ? { python, packages, size: packages.length * 5_800_000 + (python ? 6_487_361 : 0) } : null;
+  };
+  /** 假装是 matplotlib 画的：白底、两条损失曲线。 */
+  const plotImage = () => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [1160, 860];
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 1160, 860);
+    g.strokeStyle = g.fillStyle = "#000";
+    g.lineWidth = 2;
+    g.strokeRect(110, 70, 1010, 680);
+    g.font = "28px sans-serif";
+    g.textAlign = "center";
+    g.fillText("学习率对损失的影响", 615, 48);
+    g.fillText("迭代次数", 615, 830);
+    for (const [color, rate] of [["#1f77b4", 0.06], ["#ff7f0e", 0.012]]) {
+      g.strokeStyle = color;
+      g.lineWidth = 5;
+      g.beginPath();
+      for (let x = 0; x <= 100; x += 1) g.lineTo(150 + x * 9.3, 720 - 600 * Math.exp(-rate * x));
+      g.stroke();
+    }
+    return { dataBase64: canvas.toDataURL("image/png").split(",")[1], width: 1160, height: 860 };
+  };
+  const notePlot = [
+    "# 梯度下降",
+    "",
+    "把两种学习率的损失画在一张图上：",
+    "",
+    "```python",
+    "import numpy as np",
+    "import pandas as pd",
+    "import matplotlib.pyplot as plt",
+    "",
+    "rates = np.array([0.1, 0.01])",
+    "print(rates)",
+    "for lr in rates:",
+    "    plt.plot(train(lr))",
+    'plt.title("学习率对损失的影响")',
+    "plt.show()",
+    "pd.DataFrame(results)",
+    "```",
+    "",
+    "大的那条先到底，再大就发散了。",
+  ].join("\n");
+  const noteCode = [
+    "# 梯度下降",
+    "",
+    "学习率太大时参数会来回跳，跑一遍就看得见：",
+    "",
+    "```python",
+    "def step(w, lr):",
+    "    return w - lr * 2 * (w - 3)",
+    "",
+    "w = 0",
+    "for i in range(5):",
+    "    w = step(w, 1.2)",
+    "    print(i + 1, round(w, 3))",
+    "```",
+    "",
+    "步子小一点就稳了。[03:00] 输入也能读：",
+    "",
+    "```python",
+    "name = input(\"你的名字：\")",
+    "age = int(input(\"几岁：\"))",
+    "print(f\"{name}，明年 {age + 1} 岁\")",
+    "```",
+    "",
+    "空列表求平均会出错：",
+    "",
+    "```python",
+    "def mean(xs):",
+    "    return sum(xs) / len(xs) + 0.0",
+    "",
+    "print(\"开始\")",
+    "mean([])",
+    "```",
+    "",
+    "写错停止条件就跑不完：",
+    "",
+    "```js",
+    "let n = 1;",
+    "while (n !== 0) {",
+    "  if (n < 10) console.log(\"n =\", n);",
+    "  n *= 2;",
+    "}",
+    "```",
+    "",
+    "成绩查出来是一张表：",
+    "",
+    "```sql",
+    "SELECT * FROM student ORDER BY id;",
+    "SELECT avg(score) AS 平均分 FROM student;",
+    "```",
+    "",
+    "关键词写错了：",
+    "",
+    "```sql",
+    "SELECT name",
+    "FORM course;",
+    "```",
+  ].join("\n");
   const longNotes = [
     "# 梯度下降笔记",
     ...["一、核心思想", "二、学习率", "三、小批量", "四、动量", "五、Adam", "六、正则化", "七、早停", "八、总结"].map(
@@ -335,6 +489,28 @@ export function installMockIpc({ theme, safeArea }) {
     outline_stale: false,
     videos_with_notes: 6,
     videos_without_notes: ["08 注意力机制", "09 课程总结"],
+    appendix: {
+      overview: "这门课围绕一件事：给定数据，怎么找到让损失最小的参数。前半讲怎么找（梯度下降、反向传播），后半讲找到的参数在新数据上还管不管用（过拟合、正则化）。",
+      usage_guide: [
+        { name: "第一轮", goal: "按章读一遍正文，公式自己推一遍，不会的回看原片。", duration: "3 天" },
+        { name: "第二轮", goal: "只看公式速查和术语表，合上资料复述每章的主线。", duration: "1 天" },
+        { name: "第三轮", goal: "做错题和闪卡，把还没赢回来的错题清掉。", duration: "半天" },
+      ],
+      formula_sheet: [
+        { name: "梯度下降更新式", latex: "w_{t+1}=w_t-\\eta\\,\\nabla L(w_t)", scene: "每一步沿负梯度方向挪一小步。", chapter: "梯度下降：让损失一步步变小" },
+        { name: "L2 正则化的损失", latex: "L_{reg}(w)=L(w)+\\frac{\\lambda}{2}\\lVert w\\rVert^2", scene: "权重太大时加罚，压住过拟合。", chapter: "过拟合与正则化" },
+      ],
+      glossary: [
+        { term: "学习率", definition: "每一步迈多大；太大会来回震荡，太小收敛很慢。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "小批量", definition: "每步只用一部分样本估计梯度，换来速度和泛化。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "偏差与方差", definition: "偏差是模型太简单学不会，方差是模型太敏感记住了噪声。", chapter: "过拟合与正则化" },
+      ],
+      flash_cards: [
+        { front: "学习率 1.2 时，在 L(w)=(w−3)² 上会怎样？", back: "每步都越过谷底，离 3 越来越远，发散。", chapter: "梯度下降：让损失一步步变小" },
+        { front: "验证集损失开始上升说明什么？", back: "开始过拟合，该停下来或加强正则化。", chapter: "过拟合与正则化" },
+        { front: "L1 和 L2 正则化的效果有什么不同？", back: "L1 会把一部分权重压成 0，L2 只是整体变小。", chapter: "过拟合与正则化" },
+      ],
+    },
     chapters: [
       {
         idx: 0, title: "梯度下降：让损失一步步变小", intro: "从损失函数的几何意义出发，弄清梯度下降每一步在做什么、步子该迈多大。",
@@ -420,6 +596,19 @@ export function installMockIpc({ theme, safeArea }) {
     ["模型与泛化", "理解交叉验证的作用，会用 k 折交叉验证选择超参数，并能说明为什么测试集不能参与选择", "understand", []],
     ["模型与泛化", "了解早停法", "know", [], "mentioned"],
   ].map(([section, text, level, concepts, extra], index) => ({ id: `s${index + 1}`, section, text, level, concepts, extra }));
+  // 考两门课的那场（localStorage 里 `__shot-two-courses`）：线性代数的几条，知识点在 c2。
+  const twoCourses = () => localStorage.getItem("__shot-two-courses") === "1";
+  const algebra = [
+    { id: "la1", name: "行列式", aliases: ["determinant"], summary: null, explanation: null, occurrences: [] },
+    { id: "la2", name: "特征值与特征向量", aliases: [], summary: null, explanation: null, occurrences: [] },
+    { id: "la3", name: "梯度下降", aliases: [], summary: null, explanation: null, occurrences: [] },
+  ];
+  const algebraItems = [
+    ["线性代数", "掌握行列式的几何意义和计算", "master", ["la1"]],
+    ["线性代数", "理解特征值与特征向量，会求二阶矩阵的特征值", "understand", ["la2"], "partial"],
+    ["线性代数", "了解奇异值分解", "know", [], "mentioned"],
+  ].map(([section, text, level, concepts, extra], index) => ({ id: `t${index + 1}`, section, text, level, concepts, extra }));
+  const itemsOfExam = () => (twoCourses() ? [...syllabusItems, ...algebraItems] : syllabusItems);
   // 自己改过的对应（条目 id → { concepts, partial }），只在这次打开的页面里记着。
   const syllabusByHand = new Map();
   const syllabusStage = () => localStorage.getItem("__shot-syllabus") ?? "mapped";
@@ -428,9 +617,12 @@ export function installMockIpc({ theme, safeArea }) {
     const names = new Map(knowledge.groups.flatMap((group) => group.concepts.map((concept) => [concept.id, concept.name])));
     return {
       exam_plan_id: "e1",
-      course_id: "c1",
-      source_text: syllabusItems.map((item) => item.text).join("\n"),
-      items: syllabusItems.map((item) => ({
+      courses: [
+        { id: "c1", name: courses[0].name, concepts: names.size },
+        ...(twoCourses() ? [{ id: "c2", name: courses[1].name, concepts: algebra.length }] : []),
+      ],
+      source_text: itemsOfExam().map((item) => item.text).join("\n"),
+      items: itemsOfExam().map((item) => ({
         ...item,
         ...(syllabusByHand.has(item.id) ? { concepts: syllabusByHand.get(item.id).concepts, extra: syllabusByHand.get(item.id).partial ? "partial" : undefined } : {}),
       })).map(({ id, section, text, level, concepts, extra }) => ({
@@ -440,14 +632,22 @@ export function installMockIpc({ theme, safeArea }) {
         topic: text.replace(/^(理解|掌握|了解|会用)/, "").replace(/，.*$/, ""),
         state: !mapped ? "pending" : concepts.length ? "concepts" : extra === "mentioned" ? "mentioned" : "gap",
         partial: extra === "partial",
-        concepts: mapped ? concepts.map((concept) => ({ id: concept, name: names.get(concept) })) : [],
+        concepts: mapped
+          ? concepts.map((concept) => ({
+              id: concept,
+              course_id: names.has(concept) ? "c1" : "c2",
+              name: names.get(concept) ?? algebra.find((one) => one.id === concept)?.name,
+              twins: concept === "k1" && twoCourses() ? [{ id: "la3", course_id: "c2" }] : [],
+            }))
+          : [],
         hits: mapped && extra === "mentioned"
-          ? [{ video_id: "v3", video_title: "03 梯度下降的直觉.mp4", start_ms: 512_000 }, { video_id: "v7", video_title: "07 反向传播推导.mp4", start_ms: 1_284_000 }]
+          ? id.startsWith("t")
+            ? [{ course_id: "c2", video_id: "la-v4", video_title: "14 特征向量与特征值.mp4", start_ms: 655_000 }]
+            : [{ course_id: "c1", video_id: "v3", video_title: "03 梯度下降的直觉.mp4", start_ms: 512_000 }, { course_id: "c1", video_id: "v7", video_title: "07 反向传播推导.mp4", start_ms: 1_284_000 }]
           : [],
       })),
       mapped_at: mapped ? now - DAY : null,
-      to_map: mapped ? 0 : syllabusItems.length,
-      concept_count: names.size,
+      to_map: mapped ? 0 : itemsOfExam().length,
       running: false,
     };
   };
@@ -596,6 +796,8 @@ export function installMockIpc({ theme, safeArea }) {
       localStorage.setItem("__shot-skills-data", JSON.stringify(readShotSkills().filter((one) => one.id !== id)));
       return null;
     },
+    // 课程问答：停在等回答那一刻。
+    cmd_course_knowledge_chat_stream: () => new Promise(() => {}),
     cmd_assistant_ask: ({ requestId, query, skill }) => {
       // __shot-no-llm：没配大模型，提问直接被命令拒掉（失败的一轮给「去设置」）。
       if (localStorage.getItem("__shot-no-llm") === "1") {
@@ -604,6 +806,7 @@ export function installMockIpc({ theme, safeArea }) {
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
       const wantsSteps = query.includes("推导");
+      const wantsCode = query.includes("代码");
       // 示意图：问「流程 / 对比 / 顺序 / 分类 / 来回」各画一种。
       const diagramAnswers = {
         流程: "一轮训练就是前向、反向、更新三步，没收敛就回到前向再来一遍 [02:15]。\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```\n\n学习率决定每次更新迈多大一步 [06:30]。",
@@ -625,15 +828,28 @@ export function installMockIpc({ theme, safeArea }) {
           ? "沿用课上 [07:10] 的例子，学习率取 1.2，看前几步参数怎么走。\n\n```scratch\n$L(w)=(w-3)^2$，所以 $L'(w)=2(w-3)$\n更新式：$w_{t+1}=w_t-\\eta\\,L'(w_t)=w_t-2.4(w_t-3)$\n~~化简得 $w_{t+1}-3=1.4(w_t-3)$~~\n化简得 $w_{t+1}-3=-1.4\\,(w_t-3)$\n从 $w_0=0$：$w_1=7.2$，$w_2=-2.88$，$w_3=11.23$\n$|{-1.4}|>1$，离最优点越来越远\n答：学习率 1.2 时参数在 3 两侧来回跳且越跳越远，发散。\n```"
           : wantsCard
           ? "按老师讲的两种情况，准备了两张卡，确认一下就加进复习。"
+          : wantsCode
+          ? "用学习率 1.2 跑五步，看参数怎么跳 [07:10]：\n\n```python\ndef step(w, lr):\n    return w - lr * 2 * (w - 3)\n\nw = 0\nfor i in range(5):\n    w = step(w, 1.2)\n    print(i + 1, round(w, 3))\n```\n\n每一步都越过谷底，而且越跳越远。"
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
+      // 问「确认卡」：几种要点一下才算数的提案一起摆出来（改名、改设置、改 Obsidian、记住、删除）。
+      const proposals = query.includes("确认卡")
+        ? [
+            { kind: "propose_rename", video_id: videos[0].id, course_name: courses[0].name, current_title: "01 什么是机器学习.mp4", new_title: "第 1 讲 什么是机器学习" },
+            { kind: "propose_rename", video_id: videos[1].id, course_name: courses[0].name, current_title: "02 线性回归与最小二乘.mp4", new_title: "第 2 讲 线性回归与最小二乘" },
+            { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
+            { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
+            { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
+          ]
+        : null;
       const actions = guided
         ? []
-        : wantsCard
+        : proposals ?? (wantsCard
           ? [
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太大会怎样？", back: "每步越过谷底，在两侧来回震荡，甚至发散。", at_ms: 430_000 },
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太小会怎样？", back: "收敛很慢，要走很多步。", at_ms: 400_000 },
             ]
-          : [{ kind: "seek_to", at_ms: 430_000 }];
+          : [{ kind: "seek_to", at_ms: 430_000 }]);
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
         window.__emit(`assistant-stream:${requestId}`, {
@@ -655,7 +871,23 @@ export function installMockIpc({ theme, safeArea }) {
       return null;
     },
     // 拍题找讲解：识字给一段题目文字，检索给两段最相关 + 一段可能相关。
-    cmd_ocr_image: () => "设损失函数 L(w)=(w-3)²，学习率 η=1.2，从 w=0 开始做梯度下降，参数会怎样变化？",
+    // 手机上的存储占用（设置 → 存储）。
+    cmd_storage_usage: () => ({
+      total_bytes: 3_865_470_566,
+      video_bytes: 2_254_857_830,
+      derived_bytes: 612_368_384,
+      trash_video_bytes: 322_122_547,
+      trash_derived_bytes: 41_943_040,
+      trashed_count: 2,
+      other_bytes: 634_178_765,
+    }),
+    cmd_paddle_ocr_status: () => ({
+      available: true,
+      installed: localStorage.getItem("__shot-paddle") === "installed",
+      downloadSize: 31_114_837,
+      sizeOnDisk: localStorage.getItem("__shot-paddle") === "installed" ? 31_114_837 : 0,
+    }),
+    cmd_ocr_image: () => localStorage.getItem("__shot-ocr") ?? "设损失函数 L(w)=(w-3)²，学习率 η=1.2，从 w=0 开始做梯度下降，参数会怎样变化？",
     cmd_find_explanations: () => ({
       hits: [
         { video_id: videos[2].id, video_title: videos[2].title, start_ms: 430_000, end_ms: 520_000, snippet: "学习率太大时，每一步都越过谷底，在两侧来回震荡，甚至发散。", slide_image: null, slide_page: null, matched_by: "text", strong: true },
@@ -757,8 +989,11 @@ export function installMockIpc({ theme, safeArea }) {
       },
     }),
     // __shot-slow-ai：生成一直不返回，用来拍「后台任务」进行中的样子。
+    // __shot-ai-ms：过这么多毫秒才写完；写成 "-3000" 是过 3 秒后失败，用来拍完成提示。
     cmd_generate_ai: () => {
       try {
+        const ms = Number(localStorage.getItem("__shot-ai-ms") ?? 0);
+        if (ms) return new Promise((resolve, reject) => setTimeout(() => (ms > 0 ? resolve(null) : reject(new Error("timeout"))), Math.abs(ms)));
         if (localStorage.getItem("__shot-slow-ai") === "1") return new Promise(() => {});
       } catch {
         // 存储不可用：按立即完成处理
@@ -855,14 +1090,14 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_draw_mock_exam: async ({ fresh }) => {
       if (fresh) await new Promise((resolve) => setTimeout(resolve, 2_000));
       const q = (question, concept, title = "03 梯度下降的直觉.mp4", video = "v3") => ({
-        video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
+        course_id: "c1", video_id: video, video_title: title, concept_id: concept?.[0] ?? null, concept_name: concept?.[1] ?? null, variant: null,
         question, time_ms: question.type === "multi" || question.type === "fill" ? 90_000 : 60_000,
       });
       const gd = ["k1", "梯度下降"];
       const decay = ["k2", "学习率衰减"];
       const reg = ["k4", "正则化"];
       return {
-        course_id: "c1", available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
+        available: 26, time_limit_ms: 7 * 60_000, fresh_error: null,
         questions: [
           ...(fresh ? [{
             ...q({ type: "single", stem: "把学习率从 0.01 调到 1 以后，损失在 2.1 和 3.4 之间来回跳。下一步先试：", options: ["把学习率调小", "再多训练几轮", "换一个更大的模型", "减少训练数据"], answer: "把学习率调小", explanation: "07:10 学习率过大会在谷底两侧来回越过。", ref_ms: 430_000 }, gd),
@@ -1004,7 +1239,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_videos: ({ courseId }) => {
       if (courseId !== "c1") return [];
       // __shot-remote / __shot-drive：「03 梯度下降的直觉」这台设备上没有文件（从别的设备同步来 / 网盘在线看）。
-      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1";
+      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1" || localStorage.getItem("__shot-lan") === "1";
       const list = videos
         .map((video) => (withFolders() ? video : { ...video, folder_id: null }))
         .map((video) =>
@@ -1098,7 +1333,8 @@ export function installMockIpc({ theme, safeArea }) {
       ],
       state: { running: false, lastSuccessAt: now - 4 * 60_000, lastError: null, lastReport: null },
       uploadMedia: true,
-      media: { uploading: { videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
+      uploadSlides: true,
+      media: { uploading: { kind: "video", videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
     }),
     // 设置 → 网络：自定义代理（带用户名、存过密码），试连三处：境外走代理、B 站直连、一处代理连不上。
     cmd_network_proxy_get: () => ({
@@ -1166,8 +1402,8 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_remote_sync_e2ee_unlock: () => null,
     cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
-    cmd_lan_stream_url: () => null,
-    cmd_remote_stream_problem: () => null,
+    cmd_lan_stream_url: ({ videoId }) => (localStorage.getItem("__shot-lan") === "1" ? mediaUrl(videoId) : null),
+    cmd_remote_stream_problem: () => localStorage.getItem("__shot-stream-problem"),
     cmd_remote_sync_media_size: () => 734 * 1024 * 1024,
     cmd_webdav_stream_url: ({ videoId }) => (localStorage.getItem("__shot-drive") === "1" ? mediaUrl(videoId) : null),
     cmd_webdav_sources: () => [
@@ -1192,7 +1428,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     // __shot-downloads 时再排两个等着处理的视频（同时最多处理 1 个），看排队名次和「优先处理」。
     cmd_list_processing_videos: () =>
-      localStorage.getItem("__shot-downloads") === "1" ? [videos[6], videos[7], videos[8]] : [videos[6]],
+      ["1", "failed"].includes(localStorage.getItem("__shot-downloads")) ? [videos[6], videos[7], videos[8]] : [videos[6]],
     cmd_ai_usage_summary: () => {
       const row = (key, name, cost, calls = 6, prompt = 182_000, cached = 141_000, out = 9_800) => ({
         key, name, calls, promptTokens: prompt, cachedTokens: cached, completionTokens: out, costUsd: cost, unpricedCalls: 0,
@@ -1243,6 +1479,20 @@ export function installMockIpc({ theme, safeArea }) {
     // 下载占位只在专门场景里打开，避免改动其他截图的基准。
     cmd_list_downloads: () => {
       try {
+        // failed：一条登录失效、一条网断了，看失败原因和「AI 修复」。
+        if (localStorage.getItem("__shot-downloads") === "failed")
+          return [
+            {
+              id: "d1", batchId: "b1", courseId: "c1", url: "https://www.bilibili.com/video/BV1xx411c7mD",
+              title: "10 强化学习入门.mp4", status: "failed", downloaded: 42, total: 100,
+              speed: null, eta: null, message: null, error: "HTTP Error 412: Precondition Failed", videoId: null, attempt: 1,
+            },
+            {
+              id: "d2", batchId: "b1", courseId: "c1", url: "https://example.com/lecture11.mp4",
+              title: "11 生成模型与变分推断.mp4", status: "failed", downloaded: 0, total: null,
+              speed: null, eta: null, message: null, error: "connection reset by peer", videoId: null, attempt: 1,
+            },
+          ];
         if (localStorage.getItem("__shot-downloads") !== "1") return [];
       } catch {
         return [];
@@ -1261,7 +1511,18 @@ export function installMockIpc({ theme, safeArea }) {
       ];
     },
     cmd_list_jobs: ({ videoId }) =>
-      videoId === "v8" || videoId === "v9"
+      videoId === "v8" && localStorage.getItem("__shot-downloads") === "failed"
+        ? ["crop", "audio", "asr", "slides"].map((stage, i) => ({
+            id: `v8-j${i}`,
+            video_id: "v8",
+            stage,
+            status: i < 2 ? "done" : i === 2 ? "failed" : "pending",
+            progress: i < 2 ? 1 : 0,
+            message: i === 2 ? "语音识别服务返回 401：Key 无效或已过期" : null,
+            created_at: now,
+            updated_at: now,
+          }))
+        : videoId === "v8" || videoId === "v9"
         ? ["crop", "audio", "asr", "slides", "slides_ocr", "chapters", "summary", "notes", "quiz", "mindmap"].map(
             (stage, i) => ({
               id: `${videoId}-j${i}`,
@@ -1331,6 +1592,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_get_summary: ({ videoId } = {}) => (videoId === "b1" ? textbookSummary : summary),
     // __shot-long-notes：把笔记重复十遍，看分页记号。
     // __shot-note-diagram：笔记末尾接一张从助手存进来的示意图。
+    // __shot-note-code：1 是几块能跑的代码（code-along），plot 是用 pandas、matplotlib 的一块（code-plot）。
     cmd_get_notes: ({ videoId } = {}) =>
       videoId === "b1"
         ? textbookNotes
@@ -1338,6 +1600,10 @@ export function installMockIpc({ theme, safeArea }) {
         ? longNotes
         : localStorage.getItem("__shot-note-links") === "1"
           ? notes + "\n\n## 接着看\n\n后期步子要变小，见 [[学习率衰减]]；正则化怎么调学习率，在 [[05 过拟合、正则化与偏差方差.mp4]] 里。"
+        : localStorage.getItem("__shot-note-code") === "1"
+          ? noteCode
+        : localStorage.getItem("__shot-note-code") === "plot"
+          ? notePlot
         : localStorage.getItem("__shot-note-diagram") === "1"
           ? notes + "\n\n```diagram\n{\"kind\": \"flow\", \"title\": \"一轮训练\", \"nodes\": [{\"id\": \"init\", \"label\": \"随机初始化参数\"}, {\"id\": \"fwd\", \"label\": \"前向计算损失\"}, {\"id\": \"grad\", \"label\": \"反向求梯度\"}, {\"id\": \"upd\", \"label\": \"沿负梯度更新参数\"}, {\"id\": \"done\", \"label\": \"损失不再下降，停\"}], \"edges\": [{\"from\": \"init\", \"to\": \"fwd\"}, {\"from\": \"fwd\", \"to\": \"grad\"}, {\"from\": \"grad\", \"to\": \"upd\", \"label\": \"乘学习率\"}, {\"from\": \"upd\", \"to\": \"fwd\", \"label\": \"没收敛\"}, {\"from\": \"upd\", \"to\": \"done\", \"label\": \"收敛\"}]}\n```"
           : notes,
@@ -1366,8 +1632,11 @@ export function installMockIpc({ theme, safeArea }) {
       return slide ? fetch(base + slide.imagePath).then((r) => r.arrayBuffer()) : cover(videoId);
     },
     // __shot-quiz：两套题（最初的一套 + 考理解），覆盖单选、多选、判断、填空、改错、简答；考理解的题标了推理（诊断）。
+    // __shot-code-quiz：一套编程题，Python 一道、SQL 一道。
     cmd_get_quiz: () =>
-      localStorage.getItem("__shot-quiz") === "1"
+      localStorage.getItem("__shot-code-quiz") === "1"
+        ? JSON.stringify(codeQuiz)
+        : localStorage.getItem("__shot-quiz") === "1"
         ? JSON.stringify([
             { type: "judge", stem: "梯度下降每一步都沿负梯度方向更新参数。", answer: true, explanation: "讲稿：沿着负梯度的方向走一小步。", ref_ms: 180000 },
             {
@@ -1485,6 +1754,11 @@ export function installMockIpc({ theme, safeArea }) {
         ocr_text: slide.ocrText,
         deck_page: null,
       })),
+    // 从别的设备同步来、图还没到的课件（场景 slides-synced）：默认还没人传过。
+    cmd_ensure_slide_images: ({ videoId }) => {
+      window.__lastSlidesVideo = videoId;
+      return window.__mockSlideImages?.() ?? { total: 4, missing: 4, cloud: "notUploaded", captureError: null };
+    },
     // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
     cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],
@@ -1497,6 +1771,7 @@ export function installMockIpc({ theme, safeArea }) {
       slideInk.set(place.id, { ...place, strokes: [...strokes, ...added] });
       return null;
     },
+    cmd_read_handwriting: () => "步长 $\\eta$ 太大会来回跳",
     cmd_board_note: ({ atMs }) => ({
       lines: ["随机梯度下降：每步只用一个小批量估计梯度", "$w \\leftarrow w - \\eta\\, \\nabla L_{B}(w)$", "噪声换速度，噪声还能帮着跳出浅坑"],
       speech: ["随机梯度下降每一步只拿一小批数据来估计梯度", "w 减去学习率乘这一小批上的梯度", "用一点噪声换来速度，噪声还能帮着跳出浅坑"],
@@ -1520,6 +1795,43 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
     ],
     cmd_video_skips: () => [],
+    cmd_video_codec: () => localStorage.getItem("__shot-codec"),
+    // 「更多 → 评论」：两条热评，第一条底下有楼中楼（还有一层「回复 @谁」）、折着两条。
+    cmd_get_comments: () => {
+      // __shot-crash：给回一个不是评论的东西，看「这块界面出错了」长什么样。
+      if (localStorage.getItem("__shot-crash") === "1") return { comments: [null], emotes: [] };
+      const at = (days) => Math.floor((now - days * DAY) / 1000);
+      const row = (rpid, author, text, like, days, extra = {}) => ({
+        rpid, author, text, like_count: like, ctime: at(days), parent_rpid: null, reply_count: 0,
+        direct_parent_rpid: null, avatar: null, ...extra,
+      });
+      return {
+        emotes: [],
+        comments: [
+          row("1", "小满同学", "17 分那个下山的比喻太妙了，看了三遍才反应过来梯度是「最陡的上坡」，所以要取负号。", 1284, 40, { reply_count: 5 }),
+          row("2", "不想早八", "老师讲得很清楚！建议配着课件第 6 页一起看。", 326, 32),
+          row("3", "Lin_2003", "学习率那段有没有推荐的调参顺序？", 57, 20),
+          row("11", "阿澈", "同感，第一遍以为梯度就是往下走的方向。", 88, 39, { parent_rpid: "1" }),
+          row("12", "小满同学", "对，我也是被这个绕晕的。", 21, 39, { parent_rpid: "1", direct_parent_rpid: "11" }),
+          row("13", "课代表", "补充：沿负梯度走只保证局部下降最快，不保证到全局最低点。", 64, 38, { parent_rpid: "1" }),
+          row("14", "木子", "收藏了，期末再看。", 3, 30, { parent_rpid: "1" }),
+          row("15", "momo", "感谢楼主。", 1, 28, { parent_rpid: "1" }),
+        ],
+      };
+    },
+    cmd_search_transcript: ({ scope, query }) => {
+      const hit = (index, start_ms, text, extra = {}) => ({ index, start_ms, end_ms: start_ms + 8000, text, ...extra });
+      const from = scope === "video" ? {} : { video_id: "v3", video_title: "03 梯度下降的直觉.mp4" };
+      return {
+        citations: [
+          hit(1, 252_000, `${query}决定每一步迈多大：太大会来回震荡，太小又走得很慢。`, from),
+          hit(2, 431_000, `所以一般先从 0.01 试起，看损失曲线再调${query}。`, from),
+          hit(3, 660_000, `随机梯度下降里，${query}往往要随训练慢慢变小。`, scope === "video" ? {} : { video_id: "v2", video_title: "02 线性回归.mp4" }),
+        ],
+        related: false,
+        truncated: true,
+      };
+    },
     // B 站在线学习：__shot-bili-online 时这门课存了两个视频，第一个带三条时间笔记；
     // __shot-online-merge 时第 3 讲（下载过的 B 站视频）在线学习时记过两条笔记。
     cmd_online_study_list: ({ courseId }) => {
@@ -1549,6 +1861,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
+    cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
     // 手动导入的预览：截图只看对话框长什么样，按「答案：」粗数题数，没有答案的那块报一处。
     cmd_preview_quiz_import: ({ text }) => {
@@ -1573,21 +1886,64 @@ export function installMockIpc({ theme, safeArea }) {
     }),
     cmd_import_quiz: () => ({ added: 0, skipped: 0, problems: [] }),
     cmd_import_cards: ({ text }) => ({ added: text.split("\n").filter((one) => one.includes("::")).length, skipped: 0, problems: [] }),
-    // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
-    cmd_has_bilibili_cookies: () => true,
+    // B 站收藏夹：已登录。101 是几个视频（含一个多 P）；102 几十个，列表要能滚；
+    // 103 两百多个，走虚拟列表——外层没有确定高度时它会塌成一条空框。
+    cmd_has_bilibili_cookies: () => localStorage.getItem("__shot-bili-logout") !== "1",
+    cmd_bilibili_qr_start: () => ({
+      qrcodeKey: "k", expiresInSecs: 180,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/>${Array.from(
+        { length: 21 * 21 },
+        (_, i) => ((i * 7919) % 13 < 6 ? `<rect x="${4 + (i % 21)}" y="${4 + Math.floor(i / 21)}" width="1" height="1"/>` : ""),
+      ).join("")}</svg>`,
+    }),
+    cmd_bilibili_qr_poll: () => "waiting",
+    // 链接里带 bad 的当作读不出来，拍失败和「AI 修复」那几行。
+    cmd_probe_playlist: async ({ url }) => {
+      if (/bad/.test(url)) throw "yt-dlp 退出：HTTP Error 412: Precondition Failed";
+      return {
+      title: "吴恩达机器学习（中英字幕）",
+      episodes: ["什么是机器学习", "监督学习与非监督学习", "单变量线性回归", "梯度下降的直觉", "多元线性回归"].map((title, i) => ({
+        url: `https://www.bilibili.com/video/BV1Et411j72N?p=${i + 1}`, title, duration_ms: 600_000 + i * 97_000,
+      })),
+      };
+    },
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
-      { id: "102", title: "稍后再看的公开课", media_count: 12, is_private: true },
+      { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },
+      { id: "103", title: "默认收藏夹", media_count: 248, is_private: false },
     ],
     cmd_start_bilibili_favorite_probe: ({ mediaId, requestId }) => {
-      const items = [
+      const few = [
         { bvid: "BV1xx411c7mD", url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "组合体三视图", uploader: "制图老王", duration_ms: 1_520_000, page_count: 3, fav_time: null },
         { bvid: "BV1GJ411x7h7", url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", uploader: "制图老王", duration_ms: 2_310_000, page_count: 1, fav_time: null },
         { bvid: "BV1Ks411r7Wq", url: "https://www.bilibili.com/video/BV1Ks411r7Wq", title: "轴测图的画法", uploader: "工图课代表", duration_ms: 1_180_000, page_count: 1, fav_time: null },
       ];
+      const titles = [
+        "资料分析速算技巧",
+        "【申论】2026 国考申论概括归纳题怎么写才能拿高分：从审题、找点到合并同类项完整讲一遍",
+        "结构化面试高频题：组织管理类",
+        "Linear Algebra Lecture: Eigenvalues, Eigenvectors and Diagonalization of Symmetric Matrices",
+      ];
+      const many = (count) => Array.from({ length: count }, (_, i) => {
+        const bvid = `BV1fav${String(i + 1).padStart(6, "0")}`;
+        return {
+          bvid,
+          url: `https://www.bilibili.com/video/${bvid}`,
+          title: `${i + 1}. ${titles[i % titles.length]}`,
+          uploader: ["花生十三", "公考老周的备考日记", null][i % 3],
+          duration_ms: 95_000 + i * 61_000,
+          page_count: i % 17 === 3 ? 12 : 1,
+          fav_time: null,
+        };
+      });
+      const folder = {
+        101: { title: "机械制图", total_count: 4, items: few, skipped_count: 1 },
+        102: { title: "稍后再看的公开课", total_count: 60, items: many(60), skipped_count: 0 },
+        103: { title: "默认收藏夹", total_count: 248, items: many(235), skipped_count: 11 },
+      }[mediaId];
       setTimeout(() => window.__emit(`bilibili-favorite-probe:${requestId}`, {
         type: "done",
-        info: { folder_id: mediaId, title: "机械制图", total_count: 4, items, skipped_count: 1 },
+        info: { folder_id: mediaId, ...folder },
       }), 50);
       return null;
     },
@@ -1606,12 +1962,12 @@ export function installMockIpc({ theme, safeArea }) {
       const day = new Date(now + 12 * DAY);
       const pad = (n) => String(n).padStart(2, "0");
       const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-      return [{ id: "e1", courseId: "c1", name: "期中考试", date }];
+      return [{ id: "e1", courseIds: twoCourses() ? ["c1", "c2"] : ["c1"], name: twoCourses() ? "AI 专业课考试" : "期中考试", date }];
     },
-    cmd_save_exam_plan: ({ id, courseId, name, date }) => ({ id: id ?? "e2", courseId, name, date }),
+    cmd_save_exam_plan: ({ id, courseIds, name, date }) => ({ id: id ?? "e2", courseIds, name, date }),
     cmd_delete_exam_plan: () => null,
     // 考纲对照：默认期中考试已经对照好；localStorage 里 `__shot-syllabus` = none 时没导入，new 时导入了还没对照。
-    cmd_syllabus_briefs: () => (syllabusStage() === "none" ? [] : [{ exam_plan_id: "e1", items: syllabusItems.length }]),
+    cmd_syllabus_briefs: () => (syllabusStage() === "none" ? [] : [{ exam_plan_id: "e1", items: itemsOfExam().length }]),
     cmd_syllabus: ({ examPlanId }) => (examPlanId === "e1" && syllabusStage() !== "none" ? syllabusView() : null),
     cmd_preview_syllabus: ({ text }) => ({
       items: text.trim() ? syllabusItems.map(({ id, section, text: line, level }) => ({ id, section, text: line, level })) : [],
@@ -1649,7 +2005,9 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_mcp_reset_token: () => mcpStatus(),
     cmd_has_secret: () => false,
     // 登录了 Hugging Face 就不算缺 Key（和后端 `cmd_has_api_key` 一样）。
-    cmd_has_api_key: ({ profileId }) => profileId === "p6" && localStorage.getItem("__shot-hf") === "1",
+    cmd_has_api_key: ({ profileId }) =>
+      (profileId === "p6" && localStorage.getItem("__shot-hf") === "1") ||
+      (profileId === "p1" && !!localStorage.getItem("__shot-rewrite")),
     // __shot-setup：第一次打开、还没配大模型，首次使用向导出现。
     // __shot-chatgpt：再配一份 ChatGPT 套餐（官方的「使用 ChatGPT 登录」），已登录；__shot-chatgpt-out 时还没登录。
     // __shot-workbuddy：再配一个 WorkBuddy 积分（非官方）的模型，已登录、今天还没签到。
@@ -1730,6 +2088,106 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_workbuddy_logout: () => null,
     cmd_asr_ready: () => localStorage.getItem("__shot-setup") !== "1",
     cmd_detect_ollama: () => null,
+    // 跟着敲：__shot-code-python 有就是 Python 环境装好了，里面写的名字是下好了的包（「1」是一个包都没下）。
+    cmd_code_runtime_status: () => {
+      const packages = Object.entries(codePackages).map(([name, version]) => ({ name, version, installed: codeReady().includes(name) }));
+      return {
+        supported: true,
+        pythonInstalled: codeReady().length > 0,
+        pythonVersion: "3.14",
+        pythonDownloadSize: 6_487_361,
+        pythonSizeOnDisk: codeReady().length > 0 ? 13_400_000 : 0,
+        pythonDownloading: false,
+        packages,
+        packagesDownloadSize: 5_800_000 * packages.filter((one) => !one.installed).length,
+        packagesSizeOnDisk: 5_800_000 * packages.filter((one) => one.installed).length,
+      };
+    },
+    cmd_code_missing: ({ codes }) => codeMissing(codes.join("\n")),
+    cmd_code_python_download: ({ packages }) =>
+      new Promise((resolve) => {
+        setTimeout(() => window.__emit("code-python:download", { id: "python", received: 2_400_000, total: 6_487_361, done: false, error: null }), 50);
+        setTimeout(() => {
+          localStorage.setItem("__shot-code-python", ["1", ...codeReady(), ...packages].join(" "));
+          resolve(null);
+        }, 1500);
+      }),
+    // __shot-lecture-code：这一讲的课件里有代码（code-typing）；点了「抄出代码」才有几段。
+    cmd_lecture_code: () => {
+      if (localStorage.getItem("__shot-lecture-code") !== "1") return { snippets: [], spots: 0, scanned: false };
+      const scanned = window.__codeScanned === true;
+      return { snippets: scanned ? lectureCode : [], spots: 4, scanned };
+    },
+    cmd_scan_lecture_code: ({ videoId }) =>
+      new Promise((resolve) => {
+        for (const done of [0, 1, 2]) setTimeout(() => window.__emit(`code-scan:${videoId}`, { done, total: 4 }), 50 + done * 60);
+        setTimeout(() => {
+          window.__codeScanned = true;
+          resolve({ failed: 1, error: "这页课件的截图读不出来" });
+        }, 1500);
+      }),
+    cmd_cancel_code_scan: () => null,
+    cmd_code_python_delete: ({ packagesOnly }) => {
+      if (packagesOnly) localStorage.setItem("__shot-code-python", "1");
+      else localStorage.removeItem("__shot-code-python");
+      return null;
+    },
+    cmd_code_stop: () => null,
+    cmd_code_run: ({ input }) => {
+      const missing = input.lang === "python" ? codeMissing(input.code) : null;
+      if (missing) return missing;
+      const send = (event, at = 50) => setTimeout(() => window.__emit(`code-run:${input.runId}`, event), at);
+      const done = (result, at) =>
+        send({ kind: "done", result: { status: "ok", error: null, line: null, missing: null, prepared: [], ms: 12, ...result } }, at);
+      const print = (text, err = false) => send({ kind: "output", chunks: [{ err, text }] });
+      if (input.check) {
+        // 交卷：Python 那道写对了 reverse 才全过；SQL 那道漏了空值的一行。
+        const check = (one) => send({ kind: "check", check: { ok: true, got: null, error: null, line: null, want: null, ...one } });
+        if (input.lang === "sql") {
+          send({ kind: "table", table: { columns: ["name", "score"], rows: [["张三", "92.5"], ["李四", "78.0"], ["王小明", null]], more: false } });
+          check({ ok: false, want: { columns: ["name", "score"], rows: [["张三", "92.5"], ["李四", "78.0"]], more: false } });
+        } else {
+          const right = input.code.includes("reverse");
+          check(right ? { got: "[9, 4, 2]" } : { ok: false, got: "[2, 4, 9]" });
+          check({ got: "[]" });
+          check({ got: "[5, 5]" });
+          check(right ? { got: "[3, 1]" } : { ok: false, error: "TypeError: '<' not supported between instances of 'str' and 'int'" });
+        }
+        done({}, 80);
+      } else if (input.lang === "sql") {
+        const table = (columns, rows, more = false) => send({ kind: "table", table: { columns, rows, more } });
+        if (input.code.includes("FORM")) {
+          done({ status: "error", line: 2, ms: 1, error: 'near "FORM": syntax error' }, 80);
+        } else if (input.code.includes("student")) {
+          table(["id", "name", "born", "score"], [["1", "张三", "2004-03-05", "92.5"], ["2", "李四", null, "78.0"], ["3", "王小明", "2005-11-20", null]]);
+          table(["平均分"], [["85.25"]]);
+          done({ ms: 2 }, 80);
+        } else {
+          table(["epoch", "loss"], [["7", "0.0931"], ["8", "0.0702"], ["9", "0.0588"], ["10", "0.0514"]]);
+          done({ ms: 1, prepared: input.before.length > 0 ? ["training_log"] : [] }, 80);
+        }
+      } else if (input.code.includes("plt")) {
+        print("[0.1  0.01]\n");
+        send({ kind: "image", image: plotImage() });
+        const rows = [["0", "0.1", "0.0514", "收敛"], ["1", "0.01", "0.4120", "太慢"], ["2", "1.5", "NaN", "发散"]];
+        send({ kind: "table", table: { columns: ["", "学习率", "损失", "结果"], rows, more: false } });
+        done({ ms: 640 }, 80);
+      } else if (input.code.includes("while")) {
+        print("n = 1\nn = 2\nn = 4\nn = 8\n");
+        done({ status: "timeout", ms: 10_000 }, 1200);
+      } else if (input.code.includes("input(")) {
+        const [name = "", age = "0"] = input.stdin.split("\n");
+        print(`你的名字：${name}\n几岁：${age}\n${name}，明年 ${Number(age) + 1} 岁\n`);
+        done({ ms: 18 }, 80);
+      } else if (input.code.includes("0.0")) {
+        print("开始\n");
+        done({ status: "error", line: 2, ms: 9, error: 'Traceback (most recent call last):\n  File "main.py", line 5, in <module>\n    mean([])\n    ~~~~^^^^\n  File "main.py", line 2, in mean\n    return sum(xs) / len(xs) + 0.0\n           ~~~~~~~~^~~~~~~~~\nZeroDivisionError: division by zero' }, 80);
+      } else {
+        print("1 7.2\n2 -2.88\n3 11.232\n4 -8.525\n5 19.135\n");
+        done({}, 80);
+      }
+      return null;
+    },
     // 本机小模型：16 GB 内存的电脑，推荐标准档；标准档下好了、测过速，轻档还没下载。
     cmd_local_llm_status: () => ({
       supported: true,
@@ -1763,6 +2221,26 @@ export function installMockIpc({ theme, safeArea }) {
         },
       ],
     }),
+    // __shot-rewrite：默认模型换成了 DeepSeek，还有 12 讲是本机小模型写的；=done 写好了。
+    cmd_local_rewrite_offer: () =>
+      localStorage.getItem("__shot-rewrite") === "1"
+        ? {
+            profileName: "DeepSeek",
+            videos: 12,
+            courses: [
+              { id: "c1", name: "机器学习导论", videos: 8 },
+              { id: "c2", name: "线性代数", videos: 4 },
+            ],
+          }
+        : null,
+    cmd_rewrite_local_artifacts: async () => {
+      setTimeout(() => window.__emit("local-rewrite:progress", { done: 5, total: 12, videoId: null }), 50);
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      localStorage.setItem("__shot-rewrite", "done");
+      return { rewritten: 12, failed: 0, error: null };
+    },
+    cmd_cancel_local_rewrite: () => null,
+    cmd_dismiss_local_rewrite: () => null,
     cmd_local_llm_download: () => null,
     cmd_local_llm_delete: () => null,
     cmd_local_llm_speed_test: () => ({ modelId: "local:qwen3.5-4b", tokensPerSecond: 21.4, promptTokensPerSecond: 512, loadMs: 0, device: "GPU：Apple M2", measuredAt: now }),
@@ -1803,9 +2281,20 @@ export function installMockIpc({ theme, safeArea }) {
         { speaker: "host", text: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍。", say: "小结：方向看负梯度，步子看学习率，每步用多少样本是速度和稳定的取舍" },
       ],
     }),
-    cmd_list_course_concepts: ({ courseId }) => (courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : []),
+    cmd_list_course_concepts: ({ courseId }) =>
+      courseId === "c1" ? knowledge.groups.flatMap((g) => g.concepts) : courseId === "c2" && twoCourses() ? algebra : [],
     cmd_concept_due_counts: () => [{ concept_id: "k1", due: 2 }, { concept_id: "k3", due: 1 }],
-    cmd_due_cards: () => dueCards,
+    cmd_due_cards: () =>
+      localStorage.getItem("__shot-code-quiz") === "1"
+        ? [
+            {
+              ...dueCards[0],
+              front: `${codeQuiz[0].stem}\n\`\`\`python\n${codeQuiz[0].code.starter}\n\`\`\``,
+              back: `\`\`\`python\n${codeQuiz[0].answer}\n\`\`\`\n${codeQuiz[0].explanation}`,
+              question_type: "code",
+            },
+          ]
+        : dueCards,
     cmd_daily_totals: () => daily,
     cmd_course_totals: () => [
       { course_id: "c1", watched_ms: 5.3 * 3_600_000, last_ts: now - 3_600_000 },
@@ -1883,6 +2372,8 @@ export function installMockIpc({ theme, safeArea }) {
         const path = localStorage.getItem("__shot-folder");
         return path ? { path, durationMs: null } : null;
       }
+      if (cmd === "plugin:mobile-files|cache_report")
+        return { "shared-files": 18_874_368, feynman: 7_340_032, eligible: 12_582_912, free: 13_314_398_617, freed: 0 };
       if (cmd === "plugin:mobile-files|persist_picked_file") return args?.sourceUri ?? null;
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {
@@ -1899,8 +2390,18 @@ export function installMockIpc({ theme, safeArea }) {
           folder: android ? "Android/media/dev.courseai.app/导入" : null,
         };
       }
+      // 从 B 站分享进来（Android）：__shot-share 里放分享的文字，取一次就没了。
+      if (cmd === "plugin:mobile-files|take_launch") {
+        const text = localStorage.getItem("__shot-share");
+        localStorage.removeItem("__shot-share");
+        return { target: "", text: text ?? undefined };
+      }
       if (cmd === "plugin:app|version") return "0.4.1";
       if (cmd.startsWith("plugin:")) return null;
+      // __shot-hang：这几条命令（逗号分隔）一直不返回，用来拍「还在读」的样子。
+      if (localStorage.getItem("__shot-hang")?.split(",").includes(cmd)) return new Promise(() => {});
+      // __shot-reject：这几条命令一读就报错，用来拍「没读成」的样子。
+      if (localStorage.getItem("__shot-reject")?.split(",").includes(cmd)) throw "database is locked";
       const handler = handlers[cmd];
       if (handler) return handler(args ?? {});
       unknown.add(cmd);
@@ -1908,5 +2409,35 @@ export function installMockIpc({ theme, safeArea }) {
       // 列表类命令给空数组，其余给 null：前端多数据点都能优雅退化。
       return /list|due|logs|usage|concepts|weak|by_course|video_ids|daily|progress|totals/.test(cmd) ? [] : null;
     },
+  };
+}
+
+/**
+ * 把后端回来的名字、标题都接上一截很长的尾巴（中英混排、带一个不断开的长词），
+ * 用来找出哪里没有省略号、被撑出屏幕。接在 installMockIpc 后面注入，同样必须自包含。
+ */
+export function installLongNames() {
+  const tail = "：从直觉到推导的完整一讲，附三个例题和 Gradient-Descent-Convergence-Analysis-Part-1";
+  const keys = new Set([
+    "name", "title", "video_title", "videoTitle", "course_name", "courseName", "chapter_title", "lecture_title",
+  ]);
+  // 后缀留在最后：界面按它认文件类型，显示时会去掉。
+  const lengthen = (text) =>
+    text && !text.includes(tail) ? text.replace(/(\.[a-z0-9]{2,4})?$/i, (extension) => tail + extension) : text;
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        typeof item === "string" && keys.has(key) ? lengthen(item) : walk(item),
+      ]),
+    );
+  };
+  const internals = window.__TAURI_INTERNALS__;
+  const invoke = internals.invoke;
+  internals.invoke = async (cmd, args) => {
+    const result = await invoke(cmd, args);
+    return cmd.startsWith("cmd_") ? walk(result) : result;
   };
 }

@@ -91,6 +91,9 @@ pub async fn apply_incoming(
     // 父先子后能少驻留几轮；但到达顺序本来就不可假设，排序只是优化，驻留才是正确性。
     batch.sort_by_key(|(_, envelope)| type_rank(&envelope.record_type));
 
+    // 课件页或 PPT 换了的那几讲：全落地以后再对一遍，见 [`match_decks`]。
+    let mut decks = std::collections::BTreeSet::new();
+
     // 驻留重试：每一整轮有进展就再来一轮，直到不动点。批内「子先于父」由此消化；
     // 父在批外（还没送到）的，文件留在进件目录，下次 apply 再试。
     loop {
@@ -119,7 +122,15 @@ pub async fn apply_incoming(
                 outcome => {
                     progressed = true;
                     match outcome {
-                        Outcome::Applied => report.applied += 1,
+                        Outcome::Applied => {
+                            report.applied += 1;
+                            if matches!(
+                                envelope.record_type.as_str(),
+                                crate::sync::slides::SLIDES | crate::sync::slides::SLIDE_DECK
+                            ) {
+                                decks.insert(envelope.record_id.clone());
+                            }
+                        }
                         _ => report.skipped += 1,
                     }
                     match fs::remove_file(&path) {
@@ -133,7 +144,19 @@ pub async fn apply_incoming(
         batch = still_parked;
         if batch.is_empty() || !progressed {
             report.parked = batch.len();
-            return Ok(report);
+            break;
+        }
+    }
+    match_decks(db, decks).await;
+    Ok(report)
+}
+
+/// 一台设备导入了 PPT，另一台认了课件页的字：两样到齐才对得上。对上的是本机的新改动（触发器照常
+/// 入队），已经对好的不会再动，所以两台设备都来对一遍也不会来回发。
+async fn match_decks(db: &Db, videos: std::collections::BTreeSet<String>) {
+    for video_id in videos {
+        if let Err(error) = crate::pipeline::pptx::apply_deck(db, &video_id).await {
+            tracing::warn!(%video_id, %error, "同步来的 PPT 和课件页没对成");
         }
     }
 }
@@ -159,6 +182,8 @@ fn type_rank(record_type: &str) -> u8 {
         "Folder" | "Video" => 1,
         // 知识点的出处指向视频：排在其它内容后面，同一批里视频先落地。
         crate::sync::content::COURSE_KNOWLEDGE => 3,
+        // 课件页要看这一讲的 PPT 还在不在（见 sync/slides.rs）：PPT 先落地。
+        crate::sync::slides::SLIDES => 3,
         _ => 2,
     }
 }
@@ -1828,7 +1853,27 @@ mod tests {
             .await
             .unwrap();
         }
-        apply_incoming(to, incoming, None).await.unwrap()
+        let report = apply_incoming(to, incoming, None).await.unwrap();
+        if let Some(shipped) = envelopes.iter().map(|one| one.updated_at).max() {
+            clock_passes(from, shipped).await;
+        }
+        report
+    }
+
+    /// 等 SQLite 的钟走过这一刻：它在 Windows 上约 15 毫秒才走一格，发完马上再改，
+    /// 两次的戳会一样，对端就当成旧的跳过。真用起来没人在同一格里改两次。
+    async fn clock_passes(db: &Db, stamp: i64) {
+        for _ in 0..200 {
+            let now: i64 =
+                sqlx::query_scalar("SELECT CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)")
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap();
+            if now > stamp {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
     }
 
     fn envelope(
@@ -2282,7 +2327,7 @@ mod tests {
         let (db_a, _dir_a, incoming_a) = device().await;
 
         // 课程还没同步过来也照收：界面上只是先不显示。
-        let plan = save_plan(&db_b, None, "c1", "期中考试", "2026-12-11")
+        let plan = save_plan(&db_b, None, &["c1".into()], "期中考试", "2026-12-11")
             .await
             .unwrap();
         ship(&db_b, &db_a, &incoming_a).await;
@@ -2290,11 +2335,24 @@ mod tests {
         assert_eq!(outbox_count(&db_a).await, 0, "收进来的考试不得回声外发");
 
         // A 上改了日期，再同步回 B。
-        save_plan(&db_a, Some(&plan.id), "c1", "期中考试", "2026-12-18")
+        save_plan(
+            &db_a,
+            Some(&plan.id),
+            &["c1".into()],
+            "期中考试",
+            "2026-12-18",
+        )
+        .await
+        .unwrap();
+        ship(&db_a, &db_b, &incoming_b).await;
+        assert_eq!(list_plans(&db_b).await.unwrap()[0].date, "2026-12-18");
+        // 又加了一门课，也跟着过去。
+        let both = ["c1".to_string(), "c2".to_string()];
+        save_plan(&db_a, Some(&plan.id), &both, "期中考试", "2026-12-18")
             .await
             .unwrap();
         ship(&db_a, &db_b, &incoming_b).await;
-        assert_eq!(list_plans(&db_b).await.unwrap()[0].date, "2026-12-18");
+        assert_eq!(list_plans(&db_b).await.unwrap()[0].course_ids, both);
 
         // B 上删掉，A 跟着删。
         delete_plan(&db_b, &plan.id).await.unwrap();
@@ -2310,7 +2368,7 @@ mod tests {
         let (db_b, _dir_b, incoming_b) = device().await;
         let (db_a, _dir_a, incoming_a) = device().await;
 
-        let plan = save_plan(&db_b, None, "c1", "期末考试", "2027-01-10")
+        let plan = save_plan(&db_b, None, &["c1".into()], "期末考试", "2027-01-10")
             .await
             .unwrap();
         let items = parse_syllabus("理解极限\n掌握导数").items;

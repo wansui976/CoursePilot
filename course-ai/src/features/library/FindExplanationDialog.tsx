@@ -114,7 +114,7 @@ export function FindExplanationDialog({
           if (step.kind === "results") setStep({ kind: "confirm", image: step.image });
           else setStep({ kind: "pick" });
         }}
-        className="ca-touch-44 grid h-7 w-7 place-items-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+        className="ca-touch-44 -ml-1.5 grid h-7 w-7 flex-none place-items-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
       >
         <ArrowLeft className="h-4 w-4" />
       </button>
@@ -125,8 +125,8 @@ export function FindExplanationDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title={title}
-      icon={<ScanSearch className="h-4 w-4" />}
-      headerAction={back}
+      icon={back ? undefined : <ScanSearch className="h-4 w-4" />}
+      headerBack={back}
       size="lg"
     >
       {step.kind === "pick" && (
@@ -403,9 +403,10 @@ function ResultsStep({
                 key={concept.concept_id}
                 type="button"
                 onClick={() => onOpenConcept(concept.video_id!, concept.start_ms!)}
+                title={concept.name}
                 className="ca-kn-chip"
               >
-                {concept.name}
+                <span className="truncate">{concept.name}</span>
               </button>
             ) : (
               <span key={concept.concept_id} className="ca-prose px-1 text-[length:var(--fs-sm)] text-[var(--text-normal)]">

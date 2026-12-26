@@ -3,4 +3,4 @@
 /**
  * 题库里一套题的来源：AI 按哪种风格（`QuizStyle`）出的，或者是用户自己导入的（只用来生成类型）。
  */
-export type QuizSetStyle = "recall" | "apply" | "correct" | "contrast" | "reason" | "imported";
+export type QuizSetStyle = "recall" | "apply" | "correct" | "contrast" | "reason" | "code" | "imported";

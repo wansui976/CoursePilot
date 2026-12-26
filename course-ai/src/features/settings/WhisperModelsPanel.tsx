@@ -7,7 +7,6 @@ import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc, type ModelsDir, type WhisperModel } from "@/lib/ipc";
 import { HintButton } from "./primitives";
 import { isMobile } from "@/lib/platform";
-import { humanizeError } from "@/lib/errors";
 
 type Row = [WhisperModel, boolean];
 
@@ -133,7 +132,7 @@ function ModelsLocation({ onMoved, version }: { onMoved: () => void; version: nu
 export function WhisperModelsPanel() {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Row[]>([]);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [progress, setProgress] = useState<
     Record<string, { received: number; total: number; done: boolean }>
   >({});
@@ -145,11 +144,11 @@ export function WhisperModelsPanel() {
   const refresh = useCallback(async () => {
     try {
       setRows(await ipc.whisper.list());
-      setLoadError("");
+      setLoadError(null);
     } catch (error) {
-      setLoadError(t("whisperModels.loadError", { error: humanizeError(error) }));
+      setLoadError(error);
     }
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -265,17 +264,7 @@ export function WhisperModelsPanel() {
         {t("whisperModels.title")}
       </h4>
       {!isMobile() && <ModelsLocation onMoved={() => void refresh()} version={dirVersion} />}
-      {loadError && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg bg-[var(--status-err-bg)] px-2 py-1.5 text-xs text-[var(--status-err)]"
-        >
-          <span>{loadError}</span>
-          <Button size="sm" variant="outline" onClick={() => void refresh()}>
-            {t("whisperModels.retry")}
-          </Button>
-        </div>
-      )}
+      {loadError != null && <ErrorNote error={loadError} onRetry={() => void refresh()} />}
       {rows.map(([model, installed]) => {
         const item = progress[model.id];
         const downloading = startingDownloads.has(model.id) || Boolean(item && !item.done);

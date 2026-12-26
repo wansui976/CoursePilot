@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use tauri::State;
 
-fn register_ai_generation(
+pub(crate) fn register_ai_generation(
     state: &AppState,
     video_id: &str,
     task: &str,
@@ -261,20 +261,25 @@ pub async fn cmd_set_api_key(
 
 #[tauri::command]
 pub async fn cmd_has_api_key(state: State<'_, AppState>, profile_id: String) -> AppResult<bool> {
+    has_key(&state.db, &profile_id).await
+}
+
+/// 这份配置的 Key 填好了没有（不发请求、不续期）。
+pub(crate) async fn has_key(db: &crate::db::Db, profile_id: &str) -> AppResult<bool> {
     // Ollama 这类不需要 Key 的协议，界面上就该显示「已配置」；登录了 Hugging Face 的那份也是。
-    if let Ok(profiles) = parse_profiles(get_setting(&state.db, "llm_profiles").await?.as_deref()) {
+    if let Ok(profiles) = parse_profiles(get_setting(db, "llm_profiles").await?.as_deref()) {
         if let Some(profile) = profiles.iter().find(|profile| profile.id == profile_id) {
             if !profile.requires_key() {
                 return Ok(true);
             }
             if crate::llm::huggingface::is_huggingface_profile(profile)
-                && crate::llm::huggingface::signed_in(&state.db).await
+                && crate::llm::huggingface::signed_in(db).await
             {
                 return Ok(true);
             }
         }
     }
-    keychain::has_api_key(&state.db, &profile_id).await
+    keychain::has_api_key(db, profile_id).await
 }
 
 /// 获取某个配置可用的模型列表（带目录元数据与缓存）。
@@ -468,7 +473,7 @@ pub async fn cmd_grade_quiz_answer(
 ) -> AppResult<crate::pipeline::quiz::QuizGrade> {
     let photo = photo.filter(|photo| !photo.is_empty());
     let (provider, model, tested) = match photo {
-        Some(_) => photo_grader(&state.db).await?,
+        Some(_) => vision_model(&state.db, &PHOTO_TASKS, "出题").await?,
         None => {
             let (provider, model) = provider_for(&state, AiTask::Quiz).await?;
             (provider, model, true)
@@ -487,23 +492,24 @@ pub async fn cmd_grade_quiz_answer(
         ),
     )
     .await;
-    match graded {
-        // 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图。
-        Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
-            "{model} 可能看不了图（{error}）。到设置 → 大模型给「出题」换一个能看图的模型。"
-        ))),
-        other => other,
-    }
+    refuse_images(graded, &model, tested, "出题")
 }
 
-/// 看照片判分的模型：出题、助手、笔记三档里第一个按模型目录能看图的；都不是时，
-/// 目录里查不到的那个（自建、本地、刚出的模型）照样试一次（第三项为 false）；
-/// 目录里明说都看不了图就不发。
-async fn photo_grader(db: &crate::db::Db) -> AppResult<(crate::llm::Provider, String, bool)> {
+/// 看照片判分：先用出题那一档的。
+const PHOTO_TASKS: [AiTask; 3] = [AiTask::Quiz, AiTask::Assistant, AiTask::Notes];
+
+/// 看图用哪个模型：`tasks` 几档里第一个按模型目录能看图的；都不是时，目录里查不到的那个
+/// （自建、本地、刚出的模型）照样试一次（第三项为 false）；目录里明说都看不了图就不发，
+/// 报错里建议给 `fix` 那一档换模型。
+pub(crate) async fn vision_model(
+    db: &crate::db::Db,
+    tasks: &[AiTask],
+    fix: &str,
+) -> AppResult<(crate::llm::Provider, String, bool)> {
     use crate::pipeline::quiz::{pick_photo_grader, PhotoGrader};
     let mut tiers: Vec<(crate::llm::Provider, String)> = Vec::new();
-    for task in [AiTask::Quiz, AiTask::Assistant, AiTask::Notes] {
-        if let Some((provider, model)) = provider_for_db(db, task).await? {
+    for task in tasks {
+        if let Some((provider, model)) = provider_for_db(db, *task).await? {
             if !tiers.iter().any(|(_, seen)| *seen == model) {
                 tiers.push((provider, model));
             }
@@ -520,14 +526,54 @@ async fn photo_grader(db: &crate::db::Db) -> AppResult<(crate::llm::Provider, St
         PhotoGrader::Untested(index) => (index, false),
         PhotoGrader::Blind => {
             return Err(AppError::Config(format!(
-                "还未配置能看图的大模型：出题、助手、笔记用的模型（{}）都看不了照片。\
-                 到设置 → 大模型给「出题」换一个能看图的模型。",
+                "还未配置能看图的大模型：出题、助手、笔记用的模型（{}）都看不了图。\
+                 到设置 → 大模型给「{fix}」换一个能看图的模型。",
                 names.join("、")
             )))
         }
     };
     let (provider, model) = tiers.swap_remove(index);
     Ok((provider, model, tested))
+}
+
+/// 手写转文字：`image` 是只画了笔迹的白底图（data URL），`at_ms` 是写在哪一刻。
+#[tauri::command]
+pub async fn cmd_read_handwriting(
+    state: State<'_, AppState>,
+    video_id: String,
+    at_ms: i64,
+    image: String,
+) -> AppResult<String> {
+    const TASKS: [AiTask; 3] = [AiTask::Notes, AiTask::Assistant, AiTask::Quiz];
+    let (provider, model, tested) = vision_model(&state.db, &TASKS, "笔记").await?;
+    let read = crate::usage_log::scoped(
+        crate::usage_log::UsageScope::video(&video_id),
+        crate::pipeline::handwriting::read(
+            &state.db.pool,
+            &provider,
+            &model,
+            &video_id,
+            at_ms,
+            &image,
+        ),
+    )
+    .await;
+    refuse_images(read, &model, tested, "笔记")
+}
+
+/// 模型目录里查不到的模型试着看了图、请求被拒（4xx）：多半是它看不了图，说清楚去哪换。
+pub(crate) fn refuse_images<T>(
+    result: AppResult<T>,
+    model: &str,
+    tested: bool,
+    fix: &str,
+) -> AppResult<T> {
+    match result {
+        Err(AppError::Permanent(error)) if !tested => Err(AppError::Permanent(format!(
+            "{model} 可能看不了图（{error}）。到设置 → 大模型给「{fix}」换一个能看图的模型。"
+        ))),
+        other => other,
+    }
 }
 
 #[tauri::command]
@@ -566,19 +612,36 @@ pub async fn cmd_save_mindmap(
     video_id: String,
     markmap_md: String,
 ) -> AppResult<()> {
+    save_mindmap(&state.db, &video_id, &markmap_md).await
+}
+
+pub(crate) async fn save_mindmap(
+    db: &crate::db::Db,
+    video_id: &str,
+    markmap_md: &str,
+) -> AppResult<()> {
     let markmap_md = markmap_md.trim();
     if markmap_md.is_empty() {
         return Err(AppError::Other("脑图内容不能为空".into()));
     }
+    let mut tx = db.begin_write().await?;
+    // 用户动过手，就不再算本机小模型写的：换了在线模型也不提议重写它（见 `local_rewrite`）。
+    sqlx::query(
+        "UPDATE ai_artifact_sources SET model=NULL WHERE video_id=? AND artifact='mindmap'",
+    )
+    .bind(video_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
          ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
     )
-    .bind(&video_id)
+    .bind(video_id)
     .bind(markmap_md)
     .bind(chrono::Utc::now().timestamp_millis())
-    .execute(&state.db.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -807,6 +870,7 @@ pub struct GenerateOptions {
 
 #[tauri::command]
 pub async fn cmd_generate_ai(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     task: String, // "chapters" | "notes" | "summary" | "quiz" | "mindmap" | "highlights"
@@ -814,10 +878,11 @@ pub async fn cmd_generate_ai(
 ) -> AppResult<()> {
     // 手动生成的用量也记到这个视频上。
     let scope = crate::usage_log::UsageScope::video(&video_id);
-    crate::usage_log::scoped(scope, generate_ai(state, video_id, task, options)).await
+    crate::usage_log::scoped(scope, generate_ai(app, state, video_id, task, options)).await
 }
 
 async fn generate_ai(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     task: String,
@@ -861,6 +926,19 @@ async fn generate_ai(
             .await?
         }
         AiTask::Summary => ai::generate_summary(&db, &provider, &model, &video_id, None).await?,
+        AiTask::Quiz
+            if options.style.as_deref() == Some(crate::pipeline::quiz::QuizStyle::Code.id()) =>
+        {
+            crate::commands::code_quiz::generate(
+                &app,
+                &db,
+                &provider,
+                &model,
+                &video_id,
+                options.append,
+            )
+            .await?
+        }
         AiTask::Quiz => {
             ai::generate_quiz_with(
                 &db,

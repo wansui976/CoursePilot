@@ -391,7 +391,7 @@ export function useProcessingQueue({
     return overallProgress(jobsByVideo[videoId] ?? {});
   }
 
-  /** 走到第几步（「第 3 步，共 10 步」）。 */
+  /** 走到第几步（「第 3/10 步」）。 */
   function stagePositionFor(videoId: string) {
     return stagePosition(jobsByVideo[videoId] ?? {});
   }

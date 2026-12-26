@@ -2,6 +2,6 @@
 import type { MediaProgress } from "./MediaProgress";
 
 /**
- * 视频上传的进度（设置页显示）。
+ * 视频和课件图上传的进度（设置页显示）。
  */
 export type MediaState = { uploading: MediaProgress | null, lastError: string | null, };

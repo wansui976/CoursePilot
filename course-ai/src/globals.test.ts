@@ -45,6 +45,24 @@ describe("浅色状态文字对比度", () => {
   });
 });
 
+describe("深色主题里控件的描边", () => {
+  it("平时一档、悬停和选中更亮一档，两档一起抬", () => {
+    // 只抬平时那档的话，选中的卡片反倒比没选中的更暗，看不出选了哪个。
+    const dark = css.match(/^\[data-theme="dark"\]\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
+    const token = (name: string) =>
+      dark.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
+    const controls = css.match(/\[data-theme="dark"\] :where\([\s\S]*?\n\}/)?.[0] ?? "";
+    expect(controls).toContain("--border-subtle: var(--border-control);");
+    expect(controls).toContain("--border-strong: var(--border-control-strong);");
+
+    const panel = token("surface-panel");
+    expect(contrastRatio(token("border-control"), panel)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(token("border-control-strong"), panel)).toBeGreaterThan(
+      contrastRatio(token("border-control"), panel) + 1,
+    );
+  });
+});
+
 describe("强调色令牌的用法约束", () => {
   it("前景色一律用 --accent-text，不用 --accent", () => {
     // --accent 是实心块的底色。它在暗色主题里刻意保持原值，白字才压得住；
@@ -302,14 +320,15 @@ describe("阴影与过渡的写法约束", () => {
     expect(line).toMatch(/width:\s*1px/);
 
     const coarse = css.match(
-      /@media\s*\(pointer:\s*coarse\)[^{]*\{[\s\S]*?\.ca-resizer::after\s*\{([\s\S]*?)\}/,
+      // 只在同一个 @media 块里找（块结束于顶格的「}」）：前面别的文件也有触屏样式，跨过去会抓到普通那条。
+      /@media\s*\(pointer:\s*coarse\)[^{]*\{(?:(?!\n\})[\s\S])*?\.ca-resizer::after\s*\{([\s\S]*?)\}/,
     )?.[1] ?? "";
     const reach = Math.abs(Number(coarse.match(/left:\s*(-?\d+)px/)?.[1] ?? 0));
     expect(reach).toBeGreaterThanOrEqual(10);
     // 1px 的线 + 两侧各伸出 reach：触控靶至少 24px。
     expect(1 + reach * 2).toBeGreaterThanOrEqual(24);
     // 条件里必须有 any-pointer：iPad 接触控板时 pointer 是 fine，只写 pointer 会让手指拿不到热区。
-    expect(css).toMatch(/@media[^{]*\(any-pointer:\s*coarse\)[^{]*\{[\s\S]*?\.ca-resizer::after/);
+    expect(css).toMatch(/@media[^{]*\(any-pointer:\s*coarse\)[^{]*\{(?:(?!\n\})[\s\S])*?\.ca-resizer::after/);
   });
 
   it("不用 transition-all", () => {

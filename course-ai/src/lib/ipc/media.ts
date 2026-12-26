@@ -28,6 +28,7 @@ import type {
   BoardNote,
   NoteBacklink,
   NoteVersion,
+  SlideImages,
   SavedNoteImage,
   SlidesProgress,
   SlidesExtractEvent,
@@ -39,6 +40,7 @@ import type {
   ResegmentOutcome,
   SlideFormulaStatus,
   SlideDeckStatus,
+  HandoutInk,
   SlideInkChange,
   SlideInkPage,
   TranslateOutcome,
@@ -404,6 +406,8 @@ export const slides = {
   // 原始二进制（后端 ipc::Response），不是 JSON 数字数组。
   image: (videoId: string, imagePath: string): Promise<ArrayBuffer> =>
     invoke("cmd_read_slide_image", { videoId, imagePath }),
+  /** 补齐同步过来、图还不在这台设备上的课件图（进度见 `slide-images:progress` 事件）。 */
+  ensureImages: (videoId: string): Promise<SlideImages> => invoke("cmd_ensure_slide_images", { videoId }),
 };
 
 /** 课件手写批注：一页课件一份笔画，锚在视频的某一刻。 */
@@ -413,6 +417,9 @@ export const slideInk = {
   marks: (videoId: string): Promise<number[]> => invoke("cmd_slide_ink_marks", { videoId }),
   /** 只交这一页多了哪几笔、擦了哪几笔，后端接在库里那份上。 */
   save: (change: SlideInkChange): Promise<void> => invoke("cmd_save_slide_ink", { change }),
+  /** 手写转文字：`image` 是只画了笔迹的白底图（data URL）；公式写成 `$…$`。 */
+  readHandwriting: (videoId: string, atMs: number, image: string): Promise<string> =>
+    invoke("cmd_read_handwriting", { videoId, atMs, image }),
 };
 
 export const clips = {
@@ -472,10 +479,13 @@ export const exporting = {
     invoke("cmd_save_calendar_file", { content, fileName, dest: dest ?? null }),
   mindmap: (videoId: string): Promise<string> =>
     invoke("cmd_export_mindmap", { videoId }),
-  /** 讲义 HTML：每页课件配讲解要点。`open` 时桌面端导出后直接用浏览器打开（自动弹打印框）。 */
+  /**
+   * 讲义 HTML：每页课件配讲解要点。`open` 时桌面端导出后直接用浏览器打开（自动弹打印框）。
+   * `ink` 是要带上的手写批注，空的就只有课件。
+   */
   handout: (
     videoId: string,
-    options: { useAi: boolean; english: boolean; open: boolean },
+    options: { useAi: boolean; english: boolean; open: boolean; ink: HandoutInk[] },
   ): Promise<string> => invoke("cmd_export_handout", { videoId, ...options }),
   /** 保存前端画好的分享图（PNG base64）。videoId 为 null 时存进通用分享目录（学习周报）。 */
   shareImage: (

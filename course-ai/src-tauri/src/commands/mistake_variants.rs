@@ -371,6 +371,7 @@ async fn variant_input(db: &Db, card_id: &str, card: &Original) -> AppResult<Opt
         .as_deref()
         .and_then(|bank| question_for_card(bank, &card.front))
         .and_then(|raw| crate::pipeline::ai::validate_question(&raw, None))
+        .filter(|original| crate::pipeline::quiz_variant::has_variants(original.kind))
     else {
         return Ok(None);
     };
@@ -556,6 +557,7 @@ mod tests {
     use crate::commands::srs::due_cards;
     use crate::commands::study_marks::{concept_mastery, mistake_cards, review_mistake};
     use crate::llm::test_server::{route, serve, Routes, Seen};
+    use std::slice::from_ref;
     use std::sync::{Arc, Mutex};
 
     const MIN: i64 = 60_000;
@@ -1074,13 +1076,13 @@ mod tests {
     }
 
     async fn exam(f: &Fixture, now: i64) -> AppResult<mock_exam::MockExamPaper> {
-        mock_exam::draw_paper(&f.db, &f.course, 10, None, true, 1, now).await
+        mock_exam::draw_paper(&f.db, from_ref(&f.course), 10, None, true, 1, now).await
     }
 
     #[tokio::test]
     async fn a_mock_exam_can_swap_a_mistake_for_a_fresh_question() {
         let f = fixture(vec![good("a")]).await;
-        let sources = mock_exam::fresh_count(&f.db, &f.course, f.now).await;
+        let sources = mock_exam::fresh_count(&f.db, from_ref(&f.course), f.now).await;
         assert_eq!(sources.unwrap(), 1);
         let paper = exam(&f, f.now).await.unwrap();
         // 题库里能进卷子的只有原题那一道，换成了新题，原题就不再出现。
@@ -1108,8 +1110,17 @@ mod tests {
             answer: Some("80 m/s^2".into()),
             variant_id: Some(variant.id),
         }];
-        let done =
-            |now| mock_exam::submit_paper(&f.db, &f.course, None, f.now, 60_000, &answers, now);
+        let done = |now| {
+            mock_exam::submit_paper(
+                &f.db,
+                from_ref(&f.course),
+                None,
+                f.now,
+                60_000,
+                &answers,
+                now,
+            )
+        };
         assert_eq!(done(f.now + 2).await.unwrap().filed, 1);
         let cards: Vec<String> = book(&f).await.into_iter().map(|card| card.0).collect();
         assert_eq!(cards.len(), 2);
@@ -1146,7 +1157,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let left = mock_exam::fresh_count(&f.db, &f.course, f.now + 2).await;
+        let left = mock_exam::fresh_count(&f.db, from_ref(&f.course), f.now + 2).await;
         assert_eq!(left.unwrap(), 0);
         let paper = exam(&f, f.now + 2).await.unwrap();
         assert_eq!((paper.fresh_error, paper.questions.len()), (None, 1));

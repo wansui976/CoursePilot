@@ -21,13 +21,14 @@ import { ProgressRing } from "@/ui/ProgressRing";
 import { Skeleton } from "@/ui/skeleton";
 import { ViewHeader } from "@/ui/view-header";
 import { Button } from "@/ui/button";
+import { MoreMenu } from "@/ui/MoreMenu";
 import { renderWeeklyCard } from "@/lib/shareCard/render";
 import { buildWeeklyReport } from "@/lib/shareCard/weekly";
 import { saveShareCard, useShareCardLabels } from "@/features/workspace/useShareCard";
 import { DailyGoalDialog } from "./DailyGoalDialog";
 import { ReviewSession } from "./ReviewSession";
 import { useObsidianWritable } from "@/lib/useObsidian";
-import { coarsePointer } from "@/lib/useContainerWidth";
+import { coarsePointer, useContainerWidth } from "@/lib/useContainerWidth";
 import { localDay as focusLocalDay, useFocusTimer } from "@/stores/focusTimer";
 import { MistakeDeck } from "./MistakeDeck";
 import { QuizCalibration } from "./QuizCalibration";
@@ -55,6 +56,8 @@ const HEATMAP_WEEKS = {
   medium: 18,
   wide: 26,
 } as const;
+// 量得到容器宽度、窄得放不下 12 周时（344 宽的手机）按放得下的来，不横向滚：滚起来最近那一列会被裁掉。
+const HEATMAP_MIN_FITTED_WEEKS = 8;
 // 量得到容器宽度时铺满整行，最多一年（与 GitHub 贡献图同一尺度）。
 const HEATMAP_MAX_WEEKS = 53;
 // 每列 = 方块 w-3（12px）+ 列间 gap-1（4px）。
@@ -134,7 +137,7 @@ function useHeatmapWeeks(container: HTMLElement | null): number {
 
   return fitted == null
     ? fallback
-    : Math.min(HEATMAP_MAX_WEEKS, Math.max(HEATMAP_WEEKS.compact, fitted));
+    : Math.min(HEATMAP_MAX_WEEKS, Math.max(HEATMAP_MIN_FITTED_WEEKS, fitted));
 }
 
 function heatCellLabel(cell: NonNullable<HeatCell>, reached: boolean, t: TFunction): string {
@@ -386,6 +389,23 @@ export function Dashboard({
   const courseStatsError = courseStatsQueries.find((query) => query.isError)?.error;
   const courseStatsPending = courseStatsQueries.some((query) => query.isPending);
 
+  // 好几节都因为同一个原因没读出来（多半是资料库出了问题）：只在最上面说一次，
+  // 不把同一句话在每节里各写一遍、铺满一屏红条。只有一节出错时照旧写在那一节里。
+  const sectionErrors = [
+    continueQuery.error,
+    dueCountQuery.error ?? nextDueAtQuery.error,
+    dailyQuery.error,
+    weakQuery.error,
+    courseStatsError,
+  ].filter((error) => error != null);
+  const sharedError =
+    sectionErrors.length > 1 &&
+    new Set(sectionErrors.map((error) => humanizeError(error, i18n.language))).size === 1
+      ? sectionErrors[0]
+      : null;
+  const retryFailed = () =>
+    void queryClient.refetchQueries({ type: "active", predicate: (query) => query.state.status === "error" });
+
   // 每门课的完成度（已看完/总数）。「已看完」优先看库里的播放进度，没有那条记录
   // 才回落到本地记录——清缓存/换设备后完成度不会再凭空归零。
   // 一次性算完：以前是每次渲染都为每个视频读两次 localStorage。
@@ -512,6 +532,10 @@ export function Dashboard({
     return (id: string) => map.get(id) ?? t("dashboard.deletedCourse");
   }, [courses, t]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const compact = useContainerWidth(rootRef) === "compact";
+  const writeDailyLabel = writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily");
+
   function retryCourseStats() {
     void Promise.all([
       courseTotalsQuery.refetch(),
@@ -523,7 +547,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-1 flex-col ca-page text-[var(--text-normal)]">
       <ViewHeader
         title={t("dashboard.title")}
         level="root"
@@ -532,7 +556,7 @@ export function Dashboard({
         backLabel={t("dashboard.back")}
         actions={
           <>
-          {obsidianWritable && (
+          {obsidianWritable && !compact && (
             <Button
               size="sm"
               variant="ghost"
@@ -541,7 +565,7 @@ export function Dashboard({
               title={t("dashboard.writeDailyTitle")}
             >
               <NotebookPen className="h-3.5 w-3.5" />
-              {writeDaily.isPending ? t("dashboard.writeDailyBusy") : t("dashboard.writeDaily")}
+              {writeDailyLabel}
             </Button>
           )}
           <Button
@@ -554,6 +578,22 @@ export function Dashboard({
             <Share2 className="h-3.5 w-3.5" />
             {shareWeekly.isPending ? t("dashboard.shareWeeklyBusy") : t("dashboard.shareWeekly")}
           </Button>
+          {/* 手机上两个带字的按钮会把标题挤成两行。 */}
+          {obsidianWritable && compact && (
+            <MoreMenu
+              label={t("slides.more")}
+              className="ca-icon-btn ca-touch-44"
+              items={[
+                {
+                  icon: NotebookPen,
+                  label: writeDailyLabel,
+                  title: t("dashboard.writeDailyTitle"),
+                  disabled: writeDaily.isPending,
+                  onSelect: () => writeDaily.mutate(),
+                },
+              ]}
+            />
+          )}
           </>
         }
       />
@@ -574,16 +614,20 @@ export function Dashboard({
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+      <div className="ca-column-body min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-9">
+          {sharedError && <ErrorNote error={sharedError} onRetry={retryFailed} />}
+
           {continueQuery.isError ? (
-            <section aria-labelledby="dashboard-continue-title">
-              <SectionHead id="dashboard-continue-title">{t("dashboard.continueLearning")}</SectionHead>
-              <ErrorNote
-                error={continueQuery.error}
-                onRetry={() => void continueQuery.refetch()}
-              />
-            </section>
+            sharedError == null && (
+              <section aria-labelledby="dashboard-continue-title">
+                <SectionHead id="dashboard-continue-title">{t("dashboard.continueLearning")}</SectionHead>
+                <ErrorNote
+                  error={continueQuery.error}
+                  onRetry={() => void continueQuery.refetch()}
+                />
+              </section>
+            )
           ) : continueRows.length > 0 ? (
             <section aria-labelledby="dashboard-continue-title">
               <SectionHead id="dashboard-continue-title">{t("dashboard.continueLearning")}</SectionHead>
@@ -632,10 +676,12 @@ export function Dashboard({
           {dueCountQuery.isPending ? (
             <Skeleton aria-label={t("common.loading")} className="h-14 w-full rounded-xl" />
           ) : dueCountQuery.isError ? (
-            <ErrorNote
-              error={dueCountQuery.error}
-              onRetry={() => void dueCountQuery.refetch()}
-            />
+            sharedError == null && (
+              <ErrorNote
+                error={dueCountQuery.error}
+                onRetry={() => void dueCountQuery.refetch()}
+              />
+            )
           ) : dueCount > 0 ? (
             // 整页唯一的实色主按钮：今天该复习了。
             <button
@@ -659,10 +705,12 @@ export function Dashboard({
           ) : nextDueAtQuery.isPending ? (
             <Skeleton aria-label={t("common.loading")} className="h-14 w-full rounded-xl" />
           ) : nextDueAtQuery.isError ? (
-            <ErrorNote
-              error={nextDueAtQuery.error}
-              onRetry={() => void nextDueAtQuery.refetch()}
-            />
+            sharedError == null && (
+              <ErrorNote
+                error={nextDueAtQuery.error}
+                onRetry={() => void nextDueAtQuery.refetch()}
+              />
+            )
           ) : (
             // 没有到期卡时不摆一个点不动的禁用按钮（读屏也读不到它）：改成说明下一批什么时候来。
             <div className="flex w-full items-center gap-3 border-b border-[var(--border-faint)] py-4 first:border-t">
@@ -687,17 +735,20 @@ export function Dashboard({
             progressRows={progressRows}
             today={today}
             onResume={onResume}
+            errorShownAbove={sharedError != null}
           />
 
           {dailyQuery.isPending ? (
             <Skeleton aria-label={t("common.loading")} className="h-28 w-full rounded-xl" />
           ) : dailyQuery.isError ? (
-            <section aria-label={t("dashboard.stats")}>
-              <ErrorNote
-                error={dailyQuery.error}
-                onRetry={() => void dailyQuery.refetch()}
-              />
-            </section>
+            sharedError == null && (
+              <section aria-label={t("dashboard.stats")}>
+                <ErrorNote
+                  error={dailyQuery.error}
+                  onRetry={() => void dailyQuery.refetch()}
+                />
+              </section>
+            )
           ) : (
             <div
               role="group"
@@ -763,7 +814,7 @@ export function Dashboard({
             >
               <div className="min-h-7 text-xs leading-7 text-[var(--text-muted)]">{t("dashboard.streak")}</div>
               <div className="ca-dashboard-stat-value mt-1 flex items-center gap-1.5">
-                {t("dashboard.streakDays", { days: streak })}
+                {t("dashboard.streakDays", { count: streak })}
               </div>
               <div className="mt-1 text-xs text-[var(--text-muted)]">
                 {todayWatched > 0 || todayReviews > 0 || focusToday.count > 0
@@ -814,13 +865,15 @@ export function Dashboard({
           <MistakeDeck onReview={() => setReviewingMistakes(true)} className="ca-mistakes--section" />
 
           {weakQuery.isError ? (
-            <section aria-labelledby="dashboard-weak-title">
-              <SectionHead id="dashboard-weak-title">{t("dashboard.weakTopics")}</SectionHead>
-              <ErrorNote
-                error={weakQuery.error}
-                onRetry={() => void weakQuery.refetch()}
-              />
-            </section>
+            sharedError == null && (
+              <section aria-labelledby="dashboard-weak-title">
+                <SectionHead id="dashboard-weak-title">{t("dashboard.weakTopics")}</SectionHead>
+                <ErrorNote
+                  error={weakQuery.error}
+                  onRetry={() => void weakQuery.refetch()}
+                />
+              </section>
+            )
           ) : weak.length > 0 ? (
             <section aria-labelledby="dashboard-weak-title">
               <SectionHead id="dashboard-weak-title">{t("dashboard.weakTopics")}</SectionHead>
@@ -956,59 +1009,63 @@ export function Dashboard({
             </section>
           )}
 
-          <div>
-            <SectionHead>{t("dashboard.courses")}</SectionHead>
-            {courseStatsFailed ? (
-              <ErrorNote error={courseStatsError} onRetry={retryCourseStats} />
-            ) : courseStatsPending ? (
-              <Skeleton aria-label={t("common.loading")} className="h-16 w-full rounded-xl" />
-            ) : courseTotals.length === 0 ? (
-              <p className="border-b border-[var(--border-faint)] py-6 text-center text-sm text-[var(--text-muted)]">
-                {t("dashboard.noStudyRecords")}
-              </p>
-            ) : (
-              <ul className={FLAT_LIST}>
-                {courseTotals.map((c) => {
-                  const { watched, total } = completionOf(c.course_id);
-                  const due = dueOf.get(c.course_id) ?? 0;
-                  return (
-                    <li key={c.course_id}>
-                      <button
-                        onClick={() => onOpenCourse(c.course_id)}
-                        className={FLAT_ROW}
-                      >
-                        {total > 0 ? (
-                          <ProgressRing value={watched / total}>
-                            <span className="ca-t-2xs font-semibold tabular-nums text-[var(--text-strong)]">
-                              {watched}/{total}
+          {!(courseStatsFailed && sharedError) && (
+            <div>
+              <SectionHead>{t("dashboard.courses")}</SectionHead>
+              {courseStatsFailed ? (
+                <ErrorNote error={courseStatsError} onRetry={retryCourseStats} />
+              ) : courseStatsPending ? (
+                <Skeleton aria-label={t("common.loading")} className="h-16 w-full rounded-xl" />
+              ) : courseTotals.length === 0 ? (
+                <p className="border-b border-[var(--border-faint)] py-6 text-center text-sm text-[var(--text-muted)]">
+                  {t("dashboard.noStudyRecords")}
+                </p>
+              ) : (
+                <ul className={FLAT_LIST}>
+                  {courseTotals.map((c) => {
+                    const { watched, total } = completionOf(c.course_id);
+                    const due = dueOf.get(c.course_id) ?? 0;
+                    return (
+                      <li key={c.course_id}>
+                        <button
+                          onClick={() => onOpenCourse(c.course_id)}
+                          className={FLAT_ROW}
+                        >
+                          {total > 0 ? (
+                            <ProgressRing value={watched / total}>
+                              <span aria-hidden="true" className="ca-t-2xs font-semibold tabular-nums text-[var(--text-strong)]">
+                                {watched}/{total}
+                              </span>
+                              <span className="sr-only">{t("dashboard.courseCompletion", { watched, total })}</span>
+                            </ProgressRing>
+                          ) : (
+                            // 还数不出讲数的课也留出圆环的位置，课程名和上下几行对齐。
+                            <span aria-hidden="true" className="h-10 w-10 flex-none" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="ca-name truncate">
+                              {nameOf(c.course_id)}
+                            </div>
+                            <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                              {t("dashboard.courseWatched", {
+                                duration: formatDuration(c.watched_ms),
+                                when: relativeDay(c.last_ts, today),
+                              })}
+                            </div>
+                          </div>
+                          {due > 0 && (
+                            <span className={ROW_ACTION}>
+                              {t("dashboard.courseDue", { count: due })}
                             </span>
-                          </ProgressRing>
-                        ) : (
-                          // 还数不出讲数的课也留出圆环的位置，课程名和上下几行对齐。
-                          <span aria-hidden="true" className="h-10 w-10 flex-none" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="ca-name truncate">
-                            {nameOf(c.course_id)}
-                          </div>
-                          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                            {t("dashboard.courseWatched", { duration: formatDuration(c.watched_ms) })}
-                            {relativeDay(c.last_ts, today)}
-                            {total > 0 && t("dashboard.courseCompletion", { watched, total })}
-                          </div>
-                        </div>
-                        {due > 0 && (
-                          <span className={ROW_ACTION}>
-                            {t("dashboard.courseDue", { count: due })}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

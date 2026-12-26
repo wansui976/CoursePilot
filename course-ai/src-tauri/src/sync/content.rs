@@ -15,11 +15,15 @@
 //! 所以按笔画取并集，不比戳（见 `commands/slide_ink.rs`）。
 //!
 //! 视频封面（Cover）也走这里：它是从视频文件截出来的一帧，没有文件的设备自己截不出来。
+//! 课件（Slides、SlideDeck）也按戳后写胜，但换的时候要留住本机的图和认过的字，见
+//! [`crate::sync::slides`]。
+//!
 //! 封面不在表里，而是数据目录里的 cover.jpg——所以不靠触发器入队，截出新封面时由
 //! `enqueue_cover` 直接排进出件箱；收到时写进本机这个视频的数据目录。
 
 use crate::error::AppResult;
 use crate::sync::envelope::SyncEnvelope;
+use crate::sync::slides::{self, SLIDES, SLIDE_DECK};
 use serde_json::{json, Value};
 use sqlx::{Sqlite, Transaction};
 
@@ -130,6 +134,8 @@ pub fn is_content(record_type: &str) -> bool {
         || record_type == EXAM_PLAN
         || record_type == EXAM_SYLLABUS
         || record_type == SLIDE_INK
+        || record_type == SLIDES
+        || record_type == SLIDE_DECK
         || VIDEO_TYPES.iter().any(|(name, _)| *name == record_type)
 }
 
@@ -239,15 +245,18 @@ async fn source_of(
     let Some(artifact) = artifact else {
         return Ok(Value::Null);
     };
-    let row: Option<(String, i64)> = sqlx::query_as(
-        "SELECT fingerprint, generated_at FROM ai_artifact_sources WHERE video_id=? AND artifact=?",
+    // 哪个模型写的（`model`）是后加的：老版本不认识、也不会发，没有就当在线模型写的。
+    let row: Option<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT fingerprint, generated_at, model FROM ai_artifact_sources WHERE video_id=? AND artifact=?",
     )
     .bind(video_id)
     .bind(artifact)
     .fetch_optional(&mut **tx)
     .await?;
     Ok(row
-        .map(|(fingerprint, generated_at)| json!({"fingerprint": fingerprint, "generatedAt": generated_at}))
+        .map(|(fingerprint, generated_at, model)| {
+            json!({"fingerprint": fingerprint, "generatedAt": generated_at, "model": model})
+        })
         .unwrap_or(Value::Null))
 }
 
@@ -346,6 +355,9 @@ pub async fn payload(
         return Ok(Some(
             json!({"videoID": id, "jpeg": base64::engine::general_purpose::STANDARD.encode(bytes)}),
         ));
+    }
+    if record_type == SLIDES || record_type == SLIDE_DECK {
+        return slides::payload(tx, record_type, id).await;
     }
     let source = source_of(tx, id, artifact_of(record_type)).await?;
     let value = match record_type {
@@ -484,16 +496,10 @@ pub async fn payload(
             payload
         }
         EXAM_PLAN => {
-            let row: Option<(String, String, String, i64)> = sqlx::query_as(
-                "SELECT course_id, name, exam_date, created_at FROM exam_plans WHERE id=?",
-            )
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
-            let Some((course_id, name, date, created_at)) = row else {
+            let Some(payload) = crate::commands::exam_plans::synced_payload(tx, id).await? else {
                 return Ok(None);
             };
-            json!({"examID": id, "courseID": course_id, "name": name, "date": date, "createdAt": created_at})
+            payload
         }
         EXAM_SYLLABUS => {
             let Some(payload) = crate::commands::exam_syllabi::synced_payload(tx, id).await? else {
@@ -609,6 +615,56 @@ async fn set_stamp(tx: &mut Transaction<'_, Sqlite>, envelope: &SyncEnvelope) ->
     Ok(())
 }
 
+/// 合并时本机又往里添了东西（或者清掉了作废的）：当成本机的改动再发出去。触发器在合并时关着，
+/// 所以自己入队、自己记戳。戳只比 `after` 大 1，压不过别处更晚的真改动。
+async fn enqueue_merged(
+    tx: &mut Transaction<'_, Sqlite>,
+    record_type: &str,
+    id: &str,
+    after: i64,
+) -> AppResult<()> {
+    let device: String =
+        sqlx::query_scalar("SELECT device_id FROM sync_device_state WHERE singleton=1")
+            .fetch_optional(&mut **tx)
+            .await?
+            .unwrap_or_default();
+    sqlx::query(
+        "INSERT INTO sync_outbox(record_type,record_id,operation,changed_at) VALUES (?,?,'save',?)
+         ON CONFLICT(record_type,record_id) DO UPDATE SET operation='save',changed_at=excluded.changed_at,
+           attempts=0,leased_at=NULL,last_error=NULL,version_counter=NULL,version_device=NULL",
+    )
+    .bind(record_type)
+    .bind(id)
+    .bind(after + 1)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO sync_content_stamps(record_type,record_id,updated_at,device) VALUES (?,?,?,?)
+         ON CONFLICT(record_type,record_id) DO UPDATE SET updated_at=excluded.updated_at, device=excluded.device",
+    )
+    .bind(record_type)
+    .bind(id)
+    .bind(after + 1)
+    .bind(&device)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// 换了或移除了 PPT，本机课件页上旧 PPT 的字清掉了。对端那份课件页（清过的）比本机的新，它会
+/// 跟着来；本机的更新，就得由本机把清过的这份发出去，不然对端留着作废的字。
+async fn after_deck_text_cleared(
+    tx: &mut Transaction<'_, Sqlite>,
+    video_id: &str,
+    deck_changed_at: i64,
+) -> AppResult<()> {
+    let (stamp, _) = local_stamp(tx, SLIDES, video_id).await?;
+    if stamp > deck_changed_at {
+        enqueue_merged(tx, SLIDES, video_id, stamp).await?;
+    }
+    Ok(())
+}
+
 /// 对端的版本比本地新吗？（墙钟, 设备）字典序比较，两台设备得出同一个胜者。
 async fn remote_wins(tx: &mut Transaction<'_, Sqlite>, envelope: &SyncEnvelope) -> AppResult<bool> {
     let (local_ms, local_device) =
@@ -645,13 +701,15 @@ async fn write_source(
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
             sqlx::query(
-                "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at) VALUES (?,?,?,?)
-                 ON CONFLICT(video_id,artifact) DO UPDATE SET fingerprint=excluded.fingerprint, generated_at=excluded.generated_at",
+                "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at,model) VALUES (?,?,?,?,?)
+                 ON CONFLICT(video_id,artifact) DO UPDATE SET fingerprint=excluded.fingerprint,
+                   generated_at=excluded.generated_at, model=excluded.model",
             )
             .bind(video_id)
             .bind(artifact)
             .bind(fingerprint)
             .bind(generated_at)
+            .bind(source.get("model").and_then(Value::as_str))
             .execute(&mut **tx)
             .await?;
         }
@@ -702,6 +760,22 @@ pub async fn save(
         return Ok(ContentOutcome::Skipped);
     }
     match envelope.record_type.as_str() {
+        SLIDES => match slides::apply(tx, id, payload).await? {
+            None => return Ok(ContentOutcome::Skipped),
+            Some(true) => {
+                enqueue_merged(tx, SLIDES, id, envelope.updated_at).await?;
+                return Ok(ContentOutcome::Applied);
+            }
+            Some(false) => {}
+        },
+        SLIDE_DECK => match slides::apply_deck(tx, id, payload).await? {
+            None => return Ok(ContentOutcome::Skipped),
+            Some(cleared) => {
+                if cleared {
+                    after_deck_text_cleared(tx, id, envelope.updated_at).await?;
+                }
+            }
+        },
         COVER => {
             use base64::Engine as _;
             let row: Option<(String, String)> =
@@ -876,24 +950,11 @@ pub async fn save(
             .await?;
         }
         EXAM_PLAN => {
-            let Some((course_id, name, date, created_at)) =
-                crate::commands::exam_plans::validate_synced(payload)
-            else {
+            if !crate::commands::exam_plans::apply_synced(tx, id, payload, envelope.updated_at)
+                .await?
+            {
                 return Ok(ContentOutcome::Skipped);
-            };
-            sqlx::query(
-                "INSERT INTO exam_plans(id,course_id,name,exam_date,created_at,updated_at) VALUES (?,?,?,?,?,?)
-                 ON CONFLICT(id) DO UPDATE SET course_id=excluded.course_id, name=excluded.name,
-                   exam_date=excluded.exam_date, created_at=excluded.created_at, updated_at=excluded.updated_at",
-            )
-            .bind(id)
-            .bind(&course_id)
-            .bind(&name)
-            .bind(&date)
-            .bind(created_at)
-            .bind(envelope.updated_at)
-            .execute(&mut **tx)
-            .await?;
+            }
         }
         EXAM_SYLLABUS => {
             if !crate::commands::exam_syllabi::apply_synced(tx, id, payload, envelope.updated_at)
@@ -1200,6 +1261,11 @@ pub async fn delete(
     }
     let id = envelope.record_id.as_str();
     match envelope.record_type.as_str() {
+        SLIDES | SLIDE_DECK => {
+            if slides::delete(tx, &envelope.record_type, id).await? {
+                after_deck_text_cleared(tx, id, envelope.updated_at).await?;
+            }
+        }
         "Transcript" => {
             sqlx::query("DELETE FROM transcripts WHERE video_id=?")
                 .bind(id)

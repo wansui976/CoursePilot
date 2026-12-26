@@ -1,15 +1,20 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Headphones, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Headphones, RefreshCw, X } from "lucide-react";
 import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { renderMarkdown, type SourceRef } from "@/lib/renderMarkdown";
 import { formatMs, formatRelativeTime } from "@/lib/time";
+import { useClauseBreak } from "@/lib/clauseBreak";
 import { useContainerWidth } from "@/lib/useContainerWidth";
+import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
+import { EmptyState } from "@/ui/empty-state";
+import { errorText } from "@/lib/errors";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Select } from "@/ui/select";
 import { ReviewPodcastPlayer } from "./ReviewPodcastPlayer";
 import { Skeleton } from "@/ui/skeleton";
@@ -35,15 +40,18 @@ function AppendixHeading({ children }: { children: ReactNode }) {
 
 /** 出自哪一章：小字淡色，跟在条目后面。 */
 function ChapterNote({ chapter }: { chapter: string }) {
-  return chapter ? <span className="ca-t-2xs text-[var(--text-faint)]">{chapter}</span> : null;
+  return chapter ? (
+    <span className="ca-t-2xs !leading-6 inline-block max-w-full truncate align-bottom text-[var(--text-faint)]" title={chapter}>
+      {chapter}
+    </span>
+  ) : null;
 }
 
 /** 全课程附录：总览、三轮复习安排、公式速查、术语表、记忆闪卡。各章写完后由后端统一汇总。 */
 function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: string) => string }) {
   return (
     <section aria-labelledby="review-appendix-title" className="@container scroll-mt-4 border-t border-[var(--border-subtle)] pt-6">
-      <p className="text-xs font-medium text-[var(--text-faint)]">{t("reviewBook.appendixLabel")}</p>
-      <h2 id="review-appendix-title" className="mt-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]">
+      <h2 id="review-appendix-title" className="font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]">
         {t("reviewBook.appendixTitle")}
       </h2>
       {appendix.overview && (
@@ -58,10 +66,10 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
           <ol className="mt-2 divide-y divide-[var(--border-faint)]">
             {appendix.usage_guide.map((round, index) => (
               <li key={round.name || index} className="flex items-baseline gap-3 py-2">
-                <span className="w-12 flex-none text-sm font-medium text-[var(--text-strong)]">{round.name}</span>
-                <span className="min-w-0 flex-1 text-sm leading-6 text-[var(--text-normal)]">{round.goal}</span>
+                <span className="min-w-12 flex-none font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">{round.name}</span>
+                <span className="min-w-0 flex-1 font-[family-name:var(--font-reading)] text-sm leading-6 text-[var(--text-normal)]">{round.goal}</span>
                 {round.duration && (
-                  <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+                  <span className="flex-none text-xs tabular-nums text-[var(--text-faint)]">
                     {round.duration}
                   </span>
                 )}
@@ -78,7 +86,7 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
             {appendix.formula_sheet.map((formula, index) => (
               <li key={formula.latex || index} className="py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-medium text-[var(--text-strong)]">{formula.name}</span>
+                  <span className="font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">{formula.name}</span>
                   <ChapterNote chapter={formula.chapter} />
                 </div>
                 <div className="ca-reading">{renderMarkdown(`$$\n${formula.latex}\n$$`, NO_SEEK)}</div>
@@ -94,12 +102,13 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
           <AppendixHeading>{t("reviewBook.glossary")}</AppendixHeading>
           <dl className="mt-2 divide-y divide-[var(--border-faint)]">
             {appendix.glossary.map((entry, index) => (
-              <div key={entry.term || index} className="grid gap-x-4 gap-y-0.5 py-2 @md:grid-cols-[minmax(6rem,1fr)_3fr]">
+              <div key={entry.term || index} className="grid items-baseline gap-x-4 gap-y-0.5 py-2 @md:grid-cols-[minmax(6rem,1fr)_3fr]">
                 <dt className="font-[family-name:var(--font-display)] text-sm font-medium text-[var(--text-strong)]">
                   {entry.term}
                 </dt>
-                <dd className="text-sm leading-6 text-[var(--text-normal)]">
-                  {entry.definition} <ChapterNote chapter={entry.chapter} />
+                <dd className="font-[family-name:var(--font-reading)] text-sm leading-6 text-[var(--text-normal)]">
+                  {entry.definition}{" "}
+                  <ChapterNote chapter={entry.chapter} />
                 </dd>
               </div>
             ))}
@@ -110,17 +119,21 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
       {appendix.flash_cards.length > 0 && (
         <>
           <AppendixHeading>{t("reviewBook.flashCards")}</AppendixHeading>
-          <div className="mt-2 grid gap-2 @md:grid-cols-2">
+          <div className="mt-3 grid items-start gap-2 @md:grid-cols-2">
             {appendix.flash_cards.map((card, index) => (
               <details
                 key={card.front || index}
-                className="group rounded-lg border border-[var(--border-subtle)] px-3 py-2 open:bg-[var(--surface-card-active)]"
+                className="group rounded-[var(--r-md)] border border-[var(--border-subtle)] font-[family-name:var(--font-reading)] text-sm leading-6 open:bg-[var(--surface-card)]"
               >
-                <summary className="ca-touch-44 cursor-pointer list-none text-sm font-medium leading-6 text-[var(--text-strong)]">
-                  {card.front}
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{card.front}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 flex-none text-[var(--text-faint)] transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                  />
                 </summary>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[var(--text-normal)]">{card.back}</p>
-                <div className="mt-1 text-right">
+                <div className="mx-3 border-t border-[var(--border-faint)] pb-2.5 pt-2">
+                  <p className="whitespace-pre-wrap text-[var(--text-normal)] [overflow-wrap:anywhere]">{card.back}</p>
                   <ChapterNote chapter={card.chapter} />
                 </div>
               </details>
@@ -132,6 +145,22 @@ function AppendixSection({ appendix, t }: { appendix: ReviewAppendix; t: (key: s
   );
 }
 
+
+/** 章名：折成两行时尽量在标点后面断；更长的照字数折，不逐个标点断成五六行。 */
+function ChapterTitle({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useClauseBreak(ref, title);
+  return (
+    <h2
+      ref={ref}
+      id={id}
+      className="min-w-0 flex-1 text-balance [overflow-wrap:anywhere] font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
+    >
+      {title}
+      {children}
+    </h2>
+  );
+}
 
 /**
  * 课程知识页的「复习资料」：整门课的笔记按知识逻辑重排成的分章复习资料。
@@ -172,7 +201,7 @@ export function ReviewBookPanel({
   const {
     data: book,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({
@@ -267,7 +296,7 @@ export function ReviewBookPanel({
           if (!source) return null;
           const ms = ref.ms ?? source.start_ms;
           const time = ms != null ? formatMs(ms) : "";
-          const label = t("reviewBook.jumpToSource", { title: source.video_title, time });
+          const label = t("reviewBook.jumpToSource", { title: displayTitle(source.video_title), time });
           const showTitle = source.video_id !== lastVideo || !time;
           lastVideo = source.video_id;
           return (
@@ -279,7 +308,7 @@ export function ReviewBookPanel({
               aria-label={label}
               title={label}
             >
-              {showTitle && <span className="ca-review-source-title">{source.video_title}</span>}
+              {showTitle && <span className="ca-review-source-title">{displayTitle(source.video_title)}</span>}
               {time && <span className="tabular-nums">{time}</span>}
             </button>
           );
@@ -302,7 +331,7 @@ export function ReviewBookPanel({
       : progress?.stage === "chapters" && progress.total > 0 ? Math.round((progress.done / progress.total) * 88) + 8 : 8;
 
   return (
-    <div ref={rootRef} className="relative flex min-h-0 flex-1">
+    <div ref={rootRef} className="relative flex min-h-0 min-w-0 flex-1">
       {wide && chapters.length > 0 && (
         <nav
           aria-label={t("reviewBook.toc")}
@@ -334,7 +363,7 @@ export function ReviewBookPanel({
         </nav>
       )}
 
-      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
+      <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6">
         <main className="mx-auto max-w-3xl space-y-6">
           <p className="sr-only" aria-live="polite">
             {announcement}
@@ -376,24 +405,26 @@ export function ReviewBookPanel({
               <Skeleton className="h-4 w-5/6" />
             </div>
           ) : isError ? (
-            <ErrorNote error={error} onRetry={() => void refetch()} />
+            <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
           ) : chapters.length === 0 ? (
             !running && (
-              <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 px-2 text-center">
-                <h2 className="font-[family-name:var(--font-display)] text-[length:var(--fs-card-title)] font-medium text-[var(--text-strong)]">{t("reviewBook.emptyTitle")}</h2>
-                <p className="max-w-[360px] text-sm leading-relaxed text-[var(--text-muted)]">
-                  {book && book.videos_with_notes === 0 ? t("reviewBook.noNotesDesc") : t("reviewBook.emptyDesc")}
-                </p>
-                {book && book.videos_with_notes > 0 && (
-                  <>
-                    <Button type="button" variant="primary" onClick={() => start()} className="ca-touch-44">
-                      {t("reviewBook.generate")}
-                    </Button>
-                    <p className="max-w-[360px] text-xs leading-relaxed text-[var(--text-faint)]">
-                      {t("reviewBook.costHint")}
-                    </p>
-                  </>
-                )}
+              <div className="ca-page-center">
+                <EmptyState
+                  title={t("reviewBook.emptyTitle")}
+                  description={
+                    book && book.videos_with_notes === 0 ? t("reviewBook.noNotesDesc") : t("reviewBook.emptyDesc")
+                  }
+                  action={
+                    book && book.videos_with_notes > 0 ? (
+                      <div className="flex flex-col items-center gap-3">
+                        <Button type="button" variant="primary" onClick={() => start()} className="ca-touch-44">
+                          {t("reviewBook.generate")}
+                        </Button>
+                        <p className="text-xs leading-relaxed text-[var(--text-faint)]">{t("reviewBook.costHint")}</p>
+                      </div>
+                    ) : undefined
+                  }
+                />
               </div>
             )
           ) : (
@@ -434,14 +465,16 @@ export function ReviewBookPanel({
                       : [
                           staleCount > 0 ? t("reviewBook.staleChapters", { count: staleCount }) : "",
                           failedCount > 0 ? t("reviewBook.failedChapters", { count: failedCount }) : "",
-                        ].join("")}
+                        ]
+                          .filter(Boolean)
+                          .join(t("common.sentenceSep"))}
                   </p>
                 )}
                 {(book?.videos_without_notes.length ?? 0) > 0 && (
                   <p className="mt-3 text-xs leading-5 text-[var(--text-faint)]">
                     {t("reviewBook.missingNotes", {
                       count: book!.videos_without_notes.length,
-                      titles: book!.videos_without_notes.join("、"),
+                      titles: book!.videos_without_notes.join(t("common.listSep")),
                     })}
                   </p>
                 )}
@@ -474,17 +507,13 @@ export function ReviewBookPanel({
                       {t("reviewBook.chapterLabel", { n: index + 1 })}
                     </p>
                     <div className="mt-1 flex items-center gap-2">
-                      <h2
-                        id={`review-chapter-title-${chapter.idx}`}
-                        className="min-w-0 flex-1 font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium leading-snug text-[var(--text-strong)]"
-                      >
-                        {chapter.title}
+                      <ChapterTitle id={`review-chapter-title-${chapter.idx}`} title={chapter.title}>
                         {chapter.stale && (
                           <span className="ml-2 inline-block rounded-full border border-[var(--status-warn)]/40 px-2 align-middle text-[length:var(--fs-2xs)] font-medium leading-5 text-[var(--status-warn)]">
                             {t("reviewBook.staleBadge")}
                           </span>
                         )}
-                      </h2>
+                      </ChapterTitle>
                       {chapter.content_md && (
                         <button
                           type="button"
@@ -533,7 +562,7 @@ export function ReviewBookPanel({
                     ) : failed ? (
                       <div className="mt-3 rounded-lg border border-[var(--status-err)]/40 px-3 py-2.5">
                         <p className="text-sm leading-relaxed text-[var(--status-err)]">
-                          {t("reviewBook.chapterFailed", { error: chapter.error })}
+                          {t("reviewBook.chapterFailed", { error: errorText(chapter.error) })}
                         </p>
                         <Button
                           type="button"

@@ -1,12 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
-import { TextSkeleton } from "@/ui/skeleton";
 import { ipc, type ProxyMode, type ProxyProbe, type ProxySettings, type ProxyView } from "@/lib/ipc";
-import { FIELD, Group, Row, SavedBadge, Segmented, StackRow } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  Row,
+  SavedBadge,
+  Segmented,
+  StackRow,
+} from "@/features/settings/primitives";
 import { proxyHasUser } from "./proxyUrl";
 import { useUnsavedGuard } from "../unsavedGuard";
 
@@ -31,20 +39,19 @@ export function NetworkSection() {
   const [probes, setProbes] = useState<ProxyProbe[] | null>(null);
   const [testError, setTestError] = useState<unknown>(null);
 
-  useEffect(() => {
-    let alive = true;
-    ipc.network
-      .get()
-      .then((next) => {
-        if (!alive) return;
-        setView(next);
-        setForm(next.settings);
-      })
-      .catch((error) => alive && setLoadError(error));
-    return () => {
-      alive = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      const next = await ipc.network.get();
+      setView(next);
+      setForm(next.settings);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error);
+    }
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const dirty = useMemo(
     () =>
@@ -59,16 +66,14 @@ export function NetworkSection() {
   if (loadError != null) {
     return (
       <Group header={t("settings.network.group")}>
-        <ErrorNote className="m-4" error={loadError} />
+        <GroupError error={loadError} onRetry={() => void load()} />
       </Group>
     );
   }
   if (!view || !form) {
     return (
       <Group header={t("settings.network.group")}>
-        <div className="px-4 py-4">
-          <TextSkeleton lines={3} />
-        </div>
+        <GroupLoading />
       </Group>
     );
   }

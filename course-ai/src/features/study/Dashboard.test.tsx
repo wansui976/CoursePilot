@@ -134,7 +134,7 @@ describe("Dashboard", () => {
   it("lists each course with time studied and last-studied, and opens it on click", async () => {
     const { onOpenCourse } = renderDashboard();
     const card = await screen.findByText("申论课程");
-    expect(screen.getByText(/已学 1 小时 · 上次 今天/)).toBeInTheDocument();
+    expect(screen.getByText(/已学 1 小时 · 今天看过/)).toBeInTheDocument();
 
     fireEvent.click(card.closest("button")!);
     expect(onOpenCourse).toHaveBeenCalledWith("c1");
@@ -458,6 +458,24 @@ describe("Dashboard", () => {
     await waitFor(() =>
       expect(screen.getByText(/还没有学习记录/)).toBeInTheDocument(),
     );
+  });
+
+  it("says it once when every section fails for the same reason, and retries them together", async () => {
+    const broken = new Error("数据库读不出来");
+    const reads = [continueLearning, countDue, dailyTotals, weakConcepts, courseTotals];
+    for (const read of reads) read.mockRejectedValueOnce(broken);
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(screen.getByRole("alert")).toHaveTextContent("数据库读不出来");
+    });
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "重试" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    for (const read of reads) expect(read).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("申论课程")).toBeInTheDocument();
   });
 
   it("shows and retries a continue-learning query error", async () => {
