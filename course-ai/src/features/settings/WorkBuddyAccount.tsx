@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { formatCredits } from "@/lib/aiUsageFormat";
 import { ipc } from "@/lib/ipc";
 import type { WorkBuddyOverview } from "@/lib/ipc";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
 
@@ -32,7 +33,7 @@ function errorText(error: unknown): string {
 export function WorkBuddyAccount() {
   const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<WorkBuddyOverview | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [checking, setChecking] = useState(false);
@@ -46,7 +47,7 @@ export function WorkBuddyAccount() {
       setOverview(await ipc.workbuddy.overview());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     }
   }, []);
 
@@ -143,11 +144,8 @@ export function WorkBuddyAccount() {
 
   return (
     <>
-      {loadError && (
-        <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError}
-        </p>
-      )}
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!overview && loadError == null && <AccountLoading />}
 
       {account ? (
         <>

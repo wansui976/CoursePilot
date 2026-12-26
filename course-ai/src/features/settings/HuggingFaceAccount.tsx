@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { ipc } from "@/lib/ipc";
 import type { HuggingFaceAccount as Account } from "@/lib/ipc";
 import { HUGGINGFACE_BILLING_URL } from "@/lib/llmPresets";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { BrowserLoginWaiting } from "./llm/BrowserLoginWaiting";
 import { errorText, useBrowserLogin } from "./llm/useBrowserLogin";
@@ -24,7 +25,7 @@ export function HuggingFaceAccount({
   const { t } = useTranslation();
   const [account, setAccount] = useState<Account | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [justSignedIn, setJustSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function HuggingFaceAccount({
       setAccount(await ipc.huggingface.account());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     } finally {
       setLoaded(true);
     }
@@ -77,11 +78,8 @@ export function HuggingFaceAccount({
 
   return (
     <>
-      {loadError && (
-        <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError}
-        </p>
-      )}
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!loaded && <AccountLoading />}
 
       {phase.kind === "waiting" ? (
         <BrowserLoginWaiting
@@ -130,7 +128,7 @@ export function HuggingFaceAccount({
         </>
       ) : (
         loaded &&
-        !loadError && (
+        loadError == null && (
           <EditorRow label={t("huggingface.account")} hint={t("huggingface.signInHint")}>
             <Button size="sm" variant="outline" disabled={phase.kind === "starting"} onClick={startLogin}>
               {phase.kind === "starting" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}

@@ -7,6 +7,7 @@ import { Switch } from "@/ui/switch";
 import { ipc } from "@/lib/ipc";
 import type { ChatGptAccount as Account, ChatGptLoginMode, ChatGptOverview } from "@/lib/ipc";
 import { CHATGPT_USAGE_URL } from "@/lib/errors";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { BrowserLoginWaiting } from "./llm/BrowserLoginWaiting";
 import { errorText, useBrowserLogin } from "./llm/useBrowserLogin";
@@ -30,7 +31,7 @@ function planLabel(plan: string): string {
 export function ChatGptAccount() {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<ChatGptOverview | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   // 这次打开里刚登录成功：说一句之后扣的是套餐额度。
   const [justSignedIn, setJustSignedIn] = useState(false);
   // 退出时 OpenAI 那边没确认收回授权：提示去 ChatGPT 里移除。
@@ -43,7 +44,7 @@ export function ChatGptAccount() {
       setOverview(await ipc.chatgpt.overview());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     }
   }, []);
 
@@ -121,11 +122,8 @@ export function ChatGptAccount() {
 
   return (
     <>
-      {loadError && (
-        <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError}
-        </p>
-      )}
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!overview && loadError == null && <AccountLoading />}
 
       {phase.kind === "waiting" ? (
         waitingBlock

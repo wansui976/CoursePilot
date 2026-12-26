@@ -7,6 +7,7 @@ import { Select } from "@/ui/select";
 import { FIELD } from "@/features/settings/primitives";
 import { ipc } from "@/lib/ipc";
 import type { QoderAccount as QoderAccountView } from "@/lib/ipc";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
 
@@ -42,7 +43,7 @@ export function QoderAccount({
   const region = regionOf(baseUrl);
   const [account, setAccount] = useState<QoderAccountView | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [token, setToken] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ export function QoderAccount({
       setAccount(await ipc.qoder.overview());
       setLoadError(null);
     } catch (loadError) {
-      setLoadError(errorText(loadError));
+      setLoadError(loadError);
     } finally {
       setLoaded(true);
     }
@@ -96,9 +97,11 @@ export function QoderAccount({
 
   return (
     <>
-      {(loadError || error) && (
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!loaded && <AccountLoading />}
+      {error && (
         <p role="alert" className="break-words px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError ?? error}
+          {error}
         </p>
       )}
 
@@ -132,7 +135,8 @@ export function QoderAccount({
           )}
         </>
       ) : (
-        loaded && (
+        loaded &&
+        loadError == null && (
           <>
             <RiskNote
               title={t("qoder.riskTitle")}

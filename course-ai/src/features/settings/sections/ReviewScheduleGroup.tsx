@@ -6,7 +6,7 @@ import { humanizeError } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { formatRelativeTime } from "@/lib/time";
 import type { SrsOptimizeOutcome, SrsParamsInfo } from "@/lib/ipc";
-import { Group, Row, SavedBadge } from "@/features/settings/primitives";
+import { Group, GroupError, GroupLoading, Row, SavedBadge } from "@/features/settings/primitives";
 import { useFlagSetting } from "@/features/settings/useFlagSetting";
 import { Switch } from "@/ui/switch";
 
@@ -21,16 +21,18 @@ function percent(value: number): string {
 export function ReviewScheduleGroup() {
   const { t, i18n } = useTranslation();
   const [info, setInfo] = useState<SrsParamsInfo | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"train" | "reset" | null>(null);
   const [status, setStatus] = useState<{ text: string; error: boolean }>({ text: "", error: false });
 
   const refresh = useCallback(async () => {
     try {
       setInfo(await ipc.srs.paramsInfo());
+      setLoadError(null);
     } catch (error) {
-      setStatus({ text: humanizeError(error, i18n.language), error: true });
+      setLoadError(error);
     }
-  }, [i18n.language]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -109,35 +111,41 @@ export function ReviewScheduleGroup() {
       hint={t("settings.reviewSchedule.hint")}
       footnote={<SavedBadge text={status.text} isError={status.error} />}
     >
-      <Row
-        label={t("settings.reviewSchedule.params")}
-        status={statusLine}
-        tag={
-          info
-            ? info.trained
+      {!info ? (
+        loadError != null ? (
+          <GroupError error={loadError} onRetry={() => void refresh()} />
+        ) : (
+          <GroupLoading lines={2} />
+        )
+      ) : (
+        <Row
+          label={t("settings.reviewSchedule.params")}
+          status={statusLine}
+          tag={
+            info.trained
               ? { text: t("settings.reviewSchedule.tagTrained"), tone: "ok" }
               : { text: t("settings.reviewSchedule.tagDefault") }
-            : undefined
-        }
-      >
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {info?.trained && (
-            <Button size="sm" variant="ghost" disabled={busy != null} onClick={() => void reset()}>
-              {busy === "reset" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {t("settings.reviewSchedule.reset")}
+          }
+        >
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {info.trained && (
+              <Button size="sm" variant="ghost" disabled={busy != null} onClick={() => void reset()}>
+                {busy === "reset" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {t("settings.reviewSchedule.reset")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy != null || missing > 0}
+              onClick={() => void train()}
+            >
+              {busy === "train" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {busy === "train" ? t("settings.reviewSchedule.training") : t("settings.reviewSchedule.train")}
             </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy != null || !info || missing > 0}
-            onClick={() => void train()}
-          >
-            {busy === "train" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {busy === "train" ? t("settings.reviewSchedule.training") : t("settings.reviewSchedule.train")}
-          </Button>
-        </div>
-      </Row>
+          </div>
+        </Row>
+      )}
       <VariantRow />
     </Group>
   );
