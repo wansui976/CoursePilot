@@ -294,7 +294,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 按「有没有文字」来数的话，纯图页、封面页会永远算在「还没认」里，重认按钮永远出不来，
   // 而且每次重跑都要把它们再认一遍（云端 OCR 就是重复付费）。
   const pending = slides.filter((slide) => slide.ocr_text === null).length;
-  const listReady = !slidesQuery.isPending && !slidesQuery.isError;
+  const listReady = !slidesQuery.isPending && !slidesQuery.isLoadingError;
   const hasSlides = listReady && slides.length > 0;
   // OCR 结果复制成功的短暂反馈（1.5s）。
   const [copied, setCopied] = useState(false);
@@ -632,7 +632,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           onRetry={() => void ink.refetch()}
         />
       )}
-      {shotsQuery.isError && !slidesQuery.isError && (
+      {shotsQuery.isError && !slidesQuery.isLoadingError && (
         // 课件页也没读出来时只在正中说一次（见下面）。
         <ErrorNote
           className="mx-4 mt-3 flex-none"
@@ -689,7 +689,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           <div className="p-1">
             <TextSkeleton lines={5} />
           </div>
-        ) : slidesQuery.isError ? (
+        ) : slidesQuery.isLoadingError ? (
           <LoadFailed
             error={slidesQuery.error}
             onRetry={() => {

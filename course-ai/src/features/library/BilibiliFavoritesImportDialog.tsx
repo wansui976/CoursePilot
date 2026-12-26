@@ -17,6 +17,7 @@ import { ipc, type DownloadRequest } from "@/lib/ipc";
 import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, BilibiliFavoriteMedia, BilibiliFavoriteProbeProgress } from "@/lib/types";
 import { formatMs } from "@/lib/time";
 import { Modal } from "@/ui/dialog";
+import { Skeleton } from "@/ui/skeleton";
 import { Virtuoso } from "react-virtuoso";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
@@ -348,7 +349,20 @@ export function BilibiliFavoritesImportDialog({
       overlayTestId="bilibili-favorites-import-overlay"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      {step === "loading" && (
+      {step === "loading" && !probeAbortRef.current && (
+        <div role="status" aria-label={t("bilibiliFavorites.loading")} className="space-y-3">
+          <Skeleton className="h-3.5 w-3/5" />
+          <div className="space-y-1 rounded-lg border border-[var(--border-subtle)] p-1.5">
+            {["w-2/5", "w-1/2", "w-1/3", "w-2/5"].map((width, index) => (
+              <div key={index} className="flex min-h-11 items-center px-2">
+                <Skeleton className={`h-3.5 ${width}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step === "loading" && probeAbortRef.current && (
         <div className="space-y-3 py-5 text-center">
           <p role="status" aria-live="polite" className="text-sm text-[var(--text-muted)]">
             {t("bilibiliFavorites.loading")}
@@ -369,11 +383,9 @@ export function BilibiliFavoritesImportDialog({
               )}
             </div>
           )}
-          {probeAbortRef.current && (
-            <Button size="sm" variant="outline" onClick={cancelFavoriteProbe}>
-              {t("bilibiliFavorites.cancelLoading")}
-            </Button>
-          )}
+          <Button size="sm" variant="outline" onClick={cancelFavoriteProbe}>
+            {t("bilibiliFavorites.cancelLoading")}
+          </Button>
         </div>
       )}
 
@@ -416,36 +428,39 @@ export function BilibiliFavoritesImportDialog({
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.folderIntro")}</p>
           {error && <ImportErrorNote source="bilibili" error={error} retry={() => failedFolder.current ? openFolder(failedFolder.current) : loadFolders()} onRetry={() => void loadFolders()} />}
-          <div className="ca-thin-scroll min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
-            {folders.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[var(--text-muted)]">
-                {t("bilibiliFavorites.noFolders")}
-              </p>
-            ) : folders.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => void openFolder(item)}
-                disabled={preparing}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-[var(--surface-card-hover)] disabled:opacity-60"
-              >
-                <span className="min-w-0 flex-1">
-                  <span title={item.title} className="block truncate text-sm font-medium text-[var(--text-strong)]">
-                    {item.title}
+          {/* 没读出来时上面已经写了原因，不再说「没有读到收藏夹」。 */}
+          {!(error && folders.length === 0) && (
+            <div className="ca-thin-scroll min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 space-y-1 overflow-auto rounded-lg border border-[var(--border-subtle)] p-1.5">
+              {folders.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                  {t("bilibiliFavorites.noFolders")}
+                </p>
+              ) : folders.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void openFolder(item)}
+                  disabled={preparing}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-[var(--surface-card-hover)] disabled:opacity-60"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span title={item.title} className="block truncate text-sm font-medium text-[var(--text-strong)]">
+                      {item.title}
+                    </span>
+                    <span className="block text-xs text-[var(--text-muted)]">
+                      {t("bilibiliFavorites.folderCount", { count: item.media_count })}
+                    </span>
                   </span>
-                  <span className="block text-xs text-[var(--text-muted)]">
-                    {t("bilibiliFavorites.folderCount", { count: item.media_count })}
-                  </span>
-                </span>
-                {item.is_private && (
-                  <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
-                    {t("bilibiliFavorites.private")}
-                  </span>
-                )}
-                <span aria-hidden="true" className="text-[var(--text-faint)]">›</span>
-              </button>
-            ))}
-          </div>
+                  {item.is_private && (
+                    <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
+                      {t("bilibiliFavorites.private")}
+                    </span>
+                  )}
+                  <span aria-hidden="true" className="text-[var(--text-faint)]">›</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex justify-end">
             <Button size="sm" variant="outline" onClick={onClose}>
               {t("bilibiliFavorites.cancel")}

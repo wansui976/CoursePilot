@@ -44,7 +44,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
   const {
     data: md,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({

@@ -45,7 +45,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const requestSeek = usePlayer((s) => s.requestSeek);
   const queryClient = useQueryClient();
-  const { data: raw, isLoading, isError, error, refetch } = useQuery(queries.quiz(videoId));
+  const { data: raw, isLoading, isLoadingError: isError, error, refetch } = useQuery(queries.quiz(videoId));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [setMenuOpen, setSetMenuOpen] = useState(false);
   const [importKind, setImportKind] = useState<ManualImportKind | null>(null);

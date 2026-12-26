@@ -117,7 +117,7 @@ export function CodePanel({ videoId }: { videoId: string }) {
       </div>
     );
   }
-  if (code.isError) return <LoadFailed error={code.error} onRetry={() => void code.refetch()} />;
+  if (code.isLoadingError) return <LoadFailed error={code.error} onRetry={() => void code.refetch()} />;
 
   const failure = scan.error != null && <ErrorNote error={scan.error} onRetry={scan.start} />;
   const { done = 0, total = 0 } = scan.progress ?? {};

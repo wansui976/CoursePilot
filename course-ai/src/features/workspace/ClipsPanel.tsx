@@ -56,7 +56,7 @@ export function ClipsPanel({ videoId }: { videoId: string }) {
   const {
     data: clips = [],
     isPending,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({

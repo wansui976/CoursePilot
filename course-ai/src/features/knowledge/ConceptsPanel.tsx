@@ -52,7 +52,7 @@ import { MoreMenu, type MoreAction } from "@/ui/MoreMenu";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { LoadFailed } from "@/ui/LoadFailed";
-import { Skeleton } from "@/ui/skeleton";
+import { Skeleton, TextSkeleton } from "@/ui/skeleton";
 import { renderMarkdown } from "@/lib/renderMarkdown";
 import { cn } from "@/lib/utils";
 import { useBottomBar } from "@/lib/useBottomBar";
@@ -228,7 +228,7 @@ export function ConceptsPanel({
   const {
     data: knowledge,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({
@@ -459,7 +459,7 @@ export function ConceptsPanel({
   const hasKnowledge = allConcepts.length > 0;
   // 还没分析过：知识点和收集册两页写同一句。从收集册点「分析」就转到知识点页看进度。
   const noKnowledge = (
-    <div className="flex min-h-[320px] items-center justify-center">
+    <div className="ca-page-center">
       <EmptyState
         title={t("concepts.noKnowledge")}
         description={t("concepts.noKnowledgeDesc")}
@@ -1021,7 +1021,7 @@ export function ConceptsPanel({
             isLoading ? (
               <CollectionSkeleton />
             ) : isError ? (
-              <LoadFailed error={error} onRetry={() => void refetch()} />
+              <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
             ) : !hasKnowledge ? (
               noKnowledge
             ) : undefined
@@ -1090,29 +1090,44 @@ export function ConceptsPanel({
 
           {isLoading ? (
             <div className="space-y-6" aria-label={t("concepts.loadingKnowledge")}>
-              {/* 骨架对齐真实布局（概览卡 + 搜索框 + 主题列表），加载完成内容不跳。 */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 sm:p-5">
-                <Skeleton className="h-5 w-24" />
-                <Skeleton className="mt-3 h-3.5 w-full" />
-                <Skeleton className="mt-2 h-3.5 w-3/4" />
-                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[var(--border-subtle)] pt-4">
-                  <Skeleton className="h-9" />
-                  <Skeleton className="h-9" />
-                  <Skeleton className="h-9" />
+              {/* 骨架照着真内容画（概览卡、下一步、搜索框、一组知识点），读出来不跳。 */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+                <div className="p-4 sm:p-5">
+                  <Skeleton className="h-5 w-24" />
+                  <Skeleton className="mt-4 h-3.5 w-full" />
+                  <Skeleton className="mt-2.5 h-3.5 w-3/4" />
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                  {[0, 1, 2].map((index) => (
+                    <div key={index} className="px-4 py-4">
+                      <Skeleton className="h-6 w-8" />
+                      <Skeleton className="mt-2.5 h-3 w-14" />
+                    </div>
+                  ))}
                 </div>
               </div>
-              <Skeleton className="h-11 w-full rounded-lg" />
+              <div className="flex items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+                <div className="min-w-0 flex-1 space-y-2.5 py-0.5">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3.5 w-1/2" />
+                </div>
+                <Skeleton className="h-8 w-24 flex-none" />
+              </div>
+              <Skeleton className="h-[38px] w-full rounded-lg" />
               <div>
-                <Skeleton className="h-4 w-36" />
-                <div className="mt-2.5 space-y-2">
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
-                  <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-4 w-28" />
+                <div className="mt-4 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]">
+                  {["w-1/4", "w-1/3", "w-1/5"].map((width) => (
+                    <div key={width} className="space-y-2.5 px-3 py-4">
+                      <Skeleton className={`h-4 ${width}`} />
+                      <Skeleton className="h-3 w-2/5" />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           ) : isError ? (
-            <LoadFailed className="min-h-[320px]" error={error} onRetry={() => void refetch()} />
+            <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
           ) : !hasKnowledge ? (
             noKnowledge
           ) : (
@@ -1217,7 +1232,7 @@ export function ConceptsPanel({
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-[var(--text-muted)]">{t("concepts.nextStep")}</p>
                   {nextStepPending ? (
-                    <p className="mt-1 text-sm text-[var(--text-faint)]">{t("concepts.loadingReviewPlan")}</p>
+                    <TextSkeleton lines={1} className="mt-1 p-0 py-[3px]" label={t("concepts.loadingReviewPlan")} />
                   ) : nextReview ? (
                     <p className="mt-1 text-sm text-[var(--text-strong)] sm:truncate">
                       {t("concepts.reviewFirst", { name: nextReview.concept.name })}

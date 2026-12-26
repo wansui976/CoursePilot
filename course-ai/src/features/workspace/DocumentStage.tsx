@@ -21,6 +21,7 @@ import type { PdfDocument } from "@/lib/pdfDocument";
 import type { TranscriptSegment, Video } from "@/lib/types";
 import { usePlayer } from "@/stores/player";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { TextSkeleton } from "@/ui/skeleton";
 import { MathText } from "@/ui/MathText";
 import { cn } from "@/lib/utils";
 import { displayTitle } from "@/lib/videoTitle";
@@ -639,7 +640,13 @@ function TextPages({
   }, [segments]);
 
   if (loading) {
-    return <p className="ca-doc-empty">{t("documentReader.loading")}</p>;
+    return (
+      <div className="ca-doc-sheets">
+        <div className="ca-doc-sheet">
+          <TextSkeleton lines={9} className="space-y-4 p-0 pt-4" label={t("documentReader.loading")} />
+        </div>
+      </div>
+    );
   }
   if (pages.length === 0) {
     return <p className="ca-doc-empty">{t("documentReader.empty", { from: pageLabel(doc.firstPage) })}</p>;

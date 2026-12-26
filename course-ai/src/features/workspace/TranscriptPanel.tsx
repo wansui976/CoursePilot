@@ -800,7 +800,7 @@ export function TranscriptPanel({
     return <TextSkeleton lines={6} label={t("transcript.loading")} />;
   }
 
-  if (transcriptQuery.isError) {
+  if (transcriptQuery.isLoadingError) {
     return <LoadFailed error={transcriptQuery.error} onRetry={() => void transcriptQuery.refetch()} />;
   }
 

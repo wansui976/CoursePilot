@@ -200,7 +200,7 @@ export function ReviewBookPanel({
   const {
     data: book,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({
@@ -404,10 +404,10 @@ export function ReviewBookPanel({
               <Skeleton className="h-4 w-5/6" />
             </div>
           ) : isError ? (
-            <LoadFailed className="min-h-[320px]" error={error} onRetry={() => void refetch()} />
+            <LoadFailed className="ca-page-center" error={error} onRetry={() => void refetch()} />
           ) : chapters.length === 0 ? (
             !running && (
-              <div className="flex min-h-[320px] items-center justify-center">
+              <div className="ca-page-center">
                 <EmptyState
                   title={t("reviewBook.emptyTitle")}
                   description={

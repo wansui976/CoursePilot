@@ -172,7 +172,7 @@ export function ProcessingQueuePanel({
         <div className="mx-auto w-full max-w-3xl">
         {error &&
           (totalCount === 0 && recent.length === 0 ? (
-            <LoadFailed className="min-h-[320px]" error={errorObj} onRetry={onRetryLoad} />
+            <LoadFailed className="ca-page-center" error={errorObj} onRetry={onRetryLoad} />
           ) : (
             <ErrorNote className="mb-4" error={errorObj} onRetry={onRetryLoad} />
           ))}
@@ -191,7 +191,7 @@ export function ProcessingQueuePanel({
             ))}
           </div>
         ) : totalCount === 0 && !error && recent.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center">
+          <div className="ca-page-center">
             <EmptyState
               title={t("home.queueEmpty")}
             />

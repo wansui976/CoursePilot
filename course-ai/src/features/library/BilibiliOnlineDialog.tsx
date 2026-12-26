@@ -19,6 +19,7 @@ import { Select } from "@/ui/select";
 import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
+import { TextSkeleton } from "@/ui/skeleton";
 
 /** 一条在线笔记最多几个字（按字算，和后端 online_study.rs 的 NOTE_MAX_CHARS 一致）。 */
 const NOTE_MAX_CHARS = 2000;
@@ -257,8 +258,8 @@ export function BilibiliOnlineDialog({
       onOpenChange={(open) => { if (!open) onClose(); }}
       returnFocusTo={() => returnFocusRef.current}
     >
-      {saved.isPending && <p role="status">{t("bilibiliOnline.loading")}</p>}
-      {saved.isError && <ErrorNote error={saved.error} onRetry={() => void saved.refetch()} />}
+      {saved.isPending && <TextSkeleton lines={4} className="mt-4 p-0" label={t("bilibiliOnline.loading")} />}
+      {saved.isError && <ErrorNote className="mt-4" error={saved.error} onRetry={() => void saved.refetch()} />}
       {saved.isSuccess && (
         <fieldset disabled={resolving.isPending} className={cn("mt-4 grid min-w-0 gap-x-6 gap-y-5", video && "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
           {video && (

@@ -355,6 +355,12 @@ export function MockExam({
                           {draw.isPending ? t("mockExam.drawing") : t("mockExam.start")}
                         </Button>
                       )}
+                      {history.isLoadingError && (
+                        <div className="space-y-3 pt-2">
+                          <h3 className="ca-kn-topic">{t("mockExam.historyTitle")}</h3>
+                          <ErrorNote error={history.error} onRetry={() => void history.refetch()} />
+                        </div>
+                      )}
                       <ExamHistory rows={history.data ?? []} />
                     </section>
                   ) : (

@@ -50,7 +50,7 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
   const {
     data: items = [],
     isLoading,
-    isError,
+    isLoadingError: isError,
     error: loadError,
     refetch,
   } = useQuery({
@@ -317,9 +317,9 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           ) : isError ? (
-            <LoadFailed className="min-h-[320px]" error={loadError} onRetry={() => void refetch()} />
+            <LoadFailed className="ca-page-center" error={loadError} onRetry={() => void refetch()} />
           ) : items.length === 0 ? (
-            <div className="flex min-h-[320px] items-center justify-center">
+            <div className="ca-page-center">
               <EmptyState
                 title={t("recycleBin.empty")}
               />

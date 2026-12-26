@@ -13,7 +13,9 @@ import { useClauseBreak } from "@/lib/clauseBreak";
 import { prefersReducedMotion } from "@/lib/viewTransition";
 import { haptic, playSound } from "@/lib/feedback";
 import { sanitizeQuestion } from "@/lib/quizGrade";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { MathText } from "@/ui/MathText";
+import { Skeleton } from "@/ui/skeleton";
 import { CardText } from "./CardText";
 import { MemoryCurve } from "./MemoryCurve";
 import { MistakeVariantBlock, type ReadyVariant } from "./MistakeVariantBlock";
@@ -124,7 +126,7 @@ export function ReviewSession({
   // 每次打开都是一副新的到期牌组。会话内锁定列表避免卡片位移，重新打开时
   // 则必须重新查库，不能复用上一轮已经评分过的卡。
   const [sessionId] = useState(() => ++reviewSessionSequence);
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: concept
       ? qk.srs.conceptSession(concept.courseId, concept.conceptId, sessionId)
       : mistakes
@@ -443,21 +445,18 @@ export function ReviewSession({
         <div className="ca-review-center mx-auto flex min-h-full w-full max-w-[640px] flex-col">
           <div className="w-full">
           {isLoading ? (
-            <p className="text-center text-sm text-[var(--text-faint)]">{t("review.loading")}</p>
-          ) : isError ? (
-            <div className="text-center">
-              <p role="alert" className="text-sm text-[var(--status-err)]">
-                {t("review.loadError", { error: humanizeError(error) })}
-              </p>
-              <button
-                type="button"
-                disabled={isFetching}
-                onClick={() => void refetch()}
-                className="ca-touch-44 mt-4 rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-sm text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
-              >
-                {isFetching ? t("review.retrying") : t("review.retry")}
-              </button>
+            // 一张空卡：题头一道线，题面两行，读出来卡片不跳出来。
+            <div className="ca-review-card" role="status" aria-label={t("review.loading")}>
+              <div className="ca-review-origin">
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <div className="flex flex-1 flex-col items-center justify-center gap-3">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-5 w-1/2" />
+              </div>
             </div>
+          ) : isError ? (
+            <LoadFailed error={error} onRetry={() => void refetch()} />
           ) : done ? (
             <div className="text-center">
               <div className="font-[family-name:var(--font-display)] text-[length:var(--fs-subheading)] font-medium text-[var(--text-strong)]">

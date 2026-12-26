@@ -9,6 +9,7 @@ import { relativeDay, localDay } from "@/lib/studyStats";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { TextSkeleton } from "@/ui/skeleton";
 
 /**
  * 某课程的订阅：列出跟踪中的合集 / 播放列表，可立即检查或取消订阅。
@@ -64,7 +65,8 @@ export function SubscriptionsDialog({
       icon={<Rss className="h-5 w-5" />}
       description={t("subscriptions.description")}
     >
-      {query.isError && <ErrorNote error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isPending && <TextSkeleton lines={3} className="mt-4 p-0" />}
+      {query.isError && <ErrorNote className="mt-4" error={query.error} onRetry={() => void query.refetch()} />}
       {!query.isPending && !query.isError && subscriptions.length === 0 && (
         <p className="mt-4 rounded-md bg-[var(--surface-card)] px-3 py-3 text-sm text-[var(--text-muted)]">
           {t("subscriptions.empty")}

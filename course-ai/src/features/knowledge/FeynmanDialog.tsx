@@ -38,6 +38,7 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { ProgressRing } from "@/ui/ProgressRing";
+import { TextSkeleton } from "@/ui/skeleton";
 import { isDocumentMs } from "@/lib/documents";
 import { ClassmateExam } from "./ClassmateExam";
 import { MarkedText, TeachClassmate, TeachDialogue } from "./TeachClassmate";
@@ -182,10 +183,7 @@ export function FeynmanDialog({
           }}
         />
       ) : history.isPending && !text.trim() ? (
-        <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
-          <LoaderCircle className="h-4 w-4 animate-spin" />
-          {t("common.loading")}
-        </div>
+        <TextSkeleton lines={4} className="mt-3 p-0" />
       ) : (
         <>
           <div className="mt-3">
