@@ -363,7 +363,7 @@ export function ImportVideoButton({
                       onClick={() => stages && setChosen({ ...stages, [key]: !checked })}
                       className="ca-touch-44 flex min-h-11 w-full items-center gap-2 rounded-md px-1 text-left text-sm disabled:opacity-50"
                     >
-                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-strong)]"}`}>
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-control)]"}`}>
                         {checked && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
                       </span>
                       {t(`pipelineProgress.stages.${key}`)}
