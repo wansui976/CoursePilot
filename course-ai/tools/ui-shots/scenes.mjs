@@ -3943,6 +3943,37 @@ export const scenes = [
     },
   },
   {
+    // B 站收藏夹里视频多的时候：列表要看得见、能滚到底（两百个以上走虚拟列表，另一条渲染路径）。
+    name: "bili-favorites-many",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /导入 B 站收藏夹/ }).click();
+      const dialog = page.getByRole("dialog", { name: /收藏夹/ });
+      for (const [folder, last, tag] of [
+        [/默认收藏夹/, /^235\. /, "many"],
+        [/稍后再看的公开课/, /^60\. /, "some"],
+      ]) {
+        await dialog.getByRole("button", { name: folder }).click();
+        await dialog.getByText(/^1\. /).waitFor({ timeout: 4000 });
+        await shot(tag);
+        // 滚轮（手机上是手指）滚到底，最后一个得露在列表里。
+        const list = dialog.getByTestId("favorite-list");
+        const box = await list.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, 600);
+        const row = dialog.getByText(last);
+        await row.waitFor({ timeout: 4000 });
+        const bottom = await row.boundingBox();
+        if (bottom.y < box.y || bottom.y + bottom.height > box.y + box.height) {
+          throw new Error(`「${folder}」滚到底还看不见最后一个视频`);
+        }
+        await dialog.getByRole("button", { name: /返回收藏夹列表/ }).click();
+      }
+    },
+  },
+  {
     // 导入文件夹：认出 B 站客户端的离线缓存。
     name: "bilibili-cache",
     devices: ["desktop"],

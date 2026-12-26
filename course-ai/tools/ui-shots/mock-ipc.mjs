@@ -1886,7 +1886,8 @@ export function installMockIpc({ theme, safeArea }) {
     }),
     cmd_import_quiz: () => ({ added: 0, skipped: 0, problems: [] }),
     cmd_import_cards: ({ text }) => ({ added: text.split("\n").filter((one) => one.includes("::")).length, skipped: 0, problems: [] }),
-    // B 站收藏夹：已登录，两个收藏夹；读第一个时回放一页结果（含一个多 P 视频）。
+    // B 站收藏夹：已登录。101 是几个视频（含一个多 P）；102 几十个，列表要能滚；
+    // 103 两百多个，走虚拟列表——外层没有确定高度时它会塌成一条空框。
     cmd_has_bilibili_cookies: () => localStorage.getItem("__shot-bili-logout") !== "1",
     cmd_bilibili_qr_start: () => ({
       qrcodeKey: "k", expiresInSecs: 180,
@@ -1908,17 +1909,41 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
-      { id: "102", title: "稍后再看的公开课", media_count: 12, is_private: true },
+      { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },
+      { id: "103", title: "默认收藏夹", media_count: 248, is_private: false },
     ],
     cmd_start_bilibili_favorite_probe: ({ mediaId, requestId }) => {
-      const items = [
+      const few = [
         { bvid: "BV1xx411c7mD", url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "组合体三视图", uploader: "制图老王", duration_ms: 1_520_000, page_count: 3, fav_time: null },
         { bvid: "BV1GJ411x7h7", url: "https://www.bilibili.com/video/BV1GJ411x7h7", title: "截交线与相贯线", uploader: "制图老王", duration_ms: 2_310_000, page_count: 1, fav_time: null },
         { bvid: "BV1Ks411r7Wq", url: "https://www.bilibili.com/video/BV1Ks411r7Wq", title: "轴测图的画法", uploader: "工图课代表", duration_ms: 1_180_000, page_count: 1, fav_time: null },
       ];
+      const titles = [
+        "资料分析速算技巧",
+        "【申论】2026 国考申论概括归纳题怎么写才能拿高分：从审题、找点到合并同类项完整讲一遍",
+        "结构化面试高频题：组织管理类",
+        "Linear Algebra Lecture: Eigenvalues, Eigenvectors and Diagonalization of Symmetric Matrices",
+      ];
+      const many = (count) => Array.from({ length: count }, (_, i) => {
+        const bvid = `BV1fav${String(i + 1).padStart(6, "0")}`;
+        return {
+          bvid,
+          url: `https://www.bilibili.com/video/${bvid}`,
+          title: `${i + 1}. ${titles[i % titles.length]}`,
+          uploader: ["花生十三", "公考老周的备考日记", null][i % 3],
+          duration_ms: 95_000 + i * 61_000,
+          page_count: i % 17 === 3 ? 12 : 1,
+          fav_time: null,
+        };
+      });
+      const folder = {
+        101: { title: "机械制图", total_count: 4, items: few, skipped_count: 1 },
+        102: { title: "稍后再看的公开课", total_count: 60, items: many(60), skipped_count: 0 },
+        103: { title: "默认收藏夹", total_count: 248, items: many(235), skipped_count: 11 },
+      }[mediaId];
       setTimeout(() => window.__emit(`bilibili-favorite-probe:${requestId}`, {
         type: "done",
-        info: { folder_id: mediaId, title: "机械制图", total_count: 4, items, skipped_count: 1 },
+        info: { folder_id: mediaId, ...folder },
       }), 50);
       return null;
     },
