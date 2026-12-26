@@ -12,6 +12,8 @@ import { isMobile } from "@/lib/platform";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { LanShareGroup } from "./LanShareGroup";
 import { RemoteSyncE2eeGroup } from "./RemoteSyncE2eeGroup";
+import { SyncDrivePicker } from "./SyncDrivePicker";
+import { canPlaceSilently, driveOf, openListUrl, placeFolder } from "./syncDrive";
 import { useUnsavedGuard } from "../unsavedGuard";
 import { displayTitle } from "@/lib/videoTitle";
 
@@ -19,6 +21,7 @@ import { displayTitle } from "@/lib/videoTitle";
 const PROVIDERS = [
   { key: "jianguoyun", url: "https://dav.jianguoyun.com/dav/" },
   { key: "nextcloud", url: "" },
+  { key: "openlist", url: "" },
   { key: "custom", url: "" },
 ] as const;
 type ProviderKey = (typeof PROVIDERS)[number]["key"];
@@ -26,10 +29,36 @@ type ProviderKey = (typeof PROVIDERS)[number]["key"];
 function providerOf(url: string): ProviderKey {
   if (url.includes("jianguoyun.com")) return "jianguoyun";
   if (url.includes("/remote.php/")) return "nextcloud";
+  if (/:5244(\/|$)|openlist|alist/i.test(url)) return "openlist";
   return "custom";
 }
 
+const PLACEHOLDERS: Partial<Record<ProviderKey, string>> = {
+  nextcloud: "settings.remoteSync.nextcloudPlaceholder",
+  openlist: "settings.remoteSync.openlistPlaceholder",
+};
+
 const MOBILE = new Set(["android", "ios"]);
+
+type Draft = Parameters<typeof ipc.remoteSync.test>[0];
+
+/**
+ * 试连一次。文件夹没落进任何一个网盘、而能选的又只有一个时不用问，放进去再试
+ * （网盘挂在下一层时要试两回，所以最多三回）。
+ */
+async function connect(draft: Draft): Promise<{ draft: Draft; devices: number; drives: string[] }> {
+  let current = draft;
+  let only: string[] = [];
+  for (let round = 0; ; round += 1) {
+    const { devices, drives } = await ipc.remoteSync.test(current);
+    if (drives.length === 0) return { draft: current, devices, drives: only };
+    if (drives.length > 1 || round === 2 || !canPlaceSilently(current.folder, drives[0])) {
+      return { draft: current, devices, drives };
+    }
+    current = { ...current, folder: placeFolder(current.folder, drives, drives[0]) };
+    only = drives;
+  }
+}
 
 /**
  * 设置 → 多设备同步：用自己的 WebDAV 网盘（坚果云、Nextcloud、群晖……）在电脑和手机之间
@@ -45,7 +74,9 @@ export function RemoteSyncSection() {
   const [folder, setFolder] = useState("");
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"test" | "save" | "toggle" | "sync" | "retire" | null>(null);
+  // 这个地址下面能选的网盘（null = 还没列过）。地址、账号、密码一改就作废。
+  const [drives, setDrives] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState<"test" | "drives" | "save" | "toggle" | "sync" | "retire" | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [testResult, setTestResult] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
@@ -109,7 +140,14 @@ export function RemoteSyncSection() {
     return loadError ? <ErrorNote error={loadError} onRetry={() => void refresh()} /> : null;
   }
 
-  const draft = { url: url.trim(), folder: folder.trim(), user: user.trim(), password: password || null };
+  const openList = provider === "openlist";
+  const draft: Draft = {
+    url: openList ? openListUrl(url) : url.trim(),
+    folder: folder.trim(),
+    user: user.trim(),
+    password: password || null,
+  };
+  const drive = drives && driveOf(folder, drives);
   const dirty =
     draft.url !== status.url || draft.folder !== status.folder || draft.user !== status.user || Boolean(password);
   const complete = Boolean(draft.url && draft.user && (password || status.hasPassword));
@@ -128,25 +166,57 @@ export function RemoteSyncSection() {
     }
   }
 
+  /** 换了服务器或账号：上次试连的结果、列出来的网盘都不算数了。 */
+  function forgetServer() {
+    setTestResult(null);
+    setDrives(null);
+  }
+
+  /** 试连之后表单里该是什么样：补全的地址、自动放进去的文件夹、能选的网盘。返回能不能用。 */
+  function settle(result: Awaited<ReturnType<typeof connect>>) {
+    setUrl(result.draft.url);
+    setFolder(result.draft.folder);
+    if (result.drives.length > 0) setDrives(result.drives);
+    return result.drives.length === 0 || driveOf(result.draft.folder, result.drives) !== null;
+  }
+
   async function test() {
     setTestResult(null);
-    const count = await act("test", () => ipc.remoteSync.test(draft));
-    if (count !== undefined) setTestResult(count);
+    const result = await act("test", () => connect(draft));
+    if (result && settle(result)) setTestResult(result.devices);
+  }
+
+  async function listDrives() {
+    setTestResult(null);
+    const { url: address, user: account, password: secret } = draft;
+    const found = await act("drives", () => ipc.remoteSync.drives({ url: address, user: account, password: secret }));
+    if (!found) return;
+    setUrl(address);
+    setDrives(found);
   }
 
   async function save() {
     setSaved(false);
-    const ok = await act("save", async () => {
-      await ipc.remoteSync.save(draft);
-      return true;
+    const kept = await act("save", async () => {
+      let next = draft;
+      if (openList) {
+        // 没选网盘就存下来，要等开了同步才报错：先看一眼。连不上（OpenList 没开着）照样能存。
+        const result = await connect(draft).catch(() => null);
+        if (result) {
+          if (!settle(result)) return null;
+          next = result.draft;
+        }
+      }
+      await ipc.remoteSync.save(next);
+      return next;
     });
-    if (ok) {
-      setPassword("");
-      setSaved(true);
-      setBaseline({ url: draft.url, folder: draft.folder, user: draft.user });
-      await refresh();
-    }
-    return Boolean(ok);
+    if (!kept) return false;
+    setUrl(kept.url);
+    setPassword("");
+    setSaved(true);
+    setBaseline({ url: kept.url, folder: kept.folder, user: kept.user });
+    await refresh();
+    return true;
   }
   guard.current = {
     save,
@@ -157,6 +227,7 @@ export function RemoteSyncSection() {
       setFolder(baseline.folder);
       setUser(baseline.user);
       setPassword("");
+      forgetServer();
     },
   };
 
@@ -184,11 +255,14 @@ export function RemoteSyncSection() {
 
   function changeProvider(next: ProviderKey) {
     setProvider(next);
+    forgetServer();
     const preset = PROVIDERS.find((one) => one.key === next);
     if (preset?.url) setUrl(preset.url);
-    else if (providerOf(url) !== next) setUrl("");
+    // OpenList 挂在自己的域名上时地址认不出来：从「其它」换过来不清掉。
+    else if (providerOf(url) !== next && !(next === "openlist" && providerOf(url) === "custom")) setUrl("");
   }
 
+  const placeholder = PLACEHOLDERS[provider];
   const run = status.state;
   const lastSync = run.lastSuccessAt ? formatRelativeTime(run.lastSuccessAt, Date.now(), i18n.language) : null;
 
@@ -215,11 +289,14 @@ export function RemoteSyncSection() {
             id="remote-sync-url"
             className={FIELD}
             value={url}
-            placeholder={provider === "nextcloud" ? t("settings.remoteSync.nextcloudPlaceholder") : "https://"}
+            placeholder={placeholder ? t(placeholder) : "https://"}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            onChange={(event) => setUrl(event.target.value)}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              forgetServer();
+            }}
           />
         </StackRow>
         <StackRow label={t("settings.remoteSync.user")} htmlFor="remote-sync-user">
@@ -231,7 +308,10 @@ export function RemoteSyncSection() {
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="username"
-            onChange={(event) => setUser(event.target.value)}
+            onChange={(event) => {
+              setUser(event.target.value);
+              forgetServer();
+            }}
           />
         </StackRow>
         <StackRow
@@ -246,9 +326,27 @@ export function RemoteSyncSection() {
             value={password}
             autoComplete="current-password"
             placeholder={status.hasPassword ? t("settings.remoteSync.passwordKept") : ""}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              forgetServer();
+            }}
           />
         </StackRow>
+        {(openList || (drives != null && drives.length > 0)) && (
+          <SyncDrivePicker
+            openList={openList}
+            drives={drives}
+            current={drive}
+            loading={busy === "drives"}
+            disabled={!complete || busy != null}
+            onPick={(next) => {
+              setFolder(placeFolder(folder, drives ?? [], next));
+              setTestResult(null);
+              setSaved(false);
+            }}
+            onList={() => void listDrives()}
+          />
+        )}
         <StackRow label={t("settings.remoteSync.folder")} hint={t("settings.remoteSync.folderHint")} htmlFor="remote-sync-folder">
           <input
             id="remote-sync-folder"

@@ -20,6 +20,10 @@ pub struct WebDav {
     http: reqwest::Client,
     /// 以 `/` 结尾的根地址（含用户选的文件夹）。
     root: String,
+    /// 以 `/` 结尾的服务地址（不含文件夹）。
+    base: String,
+    /// 用户选的文件夹，两头不带斜杠。
+    folder: String,
     user: String,
     password: String,
     /// 开了端到端加密：上传前加密、下载后解密（见 sync/crypt.rs）。没有就原样收发。
@@ -47,6 +51,7 @@ impl WebDav {
             ));
         }
         let folder = folder.trim().trim_matches('/');
+        let base = format!("{}/", base.trim_end_matches('/'));
         let mut root = base.trim_end_matches('/').to_string();
         for part in folder.split('/').filter(|part| !part.is_empty()) {
             root.push('/');
@@ -61,6 +66,8 @@ impl WebDav {
         Ok(Self {
             http,
             root,
+            base,
+            folder: folder.to_string(),
             user: user.to_string(),
             password: password.to_string(),
             sealer: None,
@@ -71,6 +78,20 @@ impl WebDav {
     pub fn with_sealer(mut self, sealer: Option<Arc<Sealer>>) -> Self {
         self.sealer = sealer;
         self
+    }
+
+    /// 同一个服务、同一个账号，停在服务地址那一层（不进用户选的文件夹）。
+    pub fn at_base(&self) -> Self {
+        Self {
+            root: self.base.clone(),
+            folder: String::new(),
+            sealer: None,
+            ..self.clone()
+        }
+    }
+
+    pub fn folder(&self) -> &str {
+        &self.folder
     }
 
     pub fn sealer(&self) -> Option<&Sealer> {
@@ -130,6 +151,12 @@ impl WebDav {
         let status = response.status();
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
+        }
+        // 普通网页服务不认 PROPFIND。最常见的是 OpenList 的地址漏了 /dav/。
+        if status == StatusCode::METHOD_NOT_ALLOWED {
+            return Err(AppError::Config(
+                "地址不对：这里不是 WebDAV 服务。OpenList 的地址以 /dav/ 结尾".into(),
+            ));
         }
         check(status, "列目录")?;
         let body = response.text().await.map_err(network_error)?;
@@ -327,6 +354,49 @@ impl WebDav {
         self.incoming(response.bytes().await.map_err(network_error)?.to_vec())
     }
 
+    /// 这是不是 OpenList / AList（把几个网盘挂在一个地址下面的服务）：不带账号问一次，
+    /// 它们在「请登录」的答复里报自己的名字。问不到就当不是。
+    pub async fn mounting_server(&self) -> Option<&'static str> {
+        let response = self
+            .http
+            .request(
+                Method::from_bytes(b"PROPFIND").expect("valid method"),
+                &self.root,
+            )
+            .header("Depth", "0")
+            .send()
+            .await
+            .ok()?;
+        let realm = response
+            .headers()
+            .get("www-authenticate")?
+            .to_str()
+            .ok()?
+            .to_ascii_lowercase();
+        if realm.contains("openlist") {
+            Some("OpenList")
+        } else if realm.contains("alist") {
+            Some("AList")
+        } else {
+            None
+        }
+    }
+
+    /// 试着写一个小文件，看服务器怎么答。真写进去了就马上删掉。
+    pub async fn try_write(&self, path: &str) -> AppResult<StatusCode> {
+        let response = self
+            .request(Method::PUT, path)
+            .header("Content-Type", "text/plain")
+            .body("CoursePilot")
+            .send()
+            .await
+            .map_err(network_error)?;
+        if response.status().is_success() {
+            self.delete(path).await?;
+        }
+        Ok(response.status())
+    }
+
     /// 服务器时钟与本机时钟之差（毫秒，服务器 − 本机）。拿不到 Date 头时返回 None。
     pub async fn clock_offset_ms(&self) -> AppResult<Option<i64>> {
         let before = chrono::Utc::now().timestamp_millis();
@@ -434,6 +504,25 @@ pub fn is_rate_limited(error: &AppError) -> bool {
     error.to_string().contains(RATE_LIMITED)
 }
 
+const FORBIDDEN: &str = "服务器拒绝了（没有这个文件夹的权限）";
+const MISSING_PARENT: &str = "上一级文件夹不在，建不了";
+const SERVER_BROKEN: &str = "服务器出错了（HTTP 500）";
+
+/// 服务器说没有权限（403）。
+pub fn is_forbidden(error: &AppError) -> bool {
+    error.to_string().contains(FORBIDDEN)
+}
+
+/// 服务器自己出错（500）。OpenList 挂的网盘登录过期了就一律这么答。
+pub fn is_server_broken(error: &AppError) -> bool {
+    error.to_string().contains(SERVER_BROKEN)
+}
+
+/// 服务器不让在这里建文件夹（403，或上一级根本不在的 409）。`placement` 据此去查原因。
+pub fn is_refused(error: &AppError) -> bool {
+    is_forbidden(error) || error.to_string().contains(MISSING_PARENT)
+}
+
 fn check(status: StatusCode, action: &str) -> AppResult<()> {
     if status.is_success() || status == StatusCode::MULTI_STATUS {
         return Ok(());
@@ -442,10 +531,12 @@ fn check(status: StatusCode, action: &str) -> AppResult<()> {
         StatusCode::UNAUTHORIZED => {
             "账号或密码不对（坚果云要用「第三方应用密码」，不是登录密码）".to_string()
         }
-        StatusCode::FORBIDDEN => "服务器拒绝了（没有这个文件夹的权限）".to_string(),
+        StatusCode::FORBIDDEN => FORBIDDEN.to_string(),
+        StatusCode::CONFLICT => MISSING_PARENT.to_string(),
         StatusCode::NOT_FOUND => "地址不对（找不到这个 WebDAV 路径）".to_string(),
         StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => RATE_LIMITED.to_string(),
         StatusCode::INSUFFICIENT_STORAGE => "网盘空间不够了".to_string(),
+        StatusCode::INTERNAL_SERVER_ERROR => SERVER_BROKEN.to_string(),
         other => format!("HTTP {other}"),
     };
     Err(AppError::Other(format!("同步{action}失败：{reason}")))
@@ -733,5 +824,22 @@ mod tests {
         assert!(!is_rate_limited(
             &check(StatusCode::UNAUTHORIZED, "上传").unwrap_err()
         ));
+    }
+
+    #[test]
+    fn refusals_are_recognised_from_the_message() {
+        let error = |status| check(status, "建文件夹").unwrap_err();
+        assert!(is_forbidden(&error(StatusCode::FORBIDDEN)));
+        assert!(is_refused(&error(StatusCode::FORBIDDEN)));
+        assert!(is_refused(&error(StatusCode::CONFLICT)));
+        assert!(!is_forbidden(&error(StatusCode::CONFLICT)));
+        for status in [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ] {
+            assert!(!is_refused(&error(status)), "{status}");
+        }
+        assert!(is_server_broken(&error(StatusCode::INTERNAL_SERVER_ERROR)));
     }
 }

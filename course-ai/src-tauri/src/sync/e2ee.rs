@@ -18,6 +18,7 @@ use crate::commands::settings::{get_setting, set_setting};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::sync::crypt::{self, KeyFile, KeyId, MasterKey, Sealer, KEY_FILE};
+use crate::sync::placement;
 use crate::sync::webdav::WebDav;
 
 /// 本机钥匙串里的主密钥：「密钥 id 十六进制:主密钥十六进制」。
@@ -121,8 +122,7 @@ pub async fn gate(db: &Db, dav: &WebDav) -> AppResult<()> {
                 .ok_or_else(|| {
                     AppError::Config("网盘上找不到加密设置，这台设备也没留副本：到设置 → 多设备同步里重新设置同步密码".into())
                 })?;
-            dav.ensure_root().await?;
-            dav.ensure_dir("sync-v1/").await?;
+            placement::prepare(dav, "sync-v1/").await?;
             dav.put(KEY_FILE, serde_json::to_vec(&cached)?).await?;
             tracing::info!("网盘上的加密设置不见了，已用本机的副本放回");
             Ok(())
@@ -158,8 +158,7 @@ pub async fn enable(db: &Db, dav: &WebDav, passphrase: String) -> AppResult<()> 
         )
     })
     .await?;
-    dav.ensure_root().await?;
-    dav.ensure_dir("sync-v1/").await?;
+    placement::prepare(dav, "sync-v1/").await?;
     dav.put(KEY_FILE, serde_json::to_vec(&file)?).await?;
     store_local(db, key_id, &master, &file).await
 }

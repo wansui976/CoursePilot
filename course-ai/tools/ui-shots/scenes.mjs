@@ -2628,6 +2628,26 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 多设备同步 → OpenList：测试时发现没放进任何网盘，列出来选；选了百度网盘，再测就连上。
+    name: "settings-sync-openlist",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-openlist", "1"));
+      await nav(page, "设置", "设置");
+      await page.getByRole("button", { name: "多设备同步" }).first().click();
+      const test = page.getByRole("button", { name: "测试连接" });
+      await test.click();
+      const drives = page.getByRole("radiogroup", { name: "存到哪个网盘" });
+      await drives.waitFor();
+      await test.scrollIntoViewIfNeeded();
+      await shot();
+      await drives.getByText("百度网盘", { exact: true }).click();
+      await test.click();
+      await page.getByText("已连上").waitFor();
+      await shot("picked");
+    },
+  },
+  {
     // 设置 → 网络：自定义代理（地址、存过的密码、国内站点直连、另外直连的地址），再点「试一下」看四行结果。
     name: "settings-network",
     devices: ALL,

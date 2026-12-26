@@ -1264,11 +1264,15 @@ export function installMockIpc({ theme, safeArea }) {
     // 场景可以换成一段真画面（window.__mockMediaUrl，见 workbench-video-tone）。
     cmd_media_url: ({ videoId }) => window.__mockMediaUrl ?? mediaUrl(videoId),
     // —— 多设备同步 / 局域网直连播放 / 从网盘导入 ——
+    // __shot-openlist：同步用的是 OpenList，下面挂着三个网盘，存在百度那个里。
+    cmd_remote_sync_drives: () => ["百度网盘", "阿里云盘", "115"],
+    cmd_remote_sync_test: ({ folder }) =>
+      folder.includes("/") ? { devices: 2, drives: [] } : { devices: 0, drives: ["百度网盘", "阿里云盘", "115"] },
     cmd_remote_sync_status: () => ({
       enabled: true,
-      url: "https://dav.jianguoyun.com/dav/",
-      folder: "CoursePilot",
-      user: "me@example.com",
+      ...(localStorage.getItem("__shot-openlist") === "1"
+        ? { url: "http://192.168.1.5:5244/dav/", folder: "CoursePilot", user: "admin" }
+        : { url: "https://dav.jianguoyun.com/dav/", folder: "CoursePilot", user: "me@example.com" }),
       hasPassword: true,
       deviceId: "d-mac",
       deviceName: "Mac（MacBook-Pro）",

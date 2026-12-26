@@ -1768,6 +1768,7 @@
       "mobileHint": "在电脑上的「设置 → 多设备同步」里打开「局域网直连播放」后，这台设备和电脑连着同一个 Wi‑Fi 时，打开只在电脑上有文件的视频会直接从电脑播放，不用下载。"
     },
     "remoteSync": {
+      "openlistPlaceholder": "http://电脑或 NAS 的 IP:5244/dav/",
       "nextcloudPlaceholder": "https://cloud.example.com/remote.php/dav/files/用户名/",
       "connectionGroup": "网盘",
       "connectionHint": "用你自己的 WebDAV 网盘在电脑和手机之间同步学习数据。每台设备填同一个网盘、同一个文件夹即可。同步：课程和文件夹、视频条目、笔记（含图片）、片段、复习卡、学习记录、播放进度，以及字幕和 AI 生成的内容（章节、摘要、练习题、脑图、精华、知识点）。视频文件另有开关（见下方「上传视频文件」）。",
@@ -1775,18 +1776,30 @@
       "providers": {
         "jianguoyun": "坚果云",
         "nextcloud": "Nextcloud / 群晖等",
+        "openlist": "OpenList（百度、阿里等）",
         "custom": "其它 WebDAV"
       },
       "url": "WebDAV 地址",
       "urlHint": {
         "jianguoyun": "坚果云的 WebDAV 地址固定是 https://dav.jianguoyun.com/dav/，一般不用改。",
         "nextcloud": "Nextcloud 在「文件 → 设置」里能看到 WebDAV 地址，形如 https://你的服务器/remote.php/dav/files/用户名/。",
+        "openlist": "OpenList 的地址以 /dav/ 结尾。电脑上装的就填 http://127.0.0.1:5244/dav/，手机和别的电脑填那台电脑的局域网 IP。最好所有设备连同一个 OpenList：各装各的话，它会缓存目录半小时，别的设备的改动来得晚。还没装过的，「导入 → 从网盘导入 → OpenList」里有步骤。",
         "custom": "填服务给的 WebDAV 地址（http:// 或 https:// 开头）。"
       },
       "user": "账号",
       "password": "密码",
       "passwordHintJianguoyun": "坚果云要用「第三方应用密码」：网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用，生成的那串密码。不是登录密码。",
       "passwordKept": "已保存（留空不改）",
+      "drive": {
+        "label": "存到哪个网盘",
+        "hint": "OpenList 挂了几个网盘，同步也只写进选中的这一个，每台设备要选同一个。以后换一个，这台设备上的数据会全部传到新的那个，原来那份留着不动。列得出网盘却存不进去，多半是没开写入：在 OpenList 的「用户」里编辑这个账号，勾上「WebDAV 管理」。",
+        "shareLabel": "放在哪个文件夹里",
+        "shareHint": "这个地址的最上层不让新建文件夹（群晖的最上层是共享文件夹），同步数据要放进其中一个。每台设备要选同一个。",
+        "list": "列出网盘",
+        "relist": "重新列出",
+        "none": "这个地址下面还没有网盘",
+        "unpicked": "还没选，选好再保存"
+      },
       "folder": "网盘里的文件夹",
       "folderHint": "同步数据放在这个文件夹里，每台设备要填同一个。没有会自动建。",
       "save": "保存",

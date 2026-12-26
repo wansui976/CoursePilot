@@ -8,6 +8,7 @@ pub mod identity;
 pub mod media;
 pub mod note_merge;
 pub mod outbox;
+pub mod placement;
 pub mod probe;
 pub mod remote;
 pub mod spool;

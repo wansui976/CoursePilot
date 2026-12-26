@@ -11,6 +11,7 @@ const { mockIpc, mockConfirm } = vi.hoisted(() => ({
     remoteSync: {
       status: vi.fn(),
       test: vi.fn(),
+      drives: vi.fn(),
       save: vi.fn(),
       setEnabled: vi.fn(),
       now: vi.fn(),
@@ -56,7 +57,7 @@ describe("RemoteSyncSection", () => {
 
   it("没配好之前不能开同步；填齐后保存并测试，密码不回显", async () => {
     mockIpc.remoteSync.status.mockResolvedValue(status());
-    mockIpc.remoteSync.test.mockResolvedValue(1);
+    mockIpc.remoteSync.test.mockResolvedValue({ devices: 1, drives: [] });
     render(<RemoteSyncSection />);
 
     // 坚果云的地址默认填好。
@@ -77,6 +78,107 @@ describe("RemoteSyncSection", () => {
     fireEvent.click(save);
     await waitFor(() => expect(mockIpc.remoteSync.save).toHaveBeenCalledWith(draft));
     await waitFor(() => expect(screen.getByLabelText("密码")).toHaveValue(""));
+  });
+
+  /** 选好 OpenList，填地址和账号。 */
+  async function fillOpenList(url = "192.168.1.5:5244") {
+    fireEvent.change(await screen.findByLabelText("服务"), { target: { value: "openlist" } });
+    fireEvent.change(screen.getByLabelText("WebDAV 地址"), { target: { value: url } });
+    fireEvent.change(screen.getByLabelText("账号"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("密码"), { target: { value: "pw" } });
+  }
+
+  it("OpenList 挂着几个网盘：列出来选一个，文件夹跟着放进去，再存", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(status());
+    mockIpc.remoteSync.drives.mockResolvedValue(["百度网盘", "阿里云盘"]);
+    mockIpc.remoteSync.test.mockResolvedValue({ devices: 0, drives: [] });
+    render(<RemoteSyncSection />);
+    await fillOpenList();
+
+    fireEvent.click(screen.getByRole("button", { name: "列出网盘" }));
+    const baidu = await screen.findByRole("radio", { name: "百度网盘" });
+    // 地址漏的 http:// 和 /dav/ 补上了。
+    const server = { url: "http://192.168.1.5:5244/dav/", user: "admin", password: "pw" };
+    expect(mockIpc.remoteSync.drives).toHaveBeenCalledWith(server);
+    expect(baidu).not.toBeChecked();
+    expect(screen.getByText("还没选，选好再保存")).toBeInTheDocument();
+
+    fireEvent.click(baidu);
+    expect(screen.getByLabelText("网盘里的文件夹")).toHaveValue("百度网盘/CoursePilot");
+    fireEvent.click(screen.getByRole("radio", { name: "阿里云盘" }));
+    expect(screen.getByLabelText("网盘里的文件夹")).toHaveValue("阿里云盘/CoursePilot");
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(mockIpc.remoteSync.save).toHaveBeenCalledWith({ ...server, folder: "阿里云盘/CoursePilot" }),
+    );
+  });
+
+  it("没选网盘就点保存：不存，把能选的摆出来", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(status());
+    mockIpc.remoteSync.test.mockResolvedValue({ devices: 0, drives: ["百度网盘", "阿里云盘"] });
+    render(<RemoteSyncSection />);
+    await fillOpenList();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("radio", { name: "百度网盘" })).toBeInTheDocument();
+    expect(mockIpc.remoteSync.save).not.toHaveBeenCalled();
+    expect(screen.queryByText("已保存")).not.toBeInTheDocument();
+  });
+
+  it("OpenList 没开着也能先存下来", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(status());
+    mockIpc.remoteSync.test.mockRejectedValue("连不上同步服务器");
+    render(<RemoteSyncSection />);
+    await fillOpenList();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.remoteSync.save).toHaveBeenCalled());
+  });
+
+  it("只挂了一个网盘：测试时直接放进去再试", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(status());
+    mockIpc.remoteSync.test.mockImplementation(async ({ folder }: { folder: string }) =>
+      folder === "百度网盘/CoursePilot" ? { devices: 2, drives: [] } : { devices: 0, drives: ["百度网盘"] },
+    );
+    render(<RemoteSyncSection />);
+    await fillOpenList();
+    fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
+    expect(await screen.findByText("已连上 · 网盘上已有 2 台设备")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "百度网盘" })).toBeChecked();
+    expect(screen.getByLabelText("网盘里的文件夹")).toHaveValue("百度网盘/CoursePilot");
+  });
+
+  it("原来的网盘暂时没挂上、只剩另一个：不自动换过去", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(
+      status({ url: "http://127.0.0.1:5244/dav/", folder: "百度网盘/CoursePilot", user: "admin", hasPassword: true }),
+    );
+    mockIpc.remoteSync.test.mockResolvedValue({ devices: 0, drives: ["阿里云盘"] });
+    render(<RemoteSyncSection />);
+    fireEvent.click(await screen.findByRole("button", { name: "测试连接" }));
+    expect(await screen.findByRole("radio", { name: "阿里云盘" })).not.toBeChecked();
+    expect(screen.getByLabelText("网盘里的文件夹")).toHaveValue("百度网盘/CoursePilot");
+    expect(mockIpc.remoteSync.test).toHaveBeenCalledTimes(1);
+  });
+
+  it("改了地址，列出来的网盘就作废", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(status());
+    mockIpc.remoteSync.drives.mockResolvedValue(["百度网盘"]);
+    render(<RemoteSyncSection />);
+    await fillOpenList();
+    fireEvent.click(screen.getByRole("button", { name: "列出网盘" }));
+    await screen.findByRole("radio", { name: "百度网盘" });
+    fireEvent.change(screen.getByLabelText("WebDAV 地址"), { target: { value: "http://10.0.0.2:5244/dav/" } });
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("群晖这类最上层不让建文件夹的：测试后也能选", async () => {
+    mockIpc.remoteSync.status.mockResolvedValue(
+      status({ url: "https://nas.local:5006/", folder: "CoursePilot", user: "me", hasPassword: true }),
+    );
+    mockIpc.remoteSync.test.mockResolvedValue({ devices: 0, drives: ["homes", "video"] });
+    render(<RemoteSyncSection />);
+    fireEvent.click(await screen.findByRole("button", { name: "测试连接" }));
+    expect(await screen.findByRole("radiogroup", { name: "放在哪个文件夹里" })).toBeInTheDocument();
+    expect(screen.queryByText(/已连上/)).not.toBeInTheDocument();
   });
 
   it("开着时显示上次同步、待上传条数和其它设备，可以立即同步", async () => {
