@@ -14,10 +14,19 @@ import { qk } from "@/lib/queryKeys";
 import { ipc, type DownloadRequest } from "@/lib/ipc";
 import type { BilibiliFavoriteFolder, BilibiliFavoriteInfo, BilibiliFavoriteMedia, BilibiliFavoriteProbeProgress } from "@/lib/types";
 import { formatMs } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { Modal } from "@/ui/dialog";
+import { Select } from "@/ui/select";
 import { Virtuoso } from "react-virtuoso";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
+
+/** 视频比这多就用虚拟列表，只渲染看得见的几行。 */
+const VIRTUALIZE_ABOVE = 200;
+
+/** 虚拟列表贴着边框滚，上下的留白放在内容里（写在框上的话，最后一行会在边框里面就被截断）。 */
+const ListPadding = () => <div className="h-1.5" />;
+const VIRTUAL_LIST_PADDING = { Header: ListPadding, Footer: ListPadding };
 
 type Step = "loading" | "folders" | "items" | "cookie" | "done";
 
@@ -196,6 +205,8 @@ export function BilibiliFavoritesImportDialog({
     );
   }, [filterQuery, info]);
   const allSelected = info != null && selected.size === info.items.length;
+  // 按整个收藏夹算，不按搜索结果算：边打字边筛时框的高度不跳。
+  const virtualized = info != null && info.items.length > VIRTUALIZE_ABOVE;
 
   const toggle = (bvid: string) => {
     setSelected((previous) => {
@@ -213,33 +224,31 @@ export function BilibiliFavoritesImportDialog({
     );
   };
 
-  const renderFavoriteItem = (item: BilibiliFavoriteMedia) => (
-    <label
-      key={item.bvid}
-      className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-sm hover:bg-[var(--surface-card-hover)]"
-    >
-      <input
-        type="checkbox"
-        checked={selected.has(item.bvid)}
-        onChange={() => toggle(item.bvid)}
-        className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
-      />
-      <span title={item.title} className="text-[var(--text-normal)]">{item.title}</span>
-      {item.uploader && (
-        <span className="max-w-40 truncate text-xs text-[var(--text-faint)]">{item.uploader}</span>
-      )}
-      {item.page_count > 1 && (
-        <span className="rounded bg-[var(--surface-card)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
-          {item.page_count}P
+  const renderFavoriteItem = (item: BilibiliFavoriteMedia) => {
+    const meta = [item.uploader, item.page_count > 1 ? `${item.page_count}P` : null].filter(Boolean).join(" · ");
+    return (
+      <label
+        key={item.bvid}
+        className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-[var(--surface-card-hover)]"
+      >
+        <input
+          type="checkbox"
+          checked={selected.has(item.bvid)}
+          onChange={() => toggle(item.bvid)}
+          className="mt-[3px] h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
+        />
+        <span className="min-w-0 flex-1">
+          <span title={item.title} className="line-clamp-2 break-words text-[var(--text-normal)]">{item.title}</span>
+          {meta && <span className="block truncate text-xs text-[var(--text-faint)]">{meta}</span>}
         </span>
-      )}
-      {item.duration_ms != null && (
-        <span className="ml-auto flex-none pl-3 text-xs tabular-nums text-[var(--text-faint)]">
-          {formatMs(item.duration_ms)}
-        </span>
-      )}
-    </label>
-  );
+        {item.duration_ms != null && (
+          <span className="flex-none text-xs leading-5 tabular-nums text-[var(--text-faint)]">
+            {formatMs(item.duration_ms)}
+          </span>
+        )}
+      </label>
+    );
+  };
 
   const runImport = async () => {
     if (!info || selectedItems.length === 0 || enqueueing) return;
@@ -479,7 +488,7 @@ export function BilibiliFavoritesImportDialog({
             aria-label={t("bilibiliFavorites.searchPlaceholder")}
             className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
           />
-          {onlineOnly && <Button size="sm" variant="outline" disabled={enqueueing} onClick={() => void selectNewParts()}>{t("bilibiliFavorites.selectNewParts")}</Button>}
+          {onlineOnly && <Button size="sm" variant="outline" className="mb-2 flex-none" disabled={enqueueing} onClick={() => void selectNewParts()}>{t("bilibiliFavorites.selectNewParts")}</Button>}
           <div className="mb-2 flex flex-none items-center justify-between gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
@@ -488,7 +497,15 @@ export function BilibiliFavoritesImportDialog({
               {t("bilibiliFavorites.selected", { selected: selectedItems.length, total: info.items.length })}
             </span>
           </div>
-          <div className="ca-thin-scroll mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-hidden rounded-lg border border-[var(--border-subtle)] p-1.5">
+          {/* 对话框只有最大高度，里面写 height: 100% 会塌成 0（虚拟列表）或撑成全长、没法滚。
+              短清单由这个框自己滚；长清单给框一个定高（放不下时照样缩），虚拟列表绝对定位铺满它。 */}
+          <div
+            data-testid="favorite-list"
+            className={cn(
+              "ca-thin-scroll relative mb-3 min-h-0 [@media(max-height:500px)]:min-h-32 overflow-y-auto rounded-lg border border-[var(--border-subtle)] p-1.5",
+              virtualized ? "h-[32rem]" : "flex-1",
+            )}
+          >
             {info.items.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
                 {t("bilibiliFavorites.noVideos")}
@@ -497,14 +514,17 @@ export function BilibiliFavoritesImportDialog({
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">
                 {t("bilibiliFavorites.noSearchResults")}
               </p>
-            ) : info.items.length > 200 ? (
+            ) : virtualized ? (
               <Virtuoso
-                style={{ height: "100%" }}
+                className="ca-thin-scroll"
+                style={{ position: "absolute", inset: 0, height: "auto" }}
+                components={VIRTUAL_LIST_PADDING}
                 data={filteredItems}
-                itemContent={(_index, item) => renderFavoriteItem(item)}
+                computeItemKey={(_index, item) => item.bvid}
+                itemContent={(_index, item) => <div className="px-1.5 pb-0.5">{renderFavoriteItem(item)}</div>}
               />
             ) : (
-              <div className="ca-thin-scroll h-full min-w-max space-y-0.5 overflow-auto">
+              <div className="space-y-0.5">
                 {filteredItems.map((item) => renderFavoriteItem(item))}
               </div>
             )}
@@ -513,17 +533,17 @@ export function BilibiliFavoritesImportDialog({
           {!onlineOnly && <div className="mb-3 flex-none space-y-2">
             <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span className="w-20 flex-none">{t("bilibiliFavorites.qualityLimit")}</span>
-              <select
+              <Select
                 aria-label={t("bilibiliFavorites.qualityLimit")}
-                value={maxHeight ?? ""}
+                value={maxHeight == null ? "" : String(maxHeight)}
                 onChange={(event) => setMaxHeight(event.target.value ? Number(event.target.value) : undefined)}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1.5 text-xs text-[var(--text-normal)]"
+                className="w-32"
               >
                 <option value="">{t("bilibiliFavorites.best")}</option>
                 <option value="1080">1080P</option>
                 <option value="720">720P</option>
                 <option value="480">480P</option>
-              </select>
+              </Select>
             </label>
             <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <input type="checkbox" checked={useSub} onChange={(event) => setUseSub(event.target.checked)} />
