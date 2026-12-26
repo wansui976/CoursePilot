@@ -261,18 +261,20 @@ async fn source_of(
 }
 
 /// 本机有文件的视频的封面路径（没有文件的设备不往外发封面：它的封面本来就是收来的）。
+/// 只在线看的 B 站讲次哪台设备都没有文件，封面是取字幕时从 B 站拿的，有就发。
 async fn local_cover_path(
     tx: &mut Transaction<'_, Sqlite>,
     video_id: &str,
 ) -> AppResult<Option<std::path::PathBuf>> {
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT file_path, data_dir FROM videos WHERE id=?")
-            .bind(video_id)
-            .fetch_optional(&mut **tx)
-            .await?;
-    Ok(row
-        .filter(|(file_path, data_dir)| !file_path.is_empty() && !data_dir.is_empty())
-        .map(|(_, data_dir)| std::path::Path::new(&data_dir).join("cover.jpg")))
+    let data_dir: Option<String> = sqlx::query_scalar(
+        "SELECT data_dir FROM videos
+         WHERE id=? AND data_dir<>''
+           AND (file_path<>'' OR (source_type='bilibili' AND content_fingerprint IS NULL))",
+    )
+    .bind(video_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(data_dir.map(|dir| std::path::Path::new(&dir).join("cover.jpg")))
 }
 
 /// 截出了新封面：排进出件箱（和触发器做的一样：入队 + 记本机戳）。

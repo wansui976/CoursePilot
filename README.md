@@ -147,7 +147,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
 
 ## 还能做什么
 
-- **什么课都能导**：本地视频和音频，B 站链接、合集、收藏夹和客户端缓存，YouTube，学习通、小鹅通，网盘里的课（WebDAV、夸克、借 OpenList 连百度 / 阿里）。字幕文件、烧在画面里的字幕都能直接当文稿。
+- **什么课都能导**：本地视频和音频，B 站链接、合集、收藏夹和客户端缓存，YouTube，学习通、小鹅通，网盘里的课（WebDAV、夸克、借 OpenList 连百度 / 阿里）。B 站视频不下载也行：只取字幕，照样有章节、笔记和脑图。字幕文件、烧在画面里的字幕都能直接当文稿。
 - **识别在本地也行**：SenseVoice / Qwen3-ASR 本地转写，电脑上能用显卡；也可以用火山引擎、阿里云。课件按换页自动截下来 OCR，公式页交给能看图的模型认。
 - **一套资料自动生成**：章节、概览、笔记、脑图、知识点、分章复习资料和复习播客；外语课翻译字幕，导出双语 SRT / VTT。
 - **逼你动脑的练习**：五种出题风格、五种题型，选项点了就判；填空认得等价写法，简答能拍纸上的解答交；费曼复述、引导模式。
@@ -162,7 +162,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
 | --- | --- | --- |
 | macOS | [`.dmg`](https://github.com/wansui976/CoursePilot/releases/latest) | Apple 芯片选 `aarch64`，Intel 选 `x64` |
 | Windows | [`.exe` / `.msi`](https://github.com/wansui976/CoursePilot/releases/latest) | x64 |
-| Android | [`.apk`](https://github.com/wansui976/CoursePilot/releases/latest) | arm64；B 站和网络链接要在电脑上下载 |
+| Android | [`.apk`](https://github.com/wansui976/CoursePilot/releases/latest) | arm64；B 站和网络链接要在电脑上下载（只取字幕、在 B 站看的不用） |
 | iOS / iPadOS | [`.ipa`](https://github.com/wansui976/CoursePilot/releases/latest) | 未签名，需自签 |
 
 <details>

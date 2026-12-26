@@ -183,7 +183,7 @@ pub fn extract_figures(docx: &[u8], data_dir: &Path, figures: &[FigureSource]) -
 }
 
 /// 认得出的图（PNG / JPEG / GIF / WebP）压成长边不超过 MAX_SIDE 的 JPEG；透明处垫白底。
-fn to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     let image = image::load_from_memory(bytes).ok()?;
     let image = if image.width().max(image.height()) > MAX_SIDE {
         image.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle)

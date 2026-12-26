@@ -14,7 +14,7 @@ import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import type { PlaylistInfo } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
-import { isBilibiliUrl } from "@/lib/sourceUrl";
+import { bilibiliVideoUrl, isBilibiliUrl } from "@/lib/sourceUrl";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
@@ -47,6 +47,8 @@ export function PlaylistImportDialog({
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [useSub, setUseSub] = useState(true);
   const [autocorrect, setAutocorrect] = useState(true);
+  // 只取字幕、不下载视频（只有 B 站）：每集建一讲在线看的。
+  const [subtitleOnly, setSubtitleOnly] = useState(false);
   // 订阅：把当前各集记为见过，以后合集里出现新视频时后台自动导入。
   const [subscribe, setSubscribe] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,9 +188,14 @@ export function PlaylistImportDialog({
           eps.map((ep) => ({
             url: ep.url,
             title: ep.title,
-            maxHeight,
-            subLang: useSub ? "ai-zh" : undefined,
-            subtitleAutocorrect: useSub ? autocorrect : undefined,
+            // 只要字幕时不点名语言：有人工中文字幕就用人工的，没有再用 AI 的。
+            ...(subtitleOnly
+              ? { subtitleOnly: true, subtitleAutocorrect: autocorrect }
+              : {
+                  maxHeight,
+                  subLang: useSub ? "ai-zh" : undefined,
+                  subtitleAutocorrect: useSub ? autocorrect : undefined,
+                }),
             // 要不要处理按设置「导入后立刻处理」；处理的话整批下完再起（见后端 finish_batch）。
           })),
         );
@@ -349,22 +356,37 @@ export function PlaylistImportDialog({
           </div>
 
           <div className="flex-none space-y-2">
-            <QualityField
+            {/* 单集链接认得出是哪个 B 站视频时才能只取字幕。 */}
+            {info.episodes.some((ep) => bilibiliVideoUrl(ep.url)) && (
+              <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]" title={t("onlineLecture.subtitleOnlyHint")}>
+                <input
+                  type="checkbox"
+                  checked={subtitleOnly}
+                  onChange={(e) => {
+                    setSubtitleOnly(e.target.checked);
+                    if (e.target.checked) setSubscribe(false);
+                  }}
+                  className="h-3.5 w-3.5 accent-[var(--accent-text)]"
+                />
+                {t("onlineLecture.subtitleOnly")}
+              </label>
+            )}
+            {!subtitleOnly && <QualityField
               name="playlist-quality"
               label={t("playlistImport.qualityLimit")}
               options={qualityPresets}
               value={maxHeight}
               onChange={setMaxHeight}
-            />
-            <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
+            />}
+            {!subtitleOnly && <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
               <input
                 type="checkbox"
                 checked={useSub}
                 onChange={(e) => setUseSub(e.target.checked)}
               />
               {t("playlistImport.preferSubtitle")}
-            </label>
-            {useSub && (
+            </label>}
+            {(useSub || subtitleOnly) && (
               <label className="flex items-center gap-2 pl-5 text-xs text-[var(--text-normal)]">
                 <input
                   type="checkbox"
@@ -374,14 +396,15 @@ export function PlaylistImportDialog({
                 {t("playlistImport.aiCorrection")}
               </label>
             )}
-            <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
+            {/* 订阅来的新视频照旧整个下载，和「只要字幕」合不到一起。 */}
+            {!subtitleOnly && <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
               <input
                 type="checkbox"
                 checked={subscribe}
                 onChange={(e) => setSubscribe(e.target.checked)}
               />
               {t("subscriptions.subscribeOption")}
-            </label>
+            </label>}
             {subscribeNote && (
               <div
                 role="alert"

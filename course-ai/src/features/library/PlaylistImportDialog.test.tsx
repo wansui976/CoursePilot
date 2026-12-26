@@ -130,6 +130,33 @@ describe("PlaylistImportDialog", () => {
     expect(useDownloads.getState().order).toEqual(["d0", "d1", "d2"]);
   });
 
+  it("B 站合集可以只要字幕：不选画质，每集只取字幕入队；别的网站不给", async () => {
+    mockIpc.tools.probePlaylist.mockResolvedValue({
+      title: "机械制图",
+      episodes: [
+        { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=1", title: "三视图", duration_ms: null },
+        { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "截交线", duration_ms: null },
+      ],
+    });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText("播放列表链接"), {
+      target: { value: "https://www.bilibili.com/video/BV1xx411c7mD" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
+    // 订阅来的新视频会整个下载，和只要字幕合不到一起：勾上以后不摆，勾过的也取消。
+    fireEvent.click(await screen.findByRole("checkbox", { name: /订阅这个合集/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "只要字幕，不下载视频" }));
+    expect(screen.queryByRole("checkbox", { name: /订阅这个合集/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "清晰度上限" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 个" }));
+    await waitFor(() => expect(mockIpc.downloads.enqueue).toHaveBeenCalled());
+    expect(mockIpc.downloads.enqueue.mock.calls[0][1]).toEqual([
+      { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=1", title: "三视图", subtitleOnly: true, subtitleAutocorrect: true },
+      { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "截交线", subtitleOnly: true, subtitleAutocorrect: true },
+    ]);
+    expect(mockIpc.subscriptions.create).not.toHaveBeenCalled();
+  });
+
   it("toggles every episode with the 全选 / 全不选 button", async () => {
     mockIpc.tools.probePlaylist.mockResolvedValue({
       title: "合集",
@@ -143,6 +170,8 @@ describe("PlaylistImportDialog", () => {
     fireEvent.change(screen.getByLabelText("播放列表链接"), { target: { value: "u" } });
     fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
     await screen.findByText("合集");
+
+    expect(screen.queryByRole("checkbox", { name: "只要字幕，不下载视频" })).not.toBeInTheDocument();
 
     // 默认全选。
     expect(screen.getByText("已选 3 / 3")).toBeInTheDocument();

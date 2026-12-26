@@ -1704,7 +1704,7 @@ export function CourseLibraryView({
                   <span className="max-sm:sr-only">{t("library.select")}</span>
                 </Button>
               )}
-              {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} />}
+              {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} folderId={currentFolderId} />}
               {!emptyBoard && <div ref={importButton.slot} className="ca-course-import-slot contents" />}
             </div>
           )}

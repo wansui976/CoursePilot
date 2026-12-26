@@ -125,7 +125,8 @@ export function NotesToolbar({
 }: {
   editor: Editor;
   onInsertImages: (files: File[]) => void;
-  onCaptureFrame: () => void;
+  /** 没有视频文件（在线看的讲次）时不给。 */
+  onCaptureFrame?: () => void;
   /** 框选截图：截下画面后先拖出要的那一块。不传就没有这个按钮。 */
   onCaptureRegion?: () => void;
   imageBusy: boolean;
@@ -262,7 +263,9 @@ export function NotesToolbar({
         <Tool icon={ListChecks} label={t("notesToolbar.taskList")} active={state.taskList} onRun={() => run((c) => c.toggleTaskList())} />
         <Divider />
         <Tool icon={ImagePlus} label={t("notesToolbar.image")} disabled={imageBusy} onRun={() => fileRef.current?.click()} />
-        <Tool icon={Camera} label={t("notesToolbar.captureFrame")} disabled={imageBusy} onRun={onCaptureFrame} />
+        {onCaptureFrame && (
+          <Tool icon={Camera} label={t("notesToolbar.captureFrame")} disabled={imageBusy} onRun={onCaptureFrame} />
+        )}
         {onCaptureRegion && (
           <Tool icon={Crop} label={t("notesToolbar.captureRegion")} disabled={imageBusy} onRun={onCaptureRegion} />
         )}

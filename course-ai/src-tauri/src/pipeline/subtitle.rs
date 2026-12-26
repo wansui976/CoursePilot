@@ -715,8 +715,14 @@ fn parse_ass_cues(input: &str) -> Vec<Cue> {
     cues
 }
 
-/// 解析一份字幕文本：有 `[Events]` 段的按 ASS / SSA 读，其余按 SRT / VTT（[`parse_srt`]）。
+/// 解析一份字幕文本：`{` 开头的按 B 站的字幕 JSON 读，有 `[Events]` 段的按 ASS / SSA 读，
+/// 其余按 SRT / VTT（[`parse_srt`]）。
 pub fn parse_subtitle(input: &str) -> Vec<SubSegment> {
+    let trimmed = input.trim_start_matches('\u{feff}').trim_start();
+    if trimmed.starts_with('{') {
+        // 读不懂就当没有字幕，由调用方说「没有读出带时间轴的字幕」。
+        return super::bilibili_subtitle::parse_body(trimmed.as_bytes()).unwrap_or_default();
+    }
     if !looks_like_ass(input) {
         return parse_srt(input);
     }
@@ -735,6 +741,10 @@ pub fn parse_subtitle(input: &str) -> Vec<SubSegment> {
 
 /// 字幕文件能认的扩展名（小写）。
 pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "vtt", "ass", "ssa"];
+
+/// 用户选的文件里没有认得出的字幕。
+pub const UNREADABLE_SUBTITLE_MESSAGE: &str =
+    "没有读出带时间轴的字幕：目前支持 SRT、VTT、ASS / SSA 和 B 站的 JSON 字幕";
 
 /// 手动导入的字幕文件上限：一节课的字幕通常几十 KB，再大多半是选错了文件。
 pub const MAX_SUBTITLE_BYTES: usize = 8 * 1024 * 1024;
@@ -984,9 +994,7 @@ pub async fn import_subtitle_bytes(db: &Db, video_id: &str, bytes: &[u8]) -> App
     };
     let segments = parse_subtitle(&decode_subtitle_bytes(bytes));
     if segments.is_empty() {
-        return Err(AppError::Other(
-            "没有读出带时间轴的字幕：目前支持 SRT、VTT 和 ASS / SSA 格式".into(),
-        ));
+        return Err(AppError::Other(UNREADABLE_SUBTITLE_MESSAGE.into()));
     }
     if let Some(duration) = duration_ms.filter(|duration| *duration > 0) {
         if segments.iter().all(|segment| segment.start_ms >= duration) {
@@ -1080,6 +1088,18 @@ mod tests {
         let segs = parse_srt(srt);
         assert_eq!(segs.len(), 2);
         assert_eq!(segs[0].text, "第一行 第二行");
+    }
+
+    #[test]
+    fn reads_the_json_subtitles_bilibili_serves() {
+        let segments = parse_subtitle(
+            "\u{feff}\n{\"font_size\":0.4,\"body\":[{\"from\":1.5,\"to\":3,\"content\":\"向量是什么\"}]}",
+        );
+        assert_eq!(segments.len(), 1);
+        assert_eq!((segments[0].start_ms, segments[0].end_ms), (1500, 3000));
+        assert_eq!(segments[0].text, "向量是什么");
+        assert!(parse_subtitle("{\"别的\": 1}").is_empty());
+        assert!(parse_subtitle("{不是 JSON").is_empty());
     }
 
     #[test]

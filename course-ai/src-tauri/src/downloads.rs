@@ -120,6 +120,10 @@ pub struct DownloadRequest {
     #[serde(default)]
     pub auto_process: Option<bool>,
     pub import_stages: Option<crate::pipeline::import_stages::ImportStages>,
+    /// 只取 B 站字幕、不下载视频：建一讲「在线看」的（见 `commands::online_lecture`）。
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub subtitle_only: bool,
     /// 下完放进课程的哪个文件夹（点「导入」时所在的那个）；不给就放课程根目录。
     #[serde(default)]
     pub folder_id: Option<String>,
@@ -147,6 +151,7 @@ struct JobSpec {
     user_id: Option<String>,
     auto_process: bool,
     import_stages: Option<crate::pipeline::import_stages::ImportStages>,
+    subtitle_only: bool,
     /// 另外把进度推到这个事件名（助手导入这类自己等结果的调用方）。
     progress_event: Option<String>,
 }
@@ -352,6 +357,7 @@ impl DownloadQueue {
                     user_id: item.user_id,
                     auto_process: item.auto_process.unwrap_or(false),
                     import_stages: item.import_stages,
+                    subtitle_only: item.subtitle_only,
                     progress_event,
                 },
             );
@@ -538,23 +544,40 @@ async fn run_job(app: AppHandle, job_id: String) {
         }
         None => false,
     };
-    let result = crate::commands::tools::import_url_with(
-        app.clone(),
-        &state,
-        job.course_id.clone(),
-        job.folder_id.clone(),
-        job.url.clone(),
-        spec.requested_title.clone(),
-        spec.max_height,
-        spec.sub_lang.clone(),
-        spec.subtitle_autocorrect,
-        spec.headers.clone(),
-        spec.user_id.clone(),
-        Some(spec.staging.clone()),
-        &on_event,
-        &begin_import,
-    )
-    .await;
+    let result = if spec.subtitle_only {
+        on_event(DownloadEvent::Subtitles);
+        crate::commands::online_lecture::create_queued(
+            &app,
+            crate::commands::online_lecture::OnlineLectureRequest {
+                course_id: job.course_id.clone(),
+                folder_id: job.folder_id.clone(),
+                url: job.url.clone(),
+                title: spec.requested_title.clone(),
+                prefer_lang: spec.sub_lang.clone(),
+                autocorrect: spec.subtitle_autocorrect,
+                subtitle: None,
+            },
+        )
+        .await
+    } else {
+        crate::commands::tools::import_url_with(
+            app.clone(),
+            &state,
+            job.course_id.clone(),
+            job.folder_id.clone(),
+            job.url.clone(),
+            spec.requested_title.clone(),
+            spec.max_height,
+            spec.sub_lang.clone(),
+            spec.subtitle_autocorrect,
+            spec.headers.clone(),
+            spec.user_id.clone(),
+            Some(spec.staging.clone()),
+            &on_event,
+            &begin_import,
+        )
+        .await
+    };
 
     let result = match result {
         Ok(video) => crate::pipeline::import_stages::save(
@@ -700,9 +723,9 @@ pub(crate) fn spawn_batch_processing(app: AppHandle, videos: Vec<String>) {
             if !awaiting_processing(&app, &video_id).await {
                 continue;
             }
-            // 要语音识别（没带字幕）而识别还没配好：不自动开始，免得报一条失败；
+            // 要语音识别（没带字幕、也还没有文稿）而识别还没配好：不自动开始，免得报一条失败；
             // 视频留在「未处理」，配好后用户自己点开始。界面上另有提示（cmd_asr_ready）。
-            if !has_subtitle(&app, &video_id).await && !asr_ready(&app).await {
+            if !has_text(&app, &video_id).await && !asr_ready(&app).await {
                 tracing::info!("语音识别未配好，导入的视频 {video_id} 不自动处理");
                 continue;
             }
@@ -723,17 +746,25 @@ pub(crate) fn spawn_batch_processing(app: AppHandle, videos: Vec<String>) {
     });
 }
 
-/// 这个视频带着自带字幕（导入时下到了或旁边有 .srt），处理时不用语音识别。
-async fn has_subtitle(app: &AppHandle, video_id: &str) -> bool {
+async fn has_text(app: &AppHandle, video_id: &str) -> bool {
     let db = app.state::<AppState>().db.clone();
-    sqlx::query_scalar::<_, Option<String>>("SELECT subtitle_path FROM videos WHERE id=?")
-        .bind(video_id)
-        .fetch_optional(&db.pool)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
-        .is_some_and(|path| !path.trim().is_empty())
+    lecture_has_text(&db, video_id).await
+}
+
+/// 处理时不用语音识别：带着自带字幕（导入时下到了或旁边有 .srt），或者已经有文稿
+/// （教材的文字、在线整理过之后又把视频下载了）。
+async fn lecture_has_text(db: &crate::db::Db, video_id: &str) -> bool {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT COALESCE(TRIM(subtitle_path),'')<>''
+                OR EXISTS(SELECT 1 FROM transcripts WHERE video_id=videos.id)
+         FROM videos WHERE id=?",
+    )
+    .bind(video_id)
+    .fetch_optional(&db.pool)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(false)
 }
 
 async fn asr_ready(app: &AppHandle) -> bool {
@@ -769,15 +800,15 @@ pub async fn cmd_enqueue_downloads(
     if items.is_empty() {
         return Ok(Vec::new());
     }
-    // 整批都是网盘（WebDAV）上的文件：不用 yt-dlp，手机上也能下。
-    let mut all_webdav = true;
+    // 整批都是网盘（WebDAV）上的文件、或者只取字幕：不用 yt-dlp，手机上也能下。
+    let mut plain_http = true;
     for item in &items {
-        if !crate::webdav_import::is_drive_url(&state.db, &item.url).await? {
-            all_webdav = false;
+        if !item.subtitle_only && !crate::webdav_import::is_drive_url(&state.db, &item.url).await? {
+            plain_http = false;
             break;
         }
     }
-    let root_path = download_root(&app, &state, &course_id, all_webdav).await?;
+    let root_path = download_root(&app, &state, &course_id, plain_http).await?;
     let auto_process = auto_process_imports(&state.db).await;
     let created = app.state::<DownloadQueue>().register(
         &course_id,
@@ -804,8 +835,9 @@ pub async fn download_and_wait(
     progress_event: Option<String>,
 ) -> AppResult<Video> {
     let state = app.state::<AppState>();
-    let webdav_only = crate::webdav_import::is_drive_url(&state.db, &request.url).await?;
-    let root_path = download_root(app, &state, &course_id, webdav_only).await?;
+    let plain_http = request.subtitle_only
+        || crate::webdav_import::is_drive_url(&state.db, &request.url).await?;
+    let root_path = download_root(app, &state, &course_id, plain_http).await?;
     let queue = app.state::<DownloadQueue>();
     let (tx, rx) = tokio::sync::oneshot::channel();
     let created = queue.register(&course_id, &root_path, vec![(request, progress_event)]);
@@ -825,14 +857,14 @@ pub async fn download_and_wait(
 }
 
 /// 下载要落到的目录（课程没有目录时是应用数据目录下的一个子目录）；
-/// 移动端不支持网络视频下载（网盘文件除外）。
+/// 移动端不支持网络视频下载（网盘文件、只取字幕的除外，它们不用 yt-dlp）。
 async fn download_root(
     app: &AppHandle,
     state: &AppState,
     course_id: &str,
-    webdav_only: bool,
+    plain_http: bool,
 ) -> AppResult<PathBuf> {
-    if is_mobile_os() && !webdav_only {
+    if is_mobile_os() && !plain_http {
         return Err(AppError::Config(
             "移动端暂不支持 B 站 / 网络视频下载，请先在桌面端导入后同步到移动端".into(),
         ));
@@ -1052,8 +1084,50 @@ mod tests {
             user_id: None,
             auto_process: None,
             import_stages: None,
+            subtitle_only: false,
             folder_id: None,
         }
+    }
+
+    /// 有自带字幕、或者已经有文稿（教材、在线整理过之后又把视频下载了）的，
+    /// 没配语音识别也照样自动处理。
+    #[tokio::test]
+    async fn a_lecture_with_text_does_not_wait_for_speech_recognition() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = crate::commands::courses::create_course(
+            &db,
+            "c".into(),
+            dir.path().to_string_lossy().into(),
+        )
+        .await
+        .unwrap();
+        for (id, subtitle) in [("bare", None), ("subtitled", Some("/a.srt")), ("written", None)] {
+            sqlx::query(
+                "INSERT INTO videos(id,course_id,title,source_type,file_path,order_index,data_dir,
+                                    subtitle_path,created_at)
+                 VALUES (?,?,'v','local',?,1,'',?,1)",
+            )
+            .bind(id)
+            .bind(&course.id)
+            .bind(id)
+            .bind(subtitle)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES ('written',0,0,1,'字')",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        assert!(!lecture_has_text(&db, "bare").await);
+        assert!(lecture_has_text(&db, "subtitled").await);
+        assert!(lecture_has_text(&db, "written").await);
+        assert!(!lecture_has_text(&db, "没有这个视频").await);
     }
 
     #[test]

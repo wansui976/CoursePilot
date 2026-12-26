@@ -13,7 +13,7 @@ import { ipc } from "@/lib/ipc";
 import type { ProbeResult } from "@/lib/types";
 import type { RequestHeaders } from "@/lib/ipc/types";
 import { Modal } from "@/ui/dialog";
-import { isBilibiliUrl, isXiaoePageUrl, needsHlsCredentials } from "@/lib/sourceUrl";
+import { bilibiliVideoUrl, isBilibiliUrl, isXiaoePageUrl, needsHlsCredentials } from "@/lib/sourceUrl";
 import { XiaoeImportGuide } from "./XiaoeImportGuide";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
 import { useDownloads } from "@/stores/downloads";
@@ -25,6 +25,8 @@ type ImportRequest = {
   quality?: number;
   subLang?: string;
   autocorrect: boolean;
+  /** 只取字幕、不下载视频：建一讲在线看的。 */
+  subtitleOnly?: boolean;
 };
 
 /** 与 WebDAV 导入等对话框同一种输入框：聚焦时一圈焦点色，而不只是换边框色。 */
@@ -187,6 +189,7 @@ export function BilibiliImportDialog({
         {
           url: url.trim(),
           title: titleOverride.trim() || probe?.title,
+          ...(request.subtitleOnly ? { subtitleOnly: true } : {}),
           maxHeight: request.quality,
           subLang: request.useSub ? request.subLang : undefined,
           // 纠错偏好只对带字幕导入有意义；不带字幕不写偏好（保持 NULL）。
@@ -471,6 +474,19 @@ export function BilibiliImportDialog({
 
           {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={() => importMutation.variables && importMutation.mutate(importMutation.variables)} />}
           <div className="flex flex-wrap justify-end gap-2">
+            {/* 只要字幕的那一讲在 B 站看：短链接（b23.tv）认不出是哪个视频，不给。 */}
+            {probe.tracks.length > 0 && bilibiliVideoUrl(url) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mr-auto"
+                title={t("onlineLecture.subtitleOnlyHint")}
+                disabled={importMutation.isPending}
+                onClick={() => importMutation.mutate({ useSub: true, subLang, autocorrect, subtitleOnly: true })}
+              >
+                {t("onlineLecture.subtitleOnlyShort")}
+              </Button>
+            )}
             {probe.tracks.length > 0 && (
               <Button
                 size="sm"

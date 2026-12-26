@@ -12,6 +12,7 @@ const { mockIpc } = vi.hoisted(() => ({
     webdavImport: { importStream: vi.fn() },
     documents: { import: vi.fn() },
     subscriptions: { create: vi.fn() },
+    onlineStudy: { createLecture: vi.fn() },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
@@ -38,6 +39,7 @@ describe("useImportActions", () => {
     void imports.importStream("c1", [{ url: "u", title: "t" }]);
     void imports.importDocument("c1", "/book.pdf", draft, [], false);
     void imports.subscribe("c1", "https://list", "合集", ["u1"]);
+    void imports.createLecture("c1", { url: "https://b", title: "一" });
 
     expect(mockIpc.videos.addLocal).toHaveBeenCalledWith("c1", "/a.mp4", 9000, { folderId: "ch1" });
     expect(mockIpc.videos.addLocalBatch).toHaveBeenCalledWith("c1", ["/a.mp4"], { folderId: "ch1" });
@@ -48,6 +50,7 @@ describe("useImportActions", () => {
     expect(mockIpc.webdavImport.importStream).toHaveBeenCalledWith("c1", [{ url: "u", title: "t" }], "ch1");
     expect(mockIpc.documents.import).toHaveBeenCalledWith("c1", "/book.pdf", draft, [], false, "ch1");
     expect(mockIpc.subscriptions.create).toHaveBeenCalledWith("c1", "https://list", "合集", ["u1"], "ch1");
+    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: "https://b", title: "一" }, undefined, "ch1");
   });
 
   it("downloads carry the chosen stages next to the folder", () => {

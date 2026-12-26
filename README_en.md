@@ -147,7 +147,7 @@ It's for people teaching themselves from online lectures, students preparing for
 
 ## What else it does
 
-- **Import almost anything** — local video and audio; Bilibili links, collections, favorites and app caches; YouTube; Chaoxing and Xiaoe-tech; courses on a cloud drive (WebDAV, Quark, Baidu / Aliyun via OpenList). Subtitle files and subtitles burned into the picture become the transcript.
+- **Import almost anything** — local video and audio; Bilibili links, collections, favorites and app caches; YouTube; Chaoxing and Xiaoe-tech; courses on a cloud drive (WebDAV, Quark, Baidu / Aliyun via OpenList). Bilibili videos don't have to be downloaded: subtitles alone are enough for chapters, notes and a mind map. Subtitle files and subtitles burned into the picture become the transcript.
 - **Transcribe on your device** — SenseVoice / Qwen3-ASR locally, GPU-accelerated on desktop, or Volcengine and Alibaba Cloud. Slides are captured at each page change and OCR'd; formula pages go to a vision model.
 - **Study materials, generated** — chapters, overviews, notes, mind maps, knowledge points, a chaptered review book and review podcasts; subtitle translation with bilingual SRT / VTT export.
 - **Practice that makes you think** — five quiz styles and five question types graded on click; fill-in answers accept equivalent forms, short answers can be handed in as a photo; Feynman explanations and a guided mode.
@@ -164,7 +164,7 @@ The app has Chinese and English interfaces (**Settings → Appearance → Langua
 | --- | --- | --- |
 | macOS | [`.dmg`](https://github.com/wansui976/CoursePilot/releases/latest) | `aarch64` for Apple silicon, `x64` for Intel |
 | Windows | [`.exe` / `.msi`](https://github.com/wansui976/CoursePilot/releases/latest) | x64 |
-| Android | [`.apk`](https://github.com/wansui976/CoursePilot/releases/latest) | arm64; Bilibili and web links download on desktop |
+| Android | [`.apk`](https://github.com/wansui976/CoursePilot/releases/latest) | arm64; Bilibili and web links download on desktop (subtitles-only lectures work on the phone) |
 | iOS / iPadOS | [`.ipa`](https://github.com/wansui976/CoursePilot/releases/latest) | Unsigned; sideload it yourself |
 
 <details>

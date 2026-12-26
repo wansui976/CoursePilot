@@ -281,6 +281,7 @@ pub async fn cmd_import_bilibili(
             user_id,
             auto_process: Some(false),
             import_stages: None,
+            subtitle_only: false,
             folder_id: None,
         },
         request_id.map(|id| format!("url-import:{id}")),
@@ -499,6 +500,14 @@ pub async fn import_url_with(
         )
         .await?
     };
+    // 在线整理过的同一个视频：文件挂到那一讲上，文稿、笔记都留着，不另起一讲。
+    let attached =
+        crate::commands::online_lecture::attach_download(&state.db, &course_id, &url, &result.video)
+            .await?;
+    if let Some(video) = attached {
+        crate::pipeline::spawn_crop_detection(app, video.id.clone());
+        return Ok(video);
+    }
     let mut video = add_local_video_in(
         &state.db,
         &course_id,

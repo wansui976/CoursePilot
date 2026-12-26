@@ -50,6 +50,8 @@ const DETAIL_LABEL_KEY: Record<string, string> = {
   "自带字幕，无需抽音轨": "pipelineProgress.details.subtitleSkipsAudio",
   "导入 B站自带字幕": "pipelineProgress.details.importingBilibiliSubtitles",
   "导入字幕文件": "pipelineProgress.details.importingSubtitleFile",
+  "正在取 B 站字幕": "pipelineProgress.details.fetchingBilibiliSubtitles",
+  "在线看，没有视频文件": "pipelineProgress.details.onlineNoMedia",
   "正在 AI 纠正字幕": "pipelineProgress.details.correctingSubtitles",
   "准备识别引擎": "pipelineProgress.details.preparingAsr",
   "排队等待本地识别": "pipelineProgress.details.waitingForLocalAsr",

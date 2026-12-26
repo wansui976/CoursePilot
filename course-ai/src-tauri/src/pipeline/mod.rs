@@ -11,6 +11,7 @@ pub mod bilibili_cache;
 pub mod bilibili_extra;
 pub mod bilibili_favorites;
 pub mod bilibili_login;
+pub mod bilibili_subtitle;
 pub mod chaoxing;
 pub mod code_quiz;
 pub mod code_snippets;
@@ -761,6 +762,14 @@ async fn run_all(
         return result;
     }
 
+    // 只在线看的 B 站讲次：没有文件，文稿来自字幕，接着做 AI 那几步。
+    if crate::commands::online_lecture::is_online_only(&db, &video_id).await? {
+        let _ = slides_done.send(());
+        let result = run_online(&app, &db, &video, &jobs_list).await;
+        drop(slot);
+        return result;
+    }
+
     // 黑边探测排最前：课件提取要按裁完的几何降采样采样帧，必须在它之前收口。
     // 平时导入后的后台任务已写好缓存，这一步通常只是标 done 跳过。
     run_crop_stage(&app, &db, &video_id, &jobs_list).await;
@@ -861,53 +870,27 @@ async fn run_all(
 
         jobs::start(&db, &asr_job.id).await?;
         // 本地视频旁边找到的字幕文件和 B 站下载的字幕走同一条路，只是来源说法不同。
-        let local_file = video.source_type == "local";
-        let (importing, source) = if local_file {
-            ("导入字幕文件", "字幕文件")
+        let source = if video.source_type == "local" {
+            SubtitleSource::File
         } else {
-            ("导入 B站自带字幕", "B站字幕")
+            SubtitleSource::Bilibili
         };
-        emit_running_progress(&app, &db, &video_id, &asr_job.id, 0.3, importing).await?;
-        let srt_text = subtitle::read_subtitle_file(&sub_path).await?;
-
-        // 是否对字幕走 AI 纠错：视频级偏好（导入时勾选）> 全局开关，再要求有可用大模型。
-        let autocorrect = subtitle::autocorrect_enabled(&db, &video_id).await?;
-        let correct = if autocorrect && crate::usage_log::over_budget_message(&db).await.is_none() {
-            crate::commands::ai::provider_for_db(&db, crate::llm::profiles::AiTask::Correction)
-                .await?
-        } else {
-            None
-        };
-        if correct.is_some() {
-            emit_running_progress(&app, &db, &video_id, &asr_job.id, 0.6, "正在 AI 纠正字幕")
-                .await?;
-        }
-        // 纠错逐批报进度，铺进 0.60–0.99：长字幕要纠好几分钟，不能一直停在 60%。
-        let sink = asr_progress_sink(&app, &video_id, &asr_job.id, 0.60, 0.99);
-
-        let count =
-            subtitle::ingest_subtitle(&db, &video_id, &srt_text, correct, !local_file, Some(&sink))
-                .await?;
-
-        // 消化完成：清空 path（保留 lang 作来源展示），标记完成。
-        sqlx::query("UPDATE videos SET subtitle_path=NULL, processed_status='done' WHERE id=?")
-            .bind(&video_id)
-            .execute(&db.pool)
-            .await?;
-        let msg = format!("{count} segments（来源：{source}）");
-        jobs::update_progress(&db, &asr_job.id, 1.0, Some(&msg)).await?;
-        jobs::finish(&db, &asr_job.id).await?;
-        emit_update(
+        emit_running_progress(
             &app,
-            JobEvent {
-                video_id: video_id.clone(),
-                job_id: asr_job.id.clone(),
-                stage: "asr".into(),
-                status: "done".into(),
-                progress: 1.0,
-                message: Some(msg),
-            },
-        );
+            &db,
+            &video_id,
+            &asr_job.id,
+            0.3,
+            source.importing_message(),
+        )
+        .await?;
+        let srt_text = subtitle::read_subtitle_file(&sub_path).await?;
+        // 用户自己放在视频旁边的字幕文件不动它的分行；网上抓的先按意思断句。
+        let resegment = source == SubtitleSource::Bilibili;
+        digest_own_subtitle(
+            &app, &db, &video_id, &asr_job, &srt_text, source, resegment,
+        )
+        .await?;
         // AI 步骤要看到板书文字，等课件那条支线收口再开始。
         let _ = slides_task.await;
         run_ai_followups(&app, &db, &video_id, &jobs_list).await;
@@ -2117,6 +2100,151 @@ async fn run_ai_followups(
             }
         }
     }
+}
+
+/// 自带的字幕从哪儿来，写进「识别」那一步的说明。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SubtitleSource {
+    /// 用户自己的字幕文件。
+    File,
+    Bilibili,
+}
+
+impl SubtitleSource {
+    fn importing_message(self) -> &'static str {
+        match self {
+            Self::File => "导入字幕文件",
+            Self::Bilibili => "导入 B站自带字幕",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::File => "字幕文件",
+            Self::Bilibili => "B站字幕",
+        }
+    }
+}
+
+/// 消化自带的字幕：写进文稿、（开着字幕纠错又配了模型时）AI 纠错，「识别」这一步算完成。
+async fn digest_own_subtitle(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    asr_job: &jobs::Job,
+    srt_text: &str,
+    source: SubtitleSource,
+    resegment: bool,
+) -> AppResult<()> {
+    // 是否对字幕走 AI 纠错：视频级偏好（导入时勾选）> 全局开关，再要求有可用大模型。
+    let autocorrect = subtitle::autocorrect_enabled(db, video_id).await?;
+    let correct = if autocorrect && crate::usage_log::over_budget_message(db).await.is_none() {
+        crate::commands::ai::provider_for_db(db, crate::llm::profiles::AiTask::Correction).await?
+    } else {
+        None
+    };
+    if correct.is_some() {
+        emit_running_progress(app, db, video_id, &asr_job.id, 0.6, "正在 AI 纠正字幕").await?;
+    }
+    // 纠错逐批报进度，铺进 0.60–0.99：长字幕要纠好几分钟，不能一直停在 60%。
+    let sink = asr_progress_sink(app, video_id, &asr_job.id, 0.60, 0.99);
+    let count =
+        subtitle::ingest_subtitle(db, video_id, srt_text, correct, resegment, Some(&sink)).await?;
+
+    // 消化完成：清空 path（保留 lang 作来源展示），标记完成。
+    sqlx::query("UPDATE videos SET subtitle_path=NULL, processed_status='done' WHERE id=?")
+        .bind(video_id)
+        .execute(&db.pool)
+        .await?;
+    let msg = format!("{count} segments（来源：{}）", source.label());
+    jobs::update_progress(db, &asr_job.id, 1.0, Some(&msg)).await?;
+    jobs::finish(db, &asr_job.id).await?;
+    emit_stage(app, video_id, &asr_job.id, "asr", "done", 1.0, Some(&msg));
+    Ok(())
+}
+
+/// 只在线看的 B 站讲次：画面、声音那几步标成不需要；文稿还没有就消化建讲次时存下的字幕，
+/// 那份也没有（同步过来的、上次没取到）就现去 B 站取；接着做 AI 那几步。
+async fn run_online(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video: &Video,
+    jobs_list: &[jobs::Job],
+) -> AppResult<()> {
+    let video_id = video.id.as_str();
+    let marked = crate::commands::online_lecture::mark_media_stages(db, video_id).await?;
+    let asr_job = marked
+        .iter()
+        .find(|job| job.stage == "asr")
+        .ok_or_else(|| AppError::Pipeline("missing asr job".into()))?;
+    for job in marked
+        .iter()
+        .filter(|job| matches!(job.stage.as_str(), "crop" | "audio" | "slides" | "slides_ocr"))
+    {
+        emit_stage(
+            app,
+            video_id,
+            &job.id,
+            &job.stage,
+            &job.status,
+            job.progress,
+            job.message.as_deref(),
+        );
+    }
+    let segments: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transcripts WHERE video_id=?")
+        .bind(video_id)
+        .fetch_one(&db.pool)
+        .await?;
+    let stored = subtitle_shortcut(video.subtitle_path.as_deref());
+    if segments > 0 && stored.is_none() {
+        // 文稿已经在了（导入过字幕、从别的设备同步来的）：不再取，直接续跑 AI 步骤。
+        if asr_job.status != "done" {
+            jobs::finish(db, &asr_job.id).await?;
+        }
+        emit_stage(app, video_id, &asr_job.id, "asr", "done", 1.0, None);
+        sqlx::query("UPDATE videos SET processed_status='done' WHERE id=?")
+            .bind(video_id)
+            .execute(&db.pool)
+            .await?;
+    } else {
+        jobs::start(db, &asr_job.id).await?;
+        let (srt_text, source) = match stored {
+            Some(path) => {
+                // 用户自己给的字幕不带语言代码，B 站取来的都带。
+                let source = if video.subtitle_lang.is_some() {
+                    SubtitleSource::Bilibili
+                } else {
+                    SubtitleSource::File
+                };
+                emit_running_progress(
+                    app,
+                    db,
+                    video_id,
+                    &asr_job.id,
+                    0.3,
+                    source.importing_message(),
+                )
+                .await?;
+                (subtitle::read_subtitle_file(&path).await?, source)
+            }
+            None => {
+                emit_running_progress(app, db, video_id, &asr_job.id, 0.1, "正在取 B 站字幕")
+                    .await?;
+                let (srt_text, lang) = crate::commands::online_lecture::refetch(db, video).await?;
+                sqlx::query("UPDATE videos SET subtitle_lang=? WHERE id=?")
+                    .bind(&lang)
+                    .bind(video_id)
+                    .execute(&db.pool)
+                    .await?;
+                (srt_text, SubtitleSource::Bilibili)
+            }
+        };
+        // 给在线视频配的字幕多半也是从 B 站抓下来的，断得不对时照样按意思重新断句
+        // （本来就一句一行的看得出来，不会动）。
+        digest_own_subtitle(app, db, video_id, asr_job, &srt_text, source, true).await?;
+    }
+    run_ai_followups(app, db, video_id, jobs_list).await;
+    Ok(())
 }
 
 /// 教材讲次：标好不需要的几步、识别算完成，再接着做 AI 那几步（和自带字幕的视频一样）。
