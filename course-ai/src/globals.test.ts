@@ -45,6 +45,24 @@ describe("浅色状态文字对比度", () => {
   });
 });
 
+describe("深色主题里控件的描边", () => {
+  it("平时一档、悬停和选中更亮一档，两档一起抬", () => {
+    // 只抬平时那档的话，选中的卡片反倒比没选中的更暗，看不出选了哪个。
+    const dark = css.match(/^\[data-theme="dark"\]\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
+    const token = (name: string) =>
+      dark.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
+    const controls = css.match(/\[data-theme="dark"\] :where\([\s\S]*?\n\}/)?.[0] ?? "";
+    expect(controls).toContain("--border-subtle: var(--border-control);");
+    expect(controls).toContain("--border-strong: var(--border-control-strong);");
+
+    const panel = token("surface-panel");
+    expect(contrastRatio(token("border-control"), panel)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(token("border-control-strong"), panel)).toBeGreaterThan(
+      contrastRatio(token("border-control"), panel) + 1,
+    );
+  });
+});
+
 describe("强调色令牌的用法约束", () => {
   it("前景色一律用 --accent-text，不用 --accent", () => {
     // --accent 是实心块的底色。它在暗色主题里刻意保持原值，白字才压得住；
