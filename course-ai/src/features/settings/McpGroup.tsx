@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, RotateCcw } from "lucide-react";
-import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
 import { Button } from "@/ui/button";
 import { CodeBlock } from "@/ui/CodeBlock";
 import { ipc, type McpStatus } from "@/lib/ipc";
-import { Group, Row, StackRow } from "@/features/settings/primitives";
+import { Group, GroupError, Row, StackRow } from "@/features/settings/primitives";
 import { claudeCodeCommand, genericConfig } from "@/lib/mcpConfig";
 
 /**
@@ -45,7 +44,13 @@ export function McpGroup() {
     }
   }
 
-  if (!status) return error != null ? <ErrorNote className="mx-4 mb-3" error={error} /> : null;
+  if (!status) {
+    return error != null ? (
+      <Group header={t("settings.mcp.group")}>
+        <GroupError error={error} />
+      </Group>
+    ) : null;
+  }
   // 手机上没有能连进来的本机 AI 工具：整组不出现。
   if (!status.supported) return null;
 
@@ -97,7 +102,7 @@ export function McpGroup() {
         </StackRow>
       )}
       {(error != null || (status.enabled && status.error)) && (
-        <ErrorNote className="mx-4 mb-3" error={error ?? status.error} />
+        <GroupError error={error ?? status.error} />
       )}
     </Group>
   );

@@ -5,6 +5,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { TextSkeleton } from "@/ui/skeleton";
 import { ipc, type GlossaryTerm } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 
@@ -114,11 +115,7 @@ export function TranslationGlossaryDialog({
         if (!open) onClose();
       }}
     >
-      {query.isPending && (
-        <p role="status" className="mt-4 text-sm text-[var(--text-muted)]">
-          {t("glossary.loading")}
-        </p>
-      )}
+      {query.isPending && <TextSkeleton lines={4} className="mt-4 p-0" label={t("glossary.loading")} />}
       {query.isError && <ErrorNote className="mt-4" error={query.error} onRetry={() => void query.refetch()} />}
       {rows && (
         <form onSubmit={submit} className="mt-4 space-y-3">

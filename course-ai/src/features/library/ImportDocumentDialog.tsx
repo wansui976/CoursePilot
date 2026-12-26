@@ -289,7 +289,7 @@ export function ImportDocumentDialog({
       className="flex flex-col"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      <p className="mt-0.5 truncate font-[family-name:var(--font-display)] text-base text-[var(--text-strong)]">
+      <p className="mt-0.5 flex-none truncate font-[family-name:var(--font-display)] text-base text-[var(--text-strong)]">
         {stemOf(path)}
       </p>
 
@@ -381,7 +381,7 @@ export function ImportDocumentDialog({
           </div>
 
           <ul
-            className="mt-3 max-h-[min(46vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-[var(--border-faint)] py-1"
+            className="mt-3 max-h-[min(46vh,360px)] min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain border-y border-[var(--border-faint)] py-1"
             aria-label={t("documentImport.sections")}
           >
             {choice.sections.map((section, index) => (
@@ -394,7 +394,6 @@ export function ImportDocumentDialog({
                     disabled={commit.isPending}
                     onChange={() => toggle(index)}
                     aria-label={section.title}
-                    className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                   />
                   <span
                     className={cn(
@@ -426,7 +425,6 @@ export function ImportDocumentDialog({
                   checked={readImages}
                   disabled={commit.isPending}
                   onChange={(event) => setReadImages(event.target.checked)}
-                  className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                 />
                 <span className="min-w-0 flex-1 text-sm text-[var(--text-strong)]">
                   {draft.kind === "pdf"

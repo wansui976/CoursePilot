@@ -430,7 +430,7 @@ function LlmStep({ language, onOpenSettings }: { language: string; onOpenSetting
                 setError(null);
               }}
               className={cn(
-                "ca-touch-44 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-60",
+                "ca-touch-44 flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-60",
                 // 选中用中性底：绿色只留给「检查并保存」。
                 active
                   ? "border-[var(--border-strong)] bg-[var(--surface-card-active)]"

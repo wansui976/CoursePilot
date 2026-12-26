@@ -217,7 +217,7 @@ export const LLM_PRESETS: LlmPreset[] = [
   },
   {
     key: "qianwen",
-    name: "千问AI平台（qianwenai.com）",
+    name: "千问AI平台",
     kind: "openai",
     base_url: "https://maas.qianwenaiapi.com/compatible-mode/v1",
     model: "qwen3.8-flash",

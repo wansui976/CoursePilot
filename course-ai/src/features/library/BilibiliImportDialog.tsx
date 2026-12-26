@@ -1,4 +1,5 @@
 import { ImportErrorNote } from "./ImportRepair";
+import { QualityField } from "./QualityField";
 import { useImportActions } from "./importStages";
 import { ChevronRight } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -333,7 +334,10 @@ export function BilibiliImportDialog({
 
       {step === "cookie" && (
         <div className="space-y-3 text-sm text-[var(--text-muted)]">
-          {cookieReason === "expired" ? (
+          {/* 读不出来的原因放最上面，写了原因就不再另说一遍「登录可能失效」。 */}
+          {error ? (
+            <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void startUrl()} />
+          ) : cookieReason === "expired" ? (
             <p>
               <Trans i18nKey="bilibiliImport.cookieExpired" components={{ b: <b /> }} />
             </p>
@@ -355,7 +359,6 @@ export function BilibiliImportDialog({
             <li>{t("bilibiliImport.cookieStep1")}</li>
             <li>{t("bilibiliImport.cookieStep2")}</li>
           </ol>
-          {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void pickCookie()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -417,34 +420,17 @@ export function BilibiliImportDialog({
             </div>
           )}
 
-          <fieldset>
-            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">
-              {t("bilibiliImport.quality")}
-            </legend>
-            <div className="flex flex-wrap gap-1.5">
-              {probe.qualities.length === 0 && (
-                <span className="text-xs text-[var(--text-faint)]">
-                  {t("bilibiliImport.bestAvailable")}
-                </span>
-              )}
-              {probe.qualities.map((q) => (
-                <label
-                  key={q}
-                  className={`ca-touch-44 inline-flex cursor-pointer items-center rounded px-2 py-1 text-xs focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--focus-ring)] ${quality === q ? "bg-[var(--accent-weak-2)] text-[var(--accent-text)]" : "bg-[var(--surface-card-hover)]"}`}
-                >
-                  <input
-                    type="radio"
-                    name="bilibili-quality"
-                    value={q}
-                    checked={quality === q}
-                    onChange={() => setQuality(q)}
-                    className="sr-only"
-                  />
-                  {q}P
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {probe.qualities.length > 0 ? (
+            <QualityField
+              name="bilibili-quality"
+              label={t("bilibiliImport.quality")}
+              options={probe.qualities.map((q) => ({ value: q, label: `${q}P` }))}
+              value={quality}
+              onChange={setQuality}
+            />
+          ) : (
+            <p className="text-xs text-[var(--text-faint)]">{t("bilibiliImport.bestAvailable")}</p>
+          )}
 
           {probe.tracks.length > 0 ? (
             <label className="block">
@@ -474,7 +460,6 @@ export function BilibiliImportDialog({
                   type="checkbox"
                   checked={autocorrect}
                   onChange={(e) => setAutocorrect(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--accent,#888)]"
                 />
                 {t("bilibiliImport.aiCorrection")}
               </label>

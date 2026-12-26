@@ -6,7 +6,7 @@ import {
   useCaptionPrefs,
   type CaptionMode,
 } from "@/stores/captionPrefs";
-import { captionRequiredHeight, fitCaptionFontSize } from "./captionFit";
+import { breaksAtPunctuation, captionRequiredHeight, fitCaptionFontSize } from "./captionFit";
 
 // KaTeX 较重，仅在字幕真含公式时按需加载，避免拖累播放器首屏。
 const MathText = lazy(() =>
@@ -360,11 +360,11 @@ export function CaptionOverlay({
         onKeyDown={handleMoveKeyDown}
         // 字幕贴着框底排、多出来的行往上长（YouTube / B 站都是这样）：换句时底行不跳。
         // 底色逐行包住文字（见 .ca-caption-line），框本身透明，只在悬停时描一圈提示可拖。
-        className="flex h-full w-full cursor-move items-end justify-center overflow-hidden rounded-md border-0 bg-transparent px-3 pb-[0.2em] text-center font-medium leading-snug text-white ring-1 ring-transparent transition-[box-shadow] group-hover:ring-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+        className="flex h-full w-full cursor-move items-end justify-center overflow-hidden rounded-md border-0 bg-transparent px-3 pb-[0.2em] text-center text-balance break-words font-medium leading-snug text-white ring-1 ring-transparent transition-[box-shadow] group-hover:ring-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
         style={{ fontSize }}
       >
         <span id={captionTextId} className="flex flex-col items-center gap-[0.12em]">
-          <span>
+          <span className={breaksAtPunctuation(primary, fontSize, stageWidth * box.width) ? "break-keep" : undefined}>
             <span className="ca-caption-line" data-bg={background}>
               <CaptionText text={primary} />
             </span>

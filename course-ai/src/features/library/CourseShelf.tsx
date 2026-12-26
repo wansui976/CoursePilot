@@ -31,6 +31,13 @@ function spineChars(height: number): number {
   return Math.max(2, Math.floor((height - SPINE_CHROME) / SPINE_CHAR));
 }
 
+/** 截断处正好落在标点上时把标点也去掉：「操作系统：︙」竖着看像印坏了。 */
+function trimTail(chars: string[]): string[] {
+  let end = chars.length;
+  while (end > 1 && /[\p{P}\p{S}]/u.test(chars[end - 1])) end -= 1;
+  return chars.slice(0, end);
+}
+
 export function CourseShelf({
   courses,
   onOpenCourse,
@@ -45,7 +52,7 @@ export function CourseShelf({
         const chars = Array.from(course.name.replace(/\s+/g, ""));
         const height = spineHeight(course);
         const fit = spineChars(height);
-        const shown = chars.length > fit ? [...chars.slice(0, fit - 1), "︙"] : chars;
+        const shown = chars.length > fit ? [...trimTail(chars.slice(0, fit - 1)), "︙"] : chars;
         const style = {
           "--spine-w": `${spineWidth(course.video_count)}px`,
           "--spine-h": `${height}px`,

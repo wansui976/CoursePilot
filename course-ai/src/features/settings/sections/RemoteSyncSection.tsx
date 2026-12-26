@@ -9,7 +9,16 @@ import { Switch } from "@/ui/switch";
 import { ipc, type RemoteSyncMediaState, type RemoteSyncRunState, type RemoteSyncStatus } from "@/lib/ipc";
 import { formatRelativeTime } from "@/lib/time";
 import { isMobile } from "@/lib/platform";
-import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  Row,
+  SavedBadge,
+  Select,
+  StackRow,
+} from "@/features/settings/primitives";
 import { LanShareGroup } from "./LanShareGroup";
 import { RemoteSyncE2eeGroup } from "./RemoteSyncE2eeGroup";
 import { useUnsavedGuard } from "../unsavedGuard";
@@ -64,16 +73,19 @@ export function RemoteSyncSection() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh().then((next) => {
-      if (!next) return;
-      setBaseline({ url: next.url || PROVIDERS[0].url, folder: next.folder, user: next.user });
-      setUrl(next.url || PROVIDERS[0].url);
-      setProvider(next.url ? providerOf(next.url) : "jianguoyun");
-      setFolder(next.folder);
-      setUser(next.user);
-    });
+  // 第一次读出状态时把表单填上；没读出来点「重试」走的也是这里。
+  const load = useCallback(async () => {
+    const next = await refresh();
+    if (!next) return;
+    setBaseline({ url: next.url || PROVIDERS[0].url, folder: next.folder, user: next.user });
+    setUrl(next.url || PROVIDERS[0].url);
+    setProvider(next.url ? providerOf(next.url) : "jianguoyun");
+    setFolder(next.folder);
+    setUser(next.user);
   }, [refresh]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   // 后台每同步一轮都会发状态：开着设置页时实时更新「上次同步」「正在同步」。
   useEffect(() => {
@@ -106,7 +118,11 @@ export function RemoteSyncSection() {
   const guard = useUnsavedGuard(guardDirty);
 
   if (!status) {
-    return loadError ? <ErrorNote error={loadError} onRetry={() => void refresh()} /> : null;
+    return (
+      <Group header={t("settings.remoteSync.connectionGroup")}>
+        {loadError ? <GroupError error={loadError} onRetry={() => void load()} /> : <GroupLoading />}
+      </Group>
+    );
   }
 
   const draft = { url: url.trim(), folder: folder.trim(), user: user.trim(), password: password || null };
@@ -437,7 +453,7 @@ function DeviceRow({
   const Icon = mobile ? Smartphone : Laptop;
   return (
     <div className="flex min-h-[44px] items-center gap-3 px-4 py-3">
-      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-[var(--surface-input)] text-[var(--text-muted)]">
+      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-[var(--surface-card-hover)] text-[var(--text-muted)]">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">

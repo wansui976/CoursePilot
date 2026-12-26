@@ -48,7 +48,7 @@ describe("CourseSidebar", () => {
   beforeEach(() => {
     isIOSMock.mockReturnValue(false);
     mockIpc.courses.list.mockResolvedValue([]);
-    mockIpc.courses.create.mockResolvedValue(undefined);
+    mockIpc.courses.create.mockReset().mockResolvedValue(undefined);
     mockIpc.courses.delete.mockResolvedValue(undefined);
     mockIpc.courses.relinkRoot.mockResolvedValue({
       total: 2,
@@ -89,9 +89,17 @@ describe("CourseSidebar", () => {
       platform: "MacIntel",
       maxTouchPoints: 5,
     });
+    // 认 iPad 桌面模式还要看触摸事件和「没有悬停」（lib/platform）。
+    vi.stubGlobal("ontouchstart", null);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     renderSidebar();
 
-    fireEvent.click(screen.getByRole("button", { name: "添加课程文件夹" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加课程" }));
 
     await waitFor(() =>
       expect(mockIpc.courses.create).toHaveBeenCalledWith(
@@ -117,6 +125,26 @@ describe("CourseSidebar", () => {
       expect(screen.getByRole("button", { name: "添加课程文件夹" })).toBeDisabled(),
     );
     expect(screen.getByRole("button", { name: "添加课程文件夹" })).toHaveTextContent("添加中");
+  });
+
+  it("第一次打开是一块写着第一步的黑板，添加按钮只有黑板下面那一个", async () => {
+    renderSidebar();
+
+    expect(await screen.findByRole("heading", { name: "把第一门课放上来" })).toBeInTheDocument();
+    expect(screen.queryByText("暂无课程")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "添加课程文件夹" }));
+    await waitFor(() => expect(mockIpc.courses.create).toHaveBeenCalledTimes(1));
+  });
+
+  it("课程没读出来时说清楚，不当成一门课都没有", async () => {
+    mockIpc.courses.list.mockRejectedValueOnce(new Error("database locked"));
+    mockIpc.courses.list.mockResolvedValue([{ id: "c1", name: "线性代数", video_count: 2 }]);
+    renderSidebar();
+
+    expect(await screen.findByRole("heading", { name: "课程没读出来" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "把第一门课放上来" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: /线性代数/ })).toBeInTheDocument();
   });
 
   it("relinks a course root through the directory picker", async () => {

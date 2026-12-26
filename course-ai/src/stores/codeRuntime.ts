@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { CodeRuntimeStatus } from "@/lib/ipc";
 import { isMobile } from "@/lib/platform";
@@ -20,8 +21,6 @@ interface CodeRuntimeState {
   /** `packagesOnly`：只删那几个包。 */
   remove: (packagesOnly?: boolean) => Promise<void>;
 }
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 let loading: Promise<void> | null = null;
 

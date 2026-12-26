@@ -38,7 +38,6 @@ export function RiskNote({
             type="checkbox"
             checked={acknowledged}
             onChange={(event) => onAcknowledgedChange(event.target.checked)}
-            className="h-3.5 w-3.5 flex-none accent-[var(--text-strong)]"
           />
           {acknowledge}
         </label>

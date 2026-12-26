@@ -92,10 +92,10 @@ describe("FeynmanDialog", () => {
   it("漏掉的点做成复习卡；讲错的交给引导模式", async () => {
     const handlers = renderDialog();
     await explain("沿负梯度走。学习率越大越好。");
-    fireEvent.click(await screen.findByRole("button", { name: "漏掉的 1 点做成复习卡" }));
+    fireEvent.click(await screen.findByRole("button", { name: "做 1 张复习卡" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "已加入 1 张复习卡" })).toBeInTheDocument());
     expect(mockIpc.srs.addCard).toHaveBeenCalledWith("v3", "feynman", "用自己的话讲讲：学习率过大会震荡", "学习率过大会震荡", 430_000);
-    fireEvent.click(screen.getByRole("button", { name: "讲错的地方引导我改" }));
+    fireEvent.click(screen.getByRole("button", { name: "引导我改错" }));
     expect(handlers.onGuide).toHaveBeenCalledWith(expect.stringContaining("学习率越大越好"));
   });
 

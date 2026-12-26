@@ -156,7 +156,7 @@ export function AppearanceSection() {
         header={t("settings.appearance.accentColor")}
       >
         <StackRow>
-          <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+          <div className="flex flex-wrap items-start gap-x-5 gap-y-3 max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-1">
             {ACCENTS.map((option) => {
               const selected = accent === option.key;
               // 选中环只在选中时画：深色主题的卡片底是半透明的，ring-offset 拿它当色，

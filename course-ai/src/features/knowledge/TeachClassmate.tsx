@@ -311,7 +311,7 @@ function TeachInput({
 
   return (
     <div className="space-y-2">
-      <div className="ca-teach-input">
+      <div className="ca-ask-shell ca-teach-input">
         {recording ? (
           <div className="flex min-h-9 min-w-0 flex-1 items-center gap-3 px-3">
             <span aria-hidden="true" className="flex h-6 items-center gap-[3px]">
