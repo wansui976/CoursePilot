@@ -1355,6 +1355,7 @@
     "exporting": "Exporting…",
     "notesImage": "Share image (PNG)",
     "mindmapImage": "Share image (PNG)",
+    "notesDocx": "Word (.docx)",
     "notesPrint": "Handout (print / PDF)",
     "sendToObsidian": "Send to Obsidian",
     "obsidianCreated": "Created “{{path}}” in Obsidian",

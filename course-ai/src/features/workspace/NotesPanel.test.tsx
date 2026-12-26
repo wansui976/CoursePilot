@@ -21,6 +21,7 @@ const { mockIpc, editorCapture, confirmMock, editorLinks, editorExtensions } = v
     },
     ai: {
       getNotes: vi.fn(),
+      getMindmap: vi.fn(async () => null as string | null),
       noteAnnotations: vi.fn(async () => []),
       noteBacklinks: vi.fn(async () => [] as unknown[]),
       noteVersions: vi.fn(),
@@ -29,6 +30,7 @@ const { mockIpc, editorCapture, confirmMock, editorLinks, editorExtensions } = v
     },
     export: {
       notes: vi.fn(),
+      notesDocx: vi.fn(),
       quiz: vi.fn(),
       mindmap: vi.fn(),
     },
@@ -522,6 +524,25 @@ describe("NotesPanel", () => {
         "# 当前笔记",
       ),
     );
+  });
+
+  it("exports the current notes to Word with formulas Word can edit", async () => {
+    editorCapture.getJSON.mockReturnValue({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "math", attrs: { latex: "x^2", display: false } }] }],
+    });
+    mockIpc.export.notesDocx.mockResolvedValue("/exports/v/第 1 讲.docx");
+    renderNotesPanel("video-docx", "export-docx");
+    await screen.findByText("笔记正文");
+
+    fireEvent.click(screen.getByRole("button", { name: "导出" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Word（.docx）" }));
+
+    expect(await screen.findByText("已导出 · 第 1 讲.docx")).toBeInTheDocument();
+    const [videoId, doc, mindmap] = mockIpc.export.notesDocx.mock.calls[0];
+    expect(videoId).toBe("video-docx");
+    expect(doc.content[0].content[0].attrs.omml).toContain("<m:sSup>");
+    expect(mindmap).toBeNull();
   });
 
   it("hides export while loading existing notes fails", async () => {

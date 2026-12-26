@@ -39,6 +39,7 @@ import { NoteHistoryDialog } from "./notes/NoteHistoryDialog";
 import { noteContentToDoc } from "./notes/noteVersionContent";
 import { saveShareCard, shareCardHeader, useShareCardLabels } from "./useShareCard";
 import { renderNotesCard } from "@/lib/shareCard/render";
+import { exportNotesDocx } from "./exportNotesDocx";
 import { ipc } from "@/lib/ipc";
 import { useObsidianAccess } from "@/lib/useObsidian";
 import { markdownToTiptap } from "@/lib/markdownToTiptap";
@@ -939,6 +940,22 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       },
       mime: "text/markdown",
       saveAs: "notes.md",
+    },
+    {
+      // Word：标题、列表、表格、图片都是 Word 自己的，公式双击能改；有脑图就附在最后一页。
+      label: t("export.notesDocx"),
+      run: () => {
+        if (!editor || editor.isDestroyed) {
+          return Promise.reject(new Error(t("notes.editorUnavailable")));
+        }
+        const { title } = shareCardHeader(qc, videoId, "");
+        return exportNotesDocx(qc, videoId, editor.getJSON(), {
+          title,
+          mindmapHeading: t("shareCard.mindmapKind"),
+        });
+      },
+      mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      saveAs: "notes.docx",
     },
     {
       // 讲义：A4 打印页，左边留装订线、打两个孔；桌面端打开后直接弹出打印框，存成 PDF。

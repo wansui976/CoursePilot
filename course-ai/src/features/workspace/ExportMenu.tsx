@@ -8,6 +8,7 @@ import {
   FileDown,
   FileText,
   FileType,
+  FileType2,
   Image as ImageIcon,
   Send,
   Share2,
@@ -40,6 +41,7 @@ function exportIcon(item: ExportItem): LucideIcon {
   const kind = `${item.mime ?? ""} ${item.saveAs ?? ""}`.toLowerCase();
   if (item.doneMessage) return Send;
   if (kind.includes("image") || kind.includes(".png")) return ImageIcon;
+  if (kind.includes(".docx")) return FileType2;
   if (kind.includes("pdf")) return FileType;
   if (kind.includes("html")) return FileCode;
   if (kind.includes("markdown") || kind.includes("text") || kind.includes(".md")) return FileText;

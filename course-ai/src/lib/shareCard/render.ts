@@ -11,6 +11,7 @@ import {
   type Measure,
   type NoteBlock,
   type TreeInput,
+  type TreeLayout,
 } from "./layout";
 import { marksByLine, type LineMark, type MarkRange } from "./richInline";
 import type { HighlightColor } from "@/lib/highlightColors";
@@ -18,6 +19,8 @@ import type { HighlightColor } from "@/lib/highlightColors";
 /** 逻辑宽度；按 SCALE 倍输出，成图 1080px 宽，适合手机端分享。 */
 const WIDTH = 540;
 const SCALE = 2;
+/** 成图比排版尺寸大几倍：插进 Word 时要除回去。 */
+export const CARD_SCALE = SCALE;
 const PAD = 32;
 const CONTENT = WIDTH - PAD * 2;
 /** 长图最高（逻辑像素），再长就截断并提示去 App 里看完整版。 */
@@ -409,30 +412,17 @@ export function renderNotesCard(header: CardHeader, markdown: string, labels: Sh
 
 // ---------------------------------------------------------------- 脑图
 
-/** 脑图：横向树，一级分支各一种颜色。宽度随层级自适应。 */
-export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: ShareCardLabels): HTMLCanvasElement {
-  const measure = makeMeasure();
-  const fontForDepth = (depth: number) =>
-    depth === 0 ? serif(19) : depth === 1 ? serif(16) : reading(14);
-  const tree = layoutTree(root, {
-    measure,
-    fontForDepth,
-    maxTextWidth: 260,
-    rowHeight: 30,
-    columnGap: 44,
-  });
-  const width = Math.max(WIDTH, tree.width + PAD * 2);
-  const contentWidth = width - PAD * 2;
-  const head = layoutHeader(header, measure, Math.min(contentWidth, 640));
-  const treeTop = head.height + 8;
-  const height = treeTop + tree.height + 24 + FOOTER_HEIGHT;
-  const { canvas, ctx } = createCanvas(width, height);
-  fillBackground(ctx, width, height);
-  drawHeader(ctx, head, PAD, contentWidth);
+function layoutMindmap(root: TreeInput, measure: Measure): TreeLayout {
+  return layoutTree(root, { measure, fontForDepth: mindmapFont, maxTextWidth: 260, rowHeight: 30, columnGap: 44 });
+}
 
+function mindmapFont(depth: number): string {
+  return depth === 0 ? serif(19) : depth === 1 ? serif(16) : reading(14);
+}
+
+/** 把排好的树画在 (ox, oy)：一级分支各一种颜色，节点文字下方一道同色细线。 */
+function drawMindmap(ctx: CanvasRenderingContext2D, tree: TreeLayout, ox: number, oy: number) {
   const colorOf = (branch: number) => (branch < 0 ? INK : BRANCH_COLORS[branch % BRANCH_COLORS.length]);
-  const ox = PAD;
-  const oy = treeTop;
   ctx.lineWidth = 1.6;
   for (const node of tree.nodes) {
     if (!node.parent) continue;
@@ -456,7 +446,7 @@ export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: S
       ctx.fillStyle = SOFT;
       ctx.fill();
     }
-    ctx.font = fontForDepth(node.depth);
+    ctx.font = mindmapFont(node.depth);
     ctx.fillStyle = node.depth <= 1 ? color : INK;
     ctx.fillText(node.text, x, y + 5);
     if (node.depth > 0) {
@@ -470,7 +460,33 @@ export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: S
       ctx.lineWidth = 1.6;
     }
   }
-  drawFooter(ctx, oy + tree.height + 24, PAD, contentWidth, labels);
+}
+
+/** 脑图：横向树，一级分支各一种颜色。宽度随层级自适应。 */
+export function renderMindmapCard(header: CardHeader, root: TreeInput, labels: ShareCardLabels): HTMLCanvasElement {
+  const measure = makeMeasure();
+  const tree = layoutMindmap(root, measure);
+  const width = Math.max(WIDTH, tree.width + PAD * 2);
+  const contentWidth = width - PAD * 2;
+  const head = layoutHeader(header, measure, Math.min(contentWidth, 640));
+  const treeTop = head.height + 8;
+  const height = treeTop + tree.height + 24 + FOOTER_HEIGHT;
+  const { canvas, ctx } = createCanvas(width, height);
+  fillBackground(ctx, width, height);
+  drawHeader(ctx, head, PAD, contentWidth);
+  drawMindmap(ctx, tree, PAD, treeTop);
+  drawFooter(ctx, treeTop + tree.height + 24, PAD, contentWidth, labels);
+  return canvas;
+}
+
+/** 只有树、没有页眉页脚的脑图，白底：插进 Word 文档里用（标题由文档自己写）。 */
+export function renderMindmapFigure(root: TreeInput): HTMLCanvasElement {
+  const tree = layoutMindmap(root, makeMeasure());
+  const margin = 16;
+  const { canvas, ctx } = createCanvas(tree.width + margin * 2, tree.height + margin * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, tree.width + margin * 2, tree.height + margin * 2);
+  drawMindmap(ctx, tree, margin, margin);
   return canvas;
 }
 

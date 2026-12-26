@@ -186,6 +186,86 @@ pub async fn cmd_export_notes_print(
     Ok(path.to_string_lossy().to_string())
 }
 
+/// 附在 Word 最后一页的脑图：前端画好的图（PNG base64）和它的标题。
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocxMindmap {
+    heading: String,
+    png_base64: String,
+    /// 图按几倍像素画的。
+    scale: f64,
+}
+
+/// 笔记导出成 Word（.docx），以讲名命名；排版见 `docx.rs`。
+/// `doc` 是编辑器当前内容（前端 `lib/noteDocx` 处理过的 JSON），图片在这里从库里取出来嵌进去。
+#[tauri::command]
+pub async fn cmd_export_notes_docx(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: String,
+    doc: serde_json::Value,
+    mindmap: Option<DocxMindmap>,
+) -> AppResult<String> {
+    use crate::docx;
+    use base64::Engine as _;
+    if !docx::has_content(&doc) {
+        return Err(AppError::NotFound("no notes to export".into()));
+    }
+    let video = load_video(&state, &video_id).await?;
+    let course: String = sqlx::query_scalar("SELECT name FROM courses WHERE id=?")
+        .bind(&video.course_id)
+        .fetch_optional(&state.db.pool)
+        .await?
+        .unwrap_or_default();
+    let mut images = std::collections::HashMap::new();
+    for id in docx::image_ids(&doc) {
+        match crate::commands::note_images::read_note_image(&state.db, &id).await {
+            Ok((mime, bytes)) => {
+                images.insert(id, docx::NoteImage { mime, bytes });
+            }
+            // 还没从别的设备同步过来的图：文档里写明缺了，不挡导出。
+            Err(AppError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let mindmap = match mindmap {
+        Some(map) => Some(docx::Mindmap {
+            png: base64::engine::general_purpose::STANDARD
+                .decode(map.png_base64.trim())
+                .map_err(|error| AppError::Other(format!("invalid image data: {error}")))?,
+            heading: map.heading,
+            scale: map.scale,
+        }),
+        None => None,
+    };
+    let title = crate::export::display_title(&video.title);
+    let path = export_dir(&video, &app)?.join(format!("{}.docx", safe_file_stem(&title, "notes")));
+    let target = path.clone();
+    tokio::task::spawn_blocking(move || {
+        let bytes = docx::build(&docx::NoteDocx {
+            title: &title,
+            course: &course,
+            video_id: &video_id,
+            doc: &doc,
+            images: &images,
+            mindmap: mindmap.as_ref(),
+        })?;
+        std::fs::write(&target, bytes).map_err(docx_write_error)
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("export docx: {error}")))??;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Windows 上 Word 开着这份文件时写不进去（共享冲突 32），说清楚要先关掉。
+fn docx_write_error(error: std::io::Error) -> AppError {
+    if cfg!(windows) && error.raw_os_error() == Some(32) {
+        AppError::Other("这份 Word 正开着，写不进去：先在 Word 里关掉它，再导出一次".into())
+    } else {
+        error.into()
+    }
+}
+
 /// 编辑器输出里不该有脚本；保险起见把 <script> 段整段去掉（打印页自己的脚本在模板里）。
 fn strip_scripts(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
@@ -462,11 +542,10 @@ pub async fn cmd_export_handout(
     Ok(path.to_string_lossy().to_string())
 }
 
-/// 分享图文件名只留安全字符：不能带路径分隔符，统一以 .png 结尾。
-fn share_image_name(name: &str) -> String {
+/// 文件名（不带扩展名）只留安全字符：不能带路径分隔符，太长截断，空了用 `fallback`。
+fn safe_file_stem(name: &str, fallback: &str) -> String {
     let stem: String = name
         .trim()
-        .trim_end_matches(".png")
         .chars()
         .map(|c| {
             let unsafe_char =
@@ -478,9 +557,16 @@ fn share_image_name(name: &str) -> String {
             }
         })
         .collect();
-    let stem = stem.trim_matches(|c: char| c == '.' || c.is_whitespace());
-    let stem: String = stem.chars().take(80).collect();
-    format!("{}.png", if stem.is_empty() { "share" } else { &stem })
+    let trim = |c: char| c == '.' || c.is_whitespace();
+    let stem: String = stem.trim_matches(trim).chars().take(80).collect();
+    let stem = stem.trim_end_matches(trim);
+    if stem.is_empty() { fallback } else { stem }.to_string()
+}
+
+/// 分享图统一以 .png 结尾。
+fn share_image_name(name: &str) -> String {
+    let stem = safe_file_stem(name.trim().trim_end_matches(".png"), "share");
+    format!("{stem}.png")
 }
 
 /// 保存前端画好的分享图（PNG base64）。有 video_id 时放进该视频的导出目录，
@@ -566,6 +652,10 @@ mod tests {
         assert_eq!(share_image_name("../../etc/passwd"), "_.._etc_passwd.png");
         assert_eq!(share_image_name("a:b?.png"), "a_b_.png");
         assert_eq!(share_image_name("  "), "share.png");
+        assert_eq!(
+            safe_file_stem("第 1 讲：导数 1/2", "notes"),
+            "第 1 讲：导数 1_2"
+        );
     }
 
     #[test]
