@@ -755,30 +755,7 @@ pub async fn import_quiz(db: &Db, video_id: &str, text: &str) -> AppResult<Impor
         return Err(AppError::Other("没有能导入的题".into()));
     }
     let added = preview.questions.len();
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut tx = db.begin_write().await?;
-    let existing: Option<String> =
-        sqlx::query_scalar("SELECT questions_json FROM quizzes WHERE video_id=?")
-            .bind(video_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let json = crate::pipeline::quiz::merge_set_as(
-        existing.as_deref(),
-        preview.questions,
-        IMPORTED_STYLE,
-        now,
-        true,
-    )?;
-    sqlx::query(
-        "INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)
-         ON CONFLICT(video_id) DO UPDATE SET questions_json=excluded.questions_json, generated_at=excluded.generated_at",
-    )
-    .bind(video_id)
-    .bind(json)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+    crate::pipeline::quiz::store_set(db, video_id, preview.questions, IMPORTED_STYLE, true).await?;
     Ok(ImportResult {
         added,
         skipped: 0,

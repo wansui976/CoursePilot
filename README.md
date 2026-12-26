@@ -191,7 +191,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
 
 ## 参与和支持
 
-觉得有用就点个 ⭐ Star；也可以在 [爱发电](https://afdian.com/a/wansui976) 请作者喝杯咖啡。遇到问题或有想法，欢迎提 [Issue](https://github.com/wansui976/CoursePilot/issues) 和 PR（见 [参与贡献](CONTRIBUTING.md)）。
+觉得有用就点个 ⭐ Star；也可以在 [爱发电](https://afdian.com/a/wansui976) 请作者喝杯咖啡。遇到问题或有想法，欢迎提 [Issue](https://github.com/wansui976/CoursePilot/issues) 和 PR（见 [参与贡献](CONTRIBUTING.md)）；想和作者、其他用户直接交流，可以加 QQ 群 **1141308067**。
 
 [![Star History Chart](https://api.star-history.com/svg?repos=wansui976/CoursePilot&type=Date)](https://star-history.com/#wansui976/CoursePilot&Date)
 

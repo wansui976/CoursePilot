@@ -683,7 +683,7 @@ describe("AssistantPanel", () => {
     // 把「没报」当成零消耗是撒谎，宁可不显示；用时照常显示。
     const meta = screen.getByTestId("turn-usage");
     expect(meta).not.toHaveTextContent("tokens");
-    expect(meta).toHaveTextContent(/用时 [\d.]+ 秒/);
+    expect(meta).toHaveTextContent(/^[\d.]+ 秒$/);
   });
 
   it("保留每次工具调用的真实终态，失败后立即结束也不会消失", async () => {

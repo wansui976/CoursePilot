@@ -1,6 +1,7 @@
 pub mod anki;
 pub mod backup;
 pub mod cloud_sync;
+pub mod code_runner;
 pub mod commands;
 pub mod db;
 pub mod deep_link;
@@ -65,6 +66,13 @@ use crate::commands::chatgpt::{
 };
 use crate::commands::client_store::{cmd_client_store_load, cmd_client_store_put};
 use crate::commands::clips::{cmd_add_clip, cmd_delete_clip, cmd_list_clips, cmd_update_clip};
+use crate::commands::code_run::{
+    cmd_code_missing, cmd_code_python_delete, cmd_code_python_download, cmd_code_run,
+    cmd_code_runtime_status, cmd_code_stop,
+};
+use crate::commands::code_snippets::{
+    cmd_cancel_code_scan, cmd_lecture_code, cmd_scan_lecture_code,
+};
 use crate::commands::concepts::{
     cmd_analyze_course_concepts, cmd_cancel_course_analysis, cmd_course_knowledge_chat_stream,
     cmd_generate_course_knowledge, cmd_get_course_knowledge, cmd_list_course_concepts,
@@ -101,6 +109,10 @@ use crate::commands::lan_share::{
 };
 use crate::commands::local_llm::{
     cmd_local_llm_delete, cmd_local_llm_download, cmd_local_llm_speed_test, cmd_local_llm_status,
+};
+use crate::commands::local_rewrite::{
+    cmd_cancel_local_rewrite, cmd_dismiss_local_rewrite, cmd_local_rewrite_offer,
+    cmd_rewrite_local_artifacts,
 };
 use crate::commands::math::{cmd_fill_equivalent, cmd_math_capabilities, cmd_math_execute};
 use crate::commands::mcp::{cmd_mcp_reset_token, cmd_mcp_set_enabled, cmd_mcp_status};
@@ -139,11 +151,12 @@ use crate::commands::rag::{
     cmd_cancel_rag_query, cmd_rag_query, cmd_rag_query_stream, cmd_search_transcript,
 };
 use crate::commands::remote_sync::{
-    cmd_remote_sync_download_video, cmd_remote_sync_e2ee_change, cmd_remote_sync_e2ee_enable,
-    cmd_remote_sync_e2ee_status, cmd_remote_sync_e2ee_unlock, cmd_remote_sync_media_size,
-    cmd_remote_sync_now, cmd_remote_sync_nudge, cmd_remote_sync_retire_device,
-    cmd_remote_sync_save, cmd_remote_sync_set_enabled, cmd_remote_sync_set_upload_media,
-    cmd_remote_sync_status, cmd_remote_sync_test,
+    cmd_ensure_slide_images, cmd_remote_sync_download_video, cmd_remote_sync_e2ee_change,
+    cmd_remote_sync_e2ee_enable, cmd_remote_sync_e2ee_status, cmd_remote_sync_e2ee_unlock,
+    cmd_remote_sync_media_size, cmd_remote_sync_now, cmd_remote_sync_nudge,
+    cmd_remote_sync_retire_device, cmd_remote_sync_save, cmd_remote_sync_set_enabled,
+    cmd_remote_sync_set_upload_media, cmd_remote_sync_set_upload_slides, cmd_remote_sync_status,
+    cmd_remote_sync_test,
 };
 use crate::commands::review_book::{
     cmd_cancel_review_book, cmd_generate_review_book, cmd_get_review_book, cmd_review_book_running,
@@ -281,7 +294,8 @@ pub fn run() {
     // 应用内自动更新（只有桌面）。
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    builder
+    // 「跟着敲」跑代码的隐藏窗口：它的协议和状态。窗口用到才开。
+    code_runner::register(builder)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -490,7 +504,9 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .on_window_event(code_runner::on_window_event)
+        // 只有主界面的窗口能调命令（见 code_runner::guard）。
+        .invoke_handler(code_runner::guard(tauri::generate_handler![
             cmd_exit_app,
             cmd_check_update,
             cmd_check_update_from_release,
@@ -728,6 +744,19 @@ pub fn run() {
             cmd_local_llm_download,
             cmd_local_llm_delete,
             cmd_local_llm_speed_test,
+            cmd_lecture_code,
+            cmd_scan_lecture_code,
+            cmd_cancel_code_scan,
+            cmd_code_runtime_status,
+            cmd_code_run,
+            cmd_code_stop,
+            cmd_code_missing,
+            cmd_code_python_download,
+            cmd_code_python_delete,
+            cmd_local_rewrite_offer,
+            cmd_rewrite_local_artifacts,
+            cmd_cancel_local_rewrite,
+            cmd_dismiss_local_rewrite,
             cmd_semantic_status,
             cmd_semantic_save,
             cmd_semantic_download_model,
@@ -750,6 +779,8 @@ pub fn run() {
             cmd_remote_sync_now,
             cmd_remote_sync_nudge,
             cmd_remote_sync_set_upload_media,
+            cmd_remote_sync_set_upload_slides,
+            cmd_ensure_slide_images,
             cmd_remote_sync_media_size,
             cmd_remote_sync_download_video,
             cmd_remote_sync_retire_device,
@@ -886,7 +917,7 @@ pub fn run() {
             cmd_sync_probe_status,
             cmd_sync_probe_stop,
             cmd_has_bilibili_cookies
-        ])
+        ]))
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, event| {

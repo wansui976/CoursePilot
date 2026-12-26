@@ -3,4 +3,4 @@
 /**
  * 出题风格。
  */
-export type QuizStyle = "recall" | "apply" | "correct" | "contrast" | "reason";
+export type QuizStyle = "recall" | "apply" | "correct" | "contrast" | "reason" | "code";

@@ -219,7 +219,7 @@ pub async fn generate_highlights(
     .bind(chrono::Utc::now().timestamp_millis())
     .execute(&db.pool)
     .await?;
-    record_artifact_source(db, video_id, "highlights", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "highlights", &input.fingerprint, Some(model)).await?;
     Ok(segments.len())
 }
 

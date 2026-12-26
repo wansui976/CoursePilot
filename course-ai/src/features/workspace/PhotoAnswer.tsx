@@ -4,7 +4,7 @@ import { Camera, ImagePlus, X } from "lucide-react";
 import { isMobile } from "@/lib/platform";
 import { prepareAssistantImage } from "@/lib/assistantImages";
 import { Button } from "@/ui/button";
-import { ImageLightbox } from "@/features/assistant/ImageLightbox";
+import { ImageLightbox } from "@/ui/ImageLightbox";
 
 /**
  * 简答 / 改错题交手写解答：手机上直接拍，电脑上选一张图（也可以粘贴、拖进答题框）。

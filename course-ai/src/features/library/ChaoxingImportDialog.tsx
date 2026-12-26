@@ -8,6 +8,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Modal } from "@/ui/dialog";
+import { TextSkeleton } from "@/ui/skeleton";
 import { ipc, type ChaoxingCourse, type ChaoxingVideo } from "@/lib/ipc";
 import { isAppError } from "@/lib/ipc/error";
 import { qk } from "@/lib/queryKeys";
@@ -205,9 +206,7 @@ export function ChaoxingImportDialog({
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
       {step === "checking" && (
-        <p role="status" className="py-6 text-center text-sm text-[var(--text-muted)]">
-          {t("chaoxingImport.checking")}
-        </p>
+        <TextSkeleton lines={3} className="p-0 py-1" label={t("chaoxingImport.checking")} />
       )}
 
       {step === "login" && (
@@ -389,7 +388,6 @@ export function ChaoxingImportDialog({
                             type="checkbox"
                             checked={groupOn}
                             onChange={() => toggle(urls, !groupOn)}
-                            className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
                           />
                           <span className="truncate">{group.chapter}</span>
                         </label>
@@ -403,7 +401,6 @@ export function ChaoxingImportDialog({
                             type="checkbox"
                             checked={selected.has(video.url)}
                             onChange={() => toggle([video.url], !selected.has(video.url))}
-                            className="h-3.5 w-3.5 flex-none accent-[var(--accent-text)]"
                           />
                           <span title={video.title} className="truncate text-[var(--text-normal)]">
                             {video.title}

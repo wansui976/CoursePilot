@@ -5,6 +5,7 @@ import { engineKey, readEngine } from "@/features/player/androidEngine";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/ui/switch";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import { readReminderEnabled, writeReminderEnabled } from "@/lib/studyReminder";
 import { loadMiniPlayerEnabled, persistMiniPlayerEnabled } from "@/features/player/playerPrefs";
@@ -13,6 +14,7 @@ import { backgroundPlaybackSupported, persistBackgroundPlayback } from "@/lib/ba
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
 import { QUIZ_STYLES } from "@/lib/quizStyles";
 import { ReviewScheduleGroup } from "@/features/settings/sections/ReviewScheduleGroup";
+import { CodeRuntimeGroup } from "@/features/settings/sections/CodeRuntimeGroup";
 import { NoteStampGroup } from "@/features/settings/sections/NoteStampGroup";
 import type { QuizStyle } from "@/lib/types";
 
@@ -32,7 +34,7 @@ export function StudySection() {
       await ipc.settings.set(SEARCH_TRANSCRIPTS_KEY, on ? "true" : "false");
     } catch (error) {
       setSearchTranscripts(!on);
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: errorText(error), error: true });
     }
   }
   const [remindOn, setRemindOn] = useState(() => readReminderEnabled());
@@ -82,7 +84,7 @@ export function StudySection() {
       await ipc.settings.set(key, value);
       setStatus({ text: t("settings.quiz.saved"), error: false });
     } catch (error) {
-      setStatus({ text: String(error), error: true });
+      setStatus({ text: errorText(error), error: true });
     }
   }
 
@@ -166,6 +168,7 @@ export function StudySection() {
         )}
       </Group>
       <NoteStampGroup />
+      <CodeRuntimeGroup />
       <Group header={t("settings.search.title")} hint={t("settings.search.footnote")}>
         <Row
           label={t("settings.search.transcripts")}

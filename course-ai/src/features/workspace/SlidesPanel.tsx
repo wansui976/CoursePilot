@@ -21,6 +21,7 @@ import { Menu, MenuItem } from "@/ui/menu";
 import { MoreMenu } from "@/ui/MoreMenu";
 import { useToolMenu } from "@/ui/useToolMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
@@ -40,7 +41,9 @@ import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
 import { panelActionButtonClass } from "./PanelActions";
 import { SlideImage } from "./SlideImage";
+import { SlideImagesNotice } from "./SlideImagesNotice";
 import { MathText } from "@/ui/MathText";
+import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
 import { usePlayer } from "@/stores/player";
@@ -293,7 +296,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 按「有没有文字」来数的话，纯图页、封面页会永远算在「还没认」里，重认按钮永远出不来，
   // 而且每次重跑都要把它们再认一遍（云端 OCR 就是重复付费）。
   const pending = slides.filter((slide) => slide.ocr_text === null).length;
-  const listReady = !slidesQuery.isPending && !slidesQuery.isError;
+  const listReady = !slidesQuery.isPending && !slidesQuery.isLoadingError;
   const hasSlides = listReady && slides.length > 0;
   // OCR 结果复制成功的短暂反馈（1.5s）。
   const [copied, setCopied] = useState(false);
@@ -556,11 +559,11 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       </div>
 
       {pptxState?.status === "error" && (
-        <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
+        <ErrorNote className="mx-4 mt-3 flex-none" error={pptxState.error} />
       )}
       {removeDeck.isError && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={removeDeck.error}
           onRetry={() => removeDeck.mutate()}
         />
@@ -589,7 +592,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {pagesOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={pagesOcrState.error}
           onRetry={() => startPagesOcr(pagesOcrState.variables?.force ?? false)}
         />
@@ -612,49 +615,43 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {handoutState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={handoutState.error}
           onRetry={() => startHandout(handoutState.variables ?? false)}
         />
       )}
       {extractState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={extractState.error}
           onRetry={startExtract}
         />
       )}
       {ink.error != null && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={ink.error}
           onRetry={() => void ink.refetch()}
         />
       )}
-      {slidesQuery.isError && (
+      {shotsQuery.isError && !slidesQuery.isLoadingError && (
+        // 课件页也没读出来时只在正中说一次（见下面）。
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
-          error={slidesQuery.error}
-          onRetry={() => void slidesQuery.refetch()}
-        />
-      )}
-      {shotsQuery.isError && (
-        <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={shotsQuery.error}
           onRetry={() => void shotsQuery.refetch()}
         />
       )}
       {captureState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={captureState.error}
           onRetry={startCapture}
         />
       )}
       {frameOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={frameOcrState.error}
           onRetry={startFrameOcr}
         />
@@ -689,12 +686,28 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-14 pt-3">
+      {/* 手机上底部留到浮球上面：课件刚好放满一屏时也滚得动，最后一页的笔不会一直被浮球压着。 */}
+      <div
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-3 pt-3",
+          isMobile() ? "pb-[calc(var(--safe-bottom,0px)+var(--fab-workbench-gap,88px)+64px)]" : "pb-14",
+        )}
+      >
+        {/* 跟着课件一起滚：横屏手机上钉在上面会把课件挤得看不见。 */}
+        <SlideImagesNotice videoId={videoId} />
         {slidesQuery.isPending ? (
           <div className="p-1">
             <TextSkeleton lines={5} />
           </div>
-        ) : slidesQuery.isError ? null : slides.length === 0 ? (
+        ) : slidesQuery.isLoadingError ? (
+          <LoadFailed
+            error={slidesQuery.error}
+            onRetry={() => {
+              void slidesQuery.refetch();
+              if (shotsQuery.isError) void shotsQuery.refetch();
+            }}
+          />
+        ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
             description={t("slides.emptyDescription")}
@@ -800,6 +813,14 @@ function SlideCard({
             imagePath={slide.image_path}
             alt={`P${page}`}
             className="aspect-video w-full object-cover"
+            fallback={
+              // 图还没取到：先摆这一页认出的字，照样看得出是哪一页。
+              slide.ocr_text && (
+                <span className="line-clamp-5 whitespace-pre-line px-2.5 pt-2 text-xs leading-5 text-[var(--text-muted)]">
+                  <MathText text={slide.ocr_text} />
+                </span>
+              )
+            }
             onAspect={setAspect}
           />
           {strokes && aspect != null && (

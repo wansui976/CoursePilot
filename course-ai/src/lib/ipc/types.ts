@@ -59,6 +59,8 @@ import type { InkStroke } from "./bindings/InkStroke";
 import type { HandoutInk } from "./bindings/HandoutInk";
 import type { SlideInkChange } from "./bindings/SlideInkChange";
 import type { SlideInkPage } from "./bindings/SlideInkPage";
+import type { SlideImages } from "./bindings/SlideImages";
+import type { SlideImagesProgress } from "./bindings/SlideImagesProgress";
 import type { SyllabusView } from "./bindings/SyllabusView";
 import type { ModelsDir } from "./bindings/ModelsDir";
 import type { NativeCloudSyncStatus } from "./bindings/NativeCloudSyncStatus";
@@ -105,14 +107,37 @@ import type { VideoProgress } from "./bindings/VideoProgress";
 import type { WeakConcept } from "./bindings/WeakConcept";
 
 import type { IndexProgress } from "./bindings/IndexProgress";
+import type { CodeCheck } from "./bindings/CodeCheck";
+import type { CodeCheckResult } from "./bindings/CodeCheckResult";
+import type { CodeChunk } from "./bindings/CodeChunk";
+import type { CodeImage } from "./bindings/CodeImage";
+import type { CodeLang } from "./bindings/CodeLang";
+import type { CodeMissing } from "./bindings/CodeMissing";
+import type { CodePackage } from "./bindings/CodePackage";
+import type { CodeResult } from "./bindings/CodeResult";
+import type { CodeStatus } from "./bindings/CodeStatus";
+import type { CodeTable } from "./bindings/CodeTable";
+import type { CodeTask } from "./bindings/CodeTask";
+import type { CodeTest } from "./bindings/CodeTest";
+import type { CodeRunEvent } from "./bindings/CodeRunEvent";
+import type { CodeRunInput } from "./bindings/CodeRunInput";
+import type { CodeRuntimeStatus } from "./bindings/CodeRuntimeStatus";
+import type { CodeScanProgress } from "./bindings/CodeScanProgress";
+import type { CodeScanReport } from "./bindings/CodeScanReport";
+import type { CodeSnippet } from "./bindings/CodeSnippet";
+import type { LectureCode } from "./bindings/LectureCode";
 import type { LocalLlmModel } from "./bindings/LocalLlmModel";
 import type { LocalLlmSpeed } from "./bindings/LocalLlmSpeed";
 import type { LocalLlmStatus } from "./bindings/LocalLlmStatus";
+import type { LocalRewriteOffer } from "./bindings/LocalRewriteOffer";
+import type { LocalRewriteProgress } from "./bindings/LocalRewriteProgress";
+import type { LocalRewriteReport } from "./bindings/LocalRewriteReport";
 import type { LocalModelInfo } from "./bindings/LocalModelInfo";
 import type { MediaState } from "./bindings/MediaState";
 import type { PaperQuestion } from "./bindings/PaperQuestion";
 import type { RemoteDevice } from "./bindings/RemoteDevice";
 import type { RunState } from "./bindings/RunState";
+import type { UploadKind } from "./bindings/UploadKind";
 import type { Speaker } from "./bindings/Speaker";
 export type {
   AiPromptTemplate,
@@ -130,6 +155,24 @@ export type {
   CardMark,
   ChaoxingCourse,
   ChaoxingVideo,
+  CodeCheck,
+  CodeCheckResult,
+  CodeChunk,
+  CodeImage,
+  CodeLang,
+  CodeMissing,
+  CodePackage,
+  CodeResult,
+  CodeStatus,
+  CodeTable,
+  CodeTask,
+  CodeTest,
+  CodeRunEvent,
+  CodeRunInput,
+  CodeRuntimeStatus,
+  CodeScanProgress,
+  CodeScanReport,
+  CodeSnippet,
   ConceptDue,
   ConceptMastery,
   ConceptOccurrence,
@@ -152,10 +195,14 @@ export type {
   ImportFailure,
   ImportProblem,
   ImportStages,
+  LectureCode,
   LectureEstimate,
   LocalLlmModel,
   LocalLlmSpeed,
   LocalLlmStatus,
+  LocalRewriteOffer,
+  LocalRewriteProgress,
+  LocalRewriteReport,
   MistakeCard,
   MistakeVariant,
   VariantAnswered,
@@ -177,6 +224,9 @@ export type {
   HandoutInk,
   SlideInkChange,
   SlideInkPage,
+  SlideImages,
+  SlideImagesProgress,
+  UploadKind,
   SyllabusView,
   ModelsDir,
   NativeCloudSyncStatus,
@@ -555,7 +605,7 @@ export type RemoteSyncE2eeStatus = {
   error: string | null;
 };
 
-/** 视频上传进度（`remote-sync:media` 事件也是这个形状）。 */
+/** 视频和课件图的上传进度（`remote-sync:media` 事件也是这个形状）。 */
 export type RemoteSyncMediaState = MediaState;
 
 /** 从网盘（WebDAV）导入：一个网盘来源。 */

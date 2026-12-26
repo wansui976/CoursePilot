@@ -392,6 +392,8 @@ fn split_clauses(text: &str) -> Vec<String> {
         let clause = current
             .trim()
             .trim_matches(['，', ',', '、', '；', ';', '。', '．'])
+            // 从图里认出来的句号常变成「 .」「 -」。
+            .trim_end_matches([' ', '.', '-'])
             .trim();
         // 「并会求…」拆开以后，开头的「并」没用了。
         let clause = ["并且", "并", "且"]
@@ -450,14 +452,16 @@ fn join_wrapped(text: &str) -> Vec<String> {
             lines.push(String::new());
             continue;
         }
-        // 下面紧跟着「一、…」或「考试要求」的短行是小节名（「线性代数」），不是上一句的尾巴。
-        let titles_next = raw[index + 1..]
-            .iter()
-            .find(|next| !next.is_empty())
-            .is_some_and(|next| {
-                let (rank, body) = strip_marker(next);
-                rank.is_some_and(|rank| rank <= RANK_CN_PAREN) || mark_of(body).is_some()
-            });
+        // 下面紧跟着「一、…」或「考试要求」的短行是小节名（「线性代数」），不是上一句的尾巴；
+        // 带着句号的不是名字，是尾巴。
+        let titles_next = !line.ends_with(['。', '．', '.', '；', ';'])
+            && raw[index + 1..]
+                .iter()
+                .find(|next| !next.is_empty())
+                .is_some_and(|next| {
+                    let (rank, body) = strip_marker(next);
+                    rank.is_some_and(|rank| rank <= RANK_CN_PAREN) || mark_of(body).is_some()
+                });
         let continues = strip_marker(line).0.is_none()
             && !line.starts_with(['【', '['])
             && !(titles_next && line.chars().count() <= 20)
@@ -653,6 +657,7 @@ pub fn parse_syllabus(source: &str) -> SyllabusPreview {
     let mut column: Option<(Mark, u16)> = None;
     // 「识记：」「【掌握】」单独一行时，管着它下面的条目。
     let mut carried: Option<(SyllabusLevel, u16)> = None;
+    let titles = parsed.iter().filter(|(_, body)| is_title(body)).count();
 
     for (index, &(rank, body)) in parsed.iter().enumerate() {
         if body.is_empty() {
@@ -701,6 +706,10 @@ pub fn parse_syllabus(source: &str) -> SyllabusPreview {
                 column = None;
             }
             carried = None;
+            // 整份的标题不当成一章；有好几份（一门课一份）时留着，好分清是哪门课的。
+            if is_title(body) && titles == 1 {
+                continue;
+            }
             headings.retain(|(level, _)| *level < rank);
             headings.push((rank, body.trim_end_matches(['：', ':', '。']).to_string()));
             continue;
@@ -716,6 +725,11 @@ pub fn parse_syllabus(source: &str) -> SyllabusPreview {
         }
     }
     out.preview
+}
+
+/// 「《高等数学》期末考试大纲」。
+fn is_title(body: &str) -> bool {
+    body.ends_with("大纲") && body.chars().count() <= 40
 }
 
 fn collecting(column: Option<(Mark, u16)>, only_requirements: bool) -> bool {
@@ -1070,6 +1084,43 @@ mod tests {
                 ("模型与泛化", "了解早停法"),
             ]
         );
+    }
+
+    #[test]
+    fn a_syllabus_read_from_a_photo_splits_cleanly() {
+        // Tesseract 从一张拍歪的照片里认出来的样子：编号和句号前面多了空格。
+        let preview = parse_syllabus(
+            "《高等数学 (上) 》期末考试大纲\n一、函数、极限、连续\n考试要求\n\
+             1. 理解函数的概念，掌握函数的表示法 ， 会建立应用问题的函数关系 .\n\
+             4 . 掌握极限存在的两个准则，并会利用它们求极限 ， 掌握利用两个重要极限求\n\
+             极限的方法 .\n二、一元函数微分学\n考试要求\n\
+             2 . 掌握导数的四则运算法则和复合函数的求导法则 -\n三、试卷结构\n满分 100 分，考试时间 120 分钟 .",
+        );
+        let got: Vec<(&str, &str)> = preview
+            .items
+            .iter()
+            .map(|item| (item.section.as_str(), item.text.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("函数、极限、连续", "理解函数的概念"),
+                ("函数、极限、连续", "掌握函数的表示法"),
+                ("函数、极限、连续", "会建立应用问题的函数关系"),
+                ("函数、极限、连续", "掌握极限存在的两个准则"),
+                ("函数、极限、连续", "会利用它们求极限"),
+                ("函数、极限、连续", "掌握利用两个重要极限求极限的方法"),
+                (
+                    "一元函数微分学",
+                    "掌握导数的四则运算法则和复合函数的求导法则"
+                ),
+            ]
+        );
+        // 几门课的大纲贴在一起：标题留着，分得清是哪门课。
+        let preview = parse_syllabus(
+            "高等数学考试大纲\n一、极限\n1. 理解极限\n线性代数考试大纲\n一、行列式\n1. 掌握行列式的性质",
+        );
+        assert_eq!(preview.items[1].section, "线性代数考试大纲 · 行列式");
     }
 
     #[test]

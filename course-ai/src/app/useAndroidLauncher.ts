@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { addPluginListener, invoke } from "@tauri-apps/api/core";
 import { ipc } from "@/lib/ipc";
 import { isAndroid } from "@/lib/platform";
+import { displayTitle } from "@/lib/videoTitle";
 import type { HomeLocation } from "./homeRoute";
 
 export function nextExam(plans: { name: string; date: string }[], today: Date) {
@@ -22,7 +23,7 @@ async function updateWidget() {
   const now = new Date();
   await invoke("plugin:mobile-files|update_widget", {
     due,
-    title: recent[0]?.video_title.slice(0, 100) ?? "",
+    title: displayTitle(recent[0]?.video_title ?? "").slice(0, 100),
     exam: nextExam(plans, now).slice(0, 100),
     time: now.toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }),
   });

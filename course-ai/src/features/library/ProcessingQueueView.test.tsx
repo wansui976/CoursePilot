@@ -57,6 +57,7 @@ function downloadJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "u1",
     title: "第 7 集",
     status: "downloading",
@@ -300,6 +301,9 @@ describe("ProcessingQueueView", () => {
     render(<ProcessingQueueView queue={queue} onBack={vi.fn()} onOpenVideo={vi.fn()} />);
 
     expect(screen.getByText("排队中，第 2 位")).toBeInTheDocument();
+    // 还没轮到的没有进度可画：不摆空进度条，也不写 0%。
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
     const buttons = screen.getAllByRole("button", { name: /优先处理/ });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0]);

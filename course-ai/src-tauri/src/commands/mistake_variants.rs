@@ -371,6 +371,7 @@ async fn variant_input(db: &Db, card_id: &str, card: &Original) -> AppResult<Opt
         .as_deref()
         .and_then(|bank| question_for_card(bank, &card.front))
         .and_then(|raw| crate::pipeline::ai::validate_question(&raw, None))
+        .filter(|original| crate::pipeline::quiz_variant::has_variants(original.kind))
     else {
         return Ok(None);
     };

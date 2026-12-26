@@ -958,6 +958,7 @@ dependencies = [
  "sherpa-onnx",
  "sqlx",
  "symplex",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",

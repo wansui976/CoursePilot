@@ -35,6 +35,13 @@ const CARD_CSS: &str = r#".card {
 .nightMode.card, .night_mode .card { color: #e8e6df; background: #1f2a25; }
 .cp-options { margin-top: 10px; }
 .cp-back { margin-top: 4px; }
+.cp-code {
+  margin: 8px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 15px;
+  line-height: 1.5;
+}
 .cp-source {
   margin-top: 16px;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -84,17 +91,34 @@ pub struct AnkiMedia {
     pub bytes: Vec<u8>,
 }
 
-/// 纯文本转成能放进 Anki 字段的 HTML：转义、换行变 `<br>`。
+/// 纯文本转成能放进 Anki 字段的 HTML：转义、换行变 `<br>`，代码块（```）变 `<pre>`，缩进才在。
 /// `{{` 也拆开：字段里出现模板语法会被 Anki 当成挖空或字段引用。
 pub fn html_text(text: &str) -> String {
     let escaped = text
         .trim()
+        .replace("\r\n", "\n")
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace("{{", "{&#123;")
         .replace("}}", "}&#125;");
-    escaped.replace("\r\n", "\n").replace('\n', "<br>")
+    let mut out = String::with_capacity(escaped.len());
+    let mut rest = escaped.as_str();
+    while let Some((before, lang_and_code)) = rest.split_once("```") {
+        let Some((block, after)) = lang_and_code.split_once("\n```") else {
+            break;
+        };
+        let code = block.split_once('\n').map_or("", |(_, code)| code);
+        out.push_str(&before.trim_end().replace('\n', "<br>"));
+        // 换行写成实体：字段里不能有真换行。
+        out.push_str(&format!(
+            "<pre class=\"cp-code\">{}</pre>",
+            code.replace('\n', "&#10;")
+        ));
+        rest = after.trim_start_matches('\n');
+    }
+    out.push_str(&rest.replace('\n', "<br>"));
+    out
 }
 
 /// 挖空答案里 `::` 会被 Anki 当成提示分隔符，`}}` 会提前结束挖空。
@@ -582,6 +606,12 @@ mod tests {
         assert_eq!(html_text(" a<b>&c\nd "), "a&lt;b&gt;&amp;c<br>d");
         // 模板语法拆开，不被 Anki 当成挖空。
         assert!(!html_text("{{c1::x}}").contains("{{"));
+        // 代码块留着缩进；没写完的围栏照原样。
+        assert_eq!(
+            html_text("写 f\n```python\ndef f(a):\n    return a < 1\n```\n关键"),
+            "写 f<pre class=\"cp-code\">def f(a):&#10;    return a &lt; 1</pre>关键"
+        );
+        assert_eq!(html_text("a ```\nb"), "a ```<br>b");
     }
 
     #[test]

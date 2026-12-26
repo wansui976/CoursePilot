@@ -117,7 +117,7 @@ function VideoTabsPanel({
   // 「更多」里的二级视图请求（题目 / 导图 / 课件）：面板可能是刚被这条请求拉起来的，
   // 那时 MoreStudyPanel 还没挂载、收不到事件，所以把落点当作 prop 传下去（nonce 用于重复请求）。
   const [moreViewRequest, setMoreViewRequest] = useState<{
-    view: "quiz" | "slides" | "mindmap";
+    view: "quiz" | "slides" | "code" | "mindmap";
     nonce: number;
   } | null>(() =>
     initialRequest?.target.tab === "more"

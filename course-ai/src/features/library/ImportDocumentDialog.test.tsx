@@ -85,7 +85,7 @@ describe("ImportDocumentDialog", () => {
     expect(mockIpc.documents.import).toHaveBeenCalledWith("c1", "/books/概率论讲义.docx", draft, [
       { title: "第一章 随机事件", first_page: 2, last_page: 3 },
       { title: "第二章 随机变量", first_page: 4, last_page: 4 },
-    ], false);
+    ], false, undefined);
     expect(mockPdf.renderCovers).not.toHaveBeenCalled();
     // 没有图：不出「看图」那一项，也不推迟处理。
     expect(screen.queryByText(/看图/)).not.toBeInTheDocument();

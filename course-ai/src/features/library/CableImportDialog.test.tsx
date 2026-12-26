@@ -128,7 +128,7 @@ describe("CableImportDialog", () => {
     const { onClose } = renderDialog();
     fireEvent.click(await screen.findByRole("button", { name: "导入 1 个视频" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(mockIpc.videos.addLocal).toHaveBeenCalledWith("c1", "/library/01 导论.mp4", 1000);
+    expect(mockIpc.videos.addLocal).toHaveBeenCalledWith("c1", "/library/01 导论.mp4", 1000, {});
     expect(mockFiles.returnCableFile).not.toHaveBeenCalled();
   });
 

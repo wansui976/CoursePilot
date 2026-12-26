@@ -26,7 +26,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
   useCallback,
-  useEffect,
+  useEffect, useLayoutEffect,
   useRef,
   useState,
   type HTMLAttributes,
@@ -46,6 +46,7 @@ import { folderPath } from "./folderTree";
 import { colorStyle } from "./colorStyle";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
+import { keepMenuOnScreen } from "@/ui/menuPosition";
 import { useOptionalShell } from "@/app/shell";
 import { Skeleton } from "@/ui/skeleton";
 import { isIOS, isMobile, pickDirectoryPath, shareFile } from "@/lib/mobileFiles";
@@ -145,7 +146,7 @@ export function CourseList({
   /** 手机 / 平板整屏课程列表：行首画一块小黑板封面、名字下写视频数，而不是一个文件夹图标。 */
   boardThumbs?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // 手机、平板没有悬停：行尾「⋯」一直显示（iOS 之外安卓也是）。
   const touchMenu = isIOS() || isAndroid();
   const queryClient = useQueryClient();
@@ -264,8 +265,10 @@ export function CourseList({
     }
   }, [renamingId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!menuFor || !menuAnchor) return;
+    // 展开方向按估的高度选，实际高一些的（带颜色格）再往上挪到放得下。
+    if (menuRef.current) keepMenuOnScreen(menuRef.current, { overTabs: true });
     menuRef.current
       ?.querySelector<HTMLButtonElement>(MENU_ITEMS)
       ?.focus();
@@ -561,7 +564,7 @@ export function CourseList({
                         cancelRenameAndRestoreFocus();
                       }
                     }}
-                    className="w-full rounded-md border border-[var(--accent-text)] bg-[var(--surface-input)] px-2.5 py-2 text-sm text-[var(--text-strong)] outline-none"
+                    className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2.5 py-2 text-sm text-[var(--text-strong)] outline-none"
                   />
                   {rename.isError && rename.variables?.id === course.id && (
                     <ErrorNote className="mx-1 mt-1" error={rename.error} />
@@ -668,12 +671,21 @@ export function CourseList({
       {courses.length === 0 &&
         (coursesError ? (
           // 课程加载失败：显示错误 + 重试，而不是伪装成「还没有课程」。
-          <ErrorNote error={coursesErrorObj} onRetry={() => refetchCourses()} />
+          // 侧栏只有两百来像素宽，红底的整块会比课程列表还抢眼：写成两行小字，主区里另有一份大的
+          // （手机的课程屏自己在正中写，走不到这里）。
+          <div role="alert" className="px-3 py-1.5 text-xs leading-5 text-[var(--text-muted)]">
+            <p title={humanizeError(coursesErrorObj, i18n.language)} className="line-clamp-2 break-words">
+              {humanizeError(coursesErrorObj, i18n.language)}
+            </p>
+            <button type="button" onClick={() => void refetchCourses()} className="ca-callout-act mt-1">
+              {t("common.retry")}
+            </button>
+          </div>
         ) : coursesPending ? (
-          // 首次加载（尚无课程）时摆骨架行，贴合 44px 行高，避免「暂无课程」闪跳。
-          <div className="space-y-1 px-3 py-2" aria-label={t("common.loading")}>
+          // 首次加载（尚无课程）时摆骨架行，和真的行一样高，避免「暂无课程」闪跳。
+          <div role="status" className="space-y-1 px-3 py-2" aria-label={t("common.loading")}>
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-11 w-full rounded-md" />
+              <Skeleton key={i} className={cn("w-full", boardThumbs ? "h-11" : "h-6")} />
             ))}
           </div>
         ) : (

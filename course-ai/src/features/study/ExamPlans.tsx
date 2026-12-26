@@ -13,6 +13,7 @@ import { countSyllabus, syllabusStatus } from "@/lib/syllabus";
 import type { Course, Video } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { useOptionalShell } from "@/app/shell";
@@ -34,11 +35,14 @@ export function ExamPlans({
   progressRows,
   today,
   onResume,
+  errorShownAbove = false,
 }: {
   courses: Course[];
   progressRows: VideoProgress[];
   today: string;
   onResume: (courseId: string, videoId: string, positionSec: number) => void;
+  /** 页面最上面已经说了为什么读不出来：这一节也没读出来就整节不出现，不再说一遍。 */
+  errorShownAbove?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -103,7 +107,7 @@ export function ExamPlans({
 
   const remainingOf = (covered: Course[]) =>
     covered.flatMap((course) => remainingByCourse.get(course.id) ?? []);
-  if (courses.length === 0) return null;
+  if (courses.length === 0 || (errorShownAbove && plansQuery.isError)) return null;
 
   return (
     <section aria-labelledby="dashboard-exams-title">
@@ -122,6 +126,7 @@ export function ExamPlans({
           <button
             type="button"
             onClick={() => setEditing("new")}
+            title={t("exams.addTitle")}
             className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -133,6 +138,9 @@ export function ExamPlans({
       {plansQuery.isError ? (
         // 读不出考试时别写「还没设考试」：用户会以为设过的考试丢了。
         <ErrorNote error={plansQuery.error} onRetry={() => void plansQuery.refetch()} className="mb-4" />
+      ) : plansQuery.isPending ? (
+        // 还没读出来先不说「设一个考试日」：设过的人会看见它闪一下。
+        <Skeleton aria-label={t("common.loading")} className="h-14 w-full" />
       ) : exams.length === 0 ? (
         <p className="border-b border-[var(--border-faint)] pb-4 text-sm text-[var(--text-muted)]">
           {t("exams.empty")}
@@ -396,7 +404,7 @@ function ExamDialog({
       description={t("exams.dialogHint")}
     >
       <form
-        className="space-y-3"
+        className="space-y-4 pt-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid) return;
@@ -404,82 +412,88 @@ function ExamDialog({
           onSave(entry ? { id: entry.id, ...fields } : fields);
         }}
       >
-        <label htmlFor={ids.course} className="block text-sm text-[var(--text-strong)]">
-          {t("exams.course")}
-        </label>
-        <div className="space-y-2">
-          {picked.map((courseId, index) => (
-            // 按行号当 key：换一门课时下拉框还是原来那个，焦点不丢。
-            <div key={index} className="flex items-center gap-1">
-              <Select
-                id={index === 0 ? ids.course : undefined}
-                aria-label={index === 0 ? undefined : t("exams.courseN", { n: index + 1 })}
-                className="min-w-0 flex-1"
-                value={courseId}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setPicked((now) => now.map((id) => (id === courseId ? next : id)));
-                }}
-              >
-                {courses
-                  .filter((course) => course.id === courseId || !picked.includes(course.id))
-                  .map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
-                    </option>
-                  ))}
-              </Select>
-              {picked.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={t("exams.removeCourse", {
-                    name: courses.find((course) => course.id === courseId)?.name ?? "",
-                  })}
-                  title={t("exams.removeCourse", {
-                    name: courses.find((course) => course.id === courseId)?.name ?? "",
-                  })}
-                  onClick={() => setPicked((now) => now.filter((id) => id !== courseId))}
-                  className="ca-icon-btn ca-touch-44 flex-none"
+        <div className="space-y-1.5">
+          <label htmlFor={ids.course} className="block text-sm text-[var(--text-strong)]">
+            {t("exams.course")}
+          </label>
+          <div className="space-y-2">
+            {picked.map((courseId, index) => (
+              // 按行号当 key：换一门课时下拉框还是原来那个，焦点不丢。
+              <div key={index} className="flex items-center gap-1">
+                <Select
+                  id={index === 0 ? ids.course : undefined}
+                  aria-label={index === 0 ? undefined : t("exams.courseN", { n: index + 1 })}
+                  className="min-w-0 flex-1"
+                  value={courseId}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setPicked((now) => now.map((id) => (id === courseId ? next : id)));
+                  }}
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          ))}
-          {unpicked && picked.length + elsewhere.length < MAX_COURSES && (
-            <button
-              type="button"
-              onClick={() => setPicked((now) => [...now, unpicked.id])}
-              className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {t("exams.addCourse")}
-            </button>
-          )}
+                  {courses
+                    .filter((course) => course.id === courseId || !picked.includes(course.id))
+                    .map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}
+                      </option>
+                    ))}
+                </Select>
+                {picked.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={t("exams.removeCourse", {
+                      name: courses.find((course) => course.id === courseId)?.name ?? "",
+                    })}
+                    title={t("exams.removeCourse", {
+                      name: courses.find((course) => course.id === courseId)?.name ?? "",
+                    })}
+                    onClick={() => setPicked((now) => now.filter((id) => id !== courseId))}
+                    className="ca-icon-btn ca-touch-44 flex-none"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+            {unpicked && picked.length + elsewhere.length < MAX_COURSES && (
+              <button
+                type="button"
+                onClick={() => setPicked((now) => [...now, unpicked.id])}
+                className="inline-flex min-h-7 items-center gap-1 text-[length:var(--fs-sm)] text-[var(--text-muted)] transition hover:text-[var(--text-strong)]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("exams.addCourse")}
+              </button>
+            )}
+          </div>
         </div>
-        <label htmlFor={ids.name} className="block text-sm text-[var(--text-strong)]">
-          {t("exams.name")}
-        </label>
-        <input id={ids.name} className={field} maxLength={30} value={name} onChange={(event) => setName(event.target.value)} />
-        <label htmlFor={ids.date} className="block text-sm text-[var(--text-strong)]">
-          {t("exams.date")}
-        </label>
-        <input
-          id={ids.date}
-          type="date"
-          min={entry ? undefined : today}
-          className={`${field} font-[family-name:var(--font-mono)]`}
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-        />
+        <div className="space-y-1.5">
+          <label htmlFor={ids.name} className="block text-sm text-[var(--text-strong)]">
+            {t("exams.name")}
+          </label>
+          <input id={ids.name} className={field} maxLength={30} value={name} onChange={(event) => setName(event.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor={ids.date} className="block text-sm text-[var(--text-strong)]">
+            {t("exams.date")}
+          </label>
+          <input
+            id={ids.date}
+            type="date"
+            min={entry ? undefined : today}
+            className={`${field} font-[family-name:var(--font-mono)]`}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </div>
         {error != null && (
           <p role="alert" className="text-sm text-[var(--status-err)]">
             {humanizeError(error)}
           </p>
         )}
-        <div className="flex items-center gap-2 pt-2">
+        <div className="flex items-center gap-2 pt-1">
           {entry && (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => onDelete(entry.id)} className="text-[var(--status-err)]">
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => onDelete(entry.id)} className="-ml-3 text-[var(--status-err)]">
               {t("exams.delete")}
             </Button>
           )}

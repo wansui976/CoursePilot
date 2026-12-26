@@ -90,10 +90,18 @@ pub async fn cmd_webdav_import_stream(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     items: Vec<StreamItem>,
 ) -> AppResult<Vec<String>> {
     let video_root = app_data(&app)?.join("synced-videos");
-    webdav_import::import_streaming(&state.db, &video_root, &course_id, &items).await
+    webdav_import::import_streaming(
+        &state.db,
+        &video_root,
+        &course_id,
+        folder_id.as_deref(),
+        &items,
+    )
+    .await
 }
 
 /// 在线看的视频的播放地址（本机媒体服务转发）。不是网盘视频、或者没有能访问它的来源时返回 None。

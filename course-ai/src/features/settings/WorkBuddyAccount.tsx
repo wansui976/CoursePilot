@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
+import { errorText } from "@/lib/errors";
 import { formatCredits } from "@/lib/aiUsageFormat";
 import { ipc } from "@/lib/ipc";
 import type { WorkBuddyOverview } from "@/lib/ipc";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
 
@@ -20,10 +22,6 @@ type Phase =
   | { kind: "waiting"; url: string; copied: boolean }
   | { kind: "error"; message: string };
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * 设置 → 大模型里展开的 WorkBuddy 配置的几行：登录前写风险，用户勾了「我了解」才能登录；
  * 登录后是账号、剩余积分和每日签到三行。登录是整个应用一份（令牌在钥匙串里），
@@ -32,7 +30,7 @@ function errorText(error: unknown): string {
 export function WorkBuddyAccount() {
   const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<WorkBuddyOverview | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [checking, setChecking] = useState(false);
@@ -46,7 +44,7 @@ export function WorkBuddyAccount() {
       setOverview(await ipc.workbuddy.overview());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     }
   }, []);
 
@@ -143,11 +141,8 @@ export function WorkBuddyAccount() {
 
   return (
     <>
-      {loadError && (
-        <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError}
-        </p>
-      )}
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!overview && loadError == null && <AccountLoading />}
 
       {account ? (
         <>
@@ -156,7 +151,7 @@ export function WorkBuddyAccount() {
               {account.nickname ?? t("workbuddy.unnamed")}
             </span>
             {account.uidHint && (
-              <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+              <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
                 {account.uidHint}…
               </span>
             )}

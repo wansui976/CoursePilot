@@ -4,10 +4,12 @@ import { RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "@/app/router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DownloadJob } from "@/lib/ipc";
 import type { Course, Folder, Video } from "@/lib/types";
 import { durKey, posKey } from "@/lib/playback";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { displayTitle } from "@/lib/videoTitle";
+import { useDownloads } from "@/stores/downloads";
 import { useJobs } from "@/stores/jobs";
 import { useAssistantUi } from "@/stores/assistant";
 import { usePlayer } from "@/stores/player";
@@ -74,9 +76,9 @@ vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), confirm: confirmMock }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 vi.mock("@/features/library/ImportVideoDialog", () => ({
-  ImportVideoButton: ({ onCreateFolder }: { onCreateFolder?: () => void }) => (
+  ImportVideoButton: ({ folderId, onCreateFolder }: { folderId: string | null; onCreateFolder?: () => void }) => (
     <>
-      <button>导入</button>
+      <button data-folder={folderId ?? "根目录"}>导入</button>
       {onCreateFolder && <button onClick={onCreateFolder}>新建文件夹</button>}
     </>
   ),
@@ -338,11 +340,9 @@ describe("Home", () => {
     mockIpc.courses.list.mockResolvedValue([]);
     await renderHome();
 
-    expect(await screen.findByRole("heading", { name: "课程视频" })).toBeInTheDocument();
-    expect(screen.getByText("选择课程后导入或管理视频")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "课程库" })).toBeInTheDocument();
     // 侧栏的拖动排序也挂着一个 status 播报区：按空态自己的标题找它。
-    const emptyState = screen
-      .getByRole("heading", { name: "把第一门课放上来" })
+    const emptyState = (await screen.findByRole("heading", { name: "把第一门课放上来" }))
       .closest<HTMLElement>('[role="status"]')!;
     // 第一次打开：一块黑板写着要做的那一步。
     expect(emptyState).toHaveClass("ca-chalk-empty");
@@ -350,6 +350,18 @@ describe("Home", () => {
       within(emptyState).getByRole("button", { name: "添加课程文件夹" }),
     ).toBeInTheDocument();
     expect(within(emptyState).queryByText(/从左侧选择/)).not.toBeInTheDocument();
+  });
+
+  it("doesn't pretend there are no courses when the list fails to load", async () => {
+    mockIpc.courses.list.mockRejectedValueOnce(new Error("database locked"));
+    mockIpc.courses.list.mockResolvedValue([]);
+    await renderHome();
+
+    const failed = (await screen.findByRole("heading", { name: "课程没读出来" }))
+      .closest<HTMLElement>('[role="alert"]')!;
+    expect(screen.queryByRole("heading", { name: "把第一门课放上来" })).not.toBeInTheDocument();
+    fireEvent.click(within(failed).getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("heading", { name: "把第一门课放上来" })).toBeInTheDocument();
   });
 
   it("hides the duration chip instead of showing a fake 00:00", async () => {
@@ -382,6 +394,24 @@ describe("Home", () => {
     expect(emptyState).toHaveClass("ca-chalk-empty");
     // 空态就地给「导入」入口，新用户不用去找右上角的按钮。
     expect(within(emptyState).getByRole("button", { name: "导入" })).toBeInTheDocument();
+    // 页头不再放同一颗按钮。
+    expect(screen.getAllByRole("button", { name: "导入" })).toHaveLength(1);
+  });
+
+  it("空课程导进第一个视频，「导入」搬到页头而不重挂", async () => {
+    mockIpc.videos.list.mockResolvedValue([]);
+    const { queryClient } = await renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    await screen.findByRole("heading", { name: "还没有视频" });
+    const button = screen.getByRole("button", { name: "导入" });
+
+    mockIpc.videos.list.mockResolvedValue([video]);
+    await act(() => queryClient.invalidateQueries({ queryKey: ["videos"] }));
+
+    await screen.findByText(displayTitle(video.title));
+    expect(screen.queryByRole("heading", { name: "还没有视频" })).not.toBeInTheDocument();
+    // 同一个元素换了位置、没有重挂：开着的菜单、对话框和失败提示都还在。
+    expect(screen.getByRole("button", { name: "导入" })).toBe(button);
   });
 
   it("turns a selected course and video into the reference-style learning workspace", async () => {
@@ -1319,11 +1349,10 @@ describe("Home", () => {
 
     const error = screen.getByText(fullError);
     expect(error).toHaveClass("whitespace-pre-wrap", "break-words");
+    // 失败的不再画进度条，写原因就够了。
     expect(
-      screen.getByRole("progressbar", {
-        name: `${displayTitle(video.title)} 的处理进度`,
-      }),
-    ).toHaveAttribute("aria-valuenow");
+      screen.queryByRole("progressbar", { name: `${displayTitle(video.title)} 的处理进度` }),
+    ).not.toBeInTheDocument();
     const processCalls = mockIpc.pipeline.process.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() =>
@@ -1374,7 +1403,7 @@ describe("Home", () => {
     await waitFor(() =>
       expect(mockIpc.videos.updateTitle).toHaveBeenCalledWith(video.id, "重命名.mp4"),
     );
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "修改标题" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
 
@@ -1398,12 +1427,45 @@ describe("Home", () => {
     const search = screen.getByLabelText("搜索本课程视频");
     search.focus();
     expect(search).toHaveFocus();
+    // 点了保存又失焦，只存一次。
+    await waitFor(() => expect(mockIpc.videos.updateTitle).toHaveBeenCalledTimes(1));
     await act(async () => {
       finishSave({ ...video, title: "异步重命名.mp4" });
     });
 
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "修改标题" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
     expect(search).toHaveFocus();
+  });
+
+  it("keeps the rename box open with the reason when saving fails, and lets you try again", async () => {
+    mockIpc.videos.updateTitle.mockRejectedValueOnce(new Error("名字没写进去"));
+    await renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /视频操作/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "修改标题" }));
+    const input = screen.getByRole("textbox", { name: "视频标题" });
+    fireEvent.change(input, { target: { value: "新名字" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText(/名字没写进去/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "视频标题" })).toHaveValue("新名字");
+    fireEvent.click(screen.getByRole("button", { name: "保存标题" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
+    expect(screen.queryByText(/名字没写进去/)).not.toBeInTheDocument();
+  });
+
+  it("does not save when the name is unchanged, even if the stored title carries an extension", async () => {
+    mockIpc.videos.updateTitle.mockClear();
+    await renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /视频操作/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "修改标题" }));
+    fireEvent.blur(screen.getByRole("textbox", { name: "视频标题" }));
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "视频标题" })).not.toBeInTheDocument());
+    expect(mockIpc.videos.updateTitle).not.toHaveBeenCalled();
   });
 
   describe("folders inside a course", () => {
@@ -1452,6 +1514,31 @@ describe("Home", () => {
       fireEvent.click(within(crumbs).getByRole("button", { name: "申论课程" }));
       expect(await screen.findByRole("heading", { name: "申论课程" })).toBeInTheDocument();
       expect(screen.getByText(displayTitle(video.title))).toBeInTheDocument();
+    });
+
+    it("imports into the open folder, and shows its downloads there (#177)", async () => {
+      const job: DownloadJob = {
+        id: "d1", batchId: "b1", courseId: "course-1", folderId: "ch1", url: "u1", title: "1.2 二极管.mp4",
+        status: "queued", downloaded: 0, total: null, speed: null, eta: null, retryHeight: null,
+        subtitle: null, subtitleWait: null, error: null, videoId: null, attempt: 1,
+      };
+      // 第二个的文件夹在下载期间删掉了：下完会落在根目录，占位也摆在那里。
+      const orphan: DownloadJob = { ...job, id: "d2", folderId: "gone", title: "附录.mp4" };
+      useDownloads.setState({ byId: { d1: job, d2: orphan }, order: ["d1", "d2"] });
+      mockIpc.downloads.list.mockResolvedValue([job, orphan]);
+      await renderHome();
+      fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+      const open = await screen.findByRole("button", { name: "打开文件夹 第1章" });
+      const placeholders = () =>
+        screen.getAllByTestId("download-placeholder").map((card) => card.textContent);
+      expect(screen.getByRole("button", { name: "导入" })).toHaveAttribute("data-folder", "根目录");
+      expect(placeholders()).toEqual([expect.stringContaining("附录")]);
+
+      fireEvent.click(open);
+      expect(await screen.findByRole("heading", { name: "第1章" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "导入" })).toHaveAttribute("data-folder", "ch1");
+      expect(placeholders()).toEqual([expect.stringContaining("1.2 二极管")]);
+      useDownloads.setState({ byId: {}, order: [] });
     });
 
     it("creates a folder on the current level and goes straight into renaming it", async () => {

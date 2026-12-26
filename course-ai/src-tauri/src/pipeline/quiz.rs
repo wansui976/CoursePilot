@@ -25,6 +25,8 @@ pub enum QuizStyle {
     Contrast,
     /// 考理解：比较、反事实、诊断、预测、找证据缺口，每题标一种推理（借鉴 LogiNote）。
     Reason,
+    /// 写代码：照这一讲的代码出，在本机跑测试判对错。走 `code_quiz`，不是换一份提示词的事。
+    Code,
 }
 
 impl QuizStyle {
@@ -35,6 +37,7 @@ impl QuizStyle {
             "correct" => Some(Self::Correct),
             "contrast" => Some(Self::Contrast),
             "reason" => Some(Self::Reason),
+            "code" => Some(Self::Code),
             _ => None,
         }
     }
@@ -46,6 +49,7 @@ impl QuizStyle {
             Self::Correct => "correct",
             Self::Contrast => "contrast",
             Self::Reason => "reason",
+            Self::Code => "code",
         }
     }
 }
@@ -81,6 +85,8 @@ pub async fn load_prefs(db: &Db, video_id: &str, style: Option<&str>) -> AppResu
             .await?
             .as_deref()
             .and_then(QuizStyle::parse)
+            // 写代码的题不自动出：不是每一讲都有代码。
+            .filter(|style| *style != QuizStyle::Code)
             .unwrap_or(QuizStyle::Recall),
     };
     let global = setting(db, GLOBAL_PROMPT_KEY).await?.unwrap_or_default();
@@ -109,6 +115,35 @@ fn join_rules(global: &str, course: &str) -> String {
         parts.push(format!("本课程：{}", course.trim()));
     }
     parts.join("\n")
+}
+
+/// 把一套题写进这一讲的题库；`append` 为假就替换掉原来的全部。
+pub async fn store_set(
+    db: &Db,
+    video_id: &str,
+    fresh: Vec<QuizQuestion>,
+    style: &str,
+    append: bool,
+) -> AppResult<()> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut tx = db.begin_write().await?;
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT questions_json FROM quizzes WHERE video_id=?")
+            .bind(video_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let json = merge_set_as(existing.as_deref(), fresh, style, now, append)?;
+    sqlx::query(
+        "INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)
+         ON CONFLICT(video_id) DO UPDATE SET questions_json=excluded.questions_json, generated_at=excluded.generated_at",
+    )
+    .bind(video_id)
+    .bind(json)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// 给新出的一套题打上套别，然后接在已有题目后面（`append`），或者替换掉全部。

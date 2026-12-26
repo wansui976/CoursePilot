@@ -1174,7 +1174,7 @@ export function AssistantPanel({
   // 桌面端只有浮动一种形态：覆盖在内容上、可拖动，不挤占播放器与学习面板的空间。
   const panelShown = open;
   const shell = mobile
-    ? "fixed inset-x-0 z-[47] h-[70dvh] max-h-[calc(100dvh-var(--bottom-tab-h))] rounded-t-2xl border-t"
+    ? "ca-assistant-sheet fixed inset-x-0 z-[47] h-[70dvh] max-h-[calc(100dvh-var(--bottom-tab-h))] rounded-t-2xl border-t"
     : "fixed z-40 h-[min(720px,calc(100dvh-2rem))] max-w-[calc(100vw-2rem)] rounded-2xl border";
   // iOS 弹键盘不缩布局视口：抽屉贴在键盘上沿，底栏这时本就被键盘盖住。
   const panelBottom = keyboard
@@ -1267,6 +1267,7 @@ export function AssistantPanel({
       }}
       data-dragging={mobile ? undefined : dragging}
       data-snap-side={mobile ? undefined : snapSide ?? undefined}
+      data-above-nav={mobile && !keyboard && bottomNavigationVisible ? "" : undefined}
       style={
         mobile
           ? {
@@ -1288,7 +1289,7 @@ export function AssistantPanel({
       {mobile && (
         <div
           // touch-none：不然浏览器把下拉当成滚动，中途发 pointercancel，抽屉拖不下去。
-          className="flex h-6 flex-none touch-none items-center justify-center"
+          className="ca-assistant-sheet-grip flex h-6 flex-none touch-none items-center justify-center"
           onPointerDown={beginSheetCloseDrag}
         >
           <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" aria-hidden="true" />
@@ -1378,6 +1379,7 @@ export function AssistantPanel({
           setScrolledAway(!atEnd);
         }}
         className="flex-1 space-y-4 overflow-y-auto px-3 py-3"
+        data-code-scope
       >
         {turns.length === 0 && !busy && !error && (
           <AssistantEmptyState

@@ -31,6 +31,7 @@ function downloadJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "https://b23.tv/abc",
     title: "示例视频",
     status: "queued",

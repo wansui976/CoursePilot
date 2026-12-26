@@ -18,6 +18,8 @@ export default tseslint.config(
       "node_modules",
       "*.config.js",
       "*.config.ts",
+      // 第三方的发布包，原样放着。
+      "src-tauri/src/code_runner/web/sqlite/**",
     ],
   },
   js.configs.recommended,
@@ -28,6 +30,15 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2022,
       globals: { ...globals.browser, ...globals.node },
+    },
+  },
+  {
+    // 跑用户代码的隐藏窗口：page.js 在页面里，其余在 Worker 里（`loadPyodide` 由 pyodide.js 挂上）。
+    files: ["src-tauri/src/code_runner/web/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",
+      globals: { ...globals.browser, ...globals.worker, loadPyodide: "readonly" },
     },
   },
   {

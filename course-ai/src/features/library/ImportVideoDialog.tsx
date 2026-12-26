@@ -1,7 +1,8 @@
 import { ImportRepair } from "./ImportRepair";
 import type { RepairTask } from "./repairImport";
 import type { PickPersistedFileResult } from "@/lib/mobileFiles";
-import { importDefaults, ImportStageContext } from "./importStages";
+import { importDefaults, ImportOptionsContext } from "./importStages";
+import type { ImportOptions } from "@/lib/ipc/library";
 import type { ImportStages } from "@/lib/ipc/types";
 import {
   AlertCircle,
@@ -20,6 +21,7 @@ import {
   ListVideo,
   Play,
   Plus,
+  type LucideIcon,
 } from "lucide-react";
 import {
   lazy,
@@ -36,7 +38,10 @@ import { useTranslation } from "react-i18next";
 import { useAnchoredPosition } from "@/ui/anchoredPosition";
 import { qk } from "@/lib/queryKeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useOptionalShell } from "@/app/shell";
 import { Button } from "@/ui/button";
+import { MenuItem, MenuSeparator } from "@/ui/menu";
+import { cn } from "@/lib/utils";
 import { humanizeError } from "@/lib/errors";
 import { ipc, type FolderVideo } from "@/lib/ipc";
 import { cableImportAvailable, pickDirectoryPath, pickPersistedFile } from "@/lib/mobileFiles";
@@ -71,12 +76,38 @@ const BilibiliFavoritesImportDialog = lazy(() =>
   import("./BilibiliFavoritesImportDialog").then((m) => ({ default: m.BilibiliFavoritesImportDialog })),
 );
 
+/** 导入菜单里的一项：图标、名字，下面一行说明。 */
+function ImportMenuItem({
+  icon: Icon,
+  title,
+  hint,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  hint: string;
+  onClick: () => void;
+}) {
+  return (
+    <MenuItem onClick={onClick} className="ca-touch-44 flex items-start gap-2.5 px-2.5 py-2">
+      <Icon className="mt-0.5 h-4 w-4 flex-none" />
+      <span className="min-w-0">
+        <span className="block font-medium text-[var(--text-strong)]">{title}</span>
+        <span className="block text-xs text-[var(--text-muted)]">{hint}</span>
+      </span>
+    </MenuItem>
+  );
+}
+
 /** 单一「导入」入口：点开后可选「上传本地视频」或「下载网络视频（B 站 / 链接）」。 */
 export function ImportVideoButton({
   courseId,
+  folderId,
   onCreateFolder,
 }: {
   courseId: string;
+  /** 现在开着的文件夹（null = 课程根目录）：导进来的都放这一层。 */
+  folderId: string | null;
   /** 给了就在菜单最后加一项「新建文件夹」：往课程里「添加」的入口都收在这一个按钮里。 */
   onCreateFolder?: () => void;
 }) {
@@ -87,13 +118,17 @@ export function ImportVideoButton({
   const [defaults, setDefaults] = useState<ImportStages>();
   const [chosen, setChosen] = useState<ImportStages>();
   const stages = chosen ?? defaults;
-  const selected = chosen && { ...chosen, slidesOcr: chosen.slides && chosen.slidesOcr };
+  const importOptions: ImportOptions = {
+    importStages: chosen && { ...chosen, slidesOcr: chosen.slides && chosen.slidesOcr },
+    folderId,
+  };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   // 菜单挂到 body 上、按窗口里剩下的空间选方向：课程页顶部的按钮靠左、空状态里的按钮靠下，
   // 原来固定「右对齐、往下弹」，一个被内容区左缘裁掉，一个伸出窗口底部。
   const menuStyle = useAnchoredPosition(menuOpen, triggerRef, menuRef);
+  const sheet = Boolean(useOptionalShell()?.compactOverlays);
   // 导入失败的提示和菜单同一侧展开：按钮靠左时往右伸。
   const [alignLeft, setAlignLeft] = useState(false);
   const [showBili, setShowBili] = useState(false);
@@ -149,6 +184,12 @@ export function ImportVideoButton({
     };
   }, [closeMenuAndRestoreFocus, menuItems, menuOpen]);
 
+  /** 选了一项：先收起菜单再做事。 */
+  const pick = (run: () => void) => {
+    setMenuOpen(false);
+    run();
+  };
+
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const items = menuItems();
     if (event.key === "Escape") {
@@ -195,9 +236,9 @@ export function ImportVideoButton({
   });
 
   const local = useMutation({
-    mutationFn: async ({ resume, stages }: {
+    mutationFn: async ({ resume, options }: {
       resume?: () => Promise<PickPersistedFileResult>;
-      stages?: ImportStages;
+      options: ImportOptions;
     }) => {
       setImportError(null);
       resumeLocal.current = resume;
@@ -216,22 +257,20 @@ export function ImportVideoButton({
       if (!persisted) return null;
       // 复制完成后只重试入库。大视频不重新打开、不再占一份空间。
       resumeLocal.current = async () => persisted;
-      return stages
-        ? ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, stages)
-        : ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs);
+      return ipc.videos.addLocal(courseId, persisted.path, persisted.durationMs, options);
     },
     onSuccess: () => {
       resumeLocal.current = undefined;
       setImportError(null);
       invalidate();
     },
-    onError: (error, { stages }) => {
+    onError: (error, { options }) => {
       const resume = resumeLocal.current;
       resumeLocal.current = undefined;
       setImportError({
         courseId, source: "local", error,
-        retry: () => local.mutate({ resume, stages }),
-        repick: () => local.mutate({ stages }),
+        retry: () => local.mutate({ resume, options }),
+        repick: () => local.mutate({ options }),
       });
     },
   });
@@ -282,15 +321,24 @@ export function ImportVideoButton({
       </Button>
       {menuOpen && typeof document !== "undefined" && createPortal(
         <>
-          <div className="fixed inset-0 z-40" aria-hidden="true" />
+          {/* 手机上和别的菜单一样从屏幕底部升起（贴着按钮展开会盖住半张黑板，横屏只露得出两项）。 */}
+          <div
+            className={sheet ? "ca-menu-scrim" : "fixed inset-0 z-40"}
+            aria-hidden="true"
+          />
           <div
             ref={menuRef}
             id={menuId}
             role="menu"
             aria-label={t("import.title")}
             onKeyDown={handleMenuKeyDown}
-            style={menuStyle}
-            className="z-50 w-[21rem] max-w-[calc(100vw-1rem)] text-pretty overflow-y-auto overscroll-contain rounded-[var(--r-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-1.5 shadow-[var(--shadow-pop)]"
+            style={sheet ? undefined : menuStyle}
+            className={cn(
+              "ca-menu ca-import-menu",
+              sheet
+                ? "ca-menu-sheet"
+                : "z-50 w-[21rem] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain text-pretty",
+            )}
           >
             <button
               type="button"
@@ -298,14 +346,14 @@ export function ImportVideoButton({
               tabIndex={-1}
               aria-expanded={showStages}
               onClick={() => setShowStages((shown) => !shown)}
-              className="ca-touch-44 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-[var(--surface-card-hover)]"
+              className="ca-menu-item ca-touch-44 flex items-center gap-2.5 px-2.5 py-2 font-medium"
             >
-              <SlidersHorizontal className="h-4 w-4 flex-none text-[var(--text-muted)]" />
+              <SlidersHorizontal className="h-4 w-4 flex-none" />
               {t("import.chooseStages")}
               <ChevronDown className={`ml-auto h-4 w-4 ${showStages ? "rotate-180" : ""}`} />
             </button>
             {showStages && (
-              <div role="group" aria-label={t("import.chooseStages")} className="rounded-lg bg-[var(--surface-card-hover)] px-2 py-1">
+              <div role="group" aria-label={t("import.chooseStages")} className="ca-import-stages rounded-lg bg-[var(--surface-card-hover)] px-2 py-1">
                 {(["slides", "slidesOcr", "chapters"] as const).map((key) => {
                   const needsSlides = key === "slidesOcr" && !stages?.slides;
                   const checked = !needsSlides && !!stages?.[key];
@@ -320,7 +368,7 @@ export function ImportVideoButton({
                       onClick={() => stages && setChosen({ ...stages, [key]: !checked })}
                       className="ca-touch-44 flex min-h-11 w-full items-center gap-2 rounded-md px-1 text-left text-sm disabled:opacity-50"
                     >
-                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-strong)]"}`}>
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border-control)]"}`}>
                         {checked && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
                       </span>
                       {t(`pipelineProgress.stages.${key}`)}
@@ -330,239 +378,93 @@ export function ImportVideoButton({
                 <p className="px-1 pb-2 text-xs text-[var(--text-muted)]">{t("import.stagesHint")}</p>
               </div>
             )}
-            <div className="my-1 border-t border-[var(--border-faint)]" />
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                local.mutate({ stages: selected });
-              }}
-              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-            >
-              <FileVideo className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-[var(--text-strong)]">
-                  {t("import.uploadLocal")}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {t(mobile ? "import.uploadHintMobile" : "import.uploadHint")}
-                </span>
-              </span>
-            </button>
-
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                pickDocument.mutate();
-              }}
-              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-            >
-              <BookOpen className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-[var(--text-strong)]">
-                  {t("import.importDocument")}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {t("import.importDocumentHint")}
-                </span>
-              </span>
-            </button>
-
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                setShowOnline(true);
-              }}
-              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-            >
-              <Play className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-[var(--text-strong)]">
-                  {t("bilibiliOnline.title")}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {t("bilibiliOnline.menuHint")}
-                </span>
-              </span>
-            </button>
-
+            <MenuSeparator />
+            <ImportMenuItem
+              icon={FileVideo}
+              title={t("import.uploadLocal")}
+              hint={t(mobile ? "import.uploadHintMobile" : "import.uploadHint")}
+              onClick={() => pick(() => local.mutate({ options: importOptions }))}
+            />
+            <ImportMenuItem
+              icon={BookOpen}
+              title={t("import.importDocument")}
+              hint={t("import.importDocumentHint")}
+              onClick={() => pick(() => pickDocument.mutate())}
+            />
+            <ImportMenuItem
+              icon={Play}
+              title={t("bilibiliOnline.title")}
+              hint={t("bilibiliOnline.menuHint")}
+              onClick={() => pick(() => setShowOnline(true))}
+            />
             {cable && (
-              <button
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setShowCable(true);
-                }}
-                className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-              >
-                <Cable className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-[var(--text-strong)]">
-                    {t("import.fromComputer")}
-                  </span>
-                  <span className="block text-xs text-[var(--text-muted)]">
-                    {t("import.fromComputerHint")}
-                  </span>
-                </span>
-              </button>
+              <ImportMenuItem
+                icon={Cable}
+                title={t("import.fromComputer")}
+                hint={t("import.fromComputerHint")}
+                onClick={() => pick(() => setShowCable(true))}
+              />
             )}
-
             {!mobile && (
-              <button
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  setMenuOpen(false);
-                  folder.mutate();
-                }}
-                className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-              >
-                <FolderInput className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-[var(--text-strong)]">
-                    {t("import.importFolder")}
-                  </span>
-                  <span className="block text-xs text-[var(--text-muted)]">
-                    {t("import.importFolderHint")}
-                  </span>
-                </span>
-              </button>
+              <ImportMenuItem
+                icon={FolderInput}
+                title={t("import.importFolder")}
+                hint={t("import.importFolderHint")}
+                onClick={() => pick(() => folder.mutate())}
+              />
             )}
-
             {/* 网盘导入：纯 HTTP，手机上也能用（在线看不占手机空间）。 */}
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                setShowDrive(true);
-              }}
-              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-            >
-              <HardDriveDownload className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-[var(--text-strong)]">{t("import.fromDrive")}</span>
-                <span className="block text-xs text-[var(--text-muted)]">{t("import.fromDriveHint")}</span>
-              </span>
-            </button>
-
+            <ImportMenuItem
+              icon={HardDriveDownload}
+              title={t("import.fromDrive")}
+              hint={t("import.fromDriveHint")}
+              onClick={() => pick(() => setShowDrive(true))}
+            />
             {!mobile && (
               <>
-                <div className="my-1 border-t border-[var(--border-faint)]" />
-                <button
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowBili(true);
-                  }}
-                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-                >
-                  <Download className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[var(--text-strong)]">
-                      {t("import.downloadOnline")}
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)]">
-                      {t("import.downloadOnlineHint")}
-                    </span>
-                  </span>
-                </button>
-                <button
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowPlaylist(true);
-                  }}
-                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-                >
-                  <ListVideo className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[var(--text-strong)]">
-                      {t("import.importPlaylist")}
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)]">
-                      {t("import.importPlaylistHint")}
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowChaoxing(true);
-                  }}
-                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-                >
-                  <GraduationCap className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[var(--text-strong)]">
-                      {t("import.fromChaoxing")}
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)]">
-                      {t("import.fromChaoxingHint")}
-                    </span>
-                  </span>
-                </button>
+                <MenuSeparator />
+                <ImportMenuItem
+                  icon={Download}
+                  title={t("import.downloadOnline")}
+                  hint={t("import.downloadOnlineHint")}
+                  onClick={() => pick(() => setShowBili(true))}
+                />
+                <ImportMenuItem
+                  icon={ListVideo}
+                  title={t("import.importPlaylist")}
+                  hint={t("import.importPlaylistHint")}
+                  onClick={() => pick(() => setShowPlaylist(true))}
+                />
+                <ImportMenuItem
+                  icon={GraduationCap}
+                  title={t("import.fromChaoxing")}
+                  hint={t("import.fromChaoxingHint")}
+                  onClick={() => pick(() => setShowChaoxing(true))}
+                />
               </>
             )}
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                setShowFavorites(true);
-              }}
-              className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-            >
-              <Bookmark className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-[var(--text-strong)]">
-                  {t("import.importFavorites")}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {t(mobile ? "import.importFavoritesOnlineHint" : "import.importFavoritesHint")}
-                </span>
-              </span>
-            </button>
+            <ImportMenuItem
+              icon={Bookmark}
+              title={t("import.importFavorites")}
+              hint={t(mobile ? "import.importFavoritesOnlineHint" : "import.importFavoritesHint")}
+              onClick={() => pick(() => setShowFavorites(true))}
+            />
             {onCreateFolder && (
               <>
-                <div className="my-1 border-t border-[var(--border-faint)]" />
-                <button
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onCreateFolder();
-                  }}
-                  className="ca-touch-44 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-[var(--surface-card-hover)]"
-                >
-                  <FolderPlus className="mt-0.5 h-4 w-4 flex-none text-[var(--text-muted)]" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[var(--text-strong)]">
-                      {t("folders.newFolder")}
-                    </span>
-                    <span className="block text-xs text-[var(--text-muted)]">
-                      {t("folders.newFolderHint")}
-                    </span>
-                  </span>
-                </button>
+                <MenuSeparator />
+                <ImportMenuItem
+                  icon={FolderPlus}
+                  title={t("folders.newFolder")}
+                  hint={t("folders.newFolderHint")}
+                  onClick={() => pick(onCreateFolder)}
+                />
               </>
             )}
           </div>
         </>,
         document.body,
       )}
-      <ImportStageContext.Provider value={selected}>
+      <ImportOptionsContext.Provider value={importOptions}>
         {showCable && (
           <Suspense fallback={null}>
             <CableImportDialog
@@ -657,7 +559,7 @@ export function ImportVideoButton({
             />
           </Suspense>
         )}
-      </ImportStageContext.Provider>
+      </ImportOptionsContext.Provider>
       {importError && importError.courseId === courseId && (
         <div
           className={`absolute ${alignLeft ? "left-0" : "right-0"} top-full z-20 mt-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] shadow-[var(--shadow-pop)]`}

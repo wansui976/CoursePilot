@@ -3,4 +3,4 @@ import type { MediaState } from "./MediaState";
 import type { RemoteDevice } from "./RemoteDevice";
 import type { RunState } from "./RunState";
 
-export type RemoteSyncStatus = { enabled: boolean, url: string, folder: string, user: string, hasPassword: boolean, deviceId: string, deviceName: string, pending: number, devices: Array<RemoteDevice>, state: RunState, uploadMedia: boolean, media: MediaState, };
+export type RemoteSyncStatus = { enabled: boolean, url: string, folder: string, user: string, hasPassword: boolean, deviceId: string, deviceName: string, pending: number, devices: Array<RemoteDevice>, state: RunState, uploadMedia: boolean, uploadSlides: boolean, media: MediaState, };

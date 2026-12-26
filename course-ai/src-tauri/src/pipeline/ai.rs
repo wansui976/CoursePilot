@@ -497,6 +497,14 @@ fn fix_number_token(token: &str, millis_key: bool) -> String {
     format!("{sign}{int_part}{rest}")
 }
 
+/// 小模型常漏写最外层收尾的那个括号，里面每一项都是全的：补上再读。只补一个，
+/// 写到一半断掉的补不成。
+pub(crate) fn from_unclosed<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
+    [']', '}']
+        .iter()
+        .find_map(|end| serde_json::from_str(&format!("{text}{end}")).ok())
+}
+
 /// 宽松解析 LLM 返回的 JSON：先严格解析；失败再修 LaTeX 反斜杠转义和写坏的数字；
 /// 还不行，就当 JSON 前后夹着说明文字（「以下是章节划分：[…] 希望有帮助」），从每个
 /// `{` / `[` 起试着读出**一个**完整的值、后面的文字不管。适用于章节/出题等结构化输出。
@@ -510,6 +518,9 @@ pub fn parse_lenient_json<T: serde::de::DeserializeOwned>(content: &str) -> AppR
         Ok(value) => return Ok(value),
         Err(err) => err,
     };
+    if let Some(value) = from_unclosed(&repaired) {
+        return Ok(value);
+    }
     // 起点最多试 32 个：LaTeX 里的花括号很多，逐个试到底在长文本上是平方级。
     for (index, _) in repaired.match_indices(['{', '[']).take(32) {
         let mut values = serde_json::Deserializer::from_str(&repaired[index..]).into_iter::<T>();
@@ -632,6 +643,8 @@ pub enum QuizKind {
     Correct,
     /// 简答：answer 是参考答案，key_points 是判分要点。
     Short,
+    /// 写代码：answer 是参考写法，`code` 里是起点和测试，在本机跑测试判对错（`code_quiz`）。
+    Code,
 }
 
 impl QuizKind {
@@ -643,6 +656,7 @@ impl QuizKind {
             "fill" | "blank" | "cloze" => Some(Self::Fill),
             "correct" | "fix" | "correction" | "error_correction" => Some(Self::Correct),
             "short" | "short_answer" | "open" => Some(Self::Short),
+            "code" => Some(Self::Code),
             _ => None,
         }
     }
@@ -676,6 +690,7 @@ pub enum QuizSetStyle {
     Correct,
     Contrast,
     Reason,
+    Code,
     Imported,
 }
 
@@ -704,11 +719,15 @@ pub struct QuizQuestion {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_points: Option<Vec<String>>,
+    /// 写代码的题：语言、起点、测试；别的题没有。
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<crate::pipeline::code_quiz::CodeTask>,
     /// 属于哪一套题（「再出一套」时追加在后面，按它分组）。旧题库里没有这几个字段。
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
-    /// 这套题的出题风格（recall / apply / correct / contrast / reason）。
+    /// 这套题的出题风格（recall / apply / correct / contrast / reason / code）。
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<QuizSetStyle>"))]
@@ -908,6 +927,14 @@ pub(crate) fn validate_question(
         QuizKind::Correct | QuizKind::Short => {
             (None, QuizAnswer::One(non_empty_string(Some(answer_raw))?))
         }
+        // 参考写法照原样留着：开头的空格是缩进。
+        QuizKind::Code => (None, QuizAnswer::One(answer_raw.as_str()?.to_string())),
+    };
+    let code = match (kind, &answer) {
+        (QuizKind::Code, QuizAnswer::One(solution)) => Some(
+            crate::pipeline::code_quiz::parse_task(raw.get("code")?, solution)?,
+        ),
+        _ => None,
     };
 
     let option_notes = options.as_ref().and_then(|options| {
@@ -929,6 +956,7 @@ pub(crate) fn validate_question(
         ref_ms,
         option_notes,
         key_points,
+        code,
         set_id: None,
         style: None,
         skill: raw
@@ -978,7 +1006,9 @@ fn validate_quiz_for_generation(
     content: &str,
     duration_ms: Option<i64>,
 ) -> AppResult<Vec<QuizQuestion>> {
-    let (questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    let (mut questions, total) = parse_and_validate_quiz(content, duration_ms)?;
+    // 写代码的题只从 `code_quiz` 来：在本机验过才算，模型在别的风格里自己冒出来的不要。
+    questions.retain(|question| question.kind != QuizKind::Code);
     // 不卡最少题数：提示词要模型「宁可少出不凑数」，用户也可能只要两道、讲稿也可能很短。
     // 只看坏题是不是占了一半以上——那说明这一轮输出整体靠不住。
     if questions.is_empty() || questions.len() * 2 < total {
@@ -1127,22 +1157,28 @@ pub fn context_fingerprint(context: &str) -> Fingerprint {
 ///
 /// 传的是**原始讲稿**的指纹，不是实际送进模型的那份：长视频送的是提要稿，
 /// 但「已过期」判断要跟着字幕和课件文字走，不能跟着我们内部的压缩结果走。
+///
+/// `model` 是哪个模型写的，换成在线模型后按它提议重写（`commands::local_rewrite`）；
+/// 不是模型写的（教材按小标题分的章）给 `None`。
 pub async fn record_artifact_source(
     db: &Db,
     video_id: &str,
     artifact: &str,
     fingerprint: &Fingerprint,
+    model: Option<&str>,
 ) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at)
-         VALUES (?,?,?,?)
+        "INSERT INTO ai_artifact_sources(video_id,artifact,fingerprint,generated_at,model)
+         VALUES (?,?,?,?,?)
          ON CONFLICT(video_id,artifact) DO UPDATE SET
-           fingerprint=excluded.fingerprint, generated_at=excluded.generated_at",
+           fingerprint=excluded.fingerprint, generated_at=excluded.generated_at,
+           model=excluded.model",
     )
     .bind(video_id)
     .bind(artifact)
     .bind(&fingerprint.0)
     .bind(chrono::Utc::now().timestamp_millis())
+    .bind(model)
     .execute(&db.pool)
     .await?;
     Ok(())
@@ -1694,7 +1730,7 @@ pub async fn generate_chapters(
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
-    record_artifact_source(db, video_id, "chapters", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "chapters", &input.fingerprint, Some(model)).await?;
     Ok(count)
 }
 
@@ -1722,7 +1758,7 @@ pub async fn store_document_heading_chapters(db: &Db, video_id: &str) -> AppResu
     let drafts = validate_chapter_drafts(&drafts, Some(end_ms))?;
     let count = store_chapters(db, video_id, &drafts).await?;
     let fingerprint = context_fingerprint(&lecture_context(db, video_id).await?);
-    record_artifact_source(db, video_id, "chapters", &fingerprint).await?;
+    record_artifact_source(db, video_id, "chapters", &fingerprint, None).await?;
     Ok(Some(count))
 }
 
@@ -1784,26 +1820,44 @@ pub async fn generate_quiz_with(
     .await?;
     report(progress, AT_PARSE, "校验题目");
     report(progress, AT_STORE, "写入题库");
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut tx = db.begin_write().await?;
-    let existing: Option<String> =
-        sqlx::query_scalar("SELECT questions_json FROM quizzes WHERE video_id=?")
+    crate::pipeline::quiz::store_set(db, video_id, fresh, prefs.style.id(), append).await?;
+    record_artifact_source(db, video_id, "quiz", &input.fingerprint, Some(model)).await?;
+    Ok(())
+}
+
+/// 这张脑图是什么时候存的；还没有就是 `None`。
+async fn mindmap_stamp(db: &Db, video_id: &str) -> AppResult<Option<i64>> {
+    Ok(
+        sqlx::query_scalar("SELECT generated_at FROM mindmaps WHERE video_id=?")
             .bind(video_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let json =
-        crate::pipeline::quiz::merge_set(existing.as_deref(), fresh, prefs.style, now, append)?;
-    sqlx::query(
-        "INSERT INTO quizzes(video_id,questions_json,generated_at) VALUES (?,?,?)
-         ON CONFLICT(video_id) DO UPDATE SET questions_json=excluded.questions_json, generated_at=excluded.generated_at",
+            .fetch_optional(&db.pool)
+            .await?,
+    )
+}
+
+/// 写入刚生成的脑图；等模型的这会儿用户存了自己改的（批量重写时他多半不知道这张在写），改过的留着。
+async fn store_mindmap_if_unchanged(
+    db: &Db,
+    video_id: &str,
+    markdown: &str,
+    before: Option<i64>,
+) -> AppResult<()> {
+    let stored = sqlx::query(
+        "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
+         ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at
+         WHERE mindmaps.generated_at=?",
     )
     .bind(video_id)
-    .bind(json)
-    .bind(now)
-    .execute(&mut *tx)
+    .bind(markdown)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(before)
+    .execute(&db.pool)
     .await?;
-    tx.commit().await?;
-    record_artifact_source(db, video_id, "quiz", &input.fingerprint).await?;
+    if stored.rows_affected() == 0 {
+        return Err(AppError::Other(
+            "脑图在生成期间改过，已保留你改的，这次生成的没有写入".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -1814,6 +1868,7 @@ pub async fn generate_mindmap(
     video_id: &str,
     progress: Progress<'_>,
 ) -> AppResult<()> {
+    let before = mindmap_stamp(db, video_id).await?;
     report(progress, AT_CONTEXT, "准备讲稿");
     // 提要占进度条的前半截；短讲稿不压提要，这一段会一闪而过。
     let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
@@ -1828,16 +1883,8 @@ pub async fn generate_mindmap(
     report(progress, AT_REQUEST, "正在请求模型生成脑图");
     let md = complete_markdown(provider, &req, "脑图").await?;
     report(progress, AT_STORE, "写入脑图");
-    sqlx::query(
-        "INSERT INTO mindmaps(video_id,markmap_md,generated_at) VALUES (?,?,?)
-         ON CONFLICT(video_id) DO UPDATE SET markmap_md=excluded.markmap_md, generated_at=excluded.generated_at",
-    )
-    .bind(video_id)
-    .bind(md)
-    .bind(chrono::Utc::now().timestamp_millis())
-    .execute(&db.pool)
-    .await?;
-    record_artifact_source(db, video_id, "mindmap", &input.fingerprint).await?;
+    store_mindmap_if_unchanged(db, video_id, &md, before).await?;
+    record_artifact_source(db, video_id, "mindmap", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -1871,7 +1918,7 @@ pub async fn generate_summary(
     .bind(chrono::Utc::now().timestamp_millis())
     .execute(&db.pool)
     .await?;
-    record_artifact_source(db, video_id, "summary", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "summary", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -1999,7 +2046,7 @@ pub async fn generate_notes_with(
     // 重新生成时清掉用户编辑过的 content_json，否则它会盖住新生成的 content_md
     //（cmd_get_notes 优先返回 content_json），表现为「点了生成却没变化」。
     store_generated_notes_if_unchanged(db, video_id, &md, &edit_snapshot, now).await?;
-    record_artifact_source(db, video_id, "notes", &input.fingerprint).await?;
+    record_artifact_source(db, video_id, "notes", &input.fingerprint, Some(model)).await?;
     Ok(())
 }
 
@@ -2269,10 +2316,10 @@ mod tests {
         }
         // 模拟升级前的记录：一份按第 1 版口径（未合并）算，一份按第 2 版（一律 45 秒合并）。
         let [v1, v2] = legacy_lecture_contexts(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&v1))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&v1), None)
             .await
             .unwrap();
-        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&v2))
+        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&v2), None)
             .await
             .unwrap();
         // 新口径下它们对不上，所以升级后本来会被标成过期。
@@ -2295,9 +2342,15 @@ mod tests {
         let (db, vid, _d) = seed_video_with_transcript().await;
         seed_long_transcript(&db, &vid, 20).await;
         // 记录一份「既不是旧口径也不是新口径」的指纹：代表产物生成之后字幕真的改过。
-        record_artifact_source(&db, &vid, "notes", &Fingerprint("stale0000000000".into()))
-            .await
-            .unwrap();
+        record_artifact_source(
+            &db,
+            &vid,
+            "notes",
+            &Fingerprint("stale0000000000".into()),
+            None,
+        )
+        .await
+        .unwrap();
 
         migrate_context_fingerprints(&db).await.unwrap();
 
@@ -2603,10 +2656,10 @@ mod tests {
     async fn editing_the_transcript_marks_the_products_stale() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let context = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&context), None)
             .await
             .unwrap();
-        record_artifact_source(&db, &vid, "quiz", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "quiz", &context_fingerprint(&context), None)
             .await
             .unwrap();
 
@@ -2628,7 +2681,7 @@ mod tests {
 
         // 重新生成其中一份：它回到最新，另一份仍然过期。
         let fresh = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&fresh))
+        record_artifact_source(&db, &vid, "summary", &context_fingerprint(&fresh), None)
             .await
             .unwrap();
         assert_eq!(
@@ -2638,10 +2691,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_mindmap_edited_while_the_model_was_writing_is_kept() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        // 还没有脑图：直接写进去。
+        let before = mindmap_stamp(&db, &vid).await.unwrap();
+        store_mindmap_if_unchanged(&db, &vid, "# 第一版", before)
+            .await
+            .unwrap();
+        // 没人动过：新的换掉旧的。
+        sqlx::query("UPDATE mindmaps SET generated_at=5 WHERE video_id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let before = mindmap_stamp(&db, &vid).await.unwrap();
+        store_mindmap_if_unchanged(&db, &vid, "# 第二版", before)
+            .await
+            .unwrap();
+        // 请求发出去以后用户存了自己改的：留着用户的，报出来。
+        for stale in [Some(5), None] {
+            crate::commands::ai::save_mindmap(&db, &vid, "# 我改的")
+                .await
+                .unwrap();
+            let error = store_mindmap_if_unchanged(&db, &vid, "# 第三版", stale)
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("已保留你改的"), "{error}");
+            let kept: String =
+                sqlx::query_scalar("SELECT markmap_md FROM mindmaps WHERE video_id=?")
+                    .bind(&vid)
+                    .fetch_one(&db.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(kept, "# 我改的");
+        }
+    }
+
+    #[tokio::test]
     async fn slide_text_changes_also_make_the_products_stale() {
         let (db, vid, _d) = seed_video_with_transcript().await;
         let context = lecture_context(&db, &vid).await.unwrap();
-        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&context))
+        record_artifact_source(&db, &vid, "notes", &context_fingerprint(&context), None)
             .await
             .unwrap();
 
@@ -2699,6 +2789,18 @@ mod tests {
         assert!(normalize_markdown_output(" ```markdown\n  \n``` ", "摘要").is_err());
         assert!(normalize_markdown_output("###", "笔记").is_err());
     }
+    #[test]
+    fn puts_back_a_missing_closing_bracket() {
+        let value: serde_json::Value =
+            parse_lenient_json("```json\n[{\"a\": 1}, {\"a\": 2}\n```").unwrap();
+        assert_eq!(value, serde_json::json!([{"a": 1}, {"a": 2}]));
+        let value: serde_json::Value = parse_lenient_json(r#"{"a": [1, 2]"#).unwrap();
+        assert_eq!(value, serde_json::json!({"a": [1, 2]}));
+        // 断在一项中间的不算。
+        assert!(from_unclosed::<serde_json::Value>(r#"[{"a": 1}, {"a""#).is_none());
+        assert!(from_unclosed::<serde_json::Value>(r#"[{"a": 1}, {"a": 2"#).is_none());
+    }
+
     #[test]
     fn repairs_broken_numbers_outside_strings() {
         // 线上见过「json error: invalid number」：前导零、+号、全角、mm:ss 写进 *_ms。

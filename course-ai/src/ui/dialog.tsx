@@ -35,7 +35,6 @@ export function Modal({
   description,
   trigger,
   size = "md",
-  tone = "default",
   role = "dialog",
   overlayTestId,
   portalContainer,
@@ -45,6 +44,7 @@ export function Modal({
   titleClassName,
   descriptionClassName,
   headerAction,
+  headerBack,
   presentation = "auto",
   children,
 }: {
@@ -58,8 +58,6 @@ export function Modal({
   /** 可选触发按钮（asChild 渲染），拿到 aria-expanded / aria-controls。 */
   trigger?: ReactNode;
   size?: keyof typeof SIZE;
-  /** warning：破坏性确认，用警示色描边。 */
-  tone?: "default" | "warning";
   role?: "dialog" | "alertdialog";
   overlayTestId?: string;
   portalContainer?: HTMLElement | null;
@@ -72,6 +70,8 @@ export function Modal({
   descriptionClassName?: string;
   /** 标题行右侧（如关闭按钮）。 */
   headerAction?: ReactNode;
+  /** 标题左边（多步对话框的「上一步」）：不放右边，那是大家找「关闭」的地方。 */
+  headerBack?: ReactNode;
   /** auto：叠放布局（手机）用底部弹层，其余居中。 */
   presentation?: "auto" | "center" | "sheet";
   children: ReactNode;
@@ -91,7 +91,14 @@ export function Modal({
       )}
     >
       {icon}
-      {title}
+      {typeof title === "string" ? (
+        // 标题里常带讲名、知识点名：再长也只占三行，全名在悬停提示里。
+        <span className="line-clamp-3 min-w-0" title={title}>
+          {title}
+        </span>
+      ) : (
+        title
+      )}
     </Dialog.Title>
   );
 
@@ -160,11 +167,10 @@ export function Modal({
                   : undefined
             }
             className={cn(
-              "w-full overflow-y-auto border bg-[var(--surface-panel)] p-5 text-[var(--text-normal)] shadow-[var(--shadow-pop)]",
+              "w-full overflow-y-auto border border-transparent bg-[var(--surface-panel)] p-5 text-[var(--text-normal)] shadow-[var(--shadow-pop)]",
               sheet
                 ? "ca-sheet max-w-none rounded-t-2xl border-x-0 border-b-0 pt-0"
                 : cn("max-h-[calc(100dvh-2rem)] rounded-xl sm:p-6", SIZE[size]),
-              tone === "warning" ? "border-[var(--status-warn)]" : "border-transparent",
               className,
             )}
           >
@@ -181,9 +187,10 @@ export function Modal({
                 <span className="h-1 w-10 rounded-full bg-[var(--border-control)]" />
               </div>
             )}
-            {headerAction ? (
-              <div className="mb-3 flex items-center justify-between gap-3">
-                {heading}
+            {headerAction || headerBack ? (
+              <div className={`mb-3 flex items-center ${headerBack ? "gap-1.5" : "gap-3"}`}>
+                {headerBack}
+                <div className="mr-auto min-w-0">{heading}</div>
                 {headerAction}
               </div>
             ) : (
@@ -192,7 +199,7 @@ export function Modal({
             {description && (
               <Dialog.Description
                 className={cn(
-                  "mt-1.5 break-words text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-muted)]",
+                  "mt-1.5 text-pretty break-words text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-muted)]",
                   descriptionClassName,
                 )}
               >

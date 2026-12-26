@@ -838,11 +838,13 @@ pub async fn download(
     Ok(destination)
 }
 
-/// 「在线看」导入：只建视频条目，不下文件。同一门课里已经有这个地址的跳过。返回新建的视频 id。
+/// 「在线看」导入：只建视频条目，不下文件，放进 `folder_id` 那个文件夹（None = 课程根目录）。
+/// 同一门课里已经有这个地址的跳过。返回新建的视频 id。
 pub async fn import_streaming(
     db: &Db,
     video_root: &Path,
     course_id: &str,
+    folder_id: Option<&str>,
     items: &[StreamItem],
 ) -> AppResult<Vec<String>> {
     let mut tx = db.begin_write().await?;
@@ -855,11 +857,8 @@ pub async fn import_streaming(
     if !active {
         return Err(AppError::NotFound(format!("course {course_id}")));
     }
-    let mut order: i64 =
-        sqlx::query_scalar("SELECT COALESCE(MAX(order_index),0) FROM videos WHERE course_id=?")
-            .bind(course_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let folder = crate::commands::folders::import_folder(&mut tx, course_id, folder_id).await?;
+    let mut order = crate::commands::folders::next_order(&mut tx, course_id).await?;
     let now = chrono::Utc::now().timestamp_millis();
     let mut created = Vec::new();
     for item in items {
@@ -873,7 +872,6 @@ pub async fn import_streaming(
         if exists {
             continue;
         }
-        order += 1;
         let id = uuid::Uuid::new_v4().to_string();
         let data_dir = video_root.join(&id);
         let title = if item.title.trim().is_empty() {
@@ -882,8 +880,8 @@ pub async fn import_streaming(
             item.title.trim().to_string()
         };
         sqlx::query(
-            "INSERT INTO videos(id,course_id,title,source_type,source_uri,file_path,order_index,data_dir,created_at)
-             VALUES (?,?,?,?,?,'',?,?,?)",
+            "INSERT INTO videos(id,course_id,title,source_type,source_uri,file_path,order_index,data_dir,created_at,folder_id)
+             VALUES (?,?,?,?,?,'',?,?,?,?)",
         )
         .bind(&id)
         .bind(course_id)
@@ -893,9 +891,14 @@ pub async fn import_streaming(
         .bind(order)
         .bind(data_dir.to_string_lossy().as_ref())
         .bind(now)
+        .bind(&folder)
         .execute(&mut *tx)
         .await?;
+        order += 1;
         created.push((id, data_dir));
+    }
+    if !created.is_empty() {
+        crate::commands::folders::settle_imports(&mut tx, course_id, folder.as_deref()).await?;
     }
     tx.commit().await?;
     // 写进库以后再建各自的数据目录：事务没提交成就不会留下一堆空目录。条目已经在课程里了，
@@ -1147,12 +1150,12 @@ mod tests {
             })
             .collect();
         let video_root = dir.path().join("remote-videos");
-        let created = import_streaming(&db, &video_root, &course.id, &lessons)
+        let created = import_streaming(&db, &video_root, &course.id, None, &lessons)
             .await
             .unwrap();
         assert_eq!(created.len(), 3);
         assert!(
-            import_streaming(&db, &video_root, &course.id, &lessons)
+            import_streaming(&db, &video_root, &course.id, None, &lessons)
                 .await
                 .unwrap()
                 .is_empty(),
@@ -1256,9 +1259,15 @@ mod tests {
         )
         .await
         .unwrap();
-        import_streaming(&db, &dir.path().join("remote"), &course.id, &lessons[..1])
-            .await
-            .unwrap();
+        import_streaming(
+            &db,
+            &dir.path().join("remote"),
+            &course.id,
+            None,
+            &lessons[..1],
+        )
+        .await
+        .unwrap();
         let video = crate::commands::videos::list_videos(&db, &course.id)
             .await
             .unwrap()
@@ -1387,7 +1396,7 @@ mod tests {
                 title: e.name.clone(),
             })
             .collect();
-        import_streaming(&db, &dir.path().join("remote"), &course.id, &items)
+        import_streaming(&db, &dir.path().join("remote"), &course.id, None, &items)
             .await
             .unwrap();
         let video = crate::commands::videos::list_videos(&db, &course.id)
@@ -1493,5 +1502,35 @@ mod tests {
         )
         .await
         .is_err());
+    }
+
+    #[tokio::test]
+    async fn streamed_lessons_go_into_the_folder_they_were_imported_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = crate::commands::courses::create_course(&db, "C".into(), "/c".into())
+            .await
+            .unwrap();
+        let folder = crate::commands::folders::create_folder(&db, &course.id, None, "第一章")
+            .await
+            .unwrap();
+        let items = ["01", "02"].map(|name| StreamItem {
+            url: format!("https://nas.example/{name}.mp4"),
+            title: name.into(),
+        });
+        import_streaming(&db, dir.path(), &course.id, Some(&folder.id), &items)
+            .await
+            .unwrap();
+        let videos = crate::commands::videos::list_videos(&db, &course.id)
+            .await
+            .unwrap();
+        let placed: Vec<_> = videos
+            .iter()
+            .map(|video| (video.title.as_str(), video.folder_id.as_deref()))
+            .collect();
+        let here = Some(folder.id.as_str());
+        assert_eq!(placed, [("01", here), ("02", here)]);
     }
 }

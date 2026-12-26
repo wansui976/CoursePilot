@@ -7,7 +7,7 @@ import { Button } from "@/ui/button";
 import { ipc, type AssistantSkill } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
-import { FIELD, Group, SavedBadge, StackRow } from "@/features/settings/primitives";
+import { FIELD, Group, GroupError, GroupLoading, SavedBadge, StackRow } from "@/features/settings/primitives";
 
 /** 与后端 commands/assistant_skills.rs 一致：名字是「/」后面打的词，指令放得下一段要求。 */
 const NAME_MAX = 16;
@@ -139,6 +139,18 @@ export function SkillsSection() {
       </form>
     </StackRow>
   );
+
+  if (!skillsQuery.data) {
+    return (
+      <Group header={t("settings.skills.title")}>
+        {skillsQuery.isError ? (
+          <GroupError error={skillsQuery.error} onRetry={() => void skillsQuery.refetch()} />
+        ) : (
+          <GroupLoading />
+        )}
+      </Group>
+    );
+  }
 
   return (
     <Group

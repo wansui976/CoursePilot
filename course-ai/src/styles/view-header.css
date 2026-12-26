@@ -58,6 +58,8 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
   color: var(--text-3);
+  /* 手机上折成两行时两行差不多长，不在一个词中间只甩下几个字。 */
+  text-wrap: balance;
 }
 
 .ca-view-header-actions {
@@ -90,6 +92,16 @@
   --column-gutter: max(34px, calc((100% - 768px) / 2));
   padding-left: var(--column-gutter);
   padding-right: var(--column-gutter);
+}
+
+/* 它下面的滚动区：左右内边距和页头一样（桌面 34，手机、平板 16），窄窗口里标题和内容才在一条线上。 */
+.ca-column-body {
+  padding: 24px 34px;
+}
+
+.ca-app[data-bucket="compact"] .ca-column-body,
+.ca-app[data-bucket="medium"] .ca-column-body {
+  padding: 20px 16px;
 }
 
 /* 标题上方的面包屑：整页叠在视频会话上时「‹ 课程 / 视频」，点了回到那个视频。

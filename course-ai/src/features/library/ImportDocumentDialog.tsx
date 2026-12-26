@@ -1,4 +1,5 @@
 import { ImportErrorNote } from "./ImportRepair";
+import { useImportActions } from "./importStages";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +58,7 @@ export function ImportDocumentDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement
@@ -195,7 +197,7 @@ export function ImportDocumentDialog({
       // Word 不看图：把图的路径去掉，后端就不取图；PDF 要看图：先别开始处理，等这边把页画好存进去。
       const draft = !isPdf && !read ? withoutFigures(phase.draft) : phase.draft;
       const defer = isPdf && read;
-      const videos = await ipc.documents.import(courseId, path, draft, plans, defer);
+      const videos = await imports.importDocument(courseId, path, draft, plans, defer);
       queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
       // 这次新建的讲次（同一段再导一次给回的已有讲次不动）。
       const fresh = videos.filter((video) => video.processed_status === "pending");
@@ -289,7 +291,7 @@ export function ImportDocumentDialog({
       className="flex flex-col"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      <p className="mt-0.5 truncate font-[family-name:var(--font-display)] text-base text-[var(--text-strong)]">
+      <p className="mt-0.5 flex-none truncate font-[family-name:var(--font-display)] text-base text-[var(--text-strong)]">
         {stemOf(path)}
       </p>
 
@@ -381,7 +383,7 @@ export function ImportDocumentDialog({
           </div>
 
           <ul
-            className="mt-3 max-h-[min(46vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain border-y border-[var(--border-faint)] py-1"
+            className="mt-3 max-h-[min(46vh,360px)] min-h-0 [@media(max-height:500px)]:min-h-32 flex-1 overflow-y-auto overscroll-contain border-y border-[var(--border-faint)] py-1"
             aria-label={t("documentImport.sections")}
           >
             {choice.sections.map((section, index) => (
@@ -394,7 +396,6 @@ export function ImportDocumentDialog({
                     disabled={commit.isPending}
                     onChange={() => toggle(index)}
                     aria-label={section.title}
-                    className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                   />
                   <span
                     className={cn(
@@ -426,7 +427,6 @@ export function ImportDocumentDialog({
                   checked={readImages}
                   disabled={commit.isPending}
                   onChange={(event) => setReadImages(event.target.checked)}
-                  className="h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed"
                 />
                 <span className="min-w-0 flex-1 text-sm text-[var(--text-strong)]">
                   {draft.kind === "pdf"

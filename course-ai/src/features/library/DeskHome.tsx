@@ -218,8 +218,9 @@ export function DeskHome({
                   </LectureCover>
                 </span>
                 <div className="ca-notebook-page">
-                  <span className="ca-desk-label">
-                    {open.course.name} · {t("desk.openNotebook")}
+                  <span className="ca-desk-label flex min-w-0 whitespace-pre">
+                    <span className="truncate">{open.course.name}</span>
+                    <span className="flex-none"> · {t("desk.openNotebook")}</span>
                   </span>
                   <h2 className="ca-notebook-title">
                     {displayTitle(resume.video.title)}

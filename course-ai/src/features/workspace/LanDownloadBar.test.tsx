@@ -36,20 +36,20 @@ describe("LanDownloadBar", () => {
     mockIpc.lanShare.downloadVideo.mockReset().mockResolvedValue({ ...video, file_path: "/data/v1.mp4" });
   });
 
-  it("点「存到本机」从这个视频开始整段下载", async () => {
+  it("点「下载到本机」从这个视频开始整段下载", async () => {
     renderBar();
-    fireEvent.click(await screen.findByRole("button", { name: "存到本机" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下载到本机" }));
     await waitFor(() => expect(mockIpc.lanShare.downloadVideo).toHaveBeenCalledWith("v1"));
   });
 
   it("下载中显示进度；别的视频的进度不串台", async () => {
     mockIpc.lanShare.downloadVideo.mockReturnValue(new Promise(() => {}));
     renderBar();
-    fireEvent.click(await screen.findByRole("button", { name: "存到本机" }));
+    fireEvent.click(await screen.findByRole("button", { name: "下载到本机" }));
     await waitFor(() => expect(listeners.length).toBeGreaterThan(0));
     act(() => listeners[0]({ payload: { videoId: "other", downloaded: 10, total: 100, done: false, error: null } }));
-    expect(screen.queryByText(/正在存到本机/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/正在下载/)).not.toBeInTheDocument();
     act(() => listeners[0]({ payload: { videoId: "v1", downloaded: 50, total: 100, done: false, error: null } }));
-    expect(await screen.findByText("正在存到本机 50%")).toBeInTheDocument();
+    expect(await screen.findByText("正在下载 50%")).toBeInTheDocument();
   });
 });
