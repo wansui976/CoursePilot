@@ -2,7 +2,11 @@
 import type { DownloadStatus } from "./DownloadStatus";
 import type { DownloadSubtitleState } from "./DownloadSubtitleState";
 
-export type DownloadJob = { id: string, batchId: string, courseId: string, url: string, title: string, 
+export type DownloadJob = { id: string, batchId: string, courseId: string, 
+/**
+ * 下完放进课程的哪个文件夹（None = 根目录），占位卡也画在那一层。
+ */
+folderId: string | null, url: string, title: string, 
 /**
  * queued | downloading | merging | importing | done | failed | canceled
  *

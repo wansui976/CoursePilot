@@ -429,8 +429,9 @@ export function CourseLibraryView({
     enabled: !!selectedCourseId,
   });
 
-  // 下载中的占位行：属于当前课程、仍在下载，且匹配搜索词。完成后后端把视频登记进
-  // 课程，占位行随之消失（done/canceled 不再算 active）。
+  // 下载中的占位行：属于当前课程、仍在下载，摆在下完要放进的那个文件夹里（文件夹没了就放
+  // 根目录，和后端一样），搜索时按标题匹配。完成后后端把视频登记进课程，占位行随之消失
+  // （done/canceled 不再算 active）。
   const courseDownloads = useMemo(() => {
     if (!selectedCourseId) return [];
     return downloadOrder
@@ -438,10 +439,13 @@ export function CourseLibraryView({
       .filter((job): job is DownloadJob => {
         if (!job || job.courseId !== selectedCourseId) return false;
         if (!isActiveDownload(job.status)) return false;
-        if (!normalizedQuery) return currentFolderId === null;
+        if (!normalizedQuery) {
+          const home = folders.some((folder) => folder.id === job.folderId) ? job.folderId : null;
+          return home === currentFolderId;
+        }
         return job.title.toLowerCase().includes(normalizedQuery);
       });
-  }, [currentFolderId, downloadOrder, downloadsById, normalizedQuery, selectedCourseId]);
+  }, [currentFolderId, downloadOrder, downloadsById, folders, normalizedQuery, selectedCourseId]);
 
   const refreshCourse = useCallback(
     (courseIds: (string | null)[]) =>
@@ -1706,7 +1710,11 @@ export function CourseLibraryView({
           )}
           {selectedCourseId &&
             importButton.render(
-              <ImportVideoButton courseId={selectedCourseId} onCreateFolder={() => createFolder.mutate()} />,
+              <ImportVideoButton
+                courseId={selectedCourseId}
+                folderId={currentFolderId}
+                onCreateFolder={() => createFolder.mutate()}
+              />,
             )}
         </header>
         <div className="ca-scroll" ref={libraryScrollRef}>

@@ -1,4 +1,5 @@
 import { ImportErrorNote } from "./ImportRepair";
+import { useImportActions } from "./importStages";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +58,7 @@ export function ImportDocumentDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const imports = useImportActions();
   const queryClient = useQueryClient();
   const restoreFocusRef = useRef<HTMLElement | null>(
     typeof document !== "undefined" && document.activeElement instanceof HTMLElement
@@ -195,7 +197,7 @@ export function ImportDocumentDialog({
       // Word 不看图：把图的路径去掉，后端就不取图；PDF 要看图：先别开始处理，等这边把页画好存进去。
       const draft = !isPdf && !read ? withoutFigures(phase.draft) : phase.draft;
       const defer = isPdf && read;
-      const videos = await ipc.documents.import(courseId, path, draft, plans, defer);
+      const videos = await imports.importDocument(courseId, path, draft, plans, defer);
       queryClient.invalidateQueries({ queryKey: qk.videos.list(courseId) });
       // 这次新建的讲次（同一段再导一次给回的已有讲次不动）。
       const fresh = videos.filter((video) => video.processed_status === "pending");

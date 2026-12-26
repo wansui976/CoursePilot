@@ -4,10 +4,12 @@ import { RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "@/app/router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DownloadJob } from "@/lib/ipc";
 import type { Course, Folder, Video } from "@/lib/types";
 import { durKey, posKey } from "@/lib/playback";
 import { readVideoResumeState, writeVideoResumeState } from "@/lib/resumeState";
 import { displayTitle } from "@/lib/videoTitle";
+import { useDownloads } from "@/stores/downloads";
 import { useJobs } from "@/stores/jobs";
 import { useAssistantUi } from "@/stores/assistant";
 import { usePlayer } from "@/stores/player";
@@ -74,9 +76,9 @@ vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), confirm: confirmMock }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 vi.mock("@/features/library/ImportVideoDialog", () => ({
-  ImportVideoButton: ({ onCreateFolder }: { onCreateFolder?: () => void }) => (
+  ImportVideoButton: ({ folderId, onCreateFolder }: { folderId: string | null; onCreateFolder?: () => void }) => (
     <>
-      <button>导入</button>
+      <button data-folder={folderId ?? "根目录"}>导入</button>
       {onCreateFolder && <button onClick={onCreateFolder}>新建文件夹</button>}
     </>
   ),
@@ -1512,6 +1514,31 @@ describe("Home", () => {
       fireEvent.click(within(crumbs).getByRole("button", { name: "申论课程" }));
       expect(await screen.findByRole("heading", { name: "申论课程" })).toBeInTheDocument();
       expect(screen.getByText(displayTitle(video.title))).toBeInTheDocument();
+    });
+
+    it("imports into the open folder, and shows its downloads there (#177)", async () => {
+      const job: DownloadJob = {
+        id: "d1", batchId: "b1", courseId: "course-1", folderId: "ch1", url: "u1", title: "1.2 二极管.mp4",
+        status: "queued", downloaded: 0, total: null, speed: null, eta: null, retryHeight: null,
+        subtitle: null, subtitleWait: null, error: null, videoId: null, attempt: 1,
+      };
+      // 第二个的文件夹在下载期间删掉了：下完会落在根目录，占位也摆在那里。
+      const orphan: DownloadJob = { ...job, id: "d2", folderId: "gone", title: "附录.mp4" };
+      useDownloads.setState({ byId: { d1: job, d2: orphan }, order: ["d1", "d2"] });
+      mockIpc.downloads.list.mockResolvedValue([job, orphan]);
+      await renderHome();
+      fireEvent.click(await screen.findByRole("button", { name: /^申论课程/ }));
+      const open = await screen.findByRole("button", { name: "打开文件夹 第1章" });
+      const placeholders = () =>
+        screen.getAllByTestId("download-placeholder").map((card) => card.textContent);
+      expect(screen.getByRole("button", { name: "导入" })).toHaveAttribute("data-folder", "根目录");
+      expect(placeholders()).toEqual([expect.stringContaining("附录")]);
+
+      fireEvent.click(open);
+      expect(await screen.findByRole("heading", { name: "第1章" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "导入" })).toHaveAttribute("data-folder", "ch1");
+      expect(placeholders()).toEqual([expect.stringContaining("1.2 二极管")]);
+      useDownloads.setState({ byId: {}, order: [] });
     });
 
     it("creates a folder on the current level and goes straight into renaming it", async () => {

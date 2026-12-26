@@ -57,6 +57,7 @@ function downloadJob(overrides: Partial<DownloadJob> = {}): DownloadJob {
     id: "d1",
     batchId: "b1",
     courseId: "c1",
+    folderId: null,
     url: "u1",
     title: "第 7 集",
     status: "downloading",

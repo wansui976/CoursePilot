@@ -168,7 +168,7 @@ export function PlaylistImportDialog({
     try {
       if (subscribe && !subscribedRef.current) {
         try {
-          await ipc.subscriptions.create(
+          await imports.subscribe(
             courseId,
             url.trim(),
             info.title,

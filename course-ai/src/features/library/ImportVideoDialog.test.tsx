@@ -80,16 +80,19 @@ vi.mock("@/lib/platform", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openUrlMock }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-function renderButton(onCreateFolder?: () => void) {
+function renderButton(onCreateFolder?: () => void, folderId: string | null = null) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
 
-  render(
+  const tree = (folder: string | null) => (
     <QueryClientProvider client={queryClient}>
-      <ImportVideoButton courseId="course-1" onCreateFolder={onCreateFolder} />
-    </QueryClientProvider>,
+      <ImportVideoButton courseId="course-1" folderId={folder} onCreateFolder={onCreateFolder} />
+    </QueryClientProvider>
   );
+  const view = render(tree(folderId));
+  /** 用户走进另一个文件夹：同一颗按钮，换了所在的层级。 */
+  return { openFolder: (folder: string | null) => view.rerender(tree(folder)) };
 }
 
 describe("ImportVideoButton", () => {
@@ -298,7 +301,7 @@ describe("ImportVideoButton", () => {
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /生成章节/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
     await waitFor(() => expect(addLocalMock).toHaveBeenCalledWith("course-1", "/clip.mp4", null, {
-      slides: false, slidesOcr: false, chapters: false,
+      importStages: { slides: false, slidesOcr: false, chapters: false }, folderId: null,
     }));
     expect(setSettingMock).not.toHaveBeenCalled();
   });
@@ -318,7 +321,7 @@ describe("ImportVideoButton", () => {
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: /导入.*1/ }));
     await waitFor(() => expect(addLocalBatchMock).toHaveBeenCalledWith("course-1", ["/folder/a.mp4"], {
-      slides: true, slidesOcr: false, chapters: false,
+      importStages: { slides: true, slidesOcr: false, chapters: false }, folderId: null,
     }));
   });
 
@@ -333,7 +336,7 @@ describe("ImportVideoButton", () => {
     fireEvent.click(screen.getByText("上传本地视频 / 音频").closest("button")!);
 
     await waitFor(() =>
-      expect(addLocalMock).toHaveBeenCalledWith("course-1", "/tmp/clip.mov", 12_345),
+      expect(addLocalMock).toHaveBeenCalledWith("course-1", "/tmp/clip.mov", 12_345, { folderId: null }),
     );
   });
 
@@ -433,9 +436,43 @@ describe("ImportVideoButton", () => {
     fireEvent.click(repair);
     await waitFor(() => expect(addLocalMock).toHaveBeenCalledTimes(2));
     expect(addLocalMock.mock.calls[1]).toEqual(addLocalMock.mock.calls[0]);
-    expect(addLocalMock.mock.calls[1][3].slidesOcr).toBe(false);
+    expect(addLocalMock.mock.calls[1][3].importStages.slidesOcr).toBe(false);
     expect(pickPersistedFileMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("puts what is imported into the folder that is open (#177)", async () => {
+    isMobileMock.mockReturnValue(false);
+    pickPersistedFileMock.mockResolvedValue({ path: "/clip.mp4", durationMs: null });
+    pickDirectoryPathMock.mockResolvedValue("/folder");
+    scanFolderMock.mockResolvedValue([{ path: "/folder/a.mp4", name: "a" }]);
+    renderButton(undefined, "ch1");
+
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
+    await waitFor(() =>
+      expect(addLocalMock).toHaveBeenCalledWith("course-1", "/clip.mp4", null, { folderId: "ch1" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /导入整个文件夹/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /导入.*1/ }));
+    await waitFor(() =>
+      expect(addLocalBatchMock).toHaveBeenCalledWith("course-1", ["/folder/a.mp4"], { folderId: "ch1" }),
+    );
+  });
+
+  it("retries into the folder it was started from, wherever the user is by then", async () => {
+    pickPersistedFileMock.mockResolvedValue({ path: "/picked/big.mp4", durationMs: 9000 });
+    addLocalMock.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(undefined);
+    const { openFolder } = renderButton(undefined, "ch1");
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /上传本地视频/ }));
+    const repair = await screen.findByRole("button", { name: "AI 修复" });
+    openFolder(null);
+    fireEvent.click(repair);
+    await waitFor(() => expect(addLocalMock).toHaveBeenCalledTimes(2));
+    expect(addLocalMock.mock.calls[1][3].folderId).toBe("ch1");
   });
 
   it("only retries the failed paths in a folder", async () => {
