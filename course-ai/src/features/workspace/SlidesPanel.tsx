@@ -21,6 +21,7 @@ import { Menu, MenuItem } from "@/ui/menu";
 import { MoreMenu } from "@/ui/MoreMenu";
 import { useToolMenu } from "@/ui/useToolMenu";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { TextSkeleton } from "@/ui/skeleton";
 import { humanizeError } from "@/lib/errors";
 import { isMobile, shareFile } from "@/lib/mobileFiles";
@@ -293,7 +294,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
   // 按「有没有文字」来数的话，纯图页、封面页会永远算在「还没认」里，重认按钮永远出不来，
   // 而且每次重跑都要把它们再认一遍（云端 OCR 就是重复付费）。
   const pending = slides.filter((slide) => slide.ocr_text === null).length;
-  const listReady = !slidesQuery.isPending && !slidesQuery.isError;
+  const listReady = !slidesQuery.isPending && !slidesQuery.isLoadingError;
   const hasSlides = listReady && slides.length > 0;
   // OCR 结果复制成功的短暂反馈（1.5s）。
   const [copied, setCopied] = useState(false);
@@ -556,11 +557,11 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       </div>
 
       {pptxState?.status === "error" && (
-        <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
+        <ErrorNote className="mx-4 mt-3 flex-none" error={pptxState.error} />
       )}
       {removeDeck.isError && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={removeDeck.error}
           onRetry={() => removeDeck.mutate()}
         />
@@ -589,7 +590,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {pagesOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={pagesOcrState.error}
           onRetry={() => startPagesOcr(pagesOcrState.variables?.force ?? false)}
         />
@@ -612,49 +613,43 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
       )}
       {handoutState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={handoutState.error}
           onRetry={() => startHandout(handoutState.variables ?? false)}
         />
       )}
       {extractState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={extractState.error}
           onRetry={startExtract}
         />
       )}
       {ink.error != null && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={ink.error}
           onRetry={() => void ink.refetch()}
         />
       )}
-      {slidesQuery.isError && (
+      {shotsQuery.isError && !slidesQuery.isLoadingError && (
+        // 课件页也没读出来时只在正中说一次（见下面）。
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
-          error={slidesQuery.error}
-          onRetry={() => void slidesQuery.refetch()}
-        />
-      )}
-      {shotsQuery.isError && (
-        <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={shotsQuery.error}
           onRetry={() => void shotsQuery.refetch()}
         />
       )}
       {captureState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={captureState.error}
           onRetry={startCapture}
         />
       )}
       {frameOcrState?.status === "error" && (
         <ErrorNote
-          className="mx-3 mb-2 flex-none"
+          className="mx-4 mt-3 flex-none"
           error={frameOcrState.error}
           onRetry={startFrameOcr}
         />
@@ -694,7 +689,15 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
           <div className="p-1">
             <TextSkeleton lines={5} />
           </div>
-        ) : slidesQuery.isError ? null : slides.length === 0 ? (
+        ) : slidesQuery.isLoadingError ? (
+          <LoadFailed
+            error={slidesQuery.error}
+            onRetry={() => {
+              void slidesQuery.refetch();
+              if (shotsQuery.isError) void shotsQuery.refetch();
+            }}
+          />
+        ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
             description={t("slides.emptyDescription")}

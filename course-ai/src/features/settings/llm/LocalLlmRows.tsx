@@ -5,9 +5,11 @@ import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Download, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
+import { errorText } from "@/lib/errors";
 import { formatFileSize } from "@/lib/fileSize";
 import { ipc } from "@/lib/ipc";
 import type { LocalLlmModel, LocalLlmStatus } from "@/lib/ipc";
+import { AccountLoadError, AccountLoading } from "./AccountState";
 import { EditorRow } from "./EditorRow";
 
 /** 下载进度事件（和后端 `commands/whisper.rs` 的 DownloadEvent 同一个形状）。 */
@@ -18,8 +20,6 @@ type DownloadEvent = {
   done: boolean;
   error: string | null;
 };
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * 设置 → 大模型里展开的「本机小模型」配置：选一档、下模型文件、测速。地址、Key、模型列表都没有
@@ -40,7 +40,7 @@ export function LocalLlmRows({
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<LocalLlmStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [download, setDownload] = useState<{
     id: string;
     progress: number;
@@ -57,7 +57,7 @@ export function LocalLlmRows({
       setStatus(await ipc.localLlm.status());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     }
   }, []);
 
@@ -85,14 +85,8 @@ export function LocalLlmRows({
     };
   }, [refresh]);
 
-  if (loadError) {
-    return (
-      <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-        {loadError}
-      </p>
-    );
-  }
-  if (!status) return null;
+  if (loadError != null) return <AccountLoadError error={loadError} onRetry={() => void refresh()} />;
+  if (!status) return <AccountLoading />;
   if (!status.supported) {
     return <p className="px-4 py-2.5 text-sm text-[var(--text-muted)] sm:pl-11">{t("localLlm.unsupported")}</p>;
   }

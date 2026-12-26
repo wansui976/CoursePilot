@@ -211,7 +211,6 @@ export function DatabaseBackupAction() {
         }}
         locked={busy === "restore"}
         role="alertdialog"
-        tone="warning"
         size="sm"
         className="text-left"
         title={t("backup.restore.confirmTitle")}

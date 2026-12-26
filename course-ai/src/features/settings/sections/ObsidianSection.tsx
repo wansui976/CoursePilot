@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,7 +18,16 @@ import type {
   ObsidianTestResult,
 } from "@/lib/types";
 import { DEFAULT_NOTE_PATH_TEMPLATE, previewNotePath } from "@/lib/obsidianPath";
-import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
+import {
+  FIELD,
+  Group,
+  GroupError,
+  GroupLoading,
+  Row,
+  SavedBadge,
+  Select,
+  StackRow,
+} from "@/features/settings/primitives";
 import { humanizeError } from "@/lib/errors";
 
 const DEFAULT_URL = "https://127.0.0.1:27124/mcp/";
@@ -42,7 +51,7 @@ export function ObsidianSection() {
   const [config, setConfig] = useState<ObsidianConfig | null>(null);
   const [hasToken, setHasToken] = useState(false);
   const [token, setToken] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saved, setSaved] = useState("");
@@ -64,23 +73,19 @@ export function ObsidianSection() {
     void refreshStatus();
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    ipc.obsidian
-      .getConfig()
-      .then((view) => {
-        if (cancelled) return;
-        setConfig(toConfig(view));
-        setHasToken(view.has_token);
-        setLoadError("");
-      })
-      .catch((cause) => {
-        if (!cancelled) setLoadError(humanizeError(cause));
-      });
-    return () => {
-      cancelled = true;
-    };
+  const loadConfig = useCallback(async () => {
+    try {
+      const view = await ipc.obsidian.getConfig();
+      setConfig(toConfig(view));
+      setHasToken(view.has_token);
+      setLoadError(null);
+    } catch (cause) {
+      setLoadError(cause);
+    }
   }, []);
+  useEffect(() => {
+    void loadConfig();
+  }, [loadConfig]);
 
   function patch(next: Partial<ObsidianConfig>) {
     setConfig((current) => (current ? { ...current, ...next } : current));
@@ -151,22 +156,14 @@ export function ObsidianSection() {
     );
   }
 
-  if (loadError) {
-    return (
-      <Group header={t("settings.obsidian.title")}>
-        <p role="alert" className="px-4 py-3 text-xs leading-relaxed text-[var(--status-err)]">
-          {t("settings.obsidian.loadError", { error: loadError })}
-        </p>
-      </Group>
-    );
-  }
-
   if (!config) {
     return (
       <Group header={t("settings.obsidian.title")}>
-        <p className="px-4 py-3 text-xs text-[var(--text-muted)]">
-          {t("settings.obsidian.loading")}
-        </p>
+        {loadError != null ? (
+          <GroupError error={loadError} onRetry={() => void loadConfig()} />
+        ) : (
+          <GroupLoading label={t("settings.obsidian.loading")} />
+        )}
       </Group>
     );
   }
@@ -475,9 +472,7 @@ export function ObsidianSection() {
         )}
 
         {error && (
-          <p role="alert" className="px-4 py-3 text-xs leading-relaxed text-[var(--status-err)]">
-            {error}
-          </p>
+          <GroupError error={error} />
         )}
       </Group>
     </>

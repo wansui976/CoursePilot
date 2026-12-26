@@ -66,7 +66,6 @@ const FIELD =
   "w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none transition-colors placeholder:text-[var(--text-faint)] hover:border-[var(--border-strong)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--focus-ring)_22%,transparent)]";
 
 // 勾选框用墨色：选中是中性状态，绿色只留给「导入」这一个主操作。
-const CHECKBOX = "h-4 w-4 flex-none cursor-pointer accent-[var(--text-strong)] disabled:cursor-not-allowed";
 
 
 const titleOf = (name: string) => name.replace(/\.[^.]+$/, "");
@@ -320,7 +319,8 @@ function SourceForm({
       </Field>
 
       {error != null && <ErrorNote error={error} />}
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-faint)] pt-4">
+      {/* 表单比窗口高时这一行贴着底边，不用滚下去找「保存」；横屏手机太矮，照旧跟着滚。 */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-faint)] pt-4 [@media(min-height:501px)]:sticky [@media(min-height:501px)]:bottom-0 [@media(min-height:501px)]:z-10 [@media(min-height:501px)]:bg-[var(--surface-panel)] [@media(min-height:501px)]:pb-1">
         {onDelete ? (
           <Button
             size="sm"
@@ -635,7 +635,12 @@ export function WebDavImportDialog({
       className="flex max-h-[85vh] flex-col"
       returnFocusTo={() => returnFocusRef?.current ?? restoreFocusRef.current}
     >
-      {sources.isPending && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin text-[var(--text-muted)]" />}
+      {sources.isPending && (
+        <div className="mt-4 space-y-2" role="status" aria-label={t("common.loading")}>
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      )}
       {sources.error && <ImportErrorNote source="remote" retry={() => sources.refetch()} error={sources.error} onRetry={() => void sources.refetch()} />}
 
       {(noSources || editing) && (
@@ -667,7 +672,8 @@ export function WebDavImportDialog({
       )}
 
       {!noSources && !editing && active && (
-        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+        // 矮屏（横屏手机）上不压缩：不然文件列表被别的行挤到一点高度都没有，改成整个弹层一起滚。
+        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none">
           <div className="flex items-center gap-2">
             <Select
               aria-label={t("webdavImport.source")}
@@ -738,7 +744,6 @@ export function WebDavImportDialog({
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                     <input
                       type="checkbox"
-                      className={CHECKBOX}
                       checked={allChosen}
                       ref={(node) => {
                         if (node) node.indeterminate = chosen.length > 0 && !allChosen;
@@ -794,7 +799,6 @@ export function WebDavImportDialog({
                       >
                         <input
                           type="checkbox"
-                          className={CHECKBOX}
                           checked={checked}
                           disabled={state != null}
                           onChange={() => toggle(entry)}

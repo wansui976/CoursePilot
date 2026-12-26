@@ -489,6 +489,28 @@ export function installMockIpc({ theme, safeArea }) {
     outline_stale: false,
     videos_with_notes: 6,
     videos_without_notes: ["08 注意力机制", "09 课程总结"],
+    appendix: {
+      overview: "这门课围绕一件事：给定数据，怎么找到让损失最小的参数。前半讲怎么找（梯度下降、反向传播），后半讲找到的参数在新数据上还管不管用（过拟合、正则化）。",
+      usage_guide: [
+        { name: "第一轮", goal: "按章读一遍正文，公式自己推一遍，不会的回看原片。", duration: "3 天" },
+        { name: "第二轮", goal: "只看公式速查和术语表，合上资料复述每章的主线。", duration: "1 天" },
+        { name: "第三轮", goal: "做错题和闪卡，把还没赢回来的错题清掉。", duration: "半天" },
+      ],
+      formula_sheet: [
+        { name: "梯度下降更新式", latex: "w_{t+1}=w_t-\\eta\\,\\nabla L(w_t)", scene: "每一步沿负梯度方向挪一小步。", chapter: "梯度下降：让损失一步步变小" },
+        { name: "L2 正则化的损失", latex: "L_{reg}(w)=L(w)+\\frac{\\lambda}{2}\\lVert w\\rVert^2", scene: "权重太大时加罚，压住过拟合。", chapter: "过拟合与正则化" },
+      ],
+      glossary: [
+        { term: "学习率", definition: "每一步迈多大；太大会来回震荡，太小收敛很慢。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "小批量", definition: "每步只用一部分样本估计梯度，换来速度和泛化。", chapter: "梯度下降：让损失一步步变小" },
+        { term: "偏差与方差", definition: "偏差是模型太简单学不会，方差是模型太敏感记住了噪声。", chapter: "过拟合与正则化" },
+      ],
+      flash_cards: [
+        { front: "学习率 1.2 时，在 L(w)=(w−3)² 上会怎样？", back: "每步都越过谷底，离 3 越来越远，发散。", chapter: "梯度下降：让损失一步步变小" },
+        { front: "验证集损失开始上升说明什么？", back: "开始过拟合，该停下来或加强正则化。", chapter: "过拟合与正则化" },
+        { front: "L1 和 L2 正则化的效果有什么不同？", back: "L1 会把一部分权重压成 0，L2 只是整体变小。", chapter: "过拟合与正则化" },
+      ],
+    },
     chapters: [
       {
         idx: 0, title: "梯度下降：让损失一步步变小", intro: "从损失函数的几何意义出发，弄清梯度下降每一步在做什么、步子该迈多大。",
@@ -774,6 +796,8 @@ export function installMockIpc({ theme, safeArea }) {
       localStorage.setItem("__shot-skills-data", JSON.stringify(readShotSkills().filter((one) => one.id !== id)));
       return null;
     },
+    // 课程问答：停在等回答那一刻。
+    cmd_course_knowledge_chat_stream: () => new Promise(() => {}),
     cmd_assistant_ask: ({ requestId, query, skill }) => {
       // __shot-no-llm：没配大模型，提问直接被命令拒掉（失败的一轮给「去设置」）。
       if (localStorage.getItem("__shot-no-llm") === "1") {
@@ -807,14 +831,25 @@ export function installMockIpc({ theme, safeArea }) {
           : wantsCode
           ? "用学习率 1.2 跑五步，看参数怎么跳 [07:10]：\n\n```python\ndef step(w, lr):\n    return w - lr * 2 * (w - 3)\n\nw = 0\nfor i in range(5):\n    w = step(w, 1.2)\n    print(i + 1, round(w, 3))\n```\n\n每一步都越过谷底，而且越跳越远。"
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
+      // 问「确认卡」：几种要点一下才算数的提案一起摆出来（改名、改设置、改 Obsidian、记住、删除）。
+      const proposals = query.includes("确认卡")
+        ? [
+            { kind: "propose_rename", video_id: videos[0].id, course_name: courses[0].name, current_title: "01 什么是机器学习.mp4", new_title: "第 1 讲 什么是机器学习" },
+            { kind: "propose_rename", video_id: videos[1].id, course_name: courses[0].name, current_title: "02 线性回归与最小二乘.mp4", new_title: "第 2 讲 线性回归与最小二乘" },
+            { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
+            { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
+            { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
+          ]
+        : null;
       const actions = guided
         ? []
-        : wantsCard
+        : proposals ?? (wantsCard
           ? [
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太大会怎样？", back: "每步越过谷底，在两侧来回震荡，甚至发散。", at_ms: 430_000 },
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太小会怎样？", back: "收敛很慢，要走很多步。", at_ms: 400_000 },
             ]
-          : [{ kind: "seek_to", at_ms: 430_000 }];
+          : [{ kind: "seek_to", at_ms: 430_000 }]);
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
         window.__emit(`assistant-stream:${requestId}`, {
@@ -836,6 +871,22 @@ export function installMockIpc({ theme, safeArea }) {
       return null;
     },
     // 拍题找讲解：识字给一段题目文字，检索给两段最相关 + 一段可能相关。
+    // 手机上的存储占用（设置 → 存储）。
+    cmd_storage_usage: () => ({
+      total_bytes: 3_865_470_566,
+      video_bytes: 2_254_857_830,
+      derived_bytes: 612_368_384,
+      trash_video_bytes: 322_122_547,
+      trash_derived_bytes: 41_943_040,
+      trashed_count: 2,
+      other_bytes: 634_178_765,
+    }),
+    cmd_paddle_ocr_status: () => ({
+      available: true,
+      installed: localStorage.getItem("__shot-paddle") === "installed",
+      downloadSize: 31_114_837,
+      sizeOnDisk: localStorage.getItem("__shot-paddle") === "installed" ? 31_114_837 : 0,
+    }),
     cmd_ocr_image: () => localStorage.getItem("__shot-ocr") ?? "设损失函数 L(w)=(w-3)²，学习率 η=1.2，从 w=0 开始做梯度下降，参数会怎样变化？",
     cmd_find_explanations: () => ({
       hits: [
@@ -938,8 +989,11 @@ export function installMockIpc({ theme, safeArea }) {
       },
     }),
     // __shot-slow-ai：生成一直不返回，用来拍「后台任务」进行中的样子。
+    // __shot-ai-ms：过这么多毫秒才写完；写成 "-3000" 是过 3 秒后失败，用来拍完成提示。
     cmd_generate_ai: () => {
       try {
+        const ms = Number(localStorage.getItem("__shot-ai-ms") ?? 0);
+        if (ms) return new Promise((resolve, reject) => setTimeout(() => (ms > 0 ? resolve(null) : reject(new Error("timeout"))), Math.abs(ms)));
         if (localStorage.getItem("__shot-slow-ai") === "1") return new Promise(() => {});
       } catch {
         // 存储不可用：按立即完成处理
@@ -1185,7 +1239,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_videos: ({ courseId }) => {
       if (courseId !== "c1") return [];
       // __shot-remote / __shot-drive：「03 梯度下降的直觉」这台设备上没有文件（从别的设备同步来 / 网盘在线看）。
-      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1";
+      const remote = localStorage.getItem("__shot-remote") === "1" || localStorage.getItem("__shot-drive") === "1" || localStorage.getItem("__shot-lan") === "1";
       const list = videos
         .map((video) => (withFolders() ? video : { ...video, folder_id: null }))
         .map((video) =>
@@ -1347,8 +1401,8 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_remote_sync_e2ee_unlock: () => null,
     cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
-    cmd_lan_stream_url: () => null,
-    cmd_remote_stream_problem: () => null,
+    cmd_lan_stream_url: ({ videoId }) => (localStorage.getItem("__shot-lan") === "1" ? mediaUrl(videoId) : null),
+    cmd_remote_stream_problem: () => localStorage.getItem("__shot-stream-problem"),
     cmd_remote_sync_media_size: () => 734 * 1024 * 1024,
     cmd_webdav_stream_url: ({ videoId }) => (localStorage.getItem("__shot-drive") === "1" ? mediaUrl(videoId) : null),
     cmd_webdav_sources: () => [
@@ -1373,7 +1427,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     // __shot-downloads 时再排两个等着处理的视频（同时最多处理 1 个），看排队名次和「优先处理」。
     cmd_list_processing_videos: () =>
-      localStorage.getItem("__shot-downloads") === "1" ? [videos[6], videos[7], videos[8]] : [videos[6]],
+      ["1", "failed"].includes(localStorage.getItem("__shot-downloads")) ? [videos[6], videos[7], videos[8]] : [videos[6]],
     cmd_ai_usage_summary: () => {
       const row = (key, name, cost, calls = 6, prompt = 182_000, cached = 141_000, out = 9_800) => ({
         key, name, calls, promptTokens: prompt, cachedTokens: cached, completionTokens: out, costUsd: cost, unpricedCalls: 0,
@@ -1424,6 +1478,20 @@ export function installMockIpc({ theme, safeArea }) {
     // 下载占位只在专门场景里打开，避免改动其他截图的基准。
     cmd_list_downloads: () => {
       try {
+        // failed：一条登录失效、一条网断了，看失败原因和「AI 修复」。
+        if (localStorage.getItem("__shot-downloads") === "failed")
+          return [
+            {
+              id: "d1", batchId: "b1", courseId: "c1", url: "https://www.bilibili.com/video/BV1xx411c7mD",
+              title: "10 强化学习入门.mp4", status: "failed", downloaded: 42, total: 100,
+              speed: null, eta: null, message: null, error: "HTTP Error 412: Precondition Failed", videoId: null, attempt: 1,
+            },
+            {
+              id: "d2", batchId: "b1", courseId: "c1", url: "https://example.com/lecture11.mp4",
+              title: "11 生成模型与变分推断.mp4", status: "failed", downloaded: 0, total: null,
+              speed: null, eta: null, message: null, error: "connection reset by peer", videoId: null, attempt: 1,
+            },
+          ];
         if (localStorage.getItem("__shot-downloads") !== "1") return [];
       } catch {
         return [];
@@ -1442,7 +1510,18 @@ export function installMockIpc({ theme, safeArea }) {
       ];
     },
     cmd_list_jobs: ({ videoId }) =>
-      videoId === "v8" || videoId === "v9"
+      videoId === "v8" && localStorage.getItem("__shot-downloads") === "failed"
+        ? ["crop", "audio", "asr", "slides"].map((stage, i) => ({
+            id: `v8-j${i}`,
+            video_id: "v8",
+            stage,
+            status: i < 2 ? "done" : i === 2 ? "failed" : "pending",
+            progress: i < 2 ? 1 : 0,
+            message: i === 2 ? "语音识别服务返回 401：Key 无效或已过期" : null,
+            created_at: now,
+            updated_at: now,
+          }))
+        : videoId === "v8" || videoId === "v9"
         ? ["crop", "audio", "asr", "slides", "slides_ocr", "chapters", "summary", "notes", "quiz", "mindmap"].map(
             (stage, i) => ({
               id: `${videoId}-j${i}`,
@@ -1710,6 +1789,43 @@ export function installMockIpc({ theme, safeArea }) {
       { id: 2, video_id: videoId, start_ms: 660_000, end_ms: 700_000, note: "", created_at: now - DAY },
     ],
     cmd_video_skips: () => [],
+    cmd_video_codec: () => localStorage.getItem("__shot-codec"),
+    // 「更多 → 评论」：两条热评，第一条底下有楼中楼（还有一层「回复 @谁」）、折着两条。
+    cmd_get_comments: () => {
+      // __shot-crash：给回一个不是评论的东西，看「这块界面出错了」长什么样。
+      if (localStorage.getItem("__shot-crash") === "1") return { comments: [null], emotes: [] };
+      const at = (days) => Math.floor((now - days * DAY) / 1000);
+      const row = (rpid, author, text, like, days, extra = {}) => ({
+        rpid, author, text, like_count: like, ctime: at(days), parent_rpid: null, reply_count: 0,
+        direct_parent_rpid: null, avatar: null, ...extra,
+      });
+      return {
+        emotes: [],
+        comments: [
+          row("1", "小满同学", "17 分那个下山的比喻太妙了，看了三遍才反应过来梯度是「最陡的上坡」，所以要取负号。", 1284, 40, { reply_count: 5 }),
+          row("2", "不想早八", "老师讲得很清楚！建议配着课件第 6 页一起看。", 326, 32),
+          row("3", "Lin_2003", "学习率那段有没有推荐的调参顺序？", 57, 20),
+          row("11", "阿澈", "同感，第一遍以为梯度就是往下走的方向。", 88, 39, { parent_rpid: "1" }),
+          row("12", "小满同学", "对，我也是被这个绕晕的。", 21, 39, { parent_rpid: "1", direct_parent_rpid: "11" }),
+          row("13", "课代表", "补充：沿负梯度走只保证局部下降最快，不保证到全局最低点。", 64, 38, { parent_rpid: "1" }),
+          row("14", "木子", "收藏了，期末再看。", 3, 30, { parent_rpid: "1" }),
+          row("15", "momo", "感谢楼主。", 1, 28, { parent_rpid: "1" }),
+        ],
+      };
+    },
+    cmd_search_transcript: ({ scope, query }) => {
+      const hit = (index, start_ms, text, extra = {}) => ({ index, start_ms, end_ms: start_ms + 8000, text, ...extra });
+      const from = scope === "video" ? {} : { video_id: "v3", video_title: "03 梯度下降的直觉.mp4" };
+      return {
+        citations: [
+          hit(1, 252_000, `${query}决定每一步迈多大：太大会来回震荡，太小又走得很慢。`, from),
+          hit(2, 431_000, `所以一般先从 0.01 试起，看损失曲线再调${query}。`, from),
+          hit(3, 660_000, `随机梯度下降里，${query}往往要随训练慢慢变小。`, scope === "video" ? {} : { video_id: "v2", video_title: "02 线性回归.mp4" }),
+        ],
+        related: false,
+        truncated: true,
+      };
+    },
     // B 站在线学习：__shot-bili-online 时这门课存了两个视频，第一个带三条时间笔记；
     // __shot-online-merge 时第 3 讲（下载过的 B 站视频）在线学习时记过两条笔记。
     cmd_online_study_list: ({ courseId }) => {
@@ -1739,6 +1855,7 @@ export function installMockIpc({ theme, safeArea }) {
     },
     cmd_online_study_add_links: ({ links }) => ({ added: links.length, skipped: 0 }),
     cmd_online_study_search: () => [],
+    cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
     // 手动导入的预览：截图只看对话框长什么样，按「答案：」粗数题数，没有答案的那块报一处。
     cmd_preview_quiz_import: ({ text }) => {
@@ -1765,7 +1882,25 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_import_cards: ({ text }) => ({ added: text.split("\n").filter((one) => one.includes("::")).length, skipped: 0, problems: [] }),
     // B 站收藏夹：已登录。101 是几个视频（含一个多 P）；102 几十个，列表要能滚；
     // 103 两百多个，走虚拟列表——外层没有确定高度时它会塌成一条空框。
-    cmd_has_bilibili_cookies: () => true,
+    cmd_has_bilibili_cookies: () => localStorage.getItem("__shot-bili-logout") !== "1",
+    cmd_bilibili_qr_start: () => ({
+      qrcodeKey: "k", expiresInSecs: 180,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/>${Array.from(
+        { length: 21 * 21 },
+        (_, i) => ((i * 7919) % 13 < 6 ? `<rect x="${4 + (i % 21)}" y="${4 + Math.floor(i / 21)}" width="1" height="1"/>` : ""),
+      ).join("")}</svg>`,
+    }),
+    cmd_bilibili_qr_poll: () => "waiting",
+    // 链接里带 bad 的当作读不出来，拍失败和「AI 修复」那几行。
+    cmd_probe_playlist: async ({ url }) => {
+      if (/bad/.test(url)) throw "yt-dlp 退出：HTTP Error 412: Precondition Failed";
+      return {
+      title: "吴恩达机器学习（中英字幕）",
+      episodes: ["什么是机器学习", "监督学习与非监督学习", "单变量线性回归", "梯度下降的直觉", "多元线性回归"].map((title, i) => ({
+        url: `https://www.bilibili.com/video/BV1Et411j72N?p=${i + 1}`, title, duration_ms: 600_000 + i * 97_000,
+      })),
+      };
+    },
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
       { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },
@@ -2231,6 +2366,8 @@ export function installMockIpc({ theme, safeArea }) {
         const path = localStorage.getItem("__shot-folder");
         return path ? { path, durationMs: null } : null;
       }
+      if (cmd === "plugin:mobile-files|cache_report")
+        return { "shared-files": 18_874_368, feynman: 7_340_032, eligible: 12_582_912, free: 13_314_398_617, freed: 0 };
       if (cmd === "plugin:mobile-files|persist_picked_file") return args?.sourceUri ?? null;
       // 数据线导入：两个拷完的视频、一个还在拷；Android 带「导入」文件夹的路径。
       if (cmd === "plugin:mobile-files|list_cable_files") {
@@ -2247,8 +2384,18 @@ export function installMockIpc({ theme, safeArea }) {
           folder: android ? "Android/media/dev.courseai.app/导入" : null,
         };
       }
+      // 从 B 站分享进来（Android）：__shot-share 里放分享的文字，取一次就没了。
+      if (cmd === "plugin:mobile-files|take_launch") {
+        const text = localStorage.getItem("__shot-share");
+        localStorage.removeItem("__shot-share");
+        return { target: "", text: text ?? undefined };
+      }
       if (cmd === "plugin:app|version") return "0.4.1";
       if (cmd.startsWith("plugin:")) return null;
+      // __shot-hang：这几条命令（逗号分隔）一直不返回，用来拍「还在读」的样子。
+      if (localStorage.getItem("__shot-hang")?.split(",").includes(cmd)) return new Promise(() => {});
+      // __shot-reject：这几条命令一读就报错，用来拍「没读成」的样子。
+      if (localStorage.getItem("__shot-reject")?.split(",").includes(cmd)) throw "database is locked";
       const handler = handlers[cmd];
       if (handler) return handler(args ?? {});
       unknown.add(cmd);
@@ -2256,5 +2403,35 @@ export function installMockIpc({ theme, safeArea }) {
       // 列表类命令给空数组，其余给 null：前端多数据点都能优雅退化。
       return /list|due|logs|usage|concepts|weak|by_course|video_ids|daily|progress|totals/.test(cmd) ? [] : null;
     },
+  };
+}
+
+/**
+ * 把后端回来的名字、标题都接上一截很长的尾巴（中英混排、带一个不断开的长词），
+ * 用来找出哪里没有省略号、被撑出屏幕。接在 installMockIpc 后面注入，同样必须自包含。
+ */
+export function installLongNames() {
+  const tail = "：从直觉到推导的完整一讲，附三个例题和 Gradient-Descent-Convergence-Analysis-Part-1";
+  const keys = new Set([
+    "name", "title", "video_title", "videoTitle", "course_name", "courseName", "chapter_title", "lecture_title",
+  ]);
+  // 后缀留在最后：界面按它认文件类型，显示时会去掉。
+  const lengthen = (text) =>
+    text && !text.includes(tail) ? text.replace(/(\.[a-z0-9]{2,4})?$/i, (extension) => tail + extension) : text;
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        typeof item === "string" && keys.has(key) ? lengthen(item) : walk(item),
+      ]),
+    );
+  };
+  const internals = window.__TAURI_INTERNALS__;
+  const invoke = internals.invoke;
+  internals.invoke = async (cmd, args) => {
+    const result = await invoke(cmd, args);
+    return cmd.startsWith("cmd_") ? walk(result) : result;
   };
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { errorText } from "@/lib/errors";
 
 /** 浏览器里登录时隔多久问一次后端。 */
 const POLL_MS = 2000;
@@ -18,10 +19,6 @@ export interface BrowserLoginApi<T, A extends unknown[]> {
   loginStart: (...args: A) => Promise<{ id: string; url: string }>;
   loginPoll: (id: string) => Promise<T | null>;
   loginCancel: (id: string) => Promise<void>;
-}
-
-export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

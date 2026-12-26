@@ -54,7 +54,7 @@ export function ChaptersPanel({ videoId }: { videoId: string }) {
   const {
     data: chapters = [],
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery(queries.chapters(videoId));

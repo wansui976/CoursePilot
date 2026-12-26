@@ -117,6 +117,23 @@ describe("ClipsPanel", () => {
     expect(confirmMock).toHaveBeenCalled();
   });
 
+  it("手机上三个操作收进「⋯」，每一项照样管用", async () => {
+    mockIpc.clips.list.mockResolvedValue([
+      { id: 7, video_id: "video-1", start_ms: 1000, end_ms: 9000, note: "", created_at: 0 },
+    ]);
+    renderPanel();
+
+    const more = await screen.findByRole("button", { name: "更多" });
+    player.currentMs = 3000;
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "重设起点" }));
+    await waitFor(() => expect(mockIpc.clips.update).toHaveBeenCalledWith(7, 3000, 9000, ""));
+
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除片段" }));
+    await waitFor(() => expect(mockIpc.clips.delete).toHaveBeenCalledWith(7));
+  });
+
   it("keeps the clip when the delete confirmation is cancelled", async () => {
     confirmMock.mockResolvedValue(false);
     mockIpc.clips.list.mockResolvedValue([

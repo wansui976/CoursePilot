@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { HuggingFaceAccount as Account } from "@/lib/ipc";
 import { HUGGINGFACE_BILLING_URL } from "@/lib/llmPresets";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { BrowserLoginWaiting } from "./llm/BrowserLoginWaiting";
-import { errorText, useBrowserLogin } from "./llm/useBrowserLogin";
+import { useBrowserLogin } from "./llm/useBrowserLogin";
 
 /**
  * 设置 → 大模型里展开的 Hugging Face 配置的账号几行（官方的「Sign in with HF」，后端
@@ -24,7 +26,7 @@ export function HuggingFaceAccount({
   const { t } = useTranslation();
   const [account, setAccount] = useState<Account | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [justSignedIn, setJustSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function HuggingFaceAccount({
       setAccount(await ipc.huggingface.account());
       setLoadError(null);
     } catch (error) {
-      setLoadError(errorText(error));
+      setLoadError(error);
     } finally {
       setLoaded(true);
     }
@@ -77,11 +79,8 @@ export function HuggingFaceAccount({
 
   return (
     <>
-      {loadError && (
-        <p role="alert" className="px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError}
-        </p>
-      )}
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!loaded && <AccountLoading />}
 
       {phase.kind === "waiting" ? (
         <BrowserLoginWaiting
@@ -130,7 +129,7 @@ export function HuggingFaceAccount({
         </>
       ) : (
         loaded &&
-        !loadError && (
+        loadError == null && (
           <EditorRow label={t("huggingface.account")} hint={t("huggingface.signInHint")}>
             <Button size="sm" variant="outline" disabled={phase.kind === "starting"} onClick={startLogin}>
               {phase.kind === "starting" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}

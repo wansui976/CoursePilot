@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { CourseKnowledgeGroup } from "@/lib/ipc";
@@ -5,6 +6,7 @@ import { cardState } from "@/lib/collection";
 import { queries } from "@/lib/queries";
 import { MistakeDeck } from "@/features/study/MistakeDeck";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
 
 /**
  * 知识点收集册：一门课是一本册子，每个知识点是一张小黑板卡。
@@ -14,11 +16,14 @@ import { ErrorNote } from "@/ui/ErrorNote";
 export function CollectionBook({
   courseId,
   groups,
+  placeholder,
   onOpenConcept,
   onReviewMistakes,
 }: {
   courseId: string;
   groups: CourseKnowledgeGroup[];
+  /** 这门课的知识点还没读出来、读失败或还没分析过时，摆在册子的位置上（不写成「0 / 0」）。 */
+  placeholder?: ReactNode;
   onOpenConcept: (conceptId: string) => void;
   onReviewMistakes: () => void;
 }) {
@@ -35,12 +40,28 @@ export function CollectionBook({
   const fading = states.filter((s) => s === "fading").length;
   const locked = states.filter((s) => s === "locked").length;
 
+  const mistakes = (
+    <MistakeDeck courseId={courseId} onReview={onReviewMistakes} className="ca-mistakes--section ca-book-mistakes" />
+  );
+  // 掌握情况没读出来时不画册子：每张卡都会画成「还没出过题」，数也全是 0。
+  const instead =
+    placeholder ??
+    (masteryQuery.isPending ? (
+      <CollectionSkeleton />
+    ) : masteryQuery.isError ? (
+      <ErrorNote error={masteryQuery.error} onRetry={() => void masteryQuery.refetch()} />
+    ) : null);
+  if (instead) {
+    return (
+      <div className="ca-book">
+        {instead}
+        {mistakes}
+      </div>
+    );
+  }
+
   return (
     <div className="ca-book">
-      {/* 掌握情况读不出来时，下面每张卡都会画成「还没出过题」：先说清是没读出来。 */}
-      {masteryQuery.isError && (
-        <ErrorNote error={masteryQuery.error} onRetry={() => void masteryQuery.refetch()} className="mb-4" />
-      )}
       <div className="ca-stats">
         <div className="ca-stat">
           <span className="v">
@@ -101,7 +122,34 @@ export function CollectionBook({
         </section>
       ))}
 
-      <MistakeDeck courseId={courseId} onReview={onReviewMistakes} className="ca-mistakes--section ca-book-mistakes" />
+      {mistakes}
+    </div>
+  );
+}
+
+/** 册子的骨架：三个数、一节小黑板卡，和读出来之后的位置对得上。 */
+export function CollectionSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div role="status" aria-label={t("common.loading")}>
+      <div className="ca-stats" aria-hidden="true">
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="ca-stat">
+            <span className="v items-center">
+              <Skeleton className="h-6 w-10" />
+            </span>
+            <span className="k flex items-center">
+              <Skeleton className="h-3 w-12" />
+            </span>
+          </div>
+        ))}
+      </div>
+      <Skeleton className="mt-7 h-5 w-24" />
+      <div className="ca-book-grid mt-4">
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-28 w-full" />
+        ))}
+      </div>
     </div>
   );
 }

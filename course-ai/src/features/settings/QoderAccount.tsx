@@ -5,16 +5,14 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { FIELD } from "@/features/settings/primitives";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { QoderAccount as QoderAccountView } from "@/lib/ipc";
+import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
 
 type Region = "cn" | "global";
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** PAT 创建页：国内、国际两个站点的入口不一样。 */
 const PAT_URL: Record<Region, string> = {
@@ -42,7 +40,7 @@ export function QoderAccount({
   const region = regionOf(baseUrl);
   const [account, setAccount] = useState<QoderAccountView | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [token, setToken] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,7 +56,7 @@ export function QoderAccount({
       setAccount(await ipc.qoder.overview());
       setLoadError(null);
     } catch (loadError) {
-      setLoadError(errorText(loadError));
+      setLoadError(loadError);
     } finally {
       setLoaded(true);
     }
@@ -96,9 +94,11 @@ export function QoderAccount({
 
   return (
     <>
-      {(loadError || error) && (
+      {loadError != null && <AccountLoadError error={loadError} onRetry={() => void refresh()} />}
+      {!loaded && <AccountLoading />}
+      {error && (
         <p role="alert" className="break-words px-4 py-2.5 text-sm text-[var(--status-err)] sm:pl-11">
-          {loadError ?? error}
+          {error}
         </p>
       )}
 
@@ -109,7 +109,7 @@ export function QoderAccount({
               {account.name ?? t("qoder.unnamed")}
             </span>
             {account.uidHint && (
-              <span className="font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
+              <span className="flex-none font-[family-name:var(--font-mono)] text-xs text-[var(--text-faint)]">
                 {account.uidHint}…
               </span>
             )}
@@ -132,7 +132,8 @@ export function QoderAccount({
           )}
         </>
       ) : (
-        loaded && (
+        loaded &&
+        loadError == null && (
           <>
             <RiskNote
               title={t("qoder.riskTitle")}

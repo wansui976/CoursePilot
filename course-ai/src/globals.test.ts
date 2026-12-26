@@ -302,14 +302,15 @@ describe("阴影与过渡的写法约束", () => {
     expect(line).toMatch(/width:\s*1px/);
 
     const coarse = css.match(
-      /@media\s*\(pointer:\s*coarse\)[^{]*\{[\s\S]*?\.ca-resizer::after\s*\{([\s\S]*?)\}/,
+      // 只在同一个 @media 块里找（块结束于顶格的「}」）：前面别的文件也有触屏样式，跨过去会抓到普通那条。
+      /@media\s*\(pointer:\s*coarse\)[^{]*\{(?:(?!\n\})[\s\S])*?\.ca-resizer::after\s*\{([\s\S]*?)\}/,
     )?.[1] ?? "";
     const reach = Math.abs(Number(coarse.match(/left:\s*(-?\d+)px/)?.[1] ?? 0));
     expect(reach).toBeGreaterThanOrEqual(10);
     // 1px 的线 + 两侧各伸出 reach：触控靶至少 24px。
     expect(1 + reach * 2).toBeGreaterThanOrEqual(24);
     // 条件里必须有 any-pointer：iPad 接触控板时 pointer 是 fine，只写 pointer 会让手指拿不到热区。
-    expect(css).toMatch(/@media[^{]*\(any-pointer:\s*coarse\)[^{]*\{[\s\S]*?\.ca-resizer::after/);
+    expect(css).toMatch(/@media[^{]*\(any-pointer:\s*coarse\)[^{]*\{(?:(?!\n\})[\s\S])*?\.ca-resizer::after/);
   });
 
   it("不用 transition-all", () => {

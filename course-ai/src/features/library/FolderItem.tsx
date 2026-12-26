@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Folder as FolderIcon, FolderInput, MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
+import { Check, Folder as FolderIcon, FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { CourseColor, Folder } from "@/lib/types";
 import { IconButton } from "@/ui/icon-button";
 import { Menu, MenuItem, MenuSeparator } from "@/ui/menu";
 import { cn } from "@/lib/utils";
 import { ColorSwatches } from "./ColorSwatches";
+import { RenameField } from "./RenameField";
 import { VideoCover } from "./VideoCover";
 import { colorStyle } from "./colorStyle";
-import { isImeComposing } from "@/lib/ime";
 
 export type FolderActions = {
   /** 点卡片：平时是打开；选择模式下（或按着 ⌘/Ctrl/Shift）由调用方改成勾选。 */
@@ -88,9 +88,7 @@ export function FolderItem({
     </span>
   );
 
-  const body = renaming ? (
-    <FolderRenameField folder={folder} onDone={actions.onFinishRename} />
-  ) : layout === "grid" ? (
+  const body = layout === "grid" ? (
     <button
       type="button"
       className="w-full text-left"
@@ -140,8 +138,17 @@ export function FolderItem({
       className={cn(layout === "grid" ? "ca-card" : "ca-row", "ca-folder group relative")}
       data-drop-target={dropTarget || undefined}
       data-selected={selected || undefined}
+      data-renaming={renaming || undefined}
     >
       {body}
+      {renaming && (
+        <RenameField
+          title={t("folders.rename")}
+          label={t("folders.name")}
+          initial={folder.name}
+          onDone={actions.onFinishRename}
+        />
+      )}
       {selecting && <SelectMark selected={selected} />}
       {!renaming && !selecting && (
         <IconButton
@@ -166,7 +173,7 @@ export function FolderItem({
         <Menu
           aria-label={t("folders.actions")}
           data-folder-menu
-          className={cn("absolute right-3 z-10 w-48", layout === "grid" ? "top-12" : "top-full")}
+          className={cn("absolute right-3 z-20 w-48", layout === "grid" ? "top-12" : "top-full")}
           onClose={() => setMenuOpen(false)}
           triggerRef={triggerRef}
           onPointerDown={(event) => event.stopPropagation()}
@@ -228,66 +235,5 @@ export function SelectMark({ selected }: { selected: boolean }) {
     <span className="ca-select-mark" data-on={selected || undefined} aria-hidden="true">
       {selected && <Check className="h-3 w-3" />}
     </span>
-  );
-}
-
-/** 就地改名框：Enter 保存、Esc 取消、失焦保存。空名不提交。 */
-function FolderRenameField({
-  folder,
-  onDone,
-}: {
-  folder: Folder;
-  onDone: (name: string | null) => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(folder.name);
-  const settled = useRef(false);
-  const finish = (name: string | null) => {
-    if (settled.current) return;
-    settled.current = true;
-    onDone(name);
-  };
-  return (
-    <div className="ca-folder-rename" role="group" aria-label={t("folders.rename")}>
-      <input
-        aria-label={t("folders.name")}
-        autoFocus
-        onFocus={(event) => event.currentTarget.select()}
-        className="min-h-11 w-full rounded border border-[var(--accent-text)] bg-[var(--surface-input)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => finish(draft.trim() || null)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !isImeComposing(event)) finish(draft.trim() || null);
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            finish(null);
-          }
-        }}
-      />
-      <div className="mt-2 flex justify-end gap-1">
-        <button
-          type="button"
-          aria-label={t("home.cancelEdit")}
-          className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
-          // mousedown 先于输入框失焦：不拦的话失焦会先把草稿保存掉。
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => finish(null)}
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          aria-label={t("home.saveTitle")}
-          className="ca-touch-44 flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50"
-          disabled={!draft.trim()}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => finish(draft.trim() || null)}
-        >
-          <Check className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
   );
 }
