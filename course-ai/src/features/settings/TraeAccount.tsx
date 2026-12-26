@@ -3,15 +3,12 @@ import { useTranslation } from "react-i18next";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { FIELD } from "@/features/settings/primitives";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { TraeAccount as TraeAccountView } from "@/lib/ipc";
 import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function formatExpiry(seconds: number, language: string): string {
   return new Date(seconds * 1000).toLocaleString(language, {

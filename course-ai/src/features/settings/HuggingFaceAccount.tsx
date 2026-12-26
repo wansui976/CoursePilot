@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { HuggingFaceAccount as Account } from "@/lib/ipc";
 import { HUGGINGFACE_BILLING_URL } from "@/lib/llmPresets";
 import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { BrowserLoginWaiting } from "./llm/BrowserLoginWaiting";
-import { errorText, useBrowserLogin } from "./llm/useBrowserLogin";
+import { useBrowserLogin } from "./llm/useBrowserLogin";
 
 /**
  * 设置 → 大模型里展开的 Hugging Face 配置的账号几行（官方的「Sign in with HF」，后端

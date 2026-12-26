@@ -5,6 +5,7 @@ import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Download, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
+import { errorText } from "@/lib/errors";
 import { formatFileSize } from "@/lib/fileSize";
 import { ipc } from "@/lib/ipc";
 import type { LocalLlmModel, LocalLlmStatus } from "@/lib/ipc";
@@ -19,8 +20,6 @@ type DownloadEvent = {
   done: boolean;
   error: string | null;
 };
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * 设置 → 大模型里展开的「本机小模型」配置：选一档、下模型文件、测速。地址、Key、模型列表都没有

@@ -12,6 +12,7 @@ import { useContainerWidth } from "@/lib/useContainerWidth";
 import { displayTitle } from "@/lib/videoTitle";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { errorText } from "@/lib/errors";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Select } from "@/ui/select";
@@ -561,7 +562,7 @@ export function ReviewBookPanel({
                     ) : failed ? (
                       <div className="mt-3 rounded-lg border border-[var(--status-err)]/40 px-3 py-2.5">
                         <p className="text-sm leading-relaxed text-[var(--status-err)]">
-                          {t("reviewBook.chapterFailed", { error: chapter.error })}
+                          {t("reviewBook.chapterFailed", { error: errorText(chapter.error) })}
                         </p>
                         <Button
                           type="button"

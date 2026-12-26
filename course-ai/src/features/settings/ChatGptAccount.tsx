@@ -4,13 +4,14 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink, LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/switch";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { ChatGptAccount as Account, ChatGptLoginMode, ChatGptOverview } from "@/lib/ipc";
 import { CHATGPT_USAGE_URL } from "@/lib/errors";
 import { AccountLoadError, AccountLoading } from "./llm/AccountState";
 import { EditorRow } from "./llm/EditorRow";
 import { BrowserLoginWaiting } from "./llm/BrowserLoginWaiting";
-import { errorText, useBrowserLogin } from "./llm/useBrowserLogin";
+import { useBrowserLogin } from "./llm/useBrowserLogin";
 
 /** 后端说「这次登录的是另一个账号」「应用注册对不上」时，给「换个账号登录」。 */
 function wantsNewAccount(message: string): boolean {

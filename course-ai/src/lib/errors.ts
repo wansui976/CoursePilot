@@ -157,6 +157,19 @@ export function humanizeError(error: unknown, language?: string): string {
   return raw;
 }
 
+/**
+ * 一行小字、一句提示里写的报错。后端特意写成中文的那句原样给（只去掉「config error: 」这类前缀）：
+ * 登录、下载模型、运行代码这些地方的说明比 `humanizeError` 归的类具体，归了类反而看不出该怎么办。
+ * 数据库、文件这类没经手写过的英文原话才过 `humanizeError`。
+ */
+export function errorText(error: unknown, language?: string): string {
+  const raw = error instanceof Error ? error.message : error == null ? "" : String(error);
+  // Windows 的文件错误本身就是中文（「拒绝访问。 (os error 5)」），所以先看前缀、再看有没有中文。
+  if (/^(?:(?:database|migration|io|json) error|not found):/.test(raw)) return humanizeError(raw, language);
+  const said = raw.replace(/^config error:\s*/, "").trim();
+  return /[\u4e00-\u9fff]/.test(said) ? said : humanizeError(raw, language);
+}
+
 /** 报错能靠改设置解决时，指向哪个设置分类。 */
 export type ErrorFix = "llm" | "asr";
 

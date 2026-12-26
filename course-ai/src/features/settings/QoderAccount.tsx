@@ -5,6 +5,7 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { FIELD } from "@/features/settings/primitives";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { QoderAccount as QoderAccountView } from "@/lib/ipc";
 import { AccountLoadError, AccountLoading } from "./llm/AccountState";
@@ -12,10 +13,6 @@ import { EditorRow } from "./llm/EditorRow";
 import { RiskNote } from "./llm/RiskNote";
 
 type Region = "cn" | "global";
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** PAT 创建页：国内、国际两个站点的入口不一样。 */
 const PAT_URL: Record<Region, string> = {

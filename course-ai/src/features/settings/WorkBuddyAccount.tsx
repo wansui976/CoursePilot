@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/ui/button";
+import { errorText } from "@/lib/errors";
 import { formatCredits } from "@/lib/aiUsageFormat";
 import { ipc } from "@/lib/ipc";
 import type { WorkBuddyOverview } from "@/lib/ipc";
@@ -20,10 +21,6 @@ type Phase =
   | { kind: "starting" }
   | { kind: "waiting"; url: string; copied: boolean }
   | { kind: "error"; message: string };
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /**
  * 设置 → 大模型里展开的 WorkBuddy 配置的几行：登录前写风险，用户勾了「我了解」才能登录；
