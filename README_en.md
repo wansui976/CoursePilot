@@ -193,7 +193,7 @@ How to set up speech recognition, OCR, cloud drives and sync, plus common errors
 
 ## Contributing & support
 
-If it helps, a ⭐ star goes a long way; you can also buy the author a coffee on [Afdian](https://afdian.com/a/wansui976). Bugs and ideas are welcome in [Issues](https://github.com/wansui976/CoursePilot/issues), and so are PRs (see [CONTRIBUTING.md](CONTRIBUTING.md), in Chinese; English PRs are fine).
+If it helps, a ⭐ star goes a long way; you can also buy the author a coffee on [Afdian](https://afdian.com/a/wansui976). Bugs and ideas are welcome in [Issues](https://github.com/wansui976/CoursePilot/issues), and so are PRs (see [CONTRIBUTING.md](CONTRIBUTING.md), in Chinese; English PRs are fine). You can also join the QQ group **1141308067** to talk with the author and other users.
 
 [![Star History Chart](https://api.star-history.com/svg?repos=wansui976/CoursePilot&type=Date)](https://star-history.com/#wansui976/CoursePilot&Date)
 
