@@ -47,7 +47,7 @@ export function SyncDrivePicker({
               <label
                 key={drive}
                 title={drive}
-                className="flex min-h-[32px] min-w-0 max-w-full cursor-pointer items-center rounded-md border border-[var(--border-subtle)] px-3 py-1 text-sm text-[var(--text-normal)] transition-colors hover:bg-[var(--surface-card-hover)] has-[:checked]:border-[var(--border-strong)] has-[:checked]:bg-[var(--surface-card-active)] has-[:checked]:font-medium has-[:checked]:text-[var(--text-strong)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]"
+                className="relative flex min-h-[32px] min-w-0 max-w-full cursor-pointer items-center rounded-md border border-[var(--border-subtle)] px-3 py-1 text-sm text-[var(--text-normal)] transition-colors hover:bg-[var(--surface-card-hover)] has-[:checked]:border-[var(--border-strong)] has-[:checked]:bg-[var(--surface-card-active)] has-[:checked]:font-medium has-[:checked]:text-[var(--text-strong)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]"
               >
                 <input
                   type="radio"
