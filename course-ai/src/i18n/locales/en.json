@@ -1840,6 +1840,7 @@
       "mobileHint": "Turn on \"Play over local network\" under Settings → Sync on your computer. Then, when this device is on the same Wi‑Fi, videos whose files are only on the computer play straight from it without downloading."
     },
     "remoteSync": {
+      "openlistPlaceholder": "http://computer-or-NAS-IP:5244/dav/",
       "nextcloudPlaceholder": "https://cloud.example.com/remote.php/dav/files/username/",
       "connectionGroup": "Cloud drive",
       "connectionHint": "Sync your study data between computer and phone through your own WebDAV drive. Use the same drive and folder on every device. Synced: courses and folders, video entries, notes (with images), clips, review cards, study history, playback progress, transcripts and AI-generated content (chapters, summaries, quizzes, mind maps, highlights, concepts), plus slide page numbers, times, recognized text and imported PPTs. Slide images and video files have their own switches below.",
@@ -1847,18 +1848,30 @@
       "providers": {
         "jianguoyun": "Jianguoyun (Nutstore)",
         "nextcloud": "Nextcloud / Synology etc.",
+        "openlist": "OpenList (Baidu, Aliyun…)",
         "custom": "Other WebDAV"
       },
       "url": "WebDAV address",
       "urlHint": {
         "jianguoyun": "Jianguoyun's WebDAV address is always https://dav.jianguoyun.com/dav/.",
         "nextcloud": "Nextcloud shows it under Files → Settings, like https://your-server/remote.php/dav/files/username/.",
+        "openlist": "OpenList's address ends in /dav/. On the computer it runs on, use http://127.0.0.1:5244/dav/; on phones and other computers, use that computer's local IP. Point every device at the same OpenList if you can: with one on each device, folders are cached for half an hour, so other devices' changes arrive late. New to OpenList? Import → From cloud drive → OpenList has the steps.",
         "custom": "The WebDAV address from your service (starting with http:// or https://)."
       },
       "user": "Account",
       "password": "Password",
       "passwordHintJianguoyun": "Jianguoyun needs an app password: web → Account → Security → Third-party apps → Add. Not your login password.",
       "passwordKept": "Saved (leave empty to keep)",
+      "drive": {
+        "label": "Store on",
+        "hint": "Even with several drives in OpenList, sync only writes to the one you pick here. Pick the same one on every device. If you switch later, this device uploads all its data to the new drive; the old copy stays where it is. If drives are listed but nothing can be saved, writing is probably off: in OpenList, edit this account under Users and tick \"WebDAV manage\".",
+        "shareLabel": "Store in",
+        "shareHint": "This address doesn't allow new folders at the top level (on Synology those are shared folders), so sync data has to go inside one of them. Pick the same one on every device.",
+        "list": "List drives",
+        "relist": "Refresh list",
+        "none": "No drives at this address yet",
+        "unpicked": "Nothing picked yet. Pick one, then save"
+      },
       "folder": "Folder on the drive",
       "folderHint": "Sync data lives in this folder; use the same one on every device. Created if missing.",
       "save": "Save",

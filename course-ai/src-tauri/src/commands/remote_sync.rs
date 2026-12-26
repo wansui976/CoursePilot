@@ -3,7 +3,9 @@
 use crate::commands::courses::AppState;
 use crate::commands::settings::{get_setting, set_setting};
 use crate::error::{AppError, AppResult};
-use crate::sync::remote::{self, MediaState, RemoteConfig, RemoteDevice, RunReport, RunState};
+use crate::sync::remote::{
+    self, ConnectionReport, MediaState, RemoteConfig, RemoteDevice, RunReport, RunState,
+};
 use crate::sync::slide_images::{self, SlideImages};
 use serde::Serialize;
 use tauri::{Emitter, State};
@@ -94,7 +96,7 @@ async fn draft_config(
     })
 }
 
-/// 测连接：能连上、账号对、时钟没歪、能建文件夹。返回网盘上已有几台设备（含本机之前留下的）。
+/// 测连接：能连上、账号对、时钟没歪、能建文件夹。文件夹没落进任何一个网盘时返回能选的那些。
 #[tauri::command]
 pub async fn cmd_remote_sync_test(
     state: State<'_, AppState>,
@@ -102,9 +104,21 @@ pub async fn cmd_remote_sync_test(
     folder: String,
     user: String,
     password: Option<String>,
-) -> AppResult<usize> {
+) -> AppResult<ConnectionReport> {
     let config = draft_config(&state, url, folder, user, password).await?;
     remote::test_connection(&config).await
+}
+
+/// 这个地址最上层有哪些文件夹：OpenList 上就是挂着的网盘，给「存到哪个网盘」选。
+#[tauri::command]
+pub async fn cmd_remote_sync_drives(
+    state: State<'_, AppState>,
+    url: String,
+    user: String,
+    password: Option<String>,
+) -> AppResult<Vec<String>> {
+    let config = draft_config(&state, url, String::new(), user, password).await?;
+    crate::sync::placement::top_folders(&config.client()?.at_base()).await
 }
 
 #[tauri::command]

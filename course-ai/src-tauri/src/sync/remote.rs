@@ -36,7 +36,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::sync::compact::{self, batch_name, batch_seq, Listing};
 use crate::sync::envelope::SyncEnvelope;
-use crate::sync::webdav::WebDav;
+use crate::sync::placement::{self, Refusal};
+use crate::sync::webdav::{is_server_broken, WebDav};
 use crate::sync::{apply, identity, outbox};
 
 pub const SETTING_ENABLED: &str = "remote_sync_enabled";
@@ -205,21 +206,37 @@ pub struct RunReport {
     pub pending: i64,
 }
 
-/// 连接测试：能连上、账号对、时钟没歪、能建文件夹。返回网盘上已有几台设备。
-pub async fn test_connection(config: &RemoteConfig) -> AppResult<usize> {
+/// 「测试连接」的结果。
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "RemoteSyncTest"))]
+pub struct ConnectionReport {
+    /// 网盘上已有几台设备（含本机之前留下的）。
+    pub devices: usize,
+    /// 不空 = 文件夹没落进任何一个网盘，要从这几个里选一个（相对服务地址的路径，见 placement.rs）。
+    pub drives: Vec<String>,
+}
+
+/// 连接测试：能连上、账号对、时钟没歪、能建文件夹。
+pub async fn test_connection(config: &RemoteConfig) -> AppResult<ConnectionReport> {
     let dav = config.client()?;
     check_clock(&dav).await?;
-    dav.ensure_root().await?;
-    dav.ensure_dir(DEVICES_DIR).await?;
-    Ok(dav
-        .list(DEVICES_DIR)
-        .await?
-        .map(|entries| entries.iter().filter(|entry| entry.is_dir).count())
-        .unwrap_or(0))
+    match placement::prepare(&dav, DEVICES_DIR).await {
+        Ok(entries) => Ok(ConnectionReport {
+            devices: entries.iter().filter(|entry| entry.is_dir).count(),
+            drives: Vec::new(),
+        }),
+        Err(Refusal::Pick { drives, .. }) => Ok(ConnectionReport { devices: 0, drives }),
+        Err(refusal) => Err(refusal.into()),
+    }
 }
 
 async fn check_clock(dav: &WebDav) -> AppResult<()> {
-    if let Some(offset) = dav.clock_offset_ms().await? {
+    let offset = match dav.clock_offset_ms().await {
+        Ok(offset) => offset,
+        Err(error) => return Err(placement::explain(dav, error).await),
+    };
+    if let Some(offset) = offset {
         if offset.abs() > MAX_CLOCK_SKEW_MS {
             return Err(AppError::Config(format!(
                 "这台设备的时钟和服务器差了 {} 分钟。合并改动要按时间比先后，时钟不准会选错版本——先把系统时间设成自动同步再试",
@@ -263,19 +280,26 @@ pub async fn run_once(
     spool_root: &Path,
     video_root: &Path,
 ) -> AppResult<RunReport> {
-    let result = run_round(db, config, spool_root, video_root).await;
-    if result.is_err() {
+    let error = match run_round(db, config, spool_root, video_root).await {
+        Ok(report) => return Ok(report),
+        Err(error) => error,
+    };
+    let device_id = identity::ensure_sync_identity(db).await?.device_id;
+    if let Some(entry) = prepared()
+        .lock()
+        .unwrap()
+        .get_mut(&prepared_key(config, &device_id))
+    {
         // 出了错（比如读到了解不开的密文）：下一轮推之前先重新核对加密设置。
-        let device_id = identity::ensure_sync_identity(db).await?.device_id;
-        if let Some(entry) = prepared()
-            .lock()
-            .unwrap()
-            .get_mut(&prepared_key(config, &device_id))
-        {
-            entry.e2ee_checked = None;
-        }
+        entry.e2ee_checked = None;
+        // 文件夹被删了、网盘被卸了：下一轮重新建，建不了那里会说清楚原因。
+        entry.dirs_ready &= !placement::explainable(&error);
     }
-    result
+    // 用着用着网盘的登录过期了：当场就说，不等下一轮。
+    if is_server_broken(&error) {
+        return Err(placement::explain(&config.client()?, error).await);
+    }
+    Err(error)
 }
 
 async fn run_round(
@@ -310,8 +334,7 @@ async fn run_round(
             .clock_checked = Some(std::time::Instant::now());
     }
     if !dirs_ready {
-        dav.ensure_root().await?;
-        dav.ensure_dir(&batches_dir).await?;
+        placement::prepare(&dav, &batches_dir).await?;
         prepared()
             .lock()
             .unwrap()
@@ -1578,6 +1601,56 @@ pub(crate) mod test_server {
         pub clock_offset_ms: i64,
         /// 收到的请求（方法 + 路径），用来数一轮同步发了几个请求。
         pub requests: Vec<String>,
+        /// 像 OpenList / 群晖那样：有几层不属于任何网盘，在那里写不了东西。
+        pub mounts: Option<Mounts>,
+    }
+
+    /// 不能写的地方，和服务器怎么拒绝（照 OpenList 4.2 的答复）。
+    #[derive(Default)]
+    pub struct Mounts {
+        /// 不带账号时报的名字；空 = 不报。
+        pub realm: &'static str,
+        /// 不属于任何网盘的层：建文件夹 405，写文件 404。
+        pub outside: Vec<String>,
+        /// 只读的网盘：建文件夹 405，写文件 403。
+        pub read_only: Vec<String>,
+        /// 登录过期的网盘：在里面做什么都是 500。
+        pub broken: Vec<String>,
+        /// 老 AList：上一级不在也回 405，不回 409。
+        pub missing_parent_is_405: bool,
+        /// 账号没有 WebDAV 写入权限：写什么都是 403。
+        pub forbid_writes: bool,
+    }
+
+    /// 挂着几个网盘的服务器自己的规矩；None = 照普通服务器办。
+    fn refuse(store: &Store, method: &str, path: &str) -> Option<&'static str> {
+        let mounts = store.mounts.as_ref()?;
+        if mounts.broken.iter().any(|drive| path.starts_with(drive)) {
+            return Some("500 Internal Server Error");
+        }
+        if !matches!(method, "MKCOL" | "PUT") {
+            return None;
+        }
+        if mounts.forbid_writes {
+            return Some("403 Forbidden");
+        }
+        let parent = parent(path);
+        let exists = store
+            .dirs
+            .contains(&format!("{}/", path.trim_end_matches('/')));
+        let blocked = |places: &[String]| places.contains(&parent);
+        match method {
+            "MKCOL" if exists => None,
+            "MKCOL" if blocked(&mounts.outside) || blocked(&mounts.read_only) => {
+                Some("405 Method Not Allowed")
+            }
+            "MKCOL" if mounts.missing_parent_is_405 && !store.dirs.contains(&parent) => {
+                Some("405 Method Not Allowed")
+            }
+            "PUT" if blocked(&mounts.outside) => Some("404 Not Found"),
+            "PUT" if blocked(&mounts.read_only) => Some("403 Forbidden"),
+            _ => None,
+        }
     }
 
     pub async fn start() -> (String, Arc<Mutex<Store>>) {
@@ -1629,10 +1702,18 @@ pub(crate) mod test_server {
                         })
                         .and_then(|url| reqwest::Url::parse(&url).ok())
                         .map(|url| url.path().to_string());
+                    let signed_in = head
+                        .lines()
+                        .any(|line| line.to_ascii_lowercase().starts_with("authorization:"));
                     let (status, response_body) = {
                         let mut store = store.lock().unwrap();
                         store.requests.push(format!("{method} {path}"));
-                        if method == "MOVE" {
+                        if !signed_in && store.mounts.as_ref().is_some_and(|m| !m.realm.is_empty())
+                        {
+                            ("401 Unauthorized", Vec::new())
+                        } else if let Some(status) = refuse(&store, &method, &path) {
+                            (status, Vec::new())
+                        } else if method == "MOVE" {
                             match (store.files.remove(&path), destination) {
                                 (Some(bytes), Some(to)) => {
                                     store.files.insert(to, bytes);
@@ -1648,8 +1729,18 @@ pub(crate) mod test_server {
                     let date = (chrono::Utc::now() + chrono::Duration::milliseconds(offset))
                         .to_rfc2822()
                         .replace("+0000", "GMT");
+                    let realm = store
+                        .lock()
+                        .unwrap()
+                        .mounts
+                        .as_ref()
+                        .filter(|_| status.starts_with("401"))
+                        .map(|mounts| {
+                            format!("WWW-Authenticate: Basic realm=\"{}\"\r\n", mounts.realm)
+                        })
+                        .unwrap_or_default();
                     let response = format!(
-                        "HTTP/1.1 {status}\r\nDate: {date}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status}\r\nDate: {date}\r\n{realm}Content-Length: {}\r\nConnection: close\r\n\r\n",
                         response_body.len()
                     );
                     let _ = socket.write_all(response.as_bytes()).await;
@@ -3126,6 +3217,87 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_connection_test_creates_the_folder_and_counts_devices() {
         let (url, _store) = test_server::start().await;
-        assert_eq!(test_connection(&config(&url)).await.unwrap(), 0);
+        let config = config(&url);
+        assert_eq!(
+            test_connection(&config).await.unwrap(),
+            ConnectionReport::default()
+        );
+        Device::new("pc").await.sync(&config).await.unwrap();
+        assert_eq!(test_connection(&config).await.unwrap().devices, 1);
+    }
+
+    #[tokio::test]
+    async fn a_drive_that_expires_mid_run_is_explained_and_recovers() {
+        let (url, store) = test_server::start().await;
+        {
+            let mut store = store.lock().unwrap();
+            store.dirs.insert("/dav/baidu/".into());
+            store.mounts = Some(test_server::Mounts {
+                realm: "openlist",
+                outside: vec!["/dav/".into()],
+                ..Default::default()
+            });
+        }
+        let mut config = config(&url);
+        config.folder = "baidu/CoursePilot".into();
+        let device = Device::new("pc").await;
+        device.sync(&config).await.unwrap();
+
+        let broken = |drives: Vec<String>| {
+            store.lock().unwrap().mounts.as_mut().unwrap().broken = drives;
+        };
+        broken(vec!["/dav/baidu/".into()]);
+        let error = device.sync(&config).await.unwrap_err().to_string();
+        assert!(error.contains("登录过期"), "{error}");
+
+        // 重新登录之后接着同步；中间文件夹被删过也会重新建。
+        broken(Vec::new());
+        store
+            .lock()
+            .unwrap()
+            .dirs
+            .retain(|dir| !dir.starts_with("/dav/baidu/CoursePilot/"));
+        device.sync(&config).await.unwrap();
+        assert!(store
+            .lock()
+            .unwrap()
+            .dirs
+            .contains("/dav/baidu/CoursePilot/sync-v1/devices/"));
+    }
+
+    #[tokio::test]
+    async fn a_folder_outside_every_mounted_drive_is_reported_with_the_choices() {
+        let (url, store) = test_server::start().await;
+        {
+            let mut store = store.lock().unwrap();
+            store.dirs.insert("/dav/baidu/".into());
+            store.dirs.insert("/dav/ali/".into());
+            store.mounts = Some(test_server::Mounts {
+                realm: "openlist",
+                outside: vec!["/dav/".into()],
+                ..Default::default()
+            });
+        }
+        let mut config = config(&url);
+        config.folder = DEFAULT_FOLDER.into();
+        assert_eq!(
+            test_connection(&config).await.unwrap().drives,
+            ["ali", "baidu"]
+        );
+        // 没测就开了同步：同步那一轮也说得清楚，而且一份文件都没写。
+        let device = Device::new("pc").await;
+        let error = device.sync(&config).await.unwrap_err().to_string();
+        assert!(error.contains("没有放进任何一个网盘"), "{error}");
+        assert!(store.lock().unwrap().files.is_empty());
+
+        // 选了一个，数据就都在那个网盘里，另一个原封不动。
+        config.folder = "baidu/CoursePilot".into();
+        device.sync(&config).await.unwrap();
+        let store = store.lock().unwrap();
+        assert!(!store.files.is_empty());
+        assert!(store
+            .files
+            .keys()
+            .all(|path| path.starts_with("/dav/baidu/CoursePilot/")));
     }
 }

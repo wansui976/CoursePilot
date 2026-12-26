@@ -77,6 +77,7 @@ import type { QuizAnswerRecorded } from "./bindings/QuizAnswerRecorded";
 import type { QuizConfidence } from "./bindings/QuizConfidence";
 import type { QuizImportPreview } from "./bindings/QuizImportPreview";
 import type { RemoteSyncStatus } from "./bindings/RemoteSyncStatus";
+import type { RemoteSyncTest } from "./bindings/RemoteSyncTest";
 import type { RequestHeaders } from "./bindings/RequestHeaders";
 import type { RerankTest } from "./bindings/RerankTest";
 import type { ResegmentOutcome } from "./bindings/ResegmentOutcome";
@@ -243,6 +244,7 @@ export type {
   QuizConfidence,
   QuizImportPreview,
   RemoteSyncStatus,
+  RemoteSyncTest,
   RequestHeaders,
   RerankTest,
   ResegmentOutcome,

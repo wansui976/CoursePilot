@@ -66,6 +66,7 @@ import type {
   RemoteSyncReport,
   RemoteSyncE2eeStatus,
   RemoteSyncStatus,
+  RemoteSyncTest,
   LanShareStatus,
   RequestHeaders,
   WebDavEntry,
@@ -501,8 +502,10 @@ export const semantic = {
 type RemoteSyncDraft = { url: string; folder: string; user: string; password: string | null };
 export const remoteSync = {
   status: (): Promise<RemoteSyncStatus> => invoke("cmd_remote_sync_status"),
-  /** 返回网盘上已有几台设备。 */
-  test: (draft: RemoteSyncDraft): Promise<number> => invoke("cmd_remote_sync_test", draft),
+  /** 网盘上已有几台设备；文件夹没落进任何一个网盘时 `drives` 是能选的那些。 */
+  test: (draft: RemoteSyncDraft): Promise<RemoteSyncTest> => invoke("cmd_remote_sync_test", draft),
+  /** 这个地址最上层的文件夹：OpenList 上就是挂着的网盘。 */
+  drives: (server: Omit<RemoteSyncDraft, "folder">): Promise<string[]> => invoke("cmd_remote_sync_drives", server),
   save: (draft: RemoteSyncDraft): Promise<void> => invoke("cmd_remote_sync_save", draft),
   setEnabled: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_enabled", { enabled }),
   now: (): Promise<RemoteSyncReport> => invoke("cmd_remote_sync_now"),
