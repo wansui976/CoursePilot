@@ -1279,7 +1279,8 @@ export function installMockIpc({ theme, safeArea }) {
       ],
       state: { running: false, lastSuccessAt: now - 4 * 60_000, lastError: null, lastReport: null },
       uploadMedia: true,
-      media: { uploading: { videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
+      uploadSlides: true,
+      media: { uploading: { kind: "video", videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
     }),
     // 设置 → 网络：自定义代理（带用户名、存过密码），试连三处：境外走代理、B 站直连、一处代理连不上。
     cmd_network_proxy_get: () => ({
@@ -1674,6 +1675,11 @@ export function installMockIpc({ theme, safeArea }) {
         ocr_text: slide.ocrText,
         deck_page: null,
       })),
+    // 从别的设备同步来、图还没到的课件（场景 slides-synced）：默认还没人传过。
+    cmd_ensure_slide_images: ({ videoId }) => {
+      window.__lastSlidesVideo = videoId;
+      return window.__mockSlideImages?.() ?? { total: 4, missing: 4, cloud: "notUploaded", captureError: null };
+    },
     // 课件面板：没导入过 PPT。场景 slides-pptx 换成导入过的样子。
     cmd_slide_deck_status: () => window.__mockSlideDeck ?? null,
     cmd_get_screenshots: () => [],

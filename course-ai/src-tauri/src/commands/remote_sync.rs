@@ -4,8 +4,9 @@ use crate::commands::courses::AppState;
 use crate::commands::settings::{get_setting, set_setting};
 use crate::error::{AppError, AppResult};
 use crate::sync::remote::{self, MediaState, RemoteConfig, RemoteDevice, RunReport, RunState};
+use crate::sync::slide_images::{self, SlideImages};
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +23,7 @@ pub struct RemoteSyncStatus {
     pub devices: Vec<RemoteDevice>,
     pub state: RunState,
     pub upload_media: bool,
+    pub upload_slides: bool,
     pub media: MediaState,
 }
 
@@ -50,6 +52,10 @@ pub async fn cmd_remote_sync_status(state: State<'_, AppState>) -> AppResult<Rem
         devices: remote::known_devices(db).await?,
         state: remote::state(),
         upload_media: get_setting(db, remote::SETTING_UPLOAD_MEDIA)
+            .await?
+            .as_deref()
+            == Some("true"),
+        upload_slides: get_setting(db, slide_images::SETTING_UPLOAD_SLIDES)
             .await?
             .as_deref()
             == Some("true"),
@@ -183,6 +189,60 @@ pub async fn cmd_remote_sync_set_upload_media(
         remote::stop_media_upload();
     }
     Ok(())
+}
+
+/// 开 / 关「上传课件图」。关掉时传完手上这一份就停。
+#[tauri::command]
+pub async fn cmd_remote_sync_set_upload_slides(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> AppResult<()> {
+    set_setting(
+        &state.db,
+        slide_images::SETTING_UPLOAD_SLIDES,
+        if enabled { "true" } else { "false" },
+    )
+    .await?;
+    if enabled {
+        remote::nudge_media();
+    } else {
+        remote::stop_slides_upload();
+    }
+    Ok(())
+}
+
+pub const SLIDE_IMAGES_EVENT: &str = "slide-images:progress";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct SlideImagesProgress {
+    pub video_id: String,
+    pub done: usize,
+    pub total: usize,
+}
+
+/// 把这一讲缺的课件图补齐（从别的设备同步来的课件只有页码、时间和文字）：本机有视频就照着截，
+/// 没有就从网盘下。都在的话马上返回。进度走 slide-images:progress 事件。
+#[tauri::command]
+pub async fn cmd_ensure_slide_images(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<SlideImages> {
+    let id = video_id.clone();
+    let report = move |done: usize, total: usize| {
+        app.emit(
+            SLIDE_IMAGES_EVENT,
+            SlideImagesProgress {
+                video_id: id.clone(),
+                done,
+                total,
+            },
+        )
+        .ok();
+    };
+    slide_images::ensure_with_saved_config(&state.db, &video_id, &report).await
 }
 
 /// 网盘上有没有这个视频的文件（有的话多大）。没配网盘时报配置错误。

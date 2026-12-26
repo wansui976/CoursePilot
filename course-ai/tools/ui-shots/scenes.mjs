@@ -1067,6 +1067,48 @@ export const scenes = [
     },
   },
   {
+    // 从别的设备同步来的课件：图正在取（写到第几页），缺图的页先摆认出的字；网盘上还没有时说去哪打开上传；大图里也说一句。
+    name: "slides-synced",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        const texts = [
+          "梯度下降\n沿负梯度方向走一小步\n步长 $\\eta$ 决定走多远",
+          "学习率怎么选\n太大：来回跳，甚至发散\n太小：走得慢",
+          null,
+          "随机梯度下降（SGD）\n每步只用一个小批量估计梯度",
+        ];
+        window.__mockLectureSlides = {
+          base: "",
+          slides: texts.map((ocrText, k) => ({ imagePath: "", startMs: k * 75_000, endMs: (k + 1) * 75_000, ocrText })),
+        };
+        window.__mockSlideImages = () =>
+          new Promise((resolve) => {
+            window.__finishSlideImages = resolve;
+          });
+      });
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      await page.getByRole("button", { name: "课件", exact: true }).first().click();
+      await page.getByText("正在取课件图…").waitFor();
+      await page.evaluate(() =>
+        window.__emit("slide-images:progress", { videoId: window.__lastSlidesVideo, done: 1, total: 4 }),
+      );
+      await page.getByText("正在取课件图 1/4").waitFor();
+      await page.waitForTimeout(500);
+      await shot("fetching");
+      await page.evaluate(() =>
+        window.__finishSlideImages({ total: 4, missing: 4, cloud: "notUploaded", captureError: null }),
+      );
+      await page.getByText(/4 页课件图还不在这台设备上/).waitFor();
+      await shot();
+      await page.getByRole("button", { name: /在第 1 页/ }).click();
+      await page.getByText("这一页的课件图还不在这台设备上").waitFor();
+      await page.waitForTimeout(300);
+      await shot("viewer");
+    },
+  },
+  {
     // 课件手写批注：大图上用触控笔写几笔、划重点，缩略图和进度条跟着有；课件重截过时的提示。
     name: "slide-ink",
     devices: ALL,

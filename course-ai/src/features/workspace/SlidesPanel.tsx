@@ -40,6 +40,7 @@ import { SlideInkViewer } from "./ink/SlideInkViewer";
 import { useSlideInk } from "./ink/useSlideInk";
 import { panelActionButtonClass } from "./PanelActions";
 import { SlideImage } from "./SlideImage";
+import { SlideImagesNotice } from "./SlideImagesNotice";
 import { MathText } from "@/ui/MathText";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
@@ -555,6 +556,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         </div>
       </div>
 
+      <SlideImagesNotice videoId={videoId} />
       {pptxState?.status === "error" && (
         <ErrorNote className="mx-3 mb-2 flex-none" error={pptxState.error} />
       )}
@@ -800,6 +802,14 @@ function SlideCard({
             imagePath={slide.image_path}
             alt={`P${page}`}
             className="aspect-video w-full object-cover"
+            fallback={
+              // 图还没取到：先摆这一页认出的字，照样看得出是哪一页。
+              slide.ocr_text && (
+                <span className="line-clamp-5 whitespace-pre-line px-2.5 pt-2 text-xs leading-5 text-[var(--text-muted)]">
+                  <MathText text={slide.ocr_text} />
+                </span>
+              )
+            }
             onAspect={setAspect}
           />
           {strokes && aspect != null && (

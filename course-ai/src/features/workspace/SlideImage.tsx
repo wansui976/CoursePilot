@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSlideImageUrl } from "./slideImageUrl";
 
@@ -7,12 +8,15 @@ export function SlideImage({
   imagePath,
   alt,
   className,
+  fallback,
   onAspect,
 }: {
   videoId: string;
   imagePath: string;
   alt: string;
   className: string;
+  /** 图还没到这台设备上时摆在原处的东西（这一页认出的字）。 */
+  fallback?: ReactNode;
   /** 图一加载好就报宽高比：叠在上面的笔迹要按它对齐。 */
   onAspect?: (aspect: number) => void;
 }) {
@@ -29,6 +33,10 @@ export function SlideImage({
         {t("slideImage.loadFailedText")}
       </div>
     );
+  }
+
+  if (imagePath === "" && fallback) {
+    return <div className={`${className} bg-[var(--surface-card)]`}>{fallback}</div>;
   }
 
   if (!src) {

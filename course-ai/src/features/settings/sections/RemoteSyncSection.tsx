@@ -6,7 +6,7 @@ import { Laptop, Loader2, RefreshCw, Smartphone, Zap } from "lucide-react";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
-import { ipc, type RemoteSyncMediaState, type RemoteSyncRunState, type RemoteSyncStatus } from "@/lib/ipc";
+import { ipc, type RemoteSyncMediaState, type RemoteSyncRunState, type RemoteSyncStatus, type UploadKind } from "@/lib/ipc";
 import { formatRelativeTime } from "@/lib/time";
 import { isMobile } from "@/lib/platform";
 import { FIELD, Group, Row, SavedBadge, Select, StackRow } from "@/features/settings/primitives";
@@ -86,7 +86,7 @@ export function RemoteSyncSection() {
     };
   }, [refresh]);
 
-  // 视频上传进度：每传完一块发一次。
+  // 视频和课件图的上传进度：每传完一块发一次。
   useEffect(() => {
     const unlisten = listen<RemoteSyncMediaState>("remote-sync:media", (event) => {
       setStatus((current) => (current ? { ...current, media: event.payload } : current));
@@ -324,25 +324,27 @@ export function RemoteSyncSection() {
         )}
         {status.enabled && (
           <Row
+            label={t("settings.remoteSync.uploadSlides")}
+            hint={t("settings.remoteSync.uploadSlidesHint")}
+            htmlFor="remote-sync-upload-slides"
+            layout="inline"
+            status={status.uploadSlides ? <UploadStatus media={status.media} kind="slides" /> : undefined}
+          >
+            <Switch
+              id="remote-sync-upload-slides"
+              checked={status.uploadSlides}
+              aria-label={t("settings.remoteSync.uploadSlides")}
+              onCheckedChange={(next) => void act("toggle", () => ipc.remoteSync.setUploadSlides(next)).then(refresh)}
+            />
+          </Row>
+        )}
+        {status.enabled && (
+          <Row
             label={t("settings.remoteSync.uploadMedia")}
             hint={t("settings.remoteSync.uploadMediaHint")}
             htmlFor="remote-sync-upload-media"
             layout="inline"
-            status={
-              status.uploadMedia ? (
-                status.media.uploading ? (
-                  <UploadProgress
-                    label={t("settings.remoteSync.uploading", {
-                      title: displayTitle(status.media.uploading.title),
-                      percent: uploadPercent(status.media.uploading),
-                    })}
-                    percent={uploadPercent(status.media.uploading)}
-                  />
-                ) : (
-                  t("settings.remoteSync.uploadIdle")
-                )
-              ) : undefined
-            }
+            status={status.uploadMedia ? <UploadStatus media={status.media} kind="video" /> : undefined}
           >
             <Switch
               id="remote-sync-upload-media"
@@ -352,7 +354,7 @@ export function RemoteSyncSection() {
             />
           </Row>
         )}
-        {status.enabled && status.uploadMedia && status.media.lastError && !status.media.uploading && (
+        {status.enabled && (status.uploadMedia || status.uploadSlides) && status.media.lastError && !status.media.uploading && (
           <ErrorNote className="mx-4 mb-3" error={status.media.lastError} />
         )}
       </Group>
@@ -403,7 +405,21 @@ export function RemoteSyncSection() {
 const uploadPercent = (uploading: { sent: number; total: number }) =>
   uploading.total > 0 ? Math.floor((uploading.sent / uploading.total) * 100) : 0;
 
-/** 视频上传进度：一行字 + 一条细进度条（字说传的是哪个，条一眼看出走到哪了）。 */
+/** 上传开关底下那行：正在传的是这一种就画进度，否则说一句「传过的不会重传」。 */
+function UploadStatus({ media, kind }: { media: RemoteSyncMediaState; kind: UploadKind }) {
+  const { t } = useTranslation();
+  const uploading = media.uploading?.kind === kind ? media.uploading : null;
+  if (!uploading) return t(kind === "slides" ? "settings.remoteSync.uploadSlidesIdle" : "settings.remoteSync.uploadIdle");
+  const percent = uploadPercent(uploading);
+  return (
+    <UploadProgress
+      label={t("settings.remoteSync.uploading", { title: displayTitle(uploading.title), percent })}
+      percent={percent}
+    />
+  );
+}
+
+/** 上传进度：一行字 + 一条细进度条（字说传的是哪一讲，条一眼看出走到哪了）。 */
 function UploadProgress({ label, percent }: { label: string; percent: number }) {
   return (
     <span className="block">
