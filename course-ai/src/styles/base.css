@@ -81,6 +81,11 @@ select:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 28%, transparent);
 }
 
+/* 深色主题里输入框、按钮的描边整体抬亮（见 app-theme.css），外层不是控件，跟着一起抬。 */
+[data-theme="dark"] .ca-input-shell {
+  --border-subtle: var(--border-control);
+}
+
 /* 提问框（助手、课程问答、片段问答、讲给同学听）：面板一打开就聚焦，套一圈蓝太跳，只把边加深一档。
    里面还有附图、模型这些按钮，它们自己有焦点环，所以只认光标进了输入框。 */
 .ca-ask-shell:has(.ca-ask-input:focus) {

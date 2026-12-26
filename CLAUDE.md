@@ -41,7 +41,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 界面上写讲名一律过 `displayTitle`（去掉 `.mp4` 这类后缀），笔记互链写出来的名字也是（`lib/videoTitle` 的 `noteLinkText`，后端 `export::display_title`），认名字时带不带后缀都认。
 - 概览面板矮于 360px（手机读教材、横屏手机）时，摘要和重点章节不再各滚各的，整页一起滚（`.ca-ai-view-box` 的 `overview` 容器查询），这时不摆「跟随」。
 - 课件面板工具条一行放完：左边写共几页，右边两三个常用的，其余收进「⋯」（`SlidesMoreMenu`）；一页都没有时「提取课件」是空状态正中的主操作，工具条上不再放一份。
-- 深色主题里按钮、输入框的描边整体抬亮（`app-theme.css`）：平时 `--border-subtle` 当 `--border-control`，悬停和选中的 `--border-strong` 当 `--border-control-strong`，两档要一起抬，不然选中的反倒比没选中的暗。按钮里该安静的线（选项框、字母圈、命中的字）写 `--line-quiet`，它不跟着抬。
+- 深色主题里按钮、输入框的描边整体抬亮（`app-theme.css`）：平时 `--border-subtle` 当 `--border-control`，悬停和选中的 `--border-strong` 当 `--border-control-strong`，两档要一起抬，不然选中的反倒比没选中的暗。带图标的搜索框边框在外层（`.ca-input-shell`），外层不是控件，要另写一条跟着抬。按钮里该安静的线（选项框、字母圈、命中的字）写 `--line-quiet`，它不跟着抬。
 - 衬线字里的「·」换成了界面字体那一个（`styles/middot.css`，同名字体只补 U+00B7）：Newsreader 的中点按小写字母的高度放，夹在汉字中间像句点。要排在 `main.tsx` 的 Newsreader 后面。
 - 圆角 4 / 6 / 8 / 12；卡片靠发丝线分层，阴影只给菜单、弹层和对话框。
 - 实物质感只用在固定的几处：黑板下沿的木槽（`--wood*`、`--eraser`）、课桌的窗（`--sky-*`、`--cloud*`、`--rain`、`--snow`；天色按当地日出日落（拿不到就按固定钟点）变，远山按季节换色（`--hill-*`，南半球反过来），夜里按真实月相画月亮，选了地点再叠当地天气，设置里可关。天气经后端 `commands/weather.rs` 查 Open-Meteo，只发两位小数的坐标或城市名，地点只存本机）、节气那天标题旁的小黑板。别处不加。课程封面上不挂书签丝带、不落粉笔灰（试过，用户不要）。
