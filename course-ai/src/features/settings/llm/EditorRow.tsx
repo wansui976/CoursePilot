@@ -27,7 +27,8 @@ export function EditorRow({
         </label>
         {hint && <HintButton label={label} hint={hint} />}
       </div>
-      <div className={wide ? "w-full sm:w-[min(320px,60%)] sm:flex-none" : "flex flex-none items-center gap-2"}>
+      {/* 不写 flex-none：账号名很长时要能缩成省略号，不然整页被横着撑开。 */}
+      <div className={wide ? "w-full sm:w-[min(320px,60%)] sm:flex-none" : "flex min-w-0 max-w-full items-center gap-2"}>
         {children}
       </div>
     </div>

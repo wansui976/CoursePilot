@@ -88,18 +88,20 @@ export function SourceClip({ videoId, sourceMs }: { videoId: string; sourceMs: n
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
         </span>
       </div>
-      <div className="flex flex-col items-start gap-0.5 text-left">
-        <button
-          type="button"
-          onClick={toggle}
-          className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline"
-        >
+      {/* 两行字是一个按钮：触屏上点按区要 44px 高，只把第一行撑高的话两行会离得很远。 */}
+      <button
+        type="button"
+        aria-label={label}
+        onClick={toggle}
+        className="ca-touch-44 group flex flex-col items-start justify-center gap-0.5 text-left"
+      >
+        <span className="text-xs text-[var(--text-muted)] group-hover:text-[var(--text-strong)] group-hover:underline">
           {label}
-        </button>
+        </span>
         <span className="font-mono text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
           {formatMs(range.start)} – {formatMs(range.end)}
         </span>
-      </div>
+      </button>
     </div>
   );
 }

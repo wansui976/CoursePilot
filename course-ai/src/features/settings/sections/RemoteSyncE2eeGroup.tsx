@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Modal } from "@/ui/dialog";
+import { errorText } from "@/lib/errors";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { ipc, type RemoteSyncE2eeStatus } from "@/lib/ipc";
 import { FIELD, Group, Row } from "@/features/settings/primitives";
@@ -53,7 +54,7 @@ export function RemoteSyncE2eeGroup({ round }: { round: string }) {
   const locked = status.remote === "on" && !status.unlocked;
   const statusText =
     status.remote === "unknown"
-      ? t("settings.remoteSync.e2ee.unknown", { error: status.error ?? "" })
+      ? t("settings.remoteSync.e2ee.unknown", { error: errorText(status.error) })
       : status.mismatch
         ? t("settings.remoteSync.e2ee.mismatch")
         : locked

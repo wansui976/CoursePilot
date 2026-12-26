@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import type { CodeCheck, CodeCheckResult, CodeLang, CodeMissing, CodeResult } from "@/lib/ipc";
 import { appendText, readsInput, type RunPiece } from "@/lib/runnableCode";
@@ -46,8 +47,6 @@ export type OnJudged = (checks: CodeCheckResult[], result: CodeResult) => void;
 type Judging = { check: CodeCheck; onJudged: OnJudged };
 
 const NOTHING_BEFORE = (): string[] => [];
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * 跑一个代码块。代码在后端的隐藏窗口里跑（见 `src-tauri/src/code_runner`），输出一段段经事件回来。

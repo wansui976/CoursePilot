@@ -19,6 +19,7 @@ import { Select } from "@/ui/select";
 import { Pencil, Trash2 } from "lucide-react";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Timestamp } from "@/ui/marks";
+import { TextSkeleton } from "@/ui/skeleton";
 
 /** 一条在线笔记最多几个字（按字算，和后端 online_study.rs 的 NOTE_MAX_CHARS 一致）。 */
 const NOTE_MAX_CHARS = 2000;
@@ -257,8 +258,8 @@ export function BilibiliOnlineDialog({
       onOpenChange={(open) => { if (!open) onClose(); }}
       returnFocusTo={() => returnFocusRef.current}
     >
-      {saved.isPending && <p role="status">{t("bilibiliOnline.loading")}</p>}
-      {saved.isError && <ErrorNote error={saved.error} onRetry={() => void saved.refetch()} />}
+      {saved.isPending && <TextSkeleton lines={4} className="mt-4 p-0" label={t("bilibiliOnline.loading")} />}
+      {saved.isError && <ErrorNote className="mt-4" error={saved.error} onRetry={() => void saved.refetch()} />}
       {saved.isSuccess && (
         <fieldset disabled={resolving.isPending} className={cn("mt-4 grid min-w-0 gap-x-6 gap-y-5", video && "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
           {video && (
@@ -361,11 +362,12 @@ export function BilibiliOnlineDialog({
                   )}
                 </div>
               </form>
-              <ul className="space-y-2 border-t border-[var(--border-faint)] pt-3 empty:hidden">
+              {/* 时间一列按最宽的那个（01:02:05）对齐，正文从同一条线起。 */}
+              <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-start gap-2 border-t border-[var(--border-faint)] pt-3 text-sm empty:hidden">
                 {video.notes.map((item, index) => (
-                  <li key={index} className="flex items-start gap-2 text-sm">
-                    <Timestamp ms={item.ms} onSeek={play} className="ca-hit-expand relative flex-none" />
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</span>
+                  <li key={index} className="contents">
+                    <Timestamp ms={item.ms} onSeek={play} className="ca-hit-expand relative justify-self-start" />
+                    <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</span>
                     <button
                       type="button"
                       className="ca-icon-btn ca-touch-44 flex-none"

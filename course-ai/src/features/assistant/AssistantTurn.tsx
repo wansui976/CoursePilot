@@ -579,7 +579,7 @@ export function AssistantTurn({
                       })
                     : undefined
                 }
-                className="ml-1 min-w-0 truncate ca-t-2xs tabular-nums text-[var(--text-faint)]"
+                className="ml-1 min-w-0 truncate ca-t-2xs tabular-nums text-[var(--text-faint)] pointer-coarse:-ml-2"
               >
                 {[
                   turn.durationMs ? formatElapsed(turn.durationMs, t) : null,

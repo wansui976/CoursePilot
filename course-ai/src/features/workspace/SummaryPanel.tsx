@@ -38,7 +38,7 @@ export function SummaryPanel({ videoId }: { videoId: string }) {
   const {
     data: summary,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery(queries.summary(videoId));

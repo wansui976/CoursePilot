@@ -10,6 +10,7 @@ import { Markmap } from "markmap-view";
 import { ipc } from "@/lib/ipc";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { PanelEmptyState } from "@/ui/empty-state";
 import { Skeleton } from "@/ui/skeleton";
 import { useTheme } from "@/stores/theme";
@@ -43,7 +44,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
   const {
     data: md,
     isLoading,
-    isError,
+    isLoadingError: isError,
     error,
     refetch,
   } = useQuery({
@@ -208,7 +209,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
       }`}
     >
       {!isError && md && !editing && (
-        <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
+        <div className="ca-mindmap-zoom absolute right-2 top-2 z-10 flex flex-col gap-1">
           {(
             [
               [ZoomIn, t("mindmap.zoomIn"), () => zoom(1.25)],
@@ -239,9 +240,7 @@ export function MindmapPanel({ videoId }: { videoId: string }) {
         </div>
       )}
       {!isLoading && isError && (
-        <div className="min-h-0 flex-1 p-4">
-          <ErrorNote error={error} onRetry={() => void refetch()} />
-        </div>
+        <LoadFailed className="min-h-0 flex-1" error={error} onRetry={() => void refetch()} />
       )}
       {!isLoading && !isError && !md && (
         <PanelEmptyState

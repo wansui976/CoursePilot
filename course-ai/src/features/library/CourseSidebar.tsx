@@ -1,13 +1,17 @@
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { FolderPlus, Loader2, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { queries } from "@/lib/queries";
+import { isMobile } from "@/lib/platform";
+import { Button } from "@/ui/button";
+import { ChalkboardEmpty } from "@/ui/ChalkboardEmpty";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { CourseList, useCreateCourse } from "./CourseList";
 import { ResumeSection } from "./LibraryOverview";
 import { cn } from "@/lib/utils";
 
-/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程文件夹、回收站）+ CourseList。 */
+/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程、回收站）+ CourseList。 */
 export function CourseSidebar({
   selectedCourseId,
   onSelect,
@@ -32,28 +36,34 @@ export function CourseSidebar({
 }) {
   const { t } = useTranslation();
   const { createCourse, creatingCourse, createError } = useCreateCourse();
-  const { data: courses = [] } = useQuery({ ...queries.courses(), enabled: Boolean(onResume) });
+  const { data: courses = [], isSuccess, isError, error, refetch } = useQuery(queries.courses());
+  // 手机上不选文件夹，点一下就建好一门课：不写「文件夹」。
+  const addLabel = t(isMobile() ? "nav.addCourseMobile" : "nav.addCourseFolder");
+  // 一门课都没有：和电脑上一样，把第一步写在黑板上，添加按钮也挪到黑板下面，标题行不再放一份。
+  const firstRun = isSuccess && courses.length === 0;
 
   return (
     <aside aria-label={t("nav.courseSidebar")} className={cn("ca-course-screen", className)}>
-      {/* 一行装下：左边大标题，右边「添加课程文件夹」与回收站。 */}
+      {/* 一行装下：左边大标题，右边「添加课程」与回收站。 */}
       <div className="ca-course-screen-head">
         <h1>{t("nav.courseLibrary")}</h1>
-        <button
-          type="button"
-          aria-label={t("nav.addCourseFolder")}
-          className="ca-course-screen-add"
-          data-tour="add-course"
-          disabled={creatingCourse}
-          onClick={() => void createCourse()}
-        >
-          {creatingCourse ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Plus className="h-4 w-4" />
-          )}
-          {creatingCourse ? t("nav.addingCourse") : t("nav.addCourseFolder")}
-        </button>
+        {!firstRun && (
+          <button
+            type="button"
+            aria-label={addLabel}
+            className="ca-course-screen-add"
+            data-tour="add-course"
+            disabled={creatingCourse}
+            onClick={() => void createCourse()}
+          >
+            {creatingCourse ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+            {creatingCourse ? t("nav.addingCourse") : addLabel}
+          </button>
+        )}
         {onOpenRecycleBin && (
           <button
             type="button"
@@ -67,19 +77,48 @@ export function CourseSidebar({
         )}
       </div>
       {createError && <ErrorNote className="mb-3" error={createError} />}
-      {onResume && <ResumeSection courses={courses} onResume={onResume} />}
-      <div className="ca-section-head">
-        <h2>{t("nav.myCourses")}</h2>
-      </div>
-      <div className="ca-nav">
-        <CourseList
-          selectedCourseId={selectedCourseId}
-          onSelect={onSelect}
-          onClearSelection={onClearSelection}
-          onTransientCloseChange={onTransientCloseChange}
-          boardThumbs
-        />
-      </div>
+      {firstRun ? (
+        <div className="ca-course-screen-center">
+          <ChalkboardEmpty
+            title={t("onboarding.title")}
+            hint={t(isMobile() ? "onboarding.hintMobile" : "onboarding.hint")}
+            steps={[t("onboarding.step1"), t("onboarding.step2"), t("onboarding.step3")]}
+            action={
+              <Button
+                type="button"
+                aria-label={addLabel}
+                className="ca-touch-44"
+                data-tour="add-course"
+                disabled={creatingCourse}
+                onClick={() => void createCourse()}
+              >
+                {creatingCourse ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderPlus className="h-4 w-4" />}
+                {creatingCourse ? t("nav.addingCourse") : addLabel}
+              </Button>
+            }
+          />
+        </div>
+      ) : isError && courses.length === 0 ? (
+        <div className="ca-course-screen-center">
+          <LoadFailed title={t("courseList.loadFailed")} error={error} onRetry={() => void refetch()} />
+        </div>
+      ) : (
+        <>
+          {onResume && <ResumeSection courses={courses} onResume={onResume} />}
+          <div className="ca-section-head">
+            <h2>{t("nav.myCourses")}</h2>
+          </div>
+          <div className="ca-nav">
+            <CourseList
+              selectedCourseId={selectedCourseId}
+              onSelect={onSelect}
+              onClearSelection={onClearSelection}
+              onTransientCloseChange={onTransientCloseChange}
+              boardThumbs
+            />
+          </div>
+        </>
+      )}
     </aside>
   );
 }

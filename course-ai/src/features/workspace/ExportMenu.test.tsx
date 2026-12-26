@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import "@/i18n";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ShellContext, type Shell } from "@/app/shell";
 import { ExportMenu } from "./ExportMenu";
 
 const { isMobileMock, shareFileMock, revealMock } = vi.hoisted(() => ({
@@ -64,6 +65,37 @@ describe("ExportMenu", () => {
     expect(pdf).toHaveFocus();
     fireEvent.keyDown(menu, { key: "Escape" });
 
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("手机上从屏幕底部升起，不画在页面里（会被助手浮球压住），点了照样导出", async () => {
+    isMobileMock.mockReturnValue(true);
+    const run = vi.fn().mockResolvedValue("/tmp/notes.md");
+    const phoneShell = { isPhoneDevice: true, compactOverlays: true } as unknown as Shell;
+    render(
+      <ShellContext.Provider value={phoneShell}>
+        <div data-testid="host">
+          <ExportMenu
+            items={[
+              { label: "Markdown", run },
+              { label: "PDF", run: vi.fn() },
+            ]}
+          />
+        </div>
+      </ShellContext.Provider>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "导出" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu", { name: "导出" });
+    expect(menu).toHaveAttribute("data-sheet");
+    expect(screen.getByTestId("host")).not.toContainElement(menu);
+    expect(menu.style.maxHeight).toBe("");
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Markdown" }));
+    await waitFor(() => expect(shareFileMock).toHaveBeenCalled());
+    expect(run).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
   });

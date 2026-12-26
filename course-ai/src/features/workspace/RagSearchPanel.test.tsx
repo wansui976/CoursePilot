@@ -104,7 +104,7 @@ describe("RagSearchPanel", () => {
 
     const input = screen.getByLabelText("聊天内容");
     expect(input.parentElement).toHaveClass(
-      "focus-within:border-[var(--focus-ring)]",
+      "ca-ask-shell",
     );
     fireEvent.change(input, { target: { value: "这是什么意思" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
@@ -766,8 +766,10 @@ describe("RagSearchPanel", () => {
     );
 
     // 结果标注来源视频，点击跳到该视频对应位置（非当前视频 → requestOpenAt）。
-    const hit = await screen.findByText(/另一节课讲到的内容/);
-    fireEvent.click(hit.closest("button")!);
+    // 命中的词单独标出来，整句按钮的名字还是连着的。
+    const hit = await screen.findByRole("button", { name: /另一节课讲到的内容.*第二讲/ });
+    expect(hit.querySelector("mark")).toHaveTextContent("内容");
+    fireEvent.click(hit);
     expect(requestOpenAt).toHaveBeenCalledWith("video-2", 7000);
   });
 

@@ -143,7 +143,7 @@ export function SocraticCard({
           key={hint}
           className="ca-prose flex items-start gap-1.5 rounded-lg bg-[var(--surface-card)] px-2.5 py-1.5 text-xs text-[var(--text-normal)]"
         >
-          <Lightbulb className="mt-0.5 h-3 w-3 flex-none text-[var(--status-warn)]" aria-hidden="true" />
+          <Lightbulb className="mt-0.5 h-3 w-3 flex-none text-[var(--text-muted)]" aria-hidden="true" />
           <span>
             <span className="mr-1 text-[var(--text-muted)]">{t("assistant.socratic.hintN", { n: index + 1 })}</span>
             {withClickableTimestamps(hint, onSeek, `hint-${index}`)}

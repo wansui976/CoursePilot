@@ -22,6 +22,12 @@ async function sidebarShell(page) {
   return (await page.locator(".ca-app").first().getAttribute("data-shell")) === "sidebar";
 }
 
+/** 竖着拿的平板首页是课程列表（和手机一样），没有牌堆、书架和课桌可拍。 */
+function homeIsList(page) {
+  const { width, height } = page.viewportSize();
+  return width < height;
+}
+
 async function openCourse(page) {
   await page.getByRole("button", { name: COURSE }).first().click();
 }
@@ -31,6 +37,13 @@ async function openVideo(page) {
   await page.getByRole("button", { name: VIDEO }).first().click();
   // 打开视频走共享元素过渡，工作台要等过渡回调里的导航落地才出现。
   await page.locator("[data-video-player]").first().waitFor({ timeout: 5000 });
+}
+
+/** 设置里的一个分类。只在分类列表里找：侧栏、底栏也有「AI 助手」「学习」，点到那颗会弹出助手面板、把后面的都挡住。 */
+function settingsCategory(page, label) {
+  return page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("button", { name: label, exact: true });
 }
 
 /** 在课件大图、暂停的画面上用触控笔画一笔。`points` 是画面上的相对位置（0～1），中间补成平滑的一串点。 */
@@ -457,6 +470,7 @@ export const scenes = [
     name: "home-deck",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => localStorage.setItem("__shot-many-courses", "1"));
       await page.reload({ waitUntil: "networkidle" });
       await page.locator(".ca-deck-stack").first().waitFor();
@@ -486,6 +500,7 @@ export const scenes = [
     name: "home-shelf",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => {
         localStorage.setItem("__shot-many-courses", "1");
         localStorage.setItem("course-ai-course-shelf", "shelf");
@@ -509,6 +524,7 @@ export const scenes = [
     // 手机首页是课程列表，不摆课桌。
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => localStorage.setItem("course-ai-home-layout", "desk"));
       await page.reload({ waitUntil: "networkidle" });
       await page.locator(".ca-exam-board").waitFor();
@@ -521,6 +537,7 @@ export const scenes = [
     name: "home-desk",
     devices: ["desktop", "tablet"],
     run: async ({ page, shot }) => {
+      if (homeIsList(page)) return;
       await page.evaluate(() => {
         localStorage.setItem("__shot-many-courses", "1");
         localStorage.setItem("course-ai-home-layout", "desk");
@@ -753,6 +770,9 @@ export const scenes = [
       await card.hover();
       await card.getByRole("button", { name: "文件夹操作" }).click();
       await shot("menu");
+      await page.getByRole("menuitem", { name: "重命名" }).click();
+      await page.getByRole("group", { name: "重命名" }).waitFor();
+      await shot("rename");
       await page.keyboard.press("Escape");
       const video = page.locator("article.ca-card:not(.ca-folder)").first();
       await video.hover();
@@ -860,6 +880,16 @@ export const scenes = [
       await shot("hover");
       await card.getByRole("button", { name: "视频操作" }).click();
       await shot("menu");
+      await page.getByRole("menuitem", { name: "修改标题" }).click();
+      await page.getByRole("textbox", { name: "视频标题" }).waitFor();
+      await shot("rename");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "列表视图" }).click();
+      const row = page.locator("article.ca-row").nth(2);
+      await row.hover();
+      await row.getByRole("button", { name: "视频操作" }).click();
+      await page.getByRole("menuitem", { name: "修改标题" }).click();
+      await shot("rename-list");
     },
   },
   {
@@ -875,6 +905,26 @@ export const scenes = [
       await download.click();
       await page.getByRole("dialog").getByRole("textbox").first().fill("https://www.bilibili.com/video/BV1xx411c7mD");
       await shot("dialog");
+    },
+  },
+  {
+    // 导入合集：勾各集；读不出来时的报错和「让 AI 试着修复」。
+    name: "import-playlist",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: /^导入/ }).first().click();
+      await page.getByRole("menuitem", { name: /合集|播放列表/ }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("https://www.bilibili.com/video/BV1bad");
+      await dialog.getByRole("button", { name: "列出各集" }).click();
+      await dialog.getByRole("alert").first().waitFor({ timeout: 5000 });
+      await shot("failed");
+      await dialog.getByRole("button", { name: "返回" }).click();
+      await dialog.getByRole("textbox").fill("https://www.bilibili.com/video/BV1Et411j72N");
+      await dialog.getByRole("button", { name: "列出各集" }).click();
+      await page.getByText("多元线性回归").waitFor({ timeout: 5000 });
+      await shot();
     },
   },
   {
@@ -927,6 +977,124 @@ export const scenes = [
     },
   },
   {
+    // 还没读出来的时候：各页的骨架。每一步只卡住这一页要用的那几条命令。
+    name: "loading",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const hang = async (...commands) => {
+        await page.evaluate((list) => localStorage.setItem("__shot-hang", list), commands.join(","));
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".ca-app").first().waitFor();
+      };
+      const lectureTab = async (tab) => {
+        // 竖着拿的平板上笔记一直摆在右边一栏，没有「笔记」页签。
+        const button = page.getByRole("tab", { name: tab }).first();
+        if (!(await button.isVisible())) return;
+        await button.click();
+        await page.waitForTimeout(300);
+      };
+      await hang("cmd_list_videos");
+      await openCourse(page);
+      await page.waitForTimeout(300);
+      await shot("course");
+      await hang("cmd_search_all", "cmd_search_course");
+      await openCourse(page);
+      await page.getByRole("searchbox").or(page.getByPlaceholder(/搜索标题/)).first().fill("梯度");
+      await page.waitForTimeout(600);
+      await shot("search");
+      await hang("cmd_concept_mastery");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "收集册" }).click();
+      await page.waitForTimeout(300);
+      await shot("collection");
+      await hang("cmd_get_course_knowledge", "cmd_get_review_book");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "知识点" }).click();
+      await page.waitForTimeout(300);
+      await shot("concepts");
+      await hang("cmd_list_processing_videos");
+      await nav(page, "处理队列", "队列");
+      await page.waitForTimeout(300);
+      await shot("queue");
+      await hang("cmd_daily_totals", "cmd_course_totals", "cmd_due_by_course", "cmd_count_due", "cmd_weak_concepts", "cmd_exam_plans");
+      await nav(page, "学习面板", "学习");
+      await page.waitForTimeout(300);
+      await shot("dashboard");
+      await hang("cmd_get_summary", "cmd_get_chapters", "cmd_get_notes", "cmd_list_transcripts", "cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides");
+      await openVideo(page);
+      await lectureTab(/概览|摘要/);
+      await shot("overview");
+      await lectureTab("笔记");
+      await shot("notes");
+      await lectureTab("文稿");
+      await shot("transcript");
+      await page.evaluate(() => localStorage.removeItem("__shot-hang"));
+    },
+  },
+  {
+    // 没读成的时候：各页写原因、给「重试」。
+    name: "load-failed",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const reject = async (...commands) => {
+        await page.evaluate((list) => localStorage.setItem("__shot-reject", list), commands.join(","));
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator(".ca-app").first().waitFor();
+      };
+      await reject("cmd_list_videos");
+      await openCourse(page);
+      await page.waitForTimeout(1500);
+      await shot("course");
+      await reject("cmd_concept_mastery");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "收集册" }).click();
+      await page.waitForTimeout(800);
+      await shot("collection");
+      await reject("cmd_get_course_knowledge");
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("tab", { name: "知识点" }).click();
+      await page.waitForTimeout(1500);
+      await shot("concepts");
+      await reject("cmd_list_processing_videos", "cmd_list_recent_processed_videos");
+      await nav(page, "处理队列", "队列");
+      await page.waitForTimeout(1500);
+      await shot("queue");
+      await reject("cmd_get_summary", "cmd_get_chapters", "cmd_get_notes", "cmd_list_transcripts", "cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides");
+      await openVideo(page);
+      for (const [tab, name] of [[/概览|摘要/, "overview"], ["笔记", "notes"], ["文稿", "transcript"]]) {
+        const button = page.getByRole("tab", { name: tab }).first();
+        if (!(await button.isVisible())) continue;
+        await button.click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+      }
+      await reject("cmd_get_quiz", "cmd_get_mindmap", "cmd_get_slides", "cmd_list_clips", "cmd_get_comments");
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).first().click();
+      const views = page.getByRole("group", { name: "更多学习资料" });
+      for (const [label, name] of [["练习", "quiz"], ["脑图", "mindmap"], ["课件", "slides"], ["评论", "comments"]]) {
+        await views.getByRole("button", { name: label }).first().click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+      }
+      await reject("cmd_list_trash", "cmd_get_llm_profiles", "cmd_storage_usage");
+      await nav(page, "设置", "设置");
+      await page.waitForTimeout(800);
+      const phone = !(await sidebarShell(page));
+      for (const [label, name] of [["大模型", "llm"], ["存储", "storage"]]) {
+        await settingsCategory(page, label).click();
+        await page.waitForTimeout(1200);
+        await shot(name);
+        if (phone) await page.getByRole("button", { name: /^返回|设置$/ }).first().click();
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-reject"));
+    },
+  },
+  {
     name: "downloads",
     devices: ALL,
     run: async ({ page, shot }) => {
@@ -937,6 +1105,18 @@ export const scenes = [
       await shot("course");
       await nav(page, "处理队列", "队列");
       await shot("queue");
+      // 失败的几行：原因、重试 / 移除、「让 AI 试着修复」。
+      await page.evaluate(() => localStorage.setItem("__shot-downloads", "failed"));
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "处理队列", "队列");
+      await page.getByText("让 AI 试着修复").first().waitFor();
+      await shot("failed");
+      // 手机上处理队列是单独一屏，先回课程列表。
+      if (!(await sidebarShell(page))) await page.getByRole("button", { name: "课程", exact: true }).first().click();
+      await openCourse(page);
+      await shot("course-failed");
+      await page.getByRole("button", { name: "列表视图" }).click();
+      await shot("list-failed");
       await page.evaluate(() => localStorage.removeItem("__shot-downloads"));
     },
   },
@@ -1290,12 +1470,15 @@ export const scenes = [
     devices: ["desktop", "phone"],
     run: async ({ page, shot }) => {
       await openVideo(page);
+      // 控制栏要鼠标在画面上才出来：小窗口里打开视频时点的那张卡不一定压在画面上。
+      await page.locator(".ca-stage").hover();
       const bar = page.getByRole("slider", { name: /进度/ });
       await bar.hover({ position: { x: 300, y: 8 } });
       await shot();
       await page.evaluate(() => localStorage.setItem("course-ai-progress-style", "plain"));
       await page.reload({ waitUntil: "networkidle" });
       await openVideo(page);
+      await page.locator(".ca-stage").hover();
       await page.getByRole("slider", { name: /进度/ }).hover({ position: { x: 300, y: 8 } });
       await shot("plain");
     },
@@ -1514,6 +1697,57 @@ export const scenes = [
         await tab.click();
         await shot(suffix);
       }
+    },
+  },
+  {
+    // 「更多」里平时不常点的三页：片段、搜索（有结果）、评论（楼中楼）。
+    name: "workbench-more",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      const views = page.getByRole("group", { name: "更多学习资料" });
+      await views.getByRole("button", { name: "片段" }).click();
+      await page.waitForTimeout(500);
+      await shot("clips");
+      await views.getByRole("button", { name: "搜索" }).click();
+      await page.getByRole("textbox", { name: "搜索文稿内容" }).fill("学习率");
+      await page.keyboard.press("Enter");
+      await page.getByText(/决定每一步迈多大/).waitFor();
+      await shot("search");
+      await views.getByRole("button", { name: "评论" }).click();
+      await page.getByText("小满同学").first().waitFor();
+      await shot("comments");
+    },
+  },
+  {
+    // 压在画面上的说明：视频文件不见了、编码放不了。
+    name: "stage-notice",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      for (const codec of ["missing", "av1"]) {
+        await page.evaluate((value) => localStorage.setItem("__shot-codec", value), codec);
+        await page.reload({ waitUntil: "networkidle" });
+        await openVideo(page);
+        await page.evaluate(() => document.querySelector("[data-video-player] video")?.dispatchEvent(new Event("error")));
+        await page.locator("[data-video-player] [role=alert]").waitFor();
+        await shot(codec);
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-codec"));
+    },
+  },
+  {
+    // 一块界面渲染出错：只有这一块换成说明，别的照旧。
+    name: "section-crash",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => localStorage.setItem("__shot-crash", "1"));
+      await openVideo(page);
+      await page.getByRole("tab", { name: /更多/ }).click();
+      await page.getByRole("group", { name: "更多学习资料" }).getByRole("button", { name: "评论" }).click();
+      await page.locator("[data-error-boundary]").waitFor();
+      await shot();
+      await page.evaluate(() => localStorage.removeItem("__shot-crash"));
     },
   },
   {
@@ -1766,6 +2000,61 @@ export const scenes = [
     },
   },
   {
+    // 要点一下才算数的提案各来一张，点一张成功的；再看历史会话那一页。
+    name: "assistant-cards",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        const ago = (days) => Date.now() - days * 86_400_000;
+        const context = { course_id: "c1", video_id: "v3", position_ms: 1_000 };
+        const turn = (id, question, answer) => ({
+          id, question, answer, mode: "ask", actions: [], tools: [], canceled: false, actionResults: [], context,
+        });
+        const past = [
+          ["a", "学习率衰减和动量是一回事吗", 1, true],
+          ["b", "最小二乘的几何意义", 3, false],
+          ["c", "把第三讲整理成考前要点，再按重要程度排一排顺序，最后给我三道题", 9, false],
+        ];
+        const entry = (key, value) => [key, JSON.stringify(value)];
+        localStorage.setItem("__shot-client-store", JSON.stringify([
+          entry("course-ai-assistant-conversations:v1", {
+            version: 1,
+            activeId: "blank",
+            conversations: [
+              { id: "blank", title: "", updatedAt: Date.now() },
+              ...past.map(([id, title, days, socratic]) => ({
+                id, title, updatedAt: ago(days), socratic, sources: [{ course_id: "c1", video_id: "v3" }],
+              })),
+            ],
+          }),
+          entry("course-ai-assistant-conversation:v1:blank", { turns: [], history: [], draft: "" }),
+          ...past.map(([id, title]) =>
+            entry(`course-ai-assistant-conversation:v1:${id}`, { turns: [turn(id, title, "……")], history: [], draft: "" }),
+          ),
+        ]));
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page
+        .getByRole("button", { name: (await sidebarShell(page)) ? "切换 AI 助手" : "打开 AI 助手" })
+        .click();
+      await page.getByLabel("对 AI 助手说").fill("把该改的都列成确认卡");
+      await page.getByLabel("发送").click();
+      const rename = page.getByRole("button", { name: /^确认改名|改名/ }).first();
+      await rename.waitFor({ timeout: 4000 });
+      await rename.scrollIntoViewIfNeeded();
+      await shot("proposals");
+      await page.getByRole("button", { name: "看改动" }).click();
+      await page.getByRole("region", { name: /改前/ }).scrollIntoViewIfNeeded();
+      await shot("changes");
+      await page.getByText(/进回收站/).last().scrollIntoViewIfNeeded();
+      await shot("delete");
+      await page.getByRole("button", { name: "会话历史" }).click();
+      await page.getByText("最小二乘的几何意义").waitFor();
+      await shot("history");
+    },
+  },
+  {
     // 多步推导画在方格草稿纸上；再拍一张手写字的。
     name: "assistant-scratch",
     devices: ["desktop", "phone"],
@@ -1773,6 +2062,15 @@ export const scenes = [
       for (const font of ["serif", "hand"]) {
         await page.evaluate((value) => localStorage.setItem("course-ai-note-font", value), font);
         await page.reload({ waitUntil: "networkidle" });
+        // 手机上第二轮进来时助手抽屉还开着、盖住课程列表：点遮罩收起，再进视频（横屏上遮罩只露一线，直接触发）。
+        if (font === "hand" && !(await sidebarShell(page))) {
+          await page.locator("button.fixed[aria-label='关闭 AI 助手']").evaluate((mask) => mask.click());
+        }
+        // 小窗口里浮着的助手面板会盖住「继续学习」：先收起，进了视频再打开。
+        if (font === "hand" && (await sidebarShell(page))) {
+          const close = page.getByRole("button", { name: "收起 AI 助手", exact: true });
+          await page.getByLabel("对 AI 助手说").waitFor({ timeout: 3000 }).then(() => close.click(), () => {});
+        }
         await openVideo(page);
         // 助手面板开着会被记住：重新载入后已经开着就别再点（再点就关上了）。
         if (!(await page.getByLabel("对 AI 助手说").isVisible().catch(() => false))) {
@@ -2337,8 +2635,16 @@ export const scenes = [
       await page.getByRole("tab", { name: "复习资料" }).click();
       await page.getByRole("heading", { name: "梯度下降：让损失一步步变小" }).waitFor();
       await shot();
+      await page.getByRole("heading", { name: "本章速查" }).scrollIntoViewIfNeeded();
+      await shot("table");
       await page.getByRole("heading", { name: "过拟合与正则化" }).scrollIntoViewIfNeeded();
       await shot("later");
+      // 书末附录：三轮复习安排、公式速查、术语表、闪卡（翻开一张）。
+      await page.getByRole("heading", { name: "公式速查表" }).scrollIntoViewIfNeeded();
+      await shot("appendix");
+      await page.getByText("验证集损失开始上升说明什么？").click();
+      await page.getByText("L1 和 L2 正则化的效果有什么不同？").scrollIntoViewIfNeeded();
+      await shot("cards");
       // 复习播客：第一章的两人对谈稿，点播放后念到的那句标出来。
       await page.getByRole("heading", { name: "梯度下降：让损失一步步变小" }).scrollIntoViewIfNeeded();
       await page.getByRole("button", { name: "听这一章（复习播客）" }).first().click();
@@ -2347,6 +2653,47 @@ export const scenes = [
       await page.getByRole("button", { name: /从第 3 句/ }).click();
       await page.locator(".ca-podcast-lines").scrollIntoViewIfNeeded();
       await shot("podcast");
+    },
+  },
+  {
+    // 课程问答：空状态、答完的一轮（表格、出处），再问一句停在等回答。
+    name: "course-chat",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await openCourse(page);
+        await page.getByRole("button", { name: "知识点" }).click();
+        await page.getByRole("button", { name: "课程问答", exact: true }).click();
+        await page.getByRole("textbox", { name: "课程问答输入" }).waitFor();
+        await page.waitForTimeout(300);
+      };
+      await open();
+      await shot("empty");
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "course-ai-course-chat:c1",
+          JSON.stringify([
+            {
+              id: "t1",
+              query: "三种梯度下降有什么区别？",
+              answer:
+                "区别只在**每一步看多少样本**：\n\n| 方法 | 每步样本 | 特点 |\n| --- | --- | --- |\n| 批量 | 全部 | 稳，但每步慢 |\n| 随机 | 一个 | 快，抖动大 |\n| 小批量 | 32～256 | 两边折中 |\n\n更新公式都一样：$\\theta \\leftarrow \\theta - \\eta \\nabla L$。",
+              reasoning: "先找课里讲到三种下降的地方，再按每步样本数排。",
+              citations: [
+                { video_id: "v3", video_title: "03 梯度下降的直觉", start_ms: 660000, end_ms: 700000, text: "接下来看随机梯度下降" },
+              ],
+            },
+          ]),
+        ),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await shot();
+      await page.getByRole("textbox", { name: "课程问答输入" }).fill("学习率怎么选？");
+      await page.getByRole("button", { name: "发送" }).click();
+      await page.waitForTimeout(400);
+      await shot("waiting");
+      await page.evaluate(() => localStorage.removeItem("course-ai-course-chat:c1"));
     },
   },
   {
@@ -2388,10 +2735,38 @@ export const scenes = [
         ["AI 助手", "assistant"],
         ["存储", "storage"],
       ]) {
-        const category = page.getByRole("button", { name: label }).first();
+        const category = settingsCategory(page, label);
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
         }
+        await category.click();
+        await shot(suffix);
+      }
+    },
+  },
+  {
+    // 设置里其余的分类，一页一张（只看最上面一屏）。
+    name: "settings-rest",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await page.waitForTimeout(500);
+      for (const [label, suffix] of [
+        ["外观", "appearance"],
+        ["学习", "study"],
+        ["快捷键", "shortcuts"],
+        ["存储", "storage"],
+        ["AI 提示词", "prompts"],
+        ["语义检索", "semantic"],
+        ["知识库 / Obsidian", "obsidian"],
+        ["关于", "about"],
+      ]) {
+        const category = settingsCategory(page, label);
+        if (!(await category.isVisible())) {
+          const back = page.getByRole("button", { name: "返回", exact: true }).first();
+          if (await back.isVisible()) await back.click();
+        }
+        if (!(await category.count())) continue;
         await category.click();
         await shot(suffix);
       }
@@ -2403,13 +2778,7 @@ export const scenes = [
     devices: ["phone", "tablet"],
     run: async ({ page, shot }) => {
       await nav(page, "设置", "设置");
-      // 底栏也有个「学习」：只点设置分类列表里、和「外观」同一组的那个。
-      await page
-        .locator("section")
-        .filter({ has: page.getByRole("button", { name: "外观" }) })
-        .getByRole("button", { name: "学习" })
-        .first()
-        .click();
+      await settingsCategory(page, "学习").click();
       const row = page.getByRole("switch", { name: "后台播放" });
       await row.scrollIntoViewIfNeeded();
       await shot();
@@ -2427,7 +2796,7 @@ export const scenes = [
         .getByRole("navigation", { name: "设置分类" })
         .getByRole("button", { name: "大模型", exact: true })
         .click();
-      const row = page.locator("button[aria-expanded]", { hasText: "WorkBuddy 积分（非官方）" });
+      const row = page.locator("button[aria-expanded]", { hasText: "WorkBuddy 积分" });
       await row.click();
       const logout = page.getByRole("button", { name: "退出登录" });
       await logout.waitFor();
@@ -2507,12 +2876,12 @@ export const scenes = [
         .getByRole("navigation", { name: "设置分类" })
         .getByRole("button", { name: "大模型", exact: true })
         .click();
-      await page.locator("button[aria-expanded]", { hasText: "Qoder 积分（非官方）" }).click();
+      await page.locator("button[aria-expanded]", { hasText: "Qoder 积分" }).click();
       const pat = page.getByLabel("PAT", { exact: true });
       await pat.waitFor();
       await pat.scrollIntoViewIfNeeded();
       await shot("qoder");
-      await page.locator("button[aria-expanded]", { hasText: "Trae 积分（非官方）" }).click();
+      await page.locator("button[aria-expanded]", { hasText: "Trae 积分" }).click();
       const logout = page.getByRole("button", { name: "退出" });
       await logout.waitFor();
       await logout.scrollIntoViewIfNeeded();
@@ -2649,6 +3018,13 @@ export const scenes = [
       await row.waitFor();
       await row.scrollIntoViewIfNeeded();
       await shot();
+      // 换成本机的识字模型：多出一行下载；云端引擎多几行 Key。
+      for (const engine of ["paddle", "aliyun"]) {
+        if (!(await page.locator(`#ocr-backend option[value="${engine}"]`).count())) continue;
+        await page.locator("#ocr-backend").selectOption(engine);
+        await page.waitForTimeout(300);
+        await shot(engine);
+      }
     },
   },
   {
@@ -2817,6 +3193,23 @@ export const scenes = [
       await page.getByRole("button", { name: "下载到本机" }).waitFor();
       await shot();
       await page.evaluate(() => localStorage.removeItem("__shot-drive"));
+      // 从局域网里那台电脑在播：同一条提示。
+      await page.evaluate(() => localStorage.setItem("__shot-lan", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("button", { name: /下载到本机|存到本机/ }).waitFor();
+      await shot("lan");
+      // 传不过来了：画面上写原因，给「重新连接」。
+      await page.evaluate(() => localStorage.setItem("__shot-stream-problem", "连不上 192.168.1.20:8765（连接被拒绝）"));
+      await page.evaluate(() => {
+        const video = document.querySelector(".ca-stage video");
+        video.src = "/__shot-no-such-video.mp4";
+        video.load();
+      });
+      await page.getByRole("button", { name: /重新连接/ }).waitFor();
+      await shot("stalled");
+      await page.evaluate(() => localStorage.removeItem("__shot-stream-problem"));
+      await page.evaluate(() => localStorage.removeItem("__shot-lan"));
     },
   },
   {
@@ -2839,6 +3232,17 @@ export const scenes = [
       }
       // 学习面板一屏放不下：往下逐屏截，看完整页。
       await scrollShots(page, shot);
+    },
+  },
+  {
+    // 加一场考试的表单。
+    name: "exam-form",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await nav(page, "学习面板", "学习");
+      await page.getByRole("button", { name: /添加考试|加一场|设置考试/ }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await shot();
     },
   },
   {
@@ -3157,6 +3561,20 @@ export const scenes = [
       await shot("library");
       await page.getByRole("button", { name: /后台任务|个任务进行中/ }).first().click();
       await shot("list");
+      // 跑完了的提示：一条写好了，一条没写成。
+      await page.evaluate(() => {
+        localStorage.removeItem("__shot-slow-ai");
+        localStorage.setItem("__shot-ai-ms", "4000");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      await page.getByRole("button", { name: "重新生成" }).first().click();
+      await page.evaluate(() => localStorage.setItem("__shot-ai-ms", "-3000"));
+      await page.getByRole("button", { name: "重新生成" }).last().click();
+      await nav(page, "返回课程库", "返回");
+      await page.locator(".ca-task-notice").nth(1).waitFor({ timeout: 6000 });
+      await shot("notice");
+      await page.evaluate(() => localStorage.removeItem("__shot-ai-ms"));
     },
   },
   {
@@ -3187,6 +3605,25 @@ export const scenes = [
       await openCourse(page);
       await page.getByRole("button", { name: "找讲解" }).first().click();
       await shot("pick");
+      // 选了图先框出题目那一块。图用画布现画一张，不进仓库。
+      const picture = await page.evaluate(() => {
+        const canvas = Object.assign(document.createElement("canvas"), { width: 900, height: 1200 });
+        const g = canvas.getContext("2d");
+        g.fillStyle = "#fbfaf5";
+        g.fillRect(0, 0, 900, 1200);
+        g.fillStyle = "#222";
+        g.font = "30px serif";
+        ["5. 设损失函数 L(w)=(w-3)²，学习率 η=1.2，", "   从 w=0 开始做梯度下降，参数会怎样变化？", "", "6. 写出小批量梯度下降的更新式，", "   并说明批量大小的影响。"].forEach((line, i) =>
+          g.fillText(line, 70, 220 + i * 70),
+        );
+        return canvas.toDataURL("image/png").split(",")[1];
+      });
+      await page.getByTestId("find-image-input").setInputFiles({
+        name: "question.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64"),
+      });
+      await page.waitForTimeout(500);
+      await shot("crop");
+      await page.getByRole("dialog").getByRole("button", { name: "上一步" }).click();
       await page.getByRole("button", { name: "没有图？直接输入题目" }).click();
       await page.getByPlaceholder("输入或粘贴题目文字").fill("学习率 η=1.2 时梯度下降会怎样？");
       await page.getByRole("dialog").getByRole("button", { name: "找讲解" }).click();
@@ -3381,7 +3818,11 @@ export const scenes = [
       await page.getByText("本地识别模型").first().waitFor({ timeout: 4000 });
       await shot();
       // 设置项的说明收在 ⓘ 里：点开一个看弹层。
-      await page.getByRole("button", { name: "「识别模型」的说明" }).click();
+      // 先滚到眼前、等滚动停下再点：页面一滚说明就收起。
+      const hint = page.getByRole("button", { name: "「识别模型」的说明" });
+      await hint.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await hint.click();
       await page.getByRole("note").waitFor();
       await shot("hint");
       await page.keyboard.press("Escape");
@@ -3423,7 +3864,7 @@ export const scenes = [
     // B 站在线学习：存了链接和时间笔记，不下载视频。
     name: "bilibili-online",
     devices: ALL,
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, device }) => {
       await page.evaluate(() => localStorage.setItem("__shot-bili-online", "1"));
       await page.reload({ waitUntil: "networkidle" });
       await openCourse(page);
@@ -3431,9 +3872,58 @@ export const scenes = [
       await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
       await page.getByText("虚线表示看不见的轮廓，别漏画。").waitFor({ timeout: 4000 });
       await shot();
+      // 安卓上还能关联本机的离线视频、用 AI 整理字幕：都展开看一眼。
+      if (device.startsWith("android")) {
+        await page.getByText("关联离线视频").click();
+        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
+        await page.waitForTimeout(400);
+        await page.locator("section", { has: page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }) }).locator("textarea").fill("主视图反映形体特征，俯视图和左视图宽相等。");
+        await page.getByRole("button", { name: "发送并生成" }).click();
+        await page.getByText("三视图的对应关系").waitFor({ timeout: 4000 });
+        await shot("ai");
+        await page.getByText("关联离线视频").click();
+        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
+      }
       await page.getByRole("button", { name: "移除这个视频" }).click();
       await page.getByText(/条笔记会一起删掉/).waitFor();
       await shot("confirm-remove");
+    },
+  },
+  {
+    // Android 从 B 站分享进来：先选存进哪门课，再接着在线学习那个对话框。
+    name: "bili-share",
+    devices: ["phone", "tablet"],
+    run: async ({ page, shot, device }) => {
+      if (!device.startsWith("android")) return;
+      await page.evaluate(() =>
+        localStorage.setItem("__shot-share", "【梯度下降的直觉】 https://www.bilibili.com/video/BV1Et411j72N?p=3"),
+      );
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByRole("dialog").waitFor();
+      await shot();
+    },
+  },
+  {
+    // B 站收藏夹（电脑上）：还没登录先扫码；登录了选收藏夹、勾视频。再看一眼合集导入。
+    name: "bili-favorites",
+    devices: ["desktop"],
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await openCourse(page);
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /导入 B 站收藏夹/ }).click();
+      };
+      await page.evaluate(() => localStorage.setItem("__shot-bili-logout", "1"));
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await page.waitForTimeout(400);
+      await shot("login");
+      await page.evaluate(() => localStorage.removeItem("__shot-bili-logout"));
+      await page.reload({ waitUntil: "networkidle" });
+      await open();
+      await page.getByText("机械制图").first().click();
+      await page.getByText("轴测图的画法").waitFor({ timeout: 4000 });
+      await shot();
     },
   },
   {
@@ -3699,14 +4189,15 @@ export const scenes = [
     },
   },
   {
-    // 设置 → AI 提示词 / 知识库（Obsidian）。
+    // 设置 → AI 提示词 / 知识库（Obsidian，只有电脑上有这一页）。
     name: "settings-new",
     devices: ["desktop", "phone"],
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, kind }) => {
       await nav(page, "设置", "设置");
       await shot("root");
-      for (const [label, suffix] of [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]]) {
-        const category = page.getByRole("button", { name: label }).first();
+      const pages = [[/AI 提示词/, "prompts"], [/知识库/, "obsidian"]];
+      for (const [label, suffix] of kind === "desktop" ? pages : pages.slice(0, 1)) {
+        const category = settingsCategory(page, label);
         if (!(await category.isVisible())) {
           await page.getByRole("button", { name: "返回", exact: true }).first().click();
         }
@@ -3714,6 +4205,7 @@ export const scenes = [
         await page.waitForTimeout(400);
         await shot(suffix);
       }
+      if (kind !== "desktop") return;
       // 知识库页下面的 vault 文件夹、附件目录。
       await page.getByText("vault 文件夹", { exact: true }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
@@ -3820,8 +4312,9 @@ export const scenes = [
       await openVideo(page);
       await page.waitForTimeout(500);
       const settings = page.getByRole("button", { name: "播放设置" }).first();
+      // 指到画面中间把控制栏叫出来：贴着底边的话，小窗口里指到的是画面下面那条字幕。
       const stage = await page.locator(".ca-stage").first().boundingBox();
-      if (stage) await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height - 12);
+      if (stage) await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
       await settings.click();
       await page.getByRole("menuitem", { name: "复读这句" }).click();
       await page.getByRole("menuitemradio", { name: "30 分" }).click();

@@ -277,9 +277,12 @@ pub(crate) fn notes_print_html(title: &str, course: &str, body: &str) -> String 
   blockquote {{ margin: 3mm 0; padding-left: 4mm; border-left: 2px solid var(--line); color: var(--muted); }}
   mark {{ background: var(--mark); color: inherit; padding: 0 1px; }}
   code {{ font: 9.5pt "JetBrains Mono", ui-monospace, monospace; }}
+  pre {{ margin: 3mm 0; padding: 2.5mm 3mm; line-height: 1.55; border: 1px solid var(--line); border-radius: 1mm; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; }}
   img {{ max-width: 100%; break-inside: avoid; }}
-  table {{ border-collapse: collapse; width: 100%; font-size: 10pt; }}
-  th, td {{ border: 1px solid var(--line); padding: 1.5mm 2mm; text-align: left; }}
+  table {{ border-collapse: collapse; border-top: 1.2px solid var(--ink); width: 100%; font-size: 10pt; font-variant-numeric: tabular-nums; }}
+  th, td {{ border-bottom: 1px solid var(--line); padding: 1.5mm 2mm; text-align: left; }}
+  th {{ border-bottom-color: var(--muted); font-weight: 600; }}
+  tbody > tr:last-child > * {{ border-bottom: 1.2px solid var(--ink); }}
   [data-timestamp], .ca-ts-chip {{ font: 9pt "JetBrains Mono", ui-monospace, monospace; color: var(--accent); }}
   button {{ all: unset; }}
   footer {{ margin-top: 10mm; padding-top: 3mm; border-top: 1px solid var(--line); font-size: 8.5pt; color: var(--muted); }}

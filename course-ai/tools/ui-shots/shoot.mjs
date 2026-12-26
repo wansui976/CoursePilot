@@ -13,6 +13,8 @@
  *   pnpm shots --update-baseline            # 拍完把这批图存为基准（ui-shots-baseline/，已忽略）
  *   pnpm shots --compare [--threshold 0.5]  # 拍完与基准逐像素比对，变化超过 0.5% 的列出并出差异图
  *   pnpm shots --audit                      # 顺带做布局审计（如图标被挤成独占一行），问题列在最后
+ *   pnpm shots --audit --long-names         # 课名、讲名、知识点名都换成特别长的，看哪里被挤坏
+ *                                           #   （按原名找东西的几个场景会失败，不用管）
  *   pnpm shots --lecture-video              # 示例课放一段现场生成的课件视频（要 ffmpeg），官网 / README 的图这样拍
  *
  * 端口 1420 已有 dev server 就复用，否则自己起一个、结束时关掉。
@@ -24,7 +26,7 @@ import { compareWithBaseline, updateBaseline } from "./compare.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright-core";
-import { installMockIpc } from "./mock-ipc.mjs";
+import { installLongNames, installMockIpc } from "./mock-ipc.mjs";
 import { scenes, useLectureVideo } from "./scenes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -122,6 +124,10 @@ function parseArgs(argv) {
     }
     if (key === "--compare") {
       opts.compare = true;
+      continue;
+    }
+    if (key === "--long-names") {
+      opts.longNames = true;
       continue;
     }
     if (key === "--lecture-video") {
@@ -256,6 +262,26 @@ function auditLayout() {
     if (style.position === "fixed" || style.visibility === "hidden") continue;
     if (scrollsX(el)) continue;
     issues.push(`${describe(el)} 伸出屏幕右边 ${Math.round(rect.right - vw)}px`);
+  }
+  // 第零类之一：上下滚的整栏内容比栏宽——能左右晃，或右边被切掉一截。浏览器把
+  // overflow-y: auto 的横向也算成 auto，上面那条会把整页都当成「在横向滚动容器里」放过，所以单独量。
+  // 只看占了大半个屏宽、真的在上下滚的；代码块、表格这类有意横着滚的不在内。
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.scrollWidth <= el.clientWidth + 1 || el.scrollHeight <= el.clientHeight + 1) continue;
+    const style = getComputedStyle(el);
+    if (style.overflowY !== "auto" && style.overflowY !== "scroll") continue;
+    if (style.overflowX !== "auto" && style.overflowX !== "scroll") continue;
+    if (el.clientWidth < vw * 0.6) continue;
+    const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+    let widest = null;
+    for (const child of el.querySelectorAll("*")) {
+      const right = child.getBoundingClientRect().right;
+      if (right > edge + 1 && (!widest || right >= widest.right)) widest = { child, right };
+    }
+    issues.push(
+      `${describe(el)} 上下滚的一栏能左右拖（多出 ${el.scrollWidth - el.clientWidth}px` +
+        `${widest ? `，撑宽的是 ${describe(widest.child)}` : ""}）`,
+    );
   }
   // 第零类之二：触屏上的点按目标太小（< 28px 见方），手指点不准。
   if (matchMedia("(pointer: coarse)").matches) {
@@ -443,7 +469,92 @@ function auditLayout() {
       );
     }
   }
-  for (const icon of document.querySelectorAll("svg.lucide-sparkles")) {
+  // 第八类：外层裁切容器（overflow: hidden）比自己的框高，里面又有滚动区。多半是滚动区没有定位，
+  // 里面绝对定位的东西（sr-only 这类）挂到了外层、把它撑高：看不出来，但 scrollIntoView 会连外层
+  // 一起滚走，页头被推出屏幕、底下空一截，用户还滚不回来。滚动区加 relative 就好。
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.clientHeight < 200 || el.scrollHeight - el.clientHeight < 40) continue;
+    if (getComputedStyle(el).overflowY !== "hidden") continue;
+    const scroller = [...el.querySelectorAll("*")].find(
+      (child) => /auto|scroll/.test(getComputedStyle(child).overflowY) && child.scrollHeight > child.clientHeight + 40,
+    );
+    if (!scroller) continue;
+    const bottom = el.getBoundingClientRect().bottom + 40;
+    const escaped = [...scroller.querySelectorAll("*")].find(
+      (child) =>
+        getComputedStyle(child).position === "absolute" &&
+        child.offsetParent &&
+        !scroller.contains(child.offsetParent) &&
+        child.getBoundingClientRect().bottom > bottom,
+    );
+    if (escaped) issues.push(`${describe(el)} 被里面绝对定位的 ${describe(escaped)} 撑高（${el.scrollHeight}/${el.clientHeight}），会被连带滚走：滚动区 ${describe(scroller)} 加 relative`);
+  }
+  // 第九类：手机上浮着的助手按钮压住了别的按钮，而那块内容又滚不动——浮球只在往下读时收起，
+  // 这时用户怎么都点不到（横屏的脑图「重新生成」就这样过）。
+  for (const launcher of document.querySelectorAll('[data-tour="assistant"]')) {
+    const ball = launcher.getBoundingClientRect();
+    if (getComputedStyle(launcher).position !== "fixed" || ball.width === 0 || launcher.dataset.tucked) continue;
+    for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role=button]")) {
+      if (el === launcher) continue;
+      const rect = el.getBoundingClientRect();
+      const [x, y] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+      if (rect.width <= 1 || x < ball.left || x > ball.right || y < ball.top || y > ball.bottom) continue;
+      // 只算确实被它盖着的（不是被别的层遮住、或压根没显示的）。
+      const stack = document.elementsFromPoint(x, y);
+      const under = stack.findIndex((node) => el.contains(node));
+      const over = stack.findIndex((node) => launcher.contains(node));
+      if (over < 0 || under < 0 || under > over + 6) continue;
+      let node = el.parentElement;
+      while (node && !(/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 24)) node = node.parentElement;
+      if (!node) issues.push(`${describe(el)} 被助手浮球压住，又滚不开`);
+    }
+  }
+  // 第十类：能滚的列表被挤得几乎看不见（矮屏上弹层里的列表被别的行压到 0 高，或被外层裁掉），
+  // 单行省略的字被压扁成半行。外面还有能滚的一层时不算——往下滚就看得到。
+  const visibleHeight = (el) => {
+    const rect = el.getBoundingClientRect();
+    let [top, bottom] = [rect.top, rect.bottom];
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if (/auto|scroll/.test(overflow) && node.scrollHeight > node.clientHeight + 4) return null;
+      if (overflow === "visible") continue;
+      const clip = node.getBoundingClientRect();
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    return bottom - top;
+  };
+  for (const el of document.querySelectorAll("body *")) {
+    if (el instanceof SVGElement || el.matches("textarea, [contenteditable]") || el.closest(".sr-only, [aria-hidden=true]")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden") continue;
+    if (/auto|scroll/.test(style.overflowY) && el.clientWidth > 80 && el.scrollHeight > el.clientHeight + 40) {
+      const seen = visibleHeight(el);
+      if (seen !== null && seen < 64) issues.push(`${describe(el)} 能滚的一块只露出 ${Math.max(0, Math.round(seen))}px`);
+    }
+    if (style.textOverflow === "ellipsis" && el.clientWidth > 24 && el.textContent.trim() && el.clientHeight > 0 && el.clientHeight < parseFloat(style.fontSize) * 0.9) {
+      issues.push(`${describe(el)} 这行字被压扁到 ${el.clientHeight}px`);
+    }
+  }
+  // 第十一类：按钮、输入框伸出了裁掉它的那一层（窄面板里一行放不下，最右边的「×」被挤出去一截）。
+  // 能左右滑的一排不算——滑过去就看得到。
+  for (const el of document.querySelectorAll("button, a[href], input, select, textarea, [role=button]")) {
+    if (el.closest(".sr-only, [aria-hidden=true]")) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8 || getComputedStyle(el).visibility === "hidden") continue;
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowX;
+      if (overflow === "visible") continue;
+      if (/auto|scroll/.test(overflow) && node.scrollWidth > node.clientWidth + 1) break;
+      const clip = node.getBoundingClientRect();
+      const out = Math.max(rect.right - clip.right, clip.left - rect.left);
+      if (out > 2 && rect.left < clip.right && rect.right > clip.left) {
+        issues.push(`${describe(el)} 被 ${describe(node)} 裁掉 ${Math.round(out)}px`);
+        break;
+      }
+    }
+  }
+  for (const icon of document.querySelectorAll("svg.lucide-sparkles, svg.lucide-wand-sparkles, svg.lucide-wand-2")) {
     const rect = icon.getBoundingClientRect();
     if (rect.width > 1 && rect.height > 1) issues.push(`${describe(icon.parentElement ?? icon)} 用了星星图标`);
   }
@@ -616,6 +727,7 @@ try {
         delete contextOptions.kind; // 只是给场景用的分类，不是 Playwright 的上下文选项
         const context = await browser.newContext({ ...contextOptions, locale: "zh-CN" });
         await context.addInitScript(installMockIpc, { theme, safeArea: SAFE_AREAS[device] ?? null });
+        if (opts.longNames) await context.addInitScript(installLongNames);
         const page = await context.newPage();
         page.on("pageerror", (error) => pageErrors.add(String(error)));
         page.on("console", (msg) => {

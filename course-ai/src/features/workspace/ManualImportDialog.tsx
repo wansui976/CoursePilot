@@ -144,7 +144,7 @@ export function ManualImportDialog({
           <p className="ca-t-xs mt-1 text-[var(--text-muted)]">{t(`manualImport.${kind}.hint`)}</p>
           <textarea
             aria-label={t(`manualImport.${kind}.inputLabel`)}
-            className="mt-3 h-52 w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+            className="mt-3 h-52 w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
             value={text}
             placeholder={t(`manualImport.${kind}.placeholder`)}
             spellCheck={false}

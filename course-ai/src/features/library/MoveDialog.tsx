@@ -8,6 +8,7 @@ import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { Skeleton } from "@/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { colorStyle } from "./colorStyle";
 import { childFolders, subtreeFolderIds } from "./folderTree";
@@ -130,8 +131,9 @@ export function MoveDialog({
               </button>
             </li>
             {isPending ? (
-              <li className="flex justify-center py-3" aria-label={t("common.loading")}>
-                <Loader2 className="h-4 w-4 animate-spin text-[var(--text-faint)]" />
+              <li className="space-y-3 py-2.5 pl-8 pr-3" aria-label={t("common.loading")}>
+                <Skeleton className="h-3.5 w-2/5" />
+                <Skeleton className="h-3.5 w-1/3" />
               </li>
             ) : (
               renderLevel(null, 1)
