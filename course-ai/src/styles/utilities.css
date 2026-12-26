@@ -342,6 +342,10 @@
   .ca-review-center::after {
     flex: 0 0 12vh;
   }
+  /* 没有卡可评（没读出来、复习完了）：没有要够着的评分按钮，和别处的空状态一样摆在正中。 */
+  .ca-review-center[data-no-card]::after {
+    flex: 1 1 0;
+  }
 }
 
 /* 阅读区：笔记、摘要、复习卡片等「读」的内容用衬线与更松的行距（参考 Apple 图书 / Readwise）。

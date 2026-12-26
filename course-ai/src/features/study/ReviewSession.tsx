@@ -442,7 +442,10 @@ export function ReviewSession({
       </header>
 
       <div className="ca-review-stage min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="ca-review-center mx-auto flex min-h-full w-full max-w-[640px] flex-col">
+        <div
+          className="ca-review-center mx-auto flex min-h-full w-full max-w-[640px] flex-col"
+          data-no-card={isError || done ? "" : undefined}
+        >
           <div className="w-full">
           {isLoading ? (
             // 一张空卡：题头一道线，题面两行，读出来卡片不跳出来。
