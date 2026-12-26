@@ -92,6 +92,7 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
                 // 处理由下面按订阅设置自己起，这里不让队列代劳。
                 auto_process: Some(false),
                 import_stages: None,
+                folder_id: subscription.folder_id.clone(),
             },
             None,
         )
@@ -187,6 +188,7 @@ fn download_unsupported() -> bool {
 pub async fn cmd_create_subscription(
     state: tauri::State<'_, AppState>,
     course_id: String,
+    folder_id: Option<String>,
     url: String,
     title: String,
     baseline: Vec<String>,
@@ -195,6 +197,7 @@ pub async fn cmd_create_subscription(
     subscriptions::create(
         &state.db,
         &course_id,
+        folder_id.as_deref(),
         url.trim(),
         title.trim(),
         &baseline,

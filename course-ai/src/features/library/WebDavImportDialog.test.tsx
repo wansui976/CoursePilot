@@ -116,7 +116,7 @@ describe("WebDavImportDialog", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mockIpc.webdavImport.importStream).toHaveBeenCalledWith("c1", [
       { url: "http://nas:5244/dav/%E7%94%B3%E8%AE%BA%202027/%E7%AC%AC2%E8%AE%B2.mp4", title: "第2讲" },
-    ]);
+    ], undefined);
     expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
   });
 

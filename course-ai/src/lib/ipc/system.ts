@@ -556,9 +556,12 @@ export const webdavImport = {
   }): Promise<number> =>
     invoke("cmd_webdav_source_test", source),
   browse: (sourceId: string, path: string): Promise<WebDavEntry[]> => invoke("cmd_webdav_browse", { sourceId, path }),
-  /** 「在线看」导入：只建视频条目，返回新建的视频 id。 */
-  importStream: (courseId: string, items: { url: string; title: string }[]): Promise<string[]> =>
-    invoke("cmd_webdav_import_stream", { courseId, items }),
+  /** 「在线看」导入：只建视频条目，返回新建的视频 id。`folderId` 不给就放课程根目录。 */
+  importStream: (
+    courseId: string,
+    items: { url: string; title: string }[],
+    folderId?: string | null,
+  ): Promise<string[]> => invoke("cmd_webdav_import_stream", { courseId, folderId, items }),
   /** 在线看的视频的播放地址（本机转发）；不是网盘视频或没有来源时为 null。 */
   streamUrl: (videoId: string): Promise<string | null> => invoke("cmd_webdav_stream_url", { videoId }),
   /** 在线看的视频下载到本机（进度见 `webdav-import:download` 事件）。 */

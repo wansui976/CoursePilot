@@ -602,7 +602,7 @@ export function WebDavImportDialog({
     mutationFn: async () => {
       const items = chosen.map((entry) => ({ url: entry.url, title: titleOf(entry.name) }));
       if (mode === "stream") {
-        await ipc.webdavImport.importStream(courseId, items);
+        await imports.importStream(courseId, items);
       } else {
         // 下完要不要立刻处理，按设置「导入后立刻处理」。
         const jobs = await imports.enqueue(courseId, items);
