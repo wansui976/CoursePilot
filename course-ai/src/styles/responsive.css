@@ -110,19 +110,14 @@
 /* ---- 共享紧凑 chrome（compact + medium）：顶栏 / 滚动区 / 抽屉 / 标题 / 网格 / 列表 / 触控 ---- */
 .ca-app[data-bucket="compact"] .ca-topbar,
 .ca-app[data-bucket="medium"] .ca-topbar {
-  padding: 18px 18px 14px;
+  padding: 18px 16px 14px;
 }
 
 .ca-app[data-bucket="compact"] .ca-scroll,
 .ca-app[data-bucket="medium"] .ca-scroll {
-  padding: 12px 18px 34px;
+  padding: 12px 16px 34px;
 }
 
-
-.ca-app[data-bucket="compact"] .tb-lead,
-.ca-app[data-bucket="medium"] .tb-lead {
-  align-items: flex-start;
-}
 
 .ca-app[data-bucket="compact"] .tb-titles .sub,
 .ca-app[data-bucket="medium"] .tb-titles .sub {
@@ -162,15 +157,42 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* 手机上名字只剩九个字宽：放两行（两行正好是缩略图的高，行不变高），长讲名分得出是哪一讲。 */
+/* 手机上一行只有三百多像素：行首不缩进（缩略图和上面的搜索框对齐），行尾只留「⋯」那一格。 */
+.ca-app[data-bucket="compact"] .ca-list-head {
+  gap: 12px;
+  padding: 0 34px 10px 0;
+}
+
+.ca-app[data-bucket="compact"] .ca-row .row-button {
+  gap: 12px;
+  padding: 12px 34px 12px 0;
+}
+
+.ca-app[data-bucket="compact"] .ca-row .row-main {
+  gap: 12px;
+}
+
+.ca-app[data-bucket="compact"] .ca-row .ca-card-more {
+  right: -8px;
+}
+
+.ca-app[data-bucket="compact"] .ca-row .ca-select-mark {
+  right: 4px;
+}
+
+.ca-app[data-bucket="compact"] .ca-row > .ca-rename {
+  inset: 0 0 0 84px;
+}
+
+/* 名字还是放不下时：放两行（两行正好是缩略图的高，行不变高），长讲名分得出是哪一讲。 */
 .ca-app[data-bucket="compact"] .ca-row .t {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: 22px;
   white-space: normal;
-  /* 两行差不多长，不留一个字挂在第二行。 */
-  text-wrap: balance;
+  /* 第一行写满再折，又不留一个字挂在第二行；两行硬拉成一样长常把词从中间断开。 */
+  text-wrap: pretty;
 }
 
 .ca-app[data-bucket="compact"] .ca-list-head .h-dur,
@@ -532,7 +554,7 @@
   gap: 12px;
 }
 
-.ca-app[data-android][data-bucket="compact"] :is(.ca-topbar, .ca-scroll, .ca-wb-head) {
+.ca-app[data-android][data-bucket="compact"] .ca-wb-head {
   padding-inline: 12px;
 }
 

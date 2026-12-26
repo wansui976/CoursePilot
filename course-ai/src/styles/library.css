@@ -94,6 +94,22 @@
   }
 }
 
+/* 很窄的手机、折叠屏外屏：封面让一点给讲名；看了多少封面上那道细线已经画着，不再写一遍。 */
+@media (max-width: 370px) {
+  .ca-continue-hero {
+    gap: 12px;
+    padding-right: 12px;
+  }
+
+  .ca-continue-cover {
+    width: 96px;
+  }
+
+  .ca-continue-pos .ca-continue-pct {
+    display: none;
+  }
+}
+
 /* 卡片 body 的学习信息行：时长 · 进度 / ✓ 已看完 / 处理中实时进度 / 失败提示。 */
 .ca-card-meta {
   display: flex;
@@ -409,6 +425,8 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* 不留一个字挂在第二行（「…机器学 / 习」）。 */
+  text-wrap: pretty;
 }
 
 .ca-badge,
@@ -537,6 +555,15 @@
   margin: 0 auto;
   text-align: center;
   color: var(--text-3);
+}
+
+/* 整页的空状态 / 没读出来：摆在页头和底栏之间的正中。页面自己会滚、量不到剩多高，
+   按窗口高扣掉页头、留白和底栏（约 300px）算；横屏手机只剩一条，按内容的高。 */
+.ca-page-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(200px, calc(100dvh - 300px));
 }
 
 .ca-empty-state-title {

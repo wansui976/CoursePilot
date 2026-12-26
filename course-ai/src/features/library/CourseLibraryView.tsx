@@ -70,8 +70,8 @@ import {
   usePlaybackRevision,
 } from "@/lib/playback";
 import { useJobs } from "@/stores/jobs";
-import { isActiveDownload, useDownloads } from "@/stores/downloads";
-import { jobPercent } from "@/lib/downloadProgress";
+import { isActiveDownload, isCancelableDownload, useDownloads } from "@/stores/downloads";
+import { downloadBrief } from "@/lib/downloadProgress";
 import type { DownloadJob } from "@/lib/ipc";
 import type { ProcessingQueue } from "./useProcessingQueue";
 import type { Recorrection } from "./useRecorrection";
@@ -246,7 +246,7 @@ export function CourseLibraryView({
   const {
     data: videos = [],
     isPending: videosPending,
-    isError: videosError,
+    isLoadingError: videosError,
     error: videosErrorObj,
     refetch: refetchVideos,
   } = useQuery(queries.videos(selectedCourseId));
@@ -945,7 +945,7 @@ export function CourseLibraryView({
 
   // 下载中占位卡：真实视频要等下载完成才登记，先用一张卡把进度摆出来。
   function renderDownloadGridCard(job: DownloadJob) {
-    const percent = jobPercent(job);
+    const { percent, text } = downloadBrief(job, t);
     return (
       <article
         key={job.id}
@@ -959,40 +959,50 @@ export function CourseLibraryView({
               aria-hidden="true"
             />
           </span>
-          <span className="st">
-            <Badge tone="processing">{t("downloads.downloading")}</Badge>
-          </span>
+          {job.status !== "queued" && (
+            <span className="st">
+              <Badge tone="processing">{t("downloads.downloading")}</Badge>
+            </span>
+          )}
         </div>
         <div className="ca-card-body">
           <span className="ca-card-title">{displayTitle(job.title)}</span>
           {/* 右边让开取消钮；「下载中」封面角上已经写着。 */}
           <span className="ca-card-meta pr-7">
-            <span className="ca-meta-progress" aria-hidden="true">
-              <i style={{ width: `${percent}%` }} />
-            </span>
-            <span className="ca-meta-text accent" aria-label={t("downloads.placeholder", { percent })}>
-              {percent}%
+            {percent != null && (
+              <span className="ca-meta-progress" aria-hidden="true">
+                <i style={{ width: `${percent}%` }} />
+              </span>
+            )}
+            <span
+              className="ca-meta-text accent"
+              aria-label={percent != null ? t("downloads.placeholder", { percent }) : undefined}
+            >
+              {text}
             </span>
           </span>
         </div>
-        <button
-          type="button"
-          aria-label={t("downloads.cancel")}
-          title={t("downloads.cancel")}
-          onClick={() => {
-            void ipc.downloads.cancel(job.id).catch(() => {});
-          }}
-          className="ca-touch-44 absolute bottom-2 right-2 pointer-coarse:bottom-0 pointer-coarse:right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        {isCancelableDownload(job.status) && (
+          <button
+            type="button"
+            aria-label={t("downloads.cancel")}
+            title={t("downloads.cancel")}
+            onClick={() => {
+              void ipc.downloads.cancel(job.id).catch(() => {});
+            }}
+            className="ca-touch-44 absolute bottom-2 right-2 pointer-coarse:bottom-0 pointer-coarse:right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </article>
     );
   }
 
-  // 列表占位行：与真实行同列宽，进度列显示「下载中 N%」。
+  // 列表占位行：与真实行同列宽，进度列显示「下载中 N%」；还在排队的不转圈。
   function renderDownloadListRow(job: DownloadJob) {
-    const percent = jobPercent(job);
+    const waiting = job.status === "queued";
+    const { percent, text } = downloadBrief(job, t);
     return (
       <article
         key={job.id}
@@ -1011,31 +1021,30 @@ export function CourseLibraryView({
             </span>
             <span className="row-name">
               <span className="t">{displayTitle(job.title)}</span>
-              <span className="s">{t("downloads.downloading")}</span>
+              <span className="s">{t(waiting ? "downloads.queued" : "downloads.downloading")}</span>
             </span>
           </span>
-          <span className="c-progress processing">
-            <Loader2
-              className="h-3 w-3 flex-none animate-spin"
-              aria-hidden="true"
-            />
+          <span className={waiting ? "c-progress" : "c-progress processing"}>
+            {!waiting && <Loader2 className="h-3 w-3 flex-none animate-spin" aria-hidden="true" />}
             <span className="min-w-0 truncate">
-              {t("downloads.placeholder", { percent })}
+              {percent != null ? t("downloads.placeholder", { percent }) : text}
             </span>
           </span>
           <span className="c-dur">--:--</span>
         </div>
-        <button
-          type="button"
-          aria-label={t("downloads.cancel")}
-          title={t("downloads.cancel")}
-          onClick={() => {
-            void ipc.downloads.cancel(job.id).catch(() => {});
-          }}
-          className="ca-touch-44 absolute right-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+        {isCancelableDownload(job.status) && (
+          <button
+            type="button"
+            aria-label={t("downloads.cancel")}
+            title={t("downloads.cancel")}
+            onClick={() => {
+              void ipc.downloads.cancel(job.id).catch(() => {});
+            }}
+            className="ca-touch-44 absolute right-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-[var(--text-faint)] transition hover:bg-[var(--surface-card-hover)] hover:text-[var(--status-err)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </article>
     );
   }
@@ -1554,7 +1563,7 @@ export function CourseLibraryView({
               </button>
             )}
           </div>
-          {selectedCourseId && (!emptyBoard || isAndroid()) && (
+          {selectedCourseId && !videosError && (!emptyBoard || isAndroid()) && (
             <div className="tb-actions">
               {/* 还没读出来：搜索框和视图切换先占着位置，「导入」一开始就在它该在的地方。 */}
               {videosPending && !hasCourseDownloads && (
@@ -1720,7 +1729,7 @@ export function CourseLibraryView({
                 <Skeleton key={index} className="h-52 w-full" />
               ))}
             </div>
-          ) : !selectedCourseId && coursesQuery.isError ? (
+          ) : !selectedCourseId && coursesQuery.isLoadingError ? (
             <LoadFailed
               className="min-h-full"
               title={t("courseList.loadFailed")}

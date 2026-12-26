@@ -28,17 +28,17 @@
   color: var(--accent-text);
 }
 
-/* 窄屏课程页的返回：只是一个箭头，不再是描边白底的方块；左边让出图标自身的留白，
-   箭头与下面的内容左缘对齐。 */
+/* 窄屏课程页的返回：只是一个箭头，不再是描边白底的方块；位置和颜色
+   跟 ViewHeader 的返回键一样，换页时箭头不跳。 */
 .hamb {
   width: 44px;
   height: 44px;
-  margin-left: -12px;
+  margin-left: -8px;
   border-radius: var(--r-md);
   flex: 0 0 auto;
   border: none;
   background: transparent;
-  color: var(--text-1);
+  color: var(--text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
