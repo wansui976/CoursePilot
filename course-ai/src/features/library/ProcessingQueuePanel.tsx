@@ -483,7 +483,12 @@ function QueueRow({
         }
       >
         {message}
-        {detail ? <span className="text-[var(--text-faint)]">{` · ${detail}`}</span> : null}
+        {detail ? (
+          <span className="text-[var(--text-faint)]">
+            {" · "}
+            <span className="inline-block">{detail}</span>
+          </span>
+        ) : null}
       </span>
       {note && <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-faint)]">{note}</span>}
     </>

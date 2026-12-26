@@ -35,7 +35,6 @@ export function Modal({
   description,
   trigger,
   size = "md",
-  tone = "default",
   role = "dialog",
   overlayTestId,
   portalContainer,
@@ -59,8 +58,6 @@ export function Modal({
   /** 可选触发按钮（asChild 渲染），拿到 aria-expanded / aria-controls。 */
   trigger?: ReactNode;
   size?: keyof typeof SIZE;
-  /** warning：破坏性确认，用警示色描边。 */
-  tone?: "default" | "warning";
   role?: "dialog" | "alertdialog";
   overlayTestId?: string;
   portalContainer?: HTMLElement | null;
@@ -170,11 +167,10 @@ export function Modal({
                   : undefined
             }
             className={cn(
-              "w-full overflow-y-auto border bg-[var(--surface-panel)] p-5 text-[var(--text-normal)] shadow-[var(--shadow-pop)]",
+              "w-full overflow-y-auto border border-transparent bg-[var(--surface-panel)] p-5 text-[var(--text-normal)] shadow-[var(--shadow-pop)]",
               sheet
                 ? "ca-sheet max-w-none rounded-t-2xl border-x-0 border-b-0 pt-0"
                 : cn("max-h-[calc(100dvh-2rem)] rounded-xl sm:p-6", SIZE[size]),
-              tone === "warning" ? "border-[var(--status-warn)]" : "border-transparent",
               className,
             )}
           >
