@@ -1,5 +1,4 @@
-import { OnlineShelf } from "./OnlineShelf";
-import { isAndroid, isMobile } from "@/lib/platform";
+import { isMobile } from "@/lib/platform";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
@@ -494,14 +493,14 @@ export function CourseLibraryView({
   const [sortUndo, setSortUndo] = useState<{ before: string[]; after: string[] } | null>(null);
   const canSortByLecture = lectureSorted !== null && !sameOrder(lectureSorted, levelVideoIds);
   const canUndoSort = sortUndo !== null && sameOrder(sortUndo.after, levelVideoIds);
-  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序或「B 站在线」（Android）、
+  // 手机上「知识点」「找讲解」放得下就写字；那一行还有排序、
   // 界面不是中文（字长一倍）、或屏幕很窄时只留图标。横屏手机工具条只排一行，窄的那种（SE）同样处理。
   const sortShown = canSortByLecture || canUndoSort;
   const longLabels = !i18n.language.startsWith("zh");
   const toolLabelClass =
     sortShown && longLabels
       ? "max-sm:sr-only [@media(max-height:500px)]:sr-only"
-      : isAndroid() || sortShown || longLabels
+      : sortShown || longLabels
         ? "max-sm:sr-only [@media(max-height:500px)_and_(max-width:760px)]:sr-only"
         : "max-[369px]:sr-only";
   function sortByLecture() {
@@ -1567,7 +1566,7 @@ export function CourseLibraryView({
               </button>
             )}
           </div>
-          {selectedCourseId && !videosError && (!emptyBoard || isAndroid()) && (
+          {selectedCourseId && !videosError && !emptyBoard && (
             <div className="tb-actions">
               {/* 还没读出来：搜索框和视图切换先占着位置，「导入」一开始就在它该在的地方。 */}
               {videosPending && !hasCourseDownloads && (
@@ -1704,8 +1703,7 @@ export function CourseLibraryView({
                   <span className="max-sm:sr-only">{t("library.select")}</span>
                 </Button>
               )}
-              {isAndroid() && <OnlineShelf key={selectedCourseId} courseId={selectedCourseId} folderId={currentFolderId} />}
-              {!emptyBoard && <div ref={importButton.slot} className="ca-course-import-slot contents" />}
+              <div ref={importButton.slot} className="ca-course-import-slot contents" />
             </div>
           )}
           {selectedCourseId &&
