@@ -3881,32 +3881,23 @@ export const scenes = [
     },
   },
   {
-    // B 站在线学习：存了链接和时间笔记，不下载视频。
+    // B 站在线学习：一个链接框加「导入」；以前存过链接的课多一行「都导入 / 不用」。
     name: "bilibili-online",
     devices: ALL,
-    run: async ({ page, shot, device }) => {
+    run: async ({ page, shot }) => {
+      const open = async () => {
+        await openCourse(page);
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
+        await page.getByRole("textbox", { name: /B 站分享文案/ }).waitFor({ timeout: 4000 });
+      };
+      await open();
+      await shot();
       await page.evaluate(() => localStorage.setItem("__shot-bili-online", "1"));
       await page.reload({ waitUntil: "networkidle" });
-      await openCourse(page);
-      await page.getByRole("button", { name: /^导入/ }).first().click();
-      await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
-      await page.getByText("虚线表示看不见的轮廓，别漏画。").waitFor({ timeout: 4000 });
-      await shot();
-      // 安卓上还能关联本机的离线视频、用 AI 整理字幕：都展开看一眼。
-      if (device.startsWith("android")) {
-        await page.getByText("关联离线视频").click();
-        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
-        await page.waitForTimeout(400);
-        await page.locator("section", { has: page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }) }).locator("textarea").fill("主视图反映形体特征，俯视图和左视图宽相等。");
-        await page.getByRole("button", { name: "发送并生成" }).click();
-        await page.getByText("三视图的对应关系").waitFor({ timeout: 4000 });
-        await shot("ai");
-        await page.getByText("关联离线视频").click();
-        await page.getByRole("switch", { name: "用 AI 整理字幕和讨论" }).click();
-      }
-      await page.getByRole("button", { name: "移除这个视频" }).click();
-      await page.getByText(/条笔记会一起删掉/).waitFor();
-      await shot("confirm-remove");
+      await open();
+      await page.getByText(/以前存的/).waitFor({ timeout: 4000 });
+      await shot("saved-links");
     },
   },
   {
@@ -3965,28 +3956,32 @@ export const scenes = [
     },
   },
   {
-    // 在线学习里「整理成一讲」：没登录要扫码、没有字幕、多 P 都整理。
+    // B 站在线学习里导入不了的几种：没登录要扫码、没有字幕、已经有这一讲、认不出链接。
     name: "online-lecture-create",
     devices: ALL,
     run: async ({ page, shot }) => {
-      for (const status of ["needLogin", "noSubtitle"]) {
-        await page.evaluate((next) => {
-          localStorage.setItem("__shot-bili-online", "1");
-          localStorage.setItem("__shot-lecture-status", next);
-        }, status);
+      for (const [status, link, text] of [
+        ["needLogin", "https://www.bilibili.com/video/BV1xx411c7mD", /登录后才给/],
+        ["noSubtitle", "https://www.bilibili.com/video/BV1xx411c7mD", /没有字幕/],
+        ["exists", "https://www.bilibili.com/video/BV1xx411c7mD", /已经有这一讲/],
+        ["badLink", "https://www.bilibili.com/bangumi/play/ep1", /没认出/],
+      ]) {
+        await page.evaluate((next) => localStorage.setItem("__shot-lecture-status", next), status);
         await page.reload({ waitUntil: "networkidle" });
         await openCourse(page);
         await page.getByRole("button", { name: /^导入/ }).first().click();
         await page.getByRole("menuitem", { name: /B 站在线学习/ }).click();
-        await page.getByRole("button", { name: "取字幕整理" }).click();
-        await page.getByText(status === "needLogin" ? /登录后才给/ : /没有字幕/).first().waitFor({ timeout: 4000 });
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("textbox").fill(link);
+        await dialog.getByRole("button", { name: "导入" }).click();
+        await dialog.getByText(text).first().waitFor({ timeout: 4000 });
         await page.waitForTimeout(400);
         await shot(status);
       }
     },
   },
   {
-    // Android 从 B 站分享进来：先选存进哪门课，再接着在线学习那个对话框。
+    // Android 从 B 站分享进来：先选导入到哪门课，再接着在线学习那个对话框。
     name: "bili-share",
     devices: ["phone", "tablet"],
     run: async ({ page, shot, device }) => {
@@ -4023,7 +4018,7 @@ export const scenes = [
     },
   },
   {
-    // 手机上的 B 站收藏夹：不下载，只把选中的视频（多 P 逐 P）存成在线学习链接。
+    // 手机上的 B 站收藏夹：不下载，只取字幕，选中的视频（多 P 逐 P）整理成在线看的讲次。
     name: "bilibili-favorites-online",
     devices: ["phone"],
     run: async ({ page, shot }) => {
@@ -4033,8 +4028,8 @@ export const scenes = [
       await page.getByText("机械制图").first().click();
       await page.getByText("轴测图的画法").waitFor({ timeout: 4000 });
       await shot();
-      await page.getByRole("button", { name: /^保存 \d+ 个链接$/ }).click();
-      await page.getByText(/存好了 \d+ 个链接/).waitFor({ timeout: 4000 });
+      await page.getByRole("button", { name: /^导入 \d+ 个视频分 P$/ }).click();
+      await page.getByText(/已加入下载队列/).waitFor({ timeout: 4000 });
       await shot("done");
     },
   },

@@ -6,7 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { remove } from "@tauri-apps/plugin-fs";
 import { isMobile } from "@/lib/platform";
 import { persistPickedFile } from "@/lib/mobileFiles";
-import { bilibiliVideoKey, favoriteOnlineLinks, favoritePageCount, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
+import { favoritePageCount } from "@/lib/bilibiliOnlineStudy";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -52,13 +52,12 @@ export function BilibiliFavoritesImportDialog({
   onClose,
   returnFocusRef,
   onlineOnly = false,
-  onOpenOnline,
 }: {
   courseId: string;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** 手机上没有下载器：一律只取字幕，整理成在线看的讲次。 */
   onlineOnly?: boolean;
-  onOpenOnline?: () => void;
 }) {
   const { t } = useTranslation();
   const imports = useImportActions();
@@ -78,9 +77,8 @@ export function BilibiliFavoritesImportDialog({
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [useSub, setUseSub] = useState(true);
   const [autocorrect, setAutocorrect] = useState(true);
-  // 只取字幕、不下载视频；只存链接时（手机）是「顺便整理成讲次」。
-  const [subtitleOnly, setSubtitleOnly] = useState(false);
-  const [lectures, setLectures] = useState<number | null>(null);
+  // 只取字幕、不下载视频。
+  const [subtitleOnly, setSubtitleOnly] = useState(onlineOnly);
   const [preparing, setPreparing] = useState(false);
   const [enqueueing, setEnqueueing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,16 +185,6 @@ export function BilibiliFavoritesImportDialog({
     probeAbortRef.current?.abort();
   };
 
-  async function selectNewParts() {
-    if (!info) return;
-    try {
-      const existing = new Set((await ipc.onlineStudy.list(courseId)).map(row => bilibiliVideoKey(row.url)));
-      const fresh = info.items.filter(item => favoriteOnlineLinks([item]).some(link => !existing.has(bilibiliVideoKey(link.url))));
-      setSelected(new Set(fresh.map(item => item.bvid)));
-      setError(null);
-    } catch (cause) { setError(humanizeError(cause)); }
-  }
-
   const selectedItems = info?.items.filter((item) => selected.has(item.bvid)) ?? [];
   const selectedPages = selectedItems.reduce(
     (total, item) => total + favoritePageCount(item),
@@ -265,16 +253,6 @@ export function BilibiliFavoritesImportDialog({
     const total = selectedPages;
     const batchSize = 200;
     try {
-      if (onlineOnly) {
-        const links = favoriteOnlineLinks(selectedItems);
-        const saved = await ipc.onlineStudy.addLinks(courseId, links);
-        if (saved.added > 0) await queryClient.invalidateQueries({ queryKey: onlineStudyQuery(courseId) });
-        setResult({ queued: saved.added, skipped: saved.skipped + selectedPages - links.length });
-        if (!subtitleOnly) {
-          setStep("done");
-          return;
-        }
-      }
       // 同时检查已入库视频和仍在下载的任务；重复收藏不会再创建第二份下载任务。
       const videos = await ipc.videos.list(courseId);
       const queue = useDownloads.getState();
@@ -328,11 +306,6 @@ export function BilibiliFavoritesImportDialog({
         }
       }
       await flushBatch();
-      if (onlineOnly) {
-        setLectures(queued);
-        setStep("done");
-        return;
-      }
 
       if (queued === 0) {
         setResult({ queued: 0, skipped });
@@ -345,10 +318,8 @@ export function BilibiliFavoritesImportDialog({
       setStep("done");
     } catch (cause) {
       // 如果 IPC 响应丢失但后端已接受任务，先同步队列快照，避免用户重试时重复入队。
-      if (!onlineOnly) {
-        const snapshot = await ipc.downloads.list().catch(() => null);
-        if (snapshot) useDownloads.getState().seed(snapshot);
-      }
+      const snapshot = await ipc.downloads.list().catch(() => null);
+      if (snapshot) useDownloads.getState().seed(snapshot);
       setError(humanizeError(cause));
       if (queued > 0) setQueueProgress({ queued, total });
     } finally {
@@ -525,17 +496,6 @@ export function BilibiliFavoritesImportDialog({
             <Button size="sm" variant="outline" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
             </Button>
-            {onlineOnly && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={enqueueing}
-                title={t("bilibiliFavorites.selectNewPartsHint")}
-                onClick={() => void selectNewParts()}
-              >
-                {t("bilibiliFavorites.selectNewParts")}
-              </Button>
-            )}
             <span className="ml-auto text-xs tabular-nums text-[var(--text-muted)]">
               {t("bilibiliFavorites.selected", { selected: selectedItems.length, total: info.items.length })}
             </span>
@@ -573,13 +533,17 @@ export function BilibiliFavoritesImportDialog({
             )}
           </div>
 
-          <label
-            className="mb-2 flex flex-none items-center gap-2 text-xs text-[var(--text-muted)]"
-            title={t("onlineLecture.subtitleOnlyHint")}
-          >
-            <input type="checkbox" checked={subtitleOnly} onChange={(event) => setSubtitleOnly(event.target.checked)} />
-            {t(onlineOnly ? "onlineLecture.alsoLectures" : "onlineLecture.subtitleOnly")}
-          </label>
+          {onlineOnly ? (
+            <p className="mb-3 flex-none text-xs leading-relaxed text-[var(--text-muted)]">{t("onlineLecture.subtitleOnlyHint")}</p>
+          ) : (
+            <label
+              className="mb-2 flex flex-none items-center gap-2 text-xs text-[var(--text-muted)]"
+              title={t("onlineLecture.subtitleOnlyHint")}
+            >
+              <input type="checkbox" checked={subtitleOnly} onChange={(event) => setSubtitleOnly(event.target.checked)} />
+              {t("onlineLecture.subtitleOnly")}
+            </label>
+          )}
           {!onlineOnly && <div className="mb-3 flex-none space-y-2">
             {!subtitleOnly && <QualityField
               name="favorites-quality"
@@ -597,7 +561,6 @@ export function BilibiliFavoritesImportDialog({
               {t("bilibiliFavorites.aiCorrection")}
             </label>
           </div>}
-          {onlineOnly && !subtitleOnly && <p className="mb-3 text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.onlineHint")}</p>}
 
           <div className="flex flex-none justify-between gap-2">
             <Button size="sm" variant="outline" onClick={() => {
@@ -615,8 +578,8 @@ export function BilibiliFavoritesImportDialog({
               )}
               <Button size="sm" variant="primary" disabled={selectedPages === 0 || enqueueing} onClick={() => void runImport()}>
                 {enqueueing
-                  ? t(onlineOnly ? "bilibiliFavorites.importing" : "bilibiliFavorites.queuing")
-                  : t(onlineOnly ? "bilibiliFavorites.onlineCount" : "bilibiliFavorites.importCount", { count: selectedPages })}
+                  ? t("bilibiliFavorites.queuing")
+                  : t("bilibiliFavorites.importCount", { count: selectedPages })}
               </Button>
             </div>
           </div>
@@ -626,22 +589,11 @@ export function BilibiliFavoritesImportDialog({
       {step === "done" && result && (
         <div className="space-y-4">
           <p className="text-sm text-[var(--text-normal)]">
-            {t(
-              onlineOnly
-                ? result.skipped > 0 ? "bilibiliFavorites.onlineDone" : "bilibiliFavorites.onlineDoneAll"
-                : "bilibiliFavorites.doneSummary",
-              { queued: result.queued, skipped: result.skipped },
-            )}
+            {t("bilibiliFavorites.doneSummary", { queued: result.queued, skipped: result.skipped })}
           </p>
-          {lectures !== null && lectures > 0 && (
-            <p className="text-sm text-[var(--text-normal)]">{t("onlineLecture.lecturesQueued", { count: lectures })}</p>
-          )}
-          {lectures === null && (
-            <p className="text-xs text-[var(--text-muted)]">{t(onlineOnly ? "bilibiliFavorites.onlineHint" : "bilibiliFavorites.doneHint")}</p>
-          )}
+          <p className="text-xs text-[var(--text-muted)]">{t("bilibiliFavorites.doneHint")}</p>
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant={onlineOnly && onOpenOnline ? "default" : "primary"} onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
-            {onlineOnly && onOpenOnline && <Button size="sm" variant="primary" onClick={onOpenOnline}>{t("bilibiliFavorites.openOnline")}</Button>}
+            <Button size="sm" variant="primary" onClick={onClose}>{t("bilibiliFavorites.doneClose")}</Button>
           </div>
         </div>
       )}

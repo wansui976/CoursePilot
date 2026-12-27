@@ -16,11 +16,13 @@ import { BilibiliOnlineDialog } from "./BilibiliOnlineDialog";
 const ROW =
   "flex min-h-[48px] w-full items-center gap-2.5 px-3 text-left transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-[var(--surface-card-hover)] disabled:opacity-60";
 
-/** Android 从 B 站分享进来：选存进哪门课（或新建一门），再接着打开在线学习。 */
-export default function SharedLesson({ text, courses, close }: {
+/** Android 从 B 站分享进来：选导入到哪门课（或新建一门），再接着打开在线学习。 */
+export default function SharedLesson({ text, courses, close, openCourse }: {
   text: string;
   courses: (Pick<Course, "id" | "name"> & { color?: Course["color"] })[];
   close: () => void;
+  /** 导入好了带到那门课：分享进来时眼前多半是别的页面。 */
+  openCourse: (courseId: string) => void;
 }) {
   const { t } = useTranslation();
   const [id, select] = useState("");
@@ -44,7 +46,7 @@ export default function SharedLesson({ text, courses, close }: {
       select(course.id);
     } catch (e) { setError(e); } finally { setBusy(false); }
   }
-  if (id) return <BilibiliOnlineDialog courseId={id} initialLink={text} onClose={close} returnFocusRef={ref} />;
+  if (id) return <BilibiliOnlineDialog courseId={id} initialLink={text} onImported={() => openCourse(id)} onClose={close} returnFocusRef={ref} />;
   const share = bilibiliShare(text);
   const valid = share || /https?:\/\/b23\.tv\/[a-z0-9]+/i.test(text);
   return (

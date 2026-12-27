@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 function mount() {
   render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
-    <OnlineAI draft={vi.fn()} />
+    <OnlineAI videoId="v1" />
   </QueryClientProvider>);
 }
 
@@ -30,7 +30,7 @@ it("requires opting in and explicitly submitting before contacting the model", a
   expect(invoke).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", {name:/发送并生成/}));
   await screen.findByText("摘要");
-  expect(invoke).toHaveBeenCalledWith("cmd_online_study_generate", { kind: "notes", text: "课程字幕" });
+  expect(invoke).toHaveBeenCalledWith("cmd_online_study_generate", { kind: "discussion", text: "课程字幕" });
   fireEvent.click(toggle);
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(set).toHaveBeenLastCalledWith("bili_online_ai_opt_in", "0");

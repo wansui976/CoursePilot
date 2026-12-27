@@ -555,7 +555,6 @@ export function ImportVideoButton({
               onClose={() => setShowFavorites(false)}
               returnFocusRef={triggerRef}
               onlineOnly={mobile}
-              onOpenOnline={() => { setShowFavorites(false); setShowOnline(true); }}
             />
           </Suspense>
         )}

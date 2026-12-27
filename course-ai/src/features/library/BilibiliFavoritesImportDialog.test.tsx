@@ -21,7 +21,6 @@ const { mockIpc } = vi.hoisted(() => ({
       bilibiliQrPoll: vi.fn(),
     },
     settings: { get: vi.fn(), set: vi.fn() },
-    onlineStudy: { addLinks: vi.fn() },
     videos: { list: vi.fn() },
     downloads: { enqueue: vi.fn() },
   },
@@ -96,7 +95,6 @@ describe("BilibiliFavoritesImportDialog", () => {
     });
     mockIpc.settings.get.mockReset().mockResolvedValue(null);
     mockIpc.settings.set.mockReset().mockResolvedValue(undefined);
-    mockIpc.onlineStudy.addLinks.mockReset().mockResolvedValue({ added: 0, skipped: 0 });
     mockIpc.videos.list.mockReset().mockResolvedValue([
       { source_uri: "https://www.bilibili.com/video/BV1Et411j72N?p=1" },
     ]);
@@ -143,43 +141,15 @@ describe("BilibiliFavoritesImportDialog", () => {
     expect(useDownloads.getState().order).toEqual(["d0", "d1"]);
   });
 
-  it("saves mobile favorites as online study links without downloading", async () => {
-    mockIpc.onlineStudy.addLinks.mockResolvedValue({ added: 2, skipped: 1 });
+  it("手机上只取字幕、不下载：已经在课程里的那一 P 不再取", async () => {
     renderDialog(vi.fn(), true);
     fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
-    expect(await screen.findByText("存好了 2 个链接，1 个重复或无效的已跳过。")).toBeInTheDocument();
-    expect(mockIpc.onlineStudy.addLinks).toHaveBeenCalledWith("c1", [
-      { url: "https://www.bilibili.com/video/BV1Et411j72N", title: "第一讲 · P1" },
-      { url: "https://www.bilibili.com/video/BV1Et411j72N?p=2", title: "第一讲 · P2" },
-      { url: "https://www.bilibili.com/video/BV1Et411j72M", title: "第二讲" },
-    ]);
-    expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
-  });
-
-  it("手机上存链接时顺便整理成讲次：已经在课程里的那一 P 不再取", async () => {
-    mockIpc.onlineStudy.addLinks.mockResolvedValue({ added: 3, skipped: 0 });
-    renderDialog(vi.fn(), true);
-    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "顺便取字幕，整理成课程里的讲次" }));
-    // 勾上就会取字幕，「不下载视频和字幕」那句不能还写着。
-    expect(screen.queryByText(/只存链接/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "保存 3 个链接" }));
-    expect(await screen.findByText("存好了 3 个链接。")).toBeInTheDocument();
-    expect(screen.getByText(/^2 个排上了整理/)).toBeInTheDocument();
-    expect(screen.queryByText(/只存链接/)).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "导入 3 个视频分 P" }));
+    expect(await screen.findByText("已加入下载队列 2 个，跳过重复 1 个。")).toBeInTheDocument();
     expect(mockIpc.downloads.enqueue).toHaveBeenCalledWith("c1", [
       { url: "https://www.bilibili.com/video/BV1Et411j72N?p=2", title: "第一讲 · P2", subtitleOnly: true, subtitleAutocorrect: true },
       { url: "https://www.bilibili.com/video/BV1Et411j72M", title: "第二讲", subtitleOnly: true, subtitleAutocorrect: true },
     ]);
-  });
-
-  it("says only how many were saved when nothing was skipped", async () => {
-    mockIpc.onlineStudy.addLinks.mockResolvedValue({ added: 3, skipped: 0 });
-    renderDialog(vi.fn(), true);
-    fireEvent.click(await screen.findByRole("button", { name: /学习收藏夹/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "保存 3 个链接" }));
-    expect(await screen.findByText("存好了 3 个链接。")).toBeInTheDocument();
   });
 
   it("keeps case-sensitive BV IDs distinct when checking duplicates", async () => {

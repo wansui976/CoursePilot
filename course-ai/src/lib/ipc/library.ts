@@ -187,20 +187,7 @@ export const onlineStudy = {
     invoke("cmd_online_study_resolve_short", { code }),
   list: (courseId: string): Promise<OnlineVideo[]> =>
     invoke("cmd_online_study_list", { courseId }),
-  save: (input: {
-    courseId: string;
-    url: string;
-    title: string;
-    startMs: number | null;
-    notes: OnlineNote[];
-  }): Promise<OnlineVideo> => invoke("cmd_online_study_save", input),
   remove: (id: string): Promise<void> => invoke("cmd_online_study_delete", { id }),
-  /** 从收藏夹一次存一批：已经存过的、不是 B 站视频的跳过，原有笔记不动。 */
-  addLinks: (
-    courseId: string,
-    links: { url: string; title: string }[],
-  ): Promise<{ added: number; skipped: number }> =>
-    invoke("cmd_online_study_add_links", { courseId, links }),
   search: (query: string): Promise<OnlineNoteHit[]> =>
     invoke("cmd_online_study_search", { query }),
   /**
