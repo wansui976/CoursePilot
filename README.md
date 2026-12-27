@@ -26,7 +26,7 @@ macOS · Windows · iOS · Android
 </picture>
 
 > [!TIP]
-> **v0.6.0 新功能**：模拟考、知识点学习路线、导入 PDF / Word 教材、笔记高亮和互链、助手画示意图、网盘同步端到端加密、手机后台播放。[完整更新说明 →](.github/release-notes/v0.6.0.md)
+> **v0.6.1 新功能**：课件手写批注、笔记里直接运行代码、考纲对照、讲给 AI 同学听、本机小模型和 ChatGPT 套餐登录、B 站视频不下载也能学、笔记导出 Word。[完整更新说明 →](.github/release-notes/v0.6.1.md)
 
 ## 这是什么
 
