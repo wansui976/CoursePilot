@@ -20,6 +20,7 @@ import type {
   ImportStages,
   FolderVideo,
   OnlineLectureResult,
+  OnlineStream,
   Subscription,
 } from "./types";
 
@@ -203,4 +204,9 @@ export const onlineStudy = {
     const bytes = subtitle ? Array.from(new Uint8Array(await subtitle.arrayBuffer())) : null;
     return invoke("cmd_create_online_lecture", { courseId, folderId, ...link, subtitle: bytes });
   },
+  /** 在应用自己的播放器里放：带上登录过的账号，问 B 站要画面和声音。 */
+  stream: (videoId: string): Promise<OnlineStream> => invoke("cmd_online_stream", { videoId }),
+  /** 取画面或声音的一段字节（两头都含）。 */
+  streamBytes: (videoId: string, track: string, start: number, end: number): Promise<ArrayBuffer> =>
+    invoke("cmd_online_stream_bytes", { videoId, track, start, end }),
 };

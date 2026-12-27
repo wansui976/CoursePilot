@@ -10,8 +10,8 @@ use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::io::Read;
 
-const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
-const BROWSER_USER_AGENT: &str =
+pub(crate) const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
+pub(crate) const BROWSER_USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
 /// 评论接口对完全无 cookie 的请求返回 -352 风控拦截。网页端首次访问也会被种一个

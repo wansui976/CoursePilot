@@ -281,6 +281,8 @@
     "streamStalledDrive": "Streaming from the cloud drive, but no data has arrived. Check the network, or download it first.",
     "streamStalledDetail": "Last error: {{problem}}",
     "streamReconnect": "Reconnect",
+    "streamStalledBilibili": "Streaming from Bilibili, but no data has arrived. Check the network, or switch to Bilibili's own player.",
+    "quality": "Quality",
     "pip": "Picture in picture",
     "exitPip": "Exit picture in picture",
     "pipPlaying": "Playing in picture in picture",
@@ -2904,6 +2906,13 @@
     "subtitleOnlyHint": "Uses the Bilibili subtitles to write chapters, a summary, notes and a mind map; you watch on Bilibili. Videos without subtitles are listed as failed in the download queue.",
     "play": "Play",
     "playFrom": "Play from {{time}}",
+    "loading": "Getting the video from Bilibili…",
+    "login": "Log in for {{quality}}",
+    "loginHint": "Without a login, Bilibili gives 480P at most. Scan the code and playback continues.",
+    "embedBecause": "The built-in player couldn't play it, so this is Bilibili's: {{reason}}",
+    "useEmbed": "Use Bilibili's player",
+    "useOwn": "Use built-in player",
+    "useOwnHint": "Play it right here: pick the quality, and the transcript follows along",
     "embedLoading": "Loading the Bilibili player…",
     "embedTitle": "{{title}} (Bilibili player)",
     "position": "Now at",
@@ -2914,7 +2923,7 @@
     "openBrowser": "Open in browser",
     "openOutsideHint": "Open the Bilibili page in your browser, from the current time",
     "download": "Download video",
-    "downloadHint": "Save the video on this computer, in this lecture: then you can take screenshots, extract slides and use the built-in player"
+    "downloadHint": "Save the video on this computer, in this lecture: then you can take screenshots, extract slides and watch offline"
   },
   "bilibiliImport": {
     "title": "Download Online Video",

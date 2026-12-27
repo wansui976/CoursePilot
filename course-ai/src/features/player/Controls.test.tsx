@@ -186,6 +186,24 @@ describe("Controls speed button", () => {
   });
 });
 
+describe("Controls 清晰度", () => {
+  it("在线视频在播放设置里换清晰度；只有一档、别的视频都不摆", () => {
+    const select = vi.fn();
+    const { unmount } = renderControls({ qualities: { options: [80, 32], current: 80, select } });
+    const { menu } = openSettings();
+    const row = within(menu).getByRole("group", { name: "清晰度" });
+    expect(within(row).getByRole("menuitemradio", { name: "1080P" })).toBeChecked();
+    fireEvent.click(within(row).getByRole("menuitemradio", { name: "480P" }));
+    expect(select).toHaveBeenCalledWith(32);
+    unmount();
+    const single = renderControls({ qualities: { options: [32], current: 32, select } });
+    expect(within(openSettings().menu).queryByText("清晰度")).toBeNull();
+    single.unmount();
+    renderControls();
+    expect(within(openSettings().menu).queryByText("清晰度")).toBeNull();
+  });
+});
+
 function openSettings() {
   const trigger = screen.getByRole("button", { name: "播放设置" });
   fireEvent.click(trigger);

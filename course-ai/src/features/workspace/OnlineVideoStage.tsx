@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Play } from "lucide-react";
 import { LectureCover } from "@/features/library/LectureCover";
+import { VideoPlayer } from "@/features/player";
 import {
   bilibiliEmbedUrl,
   bilibiliWatchUrl,
@@ -18,18 +19,41 @@ import { formatMs } from "@/lib/time";
 import type { Course, Video } from "@/lib/types";
 import { useWatchLogger } from "@/lib/useWatchLogger";
 import { displayTitle } from "@/lib/videoTitle";
+import { useMiniPlayer } from "@/stores/miniPlayer";
+import {
+  forgetFailedPlayback,
+  onlineMode,
+  openOnline,
+  switchToEmbed,
+  useOnlinePlayback,
+} from "@/stores/onlinePlayback";
 import { usePlayer } from "@/stores/player";
 import { ErrorNote } from "@/ui/ErrorNote";
 
 /**
- * 在线看的 B 站讲次的舞台：电脑上点了才载入 B 站官方的外链播放器（没点之前不连 B 站），
- * 手机上打开 B 站 App。外链播放器是别家的页面，读不到它放到哪了，所以：点时间戳就从那一刻
- * 重新载入；自己在播放器里拖过以后，用上面那一条的「现在看到」对一下（OnlineLectureBar）。
+ * 在线看的 B 站讲次的舞台：没点之前是封面，不连 B 站。电脑上点了用应用自己的播放器放
+ * （带着应用里登录过的 B 站账号，登录了有 1080P，文稿、「记一笔」都跟着它走）；手机上打开 B 站 App。
+ *
+ * 应用的播放器放不了时换 B 站官方的外链播放器。那是别家的页面，读不到它放到哪了，所以：
+ * 点时间戳就从那一刻重新载入；自己在里面拖过以后，用上面那一条的「现在看到」对一下
+ * （OnlineLectureBar）。
  */
-export function OnlineVideoStage({ video, course }: { video: Video; course: Course | undefined }) {
+export function OnlineVideoStage({
+  video,
+  course,
+  onFullscreenChange,
+}: {
+  video: Video;
+  course: Course | undefined;
+  onFullscreenChange?: (fullscreen: boolean) => void;
+}) {
   const { t } = useTranslation();
-  const embeddable = !isMobile();
-  const [embed, setEmbed] = useState<{ ms: number; nonce: number } | null>(null);
+  const desktop = !isMobile();
+  const [started, setStarted] = useState<{ ms: number; nonce: number } | null>(null);
+  const playback = useOnlinePlayback((state) => state.byId[video.id]);
+  const mode = onlineMode(playback);
+  // 正用着外链播放器：它的位置、停没停、放了多久都读不到，要这边替它记。
+  const embed = mode === "embed" ? started : null;
   const [error, setError] = useState<unknown>(null);
   // 外壳换视频时会把播放位置清零（晚于这里挂上），等它换到这一讲再落位。
   const ready = usePlayer((state) => state.videoId === video.id);
@@ -37,10 +61,17 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
   const seekRequest = usePlayer((state) => state.seekRequest);
   const pauseRequest = usePlayer((state) => state.pauseRequest);
 
-  const start = (ms: number) => {
+  const start = (ms: number, autoplay = true) => {
     setError(null);
     markOnlinePosition(video.id, ms);
-    if (embeddable) setEmbed((current) => ({ ms, nonce: (current?.nonce ?? 0) + 1 }));
+    if (!desktop) return;
+    setStarted((current) => ({ ms, nonce: (current?.nonce ?? 0) + 1 }));
+    const known = useOnlinePlayback.getState().byId[video.id];
+    if (onlineMode(known) === "embed") return;
+    // 播放器挂上、读到视频信息以后照这个跳过去。
+    usePlayer.getState().requestOpenAt(video.id, ms, { autoplay });
+    // 要过的接着用；登录了会更清楚的再问一次，说不定已经登录了。
+    if (!known || known.loginQuality != null) void openOnline(video.id);
   };
 
   // 打开时落到哪：别处点来的跳转 > 上次看到的地方 > 开头。
@@ -53,13 +84,31 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
       player.setDurationMs(video.duration_ms);
       writePlaybackDuration(video.id, video.duration_ms / 1000);
     }
+    forgetFailedPlayback(video.id);
     const pending = player.pendingSeek?.videoId === video.id ? player.pendingSeek : null;
     if (pending) player.clearPendingSeek();
+    // 从角落的小窗回来：接着放（或者停在）小窗放到的地方。
+    const mini = useMiniPlayer.getState().session;
+    if (desktop && mini?.videoId === video.id) {
+      start(mini.ms, mini.playing);
+      return;
+    }
     const saved = readPlaybackProgress(video.id).positionSec * 1000;
     const ms = pending?.ms ?? (saved > 2000 ? saved : 0);
     if (ms > 0) markOnlinePosition(video.id, ms);
-    if (pending?.autoplay && embeddable) setEmbed({ ms, nonce: 0 });
-  }, [ready, video.id, video.duration_ms, embeddable]);
+    if (pending?.autoplay && desktop) start(ms);
+    // start 每次渲染都是新的；只在换到这一讲时落位一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, video.id, video.duration_ms, desktop]);
+
+  // 换成了外链播放器：给应用播放器留的跳转、从小窗接过来的那一段都用不上了。
+  useEffect(() => {
+    if (!embed) return;
+    const player = usePlayer.getState();
+    if (player.pendingSeek?.videoId === video.id) player.clearPendingSeek();
+    const mini = useMiniPlayer.getState();
+    if (mini.session?.videoId === video.id) mini.close();
+  }, [embed, video.id]);
 
   // 点了时间戳：电脑上从那一刻放，手机上把按钮换成从那一刻打开（不自己跳出应用）。
   // 打开前就有的跳转请求是上一个视频的，不归这一讲。
@@ -67,6 +116,8 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
   useEffect(() => {
     if (!seekRequest || seekRequest.nonce === handledSeek.current) return;
     handledSeek.current = seekRequest.nonce;
+    // 应用自己的播放器正放着：它自己会跳。
+    if (started && mode === "own") return;
     start(seekRequest.ms);
     // start 每次渲染都是新的，只认新的跳转请求。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,8 +128,8 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
   useEffect(() => {
     if (pauseRequest === handledPause.current) return;
     handledPause.current = pauseRequest;
-    setEmbed(null);
-  }, [pauseRequest]);
+    if (mode === "embed") setStarted(null);
+  }, [pauseRequest, mode]);
 
   // 学习时长：读不到它是不是暂停着，从这一刻放到片尾为止，再多就不算了；窗口藏起来时也不算。
   const [watching, setWatching] = useState(false);
@@ -111,6 +162,33 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
     };
   }, [video.id]);
 
+  if (started && mode === "own" && playback?.src) {
+    return (
+      <VideoPlayer
+        source={video}
+        src={playback.src}
+        videoId={video.id}
+        title={displayTitle(video.title)}
+        courseId={video.course_id}
+        onFullscreenChange={onFullscreenChange}
+        remote={{
+          kind: "bilibili",
+          onReconnect: () => openOnline(video.id, { keep: true }),
+          onGiveUp: () => {
+            switchToEmbed(video.id);
+            setStarted({ ms: usePlayer.getState().currentMs, nonce: 0 });
+          },
+        }}
+      />
+    );
+  }
+  if (started && mode === "loading") {
+    return (
+      <div className="ca-online-stage" data-vt-stage="">
+        <p className="ca-online-loading" role="status">{t("onlineLecture.loading")}</p>
+      </div>
+    );
+  }
   const src = embed && bilibiliEmbedUrl(video, embed.ms);
   if (src) {
     return (
@@ -131,7 +209,7 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
   }
 
   const open = () => {
-    if (embeddable) {
+    if (desktop) {
       start(currentMs);
       return;
     }
@@ -141,7 +219,7 @@ export function OnlineVideoStage({ video, course }: { video: Video; course: Cour
     markOnlinePosition(video.id, currentMs);
     void openBilibili(href).catch(setError);
   };
-  const label = embeddable
+  const label = desktop
     ? currentMs >= 1000
       ? t("onlineLecture.playFrom", { time: formatMs(currentMs) })
       : t("onlineLecture.play")

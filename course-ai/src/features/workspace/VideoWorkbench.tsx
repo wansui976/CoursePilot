@@ -215,7 +215,12 @@ export function VideoWorkbench({
               {isDocument ? (
                 <DocumentStage video={video} />
               ) : watchOnline ? (
-                <OnlineVideoStage key={video.id} video={video} course={course} />
+                <OnlineVideoStage
+                  key={video.id}
+                  video={video}
+                  course={course}
+                  onFullscreenChange={onFullscreenChange}
+                />
               ) : !hasLocalFile ? (
                 remoteStream.data?.stream ? (
                   <VideoPlayer

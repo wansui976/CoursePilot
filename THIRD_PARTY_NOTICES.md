@@ -52,6 +52,18 @@ The upstream license text is included in the published package as `node_modules/
 The upstream license text is included in the published package as `node_modules/perfect-freehand/LICENSE` and is reproduced in:
 - course-ai/src-tauri/licenses/perfect-freehand/LICENSE
 
+## Shaka Player 5.4.0
+
+- Project: Shaka Player, a JavaScript library for adaptive streaming with Media Source Extensions
+- Source: https://github.com/shaka-project/shaka-player
+- Package: https://www.npmjs.com/package/shaka-player/v/5.4.0
+- License: Apache-2.0
+- Usage: Course AI joins the separate video and audio tracks of an online Bilibili lecture with it, so the lecture plays in the app's own player with a quality choice (`src/features/player/useStreamSource.ts`), loaded the first time such a lecture is played
+- Local changes: none; Course AI imports the published DASH build (`dist/shaka-player.dash-es2021.js`), installs only its MediaSource and MediaCapabilities polyfills and reads the data through the app's own backend
+
+The upstream license text is included in the published package as `node_modules/shaka-player/LICENSE` and is reproduced in:
+- course-ai/src-tauri/licenses/shaka-player/LICENSE
+
 ## Pyodide 314.0.8
 
 - Project: Pyodide, CPython compiled to WebAssembly

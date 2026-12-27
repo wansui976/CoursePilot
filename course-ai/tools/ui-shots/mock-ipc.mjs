@@ -1874,6 +1874,17 @@ export function installMockIpc({ theme, safeArea }) {
       return rows;
     },
     cmd_online_study_search: () => [],
+    // 在应用自己的播放器里放在线讲次：场景给了 window.__mockStream（清单 + 各路文件的地址）就放那一份，
+    // 没给就是没要到，换成 B 站的外链播放器。
+    cmd_online_stream: () => {
+      if (!window.__mockStream) throw "B 站拦下了这次请求（HTTP 412 风控，短时间请求太多或网络环境被限制）：过一会儿再试，或在设置里配上登录的 cookies";
+      return window.__mockStream.stream;
+    },
+    cmd_online_stream_bytes: async ({ track, start, end }) => {
+      if (window.__mockStream.down) throw "从 upos-sz-mirrorcos.bilivideo.com 取视频没成功（连接超时）";
+      const res = await fetch(window.__mockStream.urls[track], { headers: { Range: `bytes=${start}-${end}` } });
+      return res.arrayBuffer();
+    },
     cmd_probe_bilibili: () => ({
       title: "组合体三视图",
       qualities: [1080, 720, 480],
