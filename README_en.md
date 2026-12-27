@@ -26,7 +26,7 @@ macOS · Windows · iOS · Android
 </picture>
 
 > [!TIP]
-> **New in v0.6.0**: mock exams, a learning route through the knowledge points, PDF / Word textbooks, note highlights and links, diagrams from the assistant, end-to-end encrypted sync, and background playback on phones. [Full release notes →](.github/release-notes/v0.6.0.md)
+> **New in v0.6.1**: handwriting on slides, running code right in your notes, checking the exam syllabus against what you know, teaching an AI classmate, an on-device small model and ChatGPT plan sign-in, studying Bilibili videos without downloading them, and Word export for notes. [Full release notes →](.github/release-notes/v0.6.1.md)
 
 ## What is CoursePilot?
 
