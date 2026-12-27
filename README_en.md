@@ -26,6 +26,8 @@ macOS · Windows · iOS · Android
 </picture>
 
 > [!TIP]
+> **New in v0.7.0**: Bilibili videos play right in the app without downloading, in 1080P once you sign in to Bilibili, with the transcript following along. [Full release notes →](.github/release-notes/v0.7.0.md)
+>
 > **New in v0.6.1**: handwriting on slides, running code right in your notes, checking the exam syllabus against what you know, teaching an AI classmate, an on-device small model and ChatGPT plan sign-in, studying Bilibili videos without downloading them, and Word export for notes. [Full release notes →](.github/release-notes/v0.6.1.md)
 
 ## What is CoursePilot?
