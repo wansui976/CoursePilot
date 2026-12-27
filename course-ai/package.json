@@ -71,6 +71,7 @@
     "react-dom": "^19.1.0",
     "react-i18next": "^17.0.11",
     "react-virtuoso": "^4.18.7",
+    "shaka-player": "^5.4.0",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.0",
     "zustand": "^5.0.14"

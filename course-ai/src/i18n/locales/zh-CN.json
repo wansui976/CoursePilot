@@ -278,6 +278,8 @@
     "streamStalledDrive": "正从网盘边看边传，一直没等到数据。检查一下网络，或者先下载到本机。",
     "streamStalledDetail": "最近一次的错误：{{problem}}",
     "streamReconnect": "重新连接",
+    "streamStalledBilibili": "正从 B 站边看边放，一直没等到数据。检查一下网络，或者换用 B 站自己的播放器。",
+    "quality": "清晰度",
     "pip": "画中画",
     "exitPip": "退出画中画",
     "pipPlaying": "正在画中画小窗里播放",
@@ -2819,6 +2821,13 @@
     "subtitleOnlyHint": "取 B 站字幕生成章节、摘要、笔记和脑图，视频在 B 站看。没有字幕的视频会列在下载队列的失败项里。",
     "play": "播放",
     "playFrom": "从 {{time}} 播放",
+    "loading": "正在从 B 站取视频…",
+    "login": "登录 B 站看 {{quality}}",
+    "loginHint": "没登录时 B 站最高只给 480P。扫码登录后接着放。",
+    "embedBecause": "应用的播放器没放成，换了 B 站的：{{reason}}",
+    "useEmbed": "用 B 站播放器",
+    "useOwn": "用应用播放器",
+    "useOwnHint": "在这里直接放：能选清晰度，文稿跟着走",
     "embedLoading": "正在载入 B 站播放器…",
     "embedTitle": "{{title}}（B 站播放器）",
     "position": "现在看到",
@@ -2829,7 +2838,7 @@
     "openBrowser": "浏览器打开",
     "openOutsideHint": "用浏览器打开 B 站页面，从现在看到的地方开始",
     "download": "下载视频",
-    "downloadHint": "把视频存到本机，放进这一讲：能截图、提取课件，也能用自己的播放器"
+    "downloadHint": "把视频存到本机，放进这一讲：能截图、提取课件，不联网也能看"
   },
   "bilibiliImport": {
     "title": "下载网络视频",

@@ -1,14 +1,17 @@
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { readPlaybackProgress, writePlaybackPosition } from "@/lib/playback";
 import type { Video } from "@/lib/types";
+import { useMiniPlayer } from "@/stores/miniPlayer";
+import { useOnlinePlayback } from "@/stores/onlinePlayback";
 import { usePlayer } from "@/stores/player";
 import { OnlineLectureBar } from "./OnlineLectureBar";
 import { OnlineVideoStage } from "./OnlineVideoStage";
 
-const { mobile, open, watching } = vi.hoisted(() => ({
+const { mobile, open, watching, stream } = vi.hoisted(() => ({
+  stream: vi.fn(),
   mobile: { on: false },
   open: vi.fn(() => Promise.resolve()),
   watching: vi.fn(),
@@ -25,6 +28,21 @@ vi.mock("@/lib/useWatchLogger", () => ({ useWatchLogger: watching }));
 vi.mock("@/lib/playback", async (original) => ({
   ...(await original<typeof import("@/lib/playback")>()),
   syncPlaybackProgress: vi.fn(),
+}));
+vi.mock("@/lib/ipc", async (original) => {
+  const { ipc } = await original<typeof import("@/lib/ipc")>();
+  return { ipc: { ...ipc, onlineStudy: { ...ipc.onlineStudy, stream } } };
+});
+vi.mock("@/features/player", () => ({
+  VideoPlayer: (props: { src: string; remote: { onGiveUp: () => void; onReconnect: () => Promise<void> } }) => (
+    <div data-testid="own" data-src={props.src}>
+      <button onClick={props.remote.onGiveUp}>换</button>
+      <button onClick={() => void props.remote.onReconnect()}>重连</button>
+    </div>
+  ),
+}));
+vi.mock("@/features/library/BilibiliLoginDialog", () => ({
+  BilibiliLoginDialog: ({ onLoggedIn }: { onLoggedIn: () => void }) => <button onClick={onLoggedIn}>扫好了</button>,
 }));
 vi.mock("@/features/library/LectureCover", () => ({ LectureCover: () => <span data-testid="cover" /> }));
 
@@ -107,6 +125,108 @@ describe("OnlineVideoStage", () => {
     fireEvent.click(screen.getByRole("button", { name: "从 02:00 打开 B 站" }));
     expect(open).toHaveBeenCalledWith("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=120");
     expect(frame()).toBeNull();
+  });
+});
+
+describe("用应用自己的播放器放", () => {
+  const track = (quality: number) => ({ id: `v${quality}`, quality });
+  const answer = (qualities: number[], loginQuality: number | null = null) => ({
+    durationMs: 600_000,
+    video: qualities.map(track),
+    audio: null,
+    loginQuality,
+  });
+  const own = () => screen.queryByTestId("own");
+  const both = () =>
+    render(
+      <>
+        <OnlineLectureBar video={video} />
+        <OnlineVideoStage video={video} course={undefined} />
+      </>,
+    );
+
+  beforeEach(async () => {
+    vi.stubGlobal("MediaSource", class {});
+    await i18n.changeLanguage("zh-CN");
+    localStorage.clear();
+    mobile.on = false;
+    stream.mockReset().mockResolvedValue(answer([80, 32]));
+    watching.mockClear();
+    useOnlinePlayback.setState({ byId: {} });
+    useMiniPlayer.getState().close();
+    usePlayer.setState({ videoId: "v1", currentMs: 0, durationMs: 0, seekRequest: null, pendingSeek: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("没点之前不连 B 站；点了从上次看到的地方放，不用外链播放器", async () => {
+    writePlaybackPosition("v1", 95);
+    both();
+    expect(stream).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "从 01:35 播放" }));
+    expect(screen.getByRole("status")).toHaveTextContent("正在从 B 站取视频");
+    await waitFor(() => expect(own()).toBeInTheDocument());
+    expect(frame()).toBeNull();
+    expect(usePlayer.getState().pendingSeek).toMatchObject({ videoId: "v1", ms: 95_000, autoplay: true });
+    // 位置读得到，不用自己填；学习时长由播放器自己记，这边不再算一遍。
+    expect(screen.queryByLabelText("现在看到的时间")).toBeNull();
+    expect(screen.queryByRole("button", { name: /登录 B 站/ })).toBeNull();
+    expect(watching).toHaveBeenLastCalledWith("v1", false);
+    // 正放着时点时间戳：播放器自己跳，这边不重来。
+    act(() => usePlayer.getState().requestSeek(120_000));
+    expect(stream).toHaveBeenCalledTimes(1);
+  });
+
+  it("没登录时给「登录 B 站看 1080P」，登录好了换成高清、从原处接着放", async () => {
+    stream.mockResolvedValueOnce(answer([32], 80));
+    both();
+    fireEvent.click(screen.getByRole("button", { name: "播放" }));
+    const login = await screen.findByRole("button", { name: "登录 B 站看 1080P" });
+    const before = own()!.dataset.src;
+    act(() => usePlayer.setState({ currentMs: 70_000, pendingSeek: null }));
+    fireEvent.click(login);
+    fireEvent.click(await screen.findByRole("button", { name: "扫好了" }));
+    await waitFor(() => expect(own()!.dataset.src).not.toBe(before));
+    expect(usePlayer.getState().pendingSeek).toMatchObject({ ms: 70_000, autoplay: true });
+    expect(screen.queryByRole("button", { name: /登录 B 站/ })).toBeNull();
+  });
+
+  it("要不到画面就换 B 站的播放器、说原因，还能换回来", async () => {
+    stream.mockRejectedValueOnce("B 站拦下了这次请求");
+    both();
+    fireEvent.click(screen.getByRole("button", { name: "播放" }));
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(screen.getByText(/B 站拦下了这次请求/)).toBeInTheDocument();
+    expect(usePlayer.getState().pendingSeek).toBeNull();
+    act(() => usePlayer.setState({ currentMs: 42_000 }));
+    fireEvent.click(screen.getByRole("button", { name: "用应用播放器" }));
+    await waitFor(() => expect(own()).toBeInTheDocument());
+    expect(usePlayer.getState().pendingSeek).toMatchObject({ ms: 42_000 });
+  });
+
+  it("放到一半放不下去，换 B 站的播放器从那一刻接着；迟到的重连不再抢回来", async () => {
+    both();
+    fireEvent.click(screen.getByRole("button", { name: "播放" }));
+    await waitFor(() => expect(own()).toBeInTheDocument());
+    act(() => usePlayer.setState({ currentMs: 200_000 }));
+    let arrive = (_: unknown) => {};
+    stream.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "重连" }));
+    fireEvent.click(screen.getByRole("button", { name: "换" }));
+    expect(startOf()).toBe("200");
+    await act(async () => arrive(answer([80, 32])));
+    expect(frame()).not.toBeNull();
+  });
+
+  it("从角落的小窗回来接着放", async () => {
+    useMiniPlayer.getState().open({
+      videoId: "v1", courseId: "c1", title: "", src: "bilistream:v1?q=80", ms: 33_000, playing: true, rate: 1, volume: 1, muted: false,
+    });
+    both();
+    await waitFor(() => expect(own()).toBeInTheDocument());
+    expect(usePlayer.getState().pendingSeek).toMatchObject({ ms: 33_000, autoplay: true });
   });
 });
 

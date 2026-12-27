@@ -11,6 +11,7 @@ pub mod bilibili_cache;
 pub mod bilibili_extra;
 pub mod bilibili_favorites;
 pub mod bilibili_login;
+pub mod bilibili_stream;
 pub mod bilibili_subtitle;
 pub mod chaoxing;
 pub mod code_quiz;

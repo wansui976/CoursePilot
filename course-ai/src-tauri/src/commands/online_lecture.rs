@@ -13,6 +13,7 @@ use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
+use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved};
 use crate::pipeline::bilibili_subtitle::{self as online, Lookup, PageInfo};
 use crate::pipeline::subtitle::{
     decode_subtitle_bytes, parse_subtitle, SubSegment, UNREADABLE_SUBTITLE_MESSAGE,
@@ -372,6 +373,56 @@ pub async fn cmd_create_online_lecture(
         crate::downloads::spawn_batch_processing(app, vec![video.id.clone()]);
     }
     Ok(result)
+}
+
+/// 向 B 站要这一讲画面和声音的地址，带上登录过的账号（登录了才有 1080P）。
+async fn ask_stream(db: &Db, video_id: &str) -> AppResult<Resolved> {
+    let video = crate::commands::videos::get_video(db, video_id).await?;
+    let (_, bvid, part) = video
+        .source_uri
+        .as_deref()
+        .and_then(canonical_url)
+        .ok_or_else(|| AppError::Pipeline("这一讲没有认得出的 B 站链接".into()))?;
+    let cookies = cookies(db).await;
+    let cookies = cookies.as_deref();
+    // 记着 cid 就少问一次。几 P 的视频不用记着的：抓弹幕补上的可能是第一 P 的。
+    let known = video.bilibili_cid.filter(|cid| part == 1 && !cid.is_empty());
+    if let Some(cid) = &known {
+        match bilibili_stream::resolve(&bvid, cid, video.duration_ms, cookies).await {
+            Ok(resolved) => return Ok(resolved),
+            // UP 主换过源的，cid 会变。
+            Err(error) => tracing::info!(%error, "用记着的 cid 没要到地址，重新查一次"),
+        }
+    }
+    let page = online::page_info(&bvid, part, cookies).await?;
+    let duration = page.duration_ms.or(video.duration_ms);
+    bilibili_stream::resolve(&bvid, &page.cid.to_string(), duration, cookies).await
+}
+
+/// 在应用自己的播放器里放在线讲次：有哪几档清晰度、画面和声音怎么取。
+#[tauri::command]
+pub async fn cmd_online_stream(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> AppResult<OnlineStream> {
+    let resolved = ask_stream(&state.db, &video_id).await?;
+    let stream = resolved.stream.clone();
+    bilibili_stream::remember(&video_id, resolved)?;
+    Ok(stream)
+}
+
+/// 取画面或声音的一段（`start`、`end` 都含在内），原始字节。
+#[tauri::command]
+pub async fn cmd_online_stream_bytes(
+    state: State<'_, AppState>,
+    video_id: String,
+    track: String,
+    start: u64,
+    end: u64,
+) -> AppResult<tauri::ipc::Response> {
+    let ask = || ask_stream(&state.db, &video_id);
+    let bytes = bilibili_stream::read(&video_id, &track, start, end, ask).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// 重新去 B 站取一次字幕（原来没取到、或同步过来还没有文稿的在线讲次），返回字幕文本和语言。

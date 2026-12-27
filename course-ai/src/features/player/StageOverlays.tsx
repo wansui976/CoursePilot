@@ -225,26 +225,40 @@ export function StreamStalledCard({
   kind,
   problem,
   onReconnect,
+  onGiveUp,
 }: {
-  kind: "lan" | "drive";
+  kind: "lan" | "drive" | "bilibili";
   /** 媒体服务记下的最近一次转发问题；空串 = 没有记录（只是一直等不到数据）。 */
   problem: string;
   onReconnect: () => void;
+  /** 从 B 站放不了时，换用它自己的播放器。 */
+  onGiveUp?: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <StageFailure title={t("videoPlayer.streamStalledTitle")}>
       <p className={failureTextClass}>
-        {kind === "lan" ? t("videoPlayer.streamStalledLan") : t("videoPlayer.streamStalledDrive")}
+        {kind === "lan"
+          ? t("videoPlayer.streamStalledLan")
+          : kind === "drive"
+            ? t("videoPlayer.streamStalledDrive")
+            : t("videoPlayer.streamStalledBilibili")}
       </p>
       {problem && (
         <p className="break-words text-[length:var(--fs-2xs)] leading-relaxed text-white/55">
           {t("videoPlayer.streamStalledDetail", { problem })}
         </p>
       )}
-      <button type="button" onClick={onReconnect} className={failureActionClass}>
-        {t("videoPlayer.streamReconnect")}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={onReconnect} className={failureActionClass}>
+          {t("videoPlayer.streamReconnect")}
+        </button>
+        {onGiveUp && (
+          <button type="button" onClick={onGiveUp} className={failureActionClass}>
+            {t("onlineLecture.useEmbed")}
+          </button>
+        )}
+      </div>
     </StageFailure>
   );
 }

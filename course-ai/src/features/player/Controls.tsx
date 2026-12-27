@@ -4,6 +4,8 @@ import {
   type SkipRange,
 } from "@/lib/silenceSkip";
 import { maxVolume } from "./volume";
+import { qualityName } from "@/lib/onlineStream";
+import type { StreamQualities } from "./useStreamSource";
 import { formatMs } from "@/lib/time";
 import type { Insets } from "@/lib/blackBars";
 import type { Chapter } from "@/lib/types";
@@ -429,6 +431,7 @@ export function Controls({
   danmakuAvailable,
   danmakuOn,
   hasInk = false,
+  qualities,
   translationAvailable = false,
   chineseEnglish,
   english,
@@ -481,6 +484,8 @@ export function Controls({
   danmakuOn: boolean;
   /** 这一讲写过字才出「画面上显示我的手写」。 */
   hasInk?: boolean;
+  /** 从 B 站边看边放时能选的清晰度；别的来源没有。 */
+  qualities?: StreamQualities | null;
   /** 有当前语言的译文才在设置里出「原文 / 双语 / 译文」。 */
   translationAvailable?: boolean;
   chineseEnglish?: boolean;
@@ -652,8 +657,11 @@ export function Controls({
   // 弹出菜单向上展开，高度不能超过播放器本身（矮的分栏播放器里会顶出去被裁掉）。
   function measureMenuMaxHeight() {
     const player = controlsRootRef.current?.closest<HTMLElement>("[data-video-player]");
-    const height = player?.clientHeight ?? 0;
-    setMenuMaxHeight(height > 0 ? Math.max(160, height - 72) : undefined);
+    const trigger = settingsTriggerRef.current;
+    if (!player?.clientHeight || !trigger) return setMenuMaxHeight(undefined);
+    // 从按钮往上量，不拿整个播放器的高度估：字幕在画面下方时控制栏离底边还有一条字幕那么高。
+    const room = trigger.getBoundingClientRect().top - player.getBoundingClientRect().top;
+    setMenuMaxHeight(Math.max(160, room - 16));
   }
 
   const closeSpeedMenu = () => {
@@ -719,6 +727,15 @@ export function Controls({
       )}
 
       <SectionLabel>{t("videoPlayer.settingsPlayback")}</SectionLabel>
+      {qualities && qualities.options.length > 1 && (
+        <ChoiceRow
+          label={t("videoPlayer.quality")}
+          options={qualities.options.map(String)}
+          value={String(qualities.current)}
+          optionLabel={(quality) => qualityName(Number(quality))}
+          onChange={(quality) => qualities.select(Number(quality))}
+        />
+      )}
       <button
         type="button"
         role="menuitemcheckbox"

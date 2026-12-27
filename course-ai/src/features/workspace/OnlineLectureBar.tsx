@@ -7,9 +7,11 @@ import { describeDownloadJob } from "@/lib/downloadProgress";
 import { parseTimestamp } from "@/lib/markdownToTiptap";
 import { bilibiliWatchUrl, markOnlinePosition, openBilibili } from "@/lib/onlineLecture";
 import { isMobile } from "@/lib/platform";
+import { canPlayStreams, qualityName } from "@/lib/onlineStream";
 import { formatMs } from "@/lib/time";
 import type { Video } from "@/lib/types";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
+import { onlineMode, openOnline, useOnlinePlayback } from "@/stores/onlinePlayback";
 import { usePlayer } from "@/stores/player";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
@@ -18,13 +20,23 @@ const BilibiliImportDialog = lazy(() =>
   import("@/features/library/BilibiliImportDialog").then((m) => ({ default: m.BilibiliImportDialog })),
 );
 
+const BilibiliLoginDialog = lazy(() =>
+  import("@/features/library/BilibiliLoginDialog").then((m) => ({ default: m.BilibiliLoginDialog })),
+);
+
 const CLOCK = /^\d{1,3}:\d{2}(?::\d{2})?$/;
 
-/** 在线讲次播放区上面那一条：现在看到哪了（自己填）、去 B 站看、下载视频。 */
+/**
+ * 在线讲次播放区上面那一条：去 B 站看、下载视频；没登录、登录了会更清楚时给「登录 B 站看 1080P」。
+ * 用着 B 站的外链播放器时读不到位置，多一格「现在看到」自己填。
+ */
 export function OnlineLectureBar({ video }: { video: Video }) {
   const { t } = useTranslation();
   const mobile = isMobile();
   const [downloading, setDownloading] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const playback = useOnlinePlayback((state) => state.byId[video.id]);
+  const mode = onlineMode(playback);
   const [error, setError] = useState<unknown>(null);
   const downloadRef = useRef<HTMLButtonElement>(null);
   const key = bilibiliVideoKey(video.source_uri);
@@ -41,13 +53,33 @@ export function OnlineLectureBar({ video }: { video: Video }) {
     const href = bilibiliWatchUrl(video.source_uri, usePlayer.getState().currentMs);
     if (!href) return;
     setError(null);
+    // 别两边一起出声。
+    if (mode === "own") usePlayer.getState().requestPause();
     void openBilibili(href, true).catch(setError);
+  };
+  /** 换一份画面，从现在的地方接着放。 */
+  const reopen = async (keep: boolean) => {
+    const player = usePlayer.getState();
+    player.requestOpenAt(video.id, player.currentMs, { autoplay: true });
+    await openOnline(video.id, { keep });
+    // 要来的还是原来那份：播放器没换，留着的跳转没人用。
+    if (useOnlinePlayback.getState().byId[video.id]?.src === playback?.src) player.clearPendingSeek();
   };
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-[var(--text-muted)]">
-      <PositionField video={video} />
+      {mode === "embed" && <PositionField video={video} />}
+      {mode === "own" && playback?.loginQuality != null && (
+        <Button size="sm" variant="ghost" onClick={() => setLoggingIn(true)} title={t("onlineLecture.loginHint")}>
+          {t("onlineLecture.login", { quality: qualityName(playback.loginQuality) })}
+        </Button>
+      )}
       <span className="flex-1" />
+      {mode === "embed" && canPlayStreams() && (
+        <Button size="sm" variant="ghost" onClick={() => void reopen(false)} title={t("onlineLecture.useOwnHint")}>
+          {t("onlineLecture.useOwn")}
+        </Button>
+      )}
       <Button size="sm" variant="ghost" onClick={openOutside} title={t("onlineLecture.openOutsideHint")}>
         <ExternalLink className="h-3.5 w-3.5" />
         {t(mobile ? "onlineLecture.openBrowser" : "onlineLecture.openOutside")}
@@ -66,6 +98,20 @@ export function OnlineLectureBar({ video }: { video: Video }) {
         </Button>
       )}
       {error != null && <ErrorNote className="w-full" error={error} onRetry={openOutside} />}
+      {mode === "embed" && playback?.problem && (
+        <p className="ca-t-xs w-full">{t("onlineLecture.embedBecause", { reason: playback.problem })}</p>
+      )}
+      {loggingIn && (
+        <Suspense fallback={null}>
+          <BilibiliLoginDialog
+            onClose={() => setLoggingIn(false)}
+            onLoggedIn={() => {
+              setLoggingIn(false);
+              void reopen(true);
+            }}
+          />
+        </Suspense>
+      )}
       {downloading && (
         // 文件会挂回这一讲：下载中的占位卡、连带下的别的分 P 也放在它所在的文件夹里。
         <ImportOptionsContext.Provider value={{ folderId: video.folder_id }}>

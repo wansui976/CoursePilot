@@ -615,6 +615,8 @@ pub fn run() {
             crate::commands::online_study::cmd_online_study_generate,
             crate::commands::online_study::cmd_online_study_bind,
             crate::commands::online_lecture::cmd_create_online_lecture,
+            crate::commands::online_lecture::cmd_online_stream,
+            crate::commands::online_lecture::cmd_online_stream_bytes,
             cmd_online_study_list,
             cmd_online_study_resolve_short,
             cmd_online_study_save,

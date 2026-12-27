@@ -75,6 +75,8 @@ import {
   type TranscodeStatus,
 } from "./StageOverlays";
 import { isDocumentMs } from "@/lib/documents";
+import { isStreamSource } from "@/lib/onlineStream";
+import { useStreamSource } from "./useStreamSource";
 
 /**
  * 手机上还没播过的视频不画首帧：Android WebView 画一张自带的灰底大播放图标盖住画面，
@@ -122,9 +124,13 @@ export function VideoPlayer({
   onFullscreenChange?: (fullscreen: boolean) => void;
   /** 本机转码完成：外层重新取一次 mediaUrl（此刻 data_dir 里已经有 playable.mp4）。 */
   onTranscoded?: () => void | Promise<unknown>;
-  /** 本机没有文件、从局域网里的电脑或网盘边看边传。卡住时给「重新连接」：
-   * 外层重新找一遍来源（拿到新的转发地址），这里再重挂 <video>。 */
-  remote?: { kind: "lan" | "drive"; onReconnect: () => void | Promise<unknown> };
+  /** 本机没有文件、从局域网里的电脑、网盘或 B 站边看边传。卡住时给「重新连接」：
+   * 外层重新找一遍来源（拿到新的转发地址），这里再重挂 <video>。`onGiveUp`：换用 B 站自己的播放器。 */
+  remote?: {
+    kind: "lan" | "drive" | "bilibili";
+    onReconnect: () => void | Promise<unknown>;
+    onGiveUp?: () => void;
+  };
 }) {
   const { t } = useTranslation();
   const regionRef = useRef<HTMLDivElement>(null);
@@ -370,11 +376,34 @@ export function VideoPlayer({
   const videoTone = useLookPrefs((s) => s.videoTone);
   const mediaCors = mediaCrossOrigin(src, videoTone);
   const mediaKey = `${src}#${mediaEpoch}#${mediaCors ?? ""}`;
+  /** 挂上（或重挂）以后从第几秒放起，0 是从头。 */
+  const resumeSecond = (duration: number): number => {
+    const live = usePlayer.getState();
+    // 跨视频跳转优先：落在本视频的 pendingSeek（课程级搜索点来的）压过断点续播。
+    if (live.pendingSeek?.videoId === videoId) return Math.max(0, live.pendingSeek.ms / 1000);
+    const resumable = (second: number) => Boolean(duration) && second < duration - RESUME_TAIL_GUARD;
+    // 重挂（转码完成）时播放器状态还在 store 里：先恢复当前进度，别退回几秒前的 localStorage 断点。
+    if (live.videoId === videoId && live.currentMs > 2 && resumable(live.currentMs / 1000)) {
+      return live.currentMs / 1000;
+    }
+    // 断点续播：恢复上次离开的位置。
+    const saved = Number(localStorage.getItem(posKey(videoId)));
+    return Number.isFinite(saved) && saved > 2 && resumable(saved) ? saved : 0;
+  };
+  // 在线看的 B 站讲次：画面和声音分开取，由播放引擎接到 <video> 上，不给它 src。
+  const streamed = isStreamSource(src);
+  const qualities = useStreamSource(ref, src, {
+    mountKey: mediaKey,
+    startAt: resumeSecond,
+    onProblem: setStreamProblem,
+  });
   const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
   // 暂停画面上写：停在哪一刻。换源、重挂之后不作数，继续播放、跳转就收起。
   const [writingAt, setWritingAt] = useState<{ key: string; ms: number } | null>(null);
   const streamStalled =
-    remote && streamProblem !== null && decodeFailure === null ? { kind: remote.kind, problem: streamProblem } : null;
+    remote && streamProblem !== null && decodeFailure === null
+      ? { kind: remote.kind, problem: streamProblem, onGiveUp: remote.onGiveUp }
+      : null;
   /** 画面放不出来（解码不了、文件不在、传不过来）：说明盖满舞台，控制栏和「板书」都收起。 */
   const failed = decodeFailure !== null || streamStalled !== null;
   const writing = writingAt?.key === mediaKey && stageBox && !audioOnly && !listen ? writingAt : null;
@@ -500,12 +529,18 @@ export function VideoPlayer({
     return () => ro.disconnect();
   }, []);
 
+  const seekBeforeMount = useRef(seekRequest);
   useEffect(() => {
     if (!ref.current || !seekRequest) return;
     // 教材的页码（虚拟时间）不是这个视频的某一秒：别把视频拖到一万亿毫秒以后。
     if (isDocumentMs(seekRequest.ms)) return;
     ref.current.currentTime = seekRequest.ms / 1000;
-  }, [seekRequest]);
+    // 还没读到视频信息就又点了别处（边看边传时要等一两秒）：以后点的为准。
+    const { pendingSeek } = usePlayer.getState();
+    if (seekRequest !== seekBeforeMount.current && pendingSeek?.videoId === videoId) {
+      usePlayer.setState({ pendingSeek: { ...pendingSeek, ms: seekRequest.ms } });
+    }
+  }, [seekRequest, videoId]);
 
 
   // 转码完成 / 换视频会按 key 重挂 <video>，新元素回到默认音量；这些状态变化也要
@@ -906,7 +941,7 @@ export function VideoPlayer({
             crossOrigin={mediaCors}
             aria-label={t("videoPlayer.player")}
             data-theme-heavy=""
-            src={src}
+            src={streamed ? undefined : src}
             poster={mobile ? (coverUrl ?? TRANSPARENT_POSTER) : undefined}
             playsInline
             disablePictureInPicture
@@ -974,6 +1009,8 @@ export function VideoPlayer({
             onEnded={(event) => playbackTools.handleEnded(event.currentTarget)}
             onError={(event) => {
               window.clearTimeout(stallTimerRef.current);
+              // 播放引擎自己会报（useStreamSource），也没有文件可以查编码。
+              if (streamed) return;
               // code 4 = MEDIA_ERR_SRC_NOT_SUPPORTED：这类失败九成是编码问题，
               // 问一下后端这条片到底是什么编码，好让提示能落地。文件不在了（媒体服务回 404）
               // WebView 也报 code 4，后端会答 MISSING_VIDEO_FILE，卡片改说「找不到文件」。
@@ -1032,38 +1069,14 @@ export function VideoPlayer({
               if (Number.isFinite(video.duration) && video.duration > 0) {
                 writePlaybackDuration(videoId, video.duration);
               }
-              // 跨视频跳转优先：若有落在本视频的 pendingSeek（课程级搜索点来的），
-              // 直接跳到该处、消费掉，压过断点续播。
               const pending = usePlayer.getState().pendingSeek;
-              if (pending && pending.videoId === videoId) {
-                video.currentTime = Math.max(0, pending.ms / 1000);
+              const start = resumeSecond(video.duration);
+              if (start > 0 || pending?.videoId === videoId) video.currentTime = start;
+              if (pending?.videoId === videoId) {
                 usePlayer.getState().clearPendingSeek();
                 if (pending.autoplay) void video.play().catch(() => undefined);
-              } else {
-                // 重挂（转码完成）时播放器状态还在 store 里：先恢复当前进度，
-                // 别退回几秒前的 localStorage 断点。
-                const live = usePlayer.getState();
-                const restoredLive =
-                  live.videoId === videoId &&
-                  live.currentMs > 2 &&
-                  Boolean(video.duration) &&
-                  live.currentMs / 1000 < video.duration - RESUME_TAIL_GUARD;
-                if (restoredLive) {
-                  video.currentTime = live.currentMs / 1000;
-                  lastSavedRef.current = live.currentMs / 1000;
-                } else {
-                  // 断点续播：恢复上次离开的位置。
-                  const saved = Number(localStorage.getItem(posKey(videoId)));
-                  if (
-                    Number.isFinite(saved) &&
-                    saved > 2 &&
-                    video.duration &&
-                    saved < video.duration - RESUME_TAIL_GUARD
-                  ) {
-                    video.currentTime = saved;
-                    lastSavedRef.current = saved;
-                  }
-                }
+              } else if (start > 0) {
+                lastSavedRef.current = start;
               }
             }}
             // 缓冲够起播了才放黑边探测进场：那一趟解码不该和首帧抢磁盘。
@@ -1187,7 +1200,7 @@ export function VideoPlayer({
             }
           />
         ) : streamStalled ? (
-          <StreamStalledCard kind={streamStalled.kind} problem={streamStalled.problem} onReconnect={reconnect} />
+          <StreamStalledCard {...streamStalled} onReconnect={reconnect} />
         ) : null}
         {/* 「板书」按钮和小黑板贴着画面的右上角，但不放进上面那个框里：框裁掉超出画面的东西（去黑边要用），
             而窄窗口里画面矮、下面空着一大片黑边，黑板得能往下长。 */}
@@ -1313,6 +1326,7 @@ export function VideoPlayer({
               danmakuAvailable={danmaku.length > 0}
               danmakuOn={danmakuOn}
               hasInk={hasInk}
+              qualities={qualities}
               translationAvailable={translationByIdx.size > 0 || english.enabled}
               chineseEnglish={chinese && translationLang === "en"}
               english={chinese ? english : undefined}

@@ -6,10 +6,14 @@ import { useWatchLogger } from "@/lib/useWatchLogger";
 import { useLookPrefs } from "@/stores/lookPrefs";
 import { useMiniPlayer, type MiniPlayerSession } from "@/stores/miniPlayer";
 import { useBackgroundPlayback } from "./useBackgroundPlayback";
+import { isStreamSource } from "@/lib/onlineStream";
+import { useStreamSource } from "./useStreamSource";
 import { mediaCrossOrigin, stageFilter, useVideoTone } from "./useVideoTone";
 
 /** 每隔多久把进度写回断点（秒）：小窗里放着放着关了 App，下次也能从这里接着看。 */
 const SAVE_EVERY_S = 5;
+/** 从 B 站边看边放的，小窗里 480P（编号 32）就够清楚。 */
+const MINI_QUALITY = 32;
 
 /**
  * 应用内迷你播放器：离开视频页时，正在放的视频在角落接着放。
@@ -74,6 +78,12 @@ function MiniPlayerView({
   // 在小窗里听的也是在学：和视频页一样记进学习时长（热力图、周报）。
   useWatchLogger(session.videoId, playing);
   const close = useMiniPlayer((s) => s.close);
+  useStreamSource(ref, session.src, {
+    mountKey: session.src,
+    startAt: () => Math.max(0, session.ms / 1000),
+    limit: MINI_QUALITY,
+    onProblem: close,
+  });
 
   useEffect(() => {
     const video = ref.current;
@@ -136,7 +146,7 @@ function MiniPlayerView({
       >
         <video
           ref={ref}
-          src={session.src}
+          src={isStreamSource(session.src) ? undefined : session.src}
           playsInline
           disablePictureInPicture
           // 和视频页同一套加载方式（本地媒体服务按 CORS 加载），刚放过的那段能直接从缓存里接上。

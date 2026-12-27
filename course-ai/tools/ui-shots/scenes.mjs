@@ -280,6 +280,62 @@ async function serveMedia(page, url, file) {
   }, url);
 }
 
+/** 找出 mp4 里文件头（ftyp + moov）和索引（sidx）各在哪几个字节，写成 B 站清单里那种「0-937」。 */
+function segmentRanges(file) {
+  const body = readFileSync(file);
+  for (let at = 0; at + 8 <= body.length; ) {
+    const size = body.readUInt32BE(at);
+    if (body.toString("latin1", at + 4, at + 8) === "sidx") {
+      return { initRange: `0-${at - 1}`, indexRange: `${at}-${at + size - 1}` };
+    }
+    at += size;
+  }
+  throw new Error(`${file} 里没有 sidx`);
+}
+
+/** 从 B 站边看边放的那种视频：画面和声音分开的两路，画面有 1080P 和 480P 两档。内容是示例课的第一页课件，
+ *  只编开头一分钟（清单里照样写整讲那么长），场景只放开头几秒。VP9 + Opus：Playwright 自带的 Chromium
+ *  不解 H.264。没装 ffmpeg 返回 false。 */
+async function serveOnlineStream(page, out, { loginQuality = null, down = false } = {}) {
+  const [slide] = await lectureSlidePngs(page, out);
+  const video = (size) => ["-loop", "1", "-framerate", "5", "-t", "60", "-i", slide, "-vf", `scale=${size},format=yuv420p`, "-c:v", "libvpx-vp9", "-b:v", "300k", "-g", "25", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1"];
+  const files = {
+    v80: video("1920:1080"),
+    v32: video("852:480"),
+    a30280: ["-f", "lavfi", "-t", "60", "-i", "anullsrc=r=48000:cl=mono", "-c:a", "libopus", "-b:a", "16k", "-frag_duration", "5000000"],
+  };
+  const base = "http://127.0.0.1:47999/m/stream/";
+  const track = (id, extra) => ({ id, quality: Number(id.slice(1)), ...segmentRanges(resolve(out, `stream-${id}.mp4`)), ...extra });
+  for (const [id, args] of Object.entries(files)) {
+    const file = resolve(out, `stream-${id}.mp4`);
+    try {
+      const dash = ["-movflags", "+dash+global_sidx+delay_moov"];
+      if (!existsSync(file)) execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args, ...dash, file]);
+    } catch {
+      return false;
+    }
+    await serveMedia(page, `${base}${id}.mp4`, file);
+  }
+  const vp9 = { mime: "video/mp4", codecs: "vp09.00.40.08" };
+  const all = [
+    track("v80", { ...vp9, bandwidth: 300_000, width: 1920, height: 1080 }),
+    track("v32", { ...vp9, bandwidth: 100_000, width: 852, height: 480 }),
+  ];
+  await page.addInitScript((mock) => {
+    window.__mockStream = mock;
+  }, {
+    stream: {
+      durationMs: 1_583_000,
+      video: loginQuality ? all.slice(1) : all,
+      audio: track("a30280", { mime: "audio/mp4", codecs: "opus", bandwidth: 16_000, width: 0, height: 0 }),
+      loginQuality,
+    },
+    down,
+    urls: Object.fromEntries(Object.keys(files).map((id) => [id, `${base}${id}.mp4`])),
+  });
+  return true;
+}
+
 /** `pnpm shots --lecture-video`：每个场景载入前先把示例课换成上面那段课件视频（默认是一段无声音频，
  *  画面区只有占位）。官网和 README 的图这样拍；没装 ffmpeg 时报错。 */
 export async function useLectureVideo(page, out) {
@@ -3931,6 +3987,52 @@ export const scenes = [
       await page.getByRole("button", { name: "课件", exact: true }).first().click();
       await page.waitForTimeout(300);
       await shot("slides");
+    },
+  },
+  {
+    // 在线讲次用应用自己的播放器放：1080P、播放设置里的清晰度，换一档；没登录时给「登录 B 站看 1080P」；
+    // 取不到数据。要 ffmpeg。
+    name: "online-stream",
+    devices: ["desktop"],
+    run: async ({ page, shot, out }) => {
+      const open = async () => {
+        await page.evaluate(() => localStorage.setItem("__shot-online-lecture", "1"));
+        await page.reload({ waitUntil: "networkidle" });
+        await openCourse(page);
+        await page.getByRole("button", { name: VIDEO }).first().click();
+        // 片子只有开头一分钟：不接着上次看到的 11:04，点第一章从头放。
+        await page.locator(".ca-online-stage").waitFor();
+        await page.getByText("回顾：损失函数的几何意义").first().click();
+      };
+      const height = (value) =>
+        page.waitForFunction(
+          (want) => {
+            const video = document.querySelector("video");
+            return video && video.videoHeight === want && video.currentTime > 0 && video.readyState >= 2;
+          },
+          value,
+          { timeout: 20_000 },
+        );
+      if (!(await serveOnlineStream(page, out))) return;
+      await open();
+      await height(1080);
+      await page.getByLabel("课程视频舞台").hover();
+      await page.getByRole("button", { name: "播放设置" }).click();
+      await page.waitForTimeout(300);
+      await shot();
+      await page.getByRole("menuitemradio", { name: "480P" }).click();
+      await height(480);
+      await shot("480p");
+      await serveOnlineStream(page, out, { loginQuality: 80 });
+      await open();
+      await height(480);
+      await page.getByRole("button", { name: "登录 B 站看 1080P" }).waitFor();
+      await shot("logged-out");
+      // 连不上时说原因，可以换用 B 站自己的播放器。
+      await serveOnlineStream(page, out, { loginQuality: 80, down: true });
+      await open();
+      await page.getByRole("button", { name: "用 B 站播放器" }).waitFor({ timeout: 15_000 });
+      await shot("stalled");
     },
   },
   {

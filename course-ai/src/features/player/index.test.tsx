@@ -37,6 +37,13 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
+const streamed = vi.hoisted(() => ({ fail: (_: string) => {} }));
+vi.mock("./useStreamSource", () => ({
+  useStreamSource: (_: unknown, __: string, { onProblem }: { onProblem: (problem: string) => void }) => {
+    streamed.fail = onProblem;
+    return null;
+  },
+}));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ setFullscreen }),
 }));
@@ -108,6 +115,38 @@ function renderRemotePlayer(onReconnect: () => void) {
 describe("VideoPlayer 边看边传", () => {
   const streamProblem = () =>
     ipc.lanShare.streamProblem as unknown as { mockResolvedValue: (v: string | null) => void };
+
+  it("从 B 站边看边放：播放地址只是个名字，不给 <video>；放不下去时可以换 B 站的播放器", async () => {
+    const onGiveUp = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VideoPlayer src="bilistream:video-1?q=80" videoId="video-1" remote={{ kind: "bilibili", onReconnect: vi.fn(), onGiveUp }} />
+      </QueryClientProvider>,
+    );
+    const video = document.querySelector("video")!;
+    expect(video).not.toHaveAttribute("src");
+    // 元素自己的报错不管：原因由播放引擎报（useStreamSource.test）。
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 4 } });
+    await act(async () => {
+      fireEvent.error(video);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => streamed.fail("从 cdn 取视频没成功"));
+    expect(screen.getByRole("alert")).toHaveTextContent("从 cdn 取视频没成功");
+    fireEvent.click(screen.getByRole("button", { name: "用 B 站播放器" }));
+    expect(onGiveUp).toHaveBeenCalled();
+  });
+
+  it("还没读到视频信息就点了别处：以后点的为准", () => {
+    renderRemotePlayer(vi.fn());
+    const video = document.querySelector("video")!;
+    act(() => usePlayer.getState().requestOpenAt("video-1", 60_000));
+    act(() => usePlayer.getState().requestSeek(150_000));
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(150);
+    expect(usePlayer.getState().pendingSeek).toBeNull();
+    usePlayer.setState({ seekRequest: null, currentMs: 0 });
+  });
 
   it("转发连不上电脑时说出原因，而不是停在 00:00 / 00:00 或者报成编码问题", async () => {
     streamProblem().mockResolvedValue("连不上 192.168.3.5:10887（connection refused）");
