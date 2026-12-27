@@ -18,19 +18,22 @@ python3 -m http.server 8000   # 然后打开 http://localhost:8000
 ```bash
 cd course-ai
 pnpm shots --device laptop --theme light --lecture-video --out /tmp/site-shots \
-  --scenes readme,slides,mindmap,assistant,quiz,assistant-scratch,home-shelf,home-desk,collection,notes-pages,concepts,mock-exam,textbook,review-book,settings-sync,webdav-import,folders,local-asr,bilibili-cache,dashboard
+  --scenes readme,slides,mindmap,assistant,quiz,assistant-scratch,home-shelf,home-desk,collection,notes-pages,concepts,mock-exam,textbook,review-book,settings-sync,webdav-import,folders,local-asr,bilibili-cache,dashboard,slide-ink,code-plot,syllabus,feynman-teach
 ```
+
+没装中文宋体的机器（比如 Linux 容器）先装 `fonts-noto-cjk`、`fonts-noto-cjk-extra`，不然标题和正文会掉成黑体。示例视频第一次要编码几分钟，存在 `--out` 目录里；分几批拍时用同一个目录就不用重编。
 
 文件名是 `<设备>-<主题>-<场景>[-<小图>]`，下面括号里写的就是「场景-小图」：
 
 | 位置 | 图 | 截图 |
 | --- | --- | --- |
 | 首屏 / 课件 / 提问三张大图 | `workbench-overview` / `slides` / `assistant` | `readme-workbench`、`slides`、`assistant-answer` |
-| v0.6.0 新功能 | `mock-exam` / `learning-route` / `textbook` / `assistant-diagram` | `mock-exam-result`、`concepts-route`、`textbook`、`readme-assistant` |
+| v0.6.1 新功能 | `slide-ink` / `code-run` / `syllabus` / `teach-classmate` | `slide-ink`、`code-plot-figure`、`syllabus`、`feynman-teach-talk`（截取对话框那一块） |
+| 考试与教材（v0.6.0） | `mock-exam` / `learning-route` / `textbook` / `assistant-diagram` | `mock-exam-result`、`concepts-route`、`textbook`、`readme-assistant` |
 | 动手学（v0.5.0） | `fill-quiz` / `math-scratch` / `pause-board` / `bookshelf` | `quiz-fill`、`assistant-scratch-serif`、`readme-board`、`home-shelf` |
 | 复习（v0.4.3） | `review-cards` / `collection-book` / `desk` / `notes-tabs` | `readme-review`（截取卡片那一块）、`collection`、`home-desk`、`notes-pages` |
 | 多设备（v0.4.2） | `multi-device-sync` / `drive-import` / `drive-add` / `review-book` | `settings-sync-bottom`、`webdav-import-folder`、`webdav-import-add`、`review-book` |
-| 练习（v0.4.0） | `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr` | `quiz-answered`、`quiz-new-set`、`folders-root`、`local-asr` |
+| 练习（v0.4.0） | `quiz-answered` / `quiz-new-set` / `course-folders` / `gpu-asr` | `quiz-answered`、`quiz-new-set`、`folders-root`、`local-asr`（往下滚到露出 GPU 加速） |
 | 本地识别（v0.3.9） | `local-asr` / `mobile-local-asr` / `keep-alive` / `bilibili-cache` | `local-asr-models`、手机上的 `local-asr-models` 和 `local-asr-lowmem` 并排、手机上的 `local-asr-queue`、`bilibili-cache` |
 | 界面一览 | `mindmap` / `notes` / `quiz` / `concepts` / `dashboard` / `dark-mode` | `mindmap`、`readme-notes`、`quiz`、`concepts`、`dashboard`、黑板主题的 `workbench` |
 

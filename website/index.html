@@ -1480,7 +1480,7 @@
                 "name": "免费吗？需要自己配置 API Key 吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 需要你在应用内填自己的 API Key，费用直接付给对应服务商；本地语音识别不用 Key，也能完全离线转写。"
+                  "text": "应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 一般要填自己的 API Key，费用直接付给对应服务商。也可以登录 ChatGPT（Plus / Pro）用套餐额度，或者在电脑上装一个本机小模型，不填 Key 也能出摘要和脑图。本地语音识别不用 Key，能完全离线转写。"
                 }
               },
               {
@@ -1496,7 +1496,7 @@
                 "name": "支持哪些视频来源？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。"
+                  "text": "本地视频文件和文件夹批量导入、Bilibili / 视频链接下载（B 站视频也可以只取字幕、不下载）、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。"
                 }
               },
               {
@@ -1552,7 +1552,7 @@
         <div class="aurora" aria-hidden="true"></div>
         <div class="tile__inner" style="position: relative; z-index: 1;">
           <a class="new-pill" href="#whats-new" data-animate="hero" style="--motion-delay: 40ms" data-umami-event="hero-whats-new">
-            <span class="new-pill__tag">v0.6.0</span>模拟考、学习路线、PDF / Word 教材、笔记高亮和互链
+            <span class="new-pill__tag">v0.6.1</span>课件上手写、笔记里跑代码、考纲对照、讲给 AI 同学听
           </a>
           <p class="eyebrow" data-animate="hero" style="--motion-delay: 80ms">CoursePilot</p>
           <h1 class="hero-display" data-animate="hero" style="--motion-delay: 160ms">把课程视频变成<br />真正记得住的东西。</h1>
@@ -1564,22 +1564,86 @@
             <a class="btn-pill btn-dark-link" href="https://github.com/wansui976/CoursePilot" data-magnetic data-umami-event="github" data-umami-event-from="hero">GitHub 源码</a>
             <a class="text-link" href="#workbench">看看流程</a>
           </div>
-          <p class="caption" data-animate="hero" style="--motion-delay: 380ms">macOS · Windows · iPhone · iPad · Android · 资料存在本地 · AI 功能使用你自己的 API Key</p>
+          <p class="caption" data-animate="hero" style="--motion-delay: 380ms">macOS · Windows · iPhone · iPad · Android · 资料存在本地 · AI 用自己的 Key、ChatGPT 套餐或本机小模型</p>
 
           <div class="product-shot shot-frame" id="promo-hero" data-animate="scale" data-parallax>
-            <img src="./screenshots/workbench-overview.webp" width="1600" height="1000" fetchpriority="high" decoding="async" alt="CoursePilot 学习工作台：左边放课，课件讲到随机梯度下降，下面是字幕和直尺进度条；右边是自动生成的本讲要点和重点章节" />
+            <img src="./screenshots/workbench-overview.webp" width="1600" height="1000" fetchpriority="high" decoding="async" alt="CoursePilot 学习工作台：左边放课，课件讲到随机梯度下降，下面是直尺进度条和字幕；右边是自动生成的本讲要点和重点章节" />
           </div>
           <p class="caption media-note" data-animate>本地优先 · 开源 MIT · 资料不上传 · 凭证存在系统钥匙串</p>
         </div>
       </section>
 
-      <!-- ============ v0.6.0 新功能 ============ -->
+      <!-- ============ v0.6.1 新功能 ============ -->
       <section class="tile tile--light" id="whats-new">
         <div class="tile__inner">
-          <p class="eyebrow" data-animate>v0.6.0 新功能</p>
+          <p class="eyebrow" data-animate>v0.6.1 新功能</p>
+          <h2 class="display-lg" data-animate>动手写，开口讲。</h2>
+          <div class="showcase" data-showcase data-animate>
+            <div class="showcase__tabs" role="tablist" aria-label="v0.6.1 新功能">
+              <button class="showcase__tab" type="button" role="tab" id="tab-slide-ink" aria-controls="panel-slide-ink" aria-selected="true">手写批注<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-code-run" aria-controls="panel-code-run" aria-selected="false" tabindex="-1">跑代码<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-syllabus" aria-controls="panel-syllabus" aria-selected="false" tabindex="-1">考纲对照<span class="showcase__bar"><i></i></span></button>
+              <button class="showcase__tab" type="button" role="tab" id="tab-teach-classmate" aria-controls="panel-teach-classmate" aria-selected="false" tabindex="-1">讲给同学听<span class="showcase__bar"><i></i></span></button>
+            </div>
+            <div class="showcase__panels">
+              <figure class="showcase__panel is-active" id="panel-slide-ink" role="tabpanel" aria-labelledby="tab-slide-ink">
+                <figcaption class="showcase__copy">
+                  <h3>课件上直接写。</h3>
+                  <p>视频停下来，在画面上圈、划、写，继续放到那一页，字还叠在上面。圈出一块可以问 AI、把手写转成文字，或者插进笔记；讲义也能带上你的手写。触控笔、鼠标、手指都行，笔迹跟着多设备同步。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/slide-ink.webp" width="1600" height="1000" loading="lazy" alt="课件第 2 页放大写字：红笔圈出梯度公式，蓝笔写着「步长」，荧光笔划了一句；顶上是笔、荧光笔、橡皮、圈一块和颜色粗细" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-code-run" role="tabpanel" aria-labelledby="tab-code-run">
+                <figcaption class="showcase__copy">
+                  <h3>课上的代码，当场跑一遍。</h3>
+                  <p>笔记和助手回答里的 Python、JavaScript、SQL 点一下就运行，numpy、pandas、matplotlib 的图和表直接出在代码下面；不用自己装 Python，第一次用时应用会下好。课件里的代码能抄出来，自己敲一遍再和老师的对照；还能出「写代码」题，在本机跑测试判对错。运行只在电脑上。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/code-run.webp" width="1600" height="1000" loading="lazy" alt="笔记里一段 Python 代码刚运行完，下面画出两种学习率的损失曲线" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-syllabus" role="tabpanel" aria-labelledby="tab-syllabus">
+                <figcaption class="showcase__copy">
+                  <h3>照着考纲，看还差哪几条。</h3>
+                  <p>贴上考试大纲，PDF、Word、照片也行，逐条对到课里的知识点：掌握了、学过、还没学，还是课里根本没讲。模拟考和「下一步学什么」都照考纲来；一份考纲考几门课也能对。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/syllabus.webp" width="1600" height="1000" loading="lazy" alt="考纲对照：9 条里课里讲到 7 条、掌握 1 条、没讲 2 条，展开的一条写着课里没讲，可以让助手讲一下或去 B 站找" />
+                </div>
+              </figure>
+              <figure class="showcase__panel" id="panel-teach-classmate" role="tabpanel" aria-labelledby="tab-teach-classmate">
+                <figcaption class="showcase__copy">
+                  <h3>讲得明白，才是真的会。</h3>
+                  <p>AI 扮一个上课走神的同学，你来讲，它追问，还会故意想错一次等你纠正。讲完对照课程看讲到几个要点、漏了什么；再让它拿听来的去做两道题，没讲清的地方它就做不出来。</p>
+                </figcaption>
+                <div class="showcase__shot" data-zoom>
+                  <img src="./screenshots/teach-classmate.webp" width="1600" height="1000" loading="lazy" alt="讲给同学听：同学问学习率越大是不是越快走到谷底，用户正在回答太大会冲过头、在谷底两边来回跳" />
+                </div>
+              </figure>
+            </div>
+            <div class="showcase__more">
+              <span>本机小模型，不填 Key</span>
+              <span>ChatGPT 套餐登录</span>
+              <span>B 站视频不下载也能学</span>
+              <span>B 站扫码登录</span>
+              <span>错题变式</span>
+              <span>笔记导出 Word</span>
+              <span>课件跟着同步</span>
+              <span>安卓触屏手势与小组件</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 考试与教材（v0.6.0 加入） ============ -->
+      <section class="tile tile--light" id="whats-new-060">
+        <div class="tile__inner">
+          <p class="eyebrow" data-animate>考试与教材</p>
           <h2 class="display-lg" data-animate>学得更扎实，考得更像。</h2>
           <div class="showcase" data-showcase data-animate>
-            <div class="showcase__tabs" role="tablist" aria-label="v0.6.0 新功能">
+            <div class="showcase__tabs" role="tablist" aria-label="考试与教材">
               <button class="showcase__tab" type="button" role="tab" id="tab-mock-exam" aria-controls="panel-mock-exam" aria-selected="true">模拟考<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-learning-route" aria-controls="panel-learning-route" aria-selected="false" tabindex="-1">学习路线<span class="showcase__bar"><i></i></span></button>
               <button class="showcase__tab" type="button" role="tab" id="tab-textbook" aria-controls="panel-textbook" aria-selected="false" tabindex="-1">教材<span class="showcase__bar"><i></i></span></button>
@@ -1592,7 +1656,7 @@
                   <p>从这门课的题库里按知识点轮流抽 10、20 或 30 题，薄弱的先抽；限时作答，交卷前不判对错，时间到自动交卷。成绩按百分制给，和上次比、标出丢分最多的知识点，逐题对照能点回原片。答题时还能标「有把握 / 不太确定 / 猜的」，猜对的也进错题本。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/mock-exam.webp" width="1600" height="1000" loading="lazy" alt="模拟考交卷后：17 分，比上次低 53 分，丢分最多的知识点是学习率衰减；下面逐题对照你的答案、正确答案、解析和出处时间" />
+                  <img src="./screenshots/mock-exam.webp" width="1600" height="1000" loading="lazy" alt="模拟考交卷后：14 分，比上次低 56 分，丢分最多的知识点是学习率衰减；下面逐题对照你的答案、正确答案、解析和出处时间" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-learning-route" role="tabpanel" aria-labelledby="tab-learning-route">
@@ -1715,7 +1779,7 @@
               <figure class="showcase__panel is-active" id="panel-review-cards" role="tabpanel" aria-labelledby="tab-review-cards">
                 <figcaption class="showcase__copy">
                   <h3>一张能翻的纸卡。</h3>
-                  <p>点一下翻面，评完就甩到一边；手机上左滑忘了、右滑记得。有出处的卡，答案下面摆着那一句的原片，点了只放那一句；记忆曲线看每次复习后记得多牢。答错的题收进错题本，可以只复习错题。</p>
+                  <p>点一下翻面，评完就甩到一边；手机上左滑忘了、右滑记得。有出处的卡，答案下面摆着那一句的原片，点了只放那一句；记忆曲线看每次复习后记得多牢。答错的题收进错题本，可以只复习错题；连对三次后再做对一道换了数字或情境的新题，才算赢回来。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
                   <img src="./screenshots/review-cards.webp" width="1600" height="1000" loading="lazy" alt="复习卡翻到答案面：学习率过大时梯度下降会出现什么现象；答案下面是出处那句的原片 00:30 – 00:44，再往下是重来、困难、良好、容易四个评分键" />
@@ -1775,10 +1839,10 @@
               <figure class="showcase__panel is-active" id="panel-sync" role="tabpanel" aria-labelledby="tab-sync">
                 <figcaption class="showcase__copy">
                   <h3>用你自己的网盘，四端同步。</h3>
-                  <p>填上坚果云（或 Nextcloud、群晖）的账号，进度、笔记、复习卡在 Windows、安卓、Mac、iOS 之间同步，字幕和 AI 生成的内容也一起过去。同一 Wi‑Fi 下，手机直接播放电脑上的视频，不用上传、不占手机空间。</p>
+                  <p>填上坚果云（或 Nextcloud、群晖）的账号，进度、笔记、复习卡在 Windows、安卓、Mac、iOS 之间同步，字幕、课件和 AI 生成的内容也一起过去。同一 Wi‑Fi 下，手机直接播放电脑上的视频，不用上传、不占手机空间。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
-                  <img src="./screenshots/multi-device-sync.webp" width="1600" height="1000" loading="lazy" alt="设置里的多设备同步：开启同步、上次同步 4 分钟前、正在上传视频文件 42%，局域网直连播放已打开，设备列表里有这台 Mac、一台 Windows 和一台安卓" />
+                  <img src="./screenshots/multi-device-sync.webp" width="1600" height="1000" loading="lazy" alt="设置里的多设备同步：上次同步 4 分钟前、上传课件图已打开、正在上传视频文件 42%，局域网直连播放已打开，设备列表里有这台 Mac、一台 Windows 和一台安卓" />
                 </div>
               </figure>
               <figure class="showcase__panel" id="panel-drive" role="tabpanel" aria-labelledby="tab-drive">
@@ -1844,7 +1908,7 @@
               <figure class="showcase__panel" id="panel-quiz-set" role="tabpanel" aria-labelledby="tab-quiz-set">
                 <figcaption class="showcase__copy">
                   <h3>出什么题，你说了算。</h3>
-                  <p>五种风格：记忆巩固、理解应用（课上没出现过的新情境）、找错改错、易混辨析、考理解（每题只考一种推理）。「再出一套」追加新题，旧题留着；所有课程通用的要求写在设置里，只对这门课的写在这里。</p>
+                  <p>记忆巩固、理解应用（课上没出现过的新情境）、找错改错、易混辨析、考理解（每题只考一种推理），讲代码的课还能出「写代码」。「再出一套」追加新题，旧题留着；所有课程通用的要求写在设置里，只对这门课的写在这里。</p>
                 </figcaption>
                 <div class="showcase__shot" data-zoom>
                   <img src="./screenshots/quiz-new-set.webp" width="1600" height="1000" loading="lazy" alt="出一套新题对话框：五种出题风格（选中理解应用）、本课程的出题要求和替换现有题目开关" />
@@ -2047,7 +2111,7 @@
             按画面变化比例判断换页，截取动画稳定后的那一帧，跳过纯色页和转场。每一页整批 OCR，板书上的公式和定义不会丢。导入时自动和语音识别并行提取，硬件解码采样，还会先裁掉视频自带的黑边。手里有 PPT 原文件就直接导入，每页文字和讲者备注一起用上。
           </p>
           <div class="product-shot product-shot--wide shot-frame" id="promo-workbench" data-animate="scale" data-parallax>
-            <img src="./screenshots/slides.webp" width="1600" height="1000" loading="lazy" alt="CoursePilot 课件页：左边视频讲到随机梯度下降，右边是按换页自动截下的四页课件，带页码和时间，上面有重认文字、讲义、导入 PPT" />
+            <img src="./screenshots/slides.webp" width="1600" height="1000" loading="lazy" alt="CoursePilot 课件页：左边视频讲到随机梯度下降，右边是按换页自动截下的四页课件，带页码、时间和一支写字的笔，上面有讲义、截图" />
           </div>
           <div class="capability-band" data-animate>
             <div class="capability">
@@ -2188,7 +2252,7 @@
           <div class="capability-band" data-animate>
             <div class="capability">
               <strong>链接一贴就走。</strong>
-              <p>B 站、YouTube、播客链接粘贴即下载，整个播放列表 / 合集批量导入，还能订阅、有更新自动导入。</p>
+              <p>B 站、YouTube、播客链接粘贴即下载，整个播放列表 / 合集批量导入，还能订阅、有更新自动导入。B 站视频也可以只取字幕、不下载，照样出章节、笔记和练习。</p>
             </div>
             <div class="capability">
               <strong>弹幕和评论区都在。</strong>
@@ -2274,7 +2338,7 @@
               <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
             </svg>
             <h3>跨设备同步</h3>
-            <p>用你自己的网盘（坚果云、Nextcloud、群晖等）在 Windows、安卓、Mac、iOS 之间同步进度、笔记、复习卡和 AI 资料；同一 Wi‑Fi 下手机直接播放电脑上的视频，加密传输、不经过任何第三方服务器。</p>
+            <p>用你自己的网盘（坚果云、Nextcloud、群晖等）在 Windows、安卓、Mac、iOS 之间同步进度、笔记、复习卡、课件和 AI 资料；同一 Wi‑Fi 下手机直接播放电脑上的视频，加密传输、不经过任何第三方服务器。</p>
           </div>
           <div class="ucard" data-animate style="--motion-delay: 180ms">
             <svg class="glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2288,8 +2352,8 @@
               <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.7" />
               <path d="M8 11V8a4 4 0 018 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
             </svg>
-            <h3>用你自己的 Key</h3>
-            <p>OpenAI 兼容、Anthropic、Gemini、Ollama、Azure 五种协议，十几个服务商预设；Key 存进系统钥匙串，用 Ollama 还能完全本地跑。</p>
+            <h3>模型你来选</h3>
+            <p>OpenAI 兼容、Anthropic、Gemini、Ollama、Azure 五种协议，十几个服务商预设，Key 存进系统钥匙串。也能登录 ChatGPT 用套餐额度，或者在电脑上装一个本机小模型，不花钱。</p>
           </div>
           <div class="ucard" data-animate style="--motion-delay: 300ms">
             <svg class="glyph" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2376,7 +2440,7 @@
             </details>
             <details>
               <summary>免费吗？需要自己配置 API Key 吗？</summary>
-              <p>应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 需要你在应用内填自己的 API Key，费用直接付给对应服务商；本地语音识别不用 Key，也能完全离线转写。</p>
+              <p>应用本身免费开源（MIT），所有学习功能不收费。AI 总结、出题、云端语音识别和 OCR 一般要填自己的 API Key，费用直接付给对应服务商。也可以登录 ChatGPT（Plus / Pro）用套餐额度，或者在电脑上装一个本机小模型，不填 Key 也能出摘要和脑图。本地语音识别不用 Key，能完全离线转写。</p>
             </details>
             <details>
               <summary>视频和学习资料会上传到云端吗？</summary>
@@ -2384,7 +2448,7 @@
             </details>
             <details>
               <summary>支持哪些视频来源？</summary>
-              <p>本地视频文件和文件夹批量导入、Bilibili / 视频链接下载、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。</p>
+              <p>本地视频文件和文件夹批量导入、Bilibili / 视频链接下载（B 站视频也可以只取字幕、不下载）、网盘导入（坚果云、群晖、Nextcloud、夸克、百度网盘、阿里云盘等）。常见 mp4、mkv 等格式都能处理；PDF / Word 教材也能导入，按章拆成几讲来学。</p>
             </details>
             <details>
               <summary>需要独立显卡吗？手机上能用吗？</summary>
@@ -2499,7 +2563,7 @@
           </div>
         </div>
         <p class="footer__legal">
-          CoursePilot 把课程视频变成真正记得住的东西——自动转写、笔记、知识点、间隔复习，还有 AI 助手。大模型、云端语音识别和 OCR 需要在应用内配置对应服务的 API Key；本地识别不用。<br />
+          CoursePilot 把课程视频变成真正记得住的东西——自动转写、笔记、知识点、间隔复习，还有 AI 助手。大模型、云端语音识别和 OCR 需要在应用内配置对应服务的 API Key；大模型也能用 ChatGPT 套餐或本机小模型，本地识别不用 Key。<br />
           App Store 与 App Store 标识、Google Play 与 Google Play 标识分别为 Apple Inc. 与 Google LLC 的商标。<br />
           © <span id="year">2026</span> CoursePilot. 保留所有权利。
         </p>
