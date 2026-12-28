@@ -1065,7 +1065,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   right: 10px;
   bottom: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 16px;
   color: var(--text-faint);
   pointer-events: none;
@@ -1081,7 +1081,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--book-page-ink);
 }
 
@@ -1094,7 +1094,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   border-radius: var(--r-lg);
   box-shadow: 0 0 0 1px var(--border-faint), var(--shadow-card);
   font-family: var(--font-reading);
-  font-size: 17px;
+  font-size: var(--fs-reading);
   line-height: 30px;
   color: var(--text-normal);
 }
@@ -1128,7 +1128,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
-  font-size: 15px;
+  font-size: var(--fs-card-title);
   line-height: 24px;
   color: var(--text-muted);
 }
@@ -1139,9 +1139,9 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   display: inline-block;
   padding: 0 5px;
   border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-family: var(--font-app);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 16px;
   color: var(--text-muted);
   text-indent: 0;
@@ -1160,18 +1160,18 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 }
 
 .ca-doc-h[data-level="1"] {
-  font-size: 24px;
+  font-size: var(--fs-heading);
   line-height: 32px;
   letter-spacing: -0.01em;
 }
 
 .ca-doc-h[data-level="2"] {
-  font-size: 20px;
+  font-size: var(--fs-subheading);
   line-height: 28px;
 }
 
 .ca-doc-h[data-level="3"] {
-  font-size: 17px;
+  font-size: var(--fs-reading);
   line-height: 26px;
 }
 
@@ -1182,7 +1182,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-doc-empty {
   padding: 48px 16px;
   text-align: center;
-  font-size: 14px;
+  font-size: var(--fs-body);
   color: var(--text-muted);
 }
 
@@ -1195,7 +1195,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   padding: 2px 8px;
   border-top: 1px solid var(--border-faint);
   background: var(--surface-panel);
-  font-size: 13px;
+  font-size: var(--fs-small);
 }
 
 /* 舞台铺到屏幕底边时（左右分栏；手机横屏见上面 medium 横屏那条）页码栏让开底部指示条；
@@ -1220,12 +1220,12 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 }
 
 .ca-doc-pos-page {
-  font-size: 13px;
+  font-size: var(--fs-small);
   color: var(--text-strong);
 }
 
 .ca-doc-pos-of {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-faint);
 }
 
@@ -1235,7 +1235,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
 }
 
@@ -1250,7 +1250,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
 .ca-doc-modes > button {
   border-radius: var(--r-sm);
   padding: 3px 10px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-muted);
   transition: color 0.12s, background 0.12s;
 }
@@ -1294,7 +1294,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   position: absolute;
   inset: 6px;
   z-index: -1;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-card);
   box-shadow: var(--shadow-raise);
 }
@@ -1312,7 +1312,7 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   }
   .ca-doc-sheet {
     padding: 22px 18px 24px;
-    font-size: 16px;
+    font-size: var(--fs-card-title);
     line-height: 28px;
   }
 }

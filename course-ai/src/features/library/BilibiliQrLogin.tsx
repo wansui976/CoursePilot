@@ -131,7 +131,7 @@ export function BilibiliQrLogin({
               className={`h-full w-full ${phase === "expired" || phase === "done" ? "opacity-20" : ""}`}
             />
           ) : (
-            <span className="text-xs text-neutral-500">
+            <span className="text-xs text-[var(--text-muted)]">
               {phase === "loading" ? t("bilibiliQrLogin.loading") : ""}
             </span>
           )}

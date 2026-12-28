@@ -406,12 +406,12 @@ export function ImportDocumentDialog({
                   >
                     {section.title}
                   </span>
-                  <span className="flex-none font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-faint)]">
+                  <span className="flex-none font-[family-name:var(--font-mono)] text-[length:var(--fs-2xs)] text-[var(--text-faint)]">
                     {section.first_page === section.last_page
                       ? pageLabel(section.first_page)
                       : `${pageLabel(section.first_page)}–${pageLabel(section.last_page)}`}
                   </span>
-                  <span className="w-[4.5em] flex-none text-right text-[11px] tabular-nums text-[var(--text-faint)]">
+                  <span className="w-[4.5em] flex-none text-right text-[length:var(--fs-2xs)] tabular-nums text-[var(--text-faint)]">
                     {formatChars(section.chars)}
                   </span>
                 </label>
