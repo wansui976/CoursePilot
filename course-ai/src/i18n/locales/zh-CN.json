@@ -78,6 +78,7 @@
       "importingSubtitleFile": "正在导入字幕文件",
       "fetchingBilibiliSubtitles": "正在取 B 站字幕",
       "fetchingBilibiliSpeech": "B 站没有字幕，正在取声音来识别",
+      "fetchingBilibiliPicture": "正在从 B 站取画面",
       "onlineNoMedia": "在线看，没有视频文件",
       "correctingSubtitles": "正在校对字幕",
       "preparingAsr": "正在准备识别引擎",
@@ -503,6 +504,7 @@
     "more": "更多",
     "extracting": "提取中…",
     "captureProgress": "截图 {{done}}/{{total}}",
+    "fetchingPercent": "取画面 {{percent}}%",
     "samplingPercent": "采样 {{percent}}%",
     "sampling": "采样中…",
     "recognized": "已识别 {{count}} 页",
@@ -541,8 +543,8 @@
     "noOcrText": "（未识别到文字）",
     "emptyTitle": "还没有课件页",
     "emptyDescription": "按画面变化自动找出每一次换页。只想留下当前这一帧，用上面的「截图」。",
-    "onlineEmptyMobile": "这一讲在线看，没有视频文件，提取不了课件。可以导入这一讲的 PPT。",
-    "onlineEmpty": "这一讲在线看，本机没有视频，不能自动提取课件。可以一张张截图、导入 PPT，或者下载视频后再提取。",
+    "onlineEmptyMobile": "这一讲在线看，要在电脑上提取课件，提取好了会同步过来。也可以导入这一讲的 PPT。",
+    "onlineEmpty": "这一讲在线看，会从 B 站取画面来找每一次换页，不下载整个视频。没登录 B 站时，截到的最多 480P。",
     "myScreenshots": "我的截图",
     "imagesFetching": "正在取课件图…",
     "imagesProgress": "正在取课件图 {{done}}/{{total}}",
@@ -2849,7 +2851,7 @@
     "openBrowser": "浏览器打开",
     "openOutsideHint": "用浏览器打开 B 站页面，从现在看到的地方开始",
     "download": "下载视频",
-    "downloadHint": "把视频存到本机，放进这一讲：能自动提取课件，不联网也能看"
+    "downloadHint": "把视频存到本机，放进这一讲：不联网也能看，也能从画面读字幕"
   },
   "bilibiliImport": {
     "title": "下载网络视频",

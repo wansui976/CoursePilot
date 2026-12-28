@@ -155,7 +155,7 @@ describe("SlidesPanel", () => {
     expect(mockIpc.slides.ensureImages).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("在线看的讲次提不了课件；电脑上能截图，手机上不摆（手机：%s）", async (phone) => {
+  it.each([false, true])("在线看的讲次：电脑上能提取课件、截图，手机上不摆（手机：%s）", async (phone) => {
     platform.mobile = phone;
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -165,7 +165,7 @@ describe("SlidesPanel", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText(/这一讲在线看/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /提取课件/ })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /提取课件/ })).toHaveLength(phone ? 0 : 1);
     expect(screen.queryAllByRole("button", { name: /截图/ })).toHaveLength(phone ? 0 : 2);
     expect(screen.getByRole("button", { name: /导入 PPT/ })).toBeInTheDocument();
     platform.mobile = false;
@@ -192,6 +192,9 @@ describe("SlidesPanel", () => {
 
     // 采样阶段给百分比（这一段是通读整段视频，最久），截图阶段给 i/n。
     await waitFor(() => expect(report).toBeDefined());
+    // 在线看的讲次先从 B 站取画面（字节数）。
+    report?.({ phase: "fetch", done: 1_000, total: 4_000 });
+    expect(await screen.findByRole("button", { name: /取画面 25%/ })).toBeInTheDocument();
     report?.({ phase: "sample", done: 30, total: 120 });
     expect(await screen.findByRole("button", { name: /采样 25%/ })).toBeInTheDocument();
     report?.({ phase: "capture", done: 3, total: 12 });

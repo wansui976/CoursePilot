@@ -78,6 +78,7 @@
       "importingSubtitleFile": "Importing subtitle file",
       "fetchingBilibiliSubtitles": "Getting Bilibili subtitles",
       "fetchingBilibiliSpeech": "No subtitles on Bilibili; getting the sound to transcribe",
+      "fetchingBilibiliPicture": "Getting the picture from Bilibili",
       "onlineNoMedia": "Watched online, no video file",
       "correctingSubtitles": "Proofreading subtitles",
       "preparingAsr": "Preparing speech recognition",
@@ -519,6 +520,7 @@
     "more": "More",
     "extracting": "Extracting…",
     "captureProgress": "Capturing {{done}}/{{total}}",
+    "fetchingPercent": "Getting the picture {{percent}}%",
     "samplingPercent": "Sampling {{percent}}%",
     "sampling": "Sampling…",
     "recognized_one": "Recognized {{count}} page",
@@ -561,8 +563,8 @@
     "noOcrText": "(No text recognized)",
     "emptyTitle": "No slides yet",
     "emptyDescription": "Finds every page change by watching the picture. To keep just the current frame, use \"Screenshot\" above.",
-    "onlineEmptyMobile": "This lecture is watched online, so there's no video file to take slides from. You can import its PPT.",
-    "onlineEmpty": "This lecture is watched online, so slides can't be extracted automatically. Take screenshots, import the PPT, or download the video to extract them.",
+    "onlineEmptyMobile": "This lecture is watched online. Extract its slides on a computer and they will sync here. You can also import its PPT.",
+    "onlineEmpty": "This lecture is watched online. Page changes are found from Bilibili's picture, without downloading the whole video. Without a Bilibili login, slides are 480P at most.",
     "myScreenshots": "My screenshots",
     "imagesFetching": "Getting slide images…",
     "imagesProgress": "Getting slide images {{done}}/{{total}}",
@@ -2939,7 +2941,7 @@
     "openBrowser": "Open in browser",
     "openOutsideHint": "Open the Bilibili page in your browser, from the current time",
     "download": "Download video",
-    "downloadHint": "Save the video on this computer, in this lecture: then slides can be extracted automatically and it plays offline"
+    "downloadHint": "Save the video on this computer, in this lecture: then it plays offline, and on-screen subtitles can be read from it"
   },
   "bilibiliImport": {
     "title": "Download Online Video",

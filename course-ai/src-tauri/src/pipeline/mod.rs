@@ -763,17 +763,21 @@ async fn run_all(
         return result;
     }
 
-    // 只在线看的 B 站讲次：没有文件，文稿来自字幕，接着做 AI 那几步。
-    if crate::commands::online_lecture::is_online_only(&db, &video_id).await? {
+    // 只在线看的 B 站讲次：没有文件，文稿来自字幕，课件从 B 站取画面来截（手机上不做）。
+    let online = crate::commands::online_lecture::is_online_only(&db, &video_id).await?;
+    if online && cfg!(any(target_os = "android", target_os = "ios")) {
         let _ = slides_done.send(());
-        let result = run_online(&app, &db, &video, &jobs_list).await;
+        let result = run_online(&app, &db, &video, &jobs_list, None).await;
         drop(slot);
         return result;
     }
 
     // 黑边探测排最前：课件提取要按裁完的几何降采样采样帧，必须在它之前收口。
     // 平时导入后的后台任务已写好缓存，这一步通常只是标 done 跳过。
-    run_crop_stage(&app, &db, &video_id, &jobs_list).await;
+    // 在线看的讲次没有文件可探测，提取课件时用取下来的画面量。
+    if !online {
+        run_crop_stage(&app, &db, &video_id, &jobs_list).await;
+    }
 
     // 课件提取与语音识别并行：一个啃画面、一个啃音轨，互不抢资源。句柄留到 AI 步骤前收口。
     let slides_task = {
@@ -799,6 +803,10 @@ async fn run_all(
         *slides_abort.lock().unwrap() = Some(task.inner().abort_handle());
         task
     };
+
+    if online {
+        return run_online(&app, &db, &video, &jobs_list, Some(slides_task)).await;
+    }
 
     let audio_job = jobs_list
         .iter()
@@ -1475,17 +1483,22 @@ async fn run_slides_stage(
             0.02,
             Some("提取课件页"),
         );
-        // 通读整段视频是耗时大头，截图只占尾巴，进度条按这个比例分。
+        // 通读整段视频是耗时大头，截图只占尾巴，进度条按这个比例分。在线看的讲次先要把
+        // 画面取下来，这一步占前面四成。
+        let mut fetched = 0.02;
         let mut on_progress = |progress: slides::ExtractProgress| {
             let ratio = if progress.total == 0 {
                 0.0
             } else {
                 progress.done as f64 / progress.total as f64
             };
-            let value = if progress.phase == "sample" {
-                0.02 + 0.68 * ratio
-            } else {
-                0.70 + 0.30 * ratio
+            let (value, message) = match progress.phase.as_str() {
+                "fetch" => {
+                    fetched = 0.40;
+                    (0.02 + 0.38 * ratio, Some(FETCHING_PICTURE))
+                }
+                "sample" => (fetched + (0.70 - fetched) * ratio, None),
+                _ => (0.70 + 0.30 * ratio, None),
             };
             emit_stage(
                 app,
@@ -1494,7 +1507,7 @@ async fn run_slides_stage(
                 "slides",
                 "running",
                 value,
-                None,
+                message,
             );
         };
         match crate::commands::slides::extract_slides_for_video(
@@ -2184,22 +2197,24 @@ async fn digest_own_subtitle(
 
 /// 只在线看的 B 站讲次：画面、声音那几步标成不需要；文稿还没有就消化建讲次时存下的字幕，
 /// 那份也没有（同步过来的、上次没取到）就现去 B 站取，B 站也没有就把声音取下来识别；
-/// 接着做 AI 那几步。
+/// 等提取课件那条支线（`slides`，手机上没有）收口，接着做 AI 那几步。
 async fn run_online(
     app: &AppHandle,
     db: &crate::db::Db,
     video: &Video,
     jobs_list: &[jobs::Job],
+    slides: Option<tauri::async_runtime::JoinHandle<()>>,
 ) -> AppResult<()> {
     let video_id = video.id.as_str();
-    let marked = crate::commands::online_lecture::mark_media_stages(db, video_id).await?;
+    let skipped = crate::commands::online_lecture::media_stages(slides.is_some());
+    let marked = crate::commands::online_lecture::mark_media_stages(db, video_id, skipped).await?;
     let asr_job = marked
         .iter()
         .find(|job| job.stage == "asr")
         .ok_or_else(|| AppError::Pipeline("missing asr job".into()))?;
     for job in marked
         .iter()
-        .filter(|job| matches!(job.stage.as_str(), "crop" | "audio" | "slides" | "slides_ocr"))
+        .filter(|job| skipped.contains(&job.stage.as_str()))
     {
         emit_stage(
             app,
@@ -2272,12 +2287,16 @@ async fn run_online(
             None => transcribe_online(app, db, video, &marked, asr_job).await?,
         }
     }
+    if let Some(slides) = slides {
+        let _ = slides.await;
+    }
     run_ai_followups(app, db, video_id, jobs_list).await;
     Ok(())
 }
 
-/// 取声音时写在「抽音轨」上的说明。
+/// 取声音时写在「抽音轨」上、取画面时写在「提取课件」上的说明。
 const FETCHING_SPEECH: &str = "正在从 B 站取声音";
+const FETCHING_PICTURE: &str = "正在从 B 站取画面";
 
 /// B 站没有字幕的在线讲次：只把声音取下来（一小时约 30 MB），照本机视频那样识别，识别完就删。
 async fn transcribe_online(
@@ -2288,6 +2307,7 @@ async fn transcribe_online(
     asr_job: &jobs::Job,
 ) -> AppResult<()> {
     use crate::commands::online_lecture;
+    use bilibili_stream::Saved;
     if !online_lecture::can_recognize(app, db).await {
         return Err(AppError::Pipeline(
             bilibili_subtitle::NO_SUBTITLE_MESSAGE.into(),
@@ -2313,7 +2333,11 @@ async fn transcribe_online(
     let speech = data_dir.join("online-speech.m4a");
     let _temp = audio::TempAudio::file(&speech);
     // 后面还要转成识别引擎认的格式，进度留一点。
-    online_lecture::save_speech(db, video, &speech, |done| report(done * 0.95)).await?;
+    let progress = |done: u64, total: u64| {
+        report(done as f64 / total as f64 * 0.95);
+        Ok(())
+    };
+    online_lecture::save(db, video, Saved::Speech, &speech, progress).await?;
     transcribe(app.clone(), db.clone(), video, &speech, audio_job, asr_job).await
 }
 

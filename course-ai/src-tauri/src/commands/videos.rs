@@ -1163,8 +1163,7 @@ fn start_transcode_if_needed(app: &tauri::AppHandle, video: &Video) {
 
 /// 导入后用 ffmpeg cropdetect 探测黑边并写库，同时回填到返回的 Video，
 /// 让前端拿到结果即可显示裁剪。无黑边写 0（标记已探测）；ffmpeg 没跑成则保持 NULL。
-pub async fn apply_detected_crop(db: &Db, video: &mut Video) {
-    let path = PathBuf::from(&video.file_path);
+pub async fn apply_detected_crop(db: &Db, video: &mut Video, path: PathBuf) {
     let never = std::sync::atomic::AtomicBool::new(false);
     let c = crate::pipeline::crop_detect::ensure_crop(db, &video.id, path, &never).await;
     video.crop_top = Some(c.top);

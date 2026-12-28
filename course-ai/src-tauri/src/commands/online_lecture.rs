@@ -5,8 +5,8 @@
 //! B 站看；以后真下载了同一个视频，文件挂到这一行上（[`attach_download`]），不另起一讲。
 //!
 //! 取字幕只发 HTTP 请求（[`crate::pipeline::bilibili_subtitle`]），手机上也能用。B 站没有字幕时，
-//! 电脑上只把声音取下来识别（[`save_speech`]），识别完就删。截图也不用整个视频：只取那一刻
-//! 附近的几秒（[`clip_at`]）。
+//! 电脑上只把声音取下来识别，识别完就删。截图也不用整个视频：只取那一刻附近的几秒
+//! （[`clip_at`]）。提取课件是先取最小的一路画面找翻页（[`save`]），每页再这样截一张。
 
 use crate::commands::courses::AppState;
 use crate::commands::folders;
@@ -15,7 +15,7 @@ use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
-use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved};
+use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved, Saved};
 use crate::pipeline::bilibili_subtitle::{self as online, Lookup, OnlinePart, PageInfo};
 use crate::pipeline::subtitle::{
     decode_subtitle_bytes, parse_subtitle, SubSegment, UNREADABLE_SUBTITLE_MESSAGE,
@@ -24,7 +24,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{Manager, State};
 
-/// 没有视频文件就做不了的几步。
+/// 没有视频文件，这几步不用做。
 const MEDIA_STAGES: &[&str] = &["crop", "audio", "slides", "slides_ocr"];
 /// 有了视频文件以后要补做的几步（字幕已经有了，不用抽音轨）。
 const REOPENED_STAGES: &[&str] = &["crop", "slides", "slides_ocr"];
@@ -572,9 +572,14 @@ impl Drop for Clip {
     }
 }
 
+/// 画面只能向 B 站要：B 站的链接，本机没有文件。（别的设备下载过、这台没有的也算。）
+pub fn streams(video: &Video) -> bool {
+    video.file_path.is_empty() && video.source_type == "bilibili"
+}
+
 /// 只在线看的讲次：向 B 站取这一刻附近的几秒。本机有文件的返回 None，照旧从文件里截。
 pub async fn clip_at(db: &Db, video: &Video, at_ms: i64) -> AppResult<Option<Clip>> {
-    if !video.file_path.is_empty() || video.source_type != "bilibili" {
+    if !streams(video) {
         return Ok(None);
     }
     let ask = || ask_stream(db, &video.id);
@@ -592,18 +597,17 @@ pub async fn clip_at(db: &Db, video: &Video, at_ms: i64) -> AppResult<Option<Cli
     Ok(Some(clip))
 }
 
-/// 把这一讲的声音取下来存成文件，拿去识别。`on_progress` 报取了几成（0～1）。
-pub async fn save_speech(
+/// 把这一讲最小的一路声音（拿去识别）或画面（拿去找翻页）取下来存成文件。
+/// `on_progress(取了多少, 一共多少)` 回错误就停。
+pub async fn save(
     db: &Db,
     video: &Video,
+    what: Saved,
     out: &Path,
-    on_progress: impl Fn(f64),
+    on_progress: impl FnMut(u64, u64) -> AppResult<()>,
 ) -> AppResult<()> {
     let ask = || ask_stream(db, &video.id);
-    bilibili_stream::save_speech(&video.id, out, ask, |done, total| {
-        on_progress(done as f64 / total as f64)
-    })
-    .await
+    bilibili_stream::save(&video.id, what, out, ask, on_progress).await
 }
 
 /// 重新去 B 站取一次字幕（原来没取到、或同步过来还没有文稿的在线讲次），返回字幕文本和语言；
@@ -623,10 +627,19 @@ pub async fn refetch(db: &Db, video: &Video) -> AppResult<Option<(String, String
     }
 }
 
-/// 没有画面、声音的几步标成「不需要」。返回最新的任务列表。
-pub async fn mark_media_stages(db: &Db, video_id: &str) -> AppResult<Vec<jobs::Job>> {
+/// 在线看的讲次用不着哪几步。`slides`：这台设备会从 B 站取画面来提取课件。
+pub fn media_stages(slides: bool) -> &'static [&'static str] {
+    &MEDIA_STAGES[..if slides { 2 } else { MEDIA_STAGES.len() }]
+}
+
+/// 用不着的几步标成「不需要」。返回最新的任务列表。
+pub async fn mark_media_stages(
+    db: &Db,
+    video_id: &str,
+    stages: &[&str],
+) -> AppResult<Vec<jobs::Job>> {
     for job in jobs::ensure_jobs(db, video_id).await? {
-        if MEDIA_STAGES.contains(&job.stage.as_str())
+        if stages.contains(&job.stage.as_str())
             && !matches!(job.status.as_str(), "done" | "canceled")
         {
             jobs::cancel(db, &job.id, NO_MEDIA_MESSAGE).await?;
@@ -896,7 +909,19 @@ mod tests {
                 .map(|job| job.status.clone())
                 .unwrap()
         };
-        let marked = mark_media_stages(&db, &video.id).await.unwrap();
+        let on_a_computer = media_stages(true);
+        let marked = mark_media_stages(&db, &video.id, on_a_computer).await;
+        assert_eq!(status(&marked.unwrap(), "audio"), "canceled");
+        let listed = jobs::list_for_video(&db, &video.id).await.unwrap();
+        assert_eq!(
+            status(&listed, "slides"),
+            "pending",
+            "电脑上会从 B 站取画面"
+        );
+
+        let marked = mark_media_stages(&db, &video.id, media_stages(false))
+            .await
+            .unwrap();
         for stage in MEDIA_STAGES {
             assert_eq!(status(&marked, stage), "canceled", "{stage}");
         }

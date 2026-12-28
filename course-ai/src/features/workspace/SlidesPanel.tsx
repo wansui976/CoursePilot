@@ -55,6 +55,9 @@ import { usePlayer } from "@/stores/player";
  */
 function progressLabel(progress: SlidesProgress | null, t: TFunction): string {
   if (!progress) return t("slides.extracting");
+  if (progress.phase === "fetch") {
+    return t("slides.fetchingPercent", { percent: Math.min(99, Math.floor((progress.done / progress.total) * 100)) });
+  }
   if (progress.phase === "capture") return t("slides.captureProgress", { done: progress.done, total: progress.total });
   if (progress.total > 0) {
     return t("slides.samplingPercent", { percent: Math.min(99, Math.round((progress.done / progress.total) * 100)) });
@@ -146,7 +149,7 @@ const NO_SLIDES: Slide[] = [];
 export function SlidesPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  // 在线看的讲次没有视频文件，提不了课件；截图在电脑上照样能截。
+  // 在线看的讲次没有视频文件：电脑上向 B 站取画面来截图、提取课件，手机上不做。
   const online = useIsOnlineLecture();
   const canCapture = useCanCaptureFrame();
   const requestSeek = usePlayer((s) => s.requestSeek);
@@ -555,9 +558,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                       },
                     ]
                   : []),
-                ...(online
-                  ? []
-                  : [
+                ...(canCapture
+                  ? [
                       {
                         icon: Images,
                         label: t("slides.reExtract"),
@@ -565,7 +567,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                         disabled: extractPending || pagesOcrPending,
                         onSelect: startExtract,
                       },
-                    ]),
+                    ]
+                  : []),
               ]}
             />
           )}
@@ -724,8 +727,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
-            description={t(!online ? "slides.emptyDescription" : isMobile() ? "slides.onlineEmptyMobile" : "slides.onlineEmpty")}
-            action={online ? undefined : (
+            description={t(!online ? "slides.emptyDescription" : canCapture ? "slides.onlineEmpty" : "slides.onlineEmptyMobile")}
+            action={!canCapture ? undefined : (
               <Button
                 size="sm"
                 variant="primary"
