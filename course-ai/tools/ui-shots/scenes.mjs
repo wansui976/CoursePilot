@@ -4067,6 +4067,7 @@ export const scenes = [
       for (const [status, link, text] of [
         ["needLogin", "https://www.bilibili.com/video/BV1xx411c7mD", /登录后才给/],
         ["noSubtitle", "https://www.bilibili.com/video/BV1xx411c7mD", /没有字幕/],
+        ["manyParts", "https://www.bilibili.com/video/BV1xx411c7mD?p=12", /31 P，都导入吗/],
         ["exists", "https://www.bilibili.com/video/BV1xx411c7mD", /已经有这一讲/],
         ["badLink", "https://www.bilibili.com/bangumi/play/ep1", /没认出/],
       ]) {

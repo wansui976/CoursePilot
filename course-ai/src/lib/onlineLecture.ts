@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createContext, useContext } from "react";
 import type { Video } from "@/lib/types";
 import { bilibiliVideoKey } from "./bilibiliOnlineStudy";
-import { isAndroid } from "./platform";
+import { isAndroid, isMobile } from "./platform";
 import { bilibiliVideoUrl } from "./sourceUrl";
 import { writePlaybackPosition } from "./playback";
 import { usePlayer } from "@/stores/player";
@@ -25,9 +25,11 @@ export function isOnlineLecture(
 /** 选字幕文件时能认的几种：SRT / VTT / ASS，和 B 站自己的 JSON（浏览器插件常存成这种）。 */
 export const SUBTITLE_ACCEPT = ".srt,.vtt,.ass,.ssa,.json";
 
-/** 工作台里：这一讲是在线看的，没有画面可截、没有声音可识别。 */
+/** 工作台里：这一讲是在线看的，本机没有视频文件。 */
 export const OnlineLectureContext = createContext(false);
 export const useIsOnlineLecture = () => useContext(OnlineLectureContext);
+/** 能不能截这一刻的画面：在线看的由后端向 B 站取那几秒来截；手机上在 B 站 App 里看，不知道放到哪了。 */
+export const useCanCaptureFrame = () => !useIsOnlineLecture() || !isMobile();
 
 const seconds = (ms: number) => String(Math.max(0, Math.floor(ms / 1000)));
 

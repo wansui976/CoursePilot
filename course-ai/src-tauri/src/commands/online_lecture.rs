@@ -4,7 +4,9 @@
 //! （和同步过来、本机没有文件的视频一样），文稿来自 B 站字幕或用户自己给的字幕文件。画面在
 //! B 站看；以后真下载了同一个视频，文件挂到这一行上（[`attach_download`]），不另起一讲。
 //!
-//! 取字幕只发 HTTP 请求（[`crate::pipeline::bilibili_subtitle`]），手机上也能用。
+//! 取字幕只发 HTTP 请求（[`crate::pipeline::bilibili_subtitle`]），手机上也能用。B 站没有字幕时，
+//! 电脑上只把声音取下来识别（[`save_speech`]），识别完就删。截图也不用整个视频：只取那一刻
+//! 附近的几秒（[`clip_at`]）。
 
 use crate::commands::courses::AppState;
 use crate::commands::folders;
@@ -14,7 +16,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
 use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved};
-use crate::pipeline::bilibili_subtitle::{self as online, Lookup, PageInfo};
+use crate::pipeline::bilibili_subtitle::{self as online, Lookup, OnlinePart, PageInfo};
 use crate::pipeline::subtitle::{
     decode_subtitle_bytes, parse_subtitle, SubSegment, UNREADABLE_SUBTITLE_MESSAGE,
 };
@@ -44,8 +46,10 @@ pub enum OnlineLectureStatus {
     Exists,
     /// B 站要登录才给字幕。
     NeedLogin,
-    /// 这个视频在 B 站上没有字幕。
+    /// 这个视频在 B 站上没有字幕，这台设备也没法识别它的声音。
     NoSubtitle,
+    /// 不止一 P：先问用户要这一 P 还是都要，还没有建。
+    ManyParts,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,6 +59,10 @@ pub struct OnlineLectureResult {
     pub status: OnlineLectureStatus,
     /// 新建的、或原来就有的那一讲。
     pub video: Option<Video>,
+    /// 这个视频一共几 P。
+    pub part_count: usize,
+    /// 这门课里还没有的那几 P（只在 `exists`、`manyParts` 时给）。
+    pub missing_parts: Vec<OnlinePart>,
 }
 
 impl OnlineLectureResult {
@@ -62,6 +70,15 @@ impl OnlineLectureResult {
         Self {
             status,
             video: None,
+            part_count: 0,
+            missing_parts: Vec::new(),
+        }
+    }
+
+    fn with(status: OnlineLectureStatus, video: Video) -> Self {
+        Self {
+            video: Some(video),
+            ..Self::without(status)
         }
     }
 }
@@ -77,6 +94,10 @@ pub struct OnlineLectureRequest {
     pub prefer_lang: Option<String>,
     pub autocorrect: Option<bool>,
     pub subtitle: Option<Vec<u8>>,
+    /// 就要链接上的这一 P：几 P 的视频不再问要不要都导入。
+    pub single: bool,
+    /// B 站没有字幕时照样建，处理时识别它的声音。
+    pub recognize: bool,
 }
 
 pub async fn is_online_only(db: &Db, video_id: &str) -> AppResult<bool> {
@@ -116,6 +137,62 @@ where
     }))
 }
 
+/// 几 P 的视频里，这门课还没有的那几 P。
+async fn missing_parts(
+    db: &Db,
+    course_id: &str,
+    bvid: &str,
+    parts: &[OnlinePart],
+) -> AppResult<Vec<OnlinePart>> {
+    let sources: Vec<String> = sqlx::query_scalar(
+        "SELECT source_uri FROM videos
+         WHERE course_id=? AND source_type='bilibili' AND source_uri IS NOT NULL
+           AND deleted_at IS NULL",
+    )
+    .bind(course_id)
+    .fetch_all(&db.pool)
+    .await?;
+    let have: std::collections::HashSet<u32> = sources
+        .iter()
+        .filter_map(|source| canonical_url(source))
+        .filter(|(_, id, _)| id == bvid)
+        .map(|(_, _, part)| part)
+        .collect();
+    Ok(parts
+        .iter()
+        .filter(|one| !have.contains(&one.part))
+        .cloned()
+        .collect())
+}
+
+/// 同一个视频的后几 P 已经在这一层里：排在它们前面。几 P 是两条两条取的，先取完的不一定在前。
+async fn before_later_parts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    course_id: &str,
+    folder: Option<&str>,
+    canonical: &str,
+) -> AppResult<Option<i64>> {
+    let Some((_, bvid, part)) = canonical_url(canonical) else {
+        return Ok(None);
+    };
+    let siblings: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT source_uri,order_index FROM videos
+         WHERE course_id=? AND folder_id IS ? AND source_type='bilibili'
+           AND source_uri IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(course_id)
+    .bind(folder)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(siblings
+        .into_iter()
+        .filter(|(source, _)| {
+            canonical_url(source).is_some_and(|(_, id, other)| id == bvid && other > part)
+        })
+        .map(|(_, order)| order)
+        .min())
+}
+
 /// 用户自己的字幕：认不出、或整段都在视频之外（多半选错了）时报错。
 fn read_user_subtitle(bytes: &[u8], duration_ms: Option<i64>) -> AppResult<Vec<SubSegment>> {
     if bytes.len() > crate::pipeline::subtitle::MAX_SUBTITLE_BYTES {
@@ -140,6 +217,7 @@ struct NewLecture {
     canonical: String,
     title: String,
     page: Option<PageInfo>,
+    /// 空着就是还没有文稿：处理时再去问一次字幕，没有就识别声音。
     segments: Vec<SubSegment>,
     lang: Option<String>,
     autocorrect: Option<bool>,
@@ -158,7 +236,10 @@ async fn insert_lecture(
     let data_dir = video_root.join(&id);
     let subtitle_path = data_dir.join(SUBTITLE_FILE);
     std::fs::create_dir_all(&data_dir)?;
-    std::fs::write(&subtitle_path, online::to_srt(&lecture.segments))?;
+    let has_subtitle = !lecture.segments.is_empty();
+    if has_subtitle {
+        std::fs::write(&subtitle_path, online::to_srt(&lecture.segments))?;
+    }
     if let Some(cover) = &lecture.cover {
         std::fs::write(data_dir.join("cover.jpg"), cover)?;
     }
@@ -166,16 +247,23 @@ async fn insert_lecture(
         let mut tx = db.begin_write().await?;
         folders::ensure_active_course(&mut tx, course_id).await?;
         // 取字幕要好几秒，这期间可能已经建过了（点了两次、批量里有重复）。
-        if let Some(video) =
-            find_same_source(&mut *tx, course_id, &lecture.canonical, "1").await?
-        {
-            return Ok(OnlineLectureResult {
-                status: OnlineLectureStatus::Exists,
-                video: Some(video),
-            });
+        if let Some(video) = find_same_source(&mut *tx, course_id, &lecture.canonical, "1").await? {
+            return Ok(OnlineLectureResult::with(
+                OnlineLectureStatus::Exists,
+                video,
+            ));
         }
         let folder = folders::import_folder(&mut tx, course_id, folder_id).await?;
-        let order_index = folders::next_order(&mut tx, course_id).await?;
+        let order_index =
+            match before_later_parts(&mut tx, course_id, folder.as_deref(), &lecture.canonical)
+                .await?
+            {
+                Some(at) => {
+                    folders::make_room(&mut tx, course_id, at).await?;
+                    at
+                }
+                None => folders::next_order(&mut tx, course_id).await?,
+            };
         sqlx::query(
             "INSERT INTO videos(id,course_id,title,source_type,source_uri,file_path,duration_ms,
                                 order_index,data_dir,processed_status,subtitle_path,subtitle_lang,
@@ -189,7 +277,7 @@ async fn insert_lecture(
         .bind(lecture.page.as_ref().and_then(|page| page.duration_ms))
         .bind(order_index)
         .bind(data_dir.to_string_lossy().as_ref())
-        .bind(subtitle_path.to_string_lossy().as_ref())
+        .bind(has_subtitle.then(|| subtitle_path.to_string_lossy().into_owned()))
         .bind(&lecture.lang)
         .bind(lecture.autocorrect)
         .bind(lecture.page.as_ref().map(|page| page.cid.to_string()))
@@ -203,10 +291,10 @@ async fn insert_lecture(
             .bind(&id)
             .fetch_one(&db.pool)
             .await?;
-        Ok(OnlineLectureResult {
-            status: OnlineLectureStatus::Created,
-            video: Some(video),
-        })
+        Ok(OnlineLectureResult::with(
+            OnlineLectureStatus::Created,
+            video,
+        ))
     }
     .await;
     // 没登记成（课被删了、已经有了）：别留下没人认的目录。
@@ -228,6 +316,9 @@ async fn cookies(db: &Db) -> Option<String> {
     crate::pipeline::bilibili_extra::cookie_header_for_setting(raw).await
 }
 
+/// 已经有这一讲时，顺便看看同一个视频还有哪几 P 没导入。没问到就当没有，不耽误打开那一讲。
+const PARTS_WAIT: std::time::Duration = std::time::Duration::from_secs(6);
+
 /// 不下载视频，建一讲：取字幕（或用给的字幕）、封面、时长，登记进课程。不起流水线。
 pub async fn create(
     db: &Db,
@@ -236,13 +327,21 @@ pub async fn create(
 ) -> AppResult<OnlineLectureResult> {
     let (canonical, bvid, part) = canonical_url(&request.url)
         .ok_or_else(|| AppError::Other("只能在线取 B 站视频页（BV 号）的字幕".into()))?;
-    if let Some(video) = find_same_source(&db.pool, &request.course_id, &canonical, "1").await? {
-        return Ok(OnlineLectureResult {
-            status: OnlineLectureStatus::Exists,
-            video: Some(video),
-        });
-    }
     let cookies = cookies(db).await;
+    let course = request.course_id.as_str();
+    // 点名只要这一 P、或给了这一 P 的字幕文件，就不问别的几 P。
+    let ask_parts = !request.single && request.subtitle.is_none();
+    if let Some(video) = find_same_source(&db.pool, course, &canonical, "1").await? {
+        let mut result = OnlineLectureResult::with(OnlineLectureStatus::Exists, video);
+        if ask_parts {
+            let page = online::page_info(&bvid, part, cookies.as_deref());
+            if let Ok(Ok(page)) = tokio::time::timeout(PARTS_WAIT, page).await {
+                result.part_count = page.parts.len();
+                result.missing_parts = missing_parts(db, course, &bvid, &page.parts).await?;
+            }
+        }
+        return Ok(result);
+    }
     let page = online::page_info(&bvid, part, cookies.as_deref()).await;
     let given_title = request.title.trim().to_string();
     let (page, segments, lang) = match request.subtitle {
@@ -260,12 +359,26 @@ pub async fn create(
         }
         None => {
             let page = page?;
-            match online::fetch(&page, cookies.as_deref(), request.prefer_lang.as_deref()).await? {
-                Lookup::Found(found) => (Some(page), found.segments, Some(found.lang)),
-                Lookup::NeedLogin => {
-                    return Ok(OnlineLectureResult::without(OnlineLectureStatus::NeedLogin))
+            let found =
+                online::fetch(&page, cookies.as_deref(), request.prefer_lang.as_deref()).await?;
+            // 要登录的先登录：都导入时一 P 一 P 地失败，不如现在就扫码。
+            if found == Lookup::NeedLogin {
+                return Ok(OnlineLectureResult::without(OnlineLectureStatus::NeedLogin));
+            }
+            if ask_parts && page.parts.len() > 1 {
+                let missing = missing_parts(db, course, &bvid, &page.parts).await?;
+                if missing.iter().any(|one| one.part != part) {
+                    return Ok(OnlineLectureResult {
+                        part_count: page.parts.len(),
+                        missing_parts: missing,
+                        ..OnlineLectureResult::without(OnlineLectureStatus::ManyParts)
+                    });
                 }
-                Lookup::Missing => {
+            }
+            match found {
+                Lookup::Found(found) => (Some(page), found.segments, Some(found.lang)),
+                Lookup::Missing if request.recognize => (Some(page), Vec::new(), None),
+                _ => {
                     return Ok(OnlineLectureResult::without(
                         OnlineLectureStatus::NoSubtitle,
                     ))
@@ -321,12 +434,23 @@ pub fn video_root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
         .join("synced-videos"))
 }
 
+/// B 站没有字幕时能不能识别它的声音：只有电脑上做，而且语音识别要配好了。
+pub async fn can_recognize(app: &tauri::AppHandle, db: &Db) -> bool {
+    !cfg!(any(target_os = "android", target_os = "ios"))
+        && crate::pipeline::asr_ready(app, db).await
+}
+
 /// 下载队列里「只要字幕」的那一条：建好讲次，弹幕和评论在后台抓。没拿到字幕算失败，写明原因。
 pub async fn create_queued(
     app: &tauri::AppHandle,
     request: OnlineLectureRequest,
 ) -> AppResult<Video> {
     let db = app.state::<AppState>().db.clone();
+    let request = OnlineLectureRequest {
+        single: true,
+        recognize: can_recognize(app, &db).await,
+        ..request
+    };
     let result = create(&db, &video_root(app)?, request).await?;
     match (result.status, result.video) {
         (OnlineLectureStatus::NeedLogin, _) => {
@@ -343,9 +467,11 @@ pub async fn create_queued(
 }
 
 /// 把一个 B 站视频整理成一讲，不下载。`subtitle` 给了就用它（用户自己的字幕文件），
-/// 否则在线取 B 站的字幕。用户点的就是「整理」，建好马上接着跑章节、摘要、笔记这些，
-/// 不看「导入后立刻处理」（批量排进队列的照那个设置）。
+/// 否则在线取 B 站的字幕，没有字幕就识别它的声音。用户点的就是「整理」，建好马上接着跑章节、
+/// 摘要、笔记这些，不看「导入后立刻处理」（批量排进队列的照那个设置）。
+/// 不止一 P 的视频先回 `manyParts` 问一句，`single` 是用户答了「只要这一 P」。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_create_online_lecture(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -354,7 +480,9 @@ pub async fn cmd_create_online_lecture(
     url: String,
     title: String,
     subtitle: Option<Vec<u8>>,
+    single: Option<bool>,
 ) -> AppResult<OnlineLectureResult> {
+    let recognize = can_recognize(&app, &state.db).await;
     let result = create(
         &state.db,
         &video_root(&app)?,
@@ -364,6 +492,8 @@ pub async fn cmd_create_online_lecture(
             url,
             title,
             subtitle,
+            single: single.unwrap_or(false),
+            recognize,
             ..Default::default()
         },
     )
@@ -386,7 +516,9 @@ async fn ask_stream(db: &Db, video_id: &str) -> AppResult<Resolved> {
     let cookies = cookies(db).await;
     let cookies = cookies.as_deref();
     // 记着 cid 就少问一次。几 P 的视频不用记着的：抓弹幕补上的可能是第一 P 的。
-    let known = video.bilibili_cid.filter(|cid| part == 1 && !cid.is_empty());
+    let known = video
+        .bilibili_cid
+        .filter(|cid| part == 1 && !cid.is_empty());
     if let Some(cid) = &known {
         match bilibili_stream::resolve(&bvid, cid, video.duration_ms, cookies).await {
             Ok(resolved) => return Ok(resolved),
@@ -425,8 +557,58 @@ pub async fn cmd_online_stream_bytes(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// 重新去 B 站取一次字幕（原来没取到、或同步过来还没有文稿的在线讲次），返回字幕文本和语言。
-pub async fn refetch(db: &Db, video: &Video) -> AppResult<(String, String)> {
+/// 在线讲次在这一刻附近的几秒画面，截图、认字都从它里面截；用完（离开作用域）就删。
+pub struct Clip {
+    /// 放它的临时目录，截出来的图也可以放这儿。
+    pub dir: PathBuf,
+    pub path: PathBuf,
+    /// 要的那一刻在这几秒里是第几毫秒。
+    pub at_ms: i64,
+}
+
+impl Drop for Clip {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// 只在线看的讲次：向 B 站取这一刻附近的几秒。本机有文件的返回 None，照旧从文件里截。
+pub async fn clip_at(db: &Db, video: &Video, at_ms: i64) -> AppResult<Option<Clip>> {
+    if !video.file_path.is_empty() || video.source_type != "bilibili" {
+        return Ok(None);
+    }
+    let ask = || ask_stream(db, &video.id);
+    let (bytes, at_ms) = bilibili_stream::clip_at(&video.id, at_ms, ask).await?;
+    let dir = std::env::temp_dir()
+        .join("courseai-online-clips")
+        .join(uuid::Uuid::new_v4().to_string());
+    let clip = Clip {
+        path: dir.join("clip.mp4"),
+        dir,
+        at_ms,
+    };
+    tokio::fs::create_dir_all(&clip.dir).await?;
+    tokio::fs::write(&clip.path, bytes).await?;
+    Ok(Some(clip))
+}
+
+/// 把这一讲的声音取下来存成文件，拿去识别。`on_progress` 报取了几成（0～1）。
+pub async fn save_speech(
+    db: &Db,
+    video: &Video,
+    out: &Path,
+    on_progress: impl Fn(f64),
+) -> AppResult<()> {
+    let ask = || ask_stream(db, &video.id);
+    bilibili_stream::save_speech(&video.id, out, ask, |done, total| {
+        on_progress(done as f64 / total as f64)
+    })
+    .await
+}
+
+/// 重新去 B 站取一次字幕（原来没取到、或同步过来还没有文稿的在线讲次），返回字幕文本和语言；
+/// B 站上没有就是 None。
+pub async fn refetch(db: &Db, video: &Video) -> AppResult<Option<(String, String)>> {
     let (_, bvid, part) = video
         .source_uri
         .as_deref()
@@ -435,9 +617,9 @@ pub async fn refetch(db: &Db, video: &Video) -> AppResult<(String, String)> {
     let cookies = cookies(db).await;
     let page = online::page_info(&bvid, part, cookies.as_deref()).await?;
     match online::fetch(&page, cookies.as_deref(), video.subtitle_lang.as_deref()).await? {
-        Lookup::Found(found) => Ok((online::to_srt(&found.segments), found.lang)),
+        Lookup::Found(found) => Ok(Some((online::to_srt(&found.segments), found.lang))),
         Lookup::NeedLogin => Err(AppError::LoginExpired(online::NEED_LOGIN_MESSAGE.into())),
-        Lookup::Missing => Err(AppError::Pipeline(online::NO_SUBTITLE_MESSAGE.into())),
+        Lookup::Missing => Ok(None),
     }
 }
 
@@ -520,7 +702,7 @@ mod tests {
                 cid: 12,
                 title: "线性代数的本质".into(),
                 part_title: "01 向量究竟是什么".into(),
-                pages: 2,
+                parts: vec![],
                 duration_ms: Some(600_000),
                 covers: vec![],
             }),
@@ -562,17 +744,89 @@ mod tests {
         assert_eq!(again.status, OnlineLectureStatus::Exists);
         assert_eq!(again.video.unwrap().id, video.id);
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
-        // 别的 P 是另一讲，接着排在后面。
+        // 后面的 P 是另一讲，接着排在后面。
         let other = insert_lecture(
             &db,
             &root,
             &course,
             None,
-            lecture("https://www.bilibili.com/video/BV1ys411472E"),
+            lecture("https://www.bilibili.com/video/BV1ys411472E?p=3"),
         )
         .await
         .unwrap();
         assert_eq!(other.video.unwrap().order_index, video.order_index + 1);
+    }
+
+    #[tokio::test]
+    async fn without_a_subtitle_the_lecture_waits_for_its_sound_to_be_recognized() {
+        let (dir, db, course) = setup().await;
+        let bare = NewLecture {
+            segments: vec![],
+            lang: None,
+            ..lecture(URL)
+        };
+        let video = insert_lecture(&db, &dir.path().join("online"), &course, None, bare)
+            .await
+            .unwrap()
+            .video
+            .unwrap();
+        assert_eq!((video.subtitle_path, video.subtitle_lang), (None, None));
+        assert!(!Path::new(&video.data_dir).join(SUBTITLE_FILE).exists());
+        assert!(is_online_only(&db, &video.id).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn parts_keep_their_order_and_the_missing_ones_are_listed() {
+        let (dir, db, course) = setup().await;
+        let root = dir.path().join("online");
+        let link = |part: u32| match part {
+            1 => "https://www.bilibili.com/video/BV1ys411472E".to_string(),
+            _ => format!("https://www.bilibili.com/video/BV1ys411472E?p={part}"),
+        };
+        let folder = folders::create_folder(&db, &course, None, "第一章")
+            .await
+            .unwrap();
+        // 几 P 同时在取，谁先取完不一定；别的视频、别的文件夹里的不跟着挪。
+        let other = "https://www.bilibili.com/video/BV1xx411c7mD";
+        let queue = [
+            (Some(folder.id.as_str()), link(5)),
+            (None, link(4)),
+            (None, other.to_string()),
+            (None, link(2)),
+            (None, link(1)),
+            (None, link(3)),
+        ];
+        for (folder, url) in &queue {
+            insert_lecture(&db, &root, &course, *folder, lecture(url))
+                .await
+                .unwrap();
+        }
+        let order: Vec<String> = sqlx::query_scalar(
+            "SELECT source_uri FROM videos WHERE course_id=? AND folder_id IS NULL
+             ORDER BY order_index",
+        )
+        .bind(&course)
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+        assert_eq!(order, [link(1), link(2), link(3), link(4), other.into()]);
+        let distinct: (i64, i64) =
+            sqlx::query_as("SELECT COUNT(*),COUNT(DISTINCT order_index) FROM videos")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(distinct, (6, 6));
+
+        let parts: Vec<OnlinePart> = (1..=7)
+            .map(|part| OnlinePart {
+                part,
+                title: format!("第 {part} 讲"),
+            })
+            .collect();
+        let missing = missing_parts(&db, &course, "BV1ys411472E", &parts)
+            .await
+            .unwrap();
+        assert_eq!(missing, parts[5..]);
     }
 
     #[tokio::test]

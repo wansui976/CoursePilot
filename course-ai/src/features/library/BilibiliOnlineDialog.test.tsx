@@ -8,7 +8,8 @@ import { usePlayer } from "@/stores/player";
 import { BilibiliOnlineDialog } from "./BilibiliOnlineDialog";
 import { ImportOptionsContext } from "./importStages";
 
-const { mockIpc, login } = vi.hoisted(() => ({
+const { mockIpc, login, openSettingsCategory } = vi.hoisted(() => ({
+  openSettingsCategory: vi.fn(),
   mockIpc: {
     videos: { list: vi.fn() },
     onlineStudy: { list: vi.fn(), resolveShort: vi.fn(), createLecture: vi.fn() },
@@ -18,6 +19,7 @@ const { mockIpc, login } = vi.hoisted(() => ({
   login: { done: () => {} },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+vi.mock("@/app/shell", () => ({ useOptionalShell: () => ({ openSettingsCategory }) }));
 vi.mock("./BilibiliQrLogin", () => ({
   BilibiliQrLogin: ({ onLoggedIn }: { onLoggedIn: () => void }) => {
     login.done = onLoggedIn;
@@ -35,6 +37,12 @@ const lecture = {
   file_path: "",
   processed_status: "done",
 };
+const answer = (status: string, video: typeof lecture | null = null, partCount = 1, missing: number[] = []) => ({
+  status,
+  video,
+  partCount,
+  missingParts: missing.map((part) => ({ part, title: `第 ${part} 讲` })),
+});
 const saved = (p: number, title: string, updatedAt = p): OnlineVideo => ({
   id: `c1:BV1xx411c7mD:${p}`,
   course_id: "c1",
@@ -72,7 +80,8 @@ describe("BilibiliOnlineDialog", () => {
     mockIpc.videos.list.mockReset().mockResolvedValue([]);
     mockIpc.onlineStudy.list.mockReset().mockResolvedValue([]);
     mockIpc.onlineStudy.resolveShort.mockReset();
-    mockIpc.onlineStudy.createLecture.mockReset().mockResolvedValue({ status: "created", video: lecture });
+    mockIpc.onlineStudy.createLecture.mockReset().mockResolvedValue(answer("created", lecture));
+    openSettingsCategory.mockReset();
     mockIpc.downloads.enqueue.mockReset().mockResolvedValue([]);
   });
 
@@ -113,7 +122,7 @@ describe("BilibiliOnlineDialog", () => {
   });
 
   it("B 站要登录：原地扫码，登录后接着导入", async () => {
-    mockIpc.onlineStudy.createLecture.mockResolvedValueOnce({ status: "needLogin", video: null });
+    mockIpc.onlineStudy.createLecture.mockResolvedValueOnce(answer("needLogin"));
     const { onClose } = renderDialog();
     importLink(URL_1);
     expect(await screen.findByTestId("qr")).toBeInTheDocument();
@@ -123,21 +132,64 @@ describe("BilibiliOnlineDialog", () => {
     expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledTimes(2);
   });
 
-  it("没有字幕时才摆出字幕文件和下载视频", async () => {
-    mockIpc.onlineStudy.createLecture.mockResolvedValueOnce({ status: "noSubtitle", video: null });
-    const onDownload = vi.fn();
-    const { onClose } = renderDialog({ onDownload });
+  it("没有字幕、识别也没配好：才摆出字幕文件和「去配置语音识别」", async () => {
+    mockIpc.onlineStudy.createLecture.mockResolvedValueOnce(answer("noSubtitle"));
+    const { onClose } = renderDialog();
     expect(screen.queryByRole("button", { name: "用字幕文件…" })).not.toBeInTheDocument();
     importLink(URL_1);
     expect(await screen.findByText(/在 B 站上没有字幕/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "下载视频" }));
-    expect(onDownload).toHaveBeenCalledWith(URL_1);
-
     expect(screen.getByRole("button", { name: "用字幕文件…" })).toBeInTheDocument();
     const file = new File(["1\n00:00:01,000 --> 00:00:02,000\n你好\n"], "课.srt");
     fireEvent.change(screen.getByLabelText("用字幕文件…", { selector: "input" }), { target: { files: [file] } });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mockIpc.onlineStudy.createLecture).toHaveBeenLastCalledWith("c1", { url: URL_1, title: "" }, file, "ch1");
+  });
+
+  it("「去配置语音识别」收起对话框、打开设置那一页", async () => {
+    mockIpc.onlineStudy.createLecture.mockResolvedValueOnce(answer("noSubtitle"));
+    const { onClose } = renderDialog();
+    importLink(URL_1);
+    fireEvent.click(await screen.findByRole("button", { name: "去配置语音识别" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(openSettingsCategory).toHaveBeenCalledWith("asr");
+  });
+
+  it("不止一 P：问一句，都要就一 P 一 P 排进队列", async () => {
+    mockIpc.onlineStudy.createLecture.mockResolvedValue(answer("manyParts", null, 3, [1, 2, 3]));
+    mockIpc.downloads.enqueue.mockRejectedValueOnce("没有这门课").mockResolvedValueOnce([]);
+    const onImported = vi.fn();
+    const { onClose } = renderDialog({ onImported });
+    importLink(`${URL_1}?p=2`);
+    expect(await screen.findByText("这个视频有 3 P，都导入吗？")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "导入 3 P" }));
+    // 没排进去：说原因、能重试，对话框还开着。
+    expect(await screen.findByRole("alert")).toHaveTextContent("没有这门课");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(mockIpc.downloads.enqueue).toHaveBeenLastCalledWith("c1", [
+      { url: URL_1, title: "第 1 讲", subtitleOnly: true, folderId: "ch1" },
+      { url: `${URL_1}?p=2`, title: "第 2 讲", subtitleOnly: true, folderId: "ch1" },
+      { url: `${URL_1}?p=3`, title: "第 3 讲", subtitleOnly: true, folderId: "ch1" },
+    ]);
+    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledTimes(1);
+  });
+
+  it("不止一 P、只要链接上的这一 P：不再问", async () => {
+    mockIpc.onlineStudy.createLecture
+      .mockResolvedValueOnce(answer("manyParts", null, 3, [2, 3]))
+      .mockResolvedValueOnce(answer("created", lecture));
+    const { onClose } = renderDialog();
+    importLink(`${URL_1}?p=2`);
+    // 第 1 P 已经在课里：只说剩下的。
+    expect(await screen.findByText("这个视频还有 2 P 没导入，都导入吗？")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "只导入 P2" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockIpc.onlineStudy.createLecture).toHaveBeenLastCalledWith(
+      "c1", { url: `${URL_1}?p=2`, title: "", single: true }, undefined, "ch1",
+    );
+    expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();
   });
 
   it("没连上 B 站：写原因、能重试，也能用自己的字幕文件", async () => {
@@ -151,13 +203,24 @@ describe("BilibiliOnlineDialog", () => {
   });
 
   it("课里已经有这一讲：直接打开", async () => {
-    mockIpc.onlineStudy.createLecture.mockResolvedValue({ status: "exists", video: lecture });
+    mockIpc.onlineStudy.createLecture.mockResolvedValue(answer("exists", lecture));
     const openAt = vi.spyOn(usePlayer.getState(), "requestOpenAt");
     const { onClose } = renderDialog();
     importLink(URL_1);
     fireEvent.click(await screen.findByRole("button", { name: "打开这一讲" }));
+    expect(screen.queryByText(/没导入/)).not.toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
     expect(openAt).toHaveBeenCalledWith("v9", 0);
+  });
+
+  it("课里已经有这一讲、同一个视频还差几 P：可以接着导入其余的", async () => {
+    mockIpc.onlineStudy.createLecture.mockResolvedValue(answer("exists", lecture, 3, [2, 3]));
+    const { onClose } = renderDialog();
+    importLink(URL_1);
+    expect(await screen.findByText("这门课里已经有这一讲了。同一个视频还有 2 P 没导入。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "导入其余 2 P" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockIpc.downloads.enqueue.mock.calls[0][1]).toHaveLength(2);
   });
 
   it("以前存的链接：没整理过的一起导入，之后不再问", async () => {

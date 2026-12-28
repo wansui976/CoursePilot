@@ -24,7 +24,7 @@ export function useImportActions() {
       ipc.documents.import(courseId, path, draft, plans, defer, folderId),
     subscribe: (courseId: string, url: string, title: string, baseline: string[]) =>
       ipc.subscriptions.create(courseId, url, title, baseline, folderId),
-    createLecture: (courseId: string, link: { url: string; title: string }, subtitle?: Blob) =>
+    createLecture: (courseId: string, link: { url: string; title: string; single?: boolean }, subtitle?: Blob) =>
       ipc.onlineStudy.createLecture(courseId, link, subtitle, folderId),
   };
 }

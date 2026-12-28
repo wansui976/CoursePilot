@@ -144,16 +144,18 @@ pub async fn cmd_ocr_region(
         .await?
         .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
     let rect = ocr::Rect { x, y, w, h };
+    // 在线看的讲次没有文件：只取那一刻附近的几秒来截。
+    let clip = crate::commands::online_lecture::clip_at(&state.db, &video, at_ms).await?;
+    let image = match &clip {
+        Some(clip) => ocr::grab_frame(&clip.path, &clip.dir, clip.at_ms, rect).await?,
+        None => {
+            let source = Path::new(&video.file_path);
+            ocr::grab_frame(source, Path::new(&video.data_dir), at_ms, rect).await?
+        }
+    };
     match resolve_ocr_backend(&state.db).await.as_str() {
         "aliyun" => {
             let config = aliyun_ocr_config(&state.db).await?;
-            let image = ocr::grab_frame(
-                Path::new(&video.file_path),
-                Path::new(&video.data_dir),
-                at_ms,
-                rect,
-            )
-            .await?;
             let bytes = tokio::fs::read(&image).await?;
             return aliyun_ocr::run_aliyun_ocr(
                 &bytes,
@@ -165,13 +167,6 @@ pub async fn cmd_ocr_region(
         }
         "deepseek" => {
             let config = deepseek_ocr_config(&state.db).await?;
-            let image = ocr::grab_frame(
-                Path::new(&video.file_path),
-                Path::new(&video.data_dir),
-                at_ms,
-                rect,
-            )
-            .await?;
             let bytes = tokio::fs::read(&image).await?;
             return deepseek_ocr::run_deepseek_ocr(
                 &bytes,
@@ -185,13 +180,6 @@ pub async fn cmd_ocr_region(
     }
 
     let langs = ocr_langs(&state.db).await;
-    let image = ocr::grab_frame(
-        Path::new(&video.file_path),
-        Path::new(&video.data_dir),
-        at_ms,
-        rect,
-    )
-    .await?;
     run_local_ocr(&state.db, &image, &langs).await
 }
 

@@ -32,6 +32,11 @@ const { mockIpc, player, events } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const platform = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/lib/platform", async (original) => ({
+  ...(await original<typeof import("@/lib/platform")>()),
+  isMobile: () => platform.mobile,
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, handler: (event: { payload: unknown }) => void) => {
     events.set(name, handler);
@@ -150,7 +155,8 @@ describe("SlidesPanel", () => {
     expect(mockIpc.slides.ensureImages).not.toHaveBeenCalled();
   });
 
-  it("在线看的讲次没有视频文件：不摆截图和提取课件，还能导入 PPT", async () => {
+  it.each([false, true])("在线看的讲次提不了课件；电脑上能截图，手机上不摆（手机：%s）", async (phone) => {
+    platform.mobile = phone;
     render(
       <QueryClientProvider client={createQueryClient()}>
         <OnlineLectureContext.Provider value={true}>
@@ -160,8 +166,9 @@ describe("SlidesPanel", () => {
     );
     expect(await screen.findByText(/这一讲在线看/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /提取课件/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /截图/ })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /截图/ })).toHaveLength(phone ? 0 : 2);
     expect(screen.getByRole("button", { name: /导入 PPT/ })).toBeInTheDocument();
+    platform.mobile = false;
   });
 
   it("shows extraction progress per phase and can stop it", async () => {

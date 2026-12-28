@@ -192,12 +192,13 @@ export const onlineStudy = {
   search: (query: string): Promise<OnlineNoteHit[]> =>
     invoke("cmd_online_study_search", { query }),
   /**
-   * 不下载视频，整理成一讲：取 B 站字幕（给了 subtitle 就用这份字幕文件），接着生成章节、摘要、笔记。
-   * 登录才给字幕、没有字幕时不算出错，看返回的 status。
+   * 不下载视频，整理成一讲：取 B 站字幕（给了 subtitle 就用这份字幕文件，B 站没有就识别它的声音），
+   * 接着生成章节、摘要、笔记。登录才给字幕、不止一 P 要先问一句，都不算出错，看返回的 status；
+   * single 是答了「只要链接上的这一 P」。
    */
   createLecture: async (
     courseId: string,
-    link: { url: string; title: string },
+    link: { url: string; title: string; single?: boolean },
     subtitle?: Blob,
     folderId?: string | null,
   ): Promise<OnlineLectureResult> => {

@@ -133,7 +133,6 @@ export function ImportVideoButton({
   const [alignLeft, setAlignLeft] = useState(false);
   const [showBili, setShowBili] = useState(false);
   const [showOnline, setShowOnline] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState("");
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showChaoxing, setShowChaoxing] = useState(false);
@@ -480,11 +479,6 @@ export function ImportVideoButton({
               courseId={courseId}
               onClose={() => setShowOnline(false)}
               returnFocusRef={triggerRef}
-              onDownload={mobile ? undefined : (url) => {
-                setShowOnline(false);
-                setDownloadUrl(url);
-                setShowBili(true);
-              }}
             />
           </Suspense>
         )}
@@ -492,11 +486,7 @@ export function ImportVideoButton({
           <Suspense fallback={null}>
             <BilibiliImportDialog
               courseId={courseId}
-              initialUrl={downloadUrl}
-              onClose={() => {
-                setShowBili(false);
-                setDownloadUrl("");
-              }}
+              onClose={() => setShowBili(false)}
               returnFocusRef={triggerRef}
             />
           </Suspense>

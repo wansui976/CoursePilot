@@ -53,6 +53,13 @@ impl TempAudio {
             artifacts: prepared.artifacts.clone(),
         }
     }
+
+    /// 还没有落地、只知道会写在哪的文件：中途停下时写了一半的也一起清。
+    pub fn file(path: impl Into<PathBuf>) -> Self {
+        Self {
+            artifacts: vec![path.into()],
+        }
+    }
 }
 
 impl Drop for TempAudio {

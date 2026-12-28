@@ -800,19 +800,6 @@ async fn run_all(
         task
     };
 
-    let backend = asr_backend_or_default(
-        sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key='asr_backend'")
-            .fetch_optional(&db.pool)
-            .await?,
-    );
-    let audio_purpose = match backend {
-        AsrBackend::Whisper => audio::AudioPurpose::Whisper,
-        AsrBackend::Volcengine => {
-            audio::AudioPurpose::CloudAsr(audio::CloudAsrProvider::Volcengine)
-        }
-        AsrBackend::Aliyun => audio::AudioPurpose::CloudAsr(audio::CloudAsrProvider::Aliyun),
-    };
-
     let audio_job = jobs_list
         .iter()
         .find(|job| job.stage == "audio")
@@ -911,14 +898,51 @@ async fn run_all(
         },
     );
 
-    let data_dir = std::path::PathBuf::from(&video.data_dir);
-    let prepared_audio = match audio::prepare_for_asr(
-        &app,
-        std::path::Path::new(&video.file_path),
-        &data_dir,
-        audio_purpose,
+    let source = std::path::Path::new(&video.file_path);
+    transcribe(
+        app.clone(),
+        db.clone(),
+        &video,
+        source,
+        &audio_job,
+        &asr_job,
     )
-    .await
+    .await?;
+
+    // 字幕就绪后自动续跑「章节 → 笔记」。这些是增值步骤，失败不影响视频已 done 的状态。
+    // AI 步骤要看到板书文字，等课件那条支线收口再开始。
+    let _ = slides_task.await;
+    run_ai_followups(&app, &db, &video_id, &jobs_list).await;
+
+    Ok(())
+}
+
+/// 抽音轨、识别、纠错，写成文稿。`source` 是声音所在的文件：本机的视频，或者在线讲次取下来的声音。
+/// 调用前「抽音轨」已经标成进行中。失败时两步的状态都在这里收好。
+async fn transcribe(
+    app: AppHandle,
+    db: crate::db::Db,
+    video: &Video,
+    source: &Path,
+    audio_job: &jobs::Job,
+    asr_job: &jobs::Job,
+) -> AppResult<()> {
+    let video_id = video.id.clone();
+    let backend = asr_backend_or_default(
+        sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key='asr_backend'")
+            .fetch_optional(&db.pool)
+            .await?,
+    );
+    let audio_purpose = match backend {
+        AsrBackend::Whisper => audio::AudioPurpose::Whisper,
+        AsrBackend::Volcengine => {
+            audio::AudioPurpose::CloudAsr(audio::CloudAsrProvider::Volcengine)
+        }
+        AsrBackend::Aliyun => audio::AudioPurpose::CloudAsr(audio::CloudAsrProvider::Aliyun),
+    };
+
+    let data_dir = std::path::PathBuf::from(&video.data_dir);
+    let prepared_audio = match audio::prepare_for_asr(&app, source, &data_dir, audio_purpose).await
     {
         Ok(audio) => {
             jobs::finish(&db, &audio_job.id).await?;
@@ -942,7 +966,7 @@ async fn run_all(
                 &app,
                 JobEvent {
                     video_id,
-                    job_id: audio_job.id,
+                    job_id: audio_job.id.clone(),
                     stage: "audio".into(),
                     status: "failed".into(),
                     progress: 0.0,
@@ -1314,7 +1338,7 @@ async fn run_all(
                 &app,
                 JobEvent {
                     video_id: video_id.clone(),
-                    job_id: asr_job.id,
+                    job_id: asr_job.id.clone(),
                     stage: "asr".into(),
                     status: "done".into(),
                     progress: 1.0,
@@ -1333,7 +1357,7 @@ async fn run_all(
                 &app,
                 JobEvent {
                     video_id,
-                    job_id: asr_job.id,
+                    job_id: asr_job.id.clone(),
                     stage: "asr".into(),
                     status: "failed".into(),
                     progress: 0.0,
@@ -1343,12 +1367,6 @@ async fn run_all(
             return Err(error);
         }
     }
-
-    // 字幕就绪后自动续跑「章节 → 笔记」。这些是增值步骤，失败不影响视频已 done 的状态。
-    // AI 步骤要看到板书文字，等课件那条支线收口再开始。
-    let _ = slides_task.await;
-    run_ai_followups(&app, &db, &video_id, &jobs_list).await;
-
     Ok(())
 }
 
@@ -2165,7 +2183,8 @@ async fn digest_own_subtitle(
 }
 
 /// 只在线看的 B 站讲次：画面、声音那几步标成不需要；文稿还没有就消化建讲次时存下的字幕，
-/// 那份也没有（同步过来的、上次没取到）就现去 B 站取；接着做 AI 那几步。
+/// 那份也没有（同步过来的、上次没取到）就现去 B 站取，B 站也没有就把声音取下来识别；
+/// 接着做 AI 那几步。
 async fn run_online(
     app: &AppHandle,
     db: &crate::db::Db,
@@ -2209,7 +2228,7 @@ async fn run_online(
             .await?;
     } else {
         jobs::start(db, &asr_job.id).await?;
-        let (srt_text, source) = match stored {
+        let subtitle = match stored {
             Some(path) => {
                 // 用户自己给的字幕不带语言代码，B 站取来的都带。
                 let source = if video.subtitle_lang.is_some() {
@@ -2226,26 +2245,76 @@ async fn run_online(
                     source.importing_message(),
                 )
                 .await?;
-                (subtitle::read_subtitle_file(&path).await?, source)
+                Some((subtitle::read_subtitle_file(&path).await?, source))
             }
             None => {
                 emit_running_progress(app, db, video_id, &asr_job.id, 0.1, "正在取 B 站字幕")
                     .await?;
-                let (srt_text, lang) = crate::commands::online_lecture::refetch(db, video).await?;
-                sqlx::query("UPDATE videos SET subtitle_lang=? WHERE id=?")
-                    .bind(&lang)
-                    .bind(video_id)
-                    .execute(&db.pool)
-                    .await?;
-                (srt_text, SubtitleSource::Bilibili)
+                match crate::commands::online_lecture::refetch(db, video).await? {
+                    Some((srt_text, lang)) => {
+                        sqlx::query("UPDATE videos SET subtitle_lang=? WHERE id=?")
+                            .bind(&lang)
+                            .bind(video_id)
+                            .execute(&db.pool)
+                            .await?;
+                        Some((srt_text, SubtitleSource::Bilibili))
+                    }
+                    None => None,
+                }
             }
         };
-        // 给在线视频配的字幕多半也是从 B 站抓下来的，断得不对时照样按意思重新断句
-        // （本来就一句一行的看得出来，不会动）。
-        digest_own_subtitle(app, db, video_id, asr_job, &srt_text, source, true).await?;
+        match subtitle {
+            // 给在线视频配的字幕多半也是从 B 站抓下来的，断得不对时照样按意思重新断句
+            // （本来就一句一行的看得出来，不会动）。
+            Some((srt_text, source)) => {
+                digest_own_subtitle(app, db, video_id, asr_job, &srt_text, source, true).await?
+            }
+            None => transcribe_online(app, db, video, &marked, asr_job).await?,
+        }
     }
     run_ai_followups(app, db, video_id, jobs_list).await;
     Ok(())
+}
+
+/// 取声音时写在「抽音轨」上的说明。
+const FETCHING_SPEECH: &str = "正在从 B 站取声音";
+
+/// B 站没有字幕的在线讲次：只把声音取下来（一小时约 30 MB），照本机视频那样识别，识别完就删。
+async fn transcribe_online(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video: &Video,
+    marked: &[jobs::Job],
+    asr_job: &jobs::Job,
+) -> AppResult<()> {
+    use crate::commands::online_lecture;
+    if !online_lecture::can_recognize(app, db).await {
+        return Err(AppError::Pipeline(
+            bilibili_subtitle::NO_SUBTITLE_MESSAGE.into(),
+        ));
+    }
+    let video_id = video.id.as_str();
+    let audio_job = marked
+        .iter()
+        .find(|job| job.stage == "audio")
+        .ok_or_else(|| AppError::Pipeline("missing audio job".into()))?;
+    // 「识别」等声音取下来再开始，先放回「待做」。
+    jobs::reopen(db, &asr_job.id).await?;
+    emit_stage(app, video_id, &asr_job.id, "asr", "pending", 0.0, None);
+    jobs::start(db, &audio_job.id).await?;
+    let report = |done: f64| {
+        let (stage, status) = ("audio", "running");
+        let message = Some(FETCHING_SPEECH);
+        emit_stage(app, video_id, &audio_job.id, stage, status, done, message);
+    };
+    report(0.0);
+    let data_dir = PathBuf::from(&video.data_dir);
+    tokio::fs::create_dir_all(&data_dir).await?;
+    let speech = data_dir.join("online-speech.m4a");
+    let _temp = audio::TempAudio::file(&speech);
+    // 后面还要转成识别引擎认的格式，进度留一点。
+    online_lecture::save_speech(db, video, &speech, |done| report(done * 0.95)).await?;
+    transcribe(app.clone(), db.clone(), video, &speech, audio_job, asr_job).await
 }
 
 /// 教材讲次：标好不需要的几步、识别算完成，再接着做 AI 那几步（和自带字幕的视频一样）。

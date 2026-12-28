@@ -1894,10 +1894,16 @@ export function installMockIpc({ theme, safeArea }) {
       tracks: [{ lang: "ai-zh", name: "中文（自动生成）", auto: true }],
     }),
     cmd_bilibili_login_state: () => true,
-    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / exists），默认建好。
+    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / manyParts / exists），默认建好。
     cmd_create_online_lecture: () => {
       const status = localStorage.getItem("__shot-lecture-status") || "created";
-      return { status, video: status === "created" || status === "exists" ? videos[2] : null };
+      const missing = { manyParts: 31, exists: 28 }[status] ?? 0;
+      return {
+        status,
+        video: status === "created" || status === "exists" ? videos[2] : null,
+        partCount: missing ? 31 : 1,
+        missingParts: Array.from({ length: missing }, (_, i) => ({ part: 32 - missing + i, title: `第 ${32 - missing + i} 讲` })),
+      };
     },
     cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),

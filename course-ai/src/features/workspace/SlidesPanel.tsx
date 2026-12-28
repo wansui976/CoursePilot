@@ -46,7 +46,7 @@ import { MathText } from "@/ui/MathText";
 import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
-import { useIsOnlineLecture } from "@/lib/onlineLecture";
+import { useCanCaptureFrame, useIsOnlineLecture } from "@/lib/onlineLecture";
 import { usePlayer } from "@/stores/player";
 
 /**
@@ -146,8 +146,9 @@ const NO_SLIDES: Slide[] = [];
 export function SlidesPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  // 在线看的讲次没有视频文件：截不了图、提不了课件，只留导入 PPT 和已经有的课件页。
+  // 在线看的讲次没有视频文件，提不了课件；截图在电脑上照样能截。
   const online = useIsOnlineLecture();
+  const canCapture = useCanCaptureFrame();
   const requestSeek = usePlayer((s) => s.requestSeek);
   // 不订阅 currentMs（避免播放时每秒 4 次重渲染）；点「截图/OCR」时按需读取当前进度。
   const currentMs = () => usePlayer.getState().currentMs;
@@ -476,7 +477,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
             </Button>
           )}
-          {!online && (!hasSlides || frameOcrPending) && (
+          {canCapture && (!hasSlides || frameOcrPending) && (
             <Button
               size="sm"
               variant="ghost"
@@ -488,7 +489,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {frameOcrPending ? t("slides.screenshotOcrBusy") : t("slides.screenshotOcr")}
             </Button>
           )}
-          {!online && (
+          {canCapture && (
             <Button
               size="sm"
               variant="ghost"
@@ -525,9 +526,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               label={t("slides.more")}
               className={panelActionButtonClass}
               items={[
-                ...(online
-                  ? []
-                  : [
+                ...(canCapture
+                  ? [
                       {
                         icon: ScanText,
                         label: t("slides.screenshotOcr"),
@@ -535,7 +535,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                         disabled: frameOcrPending,
                         onSelect: startFrameOcr,
                       },
-                    ]),
+                    ]
+                  : []),
                 {
                   icon: FileUp,
                   label: t("slides.importPptx"),

@@ -1,4 +1,5 @@
 use crate::commands::courses::AppState;
+use crate::commands::online_lecture;
 use crate::commands::tools::{
     aliyun_ocr_config, deepseek_ocr_config, ocr_langs, resolve_ocr_backend,
 };
@@ -660,12 +661,18 @@ pub async fn cmd_capture_frame(
     at_ms: i64,
 ) -> AppResult<ScreenshotRow> {
     let video = load_video(&state, &video_id).await?;
-    let path = slides::capture_frame(
-        Path::new(&video.file_path),
-        Path::new(&video.data_dir),
-        at_ms,
-    )
-    .await?;
+    let data_dir = Path::new(&video.data_dir);
+    let path = match online_lecture::clip_at(&state.db, &video, at_ms).await? {
+        Some(clip) => {
+            let shot = slides::capture_frame(&clip.path, &clip.dir, clip.at_ms).await?;
+            let shots = data_dir.join("screenshots");
+            tokio::fs::create_dir_all(&shots).await?;
+            let path = shots.join(format!("{at_ms}.jpg"));
+            tokio::fs::copy(&shot, &path).await?;
+            path
+        }
+        None => slides::capture_frame(Path::new(&video.file_path), data_dir, at_ms).await?,
+    };
     let now = chrono::Utc::now().timestamp_millis();
     let path_str = path.to_string_lossy().to_string();
     let id: i64 = sqlx::query_scalar(
@@ -696,6 +703,10 @@ pub async fn cmd_capture_frame_image(
     at_ms: i64,
 ) -> AppResult<tauri::ipc::Response> {
     let video = load_video(&state, &video_id).await?;
+    if let Some(clip) = online_lecture::clip_at(&state.db, &video, at_ms).await? {
+        let shot = slides::capture_frame(&clip.path, &clip.dir, clip.at_ms).await?;
+        return Ok(tauri::ipc::Response::new(tokio::fs::read(&shot).await?));
+    }
     let source = crate::pipeline::playable::cached_playable(
         Path::new(&video.file_path),
         Path::new(&video.data_dir),

@@ -13,11 +13,18 @@
 use crate::error::{AppError, AppResult};
 use crate::pipeline::bilibili_extra::{api_data, http_get, http_get_bytes, view_data};
 use crate::pipeline::subtitle::{SubSegment, MAX_SUBTITLE_BYTES};
+use serde::Serialize;
 use serde_json::Value;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// 字幕地址不对（空的、别的视频的）时，一共问几次。
 const PLAYER_ATTEMPTS: usize = 3;
-const PLAYER_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(800);
+const PLAYER_RETRY_DELAY: Duration = Duration::from_millis(800);
+/// `view` 的应答留多久。几 P 的视频一起导入时每一 P 都要问，答的是同一份。
+const VIEW_FRESH: Duration = Duration::from_secs(10 * 60);
+const VIEWS_KEPT: usize = 8;
 /// 字幕最后一句比视频晚这么多还算正常（片尾、时长取整）。
 const DURATION_SLACK_MS: i64 = 30_000;
 /// 封面缩到这么大：和本机截的首帧一样的比例，够课程卡片和「在线看」的画面用。
@@ -27,9 +34,22 @@ const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 /// 里面的「需要登录」是给前端认的（`lib/bilibiliCookies` 的 `looksLikeCookieError`）。
 pub const NEED_LOGIN_MESSAGE: &str =
     "B 站的字幕需要登录才给：先登录 B 站（登录过的话，可能过期了）";
-pub const NO_SUBTITLE_MESSAGE: &str =
-    "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或下载视频再识别";
+/// 没有字幕，语音识别也用不上：电脑上是还没配好，手机上不做这一步。
+pub const NO_SUBTITLE_MESSAGE: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
+    "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或者在电脑上导入（会用语音识别）"
+} else {
+    "这个视频在 B 站上没有字幕，语音识别也尚未配置：在 设置 → 语音识别 里配好再试，或者用自己的字幕文件"
+};
 const WRONG_SUBTITLE_MESSAGE: &str = "B 站这次给的字幕对不上这个视频，过一会儿再试";
+
+/// 视频的一 P：第几 P、叫什么。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct OnlinePart {
+    pub part: u32,
+    pub title: String,
+}
 
 /// 一个分 P：取字幕、建讲次要用的几样。
 #[derive(Debug, Clone, PartialEq)]
@@ -40,7 +60,8 @@ pub struct PageInfo {
     pub title: String,
     /// 这一 P 自己的名字；只有一 P 时和标题一样的多，不用它。
     pub part_title: String,
-    pub pages: usize,
+    /// 整个视频的各 P（只有一 P 时就一条）。
+    pub parts: Vec<OnlinePart>,
     pub duration_ms: Option<i64>,
     /// 封面地址：几 P 的视频用这一 P 的首帧（封面都一样，分不出哪讲是哪讲），没有就用封面。
     pub covers: Vec<String>,
@@ -49,7 +70,7 @@ pub struct PageInfo {
 impl PageInfo {
     /// 没人给标题时用哪个：几 P 的视频用这一 P 的名字。
     pub fn lecture_title(&self) -> String {
-        if self.pages > 1 && !self.part_title.is_empty() {
+        if self.parts.len() > 1 && !self.part_title.is_empty() {
             self.part_title.clone()
         } else {
             self.title.clone()
@@ -59,7 +80,25 @@ impl PageInfo {
 
 /// 问 `view` 接口要这一 P 的信息。
 pub async fn page_info(bvid: &str, part: u32, cookies: Option<&str>) -> AppResult<PageInfo> {
-    parse_page_info(&view_data(bvid, cookies).await?, part)
+    static VIEWS: Mutex<VecDeque<(String, Instant, Arc<Value>)>> = Mutex::new(VecDeque::new());
+    let known = VIEWS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(id, at, _)| id == bvid && at.elapsed() < VIEW_FRESH)
+        .map(|(_, _, data)| data.clone());
+    let data = match known {
+        Some(data) => data,
+        None => {
+            let data = Arc::new(view_data(bvid, cookies).await?);
+            let mut views = VIEWS.lock().unwrap();
+            views.retain(|(id, _, _)| id != bvid);
+            views.push_front((bvid.into(), Instant::now(), data.clone()));
+            views.truncate(VIEWS_KEPT);
+            data
+        }
+    };
+    parse_page_info(&data, part)
 }
 
 fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
@@ -83,7 +122,9 @@ fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
         .or_else(|| data["cid"].as_i64())
         .unwrap_or(0);
     if aid == 0 || cid == 0 {
-        return Err(AppError::Pipeline("bilibili view 响应缺少 aid / cid".into()));
+        return Err(AppError::Pipeline(
+            "bilibili view 响应缺少 aid / cid".into(),
+        ));
     }
     let mut covers = Vec::new();
     if pages.len() > 1 {
@@ -96,7 +137,15 @@ fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
         cid,
         title: text(&data["title"]),
         part_title: page.map(|page| text(&page["part"])).unwrap_or_default(),
-        pages: pages.len(),
+        parts: pages
+            .iter()
+            .filter_map(|page| {
+                Some(OnlinePart {
+                    part: u32::try_from(page["page"].as_u64()?).ok()?,
+                    title: text(&page["part"]),
+                })
+            })
+            .collect(),
         duration_ms: seconds.map(|seconds| seconds * 1000),
         covers,
     })
@@ -372,6 +421,12 @@ mod tests {
         assert_eq!((second.aid, second.cid), (101, 12));
         assert_eq!(second.lecture_title(), "01 向量究竟是什么");
         assert_eq!(second.duration_ms, Some(600_000));
+        let names: Vec<_> = second
+            .parts
+            .iter()
+            .map(|one| (one.part, one.title.as_str()))
+            .collect();
+        assert_eq!(names, [(1, "00 序言"), (2, "01 向量究竟是什么")]);
         assert_eq!(
             second.covers,
             ["http://i0.hdslb.com/bfs/archive/cover.jpg"],
@@ -379,7 +434,10 @@ mod tests {
         );
         let first = parse_page_info(&view(), 1).unwrap();
         assert_eq!(first.covers[0], "http://i0.hdslb.com/bfs/storyff/a.jpg");
-        assert!(parse_page_info(&view(), 3).is_err(), "没有的分 P 不拿第一 P 充数");
+        assert!(
+            parse_page_info(&view(), 3).is_err(),
+            "没有的分 P 不拿第一 P 充数"
+        );
     }
 
     #[test]
@@ -426,7 +484,10 @@ mod tests {
             {"lan": "zh-CN", "type": 0, "subtitle_url": ""}
         ]}});
         let tracks = parse_tracks(&data);
-        assert_eq!(tracks[0].url, "https://aisubtitle.hdslb.com/bfs/x?auth_key=1");
+        assert_eq!(
+            tracks[0].url,
+            "https://aisubtitle.hdslb.com/bfs/x?auth_key=1"
+        );
         assert!(tracks[0].ai);
         assert!(!tracks[1].ai && tracks[1].url.is_empty());
         assert!(parse_tracks(&json!({})).is_empty());
