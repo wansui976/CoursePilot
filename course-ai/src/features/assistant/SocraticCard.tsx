@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, Eye, GraduationCap, Lightbulb, Plus } from "lucide-react";
 import { withClickableTimestamps } from "@/lib/clickableTimestamps";
 import { guidedCardSaved, markGuidedCardSaved } from "@/lib/guidedCards";
-import { renderMarkdown } from "@/lib/renderMarkdown";
+import { renderMarkdown, type Seek } from "@/lib/renderMarkdown";
 import type { SocraticBlock } from "./socratic";
 
 /**
@@ -28,7 +28,7 @@ export function SocraticCard({
   /** 这一轮的 id：记住已经建过卡，切会话 / 重启后不重复建。 */
   cardKey?: string;
   onPick: (reply: string) => void;
-  onSeek: (ms: number) => void;
+  onSeek: Seek;
   onMakeCard: () => Promise<void>;
 }) {
   const { t } = useTranslation();

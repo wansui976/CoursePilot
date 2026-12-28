@@ -1952,6 +1952,146 @@ describe("AssistantPanel", () => {
     });
   });
 
+  describe("引用校验", () => {
+    const span = (video_id: string, second: number) => ({
+      video_id,
+      start_ms: second * 1000,
+      end_ms: second * 1000,
+    });
+    const videos = [
+      { video_id: "v1", course_id: "c1", title: "第一讲 先验" },
+      { video_id: "v2", course_id: "c1", title: "第二讲 似然" },
+    ];
+    const evidence: AssistantEvent = {
+      type: "evidence",
+      spans: [span("v1", 70), span("v2", 310)],
+      videos,
+    };
+    const answerWith = (answer: string, over: Partial<AssistantReply> = {}) =>
+      mockIpc.assistant.ask.mockImplementationOnce(
+        async (_q, _c, _h, _id, onEvent: (event: AssistantEvent) => void) => {
+          onEvent(evidence);
+          return reply({ answer, ...over });
+        },
+      );
+
+    it("有依据的时间可点，没有依据的只是文字，并说明有几处", async () => {
+      answerWith("先验在 [01:10]，似然在 [09:09]。");
+      const onNavigate = vi.fn();
+      renderPanel(onNavigate);
+      await ask("在哪讲的");
+
+      fireEvent.click(await screen.findByRole("button", { name: /01:10/ }));
+      expect(onNavigate).toHaveBeenCalledWith({ kind: "seek_to", at_ms: 70_000 });
+      expect(screen.queryByRole("button", { name: /09:09/ })).not.toBeInTheDocument();
+      expect(screen.getByText("09:09")).toHaveAttribute(
+        "title",
+        "这个时间没有在课程内容里核对到，所以不能跳转",
+      );
+      expect(screen.getByTestId("citation-note")).toHaveTextContent(
+        "有 1 处时间没有在课程内容里核对到，不提供跳转。",
+      );
+    });
+
+    it("别的视频里的时间打开那个视频，不跳到当前视频的同一秒", async () => {
+      answerWith("《第二讲 似然》[05:10] 给了定义。");
+      const onNavigate = vi.fn();
+      renderPanel(onNavigate);
+      await ask("似然在哪讲的");
+
+      fireEvent.click(await screen.findByRole("button", { name: /05:10/ }));
+      expect(onNavigate).toHaveBeenCalledWith({
+        kind: "open_video",
+        video_id: "v2",
+        course_id: "c1",
+        title: "第二讲 似然",
+        at_ms: 310_000,
+      });
+      expect(screen.queryByTestId("citation-note")).not.toBeInTheDocument();
+    });
+
+    it("生成过程中就核对，不等回答完成", async () => {
+      let emit: (event: AssistantEvent) => void = () => {};
+      let finish: (value: AssistantReply) => void = () => {};
+      mockIpc.assistant.ask.mockImplementationOnce(
+        (_q, _c, _h, _id, onEvent: (event: AssistantEvent) => void) => {
+          emit = onEvent;
+          return new Promise<AssistantReply>((resolve) => {
+            finish = resolve;
+          });
+        },
+      );
+      renderPanel();
+      await ask("在哪讲的");
+      act(() => {
+        emit(evidence);
+        emit({ type: "token", delta: "先验 [01:10]，似然 [09:09]" });
+      });
+      expect(await screen.findByRole("button", { name: /01:10/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /09:09/ })).not.toBeInTheDocument();
+      // 还没说完，先不下结论。
+      expect(screen.queryByTestId("citation-note")).not.toBeInTheDocument();
+      await act(async () => finish(reply({ answer: "先验 [01:10]，似然 [09:09]" })));
+      expect(await screen.findByTestId("citation-note")).toBeInTheDocument();
+    });
+
+    it("没有依据的时间不可点时，「跳到」按钮照常留着，也不说它编造", async () => {
+      answerWith("已定位到 [20:00]。", { actions: [{ kind: "seek_to", at_ms: 1_200_000 }] });
+      const onNavigate = vi.fn();
+      renderPanel(onNavigate);
+      await ask("跳到第 20 分钟");
+
+      const jump = await screen.findByRole("button", { name: /20:00/ });
+      fireEvent.click(jump);
+      expect(onNavigate).toHaveBeenCalledWith({ kind: "seek_to", at_ms: 1_200_000 });
+      expect(screen.queryByTestId("citation-note")).not.toBeInTheDocument();
+    });
+
+    it("上一轮核对过的出处，这一轮还能引用；重开后结果仍在", async () => {
+      answerWith("先验在 [01:10]，另见 [09:09]。");
+      renderPanel();
+      await ask("第一问");
+      await screen.findByRole("button", { name: /01:10/ });
+      mockIpc.assistant.ask.mockImplementationOnce(
+        async (_q, _c, _h, _id, onEvent: (event: AssistantEvent) => void) => {
+          onEvent({ type: "evidence", spans: [], videos: [] });
+          return reply({ answer: "刚才说过，[01:10] 和 [09:09]。" });
+        },
+      );
+      await ask("第二问");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: /01:10/ })).toHaveLength(2));
+      expect(screen.queryByRole("button", { name: /09:09/ })).not.toBeInTheDocument();
+
+      cleanup();
+      useAssistantUi.setState({ open: true, side: "right" });
+      renderPanel();
+      expect(screen.getAllByRole("button", { name: /01:10/ })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /09:09/ })).not.toBeInTheDocument();
+    });
+
+    it("存进笔记时，不该跳转的时间只留数字", async () => {
+      notesCoordinatorMock.appendAnswer.mockReset().mockResolvedValue(undefined);
+      answerWith("先验 [01:10]，《第二讲 似然》[05:10]，另见 [09:09]。");
+      renderPanel();
+      await ask("整理一下");
+      fireEvent.click(await screen.findByRole("button", { name: "保存到笔记" }));
+      await waitFor(() =>
+        expect(notesCoordinatorMock.appendAnswer).toHaveBeenCalledWith(
+          "v1",
+          "先验 [01:10]，《第二讲 似然》05:10，另见 09:09。",
+        ),
+      );
+    });
+
+    it("旧后端不发依据时，时间照旧可点", async () => {
+      mockIpc.assistant.ask.mockResolvedValueOnce(reply({ answer: "回看 [09:09]" }));
+      renderPanel();
+      await ask("在哪讲的");
+      expect(await screen.findByRole("button", { name: /09:09/ })).toBeInTheDocument();
+      expect(screen.queryByTestId("citation-note")).not.toBeInTheDocument();
+    });
+  });
+
   it("打开后聚焦输入框，Escape 收起并把焦点还给入口", async () => {
     useAssistantUi.setState({ open: false, side: "right" });
     renderPanel();

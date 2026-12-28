@@ -1,12 +1,15 @@
 import { Fragment, type ReactNode } from "react";
 import { CodeBlock } from "@/ui/CodeBlock";
 import { MathText } from "@/ui/MathText";
+import { PlainTimestamp } from "@/ui/PlainTimestamp";
 import i18n from "@/i18n";
-import { withClickableTimestamps } from "@/lib/clickableTimestamps";
+import { withClickableTimestamps, type TimestampSeek } from "@/lib/clickableTimestamps";
+import { TITLED_CITE_RE } from "@/lib/citations";
 import { formatMs } from "@/lib/time";
 import {
   isTableDivider,
   isTableRow,
+  parseTimestamp,
   splitCells,
   splitTrailingTimestampSources,
   type TimestampSource,
@@ -21,12 +24,18 @@ export interface SourceRef {
 /** 把一组出处（一对方括号里可以有好几条，用分号隔开）渲染成可点的标签。 */
 export type SourceRenderer = (refs: SourceRef[], key: string) => ReactNode;
 
+/** 渲染一条带标题的出处「〈视频标题 12:34〉」。 */
+export type TitledCiteRenderer = (title: string, ms: number, key: string) => ReactNode;
+
 /**
- * 跳转回调。可以顺带挂一个 `renderSource`：复习资料正文里的 `[N017 12:30]` 指向
- * 「某个视频的某一秒」，靠它渲染成标签；其它地方不挂，这种写法就原样当文字。
- * 挂在回调上而不是另加参数，是因为它要一路传到最里层的文字渲染，沿途每个函数都只带这一个参数。
+ * 跳转回调，可以顺带挂几种渲染（见 TimestampSeek 里为什么挂在回调上）：
+ * `renderSource`：复习资料正文里的 `[N017 12:30]` 指向「某个视频的某一秒」，靠它渲染成标签；
+ * `renderTitledCite`：课程问答的「〈视频标题 12:34〉」。没挂的写法原样当文字。
  */
-type Seek = ((ms: number) => void) & { renderSource?: SourceRenderer };
+export type Seek = TimestampSeek & {
+  renderSource?: SourceRenderer;
+  renderTitledCite?: TitledCiteRenderer;
+};
 
 const CLOCK = String.raw`\d{1,3}:\d{2}(?::\d{2})?`;
 const SOURCE_REF = String.raw`N\d{3,4}(?:\s+${CLOCK})?`;
@@ -58,6 +67,28 @@ function timestampsAndSources(text: string, onSeek: Seek, key: string): ReactNod
   return nodes;
 }
 
+/** 「〈视频标题 12:34〉」先整条切出来，标题里的数字才不会被当成时间戳。 */
+function titledCites(text: string, onSeek: Seek, key: string): ReactNode[] {
+  const render = onSeek.renderTitledCite;
+  if (!render || !text.includes("〈")) return timestampsAndSources(text, onSeek, key);
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of text.matchAll(TITLED_CITE_RE)) {
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(...timestampsAndSources(text.slice(last, start), onSeek, `${key}-c${index}`));
+    nodes.push(
+      <Fragment key={`${key}-cite-${index}`}>
+        {render(match[1], parseTimestamp(match[2]), `${key}-cite-${index}`)}
+      </Fragment>,
+    );
+    last = start + match[0].length;
+    index += 1;
+  }
+  if (last < text.length) nodes.push(...timestampsAndSources(text.slice(last), onSeek, `${key}-c${index}`));
+  return nodes;
+}
+
 /** 非公式片段里识别 **加粗** 与 [mm:ss] 时间戳。 */
 function boldAndTimestamps(text: string, onSeek: Seek, key: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -71,13 +102,13 @@ function boldAndTimestamps(text: string, onSeek: Seek, key: string): ReactNode[]
           className="font-semibold text-[var(--text-strong)]"
         >
           {/* 加粗里也认时间戳：「**出现在 [11:04]**」这种强调句恰恰最常带时间点。 */}
-          {timestampsAndSources(part.slice(2, -2), onSeek, `${key}-b${i}`)}
+          {titledCites(part.slice(2, -2), onSeek, `${key}-b${i}`)}
         </strong>,
       );
     } else {
       nodes.push(
         <Fragment key={`${key}-t-${i}`}>
-          {timestampsAndSources(part, onSeek, `${key}-${i}`)}
+          {titledCites(part, onSeek, `${key}-${i}`)}
         </Fragment>,
       );
     }
@@ -124,17 +155,23 @@ function timestampSources(sources: TimestampSource[], onSeek: Seek) {
       className="ca-ts-source-row mt-1 flex flex-wrap items-center gap-1 ca-t-2xs text-[var(--text-faint)]"
     >
       <span className="mr-0.5">{label}</span>
-      {sources.map((source, index) => (
-        <button
-          key={`${source.ms}-${index}`}
-          type="button"
-          aria-label={i18n.t("markdown.jumpTo", { time: formatMs(source.ms) })}
-          onClick={() => onSeek(source.ms)}
-          className="ca-ts-chip rounded px-1.5 py-0.5 tabular-nums text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
-        >
-          {formatMs(source.ms)}
-        </button>
-      ))}
+      {sources.map((source, index) => {
+        const reason = onSeek.checkTime?.(source.ms) ?? null;
+        if (reason !== null) {
+          return <PlainTimestamp key={`${source.ms}-${index}`} ms={source.ms} reason={reason} />;
+        }
+        return (
+          <button
+            key={`${source.ms}-${index}`}
+            type="button"
+            aria-label={i18n.t("markdown.jumpTo", { time: formatMs(source.ms) })}
+            onClick={() => onSeek(source.ms)}
+            className="ca-ts-chip rounded px-1.5 py-0.5 tabular-nums text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]"
+          >
+            {formatMs(source.ms)}
+          </button>
+        );
+      })}
     </span>
   );
 }
@@ -274,12 +311,18 @@ export function renderInlineMarkdown(text: string, onSeek: Seek = () => {}): Rea
  */
 export function renderMarkdown(
   md: string,
-  seek: (ms: number) => void,
+  seekCallback: (ms: number) => void,
   trailing?: ReactNode,
   options?: { renderSource?: SourceRenderer },
 ): ReactNode {
+  // 回调上可能挂着引用校验等渲染（见 Seek）；没挂的就是普通函数。
+  const seek: Seek = seekCallback;
   const onSeek: Seek = options?.renderSource
-    ? Object.assign((ms: number) => seek(ms), { renderSource: options.renderSource })
+    ? Object.assign((ms: number) => seek(ms), {
+        checkTime: seek.checkTime,
+        renderTitledCite: seek.renderTitledCite,
+        renderSource: options.renderSource,
+      })
     : seek;
   const blocks = parseBlocks(md);
   const lastIdx = blocks.length - 1;

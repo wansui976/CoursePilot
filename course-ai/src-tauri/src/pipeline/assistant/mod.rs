@@ -555,9 +555,10 @@ impl<'a> AssistantTools<'a> {
             .find(|row| row.video_id == recent.video_id)
             .map(|row| row.position_ms.max(0))
             .unwrap_or(0);
+        let video_id = recent.video_id;
         self.record(AssistantAction::OpenVideo {
             course_id: recent.course_id.clone(),
-            video_id: recent.video_id,
+            video_id: video_id.clone(),
             title: recent.video_title.clone(),
             at_ms: Some(position_ms),
         })?;
@@ -568,7 +569,7 @@ impl<'a> AssistantTools<'a> {
             "，从开头继续".to_string()
         };
         Ok(ToolOutcome::ok(format!(
-            "已找到《{} / {}》{position}。点击下方按钮后才会打开，不要再调用 open_video。",
+            "已找到《{} / {}》{position}（video_id={video_id}）。点击下方按钮后才会打开，不要再调用 open_video。",
             recent.course_name, recent.video_title
         )))
     }
@@ -745,6 +746,7 @@ impl<'a> AssistantTools<'a> {
     }
 }
 
+pub mod evidence;
 mod format;
 mod specs;
 #[cfg(test)]

@@ -7,13 +7,14 @@ use crate::commands::courses::AppState;
 use crate::error::{AppError, AppResult};
 use crate::llm::agent::{self, AgentEvent, AgentStopReason, ToolExecutionStatus};
 use crate::llm::profiles::AiTask;
-use crate::llm::ChatMessage;
+use crate::llm::{ChatMessage, ToolCall};
+use crate::pipeline::assistant::evidence::{self, EvidenceLog, EvidenceSpan, EvidenceVideo};
 use crate::pipeline::assistant::{
     tool_catalog, visible_tool_name, AssistantAction, AssistantContext, AssistantTools,
 };
 use futures_util::FutureExt;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -44,6 +45,9 @@ const ASSISTANT_SYSTEM: &str = "你是这个课程学习应用里的助手，帮
 7. 给时间点时分清两种时间：课件页的时间是这一页出现在画面上的时刻，字幕的时间是这句话开始说的时刻。\
    用户问截图或课件「在哪/什么时候讲的」，给课件页出现的时间；上下文里有「附图比对」结果时以它为准。\
 8. 回答里提到视频的时间点一律写成方括号形式，如 [12:34] 或 [1:02:03]，界面会把它变成可点的跳转。\
+   讲课程内容时，每条结论后面紧跟依据所在的时间点，**照抄**工具结果或讲稿里出现过的时间，\
+   不要推算、不要估计：界面会逐个核对，对不上的不给跳转；没有依据的结论就不写时间。\
+   引用的不是当前视频时，在时间前面写上《视频标题》，标题照抄工具结果。\
 9. 讲解课程内容的回答，在最末尾单独附一个追问块，给两三个用户很可能接着问的问题（每个不超过 20 字，\
    用用户的语言，顺着你刚讲的往深处或旁边走，别重复他已经问过的），界面会画成按钮、用户看不到原文：\n\
 ```followups\n[\"问题一\",\"问题二\"]\n```\n\
@@ -131,6 +135,12 @@ pub enum AssistantEvent {
         status: ToolExecutionStatus,
         /// 兼容旧前端；必须由 `status` 推导。
         canceled: bool,
+    },
+    /// 引用校验的依据：模型到目前为止看得到的时间点，分批追加。正文开始之前先发一批
+    /// （讲稿、历史、用户的话），之后每个工具结果带来新的再发。界面据此逐个核对回答里的时间。
+    Evidence {
+        spans: Vec<EvidenceSpan>,
+        videos: Vec<EvidenceVideo>,
     },
     /// 工具链撞到轮次/预算上限，正在转入强制总结。
     ///
@@ -232,6 +242,57 @@ fn context_message(context: Option<String>, slide_matches: Option<String>) -> Op
 struct ContextNames {
     course: Option<String>,
     video: Option<String>,
+}
+
+/// 界面状态那一行里写的当前视频 id，见 [`context_line`]。
+fn context_video_id(line: &str) -> Option<&str> {
+    let rest = &line[line.find("当前视频")?..];
+    let rest = &rest[rest.find(" id=")? + " id=".len()..];
+    let end = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .unwrap_or(rest.len());
+    (end > 0).then(|| &rest[..end])
+}
+
+/// 对话里已有的依据：历次工具结果、用户自己说的时间、界面报告的播放位置和附图比对。
+///
+/// 助手自己以前的回答不算：那里面的时间可能就是编的，算进来它下一轮再写一遍就「有依据」了。
+/// 以前核对通过的那些由界面带过来（`lib/citations.ts`）。
+fn conversation_evidence(messages: &[ChatMessage]) -> Vec<EvidenceSpan> {
+    let mut spans = Vec::new();
+    let mut calls: HashMap<&str, &ToolCall> = HashMap::new();
+    // 每一轮的工具结果按那一轮当时在看的视频归属，不按现在的。
+    let mut video: Option<&str> = None;
+    let mut after_context = false;
+    for message in messages {
+        match message.role.as_str() {
+            "user" if is_context_message(message) => {
+                video = context_video_id(&message.content);
+                after_context = true;
+                spans.extend(evidence::from_text(&message.content, video));
+            }
+            "user" => {
+                if !after_context {
+                    video = None;
+                }
+                after_context = false;
+                spans.extend(evidence::from_text(&message.content, video));
+            }
+            "assistant" => calls.extend(
+                message
+                    .tool_calls
+                    .iter()
+                    .map(|call| (call.id.as_str(), call)),
+            ),
+            "tool" => {
+                if let Some(call) = message.tool_call_id.as_deref().and_then(|id| calls.get(id)) {
+                    spans.extend(evidence::from_tool(call, &message.content, video));
+                }
+            }
+            _ => {}
+        }
+    }
+    spans
 }
 
 /// 名称里最多带多少字。视频标题来自网上，可能很长。
@@ -708,6 +769,25 @@ pub async fn cmd_assistant_ask(
             }
             messages.push(ChatMessage::user_with_images(&query, images));
 
+            // 正文出来之前先把依据交给界面，时间点才能边生成边核对。名册读不出来就不发：
+            // 界面没收到依据时按「没核对过」处理，而不是把所有出处都判成对不上。
+            let mut evidence_log = match EvidenceLog::load(&db).await {
+                Ok(log) => Some(log),
+                Err(error) => {
+                    tracing::warn!(%error, "读取视频名册失败，这一轮不核对引用");
+                    None
+                }
+            };
+            if let Some(log) = &mut evidence_log {
+                let mut spans = conversation_evidence(&messages);
+                if let (Some(prefix), Some(video_id)) = (&lecture_prefix, &context.video_id) {
+                    spans.extend(evidence::from_lecture(prefix, video_id));
+                }
+                let (spans, videos) = log.add(spans);
+                emit(AssistantEvent::Evidence { spans, videos });
+            }
+            let current_video = context.video_id.clone();
+
             let tools = AssistantTools::new(&db, context);
             let result = agent::run_with_prefix(
                 &provider,
@@ -717,7 +797,18 @@ pub async fn cmd_assistant_ask(
                 messages,
                 &tools,
                 &cancel,
-                &mut |event| relay_agent_event(&request_id, event, &mut tools_used, &mut emit),
+                &mut |event| {
+                    if let (AgentEvent::ToolResult { call, content }, Some(log)) =
+                        (&event, &mut evidence_log)
+                    {
+                        let found = evidence::from_tool(call, content, current_video.as_deref());
+                        let (spans, videos) = log.add(found);
+                        if !spans.is_empty() {
+                            emit(AssistantEvent::Evidence { spans, videos });
+                        }
+                    }
+                    relay_agent_event(&request_id, event, &mut tools_used, &mut emit)
+                },
             )
             .await;
 
@@ -837,6 +928,8 @@ fn relay_agent_event(
                 canceled: status == ToolExecutionStatus::Canceled,
             })
         }
+        // 结果原文只用来收集引用依据（见调用处），不进界面。
+        AgentEvent::ToolResult { .. } => {}
         AgentEvent::HitTurnLimit => emit(AssistantEvent::TurnLimit),
     }
 }
@@ -891,6 +984,88 @@ mod tests {
 
         assert!(result.is_err());
         assert!(state.register_cancel_if_free("panic-request").is_some());
+    }
+
+    fn tool_round(id: &str, name: &str, arguments: &str, result: &str) -> [ChatMessage; 2] {
+        [
+            ChatMessage::tool_calls(
+                "",
+                vec![ToolCall {
+                    id: id.into(),
+                    name: name.into(),
+                    arguments: arguments.into(),
+                }],
+            ),
+            ChatMessage::tool_result(id, result.to_string()),
+        ]
+    }
+
+    #[test]
+    fn the_context_line_can_be_read_back_for_its_video() {
+        let context = AssistantContext {
+            course_id: Some("c-1".into()),
+            video_id: Some("v_2-x".into()),
+            position_ms: Some(65_000),
+        };
+        let names = ContextNames {
+            course: Some("统计学".into()),
+            video: Some("第二讲 似然".into()),
+        };
+        let line = context_line(&context, &names).unwrap();
+        assert_eq!(context_video_id(&line), Some("v_2-x"));
+        let line = context_line(
+            &AssistantContext {
+                video_id: None,
+                position_ms: None,
+                ..context
+            },
+            &names,
+        )
+        .unwrap();
+        assert_eq!(context_video_id(&line), None);
+    }
+
+    #[test]
+    fn earlier_tool_results_belong_to_the_video_that_was_open_back_then() {
+        let search = |time: &str| format!("- 《当前视频》{time} （字幕，这句开始说的时刻）：先验");
+        let mut messages = vec![
+            ChatMessage::user("（界面状态：当前视频《甲》 id=v1，播放到 01:00）".to_string()),
+            ChatMessage::user("先验在哪讲的，是不是 02:00".to_string()),
+        ];
+        messages.extend(tool_round("a", "search_content", "{}", &search("03:00")));
+        // 助手自己写过的时间不是依据，否则编一次、下一轮就「有出处」了。
+        messages.push(ChatMessage::assistant("在 [09:09]。".to_string()));
+        messages.push(ChatMessage::user(
+            "（界面状态：当前视频《乙》 id=v2，播放到 04:00）".to_string(),
+        ));
+        messages.push(ChatMessage::user("这里呢".to_string()));
+        messages.extend(tool_round("b", "search_content", "{}", &search("05:00")));
+        // 没有界面状态的一轮：不知道在看什么，就不归到上一轮的视频上。
+        messages.push(ChatMessage::user("06:00 讲了什么".to_string()));
+
+        let found: Vec<(Option<String>, i64)> = conversation_evidence(&messages)
+            .into_iter()
+            .map(|span| (span.video_id, span.start_ms / 1000))
+            .collect();
+        let v = |id: &str| Some(id.to_string());
+        assert_eq!(
+            found,
+            vec![
+                (v("v1"), 60),
+                (v("v1"), 120),
+                (v("v1"), 180),
+                (v("v2"), 240),
+                (v("v2"), 300),
+                (None, 360),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_prompt_asks_for_copied_times_and_names_other_videos() {
+        let prompt = system_prompt(false);
+        assert!(prompt.contains("**照抄**工具结果或讲稿里出现过的时间"));
+        assert!(prompt.contains("在时间前面写上《视频标题》"));
     }
 
     #[test]

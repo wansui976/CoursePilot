@@ -347,12 +347,16 @@ export function installMockIpc({ theme, safeArea }) {
       }
       const guided = localStorage.getItem("__shot-guided") === "1";
       const wantsCard = query.includes("复习卡");
+      // 引用校验：三处时间分别是当前视频里有的、另一个视频里有的、哪里都没有的。
+      const checksTimes = query.includes("梯度为零");
       const answer = guided
         ? query.includes("远")
           ? '对，步子迈得太远就会越过谷底，到了另一侧又往回迈——于是来回震荡。\n\n```socratic\n{"done":true,"summary":["步长 = 学习率 × 梯度，学习率大步子就大","步子太大会越过谷底，在两侧来回跳","所以损失曲线震荡甚至发散"],"answer":"学习率过大时更新步长过大，参数在最优点两侧来回跳，损失震荡或发散。"}\n```'
           : '先别急着记结论。想一想：每一步更新时，参数挪动的距离由什么决定？学习率很大的时候，这一步会迈多远？可以回看 [07:10] 老师画的那张图。\n\n```socratic\n{"step":1,"total":3,"options":["迈得很远","迈得很近","和学习率无关"],"hints":["更新公式：新参数 = 旧参数 − 学习率 × 梯度","把损失曲线想成一个山谷，步子太大会怎样？"],"answer":"步长和学习率成正比，学习率大，一步就迈得很远。","done":false}\n```'
         : wantsCard
           ? "按老师讲的两种情况，准备了两张卡，确认一下就加进复习。"
+          : checksTimes
+          ? `梯度为零时参数不再更新 [07:10]，但那里不一定是最低点。\n\n1. 老师先画了一个鞍点：各方向梯度都是零，却还能往下走 [07:10]。\n2. 上一节讲最小二乘时说过，抛物面只有一个最低点，不会遇到这种情况（《${videos[1].title.replace(".mp4", "")}》[10:00]）。\n3. 加上动量可以冲过鞍点 [15:48]。`
           : "**梯度下降**每一步沿负梯度方向走一小步，学习率决定步子有多大。[03:00]\n\n老师讲了两种情况：\n\n1. 学习率太小：收敛很慢，要走很多步。\n2. 学习率太大：越过谷底，在两侧来回震荡，甚至发散 [07:10]。\n\n课上建议先从 0.01 试起，看损失曲线再调。\n\n```followups\n[\"学习率太小会怎样？\",\"怎么判断学习率合适\",\"举个震荡的例子\"]\n```";
       const actions = guided
         ? []
@@ -361,13 +365,36 @@ export function installMockIpc({ theme, safeArea }) {
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太大会怎样？", back: "每步越过谷底，在两侧来回震荡，甚至发散。", at_ms: 430_000 },
               { kind: "propose_create_card", video_id: videos[2].id, video_title: videos[2].title, front: "学习率太小会怎样？", back: "收敛很慢，要走很多步。", at_ms: 400_000 },
             ]
+          : checksTimes
+          ? []
           : [{ kind: "seek_to", at_ms: 430_000 }];
+      const seen = (video, ms) => ({ video_id: video.id, start_ms: ms, end_ms: ms });
       setTimeout(() => {
         window.__emit(`assistant-stream:${requestId}`, { type: "started" });
+        window.__emit(`assistant-stream:${requestId}`, {
+          type: "evidence",
+          spans: [seen(videos[2], 180_000), seen(videos[2], 400_000), seen(videos[2], 430_000), seen(videos[1], 600_000)],
+          videos: [videos[1], videos[2]].map((video) => ({ video_id: video.id, course_id: video.course_id, title: video.title })),
+        });
         window.__emit(`assistant-stream:${requestId}`, {
           type: "done",
           reply: { answer, canceled: false, hit_turn_limit: false, actions, turns: 2, tools_used: ["search_content", "get_transcript_around"], usage: { prompt_tokens: 5200, completion_tokens: 180, reasoning_tokens: 0, cached_tokens: 4800 }, history: [] },
         });
+      }, 50);
+      return null;
+    },
+    // 课程问答：两处出处对得上，一处时间是编的。
+    cmd_course_knowledge_chat_stream: ({ requestId }) => {
+      const source = (index, video, start_ms, text) => ({ index, text, start_ms, end_ms: start_ms + 40_000, video_id: video.id, video_title: video.title, slide_image: null, slide_page: null });
+      const citations = [
+        source(1, videos[2], 430_000, "学习率太大时，每一步都越过谷底，在两侧来回震荡，甚至发散。"),
+        source(2, videos[1], 600_000, "最小二乘的损失是一个开口向上的抛物面。"),
+      ];
+      const answer = `学习率决定每一步走多远。太大时会越过谷底来回震荡〈${videos[2].title} 07:10〉。\n\n最小二乘的损失是抛物面，只有一个最低点〈${videos[1].title} 10:00〉，所以步长合适就一定能走到〈${videos[1].title} 21:35〉。`;
+      setTimeout(() => {
+        window.__emit(`course-chat:${requestId}`, { type: "citations", citations });
+        window.__emit(`course-chat:${requestId}`, { type: "token", delta: answer });
+        window.__emit(`course-chat:${requestId}`, { type: "done", answer });
       }, 50);
       return null;
     },

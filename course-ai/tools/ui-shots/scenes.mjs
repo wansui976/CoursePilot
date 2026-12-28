@@ -717,6 +717,23 @@ export const scenes = [
     },
   },
   {
+    // 引用校验：对得上的时间可点，对不上的只是文字，回答底下说明有几处。
+    name: "assistant-citations",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openVideo(page);
+      if (await sidebarShell(page)) {
+        await page.getByRole("button", { name: "切换 AI 助手" }).click();
+      } else {
+        await page.getByRole("button", { name: "打开 AI 助手" }).click();
+      }
+      await page.getByLabel("对 AI 助手说").fill("梯度为零就一定是最低点吗？");
+      await page.getByLabel("发送").click();
+      await page.getByTestId("citation-note").waitFor({ timeout: 4000 });
+      await shot();
+    },
+  },
+  {
     // 从视频工作台进设置，再回到视频：设置页上要有明确的回去的路。
     name: "settings-from-video",
     devices: ALL,
@@ -783,6 +800,20 @@ export const scenes = [
       await shot();
       await page.getByRole("button", { name: /梯度下降/ }).first().click();
       await shot("open");
+    },
+  },
+  {
+    // 课程问答：正文里对得上来源的出处可点，对不上的只是文字。
+    name: "course-chat",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      await openCourse(page);
+      await page.getByRole("button", { name: "知识点" }).click();
+      await page.getByRole("button", { name: "课程问答" }).click();
+      await page.getByRole("textbox", { name: "课程问答输入" }).fill("学习率太大会怎样？");
+      await page.getByRole("button", { name: "发送" }).click();
+      await page.getByText("21:35").waitFor({ timeout: 4000 });
+      await shot();
     },
   },
   {

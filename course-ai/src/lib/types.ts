@@ -505,6 +505,21 @@ export interface AssistantReply {
   history: AssistantMessage[];
 }
 
+/** 模型看得到的一处时间：与后端 pipeline::assistant::evidence 对应。单个时间点起止相同。 */
+export interface EvidenceSpan {
+  /** 材料里没说清属于哪个视频时为 null。 */
+  video_id: string | null;
+  start_ms: number;
+  end_ms: number;
+}
+
+/** 依据涉及的视频，够直接打开它。 */
+export interface EvidenceVideo {
+  video_id: string;
+  course_id: string;
+  title: string;
+}
+
 /**
  * 助手流式事件：与后端 commands::assistant::AssistantEvent 对应（tag = "type"）。
  *
@@ -525,6 +540,8 @@ export type AssistantEvent =
       status?: ToolExecutionStatus;
       canceled: boolean;
     }
+  /** 引用校验的依据，分批追加：正文开始之前先来一批，之后每个工具结果带来新的再来。 */
+  | { type: "evidence"; spans: EvidenceSpan[]; videos: EvidenceVideo[] }
   /** 工具链撞到轮次/预算上限，转入强制总结；到 done 为止界面应显示进行中状态。 */
   | { type: "turn_limit" }
   | { type: "done"; reply: AssistantReply }

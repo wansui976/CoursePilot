@@ -32,6 +32,7 @@ import {
   trySetActiveAssistantConversation,
   type AssistantConversationsState,
 } from "@/lib/assistantConversations";
+import { checkCitations, evidenceFromEarlier, withoutUnverifiedLinks } from "@/lib/citations";
 import { humanizeError } from "@/lib/errors";
 import { loadTurnImages, pruneTurnImages, saveTurnImages } from "@/lib/assistantImageStore";
 import {
@@ -83,6 +84,7 @@ import type {
   AssistantAction,
   AssistantContext,
   AssistantMessage,
+  EvidenceVideo,
 } from "@/lib/types";
 
 /**
@@ -226,7 +228,7 @@ export function AssistantPanel({
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const headerMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const toggleRef = useRef(() => {});
-  const navigateFromTurnRef = useRef<(turn: Turn, action: AssistantAction) => void>(() => {});
+  const seekFromTurnRef = useRef<(turn: Turn, ms: number, video?: EvidenceVideo) => void>(() => {});
   const conversationButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const renameButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -445,10 +447,24 @@ export function AssistantPanel({
     onNavigate(action);
   }
 
-  // seek 回调保持引用稳定，供 MemoAnswer 的 memo 生效；始终读最新的 navigateFromTurn。
-  navigateFromTurnRef.current = navigateFromTurn;
-  const seekInTurn = useCallback((turn: Turn, ms: number) => {
-    navigateFromTurnRef.current(turn, { kind: "seek_to", at_ms: ms });
+  /** 点了回答里的时间。`video` 是引用核对得出的归属，没核对过时为空。 */
+  function seekFromTurn(turn: Turn, ms: number, video?: EvidenceVideo) {
+    if (!video || video.video_id === turn.context?.video_id) {
+      navigateFromTurn(turn, { kind: "seek_to", at_ms: ms });
+      return;
+    }
+    // 这个时间属于别的视频：打开那个视频，而不是跳到当前视频的同一秒。
+    onNavigate(
+      video.video_id === context.video_id
+        ? { kind: "seek_to", at_ms: ms }
+        : { kind: "open_video", ...video, at_ms: ms },
+    );
+  }
+
+  // seek 回调保持引用稳定，供 MemoAnswer 的 memo 生效；始终读最新的 seekFromTurn。
+  seekFromTurnRef.current = seekFromTurn;
+  const seekInTurn = useCallback((turn: Turn, ms: number, video?: EvidenceVideo) => {
+    seekFromTurnRef.current(turn, ms, video);
   }, []);
 
   useEffect(() => {
@@ -725,6 +741,28 @@ export function AssistantPanel({
     const startedAt = Date.now();
     // 原图存进 IndexedDB：会话正文只记张数，重启后点开旧提问靠这里取回。
     if (images.length > 0) void saveTurnImages(turnId, images);
+    const stream = createTurnStream({
+      patch: (change) =>
+        setTurns((prev) => prev.map((item) => (item.id === turnId ? change(item) : item))),
+      isMounted: () => mountedRef.current,
+      // 取消和失败的轮次没进上下文，模型看不见，不能拿来当依据。
+      earlierEvidence: evidenceFromEarlier(
+        baseTurns
+          .filter((turn) => !turn.pending && !turn.canceled && !turn.failed)
+          .map((turn) => turn.citations),
+      ),
+    });
+    /** 这一轮的最终核对结果。后端没给依据时为空，界面按「没核对过」处理。 */
+    const checkAnswer = (answer: string, actions: AssistantAction[] = []) => {
+      const evidence = stream.evidence();
+      if (!evidence) return {};
+      const navigated = actions.flatMap((action) =>
+        (action.kind === "seek_to" || action.kind === "open_video") && action.at_ms != null
+          ? [action.at_ms]
+          : [],
+      );
+      return { citations: checkCitations(answer, evidence, askContext.video_id, navigated) };
+    };
     setTurns((prev) =>
       [
         ...(editedTurn ? prev.filter((turn) => turn.id !== editedTurn.id) : prev),
@@ -744,11 +782,6 @@ export function AssistantPanel({
       ].slice(-MAX_RENDERED_TURNS),
     );
     try {
-      const stream = createTurnStream({
-        patch: (change) =>
-          setTurns((prev) => prev.map((item) => (item.id === turnId ? change(item) : item))),
-        isMounted: () => mountedRef.current,
-      });
       const reply = await ipc.assistant.ask(
         question,
         askContext,
@@ -779,17 +812,20 @@ export function AssistantPanel({
       for (const action of actions) {
         if (action.kind === "set_theme") setThemePref(action.pref);
       }
+      // cancel IPC 与已完成响应赛跑时，旧后端可能仍回 canceled=false。此时整轮
+      // history 已被丢弃，回答也不能显示成下一轮模型根本没见过的幽灵上下文。
+      const answer =
+        locallyStopped && !serverCanceled
+          ? ""
+          : capAssistantText(reply.answer, MAX_ASSISTANT_ANSWER_CHARS);
       setTurns((prev) =>
         prev.map((turn) =>
           turn.id === turnId
             ? {
                 ...turn,
-                // cancel IPC 与已完成响应赛跑时，旧后端可能仍回 canceled=false。此时整轮
-                // history 已被丢弃，回答也不能显示成下一轮模型根本没见过的幽灵上下文。
-                answer:
-                  locallyStopped && !serverCanceled
-                    ? ""
-                    : capAssistantText(reply.answer, MAX_ASSISTANT_ANSWER_CHARS),
+                answer,
+                ...checkAnswer(answer, actions),
+                evidence: undefined,
                 actions,
                 tools: reply.tools_used.slice(-MAX_STREAMED_TOOLS),
                 toolRuns: reconcileAssistantToolRuns(
@@ -845,6 +881,9 @@ export function AssistantPanel({
           turn.id === turnId
             ? {
                 ...turn,
+                // 半截回答照样留着，里面的时间也要按已经收到的依据核对完。
+                ...checkAnswer(turn.answer),
+                evidence: undefined,
                 pending: false,
                 failed: message,
                 toolRuns: reconcileAssistantToolRuns(turn.tools, turn.toolRuns ?? [], true),
@@ -871,7 +910,7 @@ export function AssistantPanel({
   }
 
   async function copyAnswer(turn: Turn) {
-    const answer = visibleAnswer(turn);
+    const answer = withoutUnverifiedLinks(visibleAnswer(turn), turn.citations);
     if (!answer || !navigator.clipboard?.writeText) {
       setError(t("assistant.clipboardUnavailable"));
       return;
@@ -894,7 +933,10 @@ export function AssistantPanel({
       return;
     }
     try {
-      await notesCoordinator.appendAnswer(videoId, visibleAnswer(turn));
+      await notesCoordinator.appendAnswer(
+        videoId,
+        withoutUnverifiedLinks(visibleAnswer(turn), turn.citations, videoId),
+      );
       void queryClient.invalidateQueries({ queryKey: qk.artifact("notes", videoId) });
       setSavedToNotesTurnId(turn.id);
       if (saveToNotesTimerRef.current != null) window.clearTimeout(saveToNotesTimerRef.current);
@@ -968,7 +1010,9 @@ export function AssistantPanel({
         const images = turn.imageCount
           ? `\n${t("assistant.transcriptImages", { count: turn.imageCount })}`
           : "";
-        const answer = visibleAnswer(turn).trim() || t("assistant.emptyAnswerFallback");
+        const answer =
+          withoutUnverifiedLinks(visibleAnswer(turn), turn.citations).trim() ||
+          t("assistant.emptyAnswerFallback");
         return `**${me}**：${turn.question}${images}\n\n**${ai}**：\n${answer}`;
       })
       .join("\n\n---\n\n");

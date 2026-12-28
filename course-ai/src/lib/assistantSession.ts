@@ -1,3 +1,4 @@
+import type { CheckedCitation } from "./citations";
 import { durableStorage } from "./durableStore";
 import type {
   AssistantAction,
@@ -28,6 +29,8 @@ const MAX_CHECKPOINT_LABEL_CHARS = 240;
 const MAX_TURN_IMAGES = 4;
 /** 超过一天的「用时」只可能是坏数据（系统时间被改过之类），不显示。 */
 const MAX_TURN_DURATION_MS = 86_400_000;
+const MAX_CITATIONS_PER_TURN = 200;
+const MAX_CITATION_TITLE_CHARS = 200;
 const CONTEXT_PREFIX = "（界面状态：";
 const EXPIRED_ACTION_HISTORY_NOTICE =
   "（界面操作结果：应用重启后，本轮旧操作按钮已失效；已经完成的结果以操作记录为准，尚未确认的操作未执行。如仍需操作，必须重新调用工具核对当前状态并生成新按钮。）";
@@ -143,6 +146,8 @@ export interface AssistantTurnRecord {
   images?: string[];
   /** 从发出到回答完成用了多久（毫秒）。旧记录没有。 */
   durationMs?: number;
+  /** 回答里每个时间点的核对结果。旧记录没有：没核对过，时间照旧全部可点。 */
+  citations?: CheckedCitation[];
 }
 
 /** 对话模式：普通问答，或引导（不直接给答案，一步步反问）。 */
@@ -367,6 +372,34 @@ function readToolRun(value: unknown): AssistantToolRun | null {
   };
 }
 
+function readCitation(value: unknown): CheckedCitation | null {
+  if (
+    !isRecord(value) ||
+    typeof value.ms !== "number" ||
+    !Number.isInteger(value.ms) ||
+    value.ms < 0
+  ) {
+    return null;
+  }
+  const video = value.video;
+  if (
+    value.status === "verified" &&
+    isRecord(video) &&
+    typeof video.video_id === "string" &&
+    typeof video.course_id === "string" &&
+    typeof video.title === "string"
+  ) {
+    const { video_id, course_id, title } = video;
+    return {
+      ms: value.ms,
+      status: "verified",
+      video: { video_id, course_id, title: capAssistantText(title, MAX_CITATION_TITLE_CHARS) },
+    };
+  }
+  // 说核对通过却没有视频：没有地方可跳，按分不清处理，不给一个点了没反应的跳转。
+  return { ms: value.ms, status: value.status === "unmatched" ? "unmatched" : "unlocated" };
+}
+
 function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
   if (!isRecord(value)) return null;
   if (
@@ -417,6 +450,14 @@ function readTurn(value: unknown, now: number): AssistantTurnRecord | null {
     value.durationMs > 0 &&
     value.durationMs < MAX_TURN_DURATION_MS
       ? { durationMs: Math.round(value.durationMs) }
+      : {}),
+    ...(Array.isArray(value.citations)
+      ? {
+          citations: value.citations
+            .map(readCitation)
+            .filter((citation) => citation !== null)
+            .slice(0, MAX_CITATIONS_PER_TURN),
+        }
       : {}),
     ...(typeof value.imageCount === "number" &&
     Number.isInteger(value.imageCount) &&
@@ -716,6 +757,8 @@ export function serializeAssistantSession(session: AssistantSession, now = Date.
       pending: undefined,
       // 一张截图的 base64 就有几百 KB，本地存储放不下几轮；只留张数。
       images: undefined,
+      // 引用依据只在生成期间用，核对结果已经在 citations 里。
+      evidence: undefined,
     };
   });
   const cleanHistory = boundAssistantHistory(session.history);

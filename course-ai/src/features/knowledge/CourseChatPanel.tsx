@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -12,14 +13,21 @@ import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-q
 import { ArrowUpRight, ChevronRight, Send, Square, Trash2 } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { ErrorNote } from "@/ui/ErrorNote";
-import { renderMarkdown } from "@/lib/renderMarkdown";
+import {
+  checkCitations,
+  citationAt,
+  countUnmatched,
+  evidenceFromSources,
+  findTitledSource,
+  TITLED_CITE_RE,
+} from "@/lib/citations";
+import { parseTimestamp } from "@/lib/markdownToTiptap";
+import { renderMarkdown, type Seek } from "@/lib/renderMarkdown";
 import { formatMs } from "@/lib/time";
 import { displayTitle } from "@/lib/videoTitle";
 import type { AskEvent, ChatMessage, Citation } from "@/lib/types";
 
-// 答案里的 [mm:ss] 不跳转：课程问答横跨多个视频，没有「当前视频」可 seek，
-// 该跳哪儿由下方「来源」列表说清楚（每条自带视频）。
-const NO_SEEK = () => {};
+type JumpToSource = (videoId: string, startMs: number) => void;
 
 /**
  * 答案下方的「来源」：后端挑出的相关知识点带来了哪些讲课片段，点一条就跳到那节课那一刻。
@@ -30,7 +38,7 @@ function ChatSources({
   onJump,
 }: {
   citations?: Citation[];
-  onJump?: (videoId: string, startMs: number) => void;
+  onJump?: JumpToSource;
 }) {
   const { t } = useTranslation();
   if (!citations || citations.length === 0) return null;
@@ -77,18 +85,95 @@ function ChatSources({
   );
 }
 
-/** 渲染回答：Markdown（标题/列表/加粗）+ KaTeX。memo 避免打字等无关重渲染反复重解析。 */
+/**
+ * 渲染回答：Markdown（标题/列表/加粗）+ KaTeX。memo 避免打字等无关重渲染反复重解析。
+ *
+ * 正文里的出处「〈视频标题 12:34〉」逐条和交给模型的来源核对：标题和时间都对得上才可点，
+ * 点了打开那个视频；对不上的只当普通文字。`sources` 要含前面几轮的，模型追问时会接着引用。
+ */
 const AnswerText = memo(function AnswerText({
   text,
+  sources,
+  onJump,
   trailing,
 }: {
   text: string;
+  sources: Citation[];
+  onJump?: JumpToSource;
   trailing?: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const evidence = useMemo(() => evidenceFromSources(sources), [sources]);
+  // 裸写的 [mm:ss] 没说是哪个视频，只有全部来源里唯一对得上时才知道该打开谁。
+  const bare = useMemo(
+    () => checkCitations(text.replace(TITLED_CITE_RE, ""), evidence),
+    [text, evidence],
+  );
+  const seek = useMemo<Seek>(
+    () =>
+      Object.assign(
+        (ms: number) => {
+          const video = citationAt(bare, ms)?.video;
+          if (video) onJump?.(video.video_id, ms);
+        },
+        {
+          checkTime: (ms: number) => {
+            const status = citationAt(bare, ms)?.status;
+            if (status === "verified" && onJump) return null;
+            return t(status === "unmatched" ? "assistant.timeUnmatched" : "assistant.timeUnlocated");
+          },
+          renderTitledCite: (title: string, ms: number) => {
+            const video = findTitledSource(title, ms, evidence);
+            const label = `${displayTitle(title)} ${formatMs(ms)}`;
+            if (!video || !onJump) {
+              return (
+                <span
+                  title={video ? undefined : t("assistant.timeUnmatched")}
+                  className="ca-ts-plain text-[var(--text-muted)]"
+                >
+                  〈{label}〉
+                </span>
+              );
+            }
+            return (
+              <button
+                type="button"
+                aria-label={t("concepts.reviewSource", {
+                  title: displayTitle(video.title),
+                  time: formatMs(ms),
+                })}
+                onClick={() => onJump(video.video_id, ms)}
+                className="ca-ts-chip mx-0.5 rounded text-left [overflow-wrap:anywhere]"
+              >
+                {label}
+              </button>
+            );
+          },
+        },
+      ),
+    [bare, evidence, onJump, t],
+  );
+  // 触屏上没有悬停说明，说完之后在底下交代一声；还在生成时先不下结论。
+  const unmatched = useMemo(() => {
+    if (trailing) return 0;
+    const cites = new Set(
+      [...text.matchAll(TITLED_CITE_RE)]
+        .filter(([, title, clock]) => !findTitledSource(title, parseTimestamp(clock), evidence))
+        .map(([cite]) => cite),
+    );
+    return cites.size + countUnmatched(text.replace(TITLED_CITE_RE, ""), bare);
+  }, [text, trailing, evidence, bare]);
   return (
-    <div className="ca-prose text-sm leading-relaxed text-[var(--text-normal)] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-      {renderMarkdown(text, NO_SEEK, trailing)}
-    </div>
+    <>
+      <div className="ca-prose text-sm leading-relaxed text-[var(--text-normal)] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        {renderMarkdown(text, seek, trailing)}
+      </div>
+      {unmatched > 0 && (
+        <p data-testid="citation-note" className="mt-1 ca-t-2xs text-[var(--text-muted)]">
+          {t("assistant.citationsUnmatched", { count: unmatched })}
+        </p>
+      )}
+    </>
   );
 });
 
@@ -334,6 +419,17 @@ export function CourseChatPanel({
     if (latestStatus === "success") setHistory(readHistory(courseId));
   }, [courseId, latestStatus]);
 
+  // 每一轮能引用的来源：它自己的，加上前面各轮的（模型在对话里看得见）。
+  const sourcesUpTo = useMemo(() => {
+    let sources: Citation[] = [];
+    return history.map((turn) => (sources = [...sources, ...(turn.citations ?? [])]));
+  }, [history]);
+  const streamingCitations = streaming?.citations;
+  const streamingSources = useMemo(
+    () => [...(sourcesUpTo[sourcesUpTo.length - 1] ?? []), ...(streamingCitations ?? [])],
+    [sourcesUpTo, streamingCitations],
+  );
+
   // 流式文本节流后再渲染：每个 token 只累积状态，全文解析至多 120ms 一次。
   const throttledStreamText = useThrottledValue(streaming?.text ?? "", 120);
 
@@ -408,7 +504,7 @@ export function CourseChatPanel({
           </div>
         )}
 
-        {history.map((turn) => (
+        {history.map((turn, index) => (
           <div key={turn.id} className="ca-msg-in space-y-3">
             <div className="flex flex-row-reverse items-start gap-2">
               <div
@@ -443,7 +539,7 @@ export function CourseChatPanel({
                     </div>
                   </details>
                 )}
-                <AnswerText text={turn.answer} />
+                <AnswerText text={turn.answer} sources={sourcesUpTo[index]} onJump={onJump} />
                 <ChatSources citations={turn.citations} onJump={onJump} />
               </div>
             </div>
@@ -487,6 +583,8 @@ export function CourseChatPanel({
                     <div role="article" aria-label={t("courseChat.aiReply")}>
                       <AnswerText
                         text={throttledStreamText || streaming.text}
+                        sources={streamingSources}
+                        onJump={onJump}
                         trailing={STREAM_CARET}
                       />
                       <ChatSources citations={streaming.citations} onJump={onJump} />

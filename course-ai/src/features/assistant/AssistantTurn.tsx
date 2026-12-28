@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -20,8 +20,14 @@ import { Button } from "@/ui/button";
 import { AssistantActionList, type AssistantActionOutcome } from "./AssistantActionCard";
 import { AssistantToolChips } from "./AssistantToolChips";
 import { getAssistantInteractionState } from "@/lib/assistantSession";
-import type { AssistantAction, AssistantContext } from "@/lib/types";
-import { renderMarkdown } from "@/lib/renderMarkdown";
+import type { AssistantAction, AssistantContext, EvidenceVideo } from "@/lib/types";
+import {
+  checkCitations,
+  citationAt,
+  countUnmatched,
+  type CheckedCitation,
+} from "@/lib/citations";
+import { renderMarkdown, type Seek } from "@/lib/renderMarkdown";
 import { errorFixFor } from "@/lib/errors";
 import { useOptionalShell } from "@/app/shell";
 import { queries } from "@/lib/queries";
@@ -57,22 +63,41 @@ import { formatPosition } from "./assistantPanelModel";
  * 不该因为 copiedTurnId、busy、scrolledAway 这类无关状态变化而被反复 parse（带公式的
  * 长回答每帧重解析是 O(n²) 的浪费）。seek 回调走 ref 取最新 navigate，保持引用稳定。
  */
-const MemoAnswer = memo(function MemoAnswer({
-  answer,
-  turn,
-  onSeek,
-}: {
-  answer: string;
-  turn: Turn;
-  onSeek: (turn: Turn, ms: number) => void;
-}) {
-  const text = turn.context?.video_id ? bracketBareTimestamps(answer) : answer;
+const MemoAnswer = memo(function MemoAnswer({ answer, onSeek }: { answer: string; onSeek: Seek }) {
   return (
     <div className="ca-prose text-sm leading-relaxed text-[var(--text-normal)]">
-      {renderMarkdown(text, (ms) => onSeek(turn, ms))}
+      {renderMarkdown(answer, onSeek)}
     </div>
   );
 });
+
+/**
+ * 时间点的跳转回调，带上这一轮的引用核对结果：有依据的跳到它所在的视频，没依据的不给跳转。
+ * 没核对过（旧对话、旧后端）时 `citations` 为空，照旧全部可点。
+ */
+function useTurnSeek(
+  turn: Turn,
+  citations: CheckedCitation[] | undefined,
+  onSeek: (turn: Turn, ms: number, video?: EvidenceVideo) => void,
+): Seek {
+  const { t } = useTranslation();
+  // 回答完成后 turn 仍会因为动作回执等无关字段换新对象，而跳转只用得到 context。
+  const turnRef = useRef(turn);
+  useEffect(() => {
+    turnRef.current = turn;
+  }, [turn]);
+  return useMemo(() => {
+    const seek = (ms: number) => onSeek(turnRef.current, ms, citationAt(citations, ms)?.video);
+    if (!citations) return seek;
+    return Object.assign(seek, {
+      checkTime: (ms: number) => {
+        const status = citationAt(citations, ms)?.status;
+        if (status === "verified") return null;
+        return t(status === "unmatched" ? "assistant.timeUnmatched" : "assistant.timeUnlocated");
+      },
+    });
+  }, [citations, onSeek, t]);
+}
 
 /**
  * 这一问附的图：本次运行里刚发的直接在内存里；重启后恢复的旧提问只剩张数，
@@ -256,7 +281,7 @@ export function AssistantTurn({
   onEdit?: (turn: Turn) => void;
   /** 这一问正在输入框里被编辑。 */
   editing?: boolean;
-  onSeek: (turn: Turn, ms: number) => void;
+  onSeek: (turn: Turn, ms: number, video?: EvidenceVideo) => void;
   onNavigate: (turn: Turn, action: AssistantAction) => void;
   onOutcome: (turnId: string, outcome: AssistantActionOutcome) => void;
   onExecutionStart: (turnId: string, actions: AssistantAction[]) => boolean;
@@ -285,11 +310,23 @@ export function AssistantTurn({
   const nothingVisible = !shownAnswer.trim() && !socratic?.block;
   const shell = useOptionalShell();
   const failedFix = turn.failed && shell ? errorFixFor(turn.failed) : null;
+  // 引用校验：生成期间拿收到的依据边写边核对，完成后用存下来的结果。
+  const videoId = turn.context?.video_id;
+  const citations = useMemo(
+    () =>
+      turn.citations ??
+      (turn.evidence ? checkCitations(turn.answer, turn.evidence, videoId) : undefined),
+    [turn.citations, turn.evidence, turn.answer, videoId],
+  );
+  const seek = useTurnSeek(turn, citations, onSeek);
+  const renderedAnswer =
+    citations || videoId ? bracketBareTimestamps(shownAnswer, citations) : shownAnswer;
+  const unmatched = turn.pending ? 0 : countUnmatched(renderedAnswer, citations);
   // 正文里已经有同一时间点的可点时间戳时，下面不再重复挂「跳到」按钮。
-  const renderedAnswer = turn.context?.video_id ? bracketBareTimestamps(shownAnswer) : shownAnswer;
   const inlineActions = useMemo(
-    () => (turn.pending ? turn.actions : withoutInlineSeeks(turn.actions, renderedAnswer)),
-    [turn.actions, turn.pending, renderedAnswer],
+    () =>
+      turn.pending ? turn.actions : withoutInlineSeeks(turn.actions, renderedAnswer, citations),
+    [turn.actions, turn.pending, renderedAnswer, citations],
   );
 
   return (
@@ -378,7 +415,13 @@ export function AssistantTurn({
            一行。成熟的助手都是这么分的：你说的话进气泡，它答的话铺满。左右不对称本身
            已经把「谁在说」讲清楚了。 */
         <div className="group">
-          <MemoAnswer answer={shownAnswer} turn={turn} onSeek={onSeek} />
+          <MemoAnswer answer={renderedAnswer} onSeek={seek} />
+          {/* 有几处时间没核对到：正文里它们只是普通数字，触屏上也没有悬停说明，得在这里说一声。 */}
+          {unmatched > 0 && (
+            <p data-testid="citation-note" className="ca-ts-note mt-1 ca-t-2xs text-[var(--text-muted)]">
+              {t("assistant.citationsUnmatched", { count: unmatched })}
+            </p>
+          )}
           {socratic?.block && !turn.pending && (
             <SocraticCard
               block={socratic.block}
@@ -388,7 +431,7 @@ export function AssistantTurn({
               }
               canMakeCard={hasVideoContext && Boolean(onMakeCard)}
               onPick={(reply) => onPickReply?.(reply)}
-              onSeek={(ms) => onSeek(turn, ms)}
+              onSeek={seek}
               onMakeCard={() => onMakeCard?.(turn, socratic.block!) ?? Promise.resolve()}
             />
           )}

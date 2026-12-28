@@ -1,7 +1,7 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseChatPanel } from "./CourseChatPanel";
 
@@ -306,6 +306,47 @@ describe("CourseChatPanel", () => {
     expect(await screen.findByText("另一个答案")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "回看 第一讲 00:01" }));
     expect(onJump).toHaveBeenCalledWith("v9", 1000);
+  });
+
+  it("only turns citations that match a source into links", async () => {
+    const source = (index: number, video_id: string, video_title: string, start_ms: number) => ({
+      index,
+      text: "摘录",
+      start_ms,
+      end_ms: start_ms + 2000,
+      video_id,
+      video_title,
+    });
+    localStorage.setItem(
+      "course-ai-course-chat:c1",
+      JSON.stringify([
+        {
+          id: "t1",
+          query: "先验",
+          answer: "旧答案",
+          citations: [source(1, "v1", "第三讲.mp4", 65_400)],
+        },
+        {
+          id: "t2",
+          query: "似然",
+          // 依次是：上一轮的来源、这一轮的来源、时间对不上、标题对不上。
+          answer:
+            "先验〈第三讲.mp4 01:05〉，似然〈第四讲.mp4 02:00〉，编的〈第四讲.mp4 08:08〉、〈第九讲 02:00〉。",
+          citations: [source(1, "v2", "第四讲.mp4", 120_000)],
+        },
+      ]),
+    );
+    const { onJump } = renderPanel();
+    const answer = (await screen.findByText(/似然/, { selector: ".ca-prose p" })).closest(
+      ".ca-prose",
+    ) as HTMLElement;
+    const links = within(answer).getAllByRole("button");
+    expect(links.map((link) => link.textContent)).toEqual(["第三讲 01:05", "第四讲 02:00"]);
+    fireEvent.click(links[0]);
+    expect(onJump).toHaveBeenCalledWith("v1", 65_000);
+    expect(within(answer).getByText("〈第四讲 08:08〉")).toHaveAttribute("title");
+    expect(within(answer).getByText("〈第九讲 02:00〉")).toHaveAttribute("title");
+    expect(screen.getByTestId("citation-note")).toHaveTextContent("有 2 处时间");
   });
 
   it("suggests starter questions when there is no history", async () => {

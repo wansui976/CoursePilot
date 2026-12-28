@@ -409,7 +409,9 @@
 
 /* 笔记 / 提问的时间戳开关：根节点挂 data-hide-timestamps 时，纯 CSS 收起所有
    ▶ 时间戳片，tiptap 与问答都不必重渲染（见 stores/timestampPrefs.ts）。 */
-[data-hide-timestamps] .ca-ts-chip {
+[data-hide-timestamps] .ca-ts-chip,
+[data-hide-timestamps] .ca-ts-plain,
+[data-hide-timestamps] .ca-ts-note {
   display: none;
 }
 

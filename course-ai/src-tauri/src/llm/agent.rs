@@ -167,6 +167,12 @@ pub enum AgentEvent<'a> {
         call: &'a ToolCall,
         status: ToolExecutionStatus,
     },
+    /// 工具结果，和写进对话、交给模型的**逐字相同**（超长的已经截断）。
+    /// 引用校验要知道模型究竟看到了什么；没真正执行过的调用不发。
+    ToolResult {
+        call: &'a ToolCall,
+        content: &'a str,
+    },
     /// 带工具的循环撞到轮次或上下文预算上限，已经转入强制总结。
     HitTurnLimit,
 }
@@ -306,11 +312,11 @@ struct ToolLoopState {
 /// - 预算封顶后剩余的调用补 `TOOL_BUDGET_EXHAUSTED`，并置位 `budget_exhausted`；
 /// - 被 preflight 拒绝的调用不发 ToolStarted/ToolFinished（从未进入执行）；
 /// - 事件按调用序号成对发出，tool result 按序号写回，前端看到的顺序不受并发影响。
-async fn run_batch<'a, T: ToolBox>(
+async fn run_batch<T: ToolBox>(
     tools: &T,
-    batch: &'a [ToolCall],
+    batch: &[ToolCall],
     cancel: &AtomicBool,
-    on_event: &mut (dyn FnMut(AgentEvent<'a>) + Send),
+    on_event: &mut (dyn FnMut(AgentEvent) + Send),
     messages: &mut Vec<ChatMessage>,
     state: &mut ToolLoopState,
 ) {
@@ -332,7 +338,7 @@ async fn run_batch<'a, T: ToolBox>(
 
     // 第一遍只做决定、不落结果：占位与执行结果都留到最后统一按调用序号写回，
     // 否则并发批次里先处理的占位会跑到还没执行完的结果前面，消息顺序就乱了。
-    let mut pending: Vec<Pending<'a>> = Vec::with_capacity(batch.len());
+    let mut pending: Vec<Pending> = Vec::with_capacity(batch.len());
     let mut futures = Vec::with_capacity(batch.len());
     for call in batch {
         // 取消后不再执行剩下的工具，但已经执行过的结果要留在对话里——
@@ -364,7 +370,7 @@ async fn run_batch<'a, T: ToolBox>(
     // 只读批次在这里并发执行；join_all 保持输入顺序，结果按调用序号回收。
     let mut outcomes = futures_util::future::join_all(futures).await.into_iter();
     for entry in pending {
-        let (call, outcome) = match entry {
+        let (call, outcome, executed) = match entry {
             Pending::Run { call } => {
                 let outcome = outcomes
                     .next()
@@ -376,9 +382,10 @@ async fn run_batch<'a, T: ToolBox>(
                         .map(|outcome| outcome.status)
                         .unwrap_or(ToolExecutionStatus::Canceled),
                 });
-                (call, outcome)
+                let executed = outcome.is_some();
+                (call, outcome, executed)
             }
-            Pending::Rejected { call, outcome } => (call, Some(outcome)),
+            Pending::Rejected { call, outcome } => (call, Some(outcome), false),
             Pending::Canceled { call } => {
                 messages.push(ChatMessage::tool_result(
                     &call.id,
@@ -402,6 +409,12 @@ async fn run_batch<'a, T: ToolBox>(
         state.tool_result_chars += used_chars;
         state.budget_exhausted |=
             truncated || state.tool_result_chars >= MAX_TOTAL_TOOL_RESULT_CHARS;
+        if executed {
+            on_event(AgentEvent::ToolResult {
+                call,
+                content: &content,
+            });
+        }
         messages.push(ChatMessage::tool_result(&call.id, content));
     }
 }
@@ -1090,6 +1103,47 @@ mod tests {
             .collect();
         assert_eq!(announced, ["a", "b"]);
         assert_eq!(answered, ["a", "b"]);
+    }
+
+    #[tokio::test]
+    async fn the_reported_tool_result_is_exactly_what_the_model_reads() {
+        // 引用校验拿这个事件当「模型看到了什么」。和写进对话的那份差一个字，
+        // 就会把看得到的出处判成编造，或者反过来。
+        let provider = scripted(vec![
+            wants(vec![
+                call("a", "probe", "{}"),
+                call("bad", "made_up_tool", "{}"),
+            ]),
+            says("好了"),
+        ]);
+        let tools = Recorder::new(false);
+        let mut reported: Vec<(String, String)> = Vec::new();
+        let out = run(
+            &provider,
+            "m",
+            None,
+            vec![ChatMessage::user("查一下")],
+            &tools,
+            &AtomicBool::new(false),
+            &mut |event| {
+                if let AgentEvent::ToolResult { call, content } = event {
+                    reported.push((call.id.clone(), content.to_string()));
+                }
+            },
+        )
+        .await
+        .unwrap();
+
+        let given = out
+            .messages
+            .iter()
+            .find(|message| message.tool_call_id.as_deref() == Some("a"))
+            .unwrap();
+        assert_eq!(
+            reported,
+            [("a".to_string(), given.content.clone())],
+            "没执行过的调用不报"
+        );
     }
 
     #[tokio::test]

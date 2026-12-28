@@ -68,6 +68,35 @@ describe("assistantSession", () => {
     expect(session.turns.map((turn) => turn.imageCount)).toEqual([undefined, undefined, 4]);
   });
 
+  it("读回的引用核对结果：坏的丢掉，说通过却没有视频的不给跳转", () => {
+    const video = { video_id: "v1", course_id: "c1", title: "第一讲" };
+    const session = deserializeAssistantSession(
+      JSON.stringify({
+        turns: [
+          {
+            id: "a",
+            question: "q",
+            answer: "a",
+            citations: [
+              { ms: 70_000, status: "verified", video },
+              { ms: 80_000, status: "verified" },
+              { ms: 90_000, status: "unmatched" },
+              { ms: "坏", status: "verified", video },
+            ],
+          },
+          { id: "b", question: "q", answer: "a" },
+        ],
+      }),
+    );
+    expect(session.turns[0].citations).toEqual([
+      { ms: 70_000, status: "verified", video },
+      { ms: 80_000, status: "unlocated" },
+      { ms: 90_000, status: "unmatched" },
+    ]);
+    // 旧记录没有这个字段：保持「没核对过」，不能当成全都没有依据。
+    expect(session.turns[1].citations).toBeUndefined();
+  });
+
   it("引导模式跟着会话与轮次一起保存，坏值丢掉", () => {
     const serialized = serializeAssistantSession({
       turns: [

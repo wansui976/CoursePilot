@@ -4,6 +4,8 @@ import type {
   AssistantCheckpointActionKind,
   AssistantTurnRecord,
 } from "@/lib/assistantSession";
+import { citationAt, type CheckedCitation, type TurnEvidence } from "@/lib/citations";
+import { parseTimestamp } from "@/lib/markdownToTiptap";
 import type { AssistantContext, AssistantUsage, ToolExecutionStatus } from "@/lib/types";
 import { formatPosition } from "./assistantPanelModel";
 
@@ -21,6 +23,11 @@ export type Turn = AssistantTurnRecord & {
   toolExecutionName?: string;
   /** 工具链已撞上限、正在强制总结；只用于当前请求的阶段反馈。 */
   turnLimitNoticed?: boolean;
+  /**
+   * 引用校验的依据，随流到达，生成期间边写边核对用。回答完成后只留核对结果
+   * （`citations`），依据本身不落盘。旧后端不发时一直为空，时间照旧全部可点。
+   */
+  evidence?: TurnEvidence;
 };
 
 /** 一次完整回答实际消耗的 token 数：输入 + 正式输出 + 推理模型的思考输出。 */
@@ -159,12 +166,17 @@ export function suggestionsFor(context: AssistantContext, t: TFunction) {
  *
  * 系统提示已要求模型写成 [12:34]，但模型并不总照做；裸写的时间点用户看得见却点不了，
  * 比全都点不了还别扭。秒位必须是两位（排除 3:2 这种比分/比例），已在方括号里的不动。
- * 只在这一轮有视频上下文时调用：没有视频，时间点无处可跳。
+ *
+ * 核对过引用的（给了 `citations`）只补有依据的那些：「今晚 19:30 复习」不是出处。
+ * 没核对过的旧对话只在有视频上下文时调用：没有视频，时间点无处可跳。
  */
-export function bracketBareTimestamps(text: string): string {
+export function bracketBareTimestamps(text: string, citations?: CheckedCitation[]): string {
   return text.replace(
     /(^|[^[\d:])(\d{1,2}:[0-5]\d(?::[0-5]\d)?)(?![\]\d:])/g,
-    (_match, before: string, clock: string) => `${before}[${clock}]`,
+    (whole, before: string, clock: string) =>
+      citations && citationAt(citations, parseTimestamp(clock))?.status !== "verified"
+        ? whole
+        : `${before}[${clock}]`,
   );
 }
 
@@ -180,12 +192,16 @@ export function formatElapsed(ms: number, t: TFunction): string {
   });
 }
 
-/** 回答正文里出现过的时间点（秒）。只认方括号形式：裸写的先经 bracketBareTimestamps 补上。 */
-export function answerTimestampSeconds(text: string): Set<number> {
+/**
+ * 回答正文里**可点的**时间点（秒）。只认方括号形式：裸写的先经 bracketBareTimestamps 补上；
+ * 核对过引用时，没给跳转的不算。
+ */
+export function answerTimestampSeconds(text: string, citations?: CheckedCitation[]): Set<number> {
   const seconds = new Set<number>();
   for (const match of text.matchAll(/\[(\d{1,2}(?::[0-5]\d){1,2})\]/g)) {
-    const parts = match[1].split(":").map(Number);
-    seconds.add(parts.reduce((total, part) => total * 60 + part, 0));
+    const ms = parseTimestamp(match[1]);
+    if (citations && citationAt(citations, ms)?.status !== "verified") continue;
+    seconds.add(ms / 1000);
   }
   return seconds;
 }
@@ -201,9 +217,10 @@ export function answerTimestampSeconds(text: string): Set<number> {
 export function withoutInlineSeeks<T extends { kind: string; at_ms?: number | null }>(
   actions: T[],
   answer: string,
+  citations?: CheckedCitation[],
 ): T[] {
   if (!actions.some((action) => action.kind === "seek_to")) return actions;
-  const inline = answerTimestampSeconds(answer);
+  const inline = answerTimestampSeconds(answer, citations);
   if (inline.size === 0) return actions;
   return actions.filter((action) => {
     if (action.kind !== "seek_to" || action.at_ms == null) return true;

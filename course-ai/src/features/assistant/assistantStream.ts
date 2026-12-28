@@ -5,6 +5,7 @@ import {
   type AssistantToolRun,
   type AssistantToolRunStatus,
 } from "@/lib/assistantSession";
+import { EMPTY_EVIDENCE, mergeEvidence, type TurnEvidence } from "@/lib/citations";
 import type { AssistantEvent } from "@/lib/types";
 import type { Turn } from "./turnModel";
 
@@ -85,6 +86,8 @@ export type TurnStream = {
   flush: () => void;
   /** 本次请求里最后一个失败 / 取消的工具，用于结束播报。 */
   latestToolIssue: () => ToolIssue | null;
+  /** 这一轮收到的全部依据；后端没发过为 null，表示没法核对。 */
+  evidence: () => TurnEvidence | null;
 };
 
 /**
@@ -94,10 +97,14 @@ export type TurnStream = {
 export function createTurnStream({
   patch,
   isMounted,
+  earlierEvidence = EMPTY_EVIDENCE,
 }: {
   patch: (change: (turn: Turn) => Turn) => void;
   isMounted: () => boolean;
+  /** 前面几轮核对通过的出处。等后端发来第一批依据才并进去：旧后端不发，就保持「没核对过」。 */
+  earlierEvidence?: TurnEvidence;
 }): TurnStream {
+  let evidence: TurnEvidence | null = null;
   let streamFrame: number | null = null;
   let clearBufferedAnswer = false;
   let bufferedAnswer: string[] = [];
@@ -215,6 +222,10 @@ export function createTurnStream({
         toolExecutionName: issue ? event.name : undefined,
         toolRuns: recordToolFinished(item.toolRuns ?? [], event.call_id, event.name, toolStatus),
       }));
+    } else if (event.type === "evidence") {
+      evidence = mergeEvidence(evidence ?? earlierEvidence, event.spans, event.videos);
+      const received = evidence;
+      patch((item) => ({ ...item, evidence: received }));
     } else if (event.type === "turn_limit") {
       // 撞上限到总结完成之间可能还有十几秒，期间没有任何其他事件；
       // 挂出进行中状态，否则用户只看到卡住。
@@ -229,5 +240,5 @@ export function createTurnStream({
     }
   };
 
-  return { onEvent, flush, latestToolIssue: () => toolIssue };
+  return { onEvent, flush, latestToolIssue: () => toolIssue, evidence: () => evidence };
 }
