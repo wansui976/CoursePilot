@@ -448,13 +448,20 @@ struct Piece {
     bytes: (u64, u64),
 }
 
+/// 从 `at` 起的 `width` 个字节，当一个大端整数读。
+fn be(bytes: &[u8], at: usize, width: usize) -> Option<u64> {
+    let bytes = bytes.get(at..at + width)?;
+    Some(
+        bytes
+            .iter()
+            .fold(0, |sum, byte| sum << 8 | u64::from(*byte)),
+    )
+}
+
 /// 读索引（sidx）：每一段从什么时候到什么时候、在哪几个字节。`at` 是索引自己在文件里的位置。
 fn read_index(index: &[u8], at: u64) -> Option<Vec<Piece>> {
-    let u32_at = |from: usize| {
-        let bytes = index.get(from..from + 4)?;
-        Some(u64::from(u32::from_be_bytes(bytes.try_into().ok()?)))
-    };
-    let u64_at = |from: usize| Some(u32_at(from)? << 32 | u32_at(from + 4)?);
+    let u32_at = |from: usize| be(index, from, 4);
+    let u64_at = |from: usize| be(index, from, 8);
     if index.get(4..8)? != b"sidx" {
         return None;
     }
@@ -512,6 +519,41 @@ where
     Ok(head)
 }
 
+/// 这一段里写着它在整个视频里的开头时刻（每个 `moof/traf/tfdt`）：改成从 0 开始，单独拿出来
+/// 就是一个从头放的短片，手机系统自带的截图接口才按我们给的位置找。认不出的不动。
+fn start_from_zero(piece: &mut [u8]) {
+    /// 这一层里叫这个名字的盒子，内容在哪。
+    fn inside(bytes: &[u8], within: (usize, usize), name: &[u8; 4]) -> Vec<(usize, usize)> {
+        let (mut at, end) = within;
+        let mut found = Vec::new();
+        while let Some(size) = be(bytes, at, 4).filter(|_| at + 8 <= end) {
+            let next = at + size as usize;
+            if size < 8 || next > end {
+                break;
+            }
+            if &bytes[at + 4..at + 8] == name {
+                found.push((at + 8, next));
+            }
+            at = next;
+        }
+        found
+    }
+    let mut base = None;
+    for moof in inside(piece, (0, piece.len()), b"moof") {
+        for traf in inside(piece, moof, b"traf") {
+            for (at, end) in inside(piece, traf, b"tfdt") {
+                // 版本 1 的时间占 8 个字节，版本 0 占 4 个。
+                let width = if be(piece, at, 1) == Some(1) { 8 } else { 4 };
+                let Some(time) = be(piece, at + 4, width).filter(|_| at + 4 + width <= end) else {
+                    continue;
+                };
+                let moved = time.saturating_sub(*base.get_or_insert(time));
+                piece[at + 4..at + 4 + width].copy_from_slice(&moved.to_be_bytes()[8 - width..]);
+            }
+        }
+    }
+}
+
 /// 某一刻附近的几秒画面：单独就能解码的一小段 MP4，和那一刻在这一段里是第几毫秒。
 pub async fn clip_at<F, Fut>(video_id: &str, at_ms: i64, ask: F) -> AppResult<(Vec<u8>, i64)>
 where
@@ -533,7 +575,9 @@ where
         .find(|piece| piece.start_ms <= at_ms)
         .unwrap_or(&head.pieces[0]);
     let mut clip = head.init.clone();
-    clip.extend(read(video_id, &track.id, piece.bytes.0, piece.bytes.1, &ask).await?);
+    let mut bytes = read(video_id, &track.id, piece.bytes.0, piece.bytes.1, &ask).await?;
+    start_from_zero(&mut bytes);
+    clip.extend(bytes);
     let last = piece.end_ms - piece.start_ms - CLIP_TAIL_MS;
     Ok((clip, (at_ms - piece.start_ms).min(last).max(0)))
 }
@@ -940,6 +984,20 @@ mod tests {
         let (bytes, offset) = clip_at("frame", 6480, never).await.unwrap();
         assert!(bytes.len() < file.len() / 2, "只取一段：{}", bytes.len());
         assert_eq!(offset, 2480);
+        // 取出来的这一段自己从 0 开始。
+        let time = |file: &[u8], nth: usize| {
+            let mut found = file
+                .windows(4)
+                .enumerate()
+                .filter(|(_, name)| *name == b"tfdt");
+            be(file, found.nth(nth).unwrap().0 + 8, 8).unwrap()
+        };
+        assert_eq!(
+            file[file.windows(4).position(|name| name == b"tfdt").unwrap() + 4],
+            1
+        );
+        assert_eq!((time(&bytes, 0), time(file, 0)), (0, 0));
+        assert!(time(file, 1) > 0);
         let clip = dir.path().join("clip.mp4");
         std::fs::write(&clip, bytes).unwrap();
         let shoot = |video, name: &str, at_ms| {

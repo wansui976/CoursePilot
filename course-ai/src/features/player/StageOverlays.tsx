@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AudioLines, Pause, PictureInPicture2, Play } from "lucide-react";
+import { isMobile } from "@/lib/platform";
 import type { GestureHint } from "./playerPrefs";
 
 /** 播放器舞台上的浮层：纯展示，状态都在 VideoPlayer。 */
@@ -231,7 +232,7 @@ export function StreamStalledCard({
   /** 媒体服务记下的最近一次转发问题；空串 = 没有记录（只是一直等不到数据）。 */
   problem: string;
   onReconnect: () => void;
-  /** 从 B 站放不了时，换用它自己的播放器。 */
+  /** 从 B 站放不了时，换用它自己的播放器（手机上是 B 站 App）。 */
   onGiveUp?: () => void;
 }) {
   const { t } = useTranslation();
@@ -255,7 +256,7 @@ export function StreamStalledCard({
         </button>
         {onGiveUp && (
           <button type="button" onClick={onGiveUp} className={failureActionClass}>
-            {t("onlineLecture.useEmbed")}
+            {t(isMobile() ? "bilibiliOnline.play" : "onlineLecture.useEmbed")}
           </button>
         )}
       </div>

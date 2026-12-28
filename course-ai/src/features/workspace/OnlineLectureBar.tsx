@@ -99,7 +99,9 @@ export function OnlineLectureBar({ video }: { video: Video }) {
       )}
       {error != null && <ErrorNote className="w-full" error={error} onRetry={openOutside} />}
       {mode === "embed" && playback?.problem && (
-        <p className="ca-t-xs w-full">{t("onlineLecture.embedBecause", { reason: playback.problem })}</p>
+        <p className="ca-t-xs w-full">
+          {t(mobile ? "onlineLecture.appBecause" : "onlineLecture.embedBecause", { reason: playback.problem })}
+        </p>
       )}
       {loggingIn && (
         <Suspense fallback={null}>

@@ -3959,11 +3959,12 @@ export const scenes = [
     },
   },
   {
-    // 在线整理的 B 站讲次：没播时是封面，点了载入 B 站的外链播放器（这里换成一块假画面）；没有文件，截图、提取课件都不摆。
+    // 在线整理的 B 站讲次：没播时是封面；这里不给画面，点了就是没要到：电脑上载入 B 站的外链播放器（换成一块假画面），
+    // 手机上给「打开 B 站」。
     // 完整版 Chromium 无头模式下，两倍像素的页面里跨站 iframe 只画出四分之一：是浏览器的毛病，不是布局。
     name: "online-lecture",
     devices: ALL,
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, kind }) => {
       await page.route("https://player.bilibili.com/**", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
@@ -3978,13 +3979,11 @@ export const scenes = [
       await stage.waitFor({ timeout: 5000 });
       await page.waitForTimeout(600);
       await shot();
-      const play = stage.getByRole("button", { name: /播放$/ });
-      if (await play.count()) {
-        await play.click();
-        await stage.locator("iframe").waitFor();
-        await page.waitForTimeout(500);
-        await shot("playing");
-      }
+      // 要不到画面：电脑上换外链播放器，手机上说原因、给「打开 B 站」。
+      await stage.getByRole("button", { name: /播放$/ }).click();
+      await (kind === "desktop" ? stage.locator("iframe") : stage.getByRole("button", { name: /打开 B 站$/ })).waitFor();
+      await page.waitForTimeout(500);
+      await shot("playing");
       await page.getByRole("tab", { name: /更多/ }).first().click();
       await page.getByRole("button", { name: "课件", exact: true }).first().click();
       await page.waitForTimeout(300);
@@ -3993,10 +3992,11 @@ export const scenes = [
   },
   {
     // 在线讲次用应用自己的播放器放：1080P、播放设置里的清晰度，换一档；没登录时给「登录 B 站看 1080P」；
-    // 取不到数据。要 ffmpeg。
+    // 取不到数据（手机上给「打开 B 站」）。要 ffmpeg。
     name: "online-stream",
-    devices: ["desktop"],
-    run: async ({ page, shot, out }) => {
+    devices: ALL,
+    run: async ({ page, shot, out, kind }) => {
+      const touch = kind !== "desktop";
       const open = async () => {
         await page.evaluate(() => localStorage.setItem("__shot-online-lecture", "1"));
         await page.reload({ waitUntil: "networkidle" });
@@ -4018,13 +4018,19 @@ export const scenes = [
       if (!(await serveOnlineStream(page, out))) return;
       await open();
       await height(1080);
-      await page.getByLabel("课程视频舞台").hover();
+      if (!touch) await page.getByLabel("课程视频舞台").hover();
       await page.getByRole("button", { name: "播放设置" }).click();
       await page.waitForTimeout(300);
       await shot();
       await page.getByRole("menuitemradio", { name: "480P" }).click();
       await height(480);
       await shot("480p");
+      if (touch) {
+        await page.locator(".ca-player-mobile-menu-backdrop").click({ position: { x: 5, y: 5 } });
+        await page.getByRole("button", { name: "全屏", exact: true }).click();
+        await page.waitForTimeout(500);
+        await shot("fullscreen");
+      }
       await serveOnlineStream(page, out, { loginQuality: 80 });
       await open();
       await height(480);
@@ -4033,7 +4039,7 @@ export const scenes = [
       // 连不上时说原因，可以换用 B 站自己的播放器。
       await serveOnlineStream(page, out, { loginQuality: 80, down: true });
       await open();
-      await page.getByRole("button", { name: "用 B 站播放器" }).waitFor({ timeout: 15_000 });
+      await page.getByRole("button", { name: touch ? "打开 B 站" : "用 B 站播放器" }).waitFor({ timeout: 15_000 });
       await shot("stalled");
     },
   },

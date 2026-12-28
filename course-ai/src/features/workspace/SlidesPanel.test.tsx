@@ -155,7 +155,7 @@ describe("SlidesPanel", () => {
     expect(mockIpc.slides.ensureImages).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("在线看的讲次：电脑上能提取课件、截图，手机上不摆（手机：%s）", async (phone) => {
+  it.each([false, true])("在线看的讲次都能截图，提取课件只在电脑上（手机：%s）", async (phone) => {
     platform.mobile = phone;
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -166,7 +166,7 @@ describe("SlidesPanel", () => {
     );
     expect(await screen.findByText(/这一讲在线看/)).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: /提取课件/ })).toHaveLength(phone ? 0 : 1);
-    expect(screen.queryAllByRole("button", { name: /截图/ })).toHaveLength(phone ? 0 : 2);
+    expect(screen.queryAllByRole("button", { name: /截图/ })).toHaveLength(2);
     expect(screen.getByRole("button", { name: /导入 PPT/ })).toBeInTheDocument();
     platform.mobile = false;
   });

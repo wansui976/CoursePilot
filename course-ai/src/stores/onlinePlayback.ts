@@ -4,7 +4,8 @@ import { ipc } from "@/lib/ipc";
 import { canPlayStreams, streamSource } from "@/lib/onlineStream";
 
 /**
- * 在线看的 B 站讲次现在怎么放：应用自己的播放器（own），还是 B 站的外链播放器（embed）。
+ * 在线看的 B 站讲次现在怎么放：应用自己的播放器（own），还是 B 站的（embed：电脑上是外链播放器，
+ * 手机上是 B 站 App）。
  * 舞台和它上面那一条都要看，所以放在这里。没记着就是还没点播放。
  */
 export interface OnlinePlayback {
@@ -32,13 +33,13 @@ function nextTurn(videoId: string): number {
 
 const EMBED: OnlinePlayback = { mode: "embed", src: null, loginQuality: null, problem: null };
 
-/** 没点播放时是 undefined。这台设备不能自己放的，一律是外链播放器。 */
+/** 没点播放时是 undefined。这台设备不能自己放的，一律用 B 站的。 */
 export function onlineMode(playback: OnlinePlayback | undefined): OnlinePlayback["mode"] | undefined {
   return canPlayStreams() ? playback?.mode : "embed";
 }
 
 /**
- * 问 B 站要画面和声音，准备用应用自己的播放器放；要不到就用外链播放器。
+ * 问 B 站要画面和声音，准备用应用自己的播放器放；要不到就用 B 站的。
  * `keep`：正放着（登录后换清晰度、重新连接），新的来了再换，没要到就接着放原来的。
  */
 export async function openOnline(videoId: string, { keep = false } = {}): Promise<void> {

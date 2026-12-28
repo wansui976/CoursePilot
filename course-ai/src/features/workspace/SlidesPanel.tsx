@@ -46,7 +46,7 @@ import { MathText } from "@/ui/MathText";
 import { cn } from "@/lib/utils";
 import { formatMs } from "@/lib/time";
 import { getSlidesSensitivity, sensitivityToThreshold } from "@/lib/slides";
-import { useCanCaptureFrame, useIsOnlineLecture } from "@/lib/onlineLecture";
+import { useIsOnlineLecture } from "@/lib/onlineLecture";
 import { usePlayer } from "@/stores/player";
 
 /**
@@ -149,9 +149,9 @@ const NO_SLIDES: Slide[] = [];
 export function SlidesPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  // 在线看的讲次没有视频文件：电脑上向 B 站取画面来截图、提取课件，手机上不做。
+  // 在线看的讲次没有视频文件：截图、提取课件都向 B 站取画面，提取只在电脑上做。
   const online = useIsOnlineLecture();
-  const canCapture = useCanCaptureFrame();
+  const canExtract = !online || !isMobile();
   const requestSeek = usePlayer((s) => s.requestSeek);
   // 不订阅 currentMs（避免播放时每秒 4 次重渲染）；点「截图/OCR」时按需读取当前进度。
   const currentMs = () => usePlayer.getState().currentMs;
@@ -480,7 +480,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
             </Button>
           )}
-          {canCapture && (!hasSlides || frameOcrPending) && (
+          {(!hasSlides || frameOcrPending) && (
             <Button
               size="sm"
               variant="ghost"
@@ -492,18 +492,16 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {frameOcrPending ? t("slides.screenshotOcrBusy") : t("slides.screenshotOcr")}
             </Button>
           )}
-          {canCapture && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={capturePending}
-              onClick={startCapture}
-              title={t("slides.screenshotTitle")}
-            >
-              <Camera className="h-3.5 w-3.5" />
-              {capturePending ? t("slides.screenshotBusy") : t("slides.screenshot")}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={capturePending}
+            onClick={startCapture}
+            title={t("slides.screenshotTitle")}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            {capturePending ? t("slides.screenshotBusy") : t("slides.screenshot")}
+          </Button>
           {extractPending && (
             <Button
               size="sm"
@@ -529,17 +527,13 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               label={t("slides.more")}
               className={panelActionButtonClass}
               items={[
-                ...(canCapture
-                  ? [
-                      {
-                        icon: ScanText,
-                        label: t("slides.screenshotOcr"),
-                        title: t("slides.screenshotOcrTitle"),
-                        disabled: frameOcrPending,
-                        onSelect: startFrameOcr,
-                      },
-                    ]
-                  : []),
+                {
+                  icon: ScanText,
+                  label: t("slides.screenshotOcr"),
+                  title: t("slides.screenshotOcrTitle"),
+                  disabled: frameOcrPending,
+                  onSelect: startFrameOcr,
+                },
                 {
                   icon: FileUp,
                   label: t("slides.importPptx"),
@@ -558,7 +552,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                       },
                     ]
                   : []),
-                ...(canCapture
+                ...(canExtract
                   ? [
                       {
                         icon: Images,
@@ -727,8 +721,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
-            description={t(!online ? "slides.emptyDescription" : canCapture ? "slides.onlineEmpty" : "slides.onlineEmptyMobile")}
-            action={!canCapture ? undefined : (
+            description={t(!online ? "slides.emptyDescription" : canExtract ? "slides.onlineEmpty" : "slides.onlineEmptyMobile")}
+            action={!canExtract ? undefined : (
               <Button
                 size="sm"
                 variant="primary"

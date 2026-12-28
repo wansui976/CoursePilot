@@ -3,13 +3,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { createContext, useContext } from "react";
 import type { Video } from "@/lib/types";
 import { bilibiliVideoKey } from "./bilibiliOnlineStudy";
-import { isAndroid, isMobile } from "./platform";
+import { isAndroid } from "./platform";
 import { bilibiliVideoUrl } from "./sourceUrl";
 import { writePlaybackPosition } from "./playback";
 import { usePlayer } from "@/stores/player";
 
 /**
- * 在线看的 B 站讲次：有视频页链接、本机没有文件，画面在 B 站看，文稿来自字幕。
+ * 在线看的 B 站讲次：有视频页链接、本机没有文件，画面向 B 站要，文稿来自字幕。
  * 别的设备下载过、这台还没有文件的也算——同一个视频，照样能在 B 站看。
  */
 export function isOnlineLecture(
@@ -28,8 +28,6 @@ export const SUBTITLE_ACCEPT = ".srt,.vtt,.ass,.ssa,.json";
 /** 工作台里：这一讲是在线看的，本机没有视频文件。 */
 export const OnlineLectureContext = createContext(false);
 export const useIsOnlineLecture = () => useContext(OnlineLectureContext);
-/** 能不能截这一刻的画面：在线看的由后端向 B 站取那几秒来截；手机上在 B 站 App 里看，不知道放到哪了。 */
-export const useCanCaptureFrame = () => !useIsOnlineLecture() || !isMobile();
 
 const seconds = (ms: number) => String(Math.max(0, Math.floor(ms / 1000)));
 
