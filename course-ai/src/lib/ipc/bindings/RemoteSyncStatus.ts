@@ -3,4 +3,8 @@ import type { MediaState } from "./MediaState";
 import type { RemoteDevice } from "./RemoteDevice";
 import type { RunState } from "./RunState";
 
-export type RemoteSyncStatus = { enabled: boolean, url: string, folder: string, user: string, hasPassword: boolean, deviceId: string, deviceName: string, pending: number, devices: Array<RemoteDevice>, state: RunState, uploadMedia: boolean, uploadSlides: boolean, media: MediaState, };
+export type RemoteSyncStatus = { enabled: boolean, url: string, folder: string, user: string, hasPassword: boolean, deviceId: string, deviceName: string, pending: number, devices: Array<RemoteDevice>, state: RunState, uploadMedia: boolean, uploadSlides: boolean, syncLlm: boolean, 
+/**
+ * 这台设备有端到端加密的密钥（同步大模型配置要先有它）。
+ */
+encrypted: boolean, media: MediaState, };

@@ -16,6 +16,8 @@ export function startRemoteSyncListener(queryClient: QueryClient) {
     void queryClient.invalidateQueries();
     void hydratePlaybackProgress();
   }).catch(() => {});
+  // 并进了别的设备的大模型配置：助手的模型选择这些也重新读。设置页自己听这个事件。
+  void listen("remote-sync:llm", () => void queryClient.invalidateQueries()).catch(() => {});
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void ipc.remoteSync.nudge().catch(() => {});

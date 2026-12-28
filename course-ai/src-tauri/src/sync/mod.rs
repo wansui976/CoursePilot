@@ -5,6 +5,7 @@ pub mod crypt;
 pub mod e2ee;
 pub mod envelope;
 pub mod identity;
+pub mod llm_config;
 pub mod media;
 pub mod note_merge;
 pub mod outbox;

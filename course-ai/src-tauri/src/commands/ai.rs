@@ -7,6 +7,7 @@ use crate::llm::profiles::{
     parse_profiles, parse_routing, resolve_profile, AiTask, LlmProfile, ProviderKind,
 };
 use crate::pipeline::ai;
+use crate::sync::llm_config;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use tauri::State;
@@ -43,7 +44,16 @@ pub async fn cmd_save_llm_profiles(
         &routing_json,
         keys.unwrap_or_default(),
     )
-    .await
+    .await?;
+    sync_soon(&state.db).await;
+    Ok(())
+}
+
+/// 开着「同步大模型配置」时，存完就催后台同步一轮。
+async fn sync_soon(db: &crate::db::Db) {
+    if llm_config::is_enabled(db).await.unwrap_or(false) {
+        crate::sync::remote::nudge();
+    }
 }
 
 /// 兼容旧调用：不携带 Key 的保存。
@@ -73,6 +83,8 @@ pub async fn save_llm_config(
     let profiles = normalize_profiles(parse_profiles(Some(profiles_json))?);
     parse_routing(Some(routing_json))?;
     validate_profiles(&profiles)?;
+    // 后台同步也会改这份列表（见 `sync::llm_config`）：从读旧的到写完不能交错。
+    let _guard = llm_config::CONFIG_LOCK.lock().await;
 
     // 只允许给本次保存里存在的配置写 Key：前端删掉配置后残留的草稿 Key，
     // 不能借这条路径在钥匙串里留下无人引用的条目。
@@ -113,12 +125,32 @@ pub async fn save_llm_config(
     }
 
     let profiles_json = serde_json::to_string(&profiles)?;
+    // 开着「同步大模型配置」：改了哪几份记上时间，和配置同一个事务里存。
+    let sync_state = match llm_config::load_state(db).await? {
+        Some(mut state) => {
+            let old_routing = get_setting(db, "llm_task_routing").await?;
+            state.note_save(
+                (&old_profiles, old_routing.as_deref()),
+                (&profiles, routing_json),
+                keys.keys(),
+                chrono::Utc::now().timestamp_millis(),
+            );
+            Some(serde_json::to_string(&state)?)
+        }
+        None => None,
+    };
 
     let mut tx = db.begin_write().await?;
     for (key, value) in [
         ("llm_profiles", profiles_json.as_str()),
         ("llm_task_routing", routing_json),
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        sync_state
+            .as_deref()
+            .map(|state| (llm_config::SETTING_STATE, state)),
+    ) {
         sqlx::query(
             "INSERT INTO settings(key,value) VALUES(?,?)
              ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -164,7 +196,7 @@ fn normalize_profiles(profiles: Vec<LlmProfile>) -> Vec<LlmProfile> {
     profiles.into_iter().map(normalize_profile).collect()
 }
 
-fn normalize_profile(mut profile: LlmProfile) -> LlmProfile {
+pub(crate) fn normalize_profile(mut profile: LlmProfile) -> LlmProfile {
     profile.name = profile.name.trim().to_string();
     profile.base_url = profile.base_url.trim().trim_end_matches('/').to_string();
     profile.model = profile.model.trim().to_string();
@@ -184,7 +216,7 @@ fn trimmed(value: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn validate_profiles(profiles: &[LlmProfile]) -> AppResult<()> {
+pub(crate) fn validate_profiles(profiles: &[LlmProfile]) -> AppResult<()> {
     let mut ids = HashSet::new();
     for profile in profiles {
         if profile.id.trim().is_empty() {
@@ -247,6 +279,7 @@ pub async fn cmd_set_api_key(
 ) -> AppResult<()> {
     // 只允许给已保存的配置写 Key：否则每次“新增后又删掉”都会在钥匙串里留下一条
     // 永远没人引用的密钥。真正的批量保存走 `save_llm_config`，它在同一份列表里校验。
+    let guard = llm_config::CONFIG_LOCK.lock().await;
     let profiles = parse_profiles(get_setting(&state.db, "llm_profiles").await?.as_deref())?;
     if !profiles.iter().any(|profile| profile.id == profile_id) {
         return Err(AppError::Config(
@@ -254,6 +287,9 @@ pub async fn cmd_set_api_key(
         ));
     }
     keychain::set_api_key(&state.db, &profile_id, &api_key).await?;
+    llm_config::note_key_change(&state.db, &profile_id).await?;
+    drop(guard);
+    sync_soon(&state.db).await;
     // 换了 Key，能看到的模型可能就变了：旧缓存不能继续用。
     crate::llm::models::invalidate(&state.db, &profile_id).await?;
     Ok(())

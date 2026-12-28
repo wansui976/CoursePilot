@@ -512,6 +512,8 @@ export const remoteSync = {
   nudge: (): Promise<void> => invoke("cmd_remote_sync_nudge"),
   setUploadMedia: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_upload_media", { enabled }),
   setUploadSlides: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_upload_slides", { enabled }),
+  /** 开 / 关「同步大模型配置」（连同 API Key；没开端到端加密时后端会拒绝打开）。 */
+  setLlm: (enabled: boolean): Promise<void> => invoke("cmd_remote_sync_set_llm", { enabled }),
   /** 网盘上这个视频的文件大小；还没传上去返回 null。 */
   mediaSize: (videoId: string): Promise<number | null> => invoke("cmd_remote_sync_media_size", { videoId }),
   /** 下载到本机，返回文件路径（进度见 `remote-sync:download` 事件）。 */

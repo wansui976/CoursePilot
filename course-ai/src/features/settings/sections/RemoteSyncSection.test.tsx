@@ -19,6 +19,7 @@ const { mockIpc, mockConfirm } = vi.hoisted(() => ({
       retireDevice: vi.fn(),
       e2eeStatus: vi.fn(),
       setUploadSlides: vi.fn(),
+      setLlm: vi.fn(),
     },
     lanShare: {
       status: vi.fn(() =>
@@ -46,6 +47,8 @@ function status(overrides: Partial<RemoteSyncStatus> = {}): RemoteSyncStatus {
     state: { running: false, lastSuccessAt: null, lastError: null, lastReport: null },
     uploadMedia: false,
     uploadSlides: false,
+    syncLlm: false,
+    encrypted: false,
     media: { uploading: null, lastError: null },
     ...overrides,
   };
@@ -55,6 +58,20 @@ describe("RemoteSyncSection", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
     for (const fn of Object.values(mockIpc.remoteSync)) fn.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("同步大模型配置要先开端到端加密，有了密钥才开得了", async () => {
+    const configured = { enabled: true, url: "https://dav.jianguoyun.com/dav/", user: "me", hasPassword: true };
+    mockIpc.remoteSync.status.mockResolvedValue(status(configured));
+    const { unmount } = render(<RemoteSyncSection />);
+    expect(await screen.findByRole("switch", { name: "同步大模型配置" })).toBeDisabled();
+    expect(screen.getByText("会带上 API Key，先在上面开启端到端加密")).toBeInTheDocument();
+    unmount();
+
+    mockIpc.remoteSync.status.mockResolvedValue(status({ ...configured, encrypted: true }));
+    render(<RemoteSyncSection />);
+    fireEvent.click(await screen.findByRole("switch", { name: "同步大模型配置" }));
+    await waitFor(() => expect(mockIpc.remoteSync.setLlm).toHaveBeenCalledWith(true));
   });
 
   it("没配好之前不能开同步；填齐后保存并测试，密码不回显", async () => {

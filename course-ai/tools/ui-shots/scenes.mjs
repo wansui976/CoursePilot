@@ -3092,6 +3092,8 @@ export const scenes = [
       await page.getByRole("button", { name: "多设备同步" }).first().click();
       await page.getByText("局域网直连播放").first().waitFor();
       await shot();
+      await page.getByRole("switch", { name: "同步大模型配置" }).scrollIntoViewIfNeeded();
+      await shot("llm");
       // 滚到底看设备列表。
       await page.evaluate(() => {
         for (const el of document.querySelectorAll("*")) {

@@ -18,8 +18,9 @@ type Mode = "enable" | "unlock" | "change";
  * 别的设备第一次输一次同步密码。开了不能关。
  *
  * `round` 每同步完一轮变一次：重写旧明文、别的设备开了加密这类变化要重新读状态。
+ * `onChange`：在这里设好、输好了密码（「同步大模型配置」要有密钥才开得了）。
  */
-export function RemoteSyncE2eeGroup({ round }: { round: string }) {
+export function RemoteSyncE2eeGroup({ round, onChange }: { round: string; onChange?: () => void }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<RemoteSyncE2eeStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,6 +100,7 @@ export function RemoteSyncE2eeGroup({ round }: { round: string }) {
           onDone={() => {
             setMode(null);
             void refresh();
+            onChange?.();
           }}
         />
       )}

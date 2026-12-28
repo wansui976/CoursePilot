@@ -1342,6 +1342,8 @@ export function installMockIpc({ theme, safeArea }) {
       state: { running: false, lastSuccessAt: now - 4 * 60_000, lastError: null, lastReport: null },
       uploadMedia: true,
       uploadSlides: true,
+      syncLlm: (localStorage.getItem("__shot-e2ee") ?? "on") === "on",
+      encrypted: (localStorage.getItem("__shot-e2ee") ?? "on") === "on",
       media: { uploading: { kind: "video", videoId: "v5", title: "05 过拟合、正则化与偏差方差.mp4", sent: 180 * 1024 * 1024, total: 420 * 1024 * 1024 }, lastError: null },
     }),
     // 设置 → 网络：自定义代理（带用户名、存过密码），试连三处：境外走代理、B 站直连、一处代理连不上。
@@ -1407,6 +1409,7 @@ export function installMockIpc({ theme, safeArea }) {
       return { remote: "on", unlocked: true, mismatch: false, sealed: true, error: null };
     },
     cmd_remote_sync_e2ee_enable: () => null,
+    cmd_remote_sync_set_llm: () => null,
     cmd_remote_sync_e2ee_unlock: () => null,
     cmd_remote_sync_e2ee_change: () => null,
     cmd_lan_share_status: () => ({ supported: true, enabled: true, running: true, port: 47321, addresses: ["192.168.1.5"], error: null }),
