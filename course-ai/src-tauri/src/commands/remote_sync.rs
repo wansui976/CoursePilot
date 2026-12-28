@@ -3,6 +3,7 @@
 use crate::commands::courses::AppState;
 use crate::commands::settings::{get_setting, set_setting};
 use crate::error::{AppError, AppResult};
+use crate::sync::llm_config;
 use crate::sync::remote::{
     self, ConnectionReport, MediaState, RemoteConfig, RemoteDevice, RunReport, RunState,
 };
@@ -26,6 +27,9 @@ pub struct RemoteSyncStatus {
     pub state: RunState,
     pub upload_media: bool,
     pub upload_slides: bool,
+    pub sync_llm: bool,
+    /// 这台设备有端到端加密的密钥（同步大模型配置要先有它）。
+    pub encrypted: bool,
     pub media: MediaState,
 }
 
@@ -61,6 +65,8 @@ pub async fn cmd_remote_sync_status(state: State<'_, AppState>) -> AppResult<Rem
             .await?
             .as_deref()
             == Some("true"),
+        sync_llm: llm_config::is_enabled(db).await?,
+        encrypted: crate::sync::e2ee::local_key(db).await?.is_some(),
         media: remote::media_state(),
     })
 }
@@ -221,6 +227,16 @@ pub async fn cmd_remote_sync_set_upload_slides(
         remote::nudge_media();
     } else {
         remote::stop_slides_upload();
+    }
+    Ok(())
+}
+
+/// 开 / 关「同步大模型配置」（连同 API Key）。要先开端到端加密。
+#[tauri::command]
+pub async fn cmd_remote_sync_set_llm(state: State<'_, AppState>, enabled: bool) -> AppResult<()> {
+    llm_config::set_enabled(&state.db, enabled).await?;
+    if enabled {
+        remote::nudge();
     }
     Ok(())
 }

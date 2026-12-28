@@ -533,6 +533,22 @@ describe("LlmSettingsPanel", () => {
     expect(mockIpc.localLlm.download).not.toHaveBeenCalled();
   });
 
+  it("takes in profiles synced from another device without losing the draft or deleting them on save", async () => {
+    mockIpc.ai.getProfiles.mockResolvedValue([profile]);
+    render(<LlmSettingsPanel />);
+    fireEvent.change(await expand("默认配置"), { target: { value: "改过的名字" } });
+
+    mockIpc.ai.getProfiles.mockResolvedValue([profile, deepseek]);
+    await act(async () => listeners.get("remote-sync:llm")?.({ payload: null }));
+    expect(await findRow("DeepSeek")).toBeInTheDocument();
+    expect(screen.getByLabelText("名称")).toHaveValue("改过的名字");
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mockIpc.ai.saveProfiles).toHaveBeenCalled());
+    const saved = JSON.parse(mockIpc.ai.saveProfiles.mock.lastCall?.[0] as string) as { id: string }[];
+    expect(saved.map((one) => one.id)).toEqual(["p1", "p2"]);
+  });
+
   it("exposes a discard action that drops the draft", async () => {
     let actions: LlmSettingsActions | null = null;
     const onDirtyChange = vi.fn();

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight, Cpu, Plus } from "lucide-react";
 import { Button } from "@/ui/button";
@@ -46,6 +47,33 @@ interface LlmSettingsPanelProps {
 
 /** 改了这些，之前拉到的模型列表就不算数了。 */
 const CONNECTION_FIELDS = ["kind", "base_url", "api_version", "models_path", "deployment"];
+
+/** 已存的列表和默认模型：从路由推断（任一任务指向的配置），否则第一个。 */
+async function readSaved(): Promise<{ list: LlmProfile[]; active: string | null }> {
+  const list = await ipc.ai.getProfiles();
+  let active: string | null = list[0]?.id ?? null;
+  const routingRaw = await ipc.settings.get("llm_task_routing");
+  if (routingRaw) {
+    try {
+      const routing = JSON.parse(routingRaw) as Record<string, string | null>;
+      const hit = ROUTING_TASKS.map((task) => routing[task]).find(
+        (value) => value && list.some((profile) => profile.id === value),
+      );
+      if (hit) active = hit;
+    } catch {
+      // 路由 JSON 损坏时用第一个；读取出错则交给外层显示。
+    }
+  }
+  return { list, active };
+}
+
+async function readKeyFlags(list: LlmProfile[]): Promise<Record<string, boolean>> {
+  return Object.fromEntries(
+    await Promise.all(
+      list.map(async ({ id }) => [id, await ipc.ai.hasApiKey(id).catch(() => false)] as const),
+    ),
+  );
+}
 
 /**
  * 设置 → 大模型 → 模型：每份配置一行（单选点是默认模型，名字，模型名；缺 Key、非官方才挂小签），
@@ -106,32 +134,13 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
     setListError("");
     void (async () => {
       try {
-        const list = await ipc.ai.getProfiles();
-        // 默认模型：从已存路由推断（任一任务指向的配置），否则第一个。
-        let active: string | null = list[0]?.id ?? null;
-        const routingRaw = await ipc.settings.get("llm_task_routing");
-        if (routingRaw) {
-          try {
-            const routing = JSON.parse(routingRaw) as Record<string, string | null>;
-            const hit = ROUTING_TASKS.map((task) => routing[task]).find(
-              (value) => value && list.some((profile) => profile.id === value),
-            );
-            if (hit) active = hit;
-          } catch {
-            // 路由 JSON 损坏时用第一个；读取出错则交给外层显示。
-          }
-        }
+        const { list, active } = await readSaved();
         if (cancelled) return;
         // 先放出列表、结束加载，再查 Key：钥匙串在部分平台很慢，不能挡住编辑。
         setProfiles(list);
         setActiveId(active);
         setLoading(false);
-        const flags: Record<string, boolean> = {};
-        await Promise.all(
-          list.map(async (profile) => {
-            flags[profile.id] = await ipc.ai.hasApiKey(profile.id).catch(() => false);
-          }),
-        );
+        const flags = await readKeyFlags(list);
         if (!cancelled) setHasKey(flags);
       } catch (error) {
         if (cancelled) return;
@@ -145,6 +154,35 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       cancelled = true;
     };
   }, [reloadToken, t]);
+
+  // 后台同步并进了别的设备的配置：换上新列表，不然接着保存会拿旧列表把刚同步来的删掉。
+  // 正在改的草稿留着；没改过的那份直接换成新的。
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    let cancelled = false;
+    const unlisten = listen("remote-sync:llm", () => {
+      void (async () => {
+        const { list, active } = await readSaved();
+        if (cancelled) return;
+        setProfiles(list);
+        setActiveId(active);
+        setModelState({});
+        if (!dirtyRef.current) {
+          setEditing((current) => {
+            const draft = current && list.find((profile) => profile.id === current.id);
+            return current && draft ? { ...current, draft: { ...draft } } : null;
+          });
+        }
+        const flags = await readKeyFlags(list);
+        if (!cancelled) setHasKey(flags);
+      })().catch(() => {});
+    }).catch(() => () => {});
+    return () => {
+      cancelled = true;
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
 
   // 很多人已经用 Ollama 拉好了模型，却不知道这里能直接接上：检测到就在列表里给一行「添加」。
   useEffect(() => {
@@ -237,8 +275,9 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       setFeedback({ text: problem, error: true });
       return false;
     }
-    const { draft, key, isNew } = edit;
-    const list = isNew ? [...profiles, draft] : profiles.map((p) => (p.id === draft.id ? draft : p));
+    const { draft, key } = edit;
+    // 新加的、或者改着的时候别的设备把它删了：接在末尾。
+    const list = !profiles.some((p) => p.id === draft.id) ? [...profiles, draft] : profiles.map((p) => (p.id === draft.id ? draft : p));
     const active = effectiveActive ?? draft.id;
     setSaving(true);
     try {

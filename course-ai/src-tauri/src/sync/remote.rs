@@ -204,6 +204,9 @@ pub struct RunReport {
     pub parked: usize,
     /// 出件箱里还没传完的（全量首传可能要好几轮）。
     pub pending: i64,
+    /// 从别的设备并进了大模型配置。
+    #[serde(skip)]
+    pub llm_applied: bool,
 }
 
 /// 「测试连接」的结果。
@@ -434,6 +437,7 @@ async fn run_round(
     if crate::lan_share::supported() && !cfg!(test) {
         publish_lan(&dav, &own_dir, &key, crate::lan_share::advert()).await;
     }
+    report.llm_applied = crate::sync::llm_config::sync(db, &dav).await?;
     Ok(report)
 }
 
@@ -1564,6 +1568,11 @@ impl Engine {
             Ok(report) => {
                 let _ = set_setting(&self.db, SETTING_LAST_SUCCESS, &now.to_string()).await;
                 let _ = set_setting(&self.db, SETTING_LAST_ERROR, "").await;
+                if report.llm_applied {
+                    self.app
+                        .emit(crate::sync::llm_config::APPLIED_EVENT, ())
+                        .ok();
+                }
                 if report.applied > 0 {
                     self.app.emit(APPLIED_EVENT, report.applied).ok();
                 }

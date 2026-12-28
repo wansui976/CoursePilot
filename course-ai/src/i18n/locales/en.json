@@ -1851,7 +1851,7 @@
       "openlistPlaceholder": "http://computer-or-NAS-IP:5244/dav/",
       "nextcloudPlaceholder": "https://cloud.example.com/remote.php/dav/files/username/",
       "connectionGroup": "Cloud drive",
-      "connectionHint": "Sync your study data between computer and phone through your own WebDAV drive. Use the same drive and folder on every device. Synced: courses and folders, video entries, notes (with images), clips, review cards, study history, playback progress, transcripts and AI-generated content (chapters, summaries, quizzes, mind maps, highlights, concepts), plus slide page numbers, times, recognized text and imported PPTs. Slide images and video files have their own switches below.",
+      "connectionHint": "Sync your study data between computer and phone through your own WebDAV drive. Use the same drive and folder on every device. Synced: courses and folders, video entries, notes (with images), clips, review cards, study history, playback progress, transcripts and AI-generated content (chapters, summaries, quizzes, mind maps, highlights, concepts), plus slide page numbers, times, recognized text and imported PPTs. Slide images, video files and AI model settings have their own switches below.",
       "provider": "Service",
       "providers": {
         "jianguoyun": "Jianguoyun (Nutstore)",
@@ -1905,6 +1905,9 @@
       "retireLabel": "Remove device \"{{name}}\"",
       "retireTitle": "Remove this device?",
       "retireConfirm": "\"{{name}}\" will no longer appear in the device list, and its old sync records on the drive will be merged into one to free up space. Notes, progress and other data it wrote are kept, and new devices still receive them.\n\nUse this for an old phone you no longer use, or records left over from before a reinstall. If that device is actually still in use, it reappears the next time it syncs.",
+      "syncLlm": "Sync AI model settings",
+      "syncLlmHint": "Set up your AI models on one device and use them on the others: models, addresses, API keys and the default model sync together, including edits and deletions. Turn this on for every device that should share them. API keys are only ever stored encrypted on the drive, so end-to-end encryption has to be on first. Models that only work on this computer (the built-in local model, a local Ollama) aren't synced, and accounts you sign in to, such as ChatGPT or WorkBuddy, need signing in on each device. Turning this off stops syncing on this device and keeps the settings it already has.",
+      "syncLlmNeedsE2ee": "This includes API keys: turn on end-to-end encryption above first",
       "uploadSlides": "Upload slide images",
       "uploadSlidesHint": "Uploads captured slide images to the drive at full quality, roughly 10–20 MB per lecture; other devices download them only when that lecture is opened. Slide text syncs without this. A device that has the video file captures the images itself instead of downloading. Jianguoyun's free plan allows only 1 GB of uploads a month. Turn this on only on the device that captured the slides.",
       "uploadSlidesIdle": "Images already on the drive aren't re-uploaded",

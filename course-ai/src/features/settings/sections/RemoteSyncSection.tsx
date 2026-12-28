@@ -389,7 +389,7 @@ export function RemoteSyncSection() {
       </Group>
 
       {/* 先设好密码再打开同步，一份明文都不会传上去；每同步完一轮重读（旧明文重写完、别处开了加密）。 */}
-      {configured && <RemoteSyncE2eeGroup round={`${status.url}|${run.lastSuccessAt ?? ""}|${run.lastError ?? ""}`} />}
+      {configured && <RemoteSyncE2eeGroup round={`${status.url}|${run.lastSuccessAt ?? ""}|${run.lastError ?? ""}`} onChange={() => void refresh()} />}
 
       <Group header={t("settings.remoteSync.syncGroup")} hint={t("settings.remoteSync.syncHint")}>
         <Row
@@ -435,6 +435,24 @@ export function RemoteSyncSection() {
         )}
         {status.enabled && run.lastError && !run.running && (
           <ErrorNote className="mx-4 mb-3" error={run.lastError} onRetry={() => void syncNow()} />
+        )}
+        {status.enabled && (
+          <Row
+            label={t("settings.remoteSync.syncLlm")}
+            hint={t("settings.remoteSync.syncLlmHint")}
+            htmlFor="remote-sync-llm"
+            layout="inline"
+            status={status.encrypted ? undefined : t("settings.remoteSync.syncLlmNeedsE2ee")}
+          >
+            <Switch
+              id="remote-sync-llm"
+              checked={status.syncLlm}
+              // 没有密钥时开不了；已经开着的（换了设备恢复备份）照样能关。
+              disabled={!status.encrypted && !status.syncLlm}
+              aria-label={t("settings.remoteSync.syncLlm")}
+              onCheckedChange={(next) => void act("toggle", () => ipc.remoteSync.setLlm(next)).then(refresh)}
+            />
+          </Row>
         )}
         {status.enabled && (
           <Row

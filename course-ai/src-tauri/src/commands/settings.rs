@@ -55,6 +55,9 @@ const WRITE_PROTECTED_KEYS: &[&str] = &[
     crate::net_proxy::SETTING,
     // 「后台任务也用 ChatGPT 套餐」要用户自己在设置页打开：助手的设置工具、通用接口都改不了它。
     crate::llm::chatgpt::BACKGROUND_SETTING,
+    // 把 API Key 传到网盘上，只能由用户在设置页打开；改动时间决定哪边的配置算数。
+    crate::sync::llm_config::SETTING_ENABLED,
+    crate::sync::llm_config::SETTING_STATE,
 ];
 
 fn reject_protected_write(key: &str) -> AppResult<()> {
@@ -185,6 +188,7 @@ mod tests {
         assert!(reject_protected_write("llm_profiles").is_err());
         assert!(reject_protected_write("llm_task_routing").is_err());
         assert!(reject_protected_write("network_proxy").is_err());
+        assert!(reject_protected_write("remote_sync_llm").is_err());
         // 其他设置照常可写；读取路由仍允许（设置页与助手都要读）。
         assert!(reject_protected_write("asr_backend").is_ok());
         assert!(reject_secret_key("llm_task_routing").is_ok());
