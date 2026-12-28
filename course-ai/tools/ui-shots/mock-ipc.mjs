@@ -715,6 +715,21 @@ export function installMockIpc({ theme, safeArea }) {
   window.__shareImages = [];
 
   const handlers = {
+    // 新版本提示（__shot-update：ready 能直接装 | notReady 更新包还没传好 | failed 网络不通）。
+    cmd_check_update: () =>
+      localStorage.getItem("__shot-update")
+        ? {
+            current: "0.4.1",
+            latest: "0.5.0",
+            newer: true,
+            url: "https://github.com/wansui976/CoursePilot/releases/latest",
+          }
+        : null,
+    cmd_updater_check: () => {
+      const state = localStorage.getItem("__shot-update");
+      if (state === "failed") throw "检查更新失败：network: error sending request";
+      return state === "ready" ? { version: "0.5.0", current: "0.4.1" } : null;
+    },
     cmd_get_danmaku: () => danmaku,
     cmd_get_translations: ({ lang }) =>
       lang === "en" ? transcript.map((row) => ({ segment_idx: row.segment_idx, text: translationsEn[row.segment_idx % translationsEn.length] })) : [],
