@@ -26,6 +26,7 @@ import { useAssistantUi } from "@/stores/assistant";
 import { toggleThemeFrom, type ShellNav } from "./shellNav";
 import { BackgroundTasksButton } from "./BackgroundTasks";
 import { FocusTimerButton } from "./FocusTimer";
+import { SyncButton } from "./SyncButton";
 
 /** 侧栏里的一行入口：图标 + 文字，当前页用中性的底色与字重标出（不铺强调色）。 */
 function SideNavItem({
@@ -61,7 +62,7 @@ function SideNavItem({
 
 /**
  * 桌面侧栏（展开态）：一列装下全部导航——上面是课程库 / 学习面板 / 处理队列 / 助手，
- * 中间是课程列表，底部是设置、回收站与主题。收起后由 AppRail 以纯图标接替。
+ * 中间是课程列表，底部是同步、设置、回收站与主题。收起后由 AppRail 以纯图标接替。
  */
 export function AppSidebar({
   nav,
@@ -230,6 +231,7 @@ export function AppSidebar({
       </div>
 
       <div className="ca-side-foot">
+        <SyncButton variant="sidebar" />
         <SideNavItem
           icon={Settings}
           label={t("nav.settings")}

@@ -3084,6 +3084,33 @@ export const scenes = [
     },
   },
   {
+    // 主界面的「同步」：上次多久、正在同步、同步好了；连不上时写原因。桌面再拍一遍收起的侧栏。
+    name: "sync-button",
+    devices: ALL,
+    run: async ({ page, shot }) => {
+      const button = page.locator("button[data-sync]");
+      await button.waitFor();
+      await shot();
+      await button.click();
+      await page.locator('button[data-sync="running"]').waitFor();
+      await shot("running");
+      await page.locator('button[data-sync="done"]').waitFor();
+      await shot("done");
+      await page.locator('button[data-sync="idle"]').waitFor();
+      await page.evaluate(() => localStorage.setItem("__shot-sync", "fail"));
+      await button.click();
+      await page.locator('button[data-sync="failed"]').waitFor();
+      await page.getByRole("button", { name: "去同步设置" }).waitFor();
+      await shot("failed");
+      if (!(await sidebarShell(page))) return;
+      await page.getByRole("button", { name: "关闭", exact: true }).click();
+      await page.getByRole("button", { name: "折叠侧栏" }).click();
+      await button.click();
+      await page.getByRole("button", { name: "去同步设置" }).waitFor();
+      await shot("rail-failed");
+    },
+  },
+  {
     // 设置 → 多设备同步：连接、同步状态、视频上传进度、局域网直连播放、设备列表（带「移除」）。
     name: "settings-sync",
     devices: ALL,

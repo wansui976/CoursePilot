@@ -272,6 +272,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 多设备同步
 
+- 主界面的「同步」按钮（`shell/SyncButton`，开了同步才有）：写着上次多久前同步过，点一下马上同步一轮（`cmd_remote_sync_now`），不用进设置。三处：展开侧栏最下面「设置」上方一行、收起后 rail 的图标（时间在悬停提示里）、手机和平板竖屏首页标题下面一行（`.ca-course-screen-sync`）。后台自己在同步时也转；自己点的成功后写 2 秒「同步好了」再换回时间。后台没同步成功只在按钮上写「同步没成功 · 上次成功 …」（桌面悬停看原因），自己点了还不行才摆出报错（「去同步设置」、右上角「×」收起，`ErrorNote` 的 `settings` / `onClose`），之后后台同步成功就自己收起。状态是 Query 缓存里的一份（`queries.remoteSyncStatus`），由 `app/remoteSyncEvents` 跟着 `remote-sync:status` 事件更新，设置页读到新状态时也写进去；查询和点击都是 `networkMode: "always"`，不然断网时会挂起、一直转。截图场景 `sync-button`。
 - 课件分两半（`sync/slides.rs`、`sync/slide_images.rs`，迁移 0087）：
   - 文字默认同步：页码、时间、截图时刻（`capture_ms`）、裁边、认出的字一讲一条 `Slides`，导入的 PPT 一讲一条 `SlideDeck`，都整条后写胜，但收的一方按起点（差一秒内）认页：页数和时间没变就原地改、行的 id 不换，裁边一样的页留着本机的图，对方没认过的页留着本机认的字再发回去（戳 +1）。升级前就有的课件补推一次、用弱戳加「认过几页」，没认字的那份盖不掉认过的。换了、移除了 PPT，照它写的字跟着作废。`image_path` 是空的就是图还没到这台设备上，改它不算改动、不入出件箱；用到课件图的地方都要认空路径。
   - 图默认不传，设置里「上传课件图」（`remote_sync_upload_slides`）打开才传：网盘 `sync-v1/slides/<包名>/`，包名由视频 id 和各页页码、时间、裁边算（加密时是 HMAC），几页一份 zip（约 16MB、按内容哈希命名），`manifest.json` 最后写，整讲的图都在本机才传。没人用的包 7 天后删。不放 `media/` 下面：老版本会把那里认不得的文件夹清掉。

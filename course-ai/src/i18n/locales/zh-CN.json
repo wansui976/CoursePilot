@@ -3371,7 +3371,8 @@
     "cableFileMissing": "这个文件在导入前被移走或删掉了，刷新列表再试。",
     "cableFolderUnavailable": "打不开数据线导入用的文件夹。重启 App 再试；还不行的话检查手机存储空间。",
     "fixLlm": "去配置大模型",
-    "fixAsr": "去配置语音识别"
+    "fixAsr": "去配置语音识别",
+    "fixSync": "去同步设置"
   },
   "common": {
     "listSep": "、",
@@ -3637,6 +3638,18 @@
         "body": "点笔记里的「记一笔」，视频会暂停，并在光标处插入当前时间点；接了键盘也可以直接按 {{key}}。"
       }
     }
+  },
+  "syncButton": {
+    "idle": "同步",
+    "running": "正在同步…",
+    "done": "同步好了",
+    "failed": "同步没成功",
+    "now": "立即同步",
+    "retry": "同步没成功，点一下再试",
+    "last": "上次同步：{{time}}",
+    "lastOk": "上次成功 {{time}}",
+    "never": "还没同步过",
+    "withLast": "{{action}} · {{last}}"
   },
   "backgroundTasks": {
     "title": "后台任务",

@@ -18,6 +18,14 @@ export const queries = {
       enabled: !!courseId,
     }),
 
+  /** 多设备同步开没开、上次什么时候同步过。只读本机，断网时也照样读得出来。 */
+  remoteSyncStatus: () =>
+    queryOptions({
+      queryKey: qk.remoteSync(),
+      queryFn: () => ipc.remoteSync.status(),
+      networkMode: "always",
+    }),
+
   /** 考试日：学习面板的「考试倒数」和课桌的小黑板共用一份（后端已按日期排好）。 */
   examPlans: () =>
     queryOptions({ queryKey: qk.examPlans(), queryFn: () => ipc.examPlans.list() }),

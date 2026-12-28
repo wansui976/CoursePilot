@@ -1,8 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render as renderPlain, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import type { RemoteSyncStatus } from "@/lib/ipc";
+import { qk } from "@/lib/queryKeys";
 import { RemoteSyncSection } from "./RemoteSyncSection";
 
 const { mockIpc, mockConfirm } = vi.hoisted(() => ({
@@ -54,6 +57,10 @@ function status(overrides: Partial<RemoteSyncStatus> = {}): RemoteSyncStatus {
   };
 }
 
+function render(ui: ReactElement, client = new QueryClient()) {
+  return renderPlain(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
 describe("RemoteSyncSection", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("zh-CN");
@@ -72,6 +79,16 @@ describe("RemoteSyncSection", () => {
     render(<RemoteSyncSection />);
     fireEvent.click(await screen.findByRole("switch", { name: "同步大模型配置" }));
     await waitFor(() => expect(mockIpc.remoteSync.setLlm).toHaveBeenCalledWith(true));
+  });
+
+  it("在这里开了同步，主界面的「同步」按钮读的那份状态马上跟着变", async () => {
+    const configured = { url: "https://dav.jianguoyun.com/dav/", user: "me", hasPassword: true };
+    mockIpc.remoteSync.status.mockResolvedValueOnce(status(configured));
+    mockIpc.remoteSync.status.mockResolvedValue(status({ ...configured, enabled: true }));
+    const client = new QueryClient();
+    render(<RemoteSyncSection />, client);
+    fireEvent.click(await screen.findByRole("switch", { name: "开启同步" }));
+    await waitFor(() => expect(client.getQueryData(qk.remoteSync())).toMatchObject({ enabled: true }));
   });
 
   it("没配好之前不能开同步；填齐后保存并测试，密码不回显", async () => {

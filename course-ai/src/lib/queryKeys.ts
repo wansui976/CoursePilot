@@ -25,6 +25,8 @@ export const qk = {
     offer: () => ["local-rewrite", "offer"] as const,
     progress: () => ["local-rewrite", "progress"] as const,
   },
+  /** 多设备同步的状态（主界面的「同步」按钮；后台每同步一轮由 `app/remoteSyncEvents` 更新）。 */
+  remoteSync: () => ["remote-sync-status"] as const,
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
   assistantMemories: () => ["assistant-memories"] as const,
