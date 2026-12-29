@@ -174,7 +174,7 @@ export function AiUsageSection() {
             <div className="min-w-[12rem] flex-1">
               <p className="ca-t-xs text-[var(--text-muted)]">{t("aiUsage.month")}</p>
               <p className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-[family-name:var(--font-display)] text-[28px] leading-none tabular-nums text-[var(--text-strong)]">
+                <span className="font-[family-name:var(--font-display)] text-[length:var(--fs-stat)] leading-none tabular-nums text-[var(--text-strong)]">
                   {money(monthCost)}
                 </span>
                 {budgetValue != null && (

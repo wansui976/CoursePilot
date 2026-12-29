@@ -340,7 +340,7 @@ export function Segmented<K extends string>({
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.key)}
-            className={`ca-touch-44 rounded-[5px] px-3 py-1 text-xs transition-colors ${
+            className={`ca-touch-44 rounded-[var(--r-sm)] px-3 py-1 text-xs transition-colors ${
               selected
                 ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"

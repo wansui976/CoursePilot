@@ -300,7 +300,7 @@ function UsageRow({
 }) {
   return (
     <div className="flex min-h-[44px] items-center gap-2.5 px-4 py-2">
-      <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: color }} />
+      <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-[var(--r-xs)]" style={{ background: color }} />
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-[var(--text-strong)]">
         <span className="truncate">{label}</span>
         {hint && <HintButton label={label} hint={hint} />}

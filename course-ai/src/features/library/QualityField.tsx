@@ -23,7 +23,7 @@ export function QualityField({
         {options.map((option) => (
           <label
             key={option.label}
-            className={`ca-touch-44 inline-flex cursor-pointer items-center rounded-[5px] px-2.5 py-1 tabular-nums transition-colors focus-within:ring-2 focus-within:ring-[var(--focus-ring)] ${
+            className={`ca-touch-44 inline-flex cursor-pointer items-center rounded-[var(--r-sm)] px-2.5 py-1 tabular-nums transition-colors focus-within:ring-2 focus-within:ring-[var(--focus-ring)] ${
               value === option.value
                 ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
                 : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"

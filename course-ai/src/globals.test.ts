@@ -32,7 +32,7 @@ function contrastRatio(foreground: string, background: string): number {
 
 describe("浅色状态文字对比度", () => {
   it("成功与警告小字在各自底色上至少达到 4.5:1", () => {
-    const light = css.match(/^:root\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
+    const light = css.match(/^:root(,[^{]*)?\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
     const token = (name: string) =>
       light.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
 
@@ -80,7 +80,7 @@ describe("强调色令牌的用法约束", () => {
 
   it("--accent-text 在两套主题下都有值", () => {
     // 上一条把前景都指向了 --accent-text；它若只在亮色下定义，等于把问题挪了个地方。
-    const light = css.match(/^:root\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
+    const light = css.match(/^:root(,[^{]*)?\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
     const dark = css.match(/^\[data-theme="dark"\]\s*\{[\s\S]*?\n\}/m)?.[0] ?? "";
 
     expect(light).toMatch(/--accent-text:/);
