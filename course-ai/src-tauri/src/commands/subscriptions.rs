@@ -13,6 +13,12 @@ use tauri::{Emitter, Manager};
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(180);
 /// 之后每隔多久检查一次。
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// 手机上隔多久看一眼有没有到点的（见 [`spawn_scheduler`]）。
+const MOBILE_TICK: Duration = Duration::from_secs(10 * 60);
+/// 手机上打开应用后多久看第一眼：多半用几分钟就切走了，不能等三分钟。
+const MOBILE_FIRST_CHECK_DELAY: Duration = Duration::from_secs(20);
+/// 上次没查成的（手机常常没网）多久以后再试。
+const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// 自动导入的清晰度上限：订阅是无人值守下载，别默认拉 4K。
 const AUTO_IMPORT_MAX_HEIGHT: u32 = 1080;
 /// 只取字幕的一轮最多试几集：还没有字幕的跳过、下次再试，别让几集一直没字幕的挡住后面的。
@@ -111,12 +117,14 @@ async fn fetch_episode(
 /// 导入成功的记为见过并按设置开始处理。返回本次导入的集数。
 async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppResult<usize> {
     let state = app.state::<AppState>();
+    // 手机上下载不了视频，一律只取字幕。
+    let subtitle_only = subscription.subtitle_only || download_unsupported();
     let cookies = cookies_for(&state, &subscription.url).await?;
     // 登录态只查一次（不是每集一次）。和手动导入、助手导入一致：过期了照样导入，
     // 拿不到自带字幕就退回语音转写；但要在订阅记录里说清楚，免得用户以为字幕坏了。
     // 订阅是无人值守的，要是因此停掉，新的一集会一直堆着没人导。
     // （只取字幕的不用先查：要登录的话，取的时候 B 站自己会说。）
-    let login_expired = !subscription.subtitle_only
+    let login_expired = !subtitle_only
         && download::is_bilibili_url(&subscription.url)
         && crate::pipeline::bilibili_extra::login_state_from_setting(cookies.as_deref()).await
             == Some(false);
@@ -132,7 +140,7 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
     let fresh = subscriptions::unseen(&info.episodes, &seen);
     let mut imported = 0;
     let mut last_error: Option<String> = None;
-    let tries = if subscription.subtitle_only {
+    let tries = if subtitle_only {
         MAX_SUBTITLE_TRIES
     } else {
         MAX_IMPORTS_PER_CHECK
@@ -141,7 +149,7 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
         if imported == MAX_IMPORTS_PER_CHECK {
             break;
         }
-        let video = if subscription.subtitle_only {
+        let video = if subtitle_only {
             fetch_episode(app, subscription, episode).await
         } else {
             download_episode(app, subscription, episode).await
@@ -200,8 +208,21 @@ fn notify_imported(app: &tauri::AppHandle, title: &str, count: usize) {
         .show();
 }
 
-/// 检查所有订阅（定时任务用）。单个订阅出错只记在它自己身上，不影响其他。
-pub async fn check_all(app: &tauri::AppHandle) {
+/// 离上次检查够久了没有。没查成的早点再试。
+fn is_due(subscription: &Subscription, now_ms: i64) -> bool {
+    let wait = if subscription.last_error.is_some() {
+        RETRY_INTERVAL
+    } else {
+        CHECK_INTERVAL
+    };
+    subscription
+        .last_checked_at
+        .is_none_or(|at| now_ms.saturating_sub(at) >= wait.as_millis() as i64)
+}
+
+/// 检查所有订阅（定时任务用）；`only_due` 时只看到点的。单个订阅出错只记在它自己身上，
+/// 不影响其他。
+async fn check_all(app: &tauri::AppHandle, only_due: bool) {
     let _guard = check_lock().lock().await;
     let db = app.state::<AppState>().db.clone();
     let list = match subscriptions::list(&db, None).await {
@@ -212,22 +233,29 @@ pub async fn check_all(app: &tauri::AppHandle) {
         }
     };
     for subscription in list {
+        if only_due && !is_due(&subscription, chrono::Utc::now().timestamp_millis()) {
+            continue;
+        }
         if let Err(error) = check_one(app, &subscription).await {
             tracing::warn!(subscription = %subscription.id, "check subscription failed: {error}");
         }
     }
 }
 
-/// 启动后台定时检查（只在桌面端：移动端不能下载网络视频）。
+/// 启动后台定时检查。手机上应用一切走就停，睡了多久不能当真：隔一会儿看一眼，按上次
+/// 检查的时刻算到没到点。
 pub fn spawn_scheduler(app: tauri::AppHandle) {
-    if download_unsupported() {
-        return;
-    }
+    let mobile = download_unsupported();
+    let (first, every) = if mobile {
+        (MOBILE_FIRST_CHECK_DELAY, MOBILE_TICK)
+    } else {
+        (FIRST_CHECK_DELAY, CHECK_INTERVAL)
+    };
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_CHECK_DELAY).await;
+        tokio::time::sleep(first).await;
         loop {
-            check_all(&app).await;
-            tokio::time::sleep(CHECK_INTERVAL).await;
+            check_all(&app, mobile).await;
+            tokio::time::sleep(every).await;
         }
     });
 }
@@ -291,6 +319,33 @@ pub async fn cmd_check_subscription(app: tauri::AppHandle, id: String) -> AppRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phones_check_again_by_the_clock() {
+        const HOUR: i64 = 60 * 60 * 1000;
+        let now = 100 * HOUR;
+        let subscription = |checked: Option<i64>, error: Option<&str>| Subscription {
+            id: "s".into(),
+            course_id: "c".into(),
+            folder_id: None,
+            url: String::new(),
+            title: String::new(),
+            auto_process: true,
+            subtitle_only: true,
+            last_checked_at: checked,
+            last_error: error.map(str::to_owned),
+            created_at: 0,
+        };
+        assert!(is_due(&subscription(None, None), now));
+        assert!(!is_due(&subscription(Some(now - 5 * HOUR), None), now));
+        assert!(is_due(&subscription(Some(now - 6 * HOUR), None), now));
+        // 上次没查成：一小时后再试。
+        assert!(is_due(&subscription(Some(now - HOUR), Some("没网")), now));
+        assert!(!is_due(
+            &subscription(Some(now - HOUR / 2), Some("没网")),
+            now
+        ));
+    }
 
     #[test]
     fn an_expired_login_is_noted_without_hiding_episode_errors() {

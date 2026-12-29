@@ -9,6 +9,7 @@ import type {
   CleanupResult,
   ExplanationResult,
   PlaylistInfo,
+  BilibiliHit,
   ProbeResult,
   StorageUsage,
   Video,
@@ -350,6 +351,8 @@ export const tools = {
   /** 当前 cookies 是否仍是 B站登录态；null = 查询失败/没配 cookies，不能据此下结论。 */
   bilibiliLoginState: (): Promise<boolean | null> =>
     invoke("cmd_bilibili_login_state"),
+  /** 在 B 站搜视频，最多 8 个。 */
+  searchBilibili: (query: string): Promise<BilibiliHit[]> => invoke("cmd_search_bilibili", { query }),
   // 扁平枚举播放列表/合集（不下载正片），得到各集清单。
   probePlaylist: (url: string): Promise<PlaylistInfo> =>
     invoke("cmd_probe_playlist", { url }),

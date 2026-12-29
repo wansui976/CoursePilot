@@ -126,10 +126,9 @@ fn short_link(code: &str) -> Option<String> {
     Some(format!("https://b23.tv/{code}"))
 }
 
-/// 用户点修复后才解析。固定站点、不发送 Cookie、不跟随重定向，只接受规范的视频页。
-#[tauri::command]
-pub async fn cmd_online_study_resolve_short(code: String) -> Option<String> {
-    let url = short_link(&code)?;
+/// b23.tv 短链（`code` 是链接最后那一截）指向哪里。固定站点、不发送 Cookie、不跟随重定向。
+pub(crate) async fn short_link_target(code: &str) -> Option<String> {
+    let url = short_link(code)?;
     let response = crate::net_proxy::client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(8))
@@ -143,13 +142,16 @@ pub async fn cmd_online_study_resolve_short(code: String) -> Option<String> {
     if !response.status().is_redirection() {
         return None;
     }
-    let location = response
-        .headers()
-        .get(reqwest::header::LOCATION)?
-        .to_str()
-        .ok()?;
-    let (mut canonical, _, part) = canonical_url(location)?;
-    if let Some(ms) = link_start_ms(location) {
+    let location = response.headers().get(reqwest::header::LOCATION)?;
+    Some(location.to_str().ok()?.to_string())
+}
+
+/// 用户点「导入」后才解析，只接受规范的视频页。
+#[tauri::command]
+pub async fn cmd_online_study_resolve_short(code: String) -> Option<String> {
+    let location = short_link_target(&code).await?;
+    let (mut canonical, _, part) = canonical_url(&location)?;
+    if let Some(ms) = link_start_ms(&location) {
         canonical.push_str(if part == 1 { "?t=" } else { "&t=" });
         canonical.push_str(&(ms / 1000).to_string());
     }

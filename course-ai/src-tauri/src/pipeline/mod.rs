@@ -8,6 +8,7 @@ pub mod asr_cache;
 pub mod assistant;
 pub mod audio;
 pub mod bilibili_cache;
+pub mod bilibili_collection;
 pub mod bilibili_extra;
 pub mod bilibili_favorites;
 pub mod bilibili_login;

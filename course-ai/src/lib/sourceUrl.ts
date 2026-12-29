@@ -68,13 +68,19 @@ export function bilibiliVideoUrl(value: string): URL | null {
   }
 }
 
+/** 分享文案里的那个链接（文案里别的字、紧跟着的中文标点不要）；没有就是原来的字。 */
+export function linkIn(text: string): string {
+  return text.match(/https?:\/\/[^\s<>"，。！？；、】）]+/)?.[0] ?? text.trim();
+}
+
 /** Parse the full URL or share text while keeping the start time separate from the video key. */
 export function bilibiliShare(value: string) {
   const input = value.trim();
-  const sharedLink = input.match(/https?:\/\/[^\s<>"，。！？；、】）]+/)?.[0];
-  const url = bilibiliVideoUrl(sharedLink ?? input);
+  const link = linkIn(input);
+  const url = bilibiliVideoUrl(link);
   if (!url) return null;
-  const time = sharedLink ? new URL(sharedLink).searchParams.get("t") : null;
+  // 只写了 BV 号的没有时间。
+  const time = /^https?:/i.test(link) ? new URL(link).searchParams.get("t") : null;
   const startMs = time && /^\d{1,6}(\.\d{1,3})?$/.test(time) ? Math.round(Number(time) * 1000) : undefined;
   const title = input.match(/^【([^】\r\n]+)】/)?.[1]?.trim();
   return { url, startMs, title };

@@ -428,19 +428,21 @@ export function ImportVideoButton({
                   hint={t("import.downloadOnlineHint")}
                   onClick={() => pick(() => setShowBili(true))}
                 />
-                <ImportMenuItem
-                  icon={ListVideo}
-                  title={t("import.importPlaylist")}
-                  hint={t("import.importPlaylistHint")}
-                  onClick={() => pick(() => setShowPlaylist(true))}
-                />
-                <ImportMenuItem
-                  icon={GraduationCap}
-                  title={t("import.fromChaoxing")}
-                  hint={t("import.fromChaoxingHint")}
-                  onClick={() => pick(() => setShowChaoxing(true))}
-                />
               </>
+            )}
+            <ImportMenuItem
+              icon={ListVideo}
+              title={t("import.importPlaylist")}
+              hint={t(mobile ? "import.importPlaylistOnlineHint" : "import.importPlaylistHint")}
+              onClick={() => pick(() => setShowPlaylist(true))}
+            />
+            {!mobile && (
+              <ImportMenuItem
+                icon={GraduationCap}
+                title={t("import.fromChaoxing")}
+                hint={t("import.fromChaoxingHint")}
+                onClick={() => pick(() => setShowChaoxing(true))}
+              />
             )}
             <ImportMenuItem
               icon={Bookmark}
@@ -535,6 +537,7 @@ export function ImportVideoButton({
               courseId={courseId}
               onClose={() => setShowPlaylist(false)}
               returnFocusRef={triggerRef}
+              onlineOnly={mobile}
             />
           </Suspense>
         )}

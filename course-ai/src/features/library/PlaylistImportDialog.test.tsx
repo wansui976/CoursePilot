@@ -48,13 +48,13 @@ function downloadJob(id: string, title: string): DownloadJob {
   };
 }
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), onlineOnly = false) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
     <QueryClientProvider client={qc}>
-      <PlaylistImportDialog courseId="c1" onClose={onClose} />
+      <PlaylistImportDialog courseId="c1" onClose={onClose} onlineOnly={onlineOnly} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -76,6 +76,48 @@ describe("PlaylistImportDialog", () => {
         ),
     );
     useDownloads.setState({ byId: {}, order: [] });
+  });
+
+  it("手机上：分享文案里只取链接，一律只取字幕，订阅也是", async () => {
+    mockIpc.tools.hasBilibiliCookies.mockResolvedValue(false);
+    renderDialog(vi.fn(), true);
+    fireEvent.change(screen.getByLabelText("播放列表链接"), {
+      target: { value: "【线性代数】 https://b23.tv/AbC12，快来看" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
+    // 没登录先扫码；手机上不摆导入 cookies.txt 那几步。
+    expect(await screen.findByText("B 站登录后才给字幕，先扫码登录。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "选择 cookies.txt" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
+
+    mockIpc.tools.hasBilibiliCookies.mockResolvedValue(true);
+    mockIpc.tools.probePlaylist.mockResolvedValue({
+      title: "线性代数",
+      episodes: [{ url: "https://www.bilibili.com/video/BV1xx411c7mD", title: "行列式", duration_ms: null }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /订阅这个合集/ }));
+    expect(mockIpc.tools.probePlaylist).toHaveBeenCalledWith("https://b23.tv/AbC12");
+    expect(screen.queryByRole("checkbox", { name: "只要字幕，不下载视频" })).not.toBeInTheDocument();
+    expect(screen.queryByText("清晰度上限")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "导入 1 个" }));
+    await waitFor(() =>
+      expect(mockIpc.downloads.enqueue).toHaveBeenCalledWith("c1", [
+        {
+          url: "https://www.bilibili.com/video/BV1xx411c7mD",
+          title: "行列式",
+          subtitleOnly: true,
+          subtitleAutocorrect: true,
+        },
+      ]),
+    );
+    expect(mockIpc.subscriptions.create.mock.calls[0]).toEqual([
+      "c1",
+      "https://b23.tv/AbC12",
+      "线性代数",
+      ["https://www.bilibili.com/video/BV1xx411c7mD"],
+      { folderId: undefined, subtitleOnly: true },
+    ]);
   });
 
   it("enqueues every selected episode as one batch", async () => {

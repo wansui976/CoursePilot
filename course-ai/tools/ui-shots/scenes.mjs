@@ -3785,6 +3785,14 @@ export const scenes = [
       await shot("edited");
       await map.getByRole("button", { name: /^课里没讲/ }).click();
       await shot("gap");
+      // 在 B 站找一讲来补：结果摆在原处，点「导入」取字幕，建好了写下一步怎么办。
+      await map.getByRole("button", { name: /牛顿法/ }).click();
+      await map.getByRole("button", { name: "在 B 站找" }).click();
+      await map.getByText("牛顿法和拟牛顿法").waitFor();
+      await shot("find");
+      await map.getByRole("button", { name: "导入「牛顿法和拟牛顿法」" }).click();
+      await map.getByText(/^导入了，正在整理/).waitFor();
+      await shot("find-imported");
       // 一场考试考两门课：考试倒数写两门课名，表单里一门一行，对照页写明是哪门课的。
       await page.evaluate(() => localStorage.setItem("__shot-two-courses", "1"));
       await stage("mapped");
@@ -4045,11 +4053,23 @@ export const scenes = [
   },
   {
     // 从链接导入时「只要字幕，不下载」：单个视频的确认步，和整个合集。
+    // 手机上没有「下载网络视频」，合集一律只取字幕。
     name: "subtitle-only-import",
-    devices: ["desktop"],
-    run: async ({ page, shot }) => {
+    devices: ALL,
+    run: async ({ page, shot, kind }) => {
       const link = "https://www.bilibili.com/video/BV1xx411c7mD";
       await openCourse(page);
+      if (kind !== "desktop") {
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /播放列表/ }).waitFor();
+        await shot("menu");
+        await page.getByRole("menuitem", { name: /播放列表/ }).click();
+        await page.getByLabel("播放列表链接").fill(`【机器学习】 ${link}`);
+        await page.getByRole("button", { name: "列出各集" }).click();
+        await page.getByRole("checkbox", { name: /订阅这个合集/ }).check();
+        await shot("playlist");
+        return;
+      }
       await page.getByRole("button", { name: /^导入/ }).first().click();
       await page.getByRole("menuitem", { name: /下载网络视频/ }).click();
       await page.getByRole("dialog").getByRole("textbox").first().fill(link);

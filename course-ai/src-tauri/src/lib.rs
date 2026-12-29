@@ -205,7 +205,7 @@ use crate::commands::tools::{
     cmd_bilibili_login_state, cmd_cancel_bilibili_favorite_probe, cmd_find_explanations,
     cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_list_bilibili_favorites, cmd_ocr_image,
     cmd_ocr_region, cmd_probe_bilibili, cmd_probe_bilibili_favorite, cmd_probe_playlist,
-    cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
+    cmd_search_bilibili, cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::trae::{
     cmd_trae_import_json, cmd_trae_import_local, cmd_trae_logout, cmd_trae_overview,
@@ -724,6 +724,7 @@ pub fn run() {
             cmd_list_downloads,
             cmd_probe_bilibili,
             cmd_probe_playlist,
+            cmd_search_bilibili,
             cmd_list_bilibili_favorites,
             cmd_probe_bilibili_favorite,
             cmd_start_bilibili_favorite_probe,

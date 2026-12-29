@@ -1952,6 +1952,12 @@ export function installMockIpc({ theme, safeArea }) {
       })),
       };
     },
+    // 考纲里课上没讲的，在 B 站搜几个来补。
+    cmd_search_bilibili: ({ query }) => [
+      { title: "牛顿法求极值：从泰勒展开到迭代公式，一步一步推给你看【最优化方法】", url: "https://www.bilibili.com/video/BV1xx411c7mD", uploader: "一只推公式的猫", duration_secs: 1247 },
+      { title: "牛顿法和拟牛顿法", url: "https://www.bilibili.com/video/BV1GJ411x7h7", uploader: "数值分析老王", duration_secs: 2532 },
+      { title: `${query} 期末速成`, url: "https://www.bilibili.com/video/BV1Ks411r7Wq", uploader: "学长带你过", duration_secs: 5410 },
+    ],
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
       { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },

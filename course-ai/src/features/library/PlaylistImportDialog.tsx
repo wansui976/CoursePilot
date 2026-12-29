@@ -14,7 +14,7 @@ import { ipc } from "@/lib/ipc";
 import { formatMs } from "@/lib/time";
 import type { PlaylistInfo } from "@/lib/types";
 import { Modal } from "@/ui/dialog";
-import { bilibiliVideoUrl, isBilibiliUrl } from "@/lib/sourceUrl";
+import { bilibiliVideoUrl, isBilibiliUrl, linkIn } from "@/lib/sourceUrl";
 import { useDownloads } from "@/stores/downloads";
 import { looksLikeCookieError } from "@/lib/bilibiliCookies";
 import { BilibiliQrLogin } from "./BilibiliQrLogin";
@@ -26,10 +26,13 @@ export function PlaylistImportDialog({
   courseId,
   onClose,
   returnFocusRef,
+  onlineOnly = false,
 }: {
   courseId: string;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** 手机上没有下载器：只认 B 站的合集，一律只取字幕，整理成在线看的讲次。 */
+  onlineOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const imports = useImportActions();
@@ -41,14 +44,16 @@ export function PlaylistImportDialog({
   );
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>("url");
-  const [url, setUrl] = useState("");
+  // 从 App 里分享出来的是一段文案，只要里面的链接。
+  const [input, setInput] = useState("");
+  const url = linkIn(input);
   const [info, setInfo] = useState<PlaylistInfo | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const [useSub, setUseSub] = useState(true);
   const [autocorrect, setAutocorrect] = useState(true);
   // 只取字幕、不下载视频（只有 B 站）：每集建一讲在线看的。
-  const [subtitleOnly, setSubtitleOnly] = useState(false);
+  const [subtitleOnly, setSubtitleOnly] = useState(onlineOnly);
   // 订阅：把当前各集记为见过，以后合集里出现新视频时后台自动导入。
   const [subscribe, setSubscribe] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +75,7 @@ export function PlaylistImportDialog({
     setError(null);
     setStep("probing");
     try {
-      const r = await ipc.tools.probePlaylist(url.trim());
+      const r = await ipc.tools.probePlaylist(url);
       if (r.episodes.length === 0) {
         setError(t("playlistImport.noVideosFound"));
         setStep("url");
@@ -172,7 +177,7 @@ export function PlaylistImportDialog({
         try {
           await imports.subscribe(
             courseId,
-            url.trim(),
+            url,
             info.title,
             info.episodes.map((e) => e.url),
             subtitleOnly,
@@ -250,9 +255,9 @@ export function PlaylistImportDialog({
             autoCorrect="off"
             spellCheck={false}
             className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm outline-none focus:border-[var(--focus-ring)]"
-            placeholder={t("playlistImport.linkPlaceholder")}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            placeholder={t(onlineOnly ? "playlistImport.linkPlaceholderOnline" : "playlistImport.linkPlaceholder")}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
           />
           {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
@@ -264,7 +269,7 @@ export function PlaylistImportDialog({
             >
               {t("playlistImport.cancel")}
             </Button>
-            <Button variant="primary" size="sm" disabled={!url.trim() || preparing} onClick={startUrl}>
+            <Button variant="primary" size="sm" disabled={!url || preparing} onClick={startUrl}>
               {preparing ? t("playlistImport.checking") : t("playlistImport.enumerate")}
             </Button>
           </div>
@@ -276,27 +281,31 @@ export function PlaylistImportDialog({
           {/* 读不出来的原因放最上面，写了原因就不再另说一遍「登录可能失效」。 */}
           {error ? (
             <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} login={() => setStep("cookie")} onRetry={() => void startUrl()} />
-          ) : cookieReason === "expired" ? (
+          ) : cookieReason === "expired" && !onlineOnly ? (
             <p>
               <Trans i18nKey="playlistImport.cookieExpired" components={{ b: <b /> }} />
             </p>
           ) : (
-            <p>{t("playlistImport.cookieNeeded")}</p>
+            <p>{t(onlineOnly ? "playlistImport.loginForSubtitles" : "playlistImport.cookieNeeded")}</p>
           )}
           <BilibiliQrLogin onLoggedIn={afterQrLogin} />
-          <p className="text-xs font-medium text-[var(--text-muted)]">
-            {t("bilibiliQrLogin.orCookieFile")}
-          </p>
-          <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
-            <li>
-              <Trans
-                i18nKey="playlistImport.chromeExtension"
-                components={{ b: <b className="text-[var(--text-strong)]" /> }}
-              />
-            </li>
-            <li>{t("playlistImport.cookieStep1")}</li>
-            <li>{t("playlistImport.cookieStep2")}</li>
-          </ol>
+          {!onlineOnly && (
+            <>
+              <p className="text-xs font-medium text-[var(--text-muted)]">
+                {t("bilibiliQrLogin.orCookieFile")}
+              </p>
+              <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
+                <li>
+                  <Trans
+                    i18nKey="playlistImport.chromeExtension"
+                    components={{ b: <b className="text-[var(--text-strong)]" /> }}
+                  />
+                </li>
+                <li>{t("playlistImport.cookieStep1")}</li>
+                <li>{t("playlistImport.cookieStep2")}</li>
+              </ol>
+            </>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -306,9 +315,11 @@ export function PlaylistImportDialog({
             >
               {t("playlistImport.back")}
             </Button>
-            <Button size="sm" disabled={preparing} onClick={pickCookie}>
-              {preparing ? t("playlistImport.importing") : t("playlistImport.selectCookies")}
-            </Button>
+            {!onlineOnly && (
+              <Button size="sm" disabled={preparing} onClick={pickCookie}>
+                {preparing ? t("playlistImport.importing") : t("playlistImport.selectCookies")}
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -357,8 +368,11 @@ export function PlaylistImportDialog({
           </div>
 
           <div className="flex-none space-y-2">
+            {onlineOnly && (
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">{t("onlineLecture.subtitleOnlyHint")}</p>
+            )}
             {/* 单集链接认得出是哪个 B 站视频时才能只取字幕。 */}
-            {info.episodes.some((ep) => bilibiliVideoUrl(ep.url)) && (
+            {!onlineOnly && info.episodes.some((ep) => bilibiliVideoUrl(ep.url)) && (
               <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]" title={t("onlineLecture.subtitleOnlyHint")}>
                 <input
                   type="checkbox"
@@ -384,7 +398,7 @@ export function PlaylistImportDialog({
               {t("playlistImport.preferSubtitle")}
             </label>}
             {(useSub || subtitleOnly) && (
-              <label className="flex items-center gap-2 pl-5 text-xs text-[var(--text-normal)]">
+              <label className={`flex items-center gap-2 text-xs text-[var(--text-normal)] ${onlineOnly ? "" : "pl-5"}`}>
                 <input
                   type="checkbox"
                   checked={autocorrect}

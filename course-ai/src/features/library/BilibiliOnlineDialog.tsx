@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ipc, type OnlineVideo } from "@/lib/ipc";
@@ -37,12 +37,15 @@ const partOf = (link: string) => Number(new URL(link).searchParams.get("p")) || 
 export function BilibiliOnlineDialog({
   courseId,
   initialLink = "",
+  autoStart = false,
   onClose,
   onImported,
   returnFocusRef,
 }: {
   courseId: string;
   initialLink?: string;
+  /** 链接是在别处挑好的：一打开就开始导入，不用再点一下。 */
+  autoStart?: boolean;
   onClose: () => void;
   onImported?: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -85,6 +88,14 @@ export function BilibiliOnlineDialog({
       },
     });
   }
+
+  const start = useRef(run);
+  useEffect(() => {
+    if (!autoStart) return;
+    // 晚一拍再发：开发模式下 effect 跑两遍，头一遍发出去的请求没人接。
+    const timer = setTimeout(() => start.current());
+    return () => clearTimeout(timer);
+  }, [autoStart]);
 
   // 几 P 一起要的排进下载队列，一 P 一 P 取，占位卡先摆在课程里。
   const importParts = useMutation({

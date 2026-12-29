@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { RefreshCw, Rss, Trash2 } from "lucide-react";
+import { isMobile } from "@/lib/platform";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
@@ -63,7 +64,7 @@ export function SubscriptionsDialog({
       }}
       title={t("subscriptions.title", { course: courseName })}
       icon={<Rss className="h-5 w-5" />}
-      description={t("subscriptions.description")}
+      description={t(isMobile() ? "subscriptions.descriptionMobile" : "subscriptions.description")}
     >
       {query.isPending && <TextSkeleton lines={3} className="mt-4 p-0" />}
       {query.isError && <ErrorNote className="mt-4" error={query.error} onRetry={() => void query.refetch()} />}
