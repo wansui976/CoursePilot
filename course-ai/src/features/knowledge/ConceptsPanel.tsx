@@ -1306,7 +1306,7 @@ export function ConceptsPanel({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t("concepts.searchPlaceholder")}
-                  className="ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                  className="ca-touch-44 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                 />
                 {search && (
                   <button
@@ -1331,7 +1331,7 @@ export function ConceptsPanel({
                 (route != null && route.ranked_at == null && allConcepts.length > 1)) && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {hasRoute ? (
-                    <div role="group" aria-label={t("concepts.route.viewLabel")} className="ca-kn-view">
+                    <div role="group" aria-label={t("concepts.route.viewLabel")} className="ca-seg">
                       <button
                         type="button"
                         aria-pressed={!showRoute}
@@ -1386,10 +1386,13 @@ export function ConceptsPanel({
                       key={`${index}-${group.title}`}
                       type="button"
                       onClick={() => scrollToTopic(index)}
-                      className="inline-flex flex-none items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-strong)]"
+                      // 和「先要懂 / 学完能接着学」同一种小签：方角、衬线写名字（胶囊只给开关和状态）。
+                      className="ca-kn-chip flex-none gap-1.5"
                     >
-                      <span className="max-w-36 truncate" title={group.title}>{group.title}</span>
-                      <span className="tabular-nums text-[var(--text-faint)]">{group.concepts.length}</span>
+                      <span className="min-w-0 truncate" title={group.title}>{group.title}</span>
+                      <span className="font-[family-name:var(--font-app)] text-xs tabular-nums text-[var(--text-faint)]">
+                        {group.concepts.length}
+                      </span>
                     </button>
                   ))}
                 </nav>

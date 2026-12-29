@@ -384,7 +384,7 @@ export function DocumentStage({ video }: { video: Video }) {
                 : null}
         </span>
         {pdfReady && (
-          <div role="radiogroup" aria-label={t("documentReader.view")} className="ca-doc-modes">
+          <div role="radiogroup" aria-label={t("documentReader.view")} className="ca-seg flex-none">
             {(["pages", "text"] as const).map((key) => (
               <button
                 key={key}

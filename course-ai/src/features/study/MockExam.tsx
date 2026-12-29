@@ -285,7 +285,7 @@ export function MockExam({
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="text-sm text-[var(--text-normal)]">{t("mockExam.sizeLabel")}</span>
-                        <div role="group" aria-label={t("mockExam.sizeLabel")} className="ca-kn-view">
+                        <div role="group" aria-label={t("mockExam.sizeLabel")} className="ca-seg">
                           {SIZES.map((one) => (
                             <button
                               key={one}

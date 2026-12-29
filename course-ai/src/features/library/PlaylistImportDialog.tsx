@@ -366,7 +366,6 @@ export function PlaylistImportDialog({
                     setSubtitleOnly(e.target.checked);
                     if (e.target.checked) setSubscribe(false);
                   }}
-                  className="h-3.5 w-3.5 accent-[var(--accent-text)]"
                 />
                 {t("onlineLecture.subtitleOnly")}
               </label>

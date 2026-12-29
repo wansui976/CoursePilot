@@ -1239,29 +1239,6 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   color: var(--text-muted);
 }
 
-.ca-doc-modes {
-  display: inline-flex;
-  flex: none;
-  border-radius: var(--r-md);
-  padding: 2px;
-  background: var(--surface-card-hover);
-}
-
-.ca-doc-modes > button {
-  border-radius: var(--r-sm);
-  padding: 3px 10px;
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-  transition: color 0.12s, background 0.12s;
-}
-
-/* 选中是一小张纸（中性底 + 浮起），不用主题色。 */
-.ca-doc-modes > button.on {
-  background: var(--surface-panel);
-  color: var(--text-strong);
-  box-shadow: var(--shadow-raise);
-}
-
 /* 上下叠放（手机、平板竖屏）：16:9 的舞台读书太矮，给它大半屏；矮屏（SE）先保住下面学习面板
    约 380px（笔记、文稿要能看几行），阅读区最少 240px。
    宽显式铺满：只改高度时 aspect-ratio 会反推宽度。 */

@@ -147,7 +147,7 @@ export function SyllabusMap({
           {exams.length > 1 && (
             <div ref={edgeFade} className="flex-none overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto w-full max-w-[860px]">
-                <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
+                <div role="group" aria-label={t("syllabus.pickExam")} className="ca-seg">
                   {exams.map((one) => (
                     <button
                       key={one.id}
@@ -423,7 +423,7 @@ function SyllabusBody({
         {mastery.error != null && <ErrorNote error={mastery.error} onRetry={mastery.retry} />}
 
         {mapped && (
-          <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-kn-view">
+          <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-seg">
             {filters.map((one) => (
               <button
                 key={one.id}

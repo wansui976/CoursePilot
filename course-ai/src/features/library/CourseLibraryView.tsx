@@ -1572,9 +1572,9 @@ export function CourseLibraryView({
               {videosPending && !hasCourseDownloads && (
                 <>
                   <div className="ca-course-search" aria-hidden="true">
-                    <Skeleton className="tb-search h-9 rounded-lg pointer-coarse:h-11" />
+                    <Skeleton className="tb-search h-9 rounded-md pointer-coarse:h-11" />
                   </div>
-                  <div className="ca-seg" aria-hidden="true">
+                  <div className="ca-seg" data-icons aria-hidden="true">
                     <Skeleton className="h-7 w-20 pointer-coarse:h-9" />
                   </div>
                 </>
@@ -1595,7 +1595,7 @@ export function CourseLibraryView({
                           })
                         : t(searchTranscripts ? "search.placeholderAll" : "search.placeholder")
                     }
-                    className="tb-search ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                    className="tb-search ca-touch-44 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                     value={videoQuery}
                     onChange={(event) => setVideoQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -1616,7 +1616,7 @@ export function CourseLibraryView({
                 </div>
               )}
               {(videos.length > 0 || hasCourseDownloads) && (
-                <div className="ca-seg">
+                <div className="ca-seg" data-icons>
                   {(
                     [
                       ["grid", LayoutGrid, t("home.gridView")],
