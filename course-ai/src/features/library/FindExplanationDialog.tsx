@@ -256,7 +256,7 @@ function PickStep({
               {t("findExplanation.takePhoto")}
             </Button>
           )}
-          <Button variant={mobile ? "secondary" : "primary"} className="gap-1.5" onClick={() => fileRef.current?.click()}>
+          <Button variant={mobile ? "default" : "primary"} className="gap-1.5" onClick={() => fileRef.current?.click()}>
             <ImageUp className="h-4 w-4" />
             {mobile ? t("findExplanation.fromAlbum") : t("findExplanation.chooseImage")}
           </Button>
@@ -330,7 +330,7 @@ function CropStep({ src, onDone }: { src: string; onDone: (rect: CropRect | null
         )}
       </div>
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" disabled={busy} onClick={() => void finish(null)}>
+        <Button disabled={busy} onClick={() => void finish(null)}>
           {t("findExplanation.useWhole")}
         </Button>
         <Button variant="primary" disabled={busy || !rect} onClick={() => void finish(rect)}>
@@ -372,7 +372,7 @@ function ResultsStep({
                 <GraduationCap className="h-4 w-4" />
                 {t("findExplanation.solveWithGuide")}
               </Button>
-              <Button variant="secondary" className="gap-1.5" onClick={onAskAssistant}>
+              <Button className="gap-1.5" onClick={onAskAssistant}>
                 <MessageSquareText className="h-4 w-4" />
                 {t("findExplanation.askAssistant")}
               </Button>
@@ -447,7 +447,7 @@ function ResultsStep({
                   <span
                     className={
                       hit.strong
-                        ? "rounded-full bg-[var(--surface-card-active)] px-1.5 font-medium text-[var(--text-strong)]"
+                        ? "rounded-sm bg-[var(--surface-card-active)] px-1.5 font-medium text-[var(--text-strong)]"
                         : "text-[var(--text-muted)]"
                     }
                   >
@@ -470,7 +470,7 @@ function ResultsStep({
         ))}
       </ul>
       <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3">
-        <Button variant="secondary" className="gap-1.5" onClick={onSolveWithGuide}>
+        <Button className="gap-1.5" onClick={onSolveWithGuide}>
           <GraduationCap className="h-4 w-4" />
           {t("findExplanation.solveWithGuide")}
         </Button>

@@ -24,8 +24,6 @@ const buttonVariants = cva(
           "border border-transparent bg-[var(--status-err)] text-[var(--on-status-err)] hover:brightness-95 disabled:opacity-50",
         outline:
           "border border-[var(--border-subtle)] bg-transparent text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50",
-        secondary:
-          "border border-transparent bg-[var(--surface-card-hover)] text-[var(--text-strong)] hover:bg-[var(--border-subtle)] disabled:opacity-50",
         ghost:
           "border border-transparent text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50",
         // 文字链接：查看出处这类行内动作。

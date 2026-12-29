@@ -311,7 +311,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                           }}
                         >
                           <Check
-                            className={`h-3.5 w-3.5 flex-none ${set.id === current.id ? "text-[var(--accent-text)]" : "invisible"}`}
+                            className={`h-3.5 w-3.5 flex-none ${set.id === current.id ? "text-[var(--text-strong)]" : "invisible"}`}
                             aria-hidden="true"
                           />
                           <span className="min-w-0 flex-1 truncate">{setTitle(set)}</span>
@@ -377,7 +377,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   size="sm"
                   onClick={() => setDialogOpen(true)}
                   disabled={generate.isPending}
-                  className="ca-touch-44 flex-none gap-1.5 text-[var(--accent-text)] hover:text-[var(--accent-text)]"
+                  className="ca-touch-44 flex-none gap-1.5"
                 >
                   {generate.isPending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -425,7 +425,7 @@ export function QuizPanel({ videoId }: { videoId: string }) {
                   </p>
                 </div>
                 {correctCount < total && (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => resetSet(current)} className="ca-touch-44 flex-none gap-1.5">
+                  <Button type="button" size="sm" onClick={() => resetSet(current)} className="ca-touch-44 flex-none gap-1.5">
                     <RotateCcw className="h-3.5 w-3.5" />
                     {t("quiz.retrySet")}
                   </Button>

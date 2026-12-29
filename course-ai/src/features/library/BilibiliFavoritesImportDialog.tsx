@@ -446,7 +446,7 @@ export function BilibiliFavoritesImportDialog({
                     </span>
                   </span>
                   {item.is_private && (
-                    <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
+                    <span className="rounded-sm bg-[var(--surface-card-active)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
                       {t("bilibiliFavorites.private")}
                     </span>
                   )}
@@ -490,7 +490,7 @@ export function BilibiliFavoritesImportDialog({
             onChange={(event) => setFilterQuery(event.target.value)}
             placeholder={t("bilibiliFavorites.searchPlaceholder")}
             aria-label={t("bilibiliFavorites.searchPlaceholder")}
-            className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
+            className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)]"
           />
           <div className="mb-2 flex flex-none flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" onClick={toggleAll}>

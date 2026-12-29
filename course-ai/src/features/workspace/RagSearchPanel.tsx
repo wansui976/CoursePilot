@@ -531,7 +531,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
                   key={key}
                   type="button"
                   onClick={() => submit(t(key))}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition hover:border-[var(--accent-text)] hover:bg-[var(--surface-card-hover)]"
+                  className="ca-touch-44 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] motion-reduce:transition-none"
                 >
                   {t(key)}
                 </button>

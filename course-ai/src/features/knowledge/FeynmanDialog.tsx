@@ -496,13 +496,12 @@ function FeynmanResultView({
       {exam.isError && <ErrorNote error={exam.error} onRetry={() => exam.mutate()} />}
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3 max-sm:gap-1.5 max-sm:[&>button]:px-2">
-        <Button variant="secondary" className="gap-1.5" onClick={onRetry}>
+        <Button className="gap-1.5" onClick={onRetry}>
           <RotateCcw className="h-4 w-4" />
           {t("feynman.retry")}
         </Button>
         {!teach?.exam && !exam.isPending && !exam.isError && Boolean(examReady.data) && (
           <Button
-            variant="secondary"
             className="gap-1.5"
             title={t("feynman.teach.exam.goHint")}
             onClick={() => exam.mutate()}
@@ -513,7 +512,6 @@ function FeynmanResultView({
         )}
         {result.missed.length > 0 && cardVideoId && (
           <Button
-            variant="secondary"
             className="gap-1.5"
             disabled={cards === "saving" || cards === "saved"}
             onClick={async () => {
@@ -543,7 +541,7 @@ function FeynmanResultView({
           </Button>
         )}
         {result.wrong.length > 0 && (
-          <Button variant="secondary" className="gap-1.5" onClick={onGuide}>
+          <Button className="gap-1.5" onClick={onGuide}>
             <GraduationCap className="h-4 w-4" />
             {t("feynman.guideMe")}
           </Button>
