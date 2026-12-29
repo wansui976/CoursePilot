@@ -12,7 +12,7 @@ const { mockIpc } = vi.hoisted(() => ({
     webdavImport: { importStream: vi.fn() },
     documents: { import: vi.fn() },
     subscriptions: { create: vi.fn() },
-    onlineStudy: { createLecture: vi.fn() },
+    onlineStudy: { createLecture: vi.fn().mockResolvedValue({ status: "needLogin" }) },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
