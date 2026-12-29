@@ -1022,7 +1022,7 @@ fn probe_result(v: &serde_json::Value) -> ProbeResult {
 }
 
 /// 播放列表/合集里的一集：可导入的 URL + 标题 + 可选时长。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PlaylistEpisode {
     pub url: String,

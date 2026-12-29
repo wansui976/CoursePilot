@@ -1961,6 +1961,57 @@ async fn auto_ai_disabled_stages(db: &crate::db::Db) -> HashSet<String> {
         .unwrap_or_default()
 }
 
+/// 在线看的 B 站讲次，UP 主自己分过章节的就照他的分，没配模型也有。每章一句说明请模型写，
+/// 写不了就只有章节名。没分过、存不下返回 false，照常请模型分。
+async fn adopt_uploader_chapters(
+    app: &AppHandle,
+    db: &crate::db::Db,
+    video_id: &str,
+    job: &jobs::Job,
+) -> bool {
+    let chapters = match crate::commands::videos::get_video(db, video_id).await {
+        Ok(video) => crate::commands::online_lecture::uploader_chapters(&video),
+        Err(_) => return false,
+    };
+    if chapters.is_empty() {
+        return false;
+    }
+    if let Err(error) = ai::store_given_chapters(db, video_id, &chapters).await {
+        tracing::warn!(%error, "UP 主分的章节用不上，请模型分");
+        return false;
+    }
+    let _ = jobs::start(db, &job.id).await;
+    let sink = |at: f64, message: &str| {
+        emit_stage(
+            app,
+            video_id,
+            &job.id,
+            &job.stage,
+            "running",
+            at,
+            Some(message),
+        );
+    };
+    sink(0.02, "排队中");
+    let task = crate::llm::profiles::AiTask::Chapters;
+    let resolved = crate::commands::ai::resolved_provider_for_db(db, task).await;
+    if let Ok(Some(resolved)) = resolved {
+        // 本机小模型写章节时带着固定的输出格式，写不了这种。
+        let local = matches!(resolved.provider, crate::llm::Provider::Local { .. });
+        if !local && crate::usage_log::over_budget_message(db).await.is_none() {
+            let (provider, model) = (&resolved.provider, &resolved.model);
+            let written =
+                ai::describe_chapters(db, provider, model, video_id, &chapters, Some(&sink)).await;
+            if let Err(error) = written {
+                tracing::warn!(%error, "章节说明没写成，只留章节名");
+            }
+        }
+    }
+    let _ = jobs::finish(db, &job.id).await;
+    emit_stage(app, video_id, &job.id, &job.stage, "done", 1.0, None);
+    true
+}
+
 async fn run_ai_followups(
     app: &AppHandle,
     db: &crate::db::Db,
@@ -2006,6 +2057,9 @@ async fn run_ai_followups(
                 0.0,
                 Some(message),
             );
+            continue;
+        }
+        if stage == "chapters" && adopt_uploader_chapters(app, db, video_id, job).await {
             continue;
         }
         if halted_dependency_profile.is_some() {

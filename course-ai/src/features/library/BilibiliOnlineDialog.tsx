@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ipc, type OnlineVideo } from "@/lib/ipc";
 import { bilibiliVideoKey, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
-import { lectureOf, SUBTITLE_ACCEPT } from "@/lib/onlineLecture";
+import { bilibiliWatchUrl, lectureOf, resolveBilibiliLink, SUBTITLE_ACCEPT } from "@/lib/onlineLecture";
 import { readPlaybackProgress } from "@/lib/playback";
 import { isMobile } from "@/lib/platform";
 import { queries } from "@/lib/queries";
@@ -19,21 +19,11 @@ import { BilibiliQrLogin } from "./BilibiliQrLogin";
 import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 
-/** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
-function shortLinkCode(text: string) {
-  return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
-}
-
-/** 分享文案、链接、BV 号都认；b23.tv 短链请后端展开（只问 b23.tv、不跟随跳转）。认不出返回 null。 */
-async function videoLink(text: string): Promise<string | null> {
-  const code = bilibiliShare(text) ? undefined : shortLinkCode(text);
-  const link = code ? await ipc.onlineStudy.resolveShort(code) : text;
-  return (link && bilibiliShare(link)?.url.href) || null;
-}
-
-/** 同一个视频的第几 P。 */
+/** 同一个视频的第几 P；链接里写的时间是它自己那一 P 的。 */
 function partUrl(link: string, part: number) {
+  if (part === partOf(link)) return link;
   const url = new URL(link);
+  url.searchParams.delete("t");
   if (part > 1) url.searchParams.set("p", String(part));
   else url.searchParams.delete("p");
   return url.href;
@@ -68,7 +58,7 @@ export function BilibiliOnlineDialog({
 
   const create = useMutation({
     mutationFn: async ({ subtitle, single }: { subtitle?: File; single?: boolean }) => {
-      const url = await videoLink(link);
+      const url = await resolveBilibiliLink(link);
       if (!url) return null;
       // 讲名留空：后端用 B 站上的标题，多 P 的带上这一 P 自己的名字。
       return { url, ...(await imports.createLecture(courseId, { url, title: "", single }, subtitle)) };
@@ -111,9 +101,11 @@ export function BilibiliOnlineDialog({
   const busy = create.isPending || importParts.isPending;
 
   function openExisting() {
-    if (!existing) return;
+    if (!existing || !result) return;
     onClose();
-    usePlayer.getState().requestOpenAt(existing.id, readPlaybackProgress(existing.id).positionSec * 1000);
+    // 链接里写着时间的从那儿开始，没写接着上次。
+    const at = bilibiliShare(result.url)?.startMs ?? readPlaybackProgress(existing.id).positionSec * 1000;
+    usePlayer.getState().requestOpenAt(existing.id, at);
   }
 
   const message =
@@ -294,7 +286,14 @@ function SavedLinks({ courseId }: { courseId: string }) {
 
   const importAll = useMutation({
     mutationFn: () =>
-      imports.enqueue(courseId, rest.map((entry) => ({ url: entry.url, title: savedTitle(entry), subtitleOnly: true }))),
+      imports.enqueue(
+        courseId,
+        rest.map((entry) => ({
+          url: bilibiliWatchUrl(entry.url, entry.start_ms ?? 0) ?? entry.url,
+          title: savedTitle(entry),
+          subtitleOnly: true,
+        })),
+      ),
     onSuccess: (jobs) => {
       useDownloads.getState().addMany(jobs);
       dismiss();

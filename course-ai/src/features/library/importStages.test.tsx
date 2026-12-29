@@ -38,7 +38,7 @@ describe("useImportActions", () => {
     void imports.enqueue("c1", [{ url: "u1" }, { url: "u2" }]);
     void imports.importStream("c1", [{ url: "u", title: "t" }]);
     void imports.importDocument("c1", "/book.pdf", draft, [], false);
-    void imports.subscribe("c1", "https://list", "合集", ["u1"]);
+    void imports.subscribe("c1", "https://list", "合集", ["u1"], true);
     void imports.createLecture("c1", { url: "https://b", title: "一" });
 
     expect(mockIpc.videos.addLocal).toHaveBeenCalledWith("c1", "/a.mp4", 9000, { folderId: "ch1" });
@@ -49,7 +49,10 @@ describe("useImportActions", () => {
     ]);
     expect(mockIpc.webdavImport.importStream).toHaveBeenCalledWith("c1", [{ url: "u", title: "t" }], "ch1");
     expect(mockIpc.documents.import).toHaveBeenCalledWith("c1", "/book.pdf", draft, [], false, "ch1");
-    expect(mockIpc.subscriptions.create).toHaveBeenCalledWith("c1", "https://list", "合集", ["u1"], "ch1");
+    expect(mockIpc.subscriptions.create).toHaveBeenCalledWith("c1", "https://list", "合集", ["u1"], {
+      folderId: "ch1",
+      subtitleOnly: true,
+    });
     expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: "https://b", title: "一" }, undefined, "ch1");
   });
 

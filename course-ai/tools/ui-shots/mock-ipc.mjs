@@ -721,8 +721,8 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_subscriptions: ({ courseId }) =>
       courseId === "c1"
         ? [
-            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
-            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
+            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, subtitle_only: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
+            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, subtitle_only: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
           ]
         : [],
     cmd_check_subscription: () => 2,
@@ -839,6 +839,7 @@ export function installMockIpc({ theme, safeArea }) {
             { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
             { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
             { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_import", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "反向传播，一步一步算", course_id: courses[0].id, course_name: courses[0].name, subtitle_only: true },
             { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
           ]
         : null;

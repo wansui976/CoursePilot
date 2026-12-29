@@ -4062,6 +4062,7 @@ export const scenes = [
       await page.getByLabel("播放列表链接").fill(link);
       await page.getByRole("button", { name: "列出各集" }).click();
       await page.getByRole("checkbox", { name: "只要字幕，不下载视频" }).check();
+      await page.getByRole("checkbox", { name: /订阅这个合集/ }).check();
       await shot("playlist");
     },
   },

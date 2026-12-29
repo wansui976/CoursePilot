@@ -109,6 +109,16 @@ pub fn canonical_url(value: &str) -> Option<(String, String, u32)> {
     Some((canonical, bv, part))
 }
 
+/// 链接里写着从哪一刻看起（`t=秒`，B 站「精准空降」的分享就是这样）。
+pub fn link_start_ms(value: &str) -> Option<i64> {
+    let url = reqwest::Url::parse(value.trim()).ok()?;
+    let (_, time) = url.query_pairs().find(|(key, _)| key == "t")?;
+    let known =
+        (1..=10).contains(&time.len()) && time.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let seconds: f64 = known.then(|| time.parse().ok()).flatten()?;
+    Some((seconds * 1000.0) as i64).filter(|ms| *ms >= 1000)
+}
+
 fn short_link(code: &str) -> Option<String> {
     if !(1..=32).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return None;
@@ -139,15 +149,9 @@ pub async fn cmd_online_study_resolve_short(code: String) -> Option<String> {
         .to_str()
         .ok()?;
     let (mut canonical, _, part) = canonical_url(location)?;
-    if let Some((_, time)) = reqwest::Url::parse(location)
-        .ok()?
-        .query_pairs()
-        .find(|(k, _)| k == "t")
-    {
-        if (1..=6).contains(&time.len()) && time.bytes().all(|b| b.is_ascii_digit()) {
-            canonical.push_str(if part == 1 { "?t=" } else { "&t=" });
-            canonical.push_str(&time);
-        }
+    if let Some(ms) = link_start_ms(location) {
+        canonical.push_str(if part == 1 { "?t=" } else { "&t=" });
+        canonical.push_str(&(ms / 1000).to_string());
     }
     Some(canonical)
 }
@@ -599,6 +603,20 @@ mod tests {
             "javascript:alert(1)".into(),
         ] {
             assert_eq!(canonical_url(&bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_link_may_say_where_to_start() {
+        let at = |query: &str| {
+            link_start_ms(&format!(
+                "https://www.bilibili.com/video/BV1xx411c7mD{query}"
+            ))
+        };
+        assert_eq!(at("?t=83"), Some(83_000));
+        assert_eq!(at("?p=2&share_source=copy_web&t=83.5"), Some(83_500));
+        for none in ["", "?p=2", "?t=", "?t=0", "?t=1m20s", "?t=-5", "?t=1.2.3"] {
+            assert_eq!(at(none), None, "{none}");
         }
     }
 

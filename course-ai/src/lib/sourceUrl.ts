@@ -75,7 +75,7 @@ export function bilibiliShare(value: string) {
   const url = bilibiliVideoUrl(sharedLink ?? input);
   if (!url) return null;
   const time = sharedLink ? new URL(sharedLink).searchParams.get("t") : null;
-  const startMs = time && /^\d{1,6}$/.test(time) ? Number(time) * 1000 : undefined;
+  const startMs = time && /^\d{1,6}(\.\d{1,3})?$/.test(time) ? Math.round(Number(time) * 1000) : undefined;
   const title = input.match(/^【([^】\r\n]+)】/)?.[1]?.trim();
   return { url, startMs, title };
 }

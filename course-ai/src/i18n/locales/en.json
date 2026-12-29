@@ -2645,6 +2645,7 @@
     "importTitleResolving": "Identifying title…",
     "importSuccess": "Video imported, but processing failed: {{error}}. Retry will continue processing without re-downloading.",
     "noCookies": "Not logged in to Bilibili — downloads will be blocked. Scan the QR code in the import dialog, or import cookies.txt there first",
+    "subtitleNeedsLogin": "Bilibili only gives this video's subtitles after you log in. Scan the QR code in the import dialog first, then retry.",
     "cookieExpired": "Your Bilibili login has expired, so no built-in subtitles were available. The video was imported — start speech recognition from the processing queue. For AI subtitles, log in to Bilibili again from the import dialog (QR code or cookies.txt).",
     "cookieExpiredProcessing": "Your Bilibili login has expired, so no built-in subtitles were available. The video was imported and the transcript is being made with speech recognition. For AI subtitles, log in to Bilibili again from the import dialog (QR code or cookies.txt).",
     "noCourseId": "No target course specified",

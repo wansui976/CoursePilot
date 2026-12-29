@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import type { OnlineVideo } from "@/lib/ipc";
+import { readPlaybackProgress } from "@/lib/playback";
 import { usePlayer } from "@/stores/player";
 import { BilibiliOnlineDialog } from "./BilibiliOnlineDialog";
 import { ImportOptionsContext } from "./importStages";
@@ -13,6 +14,7 @@ const { mockIpc, login, openSettingsCategory } = vi.hoisted(() => ({
   mockIpc: {
     videos: { list: vi.fn() },
     onlineStudy: { list: vi.fn(), resolveShort: vi.fn(), createLecture: vi.fn() },
+    stats: { videoProgress: vi.fn() },
     downloads: { enqueue: vi.fn() },
     settings: { get: vi.fn(() => Promise.resolve(null)) },
   },
@@ -81,6 +83,7 @@ describe("BilibiliOnlineDialog", () => {
     mockIpc.onlineStudy.list.mockReset().mockResolvedValue([]);
     mockIpc.onlineStudy.resolveShort.mockReset();
     mockIpc.onlineStudy.createLecture.mockReset().mockResolvedValue(answer("created", lecture));
+    mockIpc.stats.videoProgress.mockReset().mockResolvedValue([]);
     openSettingsCategory.mockReset();
     mockIpc.downloads.enqueue.mockReset().mockResolvedValue([]);
   });
@@ -95,18 +98,23 @@ describe("BilibiliOnlineDialog", () => {
     importLink(`【组合体三视图】 ${URL_1}?p=2&spm_id_from=333.999&t=30`);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onImported).toHaveBeenCalledTimes(1);
-    // 讲名留空：后端用 B 站上的标题，这一 P 有自己的名字。
-    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: `${URL_1}?p=2`, title: "" }, undefined, "ch1");
+    // 讲名留空：后端用 B 站上的标题，这一 P 有自己的名字。跟踪参数去掉，从哪一刻看起留着。
+    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: `${URL_1}?p=2&t=30`, title: "" }, undefined, "ch1");
   });
 
   it("回车就导入；b23.tv 短链先展开", async () => {
     mockIpc.onlineStudy.resolveShort.mockResolvedValue(`${URL_1}?p=2&t=45`);
+    // 从哪一刻看起由后端记成播放进度：关掉对话框之前就要合到本地，马上打开才对得上。
+    mockIpc.stats.videoProgress.mockResolvedValue([
+      { video_id: "v9", course_id: "c1", position_ms: 45_000, duration_ms: 600_000, updated_at: 5 },
+    ]);
     const { onClose } = renderDialog();
     fireEvent.change(linkBox(), { target: { value: "【导论】https://b23.tv/ABc123?token=private" } });
     fireEvent.submit(linkBox());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(readPlaybackProgress("v9").positionSec).toBe(45);
     expect(mockIpc.onlineStudy.resolveShort).toHaveBeenCalledWith("ABc123");
-    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: `${URL_1}?p=2`, title: "" }, undefined, "ch1");
+    expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith("c1", { url: `${URL_1}?p=2&t=45`, title: "" }, undefined, "ch1");
   });
 
   it.each(["https://bilibili.com.invalid/video/BV1xx411c7mD", "https://b23.tv/gone"])("认不出的链接说一句：%s", async (text) => {
@@ -159,7 +167,7 @@ describe("BilibiliOnlineDialog", () => {
     mockIpc.downloads.enqueue.mockRejectedValueOnce("没有这门课").mockResolvedValueOnce([]);
     const onImported = vi.fn();
     const { onClose } = renderDialog({ onImported });
-    importLink(`${URL_1}?p=2`);
+    importLink(`${URL_1}?p=2&t=30`);
     expect(await screen.findByText("这个视频有 3 P，都导入吗？")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "导入 3 P" }));
     // 没排进去：说原因、能重试，对话框还开着。
@@ -170,7 +178,8 @@ describe("BilibiliOnlineDialog", () => {
     expect(onImported).toHaveBeenCalledTimes(1);
     expect(mockIpc.downloads.enqueue).toHaveBeenLastCalledWith("c1", [
       { url: URL_1, title: "第 1 讲", subtitleOnly: true, folderId: "ch1" },
-      { url: `${URL_1}?p=2`, title: "第 2 讲", subtitleOnly: true, folderId: "ch1" },
+      // 链接里写的时间只管它自己那一 P。
+      { url: `${URL_1}?p=2&t=30`, title: "第 2 讲", subtitleOnly: true, folderId: "ch1" },
       { url: `${URL_1}?p=3`, title: "第 3 讲", subtitleOnly: true, folderId: "ch1" },
     ]);
     expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledTimes(1);
@@ -210,7 +219,16 @@ describe("BilibiliOnlineDialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "打开这一讲" }));
     expect(screen.queryByText(/没导入/)).not.toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
-    expect(openAt).toHaveBeenCalledWith("v9", 0);
+    expect(openAt).toHaveBeenLastCalledWith("v9", 0);
+  });
+
+  it("课里已经有这一讲、链接里写着时间：从那一刻打开", async () => {
+    mockIpc.onlineStudy.createLecture.mockResolvedValue(answer("exists", lecture));
+    const openAt = vi.spyOn(usePlayer.getState(), "requestOpenAt");
+    renderDialog();
+    importLink(`${URL_1}?t=83.5`);
+    fireEvent.click(await screen.findByRole("button", { name: "打开这一讲" }));
+    expect(openAt).toHaveBeenLastCalledWith("v9", 83_000);
   });
 
   it("课里已经有这一讲、同一个视频还差几 P：可以接着导入其余的", async () => {
@@ -225,7 +243,11 @@ describe("BilibiliOnlineDialog", () => {
 
   it("以前存的链接：没整理过的一起导入，之后不再问", async () => {
     mockIpc.videos.list.mockResolvedValue([lecture]);
-    mockIpc.onlineStudy.list.mockResolvedValue([saved(1, "三视图"), saved(2, "剖视图"), saved(3, "BV1xx411c7mD")]);
+    mockIpc.onlineStudy.list.mockResolvedValue([
+      saved(1, "三视图"),
+      { ...saved(2, "剖视图"), start_ms: 95_000 },
+      saved(3, "BV1xx411c7mD"),
+    ]);
     mockIpc.downloads.enqueue.mockResolvedValue([
       { id: "d1", batchId: "b", courseId: "c1", url: saved(2, "").url, status: "queued" },
       { id: "d2", batchId: "b", courseId: "c1", url: saved(3, "").url, status: "queued" },
@@ -237,7 +259,7 @@ describe("BilibiliOnlineDialog", () => {
     const [, requests] = mockIpc.downloads.enqueue.mock.calls[0];
     // 没起过名字的，标题就是 BV 号：不拿它当讲名。
     expect(requests).toEqual([
-      { url: `${URL_1}?p=2`, title: "剖视图", subtitleOnly: true, folderId: "ch1" },
+      { url: `${URL_1}?p=2&t=95`, title: "剖视图", subtitleOnly: true, folderId: "ch1" },
       { url: `${URL_1}?p=3`, title: undefined, subtitleOnly: true, folderId: "ch1" },
     ]);
     first.unmount();

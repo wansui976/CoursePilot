@@ -306,6 +306,41 @@ pub fn chapters_request(model: &str, transcript: &str, custom: Option<&str>) -> 
     )
 }
 
+/// 章节已经分好了（UP 主自己分的），只请模型给每章写一句讲了什么。
+pub fn describe_chapters_request(
+    model: &str,
+    transcript: &str,
+    chapters: &[crate::pipeline::ai::ChapterDraft],
+) -> ChatRequest {
+    let list: Vec<String> = chapters
+        .iter()
+        .enumerate()
+        .map(|(index, chapter)| {
+            format!(
+                "{}. {}–{} {}",
+                index + 1,
+                crate::pipeline::rag::mmss(chapter.start_ms),
+                crate::pipeline::rag::mmss(chapter.end_ms),
+                chapter.title
+            )
+        })
+        .collect();
+    base(
+        "chapters",
+        model,
+        "你是课程结构分析助手。只输出 JSON 数组，不要任何解释或代码围栏。",
+        transcript,
+        &format!(
+            "这个视频已经分好了 {} 章：\n{}\n\n\
+             按这个顺序，给每一章写一句话，说明这一段具体讲了什么。\
+             输出 JSON 数组，每章一个字符串，个数和顺序与上面一致。要求：\
+             只写讲稿里这段时间真讲过的；不要重复章节名，不要写「本章介绍了」这类空话。",
+            chapters.len(),
+            list.join("\n")
+        ),
+    )
+}
+
 pub fn notes_request(model: &str, transcript: &str, custom: Option<&str>) -> ChatRequest {
     notes_request_with(model, transcript, custom, None)
 }

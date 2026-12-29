@@ -130,7 +130,7 @@ describe("PlaylistImportDialog", () => {
     expect(useDownloads.getState().order).toEqual(["d0", "d1", "d2"]);
   });
 
-  it("B 站合集可以只要字幕：不选画质，每集只取字幕入队；别的网站不给", async () => {
+  it("B 站合集可以只要字幕：不选画质，每集只取字幕入队，订阅的以后也一样；别的网站不给", async () => {
     mockIpc.tools.probePlaylist.mockResolvedValue({
       title: "机械制图",
       episodes: [
@@ -143,10 +143,8 @@ describe("PlaylistImportDialog", () => {
       target: { value: "https://www.bilibili.com/video/BV1xx411c7mD" },
     });
     fireEvent.click(screen.getByRole("button", { name: "列出各集" }));
-    // 订阅来的新视频会整个下载，和只要字幕合不到一起：勾上以后不摆，勾过的也取消。
     fireEvent.click(await screen.findByRole("checkbox", { name: /订阅这个合集/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "只要字幕，不下载视频" }));
-    expect(screen.queryByRole("checkbox", { name: /订阅这个合集/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "清晰度上限" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "导入 2 个" }));
     await waitFor(() => expect(mockIpc.downloads.enqueue).toHaveBeenCalled());
@@ -154,7 +152,7 @@ describe("PlaylistImportDialog", () => {
       { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=1", title: "三视图", subtitleOnly: true, subtitleAutocorrect: true },
       { url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "截交线", subtitleOnly: true, subtitleAutocorrect: true },
     ]);
-    expect(mockIpc.subscriptions.create).not.toHaveBeenCalled();
+    expect(mockIpc.subscriptions.create.mock.calls[0][4]).toMatchObject({ subtitleOnly: true });
   });
 
   it("toggles every episode with the 全选 / 全不选 button", async () => {
@@ -342,7 +340,7 @@ describe("PlaylistImportDialog", () => {
         "https://www.bilibili.com/list/1",
         "我的合集",
         ["u1", "u2"],
-        undefined,
+        { folderId: undefined, subtitleOnly: false },
       ),
     );
     expect(mockIpc.downloads.enqueue).not.toHaveBeenCalled();

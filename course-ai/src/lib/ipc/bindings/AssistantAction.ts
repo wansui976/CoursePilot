@@ -3,7 +3,11 @@
 /**
  * 助手想让界面做的事。只读工具不产生这些；会改动的工具只产生这些、不落地。
  */
-export type AssistantAction = { "kind": "open_video", course_id?: string | null, video_id: string, title: string, at_ms: number | null, } | { "kind": "seek_to", at_ms: number, } | { "kind": "propose_rename", video_id: string, course_id?: string, course_name?: string, current_title: string, new_title: string, } | { "kind": "propose_delete", video_id: string, course_id?: string, course_name?: string, title: string, } | { "kind": "propose_setting", key: string, label: string, current: string | null, value: string, } | { "kind": "propose_import", url: string, title: string, course_id: string | null, course_name?: string, } | { "kind": "propose_create_course", name: string, root_path: string, } | { "kind": "propose_rename_course", course_id: string, current_name: string, new_name: string, } | { "kind": "set_theme", pref: "light" | "dark" | "auto", } | { "kind": "propose_create_note", video_id: string, video_title: string, topic: string, markdown: string, } | { "kind": "propose_create_card", video_id: string, video_title: string, front: string, back: string, at_ms: number | null, } | { "kind": "propose_obsidian_edit", path: string, heading: string | null, 
+export type AssistantAction = { "kind": "open_video", course_id?: string | null, video_id: string, title: string, at_ms: number | null, } | { "kind": "seek_to", at_ms: number, } | { "kind": "propose_rename", video_id: string, course_id?: string, course_name?: string, current_title: string, new_title: string, } | { "kind": "propose_delete", video_id: string, course_id?: string, course_name?: string, title: string, } | { "kind": "propose_setting", key: string, label: string, current: string | null, value: string, } | { "kind": "propose_import", url: string, title: string, course_id: string | null, course_name?: string, 
+/**
+ * 只取 B 站字幕、不下载视频；用户还能在卡上改。
+ */
+subtitle_only?: boolean, } | { "kind": "propose_create_course", name: string, root_path: string, } | { "kind": "propose_rename_course", course_id: string, current_name: string, new_name: string, } | { "kind": "set_theme", pref: "light" | "dark" | "auto", } | { "kind": "propose_create_note", video_id: string, video_title: string, topic: string, markdown: string, } | { "kind": "propose_create_card", video_id: string, video_title: string, front: string, back: string, at_ms: number | null, } | { "kind": "propose_obsidian_edit", path: string, heading: string | null, 
 /**
  * create | replace | append | prepend
  */

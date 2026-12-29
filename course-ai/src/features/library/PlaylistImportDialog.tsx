@@ -175,6 +175,7 @@ export function PlaylistImportDialog({
             url.trim(),
             info.title,
             info.episodes.map((e) => e.url),
+            subtitleOnly,
           );
           subscribedRef.current = true;
           void queryClient.invalidateQueries({ queryKey: qk.subscriptions(courseId) });
@@ -362,11 +363,7 @@ export function PlaylistImportDialog({
                 <input
                   type="checkbox"
                   checked={subtitleOnly}
-                  onChange={(e) => {
-                    setSubtitleOnly(e.target.checked);
-                    if (e.target.checked) setSubscribe(false);
-                  }}
-                  className="h-3.5 w-3.5 accent-[var(--accent-text)]"
+                  onChange={(e) => setSubtitleOnly(e.target.checked)}
                 />
                 {t("onlineLecture.subtitleOnly")}
               </label>
@@ -396,15 +393,15 @@ export function PlaylistImportDialog({
                 {t("playlistImport.aiCorrection")}
               </label>
             )}
-            {/* 订阅来的新视频照旧整个下载，和「只要字幕」合不到一起。 */}
-            {!subtitleOnly && <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
+            {/* 以后的新视频下不下载，跟上面「只要字幕」走。 */}
+            <label className="flex items-center gap-2 text-xs text-[var(--text-normal)]">
               <input
                 type="checkbox"
                 checked={subscribe}
                 onChange={(e) => setSubscribe(e.target.checked)}
               />
               {t("subscriptions.subscribeOption")}
-            </label>}
+            </label>
             {subscribeNote && (
               <div
                 role="alert"

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { ipc } from "@/lib/ipc";
+import { createOnlineLecture } from "@/lib/onlineLecture";
 import type { DocumentDraft, SectionPlan } from "@/lib/documents";
 import type { ImportOptions } from "@/lib/ipc/library";
 import type { DownloadRequest, ImportStages } from "@/lib/ipc/types";
@@ -22,10 +23,10 @@ export function useImportActions() {
       ipc.webdavImport.importStream(courseId, items, folderId),
     importDocument: (courseId: string, path: string, draft: DocumentDraft, plans: SectionPlan[], defer: boolean) =>
       ipc.documents.import(courseId, path, draft, plans, defer, folderId),
-    subscribe: (courseId: string, url: string, title: string, baseline: string[]) =>
-      ipc.subscriptions.create(courseId, url, title, baseline, folderId),
+    subscribe: (courseId: string, url: string, title: string, baseline: string[], subtitleOnly: boolean) =>
+      ipc.subscriptions.create(courseId, url, title, baseline, { folderId, subtitleOnly }),
     createLecture: (courseId: string, link: { url: string; title: string; single?: boolean }, subtitle?: Blob) =>
-      ipc.onlineStudy.createLecture(courseId, link, subtitle, folderId),
+      createOnlineLecture(courseId, link, subtitle, folderId),
   };
 }
 

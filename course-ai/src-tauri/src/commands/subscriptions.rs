@@ -1,7 +1,10 @@
 use crate::commands::courses::AppState;
+use crate::commands::online_lecture;
 use crate::commands::settings::get_setting;
-use crate::error::AppResult;
+use crate::commands::videos::Video;
+use crate::error::{AppError, AppResult};
 use crate::pipeline::download;
+use crate::pipeline::download::PlaylistEpisode;
 use crate::pipeline::subscriptions::{self, Subscription, MAX_IMPORTS_PER_CHECK};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -12,6 +15,8 @@ const FIRST_CHECK_DELAY: Duration = Duration::from_secs(180);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// 自动导入的清晰度上限：订阅是无人值守下载，别默认拉 4K。
 const AUTO_IMPORT_MAX_HEIGHT: u32 = 1080;
+/// 只取字幕的一轮最多试几集：还没有字幕的跳过、下次再试，别让几集一直没字幕的挡住后面的。
+const MAX_SUBTITLE_TRIES: usize = 10;
 
 /// 同一时刻只跑一轮检查（定时的和手动点的不并发，免得同一集下两遍）。
 fn check_lock() -> &'static tokio::sync::Mutex<()> {
@@ -47,6 +52,61 @@ fn check_note(login_expired: bool, last_error: Option<String>) -> Option<String>
     }
 }
 
+/// 把新的一集整个下载下来。
+async fn download_episode(
+    app: &tauri::AppHandle,
+    subscription: &Subscription,
+    episode: &PlaylistEpisode,
+) -> AppResult<Video> {
+    let cookies = cookies_for(&app.state::<AppState>(), &episode.url).await?;
+    // 有自带字幕就用（省一次语音识别），选法与导入对话框的默认值一致。
+    let sub_lang = download::probe(&episode.url, cookies.as_deref())
+        .await
+        .ok()
+        .and_then(|probe| download::pick_default_track(&probe.tracks).map(|t| t.lang.clone()));
+    // 和手动导入排进同一个下载队列：受同一个并发上限约束，队列页看得到、取消得了。
+    crate::downloads::download_and_wait(
+        app,
+        subscription.course_id.clone(),
+        crate::downloads::DownloadRequest {
+            url: episode.url.clone(),
+            title: episode.title.clone(),
+            max_height: Some(AUTO_IMPORT_MAX_HEIGHT),
+            sub_lang,
+            subtitle_autocorrect: None,
+            headers: None,
+            user_id: None,
+            // 处理由检查那边按订阅设置自己起，这里不让队列代劳。
+            auto_process: Some(false),
+            import_stages: None,
+            subtitle_only: false,
+            folder_id: subscription.folder_id.clone(),
+        },
+        None,
+    )
+    .await
+}
+
+/// 新的一集只取字幕，建一讲在线看的。几秒的事，不进下载队列：刚发的一集多半还没有字幕，
+/// 隔几小时再试，不在队列里一条条地攒失败。
+async fn fetch_episode(
+    app: &tauri::AppHandle,
+    subscription: &Subscription,
+    episode: &PlaylistEpisode,
+) -> AppResult<Video> {
+    online_lecture::create_queued(
+        app,
+        online_lecture::OnlineLectureRequest {
+            course_id: subscription.course_id.clone(),
+            folder_id: subscription.folder_id.clone(),
+            url: episode.url.clone(),
+            title: episode.title.clone(),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
 /// 检查一个订阅：枚举各集，没见过的导入（每次最多 MAX_IMPORTS_PER_CHECK 集），
 /// 导入成功的记为见过并按设置开始处理。返回本次导入的集数。
 async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppResult<usize> {
@@ -55,7 +115,9 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
     // 登录态只查一次（不是每集一次）。和手动导入、助手导入一致：过期了照样导入，
     // 拿不到自带字幕就退回语音转写；但要在订阅记录里说清楚，免得用户以为字幕坏了。
     // 订阅是无人值守的，要是因此停掉，新的一集会一直堆着没人导。
-    let login_expired = download::is_bilibili_url(&subscription.url)
+    // （只取字幕的不用先查：要登录的话，取的时候 B 站自己会说。）
+    let login_expired = !subscription.subtitle_only
+        && download::is_bilibili_url(&subscription.url)
         && crate::pipeline::bilibili_extra::login_state_from_setting(cookies.as_deref()).await
             == Some(false);
     let info = match download::probe_playlist(&subscription.url, cookies.as_deref()).await {
@@ -70,35 +132,21 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
     let fresh = subscriptions::unseen(&info.episodes, &seen);
     let mut imported = 0;
     let mut last_error: Option<String> = None;
-    for episode in fresh.into_iter().take(MAX_IMPORTS_PER_CHECK) {
-        let episode_cookies = cookies_for(&state, &episode.url).await?;
-        // 有自带字幕就用（省一次语音识别），选法与导入对话框的默认值一致。
-        let sub_lang = download::probe(&episode.url, episode_cookies.as_deref())
-            .await
-            .ok()
-            .and_then(|probe| download::pick_default_track(&probe.tracks).map(|t| t.lang.clone()));
-        // 和手动导入排进同一个下载队列：受同一个并发上限约束，队列页看得到、取消得了。
-        match crate::downloads::download_and_wait(
-            app,
-            subscription.course_id.clone(),
-            crate::downloads::DownloadRequest {
-                url: episode.url.clone(),
-                title: episode.title.clone(),
-                max_height: Some(AUTO_IMPORT_MAX_HEIGHT),
-                sub_lang,
-                subtitle_autocorrect: None,
-                headers: None,
-                user_id: None,
-                // 处理由下面按订阅设置自己起，这里不让队列代劳。
-                auto_process: Some(false),
-                import_stages: None,
-                subtitle_only: false,
-                folder_id: subscription.folder_id.clone(),
-            },
-            None,
-        )
-        .await
-        {
+    let tries = if subscription.subtitle_only {
+        MAX_SUBTITLE_TRIES
+    } else {
+        MAX_IMPORTS_PER_CHECK
+    };
+    for episode in fresh.into_iter().take(tries) {
+        if imported == MAX_IMPORTS_PER_CHECK {
+            break;
+        }
+        let video = if subscription.subtitle_only {
+            fetch_episode(app, subscription, episode).await
+        } else {
+            download_episode(app, subscription, episode).await
+        };
+        match video {
             Ok(video) => {
                 subscriptions::mark_seen(&state.db, &subscription.id, &episode.url).await?;
                 imported += 1;
@@ -115,6 +163,11 @@ async fn check_one(app: &tauri::AppHandle, subscription: &Subscription) -> AppRe
                         tracing::warn!("start processing subscribed video failed: {error}");
                     }
                 }
+            }
+            // 没登录：剩下的几集也一样取不到。
+            Err(error @ AppError::LoginExpired(_)) => {
+                last_error = Some(error.to_string());
+                break;
             }
             Err(error) => last_error = Some(format!("{}：{error}", episode.title)),
         }
@@ -186,6 +239,7 @@ fn download_unsupported() -> bool {
 /// 订阅一个合集 / 播放列表 / UP 主投稿页。`baseline` 是订阅时已有的各集地址，
 /// 记为见过——之后只导入新出现的集。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_create_subscription(
     state: tauri::State<'_, AppState>,
     course_id: String,
@@ -194,6 +248,7 @@ pub async fn cmd_create_subscription(
     title: String,
     baseline: Vec<String>,
     auto_process: bool,
+    subtitle_only: Option<bool>,
 ) -> AppResult<Subscription> {
     subscriptions::create(
         &state.db,
@@ -203,6 +258,7 @@ pub async fn cmd_create_subscription(
         title.trim(),
         &baseline,
         auto_process,
+        subtitle_only.unwrap_or(false),
     )
     .await
 }

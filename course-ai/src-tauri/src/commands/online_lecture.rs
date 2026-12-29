@@ -10,11 +10,12 @@
 
 use crate::commands::courses::AppState;
 use crate::commands::folders;
-use crate::commands::online_study::canonical_url;
+use crate::commands::online_study::{canonical_url, link_start_ms};
 use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
+use crate::pipeline::ai::ChapterDraft;
 use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved, Saved};
 use crate::pipeline::bilibili_subtitle::{self as online, Lookup, OnlinePart, PageInfo};
 use crate::pipeline::subtitle::{
@@ -31,6 +32,8 @@ const REOPENED_STAGES: &[&str] = &["crop", "slides", "slides_ocr"];
 pub const NO_MEDIA_MESSAGE: &str = "在线看，没有视频文件";
 /// 字幕存在数据目录里的这个名字下，处理时读一次。
 const SUBTITLE_FILE: &str = "online-subtitle.srt";
+/// UP 主自己分好的章节，处理到「章节」那一步时用。
+const CHAPTERS_FILE: &str = "online-chapters.json";
 
 /// 只在线看：B 站的链接、本机没有文件，也没有哪台设备登记过文件。
 /// （别的设备下载过的，那台会把课件、封面同步过来，不按在线讲次处理。）
@@ -220,8 +223,28 @@ struct NewLecture {
     /// 空着就是还没有文稿：处理时再去问一次字幕，没有就识别声音。
     segments: Vec<SubSegment>,
     lang: Option<String>,
+    chapters: Vec<ChapterDraft>,
     autocorrect: Option<bool>,
     cover: Option<Vec<u8>>,
+    /// 链接里写着从哪一刻看起：第一次打开就从那儿开始。
+    start_ms: Option<i64>,
+}
+
+fn write_chapters(data_dir: &Path, chapters: &[ChapterDraft]) -> AppResult<()> {
+    if !chapters.is_empty() {
+        let json =
+            serde_json::to_vec(chapters).map_err(|error| AppError::Other(error.to_string()))?;
+        std::fs::write(data_dir.join(CHAPTERS_FILE), json)?;
+    }
+    Ok(())
+}
+
+/// 取字幕时顺手记下的、UP 主分好的章节；没分过就是空的。
+pub fn uploader_chapters(video: &Video) -> Vec<ChapterDraft> {
+    std::fs::read(Path::new(&video.data_dir).join(CHAPTERS_FILE))
+        .ok()
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
 }
 
 /// 建讲次：先写数据目录里的字幕和封面，再在一个事务里查重、登记。
@@ -240,9 +263,11 @@ async fn insert_lecture(
     if has_subtitle {
         std::fs::write(&subtitle_path, online::to_srt(&lecture.segments))?;
     }
+    write_chapters(&data_dir, &lecture.chapters)?;
     if let Some(cover) = &lecture.cover {
         std::fs::write(data_dir.join("cover.jpg"), cover)?;
     }
+    let duration_ms = lecture.page.as_ref().and_then(|page| page.duration_ms);
     let inserted = async {
         let mut tx = db.begin_write().await?;
         folders::ensure_active_course(&mut tx, course_id).await?;
@@ -274,7 +299,7 @@ async fn insert_lecture(
         .bind(course_id)
         .bind(&lecture.title)
         .bind(&lecture.canonical)
-        .bind(lecture.page.as_ref().and_then(|page| page.duration_ms))
+        .bind(duration_ms)
         .bind(order_index)
         .bind(data_dir.to_string_lossy().as_ref())
         .bind(has_subtitle.then(|| subtitle_path.to_string_lossy().into_owned()))
@@ -287,6 +312,16 @@ async fn insert_lecture(
         .await?;
         folders::settle_imports(&mut tx, course_id, folder.as_deref()).await?;
         tx.commit().await?;
+        let start_ms = lecture
+            .start_ms
+            .filter(|ms| duration_ms.is_none_or(|duration| *ms < duration));
+        if let Some(ms) = start_ms {
+            if let Err(error) =
+                crate::commands::stats::save_video_progress(db, &id, ms, duration_ms).await
+            {
+                tracing::warn!(%error, "链接里写的开始时间没记下来");
+            }
+        }
         let video: Video = sqlx::query_as("SELECT * FROM videos WHERE id=?")
             .bind(&id)
             .fetch_one(&db.pool)
@@ -344,6 +379,7 @@ pub async fn create(
     }
     let page = online::page_info(&bvid, part, cookies.as_deref()).await;
     let given_title = request.title.trim().to_string();
+    let mut chapters = Vec::new();
     let (page, segments, lang) = match request.subtitle {
         // 自己有字幕：B 站连不上也能建，只是没有封面和时长。
         Some(bytes) => {
@@ -359,8 +395,10 @@ pub async fn create(
         }
         None => {
             let page = page?;
-            let found =
+            let answer =
                 online::fetch(&page, cookies.as_deref(), request.prefer_lang.as_deref()).await?;
+            let found = answer.subtitle;
+            chapters = answer.chapters;
             // 要登录的先登录：都导入时一 P 一 P 地失败，不如现在就扫码。
             if found == Lookup::NeedLogin {
                 return Ok(OnlineLectureResult::without(OnlineLectureStatus::NeedLogin));
@@ -410,8 +448,10 @@ pub async fn create(
             page,
             segments,
             lang,
+            chapters,
             autocorrect: request.autocorrect,
             cover,
+            start_ms: link_start_ms(&request.url),
         },
     )
     .await?;
@@ -620,7 +660,10 @@ pub async fn refetch(db: &Db, video: &Video) -> AppResult<Option<(String, String
         .ok_or_else(|| AppError::Pipeline("这一讲没有认得出的 B 站链接".into()))?;
     let cookies = cookies(db).await;
     let page = online::page_info(&bvid, part, cookies.as_deref()).await?;
-    match online::fetch(&page, cookies.as_deref(), video.subtitle_lang.as_deref()).await? {
+    let answer = online::fetch(&page, cookies.as_deref(), video.subtitle_lang.as_deref()).await?;
+    std::fs::create_dir_all(&video.data_dir)?;
+    write_chapters(Path::new(&video.data_dir), &answer.chapters)?;
+    match answer.subtitle {
         Lookup::Found(found) => Ok(Some((online::to_srt(&found.segments), found.lang))),
         Lookup::NeedLogin => Err(AppError::LoginExpired(online::NEED_LOGIN_MESSAGE.into())),
         Lookup::Missing => Ok(None),
@@ -725,8 +768,10 @@ mod tests {
                 text: "向量是什么".into(),
             }],
             lang: Some("ai-zh".into()),
+            chapters: vec![],
             autocorrect: None,
             cover: Some(vec![0xFF, 0xD8, 0xFF]),
+            start_ms: None,
         }
     }
 
@@ -768,6 +813,42 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(other.video.unwrap().order_index, video.order_index + 1);
+    }
+
+    #[tokio::test]
+    async fn the_links_moment_and_the_uploaders_chapters_come_along() {
+        let (dir, db, course) = setup().await;
+        let root = dir.path().join("online");
+        let own = vec![ChapterDraft {
+            title: "引入".into(),
+            summary: String::new(),
+            start_ms: 0,
+            end_ms: 600_000,
+        }];
+        let create = |part: u32, start_ms, chapters| {
+            let url = format!("https://www.bilibili.com/video/BV1ys411472E?p={part}");
+            let lecture = NewLecture {
+                start_ms,
+                chapters,
+                ..lecture(&url)
+            };
+            let (db, root, course) = (&db, &root, &course);
+            async move {
+                let made = insert_lecture(db, root, course, None, lecture).await;
+                made.unwrap().video.unwrap()
+            }
+        };
+        let video = create(2, Some(83_000), own).await;
+        assert_eq!(uploader_chapters(&video)[0].title, "引入");
+        // 写的时间比视频还长：当没写。
+        let plain = create(3, Some(600_000), vec![]).await;
+        assert!(uploader_chapters(&plain).is_empty());
+        let progress = crate::commands::stats::video_progress(&db).await.unwrap();
+        assert_eq!(progress.len(), 1);
+        assert_eq!(
+            (progress[0].video_id.as_str(), progress[0].position_ms),
+            (video.id.as_str(), 83_000)
+        );
     }
 
     #[tokio::test]

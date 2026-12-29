@@ -90,7 +90,9 @@ export function SubscriptionsDialog({
                   <div className="truncate text-xs text-[var(--text-faint)]" title={sub.url}>
                     {sub.url}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--text-muted)]">{checkedText}</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    {sub.subtitle_only ? `${checkedText} · ${t("onlineLecture.subtitleOnlyShort")}` : checkedText}
+                  </div>
                   {sub.last_error && (
                     <div role="status" className="mt-1 text-xs text-[var(--status-warn)]">
                       {t("subscriptions.lastError", { error: sub.last_error })}

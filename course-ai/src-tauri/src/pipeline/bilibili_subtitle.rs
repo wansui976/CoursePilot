@@ -11,6 +11,7 @@
 //! - `subtitle_url` 偶尔是空串，再问一次就有了。
 
 use crate::error::{AppError, AppResult};
+use crate::pipeline::ai::ChapterDraft;
 use crate::pipeline::bilibili_extra::{api_data, http_get, http_get_bytes, view_data};
 use crate::pipeline::subtitle::{SubSegment, MAX_SUBTITLE_BYTES};
 use serde::Serialize;
@@ -171,6 +172,13 @@ pub enum Lookup {
     Missing,
 }
 
+/// 播放器接口答的两样：字幕，和 UP 主自己分好的章节（没分、分得太粗就是空的）。
+#[derive(Debug)]
+pub struct Answer {
+    pub subtitle: Lookup,
+    pub chapters: Vec<ChapterDraft>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fetched {
     pub lang: String,
@@ -198,6 +206,51 @@ fn parse_tracks(data: &Value) -> Vec<Track> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// 少于这么多章的不算分过：标一两处「看点」的多，当章节太粗。
+const MIN_CHAPTERS: usize = 3;
+/// 几章加起来至少占视频的几成；比赛录像里标的「看点」是零星几段。
+const CHAPTERS_COVER: f64 = 0.8;
+
+/// UP 主分好的章节（进度条上那几段）：`view_points` 里一段一条，只有名字和起止秒数。
+/// 第一章从头算起，每章到下一章开头为止。
+fn parse_chapters(data: &Value, duration_ms: Option<i64>) -> Vec<ChapterDraft> {
+    let ms = |value: &Value| value.as_f64().map(|seconds| (seconds * 1000.0) as i64);
+    let mut chapters: Vec<ChapterDraft> = data["view_points"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let title: String = row["content"].as_str()?.trim().chars().take(40).collect();
+            let (start_ms, end_ms) = (ms(&row["from"])?, ms(&row["to"])?);
+            (!title.is_empty() && start_ms >= 0 && end_ms > start_ms).then_some(ChapterDraft {
+                title,
+                summary: String::new(),
+                start_ms,
+                end_ms,
+            })
+        })
+        .collect();
+    chapters.sort_by_key(|chapter| chapter.start_ms);
+    chapters.dedup_by_key(|chapter| chapter.start_ms);
+    let end = duration_ms.or_else(|| chapters.last().map(|last| last.end_ms));
+    let Some(end) = end.filter(|end| chapters.last().is_some_and(|last| last.start_ms < *end))
+    else {
+        return Vec::new();
+    };
+    let covered: i64 = chapters
+        .iter()
+        .map(|chapter| chapter.end_ms.min(end) - chapter.start_ms)
+        .sum();
+    if chapters.len() < MIN_CHAPTERS || (covered as f64) < end as f64 * CHAPTERS_COVER {
+        return Vec::new();
+    }
+    chapters[0].start_ms = 0;
+    for index in 0..chapters.len() {
+        chapters[index].end_ms = chapters.get(index + 1).map_or(end, |next| next.start_ms);
+    }
+    chapters
 }
 
 /// 挑哪一条：点名要的语言 > UP 主传的中文 > AI 中文 > 别的语言（UP 主传的优先）。
@@ -249,12 +302,12 @@ fn bilibili_asset(url: &str) -> Option<String> {
         .then(|| url.to_string())
 }
 
-/// 取这一 P 的字幕。网络、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
+/// 取这一 P 的字幕和 UP 主分的章节。网络、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
 pub async fn fetch(
     page: &PageInfo,
     cookies: Option<&str>,
     prefer: Option<&str>,
-) -> AppResult<Lookup> {
+) -> AppResult<Answer> {
     let mut last_error = None;
     for attempt in 0..PLAYER_ATTEMPTS {
         if attempt > 0 {
@@ -266,13 +319,19 @@ pub async fn fetch(
         );
         let (status, body) = http_get(&url, cookies).await?;
         let data = api_data("player", status, &body, "")?;
+        let answer = |subtitle| Answer {
+            subtitle,
+            chapters: parse_chapters(&data, page.duration_ms),
+        };
         let tracks = parse_tracks(&data);
         let Some(track) = pick(&tracks, prefer) else {
-            return Ok(if data["need_login_subtitle"].as_bool() == Some(true) {
-                Lookup::NeedLogin
-            } else {
-                Lookup::Missing
-            });
+            return Ok(answer(
+                if data["need_login_subtitle"].as_bool() == Some(true) {
+                    Lookup::NeedLogin
+                } else {
+                    Lookup::Missing
+                },
+            ));
         };
         if track.url.is_empty() || belongs_to_another_video(&track.url, page.aid, page.cid) {
             last_error = Some(AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into()));
@@ -291,16 +350,16 @@ pub async fn fetch(
         }
         let segments = parse_body(&body)?;
         if segments.is_empty() {
-            return Ok(Lookup::Missing);
+            return Ok(answer(Lookup::Missing));
         }
         if !fits_duration(&segments, page.duration_ms) {
             last_error = Some(AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into()));
             continue;
         }
-        return Ok(Lookup::Found(Fetched {
+        return Ok(answer(Lookup::Found(Fetched {
             lang: track.lang.clone(),
             segments,
-        }));
+        })));
     }
     Err(last_error.unwrap_or_else(|| AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into())))
 }
@@ -413,6 +472,45 @@ mod tests {
                 {"cid": 12, "page": 2, "part": "01 向量究竟是什么", "duration": 600}
             ]
         })
+    }
+
+    #[test]
+    fn the_uploaders_own_chapters_are_used_when_they_cover_the_video() {
+        let point = |from: f64, to: f64, name: &str| json!({"type": 2, "from": from, "to": to, "content": name});
+        let of = |points: Vec<Value>, duration| {
+            parse_chapters(&json!({ "view_points": points }), duration)
+                .into_iter()
+                .map(|chapter| (chapter.title, chapter.start_ms, chapter.end_ms))
+                .collect::<Vec<_>>()
+        };
+        // 顺序不对的排好；第一章从头算起，中间不留空，最后一章到片尾。
+        assert_eq!(
+            of(
+                vec![
+                    point(300.0, 590.0, "例题"),
+                    point(3.0, 60.0, " 引入 "),
+                    point(61.0, 300.0, "定义"),
+                ],
+                Some(600_000)
+            ),
+            [
+                ("引入".to_string(), 0, 61_000),
+                ("定义".to_string(), 61_000, 300_000),
+                ("例题".to_string(), 300_000, 600_000),
+            ]
+        );
+        // 只标了一两处、零星几段看点、没分过、章节比视频还长：都不算。
+        let short = vec![point(0.0, 300.0, "上"), point(300.0, 600.0, "下")];
+        assert!(of(short, Some(600_000)).is_empty());
+        let highlights = (0..4)
+            .map(|n| point(n as f64 * 100.0, n as f64 * 100.0 + 5.0, "看点"))
+            .collect();
+        assert!(of(highlights, Some(600_000)).is_empty());
+        assert!(of(Vec::new(), Some(600_000)).is_empty());
+        let another = (0..4)
+            .map(|n| point(n as f64 * 100.0, n as f64 * 100.0 + 100.0, "别的视频"))
+            .collect();
+        assert!(of(another, Some(200_000)).is_empty());
     }
 
     #[test]
@@ -578,18 +676,24 @@ mod tests {
         assert!(page.duration_ms.is_some() && !page.covers.is_empty());
         let lookup = fetch(&page, None, None)
             .await
-            .unwrap_or_else(|error| panic!("player：{error}"));
+            .unwrap_or_else(|error| panic!("player：{error}"))
+            .subtitle;
         assert!(
             matches!(lookup, Lookup::NeedLogin | Lookup::Missing),
             "没登录也给字幕了：{lookup:?}"
         );
+        // 这个视频 UP 主分过章节，没登录也给。
+        let split = page_info("BV1vL411G7N7", 1, None).await.unwrap();
+        let chapters = fetch(&split, None, None).await.unwrap().chapters;
+        eprintln!("{} 分了 {} 章：{chapters:?}", split.title, chapters.len());
+        assert!(!chapters.is_empty(), "章节的格式变了");
         let Ok(path) = std::env::var("COURSEPILOT_BILIBILI_COOKIES") else {
             eprintln!("{}：{lookup:?}", page.lecture_title());
             return;
         };
         let cookies =
             crate::pipeline::bilibili_extra::cookie_header_from_setting(Some(&path)).unwrap();
-        match fetch(&page, Some(&cookies), None).await.unwrap() {
+        match fetch(&page, Some(&cookies), None).await.unwrap().subtitle {
             Lookup::Found(found) => eprintln!("{} {} 句", found.lang, found.segments.len()),
             other => panic!("登录了还是没有字幕：{other:?}"),
         }

@@ -2569,6 +2569,7 @@
     "importTitleResolving": "正在识别标题…",
     "importSuccess": "视频已导入，但后续处理失败：{{error}}。重试只会继续处理，不会重复下载。",
     "noCookies": "还没有登录 B 站，下载会被拦截。请先在导入对话框里扫码登录，或导入一次 cookies.txt",
+    "subtitleNeedsLogin": "B 站登录后才给这个视频的字幕。请先在导入对话框里扫码登录，再回来重试。",
     "cookieExpired": "B 站登录态已失效，没拿到自带字幕：视频已导入，可以在处理队列里开始语音转写。需要 AI 字幕的话，请从导入对话框重新扫码登录 B 站（或重新导入 cookies.txt）。",
     "cookieExpiredProcessing": "B 站登录态已失效，没拿到自带字幕：视频已导入，正在用语音识别生成文稿。需要 AI 字幕的话，请从导入对话框重新扫码登录 B 站（或重新导入 cookies.txt）。",
     "noCourseId": "没有指定要导入到哪门课程",

@@ -1328,6 +1328,22 @@ async fn importing_requires_a_real_target_course_and_records_it_on_the_proposal(
         other => panic!("应当生成带真实课程的导入卡，实际 {other:?}"),
     }
 
+    // 「只要字幕」只有 B 站（短链也算）有，别的网站照常导入。
+    for (url, wanted) in [
+        ("https://www.bilibili.com/video/BV1ys411472E?p=2", true),
+        ("https://b23.tv/ABc123", true),
+        ("https://www.youtube.com/watch?v=x", false),
+    ] {
+        let arguments = json!({ "url": url, "subtitle_only": true }).to_string();
+        course_tools.run(&call("import_video", &arguments)).await;
+        match course_tools.take_actions().as_slice() {
+            [AssistantAction::ProposeImport { subtitle_only, .. }] => {
+                assert_eq!(*subtitle_only, wanted, "{url}");
+            }
+            other => panic!("应当生成导入卡，实际 {other:?}"),
+        }
+    }
+
     // 只给链接时 title 必须留空：拿链接顶上会让确认卡把同一个字符串显示两遍。
     let untitled_tools = AssistantTools::new(
         &db,

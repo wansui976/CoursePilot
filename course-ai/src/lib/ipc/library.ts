@@ -30,17 +30,24 @@ export type ImportOptions = { importStages?: ImportStages; folderId?: string | n
 export const subscriptions = {
   /**
    * 订阅一个合集 / 播放列表：`baseline` 是订阅时已有各集的地址，之后只导入新出现的，
-   * 放进 `folderId` 那个文件夹（不给就是课程根目录）。
+   * 放进 `folderId` 那个文件夹（不给就是课程根目录）；`subtitleOnly` 是只取字幕、不下载视频。
    */
   create: (
     courseId: string,
     url: string,
     title: string,
     baseline: string[],
-    folderId?: string | null,
-    autoProcess = true,
+    { folderId, subtitleOnly = false }: { folderId?: string | null; subtitleOnly?: boolean } = {},
   ): Promise<Subscription> =>
-    invoke("cmd_create_subscription", { courseId, folderId, url, title, baseline, autoProcess }),
+    invoke("cmd_create_subscription", {
+      courseId,
+      folderId,
+      url,
+      title,
+      baseline,
+      autoProcess: true,
+      subtitleOnly,
+    }),
   list: (courseId: string): Promise<Subscription[]> =>
     invoke("cmd_list_subscriptions", { courseId }),
   remove: (id: string): Promise<void> => invoke("cmd_delete_subscription", { id }),
