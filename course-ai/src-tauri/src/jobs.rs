@@ -144,6 +144,21 @@ pub async fn cancel(db: &Db, job_id: &str, msg: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// 用户在面板里把失败的那一步手动做成了：清掉失败记录，处理队列不再提它。
+/// 只动 failed 的行（返回改过的那一行，没有就是 None）；正在跑的流水线自己会收尾。
+pub async fn finish_failed_stage(db: &Db, video_id: &str, stage: &str) -> AppResult<Option<Job>> {
+    Ok(sqlx::query_as(
+        "UPDATE processing_jobs SET status='done', progress=1.0, message=NULL, finished_at=?
+         WHERE video_id=? AND stage=? AND status='failed'
+         RETURNING *",
+    )
+    .bind(Utc::now().timestamp_millis())
+    .bind(video_id)
+    .bind(stage)
+    .fetch_optional(&db.pool)
+    .await?)
+}
+
 pub async fn list_for_video(db: &Db, video_id: &str) -> AppResult<Vec<Job>> {
     Ok(
         sqlx::query_as("SELECT * FROM processing_jobs WHERE video_id=? ORDER BY stage")

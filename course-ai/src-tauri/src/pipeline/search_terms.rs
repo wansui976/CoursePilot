@@ -70,6 +70,29 @@ pub fn query_terms(query: &str) -> Vec<String> {
     terms
 }
 
+/// 命中最多的那一段，含有查询里多大比例的词元（0.0–1.0）。
+///
+/// 二字组很容易碰巧撞上：问「光合作用」，讲「化学作用」的一句也算命中。真讲到的那一段
+/// 通常同时含有好几个词元，所以看「最像的一段像到什么程度」就能把两者分开。
+pub fn best_coverage<'a>(query: &str, texts: impl IntoIterator<Item = &'a str>) -> f64 {
+    let terms = query_terms(query);
+    if terms.is_empty() {
+        return 0.0;
+    }
+    let best = texts
+        .into_iter()
+        .map(|text| {
+            let lowered = text.to_lowercase();
+            terms
+                .iter()
+                .filter(|term| lowered.contains(term.as_str()))
+                .count()
+        })
+        .max()
+        .unwrap_or(0);
+    best as f64 / terms.len() as f64
+}
+
 /// 词元在这批材料里的稀有度权重（IDF），以及用它给一段文本打分。
 ///
 /// 为什么需要：原来计分是「命中了几个不同词元」，命中「作用」和命中「贝叶斯」一样重。
@@ -249,6 +272,17 @@ mod tests {
         assert!(hits.score("这节课讲解光合作用的两个阶段") > 0.0);
         // 填充词不参与：否则任何一句含「什么」的字幕都算命中。
         assert!(!terms.contains(&"什么".to_string()));
+    }
+
+    #[test]
+    fn coverage_tells_a_real_mention_from_a_stray_bigram() {
+        let texts = ["盐的化学式是氯化钠", "这一页讲第二次世界大战"];
+        // 只碰巧撞上「化学」「第二」一个二字组。
+        assert!(best_coverage("光合作用的化学方程式怎么配平", texts) < 0.2);
+        assert!(best_coverage("牛顿第二定律的公式", texts) < 0.2);
+        // 真讲到了。
+        assert!(best_coverage("盐的化学式是什么", texts) > 0.7);
+        assert_eq!(best_coverage("光合作用", []), 0.0);
     }
 
     #[test]

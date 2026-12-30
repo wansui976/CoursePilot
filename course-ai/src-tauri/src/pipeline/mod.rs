@@ -21,6 +21,7 @@ pub mod llama_asr;
 pub mod local_asr;
 pub mod media_kind;
 pub mod model_store;
+pub mod model_time;
 pub mod ocr;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod paddle_ocr;
@@ -2189,13 +2190,43 @@ async fn list_processing_videos_for_queue(
         sqlx::query_as("SELECT * FROM videos WHERE deleted_at IS NULL ORDER BY created_at DESC")
             .fetch_all(&db.pool)
             .await?;
+    let unfinished: HashSet<String> = sqlx::query_scalar(UNFINISHED_FOLLOWUPS_SQL)
+        .fetch_all(&db.pool)
+        .await?
+        .into_iter()
+        .collect();
     videos.retain(|video| {
         active_ids.contains(&video.id)
             || video.processed_status == "processing"
             || video.processed_status == "failed"
+            || unfinished.contains(&video.id)
     });
     Ok(videos)
 }
+
+/// 识别已经做完（视频记为 done）、但后面的课件或 AI 步骤失败了的视频。
+///
+/// 字幕一出来视频就算 done，好让用户先看起来；只按 `processed_status` 列队列的话，断网时
+/// 失败的章节、笔记、出题就没人提了：刚失败时还在，重启应用（或列表一刷新）整条消失，
+/// 用户不知道少了什么，也没有地方一键重试。
+///
+/// 失败记录之后被手动补上的不算：产物已经在库里了，记录还停在 failed（旧版本不更新它）。
+const UNFINISHED_FOLLOWUPS_SQL: &str = "
+    SELECT DISTINCT j.video_id
+      FROM processing_jobs j
+      JOIN videos v ON v.id = j.video_id
+     WHERE v.deleted_at IS NULL AND v.processed_status = 'done' AND j.status = 'failed'
+       AND CASE j.stage
+             WHEN 'slides' THEN NOT EXISTS (SELECT 1 FROM slides WHERE video_id = v.id)
+             WHEN 'slides_ocr' THEN EXISTS (
+                 SELECT 1 FROM slides WHERE video_id = v.id AND ocr_text IS NULL)
+             WHEN 'chapters' THEN NOT EXISTS (SELECT 1 FROM chapters WHERE video_id = v.id)
+             WHEN 'summary' THEN NOT EXISTS (SELECT 1 FROM summaries WHERE video_id = v.id)
+             WHEN 'notes' THEN NOT EXISTS (SELECT 1 FROM notes WHERE video_id = v.id)
+             WHEN 'quiz' THEN NOT EXISTS (SELECT 1 FROM quizzes WHERE video_id = v.id)
+             WHEN 'mindmap' THEN NOT EXISTS (SELECT 1 FROM mindmaps WHERE video_id = v.id)
+             ELSE 0
+           END";
 
 /// 处理队列页下方的「最近完成」：整条流水线都已结束（没有排队、在跑或失败的步骤）的视频，
 /// 按最后一步做完的时间倒序。队列里只剩一两条时页面不至于空着，也方便回到刚处理好的课。
@@ -2243,6 +2274,22 @@ pub async fn cmd_dismiss_processing_video(app: AppHandle, video_id: String) -> A
 }
 
 async fn dismiss_processing_video(db: &crate::db::Db, video_id: &str) -> AppResult<()> {
+    // 识别做完、只是后面几步失败的：视频本身是好的，不动它的状态，把失败的步骤记成「跳过」
+    // （原因照留）。重新处理时会再跑它们，和没配大模型时跳过的步骤一样。
+    let mut tx = db.begin_write().await?;
+    let skipped = sqlx::query(
+        "UPDATE processing_jobs SET status='canceled'
+         WHERE video_id=?1 AND status='failed'
+           AND EXISTS (SELECT 1 FROM videos
+                        WHERE id=?1 AND deleted_at IS NULL AND processed_status='done')",
+    )
+    .bind(video_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if skipped.rows_affected() > 0 {
+        return Ok(());
+    }
     let result = sqlx::query(
         "UPDATE videos SET processed_status='pending'
          WHERE id=? AND deleted_at IS NULL AND processed_status='failed'",
@@ -2788,6 +2835,83 @@ mod tests {
         assert_eq!(got, vec![ids[1].as_str(), ids[0].as_str()]);
         assert_eq!(recent[0].finished_at, 2_000);
         assert_eq!(list_recent_processed(&db, 1).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_followups_stay_in_the_queue_until_made_up_or_dismissed() {
+        let dir = tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("test.db"))
+            .await
+            .unwrap();
+        let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
+            .await
+            .unwrap();
+        // 四个视频识别都做完了（processed_status=done）：断网失败了两步 / 全做完 /
+        // 失败过但后来在面板里手动补上了 / 只有黑边探测失败。
+        let mut ids = Vec::new();
+        for (name, failed) in [
+            ("offline", vec!["chapters", "quiz"]),
+            ("complete", vec![]),
+            ("made-up", vec!["chapters"]),
+            ("crop-only", vec!["crop"]),
+        ] {
+            let path = dir.path().join(format!("{name}.mp4"));
+            std::fs::write(&path, b"x").unwrap();
+            let video = add_local_video(&db, &course.id, path, None).await.unwrap();
+            sqlx::query("UPDATE videos SET processed_status='done' WHERE id=?")
+                .bind(&video.id)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+            for job in jobs::ensure_jobs(&db, &video.id).await.unwrap() {
+                if failed.contains(&job.stage.as_str()) {
+                    jobs::fail(&db, &job.id, "连不上大模型服务").await.unwrap();
+                } else {
+                    jobs::finish(&db, &job.id).await.unwrap();
+                }
+            }
+            ids.push(video.id);
+        }
+        sqlx::query(
+            "INSERT INTO chapters(video_id,title,start_ms,end_ms,order_index) VALUES (?,'开场',0,1,0)",
+        )
+        .bind(&ids[2])
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let queue = |db: crate::db::Db| async move {
+            list_processing_videos_for_queue(&db, &HashSet::new())
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|video| video.id)
+                .collect::<Vec<_>>()
+        };
+
+        // 没有任何任务在跑（等于刚重启应用），失败的那个还在队列里，等着重试。
+        assert_eq!(queue(db.clone()).await, vec![ids[0].clone()]);
+
+        // 手动补上其中一步：那一步不再算失败，另一步还在，视频继续留在队列里。
+        jobs::finish_failed_stage(&db, &ids[0], "chapters")
+            .await
+            .unwrap();
+        assert_eq!(queue(db.clone()).await, vec![ids[0].clone()]);
+
+        // 移除后不再出现，视频仍是「已完成」；跳过的步骤留着原因，以后重新处理会再跑。
+        dismiss_processing_video(&db, &ids[0]).await.unwrap();
+        assert!(queue(db.clone()).await.is_empty());
+        let status: String = sqlx::query_scalar("SELECT processed_status FROM videos WHERE id=?")
+            .bind(&ids[0])
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "done");
+        let jobs = jobs::list_for_video(&db, &ids[0]).await.unwrap();
+        let quiz = jobs.iter().find(|job| job.stage == "quiz").unwrap();
+        assert_eq!(quiz.status, "canceled");
+        assert_eq!(quiz.message.as_deref(), Some("连不上大模型服务"));
+        let chapters = jobs.iter().find(|job| job.stage == "chapters").unwrap();
+        assert_eq!(chapters.status, "done");
     }
 
     #[tokio::test]

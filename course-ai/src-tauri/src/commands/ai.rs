@@ -612,6 +612,7 @@ pub struct GenerateOptions {
 
 #[tauri::command]
 pub async fn cmd_generate_ai(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     video_id: String,
     task: String, // "chapters" | "notes" | "summary" | "quiz" | "mindmap" | "highlights"
@@ -619,7 +620,27 @@ pub async fn cmd_generate_ai(
 ) -> AppResult<()> {
     // 手动生成的用量也记到这个视频上。
     let scope = crate::usage_log::UsageScope::video(&video_id);
-    crate::usage_log::scoped(scope, generate_ai(state, video_id, task, options)).await
+    let db = state.db.clone();
+    let made = generate_ai(state, video_id.clone(), task.clone(), options);
+    crate::usage_log::scoped(scope, made).await?;
+    // 流水线里这一步要是失败过，现在补上了：处理队列不该再挂着它。产物已经写好，
+    // 这里出错只影响队列显示，不当成生成失败。
+    match crate::jobs::finish_failed_stage(&db, &video_id, &task).await {
+        Ok(Some(job)) => crate::jobs::emit_update(
+            &app,
+            crate::jobs::JobEvent {
+                video_id,
+                job_id: job.id,
+                stage: job.stage,
+                status: job.status,
+                progress: job.progress,
+                message: job.message,
+            },
+        ),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, "清除失败的处理步骤出错"),
+    }
+    Ok(())
 }
 
 async fn generate_ai(

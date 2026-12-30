@@ -172,11 +172,10 @@ pub(super) fn format_course_outline(
             }
             if let Some(source) = concept.occurrences.first() {
                 line.push_str(&format!(
-                    "\n  来源：《{}》{}（video_id={}，at_ms={}）",
+                    "\n  来源：《{}》{}（video_id={}）",
                     compact_tool_text(&source.video_title, 120),
                     crate::pipeline::rag::mmss(source.start_ms),
                     compact_tool_text(&source.video_id, 120),
-                    source.start_ms.max(0),
                 ));
             }
             lines.push(line);

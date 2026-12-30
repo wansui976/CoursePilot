@@ -7,7 +7,7 @@
 //!
 //! 依据从**交给模型的文本**里取，而不是让每个工具各自上报：工具有二十来个，漏报一个，
 //! 那个工具查到的真出处就会被判成编造。从文本里取，模型看得到的就一定收得到。
-//! 反过来，模型自己给出的时间不能当依据——`seek_to` 会把模型填的 `at_ms` 原样念回来，
+//! 反过来，模型自己给出的时间不能当依据——`seek_to` 会把模型填的 `at` 原样念回来，
 //! 收了它就成了模型给自己作证。
 
 use super::specs::{effective_call, tool_effect, ToolEffect, MORE_TOOLS};
@@ -42,7 +42,7 @@ struct Clock {
 }
 
 /// `mm:ss` / `h:mm:ss` → 毫秒。秒位必须两位且小于 60：`3:2` 是比分，`16:9` 是画面比例。
-fn parse_clock(token: &str) -> Option<i64> {
+pub(crate) fn parse_clock(token: &str) -> Option<i64> {
     let parts: Vec<&str> = token.split(':').collect();
     let (hours, minutes, seconds) = match parts.as_slice() {
         [m, s] if (1..=3).contains(&m.len()) => ("0", *m, *s),
@@ -213,7 +213,7 @@ pub fn from_tool(call: &ToolCall, content: &str, current_video: Option<&str>) ->
 
 /// 按时间点读的那段原文：读到的字幕从第一句到最后一句整段都算依据，课件页各算一处。
 ///
-/// 第一行是标题，里面的时间是按模型给的 `at_ms` 算出来的，不能算数——那附近没有字幕时，
+/// 第一行是标题，里面的时间是按模型给的 `at` 算出来的，不能算数——那附近没有字幕时，
 /// 整个结果就只有这一行。
 fn from_transcript_window(content: &str, video_id: Option<&str>) -> Vec<EvidenceSpan> {
     let span = |start_ms: i64, end_ms: i64| EvidenceSpan {
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_video_id_on_the_next_line_still_counts_for_the_item() {
-        let content = "当前共有 1 张到期复习卡：\n- 《课 / 第二讲》08:20：什么是似然\n  定位参数：video_id=v2, at_ms=500000";
+        let content = "当前共有 1 张到期复习卡：\n- 《课 / 第二讲》08:20：什么是似然\n  定位参数：video_id=v2";
         assert_eq!(
             from_tool(&call("list_due_reviews", "{}"), content, Some("cur")),
             vec![span(Some("v2"), 500, 500)]
@@ -369,10 +369,10 @@ mod tests {
 
     #[test]
     fn a_tool_that_echoes_the_models_own_time_is_not_evidence() {
-        // 模型编一个 at_ms 去 seek_to，工具原样念回「已定位到 12:34」。收了它就是自己给自己作证。
+        // 模型编一个时间去 seek_to，工具原样念回「已定位到 12:34」。收了它就是自己给自己作证。
         for name in ["seek_to", "open_video", "create_card"] {
             assert!(from_tool(
-                &call(name, r#"{"at_ms":754000}"#),
+                &call(name, r#"{"at":"12:34"}"#),
                 "已定位到 12:34。点击下方按钮后才会跳转。",
                 Some("cur")
             )
@@ -380,7 +380,7 @@ mod tests {
         }
         // 读不到原文时，结果里只剩按模型给的时间拼出来的那一行。
         assert!(from_tool(
-            &call("get_transcript_around", r#"{"at_ms":754000}"#),
+            &call("get_transcript_around", r#"{"at":"12:34"}"#),
             "《第一讲》在 12:34 附近没有字幕或课件文字，可能还没转写。",
             Some("cur")
         )

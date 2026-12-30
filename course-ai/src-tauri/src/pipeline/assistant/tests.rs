@@ -794,11 +794,88 @@ async fn transcript_around_reads_the_window_at_the_playback_position() {
     let narrow = tools
         .run(&call(
             "get_transcript_around",
-            r#"{"at_ms":400000,"window_s":10}"#,
+            r#"{"at":"06:40","window_s":10}"#,
         ))
         .await;
     assert!(narrow.content.contains("下一节讲特征值"));
     assert!(!narrow.content.contains("空间被压扁"));
+}
+
+#[tokio::test]
+async fn tools_take_the_time_as_written_in_the_material_and_reject_bare_numbers() {
+    let (db, course_id, video_id, _dir) = seed().await;
+    let tools = AssistantTools::new(
+        &db,
+        AssistantContext {
+            course_id: Some(course_id),
+            video_id: Some(video_id),
+            ..Default::default()
+        },
+    );
+    let tools = &tools;
+    let seek =
+        |arguments: &'static str| async move { tools.run(&call("seek_to", arguments)).await };
+    for (arguments, expected) in [
+        (r#"{"at":"32:41"}"#, "32:41"),
+        (r#"{"at":"[1:02:30]"}"#, "1:02:30"),
+        // 旧对话里的写法照样认。
+        (r#"{"at_ms":95000}"#, "01:35"),
+    ] {
+        let out = seek(arguments).await;
+        assert_eq!(out.status, ToolExecutionStatus::Completed, "{arguments}");
+        assert!(out.content.contains(expected), "{}", out.content);
+    }
+    // 小模型真实写过：把 32:41 写成 3241000。当毫秒收下就会去读不相干的一段。
+    for arguments in [r#"{"at":3241000}"#, r#"{"at":"3241"}"#, "{}"] {
+        let out = seek(arguments).await;
+        assert_eq!(out.status, ToolExecutionStatus::Failed, "{arguments}");
+    }
+    assert!(seek(r#"{"at":3241000}"#).await.content.contains("mm:ss"));
+}
+
+#[tokio::test]
+async fn search_says_when_the_hits_only_share_a_stray_word() {
+    let (db, course_id, video_id, _dir) = seed().await;
+    for (i, text) in ["盐的化学式是氯化钠", "这一页讲第二次世界大战"]
+        .iter()
+        .enumerate()
+    {
+        sqlx::query(
+            "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,?,?,?,?)",
+        )
+        .bind(&video_id)
+        .bind(i as i64)
+        .bind(i as i64 * 5000)
+        .bind(i as i64 * 5000 + 4000)
+        .bind(text)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    }
+    let tools = AssistantTools::new(
+        &db,
+        AssistantContext {
+            course_id: Some(course_id),
+            video_id: Some(video_id),
+            ..Default::default()
+        },
+    );
+    let tools = &tools;
+    let search = |arguments: &'static str| async move {
+        tools.run(&call("search_content", arguments)).await
+    };
+    let stray = search(r#"{"query":"光合作用的化学方程式怎么配平"}"#).await;
+    assert!(
+        stray.content.starts_with("【注意】没有一条直接讲到"),
+        "{}",
+        stray.content
+    );
+    assert!(
+        stray.content.contains("盐的化学式"),
+        "结果照给，只加一句提醒"
+    );
+    let real = search(r#"{"query":"盐的化学式"}"#).await;
+    assert!(!real.content.contains("【注意】"), "{}", real.content);
 }
 
 #[tokio::test]
@@ -816,7 +893,7 @@ async fn transcript_around_never_applies_the_playback_position_to_another_video(
         .run(&call("get_transcript_around", r#"{"video_id":"other"}"#))
         .await;
     assert_eq!(out.status, ToolExecutionStatus::Failed);
-    assert!(out.content.contains("at_ms"));
+    assert!(out.content.contains("要给 at"));
 
     let no_position = AssistantTools::new(&db, AssistantContext::default())
         .run(&call("get_transcript_around", "{}"))
@@ -830,7 +907,7 @@ async fn transcript_around_says_plainly_when_there_is_no_text_yet() {
     let out = AssistantTools::new(&db, AssistantContext::default())
         .run(&call(
             "get_transcript_around",
-            &format!(r#"{{"video_id":"{video_id}","at_ms":5000}}"#),
+            &format!(r#"{{"video_id":"{video_id}","at":"00:05"}}"#),
         ))
         .await;
     assert_eq!(out.status, ToolExecutionStatus::Completed);
@@ -1098,7 +1175,11 @@ async fn due_reviews_filter_before_limit_and_never_expose_answers() {
     assert!(!out.content.contains("绝密答案一"));
     assert!(!out.content.contains("绝密答案二"));
     assert!(out.content.contains(&format!("video_id={video_id}")));
-    assert!(out.content.contains("at_ms=90000"));
+    assert!(
+        out.content.contains("01:30"),
+        "时间写成 mm:ss，能直接抄进 at"
+    );
+    assert!(!out.content.contains("90000"));
     assert!(tools.take_actions().is_empty(), "只读工具不该产生界面动作");
 }
 
@@ -1579,7 +1660,7 @@ async fn opening_a_video_returns_a_pending_navigation_action() {
     let out = tools
         .run(&call(
             "open_video",
-            &format!(r#"{{"video_id":"{video_id}","at_ms":90000}}"#),
+            &format!(r#"{{"video_id":"{video_id}","at":"01:30"}}"#),
         ))
         .await;
     assert!(out.content.contains("点击下方按钮后才会打开"));
@@ -1873,7 +1954,7 @@ fn the_catalog_is_stable_and_lists_signatures_for_every_grouped_tool() {
     let catalog = tool_catalog();
     assert_eq!(catalog, tool_catalog(), "逐字节稳定才命得中缓存");
     assert!(catalog.contains("set_theme(pref: dark|light|auto)"));
-    assert!(catalog.contains("create_card(front, back, at_ms?, video_id?)"));
+    assert!(catalog.contains("create_card(front, back, at?, video_id?)"));
     for group in TOOL_GROUPS {
         for (tool, _) in group.tools {
             assert!(catalog.contains(&format!("{tool}(")), "目录漏了 {tool}");
@@ -1975,7 +2056,7 @@ async fn scripted_eval_runs_a_catalog_tool_through_the_entry_and_keeps_its_polic
             scripted_tools(vec![scripted_call(
                 "c",
                 CALL_MORE_TOOL,
-                r#"{"name":"create_card","arguments":{"front":"学习率太大会怎样？","back":"在谷底两侧来回震荡，甚至发散","at_ms":430000}}"#,
+                r#"{"name":"create_card","arguments":{"front":"学习率太大会怎样？","back":"在谷底两侧来回震荡，甚至发散","at":"07:10"}}"#,
             )]),
             scripted_answer(),
         ],

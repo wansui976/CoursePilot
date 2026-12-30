@@ -4,6 +4,48 @@ use super::*;
 
 // ---------- 各工具的入参 ----------
 
+/// 工具入参里的时间点：模型照抄材料里的 `mm:ss`，换算成毫秒是程序的事。
+///
+/// 原来的参数是 `at_ms`（毫秒），等于让模型自己换算。小模型会把 `32:41` 写成 `3241000`：
+/// 读到的是不相干的一段，它就回答「课程里没有讲到」。旧对话里还有 `at_ms` 的写法，照样认。
+#[derive(Deserialize)]
+pub(super) struct TimeArg {
+    #[serde(default)]
+    at: Option<serde_json::Value>,
+    #[serde(default)]
+    at_ms: Option<serde_json::Value>,
+}
+
+impl TimeArg {
+    /// 没给就是 None；给了却认不出、或者只有一个分不清单位的数，就让模型改。
+    pub(super) fn ms(&self) -> Result<Option<i64>, ToolOutcome> {
+        use crate::pipeline::model_time::ModelTime;
+        let blank = |value: &&serde_json::Value| {
+            !value.is_null() && value.as_str().is_none_or(|text| !text.trim().is_empty())
+        };
+        let at = self.at.as_ref().filter(blank);
+        let old = self.at_ms.as_ref().filter(blank);
+        let Some(value) = at.or(old) else {
+            return Ok(None);
+        };
+        match ModelTime::parse(value) {
+            Some(ModelTime::Clock(ms)) => Ok(Some(ms)),
+            Some(ModelTime::Number(ms)) if at.is_none() => Ok(Some(ms)),
+            _ => Err(ToolOutcome::failed(format!(
+                "at 要照抄材料里的时间，写成 \"mm:ss\"（例如 \"12:30\"），不要换算成秒或毫秒；收到的是 {value}"
+            ))),
+        }
+    }
+}
+
+/// 清单里 `at` 参数的写法，几个工具共用。
+fn at_param(extra: &str) -> serde_json::Value {
+    json!({
+        "type": "string",
+        "description": format!("时间点，照抄材料里的写法，如 \"12:30\" 或 \"1:02:30\"，不要换算{extra}")
+    })
+}
+
 #[derive(Deserialize)]
 pub(super) struct ListVideosArgs {
     pub(super) course_id: Option<String>,
@@ -58,8 +100,8 @@ pub(super) struct CreateCardArgs {
     pub(super) back: String,
     #[serde(default)]
     pub(super) video_id: Option<String>,
-    #[serde(default)]
-    pub(super) at_ms: Option<i64>,
+    #[serde(flatten)]
+    pub(super) time: TimeArg,
 }
 
 #[derive(Deserialize)]
@@ -79,8 +121,8 @@ pub(super) struct CallMoreToolArgs {
 pub(super) struct TranscriptAroundArgs {
     #[serde(default)]
     pub(super) video_id: Option<String>,
-    #[serde(default)]
-    pub(super) at_ms: Option<i64>,
+    #[serde(flatten)]
+    pub(super) time: TimeArg,
     #[serde(default)]
     pub(super) window_s: Option<i64>,
 }
@@ -88,13 +130,14 @@ pub(super) struct TranscriptAroundArgs {
 #[derive(Deserialize)]
 pub(super) struct OpenVideoArgs {
     pub(super) video_id: String,
-    #[serde(default)]
-    pub(super) at_ms: Option<i64>,
+    #[serde(flatten)]
+    pub(super) time: TimeArg,
 }
 
 #[derive(Deserialize)]
 pub(super) struct SeekArgs {
-    pub(super) at_ms: i64,
+    #[serde(flatten)]
+    pub(super) time: TimeArg,
 }
 
 #[derive(Deserialize)]
@@ -365,13 +408,13 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
             description: "按时间点读取某个视频附近的字幕原文和同时段的课件文字，播放位置所在的那句会标出来。\
                  用户问「这里/刚才讲的什么」「这句什么意思」时用这个——问题指向的是播放位置，\
                  不是某个关键词，猜关键词去 search_content 容易搜不中。\
-                 不给 video_id 和 at_ms 时读当前视频的当前播放位置；读别的视频必须给 at_ms。\
+                 不给 video_id 和 at 时读当前视频的当前播放位置；读别的视频必须给 at。\
                  只读、不会改动任何内容。"
                 .into(),
             parameters: object(
                 json!({
                     "video_id": {"type": "string"},
-                    "at_ms": {"type": "integer", "description": "时间点（毫秒）；不给时用当前播放位置"},
+                    "at": at_param("；不给时用当前播放位置"),
                     "window_s": {"type": "integer",
                                  "description": "往前看多少秒（往后看一半），默认 60，范围 10–300"}
                 }),
@@ -380,16 +423,16 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "open_video".into(),
-            description: "生成一个待点击的导航动作，在界面上打开某个视频，可选跳到某个毫秒时刻；工具调用本身不会立即切换界面。".into(),
+            description: "生成一个待点击的导航动作，在界面上打开某个视频，可选跳到某个时间点；工具调用本身不会立即切换界面。".into(),
             parameters: object(
-                json!({"video_id": {"type": "string"}, "at_ms": {"type": "integer"}}),
+                json!({"video_id": {"type": "string"}, "at": at_param("")}),
                 &["video_id"],
             ),
         },
         ToolSpec {
             name: "seek_to".into(),
-            description: "生成一个待点击的导航动作，把当前正在看的视频跳到某个毫秒时刻；工具调用本身不会立即跳转。".into(),
-            parameters: object(json!({"at_ms": {"type": "integer"}}), &["at_ms"]),
+            description: "生成一个待点击的导航动作，把当前正在看的视频跳到某个时间点；工具调用本身不会立即跳转。".into(),
+            parameters: object(json!({"at": at_param("")}), &["at"]),
         },
         ToolSpec {
             name: "rename_video".into(),
@@ -534,7 +577,7 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
             name: "create_card".into(),
             description: "把一个知识点做成一张复习卡。**会生成确认卡，用户点了才加进复习。** \
                  front 是题面（一个具体的问题，别写成「XX 是什么」这种空泛的），back 是答案（简短，一两句）。\
-                 内容要来自对话里讲到的或工具读到的课程内容。at_ms 是出处时间点（毫秒），能给就给。\
+                 内容要来自对话里讲到的或工具读到的课程内容。at 是出处时间点，能给就给。\
                  不提供 video_id 时挂在当前视频上。一次最多做 5 张。"
                 .into(),
             parameters: object(
@@ -542,7 +585,7 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
                     "front": {"type": "string"},
                     "back": {"type": "string"},
                     "video_id": {"type": "string"},
-                    "at_ms": {"type": "integer"}
+                    "at": at_param("")
                 }),
                 &["front", "back"],
             ),

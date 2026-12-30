@@ -2,6 +2,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::llm::profiles::AiTask;
 use crate::llm::Provider;
+use crate::pipeline::model_time::{ModelTime, Timeline};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -363,7 +364,7 @@ pub(crate) async fn complete_parsed<T>(
         .push(crate::llm::ChatMessage::assistant(resp.content));
     retry.messages.push(crate::llm::ChatMessage::user(format!(
         "你上一次的输出没法按要求解析：{err}。请按原来的要求重新完整输出一遍：只输出 JSON，\
-         不要任何解释、注释或代码围栏；数字直接写普通阿拉伯数字（不要前导零、不要写成 mm:ss）。"
+         不要任何解释、注释或代码围栏；数字直接写普通阿拉伯数字，不要前导零；时间按原来要求的写法。"
     )));
     let resp = provider.complete(&retry).await?;
     ensure_not_truncated(&resp)?;
@@ -385,17 +386,78 @@ fn ensure_not_truncated(resp: &crate::llm::ChatResponse) -> AppResult<()> {
     Ok(())
 }
 
-#[derive(Debug, Serialize, serde::Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct ChapterDraft {
     pub title: String,
-    #[serde(default)]
     pub summary: String,
     pub start_ms: i64,
     pub end_ms: i64,
 }
 
-pub fn parse_chapters(content: &str) -> AppResult<Vec<ChapterDraft>> {
-    parse_lenient_json(content)
+/// 模型写出来的一章。时间要的是照抄行首的 `mm:ss`；写成 `start_ms`、写成数字的也认。
+#[derive(serde::Deserialize)]
+struct RawChapter {
+    title: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default, alias = "start_ms")]
+    start: serde_json::Value,
+}
+
+/// 解析章节，并把时间落实成毫秒。
+///
+/// 模型给的时间不能直接信：写成秒的换算成毫秒（见 [`Timeline`]），超出视频的、和别的章
+/// 起点相同的丢掉。每章到下一章开始为止，结束时间由这里算，不让模型写。
+/// 原本有好几章、核对完剩不下两章，说明时间整批写坏了：报错让它重写一次，
+/// 总比把所有章节都存成 00:00 强。
+pub fn parse_chapters(content: &str, timeline: &Timeline) -> AppResult<Vec<ChapterDraft>> {
+    let raw: Vec<RawChapter> = parse_lenient_json(content)?;
+    let total = raw.len();
+    let (raw, times): (Vec<RawChapter>, Vec<ModelTime>) = raw
+        .into_iter()
+        .filter_map(|chapter| ModelTime::parse(&chapter.start).map(|time| (chapter, time)))
+        .unzip();
+    let mut drafts: Vec<ChapterDraft> = raw
+        .into_iter()
+        .zip(timeline.to_ms(&times))
+        .filter(|(_, start_ms)| *start_ms == 0 || *start_ms < timeline.end_ms)
+        .map(|(chapter, start_ms)| ChapterDraft {
+            title: chapter.title,
+            summary: chapter.summary,
+            start_ms,
+            end_ms: timeline.end_ms.max(start_ms),
+        })
+        .collect();
+    drafts.sort_by_key(|draft| draft.start_ms);
+    drafts.dedup_by_key(|draft| draft.start_ms);
+    for i in 1..drafts.len() {
+        drafts[i - 1].end_ms = drafts[i].start_ms;
+    }
+    if total > 0 && drafts.len() < total.min(2) {
+        return Err(AppError::Other(
+            "章节的开始时间不能用（缺失、全部相同或超出视频时长）；start 应照抄讲稿行首方括号里的时间，如 \"12:30\"".into(),
+        ));
+    }
+    if drafts.len() < total {
+        tracing::warn!(
+            dropped = total - drafts.len(),
+            total,
+            "章节里有时间不能用的，已丢弃"
+        );
+    }
+    Ok(drafts)
+}
+
+/// 这份讲稿的时间线：行首时间取自交给模型的文本，结尾取视频时长和最后一句字幕里靠后的那个。
+async fn lecture_timeline(db: &Db, video_id: &str, context: &str) -> AppResult<Timeline> {
+    let end_ms: Option<i64> = sqlx::query_scalar(
+        "SELECT MAX(COALESCE((SELECT duration_ms FROM videos WHERE id=?1), 0),
+                    COALESCE((SELECT MAX(end_ms) FROM transcripts WHERE video_id=?1), 0))",
+    )
+    .bind(video_id)
+    .fetch_one(&db.pool)
+    .await?;
+    Ok(Timeline::new(context, end_ms))
 }
 
 /// 题型。模型偶尔会写成大写或带空格，统一按小写去空白匹配。
@@ -435,8 +497,12 @@ pub struct QuizQuestion {
     pub answer: QuizAnswer,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
+    /// 依据在视频里的时刻。入库前由 [`settle_refs`] 核对过，对不上讲稿的不存。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ref_ms: Option<i64>,
+    /// 模型原样写的出处，只在核对时用。
+    #[serde(skip)]
+    pub ref_time: Option<ModelTime>,
     /// 选择题每个选项各一句：对的为什么对，错的错在哪（对应哪种误解）。和 options 一一对应。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option_notes: Option<Vec<String>>,
@@ -534,16 +600,18 @@ fn validate_question(raw: &serde_json::Value) -> Option<QuizQuestion> {
         .then(|| raw.get("key_points").map(string_list).unwrap_or_default())
         .filter(|points| !points.is_empty());
 
+    let ref_time = ["ref", "ref_ms"]
+        .iter()
+        .find_map(|key| ModelTime::parse(raw.get(*key)?));
+
     Some(QuizQuestion {
         kind,
         stem,
         options,
         answer,
         explanation: non_empty_string(raw.get("explanation")),
-        ref_ms: raw
-            .get("ref_ms")
-            .and_then(serde_json::Value::as_i64)
-            .filter(|ms| *ms >= 0),
+        ref_ms: None,
+        ref_time,
         option_notes,
         key_points,
         set_id: None,
@@ -577,6 +645,56 @@ pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
         return Err(AppError::Other("出题结果里没有一道形状合法的题目".into()));
     }
     Ok(questions)
+}
+
+/// 落实每道题的出处时间。
+///
+/// 模型给的时间要在讲稿行首出现过才算数（和问答的引用校验一个道理：编造的时间跳过去什么
+/// 都没有）。没给、或者对不上的，拿题目和解析的文字回讲稿和课件里找最像的那一处；
+/// 找不到把握足够的就留空，不硬凑。错题「回看出处」、按知识点归类复习卡都靠它。
+async fn settle_refs(
+    db: &Db,
+    video_id: &str,
+    questions: &mut [QuizQuestion],
+    timeline: &Timeline,
+) -> AppResult<()> {
+    let given: Vec<ModelTime> = questions.iter().filter_map(|q| q.ref_time).collect();
+    let mut resolved = timeline.to_ms(&given).into_iter();
+    for question in questions.iter_mut() {
+        question.ref_ms = question
+            .ref_time
+            .and_then(|_| resolved.next())
+            .filter(|ms| timeline.has(*ms));
+    }
+    let missing: Vec<usize> = (0..questions.len())
+        .filter(|i| questions[*i].ref_ms.is_none())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let texts: Vec<String> = missing
+        .iter()
+        .map(|i| question_text(&questions[*i]))
+        .collect();
+    let found = crate::pipeline::rag::locate_texts(db, video_id, &texts).await?;
+    for (i, ms) in missing.into_iter().zip(found) {
+        questions[i].ref_ms = ms;
+    }
+    Ok(())
+}
+
+/// 拿去找出处的文字：题干、正确答案、解析。错误选项不放进来，它们说的往往是别处的内容。
+fn question_text(question: &QuizQuestion) -> String {
+    let answer = match &question.answer {
+        QuizAnswer::Judge(_) => String::new(),
+        QuizAnswer::One(text) => text.clone(),
+        QuizAnswer::Many(items) => items.join(" "),
+    };
+    format!(
+        "{} {answer} {}",
+        question.stem,
+        question.explanation.as_deref().unwrap_or_default()
+    )
 }
 
 pub async fn store_chapters(db: &Db, video_id: &str, drafts: &[ChapterDraft]) -> AppResult<usize> {
@@ -1100,7 +1218,9 @@ pub async fn generate_chapters(
     let transcript = &input.context;
     let req = crate::llm::prompts::chapters_request(model, transcript);
     report(progress, AT_REQUEST, "正在请求模型划分章节");
-    let drafts = complete_parsed(provider, &req, parse_chapters).await?;
+    let timeline = lecture_timeline(db, video_id, transcript).await?;
+    let drafts =
+        complete_parsed(provider, &req, |content| parse_chapters(content, &timeline)).await?;
     report(progress, AT_PARSE, "解析章节");
     report(progress, AT_STORE, "写入章节");
     let count = store_chapters(db, video_id, &drafts).await?;
@@ -1138,8 +1258,10 @@ pub async fn generate_quiz_with(
     let transcript = &input.context;
     let req = crate::llm::prompts::quiz_request(model, transcript, prefs.style.id(), &prefs.extra);
     report(progress, AT_REQUEST, "正在请求模型出题");
-    let fresh = complete_parsed(provider, &req, validate_quiz).await?;
+    let mut fresh = complete_parsed(provider, &req, validate_quiz).await?;
     report(progress, AT_PARSE, "校验题目");
+    let timeline = lecture_timeline(db, video_id, transcript).await?;
+    settle_refs(db, video_id, &mut fresh, &timeline).await?;
     report(progress, AT_STORE, "写入题库");
     let now = chrono::Utc::now().timestamp_millis();
     let mut tx = db.begin_write().await?;
@@ -1949,9 +2071,11 @@ mod tests {
         // 线上见过「json error: invalid number」：前导零、+号、全角、mm:ss 写进 *_ms。
         let raw = "[{\"title\":\"第012讲 12:30 开始\",\"summary\":\"s\",\"start_ms\":012000,\"end_ms\":+30000},\n\
                    {\"title\":\"B\",\"summary\":\"\",\"start_ms\":01:30,\"end_ms\":１:02:03}]";
-        let drafts = parse_chapters(raw).unwrap();
+        let timeline = Timeline::new("[00:12] 甲\n[01:30] 乙", Some(3_723_000));
+        let drafts = parse_chapters(raw, &timeline).unwrap();
         assert_eq!(drafts[0].title, "第012讲 12:30 开始", "字符串里的数字不动");
-        assert_eq!((drafts[0].start_ms, drafts[0].end_ms), (12_000, 30_000));
+        // 结束时间不看模型写的：一章讲到下一章开始为止，最后一章讲到视频结尾。
+        assert_eq!((drafts[0].start_ms, drafts[0].end_ms), (12_000, 90_000));
         assert_eq!((drafts[1].start_ms, drafts[1].end_ms), (90_000, 3_723_000));
 
         let v: serde_json::Value =
@@ -1972,7 +2096,7 @@ mod tests {
     fn finds_the_json_between_explanations() {
         let raw = "好的，按 \\frac{a}{b} 的思路划分如下：\n\
                    [{\"title\":\"开场\",\"start_ms\":0,\"end_ms\":5000}]\n以上共 1 章，希望有帮助 {如有需要}";
-        let drafts = parse_chapters(raw).unwrap();
+        let drafts = parse_chapters(raw, &Timeline::new("[00:00] 甲", Some(5000))).unwrap();
         assert_eq!(drafts.len(), 1);
         assert_eq!(drafts[0].end_ms, 5000);
     }
@@ -2008,6 +2132,14 @@ mod tests {
             err.to_string().contains("格式不对"),
             "只改一次，两次都坏才报错：{err}"
         );
+
+        // 时间整批写坏（全在同一刻）也算没写对：重问一次，不把 00:00 存进去。
+        let ruined = r#"[{"title":"A","start":"00:00"},{"title":"B","start":"00:00"}]"#;
+        let provider = scripted(vec![reply(ruined), reply(good)]);
+        let n = generate_chapters(&db, &provider, "m", &vid, None)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
     }
 
     #[tokio::test]
@@ -2034,9 +2166,51 @@ mod tests {
     #[test]
     fn parses_chapters_array() {
         let c = r#"[{"title":"A","summary":"s","start_ms":0,"end_ms":1000}]"#;
-        let drafts = parse_chapters(c).unwrap();
+        let drafts = parse_chapters(c, &Timeline::new("[00:00] 甲", Some(1000))).unwrap();
         assert_eq!(drafts.len(), 1);
         assert_eq!(drafts[0].title, "A");
+    }
+
+    #[test]
+    fn chapter_starts_written_in_seconds_do_not_all_land_on_zero() {
+        // 4B 小模型真实写过的一组：提示要毫秒，它给的是秒，存下来整节课的章节都是 00:00。
+        let timeline = Timeline::new("[00:00] a\n[00:32] b\n[00:44] c\n[00:58] d", Some(68_000));
+        let raw = r#"[{"title":"A","start_ms":0,"end_ms":32},{"title":"B","start_ms":32,"end_ms":44},
+                      {"title":"C","start_ms":44,"end_ms":58},{"title":"D","start_ms":58,"end_ms":68}]"#;
+        let starts = |raw: &str| -> Vec<(i64, i64)> {
+            parse_chapters(raw, &timeline)
+                .unwrap()
+                .iter()
+                .map(|d| (d.start_ms, d.end_ms))
+                .collect()
+        };
+        let expected = vec![
+            (0, 32_000),
+            (32_000, 44_000),
+            (44_000, 58_000),
+            (58_000, 68_000),
+        ];
+        assert_eq!(starts(raw), expected);
+        // 现在的写法：照抄行首的 mm:ss；顺序写乱了也按时间排好。
+        let copied = r#"[{"title":"A","start":"00:00"},{"title":"C","start":"[00:44]"},
+                         {"title":"B","start":"00:32"},{"title":"D","start":"00:58"}]"#;
+        assert_eq!(starts(copied), expected);
+    }
+
+    #[test]
+    fn chapters_with_unusable_starts_are_dropped_and_a_ruined_batch_is_an_error() {
+        let timeline = Timeline::new("[00:00] a\n[00:30] b\n[01:00] c", Some(90_000));
+        let raw = r#"[{"title":"A","start":"00:00"},{"title":"B","start":"00:30"},
+                      {"title":"重复","start":"00:30"},{"title":"超出","start":"05:00"},{"title":"没写"}]"#;
+        let titles: Vec<String> = parse_chapters(raw, &timeline)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.title)
+            .collect();
+        assert_eq!(titles, ["A", "B"]);
+        // 全挤在同一刻：不能存，要让模型重写。
+        let ruined = r#"[{"title":"A","start":"00:00"},{"title":"B","start":"00:00"}]"#;
+        assert!(parse_chapters(ruined, &timeline).is_err());
     }
 
     #[test]
@@ -2056,7 +2230,7 @@ mod tests {
             {"type":"single","stem":"只有一个选项","options":["a"],"answer":"a"},
             {"type":"single","stem":"没有答案","options":["a","b"]},
             {"type":"魔法","stem":"题型不认识","options":["a","b"],"answer":"a"},
-            {"type":"single","stem":"好题","options":["a","b"],"answer":"a","ref_ms":1200}
+            {"type":"single","stem":"好题","options":["a","b"],"answer":"a","ref":"00:12"}
         ]"#;
         let out = validate_quiz_json(raw).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
@@ -2064,7 +2238,8 @@ mod tests {
         // 六条坏题全丢掉，只留下唯一一道形状合法的。
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["stem"], "好题");
-        assert_eq!(items[0]["ref_ms"], 1200);
+        // 出处要等和讲稿核对过才落实（settle_refs），原样写法不进库。
+        assert!(items[0].get("ref_ms").is_none() && items[0].get("ref_time").is_none());
     }
 
     #[test]
@@ -2095,6 +2270,89 @@ mod tests {
             questions[1].option_notes.is_none(),
             "对不上的逐项解析不要，免得张冠李戴"
         );
+    }
+
+    /// 一节一分多钟的课：每 10 秒一句，讲三件不相干的事。
+    async fn seed_quiz_lecture() -> (Db, String, tempfile::TempDir) {
+        let (db, vid, dir) = seed_video_with_transcript().await;
+        sqlx::query("DELETE FROM transcripts WHERE video_id=?")
+            .bind(&vid)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        for (i, text) in [
+            "今天先看月球的地壳",
+            "近侧的地壳大约厚七十公里",
+            "远侧的地壳更厚大约一百公里",
+            "接下来换一个话题讲贵金属",
+            "黄金和白银都属于贵金属",
+            "最后说说帆船比赛的规则",
+            "芬兰人式帆船只坐一名运动员",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let at = i as i64 * 10_000;
+            sqlx::query(
+                "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,?,?,?,?)",
+            )
+            .bind(&vid)
+            .bind(i as i64)
+            .bind(at)
+            .bind(at + 9_000)
+            .bind(text)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        (db, vid, dir)
+    }
+
+    #[tokio::test]
+    async fn quiz_sources_are_checked_against_the_lecture_and_found_when_missing() {
+        let (db, vid, _d) = seed_quiz_lecture().await;
+        let raw = r#"[
+            {"type":"judge","stem":"月球远侧的地壳比近侧厚","answer":true,"ref":"00:20"},
+            {"type":"single","stem":"下列哪种属于贵金属？","options":["黄金","生铁"],"answer":"黄金","explanation":"黄金和白银都属于贵金属"},
+            {"type":"judge","stem":"芬兰人式帆船只坐一名运动员","answer":true,"ref":"47:11"},
+            {"type":"judge","stem":"牛顿第二定律描述了力与加速度","answer":true}
+        ]"#;
+        generate_quiz(&db, &Provider::Mock { canned: raw.into() }, "m", &vid, None)
+            .await
+            .unwrap();
+        let (json,): (String,) =
+            sqlx::query_as("SELECT questions_json FROM quizzes WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        let items: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+        assert_eq!(items[0]["ref_ms"], 20_000, "照抄了行首时间，直接用");
+        assert_eq!(items[1]["ref_ms"], 40_000, "没给出处，按内容找回来");
+        assert_eq!(items[2]["ref_ms"], 60_000, "给了个讲稿里没有的时间，不信它");
+        assert!(
+            items[3].get("ref_ms").is_none(),
+            "课上没讲过的，找不到就不硬凑一个时间"
+        );
+    }
+
+    #[tokio::test]
+    async fn quiz_sources_written_in_seconds_are_converted() {
+        let (db, vid, _d) = seed_quiz_lecture().await;
+        let raw = r#"[{"type":"judge","stem":"甲","answer":true,"ref_ms":20},
+                      {"type":"judge","stem":"乙","answer":true,"ref_ms":50}]"#;
+        generate_quiz(&db, &Provider::Mock { canned: raw.into() }, "m", &vid, None)
+            .await
+            .unwrap();
+        let (json,): (String,) =
+            sqlx::query_as("SELECT questions_json FROM quizzes WHERE video_id=?")
+                .bind(&vid)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        let items: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+        assert_eq!(items[0]["ref_ms"], 20_000);
+        assert_eq!(items[1]["ref_ms"], 50_000);
     }
 
     #[test]
@@ -2144,7 +2402,7 @@ mod tests {
         assert!(validate_quiz_json(quiz).is_ok());
         let chapters =
             r#"[{"title":"速度变换 \(v_x'\)","summary":"s","start_ms":0,"end_ms":1000}]"#;
-        let drafts = parse_chapters(chapters).unwrap();
+        let drafts = parse_chapters(chapters, &Timeline::new("[00:00] 甲", Some(1000))).unwrap();
         assert_eq!(drafts.len(), 1);
         assert!(drafts[0].title.contains(r"\(v_x'\)"));
     }

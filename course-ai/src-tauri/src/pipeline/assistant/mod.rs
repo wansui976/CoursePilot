@@ -189,6 +189,23 @@ const MAX_CARD_SIDE_CHARS: usize = 300;
 /// 一轮最多提几张卡。
 const MAX_CARDS_PER_TURN: usize = 5;
 
+/// 命中最多的那条也只含检索词的这么点比例时，提醒模型「多半没讲到」。
+///
+/// 在 32 讲中文讲稿上量过：拿课上没讲过的问题去搜，九成以上低于它；讲过的问题只有几个
+/// 百分点会误报。所以只加一句提醒、不删结果：用词和老师不一样的问题也可能落在这里。
+const WEAK_HIT_COVERAGE: f64 = 0.2;
+
+/// 二字组检索几乎总能凑出几条「命中」。不说一声，小模型会把沾边的内容当成答案讲给用户
+/// （问光合作用，拿一段讲盐的化学式来答），用户还以为课上真讲过。
+const WEAK_HITS_NOTE: &str =
+    "【注意】没有一条直接讲到你搜的内容，下面这些只有个别字词相同，多半与问题无关。\
+可以换个说法再搜一次；除非其中确实写着答案，否则先用一句「课程里没有讲到这个内容。」说清楚，\
+不要拿沾边的内容凑答案，也不要把名称相近的东西当成用户问的那个。";
+
+fn hit_coverage(query: &str, hits: &[crate::pipeline::rag::Citation]) -> f64 {
+    crate::pipeline::search_terms::best_coverage(query, hits.iter().map(|hit| hit.text.as_str()))
+}
+
 pub struct AssistantTools<'a> {
     db: &'a Db,
     context: AssistantContext,
@@ -720,12 +737,8 @@ impl<'a> AssistantTools<'a> {
                         .source_ms
                         .map(crate::pipeline::rag::mmss)
                         .unwrap_or_else(|| "未标时间".to_string());
-                    let at_ms = card
-                        .source_ms
-                        .map(|ms| format!(", at_ms={ms}"))
-                        .unwrap_or_default();
                     format!(
-                        "- 《{course_name} / {video_title}》{at}：{front}\n  定位参数：video_id={video_id}{at_ms}"
+                        "- 《{course_name} / {video_title}》{at}：{front}\n  定位参数：video_id={video_id}"
                     )
                 } else {
                     let course_name = card
@@ -912,12 +925,13 @@ impl AssistantTools<'_> {
 
             "open_video" => {
                 let args: OpenVideoArgs = parse_arguments(call)?;
+                let at_ms = args.time.ms()?;
                 let video = self.find_video(&args.video_id).await?;
                 self.record(AssistantAction::OpenVideo {
                     course_id: video.course_id.clone(),
                     video_id: video.id.clone(),
                     title: video.title.clone(),
-                    at_ms: args.at_ms,
+                    at_ms,
                 })?;
                 Ok(ToolOutcome::ok(format!(
                     "已找到《{}》。点击下方按钮后才会打开。",
@@ -927,15 +941,19 @@ impl AssistantTools<'_> {
 
             "seek_to" => {
                 let args: SeekArgs = parse_arguments(call)?;
+                let at_ms = args
+                    .time
+                    .ms()?
+                    .ok_or_else(|| ToolOutcome::failed("没给 at，不知道要跳到哪里"))?;
                 if self.context.video_id.is_none() {
                     return Err(ToolOutcome::failed(
                         "当前没有正在观看的视频，先用 open_video 打开一个",
                     ));
                 }
-                self.record(AssistantAction::SeekTo { at_ms: args.at_ms })?;
+                self.record(AssistantAction::SeekTo { at_ms })?;
                 Ok(ToolOutcome::ok(format!(
                     "已定位到 {}。点击下方按钮后才会跳转。",
-                    crate::pipeline::rag::mmss(args.at_ms)
+                    crate::pipeline::rag::mmss(at_ms)
                 )))
             }
 
@@ -1151,6 +1169,7 @@ impl AssistantTools<'_> {
     async fn search(&self, args: &SearchArgs) -> Result<ToolOutcome, ToolOutcome> {
         let scope = args.scope.as_deref().unwrap_or("course");
         let mut hits = self.search_once(scope, &args.query).await?;
+        let mut coverage = hit_coverage(&args.query, &hits);
 
         if hits.is_empty() {
             // 关键词 0 命中不一定是「没讲到」，可能是问的词和讲的词不是同一个词：
@@ -1159,6 +1178,7 @@ impl AssistantTools<'_> {
             // 再搜一次；扩词失败静默降级——一个可选增强不该把整轮带崩。
             if let Some(expanded) = self.expand_query_semantically(&args.query).await {
                 hits = self.search_once(scope, &expanded).await?;
+                coverage = hit_coverage(&expanded, &hits);
             }
         }
 
@@ -1197,6 +1217,9 @@ impl AssistantTools<'_> {
             })
             .collect::<Vec<_>>()
             .join("\n");
+        if coverage < WEAK_HIT_COVERAGE {
+            return Ok(ToolOutcome::ok(format!("{WEAK_HITS_NOTE}\n{listed}")));
+        }
         Ok(ToolOutcome::ok(listed))
     }
 
@@ -1327,18 +1350,22 @@ impl AssistantTools<'_> {
             .video_id
             .as_deref()
             .is_some_and(|given| self.context.video_id.as_deref() != Some(given));
-        let at_ms = match args.at_ms {
+        let at_ms = match args.time.ms()? {
             Some(at) => at.max(0),
             None if other_video => {
                 return Err(ToolOutcome::failed(
-                    "读别的视频时要给 at_ms（毫秒）；当前播放位置只适用于正在看的视频",
+                    "读别的视频时要给 at（照抄 mm:ss）；当前播放位置只适用于正在看的视频",
                 ))
             }
-            None => self.context.position_ms.map(|at| at.max(0)).ok_or_else(|| {
-                ToolOutcome::failed(
-                    "没给 at_ms，界面也没有报告播放位置。请问用户是哪个时间点，或改用 search_content",
+            None => self
+                .context
+                .position_ms
+                .map(|at| at.max(0))
+                .ok_or_else(|| {
+                    ToolOutcome::failed(
+                    "没给 at，界面也没有报告播放位置。请问用户是哪个时间点，或改用 search_content",
                 )
-            })?,
+                })?,
         };
         let video_id = self.resolve_video_id(args.video_id.clone())?;
         let video = self.find_video(&video_id).await?;
@@ -1570,6 +1597,7 @@ impl AssistantTools<'_> {
                 "这一轮已经准备了 {MAX_CARDS_PER_TURN} 张卡，先让用户确认，别一次做太多"
             )));
         }
+        let at_ms = args.time.ms()?;
         let video_id = self.resolve_video_id(args.video_id.clone())?;
         let video = self.find_video(&video_id).await?;
         self.record(AssistantAction::ProposeCreateCard {
@@ -1577,7 +1605,7 @@ impl AssistantTools<'_> {
             video_title: video.title,
             front: front.to_string(),
             back: back.to_string(),
-            at_ms: args.at_ms.filter(|ms| *ms >= 0),
+            at_ms: at_ms.filter(|ms| *ms >= 0),
         })?;
         Ok(ToolOutcome::ok(
             "已生成复习卡提案。用户确认后才会加进复习，工具本身没有写库。",
