@@ -314,15 +314,24 @@ mod tests {
         let first_calls = calls.clone();
         let second_calls = calls.clone();
 
+        let started = tokio::sync::Notify::new();
+        let scanning = &started;
+
         let first = ensure_silences_scanned_with(&state, &video.id, || async move {
             first_calls.fetch_add(1, Ordering::SeqCst);
+            scanning.notify_one();
             tokio::time::sleep(std::time::Duration::from_millis(25)).await;
             Ok(vec![(1_000, 5_000)])
         });
-        let second = ensure_silences_scanned_with(&state, &video.id, || async move {
-            second_calls.fetch_add(1, Ordering::SeqCst);
-            Ok(vec![(2_000, 6_000)])
-        });
+        // 第一个扫描开始之后再来：同时发出的话，机器忙时第二个偶尔会抢先拿到锁。
+        let second = async {
+            started.notified().await;
+            ensure_silences_scanned_with(&state, &video.id, || async move {
+                second_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![(2_000, 6_000)])
+            })
+            .await
+        };
         let (first_result, second_result) = tokio::join!(first, second);
 
         first_result.unwrap();
