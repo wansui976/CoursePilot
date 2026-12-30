@@ -1889,6 +1889,13 @@ export function installMockIpc({ theme, safeArea }) {
       const res = await fetch(window.__mockStream.urls[track], { headers: { Range: `bytes=${start}-${end}` } });
       return res.arrayBuffer();
     },
+    // 存到本机：点了走到一半停住（存着的样子）；__shot-offline 是 1 就是已经存好了。
+    cmd_online_offline_list: () =>
+      localStorage.getItem("__shot-offline") === "1" ? [{ videoId: videos[2].id, bytes: 226_492_416, complete: true }] : [],
+    cmd_online_offline_save: ({ videoId }) => {
+      setTimeout(() => window.__emit("online-offline:progress", { videoId, done: 37_748_736, total: 226_492_416 }), 50);
+      return new Promise(() => {});
+    },
     cmd_probe_bilibili: () => ({
       title: "组合体三视图",
       qualities: [1080, 720, 480],

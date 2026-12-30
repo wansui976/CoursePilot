@@ -1299,6 +1299,7 @@ pub async fn cmd_delete_video(
     id: String,
 ) -> AppResult<()> {
     crate::pipeline::cancel_processing(&app, &id).await?;
+    crate::commands::online_offline::stop(&id);
     delete_video(&state.db, &id).await
 }
 

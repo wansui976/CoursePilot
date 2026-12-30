@@ -1645,6 +1645,12 @@
         "confirmWeb": "Clear cached web images and resources? They may need to download again next time. Sign-ins are kept.",
         "confirmTemp": "Delete shared copies and recording temp files older than 24 hours? Finish any file sharing first.",
         "webRequested": "Asked the system to clear the web cache",
+        "offline": "Lectures kept offline",
+        "offlineHint": "Bilibili lectures you kept on this device. After clearing them you can still watch online, and transcripts and notes stay.",
+        "offlineDetail_one": "{{count}} lecture · {{size}}",
+        "offlineDetail_other": "{{count}} lectures · {{size}}",
+        "offlineConfirm_one": "Remove {{count}} lecture kept on this device and free {{size}}? You can still watch it online, and the transcript and notes stay.",
+        "offlineConfirm_other": "Remove {{count}} lectures kept on this device and free {{size}}? You can still watch them online, and transcripts and notes stay.",
         "freed": "Cleared {{size}}",
         "cleanFailed": "Couldn't clear the cache: {{error}}"
       },
@@ -2944,7 +2950,19 @@
     "openBrowser": "Open in browser",
     "openOutsideHint": "Open the Bilibili page in your browser, from the current time",
     "download": "Download video",
-    "downloadHint": "Save the video on this computer, in this lecture: then it plays offline, and on-screen subtitles can be read from it"
+    "downloadHint": "Save the video on this computer, in this lecture: then it plays offline, and on-screen subtitles can be read from it",
+    "offline": {
+      "save": "Keep offline",
+      "resume": "Resume saving",
+      "hint": "Keeps the video on this device, so it plays without a network",
+      "starting": "Preparing…",
+      "queued": "Waiting",
+      "saving": "Saved {{done}} of {{total}}",
+      "stop": "Stop",
+      "saved": "Kept offline",
+      "removeTitle": "Remove from this device",
+      "removeConfirm": "Frees {{size}}. You can still watch it online, and the transcript and notes stay."
+    }
   },
   "bilibiliImport": {
     "title": "Download Online Video",
@@ -3590,6 +3608,8 @@
     "deleteSelected": "Delete selected",
     "processSelected": "Process {{count}}",
     "processSelectedNone": "The selected videos are already processed or in progress",
+    "keepOffline_one": "Keep {{count}} offline",
+    "keepOffline_other": "Keep {{count}} offline",
     "deleteSelectedConfirm_one": "Delete the {{count}} selected item?\n{{videos}} videos will move to the recycle bin and can be restored within 30 days; selected folders are deleted together with their subfolders. Derived files are freed after permanent deletion (on desktop, the original video files you imported are kept).",
     "deleteSelectedConfirm": "Delete the {{count}} selected items?\n{{videos}} videos will move to the recycle bin and can be restored within 30 days; selected folders are deleted together with their subfolders. Derived files are freed after permanent deletion (on desktop, the original video files you imported are kept).",
     "deckShowAll": "Show all",
@@ -3791,6 +3811,7 @@
       "concepts-summarize": "Course overview",
       "review-book": "Review book",
       "local-rewrite": "Rewriting summaries",
+      "offline-save": "Saving video for offline",
       "highlights": "Highlights"
     }
   },

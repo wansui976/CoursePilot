@@ -20,6 +20,7 @@ import type {
   ImportStages,
   FolderVideo,
   OnlineLectureResult,
+  OfflineCopy,
   OnlineStream,
   Subscription,
 } from "./types";
@@ -217,4 +218,14 @@ export const onlineStudy = {
   /** 取画面或声音的一段字节（两头都含）。 */
   streamBytes: (videoId: string, track: string, start: number, end: number): Promise<ArrayBuffer> =>
     invoke("cmd_online_stream_bytes", { videoId, track, start, end }),
+  /** 存到本机（手机上），没网也能放。 */
+  offline: {
+    /** 存完才返回；用户停了返回 false。 */
+    save: (videoId: string, quality: number): Promise<boolean> =>
+      invoke("cmd_online_offline_save", { videoId, quality }),
+    stop: (videoId: string): Promise<void> => invoke("cmd_online_offline_stop", { videoId }),
+    list: (): Promise<OfflineCopy[]> => invoke("cmd_online_offline_list"),
+    /** 不给 videoId 就是全部。 */
+    remove: (videoId?: string): Promise<void> => invoke("cmd_online_offline_remove", { videoId }),
+  },
 };

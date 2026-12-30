@@ -42,6 +42,8 @@ import type { MistakeCard } from "./bindings/MistakeCard";
 import type { MistakeVariant } from "./bindings/MistakeVariant";
 import type { VariantAnswered } from "./bindings/VariantAnswered";
 import type { OnlineLectureResult } from "./bindings/OnlineLectureResult";
+import type { OfflineCopy } from "./bindings/OfflineCopy";
+import type { OfflineProgress } from "./bindings/OfflineProgress";
 import type { OnlineStream } from "./bindings/OnlineStream";
 import type { StreamTrack } from "./bindings/StreamTrack";
 import type { MockExamPaper } from "./bindings/MockExamPaper";
@@ -208,6 +210,8 @@ export type {
   LocalRewriteProgress,
   LocalRewriteReport,
   OnlineLectureResult,
+  OfflineCopy,
+  OfflineProgress,
   OnlineStream,
   StreamTrack,
   MistakeCard,

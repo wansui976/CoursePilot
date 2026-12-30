@@ -1581,6 +1581,10 @@
         "confirmWeb": "清理网页图片和资源缓存？下次访问可能需要重新下载，不会清除登录信息。",
         "confirmTemp": "删除超过 24 小时的分享副本和复述临时文件？请先完成文件分享。",
         "webRequested": "已请求清理网页缓存",
+        "offline": "存到本机的在线视频",
+        "offlineHint": "手机上「存到本机」的 B 站讲次。清掉以后有网时照样能看，文稿和笔记都留着。",
+        "offlineDetail": "{{count}} 讲 · {{size}}",
+        "offlineConfirm": "删掉 {{count}} 讲存在本机的视频，能腾出 {{size}}。有网时照样能看，文稿和笔记都留着。",
         "freed": "已清理 {{size}}",
         "cleanFailed": "清理缓存失败：{{error}}"
       },
@@ -2854,7 +2858,19 @@
     "openBrowser": "浏览器打开",
     "openOutsideHint": "用浏览器打开 B 站页面，从现在看到的地方开始",
     "download": "下载视频",
-    "downloadHint": "把视频存到本机，放进这一讲：不联网也能看，也能从画面读字幕"
+    "downloadHint": "把视频存到本机，放进这一讲：不联网也能看，也能从画面读字幕",
+    "offline": {
+      "save": "存到本机",
+      "resume": "接着存",
+      "hint": "存在这台设备上，没网也能看",
+      "starting": "准备中…",
+      "queued": "排队中",
+      "saving": "已存 {{done}} / {{total}}",
+      "stop": "停止",
+      "saved": "已存到本机",
+      "removeTitle": "从本机删掉视频",
+      "removeConfirm": "能腾出 {{size}}。删掉以后有网时照样能看，文稿和笔记都留着。"
+    }
   },
   "bilibiliImport": {
     "title": "下载网络视频",
@@ -3475,6 +3491,7 @@
     "deleteSelected": "删除所选",
     "processSelected": "开始处理 {{count}} 个",
     "processSelectedNone": "所选的视频都已处理或正在处理",
+    "keepOffline": "存到本机（{{count}} 讲）",
     "deleteSelectedConfirm": "删除所选的 {{count}} 项？\n共 {{videos}} 个视频会移入回收站，可在 30 天内恢复；选中的文件夹连同子文件夹一并删除。彻底删除后会释放处理产物（桌面端不会删除你导入的原视频文件）。",
     "deckShowAll": "全部展开",
     "deckStack": "叠成一摞",
@@ -3674,6 +3691,7 @@
       "concepts-summarize": "生成课程总览",
       "review-book": "生成复习资料",
       "local-rewrite": "重写章节和摘要",
+      "offline-save": "把视频存到本机",
       "highlights": "生成精华版"
     }
   },

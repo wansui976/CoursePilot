@@ -13,11 +13,11 @@
 
 use crate::error::{error_chain, AppError, AppResult};
 use crate::pipeline::bilibili_extra::{api_data, http_get, BILIBILI_REFERER, BROWSER_USER_AGENT};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -41,7 +41,7 @@ const SAVE_ATTEMPTS: u32 = 3;
 const CLIP_TAIL_MS: i64 = 250;
 
 /// 画面或声音的一路。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct StreamTrack {
@@ -63,7 +63,7 @@ pub struct StreamTrack {
     pub index_range: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct OnlineStream {
@@ -87,6 +87,35 @@ pub struct Resolved {
     /// 找翻页用的画面：最小的一路就看得出换没换页，一小时约 40 MB。
     skim: Option<StreamTrack>,
     urls: HashMap<String, Vec<String>>,
+    /// 已经存在本机的几路：从文件里读，不联网。
+    files: HashMap<String, PathBuf>,
+}
+
+impl Resolved {
+    /// 存到本机的一份：每一路都在文件里。
+    pub fn kept(stream: OnlineStream, files: HashMap<String, PathBuf>) -> Self {
+        Self {
+            speech: stream.audio.clone(),
+            skim: stream.video.last().cloned(),
+            urls: HashMap::new(),
+            stream,
+            files,
+        }
+    }
+
+    /// 这一路在不在本机。
+    pub fn has_file(&self, track: &str) -> bool {
+        self.files.contains_key(track)
+    }
+
+    /// 不超过 `wanted` 那一档里最清晰的画面；都超过就给最低的。
+    pub fn pick(&self, wanted: i64) -> Option<&StreamTrack> {
+        let video = &self.stream.video;
+        video
+            .iter()
+            .find(|track| track.quality <= wanted)
+            .or(video.last())
+    }
 }
 
 /// 存下来的是哪一路（见 [`save`]）。
@@ -202,6 +231,7 @@ fn parse(data: &Value, duration_ms: Option<i64>) -> AppResult<Resolved> {
         speech,
         skim,
         urls,
+        files: HashMap::new(),
     })
 }
 
@@ -297,6 +327,11 @@ impl Playing {
 
     /// 取一段，几个地址轮着试。都不行时返回最后一个的原因。
     async fn fetch(&self, track: &str, start: u64, end: u64) -> Result<Vec<u8>, String> {
+        if let Some(path) = self.resolved.files.get(track) {
+            return read_file(path, start, end)
+                .await
+                .map_err(|error| format!("存到本机的视频读不出来（{error}）"));
+        }
         let Some(urls) = self.resolved.urls.get(track) else {
             return Err("B 站不再给这一档清晰度了".into());
         };
@@ -349,6 +384,19 @@ impl Playing {
     }
 }
 
+/// 本机文件的一段（两头都含）；要到文件末尾以后的，短一点。
+async fn read_file(path: &Path, start: u64, end: u64) -> std::io::Result<Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    let mut file = tokio::fs::File::open(path).await?;
+    file.seek(std::io::SeekFrom::Start(start)).await?;
+    let mut bytes = Vec::new();
+    file.take(end - start + 1).read_to_end(&mut bytes).await?;
+    if bytes.is_empty() {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(bytes)
+}
+
 fn playing() -> &'static Mutex<HashMap<String, Arc<Playing>>> {
     static PLAYING: OnceLock<Mutex<HashMap<String, Arc<Playing>>>> = OnceLock::new();
     PLAYING.get_or_init(Mutex::default)
@@ -377,6 +425,11 @@ pub fn remember(video_id: &str, resolved: Resolved) -> AppResult<()> {
         playing.remove(&oldest);
     }
     Ok(())
+}
+
+/// 不再记着这一讲的地址。
+pub fn forget(video_id: &str) {
+    playing().lock().unwrap().remove(video_id);
 }
 
 /// 取某一路的一段（两头都含）。地址过期了、或者还没问过，就用 `ask` 重新问一次再取。
@@ -594,25 +647,60 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = AppResult<Resolved>>,
 {
-    use tokio::io::AsyncWriteExt;
     let known = tracks_of(video_id, &ask).await?;
     let (track, missing) = match what {
         Saved::Speech => (known.speech, "这个视频没有声音，识别不了"),
         Saved::Skim => (known.skim, "B 站没有给出能解开的画面"),
     };
     let track = track.ok_or_else(|| AppError::Pipeline(missing.into()))?;
-    let head = read_head(video_id, &track, &ask).await?;
-    let total = head.pieces[head.pieces.len() - 1].bytes.1 + 1;
-    let mut file = tokio::fs::File::create(out).await?;
-    let mut done = 0;
+    let _ = tokio::fs::remove_file(out).await;
+    save_track(video_id, &track, out, &ask, &mut on_progress).await
+}
+
+/// 一整路有多少字节。
+pub async fn size_of<F, Fut>(video_id: &str, track: &StreamTrack, ask: &F) -> AppResult<u64>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let head = read_head(video_id, track, ask).await?;
+    Ok(head.pieces[head.pieces.len() - 1].bytes.1 + 1)
+}
+
+/// 把某一路存成文件。`out` 里已经有一截的，从那儿接着存。
+pub async fn save_track<F, Fut>(
+    video_id: &str,
+    track: &StreamTrack,
+    out: &Path,
+    ask: &F,
+    on_progress: &mut impl FnMut(u64, u64) -> AppResult<()>,
+) -> AppResult<()>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    use tokio::io::AsyncWriteExt;
+    let total = size_of(video_id, track, ask).await?;
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)
+        .await?;
+    let mut done = file.metadata().await?.len();
+    if done > total {
+        file.set_len(0).await?;
+        done = 0;
+    }
     while done < total {
         let end = (done + SAVE_CHUNK).min(total) - 1;
         let mut attempt = 1;
         let bytes = loop {
-            match read(video_id, &track.id, done, end, &ask).await {
+            match read(video_id, &track.id, done, end, ask).await {
                 Ok(bytes) => break bytes,
                 Err(error) if attempt >= SAVE_ATTEMPTS => return Err(error),
-                Err(error) => tracing::info!(%error, attempt, ?what, "这一块没取下来，再试"),
+                Err(error) => {
+                    tracing::info!(%error, attempt, track = %track.id, "这一块没取下来，再试")
+                }
             }
             tokio::time::sleep(Duration::from_secs(u64::from(attempt) * 2)).await;
             attempt += 1;

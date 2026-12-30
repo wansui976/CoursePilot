@@ -4052,6 +4052,48 @@ export const scenes = [
     },
   },
   {
+    // 在线讲次「存到本机」（只有手机和平板）：没存、存着、存好了，课程里几讲一起存，设置里清掉。
+    name: "offline-lecture",
+    devices: ["phone", "tablet"],
+    run: async ({ page, shot }) => {
+      const open = async (saved) => {
+        await page.evaluate((value) => {
+          localStorage.setItem("__shot-online-lecture", "1");
+          localStorage.setItem("__shot-offline", value);
+        }, saved ? "1" : "0");
+        await page.reload({ waitUntil: "networkidle" });
+        await openCourse(page);
+      };
+      await open(false);
+      await page.getByRole("button", { name: "选择", exact: true }).click();
+      await page.getByRole("button", { name: "全选", exact: true }).click();
+      await page.waitForTimeout(300);
+      await shot("select");
+      await open(false);
+      await page.getByRole("button", { name: VIDEO }).first().click();
+      await page.getByRole("button", { name: "存到本机", exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await shot();
+      await page.getByRole("button", { name: "存到本机", exact: true }).click();
+      await page.getByText("已存 36 MB / 216 MB").waitFor();
+      await shot("saving");
+      await open(true);
+      await page.waitForTimeout(400);
+      await shot("course");
+      await page.getByRole("button", { name: VIDEO }).first().click();
+      await page.getByRole("button", { name: "已存到本机", exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await shot("saved");
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "设置", "设置");
+      await settingsCategory(page, "存储").click();
+      const row = page.getByText("存到本机的在线视频");
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot("storage");
+    },
+  },
+  {
     // 从链接导入时「只要字幕，不下载」：单个视频的确认步，和整个合集。
     // 手机上没有「下载网络视频」，合集一律只取字幕。
     name: "subtitle-only-import",

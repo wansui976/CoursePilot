@@ -8,6 +8,7 @@ import { parseTimestamp } from "@/lib/markdownToTiptap";
 import { bilibiliWatchUrl, markOnlinePosition, openBilibili } from "@/lib/onlineLecture";
 import { isMobile } from "@/lib/platform";
 import { canPlayStreams, qualityName } from "@/lib/onlineStream";
+import { canKeepOffline } from "@/lib/offlineLecture";
 import { formatMs } from "@/lib/time";
 import type { Video } from "@/lib/types";
 import { isActiveDownload, useDownloads } from "@/stores/downloads";
@@ -15,6 +16,7 @@ import { onlineMode, openOnline, useOnlinePlayback } from "@/stores/onlinePlayba
 import { usePlayer } from "@/stores/player";
 import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { KeepOfflineButton } from "./KeepOfflineButton";
 
 const BilibiliImportDialog = lazy(() =>
   import("@/features/library/BilibiliImportDialog").then((m) => ({ default: m.BilibiliImportDialog })),
@@ -27,7 +29,7 @@ const BilibiliLoginDialog = lazy(() =>
 const CLOCK = /^\d{1,3}:\d{2}(?::\d{2})?$/;
 
 /**
- * 在线讲次播放区上面那一条：去 B 站看、下载视频；没登录、登录了会更清楚时给「登录 B 站看 1080P」。
+ * 在线讲次播放区上面那一条：去 B 站看、下载视频（手机上是存到本机）；没登录、登录了会更清楚时给「登录 B 站看 1080P」。
  * 用着 B 站的外链播放器时读不到位置，多一格「现在看到」自己填。
  */
 export function OnlineLectureBar({ video }: { video: Video }) {
@@ -97,6 +99,7 @@ export function OnlineLectureBar({ video }: { video: Video }) {
           <span className="tabular-nums">{job ? describeDownloadJob(job, t).split("\n")[0] : t("onlineLecture.download")}</span>
         </Button>
       )}
+      {canKeepOffline(video) && <KeepOfflineButton video={video} />}
       {error != null && <ErrorNote className="w-full" error={error} onRetry={openOutside} />}
       {mode === "embed" && playback?.problem && (
         <p className="ca-t-xs w-full">

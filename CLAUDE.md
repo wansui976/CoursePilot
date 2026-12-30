@@ -154,7 +154,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 导进来的放进当前开着的文件夹（#177）：每条导入路（本地视频、整个文件夹、数据线、链接、合集、收藏夹、学习通 / 小鹅通、网盘下载和在线看、教材、在线看的 B 站讲次）都把文件夹带到后端，建这一讲时就写 `videos.folder_id`（`commands/folders.rs` 的 `import_folder` / `settle_imports`），不先落在根目录再挪。文件夹没了或不是这门课的就放根目录；课程里已经有的原样返回，不挪地方。下载任务带着 `folderId`，占位卡摆在那个文件夹里；订阅记着文件夹（`subscriptions.folder_id`，迁移 0088），以后的新集也放那里。导入对话框一律走 `useImportActions`（`library/importStages`），不直接调 `ipc`，不然会漏带。助手替用户导入的照旧放根目录。
 - 导入失败让 AI 修复（`library/ImportRepair`、`repairImport.ts`、`commands/assistant_repair.rs`）：导入对话框、处理队列、助手的导入确认卡失败时，报错下面一行「让 AI 试着修复？…」+「AI 修复 / 暂不」（墨色，不用主题色）。先在本机按报错判断（空间不足、权限、登录、网络、识别没配……），判断不了才请模型从这一条给的固定动作里挑一个：只发来源和命中的固定错误类别词，不发文件名、路径、链接和原始报错，12 秒、最多 64 token，回的不在候选里就按重试。点一次只修这一条一次，换了条目、关了对话框就丢掉迟到的回答。
 - B 站在线学习粘贴的分享文案里有 b23.tv 短链时，点「导入」就自动展开（`cmd_online_study_resolve_short`：只问 b23.tv、不带 Cookie、不跟随跳转、只收视频页，保留分 P 和时间），不用先去浏览器打开。
-- 在线看的 B 站讲次（不下载视频，只取字幕，照样有章节、摘要、笔记、脑图、练习；`commands/online_lecture.rs`、`pipeline/bilibili_subtitle.rs`、`pipeline/bilibili_stream.rs`、`lib/onlineLecture`、`workspace/OnlineVideoStage`、`workspace/OnlineLectureBar`、`library/OnlineLectureCard`）：
+- 在线看的 B 站讲次（不下载视频，只取字幕，照样有章节、摘要、笔记、脑图、练习；`commands/online_lecture.rs`、`pipeline/bilibili_subtitle.rs`、`pipeline/bilibili_stream.rs`、`lib/onlineLecture`、`workspace/OnlineVideoStage`、`workspace/OnlineLectureBar`）：
   - 存法：就是 `videos` 里普通的一行，`source_type='bilibili'`、`source_uri` 是规范链接、`file_path` 空着、没有文件指纹，不加迁移、不加新类型，照旧同步。用不上的几步（黑边、抽音轨，手机上还有课件）标成「在线看，没有视频文件」，识别那一步是消化字幕，后面 AI 几步和别的视频一样。同一门课里按 BV 号 + 分 P 认，不重复建；几 P 同时在取，先取完的不一定在前，后来的插到同一层里后面几 P 的前头（`before_later_parts`）；以后真下载了同一个视频，文件挂到这一讲上（`attach_download`），文稿和笔记都留着。
   - 取字幕：只发 HTTP 请求（`view` 要 cid、时长、封面，`x/player/wbi/v2` 要字幕轨），不用 yt-dlp，手机上也行。人工中文 > AI 中文 > 别的。没登录时 B 站给空列表：回 `needLogin`，对话框里原地扫码、登录后接着取，不算出错。`view` 的应答在内存里留十分钟，几 P 一起导入时只问一次。AI 字幕偶尔给成别的视频的（地址里带着 aid + cid），对不上重问，字幕比视频长太多也不要。字幕只从 B 站自己的域名取，不带 Cookie。
   - B 站没有字幕：电脑上配好了语音识别（`can_recognize`）就照样建讲次、`subtitle_path` 空着，处理时再问一次字幕，还没有就只取声音来识别（`transcribe_online`）：DASH 里码率最低的一路（一小时约 30 MB），一次 2 MB 地取，写在「抽音轨」那一步的进度里，存成 `online-speech.m4a`，识别完、出错、停止都删；之后走本机视频同一段 `transcribe`。没配好、或在手机上才回 `noSubtitle`，对话框里给「去配置语音识别」（电脑）和「用字幕文件…」。
@@ -171,6 +171,11 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
     - 清晰度在播放设置「播放」一节第一行，没选过要 1080P，不超过选的那档里取最清晰的，不跟着网速跳，记在本机；小窗最多 480P。没登录、登录了会更清楚时，上面那一条给「登录 B 站看 1080P」（扫码后从原处接着放）。
     - 断了一下网、缓冲里还有得放就接着放；真放不下去时说原因，给「重新连接」和「用 B 站播放器」（手机上是「打开 B 站」，点了就去）。要不到地址（412 之类）就直接换成 B 站的，在那一条里写原因、给「用应用播放器」。
     - 外链播放器（`player.bilibili.com` 的 iframe，CSP 的 `frame-src` 只放它和它可能转去的 `www.bilibili.com/blackboard/`；`sandbox` 不给跳转整个窗口和弹窗；Tauri 的 IPC 按来源拒掉它）不告诉我们放到哪了，不去猜：点时间戳就从那一刻重新载入，自己拖过以后在上面那一条「现在看到」里填（只有这时才摆），文稿跟随、记一笔、问 AI、继续学习都用这个位置（`markOnlinePosition`）。学习时长从点开算到片尾为止，窗口藏起来时不算。要录音时（费曼复述）把它收起来。
+  - 存到本机（只有手机和平板，`commands/online_offline.rs`、`lib/offlineLecture`、`workspace/KeepOfflineButton`）：没网也能放。电脑上有「下载视频」，不摆这个。
+    - 画面和声音两路原样存进这一讲 data_dir 的 `offline/`，不合成一个文件（手机上没有 ffmpeg），`file_path` 照旧空着，不加迁移、不同步。写 `plan.json` 开始，存完改名成 `stream.json`，有它才算数；磁盘上有什么就是什么，不另记。
+    - 放和截图还是同一套：`cmd_online_stream` 给存下的那份清单，`cmd_online_stream_bytes`、`clip_at` 从文件里读（`Resolved.files`，播放地址表里的键是「id#offline」），一次都不问 B 站。存的是播放设置里选的那档清晰度。
+    - 一讲一讲地存；断在半路留着那一截，再点从那儿接着（换了清晰度、换了源就重来）；用户点「停止」就删掉。是一条后台任务（`offline-save`），离开这一讲也接着存，自己停的不弹「完成」。课程里多选也能存几讲，存好的在时长前面有个小记号；网盘上有文件也先放本机这一份。删视频、删课时正在存的一起停。
+    - 设置 → 存储里算「视频文件」，「存到本机的在线视频」一行能一起清掉。截图场景 `offline-lecture`。
   - 截图不用整个视频（`online_lecture::clip_at`、`bilibili_stream::clip_at`）：照文件头里的索引（sidx）只取那一刻所在的一段（几秒、最多 1080P），存成临时文件交给 ffmpeg（手机上是系统自带的截图接口）截，用完就删；这一段里写的开头时刻（tfdt）改成 0，手机上才找得对位置。`cmd_capture_frame`、`cmd_capture_frame_image`、`cmd_ocr_region` 都走它，所以笔记截图、框选截图、截图 OCR、手写里的「插进笔记」「问 AI」在线看时照样能用，手机上也是。
   - 提取课件（只在电脑上，照设置和导入时选的步骤自动做，和取字幕同时跑）：先把最小的一路画面整个取下来（`bilibili_stream::save` 的 `Saved::Skim`，HEVC / AVC 里码率最低的，一小时约 40 MB），黑边和换页都从它里面找，用完就删；每页的图再用 `clip_at` 各取那几秒来截（最多 1080P，没登录 480P）。文件头和索引一路只取一次（`Playing.heads`）。进度多一段 `fetch`（字节数）。手机上不提取，等电脑提取好了同步文字过来，图照同样的办法从 B 站截（`slide_images::ensure`）。
   - 要整个文件的操作不摆：从画面读字幕（`useIsOnlineLecture`，工作台里的一个 context）；文稿空着时给「取 B 站字幕」。别的设备下载过、网盘上有文件的，照旧给「从网盘下载」。
@@ -301,6 +306,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 网络
 
+- 断网时查询和保存照样走（`lib/queryClient` 的 `networkMode: "always"`）：问的几乎都是本机，库默认断网就停着等，连本机的课程和笔记都打不开。
 - 后端的 reqwest 只信内置根证书（`rustls-tls`，不读系统证书库），代理走 `net_proxy`（见「全局代理」）。用了本机证书的 GitHub 加速器这类情况，浏览器上得去、后端却连不上：要连这类地址时，后端失败了让 WebView 再问一次（它认系统代理和系统证书，CSP 的 `connect-src` 只放行那一个地址），结果仍交给后端处理：检查更新就是这样（`lib/updateCheck`，`cmd_check_update_from_release`），报错写出整条原因（`error::error_chain`），失败时给发布页链接。
 
 ## 检查

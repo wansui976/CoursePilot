@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
@@ -7,6 +8,7 @@ import type { Video } from "@/lib/types";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 import { useOnlinePlayback } from "@/stores/onlinePlayback";
 import { usePlayer } from "@/stores/player";
+import { createQueryClient } from "@/lib/queryClient";
 import { OnlineLectureBar } from "./OnlineLectureBar";
 import { OnlineVideoStage } from "./OnlineVideoStage";
 
@@ -143,10 +145,10 @@ describe("用应用自己的播放器放", () => {
   const own = () => screen.queryByTestId("own");
   const both = () =>
     render(
-      <>
+      <QueryClientProvider client={createQueryClient()}>
         <OnlineLectureBar video={video} />
         <OnlineVideoStage video={video} course={undefined} />
-      </>,
+      </QueryClientProvider>,
     );
 
   beforeEach(async () => {

@@ -665,6 +665,7 @@ pub async fn cmd_delete_course(
             .await?;
     for video_id in video_ids {
         crate::pipeline::cancel_processing(&app, &video_id).await?;
+        crate::commands::online_offline::stop(&video_id);
     }
     delete_course(&state.db, id).await
 }

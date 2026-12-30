@@ -16,6 +16,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
 use crate::pipeline::ai::ChapterDraft;
+use crate::commands::online_offline;
 use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved, Saved};
 use crate::pipeline::bilibili_subtitle::{self as online, Lookup, OnlinePart, PageInfo};
 use crate::pipeline::subtitle::{
@@ -546,7 +547,7 @@ pub async fn cmd_create_online_lecture(
 }
 
 /// 向 B 站要这一讲画面和声音的地址，带上登录过的账号（登录了才有 1080P）。
-async fn ask_stream(db: &Db, video_id: &str) -> AppResult<Resolved> {
+pub async fn ask_stream(db: &Db, video_id: &str) -> AppResult<Resolved> {
     let video = crate::commands::videos::get_video(db, video_id).await?;
     let (_, bvid, part) = video
         .source_uri
@@ -571,12 +572,16 @@ async fn ask_stream(db: &Db, video_id: &str) -> AppResult<Resolved> {
     bilibili_stream::resolve(&bvid, &page.cid.to_string(), duration, cookies).await
 }
 
-/// 在应用自己的播放器里放在线讲次：有哪几档清晰度、画面和声音怎么取。
+/// 在应用自己的播放器里放在线讲次：有哪几档清晰度、画面和声音怎么取。存到本机的不联网。
 #[tauri::command]
 pub async fn cmd_online_stream(
     state: State<'_, AppState>,
     video_id: String,
 ) -> AppResult<OnlineStream> {
+    let video = crate::commands::videos::get_video(&state.db, &video_id).await?;
+    if let Some(kept) = online_offline::kept(&video.data_dir) {
+        return Ok(kept.stream);
+    }
     let resolved = ask_stream(&state.db, &video_id).await?;
     let stream = resolved.stream.clone();
     bilibili_stream::remember(&video_id, resolved)?;
@@ -592,8 +597,17 @@ pub async fn cmd_online_stream_bytes(
     start: u64,
     end: u64,
 ) -> AppResult<tauri::ipc::Response> {
-    let ask = || ask_stream(&state.db, &video_id);
-    let bytes = bilibili_stream::read(&video_id, &track, start, end, ask).await?;
+    let video = crate::commands::videos::get_video(&state.db, &video_id).await?;
+    let bytes = match online_offline::kept(&video.data_dir).filter(|kept| kept.has_file(&track)) {
+        Some(kept) => {
+            let ask = || async { Ok(kept) };
+            bilibili_stream::read(&online_offline::key(&video_id), &track, start, end, ask).await?
+        }
+        None => {
+            let ask = || ask_stream(&state.db, &video_id);
+            bilibili_stream::read(&video_id, &track, start, end, ask).await?
+        }
+    };
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -617,13 +631,21 @@ pub fn streams(video: &Video) -> bool {
     video.file_path.is_empty() && video.source_type == "bilibili"
 }
 
-/// 只在线看的讲次：向 B 站取这一刻附近的几秒。本机有文件的返回 None，照旧从文件里截。
+/// 只在线看的讲次：向 B 站（存到本机的从本机）取这一刻附近的几秒。本机有文件的返回 None，照旧从文件里截。
 pub async fn clip_at(db: &Db, video: &Video, at_ms: i64) -> AppResult<Option<Clip>> {
     if !streams(video) {
         return Ok(None);
     }
-    let ask = || ask_stream(db, &video.id);
-    let (bytes, at_ms) = bilibili_stream::clip_at(&video.id, at_ms, ask).await?;
+    let (bytes, at_ms) = match online_offline::kept(&video.data_dir) {
+        Some(kept) => {
+            let ask = || async { Ok(kept.clone()) };
+            bilibili_stream::clip_at(&online_offline::key(&video.id), at_ms, ask).await?
+        }
+        None => {
+            let ask = || ask_stream(db, &video.id);
+            bilibili_stream::clip_at(&video.id, at_ms, ask).await?
+        }
+    };
     let dir = std::env::temp_dir()
         .join("courseai-online-clips")
         .join(uuid::Uuid::new_v4().to_string());
