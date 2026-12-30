@@ -11,7 +11,7 @@ use crate::db::Db;
 use crate::error::AppResult;
 use crate::llm::{ChatMessage, ChatRequest, Provider, StreamPiece};
 // 中文问句切词元与课程问答那边共用同一套：两处对「什么算命中」的理解必须一致。
-use crate::pipeline::search_terms::{asks_about_a_topic, best_coverage, query_terms, TermWeights};
+use crate::pipeline::search_terms::{best_coverage, query_terms, TermWeights};
 use crate::pipeline::semantic;
 use serde::Serialize;
 use std::sync::atomic::AtomicBool;
@@ -759,60 +759,6 @@ const NOT_COVERED_SYSTEM: &str = "这节课的字幕和课件里都没有讲到�
 请先用一句「视频里没有讲到这个内容。」开头，另起一段用你自己的知识尽量回答，\
 并在该段开头标注「（以下回答来自大模型，非视频内容）」；不要编造时间戳。";
 
-/// 检索到了片段、但没有一处像是直接讲到这个问题时，接在问题前面的提醒。
-///
-/// 二字组检索几乎总能凑出几条，零命中才说「没讲到」拦不住几个；小模型又常拿沾边的片段来答。
-/// 只提醒、不拒答：换了说法的问题也会判成没有，片段里真写着答案时仍要照答。
-const WEAK_VIDEO_NOTE: &str = "（程序核对过：这节课的讲稿和课件里没有一处直接讲到下面这个问题，\
-给出的内容只是个别词相同。除非其中换了说法、确实写着答案，否则先用一句「视频里没有讲到这个内容。」说清楚，\
-不要拿相近的内容来答，也不要自己编。）";
-const WEAK_COURSE_NOTE: &str = "（程序核对过：本课程的讲稿和课件里没有一处直接讲到下面这个问题，\
-给出的内容只是个别词相同。除非其中换了说法、确实写着答案，否则先用一句「本课程里没有讲到这个内容。」说清楚，\
-不要拿相近的内容来答，也不要自己编。）";
-
-/// 字面上像不像没讲到（规则与助手那边相同，见 `asks_about_a_topic` 和 `find_mention`）。
-///
-/// 只看字面不够提醒：换了说法的问题也会判成没有，而小模型见了提醒就照着拒答，片段里写着
-/// 答案也不看（实测 6 题全拒，不提醒时都答对）。所以还要 `far_in_meaning` 才提醒。
-///
-/// `sees_all` 为假时模型只看得到检索出的片段：一个词都对不上还有片段，说明是换了说法或
-/// 带上文才找到的，那些片段正是答案所在，不提醒。
-fn weakly_covered<'a>(
-    query: &str,
-    history: &[ChatMessage],
-    texts: impl IntoIterator<Item = &'a str>,
-    sees_all: bool,
-) -> bool {
-    if !asks_about_a_topic(query, !history.is_empty()) {
-        return false;
-    }
-    let coverage = best_coverage(query, texts);
-    coverage < WEAK_HIT_COVERAGE && (sees_all || coverage > 0.0)
-}
-
-/// 意思上也离得远。没有语义检索可用时不算：宁可少提醒一句，模型自己本来也拦得住大半。
-async fn far_in_meaning(db: &Db, videos: &[String], query: &str) -> bool {
-    semantic::close_in_meaning(db, videos, query).await == Some(false)
-}
-
-fn spoken_and_shown<'a>(
-    segments: &'a [TranscriptSegment],
-    pages: &'a [SlidePage],
-) -> impl Iterator<Item = &'a str> {
-    segments
-        .iter()
-        .map(|seg| seg.text.as_str())
-        .chain(pages.iter().map(|page| page.ocr_text.as_str()))
-}
-
-/// 提醒放在问题紧前面：放进系统提示里离问题太远，小模型不理会，还会打断前缀缓存。
-fn with_note(query: &str, note: Option<&str>) -> String {
-    match note {
-        Some(note) => format!("{note}\n{query}"),
-        None => query.to_string(),
-    }
-}
-
 /// 带着整节讲稿提问时的系统提示。讲稿在 system 最前面（和产物生成共用的那段前缀），
 /// 这段指令跟在它后面；检索出的精确片段放在用户这一问里，不放进 system——
 /// system 一变，同一视频的追问就命不中缓存了。
@@ -1152,26 +1098,15 @@ pub async fn answer(
         .await;
         augment_with_semantic(&mut retrieved, &segments, &hits);
     }
-    let weak = !(retrieved.is_empty() && prefix.is_none())
-        && weakly_covered(
-            query,
-            history,
-            spoken_and_shown(&segments, &pages),
-            prefix.is_some(),
-        )
-        && far_in_meaning(db, &[video_id.to_string()], query).await;
-    let asked = with_note(query, weak.then_some(WEAK_VIDEO_NOTE));
     let req = match &prefix {
-        Some(prefix) => {
-            lecture_ask_request(chat_model, prefix.clone(), history, &retrieved, &asked)
-        }
+        Some(prefix) => lecture_ask_request(chat_model, prefix.clone(), history, &retrieved, query),
         None => {
             let (system, context) = ask_context(&retrieved);
             ask_request(
                 chat_model,
                 system,
                 context,
-                build_chat_messages(history, &asked),
+                build_chat_messages(history, query),
             )
         }
     };
@@ -1521,26 +1456,15 @@ pub async fn answer_stream(
             citations: citations.clone(),
         });
     }
-    let weak = !(retrieved.is_empty() && prefix.is_none())
-        && weakly_covered(
-            query,
-            history,
-            spoken_and_shown(&segments, &pages),
-            prefix.is_some(),
-        )
-        && far_in_meaning(db, &[video_id.to_string()], query).await;
-    let asked = with_note(query, weak.then_some(WEAK_VIDEO_NOTE));
     let req = match &prefix {
-        Some(prefix) => {
-            lecture_ask_request(chat_model, prefix.clone(), history, &retrieved, &asked)
-        }
+        Some(prefix) => lecture_ask_request(chat_model, prefix.clone(), history, &retrieved, query),
         None => {
             let (system, context) = ask_context(&retrieved);
             ask_request(
                 chat_model,
                 system,
                 context,
-                build_chat_messages(history, &asked),
+                build_chat_messages(history, query),
             )
         }
     };
@@ -1818,22 +1742,7 @@ pub async fn course_answer_stream(
         let titles: std::collections::HashMap<String, String> = videos.iter().cloned().collect();
         augment_scope_with_semantic(&mut context, &mut citations, &titles, &hits);
     }
-    let weak = !context.is_empty()
-        && weakly_covered(
-            query,
-            history,
-            per_video
-                .iter()
-                .zip(&per_video_pages)
-                .flat_map(|((_, _, segments), (_, _, pages))| spoken_and_shown(segments, pages)),
-            false,
-        )
-        && {
-            let ids: Vec<String> = videos.iter().map(|(id, _)| id.clone()).collect();
-            far_in_meaning(db, &ids, query).await
-        };
-    let messages =
-        build_chat_messages(history, &with_note(query, weak.then_some(WEAK_COURSE_NOTE)));
+    let messages = build_chat_messages(history, query);
 
     // 命中为空：全课程的字幕和课件都没讲到，退回模型自身知识兜底（不发 Citations）。
     let (system, context_block): (&str, Option<String>) = if context.is_empty() {
@@ -2565,40 +2474,6 @@ mod tests {
         (db, video.id, dir)
     }
 
-    #[test]
-    fn a_question_the_lecture_only_brushes_past_is_flagged() {
-        let segments = [
-            seg(0, 0, 5_000, "牛顿第二定律说的是力等于质量乘加速度"),
-            seg(1, 5_000, 10_000, "这个公式后面会反复用到"),
-        ];
-        let page = SlidePage {
-            page_no: 1,
-            start_ms: 0,
-            end_ms: None,
-            image_path: String::new(),
-            ocr_text: "动量守恒定律：系统不受外力时总动量不变".into(),
-        };
-        let weak = |query: &str, history: &[ChatMessage], sees_all: bool| {
-            let pages = std::slice::from_ref(&page);
-            weakly_covered(query, history, spoken_and_shown(&segments, pages), sees_all)
-        };
-        // 只有「公式」沾边。
-        assert!(weak("欧姆定律的公式里电阻怎么计算？", &[], false));
-        assert!(!weak("牛顿第二定律说的是什么？", &[], false));
-        // 只写在课件上的也算讲过。
-        assert!(!weak("动量守恒定律在什么条件下成立？", &[], false));
-        // 问整节课的，讲稿里本来就没有原话。
-        assert!(!weak("这节课的公式有哪些重点？", &[], false));
-        // 一个词都对不上还检索到了片段：那是换了说法找到的，不能提醒；看得到全文时才提醒。
-        assert!(!weak("光合作用需要哪些条件？", &[], false));
-        assert!(weak("光合作用需要哪些条件？", &[], true));
-        let history = [ChatMessage::user("牛顿第二定律说的是什么？")];
-        assert!(!weak("那电阻怎么算？", &history, false));
-
-        assert_eq!(with_note("问题", None), "问题");
-        assert!(with_note("问题", Some(WEAK_VIDEO_NOTE)).ends_with("\n问题"));
-    }
-
     #[tokio::test]
     async fn a_reworded_question_is_not_taken_for_one_the_course_never_covers() {
         let (db, vid, _d) = seed().await;
@@ -2607,20 +2482,16 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        let videos = [vid.clone()];
         let reworded = "学习率取得过高时模型表现如何？";
         let unrelated = "欧姆定律里电阻和电流是什么关系？";
-        // 没有语义检索：分不清是换了说法还是没讲到，助手照字面算，检索式问答不提醒。
+        // 没有语义检索：分不清是换了说法还是没讲到，照字面算。
         let found = |question: &'static str| find_mention(&db, &vid, question);
         assert_eq!(found(reworded).await.unwrap(), Mention::Nowhere);
-        assert!(!far_in_meaning(&db, &videos, unrelated).await);
 
         semantic::test_support::use_fake_cloud(&db).await;
         semantic::index_video_now(&db, &vid).await.unwrap();
         assert_eq!(found(reworded).await.unwrap(), Mention::Here);
-        assert!(!far_in_meaning(&db, &videos, reworded).await);
         assert_eq!(found(unrelated).await.unwrap(), Mention::Nowhere);
-        assert!(far_in_meaning(&db, &videos, unrelated).await);
     }
 
     #[tokio::test]
