@@ -192,7 +192,7 @@ export function WorkBuddyAccount() {
                   : t("workbuddy.checkinAvailable", { amount: formatCredits(status.dailyCredit, i18n.language) })}
               </span>
               {!status.checkedInToday && (
-                <Button size="sm" variant="outline" disabled={checking} onClick={() => void checkin()}>
+                <Button size="sm" disabled={checking} onClick={() => void checkin()}>
                   {checking && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
                   {t("workbuddy.checkin")}
                 </Button>
@@ -217,7 +217,7 @@ export function WorkBuddyAccount() {
               {phase.url}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => void copyLink(phase.url)}>
+              <Button size="sm" onClick={() => void copyLink(phase.url)}>
                 {phase.copied ? t("workbuddy.linkCopied") : t("workbuddy.copyLink")}
               </Button>
               <Button size="sm" variant="ghost" onClick={cancelLogin}>
@@ -237,7 +237,6 @@ export function WorkBuddyAccount() {
               action={
                 <Button
                   size="sm"
-                  variant="outline"
                   className="ml-auto"
                   disabled={!acknowledged || phase.kind === "starting"}
                   onClick={() => void login()}

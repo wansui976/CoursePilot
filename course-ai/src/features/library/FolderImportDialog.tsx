@@ -152,7 +152,6 @@ export function FolderImportDialog({
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button
           size="sm"
-          variant="outline"
           disabled={importBatch.isPending}
           onClick={onClose}
         >

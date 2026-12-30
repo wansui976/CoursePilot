@@ -729,7 +729,6 @@ export function ConceptsPanel({
               )}
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
                 onClick={() =>
                   useFeynman
@@ -740,7 +739,7 @@ export function ConceptsPanel({
                       concept.occurrences[0]?.video_id ?? null,
                     )
                 }
-                className="ca-touch-44 mt-2 gap-1.5 bg-[var(--surface-card)]"
+                className="ca-touch-44 mt-2 gap-1.5"
               >
                 <Mic className="h-3.5 w-3.5" />
                 {t("feynman.entry")}
@@ -786,11 +785,10 @@ export function ConceptsPanel({
                   </p>
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
                     onClick={() => makeCards.mutate(concept)}
                     disabled={makeCards.isPending}
-                    className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
+                    className="ca-touch-44 mt-1.5 gap-1.5"
                   >
                     <Layers className="h-3.5 w-3.5" />
                     {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
@@ -1062,7 +1060,6 @@ export function ConceptsPanel({
                 </div>
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   onClick={cancelAnalyze}
                   className="ca-touch-44 flex-none gap-1"
@@ -1170,7 +1167,6 @@ export function ConceptsPanel({
                           </p>
                           <Button
                             type="button"
-                            variant="outline"
                             size="sm"
                             onClick={startSummarize}
                             disabled={busy}
@@ -1280,7 +1276,6 @@ export function ConceptsPanel({
                 {!nextStepPending && !nextReview && nextLearnConcept && nextOccurrence && (
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
                     onClick={() =>
                       jumpToOccurrence(
@@ -1289,7 +1284,7 @@ export function ConceptsPanel({
                         nextOccurrence.start_ms,
                       )
                     }
-                    className="ca-touch-44 flex-none gap-1.5 bg-[var(--surface-card)]"
+                    className="ca-touch-44 flex-none gap-1.5"
                   >
                     <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                     {t("concepts.continueLearning")}

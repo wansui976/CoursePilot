@@ -393,7 +393,7 @@ function SyllabusBody({
           <Notice text={t(mapped ? "syllabus.remapHint" : "syllabus.mapHint", { count: view.to_map })}>
             <Button
               type="button"
-              variant={mapped ? "outline" : "primary"}
+              variant={mapped ? "default" : "primary"}
               size="sm"
               className="ca-touch-44"
               onClick={() => map.mutate()}
@@ -675,7 +675,7 @@ function SyllabusRow({
             <>
               <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.gapHint")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" className="ca-touch-44" onClick={onAsk}>
+                <Button type="button" size="sm" className="ca-touch-44" onClick={onAsk}>
                   {t("syllabus.askAssistant")}
                 </Button>
                 <Button type="button" variant="ghost" size="sm" className="ca-touch-44" onClick={onSearch}>

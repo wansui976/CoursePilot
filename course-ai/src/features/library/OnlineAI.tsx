@@ -79,10 +79,10 @@ export function OnlineAI({ videoId }: { videoId?: string }) {
       {on && (
         <div className="grid gap-3 border-t border-[var(--border-faint)] px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
+            <Button size="sm" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
               {t("onlineAi.preview")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+            <Button size="sm" onClick={() => fileRef.current?.click()}>
               <FileUp aria-hidden="true" />
               {t("onlineAi.subtitleFile")}
             </Button>
@@ -142,7 +142,6 @@ export function OnlineAI({ videoId }: { videoId?: string }) {
               <option value="quiz">{t("onlineAi.kindQuiz")}</option>
             </Select>
             <Button
-              variant="outline"
               className="ca-touch-44"
               disabled={!text.trim() || text.length > MAX_CHARS || generate.isPending || toggle.isPending}
               onClick={() => generate.mutate()}

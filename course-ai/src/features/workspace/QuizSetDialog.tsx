@@ -172,7 +172,7 @@ export function QuizSetDialog({
               : t(needs, { size, names })}
           </p>
           {code.progress == null && (
-            <Button type="button" size="sm" variant="outline" onClick={() => void code.download(missing.packages)}>
+            <Button type="button" size="sm" onClick={() => void code.download(missing.packages)}>
               {t("settings.codeRun.download", { size })}
             </Button>
           )}

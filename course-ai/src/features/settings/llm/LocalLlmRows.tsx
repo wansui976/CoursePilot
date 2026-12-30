@@ -200,7 +200,6 @@ export function LocalLlmRows({
           ) : (
             <Button
               size="sm"
-              variant="outline"
               disabled={download != null}
               onClick={() => void startDownload(selected)}
             >
@@ -258,7 +257,7 @@ export function LocalLlmRows({
             {actionError.text}
           </p>
           {actionError.retry && (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={actionError.retry}>
+            <Button size="sm" className="ml-auto" onClick={actionError.retry}>
               {t("common.retry")}
             </Button>
           )}

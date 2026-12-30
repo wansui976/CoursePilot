@@ -75,7 +75,7 @@ export function RemoteSyncE2eeGroup({ round, onChange }: { round: string; onChan
         status={statusText}
       >
         {status.remote === "unknown" ? (
-          <Button size="sm" variant="outline" disabled={loading} onClick={() => void refresh()}>
+          <Button size="sm" disabled={loading} onClick={() => void refresh()}>
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {t("settings.remoteSync.e2ee.recheck")}
           </Button>
@@ -88,7 +88,7 @@ export function RemoteSyncE2eeGroup({ round, onChange }: { round: string; onChan
             {t("settings.remoteSync.e2ee.changeOpen")}
           </Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setMode("enable")}>
+          <Button size="sm" onClick={() => setMode("enable")}>
             {t("settings.remoteSync.e2ee.enableOpen")}
           </Button>
         )}

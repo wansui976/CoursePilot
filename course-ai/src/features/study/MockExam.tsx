@@ -339,7 +339,7 @@ export function MockExam({
                             <WritingPencil />
                             {t("mockExam.freshMaking")}
                           </p>
-                          <Button type="button" variant="outline" onClick={() => start(false)} className="ca-touch-44">
+                          <Button type="button" onClick={() => start(false)} className="ca-touch-44">
                             {t("mockExam.freshSkip")}
                           </Button>
                         </div>
@@ -549,7 +549,6 @@ function ExamSheet({
           <span className="ml-auto flex gap-2">
             <Button
               type="button"
-              variant="outline"
               size="sm"
               // 刚按的「交卷」藏起来了，键盘焦点接到这里，不掉回页面开头。
               autoFocus
@@ -560,7 +559,7 @@ function ExamSheet({
             </Button>
             <Button
               type="button"
-              variant={confirmLeave ? "outline" : "primary"}
+              variant={confirmLeave ? "default" : "primary"}
               size="sm"
               onClick={() => {
                 if (confirmLeave) onLeave();
@@ -620,7 +619,6 @@ function ExamSheet({
           <div className="flex items-center justify-between gap-3 border-t border-[var(--border-faint)] pt-4">
             <Button
               type="button"
-              variant="outline"
               size="sm"
               onClick={() => go(index - 1)}
               disabled={index === 0}
@@ -634,7 +632,6 @@ function ExamSheet({
             </span>
             <Button
               type="button"
-              variant="outline"
               size="sm"
               onClick={() => go(index + 1)}
               disabled={index === items.length - 1}
@@ -806,7 +803,7 @@ function ExamResult({
           <Button type="button" variant="primary" onClick={onDone} className="ca-touch-44">
             {t("mockExam.done")}
           </Button>
-          <Button type="button" variant="outline" onClick={onAgain} className="ca-touch-44">
+          <Button type="button" onClick={onAgain} className="ca-touch-44">
             {t("mockExam.again")}
           </Button>
         </div>

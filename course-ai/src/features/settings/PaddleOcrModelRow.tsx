@@ -92,7 +92,6 @@ export function PaddleOcrModelRow({
         {status.installed ? (
           <Button
             size="sm"
-            variant="outline"
             disabled={removing}
             className="text-[var(--status-err)]"
             onClick={() => void remove()}
@@ -101,7 +100,7 @@ export function PaddleOcrModelRow({
             {t("settings.ocr.paddleDelete")}
           </Button>
         ) : (
-          <Button size="sm" variant="outline" disabled={downloading} onClick={() => void download()}>
+          <Button size="sm" disabled={downloading} onClick={() => void download()}>
             {downloading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (

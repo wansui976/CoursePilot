@@ -377,7 +377,7 @@ export function BilibiliFavoritesImportDialog({
               )}
             </div>
           )}
-          <Button size="sm" variant="outline" onClick={cancelFavoriteProbe}>
+          <Button size="sm" onClick={cancelFavoriteProbe}>
             {t("bilibiliFavorites.cancelLoading")}
           </Button>
         </div>
@@ -408,7 +408,7 @@ export function BilibiliFavoritesImportDialog({
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
           </ol>}
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
+            <Button size="sm" disabled={preparing} onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
             <Button size="sm" disabled={preparing} onClick={() => void pickCookie()}>
@@ -456,7 +456,7 @@ export function BilibiliFavoritesImportDialog({
             </div>
           )}
           <div className="flex justify-end">
-            <Button size="sm" variant="outline" onClick={onClose}>
+            <Button size="sm" onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
           </div>
@@ -493,7 +493,7 @@ export function BilibiliFavoritesImportDialog({
             className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)]"
           />
           <div className="mb-2 flex flex-none flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={toggleAll}>
+            <Button size="sm" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
             </Button>
             <span className="ml-auto text-xs tabular-nums text-[var(--text-muted)]">
@@ -563,7 +563,7 @@ export function BilibiliFavoritesImportDialog({
           </div>}
 
           <div className="flex flex-none justify-between gap-2">
-            <Button size="sm" variant="outline" onClick={() => {
+            <Button size="sm" onClick={() => {
               setInfo(null);
               setError(null);
               setStep("folders");

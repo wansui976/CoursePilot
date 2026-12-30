@@ -25,7 +25,7 @@ export function BrowserLoginWaiting({
         {url}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={onCopy}>
+        <Button size="sm" onClick={onCopy}>
           {copied ? t("browserLogin.linkCopied") : t("browserLogin.copyLink")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>

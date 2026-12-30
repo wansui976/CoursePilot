@@ -162,7 +162,6 @@ export function DatabaseBackupAction() {
       <div className="flex w-full flex-wrap items-center gap-2 sm:justify-end">
         <Button
           size="sm"
-          variant="outline"
           disabled={busy !== null}
           onClick={() => void backup()}
         >
@@ -180,7 +179,6 @@ export function DatabaseBackupAction() {
         <Button
           ref={restoreTriggerRef}
           size="sm"
-          variant="outline"
           disabled={busy !== null}
           onClick={() => void chooseRestore()}
         >
@@ -196,7 +194,6 @@ export function DatabaseBackupAction() {
           <p>{t("backup.restore.lastFailed", { error: failedRestore })}</p>
           <Button
             size="sm"
-            variant="outline"
             disabled={busy !== null}
             onClick={() => void cancelFailedRestore()}
           >

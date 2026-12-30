@@ -163,7 +163,6 @@ export function LocalRewriteRow() {
           )}
           <Button
             size="sm"
-            variant="outline"
             onClick={() => {
               setDismissError("");
               rewrite.mutate(picked || null);

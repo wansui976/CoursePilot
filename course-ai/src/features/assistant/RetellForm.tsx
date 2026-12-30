@@ -144,7 +144,7 @@ export function RetellForm({
           </div>
         )}
         {/* 不另放「取消」：再点一下上面那个钮、按 Esc 都能收起来，窄面板上这行也才放得下。 */}
-        <Button type="submit" size="sm" variant="outline" className="ml-auto" disabled={!text.trim() || sending || disabled}>
+        <Button type="submit" size="sm" className="ml-auto" disabled={!text.trim() || sending || disabled}>
           {t("assistant.retell.submit")}
         </Button>
       </div>

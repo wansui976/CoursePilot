@@ -377,7 +377,7 @@ export function RemoteSyncSection() {
               {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {t("settings.remoteSync.save")}
             </Button>
-            <Button size="sm" variant="outline" disabled={!complete || busy != null} onClick={() => void test()}>
+            <Button size="sm" disabled={!complete || busy != null} onClick={() => void test()}>
               {busy === "test" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
               {t("settings.remoteSync.test")}
             </Button>
@@ -422,7 +422,7 @@ export function RemoteSyncSection() {
           >
             <div className="flex items-center gap-3">
               <span className="ca-t-sm text-[var(--text-normal)]">{lastSync ?? t("settings.remoteSync.never")}</span>
-              <Button size="sm" variant="outline" disabled={busy != null || run.running} onClick={() => void syncNow()}>
+              <Button size="sm" disabled={busy != null || run.running} onClick={() => void syncNow()}>
                 {run.running || busy === "sync" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
