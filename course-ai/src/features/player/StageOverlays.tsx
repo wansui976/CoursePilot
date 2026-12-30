@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AudioLines, Pause, Play } from "lucide-react";
+import { isUniversalCodec } from "./codec";
 import type { GestureHint } from "./playerPrefs";
 
 /** 播放器舞台上的浮层：纯展示，状态都在 VideoPlayer。 */
@@ -118,13 +119,18 @@ export function DecodeFailureCard({
   const { t } = useTranslation();
   // 转码完成 → 换源；换过还是打不开就落到 stuck，给一个能点的出口，
   // 不能只留一句「正在打开」把人晾在那儿。
-  const reopenable = transcode?.state === "stuck";
+  // H.264 自动重挂过一次还是没打开的，同样给出口：编码没问题，再试一次常常就好了。
+  const universal = isUniversalCodec(codec);
+  const untouched = !transcode || transcode.state === "idle";
+  const reopenable = transcode?.state === "stuck" || (universal && untouched);
   return (
     <div
       role="alert"
       className="absolute inset-x-4 top-1/2 z-30 mx-auto flex max-w-md -translate-y-1/2 flex-col gap-2 rounded-xl bg-[var(--surface-stage-overlay)] px-4 py-3 text-left text-white shadow-[var(--shadow-pop)]"
     >
-      <p className="text-sm font-semibold">{t("videoPlayer.decodeFailedTitle")}</p>
+      <p className="text-sm font-semibold">
+        {t(universal ? "videoPlayer.openFailedTitle" : "videoPlayer.decodeFailedTitle")}
+      </p>
       <p className="text-xs leading-relaxed text-white/70">
         {transcode?.state === "running"
           ? t("videoPlayer.transcoding", { percent: transcode.percent })
@@ -134,9 +140,11 @@ export function DecodeFailureCard({
               ? t("videoPlayer.transcodeStuck")
               : transcode?.state === "failed"
                 ? t("videoPlayer.transcodeFailed")
-                : codec && codec !== "unknown"
-                  ? t("videoPlayer.decodeFailedCodec", { codec })
-                  : t("videoPlayer.decodeFailedGeneric")}
+                : universal
+                  ? t("videoPlayer.openFailedBody")
+                  : codec && codec !== "unknown"
+                    ? t("videoPlayer.decodeFailedCodec", { codec })
+                    : t("videoPlayer.decodeFailedGeneric")}
       </p>
       {transcode?.state === "running" && (
         <div

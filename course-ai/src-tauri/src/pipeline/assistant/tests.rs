@@ -879,6 +879,42 @@ async fn search_says_when_the_hits_only_share_a_stray_word() {
 }
 
 #[tokio::test]
+async fn search_does_not_call_a_reworded_hit_a_stray_one() {
+    let (db, course_id, video_id, _dir) = seed().await;
+    sqlx::query(
+        "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text)
+         VALUES (?,0,0,4000,'步子迈得太大，损失反而会来回震荡')",
+    )
+    .bind(&video_id)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    crate::pipeline::semantic::test_support::use_fake_cloud(&db).await;
+    crate::pipeline::semantic::index_video_now(&db, &video_id)
+        .await
+        .unwrap();
+    let tools = AssistantTools::new(
+        &db,
+        AssistantContext {
+            course_id: Some(course_id),
+            video_id: Some(video_id),
+            ..Default::default()
+        },
+    );
+    // 字面上都只有「太大」沾边：前一句说的就是学习率，后一句毫不相干。
+    for (query, scope, stray) in [
+        ("学习率如果取得太大会出现哪些状况", "course", false),
+        ("学习率如果取得太大会出现哪些状况", "video", false),
+        ("电阻如果取得太大电流会出现哪些状况", "course", true),
+    ] {
+        let arguments = json!({ "query": query, "scope": scope }).to_string();
+        let out = tools.run(&call("search_content", &arguments)).await;
+        assert!(out.content.contains("步子迈得太大"), "{}", out.content);
+        assert_eq!(out.content.contains("【注意】"), stray, "{query} {scope}");
+    }
+}
+
+#[tokio::test]
 async fn transcript_around_never_applies_the_playback_position_to_another_video() {
     let (db, course_id, video_id, _dir) = seed().await;
     let tools = AssistantTools::new(

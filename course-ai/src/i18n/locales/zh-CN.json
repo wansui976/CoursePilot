@@ -204,6 +204,8 @@
       "translucent": "半透明",
       "solid": "深色"
     },
+    "openFailedTitle": "这个视频没能打开",
+    "openFailedBody": "编码没有问题，已经自动重试过一次。可能是设备正忙，点下面重新加载；一直打不开的话，文件可能已经损坏，可以重新下载。",
     "decodeFailedTitle": "这个视频在这台设备上放不出来",
     "decodeFailedCodec": "视频轨是 {{codec}} 编码，这台设备的 WebView 解不了。B 站下载的片子常见这种情况：Mac 上能放，旧款 iPad / iPhone 不行。换成 H.264 版本；开着局域网直连播放时，也可以让同一 Wi‑Fi 下的电脑转一份。",
     "decodeFailedGeneric": "视频编码不受支持，或者文件已经损坏。可以试试重新下载，或者在 Mac 上打开确认一下。",

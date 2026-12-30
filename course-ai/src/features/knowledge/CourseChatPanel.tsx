@@ -631,7 +631,8 @@ export function CourseChatPanel({
             : ""}
       </p>
 
-      <div className="flex-none border-t border-[var(--border-subtle)] p-2.5">
+      {/* 手机上的助手浮球按 ca-course-chat-bar 让开这一栏，见 bottom-tab.css。 */}
+      <div className="ca-course-chat-bar flex-none border-t border-[var(--border-subtle)] p-2.5">
         <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 transition-colors focus-within:border-[var(--border-strong)] motion-reduce:transition-none">
           {history.length > 0 && (
             <button

@@ -93,6 +93,34 @@ pub fn best_coverage<'a>(query: &str, texts: impl IntoIterator<Item = &'a str>) 
     best as f64 / terms.len() as f64
 }
 
+/// 问的是不是某个具体知识点。
+///
+/// 问整节课（「这节课有哪些重点」）、问软件操作、接着上文追问的话，讲稿里本来就不会有原话，
+/// 附上「没有讲到」小模型就照着拒答。所以宁可认窄：说到课和视频本身的、不像在提问的、
+/// 太短的都不算，漏掉的那些只是少一句提醒。
+pub fn asks_about_a_topic(question: &str, follow_up: bool) -> bool {
+    /// 说的是课、视频、学习安排或软件，不是课上的内容。
+    const ABOUT_THE_LESSON: &str =
+        "课 视频 老师 讲师 这段 这一段 这里 这页 上一节 下一节 讲到 讲得 讲了什么 刚才 刚刚 \
+        上面 前面 分钟 总结 概括 重点 难点 提纲 笔记 复习 怎么学 学到 出题 道题 习题 哪些题 \
+        练习 考试 例子 混淆 哪部分 字幕 播放 声音 设置 模式 你能 你是 你好 lecture lesson \
+        course video";
+    const ASKING: &str =
+        "什么 怎么 怎样 如何 为何 谁 哪 多少 几 吗 ？ ? 解释 介绍 讲讲 说说 what how why who \
+        when where which";
+    /// 再少就看不出在问什么了。
+    const MIN_TERMS: usize = 4;
+    /// 有上文时，这么短的多半是追问（「第二点是什么意思」）。
+    const FOLLOW_UP_MAX_CHARS: usize = 12;
+
+    let question = question.trim().to_lowercase();
+    let mentions = |words: &str| words.split(' ').any(|word| question.contains(word));
+    !mentions(ABOUT_THE_LESSON)
+        && mentions(ASKING)
+        && query_terms(&question).len() >= MIN_TERMS
+        && !(follow_up && question.chars().count() < FOLLOW_UP_MAX_CHARS)
+}
+
 /// 词元在这批材料里的稀有度权重（IDF），以及用它给一段文本打分。
 ///
 /// 为什么需要：原来计分是「命中了几个不同词元」，命中「作用」和命中「贝叶斯」一样重。
@@ -381,5 +409,34 @@ mod tests {
         assert!(one.is_finite() && one > 0.0);
         // 三个词元全中 → 恰好是单个的三倍（均匀权重）。
         assert!((w.score("光合作用") - one * 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_questions_about_a_topic_are_checked_against_the_course() {
+        for question in [
+            "牛顿第二定律的公式是什么？",
+            "光合作用的化学方程式怎么配平",
+            "四通控股的创办人兼总裁是谁",
+            "解释一下傅里叶变换",
+            "How do plants convert light energy?",
+        ] {
+            assert!(asks_about_a_topic(question, false), "{question}");
+        }
+        for question in [
+            "这节课有哪些重点？",
+            "把这节课的内容按顺序讲一遍",
+            "老师举了哪些例子？",
+            "上一节讲到哪里了？",
+            "怎么把字幕调大？",
+            "切换到夜间模式",
+            "What are the key points of this lecture?",
+            "为什么？",
+        ] {
+            assert!(!asks_about_a_topic(question, false), "{question}");
+        }
+        // 同一句话，有上文就是追问。
+        assert!(asks_about_a_topic("第二点是什么意思？", false));
+        assert!(!asks_about_a_topic("第二点是什么意思？", true));
+        assert!(asks_about_a_topic("四通控股的创办人兼总裁是谁？", true));
     }
 }

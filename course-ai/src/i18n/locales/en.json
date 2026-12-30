@@ -204,6 +204,8 @@
       "translucent": "Soft",
       "solid": "Solid"
     },
+    "openFailedTitle": "This video didn't open",
+    "openFailedBody": "The codec is fine and one automatic retry has already been made. The device may be busy: reload below. If it never opens, the file may be damaged; try downloading it again.",
     "decodeFailedTitle": "This video cannot play on this device",
     "decodeFailedCodec": "The video track is {{codec}}, which this device's WebView cannot decode. This is common for downloads from Bilibili: they play on a Mac but not on older iPads/iPhones. Use an H.264 version; with LAN streaming on, the computer on the same Wi‑Fi can also transcode a copy.",
     "decodeFailedGeneric": "The video codec is unsupported, or the file is damaged. Try downloading it again, or open it on the Mac to check.",

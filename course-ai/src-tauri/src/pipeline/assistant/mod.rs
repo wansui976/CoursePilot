@@ -1212,7 +1212,20 @@ impl AssistantTools<'_> {
             .collect::<Vec<_>>()
             .join("\n");
         if coverage < crate::pipeline::rag::WEAK_HIT_COVERAGE {
-            return Ok(ToolOutcome::ok(format!("{WEAK_HITS_NOTE}\n{listed}")));
+            // 字面对不上、意思却相近的多半是换了说法：说「没有直接讲到」，小模型会照着拒答。
+            // 单视频搜索的命中不带视频 id，补上正在看的这个。
+            let mut videos: Vec<String> = hits
+                .iter()
+                .filter_map(|c| c.video_id.clone())
+                .chain(self.context.video_id.clone())
+                .collect();
+            videos.sort_unstable();
+            videos.dedup();
+            if crate::pipeline::semantic::close_in_meaning(self.db, &videos, &args.query).await
+                != Some(true)
+            {
+                return Ok(ToolOutcome::ok(format!("{WEAK_HITS_NOTE}\n{listed}")));
+            }
         }
         Ok(ToolOutcome::ok(listed))
     }

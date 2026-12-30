@@ -37,6 +37,7 @@ import {
   usesApplePlaybackEngine,
   type GestureHint,
 } from "./playerPrefs";
+import { isUniversalCodec } from "./codec";
 import { applyVolume, canBoost, isBoosted, readCourseVolume, writeCourseVolume } from "./volume";
 import { usePlayerKeyboard } from "./usePlayerKeyboard";
 import { useHighlights } from "./useHighlights";
@@ -126,8 +127,11 @@ export function VideoPlayer({
     setStreamProblem(null);
     setTranscode(null);
   }, [src]);
+  // H.264 报「不支持」时已经替用户重挂过一次了，见 onError。
+  const retriedRef = useRef(false);
   useEffect(() => {
     autoReloadedRef.current = false;
+    retriedRef.current = false;
     setTranscode(null);
   }, [videoId]);
   // 把「播放中时长」记入学习事件日志（供仪表盘统计 / 间隔重复排期）。
@@ -773,11 +777,20 @@ export function VideoPlayer({
                 return;
               }
               if (code !== 4 && event.currentTarget.error != null) return;
-              setDecodeFailure("");
+              if (retriedRef.current) setDecodeFailure("");
               void ipc.videos
                 .codec(videoId)
-                .then((codec) => setDecodeFailure(codec ?? "unknown"))
-                .catch(() => setDecodeFailure("unknown"));
+                .catch(() => null)
+                .then((codec) => {
+                  // H.264 哪台设备都解得了，还报「不支持」多半是机器正忙、解码器一时没起来：
+                  // 先悄悄重挂一次，再不行才说。
+                  if (isUniversalCodec(codec) && !retriedRef.current) {
+                    retriedRef.current = true;
+                    reopenSource();
+                    return;
+                  }
+                  setDecodeFailure(codec ?? "unknown");
+                });
             }}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;

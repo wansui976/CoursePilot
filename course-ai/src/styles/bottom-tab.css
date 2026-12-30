@@ -10,6 +10,14 @@
   --fab-bottom: calc(var(--bottom-tab-h) + var(--safe-bottom) + 16px);
 }
 
+/* 课程问答的输入栏贴着底栏、发送钮在最右，正好是浮球的位置：浮球抬到输入栏上面。
+   横屏手机的浮球在底栏里，不用让。 */
+@media (orientation: portrait), (min-height: 500.02px) {
+  :root:has(.ca-course-chat-bar) {
+    --fab-bottom: calc(var(--bottom-tab-h) + var(--safe-bottom) + 96px);
+  }
+}
+
 /* 底部主导航 */
 .ca-bottom-tab {
   position: fixed;

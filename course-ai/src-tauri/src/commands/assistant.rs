@@ -232,34 +232,6 @@ const MENTIONED_ELSEWHERE_NOTE: &str =
     "\n（程序核对过：这节课没有一处直接讲到下面这个问题，同一门课的其他视频里可能有。\
 先用 search_content 在整门课里搜，再按搜到的内容回答，并写明是哪个视频；不要拿这节课里不相干的句子来答。）";
 
-/// 问的是不是某个具体知识点。
-///
-/// 问整节课（「这节课有哪些重点」）、问软件操作、接着上文追问的话，讲稿里本来就不会有原话，
-/// 附上「没有讲到」小模型就照着拒答。所以宁可认窄：说到课和视频本身的、不像在提问的、
-/// 太短的都不算，漏掉的那些只是少一句提醒。
-fn asks_about_a_topic(question: &str, follow_up: bool) -> bool {
-    /// 说的是课、视频、学习安排或软件，不是课上的内容。
-    const ABOUT_THE_LESSON: &str =
-        "课 视频 老师 讲师 这段 这一段 这里 这页 上一节 下一节 讲到 讲得 讲了什么 刚才 刚刚 \
-        上面 前面 分钟 总结 概括 重点 难点 提纲 笔记 复习 怎么学 学到 出题 道题 习题 哪些题 \
-        练习 考试 例子 混淆 哪部分 字幕 播放 声音 设置 模式 你能 你是 你好 lecture lesson \
-        course video";
-    const ASKING: &str =
-        "什么 怎么 怎样 如何 为何 谁 哪 多少 几 吗 ？ ? 解释 介绍 讲讲 说说 what how why who \
-        when where which";
-    /// 再少就看不出在问什么了。
-    const MIN_TERMS: usize = 4;
-    /// 有上文时，这么短的多半是追问（「第二点是什么意思」）。
-    const FOLLOW_UP_MAX_CHARS: usize = 12;
-
-    let question = question.trim().to_lowercase();
-    let mentions = |words: &str| words.split(' ').any(|word| question.contains(word));
-    !mentions(ABOUT_THE_LESSON)
-        && mentions(ASKING)
-        && crate::pipeline::search_terms::query_terms(&question).len() >= MIN_TERMS
-        && !(follow_up && question.chars().count() < FOLLOW_UP_MAX_CHARS)
-}
-
 /// 附了讲稿时接在界面状态后面的说明：讲稿怎么用，以及这个问题像不像课上讲过的。
 async fn lecture_notes(
     db: &crate::db::Db,
@@ -269,7 +241,7 @@ async fn lecture_notes(
 ) -> String {
     use crate::pipeline::rag::{find_mention, Mention};
     let mut notes = LECTURE_ATTACHED_NOTE.to_string();
-    if asks_about_a_topic(question, follow_up) {
+    if crate::pipeline::search_terms::asks_about_a_topic(question, follow_up) {
         match find_mention(db, video_id, question).await {
             Ok(Mention::Here) => {}
             Ok(Mention::Elsewhere) => notes.push_str(MENTIONED_ELSEWHERE_NOTE),
@@ -609,6 +581,50 @@ async fn digest_history(
     (!digest.is_empty()).then_some(digest)
 }
 
+/// 最终答复里抄错行的时间改回说到那句话的时间（见 `pipeline/citation_times.rs`），
+/// 返回改到的那几处，作为依据补给界面。历史里的那一份一起改，追问时看到的才是同一个时间。
+async fn settle_answer_times(
+    db: &crate::db::Db,
+    video_id: &str,
+    lecture: &str,
+    outcome: &mut crate::llm::agent::AgentOutcome,
+) -> Vec<EvidenceSpan> {
+    if outcome.canceled {
+        return Vec::new();
+    }
+    let settled =
+        match crate::pipeline::citation_times::settle(db, video_id, lecture, &outcome.answer).await
+        {
+            Ok(settled) => settled,
+            // 时间照模型写的给，和以前一样；不值得让这一轮失败。
+            Err(error) => {
+                tracing::warn!(%error, "核对回答里的时间有没有抄错行失败");
+                return Vec::new();
+            }
+        };
+    if settled.moved_to.is_empty() {
+        return Vec::new();
+    }
+    if let Some(message) = outcome
+        .messages
+        .iter_mut()
+        .rev()
+        .find(|message| message.role == "assistant" && message.content == outcome.answer)
+    {
+        message.content = settled.answer.clone();
+    }
+    outcome.answer = settled.answer;
+    settled
+        .moved_to
+        .into_iter()
+        .map(|ms| EvidenceSpan {
+            video_id: Some(video_id.to_string()),
+            start_ms: ms,
+            end_ms: ms,
+        })
+        .collect()
+}
+
 /// 把循环结果装配成交给界面的回复。
 ///
 /// 抽出来是为了能测：这里每一条都是「不这么做就会骗到用户」的规则——取消后不能留下
@@ -854,6 +870,8 @@ pub async fn cmd_assistant_ask(
                 emit(AssistantEvent::Evidence { spans, videos });
             }
             let current_video = context.video_id.clone();
+            // 前缀要交给循环，留一份核对回答里的时间有没有抄错行。
+            let lecture = lecture_prefix.clone();
 
             let tools = AssistantTools::new(&db, context);
             let result = agent::run_with_prefix(
@@ -880,7 +898,15 @@ pub async fn cmd_assistant_ask(
             .await;
 
             match result {
-                Ok(outcome) => {
+                Ok(mut outcome) => {
+                    if let (Some(lecture), Some(video_id)) = (&lecture, &current_video) {
+                        let moved = settle_answer_times(&db, video_id, lecture, &mut outcome).await;
+                        // 改到的那几句不在行首，模型没见过；不先补上依据，界面会判成没核对到。
+                        if let Some(log) = evidence_log.as_mut().filter(|_| !moved.is_empty()) {
+                            let (spans, videos) = log.add(moved);
+                            emit(AssistantEvent::Evidence { spans, videos });
+                        }
+                    }
                     let actions = tools.take_actions();
                     let reply = build_reply(outcome, actions, tools_used, completed_history_len);
                     tracing::info!(
@@ -1674,35 +1700,6 @@ mod tests {
         assert_eq!(history[0].content, previous.content);
     }
 
-    #[test]
-    fn only_questions_about_a_topic_are_checked_against_the_course() {
-        for question in [
-            "牛顿第二定律的公式是什么？",
-            "光合作用的化学方程式怎么配平",
-            "四通控股的创办人兼总裁是谁",
-            "解释一下傅里叶变换",
-            "How do plants convert light energy?",
-        ] {
-            assert!(asks_about_a_topic(question, false), "{question}");
-        }
-        for question in [
-            "这节课有哪些重点？",
-            "把这节课的内容按顺序讲一遍",
-            "老师举了哪些例子？",
-            "上一节讲到哪里了？",
-            "怎么把字幕调大？",
-            "切换到夜间模式",
-            "What are the key points of this lecture?",
-            "为什么？",
-        ] {
-            assert!(!asks_about_a_topic(question, false), "{question}");
-        }
-        // 同一句话，有上文就是追问。
-        assert!(asks_about_a_topic("第二点是什么意思？", false));
-        assert!(!asks_about_a_topic("第二点是什么意思？", true));
-        assert!(asks_about_a_topic("四通控股的创办人兼总裁是谁？", true));
-    }
-
     #[tokio::test]
     async fn the_course_silent_note_follows_the_lecture_note_only_when_needed() {
         let dir = tempfile::tempdir().unwrap();
@@ -1746,6 +1743,66 @@ mod tests {
             notes("动量法怎么冲出鞍点？").await,
             format!("{plain}{MENTIONED_ELSEWHERE_NOTE}")
         );
+    }
+
+    #[tokio::test]
+    async fn a_corrected_time_reaches_the_answer_the_history_and_the_evidence() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let root = dir.path().to_string_lossy().to_string();
+        let course = crate::commands::courses::create_course(&db, "c".into(), root)
+            .await
+            .unwrap();
+        let path = dir.path().join("a.mp4");
+        std::fs::write(&path, "a").unwrap();
+        let video = crate::commands::videos::add_local_video(&db, &course.id, path, None)
+            .await
+            .unwrap();
+        for (i, text) in ["梯度下降会陷入局部极小值", "接下来讲动量法"]
+            .into_iter()
+            .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,?,?,?,?)",
+            )
+            .bind(&video.id)
+            .bind(i as i64)
+            .bind(i as i64 * 40_000 + 5_300)
+            .bind(i as i64 * 40_000 + 9_000)
+            .bind(text)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        }
+        let lecture = "[00:05] 梯度下降会陷入局部极小值\n[00:45] 接下来讲动量法";
+        let written = "梯度下降会陷入局部极小值[00:45]。";
+        let run = || crate::llm::agent::AgentOutcome {
+            answer: written.into(),
+            ..outcome(vec![
+                ChatMessage::user("梯度下降会怎样？"),
+                ChatMessage::assistant(written),
+            ])
+        };
+
+        let mut settled = run();
+        let moved = settle_answer_times(&db, &video.id, lecture, &mut settled).await;
+        assert_eq!(settled.answer, "梯度下降会陷入局部极小值[00:05]。");
+        assert_eq!(settled.messages[1].content, settled.answer);
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].video_id.as_deref(), Some(video.id.as_str()));
+        assert_eq!((moved[0].start_ms, moved[0].end_ms), (5_300, 5_300));
+
+        // 用户叫停的那一轮只剩半截，不动。
+        let mut canceled = crate::llm::agent::AgentOutcome {
+            canceled: true,
+            ..run()
+        };
+        assert!(settle_answer_times(&db, &video.id, lecture, &mut canceled)
+            .await
+            .is_empty());
+        assert_eq!(canceled.answer, written);
     }
 
     #[tokio::test]

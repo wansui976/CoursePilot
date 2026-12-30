@@ -44,6 +44,9 @@ pub struct LocalEmbedModel {
     pub pooling: &'static str,
     /// 提问那一侧要加的前缀（模型训练时就是这么用的）；讲稿那一侧不加。
     pub query_prefix: &'static str,
+    /// 最像的一块相似到这个程度，就当作讲到了（见 [`close_in_meaning`]）。各模型的分数
+    /// 高低不同，要拿真实问答标定；没标定过的留空，不参与判断。
+    pub close: Option<f32>,
 }
 
 macro_rules! urls {
@@ -66,6 +69,8 @@ pub const BGE_SMALL_ZH: LocalEmbedModel = LocalEmbedModel {
     },
     pooling: "cls",
     query_prefix: "为这个句子生成表示以用于检索相关文章：",
+    // 32 讲、2928 个问题：字面对不上的那 4.3% 里，八成多高于它；课外问题里不到一成高于它。
+    close: Some(0.55),
 };
 
 pub const QWEN3_EMBEDDING_06B: LocalEmbedModel = LocalEmbedModel {
@@ -85,6 +90,7 @@ pub const QWEN3_EMBEDDING_06B: LocalEmbedModel = LocalEmbedModel {
     },
     pooling: "last",
     query_prefix: "Instruct: Given a question about a lecture, retrieve transcript passages from the lecture that answer it\nQuery: ",
+    close: None,
 };
 
 pub const LOCAL_MODELS: &[&LocalEmbedModel] = &[&BGE_SMALL_ZH, &QWEN3_EMBEDDING_06B];
@@ -153,6 +159,16 @@ impl Embedder {
             } => {
                 format!("cloud:{}:{}", base_url.trim_end_matches('/'), model)
             }
+        }
+    }
+
+    /// 相似到多少算意思相近，见 [`LocalEmbedModel::close`]。云端模型没有标定过。
+    fn close(&self) -> Option<f32> {
+        match self {
+            Embedder::Local { model, .. } => model.close,
+            #[cfg(test)]
+            Embedder::Cloud { model, .. } if model == test_support::FAKE_MODEL => Some(0.55),
+            Embedder::Cloud { .. } => None,
         }
     }
 }
@@ -760,6 +776,17 @@ pub async fn search_or_skip(
     }
 }
 
+/// 这些视频里有没有一处和问题意思相近。拿不准（没开语义检索、没建好索引、模型没标定过）
+/// 时是 `None`。
+///
+/// 向量总能给出「最像的几段」，相似度又分不清「沾边」和「讲到」，所以不拿它断定讲过没有；
+/// 只用来拦住误判：字面上对不上、意思却很近的，多半是换了说法。
+pub async fn close_in_meaning(db: &Db, videos: &[String], question: &str) -> Option<bool> {
+    let close = current_embedder(db).await.ok()??.close()?;
+    let best = search_or_skip(db, videos, question, 1).await.first()?.score;
+    Some(best >= close)
+}
+
 // ---------------------------------------------------------------------------
 // 后台建索引
 
@@ -1083,6 +1110,8 @@ pub async fn rebuild(db: &Db) -> AppResult<()> {
 pub(crate) mod test_support {
     use super::*;
 
+    pub const FAKE_MODEL: &str = "fake-embedding";
+
     /// 每组是一个「意思」：组里任一个词出现，这一维就是 1。
     pub const CONCEPTS: &[&[&str]] = &[
         &["学习率", "步长", "步子"],
@@ -1174,7 +1203,7 @@ pub(crate) mod test_support {
         crate::commands::settings::set_setting(db, SETTING_CLOUD_PROFILE, "fake")
             .await
             .unwrap();
-        crate::commands::settings::set_setting(db, SETTING_CLOUD_MODEL, "fake-embedding")
+        crate::commands::settings::set_setting(db, SETTING_CLOUD_MODEL, FAKE_MODEL)
             .await
             .unwrap();
         requests

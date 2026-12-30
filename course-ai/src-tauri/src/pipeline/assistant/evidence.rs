@@ -89,6 +89,18 @@ fn clocks(text: &str) -> Vec<Clock> {
     found
 }
 
+/// 单独写在方括号里的时间点：`[12:34]` 连同方括号在文本里的位置，和它的毫秒数。
+pub(crate) fn bracketed_clocks(text: &str) -> Vec<(std::ops::Range<usize>, i64)> {
+    let bytes = text.as_bytes();
+    clocks(text)
+        .into_iter()
+        .filter(|clock| {
+            clock.start > 0 && bytes[clock.start - 1] == b'[' && bytes.get(clock.end) == Some(&b']')
+        })
+        .map(|clock| (clock.start - 1..clock.end + 1, clock.ms))
+        .collect()
+}
+
 /// 两个时间点之间只隔着这些，说明写的是一段区间（课件页停留多久、摘录的起止）。
 fn is_range_separator(between: &str) -> bool {
     let core = between.trim_matches(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | '，'));
@@ -160,16 +172,12 @@ fn spans_by_item(text: &str, default_video: Option<&str>) -> Vec<EvidenceSpan> {
 /// 每行给的是这一段的起点，模型不知道段内某句话具体在哪一秒，所以只收起点、不收整段——
 /// 收整段的话相邻各段首尾相接，任何编出来的时间都会落进某一段，等于没有核对。
 pub fn from_lecture(prefix: &str, video_id: &str) -> Vec<EvidenceSpan> {
-    let bytes = prefix.as_bytes();
-    clocks(prefix)
+    bracketed_clocks(prefix)
         .into_iter()
-        .filter(|clock| {
-            clock.start > 0 && bytes[clock.start - 1] == b'[' && bytes.get(clock.end) == Some(&b']')
-        })
-        .map(|clock| EvidenceSpan {
+        .map(|(_, ms)| EvidenceSpan {
             video_id: Some(video_id.to_string()),
-            start_ms: clock.ms,
-            end_ms: clock.ms,
+            start_ms: ms,
+            end_ms: ms,
         })
         .collect()
 }

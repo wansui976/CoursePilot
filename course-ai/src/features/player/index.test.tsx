@@ -243,6 +243,30 @@ describe("VideoPlayer iOS gestures", () => {
     await waitFor(() => expect(onTranscoded).toHaveBeenCalledTimes(2));
   });
 
+  it("H.264 报不支持时先自动重挂一次，再不行才说，并给重新加载", async () => {
+    vi.mocked(ipc.videos.codec).mockResolvedValueOnce("avc1").mockResolvedValueOnce("avc1");
+    renderPlayer();
+    const first = document.querySelector("video")!;
+    Object.defineProperty(first, "error", { configurable: true, value: { code: 4 } });
+    await act(async () => {
+      fireEvent.error(first);
+    });
+    await waitFor(() => expect(document.querySelector("video")).not.toBe(first));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const second = document.querySelector("video")!;
+    Object.defineProperty(second, "error", { configurable: true, value: { code: 4 } });
+    await act(async () => {
+      fireEvent.error(second);
+    });
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(alert).toHaveTextContent("没能打开"));
+    expect(alert).not.toHaveTextContent("解不了");
+    fireEvent.click(within(alert).getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(document.querySelector("video")).not.toBe(second));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("解码失败时把编码说出来，而不是留一块黑屏", async () => {
     renderPlayer();
     const video = document.querySelector("video")!;
