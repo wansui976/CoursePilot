@@ -218,6 +218,69 @@ const LECTURE_ATTACHED_NOTE: &str =
 问这节课讲了什么、某个概念怎么讲的，直接据此回答，照抄行首的 [mm:ss]。讲稿是几十秒合并成一段的，\
 要精确到某句话的时间、看课件画面，或讲稿里找不到时，再用工具。）";
 
+/// 附了讲稿、但整门课没有一处像是直接讲到这个问题时，再接这一句。
+///
+/// 讲稿已经在上下文里，小模型常常不检索就作答，于是检索那头的「没有直接讲到」没机会出现，
+/// 它会从讲稿里挑一句不相干的来答，或者干脆编一个。
+const COURSE_SILENT_NOTE: &str =
+    "\n（程序核对过：这门课的讲稿和课件里没有一处直接讲到下面这个问题。除非讲稿里换了说法、其实写着答案，\
+否则先用一句「课程里没有讲到这个内容。」说清楚，不要拿讲稿里别的句子来答，也不要自己编。\
+若是接着上文追问，不受这句影响。）";
+
+/// 这节课没讲到、同一门课别的视频里可能讲到时接这一句：不提醒，它会只看这节课就说没讲到。
+const MENTIONED_ELSEWHERE_NOTE: &str =
+    "\n（程序核对过：这节课没有一处直接讲到下面这个问题，同一门课的其他视频里可能有。\
+先用 search_content 在整门课里搜，再按搜到的内容回答，并写明是哪个视频；不要拿这节课里不相干的句子来答。）";
+
+/// 问的是不是某个具体知识点。
+///
+/// 问整节课（「这节课有哪些重点」）、问软件操作、接着上文追问的话，讲稿里本来就不会有原话，
+/// 附上「没有讲到」小模型就照着拒答。所以宁可认窄：说到课和视频本身的、不像在提问的、
+/// 太短的都不算，漏掉的那些只是少一句提醒。
+fn asks_about_a_topic(question: &str, follow_up: bool) -> bool {
+    /// 说的是课、视频、学习安排或软件，不是课上的内容。
+    const ABOUT_THE_LESSON: &str =
+        "课 视频 老师 讲师 这段 这一段 这里 这页 上一节 下一节 讲到 讲得 讲了什么 刚才 刚刚 \
+        上面 前面 分钟 总结 概括 重点 难点 提纲 笔记 复习 怎么学 学到 出题 道题 习题 哪些题 \
+        练习 考试 例子 混淆 哪部分 字幕 播放 声音 设置 模式 你能 你是 你好 lecture lesson \
+        course video";
+    const ASKING: &str =
+        "什么 怎么 怎样 如何 为何 谁 哪 多少 几 吗 ？ ? 解释 介绍 讲讲 说说 what how why who \
+        when where which";
+    /// 再少就看不出在问什么了。
+    const MIN_TERMS: usize = 4;
+    /// 有上文时，这么短的多半是追问（「第二点是什么意思」）。
+    const FOLLOW_UP_MAX_CHARS: usize = 12;
+
+    let question = question.trim().to_lowercase();
+    let mentions = |words: &str| words.split(' ').any(|word| question.contains(word));
+    !mentions(ABOUT_THE_LESSON)
+        && mentions(ASKING)
+        && crate::pipeline::search_terms::query_terms(&question).len() >= MIN_TERMS
+        && !(follow_up && question.chars().count() < FOLLOW_UP_MAX_CHARS)
+}
+
+/// 附了讲稿时接在界面状态后面的说明：讲稿怎么用，以及这个问题像不像课上讲过的。
+async fn lecture_notes(
+    db: &crate::db::Db,
+    video_id: &str,
+    question: &str,
+    follow_up: bool,
+) -> String {
+    use crate::pipeline::rag::{find_mention, Mention};
+    let mut notes = LECTURE_ATTACHED_NOTE.to_string();
+    if asks_about_a_topic(question, follow_up) {
+        match find_mention(db, video_id, question).await {
+            Ok(Mention::Here) => {}
+            Ok(Mention::Elsewhere) => notes.push_str(MENTIONED_ELSEWHERE_NOTE),
+            Ok(Mention::Nowhere) => notes.push_str(COURSE_SILENT_NOTE),
+            // 少一句提醒而已，不值得让这一轮失败。
+            Err(error) => tracing::warn!(%error, "核对问题是否讲过失败"),
+        }
+    }
+    notes
+}
+
 /// 附图和课件页比对这一步在界面上显示成一次工具调用（它确实要花一两秒）。
 const MATCH_SLIDES_TOOL: &str = "match_slides";
 /// 对话太长、较早的几轮要先压成摘要时，同样显示成一次工具调用。
@@ -757,13 +820,17 @@ pub async fn cmd_assistant_ask(
                 }
                 _ => None,
             };
-            let line = context_line(&context, &names).map(|line| {
-                if lecture_prefix.is_some() {
-                    format!("{line}{LECTURE_ATTACHED_NOTE}")
+            let mut line = context_line(&context, &names);
+            if let (Some(line), Some(_), Some(video_id)) =
+                (&mut line, &lecture_prefix, &context.video_id)
+            {
+                // 带了截图时问的多半是图里的东西，光核对问题里那几个字说明不了什么。
+                line.push_str(&if images.is_empty() {
+                    lecture_notes(&db, video_id, &query, completed_history_len > 0).await
                 } else {
-                    line
-                }
-            });
+                    LECTURE_ATTACHED_NOTE.to_string()
+                });
+            }
             if let Some(line) = context_message(line, slide_matches) {
                 messages.push(ChatMessage::user(line));
             }
@@ -1605,6 +1672,80 @@ mod tests {
         );
         assert_eq!(history.len(), 1);
         assert_eq!(history[0].content, previous.content);
+    }
+
+    #[test]
+    fn only_questions_about_a_topic_are_checked_against_the_course() {
+        for question in [
+            "牛顿第二定律的公式是什么？",
+            "光合作用的化学方程式怎么配平",
+            "四通控股的创办人兼总裁是谁",
+            "解释一下傅里叶变换",
+            "How do plants convert light energy?",
+        ] {
+            assert!(asks_about_a_topic(question, false), "{question}");
+        }
+        for question in [
+            "这节课有哪些重点？",
+            "把这节课的内容按顺序讲一遍",
+            "老师举了哪些例子？",
+            "上一节讲到哪里了？",
+            "怎么把字幕调大？",
+            "切换到夜间模式",
+            "What are the key points of this lecture?",
+            "为什么？",
+        ] {
+            assert!(!asks_about_a_topic(question, false), "{question}");
+        }
+        // 同一句话，有上文就是追问。
+        assert!(asks_about_a_topic("第二点是什么意思？", false));
+        assert!(!asks_about_a_topic("第二点是什么意思？", true));
+        assert!(asks_about_a_topic("四通控股的创办人兼总裁是谁？", true));
+    }
+
+    #[tokio::test]
+    async fn the_course_silent_note_follows_the_lecture_note_only_when_needed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let root = dir.path().to_string_lossy().to_string();
+        let course = crate::commands::courses::create_course(&db, "c".into(), root)
+            .await
+            .unwrap();
+        let mut ids = Vec::new();
+        for (name, text) in [
+            ("a", "梯度下降会陷入局部极小值"),
+            ("b", "动量法可以冲出鞍点"),
+        ] {
+            let path = dir.path().join(format!("{name}.mp4"));
+            std::fs::write(&path, name).unwrap();
+            let video = crate::commands::videos::add_local_video(&db, &course.id, path, None)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO transcripts(video_id,segment_idx,start_ms,end_ms,text) VALUES (?,0,0,5000,?)",
+            )
+            .bind(&video.id)
+            .bind(text)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+            ids.push(video.id);
+        }
+        let first = ids[0].as_str();
+        let notes = |question: &'static str| lecture_notes(&db, first, question, false);
+        let plain = LECTURE_ATTACHED_NOTE.to_string();
+        assert_eq!(notes("梯度下降为什么会陷入局部极小值？").await, plain);
+        assert_eq!(notes("这节课有哪些重点？").await, plain);
+        assert_eq!(
+            notes("牛顿第二定律的公式是什么？").await,
+            format!("{plain}{COURSE_SILENT_NOTE}")
+        );
+        assert_eq!(
+            notes("动量法怎么冲出鞍点？").await,
+            format!("{plain}{MENTIONED_ELSEWHERE_NOTE}")
+        );
     }
 
     #[tokio::test]

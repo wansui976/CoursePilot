@@ -189,12 +189,6 @@ const MAX_CARD_SIDE_CHARS: usize = 300;
 /// 一轮最多提几张卡。
 const MAX_CARDS_PER_TURN: usize = 5;
 
-/// 命中最多的那条也只含检索词的这么点比例时，提醒模型「多半没讲到」。
-///
-/// 在 32 讲中文讲稿上量过：拿课上没讲过的问题去搜，九成以上低于它；讲过的问题只有几个
-/// 百分点会误报。所以只加一句提醒、不删结果：用词和老师不一样的问题也可能落在这里。
-const WEAK_HIT_COVERAGE: f64 = 0.2;
-
 /// 二字组检索几乎总能凑出几条「命中」。不说一声，小模型会把沾边的内容当成答案讲给用户
 /// （问光合作用，拿一段讲盐的化学式来答），用户还以为课上真讲过。
 const WEAK_HITS_NOTE: &str =
@@ -1217,7 +1211,7 @@ impl AssistantTools<'_> {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        if coverage < WEAK_HIT_COVERAGE {
+        if coverage < crate::pipeline::rag::WEAK_HIT_COVERAGE {
             return Ok(ToolOutcome::ok(format!("{WEAK_HITS_NOTE}\n{listed}")));
         }
         Ok(ToolOutcome::ok(listed))

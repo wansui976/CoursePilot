@@ -275,11 +275,19 @@ fn weigh_terms(query: &str, segments: &[TranscriptSegment], pages: &[SlidePage])
     builder.finish()
 }
 
+/// 最像的一处也只含问题里这么点比例的词元时，多半是没讲到。
+///
+/// 在 32 讲中文讲稿上量过：课上没讲过的问题九成以上低于它；讲过的只有几个百分点会误报。
+/// 所以只用来提醒模型，不删结果、不拒答。
+pub const WEAK_HIT_COVERAGE: f64 = 0.2;
+
 /// 找出处时，命中的那一处至少要含有这么大比例的词元，低于它就当没找到。
 ///
 /// 在 32 讲中文讲稿、900 个问答上量过：取 0.35 时 95% 的题能找到，其中 97% 落在正确位置
 /// 前后 30 秒内；拿不相干的题去找，只有 1.1% 会误配上一个时间。
 const LOCATE_MIN_COVERAGE: f64 = 0.35;
+/// 课件页的得分要比讲稿里最像的一处高出这么多倍，才改用课件页的时间。
+const LOCATE_SLIDE_ADVANTAGE: f64 = 1.5;
 
 /// 给每段文字（一道题的题干 + 答案 + 解析）在这个视频里找出处，返回毫秒。
 /// 没有一处足够像就是 None：宁可没有出处，也不给一个跳过去对不上的。
@@ -296,31 +304,79 @@ pub async fn locate_texts(
         .collect())
 }
 
+/// 一个问题在哪里像是直接讲到过。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mention {
+    /// 正在看的这节课里。
+    Here,
+    /// 这节课没有，同一门课的别的视频里有。
+    Elsewhere,
+    /// 整门课都没有。
+    Nowhere,
+}
+
+/// 从这节课到整门课，看讲稿和课件里有没有一处像是直接讲到了这个问题（判断办法见
+/// `best_coverage`）。只看字面，换了说法的问题也可能判成没有，所以只能拿来提醒，不能拿来拒答。
+pub async fn find_mention(db: &Db, video_id: &str, question: &str) -> AppResult<Mention> {
+    let texts: Vec<(bool, String)> = sqlx::query_as(
+        "SELECT v.id = ?1, m.text
+         FROM (SELECT video_id, text FROM transcripts
+               UNION ALL SELECT video_id, ocr_text FROM slides WHERE ocr_text IS NOT NULL) m
+         JOIN videos v ON v.id = m.video_id
+         WHERE v.id = ?1
+            OR (v.deleted_at IS NULL AND v.course_id = (SELECT course_id FROM videos WHERE id = ?1))",
+    )
+    .bind(video_id)
+    .fetch_all(&db.pool)
+    .await?;
+    let mentioned = |here: bool| {
+        let texts = texts
+            .iter()
+            .filter(|(is_here, _)| *is_here == here)
+            .map(|(_, text)| text.as_str());
+        crate::pipeline::search_terms::best_coverage(question, texts) >= WEAK_HIT_COVERAGE
+    };
+    Ok(if mentioned(true) {
+        Mention::Here
+    } else if mentioned(false) {
+        Mention::Elsewhere
+    } else {
+        Mention::Nowhere
+    })
+}
+
 /// 讲稿按「前一句 + 这一句 + 后一句」比对：一个说法常常拆在两三句里，单句比容易漏。
-/// 选中窗口后再落到其中最像的那一句。课件页只在明显更像时才用它的出现时间。纯函数，可单测。
+/// 选中窗口后再落到其中最像的那一句。一页课件要停留几十秒到几分钟，它的出现时间比字幕粗，
+/// 所以只有明显更像（板书上有、嘴上没讲）时才用。纯函数，可单测。
 fn locate_text(segments: &[TranscriptSegment], pages: &[SlidePage], text: &str) -> Option<i64> {
     let weights = weigh_terms(text, segments, pages);
-    let mut best: Option<(f64, usize, i64)> = None;
+    let enough = LOCATE_MIN_COVERAGE * weights.terms().len() as f64;
+    let mut spoken = (0.0, 0);
     for (i, middle) in segments.iter().enumerate() {
         let window = &segments[i.saturating_sub(1)..(i + 2).min(segments.len())];
         let joined: String = window.iter().map(|seg| seg.text.as_str()).collect();
         let score = weights.score(&joined);
-        if score > best.map_or(0.0, |(top, ..)| top) {
+        if score > spoken.0 && weights.hit_count(&joined) as f64 >= enough {
             let line = window
                 .iter()
                 .map(|seg| (weights.score(&seg.text), seg.start_ms))
                 .fold((0.0, middle.start_ms), |a, b| if b.0 > a.0 { b } else { a });
-            best = Some((score, weights.hit_count(&joined), line.1));
+            spoken = (score, line.1);
         }
     }
+    let mut shown = (0.0, 0);
     for page in pages {
         let score = weights.score(&page.ocr_text);
-        if score > best.map_or(0.0, |(top, ..)| top) {
-            best = Some((score, weights.hit_count(&page.ocr_text), page.start_ms));
+        if score > shown.0 && weights.hit_count(&page.ocr_text) as f64 >= enough {
+            shown = (score, page.start_ms);
         }
     }
-    let (_, hits, at) = best?;
-    (hits as f64 >= LOCATE_MIN_COVERAGE * weights.terms().len() as f64).then_some(at)
+    let (score, at) = if shown.0 > spoken.0 * LOCATE_SLIDE_ADVANTAGE {
+        shown
+    } else {
+        spoken
+    };
+    (score > 0.0).then_some(at)
 }
 
 /// 问答里一页课件最多放多少字。搜索列表只要 120 字够扫一眼，
@@ -2254,6 +2310,34 @@ mod tests {
     }
 
     #[test]
+    fn a_source_is_the_sentence_that_says_it_and_a_slide_only_when_nobody_did() {
+        let segs = [
+            seg(0, 0, 4000, "今天先看月球的地壳"),
+            seg(1, 5000, 9000, "近侧大约厚七十公里"),
+            seg(2, 10_000, 14_000, "远侧更厚大约一百公里"),
+            seg(3, 15_000, 19_000, "下面看一下这页的公式"),
+        ];
+        let page = |start_ms: i64, ocr: &str| SlidePage {
+            page_no: 1,
+            start_ms,
+            end_ms: None,
+            image_path: String::new(),
+            ocr_text: ocr.into(),
+        };
+        // 课件上也写着这句话，但那一页早就翻出来了：用讲到它的那一句。
+        let pages = [
+            page(0, "月球的地壳 近侧大约厚七十公里 远侧更厚大约一百公里"),
+            page(15_000, "密度等于质量除以体积"),
+        ];
+        let find = |text: &str| locate_text(&segs, &pages, text);
+        assert_eq!(find("月球远侧大约厚一百公里"), Some(10_000));
+        assert_eq!(find("密度等于质量除以体积"), Some(15_000), "只写在课件上");
+        assert_eq!(find("牛顿第二定律的公式"), None, "只撞上一两个词不算");
+        assert_eq!(find(""), None);
+        assert_eq!(locate_text(&[], &[], "月球"), None);
+    }
+
+    #[test]
     fn empty_in_empty_out() {
         assert!(chunk_transcript(&[], 100, 1).is_empty());
     }
@@ -2476,6 +2560,60 @@ mod tests {
             .unwrap();
         }
         (db, video.id, dir)
+    }
+
+    #[tokio::test]
+    async fn a_question_is_looked_up_here_first_and_then_across_the_course() {
+        let (db, vid, dir) = seed_gradient_lecture().await;
+        for (question, expected) in [
+            ("梯度下降为什么会陷入局部极小值", Mention::Here),
+            ("牛顿第二定律的公式是什么", Mention::Nowhere),
+            ("学习率衰减怎么设", Mention::Nowhere),
+        ] {
+            let found = find_mention(&db, &vid, question).await.unwrap();
+            assert_eq!(found, expected, "{question}");
+        }
+
+        // 同一门课的另一个视频，只写在课件上、嘴上没讲的也算讲过。
+        let course: String = sqlx::query_scalar("SELECT course_id FROM videos WHERE id=?")
+            .bind(&vid)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        let path = dir.path().join("other.mp4");
+        std::fs::write(&path, b"y").unwrap();
+        let other = crate::commands::videos::add_local_video(&db, &course, path, None)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO slides(video_id,page_no,start_ms,image_path,ocr_text) VALUES (?,?,?,?,?)",
+        )
+        .bind(&other.id)
+        .bind(1)
+        .bind(0)
+        .bind("s.jpg")
+        .bind("学习率衰减 每十轮减半")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        let find = |video: String| {
+            let db = db.clone();
+            async move {
+                find_mention(&db, &video, "学习率衰减怎么设")
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(find(vid.clone()).await, Mention::Elsewhere);
+        assert_eq!(find(other.id.clone()).await, Mention::Here);
+
+        // 删进回收站的不算。
+        sqlx::query("UPDATE videos SET deleted_at=1 WHERE id=?")
+            .bind(&other.id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(find(vid).await, Mention::Nowhere);
     }
 
     #[tokio::test]

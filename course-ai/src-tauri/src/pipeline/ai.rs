@@ -649,36 +649,25 @@ pub fn validate_quiz(content: &str) -> AppResult<Vec<QuizQuestion>> {
 
 /// 落实每道题的出处时间。
 ///
-/// 模型给的时间要在讲稿行首出现过才算数（和问答的引用校验一个道理：编造的时间跳过去什么
-/// 都没有）。没给、或者对不上的，拿题目和解析的文字回讲稿和课件里找最像的那一处；
-/// 找不到把握足够的就留空，不硬凑。错题「回看出处」、按知识点归类复习卡都靠它。
+/// 先拿题目、答案和解析的文字回讲稿和课件里找最像的那一处：模型抄的行首时间常常错一行
+/// （一行有几十秒，它爱抄紧跟在依据后面的那个），按文字找反而准，还能落到具体哪一句。
+/// 找不到把握足够的，才用模型给的时间，而且要在讲稿行首出现过（和问答的引用校验一个道理：
+/// 编造的时间跳过去什么都没有）。两样都没有就留空，不硬凑。
+/// 错题「回看出处」、按知识点归类复习卡都靠它。
 async fn settle_refs(
     db: &Db,
     video_id: &str,
     questions: &mut [QuizQuestion],
     timeline: &Timeline,
 ) -> AppResult<()> {
-    let given: Vec<ModelTime> = questions.iter().filter_map(|q| q.ref_time).collect();
-    let mut resolved = timeline.to_ms(&given).into_iter();
-    for question in questions.iter_mut() {
-        question.ref_ms = question
-            .ref_time
-            .and_then(|_| resolved.next())
-            .filter(|ms| timeline.has(*ms));
-    }
-    let missing: Vec<usize> = (0..questions.len())
-        .filter(|i| questions[*i].ref_ms.is_none())
-        .collect();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    let texts: Vec<String> = missing
-        .iter()
-        .map(|i| question_text(&questions[*i]))
-        .collect();
+    let texts: Vec<String> = questions.iter().map(question_text).collect();
     let found = crate::pipeline::rag::locate_texts(db, video_id, &texts).await?;
-    for (i, ms) in missing.into_iter().zip(found) {
-        questions[i].ref_ms = ms;
+    // 单位要看整批时间才分得清，所以一起换算，再逐题取用。
+    let given: Vec<ModelTime> = questions.iter().filter_map(|q| q.ref_time).collect();
+    let mut given = timeline.to_ms(&given).into_iter();
+    for (question, located) in questions.iter_mut().zip(found) {
+        let written = question.ref_time.and_then(|_| given.next());
+        question.ref_ms = located.or(written.filter(|ms| timeline.has(*ms)));
     }
     Ok(())
 }
@@ -2312,10 +2301,12 @@ mod tests {
     async fn quiz_sources_are_checked_against_the_lecture_and_found_when_missing() {
         let (db, vid, _d) = seed_quiz_lecture().await;
         let raw = r#"[
-            {"type":"judge","stem":"月球远侧的地壳比近侧厚","answer":true,"ref":"00:20"},
+            {"type":"judge","stem":"月球远侧的地壳大约一百公里","answer":true,"ref":"00:20"},
             {"type":"single","stem":"下列哪种属于贵金属？","options":["黄金","生铁"],"answer":"黄金","explanation":"黄金和白银都属于贵金属"},
             {"type":"judge","stem":"芬兰人式帆船只坐一名运动员","answer":true,"ref":"47:11"},
-            {"type":"judge","stem":"牛顿第二定律描述了力与加速度","answer":true}
+            {"type":"judge","stem":"牛顿第二定律描述了力与加速度","answer":true,"ref":"47:11"},
+            {"type":"judge","stem":"白银属于贵金属","answer":true,"ref":"00:50"},
+            {"type":"short","stem":"这一段的主要观点？","answer":"略","ref":"00:30"}
         ]"#;
         generate_quiz(&db, &Provider::Mock { canned: raw.into() }, "m", &vid, None)
             .await
@@ -2327,12 +2318,20 @@ mod tests {
                 .await
                 .unwrap();
         let items: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
-        assert_eq!(items[0]["ref_ms"], 20_000, "照抄了行首时间，直接用");
+        assert_eq!(items[0]["ref_ms"], 20_000);
         assert_eq!(items[1]["ref_ms"], 40_000, "没给出处，按内容找回来");
-        assert_eq!(items[2]["ref_ms"], 60_000, "给了个讲稿里没有的时间，不信它");
+        assert_eq!(items[2]["ref_ms"], 60_000, "时间是编的，按内容找回来");
         assert!(
             items[3].get("ref_ms").is_none(),
-            "课上没讲过的，找不到就不硬凑一个时间"
+            "课上没讲过、时间也是编的，就不硬凑一个"
+        );
+        assert_eq!(
+            items[4]["ref_ms"], 40_000,
+            "抄成了下一行的时间，按内容改回来"
+        );
+        assert_eq!(
+            items[5]["ref_ms"], 30_000,
+            "按文字找不到，用它照抄的行首时间"
         );
     }
 
