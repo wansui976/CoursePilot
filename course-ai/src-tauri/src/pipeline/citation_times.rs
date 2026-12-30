@@ -61,10 +61,10 @@ fn settle_with(
         if !stamps.contains(&at_ms) {
             continue;
         }
-        let claims = [
-            claim_before(&answer[..range.start]),
-            claim_after(&answer[range.end..]),
-        ];
+        let (before, earlier) = claims_before(&answer[..range.start]);
+        let after = claim_after(&answer[range.end..]);
+        // 时间写在句首时它管的是后面那句，和再前面的话无关。
+        let claims = [before, after, if after.is_empty() { earlier } else { "" }];
         let Some(ms) = claims
             .iter()
             .filter(|claim| !claim.is_empty())
@@ -88,9 +88,22 @@ fn ends_claim(c: char) -> bool {
     matches!(c, '。' | '！' | '？' | '；' | '!' | '?' | ';' | '\n' | ']')
 }
 
-/// 时间前面紧挨着的那句话（「……四氟化碳。[38:34]」「……四氟化碳[38:34]。」都算它前面那句）。
+/// 时间前面紧挨着的那句话，和再往前一句。后者是给「……四氟化碳。具体时间为[38:34]」准备的：
+/// 紧挨着的那句什么也没说，说的是它前面那句。
+fn claims_before(text: &str) -> (&str, &str) {
+    let last = claim_before(text);
+    let earlier = text
+        .rfind(last)
+        .map_or("", |start| claim_before(&text[..start]));
+    (last, earlier)
+}
+
+/// 时间前面紧挨着的那句话（「……四氟化碳。[38:34]」「……四氟化碳[38:34]。」「……四氟化碳。（[38:34]）」
+/// 都算它前面那句；中间隔着另一个时间的不算）。
 fn claim_before(text: &str) -> &str {
-    let text = text.trim_end_matches(|c: char| c.is_whitespace() || (ends_claim(c) && c != ']'));
+    let text = text.trim_end_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '（' | '(' | '【') || (ends_claim(c) && c != ']')
+    });
     let start = text
         .char_indices()
         .rev()
@@ -104,7 +117,7 @@ fn claim_after(text: &str) -> &str {
     let end = text
         .find(|c: char| ends_claim(c) || c == '[')
         .unwrap_or(text.len());
-    text[..end].trim()
+    text[..end].trim_matches(|c: char| c.is_whitespace() || matches!(c, '）' | ')' | '】'))
 }
 
 /// 这句话是什么时候说的：写着的时间往后能听到就照旧，紧挨着的前面更像才改过去。
@@ -228,6 +241,18 @@ mod tests {
                 "- [00:40] 学习率太大时会在谷底两侧来回震荡",
                 "- [00:15] 学习率太大时会在谷底两侧来回震荡",
             ),
+            (
+                "学习率太大时会在谷底两侧来回震荡。（[00:40]）",
+                "学习率太大时会在谷底两侧来回震荡。（[00:15]）",
+            ),
+            (
+                "学习率太大时会在谷底两侧来回震荡（见[00:40]）。",
+                "学习率太大时会在谷底两侧来回震荡（见[00:15]）。",
+            ),
+            (
+                "学习率太大时会在谷底两侧来回震荡。这句话出现在[00:40]。",
+                "学习率太大时会在谷底两侧来回震荡。这句话出现在[00:15]。",
+            ),
         ] {
             let got = settled(answer);
             assert_eq!(got.answer, expected);
@@ -243,6 +268,8 @@ mod tests {
             "动量法会累积之前的梯度方向[00:40]。",
             // 这句话讲稿里没有，不知道该改到哪里。
             "牛顿第二定律描述力和加速度的关系[00:40]。",
+            // 时间写在句首，管的是后面那句（讲稿里没有），不能拿上一句去改。
+            "学习率太大时会在谷底两侧来回震荡。\n- [00:40] 牛顿第二定律描述力和加速度的关系",
             // 不是讲稿行首的时间：编的，或者工具读到的，都轮不到这里改。
             "学习率太大时会在谷底两侧来回震荡[00:41]。",
             "没有写时间的回答。",
