@@ -211,9 +211,7 @@ async function importSubtitles(courseId: string, link: string): Promise<string |
   const { status } = await createOnlineLecture(courseId, { url, title: "", single: true });
   if (status === "needLogin") throw new AssistantActionError(i18n.t("assistantActions.subtitleNeedsLogin"));
   if (status === "noSubtitle") {
-    throw new AssistantActionError(
-      i18n.t(isMobile() ? "onlineLecture.noSubtitleMobile" : "onlineLecture.noSubtitle"),
-    );
+    throw new AssistantActionError(i18n.t("onlineLecture.noSubtitle"));
   }
   return status === "exists" ? i18n.t("bilibiliOnline.exists") : undefined;
 }

@@ -37,12 +37,9 @@ const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 /// 里面的「需要登录」是给前端认的（`lib/bilibiliCookies` 的 `looksLikeCookieError`）。
 pub const NEED_LOGIN_MESSAGE: &str =
     "B 站的字幕需要登录才给：先登录 B 站（登录过的话，可能过期了）";
-/// 没有字幕，语音识别也用不上：电脑上是还没配好，手机上不做这一步。
-pub const NO_SUBTITLE_MESSAGE: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
-    "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或者在电脑上导入（会用语音识别）"
-} else {
-    "这个视频在 B 站上没有字幕，语音识别也尚未配置：在 设置 → 语音识别 里配好再试，或者用自己的字幕文件"
-};
+/// 没有字幕，语音识别也还没配好。
+pub const NO_SUBTITLE_MESSAGE: &str =
+    "这个视频在 B 站上没有字幕，语音识别也尚未配置：在 设置 → 语音识别 里配好再试，或者用自己的字幕文件";
 const WRONG_SUBTITLE_MESSAGE: &str = "B 站这次给的字幕对不上这个视频，过一会儿再试";
 const NETWORK_MESSAGE: &str = "B 站没连上（网络或代理不通），过一会儿再试";
 const SUBTITLE_NETWORK_MESSAGE: &str = "B 站字幕没取到（网络连不上），过一会儿再试";

@@ -41,6 +41,7 @@ pub mod manual_import;
 pub mod math_verifier;
 pub mod media_kind;
 pub mod model_store;
+pub mod mp4;
 pub mod ocr;
 pub mod omml;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -2363,7 +2364,7 @@ async fn transcribe_online(
 ) -> AppResult<()> {
     use crate::commands::online_lecture;
     use bilibili_stream::Saved;
-    if !online_lecture::can_recognize(app, db).await {
+    if !asr_ready(app, db).await {
         return Err(AppError::Pipeline(
             bilibili_subtitle::NO_SUBTITLE_MESSAGE.into(),
         ));
@@ -2393,6 +2394,15 @@ async fn transcribe_online(
         Ok(())
     };
     online_lecture::save(db, video, Saved::Speech, &speech, progress).await?;
+    // 手机上由系统自带的接口抽音轨，它们不一定认 B 站这种一段段拼的文件：先改成普通的 m4a。
+    // 电脑上的 ffmpeg 直接能读。改不了就照原样交过去。
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        let speech = speech.clone();
+        let changed = tokio::task::spawn_blocking(move || mp4::unfragment(&speech)).await;
+        if !matches!(changed, Ok(Ok(true))) {
+            tracing::warn!(?changed, "B 站的声音没能改成普通的 m4a，照原样识别");
+        }
+    }
     transcribe(app.clone(), db.clone(), video, &speech, audio_job, asr_job).await
 }
 
