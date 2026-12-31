@@ -113,7 +113,10 @@ export function humanizeError(error: unknown, language?: string): string {
     s.includes("network") ||
     s.includes("connect") ||
     s.includes("fetch") ||
-    s.includes("dns")
+    s.includes("dns") ||
+    // reqwest 的顶层说法（「error sending request for url (…)」）。不合这一句，
+    // 后端连不上时这串原始英文连同带签名的长地址会原样摆到界面上。
+    s.includes("error sending request")
   ) {
     return translated("network", locale);
   }

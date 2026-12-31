@@ -1157,7 +1157,7 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       {dropAlert && (
         <div
           role="status"
-          className="mx-4 mt-3 flex flex-none items-center gap-2 rounded-lg border border-[var(--status-warn,#d97706)]/40 bg-[var(--status-warn,#d97706)]/10 px-3 py-2 text-xs text-[var(--text-strong)]"
+          className="mx-4 mt-3 flex flex-none items-center gap-2 rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/10 px-3 py-2 text-xs text-[var(--text-strong)]"
         >
           <span className="min-w-0 flex-1">{t("notes.dropAlert")}</span>
           <button

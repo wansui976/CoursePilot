@@ -16,6 +16,7 @@ pub mod profiles;
 pub mod prompts;
 pub mod qoder;
 pub mod trae;
+pub(crate) mod trae_v5;
 pub mod workbuddy;
 
 #[cfg(test)]

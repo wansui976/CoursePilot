@@ -53,7 +53,7 @@ pub fn cacheable_context_for(transcript: &str, is_document: bool) -> String {
 /// 书里本来就可能写着「视频」「老师」。
 const DOCUMENT_WORDING: &[(&str, &str)] = &[
     (
-        "ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）",
+        "ref_ms（依据所在讲稿行的毫秒时间，整数；把行首的 [mm:ss] 换算成毫秒，如 [01:13] 写成 73000，不要写成字符串或 mm:ss）",
         "ref_page（依据所在那一行行首 [p.页码] 里的页码，整数，照抄，不要编造）",
     ),
     (
@@ -234,7 +234,7 @@ fn quiz_output_rules() -> String {
          option_notes（只有 single / multi 有，与 options 一一对应，每项一句：对的为什么对，错的错在哪、对应哪种误解）、\
          key_points（只有 correct / short 有，1-3 条判分要点）、\
          explanation（一句话，指出依据在讲稿的哪个说法上；不要复述题干，不要展开教学）、\
-         ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）。\n\
+         ref_ms（依据所在讲稿行的毫秒时间，整数；把行首的 [mm:ss] 换算成毫秒，如 [01:13] 写成 73000，不要写成字符串或 mm:ss）。\n\
          要求：\
          1. 每道题的答案都必须能从讲稿推出来；讲稿依据不了的题不要出。\
          2. 干扰项要「像真的」：是学这部分时真会产生的误解或易混点（可以不是老师原话，但讲稿内容要能判它错）；\

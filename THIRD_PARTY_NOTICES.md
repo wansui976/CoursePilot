@@ -241,6 +241,24 @@ The upstream license text is included in:
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/qwen3.5/LICENSE
 
+## @magpie-community/opencode-trae-auth 0.2.102
+
+- Project: opencode-trae-auth, Trae CN / Trae Global sign-in and model requests for opencode (the Trae provider lives in `packages/trae` of the magpie-community plugins repository)
+- Source: https://github.com/magpie-community/plugins (`packages/trae`)
+- Package: https://www.npmjs.com/package/@magpie-community/opencode-trae-auth/v/0.2.102
+- License: MIT; parts of `v5bridge.mjs` are adapted from Apache-2.0 code, and parts of `agentv3.mjs` from MIT code (see below)
+- Usage: Course AI's Trae CN v5 chat channel (`src-tauri/src/llm/trae_v5.rs`): the request template (`src-tauri/src/llm/trae_v5_template.json`, copied unchanged from the package), the AES-256-GCM request sealing, the v5 request headers and body fields, the SSE event shapes, the ToolSearch → DeferExecuteTool continuation and the image upload calls
+- Local changes: the protocol and its retry/continuation rules were rewritten in Rust; the prompt flattening, 180k-token budget and image placeholders follow the package's rules; the tool rule wording is kept from Trae-mouth (see below)
+
+The upstream license texts are included in:
+- course-ai/src-tauri/licenses/opencode-trae-auth/LICENSE-MIT
+- course-ai/src-tauri/licenses/opencode-trae-auth/LICENSE-APACHE
+
+Parts of the v5 channel are adapted from the following projects, as noted in the package's own THIRD_PARTY_NOTICES.md:
+
+- [shuishuipingan/trae2api-hub](https://github.com/shuishuipingan/trae2api-hub) (`trae_agent_v3.py`) — MIT, Copyright (c) 2026 Trae2API-Hub contributors: the image upload calls (`upload_image`) and the tool label/unwrap rules
+- [taylorpelisse/Trae-mouth](https://github.com/taylorpelisse/Trae-mouth) (`app/upstream/native_v5.py`) — Apache-2.0: the wording of the v5 tool rule at the end of the prompt, how a refused bare-name tool call is told apart in the history events, and the reminder sent after one
+
 ## Projects whose ideas were borrowed (no code copied)
 
 These open-source projects shaped how some features work. Course AI took only the approach or the user-facing idea and wrote its own implementation; no source code, prompts, assets or text from them is included. They are listed for credit, not because their licenses apply. Two of them (Readest and asbplayer) are AGPL-3.0: nothing from them is in Course AI beyond the idea described here.

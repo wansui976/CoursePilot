@@ -382,15 +382,19 @@ pub(crate) async fn http_get_bytes(
         Some(c) if !c.trim().is_empty() => req = req.header("Cookie", c),
         _ => req = req.header("Cookie", FALLBACK_COOKIE),
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| AppError::Pipeline(format!("bilibili request: {e}")))?;
+    let resp = req.send().await.map_err(|e| {
+        AppError::Pipeline(format!(
+            "bilibili request: {}",
+            crate::error::error_chain(&e)
+        ))
+    })?;
     let status = resp.status();
-    let body = resp
-        .bytes()
-        .await
-        .map_err(|e| AppError::Pipeline(format!("bilibili read body: {e}")))?;
+    let body = resp.bytes().await.map_err(|e| {
+        AppError::Pipeline(format!(
+            "bilibili read body: {}",
+            crate::error::error_chain(&e)
+        ))
+    })?;
     Ok((status, body.to_vec()))
 }
 

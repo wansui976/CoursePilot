@@ -132,7 +132,7 @@ export function RetellForm({
                 aria-checked={keep === option}
                 title={t(`assistant.retell.keepHint.${option}`)}
                 onClick={() => setKeep(option)}
-                className={`rounded-[5px] px-2 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] pointer-coarse:min-h-7 motion-reduce:transition-none ${
+                className={`rounded-[var(--r-sm)] px-2 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] pointer-coarse:min-h-7 motion-reduce:transition-none ${
                   keep === option
                     ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"

@@ -36,17 +36,18 @@ const THEME_OPTIONS: { key: ThemePref; i18nKey: string }[] = [
   { key: "auto", i18nKey: "settings.theme.auto" },
 ];
 
-/** 外观主题的小缩略图（仿一个迷你窗口）。auto 用左浅右深的斜分。 */
+/** 外观主题的小缩略图（仿一个迷你窗口）。auto 用左浅右深的斜分。
+ *  颜色读主题自己的令牌：外层标 data-theme，深色走 tokens.css 的 [data-theme="dark"]，
+ *  浅色走 .ca-theme-mock[data-theme="light"]（深色界面里也画得出浅色小样）。 */
 function ThemeMock({ pref }: { pref: ThemePref }) {
-  const light = { bg: "#f6f7f5", bar: "#fbfbfa", win: "#ffffff", line: "#e4e6e2" };
-  const dark = { bg: "#171d1a", bar: "#121715", win: "#1f2723", line: "#303a35" };
   if (pref === "auto") {
     return (
       <span className="relative block h-full w-full overflow-hidden">
-        <span className="absolute inset-0" style={{ background: light.bg }} />
+        <span data-theme="light" className="ca-theme-mock absolute inset-0 bg-[var(--surface-sidebar)]" />
         <span
-          className="absolute inset-0"
-          style={{ clipPath: "polygon(100% 0, 0 100%, 100% 100%)", background: dark.bg }}
+          data-theme="dark"
+          className="ca-theme-mock absolute inset-0 bg-[var(--surface-sidebar)]"
+          style={{ clipPath: "polygon(100% 0, 0 100%, 100% 100%)" }}
         />
         <span
           className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full"
@@ -55,14 +56,13 @@ function ThemeMock({ pref }: { pref: ThemePref }) {
       </span>
     );
   }
-  const c = pref === "dark" ? dark : light;
+  // 主题色条留在 data-theme 外面：里面会重新声明 --accent，盖掉用户自己挑的主题色。
   return (
-    <span className="relative block h-full w-full" style={{ background: c.bg }}>
+    <span className="relative block h-full w-full">
+      <span data-theme={pref} className="ca-theme-mock absolute inset-0 bg-[var(--surface-sidebar)]">
+        <span className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[var(--r-xs)] bg-[var(--surface-panel)] shadow-[inset_0_0_0_1px_var(--border-subtle)]" />
+      </span>
       <span className="absolute left-1.5 top-1.5 h-1.5 w-7 rounded-full" style={{ background: "var(--accent)" }} />
-      <span
-        className="absolute bottom-1.5 left-1.5 right-1.5 top-4 rounded-[var(--r-xs)]"
-        style={{ background: c.win, boxShadow: `inset 0 0 0 1px ${c.line}` }}
-      />
     </span>
   );
 }
