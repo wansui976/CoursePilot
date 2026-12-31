@@ -263,7 +263,7 @@ export function QuestionCard({
   const seekLink = typeof q.ref_ms === "number" && (
     <button
       type="button"
-      className="ca-touch-44 ca-t-2xs flex-none text-[var(--accent-text)] hover:underline"
+      className="ca-link ca-touch-44 ca-t-2xs flex-none"
       onClick={() => onSeek(q.ref_ms!)}
     >
       {t("quiz.jumpTo", { time: formatMs(q.ref_ms) })}

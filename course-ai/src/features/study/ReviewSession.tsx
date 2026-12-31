@@ -669,7 +669,7 @@ export function ReviewSession({
                       <button
                         onClick={() => onJump(card)}
                         disabled={review.isPending}
-                        className="ca-touch-44 mt-3 inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                        className="ca-link ca-touch-44 mt-3 inline-flex items-center gap-1 text-xs disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         {t("review.reviewSource")}

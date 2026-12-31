@@ -340,6 +340,85 @@ button.ca-time:hover {
   height: 12px;
 }
 
+/* ===================== 文字链接 ===================== */
+
+/* 设计系统 Button 的 link：跳到某一刻（「跳到 03:12」「回看」）、打开网页、在文件夹里显示。
+   主题色字 + 一道一直在的淡下划线，悬停时下划线加深。Button variant="link" 和手写的 <button> 都用它。
+   不跳到别处的文字操作（全选、换成打字、展开更多）不是链接：淡墨色字，悬停加深再加下划线。 */
+.ca-link {
+  color: var(--accent-text);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.ca-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ===================== 收起来的一块 ===================== */
+
+/* 对话框里平时收着的一块（高级选项、操作步骤、能认的写法）：发丝线框，标题是一行无衬线的小字
+   （它是个开关，不是读的标题），前面一个右箭头，展开时转下来；展开后标题下一道发丝线。
+   不用浏览器自带的三角：各平台长得不一样。 */
+.ca-disclosure {
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+}
+
+.ca-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-strong);
+  user-select: none;
+}
+
+.ca-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ca-disclosure > summary > svg:first-child {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.ca-disclosure[open] > summary > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.ca-disclosure-body {
+  border-top: 1px solid var(--border-faint);
+  padding: 10px 12px 12px;
+}
+
+/* 一步一行的序号：方角小签（r-xs），中性底，等宽数字。 */
+.ca-step-n {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 1px;
+  border-radius: var(--r-xs);
+  background: var(--surface-card-active);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
 /* ===================== 图标按钮 ===================== */
 
 /* 精确指针下收成 32px 的方块，触屏保持 44px 命中区。 */
@@ -392,7 +471,10 @@ button.ca-time:hover {
 .ca-dialog-title > svg:first-child {
   align-self: flex-start;
   flex-shrink: 0; /* 标题很长时别把图标挤扁 */
+  /* 图标都是 16px、静止的提示色（设计系统 Iconography），不跟着标题的墨色，各处传进来的大小也不算数。 */
+  width: 16px;
   height: 28px;
+  color: var(--text-muted);
 }
 
 /* ===================== 分段控件（设计系统 SegmentedControl） =====================

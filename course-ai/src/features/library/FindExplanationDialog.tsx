@@ -265,7 +265,7 @@ function PickStep({
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => take(event.target.files)} />
       </div>
       {error != null && <ErrorNote error={error} />}
-      <button type="button" onClick={onTypeInstead} className="ca-touch-44 text-xs text-[var(--accent-text)] hover:underline">
+      <button type="button" onClick={onTypeInstead} className="ca-touch-44 text-xs text-[var(--text-muted)] underline-offset-[3px] hover:text-[var(--text-strong)] hover:underline">
         {t("findExplanation.typeInstead")}
       </button>
     </div>
