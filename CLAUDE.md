@@ -174,7 +174,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
   - 存到本机（只有手机和平板，`commands/online_offline.rs`、`lib/offlineLecture`、`workspace/KeepOfflineButton`）：没网也能放。电脑上有「下载视频」，不摆这个。
     - 画面和声音两路原样存进这一讲 data_dir 的 `offline/`，不合成一个文件（手机上没有 ffmpeg），`file_path` 照旧空着，不加迁移、不同步。写 `plan.json` 开始，存完改名成 `stream.json`，有它才算数；磁盘上有什么就是什么，不另记。
     - 放和截图还是同一套：`cmd_online_stream` 给存下的那份清单，`cmd_online_stream_bytes`、`clip_at` 从文件里读（`Resolved.files`，播放地址表里的键是「id#offline」），一次都不问 B 站。存的是播放设置里选的那档清晰度。
-    - 一讲一讲地存；断在半路留着那一截，再点从那儿接着（换了清晰度、换了源就重来）；用户点「停止」就删掉。是一条后台任务（`offline-save`），离开这一讲也接着存，自己停的不弹「完成」。课程里多选也能存几讲，存好的在时长前面有个小记号；网盘上有文件也先放本机这一份。删视频、删课时正在存的一起停。
+    - 一讲一讲地存；断在半路留着那一截，再点从那儿接着（换了清晰度、换了源就重来）；用户点「停止」就删掉。是一条后台任务（`offline-save`），离开这一讲也接着存，自己停的不弹「完成」。和下载一样走 `keep_alive::hold`（锁屏、切走也接着存，iOS 26 以前只有约 30 秒）；用着移动数据时先问一句。课程里多选也能存几讲，存好的在时长前面有个小记号；网盘上有文件也先放本机这一份。删视频、删课时正在存的一起停。
     - 设置 → 存储里算「视频文件」，「存到本机的在线视频」一行能一起清掉。截图场景 `offline-lecture`。
   - 截图不用整个视频（`online_lecture::clip_at`、`bilibili_stream::clip_at`）：照文件头里的索引（sidx）只取那一刻所在的一段（几秒、最多 1080P），存成临时文件交给 ffmpeg（手机上是系统自带的截图接口）截，用完就删；这一段里写的开头时刻（tfdt）改成 0，手机上才找得对位置。`cmd_capture_frame`、`cmd_capture_frame_image`、`cmd_ocr_region` 都走它，所以笔记截图、框选截图、截图 OCR、手写里的「插进笔记」「问 AI」在线看时照样能用，手机上也是。
   - 提取课件（只在电脑上，照设置和导入时选的步骤自动做，和取字幕同时跑）：先把最小的一路画面整个取下来（`bilibili_stream::save` 的 `Saved::Skim`，HEVC / AVC 里码率最低的，一小时约 40 MB），黑边和换页都从它里面找，用完就删；每页的图再用 `clip_at` 各取那几秒来截（最多 1080P，没登录 480P）。文件头和索引一路只取一次（`Playing.heads`）。进度多一段 `fetch`（字节数）。手机上不提取，等电脑提取好了同步文字过来，图照同样的办法从 B 站截（`slide_images::ensure`）。

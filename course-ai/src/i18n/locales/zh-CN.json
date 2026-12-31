@@ -2866,6 +2866,7 @@
       "starting": "准备中…",
       "queued": "排队中",
       "saving": "已存 {{done}} / {{total}}",
+      "meteredConfirm": "现在用的是移动数据（或按流量计费的网络）。一小时的课可能有几百 MB，确定现在存吗？也可以连上 Wi-Fi 再存。",
       "stop": "停止",
       "saved": "已存到本机",
       "removeTitle": "从本机删掉视频",

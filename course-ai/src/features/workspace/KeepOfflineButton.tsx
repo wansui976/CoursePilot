@@ -51,7 +51,7 @@ export function KeepOfflineButton({ video }: { video: Video }) {
     await ipc.onlineStudy.offline.remove(video.id).catch(setError);
     await queryClient.invalidateQueries({ queryKey: qk.offlineLectures.list() });
   };
-  const start = () => keepOffline(queryClient, video.id);
+  const start = () => void keepOffline(queryClient, [video.id]);
   const failed = copy?.complete ? null : task?.error;
   return (
     <>

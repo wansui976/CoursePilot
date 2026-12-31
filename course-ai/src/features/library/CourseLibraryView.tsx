@@ -1952,8 +1952,8 @@ export function CourseLibraryView({
                     disabled={keepable.length === 0}
                     aria-label={t("library.keepOffline", { count: keepable.length })}
                     onClick={() => {
-                      for (const video of keepable) keepOffline(queryClient, video.id);
-                      exitSelection();
+                      const ids = keepable.map((video) => video.id);
+                      void keepOffline(queryClient, ids).then((started) => started && exitSelection());
                     }}
                   >
                     <HardDriveDownload className="h-4 w-4" />

@@ -2958,6 +2958,7 @@
       "starting": "Preparing…",
       "queued": "Waiting",
       "saving": "Saved {{done}} of {{total}}",
+      "meteredConfirm": "You are on mobile data (or a metered network). An hour of video can take several hundred MB. Save it now? You can also wait for Wi-Fi.",
       "stop": "Stop",
       "saved": "Kept offline",
       "removeTitle": "Remove from this device",

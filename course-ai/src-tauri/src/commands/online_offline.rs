@@ -11,6 +11,7 @@ use crate::commands::online_lecture::{ask_stream, streams};
 use crate::commands::storage::dir_size;
 use crate::commands::videos::get_video;
 use crate::error::{AppError, AppResult};
+use crate::keep_alive;
 use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -223,8 +224,13 @@ pub async fn cmd_online_offline_save(
     if !streams(&video) || video.data_dir.is_empty() {
         return Err(AppError::Pipeline("只有在线看的 B 站讲次能这样存".into()));
     }
+    // 一小时的课几百 MB，要存好几分钟：锁屏、切到别的 App 时接着存（排着队的也算）。
+    let _keep_alive = keep_alive::hold(keep_alive::Kind::Download, &video_id, &video.title);
     let ask = || ask_stream(&state.db, &video_id);
-    let report = |done, total| {
+    let report = |done: u64, total: u64| {
+        let fraction = done as f64 / total as f64;
+        let detail = format!("下载 {}%", (fraction * 100.0).round() as i64);
+        keep_alive::report(&video_id, "download", fraction, &detail);
         let video_id = video_id.clone();
         let _ = app.emit(
             PROGRESS_EVENT,

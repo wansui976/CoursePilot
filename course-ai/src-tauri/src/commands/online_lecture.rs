@@ -10,13 +10,13 @@
 
 use crate::commands::courses::AppState;
 use crate::commands::folders;
+use crate::commands::online_offline;
 use crate::commands::online_study::{canonical_url, link_start_ms};
 use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::jobs;
 use crate::pipeline::ai::ChapterDraft;
-use crate::commands::online_offline;
 use crate::pipeline::bilibili_stream::{self, OnlineStream, Resolved, Saved};
 use crate::pipeline::bilibili_subtitle::{self as online, Lookup, OnlinePart, PageInfo};
 use crate::pipeline::subtitle::{

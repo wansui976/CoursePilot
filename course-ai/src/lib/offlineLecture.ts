@@ -1,6 +1,8 @@
 import { useMutationState, useQuery, type QueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
+import i18n from "@/i18n";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { ipc, type OfflineProgress } from "@/lib/ipc";
 import { isOnlineLecture } from "@/lib/onlineLecture";
@@ -38,8 +40,29 @@ function watchProgress() {
   });
 }
 
-/** 开始存。没存成的原因留在任务上，写在那一讲的按钮下面。 */
-export function keepOffline(queryClient: QueryClient, videoId: string): void {
+/** 用着流量时先问一句（一讲就是几百 MB）。查不出网络类型就不拦。 */
+async function confirmMetered(): Promise<boolean> {
+  const metered = await ipc.app
+    .networkInfo()
+    .then((info) => info.metered)
+    .catch(() => false);
+  if (!metered) return true;
+  return confirm(i18n.t("onlineLecture.offline.meteredConfirm"), {
+    title: i18n.t("whisperModels.meteredConfirmTitle"),
+    kind: "warning",
+    okLabel: i18n.t("whisperModels.meteredConfirmOk"),
+    cancelLabel: i18n.t("whisperModels.meteredConfirmCancel"),
+  });
+}
+
+/** 开始存这几讲。没存成的原因留在任务上，写在那一讲的按钮下面；用户说等 Wi-Fi 就返回 false。 */
+export async function keepOffline(queryClient: QueryClient, videoIds: string[]): Promise<boolean> {
+  if (!(await confirmMetered())) return false;
+  for (const videoId of videoIds) save(queryClient, videoId);
+  return true;
+}
+
+function save(queryClient: QueryClient, videoId: string): void {
   const cache = queryClient.getMutationCache();
   const mutationKey = qk.offlineLectures.save(videoId);
   if (cache.find({ mutationKey, status: "pending" })) return;

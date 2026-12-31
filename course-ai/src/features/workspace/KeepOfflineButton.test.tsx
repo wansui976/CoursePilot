@@ -10,8 +10,9 @@ import { createQueryClient } from "@/lib/queryClient";
 import type { Video } from "@/lib/types";
 import { OnlineLectureBar } from "./OnlineLectureBar";
 
-const { mobile, offline, confirm, progress } = vi.hoisted(() => ({
+const { mobile, networkInfo, offline, confirm, progress } = vi.hoisted(() => ({
   mobile: { on: true },
+  networkInfo: vi.fn(),
   offline: { save: vi.fn(), stop: vi.fn(), list: vi.fn(), remove: vi.fn() },
   confirm: vi.fn(),
   progress: { send: (_: unknown) => {} },
@@ -22,7 +23,9 @@ vi.mock("@/lib/platform", async (original) => ({
 }));
 vi.mock("@/lib/ipc", async (original) => {
   const { ipc } = await original<typeof import("@/lib/ipc")>();
-  return { ipc: { ...ipc, onlineStudy: { ...ipc.onlineStudy, offline } } };
+  return {
+    ipc: { ...ipc, app: { ...ipc.app, networkInfo }, onlineStudy: { ...ipc.onlineStudy, offline } },
+  };
 });
 vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm }));
 vi.mock("@tauri-apps/api/event", () => ({
@@ -73,6 +76,8 @@ describe("存到本机", () => {
     mobile.on = true;
     copies = [];
     notices.mockClear();
+    confirm.mockReset();
+    networkInfo.mockReset().mockResolvedValue({ metered: false });
     offline.list.mockReset().mockImplementation(async () => copies);
     offline.stop.mockReset().mockResolvedValue(undefined);
     offline.remove.mockReset().mockResolvedValue(undefined);
@@ -125,6 +130,28 @@ describe("存到本机", () => {
     fireEvent.click(saved);
     expect(await screen.findByRole("button", { name: "存到本机" })).toBeInTheDocument();
     expect(offline.remove).toHaveBeenCalledWith("v1");
+  });
+
+  it("用着流量时先问一句，说等 Wi-Fi 就不存；查不出网络类型不拦", async () => {
+    networkInfo.mockResolvedValue({ metered: true });
+    show("v1");
+    const start = await screen.findByRole("button", { name: "存到本机" });
+    confirm.mockResolvedValueOnce(false);
+    fireEvent.click(start);
+    await waitFor(() => expect(confirm.mock.calls[0]?.[0]).toContain("移动数据"));
+    await act(async () => {});
+    expect(offline.save).not.toHaveBeenCalled();
+    expect(start).toBeInTheDocument();
+
+    confirm.mockResolvedValueOnce(true);
+    fireEvent.click(start);
+    await waitFor(() => expect(offline.save).toHaveBeenCalledTimes(1));
+    await act(async () => finish.ok(false));
+
+    networkInfo.mockRejectedValue("没有这个命令");
+    fireEvent.click(await screen.findByRole("button", { name: "存到本机" }));
+    await waitFor(() => expect(offline.save).toHaveBeenCalledTimes(2));
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 
   it("停了就回到没存的样子，不说「完成」", async () => {
