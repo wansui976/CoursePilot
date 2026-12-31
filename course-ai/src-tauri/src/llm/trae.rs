@@ -728,6 +728,8 @@ struct ModelMeta {
 #[derive(Default)]
 struct MetaCache {
     models: HashMap<(String, bool), ModelMeta>,
+    /// 每个模型出现在哪些入口（`function`）的分组里；v5 对话按它挑入口。
+    functions: HashMap<String, Vec<String>>,
     /// 上次拉目录（成功或失败）的时刻：目录里本来就没有这个模型时，一阵子之内不再为它重拉。
     fetched_at: Option<Instant>,
 }
@@ -748,11 +750,55 @@ fn model_meta(model: &str, desktop: bool) -> Option<ModelMeta> {
         .cloned()
 }
 
-fn remember_catalog(models: HashMap<(String, bool), ModelMeta>) {
+fn remember_catalog(
+    models: HashMap<(String, bool), ModelMeta>,
+    functions: HashMap<String, Vec<String>>,
+) {
     if let Ok(mut cache) = MODEL_META.lock() {
         cache.models.extend(models);
+        for (model, names) in functions {
+            let entry = cache.functions.entry(model).or_default();
+            for name in names {
+                if !entry.contains(&name) {
+                    entry.push(name);
+                }
+            }
+        }
         cache.fetched_at = Some(Instant::now());
     }
+}
+
+/// 模型出现在哪些入口分组里（按目录顺序）。
+fn catalog_functions(groups: &[Value]) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for group in groups {
+        let Some(function) = group.get("function").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(configs) = group.get("config_info_list").and_then(Value::as_array) else {
+            continue;
+        };
+        for config in configs {
+            let Some((model, _)) = parse_config(config) else {
+                continue;
+            };
+            let entry = out.entry(model.id).or_default();
+            if !entry.iter().any(|name| name == function) {
+                entry.push(function.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// 对话时 v5 通道要尝试的入口顺序。
+fn function_candidates(model: &str) -> Vec<String> {
+    let available = MODEL_META
+        .lock()
+        .ok()
+        .and_then(|cache| cache.functions.get(model).cloned())
+        .unwrap_or_default();
+    crate::llm::trae_v5::order_functions(model, &available)
 }
 
 /// 换了账号或退出：目录按账号的套餐来，旧的不能再用。
@@ -783,10 +829,10 @@ async fn meta_for(session: &Session, model: &str) -> ModelMeta {
         return fallback();
     }
     match fetch_model_groups(session).await {
-        Ok(groups) => remember_catalog(catalog_meta(&groups)),
+        Ok(groups) => remember_catalog(catalog_meta(&groups), catalog_functions(&groups)),
         Err(error) => {
             tracing::warn!(%error, "补拉 Trae 模型目录失败，这次不带原生模型名");
-            remember_catalog(HashMap::new());
+            remember_catalog(HashMap::new(), HashMap::new());
         }
     }
     model_meta(model, session.desktop).unwrap_or_else(fallback)
@@ -826,7 +872,7 @@ pub async fn list_models(
 ) -> AppResult<Vec<ModelInfo>> {
     let session = current_session(db).await?.ok_or_else(not_logged_in)?;
     let groups = fetch_model_groups(&session).await?;
-    remember_catalog(catalog_meta(&groups));
+    remember_catalog(catalog_meta(&groups), catalog_functions(&groups));
     // 国内账号的目录里会混着套餐不含的模型；先查一次当前套餐，把明确不适用的过滤掉。
     // 查不到（网络/接口变动）就不过滤，让用户自己选。
     let plan = if session.variant.to_ascii_lowercase().contains("intl") {
@@ -1211,6 +1257,16 @@ async fn stream(
             "这个 Trae 凭据属于企业控制台账号：当前只支持个人账号（Trae CN / SOLO），请在企业控制台单独配置"
                 .into(),
         ));
+    }
+    // 2026-12-26 起旧的 v3 对话接口会被上游按 4011 access_rejected 拒绝，先走官方客户端
+    // 在用的 v5 通道；只有对端明确没有 v5 接口（404）才回退下面的 v3。
+    let functions = function_candidates(&req.model);
+    if let Some((outcome, truncated)) = crate::llm::trae_v5::stream(
+        &session, client, req, cancel, on_piece, &functions,
+    )
+    .await?
+    {
+        return Ok((outcome, truncated));
     }
     let meta = meta_for(&session, &req.model).await;
     // llm_utils_chat 只认 solo_work_lite：模型目录里的 chat_v3 / solo_agent 等是客户端
@@ -1625,7 +1681,7 @@ impl TraeStream {
     }
 }
 
-fn system_prompt(req: &ChatRequest) -> Option<String> {
+pub(crate) fn system_prompt(req: &ChatRequest) -> Option<String> {
     match (
         req.cacheable_context.as_deref().map(str::trim),
         req.system.as_deref().map(str::trim),
