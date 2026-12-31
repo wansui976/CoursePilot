@@ -8,13 +8,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // 普通操作（设计系统 Button 的 default）：白底、细边、微微浮起。原来另有透明底的
+        // outline 和灰底的 secondary，在白面板上和它几乎分不出、在纸纹页面上又是透明的，
+        // 各处随手挑一种，同一排按钮常常三种底色混着；都并进这一种。
         default:
           "border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-strong)] shadow-[var(--shadow-raise)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50",
         // 实色强调按钮。此前没有这一档，于是每个页面各自手搓一个：圆角 lg 和 md 都有，
         // hover 有的 opacity-90（把文字一起变淡）、有的 bg-primary/90、有的干脆没有，
         // 前景一律写死 text-white 再靠一层属性选择器 CSS 把它改回 --on-accent。
         // 归到这里之后，「主操作」在全应用只有一种长相和一种按下去的反应。
-        // 带一圈同色描边，好让它与 default/outline 的盒模型一模一样——并排放时
+        // 带一圈同色描边，好让它与 default 的盒模型一模一样——并排放时
         // 内容盒等宽等高，不会因为少了 1px 边框而与旁边的按钮错开。
         // 禁用的主操作退成中性的实色面：半透明强调蓝在浅色下文字发灰、在深色下几乎看不见，
         // 既不像「不可点」也不像一个按钮。灰底 + 提示色文字是系统设置里禁用的标准长相。
@@ -22,10 +25,6 @@ const buttonVariants = cva(
           "ca-sheen ca-btn-primary border border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] hover:border-[var(--accent-press)] hover:bg-[var(--accent-press)] hover:text-[var(--on-accent-press)] disabled:border-transparent disabled:bg-[var(--surface-card-hover)] disabled:text-[var(--text-faint)] disabled:shadow-none",
         destructive:
           "border border-transparent bg-[var(--status-err)] text-[var(--on-status-err)] hover:brightness-95 disabled:opacity-50",
-        outline:
-          "border border-[var(--border-subtle)] bg-transparent text-[var(--text-strong)] hover:bg-[var(--surface-card-hover)] disabled:opacity-50",
-        secondary:
-          "border border-transparent bg-[var(--surface-card-hover)] text-[var(--text-strong)] hover:bg-[var(--border-subtle)] disabled:opacity-50",
         ghost:
           "border border-transparent text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50",
         // 文字链接：查看出处这类行内动作。

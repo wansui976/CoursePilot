@@ -31,7 +31,6 @@ export function OpenRouterLogin({ onKey }: { onKey: (key: string) => void | Prom
         <EditorRow label={t("openrouter.account")} hint={t("openrouter.signInHint")}>
           <Button
             size="sm"
-            variant="outline"
             disabled={phase.kind === "starting"}
             onClick={() => void login()}
           >

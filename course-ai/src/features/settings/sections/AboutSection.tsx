@@ -80,7 +80,6 @@ export function AboutSection() {
       </Row>
       <Row label={t("settings.about.update")} status={status} layout="inline">
         <Button
-          variant="outline"
           size="sm"
           disabled={check.kind === "checking"}
           onClick={() => void checkNow()}
@@ -111,7 +110,6 @@ export function AboutSection() {
         layout="inline"
       >
         <Button
-          variant="outline"
           size="sm"
           disabled={toursReset}
           onClick={() => {
@@ -127,7 +125,7 @@ export function AboutSection() {
         hint={t("settings.about.sponsorHint")}
         layout="inline"
       >
-        <Button variant="outline" size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
+        <Button size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
           {t("settings.about.sponsorOpen")}
         </Button>
       </Row>

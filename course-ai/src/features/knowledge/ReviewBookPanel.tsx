@@ -375,7 +375,6 @@ export function ReviewBookPanel({
                 <p className="min-w-0 truncate text-sm font-medium text-[var(--text-strong)]">{progressText}</p>
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   onClick={() => void ipc.reviewBook.cancel(courseId)}
                   className="ca-touch-44 flex-none gap-1"
@@ -447,7 +446,6 @@ export function ReviewBookPanel({
                   {needsUpdate && (
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={() => start()}
                       disabled={running}
@@ -566,7 +564,6 @@ export function ReviewBookPanel({
                         </p>
                         <Button
                           type="button"
-                          variant="outline"
                           size="sm"
                           onClick={() => start(chapter.idx)}
                           disabled={running}

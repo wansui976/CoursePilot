@@ -187,7 +187,6 @@ export function MobileStorage() {
   const cleanButton = (kind: "temp" | "web" | "orphans", name: string, onClick: () => void, disabled = false) => (
     <Button
       size="sm"
-      variant="outline"
       aria-label={t("settings.storage.cleanupTarget", { name })}
       disabled={busy !== null || disabled}
       onClick={onClick}
@@ -239,7 +238,6 @@ export function MobileStorage() {
                 {part.key === "trash" && usage.trashed_count > 0 && (
                   <Button
                     size="sm"
-                    variant="outline"
                     aria-label={t("settings.storage.clearTrash")}
                     disabled={busy !== null}
                     onClick={() => void clearTrash()}

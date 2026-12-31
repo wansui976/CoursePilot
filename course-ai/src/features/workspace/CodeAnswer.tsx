@@ -110,7 +110,7 @@ function Desk({
         {run && (
           <span className="ml-auto inline-flex items-center gap-2">
             {running ? (
-              <Button size="sm" variant="outline" onClick={run.stop}>
+              <Button size="sm" onClick={run.stop}>
                 <Square className="!h-3 !w-3" aria-hidden="true" />
                 {t("codeRun.stop")}
               </Button>
@@ -120,7 +120,7 @@ function Desk({
                   <Play className="!h-3 !w-3" aria-hidden="true" />
                   {t("codeRun.run")}
                 </Button>
-                <Button size="sm" variant={outcome ? "outline" : "primary"} disabled={!written} onClick={submit}>
+                <Button size="sm" variant={outcome ? "default" : "primary"} disabled={!written} onClick={submit}>
                   {outcome ? t("quiz.code.again") : t("quiz.submit")}
                 </Button>
               </>

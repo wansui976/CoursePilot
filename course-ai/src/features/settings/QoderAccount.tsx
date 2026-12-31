@@ -182,7 +182,6 @@ export function QoderAccount({
                 />
                 <Button
                   size="sm"
-                  variant="outline"
                   className="h-auto flex-none"
                   disabled={!acknowledged || busy || token.trim() === ""}
                   onClick={() => void login()}

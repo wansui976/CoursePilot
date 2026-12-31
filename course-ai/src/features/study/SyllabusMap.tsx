@@ -147,7 +147,7 @@ export function SyllabusMap({
           {exams.length > 1 && (
             <div ref={edgeFade} className="flex-none overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:px-7 [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto w-full max-w-[860px]">
-                <div role="group" aria-label={t("syllabus.pickExam")} className="ca-kn-view">
+                <div role="group" aria-label={t("syllabus.pickExam")} className="ca-seg">
                   {exams.map((one) => (
                     <button
                       key={one.id}
@@ -393,7 +393,7 @@ function SyllabusBody({
           <Notice text={t(mapped ? "syllabus.remapHint" : "syllabus.mapHint", { count: view.to_map })}>
             <Button
               type="button"
-              variant={mapped ? "outline" : "primary"}
+              variant={mapped ? "default" : "primary"}
               size="sm"
               className="ca-touch-44"
               onClick={() => map.mutate()}
@@ -423,7 +423,7 @@ function SyllabusBody({
         {mastery.error != null && <ErrorNote error={mastery.error} onRetry={mastery.retry} />}
 
         {mapped && (
-          <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-kn-view">
+          <div role="group" aria-label={t("syllabus.filterLabel")} className="ca-seg">
             {filters.map((one) => (
               <button
                 key={one.id}
@@ -675,7 +675,7 @@ function SyllabusRow({
             <>
               <p className="text-xs leading-5 text-[var(--text-muted)]">{t("syllabus.gapHint")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" className="ca-touch-44" onClick={onAsk}>
+                <Button type="button" size="sm" className="ca-touch-44" onClick={onAsk}>
                   {t("syllabus.askAssistant")}
                 </Button>
                 <Button type="button" variant="ghost" size="sm" className="ca-touch-44" onClick={onSearch}>

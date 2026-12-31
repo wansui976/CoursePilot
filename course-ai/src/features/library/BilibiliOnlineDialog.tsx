@@ -163,17 +163,17 @@ export function BilibiliOnlineDialog({
         <div className="flex flex-wrap justify-end gap-2">
           <div className="mr-auto flex flex-wrap gap-2 empty:hidden">
             {(status === "needLogin" || status === "noSubtitle" || create.isError) && (
-              <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+              <Button size="sm" onClick={() => fileRef.current?.click()}>
                 {t("onlineLecture.useFile")}
               </Button>
             )}
             {status === "noSubtitle" && result && onDownload && (
-              <Button size="sm" variant="outline" onClick={() => onDownload(result.url)}>
+              <Button size="sm" onClick={() => onDownload(result.url)}>
                 {t("onlineLecture.download")}
               </Button>
             )}
           </div>
-          <Button size="sm" variant="outline" disabled={create.isPending} onClick={onClose}>
+          <Button size="sm" disabled={create.isPending} onClick={onClose}>
             {t("common.cancel")}
           </Button>
           {existing ? (

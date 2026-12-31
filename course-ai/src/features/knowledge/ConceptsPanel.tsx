@@ -729,7 +729,6 @@ export function ConceptsPanel({
               )}
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
                 onClick={() =>
                   useFeynman
@@ -740,7 +739,7 @@ export function ConceptsPanel({
                       concept.occurrences[0]?.video_id ?? null,
                     )
                 }
-                className="ca-touch-44 mt-2 gap-1.5 bg-[var(--surface-card)]"
+                className="ca-touch-44 mt-2 gap-1.5"
               >
                 <Mic className="h-3.5 w-3.5" />
                 {t("feynman.entry")}
@@ -786,11 +785,10 @@ export function ConceptsPanel({
                   </p>
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
                     onClick={() => makeCards.mutate(concept)}
                     disabled={makeCards.isPending}
-                    className="ca-touch-44 mt-1.5 gap-1.5 bg-[var(--surface-card)]"
+                    className="ca-touch-44 mt-1.5 gap-1.5"
                   >
                     <Layers className="h-3.5 w-3.5" />
                     {makeCards.isPending ? t("concepts.makingCards") : t("concepts.makeReviewCards")}
@@ -1062,7 +1060,6 @@ export function ConceptsPanel({
                 </div>
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   onClick={cancelAnalyze}
                   className="ca-touch-44 flex-none gap-1"
@@ -1170,7 +1167,6 @@ export function ConceptsPanel({
                           </p>
                           <Button
                             type="button"
-                            variant="outline"
                             size="sm"
                             onClick={startSummarize}
                             disabled={busy}
@@ -1280,7 +1276,6 @@ export function ConceptsPanel({
                 {!nextStepPending && !nextReview && nextLearnConcept && nextOccurrence && (
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
                     onClick={() =>
                       jumpToOccurrence(
@@ -1289,7 +1284,7 @@ export function ConceptsPanel({
                         nextOccurrence.start_ms,
                       )
                     }
-                    className="ca-touch-44 flex-none gap-1.5 bg-[var(--surface-card)]"
+                    className="ca-touch-44 flex-none gap-1.5"
                   >
                     <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                     {t("concepts.continueLearning")}
@@ -1306,7 +1301,7 @@ export function ConceptsPanel({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t("concepts.searchPlaceholder")}
-                  className="ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                  className="ca-touch-44 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                 />
                 {search && (
                   <button
@@ -1331,7 +1326,7 @@ export function ConceptsPanel({
                 (route != null && route.ranked_at == null && allConcepts.length > 1)) && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {hasRoute ? (
-                    <div role="group" aria-label={t("concepts.route.viewLabel")} className="ca-kn-view">
+                    <div role="group" aria-label={t("concepts.route.viewLabel")} className="ca-seg">
                       <button
                         type="button"
                         aria-pressed={!showRoute}
@@ -1386,10 +1381,13 @@ export function ConceptsPanel({
                       key={`${index}-${group.title}`}
                       type="button"
                       onClick={() => scrollToTopic(index)}
-                      className="inline-flex flex-none items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-strong)]"
+                      // 和「先要懂 / 学完能接着学」同一种小签：方角、衬线写名字（胶囊只给开关和状态）。
+                      className="ca-kn-chip flex-none gap-1.5"
                     >
-                      <span className="max-w-36 truncate" title={group.title}>{group.title}</span>
-                      <span className="tabular-nums text-[var(--text-faint)]">{group.concepts.length}</span>
+                      <span className="min-w-0 truncate" title={group.title}>{group.title}</span>
+                      <span className="font-[family-name:var(--font-app)] text-xs tabular-nums text-[var(--text-faint)]">
+                        {group.concepts.length}
+                      </span>
                     </button>
                   ))}
                 </nav>

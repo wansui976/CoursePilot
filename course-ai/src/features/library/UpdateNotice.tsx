@@ -181,7 +181,7 @@ export function UpdateNotice({ className = "" }: { className?: string }) {
             {t("update.install")}
           </Button>
         )}
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openUrl(update.url)}>
+        <Button size="sm" disabled={busy} onClick={() => void openUrl(update.url)}>
           {t("update.view")}
         </Button>
         {!busy && (

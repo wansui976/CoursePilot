@@ -253,38 +253,9 @@
   color: var(--text-4);
 }
 
-.ca-seg {
-  display: inline-flex;
-  background: var(--bg-sunken);
-  border-radius: var(--r-md);
-  padding: 3px;
-  gap: 2px;
+.ca-course-topbar .ca-seg {
+  /* 分段控件本身的样子在 design.css 的 .ca-seg；这里只管它在工具条里不被挤扁。 */
   flex: 0 0 auto;
-  border: 1px solid var(--line);
-}
-
-.ca-seg button {
-  width: 34px;
-  height: 32px;
-  border-radius: var(--r-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-3);
-  transition: background 0.12s, color 0.12s;
-}
-
-@media (hover: hover) {
-.ca-seg button:hover {
-  color: var(--text-1);
-}
-}
-
-.ca-seg button.on {
-  background: var(--bg-panel);
-  /* 网格 / 列表这种二选一是选中态，用深色字，不用主题色。 */
-  color: var(--text-1);
-  box-shadow: var(--shadow-card);
 }
 
 /* ===== 学习面板页签：文字标签 + 中性下划线 =====

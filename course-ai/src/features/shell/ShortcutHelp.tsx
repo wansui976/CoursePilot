@@ -96,7 +96,6 @@ export function ShortcutHelp() {
           <Button
             type="button"
             size="sm"
-            variant="outline"
             onClick={() => {
               setOpen(false);
               shell.openSettingsCategory("shortcuts");

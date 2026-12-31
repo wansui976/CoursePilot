@@ -257,7 +257,6 @@ export function PlaylistImportDialog({
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={onClose}
             >
@@ -299,7 +298,6 @@ export function PlaylistImportDialog({
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={() => setStep("url")}
             >
@@ -322,7 +320,7 @@ export function PlaylistImportDialog({
         <>
           <p title={info.title} className="mb-2 flex-none truncate text-xs text-[var(--text-faint)]">{info.title}</p>
           <div className="mb-2 flex flex-none flex-wrap items-center justify-between gap-2">
-            <Button size="sm" variant="outline" onClick={toggleAll}>
+            <Button size="sm" onClick={toggleAll}>
               {allSelected ? t("playlistImport.deselectAll") : t("playlistImport.selectAll")}
             </Button>
             <span className="text-xs text-[var(--text-muted)]">
@@ -366,7 +364,6 @@ export function PlaylistImportDialog({
                     setSubtitleOnly(e.target.checked);
                     if (e.target.checked) setSubscribe(false);
                   }}
-                  className="h-3.5 w-3.5 accent-[var(--accent-text)]"
                 />
                 {t("onlineLecture.subtitleOnly")}
               </label>
@@ -415,7 +412,7 @@ export function PlaylistImportDialog({
             )}
             {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={runImport} />}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
-              <Button size="sm" variant="outline" onClick={onClose}>
+              <Button size="sm" onClick={onClose}>
                 {t("playlistImport.cancel")}
               </Button>
               <Button

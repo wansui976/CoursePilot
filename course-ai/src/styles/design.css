@@ -400,18 +400,89 @@ button.ca-time:hover {
   height: 28px;
 }
 
-/* ===================== 分段控件 ===================== */
-
+/* ===================== 分段控件（设计系统 SegmentedControl） =====================
+   全应用只有这一种：凹下去的一条轨道，选中那段浮起一张白纸片，不用主题色。
+   设置里的几档、导入的清晰度、知识点的「按主题 / 按先后」、模拟考题量、考纲筛选、问答范围都用它，
+   不再各写一套（描边轨道 + 灰底选中、白轨道 + 灰底选中……）。
+   段高靠行高 + 上下内边距凑成 26px，不写 min-height：触屏上的 .ca-touch-44 才撑得到 44px。
+   课程页工具条的网格 / 列表只有图标（data-icons），宽高跟旁边的搜索框走。 */
 .ca-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
   border: 0;
   border-radius: var(--r-md);
-  padding: 2px;
   background: var(--surface-card-hover);
 }
 
-.ca-seg button.on {
+.ca-seg > :is(button, label) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s,
+    box-shadow 0.12s;
+}
+
+.ca-seg > :is(button, label) > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.ca-seg[data-icons] > button {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+
+.ca-seg[data-icons] > button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ca-seg > label:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .ca-seg > :is(button, label):hover {
+    color: var(--text-strong);
+  }
+}
+
+.ca-seg > :is(button, label):is(.on, [aria-pressed="true"], [aria-checked="true"]),
+.ca-seg > label:has(> input:checked) {
+  background: var(--surface-panel);
   color: var(--text-strong);
   box-shadow: var(--shadow-raise);
+}
+
+/* 黑板里面板比轨道暗，白纸片会变成一个坑：选中那段改用高一档的底，仍靠 shadow-raise 的顶光浮起来。 */
+[data-theme="dark"] .ca-seg > :is(button, label):is(.on, [aria-pressed="true"], [aria-checked="true"]),
+[data-theme="dark"] .ca-seg > label:has(> input:checked) {
+  background: var(--surface-card-active);
+}
+
+.ca-seg > :is(button, label):disabled,
+.ca-seg > label:has(> input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* ===================== 空状态 ===================== */
@@ -577,8 +648,10 @@ button.ca-time:hover {
   transition: background 0.12s, color 0.12s;
 }
 
+/* 当前分类和侧栏当前行同一种：一张微微浮起的白纸片，不是灰底（设计系统 SettingsScreen / NavItem）。 */
 .ca-settings-nav-item[aria-current="page"] {
-  background: var(--surface-card-active);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-raise);
   font-weight: 550;
   color: var(--text-strong);
 }
@@ -3362,33 +3435,6 @@ button.ca-time:hover {
   color: var(--text-faint);
 }
 
-/* 「按主题 | 按先后」：两个挨着的小按钮，选中是中性深一档底（不用主题色）。 */
-.ca-kn-view {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-sm);
-  background: var(--surface-card);
-}
-.ca-kn-view > button {
-  border-radius: var(--r-xs);
-  padding: 4px 10px;
-  font-family: var(--font-app);
-  font-size: var(--fs-xs);
-  line-height: 18px;
-  color: var(--text-muted);
-  transition: background-color 120ms, color 120ms;
-}
-.ca-kn-view > button:hover {
-  color: var(--text-strong);
-}
-.ca-kn-view > button[aria-pressed="true"] {
-  background: var(--surface-card-active);
-  color: var(--text-strong);
-  font-weight: 500;
-}
-
 /* 「先要懂 / 学完能接着学」里的知识点：中性小签，衬线写名字。 */
 .ca-kn-chip {
   display: inline-flex;
@@ -3412,7 +3458,7 @@ button.ca-time:hover {
 
 /* 挨着排，不能用 .ca-hit-expand 往外扩（会互相盖住）；触屏上靠自身高度撑够 28px。 */
 @media (pointer: coarse) {
-  .ca-kn-view > button,
+  .ca-seg > :is(button, label):not(.ca-touch-44),
   .ca-kn-chip {
     min-height: 28px;
   }

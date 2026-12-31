@@ -203,7 +203,7 @@ export function AssistantModelPicker({
                     </span>
                   )}
                 </span>
-                {active && <Check className="h-3.5 w-3.5 flex-none text-[var(--accent-text)]" />}
+                {active && <Check className="h-3.5 w-3.5 flex-none text-[var(--text-strong)]" />}
               </button>
             );
           })}

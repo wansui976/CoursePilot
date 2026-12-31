@@ -316,7 +316,6 @@ export function BilibiliImportDialog({
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={onClose}
             >
@@ -365,7 +364,6 @@ export function BilibiliImportDialog({
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={() => setStep("url")}
             >
@@ -397,7 +395,6 @@ export function BilibiliImportDialog({
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   size="sm"
-                  variant="outline"
                   className="ca-touch-44"
                   disabled={preparing}
                   onClick={() => {
@@ -410,7 +407,6 @@ export function BilibiliImportDialog({
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
                   className="ca-touch-44"
                   disabled={preparing}
                   onClick={pickCookie}
@@ -478,7 +474,6 @@ export function BilibiliImportDialog({
             {probe.tracks.length > 0 && bilibiliVideoUrl(url) && (
               <Button
                 size="sm"
-                variant="outline"
                 className="mr-auto"
                 title={t("onlineLecture.subtitleOnlyHint")}
                 disabled={importMutation.isPending}
@@ -490,7 +485,6 @@ export function BilibiliImportDialog({
             {probe.tracks.length > 0 && (
               <Button
                 size="sm"
-                variant="outline"
                 disabled={importMutation.isPending}
                 onClick={() =>
                   importMutation.mutate({

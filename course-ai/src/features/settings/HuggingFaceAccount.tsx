@@ -104,7 +104,7 @@ export function HuggingFaceAccount({
               <p role="alert" className="min-w-[14em] flex-1 text-sm text-[var(--status-err)]">
                 {t("huggingface.expired")}
               </p>
-              <Button size="sm" variant="outline" className="ml-auto" onClick={startLogin}>
+              <Button size="sm" className="ml-auto" onClick={startLogin}>
                 {t("huggingface.relogin")}
               </Button>
             </div>
@@ -131,7 +131,7 @@ export function HuggingFaceAccount({
         loaded &&
         loadError == null && (
           <EditorRow label={t("huggingface.account")} hint={t("huggingface.signInHint")}>
-            <Button size="sm" variant="outline" disabled={phase.kind === "starting"} onClick={startLogin}>
+            <Button size="sm" disabled={phase.kind === "starting"} onClick={startLogin}>
               {phase.kind === "starting" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
               {t("huggingface.login")}
             </Button>
