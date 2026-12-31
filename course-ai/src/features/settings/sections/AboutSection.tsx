@@ -149,7 +149,7 @@ export function AboutSection() {
           <span className="ca-t-sm select-all tabular-nums text-[var(--text-strong)]">
             {QQ_GROUP}
           </span>
-          <Button variant="outline" size="sm" onClick={() => void copyQqGroup()}>
+          <Button size="sm" onClick={() => void copyQqGroup()}>
             {qqCopied ? t("settings.about.qqGroupCopied") : t("settings.about.qqGroupCopy")}
           </Button>
         </div>
