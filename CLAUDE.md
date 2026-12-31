@@ -294,6 +294,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 ## 网络
 
 - 后端的 reqwest 只信内置根证书（`rustls-tls`，不读系统证书库），代理走 `net_proxy`（见「全局代理」）。用了本机证书的 GitHub 加速器这类情况，浏览器上得去、后端却连不上：要连这类地址时，后端失败了让 WebView 再问一次（它认系统代理和系统证书，CSP 的 `connect-src` 只放行那一个地址），结果仍交给后端处理：检查更新就是这样（`lib/updateCheck`，`cmd_check_update_from_release`），报错写出整条原因（`error::error_chain`），失败时给发布页链接。
+- 应用内直接更新（`commands/app.rs` 的 `updater`、`library/UpdateNotice`，只有桌面）：更新插件用的是 reqwest 0.13，不经 `net_proxy::client_builder()`，代理由 `apply_to_updater` 另装（两份规则要一起改）；查 `latest.json` 最多等 20 秒。首页那一行查到更新包才给「立即更新」（写真正会装上的版本）；没查到写明原因、给「重试」，5 秒、30 秒、2 分、10 分、30 分后各自动再查一次就停，更新包还没传好（刚发布的几十分钟里）从 10 分那档开始。截图场景 `update-notice`。
 
 ## 检查
 

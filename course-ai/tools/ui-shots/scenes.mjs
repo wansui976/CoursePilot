@@ -1090,6 +1090,24 @@ export const scenes = [
     },
   },
   {
+    // 首页的新版本提示：能直接装、更新包还没传好、网络不通。
+    name: "update-notice",
+    devices: ["desktop", "desktop-small"],
+    run: async ({ page, shot }) => {
+      for (const [state, text] of [
+        ["ready", "立即更新"],
+        ["notReady", "更新包还没传好"],
+        ["failed", "暂时不能直接更新"],
+      ]) {
+        await page.evaluate((value) => localStorage.setItem("__shot-update", value), state);
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByText(text).first().waitFor();
+        await shot(state);
+      }
+      await page.evaluate(() => localStorage.removeItem("__shot-update"));
+    },
+  },
+  {
     // 没读成的时候：各页写原因、给「重试」。
     name: "load-failed",
     devices: ALL,
