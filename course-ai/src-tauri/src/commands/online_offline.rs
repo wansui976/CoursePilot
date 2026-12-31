@@ -134,6 +134,7 @@ where
     if read_stream(&dir.join(PLAN)).as_ref() != Some(&plan) {
         clear(&dir)?;
         std::fs::create_dir_all(&dir)?;
+        crate::device_backup::exclude(&dir);
         std::fs::write(dir.join(PLAN), serde_json::to_vec(&plan)?)?;
     }
     // 先存声音：小，先存好，断在画面上也只差画面。

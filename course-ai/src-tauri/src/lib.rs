@@ -5,6 +5,7 @@ pub mod code_runner;
 pub mod commands;
 pub mod db;
 pub mod deep_link;
+pub mod device_backup;
 pub mod docx;
 pub mod downloads;
 pub mod error;
@@ -386,6 +387,23 @@ pub fn run() {
                         Ok(changed) => tracing::info!(changed, "已把旧沙盒路径改到当前沙盒"),
                         Err(error) => tracing::warn!("rebase iOS container paths failed: {error}"),
                     }
+                }
+                // 能重新下载的视频和识别模型不进系统备份；从备份恢复过来的，文件不在的几讲照实记。
+                #[cfg(target_os = "ios")]
+                {
+                    match crate::device_backup::forget_missing(&db, &data_dir).await {
+                        Ok(0) => {}
+                        Ok(forgotten) => tracing::info!(forgotten, "没进备份的视频，等重新下载"),
+                        Err(error) => tracing::warn!(%error, "核对下载的视频还在不在失败"),
+                    }
+                    let (db, data_dir) = (db.clone(), data_dir.clone());
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) =
+                            crate::device_backup::exclude_existing(&db, &data_dir).await
+                        {
+                            tracing::warn!(%error, "没能把下载的视频和模型标成不备份");
+                        }
+                    });
                 }
                 if let Err(error) = crate::sync::identity::ensure_sync_identity(&db).await {
                     tracing::warn!("initialize sync identity failed: {error}");
