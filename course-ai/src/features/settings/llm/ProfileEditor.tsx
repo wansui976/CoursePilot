@@ -97,6 +97,8 @@ export function ProfileEditor({
   const accountChannel = isAccountChannel(draft);
   // 本机小模型：没有地址、Key、模型列表，换成选档、下文件、测速几行；「测试」也由测速代替。
   const local = isLocalLlm(draft);
+  // Trae 的对话接口没有输出上限这个字段，地址和协议也定死：连接设置里没有东西可填。
+  const hasConnection = !local && !isTrae(draft);
   const field = (name: string) => `llm-${name}-${draft.id}`;
 
   return (
@@ -176,7 +178,7 @@ export function ProfileEditor({
         </EditorRow>
       )}
 
-      {!local && (
+      {hasConnection && (
         <div>
           <button
             type="button"
