@@ -975,6 +975,24 @@ fn parse_time_ms(text: &str) -> Option<i64> {
     bare_number_to_ms(text.parse().ok()?)
 }
 
+/// 一道题的出处时间：没写是 `Ok(None)`，认不出、或者落在视频外面是 `Err`。
+fn read_ref_ms(
+    raw: &serde_json::Value,
+    duration_ms: Option<i64>,
+) -> Result<Option<i64>, &'static str> {
+    let Some(value) = raw.get("ref_ms").filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    let ms = parse_ref_ms(value).ok_or("ref_ms 不是合法的毫秒时间")?;
+    let past_end = duration_ms
+        .filter(|duration| *duration > 0)
+        .is_some_and(|duration| ms > duration);
+    if ms < 0 || past_end {
+        return Err("ref_ms 超出视频时长");
+    }
+    Ok(Some(ms))
+}
+
 fn non_empty_string(value: Option<&serde_json::Value>) -> Option<String> {
     let text = value?.as_str()?.trim();
     (!text.is_empty()).then(|| text.to_string())
@@ -1216,20 +1234,7 @@ fn validate_question_detailed(
     let stem = non_empty_string(raw.get("stem")).ok_or("stem 为空或不是字符串")?;
     let answer_raw = raw.get("answer").ok_or("缺 answer 字段")?;
 
-    let ref_ms = match raw.get("ref_ms") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(value) => {
-            let ms = parse_ref_ms(value).ok_or("ref_ms 不是合法的毫秒时间")?;
-            if ms < 0
-                || duration_ms
-                    .filter(|duration| *duration > 0)
-                    .is_some_and(|d| ms > d)
-            {
-                return Err("ref_ms 超出视频时长");
-            }
-            Some(ms)
-        }
-    };
+    let ref_ms = read_ref_ms(raw, duration_ms)?;
 
     let (options, answer) = match kind {
         QuizKind::Judge => (
@@ -1367,16 +1372,27 @@ fn rejection_summary(rejected: &[String]) -> String {
     summary
 }
 
+/// 校验模型出的一套题。出处时间写坏的只去掉时间（没有跳转），题目留着：题面和答案都是好的，
+/// 不该因为一个跳转整题作废（教材的页码在 `quiz_refs_to_ms` 里也是这样）。手动导入走
+/// [`validate_question`]，时间不对照旧报错：那是用户自己写的，悄悄丢掉就看不出写错了。
 fn parse_and_validate_quiz(content: &str, duration_ms: Option<i64>) -> AppResult<CheckedQuiz> {
-    let items = parse_quiz_array(content)?;
+    let mut items = parse_quiz_array(content)?;
     let total = items.len();
     let mut questions = Vec::with_capacity(total);
     let mut rejected: Vec<String> = Vec::new();
-    for (index, item) in items.iter().enumerate() {
+    let mut untimed: Vec<String> = Vec::new();
+    for (index, item) in items.iter_mut().enumerate() {
+        if let Err(reason) = read_ref_ms(item, duration_ms) {
+            untimed.push(format!("第{}题：{reason}", index + 1));
+            item["ref_ms"] = serde_json::Value::Null;
+        }
         match validate_question_detailed(item, duration_ms) {
             Ok(question) => questions.push(question),
             Err(reason) => rejected.push(format!("第{}题：{reason}", index + 1)),
         }
+    }
+    if !untimed.is_empty() {
+        tracing::warn!(total, ?untimed, "有题目的出处时间不对，去掉跳转、题目照留");
     }
     if !rejected.is_empty() {
         tracing::warn!(
@@ -3600,8 +3616,10 @@ mod tests {
     #[test]
     fn quiz_reference_timestamp_must_fit_known_video_duration() {
         let raw = r#"[{"type":"judge","stem":"有引用","answer":true,"ref_ms":1001}]"#;
-        assert!(parse_and_validate_quiz(raw, Some(1_000)).is_err());
-        assert!(validate_quiz(raw).is_ok(), "未知视频时长时保留非负时间戳");
+        let refs =
+            |duration_ms| parse_and_validate_quiz(raw, duration_ms).unwrap().questions[0].ref_ms;
+        assert_eq!(refs(Some(1_000)), None, "超出视频的时间不留");
+        assert_eq!(refs(None), Some(1_001), "未知视频时长时保留非负时间戳");
         let valid = r#"[{"type":"judge","stem":"时间有效","answer":true,"ref_ms":1000},
                        {"type":"judge","stem":"二","answer":true},
                        {"type":"judge","stem":"三","answer":false}]"#;
@@ -3642,9 +3660,39 @@ mod tests {
                 Some(36_000)
             ]
         );
-        // 超出视频时长的仍要拒绝，避免前端跳到不存在的位置。
-        let raw = r#"[{"type":"judge","stem":"a","answer":true,"ref_ms":"10:00"}]"#;
-        assert!(parse_and_validate_quiz(raw, Some(259_000)).is_err());
+    }
+
+    #[test]
+    fn a_bad_reference_time_only_costs_the_jump() {
+        // 一整套的时间都不对：区间、认不出的字、超出视频、负数。题目一道不少，只是不能跳转。
+        let refs = [r#""01:13-01:20""#, r#""开头""#, "660000", "-1"];
+        let set: Vec<String> = refs
+            .iter()
+            .map(|written| {
+                format!(
+                    r#"{{"type":"single","stem":"{}","options":["甲","乙"],"answer":"乙","ref_ms":{written}}}"#,
+                    written.replace('"', "")
+                )
+            })
+            .collect();
+        let questions =
+            validate_quiz_for_generation(&format!("[{}]", set.join(",")), Some(600_000)).unwrap();
+        assert_eq!(questions.len(), refs.len());
+        assert!(questions.iter().all(|question| question.ref_ms.is_none()));
+
+        // 时间放过了，别的错照样拦，而且说的是真正的原因。
+        let raw =
+            r#"[{"type":"single","stem":"s","options":["甲","乙"],"answer":"丙","ref_ms":"开头"}]"#;
+        let reason = validate_quiz_for_generation(raw, None)
+            .unwrap_err()
+            .to_string();
+        assert!(reason.contains("answer 与 options 原文不一致"), "{reason}");
+        assert!(!reason.contains("ref_ms"), "{reason}");
+
+        // 单独校验一道（手动导入走这里）还是严格的。
+        let item = serde_json::json!({"type":"judge","stem":"a","answer":true,"ref_ms":660_000});
+        assert!(validate_question(&item, Some(600_000)).is_none());
+        assert!(validate_question(&item, None).is_some());
     }
 
     #[test]
@@ -3841,7 +3889,7 @@ mod tests {
         for written in [r#""[]""#, "[1000, 2000]", r#""开头""#] {
             let raw =
                 format!(r#"[{{"type":"judge","stem":"a","answer":true,"ref_ms":{written}}}]"#);
-            assert!(validate_quiz(&raw).is_err(), "{written}");
+            assert_eq!(validate_quiz(&raw).unwrap()[0].ref_ms, None, "{written}");
         }
     }
 
