@@ -1918,6 +1918,9 @@
       "tourHint": "各页面的功能提示看过一次就不再出现，可以在这里让它们重新显示。",
       "tourReset": "重新显示",
       "tourResetDone": "已重置，打开对应页面时会再出现",
+      "diagnostics": "诊断信息",
+      "diagnosticsHint": "出了问题时把它发给开发者：版本、系统、没处理成的原因和最近的日志。",
+      "diagnosticsOpen": "查看…",
       "sponsor": "支持作者",
       "sponsorHint": "CoursePilot 免费开源。觉得有用的话，可以在爱发电请作者喝杯咖啡。",
       "sponsorOpen": "去爱发电"
@@ -2638,10 +2641,10 @@
     "meta": "{{kind}} · {{pages}} 页 · {{chars}}",
     "ocrNote": "有 {{count}} 页是扫描的图片，文字是 OCR 认出来的，可能有错字。",
     "estimatedPages": "这份 Word 没记下分页，页码是按字数估的。",
+    "estimatedPagesEpub": "电子书没有固定页码，这里的页码是按字数估的。",
     "splitLabel": "拆成几讲",
     "byChapter": "按章",
     "bySection": "按小节",
-    "estimatedPagesEpub": "电子书没有固定页码，这里的页码是按字数估的。",
     "byPages": "按页数",
     "whole": "整本一讲",
     "choiceCount": "{{name}} · {{count}} 讲",
@@ -4934,5 +4937,18 @@
   "codeEditor": {
     "symbols": "常用符号",
     "indent": "缩进"
+  },
+  "diagnostics": {
+    "title": "诊断信息",
+    "description": "课程、视频和文件的名字，文件位置，自己的服务器地址，账号和 Key 都已去掉。发出去之前先看一遍，不会自动上传。",
+    "github": "去 GitHub 反馈",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "没能复制。全文已经选上，按一下复制就行。",
+    "save": "保存…",
+    "share": "分享…",
+    "saved": "存好了：{{file}}",
+    "fileName": "CoursePilot 诊断信息",
+    "filterName": "文本文件"
   }
 }

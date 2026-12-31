@@ -22,6 +22,7 @@ pub mod concepts;
 pub mod course_covers;
 pub mod courses;
 pub mod danmaku;
+pub mod diagnostics;
 pub mod documents;
 pub mod exam_plans;
 pub mod exam_syllabi;

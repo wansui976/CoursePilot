@@ -322,6 +322,13 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 后端的 reqwest 只信内置根证书（`rustls-tls`，不读系统证书库），代理走 `net_proxy`（见「全局代理」）。用了本机证书的 GitHub 加速器这类情况，浏览器上得去、后端却连不上：要连这类地址时，后端失败了让 WebView 再问一次（它认系统代理和系统证书，CSP 的 `connect-src` 只放行那一个地址），结果仍交给后端处理：检查更新就是这样（`lib/updateCheck`，`cmd_check_update_from_release`），报错写出整条原因（`error::error_chain`），失败时给发布页链接。
 - 应用内直接更新（`commands/app.rs` 的 `updater`、`library/UpdateNotice`，只有桌面）：更新插件用的是 reqwest 0.13，不经 `net_proxy::client_builder()`，代理由 `apply_to_updater` 另装（两份规则要一起改）；查 `latest.json` 最多等 20 秒。首页那一行查到更新包才给「立即更新」（写真正会装上的版本）；没查到写明原因、给「重试」，5 秒、30 秒、2 分、10 分、30 分后各自动再查一次就停，更新包还没传好（刚发布的几十分钟里）从 10 分那档开始。截图场景 `update-notice`。
 
+## 诊断信息
+
+- 设置 → 关于 → 诊断信息（`diagnostics/`、`commands/diagnostics.rs`，`settings/DiagnosticsDialog`；外壳整个出错时根兜底页 `app/RootCrash` 上也有）：版本、系统、配置概况、没处理成和没下成的原因、同步状态、最近 400 条日志拼成一份纯文本，先摆出全文给用户看，再复制、保存（手机走系统分享）；「去 GitHub 反馈」只打开新建 issue 的页面，不替用户带内容。整份不超过 6 万字，放不下先去掉最旧的日志。
+- 日志只写在本机（`diagnostics/log_file.rs`，两份轮着写、各 512KB，不上传、不同步）：后端的 `tracing`（自己的模块 INFO 以上、依赖库只记 ERROR）、panic、上一次没有正常退出，和界面报上来的错（`lib/clientLog`：命令失败、渲染出错、没人接的异常；只记命令名和报错，不记参数；一样的一分钟记一次）。
+- 去隐私分两道（`diagnostics/redact.rs`）：写日志时 `scrub` 按样子去掉 Key、令牌、网址、路径、邮箱、长引文，主机名只照写 `PUBLIC_HOSTS` 里的公开服务；导出时 `Known` 再把库里真有的课名、讲名、文件夹、账号照着换掉。宁可多去一截。新写 `tracing` 时，装名字、路径的字段用 `PRIVATE_FIELDS` 里的字段名，别拼进句子里；新加一种用户自己起名字的东西，把它的表加进 `report.rs` 的 `known_names`。
+- 截图场景 `diagnostics`。
+
 ## 检查
 
 在 `course-ai/` 下：

@@ -761,6 +761,43 @@ export function installMockIpc({ theme, safeArea }) {
     lastReport: null,
   };
 
+  const diagnosticsReport = `CoursePilot 诊断信息
+2026-12-31 09:41 +08:00
+课程、视频和文件的名字，文件位置，自己的服务器地址，账号和 Key 都已去掉。
+
+## 应用
+版本 0.7.0 · 资料库版本 89
+系统 macOS 15.2 · aarch64
+内存 16 GB
+界面 zh-CN · light · 1280×820 @2x
+网页引擎 20620.1.16
+资料 6 门课，214 讲（在线看 38，教材 9）· 资料库 312 MB
+
+## 设置
+语音识别 local · 识别模型 qwen3-asr-0.6b · 导入后立刻处理 true
+大模型 Openai · api.deepseek.com · deepseek-chat · 有 Key
+代理 System
+附带的程序 ffmpeg 有 · yt-dlp 有 · llama-server 有 · tesseract 没找到
+
+## 没处理成的
+12-31 09:32 notes · local 47 分钟 · AI 接口出错（HTTP 429）：rate limit reached, retry after 20s
+12-30 21:08 asr · local 92 分钟 · 识别进程意外退出（signal 9）
+
+## 没下成的
+www.bilibili.com · ERROR: [BiliBili] ‹编号›: HTTP Error 412: Precondition Failed
+
+## 同步
+网盘 dav.jianguoyun.com · 上次成功 12-31 09:20
+等着发 3 条，冲突 0 条
+
+## 日志（6 条）
+12-31 09:18:02 信息 启动 0.7.0
+12-31 09:20:41 警告 sync: 第 1 次没连上，30 秒后再试：operation timed out
+12-31 09:31:55 信息 llm: notes 开始 · deepseek-chat
+12-31 09:32:16 错误 llm: HTTP 429 rate limit reached, retry after 20s
+12-31 09:32:16 错误 pipeline: notes 没成 · ‹视频›
+12-31 09:33:07 错误 界面 notes: TypeError: undefined is not an object (evaluating 'e.pos')`;
+
   const handlers = {
     // 新版本提示（__shot-update：ready 能直接装 | notReady 更新包还没传好 | failed 网络不通）。
     cmd_check_update: () =>
@@ -1673,6 +1710,10 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: ({ videoId } = {}) => (videoId === "b1" ? textbookChapters : chapters),
     cmd_parse_document: () => epubDraft,
+    // —— 诊断信息：格式照后端 diagnostics/report.rs ——
+    cmd_log_client_errors: () => null,
+    cmd_diagnostics_report: () => diagnosticsReport,
+    cmd_save_diagnostics: ({ dest }) => dest ?? "/data/exports/CoursePilot 诊断信息.txt",
     cmd_document_file: async () => {
       const response = await fetch("/__shot/textbook.pdf");
       if (!response.ok) throw "这台设备上没有这份教材的原文件";

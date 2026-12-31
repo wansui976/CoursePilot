@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
+import { describeError, logClientError } from "@/lib/clientLog";
 import { humanizeError } from "@/lib/errors";
 
 /**
@@ -47,6 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(`[${this.props.scope}] render error`, error, info.componentStack);
+    logClientError(this.props.scope, describeError(error, info.componentStack));
   }
 
   private retry = () => this.setState({ error: NO_ERROR });
@@ -108,9 +110,17 @@ function CrashNote({
 
 /**
  * 根路由的兜底页：外壳本身渲染出错时显示（不用路由库自带的英文页）。
- * 「重试」重新渲染；还不行就「重新载入」整个界面。
+ * 「重试」重新渲染；还不行就「重新载入」整个界面。`children` 是外面再接的操作（`app/router` 放「诊断信息」）。
  */
-export function AppCrash({ error, reset }: { error: unknown; reset: () => void }) {
+export function AppCrash({
+  error,
+  reset,
+  children,
+}: {
+  error: unknown;
+  reset: () => void;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -126,6 +136,7 @@ export function AppCrash({ error, reset }: { error: unknown; reset: () => void }
       <CrashNote title={t("errorBoundary.appTitle")} description={t("errorBoundary.appBody")} error={error}>
         <Button onClick={reset}>{t("common.retry")}</Button>
         <Button variant="ghost" onClick={() => window.location.reload()}>{t("errorBoundary.reload")}</Button>
+        {children}
       </CrashNote>
     </div>
   );

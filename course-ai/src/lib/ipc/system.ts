@@ -14,6 +14,7 @@ import type {
   StorageUsage,
   Video,
 } from "../types";
+import type { UiInfo } from "./bindings/UiInfo";
 import type {
   McpStatus,
   UpdateCheck,
@@ -113,6 +114,11 @@ export const app = {
   // 后端连不上 GitHub 时 WebView 替它问到的最新版本，交给后端和正在运行的版本比。
   checkUpdateFromRelease: (tagName: string, htmlUrl: string): Promise<UpdateCheck> =>
     invoke("cmd_check_update_from_release", { tagName, htmlUrl }),
+  /** 诊断信息（设置 → 关于）的全文：课名、文件位置、地址和 Key 都已经去掉。 */
+  diagnosticsReport: (ui: UiInfo): Promise<string> => invoke("cmd_diagnostics_report", { ui }),
+  /** 把看过的那份存成 .txt；不给位置就写进应用目录（手机上接着走系统分享）。返回存好的路径。 */
+  saveDiagnostics: (content: string, dest?: string): Promise<string> =>
+    invoke("cmd_save_diagnostics", { content, dest: dest ?? null }),
   /** 应用内自动更新：有签过名、能直接装的新版本时返回它（只有桌面；手机恒为 null）。 */
   updaterCheck: (): Promise<{ version: string; current: string } | null> => invoke("cmd_updater_check"),
   /** 下载、校验、安装并重启。进度见 `updater:progress` 事件。 */

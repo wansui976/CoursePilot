@@ -68,6 +68,8 @@ thiserror = "1"
 tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.29.0", features = ["rustls-tls-webpki-roots"] }
 tracing = "0.1"
+# 诊断信息去掉 Key、网址和文件位置（见 diagnostics/redact.rs）。别的依赖本来就带着它。
+regex = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 # 局域网直连播放：电脑上开一个 TLS 服务，手机按网盘上公布的证书指纹钉住连接。

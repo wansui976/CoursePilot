@@ -12,6 +12,7 @@ import {
   useRunningVersion,
   writeAutoCheck,
 } from "@/lib/updateCheck";
+import { DiagnosticsDialog } from "@/features/settings/DiagnosticsDialog";
 import { Group, Row } from "@/features/settings/primitives";
 import { useTours } from "@/stores/tours";
 
@@ -23,7 +24,7 @@ type CheckState =
   | { kind: "done"; result: UpdateCheck }
   | { kind: "failed"; error: unknown };
 
-/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导和爱发电链接。 */
+/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导、诊断信息和爱发电链接。 */
 export function AboutSection() {
   const { t, i18n } = useTranslation();
   const running = useRunningVersion();
@@ -31,6 +32,7 @@ export function AboutSection() {
   const [check, setCheck] = useState<CheckState>({ kind: "idle" });
   const resetTours = useTours((s) => s.resetAll);
   const [toursReset, setToursReset] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
 
   async function checkNow() {
     setCheck({ kind: "checking" });
@@ -120,6 +122,16 @@ export function AboutSection() {
           {t("settings.about.tourReset")}
         </Button>
       </Row>
+      <Row
+        label={t("settings.about.diagnostics")}
+        hint={t("settings.about.diagnosticsHint")}
+        layout="inline"
+      >
+        <Button size="sm" onClick={() => setDiagnosing(true)}>
+          {t("settings.about.diagnosticsOpen")}
+        </Button>
+      </Row>
+      {diagnosing && <DiagnosticsDialog onClose={() => setDiagnosing(false)} />}
       <Row
         label={t("settings.about.sponsor")}
         hint={t("settings.about.sponsorHint")}

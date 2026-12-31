@@ -6,6 +6,7 @@ pub mod commands;
 pub mod db;
 pub mod deep_link;
 pub mod device_backup;
+pub mod diagnostics;
 pub mod docx;
 pub mod downloads;
 pub mod error;
@@ -88,6 +89,9 @@ use crate::commands::courses::{
     cmd_rename_course, cmd_reorder_courses, cmd_set_course_color, AppState,
 };
 use crate::commands::danmaku::{cmd_get_comments, cmd_get_danmaku};
+use crate::commands::diagnostics::{
+    cmd_diagnostics_report, cmd_log_client_errors, cmd_save_diagnostics,
+};
 use crate::commands::documents::{
     cmd_document_file, cmd_import_document, cmd_parse_document, cmd_process_document_imports,
     cmd_read_document_file, cmd_save_document_cover, cmd_save_document_page_image,
@@ -265,10 +269,15 @@ fn fatal_startup_error(message: &str) -> ! {
     tracing::error!("{message}");
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
+        // 打不开就进不了「设置 → 关于」导诊断信息，把日志在哪儿写在这里。
+        let description = match crate::diagnostics::log_file::directory() {
+            Some(dir) => format!("{message}\n\n日志位置：{}", dir.display()),
+            None => message.to_string(),
+        };
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
-            .set_title("course-ai 无法启动")
-            .set_description(message)
+            .set_title("CoursePilot 无法启动")
+            .set_description(description)
             .set_buttons(rfd::MessageButtons::Ok)
             .show();
         std::process::exit(1);
@@ -279,6 +288,8 @@ fn fatal_startup_error(message: &str) -> ! {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 最先装上：后面哪一步出错都要留得下记录（正式版没有控制台）。
+    crate::diagnostics::log_file::install();
     let builder = tauri::Builder::default();
     // 必须最先注册。再次双击图标时把已打开的窗口提到前面，而不是再起一个进程——
     // 两个进程同时读写同一个 SQLite 库、同时跑处理任务，会互相踩数据。
@@ -348,6 +359,8 @@ pub fn run() {
             tauri::async_runtime::block_on(async move {
                 let data_dir = handle.path().app_data_dir().expect("app_data_dir");
                 std::fs::create_dir_all(&data_dir).expect("create app data dir");
+                let log_dir = handle.path().app_log_dir().unwrap_or_else(|_| data_dir.join("logs"));
+                crate::diagnostics::log_file::attach(&log_dir);
                 crate::pipeline::model_store::remember_app_data(&data_dir);
                 let db_path = data_dir.join("courseai.db");
                 match crate::backup::apply_pending_restore(&data_dir, &db_path).await {
@@ -903,6 +916,9 @@ pub fn run() {
             cmd_network_proxy_test,
             cmd_review_forecast,
             cmd_save_calendar_file,
+            cmd_log_client_errors,
+            cmd_diagnostics_report,
+            cmd_save_diagnostics,
             cmd_weather_find_place,
             cmd_chatgpt_login_start,
             cmd_chatgpt_login_poll,
@@ -954,6 +970,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 // 按需起的 llama-server（本机小模型、本地嵌入、Qwen3-ASR）跟着应用一起退出。
                 crate::sidecar::kill_all_servers();
+                crate::diagnostics::log_file::closed();
             }
         });
 }

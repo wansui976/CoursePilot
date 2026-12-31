@@ -1986,6 +1986,9 @@
       "tourHint": "Tips on each page show only once. Bring them back here.",
       "tourReset": "Show again",
       "tourResetDone": "Reset — they'll show again when you open each page.",
+      "diagnostics": "Diagnostics",
+      "diagnosticsHint": "Send this to the developer when something goes wrong: version, system, why something failed, and recent logs.",
+      "diagnosticsOpen": "View…",
       "sponsor": "Support the author",
       "sponsorHint": "CoursePilot is free and open source. If it helps you, you can buy the author a coffee on Afdian.",
       "sponsorOpen": "Open Afdian"
@@ -2718,10 +2721,10 @@
     "ocrNote_one": "{{count}} page is a scanned image; its text comes from OCR and may contain typos.",
     "ocrNote": "{{count}} pages are scanned images; their text comes from OCR and may contain typos.",
     "estimatedPages": "This Word file has no page breaks, so page numbers are estimated from its length.",
+    "estimatedPagesEpub": "E-books have no fixed pages, so page numbers are estimated from the length.",
     "splitLabel": "Split into lectures",
     "byChapter": "By chapter",
     "bySection": "By section",
-    "estimatedPagesEpub": "E-books have no fixed pages, so page numbers are estimated from the length.",
     "byPages": "By pages",
     "whole": "Whole book as one",
     "choiceCount": "{{name}} · {{count}}",
@@ -5098,5 +5101,18 @@
   "codeEditor": {
     "symbols": "Common symbols",
     "indent": "Indent"
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "description": "Course, video and file names, file locations, your own server addresses, accounts and keys are removed. Read it before you send it; nothing is uploaded automatically.",
+    "github": "Report on GitHub",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy. The text is selected, so you can copy it yourself.",
+    "save": "Save…",
+    "share": "Share…",
+    "saved": "Saved: {{file}}",
+    "fileName": "CoursePilot diagnostics",
+    "filterName": "Text file"
   }
 }

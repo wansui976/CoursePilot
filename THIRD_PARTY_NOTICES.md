@@ -179,6 +179,18 @@ The upstream license text is included in:
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/quick-xml/LICENSE-MIT.md
 
+## regex 1.12.3
+
+- Project: regex, regular expressions for Rust
+- Source: https://github.com/rust-lang/regex
+- Crate: https://crates.io/crates/regex/1.12.3
+- License: MIT OR Apache-2.0 (used under MIT)
+- Usage: removing keys, addresses, file paths and names from the local log and the diagnostics text (`diagnostics/redact.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/regex/LICENSE-MIT
+
 ## md-5 0.10.6
 
 - Project: md-5, the MD5 hash function from RustCrypto

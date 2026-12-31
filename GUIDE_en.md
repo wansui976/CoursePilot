@@ -88,6 +88,7 @@
 - **Cross-device sync** — your own WebDAV drive (Jianguoyun, Nextcloud, Synology…) syncs courses, progress, notes, flashcards, transcripts and AI materials between Windows, Android, Mac and iOS; video files can optionally be uploaded. Apple CloudKit also syncs study records between Apple devices.
 - **Local-network playback** — on the same Wi‑Fi, phones and tablets play videos stored on your computer over an encrypted connection, without uploading anything.
 - **Backup & recycle bin** — one-click backup/restore of the whole database plus a daily automatic snapshot. Deleted items go to a recycle bin first and can be restored in bulk.
+- **Diagnostics** — when something goes wrong, Settings → About → Diagnostics puts the version, system, a summary of your settings, failed steps and recent log lines into one text you can read through, then copy or save to send to the developer. Names of courses, videos and files, file locations, your own server addresses, accounts and keys are removed. The log stays on your device and is never uploaded.
 - **Token usage** — every LLM call is logged with token counts, cache-hit rate, and reasoning tokens.
 - **One proxy setting** — in Settings → Network, follow the system proxy (including what Clash-style apps set as the system proxy, which a Mac app opened from the Dock could not see before), use none, or enter an http / socks5 proxy. AI requests, video downloads, Bilibili and cloud sync all use it; local, LAN and China-based sites connect directly by default, and "Test" shows what is reachable.
 

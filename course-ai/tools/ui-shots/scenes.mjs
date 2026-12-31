@@ -1565,6 +1565,22 @@ export const scenes = [
     },
   },
   {
+    // 设置 → 关于 → 诊断信息：全文先摆出来看一遍，再复制 / 保存（手机是分享）。
+    name: "diagnostics",
+    devices: ["desktop", "phone", "phone-landscape"],
+    run: async ({ page, shot }) => {
+      await nav(page, "设置", "设置");
+      await settingsCategory(page, "关于").click();
+      const open = page.getByRole("button", { name: "查看…" });
+      await open.scrollIntoViewIfNeeded();
+      await shot("row");
+      await open.click();
+      await page.getByText(/资料库版本/).waitFor();
+      await page.waitForTimeout(300);
+      await shot();
+    },
+  },
+  {
     // 直尺式进度条：章节长刻度、分钟短刻度、笔记处铅笔记号、摘录涂荧光黄；再拍一张素色的。
     name: "player-ruler",
     devices: ["desktop", "phone"],
