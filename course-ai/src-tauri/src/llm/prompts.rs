@@ -51,9 +51,16 @@ pub fn cacheable_context_for(transcript: &str, is_document: bool) -> String {
 ///
 /// 只改**任务说明**（系统提示和用户那句话），从不碰教材正文——正文在共享前缀里，
 /// 书里本来就可能写着「视频」「老师」。
+///
+/// 改了内置提示词里的说法，旧说法要留着：设置里改过的提示词存的是整段，还是改之前的字。
 const DOCUMENT_WORDING: &[(&str, &str)] = &[
     (
         "ref_ms（依据所在讲稿行的毫秒时间，整数；把行首的 [mm:ss] 换算成毫秒，如 [01:13] 写成 73000，不要写成字符串或 mm:ss）",
+        "ref_page（依据所在那一行行首 [p.页码] 里的页码，整数，照抄，不要编造）",
+    ),
+    // 上面这句改之前的说法。
+    (
+        "ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）",
         "ref_page（依据所在那一行行首 [p.页码] 里的页码，整数，照抄，不要编造）",
     ),
     (
@@ -787,6 +794,18 @@ mod tests {
             user.contains("ref_page（依据所在那一行行首 [p.页码] 里的页码"),
             "{user}"
         );
+    }
+
+    #[test]
+    fn quiz_prompts_saved_before_the_wording_changed_still_ask_for_the_page() {
+        let saved = "出几道题。ref_ms（依据所在讲稿行的毫秒时间，照抄，不要编造）。";
+        let adapted = for_document(quiz_request("m", "[p.1] 正文\n", "recall", "", Some(saved)));
+        let user = &adapted.messages[0].content;
+        assert!(
+            user.contains("ref_page（依据所在那一行行首 [p.页码] 里的页码"),
+            "{user}"
+        );
+        assert!(!user.contains("毫秒"), "{user}");
     }
 
     #[test]

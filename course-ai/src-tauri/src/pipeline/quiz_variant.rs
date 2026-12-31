@@ -16,7 +16,8 @@ use crate::error::AppResult;
 use crate::llm::{prompts::FORMULA_RULE, ChatMessage, ChatRequest, Provider};
 use crate::math::fill;
 use crate::pipeline::ai::{
-    parse_lenient_json, validate_question, QuizAnswer, QuizKind, QuizQuestion,
+    parse_lenient_json, validate_question, without_option_labels, QuizAnswer, QuizKind,
+    QuizQuestion,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -266,13 +267,17 @@ fn accept(content: &str, input: &VariantInput) -> Result<Variant, String> {
     {
         return Err("和原题几乎一样，换一个情境、数字或问法".into());
     }
-    if question.kind != QuizKind::Judge && same_answer(&original.answer, &question.answer) {
+    // 「B. 5 m/s^2」认不出是数，也比不出和原题的「5 m/s^2」是同一个答案：去掉标号再核对。
+    let plain = without_option_labels(&question);
+    if question.kind != QuizKind::Judge
+        && same_answer(&without_option_labels(original).answer, &plain.answer)
+    {
         return Err("答案和原题一样，学生靠记住原题的答案就能蒙对".into());
     }
     if written {
         check_written(&question, &changed, input)?;
     } else {
-        check_numbers(&raw, &question, &old_numbers, &new_numbers)?;
+        check_numbers(&raw, &plain, &old_numbers, &new_numbers)?;
     }
     Ok(Variant { question, changed })
 }
@@ -670,6 +675,28 @@ mod tests {
             let reason = accepted(&variant("5 m/s^2", check.clone()), &force()).unwrap_err();
             assert!(reason.contains(why), "{check} → {reason}");
         }
+    }
+
+    #[test]
+    fn labelled_options_do_not_skip_the_recomputation() {
+        // 给模型看的原题选项写成「A. …」，它常照着写，答案也只写字母。
+        let variant = |answer: &str| {
+            json!({
+                "type": "single",
+                "stem": "质量 4 kg 的物体受到 20 N 的合力，加速度是多少？",
+                "options": ["A. 5 m/s^2", "B. 0.2 m/s^2", "C. 80 m/s^2", "D. 2 m/s^2"],
+                "answer": answer, "changed": "number", "check": "20/4"
+            })
+            .to_string()
+        };
+        assert!(accepted(&variant("A"), &force()).is_ok());
+        for wrong in ["C", "C. 80 m/s^2"] {
+            let reason = accepted(&variant(wrong), &force()).unwrap_err();
+            assert!(reason.contains("不相等"), "{wrong}：{reason}");
+        }
+        // 和原题的答案一样，只是多了标号。
+        let same = accepted(&variant("D"), &force()).unwrap_err();
+        assert!(same.contains("答案和原题一样"), "{same}");
     }
 
     #[test]

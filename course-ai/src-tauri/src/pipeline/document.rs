@@ -624,47 +624,45 @@ pub fn parse_page_chapters(
 
 /// 出题结果里的出处：教材上模型填的是页码（`ref_page`），换成那一页的虚拟时间（`ref_ms`）。
 /// 页码不在这一讲里、或者照视频的格式填了个毫秒数的，只去掉出处，题目留着。
-/// 整体解析不了就原样交回，让后面的校验去报错、重问。
+/// 取题目数组和校验时用同一个 `parse_quiz_array`：题目包在对象里、前后夹着说明文字时
+/// 两边认的是同一份，页码才换得到。整体解析不了就原样交回，让后面的校验去报错、重问。
 pub fn quiz_refs_to_ms(content: &str, reference: &DocumentRef) -> String {
-    let Ok(mut value) = crate::pipeline::ai::parse_lenient_json::<serde_json::Value>(content)
-    else {
+    let Ok(mut items) = crate::pipeline::ai::parse_quiz_array(content) else {
         return content.to_string();
     };
     let in_range = |page: u64| {
         page >= u64::from(reference.first_page) && page <= u64::from(reference.last_page)
     };
-    if let Some(items) = value.as_array_mut() {
-        for item in items
-            .iter_mut()
-            .filter_map(serde_json::Value::as_object_mut)
-        {
-            let page = item
-                .remove("ref_page")
-                .and_then(|page| page.as_u64().or_else(|| page.as_str()?.trim().parse().ok()));
-            match page {
-                Some(page) if in_range(page) => {
-                    item.insert(
-                        "ref_ms".into(),
-                        serde_json::Value::from(page_start_ms(page as u32)),
-                    );
-                }
-                Some(_) => {
+    for item in items
+        .iter_mut()
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        let page = item
+            .remove("ref_page")
+            .and_then(|page| page.as_u64().or_else(|| page.as_str()?.trim().parse().ok()));
+        match page {
+            Some(page) if in_range(page) => {
+                item.insert(
+                    "ref_ms".into(),
+                    serde_json::Value::from(page_start_ms(page as u32)),
+                );
+            }
+            Some(_) => {
+                item.remove("ref_ms");
+            }
+            None => {
+                let keep = item
+                    .get("ref_ms")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(page_of_ms)
+                    .is_some_and(|page| in_range(u64::from(page)));
+                if !keep {
                     item.remove("ref_ms");
-                }
-                None => {
-                    let keep = item
-                        .get("ref_ms")
-                        .and_then(serde_json::Value::as_i64)
-                        .and_then(page_of_ms)
-                        .is_some_and(|page| in_range(u64::from(page)));
-                    if !keep {
-                        item.remove("ref_ms");
-                    }
                 }
             }
         }
     }
-    serde_json::to_string(&value).unwrap_or_else(|_| content.to_string())
+    serde_json::to_string(&items).unwrap_or_else(|_| content.to_string())
 }
 
 fn first_sentence(text: &str, max_chars: usize) -> String {
@@ -1952,6 +1950,21 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(quiz_refs_to_ms("不是 JSON", &reference(1, 2)), "不是 JSON");
+    }
+
+    #[test]
+    fn page_refs_survive_a_wrapper_object_and_surrounding_prose() {
+        for content in [
+            r#"{"questions":[{"type":"judge","stem":"a","answer":true,"ref_page":12}]}"#,
+            "出处区间 [0,1]，题目如下：\n\
+             [{\"type\":\"judge\",\"stem\":\"a\",\"answer\":true,\"ref_page\":12}]\n希望有帮助",
+            r#"{"type":"judge","stem":"a","answer":true,"ref_page":12}"#,
+        ] {
+            let converted = quiz_refs_to_ms(content, &reference(10, 20));
+            let questions = crate::pipeline::ai::validate_quiz(&converted).unwrap();
+            assert_eq!(questions.len(), 1, "{content}");
+            assert_eq!(questions[0].ref_ms, Some(page_start_ms(12)), "{content}");
+        }
     }
 
     #[test]
