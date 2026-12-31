@@ -71,6 +71,20 @@ describe("CourseDeck", () => {
     expect(onContinue).toHaveBeenCalledWith("c0", "v1");
   });
 
+  it("keeps continue an ordinary button unless it is the screen's only primary action", () => {
+    // 有在看的课时，上面「从 11:04 继续」已经是主按钮，一屏只留一颗。
+    const { rerender } = render(
+      <CourseDeck items={items} front={0} onFrontChange={vi.fn()} onOpenCourse={vi.fn()} onContinue={vi.fn()} />,
+    );
+    const button = () => screen.getByRole("button", { name: /继续学习/ });
+    expect(button()).not.toHaveClass("bg-[var(--accent)]");
+    expect(button()).toHaveClass("bg-[var(--surface-card)]");
+    rerender(
+      <CourseDeck items={items} front={0} onFrontChange={vi.fn()} onOpenCourse={vi.fn()} onContinue={vi.fn()} primary />,
+    );
+    expect(button()).toHaveClass("bg-[var(--accent)]");
+  });
+
   it("opens the front course with Enter or Space", () => {
     const onOpenCourse = vi.fn();
     render(<CourseDeck items={items} front={1} onFrontChange={vi.fn()} onOpenCourse={onOpenCourse} onContinue={vi.fn()} />);

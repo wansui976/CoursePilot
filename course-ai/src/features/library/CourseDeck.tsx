@@ -32,12 +32,18 @@ export function CourseDeck({
   onFrontChange,
   onOpenCourse,
   onContinue,
+  primary = false,
 }: {
   items: DeckCourse[];
   front: number;
   onFrontChange: (index: number) => void;
   onOpenCourse: (courseId: string) => void;
   onContinue: (courseId: string, videoId: string) => void;
+  /**
+   * 「继续学习」是不是这一屏的主按钮。有在看的课时，上面的「继续学习」横幅 / 摊开的
+   * 笔记本已经有一颗「从 11:04 继续」，一屏只留那一颗主按钮，这里退成普通按钮。
+   */
+  primary?: boolean;
 }) {
   const { t } = useTranslation();
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -177,7 +183,7 @@ export function CourseDeck({
         <div className="ca-deck-actions">
           {current.next && (
             <Button
-              variant="primary"
+              variant={primary ? "primary" : "default"}
               size="sm"
               onClick={() => onContinue(current.course.id, current.next!.id)}
             >
