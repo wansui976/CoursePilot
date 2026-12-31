@@ -1991,7 +1991,11 @@
       "diagnosticsOpen": "View…",
       "sponsor": "Support the author",
       "sponsorHint": "CoursePilot is free and open source. If it helps you, you can buy the author a coffee on Afdian.",
-      "sponsorOpen": "Open Afdian"
+      "sponsorOpen": "Open Afdian",
+      "qqGroup": "QQ group",
+      "qqGroupHint": "Questions, feedback, or just want to talk with other users? Join the QQ group.",
+      "qqGroupCopy": "Copy group number",
+      "qqGroupCopied": "Copied"
     },
     "quiz": {
       "title": "Quizzes",

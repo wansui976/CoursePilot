@@ -17,6 +17,7 @@ import { Group, Row } from "@/features/settings/primitives";
 import { useTours } from "@/stores/tours";
 
 const SPONSOR_URL = "https://afdian.com/a/wansui976";
+const QQ_GROUP = "1141308067";
 
 type CheckState =
   | { kind: "idle" }
@@ -24,7 +25,7 @@ type CheckState =
   | { kind: "done"; result: UpdateCheck }
   | { kind: "failed"; error: unknown };
 
-/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导、诊断信息和爱发电链接。 */
+/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导、诊断信息、爱发电链接和 QQ 交流群。 */
 export function AboutSection() {
   const { t, i18n } = useTranslation();
   const running = useRunningVersion();
@@ -33,6 +34,7 @@ export function AboutSection() {
   const resetTours = useTours((s) => s.resetAll);
   const [toursReset, setToursReset] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
+  const [qqCopied, setQqCopied] = useState(false);
 
   async function checkNow() {
     setCheck({ kind: "checking" });
@@ -40,6 +42,15 @@ export function AboutSection() {
       setCheck({ kind: "done", result: await checkForUpdate() });
     } catch (error) {
       setCheck({ kind: "failed", error });
+    }
+  }
+
+  async function copyQqGroup() {
+    try {
+      await navigator.clipboard.writeText(QQ_GROUP);
+      setQqCopied(true);
+    } catch {
+      // 剪贴板不让写：群号就在这一行，选中复制即可。
     }
   }
 
@@ -140,6 +151,20 @@ export function AboutSection() {
         <Button size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
           {t("settings.about.sponsorOpen")}
         </Button>
+      </Row>
+      <Row
+        label={t("settings.about.qqGroup")}
+        hint={t("settings.about.qqGroupHint")}
+        layout="inline"
+      >
+        <div className="flex items-center gap-2">
+          <span className="ca-t-sm select-all tabular-nums text-[var(--text-strong)]">
+            {QQ_GROUP}
+          </span>
+          <Button size="sm" onClick={() => void copyQqGroup()}>
+            {qqCopied ? t("settings.about.qqGroupCopied") : t("settings.about.qqGroupCopy")}
+          </Button>
+        </div>
       </Row>
     </Group>
   );

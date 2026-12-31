@@ -48,6 +48,8 @@ const PUBLIC_HOSTS: &[&str] = &[
     "qoder.com.cn",
     "trae.cn",
     "trae.ai",
+    // Trae 国内版的对话接口。
+    "mchost.guru",
 ];
 
 fn regex(pattern: &str) -> Regex {
