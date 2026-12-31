@@ -69,6 +69,15 @@ describe("humanizeError", () => {
     expect(humanizeError("rate limit exceeded")).toContain("频繁");
   });
 
+  it("把 reqwest 的 error sending request 当成网络问题，不把带签名的长地址摆到界面上", () => {
+    // B 站字幕 CDN 偶尔连不上时后端的原文：地址里带着 auth_key，不该原样显示。
+    const raw =
+      "bilibili request: error sending request for url (https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/117750571731254442827433077ed6668ab3d9a902902c362b0a526446?auth_key=1798296093-4894980092e049a1921d060c2106f408-0-81fbd74d6dd6d0bea073ae55b3319959)";
+    expect(humanizeError(raw)).toBe("网络连接失败，请检查网络后重试。");
+    expect(humanizeError(raw)).not.toContain("auth_key");
+    expect(errorText(raw)).toBe("网络连接失败，请检查网络后重试。");
+  });
+
   it("maps Bilibili 412 / login-state errors to a cookie hint", () => {
     const msg = humanizeError(
       "yt-dlp failed: ERROR: [BiliBili] Unable to download JSON metadata: HTTP Error 412: Precondition Failed",

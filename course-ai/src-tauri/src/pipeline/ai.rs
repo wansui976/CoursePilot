@@ -531,6 +531,41 @@ pub fn parse_lenient_json<T: serde::de::DeserializeOwned>(content: &str) -> AppR
     Err(AppError::Json(repaired_error))
 }
 
+/// 解析出题结果里的题目数组。模型偶尔在数组前后夹着说明文字，说明里的 `[0,1]`、
+/// `[00:36]` 也可能被修成合法的 JSON 数组；逐个 `[` 试着读，优先选元素是对象的
+/// 那一份，别把说明里的片段当成题目列表。
+fn parse_quiz_array(content: &str) -> AppResult<Vec<serde_json::Value>> {
+    let cleaned = escape_latex_commands(strip_code_fence(content));
+    if let Ok(serde_json::Value::Array(items)) = serde_json::from_str(&cleaned) {
+        return Ok(items);
+    }
+    let repaired = repair_json_numbers(&repair_json_backslashes(&cleaned));
+    if let Ok(serde_json::Value::Array(items)) = serde_json::from_str(&repaired) {
+        return Ok(items);
+    }
+    if let Some(serde_json::Value::Array(items)) = from_unclosed::<serde_json::Value>(&repaired) {
+        return Ok(items);
+    }
+    let mut best: Option<Vec<serde_json::Value>> = None;
+    let mut best_objects = 0usize;
+    for (index, _) in repaired.match_indices('[').take(64) {
+        let mut values =
+            serde_json::Deserializer::from_str(&repaired[index..]).into_iter::<serde_json::Value>();
+        if let Some(Ok(serde_json::Value::Array(items))) = values.next() {
+            let objects = items.iter().filter(|item| item.is_object()).count();
+            let longer = items.len() > best.as_ref().map_or(0, Vec::len);
+            if best.is_none()
+                || objects > best_objects
+                || (objects == best_objects && objects > 0 && longer)
+            {
+                best_objects = objects;
+                best = Some(items);
+            }
+        }
+    }
+    best.ok_or_else(|| AppError::Other("模型输出里找不到题目 JSON 数组".into()))
+}
+
 /// 请求模型并解析结构化输出。
 ///
 /// - 输出撞上输出上限被截断：直接报错，不解析半截 JSON，也不重问（再问还是会截）。
@@ -650,13 +685,21 @@ pub enum QuizKind {
 impl QuizKind {
     fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_lowercase().as_str() {
-            "single" => Some(Self::Single),
-            "multi" | "multiple" => Some(Self::Multi),
-            "judge" | "boolean" | "truefalse" | "true_false" => Some(Self::Judge),
-            "fill" | "blank" | "cloze" => Some(Self::Fill),
-            "correct" | "fix" | "correction" | "error_correction" => Some(Self::Correct),
-            "short" | "short_answer" | "open" => Some(Self::Short),
-            "code" => Some(Self::Code),
+            "single" | "single_choice" | "singlechoice" | "single-choice" | "单选" | "单选题" => {
+                Some(Self::Single)
+            }
+            "multi" | "multiple" | "multiple_choice" | "multiplechoice" | "multi_choice"
+            | "multi-choice" | "多选" | "多选题" => Some(Self::Multi),
+            "judge" | "boolean" | "truefalse" | "true_false" | "true-false" | "judgement"
+            | "judgment" | "tf" | "判断" | "判断题" => Some(Self::Judge),
+            "fill" | "blank" | "cloze" | "fill_blank" | "fill_in_blank" | "fillinblank"
+            | "填空" | "填空题" => Some(Self::Fill),
+            "correct" | "fix" | "correction" | "error_correction" | "找错" | "改错"
+            | "找错改错" => Some(Self::Correct),
+            "short" | "short_answer" | "shortanswer" | "open" | "简答" | "简答题" => {
+                Some(Self::Short)
+            }
+            "code" | "coding" | "programming" | "编程" | "写代码" => Some(Self::Code),
             _ => None,
         }
     }
@@ -823,10 +866,72 @@ fn parse_judge_answer(value: &serde_json::Value) -> Option<bool> {
         return Some(flag);
     }
     match value.as_str()?.trim().to_lowercase().as_str() {
-        "true" | "正确" | "对" | "是" | "yes" | "t" => Some(true),
-        "false" | "错误" | "错" | "否" | "no" | "f" => Some(false),
+        "true" | "正确" | "对" | "对的" | "是" | "yes" | "t" | "√" | "✓" | "✔" => {
+            Some(true)
+        }
+        "false" | "错误" | "错" | "错的" | "否" | "no" | "f" | "×" | "✗" | "✘" | "✖" => {
+            Some(false)
+        }
         _ => None,
     }
+}
+
+/// `ref_ms` 模型可能写成整数、浮点数、字符串数字，或把讲稿行首的 `[mm:ss]` 原样抄成
+/// 字符串（`"00:36"`）。这些都能换算成毫秒；实在认不出才判无效。
+fn parse_ref_ms(value: &serde_json::Value) -> Option<i64> {
+    match value {
+        serde_json::Value::Number(number) => number.as_i64().or_else(|| {
+            number
+                .as_f64()
+                .filter(|n| n.is_finite())
+                .map(|n| n.round() as i64)
+        }),
+        serde_json::Value::String(text) => parse_time_ms(text),
+        _ => None,
+    }
+}
+
+/// `"00:36"` / `"01:02:03"` / `"36000"` / `"36s"` / `"36秒"` → 毫秒。
+fn parse_time_ms(text: &str) -> Option<i64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let lower = text.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_suffix("ms") {
+        let n: f64 = rest.trim().parse().ok()?;
+        return n.is_finite().then(|| n.round() as i64);
+    }
+    for suffix in ["seconds", "second", "secs", "sec", "s", "秒"] {
+        if let Some(rest) = lower.strip_suffix(suffix) {
+            let n: f64 = rest.trim().parse().ok()?;
+            return n.is_finite().then(|| (n * 1000.0).round() as i64);
+        }
+    }
+    if text.contains(':') {
+        let parts: Vec<&str> = text.split(':').collect();
+        if !(2..=3).contains(&parts.len()) {
+            return None;
+        }
+        let mut seconds = 0f64;
+        for (index, part) in parts.iter().enumerate() {
+            let part = part.trim();
+            if part.is_empty() {
+                return None;
+            }
+            let n: f64 = part.parse().ok()?;
+            if !n.is_finite() || n < 0.0 {
+                return None;
+            }
+            if index + 1 < parts.len() && n.fract() != 0.0 {
+                return None;
+            }
+            seconds = seconds * 60.0 + n;
+        }
+        return Some((seconds * 1000.0).round() as i64);
+    }
+    let n: f64 = text.parse().ok()?;
+    n.is_finite().then(|| n.round() as i64)
 }
 
 fn non_empty_string(value: Option<&serde_json::Value>) -> Option<String> {
@@ -857,32 +962,166 @@ fn has_unique_strings(values: &[String]) -> bool {
     values.iter().all(|value| seen.insert(value.as_str()))
 }
 
+/// 剥掉选项开头的标号（`A. `、`A、`、`A)`、`(A) `），只用来比较，不改写选项原文。
+fn strip_option_label(text: &str) -> &str {
+    let trimmed = text.trim_start();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() {
+        let rest = trimmed[1..].trim_start();
+        if let Some(stripped) = rest.strip_prefix(['.', '．', '、', ')', '）', ':', '：']) {
+            return stripped.trim_start();
+        }
+    }
+    if let Some(inner) = trimmed
+        .strip_prefix('(')
+        .or_else(|| trimmed.strip_prefix('（'))
+    {
+        if inner
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+        {
+            if let Some(rest) = inner[1..]
+                .strip_prefix(')')
+                .or_else(|| inner[1..].strip_prefix('）'))
+            {
+                return rest.trim_start();
+            }
+        }
+    }
+    trimmed
+}
+
+/// 比较选项/答案用的键：去标号、压空白。
+fn option_match_key(text: &str) -> String {
+    strip_option_label(text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// 把模型给的答案对到 `options` 里的原文：先精确匹配，再按去标号/压空白后的文本匹配，
+/// 最后把 `A`/`B`/`C` 这样的字母答案按序号映射到选项原文。
+fn match_option(options: &[String], answer: &str) -> Option<String> {
+    if let Some(found) = options.iter().find(|option| option.as_str() == answer) {
+        return Some(found.clone());
+    }
+    let key = option_match_key(answer);
+    if !key.is_empty() {
+        if let Some(found) = options
+            .iter()
+            .find(|option| option_match_key(option) == key)
+        {
+            return Some(found.clone());
+        }
+    }
+    let mut chars = answer.trim().chars();
+    let letter = chars.next()?;
+    if chars.next().is_none() && letter.is_ascii_alphabetic() {
+        let index = (letter.to_ascii_uppercase() as u8 - b'A') as usize;
+        if let Some(option) = options.get(index) {
+            return Some(option.clone());
+        }
+    }
+    None
+}
+
+/// 校验并归一选择题答案：多选答案可能写成一整个字符串（`"A,C"`、`"A、C"`、`"AC"`），
+/// 单个答案可能写成字母；最后都落回选项原文。
+fn resolve_selection_answer(
+    kind: QuizKind,
+    options: &[String],
+    answer_raw: &serde_json::Value,
+) -> Result<QuizAnswer, &'static str> {
+    let raw_answers = strict_string_list(answer_raw).ok_or("answer 缺失或格式不对")?;
+    let expanded: Vec<String> = if kind == QuizKind::Multi
+        && raw_answers.len() == 1
+        && match_option(options, &raw_answers[0]).is_none_or(|matched| matched != raw_answers[0])
+    {
+        let single = &raw_answers[0];
+        let compact: Vec<char> = single.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact.len() >= 2 && compact.iter().all(|c| c.is_ascii_alphabetic()) {
+            compact.into_iter().map(|c| c.to_string()).collect()
+        } else {
+            single
+                .split(['，', ',', '、', ';', '；', '|'])
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .map(str::to_string)
+                .collect()
+        }
+    } else {
+        raw_answers
+    };
+    let mapped: Option<Vec<String>> = expanded
+        .iter()
+        .map(|answer| match_option(options, answer))
+        .collect();
+    let mapped = mapped.ok_or("answer 与 options 原文不一致")?;
+    match kind {
+        QuizKind::Single => {
+            if mapped.len() != 1 {
+                return Err("单选题 answer 不是单个答案");
+            }
+            Ok(QuizAnswer::One(mapped[0].clone()))
+        }
+        QuizKind::Multi => {
+            if mapped.len() < 2 {
+                return Err("多选题 answer 少于两项");
+            }
+            if !has_unique_strings(&mapped) {
+                return Err("多选题 answer 有重复项");
+            }
+            Ok(QuizAnswer::Many(mapped))
+        }
+        _ => unreachable!("only selection questions reach this branch"),
+    }
+}
+
 /// 把一条原始 JSON 校验成一道题；形状或语义不一致时返回 None。
 pub(crate) fn validate_question(
     raw: &serde_json::Value,
     duration_ms: Option<i64>,
 ) -> Option<QuizQuestion> {
-    let kind = QuizKind::parse(raw.get("type")?.as_str()?)?;
-    let stem = non_empty_string(raw.get("stem"))?;
-    let answer_raw = raw.get("answer")?;
+    validate_question_detailed(raw, duration_ms).ok()
+}
+
+/// 同 [`validate_question`]，但失败时带回一条具体原因，供日志和重问提示使用。
+fn validate_question_detailed(
+    raw: &serde_json::Value,
+    duration_ms: Option<i64>,
+) -> Result<QuizQuestion, &'static str> {
+    let raw_type = raw.get("type").and_then(serde_json::Value::as_str);
+    let kind = raw_type
+        .and_then(QuizKind::parse)
+        .ok_or(if raw_type.is_some() {
+            "type 不是认识的题型"
+        } else {
+            "缺 type 字段"
+        })?;
+    let stem = non_empty_string(raw.get("stem")).ok_or("stem 为空或不是字符串")?;
+    let answer_raw = raw.get("answer").ok_or("缺 answer 字段")?;
 
     let ref_ms = match raw.get("ref_ms") {
         None | Some(serde_json::Value::Null) => None,
         Some(value) => {
-            let ms = value.as_i64()?;
+            let ms = parse_ref_ms(value).ok_or("ref_ms 不是合法的毫秒时间")?;
             if ms < 0
                 || duration_ms
                     .filter(|duration| *duration > 0)
                     .is_some_and(|d| ms > d)
             {
-                return None;
+                return Err("ref_ms 超出视频时长");
             }
             Some(ms)
         }
     };
 
     let (options, answer) = match kind {
-        QuizKind::Judge => (None, QuizAnswer::Judge(parse_judge_answer(answer_raw)?)),
+        QuizKind::Judge => (
+            None,
+            QuizAnswer::Judge(parse_judge_answer(answer_raw).ok_or("判断题 answer 不是对/错")?),
+        ),
         // 填空题：题干里要有 1-3 个 ____ 空位，答案组数与空位数严格对应；不该带选项。
         QuizKind::Fill => {
             let blanks = stem.match_indices("____").count();
@@ -890,49 +1129,56 @@ pub(crate) fn validate_question(
                 .get("options")
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|options| !options.is_empty());
-            if !(1..=3).contains(&blanks) || has_options {
-                return None;
+            if !(1..=3).contains(&blanks) {
+                return Err("填空题题干要有 1-3 个 ____ 空位");
+            }
+            if has_options {
+                return Err("填空题不应带 options");
             }
             (
                 None,
-                QuizAnswer::One(normalize_fill_answer(answer_raw, blanks)?),
+                QuizAnswer::One(
+                    normalize_fill_answer(answer_raw, blanks)
+                        .ok_or("填空题答案组数与空位对不上")?,
+                ),
             )
         }
         QuizKind::Single | QuizKind::Multi => {
-            let options = strict_string_list(raw.get("options")?)?;
-            if options.len() < 2 || !has_unique_strings(&options) {
-                return None;
+            let options = raw
+                .get("options")
+                .and_then(strict_string_list)
+                .ok_or("options 缺失或格式不对")?;
+            if options.len() < 2 {
+                return Err("options 少于 2 个");
             }
-            let answers = strict_string_list(answer_raw)?;
-            let answer = match kind {
-                QuizKind::Single => {
-                    if answers.len() != 1 || !options.contains(&answers[0]) {
-                        return None;
-                    }
-                    QuizAnswer::One(answers[0].clone())
-                }
-                QuizKind::Multi => {
-                    if answers.len() < 2
-                        || !has_unique_strings(&answers)
-                        || !answers.iter().all(|answer| options.contains(answer))
-                    {
-                        return None;
-                    }
-                    QuizAnswer::Many(answers)
-                }
-                _ => unreachable!("only selection questions reach this branch"),
-            };
+            if !has_unique_strings(&options) {
+                return Err("options 有重复项");
+            }
+            let answer = resolve_selection_answer(kind, &options, answer_raw)?;
             (Some(options), answer)
         }
-        QuizKind::Correct | QuizKind::Short => {
-            (None, QuizAnswer::One(non_empty_string(Some(answer_raw))?))
-        }
+        QuizKind::Correct | QuizKind::Short => (
+            None,
+            QuizAnswer::One(non_empty_string(Some(answer_raw)).ok_or("answer 为空或不是字符串")?),
+        ),
         // 参考写法照原样留着：开头的空格是缩进。
-        QuizKind::Code => (None, QuizAnswer::One(answer_raw.as_str()?.to_string())),
+        QuizKind::Code => (
+            None,
+            QuizAnswer::One(
+                answer_raw
+                    .as_str()
+                    .ok_or("编程题 answer 不是字符串")?
+                    .to_string(),
+            ),
+        ),
     };
     let code = match (kind, &answer) {
         (QuizKind::Code, QuizAnswer::One(solution)) => Some(
-            crate::pipeline::code_quiz::parse_task(raw.get("code")?, solution)?,
+            crate::pipeline::code_quiz::parse_task(
+                raw.get("code").ok_or("编程题缺 code 字段")?,
+                solution,
+            )
+            .ok_or("编程题的 code 结构不合法")?,
         ),
         _ => None,
     };
@@ -947,7 +1193,7 @@ pub(crate) fn validate_question(
         .flatten()
         .filter(|points| !points.is_empty());
 
-    Some(QuizQuestion {
+    Ok(QuizQuestion {
         kind,
         stem,
         options,
@@ -972,26 +1218,42 @@ fn parse_and_validate_quiz(
     content: &str,
     duration_ms: Option<i64>,
 ) -> AppResult<(Vec<QuizQuestion>, usize)> {
-    let value: serde_json::Value = parse_lenient_json(content)?;
-    let Some(items) = value.as_array() else {
-        return Err(AppError::Other("quiz output is not a JSON array".into()));
-    };
+    let items = parse_quiz_array(content)?;
     let total = items.len();
-    let questions: Vec<QuizQuestion> = items
-        .iter()
-        .filter_map(|item| validate_question(item, duration_ms))
-        .collect();
-    if questions.len() < total {
+    let mut questions = Vec::with_capacity(total);
+    let mut rejected: Vec<String> = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        match validate_question_detailed(item, duration_ms) {
+            Ok(question) => questions.push(question),
+            Err(reason) => rejected.push(format!("第{}题：{reason}", index + 1)),
+        }
+    }
+    if !rejected.is_empty() {
         tracing::warn!(
-            dropped = total - questions.len(),
+            dropped = rejected.len(),
             total,
+            ?rejected,
             "出题结果里有结构或语义不一致的题目，已丢弃"
         );
     }
     if questions.is_empty() {
-        return Err(AppError::Other(
-            "出题结果里没有一道结构和语义均合法的题目".into(),
-        ));
+        let detail = if rejected.is_empty() {
+            "模型返回了空数组".to_string()
+        } else {
+            let mut summary = rejected
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("；");
+            if rejected.len() > 3 {
+                summary.push_str(&format!("；等 {} 道", rejected.len()));
+            }
+            summary
+        };
+        return Err(AppError::Other(format!(
+            "出题结果里没有一道结构和语义均合法的题目（{detail}）"
+        )));
     }
     Ok((questions, total))
 }
@@ -3189,6 +3451,92 @@ mod tests {
                        {"type":"judge","stem":"二","answer":true},
                        {"type":"judge","stem":"三","answer":false}]"#;
         assert!(validate_quiz_for_generation(valid, Some(1_000)).is_ok());
+    }
+
+    #[test]
+    fn quiz_array_is_found_even_when_prose_contains_other_brackets() {
+        // 说明文字里先出现 [0,1] 这样的数组，也不能被当成题目列表。
+        let raw = "下面是题目（出处区间 [0,1]）：\n\
+                   [{\"type\":\"judge\",\"stem\":\"隐函数能反解出 y\",\"answer\":false,\"ref_ms\":\"00:36\"}]";
+        let questions = validate_quiz(raw).unwrap();
+        assert_eq!(questions.len(), 1);
+        assert_eq!(questions[0].ref_ms, Some(36_000));
+    }
+
+    #[test]
+    fn reference_times_written_as_strings_or_floats_are_accepted() {
+        let raw = r#"[
+            {"type":"judge","stem":"a","answer":true,"ref_ms":"00:36"},
+            {"type":"judge","stem":"b","answer":false,"ref_ms":"36000"},
+            {"type":"judge","stem":"c","answer":true,"ref_ms":36.0},
+            {"type":"judge","stem":"d","answer":false,"ref_ms":"1:02:03"},
+            {"type":"judge","stem":"e","answer":true,"ref_ms":"36s"}
+        ]"#;
+        let refs: Vec<_> = validate_quiz(raw)
+            .unwrap()
+            .iter()
+            .map(|q| q.ref_ms)
+            .collect();
+        assert_eq!(
+            refs,
+            vec![
+                Some(36_000),
+                Some(36_000),
+                Some(36),
+                Some(3_723_000),
+                Some(36_000)
+            ]
+        );
+        // 超出视频时长的仍要拒绝，避免前端跳到不存在的位置。
+        let raw = r#"[{"type":"judge","stem":"a","answer":true,"ref_ms":"10:00"}]"#;
+        assert!(parse_and_validate_quiz(raw, Some(259_000)).is_err());
+    }
+
+    #[test]
+    fn selection_answers_may_use_letters_or_label_prefixed_options() {
+        let raw = r#"[
+            {"type":"single","stem":"s1","options":["A. \\(x=e^y\\)","B. \\(y=x\\)"],"answer":"A"},
+            {"type":"multi","stem":"m1","options":["甲","乙","丙"],"answer":"A、C"},
+            {"type":"multi","stem":"m2","options":["甲","乙","丙"],"answer":["A","C"]},
+            {"type":"single","stem":"s2","options":["甲","乙"],"answer":"B"}
+        ]"#;
+        let json = serde_json::to_value(validate_quiz(raw).unwrap()).unwrap();
+        assert_eq!(json[0]["answer"], "A. \\(x=e^y\\)");
+        assert_eq!(json[1]["answer"], serde_json::json!(["甲", "丙"]));
+        assert_eq!(json[2]["answer"], serde_json::json!(["甲", "丙"]));
+        assert_eq!(json[3]["answer"], "乙");
+    }
+
+    #[test]
+    fn quiz_kind_and_judge_answer_aliases_are_accepted() {
+        let raw = r#"[
+            {"type":"single_choice","stem":"a","options":["甲","乙"],"answer":"甲"},
+            {"type":"判断题","stem":"b","answer":"√"},
+            {"type":"fill_blank","stem":"c ____","answer":"丙"},
+            {"type":"short_answer","stem":"d","answer":"丁"}
+        ]"#;
+        let questions = validate_quiz(raw).unwrap();
+        let kinds: Vec<_> = questions.iter().map(|q| q.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                QuizKind::Single,
+                QuizKind::Judge,
+                QuizKind::Fill,
+                QuizKind::Short
+            ]
+        );
+        let json = serde_json::to_value(&questions).unwrap();
+        assert_eq!(json[1]["answer"], true);
+    }
+
+    #[test]
+    fn all_invalid_quiz_error_names_the_reason() {
+        let raw =
+            r#"[{"type":"single","stem":"a","options":["甲","乙"],"answer":"丙","ref_ms":1}]"#;
+        let err = parse_and_validate_quiz(raw, None).unwrap_err().to_string();
+        assert!(err.contains("第1题"), "{err}");
+        assert!(err.contains("options 原文不一致"), "{err}");
     }
     #[test]
     fn latex_commands_that_look_like_json_escapes_survive() {

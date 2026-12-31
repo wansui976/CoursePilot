@@ -1912,7 +1912,11 @@
       "tourResetDone": "已重置，打开对应页面时会再出现",
       "sponsor": "支持作者",
       "sponsorHint": "CoursePilot 免费开源。觉得有用的话，可以在爱发电请作者喝杯咖啡。",
-      "sponsorOpen": "去爱发电"
+      "sponsorOpen": "去爱发电",
+      "qqGroup": "QQ 交流群",
+      "qqGroupHint": "遇到问题、想反馈建议，或者想和其他用户交流使用心得，都可以加 QQ 群。",
+      "qqGroupCopy": "复制群号",
+      "qqGroupCopied": "已复制"
     },
     "quiz": {
       "title": "出题",
