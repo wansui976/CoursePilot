@@ -122,7 +122,8 @@ export function RetellForm({
           <div
             role="radiogroup"
             aria-label={t("assistant.retell.keepLabel")}
-            className="inline-flex max-w-full rounded-md border border-[var(--border-subtle)] p-0.5"
+            // 几选一、立刻生效：和别处的分段同一种 .ca-seg，不再自己画描边轨道 + 灰底选中。
+            className="ca-seg"
           >
             {keeps.map((option) => (
               <button
@@ -132,11 +133,6 @@ export function RetellForm({
                 aria-checked={keep === option}
                 title={t(`assistant.retell.keepHint.${option}`)}
                 onClick={() => setKeep(option)}
-                className={`rounded-[var(--r-sm)] px-2 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] pointer-coarse:min-h-7 motion-reduce:transition-none ${
-                  keep === option
-                    ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
-                    : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"
-                }`}
               >
                 {t(`assistant.retell.keep.${option}`)}
               </button>

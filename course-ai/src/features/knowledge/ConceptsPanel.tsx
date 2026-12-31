@@ -30,6 +30,7 @@ import {
   Search,
   Send,
   Layers,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import {
@@ -1158,25 +1159,29 @@ export function ConceptsPanel({
                       )}
                       {/* 有总结才提供「只更新总结」；没有总结的过时（快照损坏）走下面的首次生成按钮。 */}
                       {knowledge?.stale && knowledge.overview && (
-                        <div className="mt-3 rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] px-3 py-2">
-                          <p className="text-xs leading-5 text-[var(--status-warn)]">
-                            {t("concepts.contentChanged")}
-                            {missingVideos > 0
-                              ? t("concepts.missingVideos", { count: missingVideos })
-                              : t("concepts.noChangeSummaryOnly")}
-                          </p>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={startSummarize}
-                            disabled={busy}
-                            className="ca-touch-44 mt-1.5 gap-1.5 border-[var(--status-warn)]/50 text-[var(--status-warn)] hover:bg-[var(--status-warn-bg)]"
-                          >
-                            <FileText
-                              className={`h-3.5 w-3.5 ${summarizePending ? "animate-pulse" : ""}`}
-                            />
-                            {summarizePending ? t("concepts.updatingSummary") : t("concepts.updateSummaryOnly")}
-                          </Button>
+                        // 和别处的提示块同一种 .ca-callout：字是墨色，按钮是普通按钮，黄色只留在图标上。
+                        <div className="ca-callout warn mt-3">
+                          <TriangleAlert className="ca-callout-icon" aria-hidden="true" />
+                          <div>
+                            <p>
+                              {t("concepts.contentChanged")}
+                              {missingVideos > 0
+                                ? t("concepts.missingVideos", { count: missingVideos })
+                                : t("concepts.noChangeSummaryOnly")}
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={startSummarize}
+                              disabled={busy}
+                              className="ca-touch-44 mt-2 gap-1.5"
+                            >
+                              <FileText
+                                className={`h-3.5 w-3.5 ${summarizePending ? "animate-pulse" : ""}`}
+                              />
+                              {summarizePending ? t("concepts.updatingSummary") : t("concepts.updateSummaryOnly")}
+                            </Button>
+                          </div>
                         </div>
                       )}
                     </div>

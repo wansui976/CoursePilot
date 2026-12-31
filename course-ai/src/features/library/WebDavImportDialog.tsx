@@ -825,21 +825,14 @@ export function WebDavImportDialog({
             <div
               role="radiogroup"
               aria-label={t("webdavImport.mode")}
-              className="grid grid-cols-2 gap-0.5 rounded-lg bg-[var(--surface-card-hover)] p-0.5"
+              // 和别处的分段同一种 .ca-seg，两段平分一整行。
+              className="ca-seg w-full"
             >
               {(["download", "stream"] as const).map((value) => {
                 const Icon = value === "download" ? HardDriveDownload : Cloud;
                 const activeMode = mode === value;
                 return (
-                  <label
-                    key={value}
-                    className={cn(
-                      "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-[length:var(--fs-sm)] font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]",
-                      activeMode
-                        ? "bg-[var(--surface-panel)] text-[var(--text-strong)] shadow-[var(--shadow-raise)]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-strong)]",
-                    )}
-                  >
+                  <label key={value} className="ca-touch-44 relative flex-1">
                     <input type="radio" name="webdav-mode" className="sr-only" checked={activeMode} onChange={() => setMode(value)} />
                     <Icon className="h-[15px] w-[15px]" aria-hidden="true" />
                     {t(`webdavImport.modes.${value}`)}

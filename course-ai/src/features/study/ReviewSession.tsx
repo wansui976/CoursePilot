@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { qk } from "@/lib/queryKeys";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, LineChart, RotateCcw, X, XCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, LineChart, RotateCcw, X, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/button";
 import { ipc, type DueCard, type MistakeCard } from "@/lib/ipc";
@@ -715,12 +715,10 @@ export function ReviewSession({
                     })}
                   </div>
                   {review.isError && (
-                    <p
-                      role="alert"
-                      className="mt-3 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-center text-xs text-[var(--status-err)]"
-                    >
-                      {t("review.ratingError", { error: humanizeError(review.error) })}
-                    </p>
+                    <div role="alert" className="ca-callout err mt-3 text-left">
+                      <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+                      <p>{t("review.ratingError", { error: humanizeError(review.error) })}</p>
+                    </div>
                   )}
                 </div>
               ) : (

@@ -173,7 +173,7 @@ export function BilibiliOnlineDialog({
               </Button>
             )}
           </div>
-          <Button size="sm" disabled={create.isPending} onClick={onClose}>
+          <Button variant="ghost" size="sm" disabled={create.isPending} onClick={onClose}>
             {t("common.cancel")}
           </Button>
           {existing ? (

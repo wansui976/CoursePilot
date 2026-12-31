@@ -283,7 +283,7 @@ export function ChaoxingImportDialog({
           )}
           {error != null && <ErrorNote error={error} />}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" size="sm" disabled={busy} onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
               {t("common.cancel")}
             </Button>
             <Button
@@ -340,7 +340,7 @@ export function ChaoxingImportDialog({
           )}
           {error != null && <ImportErrorNote source="remote" retry={() => course && openCourse(course)} className="mb-3" error={error} />}
           <div className="flex flex-none justify-end">
-            <Button size="sm" onClick={onClose}>
+            <Button variant="ghost" size="sm" onClick={onClose}>
               {t("common.cancel")}
             </Button>
           </div>

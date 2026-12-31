@@ -264,6 +264,11 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
+/* 浮在内容上的那种（导入失败的小弹层）：深色主题里 status-*-bg 是半透明的，垫一层面板底，下面的卡片才不透上来。 */
+.ca-callout.err[data-float] {
+  background: linear-gradient(var(--status-err-bg), var(--status-err-bg)), var(--surface-panel);
+}
+
 .ca-callout.warn {
   background: var(--status-warn-bg);
 }
@@ -296,6 +301,12 @@ button.ca-time:hover {
   text-decoration-color: currentColor;
 }
 
+.ca-callout-act:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  text-decoration-color: var(--border-strong);
+}
+
 /* 窄（手机竖屏、窄面板）时操作换到正文下面一行、靠右，不再把正文挤成半宽、
    一句话折成四行。正文至少要 14 个字宽，放不下就让操作自己换行。 */
 .ca-callout {
@@ -307,6 +318,10 @@ button.ca-time:hover {
 }
 .ca-callout > .ca-callout-act {
   margin-left: auto;
+}
+/* 几个操作挨着排：只有第一个往右推，后面的紧跟着它。都写 auto 的话换到下一行时空当会平分，第一个漂到中间。 */
+.ca-callout > .ca-callout-act + .ca-callout-act {
+  margin-left: 0;
 }
 
 /* 触屏上手指按得准：字高不变，行高撑到 28px，连着的两个各占够宽。 */

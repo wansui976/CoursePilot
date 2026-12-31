@@ -1,7 +1,7 @@
 import { ImportErrorNote } from "./ImportRepair";
 import { QualityField } from "./QualityField";
 import { useImportActions } from "./importStages";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -315,6 +315,7 @@ export function BilibiliImportDialog({
           {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
+              variant="ghost"
               size="sm"
               disabled={closeBlocked}
               onClick={onClose}
@@ -387,34 +388,34 @@ export function BilibiliImportDialog({
           <p className="text-xs text-[var(--text-faint)]">{probe.title}</p>
 
           {loggedIn === false && (
-            <div
-              role="status"
-              className="rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-bg)] p-2 text-xs leading-relaxed text-[var(--status-warn)]"
-            >
-              <p>{t("bilibiliImport.loginExpired")}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  className="ca-touch-44"
-                  disabled={preparing}
-                  onClick={() => {
-                    setError(null);
-                    setCookieReason("expired");
-                    setStep("cookie");
-                  }}
-                >
-                  {t("bilibiliQrLogin.scanToRelogin")}
-                </Button>
-                <Button
-                  size="sm"
-                  className="ca-touch-44"
-                  disabled={preparing}
-                  onClick={pickCookie}
-                >
-                  {preparing
-                    ? t("bilibiliImport.importing")
-                    : t("bilibiliImport.selectCookies")}
-                </Button>
+            <div role="status" className="ca-callout warn">
+              <TriangleAlert className="ca-callout-icon" aria-hidden="true" />
+              <div>
+                <p>{t("bilibiliImport.loginExpired")}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    className="ca-touch-44"
+                    disabled={preparing}
+                    onClick={() => {
+                      setError(null);
+                      setCookieReason("expired");
+                      setStep("cookie");
+                    }}
+                  >
+                    {t("bilibiliQrLogin.scanToRelogin")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="ca-touch-44"
+                    disabled={preparing}
+                    onClick={pickCookie}
+                  >
+                    {preparing
+                      ? t("bilibiliImport.importing")
+                      : t("bilibiliImport.selectCookies")}
+                  </Button>
+                </div>
               </div>
             </div>
           )}

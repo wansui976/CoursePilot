@@ -561,10 +561,11 @@ export function ImportVideoButton({
       </ImportOptionsContext.Provider>
       {importError && importError.courseId === courseId && (
         <div
-          className={`absolute ${alignLeft ? "left-0" : "right-0"} top-full z-20 mt-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] shadow-[var(--shadow-pop)]`}
+          data-float=""
+          className={`ca-callout err absolute ${alignLeft ? "left-0" : "right-0"} top-full z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] shadow-[var(--shadow-pop)]`}
         >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-none" />
-          <div className="min-w-0 break-words">
+          <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+          <div className="break-words">
             <span role="alert">{t("import.importFailed", { error: humanizeError(importError.error) })}</span>
             <ImportRepair {...importError} />
           </div>
