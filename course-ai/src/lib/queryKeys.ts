@@ -40,6 +40,13 @@ export const qk = {
     query: (courseId: string | null, folderId: string | null, query: string) =>
       ["course-search", courseId, folderId, query] as const,
   },
+  /** 在线看的讲次存在本机的那几份；save 是「存到本机」这个任务。 */
+  offlineLectures: {
+    list: () => ["offline-lectures"] as const,
+    save: (videoId: string) => ["offline-save", videoId] as const,
+  },
+  /** 在 B 站搜视频（考纲里课上没讲的）。 */
+  bilibiliSearch: (query: string) => ["bilibili-search", query] as const,
   /** 搜索时是否也搜文稿（设置项 search_transcripts）。 */
   searchTranscripts: () => ["setting", "search_transcripts"] as const,
   videos: {

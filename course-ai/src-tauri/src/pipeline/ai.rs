@@ -2151,6 +2151,57 @@ pub async fn generate_chapters(
     Ok(count)
 }
 
+/// 已经分好的章节（B 站 UP 主自己分的）照原样存下，只有名字和起止。
+pub async fn store_given_chapters(
+    db: &Db,
+    video_id: &str,
+    chapters: &[ChapterDraft],
+) -> AppResult<()> {
+    store_chapters(db, video_id, chapters).await?;
+    let fingerprint = context_fingerprint(&lecture_context(db, video_id).await?);
+    record_artifact_source(db, video_id, "chapters", &fingerprint, None).await
+}
+
+/// 给已经分好的章节各写一句讲了什么；名字和起止不动。
+pub async fn describe_chapters(
+    db: &Db,
+    provider: &Provider,
+    model: &str,
+    video_id: &str,
+    chapters: &[ChapterDraft],
+    progress: Progress<'_>,
+) -> AppResult<()> {
+    report(progress, AT_CONTEXT, "准备讲稿");
+    let prep = scoped(progress, AT_CONTEXT, AT_REQUEST);
+    let input = budgeted_context(db, provider, model, video_id, Some(&prep)).await?;
+    let req = crate::llm::prompts::describe_chapters_request(model, &input.context, chapters);
+    report(progress, AT_REQUEST, "正在写每章讲了什么");
+    let summaries = complete_parsed(provider, &req, |content| {
+        let parsed: Vec<String> = parse_lenient_json(content)?;
+        if parsed.len() == chapters.len() {
+            Ok(parsed)
+        } else {
+            Err(AppError::Pipeline(format!(
+                "一共 {} 章，只能一章一句，这次给了 {} 句",
+                chapters.len(),
+                parsed.len()
+            )))
+        }
+    })
+    .await?;
+    let described: Vec<ChapterDraft> = chapters
+        .iter()
+        .zip(summaries)
+        .map(|(chapter, summary)| ChapterDraft {
+            summary: summary.trim().to_string(),
+            ..chapter.clone()
+        })
+        .collect();
+    report(progress, AT_STORE, "写入章节");
+    store_chapters(db, video_id, &described).await?;
+    record_artifact_source(db, video_id, "chapters", &input.fingerprint, Some(model)).await
+}
+
 /// 教材讲次按自己的小标题存章节；不是教材、或小标题不够分时返回 None（调用方再问模型）。
 pub async fn store_document_heading_chapters(db: &Db, video_id: &str) -> AppResult<Option<usize>> {
     if crate::pipeline::document::document_of(db, video_id)
@@ -3303,6 +3354,51 @@ mod tests {
             unreachable!()
         };
         assert_eq!(steps.lock().unwrap().len(), 1, "截断了不重问");
+    }
+
+    #[tokio::test]
+    async fn given_chapters_keep_their_names_and_times_and_gain_a_sentence_each() {
+        let (db, vid, _d) = seed_video_with_transcript().await;
+        let chapters: Vec<ChapterDraft> = [("引入", 0, 2000), ("例题", 2000, 5000)]
+            .map(|(title, start_ms, end_ms)| ChapterDraft {
+                title: title.into(),
+                summary: String::new(),
+                start_ms,
+                end_ms,
+            })
+            .into();
+        let stored = || async {
+            sqlx::query_as::<_, (String, String, i64)>(
+                "SELECT title,summary,start_ms FROM chapters WHERE video_id=? ORDER BY order_index",
+            )
+            .bind(&vid)
+            .fetch_all(&db.pool)
+            .await
+            .unwrap()
+        };
+        let row = |title: &str, summary: &str, at| (title.to_string(), summary.to_string(), at);
+        store_given_chapters(&db, &vid, &chapters).await.unwrap();
+        let bare = [row("引入", "", 0), row("例题", "", 2000)];
+        assert_eq!(stored().await, bare);
+
+        // 少一句：让它改一次，还是不对就留着原来的。
+        let short = || reply(r#"["只有一句"]"#);
+        let provider = scripted(vec![short(), short()]);
+        let failed = describe_chapters(&db, &provider, "m", &vid, &chapters, None).await;
+        assert!(failed.is_err());
+        assert_eq!(stored().await, bare);
+
+        let provider = scripted(vec![short(), reply(r#"["讲为什么要学 ","算一道题"]"#)]);
+        describe_chapters(&db, &provider, "m", &vid, &chapters, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            stored().await,
+            [
+                row("引入", "讲为什么要学", 0),
+                row("例题", "算一道题", 2000)
+            ]
+        );
     }
 
     #[tokio::test]

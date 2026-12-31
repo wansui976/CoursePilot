@@ -42,6 +42,24 @@ export const queries = {
       enabled: !!examPlanId,
     }),
 
+  /** 在线看的讲次存在本机的那几份：存、删之后各自作废这份缓存。 */
+  offlineLectures: () =>
+    queryOptions({
+      queryKey: qk.offlineLectures.list(),
+      queryFn: () => ipc.onlineStudy.offline.list(),
+      staleTime: Infinity,
+    }),
+
+  /** 在 B 站搜视频。收起再展开不重搜：每问一次都算进 B 站的风控。 */
+  bilibiliSearch: (query: string) =>
+    queryOptions({
+      queryKey: qk.bilibiliSearch(query),
+      queryFn: () => ipc.tools.searchBilibili(query),
+      staleTime: 30 * 60_000,
+      gcTime: 30 * 60_000,
+      retry: false,
+    }),
+
   /** 一门课每个知识点的掌握依据。 */
   conceptMastery: (courseId: string) =>
     queryOptions({

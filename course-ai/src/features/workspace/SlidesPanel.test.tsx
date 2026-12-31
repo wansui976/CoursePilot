@@ -32,6 +32,11 @@ const { mockIpc, player, events } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+const platform = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/lib/platform", async (original) => ({
+  ...(await original<typeof import("@/lib/platform")>()),
+  isMobile: () => platform.mobile,
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, handler: (event: { payload: unknown }) => void) => {
     events.set(name, handler);
@@ -150,7 +155,8 @@ describe("SlidesPanel", () => {
     expect(mockIpc.slides.ensureImages).not.toHaveBeenCalled();
   });
 
-  it("在线看的讲次没有视频文件：不摆截图和提取课件，还能导入 PPT", async () => {
+  it.each([false, true])("在线看的讲次都能截图，提取课件只在电脑上（手机：%s）", async (phone) => {
+    platform.mobile = phone;
     render(
       <QueryClientProvider client={createQueryClient()}>
         <OnlineLectureContext.Provider value={true}>
@@ -159,9 +165,10 @@ describe("SlidesPanel", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText(/这一讲在线看/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /提取课件/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /截图/ })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /提取课件/ })).toHaveLength(phone ? 0 : 1);
+    expect(screen.queryAllByRole("button", { name: /截图/ })).toHaveLength(2);
     expect(screen.getByRole("button", { name: /导入 PPT/ })).toBeInTheDocument();
+    platform.mobile = false;
   });
 
   it("shows extraction progress per phase and can stop it", async () => {
@@ -185,6 +192,9 @@ describe("SlidesPanel", () => {
 
     // 采样阶段给百分比（这一段是通读整段视频，最久），截图阶段给 i/n。
     await waitFor(() => expect(report).toBeDefined());
+    // 在线看的讲次先从 B 站取画面（字节数）。
+    report?.({ phase: "fetch", done: 1_000, total: 4_000 });
+    expect(await screen.findByRole("button", { name: /取画面 25%/ })).toBeInTheDocument();
     report?.({ phase: "sample", done: 30, total: 120 });
     expect(await screen.findByRole("button", { name: /采样 25%/ })).toBeInTheDocument();
     report?.({ phase: "capture", done: 3, total: 12 });

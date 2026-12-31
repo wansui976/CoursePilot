@@ -4,6 +4,7 @@
 //! 移动端这些目录就是应用的全部媒体存放处，桌面端则只用于展示应用数据本身的占用。
 
 use crate::commands::courses::AppState;
+use crate::commands::online_offline;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
@@ -96,10 +97,14 @@ fn compute_usage(roots: &[PathBuf], videos: &[(String, String, Option<i64>)]) ->
             }
         }
         if let Some(size) = owned_dir_size(data_dir, &canonical_roots, &mut seen_dirs) {
+            // 在线看的讲次存到本机的画面和声音放在这个文件夹里，算视频文件。
+            let kept = dir_size(&online_offline::folder(data_dir)).min(size);
             if trashed {
-                usage.trash_derived_bytes += size;
+                usage.trash_video_bytes += kept;
+                usage.trash_derived_bytes += size - kept;
             } else {
-                usage.derived_bytes += size;
+                usage.video_bytes += kept;
+                usage.derived_bytes += size - kept;
             }
         }
         if trashed {
@@ -142,7 +147,7 @@ fn owned_dir_size(path: &str, roots: &[PathBuf], seen: &mut HashSet<PathBuf>) ->
     Some(dir_size(&canonical))
 }
 
-fn dir_size(dir: &Path) -> u64 {
+pub fn dir_size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };

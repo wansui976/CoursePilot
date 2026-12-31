@@ -118,11 +118,12 @@ describe("ImportVideoButton", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("exposes online favorite import on mobile without exposing desktop download", () => {
+  it("offers what works without a downloader on mobile", () => {
     isMobileMock.mockReturnValue(true);
     renderButton();
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
     expect(screen.getByRole("menuitem", { name: /导入 B 站收藏夹/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /导入播放列表.*取字幕/ })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /下载网络视频/ })).not.toBeInTheDocument();
   });
 

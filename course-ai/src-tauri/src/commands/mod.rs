@@ -44,6 +44,7 @@ pub mod note_links;
 pub mod notify;
 pub mod obsidian;
 pub mod online_lecture;
+pub mod online_offline;
 pub mod online_study;
 pub mod openrouter;
 pub mod qoder;

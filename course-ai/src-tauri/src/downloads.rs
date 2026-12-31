@@ -555,7 +555,7 @@ async fn run_job(app: AppHandle, job_id: String) {
                 title: spec.requested_title.clone(),
                 prefer_lang: spec.sub_lang.clone(),
                 autocorrect: spec.subtitle_autocorrect,
-                subtitle: None,
+                ..Default::default()
             },
         )
         .await

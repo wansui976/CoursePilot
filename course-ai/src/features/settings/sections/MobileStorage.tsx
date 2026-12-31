@@ -1,10 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { humanizeError } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
+import { useOfflineCopies } from "@/lib/offlineLecture";
 import { isAndroid } from "@/lib/platform";
+import { qk } from "@/lib/queryKeys";
 import type { StorageUsage } from "@/lib/types";
 import { Button } from "@/ui/button";
 import { Group, GroupError, GroupLoading, HintButton, Row } from "@/features/settings/primitives";
@@ -58,7 +61,10 @@ export function MobileStorage() {
   // 清理的结果写在动手的那一组下面；文案在渲染时按当前语言取。
   const [error, setError] = useState<{ place: Place; key: string; detail: string } | null>(null);
   const [notice, setNotice] = useState<{ place: Place; text: string } | null>(null);
-  const [busy, setBusy] = useState<"trash" | "temp" | "web" | "orphans" | null>(null);
+  const [busy, setBusy] = useState<"trash" | "temp" | "web" | "orphans" | "offline" | null>(null);
+  const queryClient = useQueryClient();
+  const offline = useOfflineCopies() ?? [];
+  const offlineSize = formatBytes(offline.reduce((sum, copy) => sum + copy.bytes, 0));
   const [reloadToken, setReloadToken] = useState(0);
   const reload = () => setReloadToken((value) => value + 1);
 
@@ -174,6 +180,23 @@ export function MobileStorage() {
       },
     );
 
+  const cleanOffline = () =>
+    clean(
+      "offline",
+      {
+        message: t("settings.storage.cache.offlineConfirm", { count: offline.length, size: offlineSize }),
+        title: t("onlineLecture.offline.removeTitle"),
+        ok: t("common.delete"),
+      },
+      "settings.storage.cleanupFailed",
+      async () => {
+        await ipc.onlineStudy.offline.remove().finally(() =>
+          queryClient.invalidateQueries({ queryKey: qk.offlineLectures.list() }),
+        );
+        return t("settings.storage.cache.freed", { size: offlineSize });
+      },
+    );
+
   const feedback = (place: Place) => (
     <>
       {notice?.place === place && (
@@ -184,7 +207,7 @@ export function MobileStorage() {
       {error?.place === place && <GroupError error={t(error.key, { error: error.detail })} />}
     </>
   );
-  const cleanButton = (kind: "temp" | "web" | "orphans", name: string, onClick: () => void, disabled = false) => (
+  const cleanButton = (kind: "temp" | "web" | "orphans" | "offline", name: string, onClick: () => void, disabled = false) => (
     <Button
       size="sm"
       aria-label={t("settings.storage.cleanupTarget", { name })}
@@ -269,6 +292,16 @@ export function MobileStorage() {
         {isAndroid() && (
           <Row label={t("settings.storage.cache.web")} hint={t("settings.storage.cache.webHint")} layout="inline">
             {cleanButton("web", t("settings.storage.cache.web"), () => void cleanWeb())}
+          </Row>
+        )}
+        {offline.length > 0 && (
+          <Row
+            label={t("settings.storage.cache.offline")}
+            hint={t("settings.storage.cache.offlineHint")}
+            status={t("settings.storage.cache.offlineDetail", { count: offline.length, size: offlineSize })}
+            layout="inline"
+          >
+            {cleanButton("offline", t("settings.storage.cache.offline"), () => void cleanOffline())}
           </Row>
         )}
         <Row label={t("settings.storage.orphanTitle")} hint={t("settings.storage.orphanHint")} layout="inline">

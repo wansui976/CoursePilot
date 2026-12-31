@@ -566,8 +566,8 @@ export function Home() {
       return;
     }
     const target = studyTargetFor(task.kind);
-    if (task.videoId && target) {
-      useStudyNav.getState().open(task.videoId, target);
+    if (task.videoId) {
+      if (target) useStudyNav.getState().open(task.videoId, target);
       openVideo(task.videoId);
       return;
     }

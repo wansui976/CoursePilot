@@ -3830,6 +3830,14 @@ export const scenes = [
       await shot("edited");
       await map.getByRole("button", { name: /^课里没讲/ }).click();
       await shot("gap");
+      // 在 B 站找一讲来补：结果摆在原处，点「导入」取字幕，建好了写下一步怎么办。
+      await map.getByRole("button", { name: /牛顿法/ }).click();
+      await map.getByRole("button", { name: "在 B 站找" }).click();
+      await map.getByText("牛顿法和拟牛顿法").waitFor();
+      await shot("find");
+      await map.getByRole("button", { name: "导入「牛顿法和拟牛顿法」" }).click();
+      await map.getByText(/^导入了，正在整理/).waitFor();
+      await shot("find-imported");
       // 一场考试考两门课：考试倒数写两门课名，表单里一门一行，对照页写明是哪门课的。
       await page.evaluate(() => localStorage.setItem("__shot-two-courses", "1"));
       await stage("mapped");
@@ -4004,11 +4012,12 @@ export const scenes = [
     },
   },
   {
-    // 在线整理的 B 站讲次：没播时是封面，点了载入 B 站的外链播放器（这里换成一块假画面）；没有文件，截图、提取课件都不摆。
+    // 在线整理的 B 站讲次：没播时是封面；这里不给画面，点了就是没要到：电脑上载入 B 站的外链播放器（换成一块假画面），
+    // 手机上给「打开 B 站」。
     // 完整版 Chromium 无头模式下，两倍像素的页面里跨站 iframe 只画出四分之一：是浏览器的毛病，不是布局。
     name: "online-lecture",
     devices: ALL,
-    run: async ({ page, shot }) => {
+    run: async ({ page, shot, kind }) => {
       await page.route("https://player.bilibili.com/**", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
@@ -4023,13 +4032,11 @@ export const scenes = [
       await stage.waitFor({ timeout: 5000 });
       await page.waitForTimeout(600);
       await shot();
-      const play = stage.getByRole("button", { name: /播放$/ });
-      if (await play.count()) {
-        await play.click();
-        await stage.locator("iframe").waitFor();
-        await page.waitForTimeout(500);
-        await shot("playing");
-      }
+      // 要不到画面：电脑上换外链播放器，手机上说原因、给「打开 B 站」。
+      await stage.getByRole("button", { name: /播放$/ }).click();
+      await (kind === "desktop" ? stage.locator("iframe") : stage.getByRole("button", { name: /打开 B 站$/ })).waitFor();
+      await page.waitForTimeout(500);
+      await shot("playing");
       await page.getByRole("tab", { name: /更多/ }).first().click();
       await page.getByRole("button", { name: "课件", exact: true }).first().click();
       await page.waitForTimeout(300);
@@ -4038,10 +4045,11 @@ export const scenes = [
   },
   {
     // 在线讲次用应用自己的播放器放：1080P、播放设置里的清晰度，换一档；没登录时给「登录 B 站看 1080P」；
-    // 取不到数据。要 ffmpeg。
+    // 取不到数据（手机上给「打开 B 站」）。要 ffmpeg。
     name: "online-stream",
-    devices: ["desktop"],
-    run: async ({ page, shot, out }) => {
+    devices: ALL,
+    run: async ({ page, shot, out, kind }) => {
+      const touch = kind !== "desktop";
       const open = async () => {
         await page.evaluate(() => localStorage.setItem("__shot-online-lecture", "1"));
         await page.reload({ waitUntil: "networkidle" });
@@ -4063,13 +4071,19 @@ export const scenes = [
       if (!(await serveOnlineStream(page, out))) return;
       await open();
       await height(1080);
-      await page.getByLabel("课程视频舞台").hover();
+      if (!touch) await page.getByLabel("课程视频舞台").hover();
       await page.getByRole("button", { name: "播放设置" }).click();
       await page.waitForTimeout(300);
       await shot();
       await page.getByRole("menuitemradio", { name: "480P" }).click();
       await height(480);
       await shot("480p");
+      if (touch) {
+        await page.locator(".ca-player-mobile-menu-backdrop").click({ position: { x: 5, y: 5 } });
+        await page.getByRole("button", { name: "全屏", exact: true }).click();
+        await page.waitForTimeout(500);
+        await shot("fullscreen");
+      }
       await serveOnlineStream(page, out, { loginQuality: 80 });
       await open();
       await height(480);
@@ -4078,17 +4092,71 @@ export const scenes = [
       // 连不上时说原因，可以换用 B 站自己的播放器。
       await serveOnlineStream(page, out, { loginQuality: 80, down: true });
       await open();
-      await page.getByRole("button", { name: "用 B 站播放器" }).waitFor({ timeout: 15_000 });
+      await page.getByRole("button", { name: touch ? "打开 B 站" : "用 B 站播放器" }).waitFor({ timeout: 15_000 });
       await shot("stalled");
     },
   },
   {
-    // 从链接导入时「只要字幕，不下载」：单个视频的确认步，和整个合集。
-    name: "subtitle-only-import",
-    devices: ["desktop"],
+    // 在线讲次「存到本机」（只有手机和平板）：没存、存着、存好了，课程里几讲一起存，设置里清掉。
+    name: "offline-lecture",
+    devices: ["phone", "tablet"],
     run: async ({ page, shot }) => {
+      const open = async (saved) => {
+        await page.evaluate((value) => {
+          localStorage.setItem("__shot-online-lecture", "1");
+          localStorage.setItem("__shot-offline", value);
+        }, saved ? "1" : "0");
+        await page.reload({ waitUntil: "networkidle" });
+        await openCourse(page);
+      };
+      await open(false);
+      await page.getByRole("button", { name: "选择", exact: true }).click();
+      await page.getByRole("button", { name: "全选", exact: true }).click();
+      await page.waitForTimeout(300);
+      await shot("select");
+      await open(false);
+      await page.getByRole("button", { name: VIDEO }).first().click();
+      await page.getByRole("button", { name: "存到本机", exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await shot();
+      await page.getByRole("button", { name: "存到本机", exact: true }).click();
+      await page.getByText("已存 36 MB / 216 MB").waitFor();
+      await shot("saving");
+      await open(true);
+      await page.waitForTimeout(400);
+      await shot("course");
+      await page.getByRole("button", { name: VIDEO }).first().click();
+      await page.getByRole("button", { name: "已存到本机", exact: true }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      await shot("saved");
+      await page.reload({ waitUntil: "networkidle" });
+      await nav(page, "设置", "设置");
+      await settingsCategory(page, "存储").click();
+      const row = page.getByText("存到本机的在线视频");
+      await row.waitFor();
+      await row.scrollIntoViewIfNeeded();
+      await shot("storage");
+    },
+  },
+  {
+    // 从链接导入时「只要字幕，不下载」：单个视频的确认步，和整个合集。
+    // 手机上没有「下载网络视频」，合集一律只取字幕。
+    name: "subtitle-only-import",
+    devices: ALL,
+    run: async ({ page, shot, kind }) => {
       const link = "https://www.bilibili.com/video/BV1xx411c7mD";
       await openCourse(page);
+      if (kind !== "desktop") {
+        await page.getByRole("button", { name: /^导入/ }).first().click();
+        await page.getByRole("menuitem", { name: /播放列表/ }).waitFor();
+        await shot("menu");
+        await page.getByRole("menuitem", { name: /播放列表/ }).click();
+        await page.getByLabel("播放列表链接").fill(`【机器学习】 ${link}`);
+        await page.getByRole("button", { name: "列出各集" }).click();
+        await page.getByRole("checkbox", { name: /订阅这个合集/ }).check();
+        await shot("playlist");
+        return;
+      }
       await page.getByRole("button", { name: /^导入/ }).first().click();
       await page.getByRole("menuitem", { name: /下载网络视频/ }).click();
       await page.getByRole("dialog").getByRole("textbox").first().fill(link);
@@ -4101,6 +4169,7 @@ export const scenes = [
       await page.getByLabel("播放列表链接").fill(link);
       await page.getByRole("button", { name: "列出各集" }).click();
       await page.getByRole("checkbox", { name: "只要字幕，不下载视频" }).check();
+      await page.getByRole("checkbox", { name: /订阅这个合集/ }).check();
       await shot("playlist");
     },
   },
@@ -4112,6 +4181,7 @@ export const scenes = [
       for (const [status, link, text] of [
         ["needLogin", "https://www.bilibili.com/video/BV1xx411c7mD", /登录后才给/],
         ["noSubtitle", "https://www.bilibili.com/video/BV1xx411c7mD", /没有字幕/],
+        ["manyParts", "https://www.bilibili.com/video/BV1xx411c7mD?p=12", /31 P，都导入吗/],
         ["exists", "https://www.bilibili.com/video/BV1xx411c7mD", /已经有这一讲/],
         ["badLink", "https://www.bilibili.com/bangumi/play/ep1", /没认出/],
       ]) {

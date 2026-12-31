@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { RefreshCw, Rss, Trash2 } from "lucide-react";
+import { isMobile } from "@/lib/platform";
 import { ipc } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { humanizeError } from "@/lib/errors";
@@ -63,7 +64,7 @@ export function SubscriptionsDialog({
       }}
       title={t("subscriptions.title", { course: courseName })}
       icon={<Rss className="h-5 w-5" />}
-      description={t("subscriptions.description")}
+      description={t(isMobile() ? "subscriptions.descriptionMobile" : "subscriptions.description")}
     >
       {query.isPending && <TextSkeleton lines={3} className="mt-4 p-0" />}
       {query.isError && <ErrorNote className="mt-4" error={query.error} onRetry={() => void query.refetch()} />}
@@ -90,7 +91,9 @@ export function SubscriptionsDialog({
                   <div className="truncate text-xs text-[var(--text-faint)]" title={sub.url}>
                     {sub.url}
                   </div>
-                  <div className="mt-1 text-xs text-[var(--text-muted)]">{checkedText}</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    {sub.subtitle_only ? `${checkedText} · ${t("onlineLecture.subtitleOnlyShort")}` : checkedText}
+                  </div>
                   {sub.last_error && (
                     <div role="status" className="mt-1 text-xs text-[var(--status-warn)]">
                       {t("subscriptions.lastError", { error: sub.last_error })}

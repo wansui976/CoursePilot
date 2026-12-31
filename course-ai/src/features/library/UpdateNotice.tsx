@@ -172,7 +172,7 @@ export function UpdateNotice({ className = "" }: { className?: string }) {
       </span>
       <div className="flex flex-none gap-2">
         {missing && (
-          <Button variant="outline" size="sm" disabled={checking} onClick={retry}>
+          <Button size="sm" disabled={checking} onClick={retry}>
             {checking ? t("update.checking") : t("update.retry")}
           </Button>
         )}

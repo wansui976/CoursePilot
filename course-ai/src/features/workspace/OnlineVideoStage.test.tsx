@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
@@ -7,6 +8,7 @@ import type { Video } from "@/lib/types";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 import { useOnlinePlayback } from "@/stores/onlinePlayback";
 import { usePlayer } from "@/stores/player";
+import { createQueryClient } from "@/lib/queryClient";
 import { OnlineLectureBar } from "./OnlineLectureBar";
 import { OnlineVideoStage } from "./OnlineVideoStage";
 
@@ -34,8 +36,12 @@ vi.mock("@/lib/ipc", async (original) => {
   return { ipc: { ...ipc, onlineStudy: { ...ipc.onlineStudy, stream } } };
 });
 vi.mock("@/features/player", () => ({
-  VideoPlayer: (props: { src: string; remote: { onGiveUp: () => void; onReconnect: () => Promise<void> } }) => (
-    <div data-testid="own" data-src={props.src}>
+  VideoPlayer: (props: {
+    src: string;
+    immersive?: boolean;
+    remote: { onGiveUp: () => void; onReconnect: () => Promise<void> };
+  }) => (
+    <div data-testid="own" data-src={props.src} data-immersive={props.immersive}>
       <button onClick={props.remote.onGiveUp}>换</button>
       <button onClick={() => void props.remote.onReconnect()}>重连</button>
     </div>
@@ -117,7 +123,7 @@ describe("OnlineVideoStage", () => {
     expect(frame()).toBeNull();
   });
 
-  it("手机上打开 B 站 App，不放外链播放器；点时间戳只换按钮上的时间", () => {
+  it("手机上应用放不了（iOS 17.0 没有 MSE）就打开 B 站 App，不放外链播放器；点时间戳只换按钮上的时间", () => {
     mobile.on = true;
     render(<OnlineVideoStage video={video} course={undefined} />);
     act(() => usePlayer.getState().requestSeek(120_000));
@@ -139,10 +145,10 @@ describe("用应用自己的播放器放", () => {
   const own = () => screen.queryByTestId("own");
   const both = () =>
     render(
-      <>
+      <QueryClientProvider client={createQueryClient()}>
         <OnlineLectureBar video={video} />
         <OnlineVideoStage video={video} course={undefined} />
-      </>,
+      </QueryClientProvider>,
     );
 
   beforeEach(async () => {
@@ -218,6 +224,36 @@ describe("用应用自己的播放器放", () => {
     expect(startOf()).toBe("200");
     await act(async () => arrive(answer([80, 32])));
     expect(frame()).not.toBeNull();
+  });
+
+  it("手机上也在应用里放，点时间戳从那一刻放；要不到画面才说原因、给「打开 B 站」", async () => {
+    mobile.on = true;
+    open.mockClear();
+    const { unmount } = both();
+    act(() => usePlayer.getState().requestSeek(120_000));
+    await waitFor(() => expect(own()).toBeInTheDocument());
+    expect(own()!.dataset.immersive).toBe("true");
+    expect(usePlayer.getState().pendingSeek).toMatchObject({ ms: 120_000, autoplay: true });
+    // 放到一半放不下去：到 B 站 App 里从那一刻接着看。
+    act(() => usePlayer.setState({ currentMs: 200_000 }));
+    fireEvent.click(screen.getByRole("button", { name: "换" }));
+    expect(open).toHaveBeenLastCalledWith("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=200");
+    expect(own()).toBeNull();
+    expect(frame()).toBeNull();
+    expect(usePlayer.getState().pendingSeek).toBeNull();
+    unmount();
+
+    open.mockClear();
+    stream.mockRejectedValueOnce("B 站拦下了这次请求");
+    both();
+    fireEvent.click(screen.getByRole("button", { name: "从 03:20 播放" }));
+    expect(await screen.findByText("没能在应用里放，可以到 B 站看：B 站拦下了这次请求")).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "从 03:20 打开 B 站" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    // 还能再试一次应用的播放器。
+    fireEvent.click(screen.getByRole("button", { name: "用应用播放器" }));
+    await waitFor(() => expect(own()).toBeInTheDocument());
   });
 
   it("从角落的小窗回来接着放", async () => {

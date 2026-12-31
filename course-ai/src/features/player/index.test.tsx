@@ -116,7 +116,11 @@ describe("VideoPlayer 边看边传", () => {
   const streamProblem = () =>
     ipc.lanShare.streamProblem as unknown as { mockResolvedValue: (v: string | null) => void };
 
-  it("从 B 站边看边放：播放地址只是个名字，不给 <video>；放不下去时可以换 B 站的播放器", async () => {
+  it.each([
+    [false, "用 B 站播放器"],
+    [true, "打开 B 站"],
+  ])("从 B 站边看边放：播放地址只是个名字，不给 <video>；放不下去时可以用 B 站的（手机：%s）", async (phone, name) => {
+    platform.mobile = phone;
     const onGiveUp = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -133,7 +137,7 @@ describe("VideoPlayer 边看边传", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     act(() => streamed.fail("从 cdn 取视频没成功"));
     expect(screen.getByRole("alert")).toHaveTextContent("从 cdn 取视频没成功");
-    fireEvent.click(screen.getByRole("button", { name: "用 B 站播放器" }));
+    fireEvent.click(screen.getByRole("button", { name }));
     expect(onGiveUp).toHaveBeenCalled();
   });
 

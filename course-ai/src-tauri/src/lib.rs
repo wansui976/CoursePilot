@@ -5,6 +5,7 @@ pub mod code_runner;
 pub mod commands;
 pub mod db;
 pub mod deep_link;
+pub mod device_backup;
 pub mod docx;
 pub mod downloads;
 pub mod error;
@@ -205,7 +206,7 @@ use crate::commands::tools::{
     cmd_bilibili_login_state, cmd_cancel_bilibili_favorite_probe, cmd_find_explanations,
     cmd_has_bilibili_cookies, cmd_import_bilibili, cmd_list_bilibili_favorites, cmd_ocr_image,
     cmd_ocr_region, cmd_probe_bilibili, cmd_probe_bilibili_favorite, cmd_probe_playlist,
-    cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
+    cmd_search_bilibili, cmd_set_bilibili_cookies, cmd_start_bilibili_favorite_probe,
 };
 use crate::commands::trae::{
     cmd_trae_import_json, cmd_trae_import_local, cmd_trae_logout, cmd_trae_overview,
@@ -386,6 +387,23 @@ pub fn run() {
                         Ok(changed) => tracing::info!(changed, "已把旧沙盒路径改到当前沙盒"),
                         Err(error) => tracing::warn!("rebase iOS container paths failed: {error}"),
                     }
+                }
+                // 能重新下载的视频和识别模型不进系统备份；从备份恢复过来的，文件不在的几讲照实记。
+                #[cfg(target_os = "ios")]
+                {
+                    match crate::device_backup::forget_missing(&db, &data_dir).await {
+                        Ok(0) => {}
+                        Ok(forgotten) => tracing::info!(forgotten, "没进备份的视频，等重新下载"),
+                        Err(error) => tracing::warn!(%error, "核对下载的视频还在不在失败"),
+                    }
+                    let (db, data_dir) = (db.clone(), data_dir.clone());
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) =
+                            crate::device_backup::exclude_existing(&db, &data_dir).await
+                        {
+                            tracing::warn!(%error, "没能把下载的视频和模型标成不备份");
+                        }
+                    });
                 }
                 if let Err(error) = crate::sync::identity::ensure_sync_identity(&db).await {
                     tracing::warn!("initialize sync identity failed: {error}");
@@ -617,6 +635,10 @@ pub fn run() {
             crate::commands::online_lecture::cmd_create_online_lecture,
             crate::commands::online_lecture::cmd_online_stream,
             crate::commands::online_lecture::cmd_online_stream_bytes,
+            crate::commands::online_offline::cmd_online_offline_save,
+            crate::commands::online_offline::cmd_online_offline_stop,
+            crate::commands::online_offline::cmd_online_offline_list,
+            crate::commands::online_offline::cmd_online_offline_remove,
             cmd_online_study_list,
             cmd_online_study_resolve_short,
             cmd_online_study_save,
@@ -724,6 +746,7 @@ pub fn run() {
             cmd_list_downloads,
             cmd_probe_bilibili,
             cmd_probe_playlist,
+            cmd_search_bilibili,
             cmd_list_bilibili_favorites,
             cmd_probe_bilibili_favorite,
             cmd_start_bilibili_favorite_probe,

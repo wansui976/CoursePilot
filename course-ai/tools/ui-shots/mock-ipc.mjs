@@ -743,8 +743,8 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_list_subscriptions: ({ courseId }) =>
       courseId === "c1"
         ? [
-            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
-            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
+            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, subtitle_only: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
+            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, subtitle_only: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
           ]
         : [],
     cmd_check_subscription: () => 2,
@@ -861,6 +861,7 @@ export function installMockIpc({ theme, safeArea }) {
             { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
             { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
             { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_import", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "反向传播，一步一步算", course_id: courses[0].id, course_name: courses[0].name, subtitle_only: true },
             { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
           ]
         : null;
@@ -1923,16 +1924,29 @@ export function installMockIpc({ theme, safeArea }) {
       const res = await fetch(window.__mockStream.urls[track], { headers: { Range: `bytes=${start}-${end}` } });
       return res.arrayBuffer();
     },
+    // 存到本机：点了走到一半停住（存着的样子）；__shot-offline 是 1 就是已经存好了。
+    cmd_online_offline_list: () =>
+      localStorage.getItem("__shot-offline") === "1" ? [{ videoId: videos[2].id, bytes: 226_492_416, complete: true }] : [],
+    cmd_online_offline_save: ({ videoId }) => {
+      setTimeout(() => window.__emit("online-offline:progress", { videoId, done: 37_748_736, total: 226_492_416 }), 50);
+      return new Promise(() => {});
+    },
     cmd_probe_bilibili: () => ({
       title: "组合体三视图",
       qualities: [1080, 720, 480],
       tracks: [{ lang: "ai-zh", name: "中文（自动生成）", auto: true }],
     }),
     cmd_bilibili_login_state: () => true,
-    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / exists），默认建好。
+    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / manyParts / exists），默认建好。
     cmd_create_online_lecture: () => {
       const status = localStorage.getItem("__shot-lecture-status") || "created";
-      return { status, video: status === "created" || status === "exists" ? videos[2] : null };
+      const missing = { manyParts: 31, exists: 28 }[status] ?? 0;
+      return {
+        status,
+        video: status === "created" || status === "exists" ? videos[2] : null,
+        partCount: missing ? 31 : 1,
+        missingParts: Array.from({ length: missing }, (_, i) => ({ part: 32 - missing + i, title: `第 ${32 - missing + i} 讲` })),
+      };
     },
     cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
@@ -1980,6 +1994,12 @@ export function installMockIpc({ theme, safeArea }) {
       })),
       };
     },
+    // 考纲里课上没讲的，在 B 站搜几个来补。
+    cmd_search_bilibili: ({ query }) => [
+      { title: "牛顿法求极值：从泰勒展开到迭代公式，一步一步推给你看【最优化方法】", url: "https://www.bilibili.com/video/BV1xx411c7mD", uploader: "一只推公式的猫", duration_secs: 1247 },
+      { title: "牛顿法和拟牛顿法", url: "https://www.bilibili.com/video/BV1GJ411x7h7", uploader: "数值分析老王", duration_secs: 2532 },
+      { title: `${query} 期末速成`, url: "https://www.bilibili.com/video/BV1Ks411r7Wq", uploader: "学长带你过", duration_secs: 5410 },
+    ],
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
       { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },

@@ -55,6 +55,9 @@ import { usePlayer } from "@/stores/player";
  */
 function progressLabel(progress: SlidesProgress | null, t: TFunction): string {
   if (!progress) return t("slides.extracting");
+  if (progress.phase === "fetch") {
+    return t("slides.fetchingPercent", { percent: Math.min(99, Math.floor((progress.done / progress.total) * 100)) });
+  }
   if (progress.phase === "capture") return t("slides.captureProgress", { done: progress.done, total: progress.total });
   if (progress.total > 0) {
     return t("slides.samplingPercent", { percent: Math.min(99, Math.round((progress.done / progress.total) * 100)) });
@@ -146,8 +149,9 @@ const NO_SLIDES: Slide[] = [];
 export function SlidesPanel({ videoId }: { videoId: string }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  // 在线看的讲次没有视频文件：截不了图、提不了课件，只留导入 PPT 和已经有的课件页。
+  // 在线看的讲次没有视频文件：截图、提取课件都向 B 站取画面，提取只在电脑上做。
   const online = useIsOnlineLecture();
+  const canExtract = !online || !isMobile();
   const requestSeek = usePlayer((s) => s.requestSeek);
   // 不订阅 currentMs（避免播放时每秒 4 次重渲染）；点「截图/OCR」时按需读取当前进度。
   const currentMs = () => usePlayer.getState().currentMs;
@@ -476,7 +480,7 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {pptxPending ? t("slides.importPptxBusy") : t("slides.importPptx")}
             </Button>
           )}
-          {!online && (!hasSlides || frameOcrPending) && (
+          {(!hasSlides || frameOcrPending) && (
             <Button
               size="sm"
               variant="ghost"
@@ -488,18 +492,16 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               {frameOcrPending ? t("slides.screenshotOcrBusy") : t("slides.screenshotOcr")}
             </Button>
           )}
-          {!online && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={capturePending}
-              onClick={startCapture}
-              title={t("slides.screenshotTitle")}
-            >
-              <Camera className="h-3.5 w-3.5" />
-              {capturePending ? t("slides.screenshotBusy") : t("slides.screenshot")}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={capturePending}
+            onClick={startCapture}
+            title={t("slides.screenshotTitle")}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            {capturePending ? t("slides.screenshotBusy") : t("slides.screenshot")}
+          </Button>
           {extractPending && (
             <Button
               size="sm"
@@ -525,17 +527,13 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
               label={t("slides.more")}
               className={panelActionButtonClass}
               items={[
-                ...(online
-                  ? []
-                  : [
-                      {
-                        icon: ScanText,
-                        label: t("slides.screenshotOcr"),
-                        title: t("slides.screenshotOcrTitle"),
-                        disabled: frameOcrPending,
-                        onSelect: startFrameOcr,
-                      },
-                    ]),
+                {
+                  icon: ScanText,
+                  label: t("slides.screenshotOcr"),
+                  title: t("slides.screenshotOcrTitle"),
+                  disabled: frameOcrPending,
+                  onSelect: startFrameOcr,
+                },
                 {
                   icon: FileUp,
                   label: t("slides.importPptx"),
@@ -554,9 +552,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                       },
                     ]
                   : []),
-                ...(online
-                  ? []
-                  : [
+                ...(canExtract
+                  ? [
                       {
                         icon: Images,
                         label: t("slides.reExtract"),
@@ -564,7 +561,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
                         disabled: extractPending || pagesOcrPending,
                         onSelect: startExtract,
                       },
-                    ]),
+                    ]
+                  : []),
               ]}
             />
           )}
@@ -723,8 +721,8 @@ export function SlidesPanel({ videoId }: { videoId: string }) {
         ) : slides.length === 0 ? (
           <PanelEmptyState
             title={t("slides.emptyTitle")}
-            description={t(!online ? "slides.emptyDescription" : isMobile() ? "slides.onlineEmptyMobile" : "slides.onlineEmpty")}
-            action={online ? undefined : (
+            description={t(!online ? "slides.emptyDescription" : canExtract ? "slides.onlineEmpty" : "slides.onlineEmptyMobile")}
+            action={!canExtract ? undefined : (
               <Button
                 size="sm"
                 variant="primary"

@@ -823,7 +823,7 @@ export function TranscriptPanel({
         <div className="min-h-0 flex-1">
           <PanelEmptyState
             title={t("transcript.emptyTitle")}
-            description={missingNote ?? t(online ? "transcript.onlineEmpty" : "transcript.emptyDescription")}
+            description={missingNote ?? t(!online ? "transcript.emptyDescription" : isMobile() ? "transcript.onlineEmptyMobile" : "transcript.onlineEmpty")}
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
