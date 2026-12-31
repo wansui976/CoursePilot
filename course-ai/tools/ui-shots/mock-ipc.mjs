@@ -431,26 +431,63 @@ export function installMockIpc({ theme, safeArea }) {
   const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，==直到损失不再明显下降==。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：<mark data-color=\"blue\">收敛很慢</mark>\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
 
   // —— 文字教材（__shot-textbook）：课程末尾多一讲 PDF 教材「第一章 随机事件」（p.1–p.4）。
+  // __shot-textbook=epub 时换成一讲 EPUB 电子书「第一章 快速排序」（带代码块），只有文字版。
   // 原文件由场景用 page.route 供给 /__shot/textbook.pdf；__shot-textbook-nofile 时本机没有原文件（只看文字）。
   const textbookOn = () => {
     try {
-      return localStorage.getItem("__shot-textbook") === "1";
+      return ["1", "epub"].includes(localStorage.getItem("__shot-textbook"));
     } catch {
       return false;
     }
   };
+  const epubOn = localStorage.getItem("__shot-textbook") === "epub";
   const DOC_BASE = 1_000_000_000_000;
   const docMs = (page, offset = 0) => DOC_BASE + (page - 1) * 60_000 + offset;
   const textbookVideo = () => {
     const noFile = localStorage.getItem("__shot-textbook-nofile") === "1";
     return {
-      id: "b1", course_id: "c1", title: "第一章 随机事件", source_type: "local",
-      source_uri: "document:pdf:1-4:概率论讲义.pdf", file_path: noFile ? "" : "/books/概率论讲义.pdf",
+      id: "b1", course_id: "c1", title: epubOn ? "第一章 快速排序" : "第一章 随机事件", source_type: "local",
+      source_uri: epubOn ? "document:epub:1-2:算法讲义.epub" : "document:pdf:1-4:概率论讲义.pdf",
+      file_path: epubOn ? "/books/算法讲义.epub" : noFile ? "" : "/books/概率论讲义.pdf",
       duration_ms: null, width: null, height: null, order_index: 9, data_dir: "", processed_status: "done",
       created_at: now, has_transcript: true, folder_id: null,
     };
   };
-  const textbookParagraphs = [
+  const epubParagraphs = [
+    [1, "## 第一章 快速排序"],
+    [1, "快速排序用的是分而治之：选一个基准，把比它小的放左边、比它大的放右边，再分别排好左右两边。"],
+    [1, "## 1.1 基准条件"],
+    [1, "空数组和只有一个元素的数组不用排，直接返回。递归一定要先写清楚什么时候停下来。"],
+    [1, "```\ndef quicksort(items):\n    if len(items) < 2:\n        return items\n    pivot = items[0]\n    smaller = [x for x in items[1:] if x <= pivot]\n    larger = [x for x in items[1:] if x > pivot]\n    return quicksort(smaller) + [pivot] + quicksort(larger)\n```"],
+    [2, "## 1.2 要多久"],
+    [2, "每一层都要看一遍全部元素，一共 $O(n)$；基准选得好时有 $\\log n$ 层，所以平均用时是："],
+    [2, "$$T(n)=n\\log_{2}n$$"],
+    [2, "【图】一棵二叉树：每往下一层，数组平均分成两半，共 $\\log n$ 层。"],
+    [2, "• 最好和平均情况：每次都差不多对半分"],
+    [2, "• 最坏情况：数组本来就排好了，又总拿第一个当基准"],
+  ];
+  // 导入电子书：读出来的整本（封面、版权页不默认勾；最后一章带图）。
+  const epubText = "快速排序先选一个基准，把比它小的放左边、比它大的放右边，再分别排好左右两边。".repeat(12);
+  const epubDraft = {
+    kind: "epub",
+    title: "算法讲义",
+    estimated_pages: true,
+    pages: Array.from({ length: 46 }, (_, i) => ({
+      number: i + 1,
+      blocks: [{ text: epubText }, ...([9, 14, 27, 33, 41].includes(i) ? [{ text: "【图】", figure: `OEBPS/Images/${i}.png` }] : [])],
+    })),
+    outline: [
+      { title: "版权信息", level: 1, page: 1 },
+      { title: "前言", level: 1, page: 2 },
+      { title: "第一章 快速排序", level: 1, page: 4 },
+      { title: "1.1 基准条件", level: 2, page: 4 },
+      { title: "1.2 要多久", level: 2, page: 9 },
+      { title: "第二章 散列表", level: 1, page: 15 },
+      { title: "第三章 广度优先搜索", level: 1, page: 26 },
+      { title: "第四章 动态规划", level: 1, page: 36 },
+    ],
+  };
+  const textbookParagraphs = epubOn ? epubParagraphs : [
     [1, "## 第一章 随机事件"],
     [1, "概率论研究的是随机现象的统计规律。我们先从随机试验说起：在相同条件下可以重复进行、每次结果事先不能确定、但所有可能结果事先已知的试验，叫做随机试验。"],
     [1, "## 1.1 样本空间"],
@@ -468,11 +505,14 @@ export function installMockIpc({ theme, safeArea }) {
   ];
   // 同一页里的段落按先后排开（每段占页内一小格）。
   const textbookTranscript = textbookParagraphs.map(([page, text], k) => {
-    const offset = textbookParagraphs.slice(0, k).filter(([p]) => p === page).length * 12_000;
-    return { id: 10_000 + k, video_id: "b1", segment_idx: k, start_ms: docMs(page, offset), end_ms: docMs(page, offset + 11_000), text };
+    const offset = textbookParagraphs.slice(0, k).filter(([p]) => p === page).length * 8_000;
+    return { id: 10_000 + k, video_id: "b1", segment_idx: k, start_ms: docMs(page, offset), end_ms: docMs(page, offset + 7_000), text };
   });
-  const textbookSummary = "## 本讲要点\n\n随机现象有统计规律：先把**所有可能结果**收成样本空间，事件就是它的子集。[p.1]\n\n- **样本空间**：可以有限，也可以无限 [p.2]\n- **事件的运算**：和集合的运算一一对应，画文氏图 [p.3]\n- **概率**：频率稳定在的那个数；公理化定义要求非负、规范、可列可加 [p.4]";
-  const textbookChapters = [
+  const textbookSummary = epubOn ? "## 本讲要点\n\n分而治之：选一个基准，分成两边，各自再排。[p.1]\n\n- **基准条件**：少于两个元素就直接返回 [p.1]\n- **用时**：平均 $n\\log n$，基准选得差会退到 $n^2$ [p.2]" : "## 本讲要点\n\n随机现象有统计规律：先把**所有可能结果**收成样本空间，事件就是它的子集。[p.1]\n\n- **样本空间**：可以有限，也可以无限 [p.2]\n- **事件的运算**：和集合的运算一一对应，画文氏图 [p.3]\n- **概率**：频率稳定在的那个数；公理化定义要求非负、规范、可列可加 [p.4]";
+  const textbookChapters = epubOn ? [
+    { id: 101, video_id: "b1", title: "基准条件", summary: "选基准、分两边，什么时候停下来。", start_ms: docMs(1), end_ms: docMs(2), order_index: 0 },
+    { id: 102, video_id: "b1", title: "要多久", summary: "平均和最坏情况各要多久。", start_ms: docMs(2), end_ms: docMs(3), order_index: 1 },
+  ] : [
     { id: 101, video_id: "b1", title: "样本空间", summary: "随机试验所有可能结果组成的集合。", start_ms: docMs(1), end_ms: docMs(2, 30_000), order_index: 0 },
     { id: 102, video_id: "b1", title: "随机事件", summary: "样本空间的子集，以及事件之间的关系。", start_ms: docMs(2, 30_000), end_ms: docMs(3, 30_000), order_index: 1 },
     { id: 103, video_id: "b1", title: "频率与概率", summary: "频率的稳定性与概率的公理化定义。", start_ms: docMs(3, 30_000), end_ms: docMs(5), order_index: 2 },
@@ -1632,6 +1672,7 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_save_glossary: ({ lang, terms }) => ({ courseId: "c1", lang, terms }),
     cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: ({ videoId } = {}) => (videoId === "b1" ? textbookChapters : chapters),
+    cmd_parse_document: () => epubDraft,
     cmd_document_file: async () => {
       const response = await fetch("/__shot/textbook.pdf");
       if (!response.ok) throw "这台设备上没有这份教材的原文件";

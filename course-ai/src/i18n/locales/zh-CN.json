@@ -1151,7 +1151,7 @@
       "correct": "找出一句话里的错并改正",
       "contrast": "把易混的概念放一起分辨",
       "reason": "比较、反事实、诊断、预测，懂原理才答得出",
-        "code": "改老师的代码，在本机跑测试判对错"
+      "code": "改老师的代码，在本机跑测试判对错"
     },
     "types": {
       "single": "单选",
@@ -2605,9 +2605,9 @@
     "title": "导入",
     "uploadLocal": "上传本地视频 / 音频",
     "uploadHint": "从电脑选择 mp4 / mov / mp3 / m4a…",
-    "importDocument": "导入教材（PDF / Word）",
+    "importDocument": "导入教材（PDF / Word / EPUB）",
     "importDocumentHint": "按目录拆成几讲，直接生成笔记、摘要和习题",
-    "selectDocument": "选择 PDF 或 Word 教材",
+    "selectDocument": "选择 PDF、Word 或 EPUB 教材",
     "importFolder": "导入整个文件夹",
     "importFolderHint": "批量导入一个文件夹里的所有视频和音频",
     "downloadOnline": "下载网络视频",
@@ -2641,6 +2641,7 @@
     "splitLabel": "拆成几讲",
     "byChapter": "按章",
     "bySection": "按小节",
+    "estimatedPagesEpub": "电子书没有固定页码，这里的页码是按字数估的。",
     "byPages": "按页数",
     "whole": "整本一讲",
     "choiceCount": "{{name}} · {{count}} 讲",
@@ -2655,12 +2656,12 @@
     "coverStep": "正在画封面…",
     "pageImagesStep": "正在画公式和插图页（{{done}} / {{total}}）…",
     "readPdfImages": "公式和插图页让 AI 看图重写（{{count}} 页）",
-    "readDocxImages": "插图让 AI 看图写说明（{{count}} 张）",
+    "readFigures": "插图让 AI 看图写说明（{{count}} 张）",
     "readImagesPdfHint": "{{formula}} 页排了公式、{{figure}} 页有插图。处理时画成图交给能看图的模型重写：公式写成 LaTeX，图写成文字说明，每页一次请求。",
-    "readImagesDocxHint": "Word 里的公式直接读得出来；插图交给能看图的模型写一两句说明，每张一次请求。",
+    "readFiguresHint": "公式直接读得出来；插图交给能看图的模型写一两句说明，每张一次请求。",
     "cancel": "取消",
     "errors": {
-      "unsupported": "只能导入 PDF 或 .docx（老版 .doc 请先另存为 .docx）",
+      "unsupported": "只能导入 PDF、.docx 和 .epub（老版 .doc 请先另存为 .docx，mobi / azw3 请先转成 .epub）",
       "empty": "这份 PDF 是扫描件，OCR 也没认出字。换一份带文字的版本，或者在设置里换个 OCR 引擎再试。",
       "password": "这份 PDF 加了打开密码，先去掉密码再导入。",
       "invalid": "这个文件不是有效的 PDF，可能下载不完整。"

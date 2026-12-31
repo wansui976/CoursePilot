@@ -1539,6 +1539,32 @@ export const scenes = [
     },
   },
   {
+    // 电子书（EPUB）：导入时按目录拆讲、写清页码是估的、插图可以让 AI 看；读的时候是文字版，代码照原样换行。
+    name: "textbook-epub",
+    devices: ["desktop", "phone"],
+    run: async ({ page, shot }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("__shot-folder", "/books/算法讲义.epub");
+        localStorage.setItem("__shot-textbook", "epub");
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await openCourse(page);
+      await page.locator('[data-tour="import"]').first().click();
+      await page.getByRole("menuitem", { name: /导入教材/ }).click();
+      await page.getByRole("list", { name: "要导入的部分" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(300);
+      await shot("import");
+      await page.getByRole("button", { name: "取消", exact: true }).click();
+      await page.getByRole("button", { name: /第一章 快速排序/ }).first().click();
+      await page.locator(".ca-doc-code").first().waitFor({ timeout: 5000 });
+      await page.waitForTimeout(400);
+      await shot();
+      await page.getByRole("tab", { name: /文稿/ }).click();
+      await page.waitForTimeout(300);
+      await shot("transcript");
+    },
+  },
+  {
     // 直尺式进度条：章节长刻度、分钟短刻度、笔记处铅笔记号、摘录涂荧光黄；再拍一张素色的。
     name: "player-ruler",
     devices: ["desktop", "phone"],

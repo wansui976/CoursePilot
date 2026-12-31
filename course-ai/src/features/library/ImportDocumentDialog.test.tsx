@@ -9,7 +9,7 @@ import { ImportDocumentDialog } from "./ImportDocumentDialog";
 const { mockIpc, mockPdf } = vi.hoisted(() => ({
   mockIpc: {
     documents: {
-      parseDocx: vi.fn(),
+      parse: vi.fn(),
       readFile: vi.fn(),
       import: vi.fn(),
       saveCover: vi.fn(),
@@ -59,20 +59,21 @@ function renderDialog(path: string) {
 describe("ImportDocumentDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockIpc.documents.parseDocx.mockResolvedValue(draft);
+    mockIpc.documents.parse.mockResolvedValue(draft);
     mockIpc.documents.import.mockResolvedValue([]);
   });
 
   it("认文件类型", () => {
     expect(documentKindOfPath("/a/b/线代.PDF")).toBe("pdf");
     expect(documentKindOfPath("C:\\书\\讲义.docx")).toBe("docx");
+    expect(documentKindOfPath("/a/操作系统.EPUB")).toBe("epub");
     expect(documentKindOfPath("/a/讲义.doc")).toBeNull();
   });
 
   it("Word 按章列出几讲，目录默认不勾；导入时只交勾上的", async () => {
     const { onClose } = renderDialog("/books/概率论讲义.docx");
     const list = await screen.findByRole("list", { name: "要导入的部分" });
-    expect(mockIpc.documents.parseDocx).toHaveBeenCalledWith("/books/概率论讲义.docx");
+    expect(mockIpc.documents.parse).toHaveBeenCalledWith("/books/概率论讲义.docx");
     expect(screen.getByText("这份 Word 没记下分页，页码是按字数估的。")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "按章 · 3 讲" })).toHaveAttribute("aria-checked", "true");
 
@@ -90,6 +91,36 @@ describe("ImportDocumentDialog", () => {
     // 没有图：不出「看图」那一项，也不推迟处理。
     expect(screen.queryByText(/看图/)).not.toBeInTheDocument();
     expect(mockIpc.documents.processImports).not.toHaveBeenCalled();
+  });
+
+  it("EPUB 走后端解析，说清楚页码是估的；插图可以让 AI 看", async () => {
+    const book: DocumentDraft = {
+      ...draft,
+      kind: "epub",
+      pages: draft.pages.map((page) =>
+        page.number === 4 ? { ...page, blocks: [...page.blocks, { text: "【图】", figure: "OEBPS/img/a.png" }] } : page,
+      ),
+    };
+    mockIpc.documents.parse.mockResolvedValue(book);
+    mockIpc.documents.import.mockResolvedValue([{ id: "v1", source_uri: "document:epub:2-3:概率论讲义.epub" }]);
+    const { onClose } = renderDialog("/books/概率论讲义.epub");
+    await screen.findByRole("list", { name: "要导入的部分" });
+    expect(mockIpc.documents.parse).toHaveBeenCalledWith("/books/概率论讲义.epub");
+    expect(screen.getByText(/^EPUB · 4 页/)).toBeInTheDocument();
+    expect(screen.getByText("电子书没有固定页码，这里的页码是按字数估的。")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /插图让 AI 看图写说明（1 张）/ })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入 2 讲" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // 勾着看图：图的路径留着，后端自己从压缩包里取。
+    expect(mockIpc.documents.import.mock.calls[0][2]).toEqual(book);
+    expect(mockPdf.renderCovers).not.toHaveBeenCalled();
+  });
+
+  it("别的格式不收，说清楚能导入哪几种", async () => {
+    renderDialog("/books/讲义.mobi");
+    expect(await screen.findByRole("alert")).toHaveTextContent("mobi / azw3 请先转成 .epub");
+    expect(mockIpc.documents.parse).not.toHaveBeenCalled();
   });
 
   it("换成整本一讲；手动勾上默认不导的段", async () => {
@@ -168,7 +199,7 @@ describe("ImportDocumentDialog", () => {
         page.number === 2 ? { ...page, blocks: [...page.blocks, { text: "【图】示意图", figure: "word/media/a.png" }] } : page,
       ),
     };
-    mockIpc.documents.parseDocx.mockResolvedValue(withFigure);
+    mockIpc.documents.parse.mockResolvedValue(withFigure);
     const { onClose } = renderDialog("/books/概率论讲义.docx");
     const option = await screen.findByRole("checkbox", { name: /插图让 AI 看图写说明（1 张）/ });
     fireEvent.click(option);

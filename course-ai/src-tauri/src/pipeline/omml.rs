@@ -137,7 +137,7 @@ fn element(node: &MathNode) -> String {
         "m" => matrix(node),
         "eqArr" => {
             let rows: Vec<String> = node.children_named("e").map(content).collect();
-            format!("\\begin{{aligned}}{}\\end{{aligned}}", rows.join("\\\\"))
+            format!("\\begin{{aligned}}{}\\end{{aligned}}", join_rows(&rows))
         }
         "borderBox" => format!("\\boxed{}", braced(&arg(node.child("e")))),
         // 其余容器（e、num、den、sub、sup、deg、lim、fName、box、phant、oMath……）：写里面的内容。
@@ -181,6 +181,9 @@ fn run(node: &MathNode) -> String {
     if let Some(command) = function_command(trimmed) {
         return command.to_string();
     }
+    if let Some(styled) = letter_style(node, trimmed) {
+        return styled;
+    }
     escape_text(&text)
 }
 
@@ -218,9 +221,9 @@ fn radical(node: &MathNode) -> String {
     }
 }
 
-fn nary(node: &MathNode) -> String {
-    let chr = node.prop("naryPr", "chr").unwrap_or("∫");
-    let op = match chr {
+/// 求和、积分这类带上下限的大运算符。
+fn big_operator(chr: &str) -> Option<&'static str> {
+    Some(match chr {
         "∑" => "\\sum",
         "∏" => "\\prod",
         "∐" => "\\coprod",
@@ -234,7 +237,18 @@ fn nary(node: &MathNode) -> String {
         "⋀" => "\\bigwedge",
         "⨁" => "\\bigoplus",
         "⨂" => "\\bigotimes",
-        other => return format!("{}{}", escape_text(other), arg(node.child("e"))),
+        _ => return None,
+    })
+}
+
+pub(crate) fn is_big_operator(text: &str) -> bool {
+    big_operator(text).is_some()
+}
+
+fn nary(node: &MathNode) -> String {
+    let chr = node.prop("naryPr", "chr").unwrap_or("∫");
+    let Some(op) = big_operator(chr) else {
+        return format!("{}{}", escape_text(chr), arg(node.child("e")));
     };
     let mut out = op.to_string();
     let sub = arg(node.child("sub"));
@@ -259,8 +273,8 @@ fn delimiter_char(chr: &str, open: bool) -> String {
         "{" => "\\{".into(),
         "}" => "\\}".into(),
         "‖" | "∥" => "\\|".into(),
-        "⟨" | "〈" => "\\langle".into(),
-        "⟩" | "〉" => "\\rangle".into(),
+        "⟨" | "〈" | "\u{2329}" => "\\langle".into(),
+        "⟩" | "〉" | "\u{232A}" => "\\rangle".into(),
         "⌊" => "\\lfloor".into(),
         "⌋" => "\\rfloor".into(),
         "⌈" => "\\lceil".into(),
@@ -379,7 +393,38 @@ fn matrix(node: &MathNode) -> String {
                 .join("&")
         })
         .collect();
-    format!("\\begin{{matrix}}{}\\end{{matrix}}", rows.join("\\\\"))
+    format!("\\begin{{matrix}}{}\\end{{matrix}}", join_rows(&rows))
+}
+
+/// 行与行之间写 `\\\\`；下一行以 `[` 开头时垫个空组，不然 `\\\\[…]` 会当成行距。
+fn join_rows(rows: &[String]) -> String {
+    let mut out = String::new();
+    for (index, row) in rows.iter().enumerate() {
+        if index > 0 {
+            out.push_str("\\\\");
+            if row.trim_start().starts_with('[') {
+                out.push_str("{}");
+            }
+        }
+        out.push_str(row);
+    }
+    out
+}
+
+/// 粗体、空心、花体的字母（`m:sty`、`m:scr`）：向量和空间常靠字体区分。只管字母，别的照平常写。
+fn letter_style(node: &MathNode, text: &str) -> Option<String> {
+    let letters = !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic());
+    let command = match (node.prop("rPr", "scr"), node.prop("rPr", "sty")) {
+        (Some("double-struck"), _) if letters => "\\mathbb",
+        (Some("script"), _) if letters => "\\mathcal",
+        (Some("fraktur"), _) if letters => "\\mathfrak",
+        (_, Some("b")) if letters => "\\mathbf",
+        (_, Some("b" | "bi")) if text.chars().all(char::is_alphabetic) && !text.is_empty() => {
+            "\\boldsymbol"
+        }
+        _ => return None,
+    };
+    Some(format!("{command}{{{}}}", escape_text(text).trim_end()))
 }
 
 fn function_command(text: &str) -> Option<&'static str> {
@@ -571,11 +616,23 @@ fn symbol_command(c: char) -> Option<&'static str> {
     })
 }
 
-/// 收拾空白：多个空格并成一个，花括号、上下标记号两边的空格去掉，首尾去空。
+/// 收拾空白：多个空格并成一个，花括号、上下标记号两边的空格去掉，首尾去空。`\text{…}` 里的空格留着。
 fn tidy(latex: &str) -> String {
     let mut collapsed = String::with_capacity(latex.len());
     let mut space = false;
+    let mut words: Option<usize> = None;
     for c in latex.chars() {
+        if let Some(depth) = words {
+            match c {
+                '{' if !collapsed.ends_with('\\') => words = Some(depth + 1),
+                '}' if !collapsed.ends_with('\\') => words = depth.checked_sub(1),
+                _ => {}
+            }
+            if !(c.is_whitespace() && collapsed.ends_with(' ')) {
+                collapsed.push(if c.is_whitespace() { ' ' } else { c });
+            }
+            continue;
+        }
         if c.is_whitespace() {
             space = !collapsed.is_empty();
             continue;
@@ -591,6 +648,9 @@ fn tidy(latex: &str) -> String {
             space = false;
         }
         collapsed.push(c);
+        if c == '{' && collapsed.ends_with("\\text{") {
+            words = Some(0);
+        }
     }
     collapsed
 }

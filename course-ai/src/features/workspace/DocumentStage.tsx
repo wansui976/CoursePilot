@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ipc } from "@/lib/ipc";
 import { queries } from "@/lib/queries";
 import {
+  bookCode,
   documentOf,
   DOC_BASE_MS,
   figureNote,
@@ -670,7 +671,7 @@ function TextPages({
             }
             const figure = figureNote(segment.text);
             if (figure != null) {
-              // 原书这里有一张图：写的是模型看图给的说明（没看过图时是 Word 里的替代文字）。
+              // 原书这里有一张图：写的是模型看图给的说明（没看过图时是原文件里的替代文字）。
               return (
                 <p key={segment.id} className="ca-doc-fig">
                   <span className="ca-doc-fig-tag">{t("documentReader.figure")}</span>
@@ -678,6 +679,14 @@ function TextPages({
                     {figure ? <BookMath text={figure} /> : t("documentReader.figureWithoutNote")}
                   </span>
                 </p>
+              );
+            }
+            const code = bookCode(segment.text);
+            if (code != null) {
+              return (
+                <pre key={segment.id} className="ca-doc-code ca-scrollbar" tabIndex={0}>
+                  <code>{code}</code>
+                </pre>
               );
             }
             const text = segment.text.trim();

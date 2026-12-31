@@ -38,7 +38,7 @@ It's for people teaching themselves from online lectures, students preparing for
 
 <table>
   <tr>
-    <td align="center" width="20%"><b>① Import</b><br><sub>Local video, Bilibili, cloud drives, PDF / Word textbooks</sub></td>
+    <td align="center" width="20%"><b>① Import</b><br><sub>Local video, Bilibili, cloud drives, PDF / Word / EPUB textbooks</sub></td>
     <td align="center" width="20%"><b>② Recognize</b><br><sub>Speech becomes a transcript; each slide is captured and OCR'd</sub></td>
     <td align="center" width="20%"><b>③ Organize</b><br><sub>Chapters, notes, mind maps, knowledge points, quizzes</sub></td>
     <td align="center" width="20%"><b>④ Study</b><br><sub>Notes as you watch, answers with sources, chalk notes on pause</sub></td>
@@ -111,7 +111,7 @@ It's for people teaching themselves from online lectures, students preparing for
   <tr>
     <td valign="top">
       <b>Textbooks, too</b><br>
-      <sub>A PDF or Word book is split into lectures by chapter and gets the same notes and quizzes; <code>[p.12]</code> turns to that page.</sub><br><br>
+      <sub>A PDF, Word or EPUB book is split into lectures by chapter and gets the same notes and quizzes; <code>[p.12]</code> turns to that page.</sub><br><br>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/textbook-dark.webp">
         <img src="assets/screenshots/textbook.webp" alt="The textbook reader: the first chapter of the PDF on the left, key points with page numbers on the right" width="100%">

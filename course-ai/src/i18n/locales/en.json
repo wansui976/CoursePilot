@@ -1208,7 +1208,7 @@
       "correct": "Find the mistake and fix it",
       "contrast": "Easily confused ideas, side by side",
       "reason": "Compare, what-if, diagnose, predict: tests understanding",
-        "code": "Change the teacher's code; tests check it"
+      "code": "Change the teacher's code; tests check it"
     },
     "types": {
       "single": "Single",
@@ -2684,9 +2684,9 @@
     "title": "Import",
     "uploadLocal": "Upload local video / audio",
     "uploadHint": "Select mp4 / mov / mp3 / m4a… from your computer",
-    "importDocument": "Import a textbook (PDF / Word)",
+    "importDocument": "Import a textbook (PDF / Word / EPUB)",
     "importDocumentHint": "Split by its contents into lectures, then get notes, summaries and quizzes",
-    "selectDocument": "Select a PDF or Word textbook",
+    "selectDocument": "Select a PDF, Word or EPUB textbook",
     "importFolder": "Import folder",
     "importFolderHint": "Batch import all videos and audio in a folder",
     "downloadOnline": "Download online video",
@@ -2721,6 +2721,7 @@
     "splitLabel": "Split into lectures",
     "byChapter": "By chapter",
     "bySection": "By section",
+    "estimatedPagesEpub": "E-books have no fixed pages, so page numbers are estimated from the length.",
     "byPages": "By pages",
     "whole": "Whole book as one",
     "choiceCount": "{{name}} · {{count}}",
@@ -2737,12 +2738,12 @@
     "pageImagesStep": "Rendering formula and figure pages ({{done}} / {{total}})…",
     "readPdfImages_one": "Let AI read formula and figure pages from the image ({{count}} page)",
     "readPdfImages": "Let AI read formula and figure pages from the image ({{count}} pages)",
-    "readDocxImages": "Let AI describe the figures ({{count}})",
+    "readFigures": "Let AI describe the figures ({{count}})",
     "readImagesPdfHint": "{{formula}} pages have formulas and {{figure}} have figures. During processing these pages are rendered and given to a vision model (the Notes model), which writes formulas as LaTeX and figures as short descriptions — one request per page.",
-    "readImagesDocxHint": "Formulas in Word are read directly; figures go to a vision model (the Notes model) for a short description — one request per figure.",
+    "readFiguresHint": "Formulas are read directly; figures go to a vision model (the Notes model) for a short description — one request per figure.",
     "cancel": "Cancel",
     "errors": {
-      "unsupported": "Only PDF or .docx can be imported (save old .doc files as .docx first)",
+      "unsupported": "Only PDF, .docx and .epub can be imported (save old .doc files as .docx, and convert mobi / azw3 to .epub first)",
       "empty": "This PDF is a scan and OCR found no text. Try a version with text, or another OCR engine in Settings.",
       "password": "This PDF is password-protected. Remove the password and import again.",
       "invalid": "This file isn't a valid PDF — it may be an incomplete download."

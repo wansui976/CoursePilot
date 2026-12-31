@@ -97,10 +97,10 @@ pub fn is_document_context(full_context: &str) -> bool {
 /// 教材一行最多并多少字：同一页相邻的段落并成一行，省掉重复的页码前缀。
 const DOCUMENT_LINE_MAX_CHARS: usize = 600;
 
-/// 教材的上下文：`[p.12] 文字`。标题单独占一行（模型靠它看出书的层次），
+/// 教材的上下文：`[p.12] 文字`。标题单独占一行（模型靠它看出书的层次），代码块也自成一条、留着换行，
 /// 同一页相邻的正文段落并成一行，不跨页并。
 fn format_document_lines(lines: &[ContextLine]) -> String {
-    use crate::pipeline::document::{heading_of, page_of_ms};
+    use crate::pipeline::document::{code_of, heading_of, page_of_ms};
     let mut out = String::new();
     let mut current: Option<(u32, bool, String)> = None;
     let flush = |out: &mut String, current: &mut Option<(u32, bool, String)>| {
@@ -113,7 +113,7 @@ fn format_document_lines(lines: &[ContextLine]) -> String {
         let Some(page) = page_of_ms(line.start_ms).filter(|_| !text.is_empty()) else {
             continue;
         };
-        let heading = heading_of(text).is_some();
+        let heading = heading_of(text).is_some() || code_of(text).is_some();
         let merge = current.as_ref().is_some_and(|(p, was_heading, buffer)| {
             *p == page
                 && !*was_heading

@@ -281,7 +281,7 @@ export function ImportVideoButton({
       const persisted = await pickPersistedFile({
         category: "documents",
         fallbackName: "textbook.pdf",
-        filters: [{ name: "PDF / Word", extensions: ["pdf", "docx"] }],
+        filters: [{ name: "PDF / Word / EPUB", extensions: ["pdf", "docx", "epub"] }],
         prompt: t("import.selectDocument"),
       });
       return persisted?.path ?? null;

@@ -1152,6 +1152,34 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   vertical-align: 1px;
 }
 
+/* 电子书里的代码：和笔记、助手里的代码块同一种底和边，照原样换行，太长就横着滚。 */
+.ca-doc-code,
+.ca-tr-code {
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-sm);
+  background: var(--surface-card-hover);
+  font-family: var(--font-mono);
+  color: var(--text-normal);
+  text-indent: 0;
+}
+
+.ca-doc-code {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+
+.ca-tr-code {
+  display: block;
+  padding: 6px 8px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ca-doc-h {
   font-family: var(--font-display);
   font-weight: 500;

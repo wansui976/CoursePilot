@@ -249,9 +249,15 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 每张卡都有、平时藏着（opacity 0）的东西不加 `backdrop-filter`：藏着也要单独合成一层，几百张卡滚起来每帧光分层就 15ms。卡片的播放圆钮（`.ca-card-play-disc`）和「⋯」（`.ca-card-more`）只在悬停 / 聚焦 / 菜单打开时磨砂；触屏上「⋯」一直露着，照旧磨砂。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
-## 文字教材（PDF / Word）
+## 文字教材（PDF / Word / EPUB）
 
-- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收。
+- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word / EPUB）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收，mobi / azw3 要先转成 .epub。
+- 电子书（`pipeline/epub.rs`，和 Word 同一条命令 `cmd_parse_document`、同一份 `DocumentDraft`，讲次记号 `document:epub:…`，只有文字版）：
+  - 正文按 OPF 的 spine 排，目录用 EPUB 3 的 nav、没有就用 NCX。目录对得上的那一行当标题（中文书常用 `<p class>` 排章名）：先找一字不差的（排成两行的接起来比），再找差几个字的，都没有就照目录补一行；目录外的小标题降一级。
+  - 没有固定页码：每份正文、目录前两级的每一条另起一页（拆讲的刀口正好在页与页之间），其余按字数估（`ESTIMATED_PAGE_WEIGHT`，和没有分页记号的 Word 同一个量），导入对话框里写明。
+  - XHTML 用自己的容错解析（`pipeline/xhtml.rs`：漏了收尾、裸 `<`、HTML 实体都认）；MathML（`pipeline/mathml.rs`）有 TeX 注解用注解，没有就转成 OMML 的树走 `omml::to_latex`，Word 和电子书只有一份写 LaTeX 的代码。整段只有一个公式的写成 `$$…$$`。
+  - 代码块写成头尾各一行 ``` 的一整块（`CODE_FENCE`、前端 `bookCode`），保留换行缩进，给模型时自成一条；脚注号去掉，重复四次以上、没有替代文字的花边图不要，插图和 Word 的一样取出来让 AI 看。
+  - 有 DRM 的报错说清楚（只混淆了字体的照收）。改了解析就拿真书跑一遍：`COURSEPILOT_EPUB=/a.epub:/b.epub cargo test --lib read_real_book -- --ignored --nocapture`。截图场景 `textbook-epub`。
 - 页码映射成虚拟时间：第 N 页从 `DOC_BASE_MS`（1e12）+ (N−1)·60 秒开始，一页一分钟（前后端各一份常量，`page_of_ms` / `pageOfMs`）。所以按时间开窗、合并的地方对教材自然变成「附近一两页」。时间格式化遇到这段一律写 `p.12`（`formatMs`），笔记 / 摘要 / 问答里的 `[p.12]` 是可点的跳转（只认带点的 `p.`，B 站的 `[P2]` 不算），点了翻到那一页、不画 ▶。
 - 讲次记号写在 `source_uri`：`document:pdf:12-40:书名.pdf`，`source_type` 照旧 `local`（表有 CHECK 约束，老版本收到新类型会整条同步失败）。抽音轨、课件、识别这几步标成不需要 / 已完成，再处理只跑 AI 步骤。
 - 给模型的上下文行首写 `[p.页码]`（同页相邻段落并一行、标题单独一行），任务说明按 `llm/prompts.rs` 的 `for_document` 把「视频 / [mm:ss] / ref_ms」换成「教材 / [p.页码] / ref_page」，末尾再补一句提醒（兜住用户自己改过的提示词）；不碰教材正文，共享前缀照样逐字节稳定。章节先按书里的小标题分，分不出再请模型按页分。

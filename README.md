@@ -38,7 +38,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
 
 <table>
   <tr>
-    <td align="center" width="20%"><b>① 导入</b><br><sub>本地视频、B 站、网盘、PDF / Word 教材</sub></td>
+    <td align="center" width="20%"><b>① 导入</b><br><sub>本地视频、B 站、网盘、PDF / Word / EPUB 教材</sub></td>
     <td align="center" width="20%"><b>② 识别</b><br><sub>语音转成文稿，课件逐页截下来认字</sub></td>
     <td align="center" width="20%"><b>③ 整理</b><br><sub>章节、笔记、脑图、知识点、练习题</sub></td>
     <td align="center" width="20%"><b>④ 学</b><br><sub>边看边记，问答带出处，暂停出板书</sub></td>
@@ -111,7 +111,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
   <tr>
     <td valign="top">
       <b>教材也能当课学</b><br>
-      <sub>PDF / Word 按章拆成几讲，照样出章节、笔记和习题；<code>[p.12]</code> 点了翻到那一页。</sub><br><br>
+      <sub>PDF、Word、EPUB 按章拆成几讲，照样出章节、笔记和习题；<code>[p.12]</code> 点了翻到那一页。</sub><br><br>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/textbook-dark.webp">
         <img src="assets/screenshots/textbook.webp" alt="教材阅读器：左边是 PDF 原书第一章，右边是带页码的本讲要点和重点章节" width="100%">
