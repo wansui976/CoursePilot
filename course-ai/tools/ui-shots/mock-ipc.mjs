@@ -713,6 +713,13 @@ export function installMockIpc({ theme, safeArea }) {
   ];
   const mindmap = "# 梯度下降\n## 核心思想\n### 沿负梯度迭代 [03:00]\n### 损失越来越小 [04:20]\n## 学习率\n### 过大：震荡、发散 [07:10]\n### 过小：收敛慢 [08:05]\n### 衰减策略 [09:30]\n## 变体\n### 随机梯度下降 [11:00]\n### 小批量 [12:15]\n### 动量 [14:40]";
   window.__shareImages = [];
+  const SYNC_DOWN = "同步连接失败：连不上服务器";
+  const syncState = {
+    running: false,
+    lastSuccessAt: now - 4 * 60_000,
+    lastError: localStorage.getItem("__shot-sync") === "fail" ? SYNC_DOWN : null,
+    lastReport: null,
+  };
 
   const handlers = {
     // 新版本提示（__shot-update：ready 能直接装 | notReady 更新包还没传好 | failed 网络不通）。
@@ -1338,11 +1345,24 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_media_url: ({ videoId }) => window.__mockMediaUrl ?? mediaUrl(videoId),
     // —— 多设备同步 / 局域网直连播放 / 从网盘导入 ——
     // __shot-openlist：同步用的是 OpenList，下面挂着三个网盘，存在百度那个里。
+    // 主界面的「同步」按钮：点一下跑 1.5 秒，跑完时间换成刚刚。__shot-sync：
+    // fail（后台一直连不上，点了也不行）/ off（没开同步，按钮不出现）。
+    cmd_remote_sync_now: async () => {
+      const report = (patch) => window.__emit("remote-sync:status", Object.assign(syncState, patch));
+      report({ running: true });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (localStorage.getItem("__shot-sync") === "fail") {
+        report({ running: false, lastError: SYNC_DOWN });
+        throw SYNC_DOWN;
+      }
+      report({ running: false, lastSuccessAt: Date.now(), lastError: null });
+      return { pushed: 2, pulled: 0, applied: 0, parked: 0, pending: 0 };
+    },
     cmd_remote_sync_drives: () => ["百度网盘", "阿里云盘", "115"],
     cmd_remote_sync_test: ({ folder }) =>
       folder.includes("/") ? { devices: 2, drives: [] } : { devices: 0, drives: ["百度网盘", "阿里云盘", "115"] },
     cmd_remote_sync_status: () => ({
-      enabled: true,
+      enabled: localStorage.getItem("__shot-sync") !== "off",
       ...(localStorage.getItem("__shot-openlist") === "1"
         ? { url: "http://192.168.1.5:5244/dav/", folder: "CoursePilot", user: "admin" }
         : { url: "https://dav.jianguoyun.com/dav/", folder: "CoursePilot", user: "me@example.com" }),
@@ -1354,7 +1374,7 @@ export function installMockIpc({ theme, safeArea }) {
         { deviceId: "d-win", name: "Windows（DESKTOP-7Q2）", platform: "windows", seenAt: now - 25 * 60_000 },
         { deviceId: "d-phone", name: "安卓", platform: "android", seenAt: now - 3 * DAY },
       ],
-      state: { running: false, lastSuccessAt: now - 4 * 60_000, lastError: null, lastReport: null },
+      state: syncState,
       uploadMedia: true,
       uploadSlides: true,
       syncLlm: (localStorage.getItem("__shot-e2ee") ?? "on") === "on",

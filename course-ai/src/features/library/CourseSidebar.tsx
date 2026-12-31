@@ -7,11 +7,12 @@ import { Button } from "@/ui/button";
 import { ChalkboardEmpty } from "@/ui/ChalkboardEmpty";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { ErrorNote } from "@/ui/ErrorNote";
+import { SyncButton } from "@/features/shell/SyncButton";
 import { CourseList, useCreateCourse } from "./CourseList";
 import { ResumeSection } from "./LibraryOverview";
 import { cn } from "@/lib/utils";
 
-/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程、回收站）+ CourseList。 */
+/** 窄屏「课程」Tab 的整屏课程列表：标题行（添加课程、回收站）、「同步」一行 + CourseList。 */
 export function CourseSidebar({
   selectedCourseId,
   onSelect,
@@ -76,6 +77,7 @@ export function CourseSidebar({
           </button>
         )}
       </div>
+      <SyncButton variant="screen" />
       {createError && <ErrorNote className="mb-3" error={createError} />}
       {firstRun ? (
         <div className="ca-course-screen-center">

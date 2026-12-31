@@ -3479,7 +3479,8 @@
     "cableFileMissing": "This file was moved or deleted before it could be imported. Refresh the list and try again.",
     "cableFolderUnavailable": "Couldn't open the cable import folder. Restart the app; if that doesn't help, check the phone's free storage.",
     "fixLlm": "Set up model",
-    "fixAsr": "Set up speech recognition"
+    "fixAsr": "Set up speech recognition",
+    "fixSync": "Sync settings"
   },
   "common": {
     "listSep": ", ",
@@ -3753,6 +3754,18 @@
         "body": "Tap Take a note in your notes: the video pauses and the current timestamp is added. With a keyboard, just press {{key}}."
       }
     }
+  },
+  "syncButton": {
+    "idle": "Sync",
+    "running": "Syncing…",
+    "done": "Synced",
+    "failed": "Sync failed",
+    "now": "Sync now",
+    "retry": "Sync failed, try again",
+    "last": "Last sync: {{time}}",
+    "lastOk": "last {{time}}",
+    "never": "Never synced",
+    "withLast": "{{action}} · {{last}}"
   },
   "backgroundTasks": {
     "title": "Background tasks",

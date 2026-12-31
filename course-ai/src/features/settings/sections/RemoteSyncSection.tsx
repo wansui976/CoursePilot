@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { Laptop, Loader2, RefreshCw, Smartphone, Zap } from "lucide-react";
@@ -7,6 +8,7 @@ import { Button } from "@/ui/button";
 import { ErrorNote } from "@/ui/ErrorNote";
 import { Switch } from "@/ui/switch";
 import { ipc, type RemoteSyncMediaState, type RemoteSyncRunState, type RemoteSyncStatus, type UploadKind } from "@/lib/ipc";
+import { queries } from "@/lib/queries";
 import { formatRelativeTime } from "@/lib/time";
 import { isMobile } from "@/lib/platform";
 import {
@@ -76,6 +78,7 @@ async function connect(draft: Draft): Promise<{ draft: Draft; devices: number; d
  */
 export function RemoteSyncSection() {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<RemoteSyncStatus | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [provider, setProvider] = useState<ProviderKey>("jianguoyun");
@@ -96,13 +99,15 @@ export function RemoteSyncSection() {
     try {
       const next = await ipc.remoteSync.status();
       setStatus(next);
+      // 主界面的「同步」按钮读的是这一份：在这里开关了同步，它马上跟着出现、收起。
+      queryClient.setQueryData(queries.remoteSyncStatus().queryKey, next);
       setLoadError(null);
       return next;
     } catch (error) {
       setLoadError(error);
       return null;
     }
-  }, []);
+  }, [queryClient]);
 
   // 第一次读出状态时把表单填上；没读出来点「重试」走的也是这里。
   const load = useCallback(async () => {

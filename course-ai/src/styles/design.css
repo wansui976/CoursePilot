@@ -309,6 +309,26 @@ button.ca-time:hover {
   margin-left: auto;
 }
 
+/* 能收起的：「×」钉在右上角，不和别的操作一起排、一起换行。 */
+.ca-callout[data-closable] {
+  position: relative;
+  padding-right: 36px;
+}
+.ca-callout > .ca-callout-x {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+}
+.ca-callout > .ca-callout-x:hover {
+  color: var(--text-strong);
+}
+
 /* 触屏上手指按得准：字高不变，行高撑到 28px，连着的两个各占够宽。 */
 @media (pointer: coarse) {
   .ca-callout-act {

@@ -146,6 +146,39 @@
   margin-inline: auto;
 }
 
+/* 标题下面的「同步 · 4 分钟前」（SyncButton）：和「添加课程」一样是安静的文字按钮，图标和标题左边对齐。 */
+.ca-course-screen > .ca-course-screen-sync {
+  margin-block: -14px 12px;
+}
+
+.ca-course-screen-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% + 8px);
+  min-height: 36px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  transition: background 0.12s, color 0.12s;
+}
+
+.ca-course-screen-sync-btn .ic {
+  flex: none;
+  color: var(--text-3);
+}
+
+.ca-course-screen-sync-btn:active {
+  background: var(--bg-sunken);
+}
+
+.ca-course-screen-sync > .ca-sync-error {
+  margin-block: 6px 20px;
+}
+
 /* 首屏正中的一块（第一次打开的黑板、课程没读出来）：铺到屏幕边上，黑板的影子才不会被滚动区裁出两道直边；
    横屏手机放不下时从头滚起（用 margin: auto 居中，不用 align-items，否则顶上那截滚不回来）。 */
 .ca-course-screen > .ca-course-screen-center {
