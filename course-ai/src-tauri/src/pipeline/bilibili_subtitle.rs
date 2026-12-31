@@ -9,6 +9,8 @@
 //! - 没登录时字幕列表是空的，`need_login_subtitle` 为 true；登录过期也是这样。
 //! - AI 字幕偶尔给成别的视频的：地址里写着它属于哪个 aid + cid，对不上就再问一次。
 //! - `subtitle_url` 偶尔是空串，再问一次就有了。
+//! - 网络偶尔抖一下（代理首连慢、DNS 慢、CDN 回错误码）：播放器接口或字幕文件没连上，
+//!   也整套再问一次，别让一次抖动把整次整理打断。
 
 use crate::error::{AppError, AppResult};
 use crate::pipeline::bilibili_extra::{api_data, http_get, http_get_bytes, view_data};
@@ -30,6 +32,8 @@ pub const NEED_LOGIN_MESSAGE: &str =
 pub const NO_SUBTITLE_MESSAGE: &str =
     "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或下载视频再识别";
 const WRONG_SUBTITLE_MESSAGE: &str = "B 站这次给的字幕对不上这个视频，过一会儿再试";
+const NETWORK_MESSAGE: &str = "B 站没连上（网络或代理不通），过一会儿再试";
+const SUBTITLE_NETWORK_MESSAGE: &str = "B 站字幕没取到（网络连不上），过一会儿再试";
 
 /// 一个分 P：取字幕、建讲次要用的几样。
 #[derive(Debug, Clone, PartialEq)]
@@ -200,7 +204,8 @@ fn bilibili_asset(url: &str) -> Option<String> {
         .then(|| url.to_string())
 }
 
-/// 取这一 P 的字幕。网络、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
+/// 取这一 P 的字幕。没连上、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
+/// 连不上或字幕文件回了错误码时重问几次（每次都重新要字幕地址），还不行才报错。
 pub async fn fetch(
     page: &PageInfo,
     cookies: Option<&str>,
@@ -215,7 +220,14 @@ pub async fn fetch(
             "https://api.bilibili.com/x/player/wbi/v2?aid={}&cid={}",
             page.aid, page.cid
         );
-        let (status, body) = http_get(&url, cookies).await?;
+        let (status, body) = match http_get(&url, cookies).await {
+            Ok(reply) => reply,
+            Err(error) => {
+                tracing::warn!(%error, attempt, "B 站播放器接口没连上，重试");
+                last_error = Some(AppError::Pipeline(NETWORK_MESSAGE.into()));
+                continue;
+            }
+        };
         let data = api_data("player", status, &body, "")?;
         let tracks = parse_tracks(&data);
         let Some(track) = pick(&tracks, prefer) else {
@@ -231,11 +243,20 @@ pub async fn fetch(
         }
         let url = bilibili_asset(&track.url)
             .ok_or_else(|| AppError::Pipeline("字幕地址不是 B 站的，没有取".into()))?;
-        let (status, body) = http_get_bytes(&url, None).await?;
+        let (status, body) = match http_get_bytes(&url, None).await {
+            Ok(reply) => reply,
+            Err(error) => {
+                tracing::warn!(%error, attempt, "B 站字幕文件没连上，重试");
+                last_error = Some(AppError::Pipeline(SUBTITLE_NETWORK_MESSAGE.into()));
+                continue;
+            }
+        };
         if !status.is_success() {
-            return Err(AppError::Pipeline(format!(
+            tracing::warn!(status = status.as_u16(), attempt, "B 站字幕文件没取到，重试");
+            last_error = Some(AppError::Pipeline(format!(
                 "B 站字幕没取到（HTTP {status}），过一会儿再试"
             )));
+            continue;
         }
         if body.len() > MAX_SUBTITLE_BYTES {
             return Err(AppError::Pipeline("B 站给的字幕太大，没有取".into()));

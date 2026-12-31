@@ -80,4 +80,14 @@ describe("AboutSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "去爱发电" }));
     expect(openUrl).toHaveBeenCalledWith("https://afdian.com/a/wansui976");
   });
+
+  it("显示 QQ 群号，可以一键复制", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<AboutSection />);
+    expect(screen.getByText("1141308067")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "复制群号" }));
+    expect(writeText).toHaveBeenCalledWith("1141308067");
+    expect(await screen.findByRole("button", { name: "已复制" })).toBeInTheDocument();
+  });
 });
