@@ -588,7 +588,7 @@ export function Home() {
   function openVideoAt(
     videoId: string,
     ms: number,
-    options?: { keepClipQueue?: boolean },
+    options?: { keepClipQueue?: boolean; autoplay?: boolean },
   ) {
     runAfterWorkspaceTransient(() => {
       setKnowledgeReturn(null);

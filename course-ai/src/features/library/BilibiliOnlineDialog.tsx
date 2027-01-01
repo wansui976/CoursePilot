@@ -130,7 +130,7 @@ export function BilibiliOnlineDialog({
         : status === "needLogin"
           ? t("onlineLecture.needLogin")
           : status === "noSubtitle"
-            ? t(isMobile() ? "onlineLecture.noSubtitleMobile" : "onlineLecture.noSubtitle")
+            ? t("onlineLecture.noSubtitle")
             : status === "manyParts"
               ? t(missing.length === result?.partCount ? "bilibiliOnline.manyParts" : "bilibiliOnline.moreParts", {
                   count: missing.length,
@@ -208,7 +208,7 @@ export function BilibiliOnlineDialog({
                 {t("onlineLecture.useFile")}
               </Button>
             )}
-            {status === "noSubtitle" && shell && !isMobile() && (
+            {status === "noSubtitle" && shell && (
               <Button
                 size="sm"
                 onClick={() => {

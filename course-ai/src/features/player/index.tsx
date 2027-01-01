@@ -58,6 +58,7 @@ import { setPip, usePictureInPicture } from "./pictureInPicture";
 import { useBackgroundPlayback, useBackgroundPlaybackEnabled } from "./useBackgroundPlayback";
 import { useMiniPlayer } from "@/stores/miniPlayer";
 import { usePlayerKeyboard } from "./usePlayerKeyboard";
+import { NextLecture } from "./NextLecture";
 import { useHighlights } from "./useHighlights";
 import { usePlayerTools } from "./usePlayerTools";
 import { useIosGestures, type TapState } from "./useIosGestures";
@@ -161,7 +162,9 @@ export function VideoPlayer({
       if (position > 0) {
         writePlaybackPosition(videoId, position / 1000);
         syncPlaybackProgress(videoId);
-        if (ref.current === video) video.currentTime = position / 1000;
+        // 放完了回来：落到最末尾才算「播完」，差几毫秒浏览器不认。
+        const end = position / 1000 > video.duration - 0.5;
+        if (ref.current === video) video.currentTime = end ? video.duration : position / 1000;
       }
       if (failed) fallback();
     }).catch(fallback).finally(() => { nativeBusy.current = false; });
@@ -400,6 +403,8 @@ export function VideoPlayer({
   const toneFilter = useVideoTone(ref, { mountKey: mediaKey, insets: effectiveCrop, disabled: audioOnly || listen });
   // 暂停画面上写：停在哪一刻。换源、重挂之后不作数，继续播放、跳转就收起。
   const [writingAt, setWritingAt] = useState<{ key: string; ms: number } | null>(null);
+  // 播完停在片尾：给下一讲。换源、重播、往回拖就收起。
+  const [endedKey, setEndedKey] = useState<string | null>(null);
   const streamStalled =
     remote && streamProblem !== null && decodeFailure === null
       ? { kind: remote.kind, problem: streamProblem, onGiveUp: remote.onGiveUp }
@@ -970,9 +975,14 @@ export function VideoPlayer({
             // 记下的也是旧时间。所有跳转（拖进度条、快进快退、点章节 / 文稿）都经过这里。
             onSeeking={(event) => {
               setWritingAt(null);
+              setEndedKey(null);
               setCurrentMs(Math.floor(event.currentTarget.currentTime * 1000));
               // 用户自己选了位置：跳过档这一帧不要把他弹走（连按后退才退得回去）。
               highlights.noteSeek();
+            }}
+            // 停着的时候拖到片尾、系统播放器放完了回来，都没有 ended 事件。
+            onSeeked={(event) => {
+              if (event.currentTarget.ended) setEndedKey(mediaKey);
             }}
             onTimeUpdate={(event) => {
               // 精华版跳过档、跳停顿：落在要跳的区间里就直接跃过去，跳完这一轮不再按旧位置记进度。
@@ -1006,7 +1016,9 @@ export function VideoPlayer({
               }
             }}
             onLoadStart={(event) => watchRemoteLoad(event.currentTarget)}
-            onEnded={(event) => playbackTools.handleEnded(event.currentTarget)}
+            onEnded={(event) => {
+              if (!playbackTools.handleEnded(event.currentTarget)) setEndedKey(mediaKey);
+            }}
             onError={(event) => {
               window.clearTimeout(stallTimerRef.current);
               // 播放引擎自己会报（useStreamSource），也没有文件可以查编码。
@@ -1088,6 +1100,7 @@ export function VideoPlayer({
               }
               setPlaying(true);
               setWritingAt(null);
+              setEndedKey(null);
               scheduleHideControls();
               watchRemoteLoad(event.currentTarget);
             }}
@@ -1231,6 +1244,9 @@ export function VideoPlayer({
               }
             />
           </div>
+        )}
+        {endedKey === mediaKey && !writing && !failed && !pip.active && (
+          <NextLecture videoId={videoId} bottom={controlsHeight + 8} />
         )}
         {/* 字幕定位相对「舞台」区域（含黑边），因此可拖到整个舞台内任意处，不限于视频画面框。
             控制栏悬浮遮住舞台底部 controlsHeight 像素：字幕**常年**避开该占位区，

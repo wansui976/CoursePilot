@@ -5,7 +5,7 @@
 //! B 站看；以后真下载了同一个视频，文件挂到这一行上（[`attach_download`]），不另起一讲。
 //!
 //! 取字幕只发 HTTP 请求（[`crate::pipeline::bilibili_subtitle`]），手机上也能用。B 站没有字幕时，
-//! 电脑上只把声音取下来识别，识别完就删。截图也不用整个视频：只取那一刻附近的几秒
+//! 只把声音取下来识别，识别完就删。截图也不用整个视频：只取那一刻附近的几秒
 //! （[`clip_at`]）。提取课件是先取最小的一路画面找翻页（[`save`]），每页再这样截一张。
 
 use crate::commands::courses::AppState;
@@ -475,12 +475,6 @@ pub fn video_root(app: &tauri::AppHandle) -> AppResult<PathBuf> {
         .join("synced-videos"))
 }
 
-/// B 站没有字幕时能不能识别它的声音：只有电脑上做，而且语音识别要配好了。
-pub async fn can_recognize(app: &tauri::AppHandle, db: &Db) -> bool {
-    !cfg!(any(target_os = "android", target_os = "ios"))
-        && crate::pipeline::asr_ready(app, db).await
-}
-
 /// 下载队列里「只要字幕」的那一条：建好讲次，弹幕和评论在后台抓。没拿到字幕算失败，写明原因。
 pub async fn create_queued(
     app: &tauri::AppHandle,
@@ -489,7 +483,7 @@ pub async fn create_queued(
     let db = app.state::<AppState>().db.clone();
     let request = OnlineLectureRequest {
         single: true,
-        recognize: can_recognize(app, &db).await,
+        recognize: crate::pipeline::asr_ready(app, &db).await,
         ..request
     };
     let result = create(&db, &video_root(app)?, request).await?;
@@ -523,7 +517,7 @@ pub async fn cmd_create_online_lecture(
     subtitle: Option<Vec<u8>>,
     single: Option<bool>,
 ) -> AppResult<OnlineLectureResult> {
-    let recognize = can_recognize(&app, &state.db).await;
+    let recognize = crate::pipeline::asr_ready(&app, &state.db).await;
     let result = create(
         &state.db,
         &video_root(&app)?,

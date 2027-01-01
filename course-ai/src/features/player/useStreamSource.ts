@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { errorText } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
 import {
-  loadStreamQuality,
   persistStreamQuality,
   pickQuality,
+  startQuality,
   streamEntry,
   streamManifest,
   STREAM_SCHEME,
@@ -120,7 +120,7 @@ export function useStreamSource(
       latest.current.onProblem(problems.get(entry.videoId) ?? "");
     };
     void (async () => {
-      const shaka = await loadShaka();
+      const [shaka, preferred] = await Promise.all([loadShaka(), startQuality()]);
       if (disposed) return;
       player = new shaka.Player();
       player.addEventListener("error", (event) => {
@@ -135,7 +135,7 @@ export function useStreamSource(
       });
       await player.attach(video);
       if (disposed) return;
-      const wanted = Math.min(limit, loadStreamQuality());
+      const wanted = Math.min(limit, preferred);
       player.configure({
         // 清晰度由用户定，不跟着网速跳；开头也照选的那一档放。
         abr: {

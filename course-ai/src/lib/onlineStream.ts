@@ -1,4 +1,6 @@
 import type { OnlineStream, StreamTrack } from "@/lib/ipc/types";
+import { onMeteredNetwork } from "@/lib/metered";
+import { isMobile } from "@/lib/platform";
 
 /**
  * 在线看的 B 站讲次在应用自己的播放器里放：B 站给的 1080P 是画面、声音分开的两路，
@@ -84,14 +86,25 @@ export const qualityName = (quality: number): string => QUALITY_NAMES[quality] ?
 const QUALITY_KEY = "course-ai-online-quality";
 /** 没选过时要 1080P：再往上要大会员，课件也看不出差别。 */
 const DEFAULT_QUALITY = 80;
+/** 没选过、又用着流量时先放 480P：1080P 一小时要几百 MB。 */
+const METERED_QUALITY = 32;
 
-export function loadStreamQuality(): number {
+function chosenQuality(): number | null {
   try {
     const stored = Number(localStorage.getItem(QUALITY_KEY));
-    return stored in QUALITY_NAMES ? stored : DEFAULT_QUALITY;
+    return stored in QUALITY_NAMES ? stored : null;
   } catch {
-    return DEFAULT_QUALITY;
+    return null;
   }
+}
+
+export const loadStreamQuality = (): number => chosenQuality() ?? DEFAULT_QUALITY;
+
+/** 点播放时先放哪一档：自己选过的就照选的，不管用的是什么网。 */
+export async function startQuality(): Promise<number> {
+  const chosen = chosenQuality();
+  if (chosen !== null) return chosen;
+  return isMobile() && (await onMeteredNetwork()) ? METERED_QUALITY : DEFAULT_QUALITY;
 }
 
 export function persistStreamQuality(quality: number): void {

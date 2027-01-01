@@ -13,6 +13,7 @@
 
 use crate::error::{error_chain, AppError, AppResult};
 use crate::pipeline::bilibili_extra::{api_data, http_get, BILIBILI_REFERER, BROWSER_USER_AGENT};
+use crate::pipeline::mp4::{be, inside};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -501,16 +502,6 @@ struct Piece {
     bytes: (u64, u64),
 }
 
-/// 从 `at` 起的 `width` 个字节，当一个大端整数读。
-fn be(bytes: &[u8], at: usize, width: usize) -> Option<u64> {
-    let bytes = bytes.get(at..at + width)?;
-    Some(
-        bytes
-            .iter()
-            .fold(0, |sum, byte| sum << 8 | u64::from(*byte)),
-    )
-}
-
 /// 读索引（sidx）：每一段从什么时候到什么时候、在哪几个字节。`at` 是索引自己在文件里的位置。
 fn read_index(index: &[u8], at: u64) -> Option<Vec<Piece>> {
     let u32_at = |from: usize| be(index, from, 4);
@@ -575,22 +566,6 @@ where
 /// 这一段里写着它在整个视频里的开头时刻（每个 `moof/traf/tfdt`）：改成从 0 开始，单独拿出来
 /// 就是一个从头放的短片，手机系统自带的截图接口才按我们给的位置找。认不出的不动。
 fn start_from_zero(piece: &mut [u8]) {
-    /// 这一层里叫这个名字的盒子，内容在哪。
-    fn inside(bytes: &[u8], within: (usize, usize), name: &[u8; 4]) -> Vec<(usize, usize)> {
-        let (mut at, end) = within;
-        let mut found = Vec::new();
-        while let Some(size) = be(bytes, at, 4).filter(|_| at + 8 <= end) {
-            let next = at + size as usize;
-            if size < 8 || next > end {
-                break;
-            }
-            if &bytes[at + 4..at + 8] == name {
-                found.push((at + 8, next));
-            }
-            at = next;
-        }
-        found
-    }
     let mut base = None;
     for moof in inside(piece, (0, piece.len()), b"moof") {
         for traf in inside(piece, moof, b"traf") {

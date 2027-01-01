@@ -210,18 +210,19 @@ export function usePlayerTools(
     [videoId, stopForSleep],
   );
 
-  /** 播完了：终点贴着片尾的区间从头再来；「本章结束」落在片尾也算到点。 */
+  /** 播完了：终点贴着片尾的区间从头再来（返回 true）；「本章结束」落在片尾也算到点。 */
   const handleEnded = useCallback(
-    (video: HTMLVideoElement) => {
+    (video: HTMLVideoElement): boolean => {
       const state = usePlaybackTools.getState();
       if (state.sleep?.kind === "chapter" && state.sleep.videoId === videoId) {
         stopForSleep();
-        return;
+        return false;
       }
       const target = loopRestartOnEnd(state.loop, videoId, video.duration * 1000);
-      if (target == null) return;
+      if (target == null) return false;
       video.currentTime = target / 1000;
       void video.play();
+      return true;
     },
     [videoId, stopForSleep],
   );
