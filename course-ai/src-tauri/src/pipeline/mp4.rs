@@ -348,47 +348,30 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    fn ffmpeg(args: &[&str]) -> Vec<u8> {
-        let mut command = Command::new("ffmpeg");
-        let output = command.args(["-v", "error", "-y"]).args(args).output();
-        let output = output.expect("run ffmpeg");
+    /// 11 秒双声道 AAC，和 B 站的声音一样：5 秒一段，开头带索引。前 3 秒没有声音，
+    /// 看得出时间有没有挪。用 ffmpeg 做的：
+    /// `-movflags +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx -frag_duration 5000000`。
+    const FRAGMENTED: &[u8] = include_bytes!("../../tests/fixtures/fragmented-sound.m4a");
+
+    /// 解成一串采样；没装 ffmpeg 就没有。
+    fn decoded(path: &str) -> Option<Vec<u8>> {
+        let output = Command::new("ffmpeg")
+            .args(["-v", "error", "-ignore_editlist", "1", "-i", path])
+            .args(["-f", "s16le", "-"])
+            .output()
+            .ok()?;
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success() && said.is_empty(), "ffmpeg: {said}");
-        output.stdout
-    }
-
-    /// 21 秒双声道 AAC，和 B 站的声音一样：5 秒一段，开头带索引。前 3 秒没有声音，
-    /// 看得出时间有没有挪。
-    fn fragmented(path: &str) {
-        let sound = "sine=440:r=48000:d=21,volume=enable='lt(t,3)':volume=0";
-        let flags = "+frag_keyframe+empty_moov+default_base_moof+dash+global_sidx";
-        ffmpeg(&[
-            "-f",
-            "lavfi",
-            "-i",
-            sound,
-            "-ac",
-            "2",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "64k",
-            "-movflags",
-            flags,
-            "-frag_duration",
-            "5000000",
-            path,
-        ]);
+        Some(output.stdout)
     }
 
     #[test]
     fn a_fragmented_sound_file_becomes_a_plain_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("speech.m4a");
+        std::fs::write(&path, FRAGMENTED).unwrap();
         let name = path.to_str().unwrap();
-        fragmented(name);
-        let decode = || ffmpeg(&["-ignore_editlist", "1", "-i", name, "-f", "s16le", "-"]);
-        let before = decode();
+        let before = decoded(name);
         assert!(unfragment(&path).unwrap());
 
         let bytes = std::fs::read(&path).unwrap();
@@ -396,7 +379,7 @@ mod tests {
         let named = |name: &[u8; 4]| top.iter().filter(|(found, _)| found == name).count();
         assert_eq!((named(b"moov"), named(b"moof"), named(b"sidx")), (1, 0, 0));
         assert_eq!(&bytes[8..12], b"M4A ");
-        assert!(decode() == before, "解出来的声音要一样");
+        assert!(decoded(name) == before, "解出来的声音要一样");
 
         // 本来就是普通的：不动。
         assert!(!unfragment(&path).unwrap());
@@ -407,9 +390,7 @@ mod tests {
     fn what_it_cannot_read_stays_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("speech.m4a");
-        fragmented(path.to_str().unwrap());
-        let whole = std::fs::read(&path).unwrap();
-        let cut = whole[..whole.len() - 3000].to_vec();
+        let cut = FRAGMENTED[..FRAGMENTED.len() - 3000].to_vec();
         for bytes in [cut, b"not a movie at all".to_vec(), Vec::new()] {
             std::fs::write(&path, &bytes).unwrap();
             assert!(!unfragment(&path).unwrap());
@@ -429,6 +410,7 @@ mod tests {
         assert_eq!(samples.durations, [(2, 1024), (1, 2952)]);
         assert_eq!(samples.time, 5000);
     }
+
     /// iPhone 上抽音轨用的那个系统接口（`MobileFilesPlugin.swift` 的 `exportAudio`，同样的参数）
     /// 真读一遍：改过的要从头到尾都读得出来。只有 Mac 上跑得了，没装 Xcode 的跳过。
     #[cfg(target_os = "macos")]
@@ -463,7 +445,7 @@ print(samples)
         }
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("speech.m4a");
-        fragmented(path.to_str().unwrap());
+        std::fs::write(&path, FRAGMENTED).unwrap();
         assert!(unfragment(&path).unwrap());
         let script = dir.path().join("read.swift");
         std::fs::write(&script, SCRIPT).unwrap();
@@ -479,7 +461,7 @@ print(samples)
             .parse()
             .unwrap();
         assert!(
-            (samples - 21 * 16_000).abs() < 3_200,
+            (samples - 11 * 16_000).abs() < 3_200,
             "只读出 {samples} 个采样"
         );
     }
