@@ -68,6 +68,8 @@ thiserror = "1"
 tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.29.0", features = ["rustls-tls-webpki-roots"] }
 tracing = "0.1"
+# 诊断信息去掉 Key、网址和文件位置（见 diagnostics/redact.rs）。别的依赖本来就带着它。
+regex = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 # 局域网直连播放：电脑上开一个 TLS 服务，手机按网盘上公布的证书指纹钉住连接。
@@ -98,7 +100,8 @@ security-framework = "3"
 # 只挂在桌面 target 上：移动端不提供本地 MCP 连接，也不引入子进程/网络栈依赖。
 rmcp = { version = "3", features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
 # 允许用户信任本机自签证书时，用 rmcp 同一个 reqwest 版本自建 client；不启用则走默认 client。
-rmcp-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls"] }
+# 应用内自动更新的插件也用这个版本，全局代理经它装上（见 net_proxy.rs），所以要 socks。
+rmcp-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls", "socks"] }
 # 局域网直连播放要告诉手机这台电脑的真实网卡地址（不能问路由：TUN 代理会把默认路由抢走）。
 if-addrs = "0.15.0"
 # 第二次启动（包括点 coursepilot:// 链接拉起）把参数交给已经开着的那个；deep-link 特性让链接走 on_open_url。
@@ -118,7 +121,13 @@ imageproc = { version = "0.27", default-features = false }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6.4"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "NSError",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
 objc2-vision = { version = "0.3.2", default-features = false, features = [
   "std",
   "VNObservation",

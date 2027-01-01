@@ -347,7 +347,6 @@ export function ObsidianSection() {
             />
             <Button
               size="sm"
-              variant="outline"
               className="flex-none self-center"
               onClick={() =>
                 void openDialog({ directory: true, multiple: false }).then((picked) => {
@@ -412,7 +411,6 @@ export function ObsidianSection() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={saving || testing}
               onClick={() => void save(false)}
             >

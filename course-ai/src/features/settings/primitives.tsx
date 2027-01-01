@@ -331,25 +331,19 @@ export function Segmented<K extends string>({
   onChange: (key: K) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border border-[var(--border-subtle)] p-0.5">
-      {options.map((option) => {
-        const selected = value === option.key;
-        return (
-          <button
-            key={option.key}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onChange(option.key)}
-            className={`ca-touch-44 rounded-[var(--r-sm)] px-3 py-1 text-xs transition-colors ${
-              selected
-                ? "bg-[var(--surface-card-hover)] font-medium text-[var(--text-strong)]"
-                : "text-[var(--text-muted)] hover:text-[var(--text-strong)]"
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
+    // 样子全在 .ca-seg（design.css）：凹槽轨道，选中那段浮起来。
+    <div role="group" aria-label={label} className="ca-seg">
+      {options.map((option) => (
+        <button
+          key={option.key}
+          type="button"
+          aria-pressed={value === option.key}
+          onClick={() => onChange(option.key)}
+          className="ca-touch-44"
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

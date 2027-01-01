@@ -114,7 +114,7 @@ export function ChatGptAccount() {
         {t("browserLogin.failed", { error: phase.message })}
       </p>
       {wantsNewAccount(phase.message) && (
-        <Button size="sm" variant="outline" className="ml-auto" onClick={() => login("new_account")}>
+        <Button size="sm" className="ml-auto" onClick={() => login("new_account")}>
           {t("chatgpt.switchAccount")}
         </Button>
       )}
@@ -147,7 +147,7 @@ export function ChatGptAccount() {
               <p role="alert" className="min-w-[14em] flex-1 text-sm text-[var(--status-err)]">
                 {t("chatgpt.expired")}
               </p>
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => login("default")}>
+              <Button size="sm" className="ml-auto" onClick={() => login("default")}>
                 {t("chatgpt.relogin")}
               </Button>
             </div>
@@ -157,7 +157,7 @@ export function ChatGptAccount() {
                 <p role="alert" className="min-w-[14em] flex-1 text-sm text-[var(--status-warn)]">
                   {t("chatgpt.noPlan")}
                 </p>
-                <Button size="sm" variant="outline" className="ml-auto" onClick={() => login("consent")}>
+                <Button size="sm" className="ml-auto" onClick={() => login("consent")}>
                   {t("chatgpt.grant")}
                 </Button>
               </div>
@@ -191,7 +191,6 @@ export function ChatGptAccount() {
             <EditorRow label={t("chatgpt.account")} hint={t("chatgpt.signInHint")}>
               <Button
                 size="sm"
-                variant="outline"
                 disabled={phase.kind === "starting"}
                 onClick={() => login("default")}
               >

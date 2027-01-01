@@ -726,7 +726,7 @@ export function ReviewSession({
               ) : (
                 // 次要按钮、按文字宽：不再是一条横贯整张卡的蓝色长条（空格键同样能翻面）。
                 <Button
-                  variant={choiceData ? "primary" : "outline"}
+                  variant={choiceData ? "primary" : "default"}
                   onClick={revealAnswer}
                   disabled={Boolean(choiceData && selectedOptions.length === 0)}
                   className="ca-review-show ca-touch-44"

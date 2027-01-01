@@ -59,11 +59,11 @@ export function BiliAccount() {
             </Button>
           )}
           {known && !expired ? (
-            <Button size="sm" variant="outline" disabled={account.isPending} onClick={() => account.mutate("check")}>
+            <Button size="sm" disabled={account.isPending} onClick={() => account.mutate("check")}>
               {t("biliAccount.check")}
             </Button>
           ) : (
-            <Button size="sm" variant="outline" disabled={account.isPending || saved.isPending} onClick={() => setLogin(true)}>
+            <Button size="sm" disabled={account.isPending || saved.isPending} onClick={() => setLogin(true)}>
               {t("biliAccount.login")}
             </Button>
           )}

@@ -439,7 +439,7 @@ export function QuestionCard({
       {written && !(answered && state.photo && !state.text?.trim()) && (
         <textarea
           aria-label={t(q.type === "correct" ? "quiz.placeholders.correct" : "quiz.placeholders.short")}
-          className="mt-3 min-h-[72px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] disabled:text-[var(--text-normal)]"
+          className="mt-3 min-h-[72px] w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] disabled:text-[var(--text-normal)]"
           placeholder={
             state.photo
               ? t("quiz.photo.notePlaceholder")

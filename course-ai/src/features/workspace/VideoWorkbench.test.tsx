@@ -7,16 +7,22 @@ import i18n from "@/i18n";
 import type { Video } from "@/lib/types";
 import { VideoWorkbench } from "./VideoWorkbench";
 
-const { mockIpc } = vi.hoisted(() => ({
+const { mobile, mockIpc } = vi.hoisted(() => ({
+  mobile: { on: false },
   mockIpc: {
     videos: { mediaUrl: vi.fn(), filePresent: vi.fn() },
     webdavImport: { streamUrl: vi.fn() },
     lanShare: { streamUrl: vi.fn() },
     remoteSync: { mediaSize: vi.fn() },
     slides: { list: vi.fn(), ensureImages: vi.fn() },
+    onlineStudy: { offline: { list: vi.fn() } },
   },
 }));
 vi.mock("@/lib/ipc", () => ({ ipc: mockIpc }));
+vi.mock("@/lib/platform", async (original) => ({
+  ...(await original<typeof import("@/lib/platform")>()),
+  isMobile: () => mobile.on,
+}));
 vi.mock("@/features/player", () => ({
   VideoPlayer: ({ src, remote }: { src: string; remote?: { kind: string } }) => (
     <div data-testid="player" data-src={src} data-remote={remote?.kind ?? "local"} />
@@ -80,6 +86,7 @@ describe("VideoWorkbench", () => {
     mockIpc.remoteSync.mediaSize.mockReset().mockRejectedValue(new Error("还没设置多设备同步"));
     mockIpc.slides.list.mockReset().mockResolvedValue([]);
     mockIpc.slides.ensureImages.mockReset();
+    mobile.on = false;
   });
 
   it("在线看的 B 站讲次：不等找局域网，直接给 B 站的画面", async () => {
@@ -96,6 +103,16 @@ describe("VideoWorkbench", () => {
     expect(await screen.findByTestId("remote-stage")).toBeInTheDocument();
     expect(screen.queryByTestId("online-stage")).not.toBeInTheDocument();
     expect(screen.queryByTestId("online-bar")).not.toBeInTheDocument();
+  });
+
+  it("手机上存到本机了：网盘上有也先放本机这一份", async () => {
+    mobile.on = true;
+    mockIpc.remoteSync.mediaSize.mockResolvedValue(700);
+    mockIpc.onlineStudy.offline.list.mockResolvedValue([{ videoId: "v1", bytes: 9, complete: true }]);
+    renderWorkbench(online);
+    expect(await screen.findByTestId("online-stage")).toBeInTheDocument();
+    await waitFor(() => expect(mockIpc.remoteSync.mediaSize).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId("remote-stage")).not.toBeInTheDocument());
   });
 
   it("同步来的课件缺图：一打开这一讲就去取，教材不取", async () => {

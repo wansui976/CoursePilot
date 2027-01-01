@@ -2,11 +2,11 @@
 //!
 //! 导入时把图存进这一讲 data_dir 下的 `doc_images/`：
 //! - PDF：排了公式、插图的页整页画成 JPEG（前端用 pdf.js 画，`page-0012.jpg`，页码是原书页码）；
-//! - Word：文档里嵌的图取出来（`figure-0012-01.jpg`：第 12 页的第 1 张图）。
+//! - Word、电子书：里面的图取出来（`figure-0012-01.jpg`：第 12 页的第 1 张图）。
 //!
 //! 处理时（「看图」这一步，占流水线里 slides_ocr 的位置）：
 //! - 整页图连同 pdf.js 取出的文字给模型，照页面把这一页重写一遍：公式写成 LaTeX，图写成「【图】说明」；
-//! - Word 的图连同这一页的文字给模型，写一两句说明，替掉文稿里那块「【图】替代文字」。
+//! - Word、电子书的图连同这一页的文字给模型，写一两句说明，替掉文稿里那块「【图】替代文字」。
 //!
 //! 模型的回答存在图旁边（`.md`），再跑不重复花钱；文稿每次都从导入时的原文
 //! （第一次看图前存在图旁边的 `original.json`）重新拼，看图这一步可以放心重跑。
@@ -27,7 +27,7 @@ pub const IMAGE_DIR: &str = "doc_images";
 const ORIGINAL_FILE: &str = "original.json";
 /// 存图和送去给模型看的图，长边不超过这么多像素：公式里的上下标还看得清，一页约 200～400KB。
 const MAX_SIDE: u32 = 1600;
-/// 一张图最大多少字节（前端画好传来的整页图、Word 里取出的图都一样）。
+/// 一张图最大多少字节（前端画好传来的整页图、从 Word、电子书里取出的图都一样）。
 pub const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
 /// 同时看几张：模型接口大多限并发，太多了排队还容易超时。
 const CONCURRENCY: usize = 3;
@@ -112,7 +112,7 @@ pub fn write_page_image(data_dir: &Path, page: u32, jpeg: &[u8]) -> AppResult<()
     Ok(())
 }
 
-/// Word 里的一张图：存成第几页第几张。
+/// Word、电子书里的一张图：存成第几页第几张。
 #[derive(Debug, Clone, PartialEq)]
 pub struct FigureSource {
     pub page: u32,
@@ -143,13 +143,13 @@ pub fn figure_sources(blocks_by_page: &[(u32, &[DraftBlock])]) -> Vec<FigureSour
     out
 }
 
-/// 把 Word 里的图取出来存好；认不出的格式（EMF / WMF / TIFF……）、太大的图跳过。返回存下几张。
-pub fn extract_figures(docx: &[u8], data_dir: &Path, figures: &[FigureSource]) -> usize {
+/// 把 Word、电子书里的图取出来存好；认不出的格式（EMF / WMF / TIFF……）、太大的图跳过。返回存下几张。
+pub fn extract_figures(zip_bytes: &[u8], data_dir: &Path, figures: &[FigureSource]) -> usize {
     use std::io::Read;
     if figures.is_empty() {
         return 0;
     }
-    let Ok(mut archive) = zip::ZipArchive::new(std::io::Cursor::new(docx)) else {
+    let Ok(mut archive) = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)) else {
         return 0;
     };
     if std::fs::create_dir_all(image_dir(data_dir)).is_err() {
@@ -476,7 +476,7 @@ fn page_text(original: &[StoredSegment], page: u32) -> String {
         .join("\n")
 }
 
-/// Word 插图的上下文：这一页的文字，这张图那一行只留记号（替代文字也留着，有时就是图题）。
+/// 单张插图的上下文：这一页的文字，这张图那一行只留记号（替代文字也留着，有时就是图题）。
 fn figure_context(original: &[StoredSegment], page: u32, ordinal: u32) -> String {
     let mut seen = 0u32;
     let lines: Vec<String> = segments_on_page(original, page)
@@ -514,7 +514,7 @@ pub struct PageReference {
     pub body_chars: usize,
 }
 
-/// 原文 + 看图的结果 → 新文稿。看过的页整页换成模型重写的块；Word 的插图把那一块换成「【图】说明」。
+/// 原文 + 看图的结果 → 新文稿。看过的页整页换成模型重写的块；单张的插图把那一块换成「【图】说明」。
 pub fn rebuild_segments(
     original: &[StoredSegment],
     pages: &BTreeMap<u32, Vec<DraftBlock>>,
@@ -679,7 +679,7 @@ pub fn page_blocks_from_markdown(
     Some(blocks)
 }
 
-/// Word 插图的说明：去掉围栏、记号和换行；空的、问句不要；太长截到句末。
+/// 单张插图的说明：去掉围栏、记号和换行；空的、问句不要；太长截到句末。
 pub fn clean_figure_note(answer: &str) -> Option<String> {
     let text = normalize_block_text(strip_fence(answer));
     let text = text

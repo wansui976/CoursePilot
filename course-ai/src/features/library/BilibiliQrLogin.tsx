@@ -138,7 +138,6 @@ export function BilibiliQrLogin({
           {phase === "expired" && (
             <Button
               size="sm"
-              variant="outline"
               className="absolute"
               onClick={() => void start()}
             >

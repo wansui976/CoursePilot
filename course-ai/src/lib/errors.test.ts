@@ -151,6 +151,7 @@ describe("errorFixFor", () => {
   it("语音识别的密钥错误 → 语音识别设置（即使也带着 API Key）", () => {
     expect(errorFixFor("缺少阿里云百炼 API Key：请在设置 → 语音识别里填写并保存")).toBe("asr");
     expect(errorFixFor("invalid whisper model")).toBe("asr");
+    expect(errorFixFor("这个视频在 B 站上没有字幕，语音识别也尚未配置：在 设置 → 语音识别 里配好再试，或者用自己的字幕文件")).toBe("asr");
   });
 
   it("ChatGPT 套餐额度用完、登录失效 → 大模型设置（额度用完的 429 也给，下一步就是换模型）", () => {

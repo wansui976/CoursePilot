@@ -31,12 +31,12 @@ import { usePlayer } from "@/stores/player";
 import { ErrorNote } from "@/ui/ErrorNote";
 
 /**
- * 在线看的 B 站讲次的舞台：没点之前是封面，不连 B 站。电脑上点了用应用自己的播放器放
- * （带着应用里登录过的 B 站账号，登录了有 1080P，文稿、「记一笔」都跟着它走）；手机上打开 B 站 App。
+ * 在线看的 B 站讲次的舞台：没点之前是封面，不连 B 站。点了用应用自己的播放器放
+ * （带着应用里登录过的 B 站账号，登录了有 1080P，文稿、「记一笔」都跟着它走）。
  *
- * 应用的播放器放不了时换 B 站官方的外链播放器。那是别家的页面，读不到它放到哪了，所以：
- * 点时间戳就从那一刻重新载入；自己在里面拖过以后，用上面那一条的「现在看到」对一下
- * （OnlineLectureBar）。
+ * 应用的播放器放不了时，电脑上换 B 站官方的外链播放器，手机上打开 B 站 App。那都是别家的，
+ * 读不到它放到哪了，所以：点时间戳，外链播放器从那一刻重新载入，封面上的按钮换成从那一刻打开；
+ * 自己拖过以后，用上面那一条的「现在看到」对一下（OnlineLectureBar）。
  */
 export function OnlineVideoStage({
   video,
@@ -48,12 +48,14 @@ export function OnlineVideoStage({
   onFullscreenChange?: (fullscreen: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const desktop = !isMobile();
+  const mobile = isMobile();
   const [started, setStarted] = useState<{ ms: number; nonce: number } | null>(null);
   const playback = useOnlinePlayback((state) => state.byId[video.id]);
   const mode = onlineMode(playback);
+  // 手机上应用放不了：到 B 站 App 里看。
+  const viaApp = mobile && mode === "embed";
   // 正用着外链播放器：它的位置、停没停、放了多久都读不到，要这边替它记。
-  const embed = mode === "embed" ? started : null;
+  const embed = mode === "embed" && !mobile ? started : null;
   const [error, setError] = useState<unknown>(null);
   // 外壳换视频时会把播放位置清零（晚于这里挂上），等它换到这一讲再落位。
   const ready = usePlayer((state) => state.videoId === video.id);
@@ -64,7 +66,7 @@ export function OnlineVideoStage({
   const start = (ms: number, autoplay = true) => {
     setError(null);
     markOnlinePosition(video.id, ms);
-    if (!desktop) return;
+    if (viaApp) return;
     setStarted((current) => ({ ms, nonce: (current?.nonce ?? 0) + 1 }));
     const known = useOnlinePlayback.getState().byId[video.id];
     if (onlineMode(known) === "embed") return;
@@ -72,6 +74,14 @@ export function OnlineVideoStage({
     usePlayer.getState().requestOpenAt(video.id, ms, { autoplay });
     // 要过的接着用；登录了会更清楚的再问一次，说不定已经登录了。
     if (!known || known.loginQuality != null) void openOnline(video.id);
+  };
+
+  const openApp = (ms: number) => {
+    const href = bilibiliWatchUrl(video.source_uri, ms);
+    if (!href) return;
+    setError(null);
+    markOnlinePosition(video.id, ms);
+    void openBilibili(href).catch(setError);
   };
 
   // 打开时落到哪：别处点来的跳转 > 上次看到的地方 > 开头。
@@ -89,28 +99,29 @@ export function OnlineVideoStage({
     if (pending) player.clearPendingSeek();
     // 从角落的小窗回来：接着放（或者停在）小窗放到的地方。
     const mini = useMiniPlayer.getState().session;
-    if (desktop && mini?.videoId === video.id) {
+    if (!viaApp && mini?.videoId === video.id) {
       start(mini.ms, mini.playing);
       return;
     }
     const saved = readPlaybackProgress(video.id).positionSec * 1000;
     const ms = pending?.ms ?? (saved > 2000 ? saved : 0);
     if (ms > 0) markOnlinePosition(video.id, ms);
-    if (pending?.autoplay && desktop) start(ms);
+    if (pending?.autoplay && !viaApp) start(ms);
     // start 每次渲染都是新的；只在换到这一讲时落位一次。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, video.id, video.duration_ms, desktop]);
+  }, [ready, video.id, video.duration_ms, viaApp]);
 
-  // 换成了外链播放器：给应用播放器留的跳转、从小窗接过来的那一段都用不上了。
+  // 换成了 B 站的：给应用播放器留的跳转、从小窗接过来的那一段都用不上了。
+  const gaveUp = started !== null && mode === "embed";
   useEffect(() => {
-    if (!embed) return;
+    if (!gaveUp) return;
     const player = usePlayer.getState();
     if (player.pendingSeek?.videoId === video.id) player.clearPendingSeek();
     const mini = useMiniPlayer.getState();
     if (mini.session?.videoId === video.id) mini.close();
-  }, [embed, video.id]);
+  }, [gaveUp, video.id]);
 
-  // 点了时间戳：电脑上从那一刻放，手机上把按钮换成从那一刻打开（不自己跳出应用）。
+  // 点了时间戳：从那一刻放；要到 B 站 App 里看的，只把按钮换成从那一刻打开（不自己跳出应用）。
   // 打开前就有的跳转请求是上一个视频的，不归这一讲。
   const handledSeek = useRef(usePlayer.getState().seekRequest?.nonce ?? null);
   useEffect(() => {
@@ -128,8 +139,8 @@ export function OnlineVideoStage({
   useEffect(() => {
     if (pauseRequest === handledPause.current) return;
     handledPause.current = pauseRequest;
-    if (mode === "embed") setStarted(null);
-  }, [pauseRequest, mode]);
+    if (mode === "embed" && !mobile) setStarted(null);
+  }, [pauseRequest, mode, mobile]);
 
   // 学习时长：读不到它是不是暂停着，从这一刻放到片尾为止，再多就不算了；窗口藏起来时也不算。
   const [watching, setWatching] = useState(false);
@@ -170,13 +181,16 @@ export function OnlineVideoStage({
         videoId={video.id}
         title={displayTitle(video.title)}
         courseId={video.course_id}
+        immersive={mobile}
         onFullscreenChange={onFullscreenChange}
         remote={{
           kind: "bilibili",
           onReconnect: () => openOnline(video.id, { keep: true }),
           onGiveUp: () => {
+            const { currentMs: ms } = usePlayer.getState();
             switchToEmbed(video.id);
-            setStarted({ ms: usePlayer.getState().currentMs, nonce: 0 });
+            if (mobile) openApp(ms);
+            else setStarted({ ms, nonce: 0 });
           },
         }}
       />
@@ -208,24 +222,14 @@ export function OnlineVideoStage({
     );
   }
 
-  const open = () => {
-    if (desktop) {
-      start(currentMs);
-      return;
-    }
-    const href = bilibiliWatchUrl(video.source_uri, currentMs);
-    if (!href) return;
-    setError(null);
-    markOnlinePosition(video.id, currentMs);
-    void openBilibili(href).catch(setError);
-  };
-  const label = desktop
+  const open = () => (viaApp ? openApp(currentMs) : start(currentMs));
+  const label = viaApp
     ? currentMs >= 1000
-      ? t("onlineLecture.playFrom", { time: formatMs(currentMs) })
-      : t("onlineLecture.play")
-    : currentMs >= 1000
       ? t("bilibiliOnline.playAt", { time: formatMs(currentMs) })
-      : t("bilibiliOnline.play");
+      : t("bilibiliOnline.play")
+    : currentMs >= 1000
+      ? t("onlineLecture.playFrom", { time: formatMs(currentMs) })
+      : t("onlineLecture.play");
   return (
     <div className="ca-online-stage" data-vt-stage="">
       <button type="button" className="ca-online-cover" onClick={open}>

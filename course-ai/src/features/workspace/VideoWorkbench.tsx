@@ -15,6 +15,7 @@ import { OnlineVideoStage } from "./OnlineVideoStage";
 import { RemoteMediaStage } from "./RemoteMediaStage";
 import { DocumentStage } from "./DocumentStage";
 import { isDocumentVideo } from "@/lib/documents";
+import { useOfflineCopies } from "@/lib/offlineLecture";
 import { isOnlineLecture, OnlineLectureContext } from "@/lib/onlineLecture";
 import { DriveDownloadBar } from "./DriveDownloadBar";
 import { LanDownloadBar } from "./LanDownloadBar";
@@ -111,8 +112,10 @@ export function VideoWorkbench({
     retry: false,
     staleTime: 30_000,
   });
+  // 手机上存到本机的，先放这一份：没网也能看。
+  const kept = useOfflineCopies()?.some((copy) => copy.videoId === video.id && copy.complete);
   const watchOnline =
-    isOnline && remoteStream.data?.stream == null && typeof cloudCopy.data !== "number";
+    isOnline && (kept || (remoteStream.data?.stream == null && typeof cloudCopy.data !== "number"));
   // 本机文件不在、网盘或局域网里有：直接播那一份。
   const missingFileStream = localMissing ? (remoteStream.data?.stream ?? null) : null;
   // 还在确认本机文件、或者文件不在而正在网盘和局域网里找：先别挂本机播放器，免得闪一下「文件不见了」。

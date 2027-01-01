@@ -96,7 +96,7 @@ export function FrameCropDialog({
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
           {t("common.cancel")}
         </Button>
-        <Button variant="outline" onClick={() => onInsert(null)} disabled={busy}>
+        <Button onClick={() => onInsert(null)} disabled={busy}>
           {t("notes.crop.whole")}
         </Button>
         <Button variant="primary" onClick={() => usable && onInsert(rect)} disabled={busy || !usable}>

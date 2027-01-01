@@ -239,7 +239,7 @@ export function TeachClassmate({
               </Button>
             )}
             <Button
-              variant={session.closed ? "primary" : "outline"}
+              variant={session.closed ? "primary" : "default"}
               disabled={!session.canFinish || evaluating}
               title={session.canFinish ? undefined : t("feynman.teach.finishHint")}
               onClick={() => {

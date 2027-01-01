@@ -6,13 +6,18 @@
 //!
 //! 画面和声音由这边一段一段取（[`read`]）：B 站的服务器要看 Referer，地址过两小时左右作废，
 //! 这两样都不让前端操心。地址只记在内存里，不存盘；取数据时不带登录凭证（地址自己带着签名）。
+//!
+//! 没有整个文件也能截某一刻的画面（[`clip_at`]，只取那几秒）；把最小的一路声音存下来就能识别，
+//! 最小的一路画面存下来就能找课件在哪翻页（[`save`]）。哪一刻在哪几个字节，照文件头里的
+//! 索引（sidx）算。
 
 use crate::error::{error_chain, AppError, AppResult};
 use crate::pipeline::bilibili_extra::{api_data, http_get, BILIBILI_REFERER, BROWSER_USER_AGENT};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -20,15 +25,23 @@ use std::time::{Duration, Instant};
 const FULL_HD: i64 = 80;
 /// AVC：每种 WebView 都解得了。HEVC、AV1 只在没有它的时候用。
 const CODEC_ORDER: [i64; 3] = [7, 12, 13];
+/// 找翻页时用得上的编码：AV1 解起来慢，不为省那一点流量用它。
+const SKIM_CODECS: [i64; 2] = [7, 12];
 /// 一次最多取这么多：4K 的一段也就十来兆。
 const MAX_CHUNK: u64 = 64 * 1024 * 1024;
 /// 刚问过地址还是取不到，就不是地址过期了，别反复去问。
 const FRESH: Duration = Duration::from_secs(60);
 /// 记着最近几讲的地址：视频页和角落里的小窗可能各放各的。
-const KEEP: usize = 4;
+const KEEP: usize = 8;
+/// 存声音、存小画面时一次取这么多：一小时三四十 MB，进度走得动，断了也只重来这一点。
+const SAVE_CHUNK: u64 = 2 * 1024 * 1024;
+/// 一块取不下来，隔一会儿再试，一共试几次。
+const SAVE_ATTEMPTS: u32 = 3;
+/// 截图离这一段的结尾至少这么远：最后一帧之后没有画面可截。
+const CLIP_TAIL_MS: i64 = 250;
 
 /// 画面或声音的一路。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct StreamTrack {
@@ -50,7 +63,7 @@ pub struct StreamTrack {
     pub index_range: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct OnlineStream {
@@ -69,7 +82,49 @@ pub struct OnlineStream {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
     pub stream: OnlineStream,
+    /// 识别用的声音：最小的一路就够听清说话，省流量。
+    speech: Option<StreamTrack>,
+    /// 找翻页用的画面：最小的一路就看得出换没换页，一小时约 40 MB。
+    skim: Option<StreamTrack>,
     urls: HashMap<String, Vec<String>>,
+    /// 已经存在本机的几路：从文件里读，不联网。
+    files: HashMap<String, PathBuf>,
+}
+
+impl Resolved {
+    /// 存到本机的一份：每一路都在文件里。
+    pub fn kept(stream: OnlineStream, files: HashMap<String, PathBuf>) -> Self {
+        Self {
+            speech: stream.audio.clone(),
+            skim: stream.video.last().cloned(),
+            urls: HashMap::new(),
+            stream,
+            files,
+        }
+    }
+
+    /// 这一路在不在本机。
+    pub fn has_file(&self, track: &str) -> bool {
+        self.files.contains_key(track)
+    }
+
+    /// 不超过 `wanted` 那一档里最清晰的画面；都超过就给最低的。
+    pub fn pick(&self, wanted: i64) -> Option<&StreamTrack> {
+        let video = &self.stream.video;
+        video
+            .iter()
+            .find(|track| track.quality <= wanted)
+            .or(video.last())
+    }
+}
+
+/// 存下来的是哪一路（见 [`save`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Saved {
+    /// 识别用的声音。
+    Speech,
+    /// 找翻页用的小画面。
+    Skim,
 }
 
 /// 向 B 站问这个视频（这一 P）的画面和声音在哪。`duration_ms` 是视频的真实时长，
@@ -125,25 +180,36 @@ fn parse(data: &Value, duration_ms: Option<i64>) -> AppResult<Resolved> {
     }
     video.sort_by_key(|track| std::cmp::Reverse(track.quality));
     if video.is_empty() {
-        return Err(AppError::Pipeline(
-            "B 站没有给出能直接放的画面地址".into(),
-        ));
+        return Err(AppError::Pipeline("B 站没有给出能直接放的画面地址".into()));
     }
-    let audio = dash["audio"]
-        .as_array()
-        .unwrap_or(&empty)
+    let skim = listed
         .iter()
         .filter(|item| {
-            item["codecs"]
-                .as_str()
-                .is_some_and(|codecs| codecs.starts_with("mp4a"))
+            item["codecid"]
+                .as_i64()
+                .is_some_and(|codec| SKIM_CODECS.contains(&codec))
         })
-        .filter_map(|item| track("a", item))
-        .max_by_key(|(track, _)| track.bandwidth)
+        .filter_map(|item| track("s", item))
+        .min_by_key(|(track, _)| track.bandwidth)
         .map(|(track, addresses)| {
             urls.insert(track.id.clone(), addresses);
             track
         });
+    let mut sounds: Vec<StreamTrack> = Vec::new();
+    for item in dash["audio"].as_array().unwrap_or(&empty) {
+        if !item["codecs"]
+            .as_str()
+            .is_some_and(|codecs| codecs.starts_with("mp4a"))
+        {
+            continue;
+        }
+        if let Some((track, addresses)) = track("a", item) {
+            urls.insert(track.id.clone(), addresses);
+            sounds.push(track);
+        }
+    }
+    let audio = sounds.iter().max_by_key(|track| track.bandwidth).cloned();
+    let speech = sounds.into_iter().min_by_key(|track| track.bandwidth);
 
     // 有哪些清晰度是列全的，没登录时高的那几档只列名字、不给地址。
     let best = |values: &mut dyn Iterator<Item = i64>| values.filter(|q| *q <= FULL_HD).max();
@@ -162,7 +228,10 @@ fn parse(data: &Value, duration_ms: Option<i64>) -> AppResult<Resolved> {
             audio,
             login_quality: offered.filter(|offered| got.is_none_or(|got| got < *offered)),
         },
+        speech,
+        skim,
         urls,
+        files: HashMap::new(),
     })
 }
 
@@ -230,6 +299,13 @@ struct Playing {
     client: reqwest::Client,
     /// 每一路现在用的是第几个地址：换过一次就接着用换到的那个，不每段都先撞一次坏的。
     using: Mutex<HashMap<String, usize>>,
+    /// 每一路的文件头和索引：一讲几十页课件都从同一路里截，只取一次。
+    heads: Mutex<HashMap<String, Arc<Head>>>,
+}
+
+struct Head {
+    init: Vec<u8>,
+    pieces: Vec<Piece>,
 }
 
 impl Playing {
@@ -245,11 +321,17 @@ impl Playing {
             at: Instant::now(),
             client,
             using: Mutex::default(),
+            heads: Mutex::default(),
         })
     }
 
     /// 取一段，几个地址轮着试。都不行时返回最后一个的原因。
     async fn fetch(&self, track: &str, start: u64, end: u64) -> Result<Vec<u8>, String> {
+        if let Some(path) = self.resolved.files.get(track) {
+            return read_file(path, start, end)
+                .await
+                .map_err(|error| format!("存到本机的视频读不出来（{error}）"));
+        }
         let Some(urls) = self.resolved.urls.get(track) else {
             return Err("B 站不再给这一档清晰度了".into());
         };
@@ -302,10 +384,30 @@ impl Playing {
     }
 }
 
+/// 本机文件的一段（两头都含）；要到文件末尾以后的，短一点。
+async fn read_file(path: &Path, start: u64, end: u64) -> std::io::Result<Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    let mut file = tokio::fs::File::open(path).await?;
+    file.seek(std::io::SeekFrom::Start(start)).await?;
+    let mut bytes = Vec::new();
+    file.take(end - start + 1).read_to_end(&mut bytes).await?;
+    if bytes.is_empty() {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(bytes)
+}
+
 fn playing() -> &'static Mutex<HashMap<String, Arc<Playing>>> {
     static PLAYING: OnceLock<Mutex<HashMap<String, Arc<Playing>>>> = OnceLock::new();
     PLAYING.get_or_init(Mutex::default)
 }
+
+fn current(video_id: &str) -> Option<Arc<Playing>> {
+    playing().lock().unwrap().get(video_id).cloned()
+}
+
+/// 画面和声音常常同时要、同时过期：只问一次，后到的用前一个问来的。
+static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 记下一讲的地址，之后 [`read`] 照它取。
 pub fn remember(video_id: &str, resolved: Resolved) -> AppResult<()> {
@@ -325,6 +427,11 @@ pub fn remember(video_id: &str, resolved: Resolved) -> AppResult<()> {
     Ok(())
 }
 
+/// 不再记着这一讲的地址。
+pub fn forget(video_id: &str) {
+    playing().lock().unwrap().remove(video_id);
+}
+
 /// 取某一路的一段（两头都含）。地址过期了、或者还没问过，就用 `ask` 重新问一次再取。
 pub async fn read<F, Fut>(
     video_id: &str,
@@ -340,7 +447,7 @@ where
     if end < start || end - start >= MAX_CHUNK {
         return Err(AppError::Other(format!("取不了 {start}-{end} 这一段")));
     }
-    let current = || playing().lock().unwrap().get(video_id).cloned();
+    let current = || current(video_id);
     let before = current();
     if let Some(entry) = &before {
         match entry.fetch(track, start, end).await {
@@ -349,8 +456,6 @@ where
             Err(problem) => tracing::info!(%problem, "B 站的视频地址不能用了，重新问一次"),
         }
     }
-    // 画面和声音常常同时过期：只问一次，后到的用前一个问来的。
-    static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let entry = {
         let _asking = ASKING.lock().await;
         let renewed = current().filter(|now| {
@@ -372,9 +477,247 @@ where
         .map_err(AppError::Pipeline)
 }
 
+/// 这一讲有哪几路：在放的就用记着的，没有才去问。
+async fn tracks_of<F, Fut>(video_id: &str, ask: &F) -> AppResult<Resolved>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let _asking = ASKING.lock().await;
+    if let Some(entry) = current(video_id) {
+        return Ok(entry.resolved.clone());
+    }
+    let resolved = ask().await?;
+    remember(video_id, resolved.clone())?;
+    Ok(resolved)
+}
+
+/// 一路里能单独解码的一段（几秒）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Piece {
+    start_ms: i64,
+    end_ms: i64,
+    /// 在文件里的位置，两头都含。
+    bytes: (u64, u64),
+}
+
+/// 从 `at` 起的 `width` 个字节，当一个大端整数读。
+fn be(bytes: &[u8], at: usize, width: usize) -> Option<u64> {
+    let bytes = bytes.get(at..at + width)?;
+    Some(
+        bytes
+            .iter()
+            .fold(0, |sum, byte| sum << 8 | u64::from(*byte)),
+    )
+}
+
+/// 读索引（sidx）：每一段从什么时候到什么时候、在哪几个字节。`at` 是索引自己在文件里的位置。
+fn read_index(index: &[u8], at: u64) -> Option<Vec<Piece>> {
+    let u32_at = |from: usize| be(index, from, 4);
+    let u64_at = |from: usize| be(index, from, 8);
+    if index.get(4..8)? != b"sidx" {
+        return None;
+    }
+    let timescale = u32_at(16).filter(|scale| *scale > 0)?;
+    let (mut time, first_offset, mut cursor) = match index[8] {
+        0 => (u32_at(20)?, u32_at(24)?, 28),
+        _ => (u64_at(20)?, u64_at(28)?, 36),
+    };
+    let count = u32_at(cursor)? & 0xffff;
+    cursor += 4;
+    let ms = |time: u64| i64::try_from(u128::from(time) * 1000 / u128::from(timescale)).ok();
+    let mut byte = at + u32_at(0)? + first_offset;
+    let mut pieces = Vec::new();
+    for _ in 0..count {
+        let size = u32_at(cursor)?;
+        // 最高位是 1 说明指的还是一份索引：B 站没有这样的，不猜。
+        if size == 0 || size >> 31 == 1 {
+            return None;
+        }
+        let end = time + u32_at(cursor + 4)?;
+        pieces.push(Piece {
+            start_ms: ms(time)?,
+            end_ms: ms(end)?,
+            bytes: (byte, byte + size - 1),
+        });
+        (time, byte, cursor) = (end, byte + size, cursor + 12);
+    }
+    (!pieces.is_empty()).then_some(pieces)
+}
+
+/// 取一路的文件头和索引。
+async fn read_head<F, Fut>(video_id: &str, track: &StreamTrack, ask: &F) -> AppResult<Arc<Head>>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let known =
+        current(video_id).and_then(|entry| entry.heads.lock().unwrap().get(&track.id).cloned());
+    if let Some(head) = known {
+        return Ok(head);
+    }
+    let broken = || AppError::Pipeline("B 站这一路的索引读不懂".into());
+    let init = parse_range(&track.init_range).ok_or_else(broken)?;
+    let index = parse_range(&track.index_range).ok_or_else(broken)?;
+    let (init, table) = tokio::try_join!(
+        read(video_id, &track.id, init.0, init.1, ask),
+        read(video_id, &track.id, index.0, index.1, ask),
+    )?;
+    let pieces = read_index(&table, index.0).ok_or_else(broken)?;
+    let head = Arc::new(Head { init, pieces });
+    if let Some(entry) = current(video_id) {
+        let mut heads = entry.heads.lock().unwrap();
+        heads.insert(track.id.clone(), head.clone());
+    }
+    Ok(head)
+}
+
+/// 这一段里写着它在整个视频里的开头时刻（每个 `moof/traf/tfdt`）：改成从 0 开始，单独拿出来
+/// 就是一个从头放的短片，手机系统自带的截图接口才按我们给的位置找。认不出的不动。
+fn start_from_zero(piece: &mut [u8]) {
+    /// 这一层里叫这个名字的盒子，内容在哪。
+    fn inside(bytes: &[u8], within: (usize, usize), name: &[u8; 4]) -> Vec<(usize, usize)> {
+        let (mut at, end) = within;
+        let mut found = Vec::new();
+        while let Some(size) = be(bytes, at, 4).filter(|_| at + 8 <= end) {
+            let next = at + size as usize;
+            if size < 8 || next > end {
+                break;
+            }
+            if &bytes[at + 4..at + 8] == name {
+                found.push((at + 8, next));
+            }
+            at = next;
+        }
+        found
+    }
+    let mut base = None;
+    for moof in inside(piece, (0, piece.len()), b"moof") {
+        for traf in inside(piece, moof, b"traf") {
+            for (at, end) in inside(piece, traf, b"tfdt") {
+                // 版本 1 的时间占 8 个字节，版本 0 占 4 个。
+                let width = if be(piece, at, 1) == Some(1) { 8 } else { 4 };
+                let Some(time) = be(piece, at + 4, width).filter(|_| at + 4 + width <= end) else {
+                    continue;
+                };
+                let moved = time.saturating_sub(*base.get_or_insert(time));
+                piece[at + 4..at + 4 + width].copy_from_slice(&moved.to_be_bytes()[8 - width..]);
+            }
+        }
+    }
+}
+
+/// 某一刻附近的几秒画面：单独就能解码的一小段 MP4，和那一刻在这一段里是第几毫秒。
+pub async fn clip_at<F, Fut>(video_id: &str, at_ms: i64, ask: F) -> AppResult<(Vec<u8>, i64)>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let tracks = tracks_of(video_id, &ask).await?.stream.video;
+    // 登录着大会员会有 4K：截图用 1080P 就够，不多取十几兆。
+    let track = tracks
+        .iter()
+        .find(|track| track.quality <= FULL_HD)
+        .or(tracks.last())
+        .ok_or_else(|| AppError::Pipeline("B 站没有给出能直接放的画面地址".into()))?;
+    let head = read_head(video_id, track, &ask).await?;
+    let piece = head
+        .pieces
+        .iter()
+        .rev()
+        .find(|piece| piece.start_ms <= at_ms)
+        .unwrap_or(&head.pieces[0]);
+    let mut clip = head.init.clone();
+    let mut bytes = read(video_id, &track.id, piece.bytes.0, piece.bytes.1, &ask).await?;
+    start_from_zero(&mut bytes);
+    clip.extend(bytes);
+    let last = piece.end_ms - piece.start_ms - CLIP_TAIL_MS;
+    Ok((clip, (at_ms - piece.start_ms).min(last).max(0)))
+}
+
+/// 把一整路存成文件。每取一块报一次已经取了多少、一共多少（字节），`on_progress` 回错误就停。
+pub async fn save<F, Fut>(
+    video_id: &str,
+    what: Saved,
+    out: &Path,
+    ask: F,
+    mut on_progress: impl FnMut(u64, u64) -> AppResult<()>,
+) -> AppResult<()>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let known = tracks_of(video_id, &ask).await?;
+    let (track, missing) = match what {
+        Saved::Speech => (known.speech, "这个视频没有声音，识别不了"),
+        Saved::Skim => (known.skim, "B 站没有给出能解开的画面"),
+    };
+    let track = track.ok_or_else(|| AppError::Pipeline(missing.into()))?;
+    let _ = tokio::fs::remove_file(out).await;
+    save_track(video_id, &track, out, &ask, &mut on_progress).await
+}
+
+/// 一整路有多少字节。
+pub async fn size_of<F, Fut>(video_id: &str, track: &StreamTrack, ask: &F) -> AppResult<u64>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    let head = read_head(video_id, track, ask).await?;
+    Ok(head.pieces[head.pieces.len() - 1].bytes.1 + 1)
+}
+
+/// 把某一路存成文件。`out` 里已经有一截的，从那儿接着存。
+pub async fn save_track<F, Fut>(
+    video_id: &str,
+    track: &StreamTrack,
+    out: &Path,
+    ask: &F,
+    on_progress: &mut impl FnMut(u64, u64) -> AppResult<()>,
+) -> AppResult<()>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = AppResult<Resolved>>,
+{
+    use tokio::io::AsyncWriteExt;
+    let total = size_of(video_id, track, ask).await?;
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out)
+        .await?;
+    let mut done = file.metadata().await?.len();
+    if done > total {
+        file.set_len(0).await?;
+        done = 0;
+    }
+    while done < total {
+        let end = (done + SAVE_CHUNK).min(total) - 1;
+        let mut attempt = 1;
+        let bytes = loop {
+            match read(video_id, &track.id, done, end, ask).await {
+                Ok(bytes) => break bytes,
+                Err(error) if attempt >= SAVE_ATTEMPTS => return Err(error),
+                Err(error) => {
+                    tracing::info!(%error, attempt, track = %track.id, "这一块没取下来，再试")
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(u64::from(attempt) * 2)).await;
+            attempt += 1;
+        };
+        file.write_all(&bytes).await?;
+        // 真写完了再报：叫停以后调用处马上会删掉它。
+        file.flush().await?;
+        done += bytes.len() as u64;
+        on_progress(done, total)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -410,6 +753,8 @@ mod tests {
             item(80, 12, "hev1.1.6.L120.90", 900),
             item(80, 7, "avc1.640032", 1500),
             item(32, 7, "avc1.64001F", 400),
+            item(16, 13, "av01.0.00M.10", 60),
+            item(16, 12, "hev1.1.6.L120.90", 90),
         ]);
         let resolved = parse(&data, Some(403_000)).unwrap();
         let stream = &resolved.stream;
@@ -427,6 +772,12 @@ mod tests {
                 ("v32", "avc1.64001F")
             ]
         );
+        let speech = resolved.speech.as_ref().unwrap();
+        assert_eq!(speech.id, "a30216", "识别用最小的一路");
+        // 找翻页也用最小的一路，不管是哪种编码；和播放用的那几档不混。
+        let skim = resolved.skim.as_ref().unwrap();
+        assert_eq!((skim.id.as_str(), skim.bandwidth), ("s16", 90));
+        assert!(resolved.urls.contains_key("s16"));
         let audio = stream.audio.as_ref().unwrap();
         assert_eq!((audio.id.as_str(), audio.bandwidth), ("a30280", 190_000));
         assert_eq!(audio.mime, "audio/mp4");
@@ -438,7 +789,10 @@ mod tests {
 
     #[test]
     fn logged_out_says_which_quality_needs_a_login() {
-        let data = answer(vec![item(32, 7, "avc1.640033", 100), item(16, 7, "avc1.640033", 60)]);
+        let data = answer(vec![
+            item(32, 7, "avc1.640033", 100),
+            item(16, 7, "avc1.640033", 60),
+        ]);
         let stream = parse(&data, None).unwrap().stream;
         assert_eq!(stream.video[0].quality, 32);
         assert_eq!(stream.login_quality, Some(80));
@@ -546,6 +900,346 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 1);
     }
 
+    /// 一份索引：从 `first` 开始，每一段（字节数、时长）挨着排，时间单位是毫秒。
+    fn index(version: u8, first: u64, pieces: &[(u32, u32)]) -> Vec<u8> {
+        let mut body = vec![version, 0, 0, 0];
+        body.extend(1u32.to_be_bytes());
+        body.extend(1000u32.to_be_bytes());
+        if version == 0 {
+            body.extend((first as u32).to_be_bytes());
+            body.extend(0u32.to_be_bytes());
+        } else {
+            body.extend(first.to_be_bytes());
+            body.extend(0u64.to_be_bytes());
+        }
+        body.extend((pieces.len() as u32).to_be_bytes());
+        for (size, duration) in pieces {
+            body.extend(size.to_be_bytes());
+            body.extend(duration.to_be_bytes());
+            body.extend(0x9000_0000u32.to_be_bytes());
+        }
+        let mut whole = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+        whole.extend(b"sidx");
+        whole.extend(body);
+        whole
+    }
+
+    #[test]
+    fn the_index_says_where_each_piece_is() {
+        for version in [0, 1] {
+            let bytes = index(version, 80, &[(100, 5000), (50, 4000)]);
+            let pieces = read_index(&bytes, 200).unwrap();
+            let after = 200 + bytes.len() as u64;
+            let expected = [
+                (80, 5080, (after, after + 99)),
+                (5080, 9080, (after + 100, after + 149)),
+            ];
+            let got = pieces
+                .iter()
+                .map(|one| (one.start_ms, one.end_ms, one.bytes));
+            assert!(got.eq(expected), "{pieces:?}");
+            let cut = &bytes[..bytes.len() - 5];
+            assert!(read_index(cut, 0).is_none(), "缺了一截");
+        }
+        let nested = index(0, 0, &[(1 << 31, 5000)]);
+        assert!(read_index(&nested, 0).is_none(), "指向下一级索引");
+        assert!(read_index(&index(0, 0, &[]), 0).is_none());
+        assert!(read_index(b"\0\0\0\x08free", 0).is_none());
+    }
+
+    /// 一路只有这些字节的画面或声音：文件头、索引、几段。
+    async fn fake(pieces: &[&[u8]]) -> (StreamTrack, String, &'static [u8]) {
+        let sizes: Vec<_> = pieces.iter().map(|one| (one.len() as u32, 5000)).collect();
+        let table = index(0, 0, &sizes);
+        let mut file = b"HEAD".to_vec();
+        file.extend(&table);
+        pieces.iter().for_each(|one| file.extend(*one));
+        let body: &'static [u8] = file.leak();
+        let (url, _) = serve(206, body).await;
+        let mut data = item(80, 7, "avc1.640032", 1500);
+        data["segment_base"] = json!({
+            "initialization": "0-3", "index_range": format!("4-{}", 3 + table.len()),
+        });
+        (track("v", &data).unwrap().0, url, body)
+    }
+
+    #[tokio::test]
+    async fn a_moment_needs_only_the_head_and_its_own_piece() {
+        let (track, url, _) = fake(&[b"first", b"second", b"third"]).await;
+        let mut known = resolved(&[&url]);
+        known.stream.video = vec![track];
+        remember("clip", known).unwrap();
+        let clip = |at_ms| async move { clip_at("clip", at_ms, never).await.unwrap() };
+        assert_eq!(clip(0).await, (b"HEADfirst".to_vec(), 0));
+        assert_eq!(clip(6200).await, (b"HEADsecond".to_vec(), 1200));
+        // 最后一帧之后没有画面：退回来一点。
+        assert_eq!(clip(9999).await, (b"HEADsecond".to_vec(), 4750));
+        assert_eq!(clip(99_000).await, (b"HEADthird".to_vec(), 4750));
+    }
+
+    #[tokio::test]
+    async fn the_sound_is_saved_whole_without_asking_for_the_picture() {
+        let long = vec![7u8; SAVE_CHUNK as usize + 9];
+        let (mut track, url, body) = fake(&[&long, b"end"]).await;
+        track.id = "a30216".into();
+        let mut known = resolved(&[]);
+        known.urls.insert("a30216".into(), vec![url]);
+        known.speech = Some(track);
+        let ask = || async { Ok(known.clone()) };
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("speech.m4a");
+        let seen = Mutex::new(Vec::new());
+        save("speech", Saved::Speech, &out, ask, |done, total| {
+            seen.lock().unwrap().push((done, total));
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert!(std::fs::read(&out).unwrap() == body);
+        let total = body.len() as u64;
+        assert_eq!(*seen.lock().unwrap(), [(SAVE_CHUNK, total), (total, total)]);
+        // 中途叫停：取完手上这一块就不再往下取。
+        let stopped = save("speech", Saved::Speech, &out, ask, |_, _| {
+            Err(AppError::Other("停".into()))
+        });
+        assert_eq!(stopped.await.unwrap_err().to_string(), "停");
+        assert_eq!(std::fs::metadata(&out).unwrap().len(), SAVE_CHUNK);
+
+        // 没有声音的视频：说清楚，不留文件。
+        known.speech = None;
+        let silent = || async { Ok(known.clone()) };
+        let out = dir.path().join("silent.m4a");
+        let error = save("silent", Saved::Speech, &out, silent, |_, _| Ok(()))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("没有声音"), "{error}");
+        assert!(!out.exists());
+    }
+
+    /// 用 ffmpeg 现做一路分片 MP4（带索引，和 B 站给的一样）。没有 ffmpeg 返回 None。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn film(out: &Path, input: &[&str], encoder: &[&str]) -> Option<&'static [u8]> {
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(input)
+            .args(encoder)
+            .args(["-g", "100", "-movflags"])
+            .arg("+frag_keyframe+empty_moov+default_base_moof+global_sidx")
+            .arg(out)
+            .status();
+        if !made.is_ok_and(|status| status.success()) {
+            eprintln!("没有 ffmpeg，跳过");
+            return None;
+        }
+        Some(std::fs::read(out).unwrap().leak())
+    }
+
+    /// 把做好的一路摆到小服务器上，照它自己的索引位置填好清单里的那一条。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    async fn screen(
+        known: &mut Resolved,
+        mut track: StreamTrack,
+        file: &'static [u8],
+    ) -> StreamTrack {
+        let (mut at, mut size) = (0, 0);
+        while file.get(at + 4..at + 8).expect("ffmpeg 没写索引") != b"sidx" {
+            at += u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+            size = u32::from_be_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+        }
+        track.init_range = format!("0-{}", at - 1);
+        track.index_range = format!("{at}-{}", at + size - 1);
+        let (url, _) = serve(206, file).await;
+        known.urls.insert(track.id.clone(), vec![url]);
+        track
+    }
+
+    /// 真的截一张：从一段分片 MP4 里只取几秒，截出来的和直接从整个文件截的是同一帧。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[tokio::test]
+    async fn the_frame_from_a_piece_matches_the_whole_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let whole = dir.path().join("whole.mp4");
+        let input = ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=12"];
+        let encoder = ["-c:v", "libx264", "-sc_threshold", "0"];
+        let Some(file) = film(&whole, &input, &encoder) else {
+            return;
+        };
+        let mut known = resolved(&[]);
+        let track = known.stream.video[0].clone();
+        known.stream.video[0] = screen(&mut known, track, file).await;
+        remember("frame", known).unwrap();
+
+        let (bytes, offset) = clip_at("frame", 6480, never).await.unwrap();
+        assert!(bytes.len() < file.len() / 2, "只取一段：{}", bytes.len());
+        assert_eq!(offset, 2480);
+        // 取出来的这一段自己从 0 开始。
+        let time = |file: &[u8], nth: usize| {
+            let mut found = file
+                .windows(4)
+                .enumerate()
+                .filter(|(_, name)| *name == b"tfdt");
+            be(file, found.nth(nth).unwrap().0 + 8, 8).unwrap()
+        };
+        assert_eq!(
+            file[file.windows(4).position(|name| name == b"tfdt").unwrap() + 4],
+            1
+        );
+        assert_eq!((time(&bytes, 0), time(file, 0)), (0, 0));
+        assert!(time(file, 1) > 0);
+        let clip = dir.path().join("clip.mp4");
+        std::fs::write(&clip, bytes).unwrap();
+        let shoot = |video, name: &str, at_ms| {
+            let out = dir.path().join(name);
+            async move {
+                let shot = crate::pipeline::slides::capture_frame(video, &out, at_ms).await;
+                std::fs::read(shot.unwrap()).unwrap()
+            }
+        };
+        let from_clip = shoot(&clip, "a", offset).await;
+        assert!(from_clip == shoot(&whole, "b", 6480).await, "不是同一帧");
+        assert!(from_clip != shoot(&whole, "c", 6600).await);
+    }
+
+    /// 在线看的讲次提取课件：换页从最小的一路里找，图从清楚的那一路里各取几秒来截；
+    /// 别的设备同步到这些页（没带图）时，照着再截一张同样的。
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[tokio::test]
+    async fn slides_come_from_the_small_picture_but_are_shot_in_full_size() {
+        use crate::commands::online_lecture;
+        use crate::pipeline::slides;
+        let dir = tempfile::tempdir().unwrap();
+        // 三页，每页 8 秒，白块的位置不一样；上下有黑边。
+        let page = |x: u32| {
+            format!("color=c=black:s=1280x720:r=25:d=8,drawbox=y=90:h=540:color=navy:t=fill,drawbox=x={x}:y=150:w=400:h=420:color=white:t=fill")
+        };
+        let pages = [page(40), page(440), page(840)];
+        let mut input = Vec::new();
+        for one in &pages {
+            input.extend(["-f", "lavfi", "-i", one]);
+        }
+        input.extend([
+            "-filter_complex",
+            "[0][1][2]concat=n=3:v=1:a=0[out]",
+            "-map",
+            "[out]",
+        ]);
+        let sharp = film(&dir.path().join("hd.mp4"), &input, &["-c:v", "libx264"]);
+        let encoder = [
+            "-s",
+            "256x144",
+            "-c:v",
+            "libx265",
+            "-x265-params",
+            "log-level=error",
+        ];
+        let small = film(&dir.path().join("sd.mp4"), &input, &encoder);
+        let (Some(sharp), Some(small)) = (sharp, small) else {
+            return;
+        };
+
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        let course = crate::commands::courses::create_course(&db, "c".into(), root)
+            .await
+            .unwrap();
+        let file = dir.path().join("hd.mp4");
+        let id = crate::commands::videos::add_local_video(&db, &course.id, file, None)
+            .await
+            .unwrap()
+            .id;
+        sqlx::query("UPDATE videos SET file_path='', source_type='bilibili' WHERE id=?")
+            .bind(&id)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let video = crate::commands::videos::get_video(&db, &id).await.unwrap();
+        let mut known = resolved(&[]);
+        let track = known.stream.video[0].clone();
+        known.stream.video[0] = screen(&mut known, track.clone(), sharp).await;
+        let track = StreamTrack {
+            id: "s16".into(),
+            ..track
+        };
+        known.skim = Some(screen(&mut known, track, small).await);
+        remember(&id, known).unwrap();
+
+        let skim = dir.path().join("skim.mp4");
+        online_lecture::save(&db, &video, Saved::Skim, &skim, |_, _| Ok(()))
+            .await
+            .unwrap();
+        // ffmpeg 在最后多写了一份索引，不在哪一段里，不取。
+        assert!(small.starts_with(&std::fs::read(&skim).unwrap()));
+        let mut video = video;
+        crate::commands::videos::apply_detected_crop(&db, &mut video, skim.clone()).await;
+        assert!(
+            (video.crop_top.unwrap() - 0.125).abs() < 0.02,
+            "{:?}",
+            video.crop_top
+        );
+        let crop = crate::pipeline::crop_detect::CropInsets {
+            top: video.crop_top.unwrap(),
+            right: video.crop_right.unwrap(),
+            bottom: video.crop_bottom.unwrap(),
+            left: video.crop_left.unwrap(),
+        };
+        let clips = |at_ms: i64| -> futures_util::future::BoxFuture<'_, _> {
+            Box::pin(online_lecture::clip_at(&db, &video, at_ms))
+        };
+        let frames = slides::extract_slides(
+            &skim,
+            dir.path(),
+            slides::ExtractOptions {
+                crop: Some(crop),
+                ..Default::default()
+            },
+            Some(&clips),
+            &std::sync::atomic::AtomicBool::new(false),
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+        let starts: Vec<_> = frames.iter().map(|frame| frame.start_ms).collect();
+        assert_eq!(starts, [0, 8000, 16_000]);
+        // 白块在哪一格，就是哪一页；图是清楚的那一路裁掉黑边的样子。
+        let shown = |path: &str| {
+            let image = image::open(path).unwrap().to_luma8();
+            assert_eq!(image.width(), 1280);
+            assert!((530..=560).contains(&image.height()), "{}", image.height());
+            [240, 640, 1040].map(|x| image.get_pixel(x, image.height() / 2).0[0] > 200)
+        };
+        let expected = [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+        ];
+        let got: Vec<_> = frames
+            .iter()
+            .map(|frame| shown(&frame.image_path))
+            .collect();
+        assert_eq!(got, expected);
+
+        slides::store_slides(&db, &id, &frames, Some(crop))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE slides SET image_path=''")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let filled = crate::sync::slide_images::ensure(&db, None, &id, &|_, _| {})
+            .await
+            .unwrap();
+        assert_eq!((filled.missing, filled.capture_error), (0, None));
+        let again: Vec<String> =
+            sqlx::query_scalar("SELECT image_path FROM slides ORDER BY page_no")
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        let again: Vec<_> = again.iter().map(|path| shown(path)).collect();
+        assert_eq!(again, expected);
+    }
+
     /// 联网冒烟（默认不跑）：没登录时还给不给分开的画面和声音；设了
     /// COURSEPILOT_BILIBILI_COOKIES 再看登录后有没有 1080P。
     #[tokio::test]
@@ -577,5 +1271,36 @@ mod tests {
         remember("live", resolved.clone()).unwrap();
         let head = read("live", &best.id, 0, 99, never).await.unwrap();
         assert_eq!(&head[4..8], b"ftyp");
+    }
+
+    /// 联网冒烟（默认不跑，要连得上 B 站放视频的那些域名）：真的索引读得懂，截得了一张图、
+    /// 取得到识别用的声音。没登录就行。
+    #[tokio::test]
+    #[ignore = "联网：B 站接口冒烟"]
+    async fn live_bilibili_media_can_be_read_in_pieces() {
+        let page = crate::pipeline::bilibili_subtitle::page_info("BV1ys411472E", 2, None)
+            .await
+            .unwrap();
+        let cid = page.cid.to_string();
+        let ask = || resolve("BV1ys411472E", &cid, page.duration_ms, None);
+        let (clip, at_ms) = clip_at("live-pieces", 60_000, ask).await.unwrap();
+        eprintln!("一张截图取了 {} KB", clip.len() / 1024);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("clip.mp4");
+        std::fs::write(&path, clip).unwrap();
+        crate::pipeline::slides::capture_frame(&path, dir.path(), at_ms)
+            .await
+            .unwrap();
+        let out = dir.path().join("speech.m4a");
+        for what in [Saved::Speech, Saved::Skim] {
+            save("live-pieces", what, &out, ask, |_, _| Ok(()))
+                .await
+                .unwrap();
+            eprintln!(
+                "{:?} 毫秒的 {what:?}：{} KB",
+                page.duration_ms,
+                std::fs::metadata(&out).unwrap().len() / 1024
+            );
+        }
     }
 }

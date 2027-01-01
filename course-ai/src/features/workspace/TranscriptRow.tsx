@@ -4,7 +4,7 @@ import { MathText } from "@/ui/MathText";
 import { formatMs } from "@/lib/time";
 import { usePlayer } from "@/stores/player";
 import type { TranscriptSegment } from "@/lib/types";
-import { figureNote, isDocumentMs } from "@/lib/documents";
+import { bookCode, figureNote, isDocumentMs } from "@/lib/documents";
 
 /* 文稿里的一行，以及它用到的高亮、口头禅淡化、教材原文排版。 */
 
@@ -169,7 +169,7 @@ export const TranscriptRow = memo(function TranscriptRow({
 
 /**
  * 教材原文：标题（导入时写成 `## 标题`）去掉井号、用标题字；正文不淡化口头禅（书里的「那么」是正经词）；
- * 图（`【图】说明`）前面挂一个「图」字小签。
+ * 图（`【图】说明`）前面挂一个「图」字小签；代码块照原样换行。
  */
 function BookText({ text }: { text: string }) {
   const { t } = useTranslation();
@@ -190,6 +190,8 @@ function BookText({ text }: { text: string }) {
       </>
     );
   }
+  const code = bookCode(text);
+  if (code != null) return <code className="ca-tr-code">{code}</code>;
   return text.includes("$") ? <MathText text={text} /> : <>{text}</>;
 }
 

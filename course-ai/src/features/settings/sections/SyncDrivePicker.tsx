@@ -62,7 +62,7 @@ export function SyncDrivePicker({
             ))}
           </div>
         )}
-        <Button size="sm" variant={drives?.length ? "ghost" : "outline"} disabled={disabled} onClick={onList}>
+        <Button size="sm" variant={drives?.length ? "ghost" : "default"} disabled={disabled} onClick={onList}>
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {t(drives?.length ? "settings.remoteSync.drive.relist" : "settings.remoteSync.drive.list")}
         </Button>

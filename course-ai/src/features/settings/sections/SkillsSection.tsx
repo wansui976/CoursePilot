@@ -197,7 +197,7 @@ export function SkillsSection() {
       {!draft && (
         <StackRow>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => startNew()}>
+            <Button size="sm" onClick={() => startNew()}>
               <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
               {t("settings.skills.new")}
             </Button>

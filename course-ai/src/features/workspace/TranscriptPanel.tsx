@@ -823,11 +823,10 @@ export function TranscriptPanel({
         <div className="min-h-0 flex-1">
           <PanelEmptyState
             title={t("transcript.emptyTitle")}
-            description={missingNote ?? t(online ? "transcript.onlineEmpty" : "transcript.emptyDescription")}
+            description={missingNote ?? t(!online ? "transcript.emptyDescription" : isMobile() ? "transcript.onlineEmptyMobile" : "transcript.onlineEmpty")}
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
-                  variant="outline"
                   size="sm"
                   onClick={() => startReplace("file")}
                   disabled={subtitleBusy}
@@ -1176,7 +1175,7 @@ export function TranscriptPanel({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
                   }}
-                  className="w-full resize-y rounded border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1 text-sm text-[var(--text-strong)] outline-none"
+                  className="w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-2 py-1 text-sm text-[var(--text-strong)] outline-none"
                   rows={2}
                 />
                 {/* 保存失败不能无声无息：编辑框还开着、内容保留，给出原因可重试。 */}

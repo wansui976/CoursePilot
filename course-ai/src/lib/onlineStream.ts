@@ -1,5 +1,4 @@
 import type { OnlineStream, StreamTrack } from "@/lib/ipc/types";
-import { isMobile } from "./platform";
 
 /**
  * 在线看的 B 站讲次在应用自己的播放器里放：B 站给的 1080P 是画面、声音分开的两路，
@@ -29,9 +28,9 @@ export function streamSource(videoId: string, stream: OnlineStream): string {
 export const isStreamSource = (src: string): boolean => src.startsWith(SOURCE_PREFIX);
 export const streamEntry = (src: string): StreamEntry | undefined => entries.get(src);
 
-/** 这台设备能不能这么放。手机上照旧打开 B 站 App。 */
+/** 这台设备能不能这么放。iPhone 从 iOS 17.1 起才行（ManagedMediaSource）。 */
 export function canPlayStreams(): boolean {
-  return !isMobile() && ("MediaSource" in window || "ManagedMediaSource" in window);
+  return "MediaSource" in window || "ManagedMediaSource" in window;
 }
 
 const escapeXml = (text: string) =>

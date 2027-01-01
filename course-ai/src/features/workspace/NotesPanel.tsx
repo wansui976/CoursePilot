@@ -84,7 +84,6 @@ import { insertNoteStamp } from "./notes/insertNoteStamp";
 import { FrameCropDialog } from "./notes/FrameCropDialog";
 import { stampContext } from "./notes/stampContext";
 import { cropImage, type CropRect } from "@/lib/cropImage";
-import { useIsOnlineLecture } from "@/lib/onlineLecture";
 import { renderStampTemplate } from "@/lib/stampTemplate";
 import { displayTitle } from "@/lib/videoTitle";
 import { useNoteTemplates } from "@/stores/noteTemplates";
@@ -352,8 +351,6 @@ export function NotesPanel({ videoId }: { videoId: string }) {
     return renderStampTemplate(useNoteTemplates.getState()[kind], stampContext(qc, target, ms));
   }
 
-  // 在线看的讲次没有视频文件，截不了图：截图和框选截图不摆出来。
-  const online = useIsOnlineLecture();
   function captureFrame() {
     const ms = usePlayer.getState().currentMs;
     void withImageWork(async (target) => {
@@ -458,12 +455,8 @@ export function NotesPanel({ videoId }: { videoId: string }) {
       ),
       command("divider", t("notesToolbar.divider"), (e) => chain(e).setHorizontalRule().run(), "---"),
       command("stamp", t("notes.slash.stamp"), (e) => insertStampHere(e)),
-      ...(online
-        ? []
-        : [
-            command("frame", t("notes.slash.frame"), () => captureFrame()),
-            command("region", t("notes.slash.region"), () => captureRegion()),
-          ]),
+      command("frame", t("notes.slash.frame"), () => captureFrame()),
+      command("region", t("notes.slash.region"), () => captureRegion()),
       command("link", t("notes.slash.link"), (e) => chain(e).insertContent("[[").run(), "[["),
     ];
   }
@@ -1025,8 +1018,8 @@ export function NotesPanel({ videoId }: { videoId: string }) {
                 editor={editor}
                 imageBusy={imageBusy}
                 onInsertImages={(files) => insertImages(files)}
-                onCaptureFrame={online ? undefined : captureFrame}
-                onCaptureRegion={online ? undefined : captureRegion}
+                onCaptureFrame={captureFrame}
+                onCaptureRegion={captureRegion}
                 moreActions={[
                   { icon: Search, label: t("notes.find.open"), onSelect: () => openFindRef.current(false) },
                   { icon: FileCode2, label: t("notes.source.open"), onSelect: enterSource },

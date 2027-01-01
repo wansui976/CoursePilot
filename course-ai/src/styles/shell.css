@@ -290,6 +290,7 @@
 
 .ca-side-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   margin-top: 8px;
@@ -300,6 +301,68 @@
 .ca-side-foot .ca-side-item {
   flex: 1;
   min-width: 0;
+}
+
+/* 「同步」（SyncButton）：侧栏最下面那几颗上方单独一行，行尾是上次同步的时间。 */
+.ca-side-foot .ca-side-sync {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+/* 放不下时截时间、不截「同步没成功」：全文在悬停提示里。 */
+.ca-side-sync .ca-side-item .nm {
+  flex: 1 0 auto;
+}
+
+.ca-sync-time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+button[data-sync="failed"] .ic {
+  color: var(--status-err);
+}
+
+button[data-sync="done"] .ic {
+  color: var(--status-ok);
+}
+
+[data-sync="running"] {
+  cursor: default;
+}
+
+.ca-side-sync > .ca-sync-error {
+  margin-bottom: 6px;
+  padding: 8px 32px 8px 10px;
+  gap: 8px;
+  font-size: var(--fs-xs);
+}
+
+/* 侧栏窄：正文按 10 个字起排，不然图标独占一行、字掉到下面。 */
+.ca-side-sync > .ca-callout > :not(.ca-callout-icon):not(.ca-callout-act) {
+  flex-basis: 10em;
+}
+
+.ca-side-sync .ca-callout-x {
+  top: 4px;
+}
+
+/* 侧栏收起时没地方写原因：从图标右边弹出来。 */
+.ca-sync-pop {
+  position: absolute;
+  bottom: 0;
+  left: calc(100% + 10px);
+  z-index: 60;
+  width: 280px;
+  border-radius: var(--r-md);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-pop);
 }
 
 .ca-nav-label {

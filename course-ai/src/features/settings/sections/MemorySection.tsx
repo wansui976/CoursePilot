@@ -309,7 +309,6 @@ export function MemorySection() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={memories.length >= max}
               onClick={() => {
                 setStatus({ text: "", error: false });

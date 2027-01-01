@@ -12,6 +12,7 @@ import {
   useRunningVersion,
   writeAutoCheck,
 } from "@/lib/updateCheck";
+import { DiagnosticsDialog } from "@/features/settings/DiagnosticsDialog";
 import { Group, Row } from "@/features/settings/primitives";
 import { useTours } from "@/stores/tours";
 
@@ -24,7 +25,7 @@ type CheckState =
   | { kind: "done"; result: UpdateCheck }
   | { kind: "failed"; error: unknown };
 
-/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导、QQ 交流群和爱发电链接。 */
+/** 关于：当前版本、手动检查更新、自动检查的开关、新手引导、诊断信息、爱发电链接和 QQ 交流群。 */
 export function AboutSection() {
   const { t, i18n } = useTranslation();
   const running = useRunningVersion();
@@ -32,6 +33,7 @@ export function AboutSection() {
   const [check, setCheck] = useState<CheckState>({ kind: "idle" });
   const resetTours = useTours((s) => s.resetAll);
   const [toursReset, setToursReset] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
   const [qqCopied, setQqCopied] = useState(false);
 
   async function checkNow() {
@@ -91,7 +93,6 @@ export function AboutSection() {
       </Row>
       <Row label={t("settings.about.update")} status={status} layout="inline">
         <Button
-          variant="outline"
           size="sm"
           disabled={check.kind === "checking"}
           onClick={() => void checkNow()}
@@ -122,7 +123,6 @@ export function AboutSection() {
         layout="inline"
       >
         <Button
-          variant="outline"
           size="sm"
           disabled={toursReset}
           onClick={() => {
@@ -134,11 +134,21 @@ export function AboutSection() {
         </Button>
       </Row>
       <Row
+        label={t("settings.about.diagnostics")}
+        hint={t("settings.about.diagnosticsHint")}
+        layout="inline"
+      >
+        <Button size="sm" onClick={() => setDiagnosing(true)}>
+          {t("settings.about.diagnosticsOpen")}
+        </Button>
+      </Row>
+      {diagnosing && <DiagnosticsDialog onClose={() => setDiagnosing(false)} />}
+      <Row
         label={t("settings.about.sponsor")}
         hint={t("settings.about.sponsorHint")}
         layout="inline"
       >
-        <Button variant="outline" size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
+        <Button size="sm" onClick={() => void openUrl(SPONSOR_URL)}>
           {t("settings.about.sponsorOpen")}
         </Button>
       </Row>
@@ -151,7 +161,7 @@ export function AboutSection() {
           <span className="ca-t-sm select-all tabular-nums text-[var(--text-strong)]">
             {QQ_GROUP}
           </span>
-          <Button variant="outline" size="sm" onClick={() => void copyQqGroup()}>
+          <Button size="sm" onClick={() => void copyQqGroup()}>
             {qqCopied ? t("settings.about.qqGroupCopied") : t("settings.about.qqGroupCopy")}
           </Button>
         </div>

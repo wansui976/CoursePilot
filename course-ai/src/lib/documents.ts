@@ -1,5 +1,5 @@
 /**
- * 文字教材（PDF / Word）：一本书按章拆成几讲，走和视频同一条流水线。
+ * 文字教材（PDF / Word / EPUB）：一本书按章拆成几讲，走和视频同一条流水线。
  *
  * 流水线到处是时间（文稿、章节、题目出处、笔记里能点的时间戳），教材只有页码。
  * 后端把第 N 页映射成一段虚拟时间：`DOC_BASE_MS + (N-1)·PAGE_MS`（见
@@ -10,7 +10,7 @@
 export const DOC_BASE_MS = 1_000_000_000_000;
 export const PAGE_MS = 60_000;
 
-export type DocumentKind = "pdf" | "docx";
+export type DocumentKind = "pdf" | "docx" | "epub";
 
 /** 第 page 页（从 1 起）的虚拟起点。 */
 export function pageStartMs(page: number): number {
@@ -42,7 +42,7 @@ export interface DocumentRef {
 
 export function parseDocumentUri(uri: string | null | undefined): DocumentRef | null {
   if (!uri || !uri.startsWith("document:")) return null;
-  const match = /^document:(pdf|docx):(\d+)-(\d+):(.*)$/s.exec(uri);
+  const match = /^document:(pdf|docx|epub):(\d+)-(\d+):(.*)$/s.exec(uri);
   if (!match) return null;
   const firstPage = Number(match[2]);
   const lastPage = Number(match[3]);
@@ -58,11 +58,12 @@ export function isDocumentVideo(video: { source_uri?: string | null } | null | u
   return documentOf(video) != null;
 }
 
-/** 按扩展名认文件类型（.pdf / .docx）。 */
+/** 按扩展名认文件类型（.pdf / .docx / .epub）。 */
 export function documentKindOfPath(path: string): DocumentKind | null {
   const ext = path.split(/[\\/]/).pop()?.split(".").pop()?.toLowerCase();
   if (ext === "pdf") return "pdf";
   if (ext === "docx") return "docx";
+  if (ext === "epub") return "epub";
   return null;
 }
 
@@ -109,7 +110,7 @@ export interface DraftBlock {
   text: string;
   /** 标题级别（1 最大）；正文不写。 */
   heading?: number;
-  /** Word 里嵌的一张图（.docx 压缩包里的路径）；这一块的文字是「【图】替代文字」。 */
+  /** Word、电子书里的一张图（压缩包里的路径）；这一块的文字是「【图】替代文字」。 */
   figure?: string;
 }
 
@@ -367,13 +368,18 @@ export function sectionChoices(
 // ---------------------------------------------------------------------------
 // 公式和插图
 
-/** 文稿里一块以它开头就是一张图（后面是模型看图写的说明，或者 Word 里的替代文字）。前后端各一份。 */
+/** 文稿里一块以它开头就是一张图（后面是模型看图写的说明，或者原文件里的替代文字）。前后端各一份。 */
 export const FIGURE_MARK = "【图】";
 
 /** 一块是不是图：是就返回说明（可能是空串），不是返回 null。 */
 export function figureNote(text: string): string | null {
   const trimmed = text.trimStart();
   return trimmed.startsWith(FIGURE_MARK) ? trimmed.slice(FIGURE_MARK.length).trim() : null;
+}
+
+/** 文稿里一块是代码（电子书的 `<pre>`，头尾各一行 ```）：返回里面的代码，不是返回 null。前后端各一份。 */
+export function bookCode(text: string): string | null {
+  return /^```\n([\s\S]*)\n```$/.exec(text.trim())?.[1] ?? null;
 }
 
 /** 一页要不要让模型看图重写：排了公式，或者有插图（含扫描页）。 */
@@ -393,7 +399,7 @@ export function visualPagesIn(
   );
 }
 
-/** 选中的几讲里，Word 嵌的图有几张。 */
+/** 选中的几讲里，Word、电子书的图有几张。 */
 export function figuresIn(
   draft: DocumentDraft,
   sections: readonly Pick<SectionPlan, "first_page" | "last_page">[],
@@ -405,7 +411,7 @@ export function figuresIn(
     .reduce((sum, page) => sum + page.blocks.filter((block) => block.figure).length, 0);
 }
 
-/** 不看图：把 Word 图的路径去掉（后端就不取图），文字里的「【图】替代文字」照留。 */
+/** 不看图：把图的路径去掉（后端就不取图），文字里的「【图】替代文字」照留。 */
 export function withoutFigures(draft: DocumentDraft): DocumentDraft {
   return {
     ...draft,

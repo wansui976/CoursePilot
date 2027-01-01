@@ -212,7 +212,6 @@ export function ExportMenu({
         <Button
           ref={triggerRef}
           size="sm"
-          variant="outline"
           disabled={disabled || busy}
           onClick={() => {
             if (directShare) {

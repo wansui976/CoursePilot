@@ -48,6 +48,7 @@ const { confirmMock, mockIpc, platformMock } = vi.hoisted(() => ({
     videos: { list: vi.fn(), updateTitle: vi.fn(), delete: vi.fn() },
     courses: { list: vi.fn(), create: vi.fn(), rename: vi.fn() },
     settings: { set: vi.fn(), get: vi.fn() },
+    onlineStudy: { createLecture: vi.fn(), resolveShort: vi.fn() },
     tools: {
       importBilibili: vi.fn(),
       probeBilibili: vi.fn(),
@@ -3940,6 +3941,61 @@ describe("确认卡", () => {
     );
     // 有字幕就要立刻跑流水线，否则用户还得自己再点一次「开始处理」。
     await waitFor(() => expect(mockIpc.pipeline.process).toHaveBeenCalledWith("newvid"));
+  });
+
+  describe("B 站视频只要字幕", () => {
+    const LINK = "https://www.bilibili.com/video/BV1ys411472E?p=2";
+    async function propose(extra: object = {}) {
+      mockIpc.assistant.ask.mockResolvedValueOnce(
+        reply({
+          actions: [{ kind: "propose_import", url: LINK, title: "向量", course_id: "c1", course_name: "线代", ...extra }],
+        }),
+      );
+      renderPanel();
+      await ask("导入这个");
+      return screen.findByRole("button", { name: "确认导入" });
+    }
+    const box = () => screen.queryByRole("checkbox", { name: "只要字幕，不下载视频" });
+
+    it("说过不下载的已经勾上，确认后直接建成在线看的一讲", async () => {
+      mockIpc.onlineStudy.createLecture.mockResolvedValue({ status: "created", video: { id: "v9" } });
+      const confirm = await propose({ subtitle_only: true });
+      expect(box()).toBeChecked();
+      fireEvent.click(confirm);
+      expect(await screen.findByText("已生效")).toBeInTheDocument();
+      expect(mockIpc.onlineStudy.createLecture).toHaveBeenCalledWith(
+        "c1", { url: LINK, title: "", single: true }, undefined, undefined,
+      );
+      expect(mockIpc.tools.importBilibili).not.toHaveBeenCalled();
+    });
+
+    it("没说的默认下载，可以自己勾；要登录时写明、改回下载也行", async () => {
+      mockIpc.onlineStudy.createLecture.mockResolvedValue({ status: "needLogin", video: null });
+      const confirm = await propose();
+      expect(box()).not.toBeChecked();
+      fireEvent.click(box()!);
+      fireEvent.click(confirm);
+      expect(await screen.findByRole("alert")).toHaveTextContent("登录后才给这个视频的字幕");
+      fireEvent.click(box()!);
+      fireEvent.click(screen.getByRole("button", { name: /^重试/ }));
+      await waitFor(() => expect(mockIpc.tools.importBilibili).toHaveBeenCalled());
+    });
+
+    it("手机上下载不了，一律只取字幕，不摆勾选框", async () => {
+      platformMock.mobile = true;
+      mockIpc.onlineStudy.createLecture.mockResolvedValue({ status: "exists", video: { id: "v9" } });
+      const confirm = await propose();
+      expect(box()).not.toBeInTheDocument();
+      expect(screen.getByText("只要字幕，不下载")).toBeInTheDocument();
+      fireEvent.click(confirm);
+      expect(await screen.findByText("这门课里已经有这一讲了。")).toBeInTheDocument();
+      expect(mockIpc.tools.importBilibili).not.toHaveBeenCalled();
+    });
+
+    it("别的网站不摆", async () => {
+      await propose({ url: "https://www.youtube.com/watch?v=x" });
+      expect(box()).not.toBeInTheDocument();
+    });
   });
 
   it("没有 cookies 时说清楚，而不是让人对着 412 猜", async () => {

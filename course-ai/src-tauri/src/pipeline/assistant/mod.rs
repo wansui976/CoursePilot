@@ -82,6 +82,9 @@ pub enum AssistantAction {
         course_id: Option<String>,
         #[cfg_attr(test, ts(as = "Option<String>", optional))]
         course_name: String,
+        /// 只取 B 站字幕、不下载视频；用户还能在卡上改。
+        #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+        subtitle_only: bool,
     },
     /// 提案：新建课程。目录来自「默认存放位置」设置——助手没法替用户挑目录，
     /// 而这个位置多数人也记不清，所以卡片上要把它显示出来。
@@ -1470,11 +1473,15 @@ impl AssistantTools<'_> {
                     .map(|t| t.trim().to_string())
                     .filter(|t| !t.is_empty() && !title_repeats_url(t, &url))
                     .unwrap_or_default();
+                // 别的网站没有「只要字幕」这回事：照常导入。
+                let subtitle_only =
+                    args.subtitle_only && crate::pipeline::download::is_bilibili_url(&url);
                 self.record(AssistantAction::ProposeImport {
                     title,
                     url,
                     course_id: Some(course.id.clone()),
                     course_name: course.name.clone(),
+                    subtitle_only,
                 })?;
                 Ok(ToolOutcome::ok(format!(
                     "已提出导入到课程《{}》，等用户确认。还没有开始下载。",

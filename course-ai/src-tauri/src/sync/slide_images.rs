@@ -1,6 +1,7 @@
 //! 课件图。同步记录里只有页码、时间和文字（[`crate::sync::slides`]），图按下面的顺序找：
 //!
-//! 1. 本机有这个视频：照每页记着的截图时刻、裁掉的黑边重新截一张，不花流量；
+//! 1. 本机有这个视频：照每页记着的截图时刻、裁掉的黑边重新截一张，不花流量；在线看的 B 站讲次
+//!    同样这么截，只是每页向 B 站取那几秒；
 //! 2. 没有视频：从网盘下。有图的设备打开「上传课件图」才会传。
 //!
 //! 都是用到时才做（打开课件面板、导出讲义、认课件文字），见 [`ensure`]。
@@ -27,10 +28,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::commands::online_lecture;
 use crate::commands::settings::{get_setting, set_setting};
+use crate::commands::videos::Video;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::pipeline::crop_detect::CropInsets;
+use crate::pipeline::slides::recapture_page;
 use crate::sync::crypt::Sealer;
 use crate::sync::remote::{
     media_key, remember_uploaded, uploaded_set, RemoteConfig, SETTING_LAST_SUCCESS,
@@ -497,12 +501,8 @@ pub async fn ensure(
     if missing.is_empty() {
         return Ok(outcome);
     }
-    let (file_path, data_dir): (String, String) =
-        sqlx::query_as("SELECT file_path, data_dir FROM videos WHERE id=? AND deleted_at IS NULL")
-            .bind(video_id)
-            .fetch_optional(&db.pool)
-            .await?
-            .ok_or_else(|| AppError::NotFound(format!("video {video_id}")))?;
+    let video = crate::commands::videos::get_video(db, video_id).await?;
+    let (file_path, data_dir) = (&video.file_path, &video.data_dir);
     if data_dir.is_empty() {
         return Err(AppError::Other("这个视频没有存放图片的文件夹".into()));
     }
@@ -510,7 +510,7 @@ pub async fn ensure(
         db,
         video_id,
         pages: &pages,
-        out_dir: Path::new(&data_dir)
+        out_dir: Path::new(data_dir)
             .join("slide-images")
             .join(uuid::Uuid::new_v4().to_string()),
         asked: missing.len(),
@@ -518,11 +518,13 @@ pub async fn ensure(
         progress,
     };
     progress(0, run.asked);
-    if !file_path.is_empty() && Path::new(&file_path).is_file() {
+    if !file_path.is_empty() && Path::new(file_path).is_file() {
         // iOS 上 AV1 原件截不了，转好的副本在就用副本。
         let source =
-            crate::pipeline::playable::cached_playable(Path::new(&file_path), Path::new(&data_dir));
-        outcome.capture_error = run.capture(&source).await?;
+            crate::pipeline::playable::cached_playable(Path::new(file_path), Path::new(data_dir));
+        outcome.capture_error = run.capture(&video, &source).await?;
+    } else if online_lecture::streams(&video) {
+        outcome.capture_error = run.capture(&video, Path::new("")).await?;
     }
     if !run.missing.is_empty() {
         outcome.cloud = match config {
@@ -579,8 +581,9 @@ impl Run<'_> {
         (self.progress)(self.asked - self.missing.len(), self.asked);
     }
 
-    /// 从本机的视频里截。返回没截成的原因（第一条）。
-    async fn capture(&mut self, video: &Path) -> AppResult<Option<String>> {
+    /// 从本机的视频（`source`）里截；在线看的讲次向 B 站取那几秒来截。返回没截成的原因（第一条）。
+    async fn capture(&mut self, video: &Video, source: &Path) -> AppResult<Option<String>> {
+        let db = self.db;
         std::fs::create_dir_all(&self.out_dir)?;
         let todo: Vec<usize> = self.missing.iter().copied().collect();
         let mut first_error = None;
@@ -595,13 +598,14 @@ impl Run<'_> {
                         bottom,
                         left,
                     });
-                    let shot = crate::pipeline::slides::recapture_page(
-                        video,
-                        &out,
-                        page.capture_at(),
-                        crop,
-                    );
-                    shot.await.map(|()| out)
+                    let at_ms = page.capture_at();
+                    let clip = online_lecture::clip_at(db, video, at_ms).await?;
+                    let (source, at_ms) = match &clip {
+                        Some(clip) => (clip.path.as_path(), clip.at_ms),
+                        None => (source, at_ms),
+                    };
+                    recapture_page(source, &out, at_ms, crop).await?;
+                    AppResult::Ok(out)
                 }
             });
             let mut any = false;

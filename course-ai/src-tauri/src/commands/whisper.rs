@@ -476,6 +476,7 @@ async fn fetch_verified(
     use tokio::io::AsyncReadExt;
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
+        crate::device_backup::exclude(parent);
     }
     let tmp = part_path(path);
 

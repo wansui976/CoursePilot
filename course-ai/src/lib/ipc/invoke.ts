@@ -1,4 +1,5 @@
 import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
+import { logClientError } from "../clientLog";
 import { toAppError } from "./error";
 
 /**
@@ -11,7 +12,9 @@ export async function invoke<T>(
   try {
     // 原样转发参数个数：没给 args / options 就不要多传 undefined。
     return await tauriInvoke<T>(...params);
-  } catch (error) {
-    throw toAppError(error);
+  } catch (raw) {
+    const error = toAppError(raw);
+    if (error.kind !== "cancelled") logClientError(params[0], error.message);
+    throw error;
   }
 }

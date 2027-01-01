@@ -229,6 +229,7 @@ export function LibraryOverview({
               onFrontChange={setDeckFront}
               onOpenCourse={onSelectCourse}
               onContinue={continueCourse}
+              primary={!summaries.some((summary) => summary.resume)}
             />
           ) : (
             <div ref={enterRef} className="ca-course-grid">

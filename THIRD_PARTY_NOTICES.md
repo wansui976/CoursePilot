@@ -161,7 +161,7 @@ The upstream license texts are included in:
 - Source: https://github.com/zip-rs/zip2
 - Crate: https://crates.io/crates/zip/9.1.2
 - License: MIT
-- Usage: reading imported PowerPoint (.pptx) files, which are ZIP packages (`pipeline/pptx.rs`). Only the deflate decoder is enabled. The crate was already in the build as a dependency of other crates.
+- Usage: reading imported PowerPoint (.pptx), Word (.docx) and e-book (.epub) files, which are ZIP packages (`pipeline/pptx.rs`, `pipeline/document.rs`, `pipeline/epub.rs`). Only the deflate decoder is enabled. The crate was already in the build as a dependency of other crates.
 - Local changes: none; Course AI calls the published crate
 
 The upstream license text is included in:
@@ -173,11 +173,23 @@ The upstream license text is included in:
 - Source: https://github.com/tafia/quick-xml
 - Crate: https://crates.io/crates/quick-xml/0.39.4
 - License: MIT
-- Usage: reading the slide, notes and relationship XML inside imported PowerPoint (.pptx) files (`pipeline/pptx.rs`). The crate was already in the build as a dependency of other crates.
+- Usage: reading the XML inside imported PowerPoint (.pptx), Word (.docx) and e-book (.epub) files (`pipeline/pptx.rs`, `pipeline/document.rs`, `pipeline/xhtml.rs`). The crate was already in the build as a dependency of other crates.
 - Local changes: none; Course AI calls the published crate
 
 The upstream license text is included in:
 - course-ai/src-tauri/licenses/quick-xml/LICENSE-MIT.md
+
+## regex 1.12.3
+
+- Project: regex, regular expressions for Rust
+- Source: https://github.com/rust-lang/regex
+- Crate: https://crates.io/crates/regex/1.12.3
+- License: MIT OR Apache-2.0 (used under MIT)
+- Usage: removing keys, addresses, file paths and names from the local log and the diagnostics text (`diagnostics/redact.rs`). The crate was already in the build as a dependency of other crates.
+- Local changes: none; Course AI calls the published crate
+
+The upstream license text is included in:
+- course-ai/src-tauri/licenses/regex/LICENSE-MIT
 
 ## md-5 0.10.6
 

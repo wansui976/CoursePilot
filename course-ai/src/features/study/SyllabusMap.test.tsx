@@ -7,7 +7,7 @@ import type { SyllabusEntry, SyllabusView } from "@/lib/ipc";
 import { useInlineAsk } from "@/stores/inlineAsk";
 import { SyllabusMap } from "./SyllabusMap";
 
-const { syllabus, conceptMastery, listConcepts, ocrImage, openUrl, progress } = vi.hoisted(() => {
+const { syllabus, conceptMastery, listConcepts, ocrImage, openUrl, progress, searchBilibili, listVideos, onlineStudy } = vi.hoisted(() => {
   const progress: { report: ((next: { done: number; total: number }) => void) | null } = { report: null };
   return {
     progress,
@@ -33,9 +33,12 @@ const { syllabus, conceptMastery, listConcepts, ocrImage, openUrl, progress } = 
       { id: "k3", name: "无穷小", aliases: [], summary: null, explanation: null, occurrences: [] },
     ]),
     openUrl: vi.fn(async () => undefined),
+    searchBilibili: vi.fn(),
+    listVideos: vi.fn(async () => [] as unknown[]),
+    onlineStudy: { list: vi.fn(async () => []), createLecture: vi.fn() },
   };
 });
-vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage } } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { syllabus, srs: { conceptMastery }, concepts: { list: listConcepts }, tools: { ocrImage, searchBilibili }, videos: { list: listVideos }, onlineStudy } }));
 vi.mock("@/lib/assistantImages", async (original) => ({
   ...(await original<typeof import("@/lib/assistantImages")>()),
   prepareAssistantImage: async () => "data:image/jpeg;base64,PHOTO",
@@ -98,6 +101,7 @@ describe("考纲对照", () => {
     await i18n.changeLanguage("zh-CN");
     vi.clearAllMocks();
     conceptMastery.mockResolvedValue([]);
+    listVideos.mockResolvedValue([]);
     useInlineAsk.setState({ pending: null });
   });
 
@@ -132,13 +136,56 @@ describe("考纲对照", () => {
     expect(onJump).toHaveBeenCalledWith("c1", "v2", 135_000);
   });
 
-  it("课里没讲的：带着这一条去问助手，或者去 B 站搜", async () => {
-    const { onClose } = renderMap(mapped);
+  it("课里没讲的：在 B 站搜几个，点一下取字幕导入；导过的直接打开", async () => {
+    const link = "https://www.bilibili.com/video/BV1xx411c7mD";
+    const lecture = { id: "v9", course_id: "c1", source_type: "bilibili", source_uri: link, file_path: "" };
+    searchBilibili.mockResolvedValue([
+      { title: "渐近线怎么求", url: link, uploader: "一数", duration_secs: 1247 },
+      { title: "三种渐近线", url: "https://www.bilibili.com/video/BV1Et411j72N", uploader: null, duration_secs: null },
+    ]);
+    onlineStudy.createLecture.mockImplementation(async () => {
+      listVideos.mockResolvedValue([lecture]);
+      return { status: "created", video: lecture, partCount: 1, missingParts: [] };
+    });
+    const { onClose, onJump } = renderMap(mapped);
     fireEvent.click(await screen.findByRole("button", { name: /会求渐近线/ }));
+    expect(searchBilibili).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "在 B 站找" }));
-    expect(openUrl).toHaveBeenCalledWith(
+    const first = (await screen.findByText("渐近线怎么求")).closest("li")!;
+    expect(searchBilibili).toHaveBeenCalledWith("高等数学 渐近线");
+    expect(first).toHaveTextContent("一数 · 20:47");
+
+    // 想先看看讲得怎么样：标题去 B 站，下面那行去搜索结果。
+    fireEvent.click(within(first).getByRole("button", { name: "渐近线怎么求" }));
+    expect(openUrl).toHaveBeenLastCalledWith(link);
+    fireEvent.click(screen.getByRole("button", { name: "在 B 站看更多结果" }));
+    expect(openUrl).toHaveBeenLastCalledWith(
       `https://search.bilibili.com/all?keyword=${encodeURIComponent("高等数学 渐近线")}`,
     );
+
+    // 只考一门课，不问导到哪门；不用在对话框里再点一次「导入」。
+    expect(screen.queryByRole("combobox", { name: "导入到" })).not.toBeInTheDocument();
+    fireEvent.click(within(first).getByRole("button", { name: "导入「渐近线怎么求」" }));
+    fireEvent.click(await within(first).findByRole("button", { name: "打开这一讲" }));
+    expect(onlineStudy.createLecture).toHaveBeenCalledExactlyOnceWith(
+      "c1", { url: link, title: "", single: undefined }, undefined, undefined,
+    );
+    expect(onClose).toHaveBeenCalled();
+    expect(onJump).toHaveBeenCalledWith("c1", "v9", 0);
+  });
+
+  it("B 站没搜成：原地说原因，能再试", async () => {
+    searchBilibili.mockRejectedValueOnce("B 站搜索请求失败: 连接超时").mockResolvedValue([]);
+    renderMap(mapped);
+    fireEvent.click(await screen.findByRole("button", { name: /会求渐近线/ }));
+    fireEvent.click(screen.getByRole("button", { name: "在 B 站找" }));
+    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    expect(await screen.findByText("没搜到合适的视频。")).toBeInTheDocument();
+  });
+
+  it("课里没讲的：带着这一条去问助手", async () => {
+    const { onClose } = renderMap(mapped);
+    fireEvent.click(await screen.findByRole("button", { name: /会求渐近线/ }));
     fireEvent.click(screen.getByRole("button", { name: "让助手讲一下" }));
     expect(onClose).toHaveBeenCalled();
     expect(useInlineAsk.getState().pending).toMatchObject({
@@ -213,6 +260,9 @@ describe("考纲对照", () => {
             },
           ]
         : []) as never);
+    searchBilibili.mockResolvedValue([
+      { title: "渐近线怎么求", url: "https://www.bilibili.com/video/BV1xx411c7mD", uploader: null, duration_secs: null },
+    ]);
     const { onJump, onOpenKnowledge } = renderMap({
       ...mapped,
       courses: [
@@ -235,10 +285,9 @@ describe("考纲对照", () => {
     expect(screen.getByRole("region", { name: "理解极限的概念" })).toHaveTextContent(/高等数学、线性代数.*90%/);
     fireEvent.click(screen.getByRole("button", { name: /会求渐近线/ }));
     fireEvent.click(screen.getByRole("button", { name: "在 B 站找" }));
-    // 说不准是哪门课的，就带上考试的名字。
-    expect(openUrl).toHaveBeenCalledWith(
-      `https://search.bilibili.com/all?keyword=${encodeURIComponent("期末考试 渐近线")}`,
-    );
+    // 说不准是哪门课的，就带上考试的名字；导入到哪门课能选。
+    expect(searchBilibili).toHaveBeenCalledWith("期末考试 渐近线");
+    expect(await screen.findByRole("combobox", { name: "导入到" })).toHaveValue("c1");
     expect(screen.getByText(/^「概率论」还没分析过/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "去分析课程" }));
     expect(onOpenKnowledge).toHaveBeenCalledWith("c3");

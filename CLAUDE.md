@@ -21,7 +21,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 课程封面的学科由 AI 看课程名和视频标题判断（`commands/course_covers.rs`，存 `course_covers` 表，作为 `CourseCover` 记录参与多设备同步：AI 自动判断的结果用弱戳只填空白，手动选择和「让 AI 重新判断」按真实时间后写胜）；新学科由 AI 画几笔（校验过的形状 JSON，前端逐个画成元素，不插原始 SVG）；还给 2～3 个关键术语，写在通用黑板上。没配模型时按关键词猜，猜不出就按课程名稳定挑一块通用板书和一个颜色（`stableIndex`）。课程菜单「封面…」可手动选或让 AI 重新判断，选过的 AI 不再自动改。
 - 可点的时间戳（笔记、摘要、问答里的 `xx:xx`）是跳转操作，用主题色（`--accent-text` / `--accent-weak`）。
 - 读的内容和标题用衬线（`--font-display` / `--font-reading`），操作控件用无衬线（`--font-app`），时间和计数用等宽（`--font-mono`）。列表里课程、视频、考试、题目集的名字统一 `.ca-name`（衬线 15/22）；标题用衬线 500，不用 600 以上的无衬线粗体；笔记、摘要、复习资料正文里的标题也一样，层级靠字号和墨色（摘要这类只比正文大一档，15/14，不超过面板自己的标题；`styles/titleWeight.test.ts` 会查）。盖的章和书脊烫印不是标题，照旧 600。
-- 首页「继续学习」只有一门在看时是一张横幅大卡（`.ca-resume-row[data-single]`）：封面贴左边，右边课程、讲名、墨色进度，右下角一个写着时间的主按钮「从 11:04 继续」；窄于 521px 退回小卡（封面上有播放钮）。几门在看时是一排小卡。
+- 首页「继续学习」只有一门在看时是一张横幅大卡（`.ca-resume-row[data-single]`）：封面贴左边，右边课程、讲名、墨色进度，右下角一个写着时间的主按钮「从 11:04 继续」；窄于 521px 退回小卡（封面上有播放钮）。几门在看时是一排小卡。一屏只有一个主按钮：有在看的课时，下面牌堆里的「继续学习」是普通按钮（`CourseDeck` 的 `primary`，课桌也一样），一门都没在看才是主按钮。
 - 工作台左右并排时，视频页头和学习面板的页签带同高（76px，页签高 `--study-tab-h`），两边的底线连成一条；页签靠 `padding-top` 沉到底边，页签带自己保持 `display: block`。面板小节头是 `.ca-panel-head`，收起箭头跟在标题后面。
 - 复习和模拟考的整屏页头是 `.ca-full-head` / `.ca-full-title`。复习卡是一张索引卡（`.ca-review-card`，后面露出一张下面的卡），最上面一行出处：色片 + 课程 · 讲名 + 时间（`study/ReviewOrigin`，课程不在时不显示）。
 - 练习像印在纸上的卷子：题目不装框，题与题之间一道发丝线，题干衬线，选项是发丝线描边（`--option-line`，深色主题用 `--line-quiet`）。
@@ -43,7 +43,9 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 课件面板工具条一行放完：左边写共几页，右边两三个常用的，其余收进「⋯」（`SlidesMoreMenu`）；一页都没有时「提取课件」是空状态正中的主操作，工具条上不再放一份。
 - 深色主题里按钮、输入框的描边整体抬亮（`app-theme.css`）：平时 `--border-subtle` 当 `--border-control`，悬停和选中的 `--border-strong` 当 `--border-control-strong`，两档要一起抬，不然选中的反倒比没选中的暗。带图标的搜索框边框在外层（`.ca-input-shell`），外层不是控件，要另写一条跟着抬。按钮里该安静的线（选项框、字母圈、命中的字）写 `--line-quiet`，它不跟着抬。
 - 衬线字里的「·」换成了界面字体那一个（`styles/middot.css`，同名字体只补 U+00B7）：Newsreader 的中点按小写字母的高度放，夹在汉字中间像句点。要排在 `main.tsx` 的 Newsreader 后面。
-- 圆角 4 / 6 / 8 / 12；卡片靠发丝线分层，阴影只给菜单、弹层和对话框。
+- 圆角 4 / 6 / 8 / 12；卡片靠发丝线分层，阴影只给菜单、弹层和对话框。输入框、下拉框、多行输入框一律 6px（`rounded-md`，设计系统的 `r-sm`），提问框 12px；小签、锚点这类方角（`r-xs`），胶囊只给开关和状态签。
+- 几选一、立刻生效的分段控件全应用只有一种：`.ca-seg`（`design.css`，凹槽轨道 + 选中那段浮起一张白纸片，深色主题里选中段用 `--surface-card-active`），选中写 `aria-pressed` / `aria-checked` / `.on` 或里面的 radio 勾上；只有图标的一组加 `data-icons`。设置的 `Segmented`、导入的 `QualityField`、知识点、模拟考、考纲、问答范围、教材视图都用它，不再自己画描边轨道或灰底选中。设置左边的分类和侧栏同一种当前项（浮起的白纸片）。
+- 普通操作用 `Button` 的默认样式（白底、细边、微浮），没有灰底的 `secondary`、也没有透明底的 `outline`（纸纹页面上透明底看着像没画完，两种都并进了默认样式）；轻按钮（`ghost`）不染主题色。菜单和下拉里的当前项用墨色勾号（`--text-strong`），不用绿勾、绿字。建议问题胶囊（「接着问」、问答空状态、引导模式的选项）悬停只加深边框和字，不变绿。
 - 实物质感只用在固定的几处：黑板下沿的木槽（`--wood*`、`--eraser`）、课桌的窗（`--sky-*`、`--cloud*`、`--rain`、`--snow`；天色按当地日出日落（拿不到就按固定钟点）变，远山按季节换色（`--hill-*`，南半球反过来），夜里按真实月相画月亮，选了地点再叠当地天气，设置里可关。天气经后端 `commands/weather.rs` 查 Open-Meteo，只发两位小数的坐标或城市名，地点只存本机）、节气那天标题旁的小黑板。别处不加。课程封面上不挂书签丝带、不落粉笔灰（试过，用户不要）。
 - 铅笔灰（`--pencil`）只给笔记页边的 AI 批注；批注只做补充和小结，一律陈述句，带问号的丢掉；批注锚在原文上，原文下画铅笔波浪线（CSS 自定义高亮），不改笔记内容。锚法借鉴 Hypothesis（`lib/textAnchor`）：后端存原文和它前后各 32 个可见字（`prefix` / `suffix`，迁移 0068，去掉图片和链接地址），前端在去掉空白和 Markdown 记号的正文上找——原文还在就一字不差地锚、几处里挑前后文最像的；不在了才模糊找（差错不超过四分之一，前后文至少对上一半；没存前后文的老批注不到 8 个字不模糊找），模糊锚上的悬停写「笔记改过了，贴在最像的那段旁边」。
 - 长笔记（至少 3 个二级标题、比一屏长一半）右边缘贴一排硬卡纸索引标签（让开一条滚动条宽；纸纹、露在外面的一边圆角、贴页边一侧有塞进纸下的阴影、每张按序号微斜），默认单色（纸色，只有当前小节那张用主题色淡底并探出来，一页只留一处强调色），设置 → 外观可换彩色（每张一个标签色）；标签上的字去掉「一、」「1.」「第三章」等编号，并在第一个标点处截断、不显示任何标点（`lib/noteTabs.ts`）；中文逐字直立堆叠，不用竖排排版。笔记里贴的图左上角夹回形针（`--clip`，遮罩画轮廓）。
@@ -154,18 +156,31 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 导进来的放进当前开着的文件夹（#177）：每条导入路（本地视频、整个文件夹、数据线、链接、合集、收藏夹、学习通 / 小鹅通、网盘下载和在线看、教材、在线看的 B 站讲次）都把文件夹带到后端，建这一讲时就写 `videos.folder_id`（`commands/folders.rs` 的 `import_folder` / `settle_imports`），不先落在根目录再挪。文件夹没了或不是这门课的就放根目录；课程里已经有的原样返回，不挪地方。下载任务带着 `folderId`，占位卡摆在那个文件夹里；订阅记着文件夹（`subscriptions.folder_id`，迁移 0088），以后的新集也放那里。导入对话框一律走 `useImportActions`（`library/importStages`），不直接调 `ipc`，不然会漏带。助手替用户导入的照旧放根目录。
 - 导入失败让 AI 修复（`library/ImportRepair`、`repairImport.ts`、`commands/assistant_repair.rs`）：导入对话框、处理队列、助手的导入确认卡失败时，报错下面一行「让 AI 试着修复？…」+「AI 修复 / 暂不」（墨色，不用主题色）。先在本机按报错判断（空间不足、权限、登录、网络、识别没配……），判断不了才请模型从这一条给的固定动作里挑一个：只发来源和命中的固定错误类别词，不发文件名、路径、链接和原始报错，12 秒、最多 64 token，回的不在候选里就按重试。点一次只修这一条一次，换了条目、关了对话框就丢掉迟到的回答。
 - B 站在线学习粘贴的分享文案里有 b23.tv 短链时，点「导入」就自动展开（`cmd_online_study_resolve_short`：只问 b23.tv、不带 Cookie、不跟随跳转、只收视频页，保留分 P 和时间），不用先去浏览器打开。
-- 在线看的 B 站讲次（不下载视频，只取字幕，照样有章节、摘要、笔记、脑图、练习；`commands/online_lecture.rs`、`pipeline/bilibili_subtitle.rs`、`pipeline/bilibili_stream.rs`、`lib/onlineLecture`、`workspace/OnlineVideoStage`、`workspace/OnlineLectureBar`、`library/OnlineLectureCard`）：
-  - 存法：就是 `videos` 里普通的一行，`source_type='bilibili'`、`source_uri` 是规范链接、`file_path` 空着、没有文件指纹，不加迁移、不加新类型，照旧同步。没有画面和声音的几步（黑边、抽音轨、课件）标成「在线看，没有视频文件」，识别那一步是消化字幕，后面 AI 几步和别的视频一样。同一门课里按 BV 号 + 分 P 认，不重复建；以后真下载了同一个视频，文件挂到这一讲上（`attach_download`），文稿和笔记都留着。
-  - 取字幕：只发 HTTP 请求（`view` 要 cid、时长、封面，`x/player/wbi/v2` 要字幕轨），不用 yt-dlp，手机上也行。人工中文 > AI 中文 > 别的。没登录时 B 站给空列表：回 `needLogin`，对话框里原地扫码、登录后接着取；没有字幕回 `noSubtitle`，两样都不算出错。AI 字幕偶尔给成别的视频的（地址里带着 aid + cid），对不上重问，字幕比视频长太多也不要；播放器接口或字幕文件没连上、字幕文件回了错误码也重问（一共 3 次），网络抖一下不至于整个失败。字幕只从 B 站自己的域名取，不带 Cookie。
+- 在线看的 B 站讲次（不下载视频，只取字幕，照样有章节、摘要、笔记、脑图、练习；`commands/online_lecture.rs`、`pipeline/bilibili_subtitle.rs`、`pipeline/bilibili_stream.rs`、`lib/onlineLecture`、`workspace/OnlineVideoStage`、`workspace/OnlineLectureBar`）：
+  - 存法：就是 `videos` 里普通的一行，`source_type='bilibili'`、`source_uri` 是规范链接、`file_path` 空着、没有文件指纹，不加迁移、不加新类型，照旧同步。用不上的几步（黑边、抽音轨，手机上还有课件）标成「在线看，没有视频文件」，识别那一步是消化字幕，后面 AI 几步和别的视频一样。同一门课里按 BV 号 + 分 P 认，不重复建；几 P 同时在取，先取完的不一定在前，后来的插到同一层里后面几 P 的前头（`before_later_parts`）；以后真下载了同一个视频，文件挂到这一讲上（`attach_download`），文稿和笔记都留着。
+  - 取字幕：只发 HTTP 请求（`view` 要 cid、时长、封面，`x/player/wbi/v2` 要字幕轨），不用 yt-dlp，手机上也行。人工中文 > AI 中文 > 别的。没登录时 B 站给空列表：回 `needLogin`，对话框里原地扫码、登录后接着取，不算出错。`view` 的应答在内存里留十分钟，几 P 一起导入时只问一次。AI 字幕偶尔给成别的视频的（地址里带着 aid + cid），对不上重问，字幕比视频长太多也不要；播放器接口或字幕文件没连上、字幕文件回了错误码也重问（一共 3 次），网络抖一下不至于整个失败。字幕只从 B 站自己的域名取，不带 Cookie。
+  - B 站没有字幕：电脑上配好了语音识别（`can_recognize`）就照样建讲次、`subtitle_path` 空着，处理时再问一次字幕，还没有就只取声音来识别（`transcribe_online`）：DASH 里码率最低的一路（一小时约 30 MB），一次 2 MB 地取，写在「抽音轨」那一步的进度里，存成 `online-speech.m4a`，识别完、出错、停止都删；之后走本机视频同一段 `transcribe`。没配好、或在手机上才回 `noSubtitle`，对话框里给「去配置语音识别」（电脑）和「用字幕文件…」。
   - 字幕文件：SRT / VTT / ASS / SSA，和 B 站自己的 JSON（`{"body":[…]}`，`parse_subtitle` 按开头的 `{` 认），文稿页导入也认；JSON 不进「视频旁边的同名字幕」自动识别。
-  - 入口：「B 站在线学习」只有一个链接框加「导入」（用户要的，不再往里加视频名称、播放时间、笔记这些；`library/BilibiliOnlineDialog`）：取到字幕就建好一讲、关掉对话框，不看「导入后立刻处理」。「用字幕文件…」只在要登录、没有字幕、没连上时才摆出来，没有字幕时电脑上再给「下载视频」；这门课里已经有了就换成「打开这一讲」。以前存过链接、还没整理的课多一行小字「都导入 / 不用」（「不用」只记在本机，链接和笔记不删）。安卓从 B 站分享进来，选了课接着是同一个对话框，导入好了带到那门课；从链接、合集、收藏夹导入时「只要字幕，不下载」（`DownloadRequest.subtitleOnly`，走同一个下载队列、照设置决定处不处理；b23.tv 短链认不出是哪个视频，不给；和「订阅合集」合不到一起，勾上就不摆订阅）；手机上导入收藏夹一律只取字幕。
-  - 舞台（`OnlineVideoStage`，怎么放记在 `stores/onlinePlayback`）：没播时是封面 + 播放钮，不连 B 站。电脑上点了用应用自己的播放器放，字幕、跟随、板书、小窗、学习时长都和别的视频一样；手机上打开 B 站 App。
+  - 入口：「B 站在线学习」只有一个链接框加「导入」（用户要的，不再往里加视频名称、播放时间、笔记这些；`library/BilibiliOnlineDialog`）：建好一讲就关掉对话框，不看「导入后立刻处理」。不止一 P 的先回 `manyParts` 问一句「这个视频有 30 P，都导入吗？」（只数这门课里还没有的），「导入 30 P」一 P 一条排进下载队列、照设置决定处不处理，「只导入 P2」（`single`）接着建这一讲；要登录的先登录、后问。「用字幕文件…」只在要登录、没有字幕、没连上时才摆出来；这门课里已经有了就换成「打开这一讲」，同一个视频还差几 P 就再给「导入其余 N P」。以前存过链接、还没整理的课多一行小字「都导入 / 不用」（「不用」只记在本机，链接和笔记不删）。安卓从 B 站分享进来，选了课接着是同一个对话框，导入好了带到那门课；从链接、合集、收藏夹导入时「只要字幕，不下载」（`DownloadRequest.subtitleOnly`，走同一个下载队列、照设置决定处不处理；b23.tv 短链认不出是哪个视频，不给）；手机上导入收藏夹、合集一律只取字幕（对话框的 `onlineOnly`）。
+    - 手机上的合集（`pipeline/bilibili_collection.rs`）：手机没有 yt-dlp，直接问 B 站的接口，只发 HTTP 请求，在 `download::probe_playlist` 里分岔，电脑上照旧用 yt-dlp。认合集（season）、视频列表（series）、好几 P 的视频（一 P 一集）、在合集里的一个视频（给整个合集，App 分享出来的多半是这种）和指向它们的 b23.tv 短链；UP 主的投稿页要签名、别的网站都不认，说清楚要在电脑上导入。翻不完就报错，不给半份清单（订阅会把没列出来的当成新的）。粘贴框认整段分享文案（`lib/sourceUrl` 的 `linkIn`）。
+    - 订阅合集也能「只要字幕」（两个一起勾，`subscriptions.subtitle_only`，迁移 0089；再订阅一次照新选的改）：新的一集直接 `online_lecture::create_queued`，不进下载队列。取不到字幕的不算见过、下次检查再试，一轮最多试 10 集、收 3 集；没登录就停在那一集、把原因记在订阅上。手机上也能订阅，一律只取字幕；应用一切走就停，所以不靠睡多久，应用开着时每 10 分钟看一眼、按上次检查的时刻算到没到 6 小时（上次没查成的 1 小时，`is_due`）。认「见过没有」一律按规范链接比（`same_video`），带不带 `?p=1` 都是同一集。
+    - 助手的导入确认卡：B 站视频（短链也算，`canStudyOnline`）多一个「只要字幕，不下载视频」，用户说了不想下载时 `import_video` 带 `subtitle_only`、已经勾上；手机上下载不了，一律这样，不摆勾选框、只写一行「只要字幕，不下载」。确认后走对话框同一个 `createOnlineLecture`。
+    - 链接里写着从哪一刻看起的（`t=秒`，短链展开后的也算）：建讲次时后端记成播放进度（`link_start_ms`），第一次打开就从那儿开始，前端建完接着 `hydratePlaybackProgress`；写的时间比视频还长就不管。这门课里已经有了的，「打开这一讲」也从那一刻开。几 P 一起导入时只管链接上的那一 P。以前存的链接把 `start_ms` 写成 `t` 带过去。
+  - UP 主自己分好的章节（进度条上那几段，`x/player/wbi/v2` 的 `view_points`，和字幕同一个应答，不多问一次；`parse_chapters`）：至少 3 章、盖住视频八成以上才算，第一章从头算起、每章到下一章开头。存成这一讲 data_dir 里的 `online-chapters.json`，处理到「章节」那一步直接用（`adopt_uploader_chapters`）：没配模型、超了预算也有章节；配了就再请模型给每章写一句讲了什么（名字和起止不动，本机小模型不做），没写成就只有章节名。手动「重新生成」照旧由 AI 重新分。
+  - 舞台（`OnlineVideoStage`，怎么放记在 `stores/onlinePlayback`）：没播时是封面 + 播放钮，不连 B 站。点了用应用自己的播放器放，字幕、跟随、板书、小窗、学习时长都和别的视频一样，手机上也是（要有 MSE：Android 都行，iPhone 从 iOS 17.1 起有 ManagedMediaSource，`canPlayStreams`）。放不了时电脑上换 B 站的外链播放器，手机上舞台退回封面、给「打开 B 站」（B 站 App，从那一刻起；不自己跳出应用）。
     - 1080P（`pipeline/bilibili_stream.rs`、`lib/onlineStream`、`player/useStreamSource`）：B 站只在 DASH（画面、声音分开两路）里给，而且要登录，外链播放器里点 1080P 只弹一个打不开的登录框。所以后端带着应用里登录过的账号问 `playurl`，前端写成一份 DASH 清单交给 Shaka（约 570KB，第一次放时才载入），引擎要的每一段字节走 `cmd_online_stream_bytes`：后端带 Referer 去取（不带 Cookie），一个镜像不行换下一个，地址过期了重新问一次。每档只留一种编码（AVC 优先）。不用 `try_look` 这类绕过登录的参数。
     - 播放地址 `bilistream:<视频 id>?q=…` 只是个名字，不给 `<video>` 的 `src`；引擎只认载入时给的开头（`startAt`），和 `onLoadedMetadata` 用同一个 `resumeSecond` 算，不然会退回第 0 秒。
     - 清晰度在播放设置「播放」一节第一行，没选过要 1080P，不超过选的那档里取最清晰的，不跟着网速跳，记在本机；小窗最多 480P。没登录、登录了会更清楚时，上面那一条给「登录 B 站看 1080P」（扫码后从原处接着放）。
-    - 断了一下网、缓冲里还有得放就接着放；真放不下去时说原因，给「重新连接」和「用 B 站播放器」。要不到地址（412 之类）就直接换成 B 站官方外链播放器，在那一条里写原因、给「用应用播放器」。
+    - 断了一下网、缓冲里还有得放就接着放；真放不下去时说原因，给「重新连接」和「用 B 站播放器」（手机上是「打开 B 站」，点了就去）。要不到地址（412 之类）就直接换成 B 站的，在那一条里写原因、给「用应用播放器」。
     - 外链播放器（`player.bilibili.com` 的 iframe，CSP 的 `frame-src` 只放它和它可能转去的 `www.bilibili.com/blackboard/`；`sandbox` 不给跳转整个窗口和弹窗；Tauri 的 IPC 按来源拒掉它）不告诉我们放到哪了，不去猜：点时间戳就从那一刻重新载入，自己拖过以后在上面那一条「现在看到」里填（只有这时才摆），文稿跟随、记一笔、问 AI、继续学习都用这个位置（`markOnlinePosition`）。学习时长从点开算到片尾为止，窗口藏起来时不算。要录音时（费曼复述）把它收起来。
-  - 要文件的操作不摆：截图、框选截图、截图 OCR、提取课件、从画面读字幕（`useIsOnlineLecture`，工作台里的一个 context）；文稿空着时给「取 B 站字幕」。别的设备下载过、网盘上有文件的，照旧给「从网盘下载」。
+  - 存到本机（只有手机和平板，`commands/online_offline.rs`、`lib/offlineLecture`、`workspace/KeepOfflineButton`）：没网也能放。电脑上有「下载视频」，不摆这个。
+    - 画面和声音两路原样存进这一讲 data_dir 的 `offline/`，不合成一个文件（手机上没有 ffmpeg），`file_path` 照旧空着，不加迁移、不同步。写 `plan.json` 开始，存完改名成 `stream.json`，有它才算数；磁盘上有什么就是什么，不另记。
+    - 放和截图还是同一套：`cmd_online_stream` 给存下的那份清单，`cmd_online_stream_bytes`、`clip_at` 从文件里读（`Resolved.files`，播放地址表里的键是「id#offline」），一次都不问 B 站。存的是播放设置里选的那档清晰度。
+    - 一讲一讲地存；断在半路留着那一截，再点从那儿接着（换了清晰度、换了源就重来）；用户点「停止」就删掉。是一条后台任务（`offline-save`），离开这一讲也接着存，自己停的不弹「完成」。和下载一样走 `keep_alive::hold`（锁屏、切走也接着存，iOS 26 以前只有约 30 秒）；用着移动数据时先问一句。课程里多选也能存几讲，存好的在时长前面有个小记号；网盘上有文件也先放本机这一份。删视频、删课时正在存的一起停。
+    - 设置 → 存储里算「视频文件」，「存到本机的在线视频」一行能一起清掉。截图场景 `offline-lecture`。
+  - 截图不用整个视频（`online_lecture::clip_at`、`bilibili_stream::clip_at`）：照文件头里的索引（sidx）只取那一刻所在的一段（几秒、最多 1080P），存成临时文件交给 ffmpeg（手机上是系统自带的截图接口）截，用完就删；这一段里写的开头时刻（tfdt）改成 0，手机上才找得对位置。`cmd_capture_frame`、`cmd_capture_frame_image`、`cmd_ocr_region` 都走它，所以笔记截图、框选截图、截图 OCR、手写里的「插进笔记」「问 AI」在线看时照样能用，手机上也是。
+  - 提取课件（只在电脑上，照设置和导入时选的步骤自动做，和取字幕同时跑）：先把最小的一路画面整个取下来（`bilibili_stream::save` 的 `Saved::Skim`，HEVC / AVC 里码率最低的，一小时约 40 MB），黑边和换页都从它里面找，用完就删；每页的图再用 `clip_at` 各取那几秒来截（最多 1080P，没登录 480P）。文件头和索引一路只取一次（`Playing.heads`）。进度多一段 `fetch`（字节数）。手机上不提取，等电脑提取好了同步文字过来，图照同样的办法从 B 站截（`slide_images::ensure`）。
+  - 要整个文件的操作不摆：从画面读字幕（`useIsOnlineLecture`，工作台里的一个 context）；文稿空着时给「取 B 站字幕」。别的设备下载过、网盘上有文件的，照旧给「从网盘下载」。
   - 截图场景 `online-lecture`（没要到画面、换成外链播放器）、`online-stream`（应用自己的播放器，要 ffmpeg）、`online-lecture-create`、`subtitle-only-import`。
 - 导入 PPT（`pipeline/pptx.rs`，课件面板工具条「导入 PPT」，只认 .pptx，老 .ppt 报错让另存）：zip + XML 读出每页文字（标题在前，表格一排一行「 | 」，`mc:Fallback` 跳过，页码页脚占位符不要）和演讲者备注，整份存 `slide_decks` 表（迁移 0070；作为 `SlideDeck` 记录同步，见「课件」）。按字符二元组 Dice（≥0.35，接着上一页的同页 / 下一页加 0.05）和已认过字的课件页对，对上的课件页 `ocr_text` 换成「原文 + 讲者备注：…」、`deck_page` 记 PPT 页码，识别文字（含 shift 全部重认）跳过这些页；没认字的页认完后自动再对一遍。没对上的、没隐藏的 PPT 页进生成笔记的上下文（`ai::lecture_lines`），排在前一页对上的 PPT 出现的时刻，一页都没对上就放 0。文件走原始二进制请求体（视频 id、文件名在请求头），不转 JSON 数组。
 - 课件公式页（`pipeline/slide_formula.rs`）：本地 OCR（系统 / Tesseract / PaddleOCR）认完，像有公式（至少两行像式子、或公式符号不少）或认成乱码但有字的页，交给「笔记」那一档配的、按模型目录能看图的大模型重认，公式写成 `$…$` / `$$…$$`；只发这些页，设置 → 课件 / OCR「公式页交给大模型重认」可关（`slide_formula_vision`，状态行写用哪个模型、为什么用不上），超预算不发；重认失败留本地的字。云端 OCR 引擎不走这一步。批量结果带 `formulas`，完成提示写「其中 N 页公式交给大模型重认」。
@@ -210,7 +225,7 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 考纲对照（`pipeline/syllabus.rs` 拆条、`pipeline/syllabus_map.rs` 对知识点、`commands/exam_syllabi.rs`，`study/SyllabusMap`、`study/SyllabusImportDialog`、`lib/syllabus`）：入口在学习面板「考试倒数」每行（没导入写「导入考纲」，考完又没考纲的不给）和课程知识页页头。一场考试一份考纲，表 `exam_syllabi`（迁移 0081）按考试 id 存原文、条目、对照结果，作为 `ExamSyllabus` 记录整条后写胜同步，删考试连带删。
   - 导入：粘贴，或读 PDF（前端 `extractPdfLines` 照排版一行一行给，扫描件 OCR）、Word（`cmd_syllabus_docx_text`，老 .doc 不收）、文本、照片和截图（一次最多 12 张，也能直接粘贴；走设置里那个 OCR 引擎 `ocrImage`，不请看图的模型，一张张认、接在已有的字后面，去掉识别随手加的空行，底下提醒对一遍错字）；拆条全在本机，不请模型：认章节编号、「考试要求」栏、「识记：」这类标签和「了解 / 理解 / 掌握 / 会用」动词，折断的行接回去，试卷结构、参考书这类跳过；预览里能删条、改字。改考纲时原文没动就接着存着的那份，字没变的条目对照结果留着。
   - 对照：点了「开始对照」才跑。名字把这一条占满的本机直接算，其余每批 60 条请模型从知识点清单里挑（`AiTask::Analysis`，用量名 `syllabus_map`；名字校验过，小模型把「名字：说明」整行抄回来也认），还对不上的按主干到讲稿、课件里逐字找，最多 3 处。讲稿兜底不用语义检索：向量总能凑出几条，「课里没讲」就不会出现了。知识点重新分析过、名字找不到了的标成要重新对，给「重新对一遍」，只对那几条。
-  - 状态只看事实、不合成分数：掌握了（对上的知识点都讲清过或复习卡平均记得七成以上、没有没赢回来的错题，而且把这一条讲全了）/ 学过 / 还没学 / 讲到过 / 课里没讲（只有它用 `--status-warn`）；门槛和知识点页「先补」共用 `lib/mastery`。展开：对上的知识点和掌握依据（`lib/conceptEvidence`）、讲到过的可点时间戳，课里没讲的给「让助手讲一下」（`inlineAsk` 的 `syllabus` 模板，只填进输入框）和「在 B 站找」。原文开头写着程度的不再另挂小签。跳去知识点、视频再回来，筛选、展开和滚动位置还在（只在这次打开时记着）。截图场景 `syllabus`。
+  - 状态只看事实、不合成分数：掌握了（对上的知识点都讲清过或复习卡平均记得七成以上、没有没赢回来的错题，而且把这一条讲全了）/ 学过 / 还没学 / 讲到过 / 课里没讲（只有它用 `--status-warn`）；门槛和知识点页「先补」共用 `lib/mastery`。展开：对上的知识点和掌握依据（`lib/conceptEvidence`）、讲到过的可点时间戳，课里没讲的给「让助手讲一下」（`inlineAsk` 的 `syllabus` 模板，只填进输入框）和「在 B 站找」（`study/BilibiliFinder`、`cmd_search_bilibili`）：带课程名（考几门课的带考试名）搜，最多 8 个摆在原处，点标题去 B 站看，点「导入」开「B 站在线学习」对话框并自动开始（`autoStart`），建成在线看的一讲；导过的给「打开这一讲」。考几门课时能选导到哪门，默认跟同一小节里别的条目走（`likelyCourse`）。点了才搜，结果留半小时、收起再展开不重搜。原文开头写着程度的不再另挂小签。跳去知识点、视频再回来，筛选、展开和滚动位置还在（只在这次打开时记着）。截图场景 `syllabus`。
   - 自己改（`SyllabusMatchEditor`、`cmd_set_syllabus_match`）：展开处最下面一行小字「改对应的知识点」，原地换成小签 + 找知识点的框（名字、别名都认，和笔记互链共用 `lib/nameMatch`），可标「课里只讲到这一条的一部分」；一个都不选就是课里没有对应的知识点，当场到讲稿里找一遍，还是分「讲到过 / 课里没讲」。改过的记 `manual`（存的是知识点名字，随这份考纲同步），重新对照不动它，要交还给程序点「恢复自动对照」。对上的知识点后来不见了的也能展开自己选。候选不用 `SuggestionPicker`：它挂在 body 上，在整页模态框里点不动。
   - 一场考试考几门课（考研数学一份考纲对高数、线代、概率论；`exam_plans.more_course_ids`，迁移 0084，最多 8 门）：考试表单里一门一行下拉，「再加一门课」「×」；本机没有的课（没同步过来、在回收站里）不摆出来、保存时原样留着。对照时几门课的知识点一起给，名字一样的只算一个：讲得最多的那门当主，其余记成 `twins`，掌握情况取学得最好的那一份（`lib/syllabus` 的 `bestRecord`、后端 `best_record`）。对照页的知识点和出处写明是哪门课的，点了去那门课；其中一门还没分析过时单说一句、给「去分析课程」，别的照样对；问助手、去 B 站找时说不准是哪门课，就带考试的名字。加了一门课之后，原来没对上、只对上一部分的几条标成要重新对。考试倒数把几门课没看完的讲接在一起算每天看几讲，一门看完再看下一门；模拟考从几门课的题库一起抽，历次成绩按同一组课算；知识点页的「下一步」只说眼前这门课里有的，在别的课里学过的也算学过。截图场景 `syllabus` 的 `two-*`。
   - 用在别处（都照最近一场没考、有考纲的，`lib/syllabus` 的 `syllabusExam`）：考试倒数每行写「考纲 50 条，掌握 18 条」；知识点页「下一步」没有到期的卡时，先找考纲要求掌握、会用而还没学过的（`nextRequired`，照考纲先后；排过学习先后就先学它还没学的前置，写「考纲要求掌握「Y」，先学「X」」），都学过了照旧；模拟考按要求高低抽题；助手的只读工具 `get_syllabus_coverage`（默认列还没掌握的，也开放给 MCP），后端 `exam_syllabi::standing` 和前端 `syllabusStatus` 是同一套规则，改一处要两处一起改。
@@ -234,9 +249,15 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 每张卡都有、平时藏着（opacity 0）的东西不加 `backdrop-filter`：藏着也要单独合成一层，几百张卡滚起来每帧光分层就 15ms。卡片的播放圆钮（`.ca-card-play-disc`）和「⋯」（`.ca-card-more`）只在悬停 / 聚焦 / 菜单打开时磨砂；触屏上「⋯」一直露着，照旧磨砂。
 - 「1 分钟」「2 张」这类数字 + 单位不用等宽字体（空格占一整个字宽，看着像空了两格），用界面字体 + `tabular-nums`。
 
-## 文字教材（PDF / Word）
+## 文字教材（PDF / Word / EPUB）
 
-- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收。
+- 一本书当成一讲或几讲「没有画面的课」，走视频同一条流水线（章节、摘要、笔记、出题、助手、复习卡都照旧）。入口在课程「导入 ▾」→「导入教材（PDF / Word / EPUB）」（`ImportDocumentDialog`）：PDF 在前端用 pdf.js 取字（`lib/pdfDocument`、纯函数在 `lib/pdfText`：按行拼字、去页眉页脚和页码、按字号认标题，书签优先；整本平均每页不到 20 字就当扫描件，把字少的那些页画成图走 `ipc.tools.ocrImage`），Word 在后端解析（`pipeline/document.rs` 的 `parse_docx`，按分页符分页，没有分页记号就按字数估页、对话框里说明）。按书签 / 标题给「按章 / 按小节 / 按页数 / 整本一讲」几种拆法（`lib/documents` 的 `sectionChoices`），封面、目录、参考文献这类默认不勾；导入在一个事务里写完（`commands/documents.rs`），PDF 每讲第一页画成封面存下。老的 .doc 不收，mobi / azw3 要先转成 .epub。
+- 电子书（`pipeline/epub.rs`，和 Word 同一条命令 `cmd_parse_document`、同一份 `DocumentDraft`，讲次记号 `document:epub:…`，只有文字版）：
+  - 正文按 OPF 的 spine 排，目录用 EPUB 3 的 nav、没有就用 NCX。目录对得上的那一行当标题（中文书常用 `<p class>` 排章名）：先找一字不差的（排成两行的接起来比），再找差几个字的，都没有就照目录补一行；目录外的小标题降一级。
+  - 没有固定页码：每份正文、目录前两级的每一条另起一页（拆讲的刀口正好在页与页之间），其余按字数估（`ESTIMATED_PAGE_WEIGHT`，和没有分页记号的 Word 同一个量），导入对话框里写明。
+  - XHTML 用自己的容错解析（`pipeline/xhtml.rs`：漏了收尾、裸 `<`、HTML 实体都认）；MathML（`pipeline/mathml.rs`）有 TeX 注解用注解，没有就转成 OMML 的树走 `omml::to_latex`，Word 和电子书只有一份写 LaTeX 的代码。整段只有一个公式的写成 `$$…$$`。
+  - 代码块写成头尾各一行 ``` 的一整块（`CODE_FENCE`、前端 `bookCode`），保留换行缩进，给模型时自成一条；脚注号去掉，重复四次以上、没有替代文字的花边图不要，插图和 Word 的一样取出来让 AI 看。
+  - 有 DRM 的报错说清楚（只混淆了字体的照收）。改了解析就拿真书跑一遍：`COURSEPILOT_EPUB=/a.epub:/b.epub cargo test --lib read_real_book -- --ignored --nocapture`。截图场景 `textbook-epub`。
 - 页码映射成虚拟时间：第 N 页从 `DOC_BASE_MS`（1e12）+ (N−1)·60 秒开始，一页一分钟（前后端各一份常量，`page_of_ms` / `pageOfMs`）。所以按时间开窗、合并的地方对教材自然变成「附近一两页」。时间格式化遇到这段一律写 `p.12`（`formatMs`），笔记 / 摘要 / 问答里的 `[p.12]` 是可点的跳转（只认带点的 `p.`，B 站的 `[P2]` 不算），点了翻到那一页、不画 ▶。
 - 讲次记号写在 `source_uri`：`document:pdf:12-40:书名.pdf`，`source_type` 照旧 `local`（表有 CHECK 约束，老版本收到新类型会整条同步失败）。抽音轨、课件、识别这几步标成不需要 / 已完成，再处理只跑 AI 步骤。
 - 给模型的上下文行首写 `[p.页码]`（同页相邻段落并一行、标题单独一行），任务说明按 `llm/prompts.rs` 的 `for_document` 把「视频 / [mm:ss] / ref_ms」换成「教材 / [p.页码] / ref_page」，末尾再补一句提醒（兜住用户自己改过的提示词）；不碰教材正文，共享前缀照样逐字节稳定。章节先按书里的小标题分，分不出再请模型按页分。
@@ -261,6 +282,9 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 - 手机 / 平板的播放器（iOS、Android 都按 `immersive`，`VideoWorkbench` 传 `isMobile()`）：单击画面切控制栏（不靠悬停），双击左 / 中 / 右是快退 10 秒 / 播放暂停 / 快进 10 秒；iOS 另有手势层（双击全屏、滑动调亮度音量、横滑拖进度、长按倍速）。Android 全屏走控制栏右下角的按钮，除了 CSS 铺满还调原生 `set_video_fullscreen`（`player/nativeFullscreen`）：宽不小于高的视频转成 `SENSOR_LANDSCAPE`、收起状态栏和导航栏，退出或全屏着离开视频页时方向放回 unspecified、系统栏放回来。字幕开关全局记住（`playerPrefs` 的 `loadCaptionsEnabled`，默认开）。（#59）
 - 「纯听课」（只有 Android）是控制栏里的一颗耳机图标，开着时下面一道白短线（和字幕按钮同一写法），不在画面上另放文字按钮（会压住「板书」）；一排放不下时（按几颗按钮、时间几位算，画中画也占一颗）控制栏按钮先收到 40px 宽，还不够才只写当前时间，再不够收起喇叭（正静音着就留着）。
 - 数据线导入（`CableImportDialog`，只有手机 / 平板）：iOS 是 App「文稿」（Finder / Apple 设备文件共享）；Android 是 App 媒体目录里的「导入」文件夹（`Android/media/<包名>/导入`，USB 文件传输能看到、不需要存储权限）。对话框开着每 3 秒重看一次文件夹；几秒内刚改过的标「正在拷贝」不能勾；加进课程失败时把已挪走的文件放回原文件夹（`return_cable_file`）。新增 mobile-files 命令要同时写进 `build.rs` 的命令表，否则 ACL 会拒掉。
+- 系统备份（iCloud 和连电脑的备份，只有 iPhone / iPad，`device_backup.rs`）：应用能再下一次的不进备份——识别模型、「存到本机」的 `offline/`、从电脑或网盘下来的视频（连同转码的那份）。数据线拷进来、自己选的视频照旧备份；学习通、小鹅通下的也备份（课程关了就再也下不到）。
+  - 标记（`NSURLIsExcludedFromBackupKey`，Rust 直接调）在下好、建好文件夹时就写，启动时在后台把现有的再标一遍。新加「下到本机」的路，存好以后也调一次 `device_backup::exclude`。
+  - 从备份恢复到新手机，库里还记着这些视频、文件却没了：启动时（换完沙盒路径以后）清掉它们的 `file_path`，照「这台设备上没有」走，能在线看、重新下载。
 - 后台播放（设置 → 学习 → 播放，只有手机，默认关，`lib/backgroundPlayback`、`player/useBackgroundPlayback`）：切到别的 App、熄屏时视频接着放。视频页的播放器和小窗报「在不在放、标题」（同一时刻只认一个，在放的那个接过来；卸掉后晚 0.4 秒才报没在放，交接时服务不闪）。Android 上 wry 在 Activity 暂停时调 `webView.onPause()`、退到后台时窗口不可见，两处都会让 Chromium 停掉视频：开着、又在放时 `MainActivity` 在暂停后马上把 WebView 恢复，WebView 外包一层 `PlaybackFrame` 把「窗口不可见」换成「看得见」（`BackgroundPlayback.kt`），再起一个 mediaPlayback 前台服务（`BackgroundPlaybackService`：MediaSession + 媒体通知，标题、播放暂停，耳机按键也走它；放着时拿 CPU 唤醒锁）。前台服务只在前台开始放时起（Android 12 起不许从后台起）；在前台暂停就收掉，在后台暂停先留着（通知栏能接着放）、10 分钟没再放才收；通知上的按钮经插件事件 `backgroundPlayback` 回到报状态的那个播放器（要 `register_listener`）。iPhone / iPad 本来就声明了后台播放，开着时只是不在切走时主动暂停。
 - 改了界面就用 `pnpm shots --device ratios --audit` 拍一遍（SE、SE 横屏、折叠屏外屏 344、Pro Max、折叠屏展开、iPhone/iPad 横屏）。审计会报整页横向溢出、伸出屏幕的元素和触屏上小于 28px 的点按目标。弹层里有能滚的列表时，矮屏（`[@media(max-height:500px)]:`）要么给列表留最小高度、要么整层不压缩一起滚，否则列表会被挤到没有高度（审计报「能滚的一块只露出 N px」「被压扁」）。
 
@@ -272,10 +296,11 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 多设备同步
 
+- 主界面的「同步」按钮（`shell/SyncButton`，开了同步才有）：写着上次多久前同步过，点一下马上同步一轮（`cmd_remote_sync_now`），不用进设置。三处：展开侧栏最下面「设置」上方一行、收起后 rail 的图标（时间在悬停提示里）、手机和平板竖屏首页标题下面一行（`.ca-course-screen-sync`）。后台自己在同步时也转；自己点的成功后写 2 秒「同步好了」再换回时间。后台没同步成功只在按钮上写「同步没成功 · 上次成功 …」（桌面悬停看原因），自己点了还不行才摆出报错（「去同步设置」、右上角「×」收起，`ErrorNote` 的 `settings` / `onClose`），之后后台同步成功就自己收起。状态是 Query 缓存里的一份（`queries.remoteSyncStatus`），由 `app/remoteSyncEvents` 跟着 `remote-sync:status` 事件更新，设置页读到新状态时也写进去；查询和点击都是 `networkMode: "always"`，不然断网时会挂起、一直转。截图场景 `sync-button`。
 - 课件分两半（`sync/slides.rs`、`sync/slide_images.rs`，迁移 0087）：
   - 文字默认同步：页码、时间、截图时刻（`capture_ms`）、裁边、认出的字一讲一条 `Slides`，导入的 PPT 一讲一条 `SlideDeck`，都整条后写胜，但收的一方按起点（差一秒内）认页：页数和时间没变就原地改、行的 id 不换，裁边一样的页留着本机的图，对方没认过的页留着本机认的字再发回去（戳 +1）。升级前就有的课件补推一次、用弱戳加「认过几页」，没认字的那份盖不掉认过的。换了、移除了 PPT，照它写的字跟着作废。`image_path` 是空的就是图还没到这台设备上，改它不算改动、不入出件箱；用到课件图的地方都要认空路径。
   - 图默认不传，设置里「上传课件图」（`remote_sync_upload_slides`）打开才传：网盘 `sync-v1/slides/<包名>/`，包名由视频 id 和各页页码、时间、裁边算（加密时是 HMAC），几页一份 zip（约 16MB、按内容哈希命名），`manifest.json` 最后写，整讲的图都在本机才传。没人用的包 7 天后删。不放 `media/` 下面：老版本会把那里认不得的文件夹清掉。
-  - 取图（`cmd_ensure_slide_images`）：打开这一讲时工作台就去取（`useSlideImages`，课件面板共用同一个查询）：本机有视频就按 `capture_ms` 从视频里截，没有就从网盘下；讲义、认字、看图抄代码之前也先取。取不到时课件列表最上面一行说原因（跟着一起滚，不钉在上面挤掉横屏手机的列表）（没连网盘 / 还没人传），缺图的卡片先摆认出的字。截图场景 `slides-synced`。
+  - 取图（`cmd_ensure_slide_images`）：打开这一讲时工作台就去取（`useSlideImages`，课件面板共用同一个查询）：本机有视频就按 `capture_ms` 从视频里截，在线看的 B 站讲次向 B 站取那几秒来截，都不行才从网盘下；讲义、认字、看图抄代码之前也先取。取不到时课件列表最上面一行说原因（跟着一起滚，不钉在上面挤掉横屏手机的列表）（没连网盘 / 还没人传），缺图的卡片先摆认出的字。截图场景 `slides-synced`。
   - 传课件图和视频之前先过 `e2ee::gate`：网盘加了密而本机没密钥就什么都不传。
 - 以前的 B 站在线学习（只存链接、在 B 站看、回来记带时间的笔记）存在 `online_study_videos` 表（`commands/online_study.rs`）。界面上不再存新的（现在直接整理成一讲，见「在线看的 B 站讲次」），存着的照旧同步、搜得到、并得进笔记；每个视频（分 P）一条 `OnlineStudy` 同步记录，id 是「课程 id:BV 号:分 P」，整条后写胜；课程真被删掉时级联删。命令面板能搜到这些笔记（点了在 B 站从那一秒打开），助手用 `list_online_notes` 读（时间是 B 站上的，不写成可点的 [mm:ss]）。那一讲整理或下载好、处理完（`processed_status` 为 done）以后，那一讲的笔记上方提示「并进笔记」（`OnlineNotesMergeNotice`，处理中不提示：AI 生成笔记会整份替换），并进去后删掉在线那一条。
 - 复习排期是 FSRS-6（fsrs-rs，`commands/srs_model.rs`）：本地打分、事件重放（`sync::apply::fold_events`）、评分按钮的间隔预览都走 `srs::step_review` 配同一个 `SrsModel`；天数按整 24 小时算（不看本地日历，跨时区也收敛）。设置 → 学习 → 复习排期可按自己的复习记录训练参数（`commands/srs_params.rs`，不比现在准就不换），参数存 `srs_params`、作为 `SrsParams` 记录整条后写胜同步；参数一变（训练、恢复默认、收到对端的）所有卡按事件重放重算（`refold_all_cards`）。0.5.0 的 FSRS-4.5 排期在升级后首次启动换算一次（`migrate_from_fsrs45`：重放不出来的先钉基线）。
@@ -293,7 +318,16 @@ https://claude.ai/artifact/Ki5ntSjcqdaysZd46WpzWc
 
 ## 网络
 
+- 断网时查询和保存照样走（`lib/queryClient` 的 `networkMode: "always"`）：问的几乎都是本机，库默认断网就停着等，连本机的课程和笔记都打不开。
 - 后端的 reqwest 只信内置根证书（`rustls-tls`，不读系统证书库），代理走 `net_proxy`（见「全局代理」）。用了本机证书的 GitHub 加速器这类情况，浏览器上得去、后端却连不上：要连这类地址时，后端失败了让 WebView 再问一次（它认系统代理和系统证书，CSP 的 `connect-src` 只放行那一个地址），结果仍交给后端处理：检查更新就是这样（`lib/updateCheck`，`cmd_check_update_from_release`），报错写出整条原因（`error::error_chain`），失败时给发布页链接。
+- 应用内直接更新（`commands/app.rs` 的 `updater`、`library/UpdateNotice`，只有桌面）：更新插件用的是 reqwest 0.13，不经 `net_proxy::client_builder()`，代理由 `apply_to_updater` 另装（两份规则要一起改）；查 `latest.json` 最多等 20 秒。首页那一行查到更新包才给「立即更新」（写真正会装上的版本）；没查到写明原因、给「重试」，5 秒、30 秒、2 分、10 分、30 分后各自动再查一次就停，更新包还没传好（刚发布的几十分钟里）从 10 分那档开始。截图场景 `update-notice`。
+
+## 诊断信息
+
+- 设置 → 关于 → 诊断信息（`diagnostics/`、`commands/diagnostics.rs`，`settings/DiagnosticsDialog`；外壳整个出错时根兜底页 `app/RootCrash` 上也有）：版本、系统、配置概况、没处理成和没下成的原因、同步状态、最近 400 条日志拼成一份纯文本，先摆出全文给用户看，再复制、保存（手机走系统分享）；「去 GitHub 反馈」只打开新建 issue 的页面，不替用户带内容。整份不超过 6 万字，放不下先去掉最旧的日志。
+- 日志只写在本机（`diagnostics/log_file.rs`，两份轮着写、各 512KB，不上传、不同步）：后端的 `tracing`（自己的模块 INFO 以上、依赖库只记 ERROR）、panic、上一次没有正常退出，和界面报上来的错（`lib/clientLog`：命令失败、渲染出错、没人接的异常；只记命令名和报错，不记参数；一样的一分钟记一次）。
+- 去隐私分两道（`diagnostics/redact.rs`）：写日志时 `scrub` 按样子去掉 Key、令牌、网址、路径、邮箱、长引文，主机名只照写 `PUBLIC_HOSTS` 里的公开服务；导出时 `Known` 再把库里真有的课名、讲名、文件夹、账号照着换掉。宁可多去一截。新写 `tracing` 时，装名字、路径的字段用 `PRIVATE_FIELDS` 里的字段名，别拼进句子里；新加一种用户自己起名字的东西，把它的表加进 `report.rs` 的 `known_names`。
+- 截图场景 `diagnostics`。
 
 ## 检查
 

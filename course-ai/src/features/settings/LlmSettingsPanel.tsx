@@ -645,7 +645,6 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
           {localOllama.length > 0 ? (
             <Button
               size="sm"
-              variant="outline"
               className="ml-auto"
               aria-label={t("llmSettings.localOllamaAdd")}
               onClick={() => void addPreset("ollama")}
@@ -663,7 +662,7 @@ export function LlmSettingsPanel({ onDirtyChange, onRegisterActions }: LlmSettin
       )}
       {ready && (
         <div className="px-4 py-2.5">
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)} data-tour="llm-add">
+          <Button size="sm" onClick={() => setAdding(true)} data-tour="llm-add">
             <Plus className="h-3.5 w-3.5" />
             {t("llmSettings.addModel")}
           </Button>

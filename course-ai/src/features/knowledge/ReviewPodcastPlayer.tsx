@@ -160,7 +160,7 @@ export function ReviewPodcastPlayer({
               <Button
                 type="button"
                 size="sm"
-                variant={speech.speaking ? "outline" : "primary"}
+                variant={speech.speaking ? "default" : "primary"}
                 onClick={() => (speech.speaking ? stop() : playFrom(0))}
                 className="ca-touch-44 gap-1.5"
               >

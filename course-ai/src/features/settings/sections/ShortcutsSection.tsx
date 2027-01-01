@@ -83,7 +83,6 @@ export function ShortcutsSection() {
       )}
       <StackRow>
         <Button
-          variant="outline"
           size="sm"
           onClick={() => {
             resetBindings();

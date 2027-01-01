@@ -13,13 +13,21 @@
 //!   也整套再问一次，别让一次抖动把整次整理打断。
 
 use crate::error::{AppError, AppResult};
+use crate::pipeline::ai::ChapterDraft;
 use crate::pipeline::bilibili_extra::{api_data, http_get, http_get_bytes, view_data};
 use crate::pipeline::subtitle::{SubSegment, MAX_SUBTITLE_BYTES};
+use serde::Serialize;
 use serde_json::Value;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// 字幕地址不对（空的、别的视频的）时，一共问几次。
 const PLAYER_ATTEMPTS: usize = 3;
-const PLAYER_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(800);
+const PLAYER_RETRY_DELAY: Duration = Duration::from_millis(800);
+/// `view` 的应答留多久。几 P 的视频一起导入时每一 P 都要问，答的是同一份。
+const VIEW_FRESH: Duration = Duration::from_secs(10 * 60);
+const VIEWS_KEPT: usize = 8;
 /// 字幕最后一句比视频晚这么多还算正常（片尾、时长取整）。
 const DURATION_SLACK_MS: i64 = 30_000;
 /// 封面缩到这么大：和本机截的首帧一样的比例，够课程卡片和「在线看」的画面用。
@@ -29,11 +37,24 @@ const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 /// 里面的「需要登录」是给前端认的（`lib/bilibiliCookies` 的 `looksLikeCookieError`）。
 pub const NEED_LOGIN_MESSAGE: &str =
     "B 站的字幕需要登录才给：先登录 B 站（登录过的话，可能过期了）";
-pub const NO_SUBTITLE_MESSAGE: &str =
-    "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或下载视频再识别";
+/// 没有字幕，语音识别也用不上：电脑上是还没配好，手机上不做这一步。
+pub const NO_SUBTITLE_MESSAGE: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
+    "这个视频在 B 站上没有字幕：可以用自己的字幕文件，或者在电脑上导入（会用语音识别）"
+} else {
+    "这个视频在 B 站上没有字幕，语音识别也尚未配置：在 设置 → 语音识别 里配好再试，或者用自己的字幕文件"
+};
 const WRONG_SUBTITLE_MESSAGE: &str = "B 站这次给的字幕对不上这个视频，过一会儿再试";
 const NETWORK_MESSAGE: &str = "B 站没连上（网络或代理不通），过一会儿再试";
 const SUBTITLE_NETWORK_MESSAGE: &str = "B 站字幕没取到（网络连不上），过一会儿再试";
+
+/// 视频的一 P：第几 P、叫什么。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct OnlinePart {
+    pub part: u32,
+    pub title: String,
+}
 
 /// 一个分 P：取字幕、建讲次要用的几样。
 #[derive(Debug, Clone, PartialEq)]
@@ -44,7 +65,8 @@ pub struct PageInfo {
     pub title: String,
     /// 这一 P 自己的名字；只有一 P 时和标题一样的多，不用它。
     pub part_title: String,
-    pub pages: usize,
+    /// 整个视频的各 P（只有一 P 时就一条）。
+    pub parts: Vec<OnlinePart>,
     pub duration_ms: Option<i64>,
     /// 封面地址：几 P 的视频用这一 P 的首帧（封面都一样，分不出哪讲是哪讲），没有就用封面。
     pub covers: Vec<String>,
@@ -53,7 +75,7 @@ pub struct PageInfo {
 impl PageInfo {
     /// 没人给标题时用哪个：几 P 的视频用这一 P 的名字。
     pub fn lecture_title(&self) -> String {
-        if self.pages > 1 && !self.part_title.is_empty() {
+        if self.parts.len() > 1 && !self.part_title.is_empty() {
             self.part_title.clone()
         } else {
             self.title.clone()
@@ -63,7 +85,25 @@ impl PageInfo {
 
 /// 问 `view` 接口要这一 P 的信息。
 pub async fn page_info(bvid: &str, part: u32, cookies: Option<&str>) -> AppResult<PageInfo> {
-    parse_page_info(&view_data(bvid, cookies).await?, part)
+    static VIEWS: Mutex<VecDeque<(String, Instant, Arc<Value>)>> = Mutex::new(VecDeque::new());
+    let known = VIEWS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(id, at, _)| id == bvid && at.elapsed() < VIEW_FRESH)
+        .map(|(_, _, data)| data.clone());
+    let data = match known {
+        Some(data) => data,
+        None => {
+            let data = Arc::new(view_data(bvid, cookies).await?);
+            let mut views = VIEWS.lock().unwrap();
+            views.retain(|(id, _, _)| id != bvid);
+            views.push_front((bvid.into(), Instant::now(), data.clone()));
+            views.truncate(VIEWS_KEPT);
+            data
+        }
+    };
+    parse_page_info(&data, part)
 }
 
 fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
@@ -87,7 +127,9 @@ fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
         .or_else(|| data["cid"].as_i64())
         .unwrap_or(0);
     if aid == 0 || cid == 0 {
-        return Err(AppError::Pipeline("bilibili view 响应缺少 aid / cid".into()));
+        return Err(AppError::Pipeline(
+            "bilibili view 响应缺少 aid / cid".into(),
+        ));
     }
     let mut covers = Vec::new();
     if pages.len() > 1 {
@@ -100,7 +142,15 @@ fn parse_page_info(data: &Value, part: u32) -> AppResult<PageInfo> {
         cid,
         title: text(&data["title"]),
         part_title: page.map(|page| text(&page["part"])).unwrap_or_default(),
-        pages: pages.len(),
+        parts: pages
+            .iter()
+            .filter_map(|page| {
+                Some(OnlinePart {
+                    part: u32::try_from(page["page"].as_u64()?).ok()?,
+                    title: text(&page["part"]),
+                })
+            })
+            .collect(),
         duration_ms: seconds.map(|seconds| seconds * 1000),
         covers,
     })
@@ -124,6 +174,13 @@ pub enum Lookup {
     NeedLogin,
     /// 这个视频没有字幕。
     Missing,
+}
+
+/// 播放器接口答的两样：字幕，和 UP 主自己分好的章节（没分、分得太粗就是空的）。
+#[derive(Debug)]
+pub struct Answer {
+    pub subtitle: Lookup,
+    pub chapters: Vec<ChapterDraft>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +210,51 @@ fn parse_tracks(data: &Value) -> Vec<Track> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// 少于这么多章的不算分过：标一两处「看点」的多，当章节太粗。
+const MIN_CHAPTERS: usize = 3;
+/// 几章加起来至少占视频的几成；比赛录像里标的「看点」是零星几段。
+const CHAPTERS_COVER: f64 = 0.8;
+
+/// UP 主分好的章节（进度条上那几段）：`view_points` 里一段一条，只有名字和起止秒数。
+/// 第一章从头算起，每章到下一章开头为止。
+fn parse_chapters(data: &Value, duration_ms: Option<i64>) -> Vec<ChapterDraft> {
+    let ms = |value: &Value| value.as_f64().map(|seconds| (seconds * 1000.0) as i64);
+    let mut chapters: Vec<ChapterDraft> = data["view_points"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let title: String = row["content"].as_str()?.trim().chars().take(40).collect();
+            let (start_ms, end_ms) = (ms(&row["from"])?, ms(&row["to"])?);
+            (!title.is_empty() && start_ms >= 0 && end_ms > start_ms).then_some(ChapterDraft {
+                title,
+                summary: String::new(),
+                start_ms,
+                end_ms,
+            })
+        })
+        .collect();
+    chapters.sort_by_key(|chapter| chapter.start_ms);
+    chapters.dedup_by_key(|chapter| chapter.start_ms);
+    let end = duration_ms.or_else(|| chapters.last().map(|last| last.end_ms));
+    let Some(end) = end.filter(|end| chapters.last().is_some_and(|last| last.start_ms < *end))
+    else {
+        return Vec::new();
+    };
+    let covered: i64 = chapters
+        .iter()
+        .map(|chapter| chapter.end_ms.min(end) - chapter.start_ms)
+        .sum();
+    if chapters.len() < MIN_CHAPTERS || (covered as f64) < end as f64 * CHAPTERS_COVER {
+        return Vec::new();
+    }
+    chapters[0].start_ms = 0;
+    for index in 0..chapters.len() {
+        chapters[index].end_ms = chapters.get(index + 1).map_or(end, |next| next.start_ms);
+    }
+    chapters
 }
 
 /// 挑哪一条：点名要的语言 > UP 主传的中文 > AI 中文 > 别的语言（UP 主传的优先）。
@@ -204,13 +306,13 @@ fn bilibili_asset(url: &str) -> Option<String> {
         .then(|| url.to_string())
 }
 
-/// 取这一 P 的字幕。没连上、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
+/// 取这一 P 的字幕和 UP 主分的章节。没连上、风控、B 站报错走 `Err`；没登录、没有字幕是正常的答复。
 /// 连不上或字幕文件回了错误码时重问几次（每次都重新要字幕地址），还不行才报错。
 pub async fn fetch(
     page: &PageInfo,
     cookies: Option<&str>,
     prefer: Option<&str>,
-) -> AppResult<Lookup> {
+) -> AppResult<Answer> {
     let mut last_error = None;
     for attempt in 0..PLAYER_ATTEMPTS {
         if attempt > 0 {
@@ -229,13 +331,19 @@ pub async fn fetch(
             }
         };
         let data = api_data("player", status, &body, "")?;
+        let answer = |subtitle| Answer {
+            subtitle,
+            chapters: parse_chapters(&data, page.duration_ms),
+        };
         let tracks = parse_tracks(&data);
         let Some(track) = pick(&tracks, prefer) else {
-            return Ok(if data["need_login_subtitle"].as_bool() == Some(true) {
-                Lookup::NeedLogin
-            } else {
-                Lookup::Missing
-            });
+            return Ok(answer(
+                if data["need_login_subtitle"].as_bool() == Some(true) {
+                    Lookup::NeedLogin
+                } else {
+                    Lookup::Missing
+                },
+            ));
         };
         if track.url.is_empty() || belongs_to_another_video(&track.url, page.aid, page.cid) {
             last_error = Some(AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into()));
@@ -263,16 +371,16 @@ pub async fn fetch(
         }
         let segments = parse_body(&body)?;
         if segments.is_empty() {
-            return Ok(Lookup::Missing);
+            return Ok(answer(Lookup::Missing));
         }
         if !fits_duration(&segments, page.duration_ms) {
             last_error = Some(AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into()));
             continue;
         }
-        return Ok(Lookup::Found(Fetched {
+        return Ok(answer(Lookup::Found(Fetched {
             lang: track.lang.clone(),
             segments,
-        }));
+        })));
     }
     Err(last_error.unwrap_or_else(|| AppError::Pipeline(WRONG_SUBTITLE_MESSAGE.into())))
 }
@@ -388,11 +496,56 @@ mod tests {
     }
 
     #[test]
+    fn the_uploaders_own_chapters_are_used_when_they_cover_the_video() {
+        let point = |from: f64, to: f64, name: &str| json!({"type": 2, "from": from, "to": to, "content": name});
+        let of = |points: Vec<Value>, duration| {
+            parse_chapters(&json!({ "view_points": points }), duration)
+                .into_iter()
+                .map(|chapter| (chapter.title, chapter.start_ms, chapter.end_ms))
+                .collect::<Vec<_>>()
+        };
+        // 顺序不对的排好；第一章从头算起，中间不留空，最后一章到片尾。
+        assert_eq!(
+            of(
+                vec![
+                    point(300.0, 590.0, "例题"),
+                    point(3.0, 60.0, " 引入 "),
+                    point(61.0, 300.0, "定义"),
+                ],
+                Some(600_000)
+            ),
+            [
+                ("引入".to_string(), 0, 61_000),
+                ("定义".to_string(), 61_000, 300_000),
+                ("例题".to_string(), 300_000, 600_000),
+            ]
+        );
+        // 只标了一两处、零星几段看点、没分过、章节比视频还长：都不算。
+        let short = vec![point(0.0, 300.0, "上"), point(300.0, 600.0, "下")];
+        assert!(of(short, Some(600_000)).is_empty());
+        let highlights = (0..4)
+            .map(|n| point(n as f64 * 100.0, n as f64 * 100.0 + 5.0, "看点"))
+            .collect();
+        assert!(of(highlights, Some(600_000)).is_empty());
+        assert!(of(Vec::new(), Some(600_000)).is_empty());
+        let another = (0..4)
+            .map(|n| point(n as f64 * 100.0, n as f64 * 100.0 + 100.0, "别的视频"))
+            .collect();
+        assert!(of(another, Some(200_000)).is_empty());
+    }
+
+    #[test]
     fn a_part_brings_its_own_name_length_and_first_frame() {
         let second = parse_page_info(&view(), 2).unwrap();
         assert_eq!((second.aid, second.cid), (101, 12));
         assert_eq!(second.lecture_title(), "01 向量究竟是什么");
         assert_eq!(second.duration_ms, Some(600_000));
+        let names: Vec<_> = second
+            .parts
+            .iter()
+            .map(|one| (one.part, one.title.as_str()))
+            .collect();
+        assert_eq!(names, [(1, "00 序言"), (2, "01 向量究竟是什么")]);
         assert_eq!(
             second.covers,
             ["http://i0.hdslb.com/bfs/archive/cover.jpg"],
@@ -400,7 +553,10 @@ mod tests {
         );
         let first = parse_page_info(&view(), 1).unwrap();
         assert_eq!(first.covers[0], "http://i0.hdslb.com/bfs/storyff/a.jpg");
-        assert!(parse_page_info(&view(), 3).is_err(), "没有的分 P 不拿第一 P 充数");
+        assert!(
+            parse_page_info(&view(), 3).is_err(),
+            "没有的分 P 不拿第一 P 充数"
+        );
     }
 
     #[test]
@@ -447,7 +603,10 @@ mod tests {
             {"lan": "zh-CN", "type": 0, "subtitle_url": ""}
         ]}});
         let tracks = parse_tracks(&data);
-        assert_eq!(tracks[0].url, "https://aisubtitle.hdslb.com/bfs/x?auth_key=1");
+        assert_eq!(
+            tracks[0].url,
+            "https://aisubtitle.hdslb.com/bfs/x?auth_key=1"
+        );
         assert!(tracks[0].ai);
         assert!(!tracks[1].ai && tracks[1].url.is_empty());
         assert!(parse_tracks(&json!({})).is_empty());
@@ -538,18 +697,24 @@ mod tests {
         assert!(page.duration_ms.is_some() && !page.covers.is_empty());
         let lookup = fetch(&page, None, None)
             .await
-            .unwrap_or_else(|error| panic!("player：{error}"));
+            .unwrap_or_else(|error| panic!("player：{error}"))
+            .subtitle;
         assert!(
             matches!(lookup, Lookup::NeedLogin | Lookup::Missing),
             "没登录也给字幕了：{lookup:?}"
         );
+        // 这个视频 UP 主分过章节，没登录也给。
+        let split = page_info("BV1vL411G7N7", 1, None).await.unwrap();
+        let chapters = fetch(&split, None, None).await.unwrap().chapters;
+        eprintln!("{} 分了 {} 章：{chapters:?}", split.title, chapters.len());
+        assert!(!chapters.is_empty(), "章节的格式变了");
         let Ok(path) = std::env::var("COURSEPILOT_BILIBILI_COOKIES") else {
             eprintln!("{}：{lookup:?}", page.lecture_title());
             return;
         };
         let cookies =
             crate::pipeline::bilibili_extra::cookie_header_from_setting(Some(&path)).unwrap();
-        match fetch(&page, Some(&cookies), None).await.unwrap() {
+        match fetch(&page, Some(&cookies), None).await.unwrap().subtitle {
             Lookup::Found(found) => eprintln!("{} {} 句", found.lang, found.segments.len()),
             other => panic!("登录了还是没有字幕：{other:?}"),
         }

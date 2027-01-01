@@ -356,7 +356,6 @@ export function SettingsPanel({
             {t("settings.keepEditing")}
           </Button>
           <Button
-            variant="outline"
             disabled={resolvingPendingExit}
             onClick={discardAndContinue}
             className="text-[var(--status-err)]"

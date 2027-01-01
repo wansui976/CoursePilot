@@ -4,4 +4,8 @@ export type Subscription = { id: string, course_id: string,
 /**
  * 新的一集放进课程的哪个文件夹（订阅时所在的那个）；None = 根目录。
  */
-folder_id: string | null, url: string, title: string, auto_process: boolean, last_checked_at: number | null, last_error: string | null, created_at: number, };
+folder_id: string | null, url: string, title: string, auto_process: boolean, 
+/**
+ * 只取字幕、不下载视频：新的一集建成在线看的（只有 B 站）。
+ */
+subtitle_only: boolean, last_checked_at: number | null, last_error: string | null, created_at: number, };

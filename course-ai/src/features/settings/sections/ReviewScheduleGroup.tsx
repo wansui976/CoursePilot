@@ -136,7 +136,6 @@ export function ReviewScheduleGroup() {
             )}
             <Button
               size="sm"
-              variant="outline"
               disabled={busy != null || missing > 0}
               onClick={() => void train()}
             >

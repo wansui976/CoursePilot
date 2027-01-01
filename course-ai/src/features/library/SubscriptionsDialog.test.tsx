@@ -20,6 +20,7 @@ const sub = {
   url: "https://space.bilibili.com/1/lists/2",
   title: "资料分析合集",
   auto_process: true,
+  subtitle_only: false,
   last_checked_at: null,
   last_error: "第 9 讲：会员专享",
   created_at: 0,
@@ -50,6 +51,12 @@ describe("SubscriptionsDialog", () => {
     expect(await screen.findByText("资料分析合集")).toBeInTheDocument();
     expect(screen.getByText("还没检查过")).toBeInTheDocument();
     expect(screen.getByText(/会员专享/)).toBeInTheDocument();
+  });
+
+  it("只要字幕的写明不下载", async () => {
+    mockIpc.subscriptions.list.mockResolvedValue([{ ...sub, subtitle_only: true }]);
+    renderDialog();
+    expect(await screen.findByText("还没检查过 · 只要字幕，不下载")).toBeInTheDocument();
   });
 
   it("checks now and reports how many videos were imported", async () => {

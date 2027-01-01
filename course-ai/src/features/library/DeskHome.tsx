@@ -326,6 +326,7 @@ export function DeskHome({
             onFrontChange={setFront}
             onOpenCourse={onSelectCourse}
             onContinue={onContinue}
+            primary={!resume}
           />
           )}
           <span className="ca-desk-label">

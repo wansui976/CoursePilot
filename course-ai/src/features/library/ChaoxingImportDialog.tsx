@@ -283,7 +283,7 @@ export function ChaoxingImportDialog({
           )}
           {error != null && <ErrorNote error={error} />}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onClose}>
+            <Button type="button" size="sm" disabled={busy} onClick={onClose}>
               {t("common.cancel")}
             </Button>
             <Button
@@ -340,7 +340,7 @@ export function ChaoxingImportDialog({
           )}
           {error != null && <ImportErrorNote source="remote" retry={() => course && openCourse(course)} className="mb-3" error={error} />}
           <div className="flex flex-none justify-end">
-            <Button size="sm" variant="outline" onClick={onClose}>
+            <Button size="sm" onClick={onClose}>
               {t("common.cancel")}
             </Button>
           </div>
@@ -367,7 +367,6 @@ export function ChaoxingImportDialog({
               <div className="mb-2 flex flex-none flex-wrap items-center justify-between gap-2">
                 <Button
                   size="sm"
-                  variant="outline"
                   onClick={() => setSelected(allSelected ? new Set() : new Set(videos.map((v) => v.url)))}
                 >
                   {allSelected ? t("playlistImport.deselectAll") : t("playlistImport.selectAll")}
@@ -415,7 +414,7 @@ export function ChaoxingImportDialog({
           )}
           {error != null && <ImportErrorNote source="remote" retry={runImport} className="mb-3" error={error} />}
           <div className="flex flex-none flex-wrap justify-end gap-2">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => setStep("courses")}>
+            <Button size="sm" disabled={busy} onClick={() => setStep("courses")}>
               {t("playlistImport.back")}
             </Button>
             <Button

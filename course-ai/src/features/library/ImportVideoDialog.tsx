@@ -133,7 +133,6 @@ export function ImportVideoButton({
   const [alignLeft, setAlignLeft] = useState(false);
   const [showBili, setShowBili] = useState(false);
   const [showOnline, setShowOnline] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState("");
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showChaoxing, setShowChaoxing] = useState(false);
@@ -282,7 +281,7 @@ export function ImportVideoButton({
       const persisted = await pickPersistedFile({
         category: "documents",
         fallbackName: "textbook.pdf",
-        filters: [{ name: "PDF / Word", extensions: ["pdf", "docx"] }],
+        filters: [{ name: "PDF / Word / EPUB", extensions: ["pdf", "docx", "epub"] }],
         prompt: t("import.selectDocument"),
       });
       return persisted?.path ?? null;
@@ -429,19 +428,21 @@ export function ImportVideoButton({
                   hint={t("import.downloadOnlineHint")}
                   onClick={() => pick(() => setShowBili(true))}
                 />
-                <ImportMenuItem
-                  icon={ListVideo}
-                  title={t("import.importPlaylist")}
-                  hint={t("import.importPlaylistHint")}
-                  onClick={() => pick(() => setShowPlaylist(true))}
-                />
-                <ImportMenuItem
-                  icon={GraduationCap}
-                  title={t("import.fromChaoxing")}
-                  hint={t("import.fromChaoxingHint")}
-                  onClick={() => pick(() => setShowChaoxing(true))}
-                />
               </>
+            )}
+            <ImportMenuItem
+              icon={ListVideo}
+              title={t("import.importPlaylist")}
+              hint={t(mobile ? "import.importPlaylistOnlineHint" : "import.importPlaylistHint")}
+              onClick={() => pick(() => setShowPlaylist(true))}
+            />
+            {!mobile && (
+              <ImportMenuItem
+                icon={GraduationCap}
+                title={t("import.fromChaoxing")}
+                hint={t("import.fromChaoxingHint")}
+                onClick={() => pick(() => setShowChaoxing(true))}
+              />
             )}
             <ImportMenuItem
               icon={Bookmark}
@@ -480,11 +481,6 @@ export function ImportVideoButton({
               courseId={courseId}
               onClose={() => setShowOnline(false)}
               returnFocusRef={triggerRef}
-              onDownload={mobile ? undefined : (url) => {
-                setShowOnline(false);
-                setDownloadUrl(url);
-                setShowBili(true);
-              }}
             />
           </Suspense>
         )}
@@ -492,11 +488,7 @@ export function ImportVideoButton({
           <Suspense fallback={null}>
             <BilibiliImportDialog
               courseId={courseId}
-              initialUrl={downloadUrl}
-              onClose={() => {
-                setShowBili(false);
-                setDownloadUrl("");
-              }}
+              onClose={() => setShowBili(false)}
               returnFocusRef={triggerRef}
             />
           </Suspense>
@@ -545,6 +537,7 @@ export function ImportVideoButton({
               courseId={courseId}
               onClose={() => setShowPlaylist(false)}
               returnFocusRef={triggerRef}
+              onlineOnly={mobile}
             />
           </Suspense>
         )}

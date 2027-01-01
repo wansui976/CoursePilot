@@ -21,21 +21,53 @@ struct UpdateProgress {
     total: Option<u64>,
 }
 
-/// 查一次有没有签过名的新版本（latest.json）。没有返回 None。
+/// 查 latest.json 最多等多久（下载安装包不限总时长，只限连接和两段数据之间的间隔）。
+#[cfg(desktop)]
+const MANIFEST_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// 自动更新的客户端：走「设置 → 网络」里的代理，连不上、卡住了会报错，不会一直等。
+#[cfg(desktop)]
+fn updater(app: &tauri::AppHandle) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
+    use tauri_plugin_updater::UpdaterExt;
+    app.updater_builder()
+        .timeout(MANIFEST_TIMEOUT)
+        .configure_client(|client| {
+            crate::net_proxy::active()
+                .apply_to_updater(client)
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(60))
+        })
+        .build()
+}
+
+/// 更新插件的报错，带上底下的原因。网络类的写明 network：地址里带着「download」，
+/// 不写明会被前端归成「视频下载失败」。
+#[cfg(desktop)]
+fn updater_error(what: &str, error: tauri_plugin_updater::Error) -> AppError {
+    use tauri_plugin_updater::Error;
+    let network = match error {
+        Error::Reqwest(_) | Error::Network(_) => "network: ",
+        _ => "",
+    };
+    AppError::Other(format!("{what}：{network}{}", error_chain(&error)))
+}
+
+/// 查一次有没有签过名的新版本（latest.json）。没有返回 None：已经是最新，或者这一版的
+/// 更新包还没传好（刚发布时安装包先到，latest.json 要等各平台都打完包才齐）。
 /// 和 `cmd_check_update` 不同：这里查到的版本可以直接下载安装，签名对不上的包不会被装。
 #[tauri::command]
 pub async fn cmd_updater_check(app: tauri::AppHandle) -> AppResult<Option<AppUpdate>> {
     #[cfg(desktop)]
     {
-        use tauri_plugin_updater::UpdaterExt;
-        let failed =
-            |error: tauri_plugin_updater::Error| AppError::Other(format!("检查更新失败：{error}"));
-        let update = app
-            .updater()
-            .map_err(failed)?
-            .check()
-            .await
-            .map_err(failed)?;
+        use tauri_plugin_updater::Error;
+        let failed = |error| updater_error("检查更新失败", error);
+        let update = match updater(&app).map_err(failed)?.check().await {
+            Ok(update) => update,
+            Err(Error::ReleaseNotFound | Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => {
+                None
+            }
+            Err(error) => return Err(failed(error)),
+        };
         Ok(update.map(|update| AppUpdate {
             version: update.version,
             current: update.current_version,
@@ -55,11 +87,8 @@ pub async fn cmd_updater_install(app: tauri::AppHandle) -> AppResult<()> {
     #[cfg(desktop)]
     {
         use tauri::Emitter;
-        use tauri_plugin_updater::UpdaterExt;
-        let failed =
-            |error: tauri_plugin_updater::Error| AppError::Other(format!("更新失败：{error}"));
-        let update = app
-            .updater()
+        let failed = |error| updater_error("更新失败", error);
+        let update = updater(&app)
             .map_err(failed)?
             .check()
             .await

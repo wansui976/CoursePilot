@@ -2,14 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createContext, useContext } from "react";
 import type { Video } from "@/lib/types";
+import { ipc, type OnlineLectureResult } from "./ipc";
 import { bilibiliVideoKey } from "./bilibiliOnlineStudy";
 import { isAndroid } from "./platform";
-import { bilibiliVideoUrl } from "./sourceUrl";
-import { writePlaybackPosition } from "./playback";
+import { bilibiliShare, bilibiliVideoUrl } from "./sourceUrl";
+import { hydratePlaybackProgress, writePlaybackPosition } from "./playback";
 import { usePlayer } from "@/stores/player";
 
 /**
- * 在线看的 B 站讲次：有视频页链接、本机没有文件，画面在 B 站看，文稿来自字幕。
+ * 在线看的 B 站讲次：有视频页链接、本机没有文件，画面向 B 站要，文稿来自字幕。
  * 别的设备下载过、这台还没有文件的也算——同一个视频，照样能在 B 站看。
  */
 export function isOnlineLecture(
@@ -25,7 +26,7 @@ export function isOnlineLecture(
 /** 选字幕文件时能认的几种：SRT / VTT / ASS，和 B 站自己的 JSON（浏览器插件常存成这种）。 */
 export const SUBTITLE_ACCEPT = ".srt,.vtt,.ass,.ssa,.json";
 
-/** 工作台里：这一讲是在线看的，没有画面可截、没有声音可识别。 */
+/** 工作台里：这一讲是在线看的，本机没有视频文件。 */
 export const OnlineLectureContext = createContext(false);
 export const useIsOnlineLecture = () => useContext(OnlineLectureContext);
 
@@ -37,6 +38,39 @@ export function bilibiliWatchUrl(source: string | null | undefined, ms = 0): str
   if (!url) return null;
   if (ms >= 1000) url.searchParams.set("t", seconds(ms));
   return url.href;
+}
+
+/** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
+function shortLinkCode(text: string) {
+  return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
+}
+
+/** 看上去是 B 站的一个视频（短链也算）：可以不下载、只要字幕。 */
+export const canStudyOnline = (link: string) =>
+  bilibiliShare(link) !== null || shortLinkCode(link) !== undefined;
+
+/**
+ * 分享文案、链接、BV 号都认，给出干净的视频页链接，写着从哪一刻看起的留着；
+ * b23.tv 短链请后端展开（只问 b23.tv、不跟随跳转）。认不出返回 null。
+ */
+export async function resolveBilibiliLink(text: string): Promise<string | null> {
+  const code = bilibiliShare(text) ? undefined : shortLinkCode(text);
+  const link = code ? await ipc.onlineStudy.resolveShort(code) : text;
+  const share = link && bilibiliShare(link);
+  return share ? bilibiliWatchUrl(share.url.href, share.startMs) : null;
+}
+
+/** 不下载，取字幕建一讲在线看的。链接里写着时间的，第一次打开就从那儿开始。 */
+export async function createOnlineLecture(
+  courseId: string,
+  link: { url: string; title: string; single?: boolean },
+  subtitle?: Blob,
+  folderId?: string | null,
+): Promise<OnlineLectureResult> {
+  const result = await ipc.onlineStudy.createLecture(courseId, link, subtitle, folderId);
+  // 从哪儿开始是后端记的，接着就可能打开：先合进本地那份。
+  if (result.status === "created" && bilibiliShare(link.url)?.startMs) await hydratePlaybackProgress();
+  return result;
 }
 
 /** B 站官方的外链播放器（分享里的「嵌入代码」就是它），从 ms 那一刻起自动播放。 */
