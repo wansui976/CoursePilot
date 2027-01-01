@@ -48,11 +48,11 @@ export interface Shell {
   openVideo: (videoId: string) => void;
   openQueuedVideo: (video: Video) => void;
   openMainView: (view: "settings" | "recycle" | "dashboard") => void;
-  /** 打开某个视频并跳到某一刻（当前视频直接 seek）。 */
+  /** 打开某个视频并跳到某一刻（当前视频直接 seek）；`autoplay`：打开就接着放。 */
   openVideoAt: (
     videoId: string,
     ms: number,
-    options?: { keepClipQueue?: boolean },
+    options?: { keepClipQueue?: boolean; autoplay?: boolean },
   ) => void;
   /** 直接打开设置里的某个分类（报错旁的「去设置」）。 */
   openSettingsCategory: (category: string) => void;

@@ -1463,6 +1463,40 @@ export const scenes = [
     },
   },
   {
+    // 播完了：画面右下角给下一讲；全屏时也在，点了退出全屏、打开下一讲接着放。要 ffmpeg。
+    name: "next-lecture",
+    devices: ALL,
+    run: async ({ page, shot, out, kind }) => {
+      await useLectureVideo(page, out);
+      await page.reload({ waitUntil: "networkidle" });
+      await openVideo(page);
+      // 停在结尾前一点，真的放到完。
+      await seekStage(page, (await page.locator("[data-video-player] video").evaluate((video) => video.duration)) - 2);
+      await page.locator("[data-video-player] video").evaluate((video) => video.play());
+      const next = page.getByRole("button", { name: /^下一讲/ });
+      await next.waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(1000);
+      await shot();
+      if (kind !== "desktop") {
+        await page.getByRole("button", { name: "全屏", exact: true }).click();
+        await page.waitForTimeout(500);
+        await shot("fullscreen");
+      }
+      await next.click();
+      await page.waitForFunction(
+        () => {
+          const video = document.querySelector("[data-video-player] video");
+          return localStorage.getItem("course-ai-last-video:c1") === "v4" && video && !video.paused && !video.ended;
+        },
+        undefined,
+        { timeout: 10_000 },
+      );
+      await next.waitFor({ state: "detached", timeout: 3000 });
+      await page.waitForTimeout(300);
+      await shot("opened");
+    },
+  },
+  {
     // 课件面板：按换页截下来的几页，带页码和时间。要 --lecture-video（不然示例课没有课件页）。
     name: "slides",
     devices: ALL,

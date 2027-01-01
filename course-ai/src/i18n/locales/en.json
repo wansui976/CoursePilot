@@ -141,6 +141,7 @@
     "progress": "Playback progress",
     "danmakuCount": "{{count}} danmaku",
     "danmakuPeak": "Danmaku peak at {{time}}",
+    "nextLecture": "Next lecture",
     "boardNote": "Board notes",
     "boardNoteClose": "Hide board notes",
     "boardNoteWriting": "Writing on the board…",

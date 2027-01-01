@@ -140,6 +140,7 @@
     "progress": "播放进度",
     "danmakuCount": "弹幕 {{count}}",
     "danmakuPeak": "弹幕高峰 {{time}}",
+    "nextLecture": "下一讲",
     "boardNote": "板书",
     "boardNoteClose": "收起板书",
     "boardNoteWriting": "正在写板书…",

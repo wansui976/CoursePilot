@@ -76,9 +76,12 @@ export function useTransientDismissal({ videoFullscreen }: { videoFullscreen: bo
         ) {
           return;
         }
+        // 退出全屏后播放器还在页面上，只是不再铺满。
+        const wasFullscreen = target?.hasAttribute("data-video-fullscreen");
         queueMicrotask(() => {
           const stillVisible =
             target?.isConnected &&
+            target.hasAttribute("data-video-fullscreen") === wasFullscreen &&
             !target.closest('[hidden], [aria-hidden="true"], [data-state="inactive"]');
           if (stillVisible) return;
           // 显式导航可能叠着多层（例如移动助手盖在文稿编辑器上）：逐层关闭，
@@ -89,19 +92,18 @@ export function useTransientDismissal({ videoFullscreen }: { videoFullscreen: bo
       };
 
       // 全屏播放器在模态助手之上；先关其内部菜单，再退出全屏。
-      if (videoFullscreen) {
-        const fullscreenLayer =
-          document.querySelector<HTMLElement>("[data-video-fullscreen]");
+      const fullscreenLayer = document.querySelector<HTMLElement>("[data-video-fullscreen]");
+      if (videoFullscreen && fullscreenLayer) {
         const fullscreenMenu = [...visibleMenus]
           .reverse()
-          .find((menu) => fullscreenLayer?.contains(menu));
+          .find((menu) => fullscreenLayer.contains(menu));
         if (fullscreenMenu && dispatchEscape(fullscreenMenu)) {
           continueAfterDismissal(fullscreenMenu);
           return true;
         }
         const fullscreenTransient = [...visibleTransientLayers]
           .reverse()
-          .find((layer) => fullscreenLayer?.contains(layer));
+          .find((layer) => fullscreenLayer.contains(layer));
         if (fullscreenTransient && dispatchEscape(fullscreenTransient)) {
           continueAfterDismissal(fullscreenTransient);
           return true;

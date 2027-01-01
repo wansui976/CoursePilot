@@ -5742,6 +5742,58 @@ button.ca-syllabus-row:hover {
   pointer-events: auto;
 }
 
+/* 播完了，画面右下角给下一讲。和「板书」一样高：手机上画面矮，两样上下都要放得下。小黑板开着时收起。 */
+.ca-next-lecture {
+  position: absolute;
+  right: max(14px, var(--stage-safe-right, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  max-width: min(360px, 100% - 28px);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-stage-overlay);
+  /* 常常落在画面下面的黑边上，靠这道细边看得出是按钮。 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-stage) 20%, transparent);
+  color: var(--on-stage);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  animation: ca-fade-in var(--dur) var(--ease-out) both;
+}
+
+@media (hover: hover) {
+  .ca-next-lecture:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-stage) 55%, transparent);
+  }
+}
+
+.ca-next-lecture:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ca-next-lecture > .text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ca-next-lecture .name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--fs-card-title);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-pause-layer:has(.ca-pause-board) ~ .ca-next-lecture {
+  display: none;
+}
+
 /* 小黑板：从右边滑进来，下沿木槽；粉笔一行一行写出来。最高到控制栏上面。 */
 .ca-pause-board {
   position: absolute;

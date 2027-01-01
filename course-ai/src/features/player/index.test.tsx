@@ -7,6 +7,8 @@ import i18n from "@/i18n";
 import { ipc } from "@/lib/ipc";
 import { usePlayer } from "@/stores/player";
 import { useMiniPlayer } from "@/stores/miniPlayer";
+import { usePlaybackTools } from "@/stores/playbackTools";
+import { ShellContext, type Shell } from "@/app/shell";
 
 const setFullscreen = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ mobile: true, ios: true, android: false }));
@@ -221,6 +223,67 @@ describe("VideoPlayer 边看边传", () => {
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("hvc1");
+  });
+});
+
+describe("VideoPlayer 播完了", () => {
+  const next = () => screen.queryByRole("button", { name: /下一讲/ });
+  function renderInCourse() {
+    const shell = {
+      courseVideos: [
+        { id: "video-1", title: "01 导数.mp4" },
+        { id: "video-2", title: "02 积分.mp4" },
+      ],
+      openVideoAt: vi.fn(),
+    };
+    render(
+      <ShellContext.Provider value={shell as unknown as Shell}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <VideoPlayer src="http://127.0.0.1:1234/m/abc" videoId="video-1" />
+        </QueryClientProvider>
+      </ShellContext.Provider>,
+    );
+    return { shell, video: document.querySelector("video")! };
+  }
+  const end = (video: HTMLVideoElement, ended: boolean) =>
+    Object.defineProperty(video, "ended", { configurable: true, value: ended });
+
+  it("给下一讲；往回拖、重播就收起", () => {
+    const { shell, video } = renderInCourse();
+    expect(next()).toBeNull();
+    fireEvent.ended(video);
+    expect(next()).toHaveTextContent("02 积分");
+    fireEvent.seeking(video);
+    expect(next()).toBeNull();
+    fireEvent.ended(video);
+    fireEvent.play(video);
+    expect(next()).toBeNull();
+    fireEvent.pause(video);
+    fireEvent.ended(video);
+    fireEvent.click(next()!);
+    expect(shell.openVideoAt).toHaveBeenCalledWith("video-2", 0, { autoplay: true });
+  });
+
+  it("停着的时候拖到片尾也算（没有 ended 事件）", () => {
+    const { video } = renderInCourse();
+    end(video, false);
+    fireEvent.seeked(video);
+    expect(next()).toBeNull();
+    end(video, true);
+    fireEvent.seeked(video);
+    expect(next()).not.toBeNull();
+  });
+
+  it("复读的那段贴着片尾：回到起点接着放，不给", () => {
+    const { video } = renderInCourse();
+    Object.defineProperty(video, "duration", { configurable: true, value: 60 });
+    const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+    act(() => usePlaybackTools.getState().setLoop({ videoId: "video-1", startMs: 50_000, endMs: 60_000 }));
+    fireEvent.ended(video);
+    expect(play).toHaveBeenCalled();
+    expect(video.currentTime).toBe(50);
+    expect(next()).toBeNull();
+    act(() => usePlaybackTools.getState().setLoop(null));
   });
 });
 
