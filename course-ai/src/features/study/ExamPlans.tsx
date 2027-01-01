@@ -498,7 +498,7 @@ function ExamDialog({
             </Button>
           )}
           <span className="flex-1" />
-          <Button type="button" variant="default" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={busy || !valid}>

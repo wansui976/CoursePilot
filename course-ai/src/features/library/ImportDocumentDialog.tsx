@@ -365,7 +365,8 @@ export function ImportDocumentDialog({
           <div
             role="radiogroup"
             aria-label={t("documentImport.splitLabel")}
-            className="mt-1.5 flex flex-wrap gap-1.5"
+            // 几选一、立刻生效：和别处的分段同一种 .ca-seg（放不下就换行）；一屏里的主题色只留给「导入」。
+            className="ca-seg mt-1.5 w-fit"
           >
             {choices.map((one) => {
               const active = one.id === choice.id;
@@ -377,13 +378,7 @@ export function ImportDocumentDialog({
                   aria-checked={active}
                   disabled={commit.isPending}
                   onClick={() => pickChoice(one.id)}
-                  className={cn(
-                    "ca-touch-44 rounded-md border px-2.5 py-1 text-xs transition-colors",
-                    // 选中用中性底：一屏里的主题色只留给「导入」。
-                    active
-                      ? "border-[var(--border-strong)] bg-[var(--surface-card-active)] font-medium text-[var(--text-strong)]"
-                      : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]",
-                  )}
+                  className="ca-touch-44"
                 >
                   {choiceLabel(one)}
                 </button>

@@ -130,7 +130,7 @@ export function ConceptSources({
           onClick={() => setShowAll((value) => !value)}
           aria-expanded={showAll}
           aria-controls={sourceListId}
-          className="ca-touch-44 mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[var(--accent-text)] transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="ca-touch-44 mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-[var(--text-muted)] underline-offset-[3px] hover:text-[var(--text-strong)] hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           <ChevronDown
             aria-hidden="true"

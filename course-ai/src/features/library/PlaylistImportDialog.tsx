@@ -7,6 +7,7 @@ import { qk } from "@/lib/queryKeys";
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
+import { AlertCircle } from "lucide-react";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
 import { clearImportProbeCache } from "@/lib/importProbeCache";
@@ -262,6 +263,7 @@ export function PlaylistImportDialog({
           {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
+              variant="ghost"
               size="sm"
               disabled={closeBlocked}
               onClick={onClose}
@@ -415,16 +417,14 @@ export function PlaylistImportDialog({
               {t("subscriptions.subscribeOption")}
             </label>
             {subscribeNote && (
-              <div
-                role="alert"
-                className="rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)]"
-              >
-                {subscribeNote}
+              <div role="alert" className="ca-callout err">
+                <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+                <span>{subscribeNote}</span>
               </div>
             )}
             {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={runImport} />}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
-              <Button size="sm" onClick={onClose}>
+              <Button variant="ghost" size="sm" onClick={onClose}>
                 {t("playlistImport.cancel")}
               </Button>
               <Button

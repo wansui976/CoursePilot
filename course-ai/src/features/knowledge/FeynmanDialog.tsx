@@ -236,7 +236,7 @@ export function FeynmanDialog({
                   <button
                     type="button"
                     onClick={() => setMode("speak")}
-                    className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
+                    className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] underline-offset-[3px] hover:text-[var(--text-strong)] hover:underline"
                   >
                     <Mic className="h-3.5 w-3.5" />
                     {t("feynman.speakInstead")}
@@ -414,7 +414,7 @@ function FeynmanResultView({
       <button
         type="button"
         onClick={() => onOpenAt(videoId, isDocumentMs(ms) ? ms : Math.max(0, ms - 3000))}
-        className="ca-touch-44 flex-none text-xs text-[var(--accent-text)] hover:underline"
+        className="ca-link ca-touch-44 flex-none text-xs"
       >
         {t("feynman.rewatch", { time: formatMs(ms) })}
       </button>

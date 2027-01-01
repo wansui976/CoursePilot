@@ -57,7 +57,7 @@ export function AboutSection() {
   const link = (label: string, url: string) => (
     <button
       type="button"
-      className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+      className="ca-link font-medium"
       onClick={() => void openUrl(url)}
     >
       {label}

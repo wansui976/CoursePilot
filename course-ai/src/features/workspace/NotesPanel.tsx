@@ -19,6 +19,7 @@ import {
   PencilLine,
   Search,
   Square,
+  TriangleAlert,
   Volume2,
   X,
 } from "lucide-react";
@@ -1155,14 +1156,13 @@ export function NotesPanel({ videoId }: { videoId: string }) {
         />
       )}
       {dropAlert && (
-        <div
-          role="status"
-          className="mx-4 mt-3 flex flex-none items-center gap-2 rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/10 px-3 py-2 text-xs text-[var(--text-strong)]"
-        >
-          <span className="min-w-0 flex-1">{t("notes.dropAlert")}</span>
+        // 和别处的提示块同一种 .ca-callout：字是墨色，操作是带下划线的墨色字（不染主题色）。
+        <div role="status" className="ca-callout warn mx-4 mt-3 flex-none">
+          <TriangleAlert className="ca-callout-icon" aria-hidden="true" />
+          <span>{t("notes.dropAlert")}</span>
           <button
             type="button"
-            className="ca-touch-44 flex-none rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--surface-card-hover)]"
+            className="ca-callout-act"
             onClick={() => {
               editor?.commands.undo();
               setDropAlert(false);
@@ -1170,20 +1170,16 @@ export function NotesPanel({ videoId }: { videoId: string }) {
           >
             {t("notes.dropUndo")}
           </button>
-          <button
-            type="button"
-            className="ca-touch-44 flex-none rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--surface-card-hover)]"
-            onClick={() => setHistoryOpen(true)}
-          >
+          <button type="button" className="ca-callout-act" onClick={() => setHistoryOpen(true)}>
             {t("notes.viewHistory")}
           </button>
           <button
             type="button"
             aria-label={t("notes.dismissDropAlert")}
-            className="ca-touch-44 grid h-6 w-6 flex-none place-items-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)]"
+            className="ca-callout-act"
             onClick={() => setDropAlert(false)}
           >
-            <X className="h-3.5 w-3.5" />
+            <X />
           </button>
         </div>
       )}

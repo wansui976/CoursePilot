@@ -408,7 +408,7 @@ export function BilibiliFavoritesImportDialog({
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
           </ol>}
           <div className="flex justify-end gap-2">
-            <Button size="sm" disabled={preparing} onClick={onClose}>
+            <Button variant="ghost" size="sm" disabled={preparing} onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
             <Button size="sm" disabled={preparing} onClick={() => void pickCookie()}>
@@ -456,7 +456,7 @@ export function BilibiliFavoritesImportDialog({
             </div>
           )}
           <div className="flex justify-end">
-            <Button size="sm" onClick={onClose}>
+            <Button variant="ghost" size="sm" onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
           </div>

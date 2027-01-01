@@ -28,7 +28,7 @@ const buttonVariants = cva(
         ghost:
           "border border-transparent text-[var(--text-normal)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] disabled:opacity-50",
         // 文字链接：查看出处这类行内动作。
-        link: "h-auto border-0 !px-0 !py-0 text-[var(--accent-text)] underline decoration-[color-mix(in_srgb,var(--accent-text)_35%,transparent)] underline-offset-[3px] hover:decoration-current",
+        link: "ca-link h-auto border-0 !px-0 !py-0",
       },
       size: {
         default: "h-8 px-3",

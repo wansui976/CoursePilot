@@ -23,13 +23,10 @@ export function RiskNote({
 }) {
   return (
     <div className="space-y-3 px-4 py-3 sm:pl-11">
-      <div
-        role="note"
-        className="flex gap-2 rounded-md bg-[var(--status-warn-bg)] px-3 py-2.5 text-xs leading-relaxed text-[var(--text-normal)]"
-      >
-        <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-[var(--status-warn)]" />
-        <p className="min-w-0">
-          <span className="font-medium text-[var(--status-warn)]">{title}</span> {body}
+      <div role="note" className="ca-callout warn">
+        <TriangleAlert aria-hidden="true" className="ca-callout-icon" />
+        <p>
+          <span className="font-medium text-[var(--text-strong)]">{title}</span> {body}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

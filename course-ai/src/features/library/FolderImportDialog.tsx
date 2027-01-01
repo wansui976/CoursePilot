@@ -4,7 +4,7 @@ import { qk } from "@/lib/queryKeys";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderInput } from "lucide-react";
+import { AlertCircle, FolderInput } from "lucide-react";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
 import type { FolderVideo } from "@/lib/ipc";
@@ -89,7 +89,7 @@ export function FolderImportDialog({
         <button
           type="button"
           onClick={toggleAll}
-          className="ca-touch-44 text-xs text-[var(--accent-text)] hover:underline"
+          className="ca-touch-44 text-xs text-[var(--text-muted)] underline-offset-[3px] hover:text-[var(--text-strong)] hover:underline"
         >
           {allSelected ? t("folderImport.deselectAll") : t("folderImport.selectAll")}
         </button>
@@ -129,28 +129,29 @@ export function FolderImportDialog({
           retry={() => importBatch.mutate(importBatch.variables)} />
       )}
       {failed.length > 0 && (
-        <div
-          role="alert"
-          className="mt-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)]"
-        >
-          <p className="font-medium">{t("folderImport.failed", { count: failed.length })}</p>
-          <ul className="mt-1 space-y-0.5">
-            {failed.map((f) => (
-              <li key={f.path} className="break-words">
-                {t("folderImport.failedItem", {
-                  name: nameOf(f.path),
-                  reason: humanizeError(f.error, i18n.language),
-                })}
-              </li>
-            ))}
-          </ul>
-          <ImportRepair source="folder" error={failed[0].error}
-            retry={() => importBatch.mutate(failed.map((file) => file.path))} />
+        <div role="alert" className="ca-callout err mt-2">
+          <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+          <div>
+            <p className="font-medium text-[var(--text-strong)]">{t("folderImport.failed", { count: failed.length })}</p>
+            <ul className="mt-1 space-y-0.5">
+              {failed.map((f) => (
+                <li key={f.path} className="break-words">
+                  {t("folderImport.failedItem", {
+                    name: nameOf(f.path),
+                    reason: humanizeError(f.error, i18n.language),
+                  })}
+                </li>
+              ))}
+            </ul>
+            <ImportRepair source="folder" error={failed[0].error}
+              retry={() => importBatch.mutate(failed.map((file) => file.path))} />
+          </div>
         </div>
       )}
 
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button
+          variant="ghost"
           size="sm"
           disabled={importBatch.isPending}
           onClick={onClose}

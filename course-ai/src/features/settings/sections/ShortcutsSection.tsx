@@ -66,10 +66,11 @@ export function ShortcutsSection() {
             type="button"
             onClick={() => setCapturing(action)}
             aria-label={t("settings.shortcuts.setKey", { label: t(i18nKey) })}
-            className={`min-h-11 min-w-[88px] rounded-lg border px-3 py-1.5 text-center text-sm font-medium transition ${
+            // 录键时它就是一个等着输入的框：和输入框聚焦同一种蓝边蓝晕（不用主题色），圆角也和输入框一样 6px。
+            className={`min-h-9 min-w-[88px] rounded-md border bg-[var(--surface-input)] px-3 py-1.5 text-center text-sm font-medium transition pointer-coarse:min-h-11 ${
               capturing === action
-                ? "border-[var(--accent-text)] bg-[var(--accent-weak)] text-[var(--accent-text)]"
-                : "border-[var(--border-subtle)] bg-[var(--surface-input)] text-[var(--text-strong)] hover:border-[var(--text-faint)]"
+                ? "border-[var(--focus-ring)] text-[var(--text-muted)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--focus-ring)_28%,transparent)]"
+                : "border-[var(--border-subtle)] text-[var(--text-strong)] hover:border-[var(--border-strong)]"
             }`}
           >
             {capturing === action ? t("settings.shortcuts.pressKey") : keyLabel(bindings[action], t)}
