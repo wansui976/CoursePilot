@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, Upload } from "lucide-react";
+import { ChevronRight, FileUp, Upload } from "lucide-react";
 import { Modal } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { ipc, type ImportProblem, type ManualImportResult } from "@/lib/ipc";
@@ -144,7 +144,7 @@ export function ManualImportDialog({
           <p className="ca-t-xs mt-1 text-[var(--text-muted)]">{t(`manualImport.${kind}.hint`)}</p>
           <textarea
             aria-label={t(`manualImport.${kind}.inputLabel`)}
-            className="mt-3 h-52 w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
+            className="mt-3 h-52 w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
             value={text}
             placeholder={t(`manualImport.${kind}.placeholder`)}
             spellCheck={false}
@@ -172,14 +172,17 @@ export function ManualImportDialog({
             {fileError && <span className="ca-t-xs text-[var(--status-err)]">{fileError}</span>}
           </div>
 
-          <details className="group mt-2 rounded-lg border border-[var(--border-faint)] px-3 py-2">
-            <summary className="ca-t-xs cursor-pointer select-none font-medium text-[var(--text-muted)]">
+          <details className="ca-disclosure mt-2">
+            <summary>
+              <ChevronRight aria-hidden="true" />
               {t("manualImport.formats")}
             </summary>
-            <pre className="ca-t-xs mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap font-[family-name:var(--font-app)] leading-relaxed text-[var(--text-normal)]">
-              {t(`manualImport.${kind}.example`)}
-            </pre>
-            <p className="ca-t-2xs mt-2 text-[var(--text-faint)]">{t(`manualImport.${kind}.rules`)}</p>
+            <div className="ca-disclosure-body">
+              <pre className="ca-t-xs max-h-48 overflow-y-auto whitespace-pre-wrap font-[family-name:var(--font-app)] leading-relaxed text-[var(--text-normal)]">
+                {t(`manualImport.${kind}.example`)}
+              </pre>
+              <p className="ca-t-2xs mt-2 text-[var(--text-faint)]">{t(`manualImport.${kind}.rules`)}</p>
+            </div>
           </details>
 
           <div className="mt-3 min-h-[44px]" aria-live="polite">

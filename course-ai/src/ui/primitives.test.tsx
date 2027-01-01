@@ -137,7 +137,7 @@ describe("shared UI primitives", () => {
     // 前景必须是 on-accent 令牌：写死 text-white 的话，暗色主题下的按下态就跟不上了。
     expect(button).toHaveClass("bg-[var(--accent)]", "text-[var(--on-accent)]");
     expect(button).not.toHaveClass("text-white");
-    // 同色描边：与 default/outline 并排时内容盒等宽等高，不会差出一圈边框。
+    // 同色描边：与 default 并排时内容盒等宽等高，不会差出一圈边框。
     expect(button).toHaveClass("border", "border-[var(--accent)]");
     // 悬停换成设计好的按下色，而不是把整颗按钮连字一起调淡——后者会让标签更难读，
     // 而各页面手搓的强调按钮当初正是一半用 opacity-90、一半用别的。

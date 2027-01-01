@@ -212,7 +212,6 @@ export function ExportMenu({
         <Button
           ref={triggerRef}
           size="sm"
-          variant="outline"
           disabled={disabled || busy}
           onClick={() => {
             if (directShare) {
@@ -323,7 +322,7 @@ export function ExportMenu({
                       showMessage({ text: humanizeError(error), error: true }),
                     );
                   }}
-                  className="rounded px-1 text-[var(--accent-text)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="ca-link rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
                   {t("export.revealInFolder")}
                 </button>

@@ -48,10 +48,10 @@ export function BilibiliLoginDialog({
         <BilibiliQrLogin onLoggedIn={onLoggedIn} />
         {error != null && <ErrorNote error={error} onRetry={() => void importFile()} />}
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button size="sm" variant="outline" disabled={importing} onClick={onClose}>
+          <Button variant="ghost" size="sm" disabled={importing} onClick={onClose}>
             {t("bilibiliQrLogin.cancel")}
           </Button>
-          <Button size="sm" variant="outline" disabled={importing} onClick={() => void importFile()}>
+          <Button size="sm" disabled={importing} onClick={() => void importFile()}>
             {importing ? t("bilibiliQrLogin.importing") : t("bilibiliQrLogin.useCookieFile")}
           </Button>
         </div>

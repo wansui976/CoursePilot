@@ -126,7 +126,6 @@ export function CoursewareSection({ form }: { form: SettingsForm }) {
               <div className="flex items-center gap-3">
                 <Button
                   size="sm"
-                  variant="outline"
                   disabled={savingCred !== null}
                   onClick={saveOcrCreds}
                 >
@@ -185,7 +184,6 @@ export function CoursewareSection({ form }: { form: SettingsForm }) {
               <div className="flex items-center gap-3">
                 <Button
                   size="sm"
-                  variant="outline"
                   disabled={savingCred !== null}
                   onClick={saveDeepseekOcr}
                 >

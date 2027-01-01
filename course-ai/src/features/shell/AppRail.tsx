@@ -14,12 +14,13 @@ import { useAssistantUi } from "@/stores/assistant";
 import { toggleThemeFrom, type ShellNav } from "./shellNav";
 import { BackgroundTasksButton } from "./BackgroundTasks";
 import { FocusTimerButton } from "./FocusTimer";
+import { SyncButton } from "./SyncButton";
 
 /**
  * 侧栏收起时的细 rail：只有图标，入口与展开的侧栏一一对应（见 ShellNav）。
  * 侧栏展开时不渲染——同一组入口不在两列里重复出现。
  *
- * 分三段：展开侧栏 ｜ 去哪儿（课程库、学习面板、队列、助手）｜ 系统（主题、回收站、设置）。
+ * 分三段：展开侧栏 ｜ 去哪儿（课程库、学习面板、队列、助手）｜ 系统（同步、主题、回收站、设置）。
  * 工作台里的「返回」不放在这里：此前它是一个左箭头，紧挨着上面展开侧栏的右箭头，
  * 两个长得很像；现在侧栏收起时返回按钮在视频标题左边（VideoWorkbench），这一格换回课程库。
  * 展开按钮也换成侧栏图标，不再是箭头。
@@ -81,6 +82,7 @@ export function AppRail({ nav, onExpandSidebar }: { nav: ShellNav; onExpandSideb
       <BackgroundTasksButton variant="rail" onOpenTask={nav.onOpenTask} />
       <div className="rail-sp" />
       <div className="rail-divider" aria-hidden="true" />
+      <SyncButton variant="rail" />
       <button
         className="rail-btn"
         data-tip={nav.themeToggleLabel}

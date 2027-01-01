@@ -835,6 +835,7 @@ pub async fn download(
         let _ = std::fs::remove_file(&partial);
     }
     let _ = std::fs::remove_dir_all(staging);
+    crate::device_backup::exclude(&destination);
     Ok(destination)
 }
 

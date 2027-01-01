@@ -124,7 +124,7 @@ export function SocraticCard({
               key={option}
               type="button"
               onClick={() => onPick(option)}
-              className="ca-touch-44 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 py-1 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
+              className="ca-touch-44 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 py-1 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] motion-reduce:transition-none"
             >
               {option}
             </button>

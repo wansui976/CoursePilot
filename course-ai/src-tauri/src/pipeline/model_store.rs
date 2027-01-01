@@ -104,17 +104,14 @@ pub fn dir_size(dir: &Path) -> u64 {
     files_under(dir).iter().map(|(_, len)| len).sum()
 }
 
+/// 模型存放目录下装模型的那几个文件夹（不管在不在）。
+pub fn model_dirs(root: &Path) -> Vec<PathBuf> {
+    MODEL_SUBDIRS.iter().map(|sub| root.join(sub)).collect()
+}
+
 /// 旧目录下已有的模型一共多大（字节）。
 pub fn models_size(root: &Path) -> u64 {
-    MODEL_SUBDIRS
-        .iter()
-        .map(|sub| {
-            files_under(&root.join(sub))
-                .iter()
-                .map(|(_, len)| len)
-                .sum::<u64>()
-        })
-        .sum()
+    model_dirs(root).iter().map(|dir| dir_size(dir)).sum()
 }
 
 fn files_under(dir: &Path) -> Vec<(PathBuf, u64)> {

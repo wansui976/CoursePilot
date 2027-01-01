@@ -1,6 +1,6 @@
 import "@/i18n";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { checkUpdate, updaterCheck, updaterInstall, openUrl, progress } = vi.hoisted(() => ({
   checkUpdate: vi.fn(),
@@ -79,13 +79,70 @@ describe("UpdateNotice", () => {
     finish();
   });
 
-  it("没有更新包（旧版本发布、网络不通）时只留「查看更新」", async () => {
+  it("更新包比上次查到的版本还新时照样能装，写真正会装上的版本", async () => {
     checkUpdate.mockResolvedValue({ current: "0.3.4", latest: "0.3.5", newer: true, url: RELEASE_PAGE });
-    updaterCheck.mockRejectedValue(new Error("no latest.json"));
+    updaterCheck.mockResolvedValue({ version: "0.3.6", current: "0.3.4" });
     render(<UpdateNotice />);
-    expect(await screen.findByRole("button", { name: "查看更新" })).toBeInTheDocument();
-    await waitFor(() => expect(updaterCheck).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "立即更新" })).toBeInTheDocument();
+    expect(screen.getByText("CoursePilot 0.3.6 已发布")).toBeInTheDocument();
+  });
+
+  it("查更新包时网络不通：写明原因，点「重试」查到了就给「立即更新」", async () => {
+    checkUpdate.mockResolvedValue({ current: "0.3.4", latest: "0.3.5", newer: true, url: RELEASE_PAGE });
+    updaterCheck.mockRejectedValueOnce(
+      new Error("检查更新失败：network: error sending request for url (https://github.com/x/releases/latest/download/latest.json)"),
+    );
+    render(<UpdateNotice />);
+    expect(await screen.findByText(/暂时不能直接更新：网络连接失败/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "查看更新" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "立即更新" })).not.toBeInTheDocument();
+
+    updaterCheck.mockResolvedValue({ version: "0.3.5", current: "0.3.4" });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("button", { name: "立即更新" })).toBeInTheDocument();
+    expect(screen.queryByText(/暂时不能直接更新/)).not.toBeInTheDocument();
+  });
+
+  describe("自动再查", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      checkUpdate.mockResolvedValue({ current: "0.3.4", latest: "0.3.5", newer: true, url: RELEASE_PAGE });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it("网络恢复后不用点，按钮自己出来", async () => {
+      updaterCheck.mockRejectedValueOnce(new Error("network: connect"));
+      updaterCheck.mockResolvedValue({ version: "0.3.5", current: "0.3.4" });
+      render(<UpdateNotice />);
+      await pass(100);
+      expect(screen.getByText(/暂时不能直接更新/)).toBeInTheDocument();
+      await pass(5_000);
+      expect(screen.getByRole("button", { name: "立即更新" })).toBeInTheDocument();
+    });
+
+    it("更新包还没传好时隔十分钟才再查；一直查不到就停，不会没完没了", async () => {
+      render(<UpdateNotice />);
+      await pass(100);
+      expect(screen.getByText(/更新包还没传好/)).toBeInTheDocument();
+      await pass(9 * 60_000);
+      expect(updaterCheck).toHaveBeenCalledTimes(1);
+      await pass(60_000);
+      expect(updaterCheck).toHaveBeenCalledTimes(2);
+      await pass(24 * 60 * 60_000);
+      expect(updaterCheck).toHaveBeenCalledTimes(3);
+    });
+
+    it("离开首页就不再查", async () => {
+      updaterCheck.mockRejectedValue(new Error("network: connect"));
+      const { unmount } = render(<UpdateNotice />);
+      await pass(100);
+      unmount();
+      await pass(60_000);
+      expect(updaterCheck).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("自动更新失败时说清楚，还能去发布页手动下载", async () => {

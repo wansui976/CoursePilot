@@ -172,7 +172,7 @@ export function QuizSetDialog({
               : t(needs, { size, names })}
           </p>
           {code.progress == null && (
-            <Button type="button" size="sm" variant="outline" onClick={() => void code.download(missing.packages)}>
+            <Button type="button" size="sm" onClick={() => void code.download(missing.packages)}>
               {t("settings.codeRun.download", { size })}
             </Button>
           )}
@@ -188,7 +188,7 @@ export function QuizSetDialog({
       </label>
       <textarea
         id="quiz-course-rules"
-        className="mt-1.5 min-h-[76px] w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
+        className="mt-1.5 min-h-[76px] w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-strong)] outline-none transition placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)]"
         value={rules}
         placeholder={t("quiz.dialog.courseRulesPlaceholder")}
         onChange={(event) => setRules(event.target.value)}

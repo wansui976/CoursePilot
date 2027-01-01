@@ -236,7 +236,7 @@ export function FeynmanDialog({
                   <button
                     type="button"
                     onClick={() => setMode("speak")}
-                    className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
+                    className="ca-touch-44 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] underline-offset-[3px] hover:text-[var(--text-strong)] hover:underline"
                   >
                     <Mic className="h-3.5 w-3.5" />
                     {t("feynman.speakInstead")}
@@ -252,7 +252,7 @@ export function FeynmanDialog({
                   autoFocus={mode === "type"}
                   placeholder={t("feynman.placeholder")}
                   aria-label={t("feynman.yourExplanation")}
-                  className="ca-prose w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--focus-ring)]"
+                  className="ca-prose w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--focus-ring)]"
                 />
               )}
               {evaluate.isError && <ErrorNote error={evaluate.error} />}
@@ -414,7 +414,7 @@ function FeynmanResultView({
       <button
         type="button"
         onClick={() => onOpenAt(videoId, isDocumentMs(ms) ? ms : Math.max(0, ms - 3000))}
-        className="ca-touch-44 flex-none text-xs text-[var(--accent-text)] hover:underline"
+        className="ca-link ca-touch-44 flex-none text-xs"
       >
         {t("feynman.rewatch", { time: formatMs(ms) })}
       </button>
@@ -496,13 +496,12 @@ function FeynmanResultView({
       {exam.isError && <ErrorNote error={exam.error} onRetry={() => exam.mutate()} />}
 
       <div className="flex flex-wrap gap-2 border-t border-[var(--border-faint)] pt-3 max-sm:gap-1.5 max-sm:[&>button]:px-2">
-        <Button variant="secondary" className="gap-1.5" onClick={onRetry}>
+        <Button className="gap-1.5" onClick={onRetry}>
           <RotateCcw className="h-4 w-4" />
           {t("feynman.retry")}
         </Button>
         {!teach?.exam && !exam.isPending && !exam.isError && Boolean(examReady.data) && (
           <Button
-            variant="secondary"
             className="gap-1.5"
             title={t("feynman.teach.exam.goHint")}
             onClick={() => exam.mutate()}
@@ -513,7 +512,6 @@ function FeynmanResultView({
         )}
         {result.missed.length > 0 && cardVideoId && (
           <Button
-            variant="secondary"
             className="gap-1.5"
             disabled={cards === "saving" || cards === "saved"}
             onClick={async () => {
@@ -543,7 +541,7 @@ function FeynmanResultView({
           </Button>
         )}
         {result.wrong.length > 0 && (
-          <Button variant="secondary" className="gap-1.5" onClick={onGuide}>
+          <Button className="gap-1.5" onClick={onGuide}>
             <GraduationCap className="h-4 w-4" />
             {t("feynman.guideMe")}
           </Button>

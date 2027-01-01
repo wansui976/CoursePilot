@@ -12,6 +12,8 @@ export type ArtifactKind = "chapters" | "summary" | "notes" | "quiz" | "mindmap"
 export const qk = {
   courses: () => ["courses"] as const,
   courseCovers: () => ["course-covers"] as const,
+  /** 设置 → 关于的诊断信息。 */
+  diagnostics: () => ["diagnostics"] as const,
   /** 考试日（考试倒数、课桌小黑板）。 */
   examPlans: () => ["exam-plans"] as const,
   syllabus: {
@@ -25,6 +27,8 @@ export const qk = {
     offer: () => ["local-rewrite", "offer"] as const,
     progress: () => ["local-rewrite", "progress"] as const,
   },
+  /** 多设备同步的状态（主界面的「同步」按钮；后台每同步一轮由 `app/remoteSyncEvents` 更新）。 */
+  remoteSync: () => ["remote-sync-status"] as const,
   /** 用户自己定义的助手技能。 */
   assistantSkills: () => ["assistant-skills"] as const,
   assistantMemories: () => ["assistant-memories"] as const,
@@ -38,6 +42,13 @@ export const qk = {
     query: (courseId: string | null, folderId: string | null, query: string) =>
       ["course-search", courseId, folderId, query] as const,
   },
+  /** 在线看的讲次存在本机的那几份；save 是「存到本机」这个任务。 */
+  offlineLectures: {
+    list: () => ["offline-lectures"] as const,
+    save: (videoId: string) => ["offline-save", videoId] as const,
+  },
+  /** 在 B 站搜视频（考纲里课上没讲的）。 */
+  bilibiliSearch: (query: string) => ["bilibili-search", query] as const,
   /** 搜索时是否也搜文稿（设置项 search_transcripts）。 */
   searchTranscripts: () => ["setting", "search_transcripts"] as const,
   videos: {

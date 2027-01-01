@@ -566,8 +566,8 @@ export function Home() {
       return;
     }
     const target = studyTargetFor(task.kind);
-    if (task.videoId && target) {
-      useStudyNav.getState().open(task.videoId, target);
+    if (task.videoId) {
+      if (target) useStudyNav.getState().open(task.videoId, target);
       openVideo(task.videoId);
       return;
     }
@@ -588,7 +588,7 @@ export function Home() {
   function openVideoAt(
     videoId: string,
     ms: number,
-    options?: { keepClipQueue?: boolean },
+    options?: { keepClipQueue?: boolean; autoplay?: boolean },
   ) {
     runAfterWorkspaceTransient(() => {
       setKnowledgeReturn(null);

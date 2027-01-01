@@ -1,9 +1,12 @@
 use crate::commands::courses::AppState;
+use crate::commands::online_lecture;
 use crate::commands::tools::{
     aliyun_ocr_config, deepseek_ocr_config, ocr_langs, resolve_ocr_backend,
 };
 use crate::commands::videos::Video;
 use crate::error::{AppError, AppResult};
+use crate::pipeline::audio::TempAudio;
+use crate::pipeline::bilibili_stream::Saved;
 use crate::pipeline::crop_detect::{CropInsets, NO_CROP};
 use crate::pipeline::{aliyun_ocr, deepseek_ocr, ocr, slide_formula, slides};
 use serde::Serialize;
@@ -167,18 +170,51 @@ pub async fn extract_slides_for_video(
     on_progress: &mut (dyn FnMut(slides::ExtractProgress) + Send),
 ) -> AppResult<usize> {
     let mut video = load_video(state, video_id).await?;
-    // 黑边探测结果本来由导入时写库、播放器兜底补测。播放器那边的「去黑边」已经
-    // 撤掉，课件提取成了唯一的消费者——所以缺就自己补一次，否则老视频截出来的
-    // 课件页会一直带着黑边。测完写库，下次直接用。
-    if video.crop_top.is_none() {
-        crate::commands::videos::apply_detected_crop(&state.db, &mut video).await;
+    let online = online_lecture::streams(&video);
+    if online && cfg!(any(target_os = "android", target_os = "ios")) {
+        return Err(AppError::Pipeline(
+            "在线看的讲次要在电脑上提取课件，提取好了会同步过来".into(),
+        ));
     }
     let previous_paths = current_slide_paths(state, video_id).await?;
     // 每次提取写进独立目录。旧页只有在新文件和数据库都成功后才会被清理。
     let extraction_root = Path::new(&video.data_dir)
         .join("slide-extractions")
         .join(Uuid::new_v4().to_string());
-    let source = slide_source(app, &video, cancel).await?;
+    // 在线看的讲次没有文件：先把最小的一路画面取下来找翻页，用完就删；每页的图另外取清楚的。
+    let skim = extraction_root.join("skim.mp4");
+    let _skim = TempAudio::file(&skim);
+    let source = if online {
+        tokio::fs::create_dir_all(&extraction_root).await?;
+        let fetched = online_lecture::save(&state.db, &video, Saved::Skim, &skim, |done, total| {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(slides::cancelled());
+            }
+            on_progress(slides::ExtractProgress::fetch(done, total));
+            Ok(())
+        });
+        if let Err(error) = fetched.await {
+            let _ = std::fs::remove_dir_all(&extraction_root);
+            return Err(error);
+        }
+        skim.clone()
+    } else {
+        slide_source(app, &video, cancel).await?
+    };
+    // 黑边探测结果本来由导入时写库、播放器兜底补测。播放器那边的「去黑边」已经
+    // 撤掉，课件提取成了唯一的消费者——所以缺就自己补一次，否则老视频截出来的
+    // 课件页会一直带着黑边。测完写库，下次直接用。
+    if video.crop_top.is_none() {
+        let picture = if online {
+            source.clone()
+        } else {
+            std::path::PathBuf::from(&video.file_path)
+        };
+        crate::commands::videos::apply_detected_crop(&state.db, &mut video, picture).await;
+    }
+    let clip_at = |at_ms: i64| -> futures_util::future::BoxFuture<'_, _> {
+        Box::pin(online_lecture::clip_at(&state.db, &video, at_ms))
+    };
     let extracted = slides::extract_slides(
         &source,
         &extraction_root,
@@ -187,6 +223,7 @@ pub async fn extract_slides_for_video(
             duration_ms: video.duration_ms,
             crop: video_crop(&video),
         },
+        online.then_some(&clip_at),
         cancel,
         on_progress,
     )
@@ -660,12 +697,18 @@ pub async fn cmd_capture_frame(
     at_ms: i64,
 ) -> AppResult<ScreenshotRow> {
     let video = load_video(&state, &video_id).await?;
-    let path = slides::capture_frame(
-        Path::new(&video.file_path),
-        Path::new(&video.data_dir),
-        at_ms,
-    )
-    .await?;
+    let data_dir = Path::new(&video.data_dir);
+    let path = match online_lecture::clip_at(&state.db, &video, at_ms).await? {
+        Some(clip) => {
+            let shot = slides::capture_frame(&clip.path, &clip.dir, clip.at_ms).await?;
+            let shots = data_dir.join("screenshots");
+            tokio::fs::create_dir_all(&shots).await?;
+            let path = shots.join(format!("{at_ms}.jpg"));
+            tokio::fs::copy(&shot, &path).await?;
+            path
+        }
+        None => slides::capture_frame(Path::new(&video.file_path), data_dir, at_ms).await?,
+    };
     let now = chrono::Utc::now().timestamp_millis();
     let path_str = path.to_string_lossy().to_string();
     let id: i64 = sqlx::query_scalar(
@@ -696,6 +739,10 @@ pub async fn cmd_capture_frame_image(
     at_ms: i64,
 ) -> AppResult<tauri::ipc::Response> {
     let video = load_video(&state, &video_id).await?;
+    if let Some(clip) = online_lecture::clip_at(&state.db, &video, at_ms).await? {
+        let shot = slides::capture_frame(&clip.path, &clip.dir, clip.at_ms).await?;
+        return Ok(tauri::ipc::Response::new(tokio::fs::read(&shot).await?));
+    }
     let source = crate::pipeline::playable::cached_playable(
         Path::new(&video.file_path),
         Path::new(&video.data_dir),

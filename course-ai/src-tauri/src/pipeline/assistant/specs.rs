@@ -171,6 +171,8 @@ pub(super) struct ImportArgs {
     pub(super) title: Option<String>,
     #[serde(default)]
     pub(super) course_id: Option<String>,
+    #[serde(default)]
+    pub(super) subtitle_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -682,13 +684,16 @@ pub fn all_tool_specs() -> Vec<ToolSpec> {
             description: "把一个视频链接导入课程。**会生成确认卡，用户点了才真的下载。** \
                  必须明确目标 course_id；未提供时只能使用当前课程，首页应先调 list_courses。\
                  title 只在确实知道视频标题时才传（例如 search_bilibili 返回的标题）；\
-                 不知道就省略，绝对不要把链接填进 title——界面会自己按链接识别标题。"
+                 不知道就省略，绝对不要把链接填进 title——界面会自己按链接识别标题。\
+                 B 站视频可以不下载、只取字幕整理成课程（在线看，照样有章节、摘要、笔记）：\
+                 用户说了不想下载、只要字幕、在线看，就传 subtitle_only=true；没说就不传，他能在卡上选。"
                 .into(),
             parameters: object(
                 json!({
                     "url": {"type": "string"},
                     "title": {"type": "string"},
-                    "course_id": {"type": "string"}
+                    "course_id": {"type": "string"},
+                    "subtitle_only": {"type": "boolean"}
                 }),
                 &["url"],
             ),

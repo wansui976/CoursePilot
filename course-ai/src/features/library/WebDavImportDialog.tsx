@@ -96,42 +96,41 @@ const OPENLIST_LINKS: Partial<Record<(typeof OPENLIST_STEPS)[number], string>> =
 function OpenListGuide() {
   const { t } = useTranslation();
   return (
-    <details className="group rounded-lg border border-[var(--border-faint)] px-3.5 py-3">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 font-[family-name:var(--font-display)] text-[length:var(--fs-md)] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          className="h-4 w-4 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
-          aria-hidden="true"
-        />
+    <details className="ca-disclosure">
+      <summary>
+        <ChevronRight aria-hidden="true" />
         {t("webdavImport.openlistGuide.title")}
       </summary>
-      <ol className="mt-3 space-y-2.5">
-        {OPENLIST_STEPS.map((step, index) => {
-          const link = OPENLIST_LINKS[step];
-          return (
-            <li key={step} className="flex gap-2.5">
-              <span className="mt-px flex h-5 w-5 flex-none items-center justify-center rounded-[var(--r-xs)] bg-[var(--surface-card-hover)] font-mono text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
-                {index + 1}
-              </span>
-              <p className="ca-t-xs min-w-0 leading-relaxed text-[var(--text-normal)]">
-                {t(`webdavImport.openlistGuide.${step}`)}
-                {link && (
-                  <button
-                    type="button"
-                    className="ml-1 inline-flex items-center gap-0.5 font-medium text-[var(--accent-text)] underline decoration-[color-mix(in_srgb,var(--accent-text)_35%,transparent)] underline-offset-[3px] hover:decoration-current"
-                    onClick={() => void openUrl(link)}
-                  >
-                    {link.replace(/^https:\/\//, "").replace(/\/$/, "")}
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                )}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="ca-t-xs mt-3 border-t border-[var(--border-faint)] pt-2.5 leading-relaxed text-[var(--text-muted)]">
-        {t("webdavImport.openlistGuide.others")}
-      </p>
+      <div className="ca-disclosure-body">
+        <ol className="space-y-2">
+          {OPENLIST_STEPS.map((step, index) => {
+            const link = OPENLIST_LINKS[step];
+            return (
+              <li key={step} className="flex gap-2.5">
+                <span aria-hidden="true" className="ca-step-n">
+                  {index + 1}
+                </span>
+                <p className="min-w-0 text-[length:var(--fs-sm)] leading-relaxed text-[var(--text-normal)]">
+                  {t(`webdavImport.openlistGuide.${step}`)}
+                  {link && (
+                    <button
+                      type="button"
+                      className="ca-link ml-1 inline-flex items-center gap-0.5 font-medium"
+                      onClick={() => void openUrl(link)}
+                    >
+                      {link.replace(/^https:\/\//, "").replace(/\/$/, "")}
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
+          {t("webdavImport.openlistGuide.others")}
+        </p>
+      </div>
     </details>
   );
 }
@@ -825,21 +824,14 @@ export function WebDavImportDialog({
             <div
               role="radiogroup"
               aria-label={t("webdavImport.mode")}
-              className="grid grid-cols-2 gap-0.5 rounded-lg bg-[var(--surface-card-hover)] p-0.5"
+              // 和别处的分段同一种 .ca-seg，两段平分一整行。
+              className="ca-seg w-full"
             >
               {(["download", "stream"] as const).map((value) => {
                 const Icon = value === "download" ? HardDriveDownload : Cloud;
                 const activeMode = mode === value;
                 return (
-                  <label
-                    key={value}
-                    className={cn(
-                      "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-[length:var(--fs-sm)] font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]",
-                      activeMode
-                        ? "bg-[var(--surface-panel)] text-[var(--text-strong)] shadow-[var(--shadow-raise)]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-strong)]",
-                    )}
-                  >
+                  <label key={value} className="ca-touch-44 relative flex-1">
                     <input type="radio" name="webdav-mode" className="sr-only" checked={activeMode} onChange={() => setMode(value)} />
                     <Icon className="h-[15px] w-[15px]" aria-hidden="true" />
                     {t(`webdavImport.modes.${value}`)}

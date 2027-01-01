@@ -24,6 +24,8 @@ import { displayTitle } from "@/lib/videoTitle";
 import type { AssistantAction, ObsidianUndo } from "@/lib/types";
 import { lineDiff, sectionAfter } from "@/lib/lineDiff";
 import { isBilibiliUrl } from "@/lib/sourceUrl";
+import { canStudyOnline, createOnlineLecture, resolveBilibiliLink } from "@/lib/onlineLecture";
+import { isMobile } from "@/lib/platform";
 
 /**
  * 助手动作的渲染。
@@ -202,11 +204,24 @@ async function importWithSubtitles(
   return loginWarning;
 }
 
+/** 不下载，取 B 站字幕建一讲在线看的（和「B 站在线学习」同一条路，建好就开始处理）。 */
+async function importSubtitles(courseId: string, link: string): Promise<string | undefined> {
+  const url = await resolveBilibiliLink(link);
+  if (!url) throw new AssistantActionError(i18n.t("bilibiliOnline.invalidLink"));
+  const { status } = await createOnlineLecture(courseId, { url, title: "", single: true });
+  if (status === "needLogin") throw new AssistantActionError(i18n.t("assistantActions.subtitleNeedsLogin"));
+  if (status === "noSubtitle") {
+    throw new AssistantActionError(i18n.t("onlineLecture.noSubtitle"));
+  }
+  return status === "exists" ? i18n.t("bilibiliOnline.exists") : undefined;
+}
+
 /** 已写进 Obsidian 的提案 → 撤销所需的信息。按提案对象记，卡片「已生效」后据此给「撤销」。 */
 const obsidianUndos = new WeakMap<object, ObsidianUndo>();
 
 async function execute(
   action: Proposal,
+  subtitleOnly: boolean,
   importResume?: ImportResume,
 ): Promise<string | undefined> {
   switch (action.kind) {
@@ -221,6 +236,10 @@ async function execute(
       return;
     case "propose_import":
       if (!action.course_id) throw new Error(i18n.t("assistantActions.noCourseId"));
+      // 已经下载好、只差处理的，接着处理那一个。
+      if (subtitleOnly && !importResume?.importedVideoId && canStudyOnline(action.url)) {
+        return importSubtitles(action.course_id, action.url);
+      }
       return importWithSubtitles(action.course_id, action.url, importResume);
     case "propose_create_course":
       await ipc.courses.create(action.name, action.root_path);
@@ -733,6 +752,13 @@ function ProposalGroup({
   const chosen = actions.map((action, i) => ({ action, i })).filter(({ i }) => !skipped.has(i));
   const remaining = chosen.filter(({ i }) => !completed.has(i));
   const batch = actions.length > 1;
+  // B 站视频可以不下载、只要字幕；手机上下载不了，一律这样。
+  const [subtitleOnly, setSubtitleOnly] = useState(() =>
+    actions.some((action) => action.kind === "propose_import" && action.subtitle_only),
+  );
+  const offerSubtitleOnly = remaining.some(
+    ({ action }) => action.kind === "propose_import" && canStudyOnline(action.url),
+  );
   const missingImportCourse = remaining.some(
     ({ action }) => action.kind === "propose_import" && !action.course_id,
   );
@@ -858,7 +884,7 @@ function ProposalGroup({
         break;
       }
       try {
-        const notice = await execute(action, {
+        const notice = await execute(action, subtitleOnly || isMobile(), {
           importedVideoId: importCheckpoints.current.get(i),
           onImported: (videoId) => {
             importCheckpoints.current.set(i, videoId);
@@ -1087,6 +1113,21 @@ function ProposalGroup({
 
       {actions[0].kind === "propose_delete" && (
         <p className="mb-2 text-[var(--text-muted)]">{t("assistantActions.recycleBinNote")}</p>
+      )}
+      {offerSubtitleOnly && isMobile() && (
+        <p className="mb-2 text-[var(--text-muted)]">{t("onlineLecture.subtitleOnlyShort")}</p>
+      )}
+      {offerSubtitleOnly && !isMobile() && (
+        <label className="mb-1.5 flex min-h-7 w-fit items-center gap-2 text-[var(--text-normal)]">
+          <input
+            type="checkbox"
+            checked={subtitleOnly}
+            disabled={status === "running" || executionLocked}
+            onChange={(event) => setSubtitleOnly(event.target.checked)}
+            className="h-3.5 w-3.5 accent-[var(--accent-text)]"
+          />
+          {t("onlineLecture.subtitleOnly")}
+        </label>
       )}
       {missingImportCourse && (
         <p className="mb-2 flex items-center gap-1 text-[var(--status-err)]">

@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ipc, type DownloadBatchDoneEvent, type DownloadJob } from "@/lib/ipc";
+import { hydratePlaybackProgress } from "@/lib/playback";
 import { qk } from "@/lib/queryKeys";
 import { useDownloads } from "@/stores/downloads";
 
@@ -64,6 +65,8 @@ export function useDownloadsSync() {
       clearFinished(payload.courseId);
       void queryClient.invalidateQueries({ queryKey: qk.videos.list(payload.courseId) });
       void queryClient.invalidateQueries({ queryKey: qk.processingVideos() });
+      // 链接里写着从哪一刻看起的，后端已经记成了播放进度。
+      void hydratePlaybackProgress();
     })
       .then(keep)
       // 无 Tauri 运行时（测试/浏览器预览）里事件接口不可用；队列本身仍能靠快照工作。

@@ -542,8 +542,11 @@ function auditLayout() {
     if (el.closest(".sr-only, [aria-hidden=true]")) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8 || getComputedStyle(el).visibility === "hidden") continue;
-    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
-      const overflow = getComputedStyle(node).overflowX;
+    // 铺满窗口的那一层（全屏播放器）外面的裁不到它，查到它为止。
+    let fixed = false;
+    for (let node = el.parentElement; node && node !== document.body && !fixed; node = node.parentElement) {
+      const { overflowX: overflow, position } = getComputedStyle(node);
+      fixed = position === "fixed";
       if (overflow === "visible") continue;
       if (/auto|scroll/.test(overflow) && node.scrollWidth > node.clientWidth + 1) break;
       const clip = node.getBoundingClientRect();

@@ -307,6 +307,29 @@ pub(crate) async fn next_order(
     .await?)
 }
 
+/// 在 `at` 这个号上腾出一格：原来排在这里和后面的都往后挪一位。
+pub(crate) async fn make_room(
+    tx: &mut Transaction<'_, Sqlite>,
+    course_id: &str,
+    at: i64,
+) -> AppResult<()> {
+    let now = Utc::now().timestamp_millis();
+    for sql in [
+        "UPDATE folders SET order_index=order_index+1, updated_at=?
+         WHERE course_id=? AND order_index>=?",
+        "UPDATE videos SET order_index=order_index+1, sync_updated_at=?
+         WHERE course_id=? AND order_index>=?",
+    ] {
+        sqlx::query(sql)
+            .bind(now)
+            .bind(course_id)
+            .bind(at)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
+}
+
 pub async fn list_folders(db: &Db, course_id: &str) -> AppResult<Vec<Folder>> {
     let mut folders: Vec<Folder> = sqlx::query_as(
         "SELECT id,course_id,parent_id,name,color,order_index,created_at,updated_at

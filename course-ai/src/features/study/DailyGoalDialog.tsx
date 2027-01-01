@@ -272,7 +272,7 @@ export function DailyGoalDialog({
 
       <div className="mt-3 flex justify-end gap-2">
         <ModalClose asChild>
-          <Button type="button" size="sm" variant="outline">
+          <Button type="button" variant="ghost" size="sm">
             {t("dailyGoal.cancel")}
           </Button>
         </ModalClose>

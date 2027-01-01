@@ -206,7 +206,7 @@ export function NetworkSection() {
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {t("settings.network.save")}
           </Button>
-          <Button size="sm" variant="outline" disabled={testing} onClick={() => void test()}>
+          <Button size="sm" disabled={testing} onClick={() => void test()}>
             {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {testing ? t("settings.network.testing") : t("settings.network.test")}
           </Button>

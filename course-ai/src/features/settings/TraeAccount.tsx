@@ -156,7 +156,6 @@ export function TraeAccount() {
               )}
               <Button
                 size="sm"
-                variant="outline"
                 disabled={!acknowledged || busy !== null}
                 onClick={() => void importLocal()}
               >
@@ -177,7 +176,6 @@ export function TraeAccount() {
                 />
                 <Button
                   size="sm"
-                  variant="outline"
                   className="flex-none"
                   disabled={!acknowledged || busy !== null || credential.trim() === ""}
                   onClick={() => void importJson()}

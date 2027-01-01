@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bookCode,
   figuresIn,
   visualPagesIn,
   withoutFigures,
@@ -54,13 +55,14 @@ describe("讲次记号", () => {
       fileName: "高等数学: 上册.pdf",
     });
     expect(documentOf({ source_uri: "document:docx:1-3:讲义.docx" })?.kind).toBe("docx");
+    expect(documentOf({ source_uri: "document:epub:1-3:讲义.epub" })?.kind).toBe("epub");
   });
 
   it("视频和写坏的记号都不算教材", () => {
     expect(parseDocumentUri(null)).toBeNull();
     expect(parseDocumentUri("https://www.bilibili.com/video/BV1xx")).toBeNull();
     expect(parseDocumentUri("document:pdf:40-12:x.pdf")).toBeNull();
-    expect(parseDocumentUri("document:epub:1-2:x.epub")).toBeNull();
+    expect(parseDocumentUri("document:mobi:1-2:x.mobi")).toBeNull();
     expect(parseDocumentUri("document:pdf:0-2:x.pdf")).toBeNull();
   });
 });
@@ -203,4 +205,10 @@ describe("公式和插图", () => {
     expect(figuresIn(stripped, [{ first_page: 1, last_page: 2 }])).toBe(0);
     expect(draft.pages[0].blocks[1].figure).toBe("word/media/image1.png");
   });
+});
+
+it("认代码块：头尾各一行 ``` 才算", () => {
+  expect(bookCode("```\nfor i in range(3):\n    print(i)\n```")).toBe("for i in range(3):\n    print(i)");
+  expect(bookCode("行内的 ``` 不算")).toBeNull();
+  expect(bookCode("```\n没有收尾")).toBeNull();
 });

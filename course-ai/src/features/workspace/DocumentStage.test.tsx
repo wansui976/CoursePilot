@@ -97,6 +97,18 @@ describe("DocumentStage", () => {
     expect(mockIpc.documents.file).not.toHaveBeenCalled();
   });
 
+  it("电子书的代码块照原样换行，不当正文排", async () => {
+    mockIpc.transcripts.list.mockResolvedValue([
+      segment(1, 3, "## 快速排序"),
+      segment(2, 3, "```\ndef sort(a):\n    return a  # 价格 $5\n```", 20_000),
+    ]);
+    renderStage();
+    const reader = await screen.findByRole("document", { name: "教材：第一章 随机事件" });
+    const code = await within(reader).findByText(/def sort/);
+    expect(code.closest("pre")).toHaveClass("ca-doc-code");
+    expect(code.textContent).toBe("def sort(a):\n    return a  # 价格 $5");
+  });
+
   it("打开就报读到的位置（虚拟时间），别处点来的跳转打开时消费掉", async () => {
     usePlayer.setState({ pendingSeek: { videoId: "d1", ms: pageStartMs(4) } });
     renderStage();

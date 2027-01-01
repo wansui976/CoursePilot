@@ -1022,7 +1022,7 @@ fn probe_result(v: &serde_json::Value) -> ProbeResult {
 }
 
 /// 播放列表/合集里的一集：可导入的 URL + 标题 + 可选时长。
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PlaylistEpisode {
     pub url: String,
@@ -1091,8 +1091,11 @@ pub fn parse_playlist_json(json: &str) -> AppResult<PlaylistInfo> {
 
 /// 用 yt-dlp 枚举播放列表/合集（不下载正片）得到各集清单。
 /// 用**完整解析**（非 --flat-playlist）以拿到每集真实标题与时长——B站合集扁平模式常缺标题。
-/// 代价是较大合集枚举更慢。
+/// 代价是较大合集枚举更慢。手机上没有 yt-dlp，直接问 B 站的接口（只认 B 站的合集）。
 pub async fn probe_playlist(url: &str, cookies: Option<&str>) -> AppResult<PlaylistInfo> {
+    if is_mobile_os(std::env::consts::OS) {
+        return crate::pipeline::bilibili_collection::list(url, cookies).await;
+    }
     let ytdlp = resolve(&YTDLP, None)?;
     let mut cmd = crate::sidecar::command(&ytdlp);
     cmd.args(["-J", "--skip-download", "--no-warnings"]);
@@ -1783,7 +1786,8 @@ mod tests {
 
 /// B 站搜索的一条结果。
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct SearchHit {
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct BilibiliHit {
     pub title: String,
     pub url: String,
     pub uploader: Option<String>,
@@ -1829,7 +1833,7 @@ pub fn parse_duration(raw: &str) -> Option<u64> {
 }
 
 /// 解析 B 站搜索接口的响应。
-pub fn parse_search_response(json: &str) -> AppResult<Vec<SearchHit>> {
+pub fn parse_search_response(json: &str) -> AppResult<Vec<BilibiliHit>> {
     let v: serde_json::Value = serde_json::from_str(json)
         .map_err(|e| AppError::Pipeline(format!("B 站搜索返回的不是 JSON: {e}")))?;
     // code 非 0 是接口层面的失败（限流、参数变更）。它和「搜过了但没有结果」是两回事，
@@ -1857,7 +1861,7 @@ pub fn parse_search_response(json: &str) -> AppResult<Vec<SearchHit>> {
         return Ok(Vec::new());
     };
     let total = items.len();
-    let hits: Vec<SearchHit> = items
+    let hits: Vec<BilibiliHit> = items
         .iter()
         .filter_map(|item| {
             // 用 bvid 拼链接，不用接口给的 arcurl：后者是 http 的 av 号旧地址。
@@ -1870,7 +1874,7 @@ pub fn parse_search_response(json: &str) -> AppResult<Vec<SearchHit>> {
             if title.is_empty() {
                 return None;
             }
-            Some(SearchHit {
+            Some(BilibiliHit {
                 title,
                 url: format!("https://www.bilibili.com/video/{bvid}"),
                 uploader: item
@@ -1904,7 +1908,7 @@ pub fn parse_search_response(json: &str) -> AppResult<Vec<SearchHit>> {
 ///
 /// 搜索接口本身只需要一个 buvid3 cookie，没有 wbi 签名那套东西。下载仍然走 yt-dlp，
 /// 那部分才真正需要它跟着站点变化走。
-pub async fn search_bilibili(query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
+pub async fn search_bilibili(query: &str, limit: usize) -> AppResult<Vec<BilibiliHit>> {
     let query = query.trim();
     if query.is_empty() {
         return Ok(Vec::new());

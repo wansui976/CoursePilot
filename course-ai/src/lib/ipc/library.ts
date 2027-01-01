@@ -20,6 +20,7 @@ import type {
   ImportStages,
   FolderVideo,
   OnlineLectureResult,
+  OfflineCopy,
   OnlineStream,
   Subscription,
 } from "./types";
@@ -30,17 +31,24 @@ export type ImportOptions = { importStages?: ImportStages; folderId?: string | n
 export const subscriptions = {
   /**
    * 订阅一个合集 / 播放列表：`baseline` 是订阅时已有各集的地址，之后只导入新出现的，
-   * 放进 `folderId` 那个文件夹（不给就是课程根目录）。
+   * 放进 `folderId` 那个文件夹（不给就是课程根目录）；`subtitleOnly` 是只取字幕、不下载视频。
    */
   create: (
     courseId: string,
     url: string,
     title: string,
     baseline: string[],
-    folderId?: string | null,
-    autoProcess = true,
+    { folderId, subtitleOnly = false }: { folderId?: string | null; subtitleOnly?: boolean } = {},
   ): Promise<Subscription> =>
-    invoke("cmd_create_subscription", { courseId, folderId, url, title, baseline, autoProcess }),
+    invoke("cmd_create_subscription", {
+      courseId,
+      folderId,
+      url,
+      title,
+      baseline,
+      autoProcess: true,
+      subtitleOnly,
+    }),
   list: (courseId: string): Promise<Subscription[]> =>
     invoke("cmd_list_subscriptions", { courseId }),
   remove: (id: string): Promise<void> => invoke("cmd_delete_subscription", { id }),
@@ -192,12 +200,13 @@ export const onlineStudy = {
   search: (query: string): Promise<OnlineNoteHit[]> =>
     invoke("cmd_online_study_search", { query }),
   /**
-   * 不下载视频，整理成一讲：取 B 站字幕（给了 subtitle 就用这份字幕文件），接着生成章节、摘要、笔记。
-   * 登录才给字幕、没有字幕时不算出错，看返回的 status。
+   * 不下载视频，整理成一讲：取 B 站字幕（给了 subtitle 就用这份字幕文件，B 站没有就识别它的声音），
+   * 接着生成章节、摘要、笔记。登录才给字幕、不止一 P 要先问一句，都不算出错，看返回的 status；
+   * single 是答了「只要链接上的这一 P」。
    */
   createLecture: async (
     courseId: string,
-    link: { url: string; title: string },
+    link: { url: string; title: string; single?: boolean },
     subtitle?: Blob,
     folderId?: string | null,
   ): Promise<OnlineLectureResult> => {
@@ -209,4 +218,14 @@ export const onlineStudy = {
   /** 取画面或声音的一段字节（两头都含）。 */
   streamBytes: (videoId: string, track: string, start: number, end: number): Promise<ArrayBuffer> =>
     invoke("cmd_online_stream_bytes", { videoId, track, start, end }),
+  /** 存到本机（手机上），没网也能放。 */
+  offline: {
+    /** 存完才返回；用户停了返回 false。 */
+    save: (videoId: string, quality: number): Promise<boolean> =>
+      invoke("cmd_online_offline_save", { videoId, quality }),
+    stop: (videoId: string): Promise<void> => invoke("cmd_online_offline_stop", { videoId }),
+    list: (): Promise<OfflineCopy[]> => invoke("cmd_online_offline_list"),
+    /** 不给 videoId 就是全部。 */
+    remove: (videoId?: string): Promise<void> => invoke("cmd_online_offline_remove", { videoId }),
+  },
 };

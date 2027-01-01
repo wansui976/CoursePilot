@@ -914,6 +914,23 @@ describe("Home selected-video integration", () => {
     expect(mockIpc.app.moveToBackground).not.toHaveBeenCalled();
   });
 
+  it("opens the next lecture from the end of a fullscreen video", async () => {
+    mockUseContainerWidth.useContainerWidth.mockReturnValue("compact");
+    mockIpc.videos.list.mockResolvedValue([video, { ...video, id: "video-next", title: "02.第二课.mp4" }]);
+    await renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Downloads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /底层逻辑/ }));
+    fireEvent.mouseEnter(await screen.findByLabelText("课程视频舞台"));
+    fireEvent.click(await screen.findByRole("button", { name: "全屏" }));
+    fireEvent.ended(screen.getByLabelText("课程视频播放器"));
+    fireEvent.click(screen.getByRole("button", { name: /^下一讲/ }));
+
+    await waitFor(() => expect(usePlayer.getState().videoId).toBe("video-next"));
+    expect(mockCurrentWindow.setFullscreen).toHaveBeenLastCalledWith(false);
+    expect(document.querySelector("[data-video-fullscreen]")).toBeNull();
+  });
+
   it("lets the settings dirty guard consume Android back before closing", async () => {
     mockUseContainerWidth.useContainerWidth.mockReturnValue("compact");
     vi.stubGlobal("navigator", { userAgent: "Android" });

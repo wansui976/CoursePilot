@@ -336,7 +336,7 @@ export function AssistantComposer({
               <button
                 type="button"
                 onClick={onFindInCourse}
-                className="ca-touch-44 inline-flex items-center gap-1 self-end rounded-full bg-[var(--surface-card)] px-2 py-0.5 ca-t-2xs text-[var(--text-muted)] transition-colors hover:text-[var(--accent-text)]"
+                className="ca-touch-44 inline-flex items-center gap-1 self-end rounded-full bg-[var(--surface-card)] px-2 py-0.5 ca-t-2xs text-[var(--text-muted)] transition-colors hover:text-[var(--text-strong)]"
               >
                 <ScanSearch className="h-3 w-3" aria-hidden="true" />
                 {t("findExplanation.fromAssistant")}
@@ -447,7 +447,7 @@ export function AssistantComposer({
                       >
                         <span>{option.label}</span>
                         {active && (
-                          <Check className="h-3.5 w-3.5 flex-none text-[var(--accent-text)]" />
+                          <Check className="h-3.5 w-3.5 flex-none text-[var(--text-strong)]" />
                         )}
                       </button>
                     );

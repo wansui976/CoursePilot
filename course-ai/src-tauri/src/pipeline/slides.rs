@@ -1,3 +1,4 @@
+use crate::commands::online_lecture::Clip;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::pipeline::crop_detect::CropInsets;
@@ -30,8 +31,13 @@ pub struct ExtractOptions {
     pub crop: Option<CropInsets>,
 }
 
-/// 提取进度。`phase` 为 "sample"（降采样通读整段视频，耗时大头）或
-/// "capture"（逐页截全分辨率图）。`total` 为 0 表示总量未知（拿不到时长）。
+/// 某一刻附近的几秒画面从哪来：在线看的讲次没有整个文件，每页的图各取一小段来截。
+pub type Clips<'a> =
+    &'a (dyn Fn(i64) -> futures_util::future::BoxFuture<'a, AppResult<Option<Clip>>> + Send + Sync);
+
+/// 提取进度。`phase` 为 "fetch"（在线看的讲次先把最小的一路画面取下来，按字节数）、
+/// "sample"（降采样通读整段视频，耗时大头）或 "capture"（逐页截全分辨率图）。
+/// `total` 为 0 表示总量未知（拿不到时长）。
 #[derive(Debug, Clone, Serialize)]
 pub struct ExtractProgress {
     pub phase: String,
@@ -40,6 +46,14 @@ pub struct ExtractProgress {
 }
 
 impl ExtractProgress {
+    pub fn fetch(done: u64, total: u64) -> Self {
+        Self {
+            phase: "fetch".into(),
+            done: done as usize,
+            total: total as usize,
+        }
+    }
+
     fn sample(done: usize, total: usize) -> Self {
         Self {
             phase: "sample".into(),
@@ -57,7 +71,7 @@ impl ExtractProgress {
     }
 }
 
-fn cancelled() -> AppError {
+pub fn cancelled() -> AppError {
     AppError::Other("课件提取已取消".into())
 }
 
@@ -757,14 +771,33 @@ async fn capture_jpeg_at(
     Ok(())
 }
 
+/// 截一页课件的图。`clips` 给得出那一刻的一小段就从里面截，否则从 `video` 里截。
+async fn capture_page(
+    video: &Path,
+    clips: Option<Clips<'_>>,
+    out: &Path,
+    at_ms: i64,
+    crop: Option<&str>,
+) -> AppResult<()> {
+    let clip = match clips {
+        Some(clips) => clips(at_ms).await?,
+        None => None,
+    };
+    match &clip {
+        Some(clip) => capture_jpeg_at(&clip.path, out, clip.at_ms, crop).await,
+        None => capture_jpeg_at(video, out, at_ms, crop).await,
+    }
+}
+
 /// 移动端（Android / iOS）：用原生低分辨率亮度抽帧 + 共享换页检测算法提取课件页，
 /// 再为每页用原生截帧落地一张全分辨率图。无 ffmpeg。
-/// Android 分段报告进度；黑边裁剪在移动端不生效。
+/// Android 分段报告进度；黑边裁剪在移动端不生效。`clips` 见桌面端那一份。
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub async fn extract_slides(
     video: &Path,
     out_dir: &Path,
     options: ExtractOptions,
+    clips: Option<Clips<'_>>,
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
 ) -> AppResult<Vec<SlideFrame>> {
@@ -778,7 +811,7 @@ pub async fn extract_slides(
     }
     if blocks.is_empty() {
         let fallback = slides_dir.join("0001.jpg");
-        capture_jpeg_at(video, &fallback, 0, None).await?;
+        capture_page(video, clips, &fallback, 0, None).await?;
         return Ok(vec![SlideFrame {
             page_no: 0,
             image_path: fallback.to_string_lossy().to_string(),
@@ -801,7 +834,7 @@ pub async fn extract_slides(
         let start_ms = spec.start_index as i64 * interval_ms;
         let capture_ms = spec.capture_index as i64 * interval_ms;
         let image = slides_dir.join(format!("{:04}.jpg", page + 1));
-        match capture_jpeg_at(video, &image, capture_ms, None).await {
+        match capture_page(video, clips, &image, capture_ms, None).await {
             Ok(()) => captured.push(SlideFrame {
                 page_no: page as i64,
                 image_path: image.to_string_lossy().to_string(),
@@ -823,11 +856,14 @@ pub async fn extract_slides(
 /// 抽课件页：降采样灰度帧 → 分块变化比例找换页点 → 为每页截一张全分辨率图。
 /// 视频自带黑边（`options.crop`）会在采样与截图两处都先裁掉：黑块永远不变，
 /// 留着既稀释换页判定、也让存下来的课件图带着黑边。
+/// `clips` 给了就只从 `video` 里找换页，每页的图从它给的那一小段里截（在线看的讲次：`video` 是
+/// 最小的一路，图要清楚的）。
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub async fn extract_slides(
     video: &Path,
     out_dir: &Path,
     options: ExtractOptions,
+    clips: Option<Clips<'_>>,
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(ExtractProgress) + Send),
 ) -> AppResult<Vec<SlideFrame>> {
@@ -845,7 +881,7 @@ pub async fn extract_slides(
     let blocks = sample_video(video, crop.as_deref(), total_hint, cancel, on_progress).await?;
     if blocks.is_empty() {
         let fallback = slides_dir.join("0001.jpg");
-        capture_jpeg_at(video, &fallback, 0, crop.as_deref()).await?;
+        capture_page(video, clips, &fallback, 0, crop.as_deref()).await?;
         return Ok(vec![SlideFrame {
             page_no: 0,
             image_path: fallback.to_string_lossy().to_string(),
@@ -884,8 +920,9 @@ pub async fn extract_slides(
             return Err(cancelled());
         }
         let shots = chunk.iter().map(|frame| {
-            capture_jpeg_at(
+            capture_page(
                 video,
+                clips,
                 Path::new(&frame.image_path),
                 frame.capture_ms,
                 crop.as_deref(),
@@ -911,6 +948,10 @@ pub async fn extract_slides(
         }
         done += chunk.len();
         on_progress(ExtractProgress::capture(done, total));
+        // 开头几页都取不到：多半是网断了、B 站不给了，不把几十页一张张试过去。
+        if clips.is_some() && captured.is_empty() {
+            break;
+        }
     }
     keep_captured(captured, total, first_error)
 }
@@ -1547,6 +1588,7 @@ mod tests {
                 duration_ms: Some(6_000),
                 ..Default::default()
             },
+            None,
             &AtomicBool::new(false),
             &mut |progress| events.push(progress),
         )
@@ -1627,6 +1669,7 @@ mod tests {
             &video,
             dir.path(),
             ExtractOptions::default(),
+            None,
             &AtomicBool::new(false),
             &mut |_| {},
         )
@@ -1706,6 +1749,7 @@ mod tests {
                 crop: Some(insets),
                 ..Default::default()
             },
+            None,
             &AtomicBool::new(false),
             &mut |_| {},
         )
@@ -1720,6 +1764,7 @@ mod tests {
             &video,
             &dir.path().join("whole"),
             ExtractOptions::default(),
+            None,
             &AtomicBool::new(false),
             &mut |_| {},
         )
@@ -1756,6 +1801,7 @@ mod tests {
             &video,
             dir.path(),
             ExtractOptions::default(),
+            None,
             &AtomicBool::new(true),
             &mut |_| {},
         )

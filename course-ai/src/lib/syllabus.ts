@@ -94,10 +94,28 @@ export function groupBySection<T extends { section: string }>(
   return groups;
 }
 
-/** 在 B 站搜这一条的网址。带上课程名（考几门课的带考试名），免得搜「极限」出来一堆极限运动。 */
-export function bilibiliSearchUrl(about: string, topic: string): string {
-  const keyword = `${about} ${topic}`.trim();
-  return `https://search.bilibili.com/all?keyword=${encodeURIComponent(keyword)}`;
+/** B 站网页上搜这几个字的网址。 */
+export function bilibiliSearchUrl(query: string): string {
+  return `https://search.bilibili.com/all?keyword=${encodeURIComponent(query)}`;
+}
+
+/** 考几门课的，猜这一条是哪门课的：同一小节里别的条目多半对上了哪门，就是哪门；猜不出给第一门。 */
+export function likelyCourse(
+  items: readonly SyllabusEntry[],
+  entry: SyllabusEntry,
+  courses: readonly { id: string }[],
+): string {
+  const votes = new Map(courses.map((course) => [course.id, 0]));
+  for (const other of items) {
+    if (other.section !== entry.section) continue;
+    for (const { course_id } of [...other.concepts, ...other.hits]) {
+      const count = votes.get(course_id);
+      if (count !== undefined) votes.set(course_id, count + 1);
+    }
+  }
+  let best = courses[0]?.id ?? "";
+  for (const [id, count] of votes) if (count > (votes.get(best) ?? 0)) best = id;
+  return best;
 }
 
 /** 这门课眼下照哪场考试的考纲来：还没考的里面最近一场导入过考纲的。`plans` 已经按日期排好。 */

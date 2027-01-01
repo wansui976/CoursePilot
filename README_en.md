@@ -26,7 +26,7 @@ macOS · Windows · iOS · Android
 </picture>
 
 > [!TIP]
-> **New in v0.7.0**: Bilibili videos play right in the app without downloading, in 1080P once you sign in to Bilibili, with the transcript following along. [Full release notes →](.github/release-notes/v0.7.0.md)
+> **New in v0.7.0**: Bilibili videos play right in the app without downloading, on phones too, in 1080P once you sign in, with the transcript following along, screenshots and slide extraction. Phones can import and follow Bilibili collections, and keep lectures for offline viewing. Textbooks can now be EPUB files too. [Full release notes →](.github/release-notes/v0.7.0.md)
 >
 > **New in v0.6.1**: handwriting on slides, running code right in your notes, checking the exam syllabus against what you know, teaching an AI classmate, an on-device small model and ChatGPT plan sign-in, studying Bilibili videos without downloading them, and Word export for notes. [Full release notes →](.github/release-notes/v0.6.1.md)
 
@@ -38,7 +38,7 @@ It's for people teaching themselves from online lectures, students preparing for
 
 <table>
   <tr>
-    <td align="center" width="20%"><b>① Import</b><br><sub>Local video, Bilibili, cloud drives, PDF / Word textbooks</sub></td>
+    <td align="center" width="20%"><b>① Import</b><br><sub>Local video, Bilibili, cloud drives, PDF / Word / EPUB textbooks</sub></td>
     <td align="center" width="20%"><b>② Recognize</b><br><sub>Speech becomes a transcript; each slide is captured and OCR'd</sub></td>
     <td align="center" width="20%"><b>③ Organize</b><br><sub>Chapters, notes, mind maps, knowledge points, quizzes</sub></td>
     <td align="center" width="20%"><b>④ Study</b><br><sub>Notes as you watch, answers with sources, chalk notes on pause</sub></td>
@@ -111,7 +111,7 @@ It's for people teaching themselves from online lectures, students preparing for
   <tr>
     <td valign="top">
       <b>Textbooks, too</b><br>
-      <sub>A PDF or Word book is split into lectures by chapter and gets the same notes and quizzes; <code>[p.12]</code> turns to that page.</sub><br><br>
+      <sub>A PDF, Word or EPUB book is split into lectures by chapter and gets the same notes and quizzes; <code>[p.12]</code> turns to that page.</sub><br><br>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/textbook-dark.webp">
         <img src="assets/screenshots/textbook.webp" alt="The textbook reader: the first chapter of the PDF on the left, key points with page numbers on the right" width="100%">

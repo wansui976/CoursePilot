@@ -311,7 +311,7 @@ export function NotesToolbar({
                     setMoreOpen(false);
                     run(command);
                   }}
-                  className={cn("flex items-center gap-2", active && "text-[var(--accent-text)]")}
+                  className={cn("flex items-center gap-2", active && "text-[var(--text-strong)]")}
                 >
                   <Icon className="h-3.5 w-3.5 flex-none" />
                   <span className="flex-1">{label}</span>

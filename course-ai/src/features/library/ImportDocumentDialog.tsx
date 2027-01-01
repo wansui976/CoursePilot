@@ -19,6 +19,7 @@ import {
   visualPagesIn,
   withoutFigures,
   type DocumentDraft,
+  type DocumentKind,
   type SectionChoice,
   type VisualPage,
 } from "@/lib/documents";
@@ -29,6 +30,8 @@ function stemOf(path: string): string {
   const dot = name.lastIndexOf(".");
   return (dot > 0 ? name.slice(0, dot) : name).trim();
 }
+
+const KIND_LABEL: Record<DocumentKind, string> = { pdf: "PDF", docx: "Word", epub: "EPUB" };
 
 type Phase =
   | { kind: "reading"; progress: PdfExtractProgress | null }
@@ -43,7 +46,7 @@ type Phase =
   | { kind: "error"; error: unknown };
 
 /**
- * 导入文字教材：读 PDF / Word → 按目录拆成几讲（可换拆法、取消勾选封面目录这类）→ 导入。
+ * 导入文字教材：读 PDF / Word / EPUB → 按目录拆成几讲（可换拆法、取消勾选封面目录这类）→ 导入。
  * 导进来的每一讲走和视频同一条流水线（章节、摘要、笔记、出题），只是不用语音识别。
  */
 export function ImportDocumentDialog({
@@ -83,8 +86,8 @@ export function ImportDocumentDialog({
     setPhase({ kind: "reading", progress: null });
     (async () => {
       try {
-        if (kind === "docx") {
-          const draft = await ipc.documents.parseDocx(path);
+        if (kind === "docx" || kind === "epub") {
+          const draft = await ipc.documents.parse(path);
           if (live) setPhase({ kind: "ready", draft, ocrPages: 0, bytes: null, visual: [] });
           return;
         }
@@ -138,10 +141,14 @@ export function ImportDocumentDialog({
   };
   const picked = choice ? choice.sections.filter((_, index) => isChecked(index)) : [];
 
-  // 选中的几讲里要看图的：PDF 按页、Word 按图。
+  // 选中的几讲里要看图的：PDF 按页，Word、电子书按图。
   const visualPicked = phase.kind === "ready" ? visualPagesIn(phase.visual, picked) : [];
-  const docxFigures = phase.kind === "ready" && phase.draft.kind === "docx" ? figuresIn(phase.draft, picked) : 0;
-  const imageCount = phase.kind === "ready" && phase.draft.kind === "pdf" ? visualPicked.length : docxFigures;
+  const imageCount =
+    phase.kind !== "ready"
+      ? 0
+      : phase.draft.kind === "pdf"
+        ? visualPicked.length
+        : figuresIn(phase.draft, picked);
 
   function pickChoice(id: string) {
     setChoiceId(id);
@@ -194,7 +201,7 @@ export function ImportDocumentDialog({
       const plans = picked.map(({ title, first_page, last_page }) => ({ title, first_page, last_page }));
       const isPdf = phase.draft.kind === "pdf";
       const read = readImages && imageCount > 0;
-      // Word 不看图：把图的路径去掉，后端就不取图；PDF 要看图：先别开始处理，等这边把页画好存进去。
+      // Word、电子书不看图：把图的路径去掉，后端就不取图；PDF 要看图：先别开始处理，等这边把页画好存进去。
       const draft = !isPdf && !read ? withoutFigures(phase.draft) : phase.draft;
       const defer = isPdf && read;
       const videos = await imports.importDocument(courseId, path, draft, plans, defer);
@@ -338,7 +345,7 @@ export function ImportDocumentDialog({
         <>
           <p className="ca-t-xs mt-1 text-[var(--text-muted)] tabular-nums">
             {t("documentImport.meta", {
-              kind: draft.kind === "pdf" ? "PDF" : "Word",
+              kind: KIND_LABEL[draft.kind],
               pages: pageCount,
               chars: formatChars(draftChars(draft)),
             })}
@@ -349,14 +356,17 @@ export function ImportDocumentDialog({
             </p>
           )}
           {draft.estimated_pages && (
-            <p className="ca-t-xs mt-2 text-[var(--text-muted)]">{t("documentImport.estimatedPages")}</p>
+            <p className="ca-t-xs mt-2 text-[var(--text-muted)]">
+              {t(draft.kind === "epub" ? "documentImport.estimatedPagesEpub" : "documentImport.estimatedPages")}
+            </p>
           )}
 
           <p className="mt-4 text-xs font-medium text-[var(--text-muted)]">{t("documentImport.splitLabel")}</p>
           <div
             role="radiogroup"
             aria-label={t("documentImport.splitLabel")}
-            className="mt-1.5 flex flex-wrap gap-1.5"
+            // 几选一、立刻生效：和别处的分段同一种 .ca-seg（放不下就换行）；一屏里的主题色只留给「导入」。
+            className="ca-seg mt-1.5 w-fit"
           >
             {choices.map((one) => {
               const active = one.id === choice.id;
@@ -368,13 +378,7 @@ export function ImportDocumentDialog({
                   aria-checked={active}
                   disabled={commit.isPending}
                   onClick={() => pickChoice(one.id)}
-                  className={cn(
-                    "ca-touch-44 rounded-md border px-2.5 py-1 text-xs transition-colors",
-                    // 选中用中性底：一屏里的主题色只留给「导入」。
-                    active
-                      ? "border-[var(--border-strong)] bg-[var(--surface-card-active)] font-medium text-[var(--text-strong)]"
-                      : "border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)]",
-                  )}
+                  className="ca-touch-44"
                 >
                   {choiceLabel(one)}
                 </button>
@@ -431,7 +435,7 @@ export function ImportDocumentDialog({
                 <span className="min-w-0 flex-1 text-sm text-[var(--text-strong)]">
                   {draft.kind === "pdf"
                     ? t("documentImport.readPdfImages", { count: imageCount })
-                    : t("documentImport.readDocxImages", { count: imageCount })}
+                    : t("documentImport.readFigures", { count: imageCount })}
                 </span>
               </label>
               <p className="ca-t-xs mt-0.5 pl-[34px] pr-2 text-[var(--text-faint)]">
@@ -440,7 +444,7 @@ export function ImportDocumentDialog({
                       formula: visualPicked.filter((one) => one.formula).length,
                       figure: visualPicked.filter((one) => one.figure).length,
                     })
-                  : t("documentImport.readImagesDocxHint")}
+                  : t("documentImport.readFiguresHint")}
               </p>
             </div>
           )}

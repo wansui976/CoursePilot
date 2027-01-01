@@ -311,7 +311,6 @@ export function SemanticSection() {
                 {selectedModel.installed ? (
                   <Button
                     size="sm"
-                    variant="outline"
                     disabled={removing}
                     className="text-[var(--status-err)]"
                     onClick={() => void removeModel(selectedModel.id, selectedModel.name)}
@@ -322,7 +321,6 @@ export function SemanticSection() {
                 ) : (
                   <Button
                     size="sm"
-                    variant="outline"
                     disabled={download != null}
                     onClick={() => void downloadModel(selectedModel.id)}
                   >
@@ -409,7 +407,6 @@ export function SemanticSection() {
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
                   disabled={testing || cloudDirty || !status.active}
                   onClick={() => void runTest()}
                 >
@@ -460,7 +457,6 @@ export function SemanticSection() {
               </span>
               <Button
                 size="sm"
-                variant="outline"
                 disabled={!status.active || rebuilding}
                 onClick={() => void rebuild()}
               >
@@ -615,7 +611,6 @@ function RerankGroup({
               </Button>
               <Button
                 size="sm"
-                variant="outline"
                 aria-label={t("settings.semantic.rerankTest")}
                 disabled={testing || dirty || !active}
                 onClick={() => void runTest()}

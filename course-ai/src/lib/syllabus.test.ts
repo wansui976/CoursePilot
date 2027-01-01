@@ -5,6 +5,7 @@ import {
   countSyllabus,
   groupBySection,
   hasMatches,
+  likelyCourse,
   matchesFilter,
   nextRequired,
   syllabusExam,
@@ -109,10 +110,20 @@ describe("考纲对照的统计和筛选", () => {
     ]);
   });
 
-  it("B 站搜索带上课程名并转义", () => {
-    expect(bilibiliSearchUrl("高等数学", "A&B 极限")).toBe(
-      `https://search.bilibili.com/all?keyword=${encodeURIComponent("高等数学 A&B 极限")}`,
+  it("B 站搜索的网址转义过", () => {
+    expect(bilibiliSearchUrl("高等数学 A&B 极限")).toBe(
+      "https://search.bilibili.com/all?keyword=%E9%AB%98%E7%AD%89%E6%95%B0%E5%AD%A6%20A%26B%20%E6%9E%81%E9%99%90",
     );
+  });
+
+  it("考几门课时，课里没讲的那条跟着同一小节的走", () => {
+    const entry = (section: string, ...courseIds: string[]) =>
+      ({ section, hits: [], concepts: courseIds.map((course_id) => ({ course_id })) }) as unknown as SyllabusEntry;
+    const items = [entry("一", "c1"), entry("二", "c2"), entry("二", "c2", "c1"), entry("二"), entry("三")];
+    const courses = [{ id: "c1" }, { id: "c2" }];
+    expect(likelyCourse(items, items[3], courses)).toBe("c2");
+    // 这一节里一条都没对上：不猜，给第一门。
+    expect(likelyCourse(items, items[4], courses)).toBe("c1");
   });
 });
 

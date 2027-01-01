@@ -377,7 +377,7 @@ export function BilibiliFavoritesImportDialog({
               )}
             </div>
           )}
-          <Button size="sm" variant="outline" onClick={cancelFavoriteProbe}>
+          <Button size="sm" onClick={cancelFavoriteProbe}>
             {t("bilibiliFavorites.cancelLoading")}
           </Button>
         </div>
@@ -408,7 +408,7 @@ export function BilibiliFavoritesImportDialog({
             <li>{t("bilibiliFavorites.cookieStep2")}</li>
           </ol>}
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" disabled={preparing} onClick={onClose}>
+            <Button variant="ghost" size="sm" disabled={preparing} onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
             <Button size="sm" disabled={preparing} onClick={() => void pickCookie()}>
@@ -446,7 +446,7 @@ export function BilibiliFavoritesImportDialog({
                     </span>
                   </span>
                   {item.is_private && (
-                    <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
+                    <span className="rounded-sm bg-[var(--surface-card-active)] px-1.5 py-0.5 text-[length:var(--fs-2xs)] text-[var(--text-muted)]">
                       {t("bilibiliFavorites.private")}
                     </span>
                   )}
@@ -456,7 +456,7 @@ export function BilibiliFavoritesImportDialog({
             </div>
           )}
           <div className="flex justify-end">
-            <Button size="sm" variant="outline" onClick={onClose}>
+            <Button variant="ghost" size="sm" onClick={onClose}>
               {t("bilibiliFavorites.cancel")}
             </Button>
           </div>
@@ -490,10 +490,10 @@ export function BilibiliFavoritesImportDialog({
             onChange={(event) => setFilterQuery(event.target.value)}
             placeholder={t("bilibiliFavorites.searchPlaceholder")}
             aria-label={t("bilibiliFavorites.searchPlaceholder")}
-            className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent-text)]"
+            className="mb-2 h-9 w-full flex-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 text-sm text-[var(--text-normal)] outline-none placeholder:text-[var(--text-faint)]"
           />
           <div className="mb-2 flex flex-none flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={toggleAll}>
+            <Button size="sm" onClick={toggleAll}>
               {allSelected ? t("bilibiliFavorites.deselectAll") : t("bilibiliFavorites.selectAll")}
             </Button>
             <span className="ml-auto text-xs tabular-nums text-[var(--text-muted)]">
@@ -563,7 +563,7 @@ export function BilibiliFavoritesImportDialog({
           </div>}
 
           <div className="flex flex-none justify-between gap-2">
-            <Button size="sm" variant="outline" onClick={() => {
+            <Button size="sm" onClick={() => {
               setInfo(null);
               setError(null);
               setStep("folders");

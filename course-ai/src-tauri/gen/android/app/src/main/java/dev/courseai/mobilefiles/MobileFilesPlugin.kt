@@ -831,7 +831,11 @@ class MobileFilesPlugin(private val activity: Activity) : Plugin(activity) {
         }.getOrNull()
         if (scaled != null) return scaled
       }
-      val frame = retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+      // 小文件（在线看的讲次只取来几秒画面）解到那一刻很快：截准一点，不退回开头的关键帧。
+      val exact = if (!cover && File(source).length() in 1L..(16L shl 20)) {
+        retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+      } else null
+      val frame = exact ?: retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         ?: retriever.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
         ?: retriever.getFrameAtTime(-1)
         ?: throw IllegalStateException("No decodable frame at ${atMs}ms")

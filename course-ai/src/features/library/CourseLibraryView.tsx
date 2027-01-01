@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   Download,
+  HardDriveDownload,
   FolderPlus,
   LayoutGrid,
   Lightbulb,
@@ -75,6 +76,7 @@ import type { DownloadJob } from "@/lib/ipc";
 import type { ProcessingQueue } from "./useProcessingQueue";
 import type { Recorrection } from "./useRecorrection";
 import { LibraryOverview } from "./LibraryOverview";
+import { canKeepOffline, keepOffline, useOfflineCopies } from "@/lib/offlineLecture";
 import { FolderItem, SelectMark } from "./FolderItem";
 import { RenameField } from "./RenameField";
 import { MoveDialog, type MoveTarget } from "./MoveDialog";
@@ -591,6 +593,8 @@ export function CourseLibraryView({
   const [selecting, setSelecting] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const selectionAnchor = useRef<string | null>(null);
+  // 手机上存到本机的在线讲次：没网也能看，卡片和列表上标一下。
+  const keptIds = new Set(useOfflineCopies()?.flatMap((copy) => (copy.complete ? copy.videoId : [])));
   const exitSelection = useCallback(() => {
     setSelecting(false);
     setSelectedKeys(new Set());
@@ -656,21 +660,30 @@ export function CourseLibraryView({
     return [];
   });
 
-  /**
-   * 所选里能「开始处理」的视频：直接选中的，加上选中文件夹（连同子文件夹）里的，
-   * 去掉已处理完、正在处理 / 排队中的。一门课在第一层全选，就是整门课没处理的都排进去。
-   * 后端按「同时处理的视频数」排队，一次点几十个也只会同时跑那几个。
-   */
-  function processableSelection(): Video[] {
+  /** 所选的视频：直接选中的，加上选中文件夹（连同子文件夹）里的。 */
+  function videosInSelection(): Video[] {
     const folderIds = selectedItems.filter((item) => item.kind === "folder").map((item) => item.id);
     const covered = new Set(folderIds.flatMap((id) => [...subtreeFolderIds(folders, id)]));
     const picked = new Set(selectedItems.filter((item) => item.kind === "video").map((item) => item.id));
-    return videos.filter((video) => {
-      const inSelection = picked.has(video.id) || (video.folder_id ? covered.has(video.folder_id) : false);
-      if (!inSelection) return false;
+    return videos.filter(
+      (video) => picked.has(video.id) || (video.folder_id ? covered.has(video.folder_id) : false),
+    );
+  }
+
+  /**
+   * 所选里能「开始处理」的，去掉已处理完、正在处理 / 排队中的。一门课在第一层全选，就是整门课
+   * 没处理的都排进去。后端按「同时处理的视频数」排队，一次点几十个也只会同时跑那几个。
+   */
+  function processableSelection(): Video[] {
+    return videosInSelection().filter((video) => {
       const status = displayStatus(video);
       return status === "pending" || status === "failed";
     });
+  }
+
+  /** 所选里能存到本机的（手机上在线看的 B 站讲次），去掉已经存了的。 */
+  function keepableSelection(): Video[] {
+    return videosInSelection().filter((video) => canKeepOffline(video) && !keptIds.has(video.id));
   }
 
   function processSelected() {
@@ -1106,7 +1119,10 @@ export function CourseLibraryView({
             {pageRange ? (
               <span className="dur">{pageRange}</span>
             ) : durationMs != null ? (
-              <span className="dur">{formatMs(durationMs)}</span>
+              <span className="dur">
+                {keptIds.has(video.id) && <KeptMark />}
+                {formatMs(durationMs)}
+              </span>
             ) : null}
             {/* 「已看完」只写在卡片下方的信息行里，封面上不再重复挂一枚徽标。 */}
             {progress.ratio > 0 && progress.ratio < WATCHED_RATIO && (
@@ -1249,7 +1265,10 @@ export function CourseLibraryView({
             </span>
             <span className="row-name">
               <span className="t">{displayTitle(video.title)}</span>
-              <span className="s">{durationText}</span>
+              <span className="s">
+                {keptIds.has(video.id) && <KeptMark />}
+                {durationText}
+              </span>
             </span>
           </span>
           {renderListProgressCell(video, progress)}
@@ -1572,9 +1591,9 @@ export function CourseLibraryView({
               {videosPending && !hasCourseDownloads && (
                 <>
                   <div className="ca-course-search" aria-hidden="true">
-                    <Skeleton className="tb-search h-9 rounded-lg pointer-coarse:h-11" />
+                    <Skeleton className="tb-search h-9 rounded-md pointer-coarse:h-11" />
                   </div>
-                  <div className="ca-seg" aria-hidden="true">
+                  <div className="ca-seg" data-icons aria-hidden="true">
                     <Skeleton className="h-7 w-20 pointer-coarse:h-9" />
                   </div>
                 </>
@@ -1595,7 +1614,7 @@ export function CourseLibraryView({
                           })
                         : t(searchTranscripts ? "search.placeholderAll" : "search.placeholder")
                     }
-                    className="tb-search ca-touch-44 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
+                    className="tb-search ca-touch-44 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] py-2 pl-9 pr-9 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-faint)] focus:border-[var(--focus-ring)] [&::-webkit-search-cancel-button]:appearance-none"
                     value={videoQuery}
                     onChange={(event) => setVideoQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -1616,7 +1635,7 @@ export function CourseLibraryView({
                 </div>
               )}
               {(videos.length > 0 || hasCourseDownloads) && (
-                <div className="ca-seg">
+                <div className="ca-seg" data-icons>
                   {(
                     [
                       ["grid", LayoutGrid, t("home.gridView")],
@@ -1923,6 +1942,25 @@ export function CourseLibraryView({
                 </Button>
               );
             })()}
+            {videos.some(canKeepOffline) &&
+              (() => {
+                const keepable = keepableSelection();
+                return (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={keepable.length === 0}
+                    aria-label={t("library.keepOffline", { count: keepable.length })}
+                    onClick={() => {
+                      const ids = keepable.map((video) => video.id);
+                      void keepOffline(queryClient, ids).then((started) => started && exitSelection());
+                    }}
+                  >
+                    <HardDriveDownload className="h-4 w-4" />
+                    <span className="max-sm:sr-only">{t("library.keepOffline", { count: keepable.length })}</span>
+                  </Button>
+                );
+              })()}
             <Button
               variant="ghost"
               size="sm"
@@ -2012,4 +2050,12 @@ export function CourseLibraryView({
   }
 
   return renderCourseVideoLibrary();
+}
+
+/** 时长前面的小记号：这一讲存到了本机，没网也能看。 */
+function KeptMark() {
+  const { t } = useTranslation();
+  return (
+    <HardDriveDownload role="img" aria-label={t("onlineLecture.offline.saved")} className="mr-1 inline h-3 w-3 align-[-2px]" />
+  );
 }

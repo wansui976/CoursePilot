@@ -174,6 +174,33 @@ impl ActiveProxy {
         }
     }
 
+    /// 给应用内自动更新的客户端装上代理。规则和 [`Self::apply`] 一样，单写一份是因为
+    /// 更新插件用的是 reqwest 0.13，和这里的 0.12 不是同一个类型。
+    #[cfg(desktop)]
+    pub fn apply_to_updater(
+        &self,
+        builder: rmcp_reqwest::ClientBuilder,
+    ) -> rmcp_reqwest::ClientBuilder {
+        match (self.settings.mode, &self.url_with_auth) {
+            (ProxyMode::Direct, _) => builder.no_proxy(),
+            (ProxyMode::Custom, Some(url)) => match rmcp_reqwest::Proxy::all(url) {
+                Ok(proxy) => builder.proxy(proxy.no_proxy(rmcp_reqwest::NoProxy::from_string(
+                    &bypass_list(&self.settings),
+                ))),
+                Err(error) => {
+                    tracing::warn!(%error, "代理地址装不上，按跟随系统处理");
+                    builder
+                }
+            },
+            _ => {
+                let system = hyper_util::client::proxy::matcher::Matcher::from_system();
+                builder.proxy(rmcp_reqwest::Proxy::custom(move |url| {
+                    system_route(&system, url)
+                }))
+            }
+        }
+    }
+
     /// 这个链接直连还是走自定义代理（跟随系统时回 `None`：交给对方自己判断）。
     fn route(&self, url: &str) -> Option<Route> {
         match (self.settings.mode, &self.url_with_auth) {
@@ -610,5 +637,44 @@ mod tests {
         assert_eq!(parsed.mode, ProxyMode::Custom);
         assert!(parsed.domestic_direct);
         assert_eq!(parsed.url, "");
+    }
+
+    /// 应用内自动更新也走自定义代理：请求真的到了代理那里（以前插件不认这份设置）。
+    #[cfg(desktop)]
+    #[tokio::test]
+    async fn the_updater_client_goes_through_the_custom_proxy() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let proxy = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 4096];
+            let read = socket.read(&mut buffer).await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&buffer[..read]).into_owned()
+        });
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let active = ActiveProxy::new(custom(&format!("http://127.0.0.1:{port}")), None);
+        let client = active
+            .apply_to_updater(rmcp_reqwest::Client::builder())
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap();
+        let body = client
+            .get("http://updates.example.com/latest.json")
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(body, "ok");
+        assert!(proxy
+            .await
+            .unwrap()
+            .starts_with("GET http://updates.example.com/latest.json"));
     }
 }

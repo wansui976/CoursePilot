@@ -1,7 +1,9 @@
-import { AlertCircle, RefreshCw, Settings } from "lucide-react";
+import { AlertCircle, RefreshCw, Settings, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { errorFixFor, humanizeError } from "@/lib/errors";
 import { useOptionalShell } from "@/app/shell";
+
+const FIX_LABEL = { llm: "errors.fixLlm", asr: "errors.fixAsr", sync: "errors.fixSync" } as const;
 
 /**
  * 统一的错误提示：语义错误色 + role=alert（读屏播报）+ 可选「重试」。
@@ -11,20 +13,27 @@ export function ErrorNote({
   error,
   onRetry,
   onLeave,
+  onClose,
+  settings,
   className,
 }: {
   error: unknown;
   onRetry?: () => void;
   /** 点「去设置」时先做的事：报错在整屏的层里时，不收起来就把设置页挡住了。 */
   onLeave?: () => void;
+  /** 给了就多一个「×」：一直摆在主界面上的报错，看过了能收起。 */
+  onClose?: () => void;
+  /** 知道这条报错该去设置里哪一类处理时直接写明，不按报错文字猜。 */
+  settings?: keyof typeof FIX_LABEL;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const shell = useOptionalShell();
-  const fix = shell ? errorFixFor(error) : null;
+  const fix = shell ? (settings ?? errorFixFor(error)) : null;
   return (
     <div
       role="alert"
+      data-closable={onClose ? "" : undefined}
       className={`ca-callout err ${className ?? ""}`}
     >
       <AlertCircle className="ca-callout-icon" />
@@ -41,7 +50,7 @@ export function ErrorNote({
           className="ca-callout-act"
         >
           <Settings className="h-3 w-3" />
-          {t(fix === "llm" ? "errors.fixLlm" : "errors.fixAsr")}
+          {t(FIX_LABEL[fix])}
         </button>
       )}
       {onRetry && (
@@ -52,6 +61,11 @@ export function ErrorNote({
         >
           <RefreshCw className="h-3 w-3" />
           {t("common.retry")}
+        </button>
+      )}
+      {onClose && (
+        <button type="button" aria-label={t("common.close")} onClick={onClose} className="ca-callout-x">
+          <X className="h-3.5 w-3.5" />
         </button>
       )}
     </div>

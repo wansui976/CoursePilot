@@ -268,12 +268,13 @@ pub async fn logout(db: &Db) -> AppResult<()> {
     crate::llm::keychain::delete_named_secret(db, SESSION_SECRET).await
 }
 
-/// 换了账号：存新的登录态，清掉旧账号续期失败的记录和模型目录。
+/// 换了账号：存新的登录态，清掉旧账号续期失败的记录、模型目录和对话入口的记忆。
 /// 和续期抢同一把锁：续期拿着导入前读出的旧会话，晚一步存回去会把刚导入的覆盖掉。
 async fn replace_session(db: &Db, session: &Session) -> AppResult<()> {
     let mut last_failure = REFRESH_STATE.lock().await;
     *last_failure = None;
     forget_models();
+    crate::llm::trae_v5::forget_account(session);
     save_session(db, session).await
 }
 
@@ -791,14 +792,13 @@ fn catalog_functions(groups: &[Value]) -> HashMap<String, Vec<String>> {
     out
 }
 
-/// 对话时 v5 通道要尝试的入口顺序。
-fn function_candidates(model: &str) -> Vec<String> {
-    let available = MODEL_META
+/// 目录里哪些入口列着这个模型（没拉到目录就是空的）。先试哪个由 v5 通道排。
+fn listed_functions(model: &str) -> Vec<String> {
+    MODEL_META
         .lock()
         .ok()
         .and_then(|cache| cache.functions.get(model).cloned())
-        .unwrap_or_default();
-    crate::llm::trae_v5::order_functions(model, &available)
+        .unwrap_or_default()
 }
 
 /// 换了账号或退出：目录按账号的套餐来，旧的不能再用。
@@ -1260,15 +1260,20 @@ async fn stream(
     }
     // 2026-12-26 起旧的 v3 对话接口会被上游按 4011 access_rejected 拒绝，先走官方客户端
     // 在用的 v5 通道；只有对端明确没有 v5 接口（404）才回退下面的 v3。
-    let functions = function_candidates(&req.model);
+    // 走哪个入口要看目录，所以先把目录补齐（刚重启、模型列表走磁盘缓存时内存里是空的）。
+    let Some(meta) =
+        crate::llm::trae_v5::until_canceled(cancel, meta_for(&session, &req.model)).await
+    else {
+        return Ok((TraeStream::default().finish(), false));
+    };
+    let listed = listed_functions(&req.model);
     if let Some((outcome, truncated)) = crate::llm::trae_v5::stream(
-        &session, client, req, cancel, on_piece, &functions,
+        &session, client, req, cancel, on_piece, &listed, max_tokens,
     )
     .await?
     {
         return Ok((outcome, truncated));
     }
-    let meta = meta_for(&session, &req.model).await;
     // llm_utils_chat 只认 solo_work_lite：模型目录里的 chat_v3 / solo_agent 等是客户端
     // 其他入口的分组，照抄过去会被路由到不同的限流队列（实测直接回 4011）。
     let body = chat_body(req, &meta, max_tokens);
@@ -1745,7 +1750,7 @@ fn business_code(value: &Value) -> i64 {
 }
 
 /// 1005 带 `extra.plan` 表示「这个模型不在你的套餐里」，不是账号额度用完。
-fn has_plan(value: &Value) -> bool {
+pub(crate) fn has_plan(value: &Value) -> bool {
     let Some(extra) = value.get("extra") else {
         return false;
     };
@@ -1756,6 +1761,20 @@ fn has_plan(value: &Value) -> bool {
     parsed
         .and_then(|extra| extra.get("plan").cloned())
         .is_some_and(|plan| !plan.is_null())
+}
+
+/// 上游说内容太长：不一定给专门的错误码，常常是 400 / 500 加一句话，只能认字。
+pub(crate) fn says_too_long(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    [
+        "context length",
+        "input too large",
+        "prompt too long",
+        "输入过长",
+        "上下文长度",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker))
 }
 
 fn http_error(status: u16, body: &str) -> AppError {
@@ -1769,7 +1788,6 @@ fn http_error(status: u16, body: &str) -> AppError {
         .and_then(Value::as_str)
         .unwrap_or(body);
     let detail = format!("Trae {status}: {}", snippet(body));
-    let lower = body.to_ascii_lowercase();
     if status == 401 || code == 401 || code == 1001 {
         return AppError::account(format!(
             "Trae 登录已失效：请到「设置 → 大模型」重新导入 Trae 登录态。（{detail}）"
@@ -1815,17 +1833,7 @@ fn http_error(status: u16, body: &str) -> AppError {
             "Trae 上这个模型现在不可用，换一个试试（设置 → 大模型 → 获取模型）。（{detail}）"
         ));
     }
-    if status == 413
-        || [
-            "context length",
-            "input too large",
-            "prompt too long",
-            "输入过长",
-            "上下文长度",
-        ]
-        .iter()
-        .any(|marker| lower.contains(marker))
-    {
+    if status == 413 || says_too_long(body) {
         return AppError::Permanent(format!(
             "这次发给 Trae 的内容太长了：缩短输入后再试。（{detail}）"
         ));

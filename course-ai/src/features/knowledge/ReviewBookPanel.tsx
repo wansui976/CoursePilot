@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Headphones, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ChevronRight, Headphones, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { ipc, type ReviewAppendix, type ReviewChapter, type ReviewOutcome, type ReviewProgress } from "@/lib/ipc";
 import { qk } from "@/lib/queryKeys";
 import { taskMeta } from "@/lib/backgroundTasks";
@@ -375,7 +375,6 @@ export function ReviewBookPanel({
                 <p className="min-w-0 truncate text-sm font-medium text-[var(--text-strong)]">{progressText}</p>
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   onClick={() => void ipc.reviewBook.cancel(courseId)}
                   className="ca-touch-44 flex-none gap-1"
@@ -447,7 +446,6 @@ export function ReviewBookPanel({
                   {needsUpdate && (
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={() => start()}
                       disabled={running}
@@ -459,16 +457,19 @@ export function ReviewBookPanel({
                   )}
                 </div>
                 {(book?.outline_stale || staleCount > 0 || failedCount > 0) && (
-                  <p className="mt-3 rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] px-3 py-2 text-xs leading-5 text-[var(--status-warn)]">
-                    {book?.outline_stale
-                      ? t("reviewBook.outlineStale")
-                      : [
-                          staleCount > 0 ? t("reviewBook.staleChapters", { count: staleCount }) : "",
-                          failedCount > 0 ? t("reviewBook.failedChapters", { count: failedCount }) : "",
-                        ]
-                          .filter(Boolean)
-                          .join(t("common.sentenceSep"))}
-                  </p>
+                  <div className="ca-callout warn mt-3">
+                    <TriangleAlert className="ca-callout-icon" aria-hidden="true" />
+                    <p>
+                      {book?.outline_stale
+                        ? t("reviewBook.outlineStale")
+                        : [
+                            staleCount > 0 ? t("reviewBook.staleChapters", { count: staleCount }) : "",
+                            failedCount > 0 ? t("reviewBook.failedChapters", { count: failedCount }) : "",
+                          ]
+                            .filter(Boolean)
+                            .join(t("common.sentenceSep"))}
+                    </p>
+                  </div>
                 )}
                 {(book?.videos_without_notes.length ?? 0) > 0 && (
                   <p className="mt-3 text-xs leading-5 text-[var(--text-faint)]">
@@ -560,20 +561,18 @@ export function ReviewBookPanel({
                         ))}
                       </div>
                     ) : failed ? (
-                      <div className="mt-3 rounded-lg border border-[var(--status-err)]/40 px-3 py-2.5">
-                        <p className="text-sm leading-relaxed text-[var(--status-err)]">
-                          {t("reviewBook.chapterFailed", { error: errorText(chapter.error) })}
-                        </p>
-                        <Button
+                      <div role="alert" className="ca-callout err mt-3">
+                        <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+                        <p>{t("reviewBook.chapterFailed", { error: errorText(chapter.error) })}</p>
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
                           onClick={() => start(chapter.idx)}
                           disabled={running}
-                          className="ca-touch-44 mt-2"
+                          className="ca-callout-act"
                         >
+                          <RefreshCw />
                           {t("reviewBook.retry")}
-                        </Button>
+                        </button>
                       </div>
                     ) : running ? (
                       <div className="mt-4 space-y-2.5" aria-hidden="true">

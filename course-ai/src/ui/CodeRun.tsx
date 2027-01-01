@@ -151,7 +151,7 @@ export function CodeRunPanel({
               <Button size="sm" variant="ghost" onClick={run.close}>
                 {t("common.cancel")}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => run.go()}>
+              <Button size="sm" onClick={() => run.go()}>
                 {t("codeRun.run")}
               </Button>
             </div>
@@ -343,7 +343,7 @@ function DownloadPrompt({ run, missing }: { run: CodeRun; missing: CodeMissing }
           <Button size="sm" variant="ghost" onClick={run.close}>
             {t("codeRun.notNow")}
           </Button>
-          <Button size="sm" variant="outline" onClick={run.downloadAndRun}>
+          <Button size="sm" onClick={run.downloadAndRun}>
             {t("codeRun.download")}
           </Button>
         </div>

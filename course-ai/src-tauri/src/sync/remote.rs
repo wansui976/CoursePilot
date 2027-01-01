@@ -1116,6 +1116,7 @@ pub async fn download_video(
         progress,
     )
     .await?;
+    crate::device_backup::exclude(&path);
     // file_path 是本机的事，不在同步的字段里，改它不会外发。
     sqlx::query("UPDATE videos SET file_path=? WHERE id=?")
         .bind(path.to_string_lossy().as_ref())

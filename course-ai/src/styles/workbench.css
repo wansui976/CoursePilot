@@ -1152,6 +1152,34 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   vertical-align: 1px;
 }
 
+/* 电子书里的代码：和笔记、助手里的代码块同一种底和边，照原样换行，太长就横着滚。 */
+.ca-doc-code,
+.ca-tr-code {
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-sm);
+  background: var(--surface-card-hover);
+  font-family: var(--font-mono);
+  color: var(--text-normal);
+  text-indent: 0;
+}
+
+.ca-doc-code {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+
+.ca-tr-code {
+  display: block;
+  padding: 6px 8px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ca-doc-h {
   font-family: var(--font-display);
   font-weight: 500;
@@ -1237,29 +1265,6 @@ li[data-active] > .ca-chapter .ca-chapter-time {
   white-space: nowrap;
   font-size: var(--fs-caption);
   color: var(--text-muted);
-}
-
-.ca-doc-modes {
-  display: inline-flex;
-  flex: none;
-  border-radius: var(--r-md);
-  padding: 2px;
-  background: var(--surface-card-hover);
-}
-
-.ca-doc-modes > button {
-  border-radius: var(--r-sm);
-  padding: 3px 10px;
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-  transition: color 0.12s, background 0.12s;
-}
-
-/* 选中是一小张纸（中性底 + 浮起），不用主题色。 */
-.ca-doc-modes > button.on {
-  background: var(--surface-panel);
-  color: var(--text-strong);
-  box-shadow: var(--shadow-raise);
 }
 
 /* 上下叠放（手机、平板竖屏）：16:9 的舞台读书太矮，给它大半屏；矮屏（SE）先保住下面学习面板

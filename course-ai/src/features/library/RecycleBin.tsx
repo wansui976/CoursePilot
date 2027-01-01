@@ -201,7 +201,6 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
           className="flex w-full flex-none items-center justify-end gap-1 pl-11 sm:w-auto sm:pl-0"
         >
           <Button
-            variant="outline"
             size="sm"
             onClick={() => restore.mutate(item.id)}
             disabled={restore.isPending || busy}
@@ -335,7 +334,6 @@ export function RecycleBin({ onClose }: { onClose: () => void }) {
               </span>
               <div className="grid w-full grid-cols-1 gap-2 min-[400px]:ml-auto min-[400px]:flex min-[400px]:w-auto min-[400px]:items-center">
                 <Button
-                  variant="outline"
                   size="sm"
                   onClick={() => restoreMany.mutate([...selected])}
                   disabled={busy}

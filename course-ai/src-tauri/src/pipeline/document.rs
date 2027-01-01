@@ -1,4 +1,4 @@
-//! 文字教材（PDF / Word）：把一本书当成一讲或几讲「没有画面的课」，走和视频同一条流水线。
+//! 文字教材（PDF / Word / EPUB）：把一本书当成一讲或几讲「没有画面的课」，走和视频同一条流水线。
 //!
 //! 流水线里处处是时间：文稿每段有起止毫秒、章节有开始时间、题目有出处时间、笔记里的
 //! `[mm:ss]` 能点。教材没有时间，只有页码。这里把**页码映射成一段虚拟时间**：
@@ -11,10 +11,10 @@
 //!
 //! 页码用原书的物理页序（PDF 第几页、Word 按分页符数的第几页）。Word 没有排版信息、
 //! 也没有分页记号时按字数估一页（[`DocumentDraft::estimated_pages`]），阅读器上画的
-//! 页码和这里一致，笔记里的 `p.12` 点了就能翻到同一处。
+//! 页码和这里一致，笔记里的 `p.12` 点了就能翻到同一处。电子书本来就没有页，一律按字数估。
 //!
 //! PDF 的文字在前端用 pdf.js 取（它认得中文 PDF 常见的各种字体编码），整理成同一个
-//! [`DocumentDraft`] 交过来；Word 在这里解析（[`parse_docx`]）。
+//! [`DocumentDraft`] 交过来；Word 在这里解析（[`parse_docx`]），电子书在 [`parse_epub`](super::epub::parse_epub)。
 
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub const DOC_BASE_MS: i64 = 1_000_000_000_000;
 pub const PAGE_MS: i64 = 60_000;
 
 /// 能导入的扩展名（不分大小写）。老的 .doc 是二进制格式，要先另存为 .docx。
-pub const DOCUMENT_EXTS: &[&str] = &["pdf", "docx"];
+pub const DOCUMENT_EXTS: &[&str] = &["pdf", "docx", "epub"];
 
 /// 一份教材最多收多少页、多少字：再大的书也该按章分讲，这只是防一个坏文件把内存吃光。
 const MAX_PAGES: usize = 5_000;
@@ -37,9 +37,11 @@ const MAX_SECTIONS: usize = 300;
 /// Word 里 document.xml 解压后的上限：正常一本书几十 MB，过大多半是坏文件或压缩炸弹。
 const MAX_DOCX_XML_BYTES: u64 = 256 * 1024 * 1024;
 /// 没有分页记号的 Word 按字数估页：一页约 900 个汉字（西文按三个字母折一个汉字）。
-const ESTIMATED_PAGE_WEIGHT: f64 = 900.0;
+pub(crate) const ESTIMATED_PAGE_WEIGHT: f64 = 900.0;
 /// 标题样式下超过这么长的段落不当标题（有人整段套「标题」样式只为了加粗）。
-const MAX_HEADING_CHARS: usize = 80;
+pub(crate) const MAX_HEADING_CHARS: usize = 80;
+/// 代码块的边（只有电子书读得出代码块）：文稿里它自己占一段，头尾各一行这个记号，中间留着换行和缩进。
+pub const CODE_FENCE: &str = "```";
 
 /// 第 `page` 页（从 1 起）的虚拟起点。
 pub fn page_start_ms(page: u32) -> i64 {
@@ -88,6 +90,7 @@ pub fn is_document_path(path: &std::path::Path) -> bool {
 pub enum DocumentKind {
     Pdf,
     Docx,
+    Epub,
 }
 
 impl DocumentKind {
@@ -95,6 +98,7 @@ impl DocumentKind {
         match self {
             DocumentKind::Pdf => "pdf",
             DocumentKind::Docx => "docx",
+            DocumentKind::Epub => "epub",
         }
     }
 
@@ -102,6 +106,7 @@ impl DocumentKind {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "pdf" => Some(DocumentKind::Pdf),
             "docx" => Some(DocumentKind::Docx),
+            "epub" => Some(DocumentKind::Epub),
             _ => None,
         }
     }
@@ -111,6 +116,7 @@ impl DocumentKind {
         match self {
             DocumentKind::Pdf => "PDF",
             DocumentKind::Docx => "Word",
+            DocumentKind::Epub => "EPUB",
         }
     }
 }
@@ -148,6 +154,7 @@ impl DocumentRef {
         let kind = match parts.next()? {
             "pdf" => DocumentKind::Pdf,
             "docx" => DocumentKind::Docx,
+            "epub" => DocumentKind::Epub,
             _ => return None,
         };
         let (first, last) = parts.next()?.split_once('-')?;
@@ -196,7 +203,7 @@ pub struct DocumentDraft {
     /// 书签 / 标题样式排出来的目录，按页码先后。
     #[serde(default)]
     pub outline: Vec<OutlineEntry>,
-    /// 页码是按字数估的（Word 里没有分页记号），不是原书的真实页码。
+    /// 页码是按字数估的（电子书，或没有分页记号的 Word），不是原书的真实页码。
     #[serde(default)]
     pub estimated_pages: bool,
 }
@@ -215,7 +222,7 @@ pub struct DraftBlock {
     /// 标题级别（1 最大）；正文为 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<u8>,
-    /// Word 里嵌的一张图：图片在 .docx 压缩包里的路径（`word/media/image3.png`）。
+    /// Word、电子书里的一张图：图片在压缩包里的路径（`word/media/image3.png`、`OEBPS/Images/3-1.jpg`）。
     /// 这一块的文字是 `【图】` 加图的替代文字；导入时把图取出来，处理时让模型看图写说明。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure: Option<String>,
@@ -306,9 +313,21 @@ pub fn normalize_block_text(text: &str) -> String {
     out
 }
 
-/// 一段字的「版面重量」：汉字一个算一个，西文三个字母折一个汉字。
-fn text_weight(text: &str) -> f64 {
-    text.chars()
+/// 稿子里一块的最终写法：代码块留着换行和缩进，别的照 [`normalize_block_text`]。
+fn normalize_block(text: &str) -> String {
+    match code_of(text) {
+        Some(code) if code.trim().is_empty() => String::new(),
+        Some(_) => text.trim().to_string(),
+        None => normalize_block_text(text),
+    }
+}
+
+/// 一段字的「版面重量」：汉字一个算一个，西文三个字母折一个汉字；代码一行少说也占大半行的地方。
+pub(crate) fn text_weight(text: &str) -> f64 {
+    const CODE_LINE: f64 = 20.0;
+    let lines = code_of(text).map_or(0, |code| code.lines().count());
+    let letters: f64 = text
+        .chars()
         .map(|c| {
             if c.is_whitespace() {
                 0.0
@@ -318,7 +337,8 @@ fn text_weight(text: &str) -> f64 {
                 1.0 / 3.0
             }
         })
-        .sum()
+        .sum();
+    letters.max(lines as f64 * CODE_LINE)
 }
 
 // ---------------------------------------------------------------------------
@@ -345,10 +365,12 @@ impl DocumentDraft {
             page.blocks = std::mem::take(&mut page.blocks)
                 .into_iter()
                 .filter_map(|block| {
-                    let text = normalize_block_text(&block.text);
-                    let figure = block
-                        .figure
-                        .filter(|path| kind == DocumentKind::Docx && is_docx_media_path(path));
+                    let text = normalize_block(&block.text);
+                    let figure = block.figure.filter(|path| match kind {
+                        DocumentKind::Pdf => false,
+                        DocumentKind::Docx => is_docx_media_path(path),
+                        DocumentKind::Epub => is_epub_media_path(path),
+                    });
                     (!text.is_empty()).then(|| DraftBlock {
                         text,
                         heading: block.heading.map(|level| level.clamp(1, 6)),
@@ -374,6 +396,9 @@ impl DocumentDraft {
                     "这份 PDF 里没有读到文字：多半是扫描件（每页是一张图），暂时认不出字".into()
                 }
                 DocumentKind::Docx => "这份 Word 文档里没有读到文字".into(),
+                DocumentKind::Epub => {
+                    "这本电子书里没有读到文字：多半每页是一张图（漫画、扫描版）".into()
+                }
             }));
         }
         let last_page = previous;
@@ -507,6 +532,28 @@ pub fn is_docx_media_path(path: &str) -> bool {
         && !path.contains(':')
 }
 
+/// 电子书里的图放在哪个文件夹都行，只认压缩包里的位图。
+pub fn is_epub_media_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    [".png", ".jpg", ".jpeg", ".gif", ".webp"]
+        .iter()
+        .any(|extension| lower.ends_with(extension))
+        && path.len() <= 400
+        && !path.starts_with('/')
+        && !path.contains("..")
+        && !path.contains('\\')
+        && !path.contains(':')
+}
+
+/// 文稿里一段是不是代码块：是的话给出里面的代码（见 [`CODE_FENCE`]）。
+pub fn code_of(text: &str) -> Option<&str> {
+    text.trim()
+        .strip_prefix(CODE_FENCE)?
+        .strip_prefix('\n')?
+        .strip_suffix(CODE_FENCE)?
+        .strip_suffix('\n')
+}
+
 /// 文稿里一段是不是标题：`## 标题` 返回 (2, "标题")。
 pub fn heading_of(text: &str) -> Option<(u8, &str)> {
     let hashes = text.chars().take_while(|c| *c == '#').count();
@@ -624,47 +671,45 @@ pub fn parse_page_chapters(
 
 /// 出题结果里的出处：教材上模型填的是页码（`ref_page`），换成那一页的虚拟时间（`ref_ms`）。
 /// 页码不在这一讲里、或者照视频的格式填了个毫秒数的，只去掉出处，题目留着。
-/// 整体解析不了就原样交回，让后面的校验去报错、重问。
+/// 取题目数组和校验时用同一个 `parse_quiz_array`：题目包在对象里、前后夹着说明文字时
+/// 两边认的是同一份，页码才换得到。整体解析不了就原样交回，让后面的校验去报错、重问。
 pub fn quiz_refs_to_ms(content: &str, reference: &DocumentRef) -> String {
-    let Ok(mut value) = crate::pipeline::ai::parse_lenient_json::<serde_json::Value>(content)
-    else {
+    let Ok(mut items) = crate::pipeline::ai::parse_quiz_array(content) else {
         return content.to_string();
     };
     let in_range = |page: u64| {
         page >= u64::from(reference.first_page) && page <= u64::from(reference.last_page)
     };
-    if let Some(items) = value.as_array_mut() {
-        for item in items
-            .iter_mut()
-            .filter_map(serde_json::Value::as_object_mut)
-        {
-            let page = item
-                .remove("ref_page")
-                .and_then(|page| page.as_u64().or_else(|| page.as_str()?.trim().parse().ok()));
-            match page {
-                Some(page) if in_range(page) => {
-                    item.insert(
-                        "ref_ms".into(),
-                        serde_json::Value::from(page_start_ms(page as u32)),
-                    );
-                }
-                Some(_) => {
+    for item in items
+        .iter_mut()
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        let page = item
+            .remove("ref_page")
+            .and_then(|page| page.as_u64().or_else(|| page.as_str()?.trim().parse().ok()));
+        match page {
+            Some(page) if in_range(page) => {
+                item.insert(
+                    "ref_ms".into(),
+                    serde_json::Value::from(page_start_ms(page as u32)),
+                );
+            }
+            Some(_) => {
+                item.remove("ref_ms");
+            }
+            None => {
+                let keep = item
+                    .get("ref_ms")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(page_of_ms)
+                    .is_some_and(|page| in_range(u64::from(page)));
+                if !keep {
                     item.remove("ref_ms");
-                }
-                None => {
-                    let keep = item
-                        .get("ref_ms")
-                        .and_then(serde_json::Value::as_i64)
-                        .and_then(page_of_ms)
-                        .is_some_and(|page| in_range(u64::from(page)));
-                    if !keep {
-                        item.remove("ref_ms");
-                    }
                 }
             }
         }
     }
-    serde_json::to_string(&value).unwrap_or_else(|_| content.to_string())
+    serde_json::to_string(&items).unwrap_or_else(|_| content.to_string())
 }
 
 fn first_sentence(text: &str, max_chars: usize) -> String {
@@ -1534,7 +1579,7 @@ pub(crate) mod tests {
         for other in [
             None,
             Some("https://www.bilibili.com/video/BV1xx"),
-            Some("document:epub:1-2:a.epub"),
+            Some("document:mobi:1-2:a.mobi"),
             Some("document:pdf:9-3:a.pdf"),
             Some("document:pdf:0-3:a.pdf"),
             Some("document:docx:x-3:a.docx"),
@@ -1952,6 +1997,21 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(quiz_refs_to_ms("不是 JSON", &reference(1, 2)), "不是 JSON");
+    }
+
+    #[test]
+    fn page_refs_survive_a_wrapper_object_and_surrounding_prose() {
+        for content in [
+            r#"{"questions":[{"type":"judge","stem":"a","answer":true,"ref_page":12}]}"#,
+            "出处区间 [0,1]，题目如下：\n\
+             [{\"type\":\"judge\",\"stem\":\"a\",\"answer\":true,\"ref_page\":12}]\n希望有帮助",
+            r#"{"type":"judge","stem":"a","answer":true,"ref_page":12}"#,
+        ] {
+            let converted = quiz_refs_to_ms(content, &reference(10, 20));
+            let questions = crate::pipeline::ai::validate_quiz(&converted).unwrap();
+            assert_eq!(questions.len(), 1, "{content}");
+            assert_eq!(questions[0].ref_ms, Some(page_start_ms(12)), "{content}");
+        }
     }
 
     #[test]

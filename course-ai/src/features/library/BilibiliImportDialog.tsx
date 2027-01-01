@@ -1,7 +1,7 @@
 import { ImportErrorNote } from "./ImportRepair";
 import { QualityField } from "./QualityField";
 import { useImportActions } from "./importStages";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -254,15 +254,12 @@ export function BilibiliImportDialog({
           )}
           {needsHlsCredentials(url) && !isXiaoePageUrl(url) && (
             // 只有 m3u8 / 小鹅通链接才用得上这几格；默认展开，标题一眼看出要填什么。
-            <details open className="group rounded-[var(--r-md)] border border-[var(--border-faint)] bg-[var(--surface-card)]">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[length:var(--fs-sm)] font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
-                <ChevronRight
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 flex-none text-[var(--text-muted)] transition-transform group-open:rotate-90"
-                />
+            <details open className="ca-disclosure">
+              <summary>
+                <ChevronRight aria-hidden="true" />
                 {t("bilibiliImport.advanced")}
               </summary>
-              <div className="space-y-3 border-t border-[var(--border-faint)] px-3 pb-3 pt-2.5">
+              <div className="ca-disclosure-body space-y-3">
                 <p className="text-xs leading-relaxed text-[var(--text-muted)]">
                   {t("bilibiliImport.advancedHint")}
                 </p>
@@ -315,8 +312,8 @@ export function BilibiliImportDialog({
           {error && <ImportErrorNote source={isBilibiliUrl(url) ? "bilibili" : "remote"} error={error} retry={startUrl} onRetry={() => void startUrl()} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
+              variant="ghost"
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={onClose}
             >
@@ -365,7 +362,6 @@ export function BilibiliImportDialog({
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
-              variant="outline"
               disabled={closeBlocked}
               onClick={() => setStep("url")}
             >
@@ -389,36 +385,34 @@ export function BilibiliImportDialog({
           <p className="text-xs text-[var(--text-faint)]">{probe.title}</p>
 
           {loggedIn === false && (
-            <div
-              role="status"
-              className="rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-bg)] p-2 text-xs leading-relaxed text-[var(--status-warn)]"
-            >
-              <p>{t("bilibiliImport.loginExpired")}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ca-touch-44"
-                  disabled={preparing}
-                  onClick={() => {
-                    setError(null);
-                    setCookieReason("expired");
-                    setStep("cookie");
-                  }}
-                >
-                  {t("bilibiliQrLogin.scanToRelogin")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ca-touch-44"
-                  disabled={preparing}
-                  onClick={pickCookie}
-                >
-                  {preparing
-                    ? t("bilibiliImport.importing")
-                    : t("bilibiliImport.selectCookies")}
-                </Button>
+            <div role="status" className="ca-callout warn">
+              <TriangleAlert className="ca-callout-icon" aria-hidden="true" />
+              <div>
+                <p>{t("bilibiliImport.loginExpired")}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    className="ca-touch-44"
+                    disabled={preparing}
+                    onClick={() => {
+                      setError(null);
+                      setCookieReason("expired");
+                      setStep("cookie");
+                    }}
+                  >
+                    {t("bilibiliQrLogin.scanToRelogin")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="ca-touch-44"
+                    disabled={preparing}
+                    onClick={pickCookie}
+                  >
+                    {preparing
+                      ? t("bilibiliImport.importing")
+                      : t("bilibiliImport.selectCookies")}
+                  </Button>
+                </div>
               </div>
             </div>
           )}
@@ -478,7 +472,6 @@ export function BilibiliImportDialog({
             {probe.tracks.length > 0 && bilibiliVideoUrl(url) && (
               <Button
                 size="sm"
-                variant="outline"
                 className="mr-auto"
                 title={t("onlineLecture.subtitleOnlyHint")}
                 disabled={importMutation.isPending}
@@ -490,7 +483,6 @@ export function BilibiliImportDialog({
             {probe.tracks.length > 0 && (
               <Button
                 size="sm"
-                variant="outline"
                 disabled={importMutation.isPending}
                 onClick={() =>
                   importMutation.mutate({

@@ -201,7 +201,7 @@ fn emit_job(app: &AppHandle, job: &DownloadJob) {
 impl DownloadQueue {
     /// 当前队列快照。已完成的从界面上立刻消失（视频行马上由真实视频接管），
     /// 已取消的也不再展示；失败的留着让用户看到原因。
-    fn snapshot(&self) -> Vec<DownloadJob> {
+    pub(crate) fn snapshot(&self) -> Vec<DownloadJob> {
         let inner = self.inner.lock().unwrap();
         inner
             .order
@@ -555,7 +555,7 @@ async fn run_job(app: AppHandle, job_id: String) {
                 title: spec.requested_title.clone(),
                 prefer_lang: spec.sub_lang.clone(),
                 autocorrect: spec.subtitle_autocorrect,
-                subtitle: None,
+                ..Default::default()
             },
         )
         .await

@@ -395,6 +395,11 @@
   bottom: 17px;
 }
 
+/* 时长前面多一个「存到本机」的小记号：线再短一点，不伸到牌子底下。 */
+.ca-thumb:has(.dur > svg) .ov-bar {
+  right: 56%;
+}
+
 .row-thumb .ov-bar {
   left: 5px;
   right: 5px;

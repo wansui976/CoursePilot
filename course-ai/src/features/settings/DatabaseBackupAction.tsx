@@ -2,7 +2,7 @@ import { Modal } from "@/ui/dialog";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw, Share2 } from "lucide-react";
+import { AlertCircle, Download, RotateCcw, Share2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { humanizeError } from "@/lib/errors";
 import { ipc } from "@/lib/ipc";
@@ -162,7 +162,6 @@ export function DatabaseBackupAction() {
       <div className="flex w-full flex-wrap items-center gap-2 sm:justify-end">
         <Button
           size="sm"
-          variant="outline"
           disabled={busy !== null}
           onClick={() => void backup()}
         >
@@ -180,7 +179,6 @@ export function DatabaseBackupAction() {
         <Button
           ref={restoreTriggerRef}
           size="sm"
-          variant="outline"
           disabled={busy !== null}
           onClick={() => void chooseRestore()}
         >
@@ -189,19 +187,17 @@ export function DatabaseBackupAction() {
         </Button>
       </div>
       {failedRestore && (
-        <div
-          role="alert"
-          className="flex w-full flex-col gap-2 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)] sm:items-end"
-        >
+        <div role="alert" className="ca-callout err w-full">
+          <AlertCircle className="ca-callout-icon" aria-hidden="true" />
           <p>{t("backup.restore.lastFailed", { error: failedRestore })}</p>
-          <Button
-            size="sm"
-            variant="outline"
+          <button
+            type="button"
+            className="ca-callout-act"
             disabled={busy !== null}
             onClick={() => void cancelFailedRestore()}
           >
             {t("backup.restore.cancelPending")}
-          </Button>
+          </button>
         </div>
       )}
       <Modal
@@ -224,12 +220,10 @@ export function DatabaseBackupAction() {
         returnFocusTo={() => restoreTriggerRef.current}
       >
         {status?.kind === "error" && (
-          <p
-            role="alert"
-            className="mt-3 rounded-lg bg-[var(--status-err-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--status-err)]"
-          >
-            {status.text}
-          </p>
+          <div role="alert" className="ca-callout err mt-3">
+            <AlertCircle className="ca-callout-icon" aria-hidden="true" />
+            <p>{status.text}</p>
+          </div>
         )}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button

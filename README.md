@@ -26,7 +26,7 @@ macOS · Windows · iOS · Android
 </picture>
 
 > [!TIP]
-> **v0.7.0 新功能**：B 站视频不用下载，直接在应用里放，登录 B 站后有 1080P，文稿跟着走。[完整更新说明 →](.github/release-notes/v0.7.0.md)
+> **v0.7.0 新功能**：B 站视频不用下载，直接在应用里放（手机上也行），登录后有 1080P，文稿跟着走，还能截图、提取课件；手机上也能导入和订阅 B 站合集，还能存到本机、没网也能放；教材多认 EPUB 电子书。[完整更新说明 →](.github/release-notes/v0.7.0.md)
 >
 > **v0.6.1 新功能**：课件手写批注、笔记里直接运行代码、考纲对照、讲给 AI 同学听、本机小模型和 ChatGPT 套餐登录、B 站视频不下载也能学、笔记导出 Word。[完整更新说明 →](.github/release-notes/v0.6.1.md)
 
@@ -38,7 +38,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
 
 <table>
   <tr>
-    <td align="center" width="20%"><b>① 导入</b><br><sub>本地视频、B 站、网盘、PDF / Word 教材</sub></td>
+    <td align="center" width="20%"><b>① 导入</b><br><sub>本地视频、B 站、网盘、PDF / Word / EPUB 教材</sub></td>
     <td align="center" width="20%"><b>② 识别</b><br><sub>语音转成文稿，课件逐页截下来认字</sub></td>
     <td align="center" width="20%"><b>③ 整理</b><br><sub>章节、笔记、脑图、知识点、练习题</sub></td>
     <td align="center" width="20%"><b>④ 学</b><br><sub>边看边记，问答带出处，暂停出板书</sub></td>
@@ -111,7 +111,7 @@ CoursePilot 是一个帮你把网课**学会**、而不只是**看完**的开源
   <tr>
     <td valign="top">
       <b>教材也能当课学</b><br>
-      <sub>PDF / Word 按章拆成几讲，照样出章节、笔记和习题；<code>[p.12]</code> 点了翻到那一页。</sub><br><br>
+      <sub>PDF、Word、EPUB 按章拆成几讲，照样出章节、笔记和习题；<code>[p.12]</code> 点了翻到那一页。</sub><br><br>
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/textbook-dark.webp">
         <img src="assets/screenshots/textbook.webp" alt="教材阅读器：左边是 PDF 原书第一章，右边是带页码的本讲要点和重点章节" width="100%">

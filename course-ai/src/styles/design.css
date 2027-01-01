@@ -264,6 +264,11 @@ button.ca-time:hover {
   color: var(--status-err);
 }
 
+/* 浮在内容上的那种（导入失败的小弹层）：深色主题里 status-*-bg 是半透明的，垫一层面板底，下面的卡片才不透上来。 */
+.ca-callout.err[data-float] {
+  background: linear-gradient(var(--status-err-bg), var(--status-err-bg)), var(--surface-panel);
+}
+
 .ca-callout.warn {
   background: var(--status-warn-bg);
 }
@@ -296,6 +301,12 @@ button.ca-time:hover {
   text-decoration-color: currentColor;
 }
 
+.ca-callout-act:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  text-decoration-color: var(--border-strong);
+}
+
 /* 窄（手机竖屏、窄面板）时操作换到正文下面一行、靠右，不再把正文挤成半宽、
    一句话折成四行。正文至少要 14 个字宽，放不下就让操作自己换行。 */
 .ca-callout {
@@ -307,6 +318,30 @@ button.ca-time:hover {
 }
 .ca-callout > .ca-callout-act {
   margin-left: auto;
+}
+/* 几个操作挨着排：只有第一个往右推，后面的紧跟着它。都写 auto 的话换到下一行时空当会平分，第一个漂到中间。 */
+.ca-callout > .ca-callout-act + .ca-callout-act {
+  margin-left: 0;
+}
+
+/* 能收起的：「×」钉在右上角，不和别的操作一起排、一起换行。 */
+.ca-callout[data-closable] {
+  position: relative;
+  padding-right: 36px;
+}
+.ca-callout > .ca-callout-x {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+}
+.ca-callout > .ca-callout-x:hover {
+  color: var(--text-strong);
 }
 
 /* 触屏上手指按得准：字高不变，行高撑到 28px，连着的两个各占够宽。 */
@@ -323,6 +358,85 @@ button.ca-time:hover {
 .ca-callout-act > svg {
   width: 12px;
   height: 12px;
+}
+
+/* ===================== 文字链接 ===================== */
+
+/* 设计系统 Button 的 link：跳到某一刻（「跳到 03:12」「回看」）、打开网页、在文件夹里显示。
+   主题色字 + 一道一直在的淡下划线，悬停时下划线加深。Button variant="link" 和手写的 <button> 都用它。
+   不跳到别处的文字操作（全选、换成打字、展开更多）不是链接：淡墨色字，悬停加深再加下划线。 */
+.ca-link {
+  color: var(--accent-text);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.ca-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ===================== 收起来的一块 ===================== */
+
+/* 对话框里平时收着的一块（高级选项、操作步骤、能认的写法）：发丝线框，标题是一行无衬线的小字
+   （它是个开关，不是读的标题），前面一个右箭头，展开时转下来；展开后标题下一道发丝线。
+   不用浏览器自带的三角：各平台长得不一样。 */
+.ca-disclosure {
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-md);
+  background: var(--surface-card);
+}
+
+.ca-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-strong);
+  user-select: none;
+}
+
+.ca-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ca-disclosure > summary > svg:first-child {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.ca-disclosure[open] > summary > svg:first-child {
+  transform: rotate(90deg);
+}
+
+.ca-disclosure-body {
+  border-top: 1px solid var(--border-faint);
+  padding: 10px 12px 12px;
+}
+
+/* 一步一行的序号：方角小签（r-xs），中性底，等宽数字。 */
+.ca-step-n {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 1px;
+  border-radius: var(--r-xs);
+  background: var(--surface-card-active);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
 }
 
 /* ===================== 图标按钮 ===================== */
@@ -377,21 +491,95 @@ button.ca-time:hover {
 .ca-dialog-title > svg:first-child {
   align-self: flex-start;
   flex-shrink: 0; /* 标题很长时别把图标挤扁 */
+  /* 图标都是 16px、静止的提示色（设计系统 Iconography），不跟着标题的墨色，各处传进来的大小也不算数。 */
+  width: 16px;
   height: 28px;
+  color: var(--text-muted);
 }
 
-/* ===================== 分段控件 ===================== */
-
+/* ===================== 分段控件（设计系统 SegmentedControl） =====================
+   全应用只有这一种：凹下去的一条轨道，选中那段浮起一张白纸片，不用主题色。
+   设置里的几档、导入的清晰度、知识点的「按主题 / 按先后」、模拟考题量、考纲筛选、问答范围都用它，
+   不再各写一套（描边轨道 + 灰底选中、白轨道 + 灰底选中……）。
+   段高靠行高 + 上下内边距凑成 26px，不写 min-height：触屏上的 .ca-touch-44 才撑得到 44px。
+   课程页工具条的网格 / 列表只有图标（data-icons），宽高跟旁边的搜索框走。 */
 .ca-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
   border: 0;
   border-radius: var(--r-md);
-  padding: 2px;
   background: var(--surface-card-hover);
 }
 
-.ca-seg button.on {
+.ca-seg > :is(button, label) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  font-family: var(--font-app);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s,
+    box-shadow 0.12s;
+}
+
+.ca-seg > :is(button, label) > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.ca-seg[data-icons] > button {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+
+.ca-seg[data-icons] > button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ca-seg > label:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .ca-seg > :is(button, label):hover {
+    color: var(--text-strong);
+  }
+}
+
+.ca-seg > :is(button, label):is(.on, [aria-pressed="true"], [aria-checked="true"]),
+.ca-seg > label:has(> input:checked) {
+  background: var(--surface-panel);
   color: var(--text-strong);
   box-shadow: var(--shadow-raise);
+}
+
+/* 黑板里面板比轨道暗，白纸片会变成一个坑：选中那段改用高一档的底，仍靠 shadow-raise 的顶光浮起来。 */
+[data-theme="dark"] .ca-seg > :is(button, label):is(.on, [aria-pressed="true"], [aria-checked="true"]),
+[data-theme="dark"] .ca-seg > label:has(> input:checked) {
+  background: var(--surface-card-active);
+}
+
+.ca-seg > :is(button, label):disabled,
+.ca-seg > label:has(> input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* ===================== 空状态 ===================== */
@@ -557,8 +745,10 @@ button.ca-time:hover {
   transition: background 0.12s, color 0.12s;
 }
 
+/* 当前分类和侧栏当前行同一种：一张微微浮起的白纸片，不是灰底（设计系统 SettingsScreen / NavItem）。 */
 .ca-settings-nav-item[aria-current="page"] {
-  background: var(--surface-card-active);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-raise);
   font-weight: 550;
   color: var(--text-strong);
 }
@@ -3342,33 +3532,6 @@ button.ca-time:hover {
   color: var(--text-faint);
 }
 
-/* 「按主题 | 按先后」：两个挨着的小按钮，选中是中性深一档底（不用主题色）。 */
-.ca-kn-view {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-sm);
-  background: var(--surface-card);
-}
-.ca-kn-view > button {
-  border-radius: var(--r-xs);
-  padding: 4px 10px;
-  font-family: var(--font-app);
-  font-size: var(--fs-xs);
-  line-height: 18px;
-  color: var(--text-muted);
-  transition: background-color 120ms, color 120ms;
-}
-.ca-kn-view > button:hover {
-  color: var(--text-strong);
-}
-.ca-kn-view > button[aria-pressed="true"] {
-  background: var(--surface-card-active);
-  color: var(--text-strong);
-  font-weight: 500;
-}
-
 /* 「先要懂 / 学完能接着学」里的知识点：中性小签，衬线写名字。 */
 .ca-kn-chip {
   display: inline-flex;
@@ -3392,7 +3555,7 @@ button.ca-time:hover {
 
 /* 挨着排，不能用 .ca-hit-expand 往外扩（会互相盖住）；触屏上靠自身高度撑够 28px。 */
 @media (pointer: coarse) {
-  .ca-kn-view > button,
+  .ca-seg > :is(button, label):not(.ca-touch-44),
   .ca-kn-chip {
     min-height: 28px;
   }
@@ -5740,6 +5903,58 @@ button.ca-syllabus-row:hover {
 
 .ca-pause-layer > * {
   pointer-events: auto;
+}
+
+/* 播完了，画面右下角给下一讲。和「板书」一样高：手机上画面矮，两样上下都要放得下。小黑板开着时收起。 */
+.ca-next-lecture {
+  position: absolute;
+  right: max(14px, var(--stage-safe-right, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  max-width: min(360px, 100% - 28px);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-stage-overlay);
+  /* 常常落在画面下面的黑边上，靠这道细边看得出是按钮。 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-stage) 20%, transparent);
+  color: var(--on-stage);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  animation: ca-fade-in var(--dur) var(--ease-out) both;
+}
+
+@media (hover: hover) {
+  .ca-next-lecture:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-stage) 55%, transparent);
+  }
+}
+
+.ca-next-lecture:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ca-next-lecture > .text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ca-next-lecture .name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--fs-card-title);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-pause-layer:has(.ca-pause-board) ~ .ca-next-lecture {
+  display: none;
 }
 
 /* 小黑板：从右边滑进来，下沿木槽；粉笔一行一行写出来。最高到控制栏上面。 */

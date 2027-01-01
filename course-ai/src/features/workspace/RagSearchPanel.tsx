@@ -493,7 +493,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
         <div
           role="group"
           aria-label={t("ragSearch.scopeLabel")}
-          className="inline-flex items-center gap-0.5 self-start rounded-lg bg-[var(--surface-card)] p-0.5"
+          className="ca-seg self-start"
         >
           {ASK_SCOPE_KEYS.map((s) => (
             <button
@@ -501,11 +501,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
               type="button"
               aria-pressed={scope === s.key}
               onClick={() => setScope(s.key)}
-              className={`ca-touch-44 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                scope === s.key
-                  ? "bg-[var(--surface-panel)] text-[var(--text-strong)] shadow-[var(--shadow-raise)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-normal)]"
-              }`}
+              className="ca-touch-44"
             >
               {t(s.i18nKey)}
             </button>
@@ -535,7 +531,7 @@ function AskChatPanel({ videoId }: { videoId: string }) {
                   key={key}
                   type="button"
                   onClick={() => submit(t(key))}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition hover:border-[var(--accent-text)] hover:bg-[var(--surface-card-hover)]"
+                  className="ca-touch-44 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-1.5 text-xs text-[var(--text-normal)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-card-hover)] hover:text-[var(--text-strong)] motion-reduce:transition-none"
                 >
                   {t(key)}
                 </button>
@@ -839,18 +835,14 @@ function SearchTranscriptPanel({ videoId }: { videoId: string }) {
         <div
           role="group"
           aria-label={t("ragSearch.searchScope")}
-          className="inline-flex items-center gap-0.5 self-start rounded-lg bg-[var(--surface-card-hover)] p-0.5"
+          className="ca-seg self-start"
         >
           {SEARCH_SCOPE_KEYS.map((s) => (
             <button
               key={s.key}
               aria-pressed={scope === s.key}
               onClick={() => setScope(s.key)}
-              className={`ca-touch-44 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                scope === s.key
-                  ? "bg-[var(--surface-panel)] text-[var(--text-strong)] shadow-[var(--shadow-raise)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-normal)]"
-              }`}
+              className="ca-touch-44"
             >
               {t(s.i18nKey)}
             </button>

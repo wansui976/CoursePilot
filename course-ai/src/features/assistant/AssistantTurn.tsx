@@ -746,7 +746,7 @@ export function AssistantTurn({
               className="flex items-start gap-1.5 ca-t-2xs text-[var(--text-muted)]"
             >
               <span
-                className="mt-[0.45em] h-1.5 w-1.5 flex-none rounded-full bg-[var(--accent)]"
+                className="mt-[0.45em] h-1.5 w-1.5 flex-none rounded-full bg-[var(--text-faint)]"
                 aria-hidden="true"
               />
               <span className="min-w-0 break-words">{t("assistant.actionResult", { result })}</span>

@@ -431,26 +431,63 @@ export function installMockIpc({ theme, safeArea }) {
   const notes = "# 梯度下降笔记\n\n## 核心思想\n\n沿**负梯度**方向迭代更新参数，==直到损失不再明显下降==。[02:15]\n\n## 学习率\n\n- 太大：在谷底两侧来回震荡，甚至发散 [06:30]\n- 太小：<mark data-color=\"blue\">收敛很慢</mark>\n- 实践：常用**学习率衰减** [09:45]\n\n> 一句话：蒙着眼下山，每一步朝最陡处迈一小步。";
 
   // —— 文字教材（__shot-textbook）：课程末尾多一讲 PDF 教材「第一章 随机事件」（p.1–p.4）。
+  // __shot-textbook=epub 时换成一讲 EPUB 电子书「第一章 快速排序」（带代码块），只有文字版。
   // 原文件由场景用 page.route 供给 /__shot/textbook.pdf；__shot-textbook-nofile 时本机没有原文件（只看文字）。
   const textbookOn = () => {
     try {
-      return localStorage.getItem("__shot-textbook") === "1";
+      return ["1", "epub"].includes(localStorage.getItem("__shot-textbook"));
     } catch {
       return false;
     }
   };
+  const epubOn = localStorage.getItem("__shot-textbook") === "epub";
   const DOC_BASE = 1_000_000_000_000;
   const docMs = (page, offset = 0) => DOC_BASE + (page - 1) * 60_000 + offset;
   const textbookVideo = () => {
     const noFile = localStorage.getItem("__shot-textbook-nofile") === "1";
     return {
-      id: "b1", course_id: "c1", title: "第一章 随机事件", source_type: "local",
-      source_uri: "document:pdf:1-4:概率论讲义.pdf", file_path: noFile ? "" : "/books/概率论讲义.pdf",
+      id: "b1", course_id: "c1", title: epubOn ? "第一章 快速排序" : "第一章 随机事件", source_type: "local",
+      source_uri: epubOn ? "document:epub:1-2:算法讲义.epub" : "document:pdf:1-4:概率论讲义.pdf",
+      file_path: epubOn ? "/books/算法讲义.epub" : noFile ? "" : "/books/概率论讲义.pdf",
       duration_ms: null, width: null, height: null, order_index: 9, data_dir: "", processed_status: "done",
       created_at: now, has_transcript: true, folder_id: null,
     };
   };
-  const textbookParagraphs = [
+  const epubParagraphs = [
+    [1, "## 第一章 快速排序"],
+    [1, "快速排序用的是分而治之：选一个基准，把比它小的放左边、比它大的放右边，再分别排好左右两边。"],
+    [1, "## 1.1 基准条件"],
+    [1, "空数组和只有一个元素的数组不用排，直接返回。递归一定要先写清楚什么时候停下来。"],
+    [1, "```\ndef quicksort(items):\n    if len(items) < 2:\n        return items\n    pivot = items[0]\n    smaller = [x for x in items[1:] if x <= pivot]\n    larger = [x for x in items[1:] if x > pivot]\n    return quicksort(smaller) + [pivot] + quicksort(larger)\n```"],
+    [2, "## 1.2 要多久"],
+    [2, "每一层都要看一遍全部元素，一共 $O(n)$；基准选得好时有 $\\log n$ 层，所以平均用时是："],
+    [2, "$$T(n)=n\\log_{2}n$$"],
+    [2, "【图】一棵二叉树：每往下一层，数组平均分成两半，共 $\\log n$ 层。"],
+    [2, "• 最好和平均情况：每次都差不多对半分"],
+    [2, "• 最坏情况：数组本来就排好了，又总拿第一个当基准"],
+  ];
+  // 导入电子书：读出来的整本（封面、版权页不默认勾；最后一章带图）。
+  const epubText = "快速排序先选一个基准，把比它小的放左边、比它大的放右边，再分别排好左右两边。".repeat(12);
+  const epubDraft = {
+    kind: "epub",
+    title: "算法讲义",
+    estimated_pages: true,
+    pages: Array.from({ length: 46 }, (_, i) => ({
+      number: i + 1,
+      blocks: [{ text: epubText }, ...([9, 14, 27, 33, 41].includes(i) ? [{ text: "【图】", figure: `OEBPS/Images/${i}.png` }] : [])],
+    })),
+    outline: [
+      { title: "版权信息", level: 1, page: 1 },
+      { title: "前言", level: 1, page: 2 },
+      { title: "第一章 快速排序", level: 1, page: 4 },
+      { title: "1.1 基准条件", level: 2, page: 4 },
+      { title: "1.2 要多久", level: 2, page: 9 },
+      { title: "第二章 散列表", level: 1, page: 15 },
+      { title: "第三章 广度优先搜索", level: 1, page: 26 },
+      { title: "第四章 动态规划", level: 1, page: 36 },
+    ],
+  };
+  const textbookParagraphs = epubOn ? epubParagraphs : [
     [1, "## 第一章 随机事件"],
     [1, "概率论研究的是随机现象的统计规律。我们先从随机试验说起：在相同条件下可以重复进行、每次结果事先不能确定、但所有可能结果事先已知的试验，叫做随机试验。"],
     [1, "## 1.1 样本空间"],
@@ -468,11 +505,14 @@ export function installMockIpc({ theme, safeArea }) {
   ];
   // 同一页里的段落按先后排开（每段占页内一小格）。
   const textbookTranscript = textbookParagraphs.map(([page, text], k) => {
-    const offset = textbookParagraphs.slice(0, k).filter(([p]) => p === page).length * 12_000;
-    return { id: 10_000 + k, video_id: "b1", segment_idx: k, start_ms: docMs(page, offset), end_ms: docMs(page, offset + 11_000), text };
+    const offset = textbookParagraphs.slice(0, k).filter(([p]) => p === page).length * 8_000;
+    return { id: 10_000 + k, video_id: "b1", segment_idx: k, start_ms: docMs(page, offset), end_ms: docMs(page, offset + 7_000), text };
   });
-  const textbookSummary = "## 本讲要点\n\n随机现象有统计规律：先把**所有可能结果**收成样本空间，事件就是它的子集。[p.1]\n\n- **样本空间**：可以有限，也可以无限 [p.2]\n- **事件的运算**：和集合的运算一一对应，画文氏图 [p.3]\n- **概率**：频率稳定在的那个数；公理化定义要求非负、规范、可列可加 [p.4]";
-  const textbookChapters = [
+  const textbookSummary = epubOn ? "## 本讲要点\n\n分而治之：选一个基准，分成两边，各自再排。[p.1]\n\n- **基准条件**：少于两个元素就直接返回 [p.1]\n- **用时**：平均 $n\\log n$，基准选得差会退到 $n^2$ [p.2]" : "## 本讲要点\n\n随机现象有统计规律：先把**所有可能结果**收成样本空间，事件就是它的子集。[p.1]\n\n- **样本空间**：可以有限，也可以无限 [p.2]\n- **事件的运算**：和集合的运算一一对应，画文氏图 [p.3]\n- **概率**：频率稳定在的那个数；公理化定义要求非负、规范、可列可加 [p.4]";
+  const textbookChapters = epubOn ? [
+    { id: 101, video_id: "b1", title: "基准条件", summary: "选基准、分两边，什么时候停下来。", start_ms: docMs(1), end_ms: docMs(2), order_index: 0 },
+    { id: 102, video_id: "b1", title: "要多久", summary: "平均和最坏情况各要多久。", start_ms: docMs(2), end_ms: docMs(3), order_index: 1 },
+  ] : [
     { id: 101, video_id: "b1", title: "样本空间", summary: "随机试验所有可能结果组成的集合。", start_ms: docMs(1), end_ms: docMs(2, 30_000), order_index: 0 },
     { id: 102, video_id: "b1", title: "随机事件", summary: "样本空间的子集，以及事件之间的关系。", start_ms: docMs(2, 30_000), end_ms: docMs(3, 30_000), order_index: 1 },
     { id: 103, video_id: "b1", title: "频率与概率", summary: "频率的稳定性与概率的公理化定义。", start_ms: docMs(3, 30_000), end_ms: docMs(5), order_index: 2 },
@@ -713,16 +753,75 @@ export function installMockIpc({ theme, safeArea }) {
   ];
   const mindmap = "# 梯度下降\n## 核心思想\n### 沿负梯度迭代 [03:00]\n### 损失越来越小 [04:20]\n## 学习率\n### 过大：震荡、发散 [07:10]\n### 过小：收敛慢 [08:05]\n### 衰减策略 [09:30]\n## 变体\n### 随机梯度下降 [11:00]\n### 小批量 [12:15]\n### 动量 [14:40]";
   window.__shareImages = [];
+  const SYNC_DOWN = "同步连接失败：连不上服务器";
+  const syncState = {
+    running: false,
+    lastSuccessAt: now - 4 * 60_000,
+    lastError: localStorage.getItem("__shot-sync") === "fail" ? SYNC_DOWN : null,
+    lastReport: null,
+  };
+
+  const diagnosticsReport = `CoursePilot 诊断信息
+2026-12-31 09:41 +08:00
+课程、视频和文件的名字，文件位置，自己的服务器地址，账号和 Key 都已去掉。
+
+## 应用
+版本 0.7.0 · 资料库版本 89
+系统 macOS 15.2 · aarch64
+内存 16 GB
+界面 zh-CN · light · 1280×820 @2x
+网页引擎 20620.1.16
+资料 6 门课，214 讲（在线看 38，教材 9）· 资料库 312 MB
+
+## 设置
+语音识别 local · 识别模型 qwen3-asr-0.6b · 导入后立刻处理 true
+大模型 Openai · api.deepseek.com · deepseek-chat · 有 Key
+代理 System
+附带的程序 ffmpeg 有 · yt-dlp 有 · llama-server 有 · tesseract 没找到
+
+## 没处理成的
+12-31 09:32 notes · local 47 分钟 · AI 接口出错（HTTP 429）：rate limit reached, retry after 20s
+12-30 21:08 asr · local 92 分钟 · 识别进程意外退出（signal 9）
+
+## 没下成的
+www.bilibili.com · ERROR: [BiliBili] ‹编号›: HTTP Error 412: Precondition Failed
+
+## 同步
+网盘 dav.jianguoyun.com · 上次成功 12-31 09:20
+等着发 3 条，冲突 0 条
+
+## 日志（6 条）
+12-31 09:18:02 信息 启动 0.7.0
+12-31 09:20:41 警告 sync: 第 1 次没连上，30 秒后再试：operation timed out
+12-31 09:31:55 信息 llm: notes 开始 · deepseek-chat
+12-31 09:32:16 错误 llm: HTTP 429 rate limit reached, retry after 20s
+12-31 09:32:16 错误 pipeline: notes 没成 · ‹视频›
+12-31 09:33:07 错误 界面 notes: TypeError: undefined is not an object (evaluating 'e.pos')`;
 
   const handlers = {
+    // 新版本提示（__shot-update：ready 能直接装 | notReady 更新包还没传好 | failed 网络不通）。
+    cmd_check_update: () =>
+      localStorage.getItem("__shot-update")
+        ? {
+            current: "0.4.1",
+            latest: "0.5.0",
+            newer: true,
+            url: "https://github.com/wansui976/CoursePilot/releases/latest",
+          }
+        : null,
+    cmd_updater_check: () => {
+      const state = localStorage.getItem("__shot-update");
+      if (state === "failed") throw "检查更新失败：network: error sending request";
+      return state === "ready" ? { version: "0.5.0", current: "0.4.1" } : null;
+    },
     cmd_get_danmaku: () => danmaku,
     cmd_get_translations: ({ lang }) =>
       lang === "en" ? transcript.map((row) => ({ segment_idx: row.segment_idx, text: translationsEn[row.segment_idx % translationsEn.length] })) : [],
     cmd_list_subscriptions: ({ courseId }) =>
       courseId === "c1"
         ? [
-            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
-            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
+            { id: "s1", course_id: "c1", url: "https://space.bilibili.com/123/channel/collectiondetail?sid=1", title: "吴恩达机器学习 2024 合集", auto_process: true, subtitle_only: true, last_checked_at: now - 2 * 3_600_000, last_error: null, created_at: now - 20 * DAY },
+            { id: "s2", course_id: "c1", url: "https://www.youtube.com/playlist?list=PL-demo", title: "Stanford CS229 Lectures", auto_process: false, subtitle_only: false, last_checked_at: now - 26 * 3_600_000, last_error: "网络超时，下次检查时重试", created_at: now - 5 * DAY },
           ]
         : [],
     cmd_check_subscription: () => 2,
@@ -839,6 +938,7 @@ export function installMockIpc({ theme, safeArea }) {
             { kind: "propose_setting", key: "theme", label: "主题", current: "浅色", value: "深色" },
             { kind: "propose_obsidian_edit", path: "数学/优化方法.md", heading: "学习率", operation: "replace", content: "学习率决定每一步迈多大。\n\n- 太大：越过谷底，来回震荡\n- 太小：收敛很慢\n- 先从 0.01 试起", previous: "学习率决定每一步迈多大。\n\n- 太大：不收敛" },
             { kind: "propose_remember", content: "讲优化方法时先画损失曲线再给公式" },
+            { kind: "propose_import", url: "https://www.bilibili.com/video/BV1xx411c7mD?p=2", title: "反向传播，一步一步算", course_id: courses[0].id, course_name: courses[0].name, subtitle_only: true },
             { kind: "propose_delete", video_id: videos[8]?.id ?? videos[0].id, course_name: courses[0].name, title: "09 注意力机制与 Transformer.mp4" },
           ]
         : null;
@@ -1323,11 +1423,24 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_media_url: ({ videoId }) => window.__mockMediaUrl ?? mediaUrl(videoId),
     // —— 多设备同步 / 局域网直连播放 / 从网盘导入 ——
     // __shot-openlist：同步用的是 OpenList，下面挂着三个网盘，存在百度那个里。
+    // 主界面的「同步」按钮：点一下跑 1.5 秒，跑完时间换成刚刚。__shot-sync：
+    // fail（后台一直连不上，点了也不行）/ off（没开同步，按钮不出现）。
+    cmd_remote_sync_now: async () => {
+      const report = (patch) => window.__emit("remote-sync:status", Object.assign(syncState, patch));
+      report({ running: true });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (localStorage.getItem("__shot-sync") === "fail") {
+        report({ running: false, lastError: SYNC_DOWN });
+        throw SYNC_DOWN;
+      }
+      report({ running: false, lastSuccessAt: Date.now(), lastError: null });
+      return { pushed: 2, pulled: 0, applied: 0, parked: 0, pending: 0 };
+    },
     cmd_remote_sync_drives: () => ["百度网盘", "阿里云盘", "115"],
     cmd_remote_sync_test: ({ folder }) =>
       folder.includes("/") ? { devices: 2, drives: [] } : { devices: 0, drives: ["百度网盘", "阿里云盘", "115"] },
     cmd_remote_sync_status: () => ({
-      enabled: true,
+      enabled: localStorage.getItem("__shot-sync") !== "off",
       ...(localStorage.getItem("__shot-openlist") === "1"
         ? { url: "http://192.168.1.5:5244/dav/", folder: "CoursePilot", user: "admin" }
         : { url: "https://dav.jianguoyun.com/dav/", folder: "CoursePilot", user: "me@example.com" }),
@@ -1339,7 +1452,7 @@ export function installMockIpc({ theme, safeArea }) {
         { deviceId: "d-win", name: "Windows（DESKTOP-7Q2）", platform: "windows", seenAt: now - 25 * 60_000 },
         { deviceId: "d-phone", name: "安卓", platform: "android", seenAt: now - 3 * DAY },
       ],
-      state: { running: false, lastSuccessAt: now - 4 * 60_000, lastError: null, lastReport: null },
+      state: syncState,
       uploadMedia: true,
       uploadSlides: true,
       syncLlm: (localStorage.getItem("__shot-e2ee") ?? "on") === "on",
@@ -1596,6 +1709,11 @@ export function installMockIpc({ theme, safeArea }) {
     cmd_save_glossary: ({ lang, terms }) => ({ courseId: "c1", lang, terms }),
     cmd_slide_formula_status: () => ({ enabled: true, model: "gpt-4o", vision: true }),
     cmd_get_chapters: ({ videoId } = {}) => (videoId === "b1" ? textbookChapters : chapters),
+    cmd_parse_document: () => epubDraft,
+    // —— 诊断信息：格式照后端 diagnostics/report.rs ——
+    cmd_log_client_errors: () => null,
+    cmd_diagnostics_report: () => diagnosticsReport,
+    cmd_save_diagnostics: ({ dest }) => dest ?? "/data/exports/CoursePilot 诊断信息.txt",
     cmd_document_file: async () => {
       const response = await fetch("/__shot/textbook.pdf");
       if (!response.ok) throw "这台设备上没有这份教材的原文件";
@@ -1888,16 +2006,29 @@ export function installMockIpc({ theme, safeArea }) {
       const res = await fetch(window.__mockStream.urls[track], { headers: { Range: `bytes=${start}-${end}` } });
       return res.arrayBuffer();
     },
+    // 存到本机：点了走到一半停住（存着的样子）；__shot-offline 是 1 就是已经存好了。
+    cmd_online_offline_list: () =>
+      localStorage.getItem("__shot-offline") === "1" ? [{ videoId: videos[2].id, bytes: 226_492_416, complete: true }] : [],
+    cmd_online_offline_save: ({ videoId }) => {
+      setTimeout(() => window.__emit("online-offline:progress", { videoId, done: 37_748_736, total: 226_492_416 }), 50);
+      return new Promise(() => {});
+    },
     cmd_probe_bilibili: () => ({
       title: "组合体三视图",
       qualities: [1080, 720, 480],
       tracks: [{ lang: "ai-zh", name: "中文（自动生成）", auto: true }],
     }),
     cmd_bilibili_login_state: () => true,
-    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / exists），默认建好。
+    // 在线学习里导入：__shot-lecture-status 指定结果（needLogin / noSubtitle / manyParts / exists），默认建好。
     cmd_create_online_lecture: () => {
       const status = localStorage.getItem("__shot-lecture-status") || "created";
-      return { status, video: status === "created" || status === "exists" ? videos[2] : null };
+      const missing = { manyParts: 31, exists: 28 }[status] ?? 0;
+      return {
+        status,
+        video: status === "created" || status === "exists" ? videos[2] : null,
+        partCount: missing ? 31 : 1,
+        missingParts: Array.from({ length: missing }, (_, i) => ({ part: 32 - missing + i, title: `第 ${32 - missing + i} 讲` })),
+      };
     },
     cmd_online_study_generate: () => "三视图的对应关系\n主视图和俯视图长对正，主视图和左视图高平齐，俯视图和左视图宽相等。\n\n易错：左视图的宽要用 45° 线从俯视图引过去。",
     cmd_fill_equivalent: ({ given }) => given.map(() => false),
@@ -1945,6 +2076,12 @@ export function installMockIpc({ theme, safeArea }) {
       })),
       };
     },
+    // 考纲里课上没讲的，在 B 站搜几个来补。
+    cmd_search_bilibili: ({ query }) => [
+      { title: "牛顿法求极值：从泰勒展开到迭代公式，一步一步推给你看【最优化方法】", url: "https://www.bilibili.com/video/BV1xx411c7mD", uploader: "一只推公式的猫", duration_secs: 1247 },
+      { title: "牛顿法和拟牛顿法", url: "https://www.bilibili.com/video/BV1GJ411x7h7", uploader: "数值分析老王", duration_secs: 2532 },
+      { title: `${query} 期末速成`, url: "https://www.bilibili.com/video/BV1Ks411r7Wq", uploader: "学长带你过", duration_secs: 5410 },
+    ],
     cmd_list_bilibili_favorites: () => [
       { id: "101", title: "机械制图", media_count: 4, is_private: false },
       { id: "102", title: "稍后再看的公开课", media_count: 60, is_private: true },

@@ -12,6 +12,7 @@ import "./globals.css";
 import "./i18n";
 import { startJobListener } from "@/stores/jobs";
 import { startDownloadListener } from "@/stores/downloads";
+import { startClientLog } from "@/lib/clientLog";
 import { startNativeInsets } from "@/lib/nativeInsets";
 import { startPlaybackHydration } from "@/lib/playback";
 import { flushDurableStore, loadDurableStore } from "@/lib/durableStore";
@@ -21,6 +22,8 @@ import { isAndroid } from "@/lib/platform";
 // 平台标记：只给少数平台专属的样式用（如 Android 的中文衬线回退）。
 if (isAndroid()) document.documentElement.dataset.os = "android";
 
+// 最先打开：后面哪一步出错都记得进本机日志。
+startClientLog();
 startJobListener();
 startDownloadListener();
 startNativeInsets();

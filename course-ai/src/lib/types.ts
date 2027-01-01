@@ -43,6 +43,7 @@ import type { ObsidianStatus } from "./ipc/bindings/ObsidianStatus";
 import type { ObsidianTestResult } from "./ipc/bindings/ObsidianTestResult";
 import type { ObsidianUndo } from "./ipc/bindings/ObsidianUndo";
 import type { PlaylistEpisode } from "./ipc/bindings/PlaylistEpisode";
+import type { BilibiliHit } from "./ipc/bindings/BilibiliHit";
 import type { PlaylistInfo } from "./ipc/bindings/PlaylistInfo";
 import type { ProbeResult } from "./ipc/bindings/ProbeResult";
 import type { ProviderKind } from "./ipc/bindings/ProviderKind";
@@ -114,6 +115,7 @@ export type {
   ObsidianTestResult,
   ObsidianUndo,
   PlaylistEpisode,
+  BilibiliHit,
   PlaylistInfo,
   ProbeResult,
   ProviderKind,

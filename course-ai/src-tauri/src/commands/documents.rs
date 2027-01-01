@@ -1,4 +1,4 @@
-//! 导入文字教材（PDF / Word）：一本书按章拆成几讲，文字写进文稿，接着走 AI 那几步。
+//! 导入文字教材（PDF / Word / EPUB）：一本书按章拆成几讲，文字写进文稿，接着走 AI 那几步。
 //!
 //! 页码怎么变成时间、讲次怎么标记，见 [`crate::pipeline::document`]。
 
@@ -9,6 +9,7 @@ use crate::error::{AppError, AppResult};
 use crate::jobs;
 use crate::pipeline::document::{self, DocumentDraft, DocumentKind, DocumentRef, SectionPlan};
 use crate::pipeline::document_images;
+use crate::pipeline::epub::parse_epub;
 use base64::Engine as _;
 use chrono::Utc;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,8 @@ const SKIPPED_STAGES: &[&str] = &["crop", "audio", "slides", "slides_ocr"];
 const SKIPPED_MESSAGE: &str = "教材不需要这一步";
 /// 教材讲次的「看图」（公式、插图）借用课件文字识别这一步的位置。
 pub const IMAGE_STAGE: &str = "slides_ocr";
+const UNSUPPORTED_MESSAGE: &str =
+    "只能导入 PDF、.docx 和 .epub（老版 .doc 请先另存为 .docx，mobi / azw3 请先转成 .epub）";
 const MISSING_TEXT_MESSAGE: &str = "这一讲教材的文字不见了，请重新导入";
 
 fn file_name_of(path: &Path) -> String {
@@ -59,18 +62,18 @@ async fn read_limited(path: &Path) -> AppResult<Vec<u8>> {
     Ok(tokio::fs::read(path).await?)
 }
 
-/// 解析一份 .docx（导入对话框预览用；PDF 在前端用 pdf.js 解析）。
+/// 解析一份 .docx 或 .epub（导入对话框预览用；PDF 在前端用 pdf.js 解析）。
 #[tauri::command]
-pub async fn cmd_parse_docx(path: String) -> AppResult<DocumentDraft> {
+pub async fn cmd_parse_document(path: String) -> AppResult<DocumentDraft> {
     let path = PathBuf::from(path);
-    if DocumentKind::from_path(&path) != Some(DocumentKind::Docx) {
-        return Err(AppError::Other(
-            "只认 .docx（老版 .doc 请先在 Word / WPS 里另存为 .docx）".into(),
-        ));
-    }
+    let parse = match DocumentKind::from_path(&path) {
+        Some(DocumentKind::Docx) => document::parse_docx,
+        Some(DocumentKind::Epub) => parse_epub,
+        _ => return Err(AppError::Other(UNSUPPORTED_MESSAGE.into())),
+    };
     let bytes = read_limited(&path).await?;
     let title = file_stem_of(&path);
-    tauri::async_runtime::spawn_blocking(move || document::parse_docx(&bytes, &title))
+    tauri::async_runtime::spawn_blocking(move || parse(&bytes, &title))
         .await
         .map_err(|error| AppError::Other(format!("解析文档时出错：{error}")))?
 }
@@ -258,8 +261,8 @@ pub async fn import_document(
             path.display()
         )));
     }
-    let kind = DocumentKind::from_path(path)
-        .ok_or_else(|| AppError::Other("只能导入 PDF 或 .docx 文件".into()))?;
+    let kind =
+        DocumentKind::from_path(path).ok_or_else(|| AppError::Other(UNSUPPORTED_MESSAGE.into()))?;
     if kind != draft.kind {
         return Err(AppError::Other(
             "文件类型和解析结果对不上，请重新选择文件".into(),
@@ -284,7 +287,7 @@ pub async fn import_document(
     let mut order_index = crate::commands::folders::next_order(&mut tx, course_id).await?;
     let now = Utc::now().timestamp_millis();
     let mut out = Vec::with_capacity(plans.len());
-    // Word 里嵌的图：每讲取哪几张、存到哪儿。事务提交后再取（解图慢，别占着写锁）。
+    // Word、电子书里的图：每讲取哪几张、存到哪儿。事务提交后再取（解图慢，别占着写锁）。
     let mut figure_jobs: Vec<(PathBuf, Vec<document_images::FigureSource>)> = Vec::new();
     for plan in &plans {
         let reference = DocumentRef {
@@ -373,7 +376,7 @@ pub async fn import_document(
             .execute(&mut *tx)
             .await?;
         }
-        if kind == DocumentKind::Docx {
+        if kind != DocumentKind::Pdf {
             let pages: Vec<(u32, &[document::DraftBlock])> = draft
                 .pages
                 .iter()
@@ -394,9 +397,9 @@ pub async fn import_document(
     crate::commands::folders::settle_imports(&mut tx, course_id, folder.as_deref()).await?;
     tx.commit().await?;
     if !figure_jobs.is_empty() {
-        let docx = path.to_path_buf();
+        let archive = path.to_path_buf();
         let extracted = tokio::task::spawn_blocking(move || {
-            let Ok(bytes) = std::fs::read(&docx) else {
+            let Ok(bytes) = std::fs::read(&archive) else {
                 return 0;
             };
             figure_jobs
@@ -850,6 +853,62 @@ mod tests {
                 .image_path(dir)
                 .is_file());
         }
+    }
+
+    /// 电子书：按目录拆的几讲，插图从压缩包里取到各自那一讲，记号写 epub。
+    #[tokio::test]
+    async fn an_epub_becomes_lectures_with_their_own_figures() {
+        use crate::pipeline::epub::tests::{book, png};
+        let dir = tempdir().unwrap();
+        let db = Db::connect_and_migrate(&dir.path().join("t.db"))
+            .await
+            .unwrap();
+        let course = create_course(&db, "c".into(), dir.path().to_string_lossy().into())
+            .await
+            .unwrap();
+        let picture = png(400, 300);
+        let bytes = book(
+            "排序",
+            &[
+                ("a.xhtml", r#"<h1>第一章 冒泡</h1><p>相邻两个比大小。</p>"#),
+                (
+                    "b.xhtml",
+                    r#"<h1>第二章 快排</h1><p>先选一个基准。</p><img src="../Images/pivot.png" alt="基准"/>"#,
+                ),
+            ],
+            Some(
+                r#"<li><a href="Text/a.xhtml">第一章 冒泡</a></li><li><a href="Text/b.xhtml">第二章 快排</a></li>"#,
+            ),
+            &[("OEBPS/Images/pivot.png", &picture)],
+        );
+        let path = dir.path().join("排序.epub");
+        std::fs::write(&path, &bytes).unwrap();
+        let parsed = parse_epub(&bytes, "排序").unwrap();
+        assert_eq!(parsed.outline.len(), 2);
+        let plans: Vec<SectionPlan> = parsed
+            .outline
+            .iter()
+            .map(|entry| SectionPlan {
+                title: entry.title.clone(),
+                first_page: entry.page,
+                last_page: entry.page,
+            })
+            .collect();
+        let imported = import_document(&db, &course.id, None, &path, parsed, &plans, None)
+            .await
+            .unwrap();
+        let uris: Vec<_> = imported
+            .iter()
+            .map(|lecture| lecture.video.source_uri.clone().unwrap_or_default())
+            .collect();
+        assert_eq!(
+            uris,
+            ["document:epub:1-1:排序.epub", "document:epub:2-2:排序.epub"]
+        );
+        let figures =
+            |index: usize| document_images::list_images(Path::new(&imported[index].video.data_dir));
+        assert!(figures(0).is_empty());
+        assert_eq!(figures(1), vec![document_images::ImageKey::Figure(2, 1)]);
     }
 
     #[tokio::test]

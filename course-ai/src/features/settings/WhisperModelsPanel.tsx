@@ -104,7 +104,7 @@ function ModelsLocation({ onMoved, version }: { onMoved: () => void; version: nu
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" disabled={!!moving} onClick={() => void pick()}>
+        <Button size="sm" disabled={!!moving} onClick={() => void pick()}>
           {moving
             ? t("whisperModels.moving", { percent: pct })
             : t("whisperModels.changeLocation")}
@@ -309,7 +309,6 @@ export function WhisperModelsPanel() {
               ) : (
                 <Button
                   size="sm"
-                  variant="outline"
                   disabled={downloading}
                   onClick={() => void downloadModel(model)}
                 >

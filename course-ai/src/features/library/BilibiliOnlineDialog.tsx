@@ -1,14 +1,15 @@
-import { useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ipc, type OnlineVideo } from "@/lib/ipc";
 import { bilibiliVideoKey, onlineStudyQuery } from "@/lib/bilibiliOnlineStudy";
-import { lectureOf, SUBTITLE_ACCEPT } from "@/lib/onlineLecture";
+import { bilibiliWatchUrl, lectureOf, resolveBilibiliLink, SUBTITLE_ACCEPT } from "@/lib/onlineLecture";
 import { readPlaybackProgress } from "@/lib/playback";
 import { isMobile } from "@/lib/platform";
 import { queries } from "@/lib/queries";
 import { qk } from "@/lib/queryKeys";
 import { bilibiliShare } from "@/lib/sourceUrl";
+import { useOptionalShell } from "@/app/shell";
 import { useDownloads } from "@/stores/downloads";
 import { usePlayer } from "@/stores/player";
 import { Button } from "@/ui/button";
@@ -18,52 +19,52 @@ import { BilibiliQrLogin } from "./BilibiliQrLogin";
 import { ImportErrorNote } from "./ImportRepair";
 import { useImportActions } from "./importStages";
 
-/** 分享文案里的 b23.tv 短链码（只认字母数字，后端再校验一遍）。 */
-function shortLinkCode(text: string) {
-  return text.trim().match(/(?:^|[\s】])https?:\/\/b23\.tv\/([A-Za-z0-9]{1,32})(?=[?/#\s，。！？）]|$)/i)?.[1];
+/** 同一个视频的第几 P；链接里写的时间是它自己那一 P 的。 */
+function partUrl(link: string, part: number) {
+  if (part === partOf(link)) return link;
+  const url = new URL(link);
+  url.searchParams.delete("t");
+  if (part > 1) url.searchParams.set("p", String(part));
+  else url.searchParams.delete("p");
+  return url.href;
 }
-
-/** 分享文案、链接、BV 号都认；b23.tv 短链请后端展开（只问 b23.tv、不跟随跳转）。认不出返回 null。 */
-async function videoLink(text: string): Promise<string | null> {
-  const code = bilibiliShare(text) ? undefined : shortLinkCode(text);
-  const link = code ? await ipc.onlineStudy.resolveShort(code) : text;
-  return (link && bilibiliShare(link)?.url.href) || null;
-}
+const partOf = (link: string) => Number(new URL(link).searchParams.get("p")) || 1;
 
 /**
- * B 站在线学习：贴链接、点「导入」，取 B 站字幕整理成课程里的一讲，视频不下载。
- * 字幕文件只在 B 站给不了字幕（要登录、没有、没连上）时才摆出来。
+ * B 站在线学习：贴链接、点「导入」，取 B 站字幕整理成课程里的一讲，视频不下载；没有字幕就识别声音。
+ * 不止一 P 的先问一句要不要都导入。字幕文件只在 B 站给不了字幕（要登录、没有、没连上）时才摆出来。
  */
 export function BilibiliOnlineDialog({
   courseId,
   initialLink = "",
+  autoStart = false,
   onClose,
   onImported,
-  onDownload,
   returnFocusRef,
 }: {
   courseId: string;
   initialLink?: string;
+  /** 链接是在别处挑好的：一打开就开始导入，不用再点一下。 */
+  autoStart?: boolean;
   onClose: () => void;
   onImported?: () => void;
-  /** 没有字幕时改成下载视频；手机上没有这条路，不给。 */
-  onDownload?: (url: string) => void;
   returnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const imports = useImportActions();
+  const shell = useOptionalShell();
   const [link, setLink] = useState(initialLink);
   const formId = useId();
   const linkRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const create = useMutation({
-    mutationFn: async (subtitle?: File) => {
-      const url = await videoLink(link);
+    mutationFn: async ({ subtitle, single }: { subtitle?: File; single?: boolean }) => {
+      const url = await resolveBilibiliLink(link);
       if (!url) return null;
       // 讲名留空：后端用 B 站上的标题，多 P 的带上这一 P 自己的名字。
-      return { url, ...(await imports.createLecture(courseId, { url, title: "" }, subtitle)) };
+      return { url, ...(await imports.createLecture(courseId, { url, title: "", single }, subtitle)) };
     },
     onSuccess: (result) => {
       if (result?.video) void client.invalidateQueries({ queryKey: qk.videos.all() });
@@ -72,38 +73,74 @@ export function BilibiliOnlineDialog({
   const result = create.data;
   const status = result === null ? "badLink" : result?.status;
   const existing = status === "exists" ? result?.video : null;
+  /** 这门课里还没有的那几 P。 */
+  const missing = result?.missingParts ?? [];
 
-  function run(subtitle?: File) {
-    create.mutate(subtitle, {
+  function finish() {
+    onImported?.();
+    onClose();
+  }
+
+  function run(choice: { subtitle?: File; single?: boolean } = {}) {
+    create.mutate(choice, {
       onSuccess: (done) => {
-        if (done?.status !== "created") return;
-        onImported?.();
-        onClose();
+        if (done?.status === "created") finish();
       },
     });
   }
 
+  const start = useRef(run);
+  useEffect(() => {
+    if (!autoStart) return;
+    // 晚一拍再发：开发模式下 effect 跑两遍，头一遍发出去的请求没人接。
+    const timer = setTimeout(() => start.current());
+    return () => clearTimeout(timer);
+  }, [autoStart]);
+
+  // 几 P 一起要的排进下载队列，一 P 一 P 取，占位卡先摆在课程里。
+  const importParts = useMutation({
+    mutationFn: (url: string) =>
+      imports.enqueue(
+        courseId,
+        missing.map(({ part, title }) => ({ url: partUrl(url, part), title, subtitleOnly: true })),
+      ),
+    onSuccess: (jobs) => {
+      useDownloads.getState().addMany(jobs);
+      finish();
+    },
+  });
+  const busy = create.isPending || importParts.isPending;
+
   function openExisting() {
-    if (!existing) return;
+    if (!existing || !result) return;
     onClose();
-    usePlayer.getState().requestOpenAt(existing.id, readPlaybackProgress(existing.id).positionSec * 1000);
+    // 链接里写着时间的从那儿开始，没写接着上次。
+    const at = bilibiliShare(result.url)?.startMs ?? readPlaybackProgress(existing.id).positionSec * 1000;
+    usePlayer.getState().requestOpenAt(existing.id, at);
   }
 
   const message =
     status === "badLink"
       ? t("bilibiliOnline.invalidLink")
       : status === "exists"
-        ? t("bilibiliOnline.exists")
+        ? [
+            t("bilibiliOnline.exists"),
+            missing.length > 0 ? t("bilibiliOnline.partsLeft", { count: missing.length }) : "",
+          ].join(t("common.sentenceSep"))
         : status === "needLogin"
           ? t("onlineLecture.needLogin")
           : status === "noSubtitle"
-            ? t(isMobile() ? "onlineLecture.noSubtitleMobile" : "onlineLecture.noSubtitle")
-            : null;
+            ? t("onlineLecture.noSubtitle")
+            : status === "manyParts"
+              ? t(missing.length === result?.partCount ? "bilibiliOnline.manyParts" : "bilibiliOnline.moreParts", {
+                  count: missing.length,
+                })
+              : null;
 
   return (
     <Modal
       open
-      locked={create.isPending}
+      locked={busy}
       title={t("bilibiliOnline.title")}
       description={t("bilibiliOnline.hint")}
       initialFocusRef={linkRef}
@@ -115,7 +152,7 @@ export function BilibiliOnlineDialog({
           id={formId}
           onSubmit={(event) => {
             event.preventDefault();
-            if (link.trim() && !create.isPending) run();
+            if (link.trim() && !busy) run();
           }}
         >
           <input
@@ -128,10 +165,11 @@ export function BilibiliOnlineDialog({
             spellCheck={false}
             className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-strong)] outline-none placeholder:text-[var(--text-faint)]"
             value={link}
-            disabled={create.isPending}
+            disabled={busy}
             onChange={(event) => {
               setLink(event.target.value);
               create.reset();
+              importParts.reset();
             }}
           />
         </form>
@@ -145,6 +183,9 @@ export function BilibiliOnlineDialog({
             onRetry={() => run(create.variables)}
           />
         )}
+        {importParts.isError && (
+          <ErrorNote error={importParts.error} onRetry={() => importParts.mutate(importParts.variables)} />
+        )}
         <SavedLinks courseId={courseId} />
         <input
           ref={fileRef}
@@ -157,31 +198,51 @@ export function BilibiliOnlineDialog({
             const file = event.target.files?.[0];
             // 同一个文件再选一次也要触发。
             event.target.value = "";
-            if (file) run(file);
+            if (file) run({ subtitle: file });
           }}
         />
         <div className="flex flex-wrap justify-end gap-2">
           <div className="mr-auto flex flex-wrap gap-2 empty:hidden">
             {(status === "needLogin" || status === "noSubtitle" || create.isError) && (
-              <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+              <Button size="sm" onClick={() => fileRef.current?.click()}>
                 {t("onlineLecture.useFile")}
               </Button>
             )}
-            {status === "noSubtitle" && result && onDownload && (
-              <Button size="sm" variant="outline" onClick={() => onDownload(result.url)}>
-                {t("onlineLecture.download")}
+            {status === "noSubtitle" && shell && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  shell.openSettingsCategory("asr");
+                }}
+              >
+                {t("errors.fixAsr")}
               </Button>
             )}
           </div>
-          <Button size="sm" variant="outline" disabled={create.isPending} onClick={onClose}>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
+          {existing && result && missing.length > 0 && (
+            <Button size="sm" disabled={busy} onClick={() => importParts.mutate(result.url)}>
+              {t("bilibiliOnline.importRest", { count: missing.length })}
+            </Button>
+          )}
           {existing ? (
-            <Button size="sm" variant="primary" onClick={openExisting}>{t("onlineLecture.open")}</Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={openExisting}>{t("onlineLecture.open")}</Button>
+          ) : status === "manyParts" && result ? (
+            <>
+              <Button size="sm" disabled={busy} onClick={() => run({ single: true })}>
+                {t("bilibiliOnline.importOne", { part: partOf(result.url) })}
+              </Button>
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => importParts.mutate(result.url)}>
+                {t("bilibiliOnline.importAll", { count: missing.length })}
+              </Button>
+            </>
           ) : (
-            <Button size="sm" variant="primary" type="submit" form={formId} disabled={!link.trim() || create.isPending}>
+            <Button size="sm" variant="primary" type="submit" form={formId} disabled={!link.trim() || busy}>
               {create.isPending
-                ? t(create.variables ? "onlineLecture.readingFile" : "onlineLecture.fetching")
+                ? t(create.variables.subtitle ? "onlineLecture.readingFile" : "onlineLecture.fetching")
                 : t("bilibiliOnline.import")}
             </Button>
           )}
@@ -235,7 +296,14 @@ function SavedLinks({ courseId }: { courseId: string }) {
 
   const importAll = useMutation({
     mutationFn: () =>
-      imports.enqueue(courseId, rest.map((entry) => ({ url: entry.url, title: savedTitle(entry), subtitleOnly: true }))),
+      imports.enqueue(
+        courseId,
+        rest.map((entry) => ({
+          url: bilibiliWatchUrl(entry.url, entry.start_ms ?? 0) ?? entry.url,
+          title: savedTitle(entry),
+          subtitleOnly: true,
+        })),
+      ),
     onSuccess: (jobs) => {
       useDownloads.getState().addMany(jobs);
       dismiss();

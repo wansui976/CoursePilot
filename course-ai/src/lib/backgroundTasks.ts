@@ -23,7 +23,8 @@ export type TaskKind =
   | "concepts-analyze"
   | "concepts-summarize"
   | "review-book"
-  | "local-rewrite";
+  | "local-rewrite"
+  | "offline-save";
 
 export type TaskMeta = {
   kind: TaskKind;
@@ -51,7 +52,7 @@ export function readTaskMeta(meta: unknown): TaskMeta | null {
   return task && typeof task.kind === "string" ? task : null;
 }
 
-/** 任务结果在学习面板的哪一页；课程级任务（知识点）、在设置里发起的返回 null，由调用方决定去哪。 */
+/** 任务结果在学习面板的哪一页；课程级任务（知识点）、在设置里发起的、存视频的返回 null，由调用方决定去哪。 */
 export function studyTargetFor(kind: TaskKind): StudyTarget | null {
   switch (kind) {
     case "summary":
@@ -74,6 +75,7 @@ export function studyTargetFor(kind: TaskKind): StudyTarget | null {
     case "concepts-summarize":
     case "review-book":
     case "local-rewrite":
+    case "offline-save":
       return null;
   }
 }
@@ -169,6 +171,8 @@ export function useTaskCompletion(onDone: (notice: TaskNotice) => void) {
         return;
       }
       if (!pending.delete(mutation.mutationId)) return;
+      // 「存到本机」是用户自己停的：不说「完成」。
+      if (task.kind === "offline-save" && mutation.state.data === false) return;
       if (status === "success" || status === "error") {
         onDoneRef.current({ ...task, id: mutation.mutationId, ok: status === "success" });
       }

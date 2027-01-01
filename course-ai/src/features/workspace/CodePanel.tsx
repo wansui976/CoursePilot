@@ -143,7 +143,7 @@ export function CodePanel({ videoId }: { videoId: string }) {
           action={
             working || (
               <span className="inline-flex items-center gap-1">
-                <Button variant={nothing ? "outline" : "primary"} onClick={scan.start} disabled={code.data.spots === 0}>
+                <Button variant={nothing ? "default" : "primary"} onClick={scan.start} disabled={code.data.spots === 0}>
                   {nothing ? t("lectureCode.rescan") : t("lectureCode.scan")}
                 </Button>
                 <HintButton label={t("lectureCode.hintLabel")} hint={t("lectureCode.hint")} />
@@ -343,7 +343,7 @@ function Desk({
       </div>
       <div className="ca-code-tools">
         {run && (
-          <Button size="sm" variant={running ? "outline" : "primary"} disabled={!running && !typed} onClick={running ? run.stop : run.start}>
+          <Button size="sm" variant={running ? "default" : "primary"} disabled={!running && !typed} onClick={running ? run.stop : run.start}>
             {running ? <Square className="!h-3 !w-3" aria-hidden="true" /> : <Play className="!h-3 !w-3" aria-hidden="true" />}
             {running ? t("lectureCode.stopRun") : t("lectureCode.run")}
           </Button>

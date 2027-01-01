@@ -42,6 +42,8 @@ import type { MistakeCard } from "./bindings/MistakeCard";
 import type { MistakeVariant } from "./bindings/MistakeVariant";
 import type { VariantAnswered } from "./bindings/VariantAnswered";
 import type { OnlineLectureResult } from "./bindings/OnlineLectureResult";
+import type { OfflineCopy } from "./bindings/OfflineCopy";
+import type { OfflineProgress } from "./bindings/OfflineProgress";
 import type { OnlineStream } from "./bindings/OnlineStream";
 import type { StreamTrack } from "./bindings/StreamTrack";
 import type { MockExamPaper } from "./bindings/MockExamPaper";
@@ -208,6 +210,8 @@ export type {
   LocalRewriteProgress,
   LocalRewriteReport,
   OnlineLectureResult,
+  OfflineCopy,
+  OfflineProgress,
   OnlineStream,
   StreamTrack,
   MistakeCard,
@@ -345,11 +349,11 @@ export interface CloudSyncProbeStopResult {
 /** 概念的一处出现（带视频标题，供点击跳转）。 */
 
 /**
- * 课件提取进度。`sample` 是降采样通读整段视频（耗时大头，total 为估算的采样帧数，
+ * 课件提取进度。`fetch` 是在线看的讲次先从 B 站取画面（字节数），`sample` 是降采样通读整段视频（耗时大头，total 为估算的采样帧数，
  * 拿不到时长时为 0），`capture` 是逐页截全分辨率图（total 为页数）。
  */
 export interface SlidesProgress {
-  phase: "sample" | "capture";
+  phase: "fetch" | "sample" | "capture";
   done: number;
   total: number;
 }

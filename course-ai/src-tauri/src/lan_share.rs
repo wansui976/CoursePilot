@@ -1416,6 +1416,7 @@ pub async fn download_video(
 }
 
 async fn record_local_path(db: &Db, video_id: &str, path: &Path) -> AppResult<()> {
+    crate::device_backup::exclude(path);
     sqlx::query("UPDATE videos SET file_path=? WHERE id=?")
         .bind(path.to_string_lossy().as_ref())
         .bind(video_id)
