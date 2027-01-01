@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnlineStream } from "@/lib/ipc/types";
 import {
   isStreamSource,
@@ -6,10 +6,15 @@ import {
   persistStreamQuality,
   pickQuality,
   qualityName,
+  startQuality,
   streamEntry,
   streamManifest,
   streamSource,
 } from "./onlineStream";
+
+const { device, networkInfo } = vi.hoisted(() => ({ device: { mobile: true }, networkInfo: vi.fn() }));
+vi.mock("@/lib/platform", () => ({ isMobile: () => device.mobile }));
+vi.mock("@/lib/ipc", () => ({ ipc: { app: { networkInfo } } }));
 
 const track = (id: string, quality: number, extra = {}) => ({
   id,
@@ -79,5 +84,25 @@ describe("onlineStream", () => {
     expect(loadStreamQuality()).toBe(32);
     localStorage.setItem("course-ai-online-quality", "abc");
     expect(loadStreamQuality()).toBe(80);
+  });
+
+  it("没选过、手机用着流量时先放 480P；选过的照选的，查不出网络就当不是流量", async () => {
+    networkInfo.mockResolvedValue({ metered: true });
+    expect(await startQuality()).toBe(32);
+    // 「存到本机」另外会问一句，照旧存 1080P。
+    expect(loadStreamQuality()).toBe(80);
+    networkInfo.mockResolvedValue({ metered: false });
+    expect(await startQuality()).toBe(80);
+    networkInfo.mockRejectedValue("没有这个命令");
+    expect(await startQuality()).toBe(80);
+
+    networkInfo.mockClear().mockResolvedValue({ metered: true });
+    persistStreamQuality(80);
+    expect(await startQuality()).toBe(80);
+    localStorage.clear();
+    device.mobile = false;
+    expect(await startQuality()).toBe(80);
+    expect(networkInfo).not.toHaveBeenCalled();
+    device.mobile = true;
   });
 });

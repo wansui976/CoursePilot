@@ -5,6 +5,7 @@ import { create } from "zustand";
 import i18n from "@/i18n";
 import { taskMeta } from "@/lib/backgroundTasks";
 import { ipc, type OfflineProgress } from "@/lib/ipc";
+import { onMeteredNetwork } from "@/lib/metered";
 import { isOnlineLecture } from "@/lib/onlineLecture";
 import { canPlayStreams, loadStreamQuality } from "@/lib/onlineStream";
 import { isMobile } from "@/lib/platform";
@@ -42,11 +43,7 @@ function watchProgress() {
 
 /** 用着流量时先问一句（一讲就是几百 MB）。查不出网络类型就不拦。 */
 async function confirmMetered(): Promise<boolean> {
-  const metered = await ipc.app
-    .networkInfo()
-    .then((info) => info.metered)
-    .catch(() => false);
-  if (!metered) return true;
+  if (!(await onMeteredNetwork())) return true;
   return confirm(i18n.t("onlineLecture.offline.meteredConfirm"), {
     title: i18n.t("whisperModels.meteredConfirmTitle"),
     kind: "warning",

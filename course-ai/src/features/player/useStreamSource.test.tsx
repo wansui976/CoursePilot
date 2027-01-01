@@ -5,7 +5,7 @@ import type { OnlineStream } from "@/lib/ipc/types";
 import { streamSource } from "@/lib/onlineStream";
 import { useStreamSource, type StreamQualities } from "./useStreamSource";
 
-const { bytes, fake } = vi.hoisted(() => {
+const { bytes, fake, phone } = vi.hoisted(() => {
   type Plugin = (uri: string, request: { headers: Record<string, string> }) => { promise: Promise<unknown> };
   class ShakaError {
     constructor(
@@ -56,9 +56,13 @@ const { bytes, fake } = vi.hoisted(() => {
   return {
     bytes: vi.fn((..._: unknown[]) => Promise.resolve(new ArrayBuffer(4))),
     fake: { ...{ FakePlayer }, state },
+    phone: { on: false, networkInfo: vi.fn(() => Promise.resolve({ metered: true })) },
   };
 });
-vi.mock("@/lib/ipc", () => ({ ipc: { onlineStudy: { streamBytes: bytes } } }));
+vi.mock("@/lib/ipc", () => ({
+  ipc: { onlineStudy: { streamBytes: bytes }, app: { networkInfo: phone.networkInfo } },
+}));
+vi.mock("@/lib/platform", () => ({ isMobile: () => phone.on }));
 vi.mock("shaka-player/dist/shaka-player.dash-es2021.js", () => ({
   default: {
     Player: fake.FakePlayer,
@@ -148,6 +152,22 @@ describe("useStreamSource", () => {
     await waitFor(() => expect(player()?.configure).toHaveBeenCalled());
     expect(player().configure.mock.calls[0][0]).toMatchObject({ abr: { restrictions: { maxBandwidth: 350 } } });
     expect(localStorage.getItem("course-ai-online-quality")).toBeNull();
+  });
+
+  it("手机用着流量、没选过清晰度：从 480P 放起，不算用户选的；存在本机的只有一档就放那一档", async () => {
+    phone.on = true;
+    const maxBandwidth = () => player().configure.mock.calls[0][0].abr.restrictions.maxBandwidth;
+    const { unmount } = render(<Host src={streamSource("v1", stream)} />);
+    await waitFor(() => expect(player()?.configure).toHaveBeenCalled());
+    expect(maxBandwidth()).toBe(350);
+    expect(localStorage.getItem("course-ai-online-quality")).toBeNull();
+    unmount();
+
+    render(<Host src={streamSource("v1", { ...stream, video: [stream.video[0]] })} />);
+    await waitFor(() => expect(fake.state.players).toHaveLength(2));
+    await waitFor(() => expect(player().configure).toHaveBeenCalled());
+    expect(maxBandwidth()).toBe(950);
+    phone.on = false;
   });
 
   it("引擎要的字节范围原样去后端取；取不到时把后端说的原因给出来", async () => {
