@@ -44,6 +44,12 @@ const { mockIpc } = vi.hoisted(() => ({
       speedTest: vi.fn(),
     },
     localRewrite: { offer: vi.fn() },
+    trae: {
+      importLocal: vi.fn(),
+      importJson: vi.fn(),
+      overview: vi.fn(),
+      logout: vi.fn(),
+    },
   },
 }));
 const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
@@ -142,6 +148,7 @@ function openConnection() {
 describe("LlmSettingsPanel", () => {
   beforeEach(() => {
     mockIpc.localRewrite.offer.mockReset().mockResolvedValue(null);
+    mockIpc.trae.overview.mockReset().mockResolvedValue(null);
     mockIpc.ai.getProfiles.mockReset().mockResolvedValue([profile]);
     mockIpc.ai.saveProfiles.mockReset().mockResolvedValue(undefined);
     mockIpc.ai.setApiKey.mockReset().mockResolvedValue(undefined);
@@ -433,6 +440,17 @@ describe("LlmSettingsPanel", () => {
       key_required: false,
     });
     expect(await findRow("WorkBuddy")).toHaveTextContent("非官方");
+  });
+
+  it("leaves the connection settings out for Trae, which takes no output cap", async () => {
+    render(<LlmSettingsPanel />);
+    await findRow("默认配置");
+
+    expect(await addFromDialog(/Trae/)).toHaveValue("Trae 积分（非官方）");
+    expect(await screen.findByRole("note")).toBeInTheDocument();
+    expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "连接设置" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "测试" })).toBeInTheDocument();
   });
 
   it("adds the on-device model at the tier this computer's memory recommends, with no key, address or test", async () => {

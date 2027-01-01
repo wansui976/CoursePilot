@@ -1771,6 +1771,8 @@ fn capped_by_provider(provider: &Provider, budget: usize) -> usize {
             .max(MIN_CONTEXT_BUDGET_CHARS),
         // 本机小模型的窗口是我们自己开的（目录里查不到 `local:` 开头的名字）。
         Provider::Local { .. } => budget.min(crate::llm::local::context_budget_chars()),
+        // Trae 的 v5 通道一次最多收 18 万 token（目录里标 100 万的模型也一样）。
+        Provider::Trae { .. } => budget.min(crate::llm::trae_v5::LECTURE_LIMIT_CHARS),
         _ => budget,
     }
 }
@@ -2885,6 +2887,14 @@ mod tests {
             60_000
         );
         assert_eq!(capped_by_provider(&workbuddy, 2_457), 2_457, "小窗口照旧");
+        let trae = Provider::Trae {
+            session_json: String::new(),
+            client: reqwest::Client::new(),
+            max_tokens: None,
+        };
+        // 再长 v5 通道就要拦腰截断了：先压成提要。
+        assert_eq!(capped_by_provider(&trae, MAX_CONTEXT_BUDGET_CHARS), 270_000);
+        assert_eq!(capped_by_provider(&trae, 76_800), 76_800);
         let other = Provider::Mock {
             canned: String::new(),
         };
